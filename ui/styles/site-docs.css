@@ -545,6 +545,16 @@
   .rd-article > .rd-card-head {
     flex-wrap: wrap;
   }
+  /* The file stays on the icon's line, cut short with an ellipsis, rather
+   * than wrapping below it: the swap's hidden title (the desktop header's)
+   * would otherwise size it to the post's full title. The tags take the
+   * next line. */
+  .rd-article > .rd-card-head > .rd-head-swap {
+    flex: 1 1 0;
+  }
+  .rd-article > .rd-card-head > .rd-card-end {
+    flex-basis: 100%;
+  }
   .rd-article-body {
     padding: 24px 18px 28px;
   }
