@@ -189,7 +189,7 @@ func runReviewPush(t *testing.T, bare string, b Batch, baseBranch, pusher string
 	}
 	token := newPushToken(t)
 	if b.Manifest.New != zeroSHA {
-		if err := RecordPusher(ctx, h, token, b.BranchOf, b.Manifest.New, pusher); err != nil {
+		if err := RecordPusher(ctx, h, token, b.BranchOf, b.Manifest.New, pusher, false); err != nil {
 			t.Fatal(err)
 		}
 	}

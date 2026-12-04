@@ -109,6 +109,9 @@ type apiPatchset struct {
 	BranchPushID string             `json:"branch_push_id"`
 	CreatedAt    string             `json:"created_at"`
 	PushedBy     aggregate.Identity `json:"pushed_by"`
+	// PushedByAgent is set when the patchset was pushed with an agent's
+	// token (gs login --agent).
+	PushedByAgent bool `json:"pushed_by_agent,omitempty"`
 }
 
 type apiPredecessor struct {
@@ -159,18 +162,19 @@ func toAPIPatchsets(ctx context.Context, rows []store.Patchset, ids identities) 
 	out := make([]apiPatchset, len(rows))
 	for i, p := range rows {
 		out[i] = apiPatchset{
-			Num:          p.Num,
-			Kind:         p.Kind,
-			TipSHA:       p.TipSHA,
-			TipTreeSHA:   p.TipTreeSHA,
-			BaseSHA:      p.BaseSHA,
-			BaseTreeSHA:  p.BaseTreeSHA,
-			CommitSHAs:   p.CommitSHAs,
-			OldTipSHA:    p.OldTipSHA,
-			Predecessor:  parsePredecessor(p.Predecessor),
-			BranchPushID: p.BranchPushID,
-			CreatedAt:    p.CreatedAt,
-			PushedBy:     ids.of(ctx, p.PushedByULID),
+			Num:           p.Num,
+			Kind:          p.Kind,
+			TipSHA:        p.TipSHA,
+			TipTreeSHA:    p.TipTreeSHA,
+			BaseSHA:       p.BaseSHA,
+			BaseTreeSHA:   p.BaseTreeSHA,
+			CommitSHAs:    p.CommitSHAs,
+			OldTipSHA:     p.OldTipSHA,
+			Predecessor:   parsePredecessor(p.Predecessor),
+			BranchPushID:  p.BranchPushID,
+			CreatedAt:     p.CreatedAt,
+			PushedBy:      ids.of(ctx, p.PushedByULID),
+			PushedByAgent: p.PushedByAgent,
 		}
 	}
 	return out

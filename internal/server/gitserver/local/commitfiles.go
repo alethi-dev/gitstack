@@ -185,8 +185,9 @@ func (st *Stacks) CommitFiles(ctx context.Context, req gitserver.CommitFilesRequ
 	push := socket.ServerPush{
 		Bare:       bare,
 		Repo:       req.Repo,
-		PusherULID: req.ActorULID,
-		Branch:     socket.Update{Ref: branchRef, Old: tip, New: commit},
+		PusherULID:  req.ActorULID,
+		PusherAgent: req.ActorAgent,
+		Branch:      socket.Update{Ref: branchRef, Old: tip, New: commit},
 		Quarantine: q,
 		Limits:     st.limits,
 	}

@@ -144,3 +144,44 @@ func TestApplyServerOverridesDefaultsClientKindToHuman(t *testing.T) {
 		t.Errorf("client_kind not defaulted: %s", out)
 	}
 }
+
+// An agent's token stamps client_kind "agent" whatever the client sent; a
+// person's token keeps the client's value, "human" when it sent none.
+func TestApplyServerOverridesClientKind(t *testing.T) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name  string
+		sent  string // the client_kind field, "" for none
+		agent bool
+		want  string
+	}{
+		{"agent token, nothing sent", "", true, "agent"},
+		{"agent token claims human", "human", true, "agent"},
+		{"agent token claims system", "system", true, "agent"},
+		{"person, nothing sent", "", false, "human"},
+		{"person sends agent", "agent", false, "agent"},
+		{"person sends human", "human", false, "human"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := `{"op":"lgtm_given","patchset":1`
+			if tc.sent != "" {
+				in += `,"client_kind":"` + tc.sent + `"`
+			}
+			in += `}`
+			out, env, err := ApplyServerOverrides([]byte(in), OverrideArgs{AuthorULID: testAuthorULID, Now: now, Agent: tc.agent})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if env.ClientKind != tc.want {
+				t.Errorf("envelope client_kind = %q; want %q", env.ClientKind, tc.want)
+			}
+			var m map[string]any
+			if err := json.Unmarshal(out, &m); err != nil {
+				t.Fatal(err)
+			}
+			if m["client_kind"] != tc.want {
+				t.Errorf("written client_kind = %v; want %q", m["client_kind"], tc.want)
+			}
+		})
+	}
+}

@@ -2,6 +2,7 @@ package socket
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -143,6 +144,59 @@ func TestCatchUpRecordsACutOffPush(t *testing.T) {
 	}
 	if again := s.catchUp(t); again.Recorded {
 		t.Errorf("a second catch-up recorded again: %+v", again)
+	}
+}
+
+// A push made with an agent's token (PusherAgentEnv) keeps that on its
+// row, and the catch-up records its patchsets as pushed by an agent and
+// its resolves as an agent's ops. A person's push records neither.
+func TestCatchUpRecordsAnAgentsPush(t *testing.T) {
+	for _, agent := range []bool{true, false} {
+		s := newCatchUpStack(t)
+		blob := s.manifest(t, s.a, []string{catchUpThread}, "R1", s.a)
+		updates := []Update{{Old: zeroSHA, New: s.a, Ref: "refs/heads/feature"}, manifestUpdate(zeroSHA, blob)}
+		env := map[string]string{PushTokenEnv: "tok-1", PusherULIDEnv: catchUpPusher}
+		if agent {
+			env[PusherAgentEnv] = "1"
+		}
+		if res := hookCall(t, s.srv, "pre-receive", Request{RepoPath: s.tr.bare, Updates: updates, GitEnv: env}); res.ExitCode != 0 {
+			t.Fatalf("pre-receive: exit %d, stderr %q", res.ExitCode, res.Stderr)
+		}
+		applyUpdateRefs(t, s.tr.bare, updates)
+		if own := ownOutput(t, s.tr.bare, "tok-1"); own.PusherAgent != agent {
+			t.Errorf("agent %v: push row PusherAgent = %v", agent, own.PusherAgent)
+		}
+		s.catchUp(t)
+		ps := patchsets(t, s.tr.bare, "R1")
+		if len(ps) != 1 || ps[0].PushedByULID != catchUpPusher || ps[0].PushedByAgent != agent {
+			t.Errorf("agent %v: R1 patchsets = %+v; want one by the pusher with PushedByAgent %v", agent, ps, agent)
+		}
+		authors, err := storetest.MustOpen(t, s.tr.bare).ReviewOps(context.Background(), "R1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := ""
+		if agent {
+			want = "agent"
+		}
+		var kinds []string
+		for _, a := range authors {
+			for _, raw := range a.Ops {
+				var op struct {
+					Op         string `json:"op"`
+					ClientKind string `json:"client_kind"`
+				}
+				if err := json.Unmarshal(raw, &op); err != nil {
+					t.Fatal(err)
+				}
+				if op.Op == "thread_resolved" {
+					kinds = append(kinds, op.ClientKind)
+				}
+			}
+		}
+		if len(kinds) != 1 || kinds[0] != want {
+			t.Errorf("agent %v: thread_resolved client_kind = %q; want [%q]", agent, kinds, want)
+		}
 	}
 }
 

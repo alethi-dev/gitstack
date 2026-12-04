@@ -129,7 +129,7 @@ func (s *Server) handleReviewsSubmit(w http.ResponseWriter, r *http.Request) {
 	for i, op := range req.Ops {
 		body, _ := json.Marshal(op)
 		envBytes, env, err := ops.ApplyServerOverrides(body, ops.OverrideArgs{
-			AuthorULID: authorULID, Now: now,
+			AuthorULID: authorULID, Now: now, Agent: AgentToken(r.Context()),
 		})
 		if err != nil {
 			writeErr(w, 400, envelopeErrCode(err), fmt.Sprintf("op %d: %s", i, envelopeErrMessage(err)))
@@ -148,7 +148,7 @@ func (s *Server) handleReviewsSubmit(w http.ResponseWriter, r *http.Request) {
 
 	var lgtmOpID string
 	if req.Verdict == "lgtm" {
-		out, opID, refusal := lgtmGivenOp(authorULID, viewPS, now)
+		out, opID, refusal := lgtmGivenOp(authorULID, viewPS, now, AgentToken(r.Context()))
 		if refusal != nil {
 			writeErr(w, refusal.status, refusal.code, refusal.msg)
 			return
@@ -159,7 +159,7 @@ func (s *Server) handleReviewsSubmit(w http.ResponseWriter, r *http.Request) {
 
 	for _, cid := range req.Resolves {
 		body, _ := json.Marshal(map[string]any{"op": "thread_resolved", "thread_id": cid})
-		envBytes, _, err := ops.ApplyServerOverrides(body, ops.OverrideArgs{AuthorULID: authorULID, Now: now})
+		envBytes, _, err := ops.ApplyServerOverrides(body, ops.OverrideArgs{AuthorULID: authorULID, Now: now, Agent: AgentToken(r.Context())})
 		if err != nil {
 			writeErr(w, 400, envelopeErrCode(err), envelopeErrMessage(err))
 			return
@@ -340,11 +340,11 @@ type apiRefusal struct {
 func (e *apiRefusal) Error() string { return e.code + ": " + e.msg }
 
 // lgtmGivenOp is the server-signed lgtm_given op approving patchset ps as
-// authorULID, and its op id.
-func lgtmGivenOp(authorULID string, ps int, now time.Time) ([]byte, string, *apiRefusal) {
+// authorULID (with an agent's token when agent is set), and its op id.
+func lgtmGivenOp(authorULID string, ps int, now time.Time, agent bool) ([]byte, string, *apiRefusal) {
 	body, _ := json.Marshal(map[string]any{"op": "lgtm_given", "patchset": ps})
 	envBytes, env, err := ops.ApplyServerOverrides(body, ops.OverrideArgs{
-		AuthorULID: authorULID, Now: now,
+		AuthorULID: authorULID, Now: now, Agent: agent,
 	})
 	if err != nil {
 		return nil, "", &apiRefusal{400, envelopeErrCode(err), envelopeErrMessage(err)}

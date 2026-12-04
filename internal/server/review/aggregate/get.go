@@ -532,18 +532,19 @@ func toAPIPatchsets(ctx context.Context, deps Deps, rows []store.Patchset) []Pat
 	out := make([]Patchset, len(rows))
 	for i, p := range rows {
 		out[i] = Patchset{
-			Num:          p.Num,
-			Kind:         p.Kind,
-			TipSHA:       p.TipSHA,
-			TipTreeSHA:   p.TipTreeSHA,
-			BaseSHA:      p.BaseSHA,
-			BaseTreeSHA:  p.BaseTreeSHA,
-			CommitSHAs:   p.CommitSHAs,
-			OldTipSHA:    p.OldTipSHA,
-			Predecessor:  parsePredecessor(p.Predecessor),
-			BranchPushID: p.BranchPushID,
-			CreatedAt:    p.CreatedAt,
-			PushedBy:     resolveIdentity(ctx, deps, p.PushedByULID),
+			Num:           p.Num,
+			Kind:          p.Kind,
+			TipSHA:        p.TipSHA,
+			TipTreeSHA:    p.TipTreeSHA,
+			BaseSHA:       p.BaseSHA,
+			BaseTreeSHA:   p.BaseTreeSHA,
+			CommitSHAs:    p.CommitSHAs,
+			OldTipSHA:     p.OldTipSHA,
+			Predecessor:   parsePredecessor(p.Predecessor),
+			BranchPushID:  p.BranchPushID,
+			CreatedAt:     p.CreatedAt,
+			PushedBy:      resolveIdentity(ctx, deps, p.PushedByULID),
+			PushedByAgent: p.PushedByAgent,
 		}
 	}
 	return out

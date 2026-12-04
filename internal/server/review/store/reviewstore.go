@@ -125,6 +125,9 @@ type Patchset struct {
 	// patchset. PushedByULID is then their GitStack account, or the
 	// server's when they have none.
 	PushedByGitHubID int64 `json:"pushed_by_github_id,omitempty"`
+	// PushedByAgent is set when PushedByULID pushed the patchset with an
+	// agent's token (gs login --agent).
+	PushedByAgent bool `json:"pushed_by_agent,omitempty"`
 }
 
 // ErrNotFound is returned by LoadReview when the meta ref is absent or the

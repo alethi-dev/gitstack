@@ -380,7 +380,8 @@ func userPrincipal(ulid string) string { return "user:" + ulid }
 
 // gitTransportRequest describes one smart-HTTP exchange for the git side:
 // the negotiated wire protocol (Git-Protocol header) and the authenticated
-// user, whom the pre-receive hook attributes the push and its resolves to.
+// user, whom the pre-receive hook attributes the push and its resolves to,
+// and whether they pushed with an agent's token.
 func gitTransportRequest(r *http.Request, repoRec *registry.Repo, service string) gitserver.TransportRequest {
 	req := gitserver.TransportRequest{
 		Repo:     repoRec.RepoID(),
@@ -389,6 +390,7 @@ func gitTransportRequest(r *http.Request, repoRec *registry.Repo, service string
 	}
 	if ulid, ok := AuthorULID(r.Context()); ok {
 		req.ActorULID = ulid
+		req.ActorAgent = AgentToken(r.Context())
 	} else if p, ok := principalOf(r, repoRec); ok {
 		// An integration's token: the push gate reads its scopes.
 		req.ActorULID = p.Actor()

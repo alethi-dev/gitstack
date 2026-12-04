@@ -68,6 +68,42 @@ func TestSaveLoadRoundTripOrigin(t *testing.T) {
 	}
 }
 
+// A patchset pushed with an agent's token keeps PushedByAgent through a
+// save and a load, and through a save that appends a patchset to it; one
+// pushed by a person reads back false.
+func TestSaveLoadRoundTripPushedByAgent(t *testing.T) {
+	bare := newBare(t)
+	ctx := context.Background()
+	r := newReview("R1", store.StatusOpen)
+	a, b := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	r.Patchsets = []store.Patchset{{Num: 1, Kind: store.PatchsetKindInitial, TipSHA: a, CommitSHAs: []string{a},
+		BranchPushID: "P1", CreatedAt: "2026-12-03T10:00:00Z", PushedByULID: "01HCCCCCCCCCCCCCCCCCCCCCCC", PushedByAgent: true}}
+	v, err := store.SaveReview(ctx, openBare(bare), r, "")
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	got, _, err := openBare(bare).LoadReview(ctx, "R1")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if !got.Patchsets[0].PushedByAgent {
+		t.Fatalf("PushedByAgent did not round-trip: %+v", got.Patchsets[0])
+	}
+	got.Patchsets = append(got.Patchsets, store.Patchset{Num: 2, Kind: store.PatchsetKindForcePush, TipSHA: b,
+		CommitSHAs: []string{b}, OldTipSHA: a, BranchPushID: "P2", CreatedAt: "2026-12-03T11:00:00Z",
+		PushedByULID: "01HCCCCCCCCCCCCCCCCCCCCCCC"})
+	if _, err := store.SaveReview(ctx, openBare(bare), got, v); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	got, _, err = openBare(bare).LoadReview(ctx, "R1")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if len(got.Patchsets) != 2 || !got.Patchsets[0].PushedByAgent || got.Patchsets[1].PushedByAgent {
+		t.Errorf("patchsets = %+v; want the first pushed by an agent and the second not", got.Patchsets)
+	}
+}
+
 func TestLoadNotFound(t *testing.T) {
 	bare := newBare(t)
 	if _, _, err := openBare(bare).LoadReview(context.Background(), "R42"); !errors.Is(err, store.ErrNotFound) {

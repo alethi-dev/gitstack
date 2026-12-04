@@ -806,8 +806,9 @@ func withdrawLGTMs(ctx context.Context, w store.Writer, reviewID string) error {
 }
 
 // threadOp is emitThreadOp inside a unit of work, reading and writing
-// through w.
-func threadOp(ctx context.Context, w store.Writer, pusherULID, opKind, commentID string) error {
+// through w. An agent's push (agent) writes it as client_kind "agent", as
+// ops.ApplyServerOverrides stamps an agent token's ops.
+func threadOp(ctx context.Context, w store.Writer, pusherULID string, agent bool, opKind, commentID string) error {
 	reviewID, err := w.CommentReview(ctx, commentID)
 	if err == nil {
 		_, err = projection.LookupCommentByID(ctx, w, reviewID, commentID)
@@ -826,13 +827,17 @@ func threadOp(ctx context.Context, w store.Writer, pusherULID, opKind, commentID
 	if err != nil {
 		return err
 	}
-	body, _ := json.Marshal(map[string]any{
+	fields := map[string]any{
 		"op":         opKind,
 		"op_id":      opID,
 		"author":     pusherULID,
 		"created_at": at.Format(time.RFC3339),
 		"thread_id":  commentID,
-	})
+	}
+	if agent {
+		fields["client_kind"] = "agent"
+	}
+	body, _ := json.Marshal(fields)
 	return w.AppendOps(ctx, store.OpBundle{
 		ReviewID:   reviewID,
 		AuthorULID: pusherULID,

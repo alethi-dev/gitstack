@@ -156,7 +156,7 @@ func (s *Server) lgtmLatest(ctx context.Context, repoRec *registry.Repo, caller 
 	} else if refused {
 		return &apiRefusal{403, codeOwnersApprovalRequired, msgOwnersApprovalRequired}
 	}
-	out, opID, refusal := lgtmGivenOp(authorULID, latest.Num, now)
+	out, opID, refusal := lgtmGivenOp(authorULID, latest.Num, now, AgentToken(ctx))
 	if refusal != nil {
 		return refusal
 	}

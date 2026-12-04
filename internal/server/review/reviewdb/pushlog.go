@@ -158,19 +158,19 @@ func (w *writer) RecordPush(ctx context.Context, p store.Push) error {
 	// The row goes out with the unit's next statement or its commit, so a
 	// unit that writes only it is one round trip; a second row with the
 	// id fails there, as the primary key refuses it.
-	w.later(`INSERT INTO review_pushes (repo_id, push, branch, manifest_blob, pusher_ulid, pushed)
-		 VALUES ($1, $2, $3, $4, $5, clock_timestamp())`,
+	w.later(`INSERT INTO review_pushes (repo_id, push, branch, manifest_blob, pusher_ulid, pusher_agent, pushed)
+		 VALUES ($1, $2, $3, $4, $5, $6, clock_timestamp())`,
 		func(err error) error {
 			if isUniqueViolation(err) {
 				return fmt.Errorf("reviewdb: push %s is already recorded", p.ID)
 			}
 			return fmt.Errorf("reviewdb: record push %s: %w", p.ID, err)
 		},
-		w.repo, p.ID, p.Branch, p.ManifestBlob, pusher)
+		w.repo, p.ID, p.Branch, p.ManifestBlob, pusher, p.PusherAgent)
 	return nil
 }
 
-const pushSelect = `SELECT push, branch, manifest_blob, pusher_ulid, output, pushed, recorded IS NOT NULL
+const pushSelect = `SELECT push, branch, manifest_blob, pusher_ulid, pusher_agent, output, pushed, recorded IS NOT NULL
 	FROM review_pushes WHERE repo_id = $1`
 
 func scanPush(row pgx.Row) (*store.Push, error) {
@@ -179,7 +179,7 @@ func scanPush(row pgx.Row) (*store.Push, error) {
 		pusher *string
 		output *string
 	)
-	if err := row.Scan(&p.ID, &p.Branch, &p.ManifestBlob, &pusher, &output, &p.Pushed, &p.Recorded); err != nil {
+	if err := row.Scan(&p.ID, &p.Branch, &p.ManifestBlob, &pusher, &p.PusherAgent, &output, &p.Pushed, &p.Recorded); err != nil {
 		return nil, err
 	}
 	if pusher != nil {

@@ -186,6 +186,9 @@ type Patchset struct {
 	BranchPushID string       `json:"branch_push_id"`
 	CreatedAt    string       `json:"created_at"`
 	PushedBy     Identity     `json:"pushed_by"`
+	// PushedByAgent is set when the patchset was pushed with an agent's
+	// token (gs login --agent).
+	PushedByAgent bool `json:"pushed_by_agent,omitempty"`
 }
 
 // Predecessor is the resolved {review_id, patchset_num} pair (the on-disk

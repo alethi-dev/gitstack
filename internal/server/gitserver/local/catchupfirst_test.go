@@ -69,7 +69,7 @@ func newOwedStack(t *testing.T) *owedStack {
 	blob := sendManifest(t, bare, &manifest.Manifest{Branch: "feat", BranchTip: r2b, Resolves: []string{owedThread}, Reviews: []manifest.ManifestRow{
 		{ReviewID: "R1", TipSHA: tips[0]}, {ReviewID: "R2", TipSHA: r2b},
 	}})
-	if err := socket.RecordPusher(ctx, storetest.MustOpen(t, bare), owedToken, "feat", blob, owedPusher); err != nil {
+	if err := socket.RecordPusher(ctx, storetest.MustOpen(t, bare), owedToken, "feat", blob, owedPusher, false); err != nil {
 		t.Fatal(err)
 	}
 	return &owedStack{root: root, bare: bare, repo: repo, tips: tips, r2b: r2b, blob: blob, first: first,

@@ -143,6 +143,7 @@ func pushEnv(sock string) []string {
 		`GIT_PUSH_OPTION_0=gs-resolves=01H3 'x' "y" $(id)`,
 		"GIT_PUSH_OPTION_1=ünï`cöde`",
 		"GITSTACK_PUSHER_ULID=01PUSHER",
+		"GITSTACK_PUSHER_AGENT=1",
 		"GITSTACK_PUSH_TOKEN=01PUSH",
 		"GITSTACK_REPO_ID=01REPO",
 		"GITSTACK_REPO_NAME=acme/it's\tünï`x`",

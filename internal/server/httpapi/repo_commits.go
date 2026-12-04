@@ -223,6 +223,7 @@ func (s *Server) handleRepoCommit(w http.ResponseWriter, r *http.Request) {
 		Message:       body.Message,
 		Author:        gitserver.CommitAuthor{Name: name, Email: email},
 		ActorULID:     actorULID(r),
+		ActorAgent:    AgentToken(r.Context()),
 		NewReview:     body.NewReview,
 		Title:         body.Title,
 		DefaultBranch: repoRec.BaseBranch(),

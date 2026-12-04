@@ -15,10 +15,17 @@ import (
 type OverrideArgs struct {
 	AuthorULID string
 	Now        time.Time
+	// Agent is set when the op is written with an agent's token
+	// (devices.Device.Agent): its client_kind is "agent" whatever the
+	// client sent. Otherwise the client's client_kind stands, "human"
+	// when it sent none, so a person can mark an op as an agent's but an
+	// agent can never mark one as a person's.
+	Agent bool
 }
 
 // ApplyServerOverrides parses raw op JSON, applies the server's
-// author/created_at overrides, validates or generates op_id, normalizes
+// author/created_at overrides (and client_kind "agent" for an agent's
+// token, OverrideArgs.Agent), validates or generates op_id, normalizes
 // tool_name, validates the resulting envelope, refuses text review data
 // cannot store (CheckOpText), and returns the re-marshaled JSON plus the
 // parsed envelope.
@@ -56,7 +63,10 @@ func ApplyServerOverrides(raw []byte, args OverrideArgs) ([]byte, Envelope, erro
 	if r, ok := m["client_kind"]; ok {
 		json.Unmarshal(r, &clientKind)
 	}
-	if clientKind == "" {
+	switch {
+	case args.Agent:
+		clientKind = "agent"
+	case clientKind == "":
 		clientKind = "human"
 	}
 
