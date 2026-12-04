@@ -45,11 +45,17 @@ func (s *Server) handleReviewsChecksRun(w http.ResponseWriter, r *http.Request) 
 	// Run checks names no tip, so a CI service would build whatever head
 	// the pull request has by then. A pull request's review runs CI on a
 	// writer's approval of one tip (gs review ci) instead.
-	if loaded, err := s.reviews.Review(ctx, rec.RepoID(), reviewID); err == nil && loaded.Review.Origin == "github-pr" {
-		writeErr(w, 409, "pr_ci", prCIMsg)
-		return
+	var subject *store.Review
+	if loaded, err := s.reviews.Review(ctx, rec.RepoID(), reviewID); err == nil {
+		if loaded.Review.Origin == "github-pr" {
+			writeErr(w, 409, "pr_ci", prCIMsg)
+			return
+		}
+		subject = &loaded.Review
 	}
-	policy, err := s.loadChecksPolicy(ctx, rec)
+	// With a policy.star, the checks are the review's: the check(...)
+	// names of it and the open reviews below it.
+	policy, err := s.reviewChecksPolicy(ctx, rec, subject)
 	if err != nil {
 		writeInternalErr(r.Context(), w, "landing_policy", err)
 		return

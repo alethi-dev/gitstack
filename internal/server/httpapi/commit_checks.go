@@ -1,11 +1,16 @@
 package httpapi
 
 import (
+	"context"
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/alethi-dev/gitstack/internal/server/gitserver"
+	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
+	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
@@ -21,6 +26,10 @@ import (
 //	 "required": [{"name", "state", "url", "summary"}], "optional": [...]}
 //
 // A row's state is passing, failing, running or missing.
+//
+// With a policy.star on the base, required checks are per review, so a
+// commit's are those of the land it came in through (the landed review's
+// LandedChecks, commitChecksPolicy); a commit no land brought in has none.
 
 func (s *Server) handleCommitChecks(w http.ResponseWriter, r *http.Request) {
 	sha := chi.URLParam(r, "sha")
@@ -38,7 +47,7 @@ func (s *Server) handleCommitChecks(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "unknown_commit", "this repository has no commit "+sha)
 		return
 	}
-	policy, err := s.loadChecksPolicy(r.Context(), rec)
+	policy, err := s.commitChecksPolicy(r.Context(), rec, sha)
 	if err != nil {
 		writeInternalErr(r.Context(), w, "commit_checks_policy", err)
 		return
@@ -50,4 +59,22 @@ func (s *Server) handleCommitChecks(w http.ResponseWriter, r *http.Request) {
 	}
 	sum := aggregate.SummarizeChecks(policy, result, reported)
 	writeJSON(w, http.StatusOK, map[string]any{"sha": sha, "state": sum.State, "required": sum.Required, "optional": sum.Optional})
+}
+
+// commitChecksPolicy is the required-checks policy commit sha is judged
+// by: the base's [checks], or with a policy.star the checks the land that
+// brought sha onto its base branch was held to (none when no land did).
+func (s *Server) commitChecksPolicy(ctx context.Context, rec *registry.Repo, sha string) (checkpolicy.Policy, error) {
+	f, err := s.loadPolicyFile(ctx, rec)
+	if err != nil || !f.HasScript() {
+		return f.Checks, err
+	}
+	cr, err := s.reviews.ReviewForCommit(ctx, repoID(rec), sha)
+	switch {
+	case errors.Is(err, gitserver.ErrReviewNotFound):
+		return f.ScriptChecks(nil), nil
+	case err != nil:
+		return checkpolicy.Policy{}, err
+	}
+	return f.ScriptChecks(cr.Record.Review.LandedChecks), nil
 }

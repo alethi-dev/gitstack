@@ -7,8 +7,10 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alethi-dev/gitstack/internal/gs/login"
 )
@@ -289,5 +291,86 @@ func TestPolicyStarBesideTOMLRules(t *testing.T) {
 	out := mustSubmitFailAs(t, "bob", clone, "R1", "--squash")
 	if !strings.Contains(out, "(policy_invalid)") || !strings.Contains(out, "min_lgtms") {
 		t.Errorf("gs submit output:\n%s", out)
+	}
+}
+
+// commitRequiredChecks is the required check names GET .../commits/{sha}/checks
+// lists for sha.
+func commitRequiredChecks(t *testing.T, repo, sha string) []string {
+	t.Helper()
+	var out struct {
+		Required []struct {
+			Name string `json:"name"`
+		} `json:"required"`
+	}
+	apiGet(t, aliceToken, repoBase(repo)+"/commits/"+sha+"/checks", nil, &out)
+	names := []string{}
+	for _, c := range out.Required {
+		names = append(names, c.Name)
+	}
+	return names
+}
+
+// TestPolicyStarRedMainIsReverted: under a policy.star the auto-revert
+// watcher judges a land by the checks the land gate held it to, which the
+// land records. A land whose Buildkite main build fails is retried, then
+// reverted; the commit checks API shows the land's checks on its commit
+// and on the watcher's revert, and the landed review's page lists them.
+func TestPolicyStarRedMainIsReverted(t *testing.T) {
+	repo, clone := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.star": "def review(r):\n    return [check(\"buildkite:ci\")]\n"})
+	connectBuildkite(t, repo)
+
+	land := func(file, review string) string {
+		t.Helper()
+		mustGitIn(t, clone, "fetch", "-q", "origin")
+		mustGitIn(t, clone, "checkout", "-q", "-B", "feat-"+file, "origin/main")
+		commitNewFile(t, clone, file, file+"\n", "add "+file)
+		mustGS(t, clone, "push")
+		reviewCreate(t, clone, "HEAD~1..HEAD", "add "+file)
+		mustGS(t, clone, "push")
+		status, r := landAPI(t, repo, review)
+		if status != 409 || r.Error.Code != "checks_started" {
+			t.Fatalf("land %s = %d %+v", review, status, r)
+		}
+		setBuild(t, startedBuild(t, r), "passed")
+		if status, r := landAPI(t, repo, review); status != 200 {
+			t.Fatalf("land %s after the build = %d %+v\n%s", review, status, r, serverProcess.tail())
+		}
+		mustGitIn(t, clone, "fetch", "-q", "origin")
+		return revParse(t, clone, "origin/main")
+	}
+
+	good := land("good.txt", "R1")
+	setBuild(t, strconv.FormatInt(waitForBuild(t, good, "main").Number, 10), "passed")
+	if got := commitRequiredChecks(t, repo, good); !slices.Equal(got, []string{"buildkite:ci"}) {
+		t.Errorf("R1's landed commit requires %v; want the land's buildkite:ci", got)
+	}
+	if agg := getStarAggregate(t, repo, "R1"); agg.Checks == nil || len(agg.Checks.Required) != 1 || agg.Checks.Required[0].Name != "buildkite:ci" {
+		t.Errorf("landed R1's page: checks %+v; want buildkite:ci required", agg.Checks)
+	}
+	bad := land("bad.txt", "R2")
+	mainBuild := strconv.FormatInt(waitForBuild(t, bad, "main").Number, 10)
+	setBuild(t, mainBuild, "failed")
+
+	waitForCondition(t, 30*time.Second, "the failed job retried", func() bool {
+		jobs, _ := fakeBuild(t, mainBuild)["jobs"].([]any)
+		for _, j := range jobs {
+			if m, _ := j.(map[string]any); m["retried"] == true {
+				return true
+			}
+		}
+		return false
+	})
+	setBuild(t, mainBuild, "failed")
+	waitForCondition(t, 45*time.Second, "the revert landed", func() bool {
+		tip := strings.TrimSpace(mustGitIn(t, clone, "ls-remote", "origin", "refs/heads/main"))
+		return tip != "" && !strings.HasPrefix(tip, bad)
+	})
+	mustGitIn(t, clone, "fetch", "-q", "origin")
+	if subject := strings.TrimSpace(mustGitIn(t, clone, "log", "-1", "--format=%s", "origin/main")); !strings.HasPrefix(subject, "Revert") {
+		t.Fatalf("main's new tip is %q; want the revert", subject)
+	}
+	if got := commitRequiredChecks(t, repo, revParse(t, clone, "origin/main")); !slices.Equal(got, []string{"buildkite:ci"}) {
+		t.Errorf("the revert requires %v; want the red's buildkite:ci", got)
 	}
 }

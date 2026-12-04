@@ -8,9 +8,17 @@ import (
 
 // Run checks on the review page (POST .../checks/run) asks the Buildkite
 // integration to build the review's tip, at any review of the stack, and
-// the review offers it only while the required check has not reported.
+// the review offers it only while the required check has not reported. The
+// required check comes from [checks] or, the same, from policy.star.
 func TestBuildkiteRunChecksBuildsTheTip(t *testing.T) {
-	repo, clone := newRepoAndCloneWith(t, buildkitePolicy)
+	t.Run("policy.toml", func(t *testing.T) { runChecksBuildsTheTip(t, buildkitePolicy) })
+	t.Run("policy.star", func(t *testing.T) {
+		runChecksBuildsTheTip(t, map[string]string{".gitstack/policy.star": "def review(r):\n    return [check(\"buildkite:ci\")]\n"})
+	})
+}
+
+func runChecksBuildsTheTip(t *testing.T, policy map[string]string) {
+	repo, clone := newRepoAndCloneWith(t, policy)
 	connectBuildkite(t, repo)
 	build2ReviewStack := func() {
 		mustGitIn(t, clone, "checkout", "-q", "-b", "feat")

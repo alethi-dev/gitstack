@@ -732,7 +732,8 @@ var errPolicyChangeUnknown = errors.New("policy.star change facts not read")
 // names a land through each open review of the stack needs: the union of
 // reviewpolicy.RequiredChecks over it and the open reviews below it, by
 // review id. Nil without a script. A review whose script fails adds
-// nothing; its approval shows the failure.
+// nothing; its approval shows the failure. A landed review (the page's
+// own, which open always holds) has the checks its land was held to.
 func stackScriptChecks(ctx context.Context, deps Deps, file reviewpolicy.File, open []*store.Review) map[string][]string {
 	if !file.HasScript() {
 		return nil
@@ -740,6 +741,10 @@ func stackScriptChecks(ctx context.Context, deps Deps, file reviewpolicy.File, o
 	out := map[string][]string{}
 	var union []string
 	for _, r := range open {
+		if r.Status == store.StatusLanded {
+			out[r.ReviewID] = slices.Clone(r.LandedChecks)
+			continue
+		}
 		if fn := scriptFuncsOf(ctx, deps, file, r).script; fn != nil {
 			if res, err := fn(); err == nil {
 				for _, name := range reviewpolicy.RequiredChecks(res) {

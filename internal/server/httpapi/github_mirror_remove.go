@@ -4,12 +4,15 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	uiserver "github.com/alethi-dev/gitstack/ui/server"
 )
@@ -30,10 +33,13 @@ import (
 // blockers and the GitHub-only required checks.
 func (s *Server) GitHubMirrorRemoval(ctx context.Context, rec *registry.Repo) (uiserver.GitHubMirrorRemoval, error) {
 	var out uiserver.GitHubMirrorRemoval
-	f, err := s.mirrorPolicy(ctx, rec)
+	files, err := s.settings.ReadConfig(ctx, repoID(rec), "refs/heads/"+rec.BaseBranch(), reviewpolicy.ConfigPaths)
 	if err != nil {
-		return out, err
+		return out, fmt.Errorf("read landing policy: %w", err)
 	}
+	// The [mirror] table as mirrorPolicy reads it; the policy.star only
+	// decides where the required checks come from.
+	f, _ := reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], files[checkpolicy.ConfigPath], rec)
 	out.ManagedBranches = append([]string(nil), f.GitHubManagedGlobs...)
 	if s.reviews != nil {
 		open, err := s.reviews.ListReviews(ctx, rec.RepoID(), store.Filter{Status: store.StatusOpen})
@@ -46,12 +52,18 @@ func (s *Server) GitHubMirrorRemoval(ctx context.Context, rec *registry.Repo) (u
 			}
 		}
 	}
-	if f.Checks.Enabled {
+	required := f.Checks
+	if full, _ := reviewpolicy.FileFromConfig(files, rec); full.HasScript() {
+		if required, err = s.recentLandChecks(ctx, rec, full); err != nil {
+			return out, err
+		}
+	}
+	if required.Enabled {
 		ints, err := s.repoCIIntegrations(ctx, rec)
 		if err != nil {
 			return out, err
 		}
-		for _, name := range f.Checks.Required {
+		for _, name := range required.Required {
 			kind, _ := checks.ParseName(name)
 			if kind != "" && kind != checks.KindGitHub {
 				continue
@@ -68,6 +80,34 @@ func (s *Server) GitHubMirrorRemoval(ctx context.Context, rec *registry.Repo) (u
 		}
 	}
 	return out, nil
+}
+
+// mirrorRemovalLands is how many of the newest lands on the base branch
+// recentLandChecks reads.
+const mirrorRemovalLands = 20
+
+// recentLandChecks is, under a policy.star (whose required checks are per
+// review), the checks the newest lands on rec's base branch were held to
+// (LandedChecks): the checks the script asks for in practice, read without
+// running it on every open review each time the settings page renders.
+func (s *Server) recentLandChecks(ctx context.Context, rec *registry.Repo, f reviewpolicy.File) (checkpolicy.Policy, error) {
+	if s.reviews == nil {
+		return f.ScriptChecks(nil), nil
+	}
+	landed, err := s.reviews.ListReviews(ctx, rec.RepoID(), store.Filter{BaseBranch: rec.BaseBranch(), NewestLanded: mirrorRemovalLands, NoPatchsets: true})
+	if err != nil {
+		return checkpolicy.Policy{}, fmt.Errorf("list recent lands: %w", err)
+	}
+	var names []string
+	for _, r := range landed {
+		for _, name := range r.Review.LandedChecks {
+			if !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	slices.Sort(names)
+	return f.ScriptChecks(names), nil
 }
 
 // RemoveGitHubMirror unlinks rec's GitHub repository unless something

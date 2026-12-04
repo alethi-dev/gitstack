@@ -96,7 +96,8 @@ func (s *Server) onceTouches(ctx context.Context, rec *registry.Repo, rev *store
 // scriptChecksPolicies is the required-checks policy each of revs is
 // shown with: f.Checks without a script in force, else f.ScriptChecks of
 // the union of RequiredChecks over the review and the open reviews of
-// revs below it on its branch, which is what landing through it needs.
+// revs below it on its branch, which is what landing through it needs,
+// and for a landed review the checks its land was held to (LandedChecks).
 // result is a review's script result; one that fails adds nothing (its
 // approval already shows the failure).
 func scriptChecksPolicies(f reviewpolicy.File, revs []*store.Review, result func(*store.Review) (policyscript.Result, error)) []checkpolicy.Policy {
@@ -117,6 +118,10 @@ func scriptChecksPolicies(f reviewpolicy.File, revs []*store.Review, result func
 		}
 	}
 	for i, rev := range revs {
+		if rev != nil && rev.Status == store.StatusLanded {
+			out[i] = f.ScriptChecks(rev.LandedChecks)
+			continue
+		}
 		var required []string
 		for j, other := range revs {
 			if rev == nil || other == nil || own[j] == nil || other.BranchName != rev.BranchName ||
@@ -132,6 +137,34 @@ func scriptChecksPolicies(f reviewpolicy.File, revs []*store.Review, result func
 		out[i] = f.ScriptChecks(required)
 	}
 	return out
+}
+
+// reviewChecksPolicy is the required-checks policy of a land through rev:
+// the base's [checks] without a script in force, else the union of
+// check(...) over rev and the open reviews below it on its branch
+// (scriptChecksPolicies), each script run as the stack view runs it. A
+// landed rev has the checks its land was held to. A nil rev has the base's
+// policy as it stands.
+func (s *Server) reviewChecksPolicy(ctx context.Context, rec *registry.Repo, rev *store.Review) (checkpolicy.Policy, error) {
+	f, err := s.loadPolicyFile(ctx, rec)
+	if err != nil {
+		return checkpolicy.Policy{}, err
+	}
+	if !f.HasScript() || rev == nil || rev.Status != store.StatusOpen {
+		return scriptChecksPolicies(f, []*store.Review{rev}, nil)[0], nil
+	}
+	open, err := s.reviews.ListReviews(ctx, repoID(rec), store.Filter{Branch: rev.BranchName, Status: store.StatusOpen})
+	if err != nil {
+		return checkpolicy.Policy{}, fmt.Errorf("list the stack's open reviews: %w", err)
+	}
+	revs := []*store.Review{rev}
+	for i := range open {
+		if r := &open[i].Review; r.ReviewID != rev.ReviewID && r.PositionInStack < rev.PositionInStack {
+			revs = append(revs, r)
+		}
+	}
+	prAuthors := reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(rec)))
+	return scriptChecksPolicies(f, revs, s.reviewsScripts(ctx, rec, f, prAuthors, revs).result)[0], nil
 }
 
 // landScript is what a land's policy.star results ask of the batch beyond
