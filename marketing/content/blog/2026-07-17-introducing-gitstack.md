@@ -175,14 +175,15 @@ The end state I want is a forge you can run without GitHub in the loop at all.
 That is going to take a while. Until then, the mirror is what lets you use the
 review workflow today without giving up everything else GitHub does for you.
 
-## Closed source, for now
+## Open source
 
-**The `gs` CLI is closed source today, and there is no self-hosted build you can
-run on your own hardware.** I am a big fan of open source and I am open to
-opening this up in the future. I have not worked out the right way to do it yet,
-so for now it stays closed.
+**GitStack is open source, with the server under the AGPL and the `gs` CLI
+under Apache 2.0, and you can run it on your own hardware.** The code is at
+[gitstack.sh/alethi-dev/gitstack](https://gitstack.sh/alethi-dev/gitstack),
+and I wrote about why in
+[The AI labs are rebuilding source control. What about the rest of us?](/blog/the-rest-of-us)
 
-Your code is not locked in behind that. **Your repository is a Git repository and
+Your code is not locked in. **Your repository is a Git repository and
 GitStack speaks the Git protocol, so `git clone` works against it with stock Git
 and no `gs` installed.** Reviews, comment threads, and replies live on the
 server, and the API returns all of them. If you decide GitStack was a mistake,
@@ -224,3 +225,11 @@ Follow along by [RSS](/blog/rss.xml), or find me on
 [GitHub](https://github.com/grindlemire),
 [LinkedIn](https://www.linkedin.com/in/joelholsteen/), and
 [Bluesky](https://bsky.app/profile/grindlemire.bsky.social).
+
+---
+
+**Updates**
+
+- December 4, 2026: the "Open source" section replaces "Closed source, for
+  now", which said the `gs` CLI was closed source and there was no
+  self-hosted build. GitStack has since been open-sourced.
