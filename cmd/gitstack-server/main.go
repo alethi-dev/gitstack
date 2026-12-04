@@ -41,10 +41,11 @@ import (
 // CLI subcommand. Refuses to run unless cfg.Auth.DevAuth == true; on
 // success prints the plaintext token (followed by a single newline) to w.
 // admin also makes the user a site admin, so a dev user needs no
-// GITSTACK_ADMIN_ACCOUNTS entry.
+// GITSTACK_ADMIN_ACCOUNTS entry. agent mints an agent's token
+// (devices.Device.Agent), as gs login --agent does.
 // Returns the exact spec error message on refusal so integration tests
 // can match it verbatim.
-func mintDeviceTokenAction(ctx context.Context, cfg *config.Config, handle, name string, admin bool, email string, w io.Writer) error {
+func mintDeviceTokenAction(ctx context.Context, cfg *config.Config, handle, name string, admin, agent bool, email string, w io.Writer) error {
 	if !cfg.Auth.DevAuth {
 		return fmt.Errorf("dev mint-device-token requires GITSTACK_DEV_AUTH=true")
 	}
@@ -55,7 +56,7 @@ func mintDeviceTokenAction(ctx context.Context, cfg *config.Config, handle, name
 	defer sqlDB.Close()
 	us := users.NewSQLiteStore(sqlDB)
 	ds := devices.NewSQLiteStore(sqlDB)
-	tok, _, err := devauth.MintDeviceToken(ctx, us, ds, handle, name)
+	tok, _, err := devauth.MintDeviceToken(ctx, us, ds, handle, name, agent)
 	if err != nil {
 		return err
 	}
@@ -182,6 +183,7 @@ func newCommand() *cli.Command {
 							&cli.StringFlag{Name: "handle", Required: true, Usage: "user handle (lowercase, alphanumeric+hyphen)"},
 							&cli.StringFlag{Name: "name", Required: true, Usage: "device name (e.g. joel-mbp, ci-runner-3)"},
 							&cli.BoolFlag{Name: "admin", Usage: "also make the user a site admin"},
+							&cli.BoolFlag{Name: "agent", Usage: "mint an agent token, as gs login --agent does"},
 							&cli.StringFlag{Name: "email", Usage: "also set the user's account email (their commits count as theirs)"},
 						},
 						Action: func(ctx context.Context, c *cli.Command) error {
@@ -189,7 +191,7 @@ func newCommand() *cli.Command {
 							if err != nil {
 								return err
 							}
-							return mintDeviceTokenAction(ctx, rt.Config, c.String("handle"), c.String("name"), c.Bool("admin"), c.String("email"), os.Stdout)
+							return mintDeviceTokenAction(ctx, rt.Config, c.String("handle"), c.String("name"), c.Bool("admin"), c.Bool("agent"), c.String("email"), os.Stdout)
 						},
 					},
 					{

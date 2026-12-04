@@ -360,7 +360,7 @@ func TestGitHubOAuthCallbackForGSLoginLeavesHandshakePending(t *testing.T) {
 	store := clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t)))
 	srv.WithCLIHandshake(store)
 	verifier := "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	id, _, err := store.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", "203.0.113.7", false)
+	id, _, err := store.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", "203.0.113.7", clihandshake.BeginOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

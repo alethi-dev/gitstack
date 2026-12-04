@@ -20,7 +20,7 @@ func dev(ctx context.Context) error {
 	switch sub {
 	case "", "-h", "--help", "help":
 		return helpFor("dev")
-	case "reset", "adduser", "rmuser", "users":
+	case "reset", "adduser", "rmuser", "agent", "users":
 		return &usageError{
 			text: fmt.Sprintf("`%s` is sandbox-only — the dev env uses real GitHub auth and persistent state.\nTry `mage sandbox %s`.", sub, sub),
 			code: 2,

@@ -12,11 +12,23 @@ import (
 	"github.com/pkg/errors"
 )
 
-// mintToken runs `gitstack-server dev mint-device-token` and returns the token.
-func mintToken(ctx context.Context, p Profile, handle string) (string, error) {
+// agentTokenFile is the file under a sandbox user's dir holding the agent
+// token `mage sandbox agent` minted for them.
+const agentTokenFile = "agent-token"
+
+// agentProfileHandle names the gs auth profile of handle's agent token:
+// sandbox-<port>-<handle>-agent, so `gs-as <handle>-agent` acts as it.
+func agentProfileHandle(handle string) string { return handle + "-agent" }
+
+// mintToken runs `gitstack-server dev mint-device-token` and returns the
+// token; agent mints an agent's token (gs login --agent).
+func mintToken(ctx context.Context, p Profile, handle string, agent bool) (string, error) {
+	args := []string{"dev", "mint-device-token", "--handle", handle, "--name", handle + "-sandbox"}
+	if agent {
+		args = []string{"dev", "mint-device-token", "--handle", handle, "--name", handle + "-agent", "--agent"}
+	}
 	out, err := cmd.Output(ctx,
-		cmd.WithCMD(filepath.Join(p.BinDir, "gitstack-server"),
-			"dev", "mint-device-token", "--handle", handle, "--name", handle+"-sandbox"),
+		cmd.WithCMD(filepath.Join(p.BinDir, "gitstack-server"), args...),
 		cmd.WithEnv("GITSTACK_ENV_FILE="+p.EnvFile))
 	if err != nil {
 		return "", errors.Wrapf(err, "mint token for %s", handle)
@@ -31,6 +43,13 @@ func mintToken(ctx context.Context, p Profile, handle string) (string, error) {
 // gs verifies the sandbox in pure Go and points git at the CA, so neither
 // asks the macOS trust service, which agent sandboxes block.
 func persistCreds(ctx context.Context, p Profile, handle, token string) error {
+	return persistProfile(ctx, p, handle, handle, token)
+}
+
+// persistProfile is persistCreds into the profile named for profileHandle
+// (sandboxProfileName), signed in as handle: an agent token's profile is
+// its user's handle with -agent.
+func persistProfile(ctx context.Context, p Profile, profileHandle, handle, token string) error {
 	caFile, err := sandboxCAFile(ctx, p)
 	if err != nil {
 		return err
@@ -38,7 +57,7 @@ func persistCreds(ctx context.Context, p Profile, handle, token string) error {
 	return cmd.Run(ctx,
 		cmd.WithCMD(filepath.Join(p.BinDir, "gitstack-server"),
 			"dev", "persist-gs-creds", "--server", p.BaseURL(), "--token", token,
-			"--profile", sandboxProfileName(p, handle), "--handle", handle,
+			"--profile", sandboxProfileName(p, profileHandle), "--handle", handle,
 			"--ca-file", caFile),
 		cmd.WithEnv("GITSTACK_ENV_FILE="+p.EnvFile))
 }
@@ -73,6 +92,11 @@ func refreshUserProfiles(ctx context.Context, p Profile) error {
 		if err := persistCreds(ctx, p, u.Name(), trim(tok)); err != nil {
 			return errors.Wrapf(err, "refresh auth profile for %s", u.Name())
 		}
+		if tok, err := os.ReadFile(filepath.Join(p.UsersDir, u.Name(), agentTokenFile)); err == nil {
+			if err := persistProfile(ctx, p, agentProfileHandle(u.Name()), u.Name(), trim(tok)); err != nil {
+				return errors.Wrapf(err, "refresh agent auth profile for %s", u.Name())
+			}
+		}
 	}
 	return nil
 }
@@ -81,7 +105,7 @@ func refreshUserProfiles(ctx context.Context, p Profile) error {
 // grants a repo role. The single path shared by the seed and `mage sandbox
 // adduser`.
 func addUser(ctx context.Context, p Profile, repoName, handle, role string) error {
-	token, err := mintToken(ctx, p, handle)
+	token, err := mintToken(ctx, p, handle, false)
 	if err != nil {
 		return err
 	}
@@ -124,10 +148,30 @@ func rmUser(ctx context.Context, p Profile, repoName, handle string) error {
 	if err := grantRole(ctx, p, repoName, handle, "none"); err != nil {
 		return err
 	}
-	if dir := sandboxProfileDir(p, handle); dir != "" {
-		if err := os.RemoveAll(dir); err != nil {
-			return errors.Wrapf(err, "remove auth profile for %s", handle)
+	for _, prof := range []string{handle, agentProfileHandle(handle)} {
+		if dir := sandboxProfileDir(p, prof); dir != "" {
+			if err := os.RemoveAll(dir); err != nil {
+				return errors.Wrapf(err, "remove auth profile for %s", prof)
+			}
 		}
 	}
 	return os.RemoveAll(filepath.Join(p.UsersDir, handle))
+}
+
+// addAgentToken mints an agent token for handle, an existing sandbox user,
+// keeps it in users/<handle>/agent-token and signs it in as the auth
+// profile sandbox-<port>-<handle>-agent. Minting again replaces the token
+// the profile holds; the older token stays valid until it is revoked.
+func addAgentToken(ctx context.Context, p Profile, handle string) error {
+	if _, err := os.Stat(filepath.Join(p.UsersDir, handle, "token")); err != nil {
+		return errors.Errorf("unknown sandbox user %s (run 'mage sandbox adduser %s' first)", handle, handle)
+	}
+	token, err := mintToken(ctx, p, handle, true)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(p.UsersDir, handle, agentTokenFile), []byte(token+"\n"), 0o600); err != nil {
+		return errors.Wrapf(err, "write agent token for %s", handle)
+	}
+	return persistProfile(ctx, p, agentProfileHandle(handle), handle, token)
 }

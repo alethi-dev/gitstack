@@ -106,6 +106,20 @@ type Pending struct {
 	// code, before a gs that prints it was published; Approve skips
 	// CheckCode.
 	CodeOptional bool
+	// Agent is set on a login that asks for an agent's token
+	// (gs login --agent): the device Approve creates is an agent's
+	// (devices.Device.Agent).
+	Agent bool
+}
+
+// BeginOptions are the choices a login is begun with, beside its
+// challenge, device name and address.
+type BeginOptions struct {
+	// CodeOptional marks a login whose approval needs no code
+	// (Pending.CodeOptional).
+	CodeOptional bool
+	// Agent asks for an agent's token (Pending.Agent).
+	Agent bool
 }
 
 // Errors returned by Begin and Claim. The HTTP layer maps them to the
@@ -282,12 +296,12 @@ func pendingGroup(p Pending) string {
 // Pending{Status: StatusPending, ExpiresAt: now+TTL}, and returns the
 // handshake_id and the user code (XXXX-XXXX) for gs to print. startIP is
 // the begin request's client IP ("" when unknown), shown on the confirm
-// page. codeOptional marks a login whose approval needs no code
-// (Pending.CodeOptional). When startIP already holds MaxPendingPerIP
+// page. opts carries whether the approval needs no code and whether the
+// token is an agent's (BeginOptions). When startIP already holds MaxPendingPerIP
 // pending handshakes, the oldest of them is dropped. Returns an error on
 // empty inputs, and ErrStoreFull when MaxPending rows are already in
 // flight (recovers as rows are claimed or expire).
-func (s *Store) Begin(ctx context.Context, codeChallenge, deviceName, startIP string, codeOptional bool) (string, string, error) {
+func (s *Store) Begin(ctx context.Context, codeChallenge, deviceName, startIP string, opts BeginOptions) (string, string, error) {
 	if strings.TrimSpace(codeChallenge) == "" {
 		return "", "", fmt.Errorf("code_challenge is required")
 	}
@@ -319,7 +333,8 @@ func (s *Store) Begin(ctx context.Context, codeChallenge, deviceName, startIP st
 		StartIP:       startIP,
 		Status:        StatusPending,
 		ExpiresAt:     now.Add(TTL),
-		CodeOptional:  codeOptional,
+		CodeOptional:  opts.CodeOptional,
+		Agent:         opts.Agent,
 	}
 	if err := s.items.Put(ctx, id, p, p.ExpiresAt); err != nil {
 		if errors.Is(err, ttlstore.ErrFull) {

@@ -19,7 +19,7 @@ func TestMintDeviceTokenInsertsUserAndDevice(t *testing.T) {
 	us := users.NewSQLiteStore(sqlDB)
 	ds := devices.NewSQLiteStore(sqlDB)
 
-	tok, deviceULID, err := MintDeviceToken(context.Background(), us, ds, "joel", "test-cli")
+	tok, deviceULID, err := MintDeviceToken(context.Background(), us, ds, "joel", "test-cli", false)
 	if err != nil {
 		t.Fatalf("MintDeviceToken: %v", err)
 	}
@@ -50,6 +50,25 @@ func TestMintDeviceTokenInsertsUserAndDevice(t *testing.T) {
 	if d.Name != "test-cli" {
 		t.Errorf("Device.Name = %q; want test-cli", d.Name)
 	}
+	if d.Agent {
+		t.Error("Device.Agent = true; want a person's token")
+	}
+}
+
+// agent mints an agent's token for the same user.
+func TestMintDeviceTokenMintsAnAgentToken(t *testing.T) {
+	sqlDB := dbtest.Open(t)
+	us := users.NewSQLiteStore(sqlDB)
+	ds := devices.NewSQLiteStore(sqlDB)
+
+	tok, _, err := MintDeviceToken(context.Background(), us, ds, "joel", "joel-agent", true)
+	if err != nil {
+		t.Fatalf("MintDeviceToken: %v", err)
+	}
+	d, ok := ds.ByTokenHash(context.Background(), auth.HashToken(tok))
+	if !ok || !d.Agent {
+		t.Errorf("Device.Agent = %v (ok %v); want true", d.Agent, ok)
+	}
 }
 
 func TestMintDeviceTokenReusesExistingUser(t *testing.T) {
@@ -57,13 +76,13 @@ func TestMintDeviceTokenReusesExistingUser(t *testing.T) {
 	us := users.NewSQLiteStore(sqlDB)
 	ds := devices.NewSQLiteStore(sqlDB)
 
-	_, _, err := MintDeviceToken(context.Background(), us, ds, "joel", "first")
+	_, _, err := MintDeviceToken(context.Background(), us, ds, "joel", "first", false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	first, _ := us.ByHandle(context.Background(), "joel")
 
-	tok2, _, err := MintDeviceToken(context.Background(), us, ds, "joel", "second")
+	tok2, _, err := MintDeviceToken(context.Background(), us, ds, "joel", "second", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,10 +107,10 @@ func TestMintDeviceTokenRejectsInvalidHandle(t *testing.T) {
 	us := users.NewSQLiteStore(sqlDB)
 	ds := devices.NewSQLiteStore(sqlDB)
 
-	if _, _, err := MintDeviceToken(context.Background(), us, ds, "Bad Handle!", "x"); err == nil {
+	if _, _, err := MintDeviceToken(context.Background(), us, ds, "Bad Handle!", "x", false); err == nil {
 		t.Errorf("invalid handle: nil error; want failure")
 	}
-	if _, _, err := MintDeviceToken(context.Background(), us, ds, "", "x"); err == nil {
+	if _, _, err := MintDeviceToken(context.Background(), us, ds, "", "x", false); err == nil {
 		t.Errorf("empty handle: nil error; want failure")
 	}
 }
@@ -100,7 +119,7 @@ func TestMintDeviceTokenRejectsEmptyDeviceName(t *testing.T) {
 	sqlDB := dbtest.Open(t)
 	us := users.NewSQLiteStore(sqlDB)
 	ds := devices.NewSQLiteStore(sqlDB)
-	if _, _, err := MintDeviceToken(context.Background(), us, ds, "joel", ""); err == nil {
+	if _, _, err := MintDeviceToken(context.Background(), us, ds, "joel", "", false); err == nil {
 		t.Errorf("empty device name: nil error; want failure")
 	}
 }

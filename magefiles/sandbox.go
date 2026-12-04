@@ -129,6 +129,8 @@ func sandbox(ctx context.Context) error {
 		return sandboxAddUser(ctx, p, rest)
 	case "rmuser":
 		return sandboxRmUser(ctx, p, rest)
+	case "agent":
+		return sandboxAgent(ctx, p, rest)
 	case "users":
 		return sandboxStatus(p)
 	case "perf":
@@ -397,6 +399,19 @@ func sandboxAddUser(ctx context.Context, p Profile, rest []string) error {
 		return err
 	}
 	fmt.Printf("added %s (%s); token: %s\n", handle, role, filepath.Join(p.UsersDir, handle, "token"))
+	return nil
+}
+
+func sandboxAgent(ctx context.Context, p Profile, rest []string) error {
+	if len(rest) < 1 {
+		return errors.New("usage: mage sandbox agent <handle>")
+	}
+	handle := rest[0]
+	if err := addAgentToken(ctx, p, handle); err != nil {
+		return err
+	}
+	fmt.Printf("agent token for %s: %s\n  act as it: ./dev/sandbox/gs-as %s <gs args...>\n",
+		handle, filepath.Join(p.UsersDir, handle, agentTokenFile), agentProfileHandle(handle))
 	return nil
 }
 

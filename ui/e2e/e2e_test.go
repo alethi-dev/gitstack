@@ -231,7 +231,7 @@ func TestReviewViewerE2E(t *testing.T) {
 	cliStore := clihandshake.NewStore(time.Now, devs)
 	// Each returns the login's id and the user code gs would print.
 	beginCLI := func(ip string) (string, string) {
-		id, code, err := cliStore.Begin(context.Background(), strings.Repeat("e2e0", 16), "e2e-laptop", ip, false)
+		id, code, err := cliStore.Begin(context.Background(), strings.Repeat("e2e0", 16), "e2e-laptop", ip, clihandshake.BeginOptions{})
 		if err != nil {
 			t.Fatalf("begin handshake: %v", err)
 		}

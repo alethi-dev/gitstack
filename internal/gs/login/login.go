@@ -153,6 +153,7 @@ type browserConfig struct {
 	skipGitConfig bool
 	profile       string
 	out           io.Writer
+	agent         bool
 }
 
 // WithBrowserOpen overrides the function used to launch a browser at
@@ -187,6 +188,12 @@ func WithOutput(w io.Writer) BrowserOption {
 	return func(c *browserConfig) { c.out = w }
 }
 
+// WithAgent asks the server for an agent's token: what is pushed or
+// approved with it counts as an agent's.
+func WithAgent() BrowserOption {
+	return func(c *browserConfig) { c.agent = true }
+}
+
 // WithProfile persists the minted credentials into the named auth profile
 // instead of the default one, leaving every other profile untouched.
 func WithProfile(name string) BrowserOption {
@@ -195,7 +202,8 @@ func WithProfile(name string) BrowserOption {
 
 // BrowserHandshake is the `gs login` browser-handshake flow:
 //  1. Generate a 32-byte random verifier; challenge = sha256_hex(verifier).
-//  2. POST {server}/api/v1/auth/cli/begin with (challenge, deviceName).
+//  2. POST {server}/api/v1/auth/cli/begin with (challenge, deviceName,
+//     and agent with WithAgent).
 //  3. Print the returned user_code, which the browser asks for before it
 //     approves (a server from before codes sends none), then print the
 //     returned browser_url and attempt to open it.
@@ -254,10 +262,14 @@ func Handshake(server, deviceName string, opts ...BrowserOption) (string, string
 	}
 	challenge := sha256HexHandshake(verifier)
 
-	beginResp, err := postJSON(server+"/api/v1/auth/cli/begin", map[string]string{
+	beginBody := map[string]any{
 		"code_challenge": challenge,
 		"device_name":    deviceName,
-	})
+	}
+	if cfg.agent {
+		beginBody["agent"] = true
+	}
+	beginResp, err := postJSON(server+"/api/v1/auth/cli/begin", beginBody)
 	if err != nil {
 		return "", "", "", fmt.Errorf("begin: %w", err)
 	}

@@ -19,6 +19,7 @@ func loginCommand() *cli.Command {
 		Flags: []cli.Flag{
 			&cli.StringFlag{Name: "server", Usage: "GitStack server URL", Value: config.DefaultServer},
 			&cli.StringFlag{Name: "device-name", Usage: "device label (default: hostname)"},
+			&cli.BoolFlag{Name: "agent", Usage: "mint an agent token: pushes and LGTMs made with it count as an agent's"},
 		},
 		Action: func(ctx context.Context, c *cli.Command) error {
 			if config.TokenFromEnv() {
@@ -50,6 +51,9 @@ func loginCommand() *cli.Command {
 			if target.Name != config.DefaultProfileName {
 				fmt.Printf("Signing in to profile %q (via %s)\n", target.Name, target.Source)
 				opts = append(opts, login.WithProfile(target.Name))
+			}
+			if c.Bool("agent") {
+				opts = append(opts, login.WithAgent())
 			}
 			if err := login.BrowserHandshake(c.String("server"), name, opts...); err != nil {
 				return err
