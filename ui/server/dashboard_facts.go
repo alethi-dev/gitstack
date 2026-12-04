@@ -94,7 +94,7 @@ func (f *repoFacts) size() int {
 		}
 	}
 	for _, pc := range f.PolicyChanges {
-		n += pc.Change.Size() + len(pc.NewScript)
+		n += pc.Size() + len(pc.NewScript)
 	}
 	return n
 }

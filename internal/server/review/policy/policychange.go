@@ -190,7 +190,7 @@ func (rc ReviewChange) clone() ReviewChange {
 }
 
 // size estimates the bytes rc holds, for the memo's bound.
-func (rc ReviewChange) size() int { return len(rc.NewScript) + rc.Change.Size() }
+func (rc ReviewChange) size() int { return len(rc.NewScript) + rc.Size() }
 
 // changeMemoMaxBytes bounds the policy change memo by the bytes it holds
 // (ReviewChange.size). One review's diffs alone can be a MiB, so a count
