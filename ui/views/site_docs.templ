@@ -227,15 +227,27 @@ templ SiteNotFound(d SiteNotFoundData) {
 	}) {
 		@SiteNav(SiteNavProps{Active: d.Section})
 		<main class="sd-notfound">
-			<p class="sd-notfound-code">404</p>
-			<h1>Page not found</h1>
-			if d.Section == "blog" {
-				<p>There is no blog post at this address.</p>
-				<a href="/blog">Back to the blog <span aria-hidden="true">→</span></a>
-			} else {
-				<p>There is no docs page at this address.</p>
-				<a href={ templ.URL(DocsHomeHref()) }>Back to the docs <span aria-hidden="true">→</span></a>
-			}
+			<section class="sd-notfound-card" aria-labelledby="sd-notfound-title">
+				<div class="sd-notfound-mark" aria-hidden="true">
+					@ghostStack()
+				</div>
+				<p class="sd-notfound-code">404 · page not found</p>
+				if d.Section == "blog" {
+					<h1 id="sd-notfound-title">There is no post here</h1>
+					<p class="sd-notfound-lede">This blog address does not match any post. It may have been renamed or never existed.</p>
+				} else {
+					<h1 id="sd-notfound-title">There is no docs page here</h1>
+					<p class="sd-notfound-lede">This docs address does not match any page. It may have been renamed or never existed.</p>
+				}
+				<div class="sd-notfound-actions">
+					if d.Section == "blog" {
+						<a class={ siteButtonClass(true, true, "") } href="/blog">Back to the blog</a>
+					} else {
+						<a class={ siteButtonClass(true, true, "") } href={ templ.URL(DocsHomeHref()) }>Back to the docs</a>
+					}
+					<a class={ siteButtonClass(false, true, "") } href="/">Go to the homepage</a>
+				</div>
+			</section>
 		</main>
 		@SiteFooter()
 		@siteIslands(d.Islands)

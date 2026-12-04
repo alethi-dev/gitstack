@@ -150,8 +150,13 @@ func TestDocsRoutes(t *testing.T) {
 			continue
 		}
 		doc := htmltest.Parse(t, body)
-		doc.AssertText("main.sd-notfound h1", "Page not found")
-		doc.Assert(`main.sd-notfound a[href="`+back+`"]`, `meta[name="robots"][content="noindex"]`)
+		h1 := "There is no docs page here"
+		if strings.HasPrefix(path, "/blog") {
+			h1 = "There is no post here"
+		}
+		doc.AssertText("main.sd-notfound h1", h1)
+		doc.AssertText("main.sd-notfound .sd-notfound-code", "404 · page not found")
+		doc.Assert(`main.sd-notfound a[href="`+back+`"]`, `main.sd-notfound a[href="/"]`, `meta[name="robots"][content="noindex"]`)
 	}
 }
 

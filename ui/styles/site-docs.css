@@ -1449,35 +1449,54 @@
 }
 
 /* ── Not found ───────────────────────────────────────────────────────── */
+/* Fills the window between the nav and the footer, so the footer sits at
+   the bottom on this short page, with the card centred in what is left. */
 .sd-notfound {
-  max-width: 820px;
-  margin: 0 auto;
-  padding: 96px 20px;
+  display: grid;
+  place-items: center;
+  min-height: calc(100dvh - 188px);
+  padding: 72px 20px;
+  box-sizing: border-box;
+}
+.sd-notfound-card {
+  width: 100%;
+  max-width: 520px;
+  text-align: center;
+}
+.sd-notfound-mark {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 28px;
 }
 .sd-notfound-code {
-  margin: 0 0 12px;
+  margin: 0 0 14px;
   font-family: var(--font-console-mono);
-  font-size: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
   color: var(--color-console-ink-50);
 }
 .sd-notfound h1 {
   margin: 0 0 12px;
   font-family: var(--font-sans);
-  font-size: 30px;
+  font-size: 28px;
   font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--color-console-ink-95);
 }
-.sd-notfound p {
-  margin: 0 0 24px;
+.sd-notfound-lede {
+  margin: 0 auto 28px;
+  max-width: 420px;
   font-size: 15px;
-  line-height: 1.65;
-  color: var(--color-console-ink-80);
+  line-height: 1.6;
+  color: var(--color-console-ink-65);
 }
-.site-page .sd-notfound a {
-  font-family: var(--font-console-mono);
-  font-size: 12px;
-  color: var(--color-console-blue);
+.sd-notfound-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
 }
 
 /* ── Prose that only docs and posts use ──────────────────────────────── */
