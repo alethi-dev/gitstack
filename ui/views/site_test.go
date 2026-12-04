@@ -170,17 +170,50 @@ func TestSiteNav_HomeSectionLinks(t *testing.T) {
 	render(context.Background()).Assert(
 		`.site-nav-section[href="/#pricing"]`,
 		`[data-site-menu] a[href="/#pricing"]`,
-		`.site-footer a[href="/#pricing"]`,
-		`.site-footer a[href="/#try"]`,
+		`.site-footer a[href="/#pricing"][data-site-scroll-to="pricing"]`,
 	)
 	doc := render(views.WithSiteHandle(context.Background(), "dev"))
 	doc.Assert(
 		`.site-nav-section[href="/marketing#pricing"]`,
 		`[data-site-menu] a[href="/marketing#pricing"]`,
 		`.site-footer a[href="/marketing#pricing"]`,
-		`.site-footer a[href="/marketing#try"]`,
 	)
 	doc.AssertNone(`a[href^="/#"]`)
+}
+
+// The footer is one row of links, then the legal line with the legal pages.
+// The repo and sign-in are console pages, so their links load in full.
+func TestSiteFooter_Links(t *testing.T) {
+	var sb strings.Builder
+	if err := views.SiteFooter().Render(context.Background(), &sb); err != nil {
+		t.Fatal(err)
+	}
+	doc := htmltest.Parse(t, sb.String())
+	var got []string
+	for _, a := range doc.All(`.site-footer nav[aria-label="Footer"] a`) {
+		got = append(got, a.Text()+" "+a.Attr("href"))
+	}
+	want := []string{
+		"Docs " + views.DocsHomeHref(),
+		"Pricing /#pricing",
+		"Changelog /changelog",
+		"Blog /blog",
+		"Source code https://gitstack.sh/alethi-dev/gitstack",
+		"Sign in /login",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("footer links =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	doc.Assert(
+		`.site-footer a[href="https://gitstack.sh/alethi-dev/gitstack"][hx-boost="false"]`,
+		`.site-footer a[href="/login"][hx-boost="false"]`,
+		`.site-footer a[href="/terms"]`,
+		`.site-footer a[href="/privacy"]`,
+		`.site-footer a[href="/dmca"]`,
+	)
+	if text := doc.Text(); !strings.Contains(text, "© 2026 Alethi LLC. Open source under AGPL-3.0 and Apache-2.0.") {
+		t.Errorf("footer has no legal line: %q", text)
+	}
 }
 
 // A doc or post whose markdown opens without a "# Title" still gets its

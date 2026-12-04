@@ -274,7 +274,7 @@ var Cards = []Card{
 	},
 	{
 		Group: "Site", Name: "Footer",
-		Doc:       "The site footer, a bg-1 band: brand line, product and company columns under mono caps heads, legal line.",
+		Doc:       "The site footer, a bg-1 band held to the page's width: the brand and one row of links, then a rule and the legal line with the legal pages.",
 		Source:    "ui/views/site_chrome.templ SiteFooter",
 		Component: views.SiteFooter, BodyClass: "site-page", Sheets: []string{"app.css", "site.css"},
 		Width: 1280,
