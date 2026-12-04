@@ -1,0 +1,412 @@
+package policy
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/alethi-dev/gitstack/internal/policyscript"
+	"github.com/alethi-dev/gitstack/internal/server/review/projection"
+	"github.com/alethi-dev/gitstack/internal/server/review/refs"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
+)
+
+// lg is one reviewer's LGTM given with a token of kind ("" or "human" a
+// person's, "agent", "system").
+func lg(kind string) projection.LGTM {
+	return projection.LGTM{Status: "active", ClientKind: kind}
+}
+
+// judgeInput is an ApprovalInput for author's review R1 on approvalsRepo
+// whose Script runs f's script for real.
+func judgeInput(f File, rev *store.Review, state map[string]projection.LGTM) ApprovalInput {
+	in := ApprovalInput{Repo: approvalsRepo, Review: rev, LGTMs: state, ResolveUser: resolveTest}
+	in.Script = func() (policyscript.Result, error) {
+		return ScriptRequirements(context.Background(), f, ScriptInput(rev, policyscript.Change{}, nil, resolveTest))
+	}
+	return in
+}
+
+func TestEvaluateApprovalsScript(t *testing.T) {
+	writer := &Approver{ULID: "author"}
+	for _, tt := range []struct {
+		name      string
+		reqs      string
+		lgtms     map[string]projection.LGTM
+		requested []string
+		org       []string
+		touches   bool
+		files     []string
+		code      string
+		missing   []string
+		have      int
+		needed    int
+		ownerNeed bool
+		warnings  []string
+		unmeet    bool
+	}{
+		{name: "no requirements", reqs: ""},
+		{name: "lgtms(1), none", reqs: "lgtms(1)", code: CodeNoLGTM, missing: []string{"needs an LGTM"}, needed: 1},
+		{name: "lgtms(1), a writer's", reqs: "lgtms(1)", lgtms: map[string]projection.LGTM{"w1": lg("")}, have: 1, needed: 1},
+		{name: "lgtms(1), the author's own", reqs: "lgtms(1)", lgtms: map[string]projection.LGTM{"author": lg("human")}, code: CodeNoLGTM, missing: []string{"needs an LGTM"}, needed: 1},
+		{name: "lgtms(1), an agent token of the author's account", reqs: "lgtms(1)", lgtms: map[string]projection.LGTM{"author": lg("agent")}, code: CodeNoLGTM, missing: []string{"needs an LGTM"}, needed: 1},
+		{name: "lgtms(1), a reader's", reqs: "lgtms(1)", lgtms: map[string]projection.LGTM{"rd": lg("")}, code: CodeNoLGTM, missing: []string{"needs an LGTM"}, needed: 1},
+		{name: "lgtms(1), withdrawn", reqs: "lgtms(1)", lgtms: map[string]projection.LGTM{"w1": {Status: "withdrawn"}}, code: CodeNoLGTM, missing: []string{"needs an LGTM"}, needed: 1},
+		{name: "lgtms(1), a system LGTM", reqs: "lgtms(1)", lgtms: map[string]projection.LGTM{"w1": lg("system")}, code: CodeNoLGTM, missing: []string{"needs an LGTM"}, needed: 1},
+		{name: "lgtms(1), an org member's", reqs: "lgtms(1)", lgtms: map[string]projection.LGTM{"om": lg("")}, org: []string{"om"}, have: 1, needed: 1},
+		{name: "lgtms(2), one", reqs: "lgtms(2)", lgtms: map[string]projection.LGTM{"w1": lg("")}, code: CodeNoLGTM, missing: []string{"needs 1 more LGTM (1 of 2)"}, have: 1, needed: 2},
+		{name: "lgtms(0) asks nothing", reqs: "lgtms(0)"},
+
+		{name: "HUMANS: an agent's", reqs: "lgtms(1, by = HUMANS)", lgtms: map[string]projection.LGTM{"w1": lg("agent")}, code: CodeNoLGTM, missing: []string{"needs an LGTM (humans)"}, needed: 1},
+		{name: "HUMANS: a person's", reqs: "lgtms(1, by = HUMANS)", lgtms: map[string]projection.LGTM{"w1": lg("human")}, have: 1, needed: 1},
+		{name: "HUMANS: no client kind is a person", reqs: "lgtms(1, by = HUMANS)", lgtms: map[string]projection.LGTM{"w1": lg("")}, have: 1, needed: 1},
+		{name: "AGENTS: an agent's", reqs: "lgtms(1, by = AGENTS)", lgtms: map[string]projection.LGTM{"w1": lg("agent")}, have: 1, needed: 1},
+		{name: "AGENTS: a person's", reqs: "lgtms(1, by = AGENTS)", lgtms: map[string]projection.LGTM{"w1": lg("")}, code: CodeNoLGTM, missing: []string{"needs an LGTM (agents)"}, needed: 1},
+		{name: "OWNERS: a writer's", reqs: "lgtms(1, by = OWNERS)", lgtms: map[string]projection.LGTM{"w1": lg("")}, code: CodeOwnersApproval, ownerNeed: true,
+			missing: []string{"needs an owner's LGTM"}, needed: 1},
+		{name: "OWNERS: an owner collaborator's", reqs: "lgtms(1, by = OWNERS)", lgtms: map[string]projection.LGTM{"boss": lg("")}, have: 1, needed: 1},
+		{name: "OWNERS: two with a reason", reqs: `lgtms(2, by = OWNERS, reason = "review engine")`, lgtms: map[string]projection.LGTM{"boss": lg("")}, code: CodeOwnersApproval, ownerNeed: true,
+			missing: []string{"needs 1 more owner LGTM (1 of 2, review engine)"}, have: 1, needed: 2},
+		{name: "OWNERS and HUMANS: an owner's agent", reqs: "lgtms(1, by = [OWNERS, HUMANS])", lgtms: map[string]projection.LGTM{"boss": lg("agent")}, code: CodeOwnersApproval, ownerNeed: true,
+			missing: []string{"needs an owner's LGTM (humans)"}, needed: 1},
+		{name: "OWNERS and HUMANS: an owner", reqs: "lgtms(1, by = [OWNERS, HUMANS])", lgtms: map[string]projection.LGTM{"boss": lg("human")}, have: 1, needed: 1},
+		{name: "OWNERS: more than there are", reqs: "lgtms(3, by = OWNERS)", code: CodeOwnersApproval, ownerNeed: true,
+			missing: []string{"needs 3 more owner LGTMs (0 of 3)"}, needed: 3, unmeet: true},
+
+		{name: "custom group: a member", reqs: `lgtms(1, by = group("dev1", "ghost"))`, lgtms: map[string]projection.LGTM{"w1": lg("")}, have: 1, needed: 1},
+		{name: "custom group: not a member", reqs: `lgtms(1, by = group("dev1", "ghost"))`, lgtms: map[string]projection.LGTM{"w2": lg("")}, code: CodeNoLGTM,
+			missing: []string{"needs an LGTM (dev1, ghost)"}, needed: 1},
+		{name: "custom group: named", reqs: `lgtms(1, by = group("dev1", name = "security"))`, code: CodeNoLGTM, missing: []string{"needs an LGTM (security)"}, needed: 1},
+		{name: "custom group: only unknown handles", reqs: `lgtms(1, by = group("ghost"))`, lgtms: map[string]projection.LGTM{"w1": lg("")}, code: CodeNoLGTM,
+			missing: []string{"needs an LGTM (ghost)"}, needed: 1, unmeet: true},
+		{name: "custom group: a reader member does not count", reqs: `lgtms(1, by = group("reader"))`, lgtms: map[string]projection.LGTM{"rd": lg("")}, code: CodeNoLGTM,
+			missing: []string{"needs an LGTM (reader)"}, needed: 1, unmeet: true},
+
+		{name: "reviewers: waiting", reqs: "reviewers()", requested: []string{"dev2"}, code: CodeReviewersPending, missing: []string{"waiting on dev2"}},
+		{name: "reviewers: approved", reqs: "reviewers()", requested: []string{"dev2"}, lgtms: map[string]projection.LGTM{"w2": lg("")}, have: 1},
+		{name: "reviewers: none requested", reqs: "reviewers()"},
+
+		{name: "any_of: one met", reqs: `any_of(lgtms(2), lgtms(1, by = group("dev3")))`, lgtms: map[string]projection.LGTM{"w3": lg("")}, have: 1},
+		{name: "any_of: none met", reqs: `any_of(lgtms(2), lgtms(1, by = group("dev3")))`, lgtms: map[string]projection.LGTM{"w1": lg("")}, code: CodeNoLGTM,
+			missing: []string{"needs 1 more LGTM (1 of 2) or needs an LGTM (dev3)"}, have: 1, needed: 2},
+		{name: "all_of nested in any_of", reqs: `any_of(lgtms(3), all_of(lgtms(1, by = HUMANS), lgtms(1, by = AGENTS)), reason = "auth")`,
+			lgtms: map[string]projection.LGTM{"w1": lg("agent")}, code: CodeNoLGTM,
+			missing: []string{"auth: needs 2 more LGTMs (1 of 3) or needs an LGTM (humans)"}, needed: 1},
+		{name: "all_of nested in any_of, met", reqs: `any_of(lgtms(3), all_of(lgtms(1, by = HUMANS), lgtms(1, by = AGENTS)))`,
+			lgtms: map[string]projection.LGTM{"w1": lg("agent"), "w2": lg("human")}, have: 2},
+		{name: "all_of with an owners lgtms is no_lgtm", reqs: `all_of(lgtms(1), lgtms(1, by = OWNERS))`, lgtms: map[string]projection.LGTM{"w1": lg("")}, code: CodeNoLGTM,
+			missing: []string{"needs an owner's LGTM"}, needed: 1},
+
+		{name: "block", reqs: `block("Schema queries changed without a migration")`, code: CodePolicyBlocked, missing: []string{"Schema queries changed without a migration"}},
+		{name: "warn", reqs: `warn("touches auth"), lgtms(1), warn("big diff")`, lgtms: map[string]projection.LGTM{"w1": lg("")}, have: 1, needed: 1, warnings: []string{"touches auth", "big diff"}},
+		{name: "check and signed are other gates'", reqs: `check("build"), signed("CLA.md")`},
+
+		{name: "every unmet listed, in code order", reqs: `reviewers(), lgtms(1, by = HUMANS), block("no"), lgtms(1, by = OWNERS), warn("w")`, requested: []string{"dev2"},
+			code: CodePolicyBlocked, ownerNeed: true, needed: 1, warnings: []string{"w"},
+			missing: []string{"no", "needs an owner's LGTM", "needs an LGTM (humans)", "waiting on dev2"}},
+		{name: "policy change needs an owner on top", reqs: "lgtms(1)", lgtms: map[string]projection.LGTM{"w1": lg("")}, touches: true,
+			code: CodeOwnersApproval, ownerNeed: true, missing: []string{"needs an owner's LGTM"}, have: 1, needed: 1},
+		{name: "policy change with an owner's LGTM", reqs: "lgtms(1)", lgtms: map[string]projection.LGTM{"boss": lg("")}, touches: true, have: 1, needed: 1},
+		{name: "the signed() file is owner-controlled", reqs: `signed("CLA.md")`, files: []string{"CLA.md"}, code: CodeOwnersApproval, ownerNeed: true,
+			missing: []string{"needs an owner's LGTM"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := fileWith(t, "", scriptOf(tt.reqs))
+			if f.Invalid != nil {
+				t.Fatalf("script invalid: %v", f.Invalid)
+			}
+			rev := &store.Review{ReviewID: "R1", AuthorULID: "author", BaseBranch: "main", BranchName: "fix", ReviewerULIDs: tt.requested}
+			in := judgeInput(f, rev, tt.lgtms)
+			in.OrgMembers, in.TouchesPolicy = tt.org, touches(tt.touches)
+			in.ChangedFiles = func() ([]string, error) { return tt.files, nil }
+			st, err := EvaluateApprovals(f, in, writer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !st.Script || st.Code != tt.code || !reflect.DeepEqual(st.Missing(), tt.missing) || st.LGTMs != tt.have || st.Needed != tt.needed ||
+				st.OwnerLGTMNeeded != tt.ownerNeed || !reflect.DeepEqual(st.Warnings, tt.warnings) || st.Unmeetable != tt.unmeet {
+				t.Fatalf("status = %+v\nmissing %q\nwant code %q missing %q have %d needed %d ownerNeed %v warnings %q unmeetable %v",
+					st, st.Missing(), tt.code, tt.missing, tt.have, tt.needed, tt.ownerNeed, tt.warnings, tt.unmeet)
+			}
+			if st.Approved() != (tt.code == "") {
+				t.Fatalf("Approved = %v with code %q", st.Approved(), st.Code)
+			}
+		})
+	}
+}
+
+func TestScriptStatusText(t *testing.T) {
+	f := fileWith(t, "", scriptOf(`lgtms(1, by = HUMANS), reviewers(), warn("big")`))
+	rev := &store.Review{ReviewID: "R1", AuthorULID: "author", ReviewerULIDs: []string{"dev2"}}
+	st, err := EvaluateApprovals(f, judgeInput(f, rev, map[string]projection.LGTM{"w1": lg("agent")}), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := st.Message(), "needs an LGTM (humans); waiting on dev2"; got != want {
+		t.Errorf("Message = %q, want %q", got, want)
+	}
+	if got, want := st.RequiredAction(), "ask a writer or owner to lgtm"; got != want {
+		t.Errorf("RequiredAction = %q, want %q", got, want)
+	}
+	d := st.Details()
+	if d["requirement"] != "lgtms(1, by = HUMANS)" || !reflect.DeepEqual(d["warnings"], []string{"big"}) || d["lgtms"] != 0 || d["lgtms_needed"] != 1 {
+		t.Errorf("Details = %v", d)
+	}
+	if st.Rule != "humans" {
+		t.Errorf("Rule = %q, want the requirement's label", st.Rule)
+	}
+
+	// A policy change leads with the owner-controlled refusal.
+	in := judgeInput(f, rev, map[string]projection.LGTM{"w1": lg(""), "w2": lg("")})
+	in.TouchesPolicy = touches(true)
+	st, _ = EvaluateApprovals(f, in, nil)
+	if got, want := st.Message(), "changes to owner-controlled .gitstack policy require an owner LGTM"; got != want || st.RequiredAction() != "ask a repo owner to lgtm" {
+		t.Errorf("Message = %q (action %q), want %q", got, st.RequiredAction(), want)
+	}
+
+	// A block leads, and is what to fix.
+	f = fileWith(t, "", scriptOf(`block("no migration"), lgtms(1)`))
+	st, _ = EvaluateApprovals(f, judgeInput(f, rev, nil), nil)
+	if st.Code != CodePolicyBlocked || st.Message() != "no migration; needs an LGTM" ||
+		st.RequiredAction() != "change the review so the landing policy no longer blocks it" || st.Details()["requirement"] != `block("no migration")` {
+		t.Errorf("block: code %q message %q action %q details %v", st.Code, st.Message(), st.RequiredAction(), st.Details())
+	}
+}
+
+// An unknown pull request pusher means no LGTM counts, under a script too.
+func TestEvaluateApprovalsScriptUnknownPusher(t *testing.T) {
+	f := fileWith(t, "", scriptOf("lgtms(1)"))
+	rev := prReview(prPatchset(1, store.PatchsetKindInitial, refs.SystemULID, 0))
+	st, err := EvaluateApprovals(f, judgeInput(f, rev, map[string]projection.LGTM{"w1": lg("")}), nil)
+	if err != nil || st.Code != CodeNoLGTM || !st.UnknownPusher || !st.Unmeetable || !reflect.DeepEqual(st.Missing(), []string{unknownPusherPhrase}) {
+		t.Fatalf("status = %+v, %v", st, err)
+	}
+}
+
+func TestEvaluateApprovalsScriptBypass(t *testing.T) {
+	writer, owner := &Approver{ULID: "author"}, &Approver{ULID: "owner"}
+	admin := &Approver{ULID: "someone", IsAdmin: true}
+	rev := &store.Review{ReviewID: "R1", AuthorULID: "author"}
+	bypassOff := "[approvals]\nowners_bypass = false\n"
+	for _, tt := range []struct {
+		name     string
+		toml     string
+		caller   *Approver
+		bypassed bool
+		code     string
+	}{
+		{name: "owner bypasses", caller: owner, bypassed: true},
+		{name: "site admin bypasses", toml: bypassOff, caller: admin, bypassed: true},
+		{name: "owner judged with owners_bypass off", toml: bypassOff, caller: owner, code: CodePolicyBlocked},
+		{name: "writer judged", caller: writer, code: CodePolicyBlocked},
+		{name: "automerge never bypasses", caller: nil, code: CodePolicyBlocked},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := fileWith(t, tt.toml, scriptOf(`block("no"), warn("w")`))
+			in := judgeInput(f, rev, nil)
+			in.NewScript = func() (policyscript.Result, bool, error) { return policyscript.Result{}, true, errors.New("broken") }
+			st, err := EvaluateApprovals(f, in, tt.caller)
+			if err != nil || st.Bypassed != tt.bypassed || st.Code != tt.code || !reflect.DeepEqual(st.Warnings, []string{"w"}) {
+				t.Fatalf("status = %+v, %v; want bypassed %v code %q and the warning", st, err, tt.bypassed, tt.code)
+			}
+		})
+	}
+}
+
+func TestEvaluateApprovalsScriptErrors(t *testing.T) {
+	writer, owner := &Approver{ULID: "author"}, &Approver{ULID: "owner"}
+	rev := &store.Review{ReviewID: "R1", AuthorULID: "author"}
+	bypassOff := "[approvals]\nowners_bypass = false\n"
+	broken := "def review(r):\n    return [lgtms(r.nope)]\n"
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, tt := range []struct {
+		name     string
+		toml     string
+		script   string
+		run      func(File, *store.Review) func() (policyscript.Result, error)
+		caller   *Approver
+		code     string
+		invalid  string
+		bypassed bool
+	}{
+		{name: "runtime error refuses a writer", script: broken, caller: writer, code: CodePolicyInvalid, invalid: policyscript.Path + ":2:"},
+		{name: "runtime error refuses automerge", script: broken, caller: nil, code: CodePolicyInvalid, invalid: "has no .nope field"},
+		{name: "runtime error: the owner lands under the defaults", toml: bypassOff, script: broken, caller: owner, bypassed: true},
+		{name: "two agreements are invalid", script: scriptOf(`signed("A.md"), signed("B.md")`), caller: writer, code: CodePolicyInvalid, invalid: `signed("A.md") and signed("B.md")`},
+		{name: "the same agreement twice is fine", script: scriptOf(`signed("A.md"), signed("A.md")`), caller: writer},
+		{name: "a canceled run is unavailable", script: scriptOf("lgtms(1)"), caller: writer, code: CodePolicyUnavailable,
+			run: func(f File, rev *store.Review) func() (policyscript.Result, error) {
+				return func() (policyscript.Result, error) {
+					return ScriptRequirements(canceledCtx, f, ScriptInput(rev, policyscript.Change{Commits: []policyscript.Commit{{SHA: "canceled"}}}, nil, nil))
+				}
+			}},
+		{name: "a canceled run is unavailable to the owner too", toml: bypassOff, script: scriptOf("lgtms(1)"), caller: owner, code: CodePolicyUnavailable,
+			run: func(File, *store.Review) func() (policyscript.Result, error) {
+				return func() (policyscript.Result, error) { return policyscript.Result{}, context.DeadlineExceeded }
+			}},
+		{name: "no script result is unavailable", script: scriptOf("lgtms(1)"), caller: writer, code: CodePolicyUnavailable,
+			run: func(File, *store.Review) func() (policyscript.Result, error) { return nil }},
+		{name: "a compile error is an invalid file", script: "def review(r)\n", caller: writer, code: CodePolicyInvalid, invalid: policyscript.Path + ":2:1: got newline"},
+		{name: "a compile error: the owner lands", script: "def review(r)\n", caller: owner, bypassed: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := fileWith(t, tt.toml, tt.script)
+			in := judgeInput(f, rev, nil)
+			in.ChangedFiles = func() ([]string, error) { return []string{"main.go"}, nil }
+			if tt.run != nil {
+				in.Script = tt.run(f, rev)
+			}
+			st, err := EvaluateApprovals(f, in, tt.caller)
+			if err != nil || st.Code != tt.code || st.Bypassed != tt.bypassed || !strings.Contains(st.Invalid, tt.invalid) {
+				t.Fatalf("status = %+v, %v; want code %q bypassed %v invalid %q", st, err, tt.code, tt.bypassed, tt.invalid)
+			}
+		})
+	}
+}
+
+// Decision 10: a review whose own new policy.star fails is blocked, under
+// a base with or without a script.
+func TestEvaluateApprovalsSelfCheck(t *testing.T) {
+	writer, owner := &Approver{ULID: "author"}, &Approver{ULID: "owner"}
+	rev := &store.Review{ReviewID: "R1", AuthorULID: "author"}
+	fails := func() (policyscript.Result, bool, error) {
+		return policyscript.Result{}, true, &policyscript.Error{Pos: "3:7", Msg: "undefined: f"}
+	}
+	for _, tt := range []struct {
+		name    string
+		file    File
+		lgtms   map[string]projection.LGTM
+		caller  *Approver
+		newRun  func() (policyscript.Result, bool, error)
+		code    string
+		missing []string
+	}{
+		{name: "no script at the base", file: DefaultFile(), caller: writer, newRun: fails, code: CodePolicyBlocked,
+			missing: []string{"this review's policy.star fails: .gitstack/policy.star:3:7: undefined: f"}},
+		{name: "with a script at the base", file: fileWith(t, "", scriptOf("lgtms(1)")), caller: writer, newRun: fails, code: CodePolicyBlocked,
+			missing: []string{"this review's policy.star fails: .gitstack/policy.star:3:7: undefined: f", "needs an LGTM"}},
+		{name: "the review does not change it", file: DefaultFile(), caller: writer,
+			newRun: func() (policyscript.Result, bool, error) { return policyscript.Result{}, false, errors.New("unused") }},
+		{name: "the new script runs", file: DefaultFile(), caller: writer,
+			newRun: func() (policyscript.Result, bool, error) { return policyscript.Result{}, true, nil }},
+		{name: "the owner bypasses it", file: DefaultFile(), caller: owner, newRun: fails},
+		{name: "a canceled self-check is unavailable", file: DefaultFile(), caller: writer, code: CodePolicyUnavailable, missing: []string{"can't read the landing policy, try again"},
+			newRun: func() (policyscript.Result, bool, error) { return policyscript.Result{}, true, context.Canceled }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			in := judgeInput(tt.file, rev, tt.lgtms)
+			in.NewScript = tt.newRun
+			st, err := EvaluateApprovals(tt.file, in, tt.caller)
+			if err != nil || st.Code != tt.code || !reflect.DeepEqual(st.Missing(), tt.missing) {
+				t.Fatalf("status = %+v, %v (missing %q); want code %q missing %q", st, err, st.Missing(), tt.code, tt.missing)
+			}
+			if tt.code == CodePolicyBlocked {
+				if st.RequiredAction() != "fix the review's "+policyscript.Path || st.Message() != strings.Join(tt.missing, "; ") {
+					t.Fatalf("action %q message %q", st.RequiredAction(), st.Message())
+				}
+			}
+		})
+	}
+}
+
+// Without a script the judge never asks for one.
+func TestEvaluateApprovalsNoScriptIgnoresScriptInput(t *testing.T) {
+	f := DefaultFile()
+	f.Approvals.MinLGTMs, f.HasApprovals = 1, true
+	in := ApprovalInput{Repo: approvalsRepo, Review: &store.Review{ReviewID: "R1", AuthorULID: "author"}, LGTMs: lgtms("w1"),
+		Script: func() (policyscript.Result, error) {
+			t.Fatal("Script called without a script")
+			return policyscript.Result{}, nil
+		}}
+	st, err := EvaluateApprovals(f, in, nil)
+	if err != nil || !st.Approved() || st.Script || st.Unmet != nil || st.Warnings != nil {
+		t.Fatalf("status = %+v, %v", st, err)
+	}
+	if _, ok := st.Details()["requirement"]; ok {
+		t.Fatalf("Details = %v", st.Details())
+	}
+}
+
+func TestScriptRequirementsConcurrencyLimit(t *testing.T) {
+	f := fileWith(t, "", scriptOf("lgtms(1)"))
+	in := policyscript.Input{ID: "R-limit"}
+	for range MaxConcurrentScripts {
+		scriptSlots <- struct{}{}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := ScriptRequirements(ctx, f, in); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("ScriptRequirements with every slot taken = %v; want the deadline", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := ScriptRequirements(context.Background(), f, in)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("ran with every slot taken: %v", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+	<-scriptSlots
+	if err := <-done; err != nil {
+		t.Fatalf("ScriptRequirements once a slot freed: %v", err)
+	}
+	for range MaxConcurrentScripts - 1 {
+		<-scriptSlots
+	}
+	if res, err := ScriptRequirements(context.Background(), DefaultFile(), in); err != nil || res.Requirements != nil {
+		t.Fatalf("no script = %+v, %v", res, err)
+	}
+}
+
+func TestScriptInput(t *testing.T) {
+	rev := &store.Review{
+		ReviewID: "R12", Title: "Fix it", BaseBranch: "main", BranchName: "@dev1/fix", AuthorULID: "w1",
+		Patchsets: []store.Patchset{
+			{Num: 1, Kind: store.PatchsetKindInitial, PushedByULID: "w1"},
+			{Num: 2, Kind: store.PatchsetKindFastForward, PushedByULID: "w2", PushedByAgent: true},
+			{Num: 3, Kind: store.PatchsetKindRebase, PushedByULID: "w3", PushedByAgent: true},
+			{Num: 4, Kind: store.PatchsetKindFastForward, PushedByULID: "w3", BranchPushID: AbandonAbsorbPushIDPrefix + "R11", PushedByAgent: true},
+		},
+	}
+	change := policyscript.Change{Files: []policyscript.File{{Path: "a.go", Status: policyscript.StatusAdded}}}
+	got := ScriptInput(rev, change, []string{"ghost-ulid"}, resolveTest)
+	want := policyscript.Input{
+		ID: "R12", Title: "Fix it", Base: "main", Branch: "@dev1/fix", IsLane: true, Agent: true,
+		Author:  policyscript.Author{Handle: "dev1"},
+		Authors: []policyscript.Author{{Handle: "dev1"}, {}, {Handle: "dev2", Agent: true}},
+		Change:  change,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ScriptInput =\n%+v\nwant\n%+v", got, want)
+	}
+	// A rebase or an absorb pushed with an agent token wrote nothing.
+	rev.Patchsets = []store.Patchset{rev.Patchsets[0], rev.Patchsets[2], rev.Patchsets[3]}
+	if got := ScriptInput(rev, change, nil, nil); got.Agent || got.Author.Handle != "" || got.IsLane != refs.IsLaneKey(rev.BranchName) {
+		t.Fatalf("ScriptInput = %+v", got)
+	}
+}
+
+func TestRequiredChecksAndSignedPath(t *testing.T) {
+	res := policyscript.Result{Requirements: []policyscript.Requirement{
+		{Kind: policyscript.KindCheck, Name: "build"},
+		{Kind: policyscript.KindLGTMs, N: 1},
+		{Kind: policyscript.KindSigned, Name: "CLA.md"},
+		{Kind: policyscript.KindCheck, Name: "lint"},
+		{Kind: policyscript.KindCheck, Name: "build"},
+	}}
+	if got := RequiredChecks(res); !reflect.DeepEqual(got, []string{"build", "lint"}) {
+		t.Errorf("RequiredChecks = %q", got)
+	}
+	if got := SignedPath(res); got != "CLA.md" {
+		t.Errorf("SignedPath = %q", got)
+	}
+	if RequiredChecks(policyscript.Result{}) != nil || SignedPath(policyscript.Result{}) != "" {
+		t.Error("an empty result asks for checks or an agreement")
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/pathglob"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/projection"
@@ -32,6 +33,9 @@ const (
 	// failure), so no one can tell whether the review is approved. Display
 	// surfaces only; the land gate fails the land instead.
 	CodePolicyUnavailable = "policy_unavailable"
+	// CodePolicyBlocked: policy.star returned block(message) for the
+	// review, or the review's own new policy.star fails on it.
+	CodePolicyBlocked = "policy_blocked"
 )
 
 // Approver is who a land is evaluated for. A nil *Approver is automerge (or
@@ -71,24 +75,43 @@ type ApprovalInput struct {
 	// They count as its author with Review.AuthorULID (ReviewAuthors), so
 	// their LGTM never counts on it. Nil for a native review.
 	PRAuthors []string
+	// Script is the review's policy.star result (ScriptRequirements on
+	// ScriptInput), called at most once and only when the File has a
+	// script and the caller does not bypass it. The caller runs it, so the
+	// evaluator needs no context. A nil Script under a File with a script
+	// blocks the review with policy_unavailable.
+	Script func() (policyscript.Result, error)
+	// NewScript is the review's own policy.star, as the review changes
+	// it, run on the review itself (decision 10). has is false when the
+	// review does not change policy.star; err is its compile or run
+	// error. Called at most once, when the caller does not bypass. Nil
+	// means the review does not change it.
+	NewScript func() (result policyscript.Result, has bool, err error)
 }
 
 // ApprovalStatus is the approval policy's verdict on one review for one
 // caller.
 type ApprovalStatus struct {
 	// Code is the first unmet rule, "" when the review is approved:
-	// no_lgtm, then reviewers_pending, then owners_approval_required.
-	// policy_invalid stands alone.
+	// policy_blocked (the self-check), then no_lgtm, then
+	// reviewers_pending, then owners_approval_required. Under a
+	// policy.star (Script) the order is policy_blocked,
+	// owners_approval_required, no_lgtm, reviewers_pending.
+	// policy_invalid and policy_unavailable stand alone.
 	Code string
 	// Bypassed: the caller is an owner (or site admin) whom the policy
 	// lets land without approval.
 	Bypassed bool
 	// LGTMs counts active LGTMs from writers (org members among them) or
 	// owners other than the author; Needed is the policy's min_lgtms for this review: the most
-	// any of its changed files asks for under the path rules.
+	// any of its changed files asks for under the path rules. Under a
+	// policy.star they are the counts of the first unmet lgtms
+	// requirement (a no_lgtm one first), else all counted LGTMs and the
+	// largest top-level lgtms(n).
 	LGTMs, Needed int
 	// Rule names the path rule that set Needed by its first glob; "" when
-	// the top-level min_lgtms did.
+	// the top-level min_lgtms did. Under a policy.star it is the label of
+	// the no_lgtm requirement that set Needed.
 	Rule string
 	// FilesUnknown: the policy has path rules but the review's changed
 	// files could not be listed, so the strictest rule applies.
@@ -123,6 +146,14 @@ type ApprovalStatus struct {
 	// OwnersBypass: the policy lets a repo owner land past it
 	// (owners_bypass); with it off, only a site admin can.
 	OwnersBypass bool
+	// Script: the verdict judged the File's policy.star.
+	Script bool
+	// Unmet lists what the review lacks under its policy.star, in Code
+	// order. Without a script it holds only the self-check's
+	// policy_blocked, when the review's own policy.star fails.
+	Unmet []UnmetRequirement
+	// Warnings are the script's warn() messages; they never block.
+	Warnings []string
 }
 
 // UnknownPusher reports whether rev is or was mirrored from a pull request
@@ -174,11 +205,27 @@ func (s ApprovalStatus) Missing() []string {
 	if s.Code == "" {
 		return nil
 	}
+	var out []string
+	for _, u := range s.Unmet {
+		if u.Code == CodePolicyBlocked {
+			out = append(out, u.Phrase)
+		}
+	}
 	if s.UnknownPusher {
 		// No LGTM can meet what it lacks, so that is all there is to say.
-		return []string{unknownPusherPhrase}
+		if len(out) == 0 || s.lacksApproval() {
+			out = append(out, unknownPusherPhrase)
+		}
+		return out
 	}
-	var out []string
+	if s.Script {
+		for _, u := range s.Unmet {
+			if u.Code != CodePolicyBlocked {
+				out = append(out, u.Phrase)
+			}
+		}
+		return out
+	}
 	if n := s.MoreLGTMs(); n > 0 {
 		label := s.ruleLabel(s.Rule)
 		if s.LGTMs == 0 && s.Needed == 1 {
@@ -194,6 +241,15 @@ func (s ApprovalStatus) Missing() []string {
 		out = append(out, "needs an owner's LGTM"+parens(s.ownerLabel()))
 	}
 	return out
+}
+
+// lacksApproval reports whether the review lacks something an approver
+// could give, besides what blocks it.
+func (s ApprovalStatus) lacksApproval() bool {
+	if s.Script {
+		return slices.ContainsFunc(s.Unmet, func(u UnmetRequirement) bool { return u.Code != CodePolicyBlocked })
+	}
+	return s.MoreLGTMs() > 0 || len(s.Waiting) > 0 || s.OwnerLGTMNeeded
 }
 
 // unknownPusherPhrase is what a review with an unknown pull request pusher
@@ -251,12 +307,21 @@ func (s ApprovalStatus) Message() string {
 		return s.Invalid + "; only a repo owner can land until it is fixed"
 	case CodePolicyUnavailable:
 		return "can't read the landing policy, try again"
+	case CodePolicyBlocked:
+		return s.Summary()
 	}
 	if s.UnknownPusher {
 		if s.OwnersBypass {
 			return unknownPusherPhrase + ", so any approver may have pushed it; only a repo owner landing past the approval rules can land it"
 		}
 		return unknownPusherPhrase + ", so any approver may have pushed it; only a site admin can land it"
+	}
+	if s.Script && len(s.Unmet) > 0 {
+		lead := s.Unmet[0].lead
+		if lead == "" {
+			lead = rest[0]
+		}
+		return strings.Join(append([]string{lead}, rest[1:]...), "; ")
 	}
 	switch s.Code {
 	case CodeNoLGTM:
@@ -305,6 +370,11 @@ func (s ApprovalStatus) RequiredAction() string {
 		return "ask a repo owner to land a fix to " + PolicyPath
 	case CodePolicyUnavailable:
 		return "try again"
+	case CodePolicyBlocked:
+		if len(s.Unmet) > 0 && s.Unmet[0].action != "" {
+			return s.Unmet[0].action
+		}
+		return "change the review so the landing policy no longer blocks it"
 	}
 	return ""
 }
@@ -333,6 +403,15 @@ func (s ApprovalStatus) Details() map[string]any {
 	if s.FilesUnknown {
 		d["changed_files_unknown"] = true
 	}
+	for _, u := range s.Unmet {
+		if u.Requirement != nil {
+			d["requirement"] = u.Requirement.String()
+			break
+		}
+	}
+	if len(s.Warnings) > 0 {
+		d["warnings"] = s.Warnings
+	}
 	return d
 }
 
@@ -343,6 +422,14 @@ func (s ApprovalStatus) Details() map[string]any {
 // file refuses everyone but owners and site admins, who are held to the
 // default rules so they can land the fix. A policy that could not be read
 // (File.Unavailable) blocks everyone with policy_unavailable.
+//
+// A File with a policy.star is judged on the script's result (in.Script)
+// instead of the policy.toml knobs (judgeScript), with the hard-coded
+// owner rule on top and the same bypasses. A script that fails on the
+// review is an invalid policy (policy_invalid, owners held to the
+// defaults); a canceled run is policy_unavailable. A review whose own new
+// policy.star fails on it (in.NewScript) is policy_blocked, with or
+// without a script at the base.
 func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStatus, error) {
 	if f.Unavailable != nil {
 		return ApprovalStatus{Code: CodePolicyUnavailable}, nil
@@ -355,6 +442,26 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 			return ApprovalStatus{Code: CodePolicyInvalid, Invalid: f.Invalid.Error()}, nil
 		}
 		p, rules = DefaultApprovals(), nil
+	}
+	script := f.Script != nil && f.Invalid == nil
+	var res policyscript.Result
+	if script && !bypass {
+		var err error
+		switch res, err = in.runScript(); {
+		case err == nil:
+		case isCanceled(err) || errors.Is(err, errNoScriptResult):
+			return ApprovalStatus{Code: CodePolicyUnavailable}, nil
+		case !callerIsOwner:
+			return ApprovalStatus{Code: CodePolicyInvalid, Invalid: err.Error()}, nil
+		default:
+			// As under an invalid file: the owner is held to the defaults,
+			// which let them land the fix.
+			script, p = false, DefaultApprovals()
+			bypass = p.OwnersBypass || caller.IsAdmin
+		}
+	}
+	if script {
+		rules = nil
 	}
 	req := pathRequirement(p, rules, in.ChangedFiles)
 	st := ApprovalStatus{Needed: req.needed, Rule: req.rule, FilesUnknown: req.unknown, OwnersBypass: p.OwnersBypass}
@@ -370,7 +477,24 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 	}
 	if bypass {
 		st.Bypassed = true
+		if script && in.Script != nil {
+			// The bypass skips the judgement, not the script's warnings.
+			if res, err := in.Script(); err == nil {
+				st.Warnings = warnings(res)
+			}
+		}
 		return st, nil
+	}
+	if in.NewScript != nil {
+		if _, has, err := in.NewScript(); has && err != nil {
+			if isCanceled(err) {
+				return ApprovalStatus{Code: CodePolicyUnavailable}, nil
+			}
+			st.Unmet = append(st.Unmet, selfCheck(err))
+		}
+	}
+	if script {
+		return judgeScript(st, in, res, authors)
 	}
 	if p.RequireRequestedReviewers && in.Review != nil && !st.UnknownPusher {
 		st.Waiting = waitingReviewers(in, authors)
@@ -406,6 +530,8 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 			(st.OwnerLGTMNeeded && !hasOtherOwner(in.Repo, authors))
 	}
 	switch {
+	case len(st.Unmet) > 0:
+		st.Code = CodePolicyBlocked
 	case st.LGTMs < st.Needed:
 		st.Code = CodeNoLGTM
 	case len(st.Waiting) > 0:

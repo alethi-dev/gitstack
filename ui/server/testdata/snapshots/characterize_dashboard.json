@@ -151,6 +151,7 @@
         "Dispatch": ""
       },
       "Landing": {
+        "Script": null,
         "Checks": {
           "Enabled": false,
           "Required": null,
@@ -494,7 +495,10 @@
       "Invalid": "",
       "Unmeetable": false,
       "UnknownPusher": false,
-      "OwnersBypass": true
+      "OwnersBypass": true,
+      "Script": false,
+      "Unmet": null,
+      "Warnings": null
     },
     "R2": {
       "Code": "no_lgtm",
@@ -511,7 +515,10 @@
       "Invalid": "",
       "Unmeetable": false,
       "UnknownPusher": false,
-      "OwnersBypass": true
+      "OwnersBypass": true,
+      "Script": false,
+      "Unmet": null,
+      "Warnings": null
     },
     "R3": {
       "Code": "no_lgtm",
@@ -528,7 +535,10 @@
       "Invalid": "",
       "Unmeetable": false,
       "UnknownPusher": false,
-      "OwnersBypass": true
+      "OwnersBypass": true,
+      "Script": false,
+      "Unmet": null,
+      "Warnings": null
     }
   },
   "stacks/anonymous": [
