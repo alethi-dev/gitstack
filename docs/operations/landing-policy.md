@@ -44,6 +44,189 @@ file still needs an owner's LGTM (see below). Both tables are optional; a
 missing table or key takes its default. Before the default dropped to 0,
 every repo needed one LGTM; set `min_lgtms = 1` to keep that rule.
 
+A repo can instead write its approval and check rules as code, in
+`.gitstack/policy.star` (next section).
+
+## .gitstack/policy.star
+
+`.gitstack/policy.star` is a Starlark file with one function, `review(r)`.
+GitStack calls it with what a review changes and who wrote it, and it returns
+what the review needs before it lands. GitStack then judges those
+requirements against the LGTMs and check results it holds. The script never
+sees LGTMs or checks, so its result depends only on the change and its
+authors and is cached: a new LGTM or a page view only re-judges. The design
+is `docs/design/2026-12-03-policy-star.md`; the engine is
+`internal/policyscript`, the judge `internal/server/review/policy/script_*.go`.
+
+```python
+# .gitstack/policy.star
+SECURITY = group("alice", "bob", name = "security")
+
+def review(r):
+    reqs = [lgtms(1)]
+    if r.agent:
+        reqs.append(lgtms(1, by = HUMANS, reason = "agent change"))
+    if r.touches("internal/server/review/**"):
+        reqs.append(lgtms(2, by = OWNERS, reason = "review engine"))
+    if r.touches("internal/auth/**"):
+        reqs.append(any_of(lgtms(2), lgtms(1, by = SECURITY), reason = "auth"))
+    if r.touches("**/queries/*.sql") and not r.adds("**/migrations/*.sql"):
+        reqs.append(block("Schema queries changed without a migration"))
+    for f in r.files:
+        if any(["TODO" in l for l in f.diff().added_lines]):
+            reqs.append(warn("TODO added in " + f.path))
+    reqs.append(check("build-and-test"))
+    if r.is_lane:
+        reqs.append(signed("CLA.md"))
+    return reqs
+```
+
+**What it replaces.** It is read from the review's base branch, like
+`policy.toml`. While it exists, `[approvals]` keeps only `owners_bypass`, and
+`min_lgtms`, `[[approvals.rules]]`, `require_requested_reviewers`, `cla`,
+`[checks] required` and `checks.toml` move into the script. Setting one of
+them beside the script makes the policy invalid ("... set beside
+.gitstack/policy.star, which replaces it; move it into policy.star"), so no
+rule is silently ignored. Everything else stays in `policy.toml`:
+`owners_bypass`, `[checks] enabled` and `dispatch`, `[prune]`, `[mirror]`,
+`[landing]`, `[ci]`, `[issues]` and `[vouch]`. A repo without `policy.star`
+behaves as before.
+
+**The language.** Starlark as `go.starlark.net` runs it, plus `set()`: no
+`while`, no recursion, no `if` or `for` at the top level, no global
+reassignment, and no `load`. Top-level code runs once when the file loads and
+may only define values (groups, helpers, constants). The script has no file
+system, network, clock or randomness. Each run (the top level, and each call
+of `review(r)`) has a budget of 10,000,000 steps; the glob helpers and
+`diff()` charge for their own work. `print()` output is kept (64 KiB) and
+shown by `gs policy check`. `review(r)` returns a list (or tuple) of
+requirements, or `None` for none.
+
+### Input
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `r.id` | string | `"R12"` |
+| `r.title` | string | the review's title |
+| `r.description` | string | always `""` for now (the review record does not carry the stack description) |
+| `r.base`, `r.branch` | string | the branch it lands into, and its own branch (`@alice/fix` for a lane) |
+| `r.is_lane` | bool | the review is in a contributor's lane |
+| `r.agent` | bool | a patchset that wrote content was pushed with an agent token (a server rebase or an abandon's absorb does not count) |
+| `r.author` | author | the review's author |
+| `r.authors` | list of author | everyone the policy counts as its author: the author, a pull request's author accounts, and the authors of absorbed reviews |
+| `r.commits` | list of commit | the latest patchset's commits, oldest first |
+| `r.files` | list of file | the review's own slice: its latest patchset against its base |
+| `r.stack_files` | list of file | everything from the base branch to the review's tip, for rules a stack could dodge by splitting |
+| `r.touches(glob, ...)` | bool | a file in `r.files` matches at its new or old path |
+| `r.adds(glob, ...)` | bool | an added file, or a rename's new path, matches |
+| `r.deletes(glob, ...)` | bool | a deleted file, or a rename's old path, matches |
+| `r.stack_touches(glob, ...)` | bool | as `touches`, over `r.stack_files` |
+
+An **author** has `handle` (`""` for an unknown account) and `agent` (they
+pushed one of the review's content patchsets with an agent token). A
+**commit** has `sha`, `subject`, `message`, `author_email` and `trailers` (a
+dict from trailer key to a list of values, keys sorted). Trailers are plain
+text, never identity. A **file** has `path`, `old_path` (`""` unless
+renamed), `status` (`"added"`, `"modified"`, `"deleted"`, `"renamed"`),
+`added` and `removed` (line counts, 0 for binary), `size` (bytes at the tip,
+0 when deleted), `binary`, and `diff()`, which returns `added_lines` and
+`removed_lines` (lists of strings, without the `+`/`-`). `diff()` works only
+on `r.files`. The diffs of one review's slice together may not exceed 1 MiB;
+over that, every `diff()` call is an error. Full file contents are not
+available: rules that need them are CI checks.
+
+Globs are the path-rule globs above (`*`, `?`, `[...]` within a segment,
+`**` as a whole segment); a malformed glob is an error.
+
+### Requirements
+
+| Builtin | Code when unmet | Met when |
+| --- | --- | --- |
+| `lgtms(n, by = WRITERS, reason = "")` | `no_lgtm`, or `owners_approval_required` when `by` includes `OWNERS` | `n` (0 to 10) active LGTMs from approvers in `by`, authors excluded. `by` is a group or a list of groups, all of which a reviewer must be in: `[OWNERS, HUMANS]` is a human owner. |
+| `reviewers(reason = "")` | `reviewers_pending` | every requested reviewer who can approve has LGTMed (`require_requested_reviewers`) |
+| `any_of(req, ..., reason = "")`, `all_of(req, ..., reason = "")` | `no_lgtm` | any / all of the nested requirements. They nest only `lgtms`, `reviewers`, `any_of` and `all_of`. |
+| `check(name, reason = "")` | the checks gate's codes | the check is green on the land batch's top tip |
+| `signed(path, reason = "")` | the CLA gate's codes | in a lane, the lane's owner agreed to the file at `path` (repo-relative) on the base branch, and its commits are authored by them, as `cla` below. On an owner branch, always. |
+| `block(message)` | `policy_blocked` | never: the review can't land, and the message says why |
+| `warn(message)` | none | always; the message shows on the review page and in `gs stack` |
+
+Every top-level requirement must be met; two of the same kind are both
+checked, so `lgtms(1)` and `lgtms(2)` together need two. `check`, `signed`,
+`block` and `warn` are top level only. A `signed()` result naming two
+different files is invalid: a lane agrees to one file.
+
+**Groups.** `WRITERS` is everyone whose LGTM the approval policy counts (the
+owner, owner and write collaborators, org members). `OWNERS` is the repo
+owner and owner collaborators. `HUMANS` is an LGTM given with a token that is
+not an agent's; `AGENTS` one given with an agent token. `group("alice", "bob",
+name = "security")` is those handles; a handle with no account matches no
+one, and `name` labels the group in messages (without it, its handles do). A
+group is not a list: combine groups with `by = [...]`.
+
+**Agent tokens.** `gs login --agent` mints an agent token (the token page
+marks it Agent). Every op written with it is stamped `client_kind = "agent"`
+by the server, and each patchset records whether an agent pushed it. An
+agent's LGTM counts as its account's, so it meets `WRITERS` and `AGENTS` but
+not `HUMANS`, and an agent token of the author's own account never approves
+the author's review. `mage sandbox agent <handle>` mints one in the sandbox.
+
+**Verdicts.** Unmet requirements are ordered by code, `policy_blocked`,
+`owners_approval_required`, `no_lgtm`, `reviewers_pending`, and the first is
+the verdict's code; the refusal message lists them all, joined by `; `. Each
+is phrased from its label, the `reason`, else the names of its groups other
+than `WRITERS` (and `OWNERS`, for an owner's LGTM):
+
+- `lgtms(1)`: `needs an LGTM`; `lgtms(1, by = HUMANS)`: `needs an LGTM
+  (humans)`; `lgtms(2)` with one: `needs 1 more LGTM (1 of 2)`.
+- `lgtms(1, by = OWNERS)`: `needs an owner's LGTM`; `lgtms(2, by = OWNERS,
+  reason = "review engine")` with one: `needs 1 more owner LGTM (1 of 2,
+  review engine)`.
+- `reviewers()`: `waiting on dev2`.
+- `any_of(...)`: the unmet choices joined by ` or `, `all_of(...)` by
+  ` and `, after `reason: ` when it has one: `auth: needs 2 more LGTMs (1 of
+  3) or needs an LGTM (security)`.
+- `block(message)`: the message.
+
+The land gate, automerge, the review page, the dashboard, the stacks page,
+the repo home and `gs stack` all show the same verdict. `check(...)` names
+replace `[checks] required`: a land needs the union of the names its batch's
+reviews ask for on the batch's top tip, and a review's page lists the union
+over it and the open reviews below it. A check the script names is enforced
+whether or not the repo has CI. `[checks] enabled`, when set, still turns the
+gate on or off; unset, the gate is on when some review asks for a check.
+`dispatch` keeps starting CI.
+
+**Stays outside the script.** An owner's LGTM to change `policy.star`,
+`policy.toml`, `checks.toml` or the `signed()` file (and, from a lane,
+`.github/**` and the trust list); the owner and site-admin bypass, which
+skips the script's judgement but still shows its warnings; automerge never
+bypassing; vouch; and lane CI approval.
+
+**Fails closed.** A script that does not compile makes the policy invalid
+(`policy_invalid`, naming `.gitstack/policy.star:<line>:<col>` and the
+error). A script that fails on a review (a runtime error, an exhausted step
+budget, a diff over the cap, a bad return value) refuses that review's land
+with `policy_invalid` too. Either way a repo owner or site admin still lands,
+under the default rules, so the fix can land. A review whose change can't be
+read is `policy_unavailable`. At most 4 scripts run at once per server
+process; results are memoized by script and input.
+
+**The self-check.** A review that changes `policy.star` also runs its own
+version of the file against itself, even when the base has none yet. If that
+fails, the review is blocked: `policy_blocked`, "this review's policy.star
+fails: <error>", with `required_action` "fix the review's
+.gitstack/policy.star". A broken script needs the owner bypass even to land.
+
+**Trying it locally.** `gs policy check` runs the working tree's
+`policy.star` (not the base branch's, so an edit can be tried before it is
+pushed) against each review of the current stack, bottom-up, and the
+uncovered commits above it, building the change facts from the local clone.
+It prints what each review needs, blocks and warns on, and what the script
+printed; `--agent` evaluates as if an agent token pushed the reviews; `--json`
+gives the same as JSON. It judges nothing (LGTMs and checks live on the
+server), needs no server, and exits 1 when the script fails to compile or
+fails on any review.
+
 ## Where it is read from
 
 The server reads the file from the base branch with one `git cat-file`, so
@@ -413,6 +596,14 @@ cla = "CLA.md"
   (`gs amend --reset-author`).
 - Owner branches are never gated, and a repository without the key is
   not either.
+- With a `.gitstack/policy.star`, the script's `signed(path)` names the file
+  in place of the key (which is then invalid). The land gate reads it from
+  the landing reviews' results at the land's base, so the script decides per
+  review whether a lane needs it. The agree page and
+  `GET /api/v1/repos/{ns}/{name}/cla?review=<id>` (and `"review"` in the
+  agree body) read it from that review's result; without `review`, a repo
+  with a script reports no CLA. `gs cla` and `gs cla agree` pass the
+  current stack's top review, or `--review <id>`.
 
 ## Invalid files
 
@@ -420,10 +611,14 @@ The file is decoded strictly. A TOML syntax error, an unknown key or table (a
 misspelled `min_lgtm`, say), a wrong type, `min_lgtms` outside 0 to 10, a
 path rule without `paths` or `min_lgtms`, a malformed path rule, `[prune]` or
 `[mirror]` glob, a `github_managed` glob matching the default branch, or an
-`on_red` other than `"revert"` or `"notify"` makes the policy invalid. An invalid policy fails closed: every land is refused with
+`on_red` other than `"revert"` or `"notify"` makes the policy invalid. So
+does a `policy.star` that does not compile, or a rule it replaces set beside
+it in `policy.toml` (or a `checks.toml` beside it). An invalid policy fails closed: every land is refused with
 `policy_invalid`, which names the file and the error, except a repository
 owner's or site admin's, which proceed under the default rules so an owner can
-land the fix. Required checks then fall back to `checks.toml`.
+land the fix. Required checks then fall back to `checks.toml`. A `policy.star`
+that compiles but fails on one review refuses that review the same way (see
+[.gitstack/policy.star](#gitstackpolicystar)).
 
 ## Where the verdict shows
 
@@ -440,6 +635,13 @@ policy, for this caller", and every surface asks it:
   is met;
 - `gs stack`, whose rows say what a review still needs, and `gs submit`, whose
   refusal says what is missing and who can fix it.
+
+Under a `policy.star` the same surfaces show the script's verdict. A
+`policy_blocked` review reads Blocked by policy on the review page (with the
+block's message in the status popover), the dashboard and the stacks page.
+`warn()` messages never block: the review page lists them under the
+approvals in the status popover (`policy_warnings` on the review
+aggregate), and `gs stack` prints a `warning:` line under the review's row.
 
 Display surfaces fail toward "blocked". When the policy files can't be read at
 all (a git failure), the review page shows the land blocked with
@@ -467,10 +669,19 @@ it carries them over, and the section says how many there are. Saving from
 an invalid `policy.toml` replaces it, which is how the page fixes a broken
 file.
 
+With a `policy.star` on the default branch, the section says approvals and
+required checks come from it and links to it, and the form edits only
+`owners_bypass` and `[issues] require_fixes`. Its review writes `[approvals]`
+with `owners_bypass` alone and carries `[checks] enabled` and `dispatch` over
+as they were. The server refuses a save that sets LGTMs, requested reviewers
+or required checks beside the script, whatever the form sent, and any save
+while the script does not compile (policy.toml can't be read then).
+
 Refusal codes: `no_lgtm` (not enough LGTMs), `reviewers_pending` (a requested
 reviewer has not approved), `owners_approval_required` (a policy-file change,
-or a file under an `owner_lgtm` rule, without an owner LGTM), and
-`policy_invalid`. Their details carry `lgtms`, `lgtms_needed`, `waiting_on`,
+or a file under an `owner_lgtm` rule, without an owner LGTM),
+`policy_blocked` (a `policy.star` `block()`, or the review's own `policy.star`
+failing on it), and `policy_invalid`. Their details carry `lgtms`, `lgtms_needed`, `waiting_on`,
 and `owner_lgtm_needed`, plus `lgtm_rule`, `owner_lgtm_rule`, and
 `changed_files_unknown` when a path rule decided; see
 [../api/error-codes.md](../api/error-codes.md).
