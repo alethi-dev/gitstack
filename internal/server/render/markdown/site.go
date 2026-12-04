@@ -316,22 +316,44 @@ func decorateSiteNode(n *xhtml.Node, asset func(string) string) *xhtml.Node {
 // dark and light variants in one frame, the light one hidden until the page
 // is in the light theme. A span, since the image sits inside a <p>. nil for
 // any other image.
+//
+// With #themed-narrow, each variant also has a narrow export
+// (name-dark-narrow.svg, name-light-narrow.svg), laid out for a phone
+// column: the variant becomes a picture whose source swaps it in at
+// siteNarrowMedia, and the theme class moves to the picture.
 func siteThemedImage(img *xhtml.Node) *xhtml.Node {
-	base, ok := strings.CutSuffix(attr(img, "src"), ".svg#themed")
+	src := attr(img, "src")
+	base, ok := strings.CutSuffix(src, ".svg#themed")
+	narrow := false
 	if !ok {
-		return nil
+		base, narrow = strings.CutSuffix(src, ".svg#themed-narrow")
+		if !narrow {
+			return nil
+		}
 	}
 	frame := element("span", "class", "site-themed", "data-minimap", "image")
 	for _, theme := range []string{"dark", "light"} {
-		variant := element("img", "class", "site-themed-"+theme, "src", base+"-"+theme+".svg", "alt", attr(img, "alt"))
+		variant := element("img", "src", base+"-"+theme+".svg", "alt", attr(img, "alt"))
 		if title := attr(img, "title"); title != "" {
 			variant.Attr = append(variant.Attr, xhtml.Attribute{Key: "title", Val: title})
 		}
 		variant.Attr = append(variant.Attr, xhtml.Attribute{Key: "loading", Val: "lazy"})
-		frame.AppendChild(variant)
+		if !narrow {
+			variant.Attr = append([]xhtml.Attribute{{Key: "class", Val: "site-themed-" + theme}}, variant.Attr...)
+			frame.AppendChild(variant)
+			continue
+		}
+		picture := element("picture", "class", "site-themed-"+theme)
+		picture.AppendChild(element("source", "media", siteNarrowMedia, "srcset", base+"-"+theme+"-narrow.svg"))
+		picture.AppendChild(variant)
+		frame.AppendChild(picture)
 	}
 	return frame
 }
+
+// siteNarrowMedia is the viewport a #themed-narrow diagram switches to its
+// narrow export at: a phone, where the blog column is under about 530px.
+const siteNarrowMedia = "(max-width: 560px)"
 
 // siteVideo renders an "image" whose src is a video (.mp4 or .webm) as a
 // muted, looping, inline <video> labeled by the alt text, with a play /

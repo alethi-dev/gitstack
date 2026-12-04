@@ -205,6 +205,31 @@ func TestRenderSite_ThemedImages(t *testing.T) {
 	}
 }
 
+// A themed diagram with narrow exports (#themed-narrow) wraps each theme's
+// image in a picture whose source swaps in the narrow export on phones.
+func TestRenderSite_ThemedNarrowImages(t *testing.T) {
+	out, err := RenderSite("![A stack](/assets/blog/x/rebase.28fa9ee1.svg#themed-narrow \"Stack\")\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<p><span class="site-themed" data-minimap="image">` +
+		`<picture class="site-themed-dark">` +
+		`<source media="(max-width: 560px)" srcset="/assets/blog/x/rebase.28fa9ee1-dark-narrow.svg"/>` +
+		`<img src="/assets/blog/x/rebase.28fa9ee1-dark.svg" alt="A stack" title="Stack" loading="lazy"/>` +
+		`</picture>` +
+		`<picture class="site-themed-light">` +
+		`<source media="(max-width: 560px)" srcset="/assets/blog/x/rebase.28fa9ee1-light-narrow.svg"/>` +
+		`<img src="/assets/blog/x/rebase.28fa9ee1-light.svg" alt="A stack" title="Stack" loading="lazy"/>` +
+		`</picture>` +
+		`</span></p>`
+	if !strings.Contains(out, want) {
+		t.Errorf("missing %q in:\n%s", want, out)
+	}
+	if strings.Contains(out, "#themed") {
+		t.Errorf("#themed leaked into:\n%s", out)
+	}
+}
+
 // An image whose src is a video renders as a muted, looping, inline video
 // labeled by its alt text, with its play / pause button, and no autoplay
 // (site-docs.js decides when it plays). Other images stay images.
