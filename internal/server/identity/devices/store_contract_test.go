@@ -56,6 +56,42 @@ func runStoreContract(t *testing.T, newStore func(t *testing.T) Store) {
 		}
 	})
 
+	t.Run("AgentFlagRoundTrips", func(t *testing.T) {
+		s := newStore(t)
+		uULID, _ := ulid.New()
+		agent, _ := ulid.New()
+		human, _ := ulid.New()
+		ctx := context.Background()
+		if err := s.Create(ctx, Device{ULID: agent, UserULID: uULID, Name: "agent", TokenHash: auth.HashToken("agent"),
+			CreatedAt: freshTime.Format(time.RFC3339), Agent: true}); err != nil {
+			t.Fatalf("Create(agent): %v", err)
+		}
+		if err := s.Create(ctx, Device{ULID: human, UserULID: uULID, Name: "human", TokenHash: auth.HashToken("human"),
+			CreatedAt: freshTime.Add(time.Second).Format(time.RFC3339)}); err != nil {
+			t.Fatalf("Create(human): %v", err)
+		}
+		if got, ok := s.ByULID(ctx, agent); !ok || !got.Agent {
+			t.Errorf("ByULID(agent).Agent = %v (ok %v); want true", got.Agent, ok)
+		}
+		if got, ok := s.ByTokenHash(ctx, auth.HashToken("agent")); !ok || !got.Agent {
+			t.Errorf("ByTokenHash(agent).Agent = %v (ok %v); want true", got.Agent, ok)
+		}
+		if got, ok := s.ByTokenHash(ctx, auth.HashToken("human")); !ok || got.Agent {
+			t.Errorf("ByTokenHash(human).Agent = %v (ok %v); want false", got.Agent, ok)
+		}
+		// Touch and SetClientVersion leave the flag as it was minted.
+		if err := s.Touch(ctx, agent, freshTime.Add(time.Hour), "203.0.113.9"); err != nil {
+			t.Fatalf("Touch: %v", err)
+		}
+		if err := s.SetClientVersion(ctx, agent, "0.22.0"); err != nil {
+			t.Fatalf("SetClientVersion: %v", err)
+		}
+		got := s.ByUser(ctx, uULID)
+		if len(got) != 2 || got[0].ULID != agent || !got[0].Agent || got[1].Agent {
+			t.Errorf("ByUser = %+v; want the agent device flagged and the human one not", got)
+		}
+	})
+
 	t.Run("ByUserOrdersByCreatedAtAsc", func(t *testing.T) {
 		s := newStore(t)
 		uULID, _ := ulid.New()

@@ -21,6 +21,9 @@ type Device struct {
 	// LastClientVersion is the gs version (X-GS-Client-Version) this
 	// device last reported; "" until it makes an API call.
 	LastClientVersion string
+	// Agent marks an agent's token (gs login --agent): the pushes and ops
+	// made with it count as an agent's. Set at Create, never changed.
+	Agent bool
 }
 
 // ErrNotFound is returned by Store mutations referencing an absent device.

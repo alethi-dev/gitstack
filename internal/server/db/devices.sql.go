@@ -61,7 +61,7 @@ func (q *Queries) DeleteDevice(ctx context.Context, ulid string) (int64, error) 
 }
 
 const getDeviceByTokenHash = `-- name: GetDeviceByTokenHash :one
-SELECT ulid, user_ulid, name, token_hash, created_at, last_seen_at, last_seen_ip, last_client_version FROM devices WHERE token_hash != '' AND token_hash = $1
+SELECT ulid, user_ulid, name, token_hash, created_at, last_seen_at, last_seen_ip, last_client_version, agent FROM devices WHERE token_hash != '' AND token_hash = $1
 `
 
 func (q *Queries) GetDeviceByTokenHash(ctx context.Context, tokenHash string) (Device, error) {
@@ -76,12 +76,13 @@ func (q *Queries) GetDeviceByTokenHash(ctx context.Context, tokenHash string) (D
 		&i.LastSeenAt,
 		&i.LastSeenIP,
 		&i.LastClientVersion,
+		&i.Agent,
 	)
 	return i, err
 }
 
 const getDeviceByULID = `-- name: GetDeviceByULID :one
-SELECT ulid, user_ulid, name, token_hash, created_at, last_seen_at, last_seen_ip, last_client_version FROM devices WHERE ulid = $1
+SELECT ulid, user_ulid, name, token_hash, created_at, last_seen_at, last_seen_ip, last_client_version, agent FROM devices WHERE ulid = $1
 `
 
 func (q *Queries) GetDeviceByULID(ctx context.Context, ulid string) (Device, error) {
@@ -96,6 +97,7 @@ func (q *Queries) GetDeviceByULID(ctx context.Context, ulid string) (Device, err
 		&i.LastSeenAt,
 		&i.LastSeenIP,
 		&i.LastClientVersion,
+		&i.Agent,
 	)
 	return i, err
 }
@@ -116,8 +118,8 @@ func (q *Queries) GetUserClientVersion(ctx context.Context, userUlid string) (st
 }
 
 const insertDevice = `-- name: InsertDevice :exec
-INSERT INTO devices (ulid, user_ulid, name, token_hash, created_at, last_seen_at, last_seen_ip)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO devices (ulid, user_ulid, name, token_hash, created_at, last_seen_at, last_seen_ip, agent)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertDeviceParams struct {
@@ -128,6 +130,7 @@ type InsertDeviceParams struct {
 	CreatedAt  string
 	LastSeenAt string
 	LastSeenIP string
+	Agent      bool
 }
 
 func (q *Queries) InsertDevice(ctx context.Context, arg InsertDeviceParams) error {
@@ -139,12 +142,13 @@ func (q *Queries) InsertDevice(ctx context.Context, arg InsertDeviceParams) erro
 		arg.CreatedAt,
 		arg.LastSeenAt,
 		arg.LastSeenIP,
+		arg.Agent,
 	)
 	return err
 }
 
 const listDevicesByUser = `-- name: ListDevicesByUser :many
-SELECT ulid, user_ulid, name, token_hash, created_at, last_seen_at, last_seen_ip, last_client_version FROM devices WHERE user_ulid = $1 ORDER BY created_at
+SELECT ulid, user_ulid, name, token_hash, created_at, last_seen_at, last_seen_ip, last_client_version, agent FROM devices WHERE user_ulid = $1 ORDER BY created_at
 `
 
 func (q *Queries) ListDevicesByUser(ctx context.Context, userUlid string) ([]Device, error) {
@@ -165,6 +169,7 @@ func (q *Queries) ListDevicesByUser(ctx context.Context, userUlid string) ([]Dev
 			&i.LastSeenAt,
 			&i.LastSeenIP,
 			&i.LastClientVersion,
+			&i.Agent,
 		); err != nil {
 			return nil, err
 		}

@@ -51,6 +51,7 @@ func deviceFromRow(r db.Device) Device {
 		TokenHash: r.TokenHash, CreatedAt: r.CreatedAt,
 		LastSeenAt: r.LastSeenAt, LastSeenIP: r.LastSeenIP,
 		LastClientVersion: r.LastClientVersion,
+		Agent:             r.Agent,
 	}
 }
 
@@ -100,6 +101,7 @@ func (s *SQLiteStore) Create(ctx context.Context, d Device) error {
 		ULID: d.ULID, UserULID: d.UserULID, Name: d.Name,
 		TokenHash: d.TokenHash, CreatedAt: d.CreatedAt,
 		LastSeenAt: d.LastSeenAt, LastSeenIP: d.LastSeenIP,
+		Agent: d.Agent,
 	})
 	if db.IsUniqueViolation(err) {
 		return fmt.Errorf("%w: ulid %s or token_hash", ErrAlreadyExists, d.ULID)
