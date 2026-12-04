@@ -162,30 +162,6 @@ type homeTermLine struct {
 func homeOut(segs ...homeTermSeg) homeTermLine { return homeTermLine{Segs: segs} }
 func seg(c, t string) homeTermSeg              { return homeTermSeg{c, t} }
 
-// The How it works loop, split across its two terminals. home.js types the
-// two as one script (left first) through data-ln indexes.
-var homeHowLeft = []homeTermLine{
-	{Cmd: "gs switch -c add-billing"},
-	{Cmd: "gs add internal/billing/model.go"},
-	{Cmd: `gs commit -m "billing: subscription model"`},
-	{Cmd: "gs add internal/billing/store.go"},
-	{Cmd: `gs commit -m "billing: persistence layer"`},
-	{Cmd: `gs review create -t "billing: model and storage"`},
-	{Segs: []homeTermSeg{seg("o", "  R1 patchset 1 (initial, 2 commits)")}},
-}
-
-var homeHowRight = []homeTermLine{
-	{Cmd: "gs stack"},
-	homeOut(seg("b", ">"), seg("", " R2  "), seg("o", "wip  "), seg("", "  billing: subscription API   "), seg("o", "ps1"), seg("", "  "), seg("a", "1 thread")),
-	homeOut(seg("", "  R1  "), seg("g", "ready"), seg("", "  billing: model and storage  "), seg("o", "ps1"), seg("", "  "), seg("g", "LGTM 1")),
-	{Segs: []homeTermSeg{seg("b", "next: gs submit R1")}, Pause: 700},
-	homeOut(seg("", " ")),
-	{Segs: []homeTermSeg{seg("c", "# later, once R2 is approved too")}, Pause: 500},
-	{Cmd: "gs submit --stack"},
-	{Segs: []homeTermSeg{seg("o", "  submitted R1 → 3f9c2e1")}},
-	{Segs: []homeTermSeg{seg("o", "  submitted R2 → a41d7b0")}},
-}
-
 // homeMidScript is the Edit mid-stack terminal. home.js steps the rail
 // beside it by how many of these lines have finished.
 var homeMidScript = []homeTermLine{
@@ -413,12 +389,11 @@ func homeSyncDelays(i int) homeSyncTimes {
 // order. The closing CTA (#try) is not one: the index hides before it.
 var homeSections = []struct{ ID, Title string }{
 	{"problem", "The problem"},
+	{"midstack", "Edit mid-stack"},
 	{"parallel", "Parallel review"},
+	{"github", "GitHub sync"},
 	{"noclone", "No clone"},
 	{"agents", "Agents"},
-	{"how", "How it works"},
-	{"midstack", "Edit mid-stack"},
-	{"github", "GitHub sync"},
 	{"browse", "Web UI"},
 	{"pricing", "Pricing"},
 }

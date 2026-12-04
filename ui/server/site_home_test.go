@@ -78,12 +78,12 @@ func TestRoot_AnonymousHomepage(t *testing.T) {
 			seen[href] = true
 		}
 	}
-	for _, id := range []string{"top", "problem", "parallel", "noclone", "agents", "how", "midstack", "github", "browse", "pricing", "try", "access"} {
+	for _, id := range []string{"top", "problem", "midstack", "parallel", "github", "noclone", "agents", "browse", "pricing", "try", "access"} {
 		doc.Assert("#" + id)
 	}
 	// The server renders the final frame of every animation: the terminals
 	// carry their whole transcript, the mid-stack rail its last step.
-	doc.AssertText(`#how [data-ln="13"] [data-ln-text]`, "gs submit --stack")
+	doc.AssertText(`#midstack [data-ln="7"] [data-ln-text]`, "gs top")
 	doc.AssertText(`[data-mid-caption]`, "Back at the top. Nothing to re-review in R3.")
 	doc.Assert(`[data-mid-r3].is-current`, `[data-mid-r2] .lgtm.is-lost`)
 	// The comparison's member caps come from the plans the server enforces;

@@ -8,7 +8,7 @@
 //     they scroll into view; a [data-home-replay] button plays its block
 //     again.
 //   - Typewriter: a [data-home-type] section types its terminals' [data-ln]
-//     lines out a character at a time while it plays ("fast" or "slow").
+//     lines out a character at a time while it plays.
 //     [data-home-mid] (Edit mid-stack) steps its rail with the lines.
 //   - [data-home-fit] boxes scale a fixed-width replica down to their column
 //     (never up), with the height collapsed to match.
@@ -149,11 +149,10 @@
     if (phase !== "play") {
       return;
     }
-    var fast = sec.getAttribute("data-home-type") === "fast";
     var i = 0;
     var c = 0;
     function charDelay() {
-      return fast ? 11 + Math.random() * 14 : 34 + Math.random() * 46;
+      return 34 + Math.random() * 46;
     }
     function step() {
       if (i >= n) {
@@ -172,7 +171,7 @@
       c = 0;
       renderType(sec, lines, i, c, true);
       var pause = Number(ln.getAttribute("data-pause")) || (cmd ? 420 : 160);
-      sec.gsHomeType = setTimeout(step, fast ? Math.round(pause * 0.5) : pause);
+      sec.gsHomeType = setTimeout(step, pause);
     }
     sec.gsHomeType = setTimeout(step, 500);
   }

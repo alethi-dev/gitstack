@@ -260,9 +260,9 @@ var Cards = []Card{
 	},
 	{
 		Group: "Site", Name: "Homepage section",
-		Doc:    "A homepage section on its stage: the headline, lede and aside on one dotted card with the figures they describe (here How it works, its two terminals under the copy). The kind of stage varies from section to section: cards, full-bleed bands, a window bar.",
+		Doc:    "A homepage section on its stage: the headline, lede and aside on one dotted card with the figures they describe (here Edit mid-stack, its terminal and stack rail under the copy). The kind of stage varies from section to section: cards, full-bleed bands, a window bar.",
 		Source: "ui/views/site_home.templ homeStage",
-		Page:   pageHome, Select: "#how .hm-stage", Within: ".hm-page",
+		Page:   pageHome, Select: "#midstack .hm-stage", Within: ".hm-page",
 		Width: 1280,
 	},
 	{
