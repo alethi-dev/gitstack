@@ -35,3 +35,12 @@ b38r /?utm_source=bluesky&utm_medium=profile&utm_campaign=profile&utm_content=bl
 734z /?utm_source=reddit&utm_medium=social&utm_campaign=parallel-review&utm_content=20261111-1
 3f8w /?utm_source=linkedin&utm_medium=social&utm_campaign=build-big&utm_content=20261111-2
 w29v /?utm_source=bluesky&utm_medium=social&utm_campaign=no-clone&utm_content=20261111-3
+
+# Open-source launch kit: the-rest-of-us essay and the self-host docs
+teyj /blog/the-rest-of-us?utm_source=reddit&utm_medium=social&utm_campaign=launch&utm_content=launch-selfhosted
+3utg /docs/self-host-locally?utm_source=reddit&utm_medium=social&utm_campaign=launch&utm_content=launch-selfhosted
+5xpe /blog/the-rest-of-us?utm_source=linkedin&utm_medium=social&utm_campaign=launch&utm_content=launch-linkedin
+v3qe /blog/the-rest-of-us?utm_source=x&utm_medium=social&utm_campaign=launch&utm_content=launch-x
+22zt /blog/the-rest-of-us?utm_source=bluesky&utm_medium=social&utm_campaign=launch&utm_content=launch-bluesky
+pce3 /blog/the-rest-of-us?utm_source=reddit&utm_medium=social&utm_campaign=launch&utm_content=launch-sideproject
+7pyg /demo?tour=onboarding&utm_source=reddit&utm_medium=social&utm_campaign=launch&utm_content=launch-sideproject
