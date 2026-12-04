@@ -37,12 +37,13 @@ that still has one grants nothing through it.
 The `gs` client writes its working state to `.gitstack/` in the worktree
 root, next to the committed policy files. Each linked worktree has its own
 set. They stay untracked because `gs` adds `/.gitstack/*`,
-`!/.gitstack/*.toml` and `!/.gitstack/issue_templates/` to
-`.git/info/exclude`: the sidecars are ignored and the policy files and issue
-templates stay visible, so a new `policy.toml` or template can be staged with
-plain `gs add`. Clones made by older gs versions excluded the whole directory;
-gs rewrites that line on its next manifest write, and `gs add` force-stages
-`.gitstack/*.toml` either way.
+`!/.gitstack/*.toml`, `!/.gitstack/issue_templates/` and
+`!/.gitstack/policy.star` to `.git/info/exclude`: the sidecars are ignored
+and the policy files and issue templates stay visible, so a new
+`policy.toml`, `policy.star` or template can be staged with plain `gs add`.
+Clones made by older gs versions excluded the whole directory; gs rewrites
+that line on its next manifest write, and `gs add` force-stages
+`.gitstack/*.toml` and `.gitstack/policy.star` either way.
 
 | File                    | Holds                                                                                                                                                                                                                                               |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

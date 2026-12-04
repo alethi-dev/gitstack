@@ -88,7 +88,7 @@ func initTracked(t *testing.T, files ...string) string {
 		}
 	}
 	git("init", "-q")
-	if err := os.WriteFile(filepath.Join(dir, ".git", "info", "exclude"), []byte("/.gitstack/*\n!/.gitstack/*.toml\n!/.gitstack/issue_templates/\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ".git", "info", "exclude"), []byte("/.gitstack/*\n!/.gitstack/*.toml\n!/.gitstack/issue_templates/\n!/.gitstack/policy.star\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range append(files, ".gitstack/branch-reviews.json") {
@@ -203,6 +203,24 @@ func TestRunStagesIssueTemplates(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 	if got := stagedStatus(t, dir); got != "A\t.gitstack/issue_templates/bug_report.md\nA\t.gitstack/issue_templates/feature.md\n" {
+		t.Fatalf("staged = %q", got)
+	}
+}
+
+// policy.star is committed config: gs add stages it, also in a clone
+// whose exclude predates its line and still hides it from git.
+func TestRunStagesPolicyStar(t *testing.T) {
+	dir := initTracked(t, "README.md")
+	if err := os.WriteFile(filepath.Join(dir, ".git", "info", "exclude"), []byte("/.gitstack/*\n!/.gitstack/*.toml\n!/.gitstack/issue_templates/\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".gitstack", "policy.star"), []byte("def review(r):\n    return []\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(context.Background(), dir, []string{".gitstack/policy.star"}); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := stagedStatus(t, dir); got != "A\t.gitstack/policy.star\n" {
 		t.Fatalf("staged = %q", got)
 	}
 }

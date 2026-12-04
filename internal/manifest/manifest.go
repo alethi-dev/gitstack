@@ -741,11 +741,13 @@ func EnsureExcluded(workdir, entry string) error {
 }
 
 // stateExcludeLines ignore everything in Dir except the committed repo config
-// beside the bookkeeping (*.toml: policy, checks, owners) and the issue
-// templates folder. Order matters: the negations must follow the wildcard. The wildcard form (not "/.gitstack/") is
-// what makes the negation work: git cannot re-include a file whose parent
-// directory is excluded.
-var stateExcludeLines = []string{"/" + Dir + "/*", "!/" + Dir + "/*.toml", "!/" + Dir + "/" + IssueTemplatesDir + "/"}
+// beside the bookkeeping (*.toml: policy, checks, owners; PolicyScriptName)
+// and the issue templates folder. Order matters: the negations must follow
+// the wildcard. The wildcard form (not "/.gitstack/") is what makes the
+// negation work: git cannot re-include a file whose parent directory is
+// excluded. The policy.star line comes last, as EnsureStateExcluded
+// appends it to a clone that has the others.
+var stateExcludeLines = []string{"/" + Dir + "/*", "!/" + Dir + "/*.toml", "!/" + Dir + "/" + IssueTemplatesDir + "/", "!/" + Dir + "/" + PolicyScriptName}
 
 // EnsureStateExcluded makes info/exclude ignore gs bookkeeping in Dir while
 // leaving repo config (see IsConfigPath) visible, so a new policy.toml shows
@@ -817,9 +819,13 @@ func migrateStateExclude(body []byte) ([]byte, bool) {
 // Markdown files committed like its config.
 const IssueTemplatesDir = "issue_templates"
 
+// PolicyScriptName is the repo's landing policy as code in Dir
+// (policyscript.Path), committed like its .toml config.
+const PolicyScriptName = "policy.star"
+
 // IsConfigPath reports whether p (repo-relative, slash-separated) is
-// committed repo config in Dir (policy.toml, checks.toml, and the issue
-// templates in issue_templates/ and that folder itself) rather than
+// committed repo config in Dir (policy.toml, checks.toml, policy.star, and
+// the issue templates in issue_templates/ and that folder itself) rather than
 // machine-local bookkeeping. Config lives on the base branch and changes
 // through reviews like any other file.
 func IsConfigPath(p string) bool {
@@ -831,7 +837,7 @@ func IsConfigPath(p string) bool {
 		md, isFile := strings.CutPrefix(t, "/")
 		return t == "" || t == "/" || (isFile && md != "" && !strings.Contains(md, "/") && strings.HasSuffix(md, ".md"))
 	}
-	return !strings.Contains(name, "/") && strings.HasSuffix(name, ".toml")
+	return name == PolicyScriptName || (!strings.Contains(name, "/") && strings.HasSuffix(name, ".toml"))
 }
 
 // readExclude resolves and reads workdir's info/exclude. ok=false when
@@ -987,6 +993,9 @@ func isBookkeepingLine(root, line string) bool {
 		return false
 	case p == Dir || p == Dir+"/":
 		configs, _ := filepath.Glob(filepath.Join(root, Dir, "*.toml"))
+		if _, err := os.Stat(filepath.Join(root, Dir, PolicyScriptName)); err == nil {
+			return false
+		}
 		return len(configs) == 0
 	case strings.HasPrefix(p, Dir+"/"):
 		return true
