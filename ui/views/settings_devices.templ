@@ -125,7 +125,12 @@ templ settingsDeviceRow(row SettingsDeviceRow, failed bool) {
 		<div class="flex items-center gap-3.5 px-[18px] py-3.5 max-console:px-3.5" data-settings-confirm-base>
 			@settingsDeviceIcon(false)
 			<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
-				<span class="truncate font-console-mono text-[13px] text-console-ink-95">{ row.Name }</span>
+				<span class="flex min-w-0 items-center gap-2">
+					<span class="truncate font-console-mono text-[13px] text-console-ink-95">{ row.Name }</span>
+					if row.Agent {
+						@adminChip("Agent", "", templ.Attributes{"data-device-agent": ""})
+					}
+				</span>
 				<span class="flex flex-wrap items-center gap-x-[7px] gap-y-0.5 text-[12.5px] text-console-ink-65">
 					@settingsDot(row.Tone, "")
 					if row.Seen {

@@ -380,6 +380,8 @@ type SettingsDeviceRow struct {
 	Tone SettingsTone
 	// IdleDays is how long the device has gone unseen, for the idle notice.
 	IdleDays int
+	// Agent marks an agent's token (gs login --agent).
+	Agent bool
 }
 
 // SettingsFeedbackData is the Feedback section: what the viewer has sent.
