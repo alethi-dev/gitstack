@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	gogit "github.com/go-git/go-git/v5"
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
@@ -121,23 +122,59 @@ func (s *Server) ChangedFiles(ctx context.Context, repo gitserver.RepoID, rev st
 	})
 }
 
-// PolicyChange implements gitserver.ReviewChecks.
+// PolicyChange implements gitserver.ReviewReads.
 func (s *Server) PolicyChange(ctx context.Context, repo gitserver.RepoID, rev store.Review) (gitserver.PolicyChange, error) {
 	ctx, endSpan := tracing.Start(ctx, "gitserver.PolicyChange", attribute.String("repo", repo.String()))
 	defer endSpan()
 	return readBare(ctx, s, repo, func(bare string) (gitserver.PolicyChange, error) {
-		return policyChange(ctx, bare, &rev)
+		return policyChange(ctx, bare, &rev, newBaseTips(bare).tip(rev.BaseBranch))
 	})
 }
 
-// policyChange is reviewpolicy.ReviewPolicyChange as a
-// gitserver.PolicyChange.
-func policyChange(ctx context.Context, bare string, rev *store.Review) (gitserver.PolicyChange, error) {
-	rc, err := reviewpolicy.ReviewPolicyChange(ctx, bare, rev)
+// policyChange is reviewpolicy.ReviewPolicyChangeAt as a
+// gitserver.PolicyChange; baseTip is rev's base branch tip, read in
+// process ("" for git to resolve it).
+func policyChange(ctx context.Context, bare string, rev *store.Review, baseTip string) (gitserver.PolicyChange, error) {
+	rc, err := reviewpolicy.ReviewPolicyChangeAt(ctx, bare, rev, baseTip)
 	if err != nil {
 		return gitserver.PolicyChange{}, err
 	}
 	return gitserver.PolicyChange{Change: rc.Change, TouchesScript: rc.TouchesScript, NewScript: rc.NewScript}, nil
+}
+
+// baseTips reads branch tips in process, each once, for
+// reviewpolicy.ReviewPolicyChangeAt, which memoizes a review's stack base
+// by them instead of asking git for a merge base on every read.
+type baseTips struct {
+	bare   string
+	opened bool
+	r      *gogit.Repository
+	tips   map[string]string
+}
+
+func newBaseTips(bare string) *baseTips {
+	return &baseTips{bare: bare, tips: map[string]string{}}
+}
+
+// tip is branch's tip, "" when it can't be read in process (git then
+// resolves the branch itself).
+func (b *baseTips) tip(branch string) string {
+	if branch == "" {
+		return ""
+	}
+	if t, ok := b.tips[branch]; ok {
+		return t
+	}
+	if !b.opened {
+		b.opened = true
+		b.r, _ = gogit.PlainOpen(b.bare)
+	}
+	t := ""
+	if b.r != nil {
+		t = refTip(b.r, "refs/heads/"+branch)
+	}
+	b.tips[branch] = t
+	return t
 }
 
 // AppendOps implements gitserver.Reviews. The uniqueness check runs on

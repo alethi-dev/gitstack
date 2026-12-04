@@ -172,3 +172,42 @@ func TestScriptChecks(t *testing.T) {
 		})
 	}
 }
+
+// A change handed over without its diffs (Full set) runs the script on
+// the whole change, read once, only when the result is not memoized by the
+// change's Key; a memoized result costs no read, and a failed read is
+// policy_unavailable, never a broken script.
+func TestScriptFuncsReadsTheFullChangeOnAMiss(t *testing.T) {
+	f := File{Script: []byte("def review(r):\n    return [warn(l) for f in r.files for l in f.diff().added_lines]\n")}
+	rev := &store.Review{ReviewID: "R1", AuthorULID: "author", BaseBranch: "main", BranchName: "feat"}
+	key := "full-change-" + t.Name()
+	light := policyscript.Change{Key: key, Files: []policyscript.File{{Path: "a", Status: policyscript.StatusAdded}}}
+	whole := light
+	whole.Diffs = map[string]policyscript.Diff{"a": {Added: []string{"hello"}}}
+	fulls := 0
+	var fullErr error
+	run := func() (policyscript.Result, error) {
+		change := func() (ReviewChange, error) {
+			return ReviewChange{Change: light, Full: func() (policyscript.Change, error) { fulls++; return whole, fullErr }}, nil
+		}
+		fns := ScriptFuncs(context.Background(), f, rev, change, nil, resolveTest)
+		res, err := fns.Script()
+		if again, err2 := fns.Script(); !reflect.DeepEqual(again, res) || !errors.Is(err2, err) {
+			t.Errorf("second call = %v, %v; want the first", again, err2)
+		}
+		return res, err
+	}
+	fullErr = errors.New("git gone")
+	if _, err := run(); !errors.Is(err, ErrChangeUnavailable) || fulls != 1 {
+		t.Fatalf("failed full read: err %v after %d reads; want ErrChangeUnavailable after 1", err, fulls)
+	}
+	fullErr, fulls = nil, 0
+	res, err := run()
+	if err != nil || len(res.Requirements) != 1 || res.Requirements[0].Message != "hello" || fulls != 1 {
+		t.Fatalf("miss = %v, %v after %d reads; want the warning from the diff after 1", res, err, fulls)
+	}
+	fulls = 0
+	if again, err := run(); err != nil || !reflect.DeepEqual(again, res) || fulls != 0 {
+		t.Errorf("hit = %v, %v after %d reads; want the memoized result after none", again, err, fulls)
+	}
+}

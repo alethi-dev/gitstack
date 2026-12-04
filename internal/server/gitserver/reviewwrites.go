@@ -32,13 +32,13 @@ type ReviewChecks interface {
 	// ChangedFiles lists the files rev's latest patchset changes against
 	// its base, for the landing policy's path rules.
 	ChangedFiles(ctx context.Context, repo RepoID, rev store.Review) ([]string, error)
-	// PolicyChange reads what rev's latest patchset changes, for the
-	// base's policy.star: its files, diffs and commits against its base,
-	// and the files from its base branch to its tip.
-	PolicyChange(ctx context.Context, repo RepoID, rev store.Review) (PolicyChange, error)
 }
 
-// PolicyChange is what a review changes, as its policy.star sees it.
+// PolicyChange is what a review changes, as its policy.star sees it. Its
+// Key (policyscript.Change.Key) names it: RepoFacts and ReviewSnapshot
+// carry it without its Diffs (WithoutDiffs), and the app reads the whole
+// change (ReviewReads.PolicyChange) only for a script whose result on it
+// is not memoized.
 type PolicyChange struct {
 	policyscript.Change
 	// TouchesScript: the review's latest patchset adds, changes, deletes
@@ -47,6 +47,14 @@ type PolicyChange struct {
 	// NewScript is the review's own policy.star, its body at the tip,
 	// when TouchesScript and the file is there; nil otherwise.
 	NewScript []byte `json:"new_script,omitempty"`
+}
+
+// WithoutDiffs is pc with its Diffs left out, as RepoFacts and
+// ReviewSnapshot carry it: a review's diff can be a MiB, and a script
+// whose result is memoized by Key never reads it.
+func (pc PolicyChange) WithoutDiffs() PolicyChange {
+	pc.Diffs = nil
+	return pc
 }
 
 var (

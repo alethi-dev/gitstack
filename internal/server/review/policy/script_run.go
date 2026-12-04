@@ -107,6 +107,10 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 		err    error
 		inOnce sync.Once
 		in     policyscript.Input
+		// full is the whole change, read once through rc.Full.
+		fullOnce sync.Once
+		full     policyscript.Change
+		fullErr  error
 	}
 	read := func() (ReviewChange, error) {
 		facts.once.Do(func() {
@@ -133,6 +137,23 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 		})
 		return facts.in
 	}
+	// run runs src on the review: a change handed over without its diffs
+	// (rc.Full) is looked up by its Key first, and read whole only when
+	// the result is not memoized.
+	run := func(src []byte, rc ReviewChange) (policyscript.Result, error) {
+		in := input(rc)
+		if rc.Full != nil {
+			if res, err, ok := policyscript.Cached(src, in); ok {
+				return res, err
+			}
+			facts.fullOnce.Do(func() { facts.full, facts.fullErr = rc.Full() })
+			if facts.fullErr != nil {
+				return policyscript.Result{}, fmt.Errorf("%w: %v", ErrChangeUnavailable, facts.fullErr)
+			}
+			in.Change = facts.full
+		}
+		return RunScript(ctx, src, in)
+	}
 	if f.HasScript() {
 		var (
 			once sync.Once
@@ -143,7 +164,7 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 			once.Do(func() {
 				var rc ReviewChange
 				if rc, err = read(); err == nil {
-					res, err = ScriptRequirements(ctx, f, input(rc))
+					res, err = run(f.Script, rc)
 				}
 			})
 			return res, err
@@ -165,7 +186,7 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 			if !rc.TouchesScript || rc.NewScript == nil {
 				return policyscript.Result{}, false, nil
 			}
-			res, err := RunScript(ctx, rc.NewScript, input(rc))
+			res, err := run(rc.NewScript, rc)
 			if err == nil {
 				err = signedConflict(res)
 			}

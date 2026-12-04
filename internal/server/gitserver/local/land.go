@@ -467,7 +467,7 @@ func (st *Stacks) landFacts(ctx context.Context, req gitserver.LandRequest, h *s
 			needChange = touched || err != nil
 		}
 		if needChange {
-			lr.PolicyChange, lr.PolicyChangeErr = policyChange(ctx, bare, rev)
+			lr.PolicyChange, lr.PolicyChangeErr = policyChange(ctx, bare, rev, refTip(r, "refs/heads/"+rev.BaseBranch))
 		}
 		// With a policy.star the CLA a land needs comes from its signed(),
 		// which only the app can run, so a lane's commit authors are read

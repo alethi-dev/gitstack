@@ -544,7 +544,7 @@ func TestPolicyChangesOfSkipsReviewsThatKeepPolicyStar(t *testing.T) {
 		return &store.Review{ReviewID: id, BaseBranch: "main", Patchsets: []store.Patchset{{Num: 1, BaseSHA: shas[0], TipSHA: tip}}}
 	}
 	got, ok := policyChangesOf(context.Background(), bare, false, map[string]bool{"R1": true, "R2": true},
-		[]*store.Review{rev("R1", shas[1]), rev("R2", shas[2])})
+		[]*store.Review{rev("R1", shas[1]), rev("R2", shas[2])}, func(string) string { return "" })
 	if !ok {
 		t.Fatal("a change could not be read")
 	}
@@ -553,5 +553,74 @@ func TestPolicyChangesOfSkipsReviewsThatKeepPolicyStar(t *testing.T) {
 	}
 	if pc := got["R2"]; !pc.TouchesScript || len(pc.Files) != 1 || string(pc.NewScript) != "def review(r):\n    return []\n" {
 		t.Errorf("R2, adding policy.star: %+v; want its facts and new script", pc)
+	}
+}
+
+// Under a policy.star a warm review page and a recomputed dashboard read
+// no git for the open reviews' change facts (they are memoized by
+// patchset and base branch tip), and carry no diffs: the script's
+// results are keyed on the change's identity, and its diffs are read
+// through PolicyChange only when a result is not memoized.
+func TestPolicyChangesWarmReadsNoGit(t *testing.T) {
+	s, fx, _ := newReviewFixture(t)
+	ctx := context.Background()
+	gittest.WriteCommits(t, fx.Bare, gittest.Commit{Ref: "refs/heads/main", Parent: fx.Commits["main"], Message: "policy.star",
+		Files: map[string]string{policyscript.Path: "def review(r):\n    return []\n"}})
+	sendToCore(t, fx.Bare, "refs/heads/main")
+	req := gitserver.SnapshotRequest{Repo: fixtureRepo, ReviewID: "R1", BaseBranch: "main"}
+	if _, err := s.Snapshot(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RepoFacts(ctx, []gitserver.RepoFactsRequest{{Repo: fixtureRepo, BaseBranch: "main"}}); err != nil {
+		t.Fatal(err)
+	}
+	count := gittest.CountGit(t, onCore(t).CacheDir(repoIDOf(fx.Bare)))
+	snap, err := s.Snapshot(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapGit := count()
+	facts, err := s.RepoFacts(ctx, []gitserver.RepoFactsRequest{{Repo: fixtureRepo, BaseBranch: "main"}})
+	if err != nil || facts[0].Err != nil {
+		t.Fatal(err, facts[0].Err)
+	}
+	factsGit := count()
+	carried := func(m map[string]gitserver.PolicyChange) (n int, diffs int) {
+		for _, pc := range m {
+			n++
+			for _, d := range pc.Diffs {
+				diffs += len(d.Added) + len(d.Removed)
+			}
+		}
+		return n, diffs
+	}
+	for name, got := range map[string]struct {
+		git     []string
+		changes map[string]gitserver.PolicyChange
+	}{"warm snapshot": {snapGit, snap.PolicyChanges}, "facts recompute": {factsGit, facts[0].PolicyChanges}} {
+		for _, cmd := range got.git {
+			if strings.Contains(cmd, " merge-base ") || strings.Contains(cmd, " diff ") && strings.Contains(cmd, "--numstat") {
+				t.Errorf("%s ran %q for the change facts", name, cmd)
+			}
+		}
+		n, diffs := carried(got.changes)
+		if n == 0 || diffs != 0 {
+			t.Errorf("%s carries %d changes with %d diff lines; want some, without diffs", name, n, diffs)
+		}
+		for id, pc := range got.changes {
+			if pc.Key == "" {
+				t.Errorf("%s: %s's change has no Key", name, id)
+			}
+		}
+	}
+	// The whole change, diffs and all, is one PolicyChange away, and its
+	// Key is the one the facts carried.
+	rec := facts[0].OpenReviews[0].Review
+	full, err := s.PolicyChange(ctx, fixtureRepo, rec)
+	if err != nil || full.Key != facts[0].PolicyChanges[rec.ReviewID].Key {
+		t.Fatalf("PolicyChange(%s) = key %q, %v; want the facts' %q", rec.ReviewID, full.Key, err, facts[0].PolicyChanges[rec.ReviewID].Key)
+	}
+	if n, diffs := carried(map[string]gitserver.PolicyChange{"": full}); n != 1 || diffs == 0 {
+		t.Errorf("PolicyChange(%s) carries no diff lines", rec.ReviewID)
 	}
 }

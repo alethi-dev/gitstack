@@ -7,6 +7,7 @@ import (
 	"sort"
 
 	"github.com/alethi-dev/gitstack/internal/manifest"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -720,7 +721,16 @@ func scriptFuncsOf(ctx context.Context, deps Deps, file reviewpolicy.File, r *st
 			if !ok {
 				return reviewpolicy.ReviewChange{}, errPolicyChangeUnknown
 			}
-			return reviewpolicy.ReviewChange{Change: pc.Change, TouchesScript: pc.TouchesScript, NewScript: pc.NewScript}, nil
+			rc := reviewpolicy.ReviewChange{Change: pc.Change, TouchesScript: pc.TouchesScript, NewScript: pc.NewScript}
+			// The snapshot carries the change without its diffs.
+			rc.Full = func() (policyscript.Change, error) {
+				if deps.repo == nil {
+					return policyscript.Change{}, errPolicyChangeUnknown
+				}
+				full, err := deps.reviewReads().PolicyChange(ctx, deps.repo.RepoID(), *r)
+				return full.Change, err
+			}
+			return rc, nil
 		}
 	}
 	fns := reviewpolicy.ScriptFuncs(ctx, file, r, change, func() []string { return deps.prAuthorsOf(r) }, reviewpolicy.UserResolver(ctx, deps.Users))

@@ -774,7 +774,7 @@ func (s *Server) loadDashboardStates(ctx context.Context, viewer *users.User, re
 			}
 			// The request's ctx, not gctx: the scripts run after the
 			// group is done, which cancels gctx.
-			st.Scripts = factsScripts(ctx, facts, people.resolve, st.PRAuthors)
+			st.Scripts = factsScripts(ctx, facts, people.resolve, st.PRAuthors, s.fullPolicyChange(ctx, rec.RepoID()))
 			st.GitHubPRs = s.githubPRActivity(gctx, viewer, &rec, facts)
 			mu.Lock()
 			out[rec.QualifiedName()] = st
