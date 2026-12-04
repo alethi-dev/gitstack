@@ -1090,16 +1090,26 @@
     max-width: none;
   }
 
-  /* How it works: its two terminals, side by side on wide screens. */
-  .hm-how-terms {
+  /* Landing rules: the policy and the stack it governs, side by side on
+     wide screens, the stack's longer lines given the wider column. */
+  .hm-rules-terms {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
   }
+  /* A stack row too long for its column wraps its last column (.nw)
+     whole, onto a line of its own; side by side, under the titles. */
+  .hm-rules-terms .hm-ln .nw {
+    white-space: nowrap;
+  }
   @media (min-width: 900px) {
-    .hm-how-terms {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+    .hm-rules-terms {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
       gap: 16px;
+    }
+    .hm-rules-terms .hm-ln {
+      padding-left: calc(14px + 14ch);
+      text-indent: -14ch;
     }
   }
 

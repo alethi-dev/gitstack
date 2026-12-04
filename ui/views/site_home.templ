@@ -35,7 +35,8 @@ const homeDemoRepo = "/demo/acme-pay"
 // HomePage is the homepage, served at / to anonymous visitors and at
 // /marketing (and the old /logos) to everyone: the problem and the product
 // itself, then editing mid-stack, parallel review, open source, GitHub
-// sync, working without a clone, agents, the live demo, and pricing.
+// sync, landing rules, working without a clone, agents, the live demo,
+// and pricing.
 // The floating index lists the sections as a stack.
 //
 // Every block renders its final frame, which is what crawlers, no-JS
@@ -62,6 +63,7 @@ templ HomePage(d HomePageData) {
 				@homeParallel()
 				@homeOpen()
 				@homeGitHub()
+				@homeRules()
 				@homeNoClone()
 				@homeAgents()
 				@homeBrowse()
@@ -911,6 +913,24 @@ templ homeSyncCell(tag, label string, twin bool, delay int) {
 			<span>{ label }</span>
 		</div>
 	</div>
+}
+
+// ── Landing rules ───────────────────────────────────────────────────────
+
+templ homeRulesLede() {
+	Rules in <code>.gitstack/policy.toml</code> set the approvals each path needs and the checks that must pass on the exact commits being landed. A migration can wait for an owner while a docs fix lands on its checks alone.
+}
+
+// homeRules shows a landing policy beside the stack it governs: a path
+// rule holds one review for an owner's LGTM, and the stack lands once an
+// owner approves it.
+templ homeRules() {
+	@homeStage("rules", "head", "You decide what lands.", homeRulesLede(), nil, nil) {
+		<div class="hm-rules-terms hm-rv" style="--d: 160ms">
+			@homeTerm(homeRulesPolicy, 0, "billing-service", ".gitstack/policy.toml")
+			@homeTerm(homeRulesStack, len(homeRulesPolicy), "billing-service", "add-plans")
+		</div>
+	}
 }
 
 // ── Edit mid-stack ──────────────────────────────────────────────────────
