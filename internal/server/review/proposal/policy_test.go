@@ -317,6 +317,78 @@ func TestProposePolicyEditKeepsChecksTomlDeleted(t *testing.T) {
 	}
 }
 
+// starPolicy is a policy.star that compiles.
+const starPolicy = "def review(r):\n    return [lgtms(1)]\n"
+
+// Beside a policy.star the form edits only owners_bypass and
+// require_fixes: the proposal writes [approvals] with owners_bypass alone,
+// keeps the [checks] enabled and dispatch it found, and stays valid.
+func TestProposePolicyEditBesideScript(t *testing.T) {
+	ctx := context.Background()
+	bare := seedBareFiles(t, map[string]string{
+		".gitstack/policy.star": starPolicy,
+		reviewpolicy.PolicyPath: "[checks]\nenabled = true\ndispatch = \"ci.yml\"\n\n[approvals]\nowners_bypass = true\n\n[prune]\nkeep = [\"release/*\"]\n",
+	})
+	edit := PolicyEdit{OwnersBypass: false, RequireFixes: true}
+	if _, err := ProposePolicyEdit(ctx, gitFor(bare), fixtureRepo(), edit, requester); err != nil {
+		t.Fatalf("ProposePolicyEdit: %v", err)
+	}
+	body, _ := policyAt(t, bare)
+	for _, bad := range []string{"min_lgtms", "require_requested_reviewers", "required =", "cla ="} {
+		if strings.Contains(body, bad) {
+			t.Errorf("policy.toml beside policy.star has %q:\n%s", bad, body)
+		}
+	}
+	for _, want := range []string{"owners_bypass = false", "enabled = true", `dispatch = "ci.yml"`, `keep = ["release/*"]`, "require_fixes = true"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("policy.toml lacks %q:\n%s", want, body)
+		}
+	}
+	pending, _, _ := PendingReview(ctx, gitFor(bare), fixtureRepo(), PolicyBranch)
+	if pending.Title != "landing policy: owners_bypass true -> false, require_fixes false -> true" {
+		t.Errorf("title = %q", pending.Title)
+	}
+	f, err := reviewpolicy.LoadFileAt(ctx, coreDir(t, bare), fixtureRepo(), "refs/heads/"+PolicyBranch)
+	if err != nil || f.Invalid != nil || !f.HasScript() || f.Approvals.OwnersBypass || !f.RequireFixes || f.Checks.Dispatch != "ci.yml" {
+		t.Fatalf("policy at the proposal = %+v, %v", f, err)
+	}
+	if _, err := ProposePolicyEdit(ctx, gitFor(bare), fixtureRepo(), edit, requester); !errors.Is(err, ErrNoChange) {
+		t.Fatalf("repeat = %v; want ErrNoChange", err)
+	}
+}
+
+// The server refuses to write a rule policy.star decides, whatever the
+// form sent.
+func TestProposePolicyEditRefusesRulesBesideScript(t *testing.T) {
+	ctx := context.Background()
+	bare := seedBareFiles(t, map[string]string{".gitstack/policy.star": starPolicy})
+	for name, edit := range map[string]PolicyEdit{
+		"min_lgtms":                   {MinLGTMs: 2, OwnersBypass: true},
+		"require_requested_reviewers": {RequireRequestedReviewers: true, OwnersBypass: true},
+		"checks required":             {OwnersBypass: true, ChecksEnabled: true, ChecksRequired: []string{"build"}},
+	} {
+		if _, err := ProposePolicyEdit(ctx, gitFor(bare), fixtureRepo(), edit, requester); !errors.Is(err, ErrScriptPolicyEdit) || !errors.Is(err, ErrBadPolicyEdit) {
+			t.Errorf("%s: err = %v; want ErrScriptPolicyEdit", name, err)
+		}
+	}
+	if _, ok, _ := PendingReview(ctx, gitFor(bare), fixtureRepo(), PolicyBranch); ok {
+		t.Fatal("a refused edit opened a review")
+	}
+}
+
+// A policy.star that does not compile leaves policy.toml unreadable, so
+// the form can't rewrite it without dropping tables.
+func TestProposePolicyEditRefusesBrokenScript(t *testing.T) {
+	ctx := context.Background()
+	bare := seedBareFiles(t, map[string]string{
+		".gitstack/policy.star": "def review(r):\n    return [lgtms(\n",
+		reviewpolicy.PolicyPath: "[prune]\nkeep = [\"release/*\"]\n",
+	})
+	if _, err := ProposePolicyEdit(ctx, gitFor(bare), fixtureRepo(), PolicyEdit{RequireFixes: true}, requester); !errors.Is(err, ErrScriptInvalid) {
+		t.Fatalf("err = %v; want ErrScriptInvalid", err)
+	}
+}
+
 func TestProposePolicyEditRejectsOutOfRange(t *testing.T) {
 	bare := seedBareFiles(t, map[string]string{})
 	for _, n := range []int{-1, reviewpolicy.MaxMinLGTMs + 1} {

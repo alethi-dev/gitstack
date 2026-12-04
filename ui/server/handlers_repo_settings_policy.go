@@ -12,7 +12,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	gsrepo "github.com/alethi-dev/gitstack/internal/server/repos/repo"
-	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/proposal"
 	"github.com/alethi-dev/gitstack/ui/views"
@@ -53,6 +52,10 @@ func (s *Server) handleRepoPolicyPropose(w http.ResponseWriter, r *http.Request)
 		s.redirectRepoPolicy(w, r, raw, "proposed="+url.QueryEscape(res.ReviewID))
 	case errors.Is(err, proposal.ErrNoChange):
 		s.redirectRepoPolicy(w, r, raw, "err=no_change")
+	case errors.Is(err, proposal.ErrScriptPolicyEdit):
+		s.redirectRepoPolicy(w, r, raw, "err=script_rules")
+	case errors.Is(err, proposal.ErrScriptInvalid):
+		s.redirectRepoPolicy(w, r, raw, "err=script_invalid")
 	case errors.Is(err, proposal.ErrBadPolicyEdit):
 		s.redirectRepoPolicy(w, r, raw, "err=bad_form")
 	case errors.Is(err, proposal.ErrNoBaseCommit):
@@ -64,14 +67,20 @@ func (s *Server) handleRepoPolicyPropose(w http.ResponseWriter, r *http.Request)
 }
 
 // parsePolicyForm reads the Landing policy form. Unchecked boxes are simply
-// absent, so a missing box is false. Check names are comma separated.
+// absent, so a missing box is false. Check names are comma separated. The
+// form beside a policy.star has no LGTMs field, so an absent min_lgtms is
+// 0; the proposal refuses any rule the script decides.
 func parsePolicyForm(r *http.Request) (proposal.PolicyEdit, bool) {
 	if err := r.ParseForm(); err != nil {
 		return proposal.PolicyEdit{}, false
 	}
-	n, err := strconv.Atoi(strings.TrimSpace(r.FormValue("min_lgtms")))
-	if err != nil || n < 0 || n > reviewpolicy.MaxMinLGTMs {
-		return proposal.PolicyEdit{}, false
+	n := 0
+	if r.Form.Has("min_lgtms") {
+		var err error
+		n, err = strconv.Atoi(strings.TrimSpace(r.FormValue("min_lgtms")))
+		if err != nil || n < 0 || n > reviewpolicy.MaxMinLGTMs {
+			return proposal.PolicyEdit{}, false
+		}
 	}
 	var checks []string
 	for _, name := range strings.Split(r.FormValue("checks_required"), ",") {
@@ -164,6 +173,10 @@ func repoPolicyErrMessage(code string) string {
 		return "Nothing changed: the form matches the policy in force, or the change already waiting for review."
 	case "bad_form":
 		return "Invalid form submission. LGTMs must be between 0 and " + strconv.Itoa(reviewpolicy.MaxMinLGTMs) + "."
+	case "script_rules":
+		return "Approvals and required checks come from .gitstack/policy.star. Change them there in a review."
+	case "script_invalid":
+		return ".gitstack/policy.star is invalid. Land a fix to it before changing the landing policy here."
 	default:
 		return "Something went wrong. Try again."
 	}
@@ -174,11 +187,11 @@ func repoSettingsPath(ns, name string) string {
 }
 
 // policyFileAt is the landing policy at rev (reviewpolicy.LoadFileAt)
-// through the git side's config read.
+// through the git side's config read, policy.star included.
 func (s *Server) policyFileAt(ctx context.Context, rec *registry.Repo, rev string) (reviewpolicy.File, error) {
 	files, err := s.opts.Settings.ReadConfig(ctx, rec.RepoID(), rev, reviewpolicy.ConfigPaths)
 	if err != nil {
 		return reviewpolicy.File{}, err
 	}
-	return reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], files[checkpolicy.ConfigPath], rec)
+	return reviewpolicy.FileFromConfig(files, rec)
 }

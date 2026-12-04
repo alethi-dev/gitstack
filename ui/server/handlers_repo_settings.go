@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/account/plans"
 	"github.com/alethi-dev/gitstack/internal/server/githubapp"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
@@ -18,6 +19,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	gsrepo "github.com/alethi-dev/gitstack/internal/server/repos/repo"
+	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/proposal"
 	"github.com/alethi-dev/gitstack/ui/views"
@@ -545,10 +547,31 @@ func repoSettingsPolicy(ns, name, branch string, f reviewpolicy.File) *views.Rep
 	if f.ChecksSource != "" {
 		p.ChecksFileURL = repoBlobURL(ns, name, branch, f.ChecksSource)
 	}
+	if f.Script != nil {
+		p.ScriptFileURL = repoBlobURL(ns, name, branch, policyscript.Path)
+	}
 	if f.Invalid != nil {
-		p.Invalid = strings.TrimPrefix(f.Invalid.Error(), reviewpolicy.PolicyPath+": ")
+		p.InvalidFile, p.Invalid = policyInvalid(f.Invalid)
 	}
 	return p
+}
+
+// policyInvalid splits an invalid policy's error into the file at fault
+// and why: ".gitstack/policy.star", "line 3:9: got newline, want ')'".
+func policyInvalid(err error) (file, why string) {
+	msg := err.Error()
+	for _, path := range []string{policyscript.Path, checkpolicy.ConfigPath, reviewpolicy.PolicyPath} {
+		rest, ok := strings.CutPrefix(msg, path+":")
+		if !ok {
+			continue
+		}
+		rest = strings.TrimSpace(rest)
+		if rest != "" && rest[0] >= '0' && rest[0] <= '9' {
+			rest = "line " + rest
+		}
+		return path, rest
+	}
+	return reviewpolicy.PolicyPath, msg
 }
 
 // repoSettingsTakeOver is the name rec took over from a renamed repo, while

@@ -202,3 +202,32 @@ func TestRenderLanding(t *testing.T) {
 		}
 	}
 }
+
+// Beside a policy.star, Render leaves out what the script replaces, so the
+// file it writes stays valid next to the script.
+func TestRenderBesideScript(t *testing.T) {
+	script := []byte("def review(r):\n    return [lgtms(1)]\n")
+	on := true
+	rules := []ApprovalRule{{Paths: []string{"docs/**"}, MinLGTMs: 0}}
+	checks := &checkpolicy.Policy{Enabled: true, Required: []string{"build"}, Dispatch: "ci.yml"}
+	body := Render(Approvals{MinLGTMs: 2, RequireRequestedReviewers: true, OwnersBypass: false}, rules, checks,
+		Kept{CLA: "CLA.md", PruneKeep: []string{"staging"}, RequireFixes: true, BesideScript: true, ChecksEnabled: &on})
+	for _, bad := range []string{"min_lgtms", "require_requested_reviewers", "approvals.rules", "required =", "cla ="} {
+		if strings.Contains(string(body), bad) {
+			t.Errorf("rendered %q beside a script:\n%s", bad, body)
+		}
+	}
+	f, err := FileFromConfig(map[string][]byte{PolicyPath: body, ".gitstack/policy.star": script}, unlinkedRepo)
+	if err != nil || f.Invalid != nil || !f.HasScript() {
+		t.Fatalf("rendered policy beside a script: %v, %v\n%s", err, f.Invalid, body)
+	}
+	if f.Approvals.OwnersBypass || f.Checks.Dispatch != "ci.yml" || f.ChecksEnabledKey() == nil || !*f.ChecksEnabledKey() ||
+		len(f.PruneKeep) != 1 || !f.RequireFixes {
+		t.Fatalf("round trip = %+v\n%s", f, body)
+	}
+	// No enabled key and no dispatch: no [checks] table, so the script's
+	// check(...) requirements decide.
+	if body := Render(DefaultApprovals(), nil, checks, Kept{BesideScript: true}); strings.Contains(string(body), "enabled =") {
+		t.Fatalf("an unset enabled key was written:\n%s", body)
+	}
+}

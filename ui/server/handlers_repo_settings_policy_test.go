@@ -346,3 +346,72 @@ func TestRepoSettingsPolicyFixesInvalidFile(t *testing.T) {
 		t.Fatalf("fixed policy.toml:\n%s", body)
 	}
 }
+
+// With a policy.star on main, the section says approvals and required
+// checks come from it, the form shows only the rules policy.toml keeps,
+// and a save writes none of the rules the script decides.
+func TestRepoSettingsPolicyBesideScript(t *testing.T) {
+	t.Parallel()
+	f := newRepoSettingsFixture(t)
+	commitOnMain(t, f.bare, map[string]string{
+		".gitstack/policy.star": "def review(r):\n    return [lgtms(1), check(\"build\")]\n",
+		".gitstack/policy.toml": "[approvals]\nowners_bypass = false\n",
+	})
+	html := f.settingsHTML(t, "rowan", "/rowan/widgets/settings")
+	sec := policySection(t, html)
+	for _, want := range []string{
+		"data-policy-script",
+		`href="/rowan/widgets/blob/main/.gitstack/policy.star"`,
+		"Approvals and required checks come from",
+		`name="owners_bypass"`,
+		`name="require_fixes"`,
+	} {
+		if !strings.Contains(sec, want) {
+			t.Errorf("policy section beside a script missing %q", want)
+		}
+	}
+	for _, field := range []string{`name="min_lgtms"`, `name="require_requested_reviewers"`, `name="checks_enabled"`, `name="checks_required"`, "data-policy-lgtms", "data-policy-checks"} {
+		if strings.Contains(sec, field) {
+			t.Errorf("policy section beside a script shows %q", field)
+		}
+	}
+	if !strings.Contains(html, "Rules in policy.star") {
+		t.Error("rail does not say the rules are in policy.star")
+	}
+
+	// A rule the script decides is refused by the server, form or not.
+	target := f.post(t, "rowan", "/rowan/widgets/settings/policy", url.Values{"min_lgtms": {"2"}, "owners_bypass": {"on"}})
+	if target != "/rowan/widgets/settings?err=script_rules&section=policy#policy" {
+		t.Fatalf("min_lgtms beside a script redirect = %q", target)
+	}
+	if f.gitAt("refs/heads/settings/policy", ".gitstack/policy.toml") != "" {
+		t.Fatal("a refused save created the proposal branch")
+	}
+	if sec := policySection(t, f.settingsHTML(t, "rowan", "/rowan/widgets/settings?err=script_rules&section=policy")); !strings.Contains(sec, "come from .gitstack/policy.star") {
+		t.Errorf("refusal message missing:\n%s", sec)
+	}
+
+	// What the form sends: owners_bypass and require_fixes.
+	target = f.post(t, "rowan", "/rowan/widgets/settings/policy", url.Values{"owners_bypass": {"on"}, "require_fixes": {"on"}})
+	if target != "/rowan/widgets/settings?proposed=R1&section=policy#policy" {
+		t.Fatalf("redirect = %q", target)
+	}
+	body := f.gitAt("refs/heads/settings/policy", ".gitstack/policy.toml")
+	if strings.Contains(body, "min_lgtms") || strings.Contains(body, "required =") ||
+		!strings.Contains(body, "owners_bypass = true") || !strings.Contains(body, "require_fixes = true") {
+		t.Fatalf("proposed policy.toml beside a script:\n%s", body)
+	}
+}
+
+// A policy.star that does not compile is named as the file at fault.
+func TestRepoSettingsPolicyBrokenScript(t *testing.T) {
+	t.Parallel()
+	html := policySettingsPage(t, map[string]string{".gitstack/policy.star": "def review(r):\n    return [lgtms(\n"}, nil)
+	sec := policySection(t, html)
+	if !strings.Contains(sec, "data-policy-invalid") || !strings.Contains(sec, ".gitstack/policy.star is invalid: </span>line 3") {
+		t.Errorf("broken script not named:\n%s", sec)
+	}
+	if !strings.Contains(html, "policy.star is invalid") {
+		t.Error("rail does not say policy.star is invalid")
+	}
+}
