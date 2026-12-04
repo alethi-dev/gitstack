@@ -38,7 +38,7 @@ func TestApprovalNoteAndMetric(t *testing.T) {
 			Summary: "needs an LGTM; needs an LGTM (agent change)"}, "needs an LGTM; needs an LGTM (agent change)"},
 		{"policy.star, a human's LGTM", &reviewclient.Approval{BlockedBy: "no_lgtm", LGTMsNeeded: 1,
 			Summary: "needs an LGTM (humans)"}, "needs an LGTM (humans)"},
-		{"one of two",&reviewclient.Approval{BlockedBy: "no_lgtm", LGTMs: 1, LGTMsNeeded: 2, Summary: "needs 1 more LGTM (1 of 2)"}, "needs 1 more LGTM (1 of 2)"},
+		{"one of two", &reviewclient.Approval{BlockedBy: "no_lgtm", LGTMs: 1, LGTMsNeeded: 2, Summary: "needs 1 more LGTM (1 of 2)"}, "needs 1 more LGTM (1 of 2)"},
 		{"waiting", &reviewclient.Approval{BlockedBy: "reviewers_pending", LGTMs: 1, LGTMsNeeded: 1, WaitingOn: []string{"dev2"}, Summary: "waiting on dev2"}, "waiting on dev2"},
 		{"pull request pusher unknown", &reviewclient.Approval{BlockedBy: "no_lgtm", LGTMsNeeded: 1, Unmeetable: true, UnknownPusher: true,
 			Summary: "no LGTM counts: GitStack can't tell who pushed to its pull request"}, "no LGTM counts: GitStack can't tell who pushed to its pull request"},
