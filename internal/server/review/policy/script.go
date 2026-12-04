@@ -1,10 +1,9 @@
 package policy
 
 import (
-	"crypto/sha256"
+	"context"
 	"fmt"
 	"strings"
-	"sync"
 
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
@@ -50,36 +49,11 @@ func scriptConflicts(cfg policyConfig, checksToml bool) error {
 	return nil
 }
 
-// compileMemoMax bounds compileMemo; it is cleared wholesale when full,
-// which only costs a compile on the next load.
-const compileMemoMax = 256
-
-// compileMemo holds each script's compile error (nil for a good one) by
-// the hash of its source: the policy is loaded on every request, and
-// compiling runs the script's top-level code.
-var compileMemo = struct {
-	mu sync.Mutex
-	m  map[[32]byte]error
-}{m: map[[32]byte]error{}}
-
 // compileScript reports whether src compiles, as a *policyscript.Error
-// naming the place in the file.
+// naming the place in the file (policyscript.Check: memoized, and in a
+// capped child process on a server, since compiling runs the script's
+// top-level code). An error wrapping policyscript.ErrUnavailable is the
+// evaluator's own failure, not the script's.
 func compileScript(src []byte) error {
-	key := sha256.Sum256(src)
-	compileMemo.mu.Lock()
-	err, ok := compileMemo.m[key]
-	compileMemo.mu.Unlock()
-	if ok {
-		return err
-	}
-	if _, cerr := policyscript.Compile(src); cerr != nil {
-		err = cerr
-	}
-	compileMemo.mu.Lock()
-	if len(compileMemo.m) >= compileMemoMax {
-		compileMemo.m = map[[32]byte]error{}
-	}
-	compileMemo.m[key] = err
-	compileMemo.mu.Unlock()
-	return err
+	return policyscript.Check(context.Background(), src)
 }

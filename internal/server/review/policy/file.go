@@ -334,7 +334,8 @@ func FileFromBodies(policyBody, checksBody []byte, rec *registry.Repo) (File, er
 //
 // A policy.star that does not compile, or a policy.toml or checks.toml
 // that sets a rule beside it (scriptConflicts), makes the file Invalid
-// as an invalid policy.toml does.
+// as an invalid policy.toml does. A compile the evaluator could not run
+// makes the file Unavailable.
 func FileFromConfig(bodies map[string][]byte, rec *registry.Repo) (File, error) {
 	f := DefaultFile()
 	if rec == nil {
@@ -362,6 +363,12 @@ func FileFromConfig(bodies map[string][]byte, rec *registry.Repo) (File, error) 
 		perr = scriptConflicts(cfg, checksBody != nil)
 		if perr == nil {
 			perr = compileScript(script)
+			if errors.Is(perr, policyscript.ErrUnavailable) {
+				// The evaluator could not run, which says nothing of the
+				// script: no one can tell what the policy asks, so the
+				// verdict is policy_unavailable (try again).
+				f.Unavailable, perr = perr, nil
+			}
 		}
 	}
 	if perr != nil {

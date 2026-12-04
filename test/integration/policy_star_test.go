@@ -283,6 +283,67 @@ func TestPolicyStarBrokenOnMain(t *testing.T) {
 	mustGSAs(t, "bob", clone, "submit", "R1", "--squash")
 }
 
+// TestPolicyStarMemoryBomb: a writer's review adds a policy.star whose
+// top-level code asks for 16 GiB. The self-check runs it in a capped
+// child process, so the server stays up: the review page and gs stack
+// show the review blocked, and other requests keep working.
+func TestPolicyStarMemoryBomb(t *testing.T) {
+	t.Parallel()
+	repo, clone := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.star": starPolicy})
+	setRemoteForUser(t, clone, repo, "bob")
+	configureGitUser(t, clone, "bob")
+	mustGitIn(t, clone, "checkout", "-q", "-b", "feat-bomb")
+	commitNewFileAs(t, "bob", clone, ".gitstack/policy.star", "X = [None] * 1000000000\ndef review(r):\n    return []\n", "bomb")
+	reviewCreateAs(t, "bob", clone, "HEAD~1..HEAD", "bomb")
+	mustGSAs(t, "bob", clone, "push")
+	lgtmAs(t, aliceToken, repo, "R1")
+
+	// Linux enforces the cap on the allocation itself; on macOS (dev)
+	// zeroing the list can't be interrupted, and the time limit stops it.
+	failed := func(s string) bool {
+		return strings.Contains(s, "this review's policy.star fails: .gitstack/policy.star: the script ran out of memory") ||
+			strings.Contains(s, "this review's policy.star fails: .gitstack/policy.star: the script ran past its time limit")
+	}
+	start := time.Now()
+	agg := getStarAggregate(t, repo, "R1")
+	if agg.Approval == nil || agg.Approval.Approved || !agg.Approval.PolicyBlocked || !failed(agg.Approval.Summary) {
+		t.Fatalf("review page: approval %+v", agg.Approval)
+	}
+	t.Logf("first view of the bomb: %s", time.Since(start))
+	// Memoized: the next view runs nothing.
+	start = time.Now()
+	if again := getStarAggregate(t, repo, "R1"); again.Approval == nil || again.Approval.Summary != agg.Approval.Summary {
+		t.Fatalf("second view: approval %+v", again.Approval)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("second view took %s", d)
+	}
+	if stack := mustGSAs(t, "bob", clone, "--plain", "stack"); !failed(stack) {
+		t.Errorf("gs stack:\n%s", stack)
+	}
+	out := mustSubmitFailAs(t, "bob", clone, "R1", "--squash")
+	if !failed(out) || !strings.Contains(out, "(policy_blocked)") {
+		t.Errorf("gs submit output:\n%s", out)
+	}
+
+	// The server is still up and judging other reviews of the repo.
+	other := t.TempDir()
+	if out, err := exec.Command("git", "clone", "-q", serverURL+"/"+repo+".git", other).CombinedOutput(); err != nil {
+		t.Fatalf("git clone: %v\n%s", err, out)
+	}
+	configureGitUser(t, other, "alice")
+	mustGitIn(t, other, "checkout", "-q", "-b", "feat-other")
+	writeFile(t, other, "c.txt", "c\n")
+	mustGitIn(t, other, "add", "c.txt")
+	mustGS(t, other, "commit", "-m", "c")
+	reviewCreate(t, other, "HEAD~1..HEAD", "c")
+	mustGS(t, other, "push")
+	if agg := getStarAggregate(t, repo, "R2"); agg.Approval == nil || agg.Approval.PolicyBlocked {
+		t.Errorf("another review: approval %+v", agg.Approval)
+	}
+	mustGS(t, other, "submit", "R2", "--squash")
+}
+
 // TestPolicyStarBesideTOMLRules: policy.star beside a policy.toml that
 // still sets min_lgtms is an invalid policy, so nothing is silently
 // ignored.

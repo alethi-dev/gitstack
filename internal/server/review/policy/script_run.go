@@ -16,20 +16,11 @@ import (
 // Running a repo's policy.star for a review, and reading the requirements
 // other gates judge (check, signed).
 
-// MaxConcurrentScripts is how many policy.star runs the process makes at
-// once. Starlark has a step budget but no memory cap, so a burst of
-// reviews to judge (a dashboard of a busy repo, a land batch) must not run
-// them all together. A memoized result still takes a slot, briefly.
-const MaxConcurrentScripts = 4
-
-// scriptSlots is the semaphore ScriptRequirements takes a slot of.
-var scriptSlots = make(chan struct{}, MaxConcurrentScripts)
-
-// ScriptRequirements runs f's policy.star on in (policyscript.Run,
-// memoized) once a run slot is free (MaxConcurrentScripts). Waiting for
-// the slot honours ctx: a canceled wait is ctx's error, which errors.Is
-// tells from a broken script as it does a canceled run. A file with no
-// script has no requirements.
+// ScriptRequirements runs f's policy.star on in (policyscript.Run:
+// memoized, and on a miss bounded to policyscript.MaxConcurrent at once,
+// in a capped child process on a server). A canceled wait or run is ctx's
+// error, which errors.Is tells from a broken script. A file with no script
+// has no requirements.
 func ScriptRequirements(ctx context.Context, f File, in policyscript.Input) (policyscript.Result, error) {
 	if f.Script == nil {
 		return policyscript.Result{}, nil
@@ -40,12 +31,6 @@ func ScriptRequirements(ctx context.Context, f File, in policyscript.Input) (pol
 // RunScript is ScriptRequirements for a policy.star body: the review's own
 // new version (ReviewChange.NewScript) for the self-check.
 func RunScript(ctx context.Context, src []byte, in policyscript.Input) (policyscript.Result, error) {
-	select {
-	case scriptSlots <- struct{}{}:
-	case <-ctx.Done():
-		return policyscript.Result{}, fmt.Errorf("wait to run %s: %w", policyscript.Path, ctx.Err())
-	}
-	defer func() { <-scriptSlots }()
 	return policyscript.Run(ctx, src, in)
 }
 
@@ -62,7 +47,11 @@ var ErrChangeUnavailable = errors.New("can't read what the review changes")
 // ScriptFns are one review's policy.star funcs for its ApprovalInput
 // (ScriptFuncs). The zero value runs nothing.
 type ScriptFns struct {
-	Script    func() (policyscript.Result, error)
+	Script func() (policyscript.Result, error)
+	// input is the Script's input, whole, for PrimeScripts; ok is false
+	// when its result is memoized already or the change can't be read
+	// (Script then says so).
+	input     func() (in policyscript.Input, ok bool)
 	NewScript func() (policyscript.Result, bool, error)
 	// Paths lists the paths the review's change facts say its slice
 	// changes, both sides of a rename: what the script judged, for the
@@ -155,6 +144,24 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 		return RunScript(ctx, src, in)
 	}
 	if f.HasScript() {
+		fns.input = func() (policyscript.Input, bool) {
+			rc, err := read()
+			if err != nil {
+				return policyscript.Input{}, false
+			}
+			in := input(rc)
+			if _, _, ok := policyscript.Cached(f.Script, in); ok {
+				return policyscript.Input{}, false
+			}
+			if rc.Full != nil {
+				facts.fullOnce.Do(func() { facts.full, facts.fullErr = rc.Full() })
+				if facts.fullErr != nil {
+					return policyscript.Input{}, false
+				}
+				in.Change = facts.full
+			}
+			return in, true
+		}
 		var (
 			once sync.Once
 			res  policyscript.Result
@@ -194,6 +201,49 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 		}
 	}
 	return fns
+}
+
+// Batch bounds for PrimeScripts: the inputs one child process gets, by
+// count and by their changes' size (diffs included, policyscript.Change.Size).
+const (
+	primeBatchMax      = 32
+	primeBatchMaxBytes = 16 << 20
+)
+
+// PrimeScripts runs f's policy.star on the reviews of fns whose result is
+// not memoized, together (policyscript.RunAll: one child process per
+// batch on a server, not one per review), so their Script funcs then find
+// their results memoized. A surface that judges many reviews of one repo
+// calls it before reading them; it reads each review's change facts as
+// Script would. Errors are left for Script to report.
+func PrimeScripts(ctx context.Context, f File, fns []ScriptFns) {
+	if !f.HasScript() {
+		return
+	}
+	var batch []policyscript.Input
+	size := 0
+	flush := func() {
+		if len(batch) > 1 {
+			policyscript.RunAll(ctx, f.Script, batch)
+		}
+		batch, size = nil, 0
+	}
+	for _, fn := range fns {
+		if fn.input == nil || ctx.Err() != nil {
+			continue
+		}
+		in, ok := fn.input()
+		if !ok {
+			continue
+		}
+		n := in.Size()
+		if len(batch) == primeBatchMax || (len(batch) > 0 && size+n > primeBatchMaxBytes) {
+			flush()
+		}
+		batch = append(batch, in)
+		size += n
+	}
+	flush()
 }
 
 // ScriptInput is the Input policy.star sees for rev, but for Description:

@@ -6,7 +6,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/review/projection"
@@ -220,6 +219,7 @@ func TestEvaluateApprovalsScriptErrors(t *testing.T) {
 	writer, owner := &Approver{ULID: "author"}, &Approver{ULID: "owner"}
 	bypassOff := "[approvals]\nowners_bypass = false\n"
 	broken := "def review(r):\n    return [lgtms(r.nope)]\n"
+	uncompiled := "def review(r)\n"
 	canceledCtx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, tt := range []struct {
@@ -260,8 +260,8 @@ func TestEvaluateApprovalsScriptErrors(t *testing.T) {
 			}},
 		{name: "no script result is unavailable", script: scriptOf("lgtms(1)"), caller: writer, code: CodePolicyUnavailable,
 			run: func(File, *store.Review) func() (policyscript.Result, error) { return nil }},
-		{name: "a compile error is an invalid file", script: "def review(r)\n", caller: writer, code: CodePolicyInvalid, invalid: policyscript.Path + ":2:1: got newline"},
-		{name: "a compile error: the owner lands", script: "def review(r)\n", caller: owner, bypassed: true},
+		{name: "a compile error is an invalid file", script: uncompiled, caller: writer, code: CodePolicyInvalid, invalid: policyscript.Path + ":2:1: got newline"},
+		{name: "a compile error: the owner lands", script: uncompiled, caller: owner, bypassed: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := fileWith(t, tt.toml, tt.script)
@@ -276,7 +276,7 @@ func TestEvaluateApprovalsScriptErrors(t *testing.T) {
 			if err != nil || st.Code != tt.code || st.Bypassed != tt.bypassed || !strings.Contains(st.Invalid, tt.invalid) {
 				t.Fatalf("status = %+v, %v; want code %q bypassed %v invalid %q", st, err, tt.code, tt.bypassed, tt.invalid)
 			}
-			if tt.code == CodePolicyInvalid && tt.script == broken && (!st.ScriptFailed || !strings.Contains(st.Message(), "only a repo owner's land that changes "+policyscript.Path)) {
+			if tt.code == CodePolicyInvalid && tt.script == broken && (!st.ScriptFailed || st.RequiredAction() != "ask a repo owner to land a fix to "+policyscript.Path || !strings.Contains(st.Message(), "only a repo owner's land that changes "+policyscript.Path)) {
 				t.Fatalf("ScriptFailed = %v, message %q", st.ScriptFailed, st.Message())
 			}
 		})
@@ -346,35 +346,9 @@ func TestEvaluateApprovalsNoScriptIgnoresScriptInput(t *testing.T) {
 	}
 }
 
-func TestScriptRequirementsConcurrencyLimit(t *testing.T) {
-	f := fileWith(t, "", scriptOf("lgtms(1)"))
-	in := policyscript.Input{ID: "R-limit"}
-	for range MaxConcurrentScripts {
-		scriptSlots <- struct{}{}
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer cancel()
-	if _, err := ScriptRequirements(ctx, f, in); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("ScriptRequirements with every slot taken = %v; want the deadline", err)
-	}
-	done := make(chan error, 1)
-	go func() {
-		_, err := ScriptRequirements(context.Background(), f, in)
-		done <- err
-	}()
-	select {
-	case err := <-done:
-		t.Fatalf("ran with every slot taken: %v", err)
-	case <-time.After(20 * time.Millisecond):
-	}
-	<-scriptSlots
-	if err := <-done; err != nil {
-		t.Fatalf("ScriptRequirements once a slot freed: %v", err)
-	}
-	for range MaxConcurrentScripts - 1 {
-		<-scriptSlots
-	}
-	if res, err := ScriptRequirements(context.Background(), DefaultFile(), in); err != nil || res.Requirements != nil {
+func TestScriptRequirementsNoScript(t *testing.T) {
+	// The concurrency bound is policyscript's (TestEvaluatorConcurrencyLimit).
+	if res, err := ScriptRequirements(context.Background(), DefaultFile(), policyscript.Input{ID: "R1"}); err != nil || res.Requirements != nil {
 		t.Fatalf("no script = %+v, %v", res, err)
 	}
 }

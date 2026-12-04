@@ -478,7 +478,7 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 		var err error
 		switch res, err = in.runScript(); {
 		case err == nil:
-		case isCanceled(err) || errors.Is(err, errNoScriptResult) || errors.Is(err, ErrChangeUnavailable):
+		case isCanceled(err) || errors.Is(err, errNoScriptResult) || errors.Is(err, ErrChangeUnavailable) || errors.Is(err, policyscript.ErrUnavailable):
 			return ApprovalStatus{Code: CodePolicyUnavailable}, nil
 		case !callerIsOwner || !in.ScriptFix || ContributorReview(in.Review):
 			return ApprovalStatus{Code: CodePolicyInvalid, Invalid: err.Error(), ScriptFailed: true}, nil
@@ -514,7 +514,7 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 	}
 	if in.NewScript != nil {
 		if _, has, err := in.NewScript(); has && err != nil {
-			if isCanceled(err) || errors.Is(err, ErrChangeUnavailable) {
+			if isCanceled(err) || errors.Is(err, ErrChangeUnavailable) || errors.Is(err, policyscript.ErrUnavailable) {
 				return ApprovalStatus{Code: CodePolicyUnavailable}, nil
 			}
 			st.Unmet = append(st.Unmet, selfCheck(err))

@@ -238,6 +238,7 @@ func GetReview(
 	if hasRepo {
 		f := landingPolicyFromSnapshot(snap, rec)
 		deps.landingPolicy = &f
+		primeStackScripts(ctx, deps, f, stackOpenReviews(rev, siblings))
 	}
 	caps := computeCapabilities(ctx, deps, rev, comments, effective, proj.LGTMs,
 		branchManifest, siblings, caller, stackLGTMs)

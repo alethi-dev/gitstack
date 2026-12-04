@@ -108,6 +108,7 @@ func (s *Server) handleBranchesManifestGet(w http.ResponseWriter, r *http.Reques
 	blocked := s.blockedSet(r.Context(), repoRec)
 	prAuthors := reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(repoRec)))
 	scripts := s.reviewsScripts(r.Context(), repoRec, policyFile, prAuthors, revs)
+	scripts.prime(r.Context(), policyFile, revs)
 	// With a policy.star, a review's required checks are what landing
 	// through it needs: the check(...) names of it and the open reviews
 	// below it.
@@ -252,6 +253,25 @@ func (rs reviewScripts) result(rev *store.Review) (policyscript.Result, error) {
 		return fn()
 	}
 	return policyscript.Result{}, errors.New(policyscript.Path + " not run")
+}
+
+// prime runs f's policy.star on the reviews of rs whose result is not
+// memoized, together (reviewpolicy.PrimeScripts), before a surface reads
+// them one by one.
+func (rs reviewScripts) prime(ctx context.Context, f reviewpolicy.File, revs []*store.Review) {
+	if !f.HasScript() {
+		return
+	}
+	var fns []reviewpolicy.ScriptFns
+	for _, rev := range revs {
+		if rev == nil {
+			continue
+		}
+		if r, ok := rs[rev.ReviewID]; ok {
+			fns = append(fns, r.ScriptFns)
+		}
+	}
+	reviewpolicy.PrimeScripts(ctx, f, fns)
 }
 
 // reviewsScripts builds the reviewScripts of revs' open reviews under

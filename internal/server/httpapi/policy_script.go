@@ -170,7 +170,9 @@ func (s *Server) reviewChecksPolicy(ctx context.Context, rec *registry.Repo, rev
 		}
 	}
 	prAuthors := reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(rec)))
-	return scriptChecksPolicies(f, revs, s.reviewsScripts(ctx, rec, f, prAuthors, revs).result)[0], nil
+	scripts := s.reviewsScripts(ctx, rec, f, prAuthors, revs)
+	scripts.prime(ctx, f, revs)
+	return scriptChecksPolicies(f, revs, scripts.result)[0], nil
 }
 
 // landScript is what a land's policy.star results ask of the batch beyond
@@ -210,6 +212,9 @@ func landScriptOf(f reviewpolicy.File, ap landApprovals, plan gitserver.LandPlan
 		switch {
 		case errors.Is(err, reviewpolicy.ErrChangeUnavailable) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
 			return landScript{}, &landing.LandErr{Status: 500, Code: "landing_policy", Msg: fmt.Sprintf("reading what %s changes failed: %v", id, err),
+				Details: map[string]any{"review_id": id}}
+		case errors.Is(err, policyscript.ErrUnavailable):
+			return landScript{}, &landing.LandErr{Status: 500, Code: "landing_policy", Msg: fmt.Sprintf("running %s for %s failed: %v", policyscript.Path, id, err),
 				Details: map[string]any{"review_id": id}}
 		case err != nil:
 			if !owner || !ap.ScriptFix || slices.ContainsFunc(plan.Reviews, func(lr gitserver.LandingReview) bool { return reviewpolicy.ContributorReview(&lr.Review) }) {

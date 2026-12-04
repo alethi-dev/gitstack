@@ -164,6 +164,7 @@ func newCommand() *cli.Command {
 			storageCommand(),
 			adminCommand(),
 			settingsCommand(),
+			policyEvalCommand(),
 			{
 				Name:  "hook",
 				Usage: "internal: forward git pre/post-receive hooks to the server",
@@ -322,6 +323,10 @@ func serveAction(ctx context.Context, _ *cli.Command) error {
 		log.Warn(w)
 	}
 
+	// Before any node runs: boot work may judge reviews.
+	if err := usePolicyEvaluator(); err != nil {
+		return err
+	}
 	out, _, err := graft.ExecuteFor[serve.Output](ctx)
 	if err != nil {
 		return fmt.Errorf("wire server: %w", err)
