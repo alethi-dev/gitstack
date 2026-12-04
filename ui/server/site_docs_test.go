@@ -199,7 +199,7 @@ func TestBlogPages(t *testing.T) {
 	for _, a := range doc.All("a.rd-post") {
 		hrefs = append(hrefs, a.Attr("href"))
 	}
-	if got, want := strings.Join(hrefs, ","), "/blog/gitstack-vs-github-stacked-pull-requests,/blog/one-page-three-speeds,/blog/the-constraint-you-forgot-you-agreed-to,/blog/introducing-gitstack"; got != want {
+	if got, want := strings.Join(hrefs, ","), "/blog/the-rest-of-us,/blog/gitstack-vs-github-stacked-pull-requests,/blog/one-page-three-speeds,/blog/the-constraint-you-forgot-you-agreed-to,/blog/introducing-gitstack"; got != want {
 		t.Errorf("posts = %s; want %s", got, want)
 	}
 	// Every row carries its post's reading time under the date.
@@ -276,9 +276,9 @@ func TestBlogPages(t *testing.T) {
 	}
 
 	// The newest post: its older neighbor on the left, no newer one yet.
-	_, body = siteGet(t, hs.URL+"/blog/gitstack-vs-github-stacked-pull-requests", "")
+	_, body = siteGet(t, hs.URL+"/blog/the-rest-of-us", "")
 	doc = htmltest.Parse(t, body)
-	doc.Assert(`.rd-pn a.rd-pn-card:not(.is-next)[href="/blog/one-page-three-speeds"]`)
+	doc.Assert(`.rd-pn a.rd-pn-card:not(.is-next)[href="/blog/gitstack-vs-github-stacked-pull-requests"]`)
 	doc.AssertText(".rd-pn a.rd-pn-card:not(.is-next) .rd-pn-label", "Older")
 	doc.AssertText(".rd-pn .rd-pn-card.is-next.is-empty .rd-pn-title", "None yet")
 
@@ -335,7 +335,7 @@ func TestBlogFeed(t *testing.T) {
 	for _, want := range []string{
 		"    <title>GitStack Blog</title>\n    <link>https://gitstack.sh/blog</link>\n",
 		`    <atom:link href="https://gitstack.sh/blog/rss.xml" rel="self" type="application/rss+xml" />`,
-		"    <lastBuildDate>Thu, 15 Oct 2026 00:00:00 GMT</lastBuildDate>\n    <item>\n      <title>GitStack vs GitHub stacked pull requests</title>",
+		"    <lastBuildDate>Fri, 04 Dec 2026 00:00:00 GMT</lastBuildDate>\n    <item>\n      <title>The AI labs are rebuilding source control. What about the rest of us?</title>",
 		`      <guid isPermaLink="true">https://gitstack.sh/blog/introducing-gitstack</guid>`,
 		"      <pubDate>Wed, 29 Jul 2026 00:00:00 GMT</pubDate>\n      <category>announcement</category>",
 	} {

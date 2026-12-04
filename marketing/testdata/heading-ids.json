@@ -467,6 +467,15 @@
     "why-githubs-stacks-work-this-way",
     "try-gitstack-on-your-next-stack"
   ],
+  "marketing/content/blog/2026-11-29-the-rest-of-us.md": [
+    "what-the-rest-of-us-need",
+    "a-stack-of-reviews-on-one-branch",
+    "the-stack-lives-on-the-server",
+    "one-interface-the-agent-can-drive",
+    "rules-decide-what-lands",
+    "it-belongs-to-nobody",
+    "building-it-in-the-open"
+  ],
   "changelog/2026-09-25-top-bar.md": [],
   "changelog/2026-09-26-stacks-page.md": [],
   "changelog/2026-09-27-landing-policy-form.md": [],
