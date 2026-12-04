@@ -183,13 +183,13 @@ func (st *Stacks) CommitFiles(ctx context.Context, req gitserver.CommitFilesRequ
 	}
 
 	push := socket.ServerPush{
-		Bare:       bare,
-		Repo:       req.Repo,
+		Bare:        bare,
+		Repo:        req.Repo,
 		PusherULID:  req.ActorULID,
 		PusherAgent: req.ActorAgent,
 		Branch:      socket.Update{Ref: branchRef, Old: tip, New: commit},
-		Quarantine: q,
-		Limits:     st.limits,
+		Quarantine:  q,
+		Limits:      st.limits,
 	}
 	if mNew != nil {
 		body, err := manifest.MarshalBlob(mNew)

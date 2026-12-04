@@ -60,8 +60,8 @@ type ServerPush struct {
 	// PusherAgent is set when PusherULID pushed with an agent's token.
 	PusherAgent bool
 	Branch      Update
-	Manifest   *Update
-	Quarantine *Quarantine
+	Manifest    *Update
+	Quarantine  *Quarantine
 	// Limits are the server's lane caps (checkLaneCaps), which a server
 	// push into a lane passes as a receive-pack push does.
 	Limits config.LimitsConfig
