@@ -104,7 +104,7 @@ it refuse instead.
 
 **gsadmin.** The operator CLI ships in the same release as its own
 archives: `gsadmin` plus the repo's AGPL `LICENSE` (it is server code,
-LICENSING.md), never the gs EULA. There is no Windows build, since it is
+LICENSING.md), never gs's LICENSE-APACHE. There is no Windows build, since it is
 built from server packages that use Unix system calls. One checksums
 file, `gitstack_X.Y.Z_checksums.txt`, lists both tools' archives, so the
 minisign and cosign signatures cover gsadmin too. Nothing else takes

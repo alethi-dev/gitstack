@@ -83,11 +83,8 @@ and `git-upgrade.md`, edited to drop Railway specifics.
 - Replace `LICENSE` (today a proprietary EULA) and add the Apache license to
   the `gs` tree. Done in the private repo: `LICENSE` is the AGPL,
   `LICENSE-APACHE` and `LICENSING.md` cover `gs`, and a test in `cmd/gs`
-  keeps `gs` inside the Apache paths. Released `gs` still ships the EULA
-  (`release/eula/LICENSE`); at launch, point `.goreleaser.yml`'s archive and
-  nfpm license files at `LICENSE-APACHE`, set its three `license:` fields to
-  `Apache-2.0`, delete `release/eula/`, and change section 1 of the Terms,
-  which says `gs` is under the EULA.
+  keeps `gs` inside the Apache paths. Released `gs` ships `LICENSE-APACHE`
+  (`.goreleaser.yml`), and section 1 of the Terms names both licenses.
 - Rewrite the module path. Done 2026-11-15: `go.mod` says
   `github.com/alethi-dev/gitstack`, the public org.
 - Run gitleaks or trufflehog over the tree, and **rotate every credential

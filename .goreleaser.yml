@@ -62,16 +62,13 @@ archives:
           - zip
     name_template: >-
       {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
-    # Released gs ships under its EULA (release/eula/LICENSE) until the
-    # public release, which switches it to LICENSE-APACHE
-    # (docs/design/2026-10-31-open-source.md, "Before the first public
-    # commit"). The repo's own LICENSE is the server's AGPL.
+    # gs is Apache-2.0 (LICENSING.md); the repo's own LICENSE is the
+    # server's AGPL.
     files:
-      - src: release/eula/LICENSE
-        strip_parent: true
+      - LICENSE-APACHE
       - THIRD_PARTY_NOTICES.md
   # gsadmin is server code, under the repo's AGPL (LICENSING.md): its
-  # archive carries LICENSE, never the gs EULA or LICENSE-APACHE.
+  # archive carries LICENSE, never LICENSE-APACHE.
   - id: gsadmin
     ids:
       - gsadmin
@@ -93,8 +90,7 @@ nfpms:
     homepage: https://gitstack.sh
     maintainer: Alethi LLC <dev@alethi.dev>
     description: A small, opinionated stacked-diff tool for git.
-    # Free-to-use proprietary EULA; the full text ships in the package below.
-    license: Proprietary
+    license: Apache-2.0
     formats:
       - deb
       - rpm
@@ -103,7 +99,7 @@ nfpms:
     # Plain entries on purpose: `type: doc` makes nfpm drop the files from
     # the .deb payload entirely (verified against goreleaser v2.14.0).
     contents:
-      - src: release/eula/LICENSE
+      - src: LICENSE-APACHE
         dst: /usr/share/doc/gs/LICENSE
       - src: THIRD_PARTY_NOTICES.md
         dst: /usr/share/doc/gs/THIRD_PARTY_NOTICES.md
@@ -129,9 +125,7 @@ brews:
     skip_upload: true
     homepage: https://gitstack.sh
     description: A small, opinionated stacked-diff tool for git.
-    # Not an SPDX id, but our own tap isn't subject to homebrew-core audit
-    # rules; the full EULA ships inside the release archives.
-    license: Proprietary
+    license: Apache-2.0
     # gs collides with Homebrew core's ghostscript: it also installs a `gs`
     # binary and claims the `gs` alias. Homebrew links only one file named gs,
     # so declare the conflict for a clear up-front error instead of a silent
@@ -161,7 +155,7 @@ scoops:
     skip_upload: true
     homepage: https://gitstack.sh
     description: A small, opinionated stacked-diff tool for git.
-    license: Proprietary
+    license: Apache-2.0
 
 # Software bill of materials for every archive. Requires syft on the runner;
 # skip locally with --skip=sbom.
