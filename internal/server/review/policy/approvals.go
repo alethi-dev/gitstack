@@ -150,8 +150,8 @@ type ApprovalStatus struct {
 	// Invalid is the policy file's error, for policy_invalid.
 	Invalid string
 	// ScriptFailed: the policy_invalid is policy.star failing on this
-	// review, which only a repo owner's land that fixes it gets past
-	// (ApprovalInput.ScriptFix).
+	// review, or not compiling, which only a repo owner's land that fixes
+	// it gets past (ApprovalInput.ScriptFix).
 	ScriptFailed bool
 	// Unmeetable: no one but the author could give what the review still
 	// lacks (no other owner for its owner LGTM, or too few other writers,
@@ -445,7 +445,9 @@ func (s ApprovalStatus) Details() map[string]any {
 // owners_bypass is on (the default); a site admin always does, as the
 // operator's way out of a repo that locked itself out. An invalid policy
 // file refuses everyone but owners and site admins, who are held to the
-// default rules so they can land the fix. A policy that could not be read
+// default rules so they can land the fix; a policy.star that does not
+// compile (File.ScriptInvalid) is the exception, judged as a script that
+// fails on the review (below). A policy that could not be read
 // (File.Unavailable) blocks everyone with policy_unavailable.
 //
 // A File with a policy.star is judged on the script's result (in.Script)
@@ -467,7 +469,12 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 	callerIsOwner := caller != nil && IsRepoOwner(in.Repo, caller.ULID, caller.IsAdmin)
 	bypass := Bypasses(f, in.Repo, caller)
 	if f.Invalid != nil {
-		if !callerIsOwner {
+		switch {
+		case f.ScriptInvalid() && (!callerIsOwner || !in.ScriptFix || ContributorReview(in.Review)):
+			// A policy.star that does not compile fails on every review,
+			// so it takes the rule of one that fails on this one.
+			return ApprovalStatus{Code: CodePolicyInvalid, Invalid: f.Invalid.Error(), ScriptFailed: true}, nil
+		case !callerIsOwner:
 			return ApprovalStatus{Code: CodePolicyInvalid, Invalid: f.Invalid.Error()}, nil
 		}
 		p, rules = DefaultApprovals(), nil

@@ -484,8 +484,11 @@ Unmet requirements read like `needs an LGTM (humans)` or `needs 1 more owner
 LGTM (1 of 2, billing)`, and a `block()` refuses the land with
 `policy_blocked` and its message.
 
-A script that does not compile, or fails on a review, refuses every land
-except a repo owner's, so an owner can land the fix. A review that changes
+A script that does not compile, or fails on a review (runs out of memory or
+time included), refuses every land of the reviews it fails on, a repo
+owner's too, except an owner's land that changes `policy.star`: that is how
+the fix lands. The server runs each script in a separate process capped at
+1 GiB of memory and 3 seconds per review. A review that changes
 `policy.star` is also checked against its own new version, and is blocked
 when that fails. Before pushing a change to the script, try it:
 

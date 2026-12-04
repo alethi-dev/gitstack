@@ -198,7 +198,7 @@ func useEvaluator(t *testing.T, e policyscript.Evaluator) {
 }
 
 // A script the evaluator runs out of memory or time on while compiling is
-// a compile error; an evaluator that can't
+// a compile error (ScriptInvalid), judged as one; an evaluator that can't
 // run leaves the policy unavailable, and a run it can't make is
 // policy_unavailable too, never invalid or approved.
 func TestScriptEvaluatorFailures(t *testing.T) {
@@ -208,12 +208,17 @@ func TestScriptEvaluatorFailures(t *testing.T) {
 
 	useEvaluator(t, fakeEvaluator{compile: oom})
 	f := fileWith(t, "", scriptOf("lgtms(1)")+"# oom at compile\n")
-	if f.HasScript() || f.Invalid.Error() != policyscript.Path+": the script ran out of memory (limit 1024 MiB)" {
+	if !f.ScriptInvalid() || f.HasScript() || f.Invalid.Error() != policyscript.Path+": the script ran out of memory (limit 1024 MiB)" {
 		t.Fatalf("compile OOM: Invalid = %v", f.Invalid)
 	}
-	st, err := EvaluateApprovals(f, judgeInput(f, rev, nil), &Approver{ULID: "author"})
-	if err != nil || st.Code != CodePolicyInvalid {
-		t.Fatalf("compile OOM, a writer: %+v, %v", st, err)
+	st, err := EvaluateApprovals(f, judgeInput(f, rev, nil), owner)
+	if err != nil || st.Code != CodePolicyInvalid || !st.ScriptFailed {
+		t.Fatalf("compile OOM, owner: %+v, %v", st, err)
+	}
+	in := judgeInput(f, rev, nil)
+	in.ScriptFix = true
+	if st, err := EvaluateApprovals(f, in, owner); err != nil || !st.Approved() || !st.Bypassed {
+		t.Fatalf("compile OOM, the owner's fix: %+v, %v", st, err)
 	}
 
 	unavailable := fmt.Errorf("%w: start: no such file", policyscript.ErrUnavailable)
@@ -233,7 +238,7 @@ func TestScriptEvaluatorFailures(t *testing.T) {
 		t.Fatalf("good = %+v", good)
 	}
 	useEvaluator(t, fakeEvaluator{err: unavailable})
-	in := judgeInput(good, &store.Review{ReviewID: "R2", AuthorULID: "author"}, nil)
+	in = judgeInput(good, &store.Review{ReviewID: "R2", AuthorULID: "author"}, nil)
 	if st, err := EvaluateApprovals(good, in, nil); err != nil || st.Code != CodePolicyUnavailable {
 		t.Fatalf("run can't start: %+v, %v", st, err)
 	}

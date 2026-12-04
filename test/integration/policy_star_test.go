@@ -283,6 +283,47 @@ func TestPolicyStarBrokenOnMain(t *testing.T) {
 	mustGSAs(t, "bob", clone, "submit", "R1", "--squash")
 }
 
+// TestPolicyStarCompileErrorOnMain: a policy.star on main that does not
+// compile takes the rule of one that fails on a review: the owner bypass
+// doesn't skip it, and only the owner's land that changes it gets past.
+func TestPolicyStarCompileErrorOnMain(t *testing.T) {
+	t.Parallel()
+	repo, clone := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.star": "def review(r)\n    return []\n"})
+	setRemoteForUser(t, clone, repo, "bob")
+	configureGitUser(t, clone, "bob")
+	mustGitIn(t, clone, "checkout", "-q", "-b", "feat-bob")
+	commitNewFileAs(t, "bob", clone, "b.txt", "b\n", "b")
+	reviewCreateAs(t, "bob", clone, "HEAD~1..HEAD", "b")
+	mustGSAs(t, "bob", clone, "push")
+	lgtmAs(t, aliceToken, repo, "R1")
+
+	out := mustSubmitFailAs(t, "bob", clone, "R1", "--squash")
+	for _, want := range []string{".gitstack/policy.star:2:1", "(policy_invalid)", "next: ask a repo owner to land a fix to .gitstack/policy.star"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("gs submit output lacks %q:\n%s", want, out)
+		}
+	}
+	status, body := apiCallRaw(t, "POST", aliceToken, repoBase(repo)+"/reviews/R1/land", map[string]any{"merge_kind": "squash"})
+	if status != 409 || !strings.Contains(body, "policy_invalid") || !strings.Contains(body, "land that changes .gitstack/policy.star") {
+		t.Fatalf("the owner's land past a policy.star that does not compile: %d %s; want 409 policy_invalid", status, body)
+	}
+
+	fix := t.TempDir()
+	if out, err := exec.Command("git", "clone", "-q", serverURL+"/"+repo+".git", fix).CombinedOutput(); err != nil {
+		t.Fatalf("git clone: %v\n%s", err, out)
+	}
+	configureGitUser(t, fix, "alice")
+	mustGitIn(t, fix, "checkout", "-q", "-b", "fix-policy")
+	writeFile(t, fix, ".gitstack/policy.star", "def review(r):\n    return []\n")
+	mustGitIn(t, fix, "add", ".gitstack/policy.star")
+	mustGS(t, fix, "commit", "-m", "fix the policy")
+	reviewCreate(t, fix, "HEAD~1..HEAD", "fix the policy")
+	mustGS(t, fix, "push")
+	mustGS(t, fix, "submit", "R2", "--squash")
+
+	mustGSAs(t, "bob", clone, "submit", "R1", "--squash")
+}
+
 // TestPolicyStarMemoryBomb: a writer's review adds a policy.star whose
 // top-level code asks for 16 GiB. The self-check runs it in a capped
 // child process, so the server stays up: the review page and gs stack

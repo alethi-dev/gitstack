@@ -39,6 +39,14 @@ func RunScript(ctx context.Context, src []byte, in policyscript.Input) (policysc
 // the File Invalid, which holds everyone to the invalid-policy rules).
 func (f File) HasScript() bool { return f.Script != nil && f.Invalid == nil }
 
+// ScriptInvalid reports whether f is Invalid because its policy.star does
+// not compile (a *policyscript.Error, which a child process that ran out
+// of memory or time while compiling also gives).
+func (f File) ScriptInvalid() bool {
+	var e *policyscript.Error
+	return f.Invalid != nil && errors.As(f.Invalid, &e)
+}
+
 // ErrChangeUnavailable is what a script func returns when what the review
 // changes could not be read: EvaluateApprovals reads it as
 // policy_unavailable (try again), never as a broken script.

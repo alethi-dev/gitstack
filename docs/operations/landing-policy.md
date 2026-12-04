@@ -202,21 +202,35 @@ gate on or off; unset, the gate is on when some review asks for a check.
 skips the script's judgement but still shows its warnings; automerge never
 bypassing; vouch; and lane CI approval.
 
-**Fails closed.** A script that does not compile makes the policy invalid
-(`policy_invalid`, naming `.gitstack/policy.star:<line>:<col>` and the
-error); a repo owner or site admin still lands, under the default rules, so
-the fix can land. A script that fails on a review (a runtime error, an
-exhausted step budget, a diff over the cap, a bad return value) refuses any
-land that includes that review with `policy_invalid`, for everyone: the owner
-bypass does not skip it, since the land's required checks and CLA come from
-the script's result. The one way past it is the fix: a repo owner's or site
-admin's land whose reviews change `.gitstack/policy.star` proceeds under the
-default rules, held to the `check()` requirements of the reviews whose script
-ran. A fix never lands through a contributor's lane or a pull request's
-review, whose `signed()` the failing script would have named, and automerge
-never lands past a failing script. A review whose change can't be read is
-`policy_unavailable`. At most 4 scripts run at once per server
-process; results are memoized by script and input.
+**Fails closed.** A script that does not compile (a syntax error, or
+top-level code that fails) or that fails on a review (a runtime error, an
+exhausted step budget, a diff over the cap, a bad return value, running out
+of memory or time) refuses any land that includes that review with
+`policy_invalid`, naming `.gitstack/policy.star:<line>:<col>` and the error,
+for everyone: the owner bypass does not skip it, since the land's required
+checks and CLA come from the script's result. The one way past it is the
+fix: a repo owner's or site admin's land whose reviews change
+`.gitstack/policy.star` proceeds under the default rules, held to the
+`check()` requirements of the reviews whose script ran. A fix never lands
+through a contributor's lane or a pull request's review, whose `signed()`
+the failing script would have named, and automerge never lands past a
+failing script. A review whose change can't be read is `policy_unavailable`,
+as is every review when the server can't start a script's process.
+
+**Limits.** The server never runs a script in its own memory: each
+evaluation runs in a child process (`gitstack-server policy-eval`) with an
+empty environment, capped at 1 GiB of memory beyond what it starts with and
+killed after 3 seconds of compiling or of one review's run. A script that
+runs out of memory reads ".gitstack/policy.star: the script ran out of
+memory", one that runs long "the script ran past its time limit"; both fail
+closed as above. The memory cap is the kernel's address-space limit on
+Linux; on macOS, which does not enforce it, the child watches its own memory
+and exits past the cap, and a single huge allocation that the runtime zeroes
+in one step (`[None] * 1000000000`) is stopped by the time limit instead. At
+most 4 evaluations run at once per server process; results are memoized by
+script and input, so a page view of a judged review starts nothing, and a
+page that judges many reviews of one repo runs them in one process. `gs
+policy check` runs the script in its own process: it is your own file.
 
 **The self-check.** A review that changes `policy.star` also runs its own
 version of the file against itself, even when the base has none yet. If that
@@ -619,14 +633,14 @@ misspelled `min_lgtm`, say), a wrong type, `min_lgtms` outside 0 to 10, a
 path rule without `paths` or `min_lgtms`, a malformed path rule, `[prune]` or
 `[mirror]` glob, a `github_managed` glob matching the default branch, or an
 `on_red` other than `"revert"` or `"notify"` makes the policy invalid. So
-does a `policy.star` that does not compile, or a rule it replaces set beside
-it in `policy.toml` (or a `checks.toml` beside it). An invalid policy fails closed: every land is refused with
-`policy_invalid`, which names the file and the error, except a repository
-owner's or site admin's, which proceed under the default rules so an owner can
-land the fix. Required checks then fall back to `checks.toml`. A `policy.star`
-that compiles but fails on one review refuses every land of that review, an
-owner's too, unless the land changes `policy.star` (see
-[.gitstack/policy.star](#gitstackpolicystar)).
+does a rule `policy.star` replaces set beside it in `policy.toml` (or a
+`checks.toml` beside it). An invalid policy fails closed: every land is
+refused with `policy_invalid`, which names the file and the error, except a
+repository owner's or site admin's, which proceed under the default rules so
+an owner can land the fix. Required checks then fall back to `checks.toml`.
+A `policy.star` that does not compile, or that fails on a review, refuses
+every land of the reviews it fails on, an owner's too, unless the land
+changes `policy.star` (see [.gitstack/policy.star](#gitstackpolicystar)).
 
 ## Where the verdict shows
 

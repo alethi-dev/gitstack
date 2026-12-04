@@ -260,8 +260,23 @@ func TestEvaluateApprovalsScriptErrors(t *testing.T) {
 			}},
 		{name: "no script result is unavailable", script: scriptOf("lgtms(1)"), caller: writer, code: CodePolicyUnavailable,
 			run: func(File, *store.Review) func() (policyscript.Result, error) { return nil }},
-		{name: "a compile error is an invalid file", script: uncompiled, caller: writer, code: CodePolicyInvalid, invalid: policyscript.Path + ":2:1: got newline"},
-		{name: "a compile error: the owner lands", script: uncompiled, caller: owner, bypassed: true},
+		// A compile error takes the runtime error's rule.
+		{name: "compile error refuses a writer", script: uncompiled, caller: writer, code: CodePolicyInvalid, invalid: policyscript.Path + ":2:1: got newline"},
+		{name: "compile error refuses a writer whose land fixes it", script: uncompiled, caller: writer, fix: true, code: CodePolicyInvalid, invalid: "got newline"},
+		{name: "compile error refuses automerge", script: uncompiled, caller: nil, code: CodePolicyInvalid, invalid: "got newline"},
+		{name: "compile error refuses automerge landing a fix", script: uncompiled, caller: nil, fix: true, code: CodePolicyInvalid, invalid: "got newline"},
+		{name: "compile error: the owner bypass does not skip it", script: uncompiled, caller: owner, code: CodePolicyInvalid, invalid: "got newline"},
+		{name: "compile error: the owner's land that does not fix it", toml: bypassOff, script: uncompiled, caller: owner, code: CodePolicyInvalid, invalid: "got newline"},
+		{name: "compile error: a site admin's land that does not fix it", script: uncompiled, caller: &Approver{ULID: "someone", IsAdmin: true}, code: CodePolicyInvalid, invalid: "got newline"},
+		{name: "compile error: the owner lands the fix under the defaults", toml: bypassOff, script: uncompiled, caller: owner, fix: true, bypassed: true},
+		{name: "compile error: a site admin lands the fix", script: uncompiled, caller: &Approver{ULID: "someone", IsAdmin: true}, fix: true, bypassed: true},
+		{name: "compile error: no fix through a lane", script: uncompiled, caller: owner, fix: true, branch: "@01CONTRIB/fix", code: CodePolicyInvalid, invalid: "got newline"},
+		{name: "compile error: no fix through a pull request's review", script: uncompiled, caller: owner, fix: true, origin: prOrigin, code: CodePolicyInvalid, invalid: "got newline"},
+		{name: "top-level runtime error refuses the owner", script: "X = 1 // 0\ndef review(r):\n    return []\n", caller: owner, code: CodePolicyInvalid, invalid: policyscript.Path + ":1:7: floored division by zero"},
+		// A rule policy.star replaces, set beside it, is policy.toml's
+		// mistake: the owner lands under the defaults as before.
+		{name: "a rule beside the script: the owner lands", toml: "[approvals]\nmin_lgtms = 1\n", script: scriptOf("lgtms(1)"), caller: owner, bypassed: true},
+		{name: "a rule beside the script refuses a writer", toml: "[approvals]\nmin_lgtms = 1\n", script: scriptOf("lgtms(1)"), caller: writer, code: CodePolicyInvalid, invalid: "approvals.min_lgtms is set beside"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := fileWith(t, tt.toml, tt.script)
@@ -276,7 +291,8 @@ func TestEvaluateApprovalsScriptErrors(t *testing.T) {
 			if err != nil || st.Code != tt.code || st.Bypassed != tt.bypassed || !strings.Contains(st.Invalid, tt.invalid) {
 				t.Fatalf("status = %+v, %v; want code %q bypassed %v invalid %q", st, err, tt.code, tt.bypassed, tt.invalid)
 			}
-			if tt.code == CodePolicyInvalid && tt.script == broken && (!st.ScriptFailed || st.RequiredAction() != "ask a repo owner to land a fix to "+policyscript.Path || !strings.Contains(st.Message(), "only a repo owner's land that changes "+policyscript.Path)) {
+			scriptFails := tt.code == CodePolicyInvalid && !strings.HasPrefix(tt.name, "a rule beside") && !strings.HasPrefix(tt.name, "two agreements")
+			if scriptFails && (!st.ScriptFailed || st.RequiredAction() != "ask a repo owner to land a fix to "+policyscript.Path || !strings.Contains(st.Message(), "only a repo owner's land that changes "+policyscript.Path)) {
 				t.Fatalf("ScriptFailed = %v, message %q", st.ScriptFailed, st.Message())
 			}
 		})
