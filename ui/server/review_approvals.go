@@ -30,10 +30,12 @@ import (
 // prAuthors are the accounts of a PR-synced review's GitHub author
 // (readPRAuthors), whose LGTM does not.
 // scripts runs a review's policy.star (factsScripts); nil runs none, so a
-// repo with a script reads every review as policy_unavailable.
+// repo with a script reads every review as policy_unavailable. scriptFix:
+// the land rv is judged in changes policy.star
+// (reviewpolicy.ApprovalInput.ScriptFix).
 func factsApproval(rec *registry.Repo, facts *repoFacts, lgtm map[string]map[string]projection.LGTM,
 	resolve func(string) (string, string, bool), orgMembers []string, prAuthors map[string][]string,
-	scripts scriptsOf, rv *store.Review, caller *reviewpolicy.Approver) reviewpolicy.ApprovalStatus {
+	scripts scriptsOf, rv *store.Review, caller *reviewpolicy.Approver, scriptFix bool) reviewpolicy.ApprovalStatus {
 	touches := facts != nil && facts.TouchesPolicy[rv.ReviewID]
 	fns := scripts.of(rv)
 	st, _ := reviewpolicy.EvaluateApprovals(facts.landingPolicy(), fns.Into(reviewpolicy.ApprovalInput{
@@ -46,6 +48,7 @@ func factsApproval(rec *registry.Repo, facts *repoFacts, lgtm map[string]map[str
 			}
 			return nil, errChangedFilesUnknown
 		},
+		ScriptFix: scriptFix,
 	}), caller)
 	return st
 }
@@ -236,7 +239,7 @@ func (s *Server) repoHomeApprovals(ctx context.Context, rec *registry.Repo, fact
 	out := make(map[string]reviewpolicy.ApprovalStatus, len(ids))
 	for _, stack := range facts.Stacks {
 		for _, rv := range stack.Reviews {
-			out[rv.ReviewID] = factsApproval(rec, facts, states, resolve, orgMembers, prAuthors, scripts, rv, nil)
+			out[rv.ReviewID] = factsApproval(rec, facts, states, resolve, orgMembers, prAuthors, scripts, rv, nil, false)
 		}
 	}
 	return out

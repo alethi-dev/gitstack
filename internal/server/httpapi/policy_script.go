@@ -180,11 +180,14 @@ type landScript struct {
 // landScriptOf reads the landing reviews' script results (the funcs
 // approvalLandErr ran, memoized) for the land's checks and CLA. Without a
 // script in force they are f's [checks] and cla. A review whose script
-// failed was refused by the approvals already, unless the lander is an
-// owner landing past it under the default rules (the fix to a broken
-// script); its result adds nothing. A review whose change could not be
-// read fails the land, since its required checks are unknown.
-func landScriptOf(f reviewpolicy.File, ap landApprovals, plan gitserver.LandPlan) (landScript, *landing.LandErr) {
+// failed refuses the land with policy_invalid (as the approvals already
+// did), unless owner (the lander is a repo owner or site admin) lands the
+// fix: the land changes policy.star (ap.ScriptFix) and is no
+// contributor's, whose CLA the failing script would name. Then the checks
+// are the union over the reviews whose script ran. A review whose change
+// could not be read fails the land, since its required checks are
+// unknown.
+func landScriptOf(f reviewpolicy.File, ap landApprovals, plan gitserver.LandPlan, owner bool) (landScript, *landing.LandErr) {
 	if !f.HasScript() {
 		return landScript{Checks: f.Checks, CLA: f.CLA}, nil
 	}
@@ -203,6 +206,12 @@ func landScriptOf(f reviewpolicy.File, ap landApprovals, plan gitserver.LandPlan
 			return landScript{}, &landing.LandErr{Status: 500, Code: "landing_policy", Msg: fmt.Sprintf("reading what %s changes failed: %v", id, err),
 				Details: map[string]any{"review_id": id}}
 		case err != nil:
+			if !owner || !ap.ScriptFix || slices.ContainsFunc(plan.Reviews, func(lr gitserver.LandingReview) bool { return reviewpolicy.ContributorReview(&lr.Review) }) {
+				return landScript{}, &landing.LandErr{Status: 409, Code: reviewpolicy.CodePolicyInvalid,
+					Msg: err.Error() + "; until it is fixed only a repo owner's land that changes " + policyscript.Path + " can land it",
+					Details: map[string]any{"review_id": id, "policy_error": err.Error(),
+						"required_action": "ask a repo owner to land a fix to " + policyscript.Path}}
+			}
 			continue
 		}
 		for _, name := range reviewpolicy.RequiredChecks(res) {

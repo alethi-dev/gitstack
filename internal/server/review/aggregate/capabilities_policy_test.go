@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -299,5 +300,42 @@ func TestReviewApprovalCountsOrgMembers(t *testing.T) {
 	}
 	if keyBefore == accessKey(context.Background(), deps, rec, "U_WRITER") {
 		t.Fatal("access key ignores the org's members; a cached verdict would outlive a membership change")
+	}
+}
+
+// A policy.star that fails on a review blocks its land for an owner too,
+// bypass and all, and the land capability says why; a land that changes
+// policy.star is the fix, which the owner may land under the defaults.
+func TestCapabilitiesScriptErrorNeedsTheFix(t *testing.T) {
+	owner := CallerUser{ULID: "U_AUTHOR"}
+	deps := depsWithPolicy(t, "")
+	f, err := reviewpolicy.FileFromConfig(map[string][]byte{policyscript.Path: []byte("def review(r):\n    return [r.nope]\n")}, deps.repo)
+	if err != nil || !f.HasScript() {
+		t.Fatalf("script file: %v", err)
+	}
+	deps.landingPolicy = &f
+	deps.policyChanges = map[string]gitserver.PolicyChange{"R1": {}, "R2": {TouchesScript: true}}
+	r1, r2 := policyReview("U_WRITER"), policyReview("U_WRITER")
+	r1.BranchName, r2.BranchName = "feat", "feat"
+	r2.ReviewID, r2.PositionInStack = "R2", 2
+	siblings := []*store.Review{r1, r2}
+
+	caps := computeCapabilities(context.Background(), deps, r1, nil, nil, nil, nil, siblings, owner)
+	if caps.CanLand || caps.LandBlockedBy == nil || *caps.LandBlockedBy != "policy_invalid" ||
+		caps.LandApproval == nil || caps.LandApproval.Summary != "the landing policy is invalid" {
+		t.Fatalf("R1 alone: can_land %v blocked %v approval %+v; want policy_invalid", caps.CanLand, caps.LandBlockedBy, caps.LandApproval)
+	}
+	if !caps.CanBypassApprovals {
+		t.Error("can_bypass_approvals off; the owner bypass still stands for a working script")
+	}
+	targets := map[string]LandTarget{}
+	for _, lt := range caps.LandTargets {
+		targets[lt.ReviewID] = lt
+	}
+	if lt := targets["R2"]; !lt.CanLand || lt.ReviewCount != 2 {
+		t.Errorf("landing through R2, which fixes policy.star: %+v; want can_land with 2 reviews", lt)
+	}
+	if lt := targets["R1"]; lt.CanLand || lt.LandBlockedBy == nil || *lt.LandBlockedBy != "policy_invalid" {
+		t.Errorf("landing R1 alone: %+v; want policy_invalid", lt)
 	}
 }

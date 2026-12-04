@@ -296,6 +296,6 @@ func (s *Server) apiApprovalFor(ctx context.Context, repoRec *registry.Repo, pol
 		LGTMs: st.LGTMs, LGTMsNeeded: st.Needed, WaitingOn: st.Waiting,
 		OwnerLGTMNeeded: st.OwnerLGTMNeeded, Rule: st.Rule, OwnerRule: st.OwnerRule,
 		ChangedFilesUnknown: st.FilesUnknown, Summary: st.Summary(),
-		Unmeetable: st.Unmeetable, OwnerBypass: bypass && !st.Approved(), UnknownPusher: st.UnknownPusher,
+		Unmeetable: st.Unmeetable, OwnerBypass: bypass && !st.Approved() && !st.ScriptFailed, UnknownPusher: st.UnknownPusher,
 		Warnings: st.Warnings}
 }

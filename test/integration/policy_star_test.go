@@ -260,6 +260,13 @@ func TestPolicyStarBrokenOnMain(t *testing.T) {
 		}
 	}
 
+	// The owner bypass does not skip a failing script: the land's checks
+	// and CLA come from its result. Only a land that changes it gets past.
+	status, body := apiCallRaw(t, "POST", aliceToken, repoBase(repo)+"/reviews/R1/land", map[string]any{"merge_kind": "squash"})
+	if status != 409 || !strings.Contains(body, "policy_invalid") || !strings.Contains(body, "land that changes .gitstack/policy.star") {
+		t.Fatalf("the owner's land past a failing script: %d %s; want 409 policy_invalid", status, body)
+	}
+
 	fix := t.TempDir()
 	if out, err := exec.Command("git", "clone", "-q", serverURL+"/"+repo+".git", fix).CombinedOutput(); err != nil {
 		t.Fatalf("git clone: %v\n%s", err, out)

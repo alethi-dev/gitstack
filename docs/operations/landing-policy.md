@@ -204,11 +204,18 @@ bypassing; vouch; and lane CI approval.
 
 **Fails closed.** A script that does not compile makes the policy invalid
 (`policy_invalid`, naming `.gitstack/policy.star:<line>:<col>` and the
-error). A script that fails on a review (a runtime error, an exhausted step
-budget, a diff over the cap, a bad return value) refuses that review's land
-with `policy_invalid` too. Either way a repo owner or site admin still lands,
-under the default rules, so the fix can land. A review whose change can't be
-read is `policy_unavailable`. At most 4 scripts run at once per server
+error); a repo owner or site admin still lands, under the default rules, so
+the fix can land. A script that fails on a review (a runtime error, an
+exhausted step budget, a diff over the cap, a bad return value) refuses any
+land that includes that review with `policy_invalid`, for everyone: the owner
+bypass does not skip it, since the land's required checks and CLA come from
+the script's result. The one way past it is the fix: a repo owner's or site
+admin's land whose reviews change `.gitstack/policy.star` proceeds under the
+default rules, held to the `check()` requirements of the reviews whose script
+ran. A fix never lands through a contributor's lane or a pull request's
+review, whose `signed()` the failing script would have named, and automerge
+never lands past a failing script. A review whose change can't be read is
+`policy_unavailable`. At most 4 scripts run at once per server
 process; results are memoized by script and input.
 
 **The self-check.** A review that changes `policy.star` also runs its own
@@ -617,7 +624,8 @@ it in `policy.toml` (or a `checks.toml` beside it). An invalid policy fails clos
 `policy_invalid`, which names the file and the error, except a repository
 owner's or site admin's, which proceed under the default rules so an owner can
 land the fix. Required checks then fall back to `checks.toml`. A `policy.star`
-that compiles but fails on one review refuses that review the same way (see
+that compiles but fails on one review refuses every land of that review, an
+owner's too, unless the land changes `policy.star` (see
 [.gitstack/policy.star](#gitstackpolicystar)).
 
 ## Where the verdict shows

@@ -390,6 +390,22 @@ type landApprovals struct {
 	// results the approvals judged for its checks and CLA (landScriptOf).
 	// Nil collects nothing.
 	Scripts map[string]func() (policyscript.Result, error)
+	// ScriptFix: the land changes policy.star (landFixesScript), so a repo
+	// owner may land it past a policy.star that fails on its reviews
+	// (reviewpolicy.ApprovalInput.ScriptFix).
+	ScriptFix bool
+}
+
+// landFixesScript reports whether a land of reviews changes policy.star:
+// some review's change facts say it touches the file. A review whose
+// facts could not be read says nothing, which fails toward no fix.
+func landFixesScript(reviews []gitserver.LandingReview) bool {
+	for _, lr := range reviews {
+		if lr.PolicyChangeErr == nil && lr.PolicyChange.TouchesScript {
+			return true
+		}
+	}
+	return false
 }
 
 func validateLandPolicy(ctx context.Context, repoRec *registry.Repo, plan *landing.Plan, caller *users.User, ap landApprovals) *landing.LandErr {
@@ -458,6 +474,7 @@ func approvalLandErr(ctx context.Context, repoRec *registry.Repo, rev *store.Rev
 		TouchesPolicy: func() (bool, error) { return facts.TouchesConfig, facts.TouchesConfigErr },
 		ChangedFiles:  func() ([]string, error) { return facts.ChangedFiles, facts.ChangedFilesErr },
 		PRAuthors:     prAuthors,
+		ScriptFix:     ap.ScriptFix,
 	}), approver)
 	if err != nil {
 		return &landing.LandErr{Status: 500, Code: "owners_file_check", Msg: err.Error(),

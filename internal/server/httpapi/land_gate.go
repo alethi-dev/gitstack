@@ -142,7 +142,7 @@ func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *u
 	lp := landingView(plan)
 	ap := landApprovals{File: policyFile, Resolve: reviewpolicy.UserResolver(ctx, s.users), OrgMembers: s.orgApprovers(ctx, rec),
 		PRAuthors: reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(rec))), Facts: map[string]gitserver.LandingReview{},
-		Scripts: map[string]func() (policyscript.Result, error){}}
+		Scripts: map[string]func() (policyscript.Result, error){}, ScriptFix: landFixesScript(plan.Reviews)}
 	for _, lr := range plan.Reviews {
 		ap.Facts[lr.Review.ReviewID] = lr
 	}
@@ -160,7 +160,7 @@ func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *u
 	// With a policy.star, the checks and the CLA come from the landing
 	// reviews' results (landScriptOf), the CLA's blob read here at the
 	// base the land builds on.
-	ls, lerr := landScriptOf(policyFile, ap, plan)
+	ls, lerr := landScriptOf(policyFile, ap, plan, lander != nil && reviewpolicy.IsRepoOwner(rec, lander.ULID, lander.IsAdmin))
 	if lerr != nil {
 		return lerr
 	}
