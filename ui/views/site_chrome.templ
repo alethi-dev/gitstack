@@ -18,24 +18,24 @@ type SiteNavProps struct {
 	// Tools renders extra controls before the theme toggle: the reader
 	// pages' Focus toggle (siteFocusToggle). nil for none.
 	Tools templ.Component
+	// Reveal is the homepage's bar: fixed and hidden until the visitor
+	// scrolls past the hero (home.js adds is-shown), so the hero has no
+	// frame. Other pages keep the bar sticky and always shown.
+	Reveal bool
 }
 
 // siteSection is one of the bar's section links. They keep one fixed order
 // on every page; only the active one is drawn as a chip, so moving between
 // pages never reshuffles the bar. ScrollTo names a homepage section the
 // link scrolls to in place when it is already on the homepage (site.js).
-// Console marks a console page, which loads in full rather than through a
-// boosted fetch.
 type siteSection struct {
 	Key, Label, Href, ScrollTo string
-	Console                    bool
 }
 
 // siteSections follow the Docs split control in the bar, and all of them
 // make the phone menu.
 var siteSections = []siteSection{
 	{Key: "blog", Label: "Blog", Href: "/blog"},
-	{Key: "source", Label: "Source", Href: siteSourceURL, Console: true},
 	{Key: "pricing", Label: "Pricing", Href: "/#pricing", ScrollTo: "pricing"},
 }
 
@@ -54,7 +54,13 @@ func siteNavActive(active string) string {
 // viewer, see WithSiteHandle) and, on phones, the menu that holds the
 // sections.
 templ SiteNav(p SiteNavProps) {
-	<header class="site-nav sticky top-0 z-50 flex h-console-topbar min-w-0 items-center gap-4 border-b border-console-line-strong bg-console-bg-1 px-4 font-sans text-[13px] text-console-ink-95 max-console:gap-2 max-console:px-3" data-site-nav>
+	<header
+		class={ "site-nav z-50 flex h-console-topbar min-w-0 items-center gap-4 border-b border-console-line-strong bg-console-bg-1 px-4 font-sans text-[13px] text-console-ink-95 max-console:gap-2 max-console:px-3", templ.KV("sticky top-0", !p.Reveal), templ.KV("fixed inset-x-0 top-0", p.Reveal) }
+		data-site-nav
+		if p.Reveal {
+			data-site-nav-reveal
+		}
+	>
 		<div class="flex min-w-0 shrink grow basis-auto items-center gap-3 min-[1400px]:min-w-max min-[1400px]:basis-0">
 			<a href="/" class="site-brand inline-flex shrink-0 items-center gap-2 text-console-ink-95" aria-label="gitstack home" data-site-home>
 				@StackLogo()
@@ -70,9 +76,6 @@ templ SiteNav(p SiteNavProps) {
 						if sec.ScrollTo != "" {
 							data-site-scroll-to={ sec.ScrollTo }
 						}
-						if sec.Console {
-							hx-boost="false"
-						}
 					>{ sec.Label }</a>
 				}
 			</nav>
@@ -82,6 +85,9 @@ templ SiteNav(p SiteNavProps) {
 			if p.Tools != nil {
 				@p.Tools
 			}
+			<span class="flex items-center gap-1 max-console:hidden">
+				@SiteSourceLinks()
+			</span>
 			@SiteThemeToggle()
 			@siteSessionButton()
 			@siteNavMenu(p)
@@ -273,10 +279,36 @@ templ siteNavMenuItem(sec siteSection, current bool) {
 		if sec.ScrollTo != "" {
 			data-site-scroll-to={ sec.ScrollTo }
 		}
-		if sec.Console {
-			hx-boost="false"
-		}
 	>{ sec.Label }</a>
+}
+
+// SiteSourceLinks are the links to GitStack's source: the repo on
+// gitstack.sh, where it is developed, and its GitHub mirror with the star
+// count (WithSiteSourceStars). Both are icons, so they fit the bar and the
+// homepage's top row.
+templ SiteSourceLinks() {
+	<a href={ templ.SafeURL(siteSourceURL) } class={ siteIconLinkClass("w-8") } hx-boost="false" aria-label="Source on GitStack" title="Source on GitStack" data-site-source="gitstack">
+		@StackLogoSized("size-[18px]")
+	</a>
+	<a
+		href={ templ.SafeURL(SourceRepo) }
+		class={ siteIconLinkClass("gap-1.5 px-2") }
+		hx-boost="false"
+		aria-label={ githubLinkLabel("GitStack", siteSourceStarsFrom(ctx)) }
+		title={ githubLinkTitle("Source on GitHub", siteSourceStarsFrom(ctx)) }
+		data-site-source="github"
+	>
+		@GitHubMark("size-4")
+		if n := siteSourceStarsFrom(ctx); n > 0 {
+			@githubStarCount(n, "text-[12px]")
+		}
+	</a>
+}
+
+// siteIconLinkClass styles a bar icon link like the theme toggle; extra sets
+// its width or padding.
+func siteIconLinkClass(extra string) string {
+	return "flex h-8 shrink-0 items-center justify-center rounded-md text-console-ink-65 hover:bg-console-bg-2 hover:text-console-ink-95 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-console-blue " + extra
 }
 
 // SiteThemeToggle is the site's light/dark switch (theme.js). It shows the
@@ -320,8 +352,9 @@ templ SiteScrollTop() {
 }
 
 // siteSourceURL is GitStack's own repo on gitstack.sh, where its code is
-// read and its stacks land. The bar's Source and the footer's Source code
-// link it; it is a console page, so links to it load in full.
+// read and its stacks land. The source links (SiteSourceLinks) and the
+// footer's Source code link it; it is a console page, so links to it load
+// in full.
 const siteSourceURL = "https://gitstack.sh/alethi-dev/gitstack"
 
 // SiteFooter is the site's footer, a bg-1 band across the page like the

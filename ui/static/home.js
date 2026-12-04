@@ -3,6 +3,7 @@
 // frame; this script only animates on top of it, so without it (or with
 // reduced motion) the page reads complete.
 //
+//   - The bar ([data-site-nav-reveal]) slides in once the hero scrolls away.
 //   - Reveal: blocks marked [data-home-reveal] that start below the fold are
 //     armed (data-anim="armed", their animated parts hidden) and play once
 //     they scroll into view; a [data-home-replay] button plays its block
@@ -62,10 +63,36 @@
       return;
     }
     page = { root: root, cleanups: [] };
+    initNavReveal(root);
     initFit(root);
     initReveal(root);
     initIndex(root);
     initDemo(root);
+  }
+
+  // --- Bar ------------------------------------------------------------
+  // The homepage's bar ([data-site-nav-reveal]) stays hidden while the
+  // hero's call to action is on screen or below it, and slides in once the
+  // visitor scrolls past it (site-home.css). Without the observer, or the
+  // call to action, it simply shows.
+  function initNavReveal(root) {
+    var nav = root.querySelector("[data-site-nav-reveal]");
+    if (!nav) {
+      return;
+    }
+    var mark = root.querySelector(".hs-cta");
+    if (!mark || typeof IntersectionObserver === "undefined") {
+      nav.classList.add("is-shown");
+      return;
+    }
+    var io = new IntersectionObserver(function (entries) {
+      var e = entries[entries.length - 1];
+      nav.classList.toggle("is-shown", !e.isIntersecting && e.boundingClientRect.top < 0);
+    });
+    io.observe(mark);
+    onCleanup(function () {
+      io.disconnect();
+    });
   }
 
   // --- Reveal ---------------------------------------------------------

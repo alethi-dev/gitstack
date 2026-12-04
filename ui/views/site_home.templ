@@ -54,7 +54,8 @@ templ HomePage(d HomePageData) {
 	}) {
 		@components.ModulePreloads(d.Preloads)
 		<div class="hm-page" data-home>
-			@SiteNav(SiteNavProps{})
+			@SiteNav(SiteNavProps{Reveal: true})
+			@homeTopLinks()
 			@homeIndex()
 			<main>
 				@homeHero(d)
@@ -79,6 +80,23 @@ templ HomePage(d HomePageData) {
 			<script type="module" src={ d.BootstrapSrc }></script>
 		}
 	}
+}
+
+// homeTopLinks is all the homepage shows above the hero, with no bar or
+// frame: Docs and Blog on the left, the source links and the theme toggle
+// on the right, both on the hero's column. The full bar (SiteNav, Reveal)
+// slides in once the hero scrolls away.
+templ homeTopLinks() {
+	<div class="hm-toplinks">
+		<div class="hm-toplinks-side">
+			<a href={ templ.URL(DocsHomeHref()) } class="hm-toplink">Docs</a>
+			<a href="/blog" class="hm-toplink">Blog</a>
+		</div>
+		<div class="hm-toplinks-side">
+			@SiteSourceLinks()
+			@SiteThemeToggle()
+		</div>
+	</div>
 }
 
 // homeText renders s as a text node, for a section lede with no markup.

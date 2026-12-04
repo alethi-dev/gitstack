@@ -742,9 +742,75 @@
 
   /* ---------- page shell ---------- */
   .hm-page {
+    position: relative;
+    /* The band the bar used to fill, so the hero sits where it did; the
+       top links (.hm-toplinks) live in it. */
+    padding-top: var(--spacing-console-topbar);
     background: var(--mk-paper);
     color: var(--mk-ink-95);
     overflow-x: clip;
+  }
+
+  /* ---------- frameless top: the bar slides in past the hero ----------
+     SiteNav with Reveal is fixed and hidden at the top of the page;
+     home.js adds is-shown once the hero's call to action scrolls away.
+     Hidden, it is also out of the tab order (visibility). */
+  .site-nav[data-site-nav-reveal] {
+    transform: translateY(-100%);
+    visibility: hidden;
+    transition:
+      transform 180ms ease,
+      visibility 0s linear 180ms;
+  }
+  .site-nav[data-site-nav-reveal].is-shown {
+    transform: none;
+    visibility: visible;
+    transition: transform 180ms ease;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .site-nav[data-site-nav-reveal],
+    .site-nav[data-site-nav-reveal].is-shown {
+      transition: none;
+    }
+  }
+  /* The hero's column (.hm-hero-inner, 1224px), with the hero's 16px
+     side padding; the links' own padding lines their text up with the
+     headline. */
+  .hm-toplinks {
+    position: absolute;
+    z-index: 40;
+    top: 0;
+    left: 50%;
+    width: min(1224px, 100% - 32px);
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: var(--spacing-console-topbar);
+    font-size: 13px;
+  }
+  .hm-toplinks-side {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .hm-toplinks-side:first-child {
+    margin-left: -8px;
+  }
+  .hm-toplink {
+    padding: 6px 8px;
+    border-radius: 6px;
+    color: var(--color-console-ink-65);
+    text-decoration: none;
+  }
+  .hm-toplink:hover {
+    background: var(--color-console-bg-2);
+    color: var(--color-console-ink-95);
+  }
+  @media (max-width: 767px) {
+    .hm-toplinks-side {
+      gap: 2px;
+    }
   }
   .hm-mono {
     font-family: "IBM Plex Mono", ui-monospace, monospace;

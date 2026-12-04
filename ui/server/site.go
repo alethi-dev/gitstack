@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -81,6 +82,7 @@ func (s *Server) sitePage(next http.HandlerFunc) http.HandlerFunc {
 		ctx = views.WithShareCampaign(ctx, analytics.UTMQuery(r.URL.Query()))
 		ctx = views.WithSiteLanding(ctx, analytics.LandingAttribution(r))
 		ctx = views.WithLoginNext(ctx, r.URL.RequestURI())
+		ctx = views.WithSiteSourceStars(ctx, s.siteSourceStars(ctx))
 		if key := s.opts.AhrefsAnalyticsKey; key != "" {
 			ctx = views.WithAhrefsKey(ctx, key)
 			allowConnect(w.Header(), views.AhrefsOrigin)
@@ -270,4 +272,20 @@ func changelogRSS(entries []changelog.Entry) string {
 	b.WriteString("  </channel>\n")
 	b.WriteString("</rss>\n")
 	return b.String()
+}
+
+// siteSourceStars is the GitHub star count of GitStack's own repository
+// (alethi-dev/gitstack), for the site's source links: the count its GitHub
+// link records, once GitHub lists it as public. A server without that repo
+// (any self-hosted one) gets 0, and the link shows no count. The registry
+// read is memoized, so a site page view stays cheap.
+func (s *Server) siteSourceStars(ctx context.Context) int {
+	if s.opts.Repos == nil {
+		return 0
+	}
+	rec, ok := s.opts.Repos.Get(ctx, "alethi-dev", "gitstack")
+	if !ok || rec == nil {
+		return 0
+	}
+	return githubRepoStars(rec.GitHubLink)
 }

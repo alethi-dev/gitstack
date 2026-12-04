@@ -34,6 +34,14 @@ func TestRoot_AnonymousHomepage(t *testing.T) {
 		`meta[property="og:title"][content="GitStack | Source control built for agents"]`,
 		`body.site-page[hx-boost="true"]`,
 		`[data-home] header.site-nav [data-site-search-open]`,
+		// No bar over the hero: it is fixed and slides in past the hero
+		// (home.js), and the top links stand in for it until then.
+		`[data-home] > header.site-nav.fixed[data-site-nav-reveal]:not(.sticky)`,
+		`[data-home] > .hm-toplinks a.hm-toplink[href="/docs/getting-started"]`,
+		`[data-home] > .hm-toplinks a.hm-toplink[href="/blog"]`,
+		`[data-home] > .hm-toplinks a[data-site-source="gitstack"]`,
+		`[data-home] > .hm-toplinks a[data-site-source="github"]`,
+		`[data-home] > .hm-toplinks [data-theme-toggle]`,
 		`a.site-brand[href="/"]:not([hx-boost])`,
 		`[data-site-session][href="/login"]`,
 		`[data-widget="home-review"] .hm-rp .hm-stack-item.is-current[aria-current="true"]`,

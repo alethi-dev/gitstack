@@ -162,6 +162,20 @@ func siteHandleFrom(ctx context.Context) string {
 	return h
 }
 
+type siteSourceStarsCtxKey struct{}
+
+// WithSiteSourceStars returns a ctx carrying the GitHub star count of
+// GitStack's own repository, which the site's source links show. 0 (or no
+// call) shows the GitHub link without a count.
+func WithSiteSourceStars(ctx context.Context, stars int) context.Context {
+	return context.WithValue(ctx, siteSourceStarsCtxKey{}, stars)
+}
+
+func siteSourceStarsFrom(ctx context.Context) int {
+	n, _ := ctx.Value(siteSourceStarsCtxKey{}).(int)
+	return n
+}
+
 type siteLandingCtxKey struct{}
 
 // WithSiteLanding returns a ctx carrying the landing visit's attribution
