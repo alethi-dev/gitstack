@@ -78,8 +78,18 @@ func TestRoot_AnonymousHomepage(t *testing.T) {
 			seen[href] = true
 		}
 	}
-	for _, id := range []string{"top", "problem", "midstack", "parallel", "github", "noclone", "agents", "browse", "pricing", "try", "access"} {
+	for _, id := range []string{"top", "problem", "midstack", "parallel", "open", "github", "noclone", "agents", "browse", "pricing", "try", "access"} {
 		doc.Assert("#" + id)
+	}
+	// The open source section links the essay, the code and the
+	// self-hosting guide, and names both licenses.
+	doc.Assert(
+		`#open a[href="/blog/the-rest-of-us"]`,
+		`#open a[href="https://gitstack.sh/alethi-dev/gitstack"][hx-boost="false"]`,
+		`#open a[href="/docs/self-hosting"]`,
+	)
+	if got := doc.One(`#open .hm-lic-row`).Text(); !strings.Contains(got, "AGPL-3.0") || !strings.Contains(got, "Apache-2.0") {
+		t.Errorf("open source licenses = %q", got)
 	}
 	// The server renders the final frame of every animation: the terminals
 	// carry their whole transcript, the mid-stack rail its last step.

@@ -2656,6 +2656,58 @@
     animation: hmPulseL 560ms ease-in-out var(--d, 0ms) both;
   }
 
+  /* ---------- open source: the two licenses ----------
+     Cards in the sync section's look, side by side, with the way out
+     under them. */
+  .hm-open-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    margin-top: 18px;
+  }
+  .hm-open-fig {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+  .hm-lic-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    min-width: 0;
+  }
+  .hm-lic {
+    flex: 1 1 200px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+    padding: 20px;
+    border: 1px solid var(--mk-border-faint);
+    border-radius: 4px;
+    background: var(--color-console-bg-2);
+    font-family: var(--font-console-mono);
+    font-size: 13px;
+    color: var(--mk-ink-50);
+  }
+  .hm-lic-part {
+    font-size: 12px;
+  }
+  .hm-lic-name {
+    font-size: 28px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--mk-blue);
+  }
+  .hm-lic-foot {
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 1.5;
+    color: var(--mk-ink-50);
+  }
+
   /* ---------- pricing: free first ----------
      Centered, unlike the other sections: the headline and lede over the
      Start free button, then one column holding the Compare features card

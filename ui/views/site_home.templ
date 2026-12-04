@@ -34,8 +34,8 @@ const homeDemoRepo = "/demo/acme-pay"
 
 // HomePage is the homepage, served at / to anonymous visitors and at
 // /marketing (and the old /logos) to everyone: the problem and the product
-// itself, then editing mid-stack, parallel review, GitHub sync, working
-// without a clone, agents, the live demo, and pricing.
+// itself, then editing mid-stack, parallel review, open source, GitHub
+// sync, working without a clone, agents, the live demo, and pricing.
 // The floating index lists the sections as a stack.
 //
 // Every block renders its final frame, which is what crawlers, no-JS
@@ -60,6 +60,7 @@ templ HomePage(d HomePageData) {
 				@homeProblem(d.Reviews)
 				@homeMidStack()
 				@homeParallel()
+				@homeOpen()
 				@homeGitHub()
 				@homeNoClone()
 				@homeAgents()
@@ -788,6 +789,58 @@ templ pfSize(adds, dels int) {
 			<span class="del">{ " " }-{ strconv.Itoa(dels) }</span>
 		}
 	</span>
+}
+
+// ── Open source ─────────────────────────────────────────────────────────
+
+templ homeOpenLede() {
+	The AI labs rebuilt source control for their own agents. Anyone can read, run and change GitStack.
+}
+
+// homeOpen is a split stage: the copy, what reading, running and changing
+// GitStack mean, and where to go next on the left; the two licenses and
+// the way out on the right.
+templ homeOpen() {
+	@homeStage("open", "split", "Open source control.", homeOpenLede(), homeOpenAside(), nil) {
+		<div class="hm-open-fig hm-rv" style="--d: 160ms">
+			<div class="hm-lic-row">
+				@homeLicense("server", "AGPL-3.0", "Run it and change it.")
+				@homeLicense("gs CLI", "Apache-2.0", "Use it anywhere.")
+			</div>
+			<p class="hm-lic-foot">Your repos are plain Git, so you can clone them out whenever you want.</p>
+		</div>
+	}
+}
+
+templ homeOpenAside() {
+	<div class="hm-wins">
+		<div class="hm-win">
+			<span class="k">Read</span>
+			<span class="t">Every line of the server and the <code>gs</code> CLI, and GitStack's own stacks as they land.</span>
+		</div>
+		<div class="hm-win">
+			<span class="k">Run</span>
+			<span class="t">One compose file starts it on your own machine.</span>
+		</div>
+		<div class="hm-win">
+			<span class="k">Change</span>
+			<span class="t">Send a stack to your own lane in the repo, or a pull request on the GitHub mirror.</span>
+		</div>
+	</div>
+	<div class="hm-open-links">
+		<a class="hm-arrow-link" href="/blog/the-rest-of-us">Read the essay<span class="ar" aria-hidden="true">→</span></a>
+		<a class="hm-arrow-link" href={ templ.SafeURL(siteSourceURL) } hx-boost="false">Read the code<span class="ar" aria-hidden="true">→</span></a>
+		<a class="hm-arrow-link" href="/docs/self-hosting">Self-hosting guide<span class="ar" aria-hidden="true">→</span></a>
+	</div>
+}
+
+// homeLicense is one part of GitStack and the license it ships under.
+templ homeLicense(part, license, note string) {
+	<div class="hm-lic">
+		<span class="hm-lic-part">{ part }</span>
+		<span class="hm-lic-name">{ license }</span>
+		<span class="hm-lic-note">{ note }</span>
+	</div>
 }
 
 // ── GitHub sync ─────────────────────────────────────────────────────────

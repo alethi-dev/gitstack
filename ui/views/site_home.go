@@ -391,6 +391,7 @@ var homeSections = []struct{ ID, Title string }{
 	{"problem", "The problem"},
 	{"midstack", "Edit mid-stack"},
 	{"parallel", "Parallel review"},
+	{"open", "Open source"},
 	{"github", "GitHub sync"},
 	{"noclone", "No clone"},
 	{"agents", "Agents"},
