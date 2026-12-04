@@ -99,8 +99,15 @@ func DefaultApprovals() Approvals {
 
 // File is the landing policy in force for a repo, read from its base
 // branch: .gitstack/policy.toml, with .gitstack/checks.toml as the
-// fallback for required checks.
+// fallback for required checks, and .gitstack/policy.star when the repo
+// writes its rules as code (docs/design/2026-12-03-policy-star.md).
 type File struct {
+	// Script is the base branch's .gitstack/policy.star, nil when it has
+	// none. With a script, the approval rules come from it
+	// (ScriptRequirements, EvaluateApprovals) and policy.toml may not set
+	// them (scriptConflicts). A script that does not compile makes the
+	// file Invalid.
+	Script []byte
 	// Checks is the required-checks policy.
 	Checks checkpolicy.Policy
 	// ChecksSource names the file Checks came from: PolicyPath,
@@ -286,83 +293,118 @@ func LoadFileAt(ctx context.Context, bare string, rec *registry.Repo, rev string
 	if rec == nil || bare == "" {
 		return DefaultFile(), nil
 	}
-	bodies, err := readFilesAt(ctx, bare, rev, PolicyPath, checkpolicy.ConfigPath)
+	bodies, err := readFilesAt(ctx, bare, rev, ConfigPaths...)
 	if err != nil {
 		return File{}, err
 	}
-	return FileFromBodies(bodies[0], bodies[1], rec)
+	return FileFromConfig(configMap(bodies), rec)
 }
 
 // ConfigPaths are the files the landing policy is read from, for a caller
-// that reads them itself and hands the bodies to FileFromBodies: in this
+// that reads them itself and hands the bodies to FileFromConfig: in this
 // order, policy.toml, checks.toml and policy.star.
 var ConfigPaths = []string{PolicyPath, checkpolicy.ConfigPath, policyscript.Path}
 
-// FileFromBodies is the landing policy from the bodies of policy.toml and
-// checks.toml (nil when a file is absent), with LoadFileAt's errors: an
-// invalid checks.toml in force is a *ChecksConfigError returned with the
-// rest of the policy. rec decides whether checks default on (checkpolicy.HasCI); nil
-// is the default policy.
+// configMap keys bodies, read in ConfigPaths order, by path.
+func configMap(bodies [][]byte) map[string][]byte {
+	m := make(map[string][]byte, len(ConfigPaths))
+	for i, p := range ConfigPaths {
+		if i < len(bodies) && bodies[i] != nil {
+			m[p] = bodies[i]
+		}
+	}
+	return m
+}
+
+// FileFromBodies is FileFromConfig for the bodies of policy.toml and
+// checks.toml alone, with no policy.star: what a caller that does not
+// judge the script (yet) reads.
 func FileFromBodies(policyBody, checksBody []byte, rec *registry.Repo) (File, error) {
+	return FileFromConfig(map[string][]byte{PolicyPath: policyBody, checkpolicy.ConfigPath: checksBody}, rec)
+}
+
+// FileFromConfig is the landing policy from the bodies of the ConfigPaths
+// files keyed by path (an absent or nil entry is an absent file), with
+// LoadFileAt's errors: an invalid checks.toml in force is a
+// *ChecksConfigError returned with the rest of the policy. rec decides
+// whether checks default on (checkpolicy.HasCI); nil is the default policy.
+//
+// A policy.star that does not compile, or a policy.toml or checks.toml
+// that sets a rule beside it (scriptConflicts), makes the file Invalid
+// as an invalid policy.toml does.
+func FileFromConfig(bodies map[string][]byte, rec *registry.Repo) (File, error) {
 	f := DefaultFile()
 	if rec == nil {
 		return f, nil
 	}
+	policyBody, checksBody, script := bodies[PolicyPath], bodies[checkpolicy.ConfigPath], bodies[policyscript.Path]
+	f.Script = script
 	f.ChecksTomlExists = checksBody != nil
 	f.defaultBranch = rec.BaseBranch()
 	hasCI := checkpolicy.HasCI(rec)
-	var checksCfg *checkpolicy.Config
+	var (
+		checksCfg *checkpolicy.Config
+		cfg       policyConfig
+		perr      error
+	)
 	if policyBody != nil {
 		f.PolicyExists = true
 		f.Vouch, f.HasVouch, f.VouchInvalid = vouchFromBody(policyBody)
-		cfg, perr := parsePolicy(policyBody)
+		cfg, perr = parsePolicy(policyBody)
 		if perr == nil {
 			perr = checkManagedDefault(cfg, rec.BaseBranch())
 		}
-		if perr != nil {
-			f.Invalid = perr
-			f.OnRed = OnRedNotify
-			// An invalid file drops every rule, but GitHub-managed branches
-			// are what keep GitStack from pushing over a branch GitHub owns,
-			// so the list survives any other mistake in the file.
-			f.GitHubManagedGlobs = lenientGitHubManaged(policyBody)
-		} else {
-			if cfg.Approvals != nil {
-				f.Approvals = cfg.Approvals.resolve()
-				f.HasApprovals = true
-				f.ApprovalRules = cfg.Approvals.rules()
+	}
+	if perr == nil && script != nil {
+		perr = scriptConflicts(cfg, checksBody != nil)
+		if perr == nil {
+			perr = compileScript(script)
+		}
+	}
+	if perr != nil {
+		f.Invalid = perr
+		f.OnRed = OnRedNotify
+		// An invalid file drops every rule, but GitHub-managed branches
+		// are what keep GitStack from pushing over a branch GitHub owns,
+		// so the list survives any other mistake in the file.
+		f.GitHubManagedGlobs = lenientGitHubManaged(policyBody)
+	}
+	if policyBody != nil && perr == nil {
+		if cfg.Approvals != nil {
+			f.Approvals = cfg.Approvals.resolve()
+			f.HasApprovals = true
+			f.ApprovalRules = cfg.Approvals.rules()
+		}
+		if cfg.Prune != nil {
+			f.PruneKeep = cfg.Prune.Keep
+		}
+		if cfg.CI != nil {
+			f.CIBranches, f.CITags = cfg.CI.Branches, cfg.CI.Tags
+		}
+		if cfg.Mirror != nil {
+			f.GitHubManagedGlobs = cfg.Mirror.GitHubManaged
+			if cfg.Mirror.PullRequests != nil {
+				f.PullRequests = PullRequests(*cfg.Mirror.PullRequests)
+				f.HasPullRequests = true
 			}
-			if cfg.Prune != nil {
-				f.PruneKeep = cfg.Prune.Keep
-			}
-			if cfg.CI != nil {
-				f.CIBranches, f.CITags = cfg.CI.Branches, cfg.CI.Tags
-			}
-			if cfg.Mirror != nil {
-				f.GitHubManagedGlobs = cfg.Mirror.GitHubManaged
-				if cfg.Mirror.PullRequests != nil {
-					f.PullRequests = PullRequests(*cfg.Mirror.PullRequests)
-					f.HasPullRequests = true
-				}
-			}
-			if cfg.CLA != nil {
-				f.CLA = *cfg.CLA
-			}
-			if cfg.Issues != nil && cfg.Issues.RequireFixes != nil {
-				f.RequireFixes = *cfg.Issues.RequireFixes
-			}
-			if cfg.Landing != nil && cfg.Landing.OnRed != nil {
-				f.OnRed = OnRed(*cfg.Landing.OnRed)
-				f.HasLanding = true
-			}
-			// An empty [checks] table sets nothing, so it counts as absent:
-			// a bare header added while migrating must not silently turn a
-			// linked repo's checks.toml gate off.
-			if cfg.Checks != nil && (cfg.Checks.Enabled != nil || cfg.Checks.Required != nil || cfg.Checks.Dispatch != "") {
-				checksCfg = cfg.Checks
-				f.ChecksSource = PolicyPath
-				f.ChecksTomlIgnored = checksBody != nil
-			}
+		}
+		if cfg.CLA != nil {
+			f.CLA = *cfg.CLA
+		}
+		if cfg.Issues != nil && cfg.Issues.RequireFixes != nil {
+			f.RequireFixes = *cfg.Issues.RequireFixes
+		}
+		if cfg.Landing != nil && cfg.Landing.OnRed != nil {
+			f.OnRed = OnRed(*cfg.Landing.OnRed)
+			f.HasLanding = true
+		}
+		// An empty [checks] table sets nothing, so it counts as absent:
+		// a bare header added while migrating must not silently turn a
+		// linked repo's checks.toml gate off.
+		if cfg.Checks != nil && (cfg.Checks.Enabled != nil || cfg.Checks.Required != nil || cfg.Checks.Dispatch != "") {
+			checksCfg = cfg.Checks
+			f.ChecksSource = PolicyPath
+			f.ChecksTomlIgnored = checksBody != nil
 		}
 	}
 	if checksCfg == nil && checksBody != nil {
@@ -380,8 +422,8 @@ func FileFromBodies(policyBody, checksBody []byte, rec *registry.Repo) (File, er
 	return f, nil
 }
 
-// ReadConfigAt reads the landing policy files (ConfigPaths) at rev, for
-// FileFromBodies: a nil body for an absent file or an unborn branch. Its
+// ReadConfigAt reads the landing policy files (ConfigPaths) at rev, in
+// that order, for FileFromBodies or FileFromConfig: a nil body for an absent file or an unborn branch. Its
 // error is the one LoadFileAt reports for an unreadable repo.
 func ReadConfigAt(ctx context.Context, bare, rev string) ([][]byte, error) {
 	return readFilesAt(ctx, bare, rev, ConfigPaths...)
