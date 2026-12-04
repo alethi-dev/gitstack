@@ -675,6 +675,7 @@ func TestDeterministic(t *testing.T) {
 func resetMemos() {
 	programs = newMemo(programMemoMax, programMemoMaxBytes, func(c compiled) int { return c.size })
 	results = newMemo(resultMemoMax, resultMemoMaxBytes, ran.size)
+	checked = newMemo(programMemoMax, programMemoMaxBytes, func(c compileCheck) int { return c.size })
 }
 
 func TestRunMemo(t *testing.T) {
