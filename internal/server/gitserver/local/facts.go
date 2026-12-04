@@ -22,6 +22,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/manifest"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
@@ -332,8 +333,9 @@ func computeFacts(ctx context.Context, h *store.Handle, bare, baseBranch string,
 }
 
 // loadLandingFacts reads the landing policy files, which open reviews
-// change an owner-controlled file, and, when the policy has path rules,
-// each open review's changed files. Every failure fails toward "blocked":
+// change an owner-controlled file, when the policy has path rules, each
+// open review's changed files, and what they change for policy.star
+// (policyChangesOf). Every failure fails toward "blocked":
 // an unreadable policy is reported in ConfigErr, a failed diff counts as
 // touching a policy file (an owner's LGTM needed), and a review whose
 // files can't be listed is held to the strictest path rule. Either marks the facts
@@ -365,6 +367,15 @@ func loadLandingFacts(ctx context.Context, bare, baseBranch string, open []store
 		files, ok := changedFilesOfReviews(sctx, bare, recordReviews(open), func(*store.Review) bool { return true })
 		endStep()
 		facts.ChangedFiles = files
+		if !ok {
+			facts.Partial = true
+		}
+	}
+	if facts.ConfigErr == nil {
+		sctx, endStep = tracing.Start(ctx, "facts.policy_changes")
+		changes, ok := policyChangesOf(sctx, bare, facts.Config[policyscript.Path] != nil, facts.TouchesConfig, recordReviews(open))
+		endStep()
+		facts.PolicyChanges = changes
 		if !ok {
 			facts.Partial = true
 		}

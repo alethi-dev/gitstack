@@ -78,14 +78,16 @@ type ApprovalInput struct {
 	// Script is the review's policy.star result (ScriptRequirements on
 	// ScriptInput), called at most once and only when the File has a
 	// script and the caller does not bypass it. The caller runs it, so the
-	// evaluator needs no context. A nil Script under a File with a script
-	// blocks the review with policy_unavailable.
+	// evaluator needs no context. A nil Script under a File with a script,
+	// or one returning ErrChangeUnavailable, blocks the review with
+	// policy_unavailable. ScriptFuncs builds it and NewScript.
 	Script func() (policyscript.Result, error)
 	// NewScript is the review's own policy.star, as the review changes
 	// it, run on the review itself (decision 10). has is false when the
 	// review does not change policy.star; err is its compile or run
-	// error. Called at most once, when the caller does not bypass. Nil
-	// means the review does not change it.
+	// error (ErrChangeUnavailable: policy_unavailable). Called at most
+	// once, when the caller does not bypass. Nil means the review does not
+	// change it.
 	NewScript func() (result policyscript.Result, has bool, err error)
 }
 
@@ -367,6 +369,9 @@ func (s ApprovalStatus) RequiredAction() string {
 	case CodeOwnersApproval:
 		return "ask a repo owner to lgtm"
 	case CodePolicyInvalid:
+		if strings.HasPrefix(s.Invalid, policyscript.Path) {
+			return "ask a repo owner to land a fix to " + policyscript.Path
+		}
 		return "ask a repo owner to land a fix to " + PolicyPath
 	case CodePolicyUnavailable:
 		return "try again"
@@ -449,7 +454,7 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 		var err error
 		switch res, err = in.runScript(); {
 		case err == nil:
-		case isCanceled(err) || errors.Is(err, errNoScriptResult):
+		case isCanceled(err) || errors.Is(err, errNoScriptResult) || errors.Is(err, ErrChangeUnavailable):
 			return ApprovalStatus{Code: CodePolicyUnavailable}, nil
 		case !callerIsOwner:
 			return ApprovalStatus{Code: CodePolicyInvalid, Invalid: err.Error()}, nil
@@ -487,7 +492,7 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 	}
 	if in.NewScript != nil {
 		if _, has, err := in.NewScript(); has && err != nil {
-			if isCanceled(err) {
+			if isCanceled(err) || errors.Is(err, ErrChangeUnavailable) {
 				return ApprovalStatus{Code: CodePolicyUnavailable}, nil
 			}
 			st.Unmet = append(st.Unmet, selfCheck(err))

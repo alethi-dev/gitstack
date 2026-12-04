@@ -11,6 +11,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/alethi-dev/gitstack/internal/policyscript"
+	"github.com/alethi-dev/gitstack/internal/reviewid"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -48,18 +50,19 @@ func (s *Server) registerCLARoutes(r chi.Router) {
 }
 
 // CLAState reads rec's CLA on base ("" for the repo's base branch) for
-// callerULID ("" for nobody).
-func (s *Server) CLAState(ctx context.Context, rec *registry.Repo, base, callerULID string) (CLA, error) {
+// callerULID ("" for nobody). reviewID names the review whose land the
+// CLA is for, "" for none: with a policy.star the CLA is what the script's
+// signed() asks of that review (claPath), so without one there is none.
+func (s *Server) CLAState(ctx context.Context, rec *registry.Repo, base, callerULID, reviewID string) (CLA, error) {
 	if base == "" {
 		base = rec.BaseBranch()
 	}
 	out := CLA{Base: base}
 	ref := "refs/heads/" + base
-	files, err := s.settings.ReadConfig(ctx, repoID(rec), ref, []string{reviewpolicy.PolicyPath})
-	if err != nil {
+	var err error
+	if out.Path, err = s.claPath(ctx, rec, base, ref, reviewID); err != nil {
 		return out, err
 	}
-	out.Path = reviewpolicy.CLAPath(files[reviewpolicy.PolicyPath])
 	if out.Path == "" {
 		return out, nil
 	}
@@ -83,10 +86,54 @@ func (s *Server) CLAState(ctx context.Context, rec *registry.Repo, base, callerU
 	return out, err
 }
 
-// AgreeCLA records userULID agreeing to rec's CLA as base has it. A
-// non-empty blob must be the one base has: what the caller read.
-func (s *Server) AgreeCLA(ctx context.Context, rec *registry.Repo, base, userULID, blob string) (CLA, error) {
-	st, err := s.CLAState(ctx, rec, base, userULID)
+// claPath is the agreement file a land of review reviewID into base needs:
+// policy.toml's cla key, or, when base has a policy.star in force, the
+// signed() path the script returns for the review (reviewpolicy.SignedPath,
+// as the land gate reads it from the landing reviews). "" for none, and
+// for no review (or one on another base) under a script. A script that
+// fails on the review asks for none here: its land is refused anyway.
+func (s *Server) claPath(ctx context.Context, rec *registry.Repo, base, ref, reviewID string) (string, error) {
+	files, err := s.settings.ReadConfig(ctx, repoID(rec), ref, reviewpolicy.ConfigPaths)
+	if err != nil {
+		return "", err
+	}
+	if files[policyscript.Path] == nil {
+		return reviewpolicy.CLAPath(files[reviewpolicy.PolicyPath]), nil
+	}
+	f, _ := reviewpolicy.FileFromConfig(files, rec)
+	if !f.HasScript() || reviewID == "" {
+		return "", nil
+	}
+	loaded, err := s.reviews.Review(ctx, repoID(rec), reviewID)
+	if errors.Is(err, gitserver.ErrReviewNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	rev := &loaded.Review
+	if rev.BaseBranch != base {
+		return "", nil
+	}
+	prAuthors := func() []string {
+		return reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(rec))).Of(ctx, rev)
+	}
+	script, _ := s.reviewScriptFuncs(ctx, rec, f, rev, prAuthors, s.onceTouches(ctx, rec, rev))
+	res, err := script()
+	switch {
+	case errors.Is(err, reviewpolicy.ErrChangeUnavailable) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
+		return "", err
+	case err != nil:
+		return "", nil
+	}
+	return reviewpolicy.SignedPath(res), nil
+}
+
+// AgreeCLA records userULID agreeing to rec's CLA as base has it, for
+// review reviewID's land ("" for none; CLAState). A non-empty blob must be
+// the one base has: what the caller read.
+func (s *Server) AgreeCLA(ctx context.Context, rec *registry.Repo, base, userULID, blob, reviewID string) (CLA, error) {
+	st, err := s.CLAState(ctx, rec, base, userULID, reviewID)
 	if err != nil {
 		return st, err
 	}
@@ -112,8 +159,9 @@ func escapeRepoPath(p string) string {
 	return strings.Join(parts, "/")
 }
 
-// handleCLAGet serves GET /api/v1/repos/{ns}/{name}/cla[?base=]: the CLA
-// and whether the caller agreed to it.
+// handleCLAGet serves GET /api/v1/repos/{ns}/{name}/cla[?base=][&review=]:
+// the CLA and whether the caller agreed to it. review names the review
+// whose land it is for, which a repo with a policy.star needs (CLAState).
 func (s *Server) handleCLAGet(w http.ResponseWriter, r *http.Request) {
 	callerULID := ""
 	if u := ctxUser(r); u != nil {
@@ -124,7 +172,12 @@ func (s *Server) handleCLAGet(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad_request", "invalid base branch")
 		return
 	}
-	st, err := s.CLAState(r.Context(), ctxRepo(r), base, callerULID)
+	reviewID := r.URL.Query().Get("review")
+	if reviewID != "" && !reviewid.Valid(reviewID) {
+		writeErr(w, 400, "bad_request", "invalid review id")
+		return
+	}
+	st, err := s.CLAState(r.Context(), ctxRepo(r), base, callerULID, reviewID)
 	if err != nil {
 		writeInternalErr(r.Context(), w, "cla", err)
 		return
@@ -133,14 +186,15 @@ func (s *Server) handleCLAGet(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleCLAAgree serves POST /api/v1/repos/{ns}/{name}/cla/agree with an
-// optional {"base": "<branch>", "blob": "<sha>"}: the caller agrees to the
-// CLA on base (the repo's base branch by default). Giving blob, the one
-// they read from GET .../cla, refuses with cla_changed when the file
-// changed since.
+// optional {"base": "<branch>", "blob": "<sha>", "review": "<id>"}: the
+// caller agrees to the CLA on base (the repo's base branch by default) for
+// review's land (CLAState). Giving blob, the one they read from GET
+// .../cla, refuses with cla_changed when the file changed since.
 func (s *Server) handleCLAAgree(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Base string `json:"base"`
-		Blob string `json:"blob"`
+		Base   string `json:"base"`
+		Blob   string `json:"blob"`
+		Review string `json:"review"`
 	}
 	raw, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
 	if len(strings.TrimSpace(string(raw))) > 0 {
@@ -153,6 +207,10 @@ func (s *Server) handleCLAAgree(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad_request", "invalid base branch")
 		return
 	}
+	if req.Review != "" && !reviewid.Valid(req.Review) {
+		writeErr(w, 400, "bad_request", "invalid review id")
+		return
+	}
 	rec, u := ctxRepo(r), ctxUser(r)
 	blocked, err := s.blocks.IsBlocked(r.Context(), rec.Namespace, rec.Name, u.ULID)
 	if err != nil {
@@ -163,7 +221,7 @@ func (s *Server) handleCLAAgree(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, "blocked", "the maintainers of "+rec.QualifiedName()+" blocked you")
 		return
 	}
-	st, err := s.AgreeCLA(r.Context(), rec, req.Base, u.ULID, req.Blob)
+	st, err := s.AgreeCLA(r.Context(), rec, req.Base, u.ULID, req.Blob, req.Review)
 	switch {
 	case errors.Is(err, ErrNoCLA):
 		writeErr(w, 409, "no_cla", err.Error())

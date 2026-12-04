@@ -184,26 +184,34 @@ func submitLane(ctx context.Context, c *cli.Command, rc *reviewclient.Client, wd
 		fmt.Fprintf(r.Out(), "  %s/%s/reviews/%s\n", base, repo, row.ReviewID)
 	}
 	top := m.Reviews[len(m.Reviews)-1].ReviewID
-	if path, agreed, err := claStanding(ctx, rc, repo, m.Base); err == nil && path != "" && !agreed {
+	if path, agreed, err := claStanding(ctx, rc, repo, m.Base, top); err == nil && path != "" && !agreed {
 		fmt.Fprintf(r.Out(), "%s asks you to agree to its %s before your stack lands; agree on the review page, or read it and agree with gs cla agree:\n  %s/%s/reviews/%s\n",
 			repo, path, base, repo, top)
 	}
 	return nil
 }
 
-// claStanding reads repo's CLA on base (GET .../cla): the file policy.toml
-// names ("" for none) and whether the signed-in user agreed to it.
-func claStanding(ctx context.Context, rc *reviewclient.Client, repo, base string) (string, bool, error) {
+// claStanding reads repo's CLA on base for the land of review (GET
+// .../cla): the file the landing policy names ("" for none) and whether
+// the signed-in user agreed to it.
+func claStanding(ctx context.Context, rc *reviewclient.Client, repo, base, review string) (string, bool, error) {
 	var out struct {
 		Path   string `json:"cla"`
 		Blob   string `json:"blob"`
 		Agreed bool   `json:"agreed"`
 	}
-	q := ""
+	q := url.Values{}
 	if base != "" {
-		q = "?base=" + url.QueryEscape(base)
+		q.Set("base", base)
 	}
-	if err := rc.Do(ctx, "GET", "/repos/"+repo+"/cla"+q, nil, &out); err != nil {
+	if review != "" {
+		q.Set("review", review)
+	}
+	path := "/repos/" + repo + "/cla"
+	if len(q) > 0 {
+		path += "?" + q.Encode()
+	}
+	if err := rc.Do(ctx, "GET", path, nil, &out); err != nil {
 		return "", false, err
 	}
 	if out.Blob == "" {

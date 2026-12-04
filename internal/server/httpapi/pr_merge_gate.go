@@ -6,11 +6,11 @@ import (
 	"fmt"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
-	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/review/landing"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
@@ -63,7 +63,7 @@ func (s *Server) prMergeGate(ctx context.Context, rec *registry.Repo, caller *us
 	if err != nil {
 		return "", &landing.LandErr{Status: 500, Code: "landing_policy", Msg: "read landing policy: " + err.Error()}
 	}
-	policyFile, err := reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], files[checkpolicy.ConfigPath], rec)
+	policyFile, err := reviewpolicy.FileFromConfig(files, rec)
 	var checksErr *reviewpolicy.ChecksConfigError
 	if err != nil && !(skipChecks && errors.As(err, &checksErr)) {
 		return "", &landing.LandErr{Status: 500, Code: "landing_policy", Msg: err.Error()}
@@ -78,9 +78,18 @@ func (s *Server) prMergeGate(ctx context.Context, rec *registry.Repo, caller *us
 	if reviewpolicy.NeedsChangedFiles(files[reviewpolicy.PolicyPath]) {
 		facts.ChangedFiles, facts.ChangedFilesErr = s.reviewWrites.ChangedFiles(ctx, repo, rev)
 	}
+	// As the land plan reads it (gitserver.LandingReview.PolicyChange).
+	if policyFile.HasScript() || facts.TouchesConfig || facts.TouchesConfigErr != nil {
+		facts.PolicyChange, facts.PolicyChangeErr = s.reviewWrites.PolicyChange(ctx, repo, rev)
+	}
 	ap := landApprovals{File: policyFile, Resolve: reviewpolicy.UserResolver(ctx, s.users), OrgMembers: s.orgApprovers(ctx, rec),
-		PRAuthors: reviewpolicy.NewPRAuthors(s.users), Facts: map[string]gitserver.LandingReview{rev.ReviewID: facts}}
+		PRAuthors: reviewpolicy.NewPRAuthors(s.users), Facts: map[string]gitserver.LandingReview{rev.ReviewID: facts},
+		Scripts: map[string]func() (policyscript.Result, error){}}
 	if lerr := approvalLandErr(ctx, rec, &rev, ap, &reviewpolicy.Approver{ULID: caller.ULID, IsAdmin: caller.IsAdmin}); lerr != nil {
+		return "", lerr
+	}
+	ls, lerr := landScriptOf(policyFile, ap, gitserver.LandPlan{Reviews: []gitserver.LandingReview{facts}})
+	if lerr != nil {
 		return "", lerr
 	}
 	if lerr := s.prMergeCLAErr(ctx, rec, pr.BaseRef, rev.ReviewID, caller.ULID); lerr != nil {
@@ -95,7 +104,7 @@ func (s *Server) prMergeGate(ctx context.Context, rec *registry.Repo, caller *us
 		return tip, nil
 	}
 	plan := &landing.Plan{TargetID: rev.ReviewID, Branch: rev.BranchName, Landing: []*store.Review{&rev}}
-	if lerr := checksAllowLand(ctx, s.checks, policyFile.Checks, rec.Namespace, rec.Name, plan); lerr != nil {
+	if lerr := checksAllowLand(ctx, s.checks, ls.Checks, rec.Namespace, rec.Name, plan); lerr != nil {
 		return "", lerr
 	}
 	return tip, nil

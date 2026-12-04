@@ -212,7 +212,7 @@ func (s *Server) decorateLane(ctx context.Context, rec *registry.Repo, agg *aggr
 // contributor whose agreement its land needs: a lane's owner, or the
 // account linked to a pull request's author (decoratePRCLA).
 func (s *Server) decorateCLA(ctx context.Context, rec *registry.Repo, agg *aggregate.Aggregate, owner string, v viewer, key *strings.Builder) error {
-	cla, err := s.CLAState(ctx, rec, agg.BaseBranch, owner)
+	cla, err := s.CLAState(ctx, rec, agg.BaseBranch, owner, agg.ReviewID)
 	if err != nil || cla.Path == "" || cla.Blob == "" {
 		return err
 	}

@@ -128,7 +128,7 @@ func (s *Server) prMergeCLAErr(ctx context.Context, rec *registry.Repo, base, re
 	state := func(msg string, err error) *landing.LandErr {
 		return &landing.LandErr{Status: 500, Code: "cla_state", Msg: msg + ": " + err.Error(), Details: map[string]any{"review_id": reviewID}}
 	}
-	if file, err := s.CLAState(ctx, rec, base, ""); err != nil {
+	if file, err := s.CLAState(ctx, rec, base, "", reviewID); err != nil {
 		return state("reading the CLA failed", err)
 	} else if file.Path == "" {
 		return nil
@@ -145,7 +145,7 @@ func (s *Server) prMergeCLAErr(ctx context.Context, rec *registry.Repo, base, re
 	if !needed || len(rev.Patchsets) == 0 {
 		return nil
 	}
-	cla, err := s.CLAState(ctx, rec, rev.BaseBranch, c.ULID)
+	cla, err := s.CLAState(ctx, rec, rev.BaseBranch, c.ULID, reviewID)
 	if err != nil {
 		return state("reading the CLA failed", err)
 	}
@@ -207,7 +207,7 @@ func (s *Server) decoratePRCLA(ctx context.Context, rec *registry.Repo, agg *agg
 		}
 		return nil
 	}
-	cla, err := s.CLAState(ctx, rec, agg.BaseBranch, "")
+	cla, err := s.CLAState(ctx, rec, agg.BaseBranch, "", agg.ReviewID)
 	if err != nil || cla.Path == "" || cla.Blob == "" {
 		return err
 	}

@@ -1,0 +1,145 @@
+package policy
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"testing"
+
+	"github.com/alethi-dev/gitstack/internal/policyscript"
+	"github.com/alethi-dev/gitstack/internal/server/review/projection"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
+)
+
+// funcsInput is an ApprovalInput for author's R1 whose script funcs read
+// change, counting the reads in *reads.
+func funcsInput(t *testing.T, f File, change func() (ReviewChange, error), reads *int, state map[string]projection.LGTM) ApprovalInput {
+	t.Helper()
+	rev := &store.Review{ReviewID: "R1", AuthorULID: "author", BaseBranch: "main", BranchName: "feat"}
+	counted := change
+	if change != nil {
+		counted = func() (ReviewChange, error) {
+			*reads++
+			return change()
+		}
+	}
+	in := ApprovalInput{Repo: approvalsRepo, Review: rev, LGTMs: state, ResolveUser: resolveTest}
+	in.Script, in.NewScript = ScriptFuncs(context.Background(), f, rev, counted, nil, resolveTest)
+	return in
+}
+
+func TestScriptFuncs(t *testing.T) {
+	writer := &Approver{ULID: "author"}
+	touching := func(body string) func() (ReviewChange, error) {
+		return func() (ReviewChange, error) {
+			rc := ReviewChange{TouchesScript: true}
+			if body != "" {
+				rc.NewScript = []byte(body)
+			}
+			return rc, nil
+		}
+	}
+	t.Run("the script sees the change, once", func(t *testing.T) {
+		f := fileWith(t, "", "def review(r):\n    if r.touches(\"db/**\"):\n        return [block(\"db\")]\n    return []\n")
+		reads := 0
+		in := funcsInput(t, f, func() (ReviewChange, error) {
+			return ReviewChange{Change: policyscript.Change{Files: []policyscript.File{{Path: "db/q.sql", Status: policyscript.StatusAdded}}}}, nil
+		}, &reads, nil)
+		st, err := EvaluateApprovals(f, in, writer)
+		if err != nil || st.Code != CodePolicyBlocked || st.Summary() != "db" {
+			t.Fatalf("status = %+v, %v; want policy_blocked db", st, err)
+		}
+		if _, err := in.Script(); err != nil || reads != 1 {
+			t.Errorf("second Script() = %v after %d reads; want the memoized result after 1", err, reads)
+		}
+	})
+	t.Run("a read error is policy_unavailable", func(t *testing.T) {
+		f := fileWith(t, "", scriptOf("lgtms(1)"))
+		reads := 0
+		in := funcsInput(t, f, func() (ReviewChange, error) { return ReviewChange{}, errors.New("git died") }, &reads, nil)
+		st, err := EvaluateApprovals(f, in, writer)
+		if err != nil || st.Code != CodePolicyUnavailable {
+			t.Fatalf("status = %+v, %v; want policy_unavailable", st, err)
+		}
+		if _, err := in.Script(); !errors.Is(err, ErrChangeUnavailable) {
+			t.Errorf("Script() err = %v; want ErrChangeUnavailable", err)
+		}
+	})
+	t.Run("no change func under a script is policy_unavailable", func(t *testing.T) {
+		f := fileWith(t, "", scriptOf("lgtms(1)"))
+		in := funcsInput(t, f, nil, new(int), nil)
+		if st, _ := EvaluateApprovals(f, in, writer); st.Code != CodePolicyUnavailable {
+			t.Fatalf("code = %q; want policy_unavailable", st.Code)
+		}
+	})
+	t.Run("no script and nothing to read: no funcs", func(t *testing.T) {
+		in := funcsInput(t, DefaultFile(), nil, new(int), nil)
+		if in.Script != nil || in.NewScript != nil {
+			t.Fatal("funcs built for a review with nothing to run")
+		}
+	})
+	t.Run("a review adding a broken policy.star blocks itself", func(t *testing.T) {
+		in := funcsInput(t, DefaultFile(), touching("def review(r):\n    return [lgtms(\n"), new(int), lgtms("owner"))
+		st, err := EvaluateApprovals(DefaultFile(), in, writer)
+		if err != nil || st.Code != CodePolicyBlocked || len(st.Unmet) != 1 || st.Unmet[0].Requirement != nil {
+			t.Fatalf("status = %+v, %v; want the self-check's policy_blocked", st, err)
+		}
+		if got := st.RequiredAction(); got != "fix the review's "+policyscript.Path {
+			t.Errorf("required action = %q", got)
+		}
+	})
+	t.Run("a review adding a good policy.star passes the self-check", func(t *testing.T) {
+		in := funcsInput(t, DefaultFile(), touching(scriptOf("lgtms(1)")), new(int), lgtms("owner"))
+		if st, err := EvaluateApprovals(DefaultFile(), in, writer); err != nil || st.Code != "" {
+			t.Fatalf("status = %+v, %v; want approved", st, err)
+		}
+	})
+	t.Run("a review deleting policy.star has no new script", func(t *testing.T) {
+		in := funcsInput(t, DefaultFile(), touching(""), new(int), nil)
+		if _, has, err := in.NewScript(); has || err != nil {
+			t.Fatalf("NewScript() has = %v, err = %v; want none", has, err)
+		}
+	})
+	t.Run("a read error under the self-check is policy_unavailable", func(t *testing.T) {
+		in := funcsInput(t, DefaultFile(), func() (ReviewChange, error) { return ReviewChange{}, errors.New("git died") }, new(int), nil)
+		if st, _ := EvaluateApprovals(DefaultFile(), in, writer); st.Code != CodePolicyUnavailable {
+			t.Fatalf("code = %q; want policy_unavailable", st.Code)
+		}
+	})
+}
+
+func TestScriptChecks(t *testing.T) {
+	for _, tt := range []struct {
+		name, toml string
+		script     bool
+		required   []string
+		want       []string
+		enabled    bool
+		dispatch   string
+	}{
+		{name: "no script keeps [checks]", toml: "[checks]\nrequired = [\"a\"]\nenabled = true\n", required: []string{"x"}, want: []string{"a"}, enabled: true},
+		{name: "script asks for none", script: true},
+		{name: "script asks for some", script: true, required: []string{"b", "a", "b"}, want: []string{"a", "b"}, enabled: true},
+		{name: "enabled = false wins", toml: "[checks]\nenabled = false\n", script: true, required: []string{"a"}, want: []string{"a"}},
+		{name: "enabled = true with none fails closed", toml: "[checks]\nenabled = true\n", script: true, enabled: true},
+		{name: "dispatch is kept", toml: "[checks]\ndispatch = \"ci.yml\"\n", script: true, required: []string{"a"}, want: []string{"a"}, enabled: true, dispatch: "ci.yml"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			bodies := map[string][]byte{}
+			if tt.toml != "" {
+				bodies[PolicyPath] = []byte(tt.toml)
+			}
+			if tt.script {
+				bodies[policyscript.Path] = []byte(scriptOf(""))
+			}
+			f, err := FileFromConfig(bodies, unlinkedRepo)
+			if err != nil || f.Invalid != nil {
+				t.Fatalf("FileFromConfig: %v, %v", err, f.Invalid)
+			}
+			p := f.ScriptChecks(tt.required)
+			if p.Enabled != tt.enabled || !reflect.DeepEqual(p.Required, tt.want) || p.Dispatch != tt.dispatch {
+				t.Errorf("ScriptChecks(%v) = %+v; want enabled %v, required %v, dispatch %q", tt.required, p, tt.enabled, tt.want, tt.dispatch)
+			}
+		})
+	}
+}

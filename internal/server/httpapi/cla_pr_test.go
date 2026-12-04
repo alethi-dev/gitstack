@@ -150,7 +150,7 @@ func (f prCLAFixture) land(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cla, err := f.srv.CLAState(context.Background(), f.rec, "main", "")
+	cla, err := f.srv.CLAState(context.Background(), f.rec, "main", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestPRCLAGate(t *testing.T) {
 	if c := f.page(t, eve.ULID).CLA; c == nil || !c.CanAgree || c.State != aggregate.CheckFailing {
 		t.Fatalf("eve's view = %+v; want can_agree, failing", c)
 	}
-	if _, err := f.srv.AgreeCLA(context.Background(), f.rec, "main", eve.ULID, ""); err != nil {
+	if _, err := f.srv.AgreeCLA(context.Background(), f.rec, "main", eve.ULID, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.land(t); got != "" {
@@ -339,7 +339,7 @@ func TestCLAMismatchNamesTheEmailsOnlyToTheContributor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cla, err := f.srv.CLAState(context.Background(), f.rec, "main", "")
+	cla, err := f.srv.CLAState(context.Background(), f.rec, "main", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +416,7 @@ func TestPRCLAGateEjected(t *testing.T) {
 	if status, code := post("land"); status != 409 || code != "cla_required" {
 		t.Fatalf("land before eve agrees = %d %s; want 409 cla_required", status, code)
 	}
-	if _, err := f.srv.AgreeCLA(context.Background(), f.rec, "main", eve.ULID, ""); err != nil {
+	if _, err := f.srv.AgreeCLA(context.Background(), f.rec, "main", eve.ULID, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if status, code := post("land"); status != 200 {

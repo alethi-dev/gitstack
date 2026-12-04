@@ -21,6 +21,12 @@ func TestApprovalSubmitErr(t *testing.T) {
 			[]string{"changes to internal/** require an owner LGTM", "next: ask a repo owner to run gs review approve R2   (the policy.toml rule for internal/** asks for one)"}},
 		{"invalid", `{"error":{"code":"policy_invalid","message":".gitstack/policy.toml: unknown key approvals.min_lgtm; only a repo owner can land until it is fixed","details":{"review_id":"R1"}}}`,
 			[]string{"unknown key approvals.min_lgtm", "land a fix to .gitstack/policy.toml"}},
+		{"invalid policy.star", `{"error":{"code":"policy_invalid","message":".gitstack/policy.star:3:5: undefined: f; only a repo owner can land until it is fixed","details":{"review_id":"R1","required_action":"ask a repo owner to land a fix to .gitstack/policy.star"}}}`,
+			[]string{"policy.star:3:5: undefined: f", "next: ask a repo owner to land a fix to .gitstack/policy.star   (owners can land"}},
+		{"blocked", `{"error":{"code":"policy_blocked","message":"Schema queries changed without a migration","details":{"review_id":"R4","required_action":"change the review so the landing policy no longer blocks it"}}}`,
+			[]string{"R4: Schema queries changed without a migration (policy_blocked)", "next: change the review so the landing policy no longer blocks it, then submit again"}},
+		{"blocked by its own policy.star", `{"error":{"code":"policy_blocked","message":"this review's policy.star fails: x","details":{"review_id":"R5","required_action":"fix the review's .gitstack/policy.star"}}}`,
+			[]string{"next: fix the review's .gitstack/policy.star, then submit again"}},
 		{"issue required", `{"error":{"code":"issue_required","message":"the landing policy needs the stack to name an issue","details":{"review_id":"R6"}}}`,
 			[]string{"(issue_required)", "next: gs stack fixes add <ref>, then submit again"}},
 	} {

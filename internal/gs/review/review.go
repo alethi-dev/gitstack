@@ -257,11 +257,15 @@ func apiError(status int, raw []byte) error {
 				CIRunnable  bool   `json:"ci_runnable"`
 				CIRequested bool   `json:"ci_requested"`
 				// Approval-policy details on no_lgtm, reviewers_pending,
-				// owners_approval_required, and policy_invalid.
+				// owners_approval_required, policy_invalid and
+				// policy_blocked.
 				WaitingOn []string `json:"waiting_on"`
 				// OwnerLGTMRule is the policy.toml path rule that needs
 				// the owner LGTM on owners_approval_required.
 				OwnerLGTMRule string `json:"owner_lgtm_rule"`
+				// RequiredAction is the server's next step, which
+				// policy_blocked and policy_invalid name.
+				RequiredAction string `json:"required_action"`
 				// ConflictingFiles names the files a behind_base land
 				// could not replay onto the moved base.
 				ConflictingFiles []string `json:"conflicting_files"`
@@ -294,6 +298,7 @@ func apiError(status int, raw []byte) error {
 		apiErr.ciRequested = envelope.Error.Details.CIRequested
 		apiErr.waitingOn = envelope.Error.Details.WaitingOn
 		apiErr.ownerLGTMRule = envelope.Error.Details.OwnerLGTMRule
+		apiErr.requiredAction = render.SafeLine(envelope.Error.Details.RequiredAction)
 		apiErr.conflictingFiles = envelope.Error.Details.ConflictingFiles
 		apiErr.checks = envelope.Error.Details.Checks
 		apiErr.tipSHA = envelope.Error.Details.TipSHA
@@ -352,6 +357,8 @@ type apiResponseError struct {
 	// ownerLGTMRule is the path rule an owners_approval_required refusal
 	// puts the owner LGTM down to, "" for an owner-controlled file.
 	ownerLGTMRule string
+	// requiredAction is the refusal's required_action detail.
+	requiredAction string
 	// conflictingFiles are the files a behind_base refusal could not replay
 	// onto the moved base.
 	conflictingFiles []string

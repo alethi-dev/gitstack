@@ -2,9 +2,11 @@ package policy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
@@ -32,13 +34,120 @@ func ScriptRequirements(ctx context.Context, f File, in policyscript.Input) (pol
 	if f.Script == nil {
 		return policyscript.Result{}, nil
 	}
+	return RunScript(ctx, f.Script, in)
+}
+
+// RunScript is ScriptRequirements for a policy.star body: the review's own
+// new version (ReviewChange.NewScript) for the self-check.
+func RunScript(ctx context.Context, src []byte, in policyscript.Input) (policyscript.Result, error) {
 	select {
 	case scriptSlots <- struct{}{}:
 	case <-ctx.Done():
 		return policyscript.Result{}, fmt.Errorf("wait to run %s: %w", policyscript.Path, ctx.Err())
 	}
 	defer func() { <-scriptSlots }()
-	return policyscript.Run(ctx, f.Script, in)
+	return policyscript.Run(ctx, src, in)
+}
+
+// HasScript reports whether f's policy.star decides its approval rules: it
+// has one and the policy is valid (a script that does not compile makes
+// the File Invalid, which holds everyone to the invalid-policy rules).
+func (f File) HasScript() bool { return f.Script != nil && f.Invalid == nil }
+
+// ErrChangeUnavailable is what a script func returns when what the review
+// changes could not be read: EvaluateApprovals reads it as
+// policy_unavailable (try again), never as a broken script.
+var ErrChangeUnavailable = errors.New("can't read what the review changes")
+
+// ScriptFuncs are the ApprovalInput.Script and NewScript of rev under f,
+// the one way every surface runs a review's policy.star. change reads the
+// review's change facts (the git side's PolicyChange); it is called at
+// most once, and only when a func is. A caller passes nil when it knows
+// the facts are not needed: f has no script and the review changes no
+// owner-controlled file, so it can't change policy.star. A read error is
+// returned wrapped in ErrChangeUnavailable.
+//
+// script runs f's policy.star on the review (ScriptRequirements on
+// ScriptInput), once: a second call returns the first result, so a caller
+// can read RequiredChecks and SignedPath after EvaluateApprovals ran it.
+// It is nil when f has no script in force (HasScript). newScript runs the
+// review's own policy.star on the same input when the review changes it
+// (decision 10): has is false when it does not, or deletes the file.
+// prAuthors gives the accounts of a PR-synced review's author
+// (PRAuthors), asked only when a script runs; nil gives none.
+func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (ReviewChange, error), prAuthors func() []string,
+	resolve func(entry string) (ulid, handle string, ok bool)) (script func() (policyscript.Result, error), newScript func() (policyscript.Result, bool, error)) {
+	if change == nil && !f.HasScript() {
+		return nil, nil
+	}
+	// The change is read once; the script's input (which resolves the
+	// authors' accounts) is built only when a script runs, so a review
+	// that changes no policy.star under no script costs no user reads.
+	var facts struct {
+		once   sync.Once
+		rc     ReviewChange
+		err    error
+		inOnce sync.Once
+		in     policyscript.Input
+	}
+	read := func() (ReviewChange, error) {
+		facts.once.Do(func() {
+			if change == nil {
+				facts.err = fmt.Errorf("%w: not read", ErrChangeUnavailable)
+				return
+			}
+			rc, err := change()
+			if err != nil {
+				facts.err = fmt.Errorf("%w: %v", ErrChangeUnavailable, err)
+				return
+			}
+			facts.rc = rc
+		})
+		return facts.rc, facts.err
+	}
+	input := func(rc ReviewChange) policyscript.Input {
+		facts.inOnce.Do(func() {
+			var prs []string
+			if prAuthors != nil {
+				prs = prAuthors()
+			}
+			facts.in = ScriptInput(rev, rc.Change, prs, resolve)
+		})
+		return facts.in
+	}
+	if f.HasScript() {
+		var (
+			once sync.Once
+			res  policyscript.Result
+			err  error
+		)
+		script = func() (policyscript.Result, error) {
+			once.Do(func() {
+				var rc ReviewChange
+				if rc, err = read(); err == nil {
+					res, err = ScriptRequirements(ctx, f, input(rc))
+				}
+			})
+			return res, err
+		}
+	}
+	if change != nil {
+		newScript = func() (policyscript.Result, bool, error) {
+			rc, err := read()
+			if err != nil {
+				return policyscript.Result{}, true, err
+			}
+			if !rc.TouchesScript || rc.NewScript == nil {
+				return policyscript.Result{}, false, nil
+			}
+			res, err := RunScript(ctx, rc.NewScript, input(rc))
+			if err == nil {
+				err = signedConflict(res)
+			}
+			return res, true, err
+		}
+	}
+	return script, newScript
 }
 
 // ScriptInput is the Input policy.star sees for rev, but for Description:
