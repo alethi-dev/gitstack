@@ -22,9 +22,9 @@ on:
   #   tag      tags the commit, with the release environment's token
   #   image    builds, pushes and signs the server image for amd64 and
   #            arm64 to GHCR; publish puts its digest in compat.json
-  #   publish  GoReleaser publishes a draft (archives, compat.json, the key
-  #            list, cosign signature, tap, Scoop) with the environment's
-  #            PATs
+  #   publish  GoReleaser publishes a draft (archives, compat.json,
+  #            compose.yaml, the key list, cosign signature, tap, Scoop)
+  #            with the environment's PATs
   #   sign     minisign signs the checksums with the environment's key,
   #            checks out no code, and publishes the draft
   #
@@ -356,6 +356,12 @@ jobs:
           IMAGE_DIGEST: ${{ !inputs.dry_run && needs.image.outputs.digest || '' }}
         run: go run ./cmd/releasetool compat -version "${VERSION}" -image-digest "${IMAGE_DIGEST}" -out .release/compat.json
 
+      # Also listed in the release and its checksums: compose.yaml with
+      # its default image pinned to ghcr.io/alethi-dev/gitstack:VERSION,
+      # the tag the image job pushed.
+      - name: Write compose.yaml
+        run: go run ./cmd/releasetool compose -version "${VERSION}" -out .release/compose.yaml
+
       - name: Install syft (SBOMs)
         uses: anchore/sbom-action/download-syft@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
@@ -462,8 +468,8 @@ jobs:
             --pattern "gitstack_${VERSION}_checksums.txt" --dir "${RUNNER_TEMP}/sign"
 
       # Refuse a checksums file other than the one publish made. The
-      # minisign signature covers compat.json only through the checksums
-      # file, so refuse one that does not list it.
+      # minisign signature covers compat.json and compose.yaml only through
+      # the checksums file, so refuse one that does not list them.
       - name: Sign the checksums
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
@@ -479,10 +485,12 @@ jobs:
             exit 1
           fi
           compat="${name%_checksums.txt}_compat.json"
-          if ! grep -Eq "^[0-9a-f]{64}  ${compat}\$" "${name}"; then
-            echo "${name} does not list ${compat}; refusing to sign" >&2
-            exit 1
-          fi
+          for listed in "${compat}" compose.yaml; do
+            if ! grep -Eq "^[0-9a-f]{64}  ${listed}\$" "${name}"; then
+              echo "${name} does not list ${listed}; refusing to sign" >&2
+              exit 1
+            fi
+          done
           key="${RUNNER_TEMP}/minisign.key"
           trap 'rm -f "${key}"' EXIT
           if [ "${DRY_RUN}" = true ]; then

@@ -24,6 +24,31 @@ builds:
     goarch:
       - amd64
       - arm64
+  # gsadmin, the operator CLI, stamped as gs is (gsadmin version). No
+  # Windows build: it is built from server packages that use Unix system
+  # calls (internal/server/health). Only its own archive takes it: gs
+  # update and install.sh fetch the gitstack_* archive by its exact name,
+  # and nfpm, brew and Scoop below take only the gs ids.
+  - id: gsadmin
+    main: ./cmd/gsadmin
+    binary: gsadmin
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - >-
+        -s -w
+        -X github.com/alethi-dev/gitstack/internal/buildinfo.Version={{ .Version }}
+        -X github.com/alethi-dev/gitstack/internal/buildinfo.Commit={{ .Commit }}
+        -X github.com/alethi-dev/gitstack/internal/buildinfo.Date={{ .Date }}
+        -X github.com/alethi-dev/gitstack/internal/buildinfo.BuiltBy=goreleaser
+    goos:
+      - darwin
+      - linux
+    goarch:
+      - amd64
+      - arm64
 
 archives:
   - id: gs
@@ -45,6 +70,17 @@ archives:
       - src: release/eula/LICENSE
         strip_parent: true
       - THIRD_PARTY_NOTICES.md
+  # gsadmin is server code, under the repo's AGPL (LICENSING.md): its
+  # archive carries LICENSE, never the gs EULA or LICENSE-APACHE.
+  - id: gsadmin
+    ids:
+      - gsadmin
+    formats:
+      - tar.gz
+    name_template: >-
+      gsadmin_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    files:
+      - LICENSE
 
 # Linux system packages. nfpm is pure Go, so .deb/.rpm build on any host
 # (including macOS snapshot runs) — no dpkg/rpmbuild needed.
@@ -150,18 +186,26 @@ signs:
     output: true
 
 # compat.json (cmd/releasetool compat: the release's version, floors and
-# image digest) is listed in the checksums file, so the signatures over the
-# checksums cover it. The workflow writes it to .release/compat.json
-# (gitignored; GoReleaser reads extra files only from inside the checkout)
-# before GoReleaser runs, and without it GoReleaser stops, so no release
-# goes out without one. A local snapshot needs it too:
+# image digest) and compose.yaml (cmd/releasetool compose: the shipped
+# compose.yaml with its default image pinned to the release's tag) are
+# listed in the checksums file, so the signatures over the checksums cover
+# them. The workflow writes them to .release/ (gitignored; GoReleaser reads
+# extra files only from inside the checkout) before GoReleaser runs, and
+# without them GoReleaser stops, so no release goes out without them. A
+# local snapshot needs them too:
 #   go run ./cmd/releasetool compat -version <Release> -out .release/compat.json
+#   go run ./cmd/releasetool compose -version <Release> -out .release/compose.yaml
 #   goreleaser release --snapshot --clean --skip=sbom,sign
 checksum:
   name_template: "{{ .ProjectName }}_{{ .Version }}_checksums.txt"
   extra_files:
     - glob: ./.release/compat.json
       name_template: "{{ .ProjectName }}_{{ .Version }}_compat.json"
+    # A plain name, like keys.json, so the newest release's copy is at
+    # .../releases/latest/download/compose.yaml. gs update and install.sh
+    # take only their gitstack_* archive by its exact name.
+    - glob: ./.release/compose.yaml
+      name_template: compose.yaml
 
 snapshot:
   version_template: "{{ incpatch .Version }}-devel"
@@ -192,6 +236,8 @@ release:
   extra_files:
     - glob: ./.release/compat.json
       name_template: "{{ .ProjectName }}_{{ .Version }}_compat.json"
+    - glob: ./.release/compose.yaml
+      name_template: compose.yaml
     # The root-signed release key list (release/), on every release, so a
     # gs built before a signing key rotation learns the new list.
     - glob: ./release/keys.json

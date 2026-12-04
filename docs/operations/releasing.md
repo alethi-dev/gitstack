@@ -64,18 +64,24 @@ each with only the permissions and secrets it needs:
    Railway's single-platform build does the same work as before.
 5. `publish` runs `releasetool fresh` (no release of that version on
    `gitstack-releases` yet, not even a draft), writes `compat.json` with
-   `releasetool compat`, and runs GoReleaser, which publishes:
-   - a **draft** GitHub release with archives (darwin/linux/windows,
-     amd64/arm64), `.deb`/`.rpm`, SBOMs, `gitstack_X.Y.Z_compat.json`, and
-     cosign-signed checksums on the **public mirror repo**
-     `alethi-dev/gitstack-releases` (source stays private).
+   `releasetool compat` and `compose.yaml` with `releasetool compose`,
+   and runs GoReleaser, which publishes:
+   - a **draft** GitHub release with the `gs` archives
+     (`gitstack_X.Y.Z_<os>_<arch>`, darwin/linux/windows, amd64/arm64),
+     the `gsadmin` archives (`gsadmin_X.Y.Z_<os>_<arch>.tar.gz`,
+     darwin/linux only, amd64/arm64), `.deb`/`.rpm` (gs only), SBOMs,
+     `gitstack_X.Y.Z_compat.json`, `compose.yaml`, and cosign-signed
+     checksums on the
+     **public mirror repo** `alethi-dev/gitstack-releases` (source stays
+     private).
    It also writes the Homebrew formula and the Scoop manifest, but only to
    `dist/`, and hands them to `installers`.
 6. `sign` runs on a GitHub-hosted runner and checks out no code. It
    downloads the draft's checksums file, refuses one whose sha256 differs
    from the one `publish` computed from its own `dist/` copy (a job
    output), so a file swapped onto the draft between the jobs is never
-   signed, refuses one that does not list `compat.json`, signs it with minisign and the environment's
+   signed, refuses one that does not list `compat.json` and `compose.yaml`,
+   signs it with minisign and the environment's
    `MINISIGN_SECRET_KEY`, verifies the signature against the key in
    `internal/buildinfo/minisign.pub`, uploads
    `gitstack_X.Y.Z_checksums.txt.minisig`, and publishes the draft.
@@ -95,6 +101,33 @@ minisign or OpenSSL 3 is installed, and refuses a release whose signature
 is missing or wrong. Without either (stock macOS) it checks only the
 SHA-256 checksum and says so; `GITSTACK_INSTALL_REQUIRE_SIGNATURE=1` makes
 it refuse instead.
+
+**gsadmin.** The operator CLI ships in the same release as its own
+archives: `gsadmin` plus the repo's AGPL `LICENSE` (it is server code,
+LICENSING.md), never the gs EULA. There is no Windows build, since it is
+built from server packages that use Unix system calls. One checksums
+file, `gitstack_X.Y.Z_checksums.txt`, lists both tools' archives, so the
+minisign and cosign signatures cover gsadmin too. Nothing else takes
+them: `gs update` and `install.sh` fetch `gitstack_X.Y.Z_<os>_<arch>` by
+its exact name, and the nfpm, Homebrew and Scoop sections build from the
+`gs` ids only. An operator installs it by hand: download the archive for
+the platform and the checksums file, check the archive's line with
+`sha256sum -c --ignore-missing gitstack_X.Y.Z_checksums.txt`, extract
+`gsadmin` onto the `PATH`, and `gsadmin version` names the release.
+
+**compose.yaml.** Every release attaches the repo's `compose.yaml` with
+one change: its default image is the release's own tag,
+`ghcr.io/alethi-dev/gitstack:X.Y.Z`, not `:latest` (`GITSTACK_IMAGE`
+still overrides it). `releasetool compose` makes the copy and refuses a
+`compose.yaml` that does not name
+`${GITSTACK_IMAGE:-ghcr.io/alethi-dev/gitstack:latest}` exactly once, so
+keep that line as it is. The checksums file lists it, so the minisign and
+cosign signatures cover it. It has a plain name, as `keys.json` does, so
+the newest release's copy is always at
+`https://github.com/alethi-dev/gitstack-releases/releases/latest/download/compose.yaml`
+and one release's at `.../releases/download/vX.Y.Z/compose.yaml`. `gs
+update` and `install.sh` never take it: they fetch their archive by its
+exact name.
 
 ## Picking the version
 
@@ -240,7 +273,8 @@ environment and publishes nothing. The checks (`hosted`, `check`,
 only says what it would tag, `image` builds both platforms and pushes and
 signs nothing, `publish` builds a GoReleaser snapshot, and `sign`
 signs that snapshot's checksums with a key it makes for the run. Pass the
-source's `Release` as the version, since `compat` refuses any other:
+source's `Release` as the version, since `compat` and `compose` refuse
+any other:
 
 ```sh
 gh workflow run release --repo alethi-dev/gitstack --ref <branch> \
