@@ -80,14 +80,16 @@ func deriveTag(s signals) string {
 // one LGTM a path rule asks for ("needs an LGTM (src/**)"), or a pull
 // request no LGTM can approve because its pusher is unknown.
 func approvalNote(a *reviewclient.Approval) string {
+	const plainLGTMNeeded = "needs an LGTM"
 	if a == nil || a.Approved {
 		return ""
 	}
 	if a.UnknownPusher {
 		return a.Summary
 	}
-	if a.BlockedBy == "no_lgtm" && a.LGTMs == 0 && a.LGTMsNeeded == 1 && len(a.WaitingOn) == 0 && !a.OwnerLGTMNeeded &&
-		a.Rule == "" && !a.ChangedFilesUnknown {
+	// Judged by the server's words, not its counts: a policy.star review
+	// can need one LGTM and still more ("needs an LGTM (humans)").
+	if a.Summary == plainLGTMNeeded {
 		return ""
 	}
 	return a.Summary
