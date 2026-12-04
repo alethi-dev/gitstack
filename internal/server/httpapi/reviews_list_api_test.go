@@ -12,9 +12,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/reviewfixture"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
@@ -497,5 +500,49 @@ func TestReviewsListPrivateRepoAuthz(t *testing.T) {
 	res.Body.Close()
 	if res.StatusCode != 404 {
 		t.Errorf("non-reader detail: %d, want 404", res.StatusCode)
+	}
+}
+
+// TestReviewsListSignalsScriptChecksBelowThePage: under a policy.star a
+// row's checks_state is held to the union of check(...) over it and the
+// open reviews below it on its branch, read even when they are on another
+// page. R1 asks for lint and R2 nothing, so R2's row is held to lint
+// whichever page holds it.
+func TestReviewsListSignalsScriptChecksBelowThePage(t *testing.T) {
+	t.Parallel()
+	ts, srv := newTestServer(t)
+	fx := reviewfixture.Build(t, srv.cfg.RepoRoot)
+	tester, _ := srv.users.ByHandle(context.Background(), "tester")
+	rec := fx.Rec
+	rec.OwnerULID = tester.ULID
+	if err := srv.repos.Create(context.Background(), rec); err != nil {
+		t.Fatal(err)
+	}
+	gittest.WriteCommits(t, fx.Bare, gittest.Commit{Ref: "refs/heads/main", Parent: fx.Commits["main"], Message: "policy.star",
+		Files: map[string]string{reviewpolicy.PolicyPath: "", // min_lgtms beside a policy.star is invalid
+			policyscript.Path: "def review(r):\n    return [check(\"lint\")] if r.id == \"R1\" else []\n"}})
+	states := map[string]any{}
+	cursor := ""
+	for range 10 {
+		res := authedGet(t, ts.URL+"/api/v1/repos/acme/site/reviews?status=open&signals=1&limit=1&cursor="+url.QueryEscape(cursor))
+		var page struct {
+			Reviews    []map[string]any `json:"reviews"`
+			NextCursor string           `json:"next_cursor"`
+		}
+		if err := json.NewDecoder(res.Body).Decode(&page); err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		for _, r := range page.Reviews {
+			states[r["review_id"].(string)] = r["checks_state"]
+		}
+		if cursor = page.NextCursor; cursor == "" {
+			break
+		}
+	}
+	// No checks are reported here, so lint reads missing; R3 (on solo)
+	// asks for none and has no checks state.
+	if states["R1"] != "missing" || states["R2"] != "missing" || states["R3"] != nil {
+		t.Errorf("checks_state R1 %v, R2 %v, R3 %v; want R1 and R2 missing lint, R3 none", states["R1"], states["R2"], states["R3"])
 	}
 }
