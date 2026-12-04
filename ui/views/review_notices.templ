@@ -1,0 +1,290 @@
+package views
+
+import "github.com/alethi-dev/gitstack/ui"
+
+// reviewNotices is every notice under a review's title, as rows of one
+// contained list: an icon in the row's tone, one sentence that names its
+// subject first with the details after a grey "·", and at most one button
+// plus a ··· menu. Rows go by who must act: the viewer (the CLA, a block),
+// others (the vouch), then the record (reverted, landed, abandoned), then
+// what is merely good to know (a newer patch, a GitHub PR it mirrors).
+templ reviewNotices(data ReviewPageData) {
+	if reviewHasNotices(data) {
+		<div class="c__rv-notices" data-testid="review-notices">
+			if data.CLA != nil && data.CLA.CanAgree {
+				@reviewCLANotices(*data.CLA)
+			} else if data.CLA != nil && !data.CLA.Agreed {
+				@reviewCLAWaitingNotice(*data.CLA)
+			}
+			if data.Blocked {
+				<div class="c__rv-notice" data-tone="red" data-testid="review-blocked">
+					<span class="ico">
+						@icoSlash("")
+					</span>
+					<span class="txt">The maintainers of <b>{ data.Repo }</b> blocked you</span>
+				</div>
+			}
+			if data.Vouch != nil {
+				@reviewVouchStrip(*data.Vouch)
+			} else if data.VouchSelf != nil {
+				@reviewVouchSelfStrip(*data.VouchSelf)
+			}
+			if data.Landed != nil && data.Landed.Reverted != nil {
+				@reviewRevertedNotice(*data.Landed.Reverted)
+			}
+			if data.Landed != nil {
+				@reviewLandedNotice(data, *data.Landed)
+			}
+			if data.Abandoned != nil {
+				@reviewAbandonedNotice(*data.Abandoned)
+			}
+			if reviewBehindLatest(data) {
+				<div class="c__rv-notice" data-tone="blue" data-testid="review-newer-notice">
+					<span class="ico">
+						@icoChevronRight("")
+					</span>
+					<span class="txt">
+						You are on patch { itoa(data.PatchsetNum) }. <b>Patch { itoa(data.LatestPatchsetNum) }</b> was pushed{ " " }
+						@reviewNewerAge(data)
+					</span>
+					<span class="acts">
+						<a class="gs-btn gs-btn-sm gs-btn-secondary" href={ templ.URL(reviewLatestHref(data)) } data-testid="review-newer-patchset">Go to patch { itoa(data.LatestPatchsetNum) }</a>
+					</span>
+				</div>
+			}
+			if data.IsPRSynced {
+				@reviewPRNotice(data)
+			}
+		</div>
+		if data.Landed != nil || data.Abandoned != nil {
+			// Localizes the rows' times (data-history-stamp).
+			<script src={ ui.AssetURL("history.js") } defer></script>
+		}
+	}
+}
+
+// reviewNewerAge is when the newest patchset was pushed: "<b>4m</b> ago",
+// "just now", or a day ("<b>Sep 29</b>").
+templ reviewNewerAge(data ReviewPageData) {
+	if age := reviewNewerPatchsetAge(data); age.Plain != "" {
+		{ age.Plain }
+	} else if age.Em != "" {
+		<b>{ age.Em }</b>{ age.After }
+	}
+}
+
+// reviewCLANotices asks a lane's contributor to agree to the repo's CLA,
+// with its text a disclosure inside the row; everyone else reads the CLA
+// check in the review bar. The form posts through htmx (hx-post), which
+// carries the session's CSRF header. A commit authored as an email that is
+// not the owner's is a row of its own.
+templ reviewCLANotices(c ReviewCLA) {
+	if !c.Agreed {
+		<div class="c__rv-notice" data-tone="amber" data-testid="review-cla-strip">
+			<span class="ico">
+				@icoFile("")
+			</span>
+			<span class="txt">
+				<span data-cla-line>Agree to <a class="path" href={ templ.URL(c.URL) } data-testid="review-cla-file">{ c.Path }</a> to land this</span>
+				if c.Changed {
+					<span class="warn">· <span data-testid="review-cla-changed">changed since you read it</span></span>
+				}
+			</span>
+			if c.CanAgree {
+				<span class="acts">
+					<form class="m-0" method="post" action={ templ.URL(c.AgreeURL) } hx-post={ c.AgreeURL } data-testid="review-cla-agree-form">
+						<input type="hidden" name="blob" value={ c.Blob }/>
+						<input type="hidden" name="base" value={ c.Base }/>
+						<button type="submit" class="gs-btn gs-btn-sm gs-btn-primary" data-testid="review-cla-agree">Agree</button>
+					</form>
+				</span>
+			}
+			if c.CanAgree && c.HTML != "" {
+				<details class="sub c__rv-notice-disc" data-testid="review-cla-text">
+					<summary>
+						@icoChevronRight("")
+						Read { c.Path }
+					</summary>
+					<article class="c__rp-md c__rv-notice-doc" { userContentAttrs()... }>
+						@templ.Raw(c.HTML)
+					</article>
+				</details>
+			}
+		</div>
+	}
+	if c.UnknownAuthor != "" {
+		<div class="c__rv-notice" data-tone="red" data-testid="review-cla-author">
+			<span class="ico">
+				@icoCircleX("")
+			</span>
+			<span class="txt" data-cla-author-line>
+				A commit is authored as <span class="mono">{ c.UnknownAuthor }</span>, not one of { "@" + c.Owner }'s emails
+			</span>
+			if c.Mine {
+				<span class="acts">
+					<a class="gs-btn gs-btn-sm gs-btn-secondary" href={ templ.URL(claSettingsURL) } data-testid="review-cla-emails">Your emails</a>
+				</span>
+			}
+		</div>
+	}
+}
+
+// reviewCLAWaitingNotice is what anyone but the lane's contributor reads
+// while the contributor has not agreed to the repo's CLA: whom the land
+// waits on, read-only.
+templ reviewCLAWaitingNotice(c ReviewCLA) {
+	<div class="c__rv-notice" data-tone="amber" data-testid="review-cla-waiting">
+		<span class="ico">
+			@icoFile("")
+		</span>
+		<span class="txt">
+			<b>{ c.Owner }</b> hasn't agreed to <a class="path" href={ templ.URL(c.URL) }>{ c.Path }</a> <span class="dim">· landing waits for it</span>
+		</span>
+	</div>
+}
+
+// reviewRevertedNotice is a landed review the server reverted: "Reverted
+// <time> by auto-revert in <revert> · <checks> failed on <branch> at <sha>".
+templ reviewRevertedNotice(r ReviewReverted) {
+	<div class="c__rv-notice" data-tone="red" data-testid="review-reverted-strip">
+		<span class="ico">
+			@icoRevert("")
+		</span>
+		<span class="txt">
+			Reverted
+			if r.At != "" {
+				<time class="em" datetime={ r.At } title={ r.WhenTitle } data-history-stamp>{ r.When }</time>
+			}
+			by <b>auto-revert</b>
+			if r.RevertID != "" {
+				in <a class="rid" href={ templ.URL(r.RevertURL) } data-testid="review-reverted-revert">{ r.RevertID }</a>
+			}
+			if len(r.Checks) > 0 {
+				<span class="dim">·</span>
+				for i, c := range r.Checks {
+					if i > 0 {
+						<span class="dim">,</span>
+					}
+					if c.URL != "" {
+						<a class="check" href={ templ.URL(c.URL) } target="_blank" rel="noopener noreferrer">{ c.Name }</a>
+					} else {
+						<b>{ c.Name }</b>
+					}
+				}
+				<span class="dim">failed on { r.Branch }</span>
+				if r.CommitURL != "" {
+					<span class="dim">at</span> <a class="sha" href={ templ.URL(r.CommitURL) }>{ r.ShortSHA }</a>
+				}
+			}
+		</span>
+		if r.RevertURL != "" {
+			<span class="acts">
+				<a class="gs-btn gs-btn-sm gs-btn-secondary" href={ templ.URL(r.RevertURL) }>Open { r.RevertID }</a>
+			</span>
+		}
+	</div>
+}
+
+// reviewLandedNotice is a landed review: "Landed <time> by <lander> as
+// <sha> · with the 3 reviews below it", and a way into History at that
+// land. The time localizes through history.js (data-history-stamp).
+templ reviewLandedNotice(data ReviewPageData, l ReviewLanded) {
+	<div class="c__rv-notice" data-tone="violet" data-testid="review-landed-strip">
+		<span class="ico">
+			@icoMerge("")
+		</span>
+		<span class="txt">
+			Landed
+			if l.At != "" {
+				<time class="em" datetime={ l.At } title={ l.WhenTitle } data-history-stamp>{ l.When }</time>
+			}
+			if l.By.Handle != "" {
+				by
+				@historyPersonInline(l.By, "text-console-ink-95 font-medium")
+			}
+			if l.CommitURL != "" {
+				as <a class="sha" href={ templ.URL(l.CommitURL) } title="Open the landed commit">{ l.ShortSHA }</a>
+			}
+			if together := reviewLandedTogether(data, l); together != "" {
+				<span class="dim">· <span data-testid="review-landed-together">{ together }</span></span>
+			}
+		</span>
+		<span class="acts">
+			<a class="gs-btn gs-btn-sm gs-btn-secondary" href={ templ.URL(l.HistoryURL) } hx-boost="false" data-testid="review-landed-history">See in history</a>
+		</span>
+	</div>
+}
+
+// reviewAbandonedNotice is an abandoned review: when, and the reason it
+// was given (gs review abandon --reason).
+templ reviewAbandonedNotice(a ReviewAbandoned) {
+	<div class="c__rv-notice" data-tone="grey" data-testid="review-abandoned-notice">
+		<span class="ico">
+			@icoCircleMinus("")
+		</span>
+		<span class="txt">
+			Abandoned
+			if a.At != "" {
+				<time class="em" datetime={ a.At } title={ a.WhenTitle } data-history-stamp>{ a.When }</time>
+			}
+			if a.Reason != "" {
+				<span class="dim" data-testid="review-abandoned-reason">· “{ a.Reason }”</span>
+			}
+		</span>
+	</div>
+}
+
+// reviewPRNotice is a review that mirrors a GitHub pull request. Ejecting
+// it, irreversible, sits in the row's menu, behind its confirm.
+templ reviewPRNotice(data ReviewPageData) {
+	<div class="c__rv-notice" data-tone="blue" data-testid="pr-synced-banner">
+		<span class="ico">
+			@icoSync("")
+		</span>
+		<span class="txt">Synced from <b>PR #{ data.PRNumber }</b> on GitHub</span>
+		if data.PRURL != "" || data.CanEject {
+			<span class="acts">
+				if data.PRURL != "" {
+					<a class="gs-btn gs-btn-sm gs-btn-secondary" href={ templ.SafeURL(data.PRURL) } target="_blank" rel="noopener noreferrer">
+						@icoArrowUpRight("")
+						View on GitHub
+					</a>
+				}
+				if data.CanEject {
+					<span class="relative inline-flex">
+						<button
+							type="button"
+							class="gs-btn gs-btn-sm gs-btn-secondary px-[7px]!"
+							data-popover-trigger
+							aria-haspopup="menu"
+							aria-controls="rv-pop-pr"
+							aria-expanded="false"
+							aria-label="More for this PR"
+							title="More for this PR"
+							data-testid="pr-more"
+						>
+							@vouchIcoMore("w-3.5 h-3.5")
+						</button>
+						<div id="rv-pop-pr" class="rv-pop rv-menu right-0 top-[calc(100%+8px)]! bottom-auto!" role="menu" aria-label="More for this PR" hidden>
+							<button
+								type="button"
+								role="menuitem"
+								class="rv-pop-opt is-danger"
+								title="Detach this review from the PR (irreversible)"
+								data-testid="pr-eject"
+								data-api-post={ "/api/v1/repos/" + data.Namespace + "/" + data.Name + "/reviews/" + data.ReviewID + "/eject" }
+								data-confirm="Eject this review into a native GitStack review? This is irreversible: it detaches from the PR."
+								data-confirm-title="Eject to native"
+								data-confirm-label="Eject"
+								data-confirm-danger
+							>
+								<span></span>
+								<span class="rv-pop-txt">Eject to native</span>
+							</button>
+						</div>
+					</span>
+				}
+			</span>
+		}
+	</div>
+}

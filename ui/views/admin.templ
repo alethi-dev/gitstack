@@ -1,0 +1,386 @@
+package views
+
+import (
+	"strconv"
+	"strings"
+)
+
+type AdminStat struct {
+	Label string
+	Value string
+}
+
+// AdminHeader is what every admin page's frame shows: the rail (its head,
+// one status line per page, the revision and Refresh in its foot) and the
+// page head's facts. Built by ui/server's adminHeader.
+type AdminHeader struct {
+	CSRF string
+	// Host is the server's host, under "Admin" at the head of the rail.
+	Host string
+	// Environment names the deployment (e.g. "production"); empty leaves
+	// the rail head at the host.
+	Environment string
+	Revision    string
+	// Refreshed is the health snapshot's age ("just now", "12s ago").
+	Refreshed string
+	// Rail is the admin pages in rail order, each with its status line and
+	// a tone (a dot only when the page needs a look). The shell marks the
+	// page being shown.
+	Rail []SettingsRailItem
+	// Meta are page-specific facts shown at the right of the page head
+	// (the repos page's total disk and mirror count). Usually empty.
+	Meta []string
+	// Update is the upgrade notice the Overview leads with; its zero value
+	// hides it.
+	Update AdminUpdate
+}
+
+// AdminUpdate is the header's upgrade notice: a GitStack release newer than
+// the server. Newest empty hides it.
+type AdminUpdate struct {
+	// Newest is the newest verified release; Running what the server runs.
+	Newest  string
+	Running string
+	// GSNote says which gs releases need the upgrade; empty when every
+	// release works with this server.
+	GSNote string
+	// NotesURL is the newest release's changelog entry.
+	NotesURL string
+}
+
+// AdminCheck is one health check row: the check's name, one mono line of
+// what it measured, and its status chip. State is "ok" | "warn" | "fail".
+type AdminCheck struct {
+	Key   string
+	Name  string
+	State string
+	Line  string
+}
+
+// AdminAttention is one Needs a look row: what needs a look, one line on
+// it, and where it gets handled (empty ActionURL draws no button).
+type AdminAttention struct {
+	Key   string
+	Title string
+	Sub   string
+	// Tone is the dot before the title: red for a failing check, amber for
+	// a warning, blue for feedback waiting.
+	Tone           SettingsTone
+	ActionLabel    string
+	ActionURL      string
+	ActionExternal bool
+}
+
+// AdminOverviewData is the Overview, top to bottom: Needs a look (only
+// when something does), the health checks, the usage numbers, the last 24
+// hours and the admin actions. The update notice comes from the header.
+type AdminOverviewData struct {
+	Attention []AdminAttention
+	// AttentionAside and HealthAside are the two section heads' asides
+	// (the snapshot's age rides on the first section shown).
+	AttentionAside string
+	Checks         []AdminCheck
+	HealthAside    string
+	Usage          []AdminStatCell
+	// Last24h is the error counts of the last 24 hours; nil hides the
+	// section. PostHogURL is its head's PostHog button, "" for none.
+	Last24h    []AdminStatCell
+	PostHogURL string
+	// Actions is the newest admin changes, sign-ins left out; empty hides
+	// the section.
+	Actions []AdminAuditRow
+}
+
+// AdminPager describes one page of an admin listing: the "Showing First to
+// Last of Total" range and the prev/next controls. Total 0 hides the footer,
+// Pages <= 1 hides the controls, and Prev/NextURL are empty at the
+// respective end of the range.
+type AdminPager struct {
+	Page    int
+	Pages   int
+	First   int
+	Last    int
+	Total   int
+	PrevURL string
+	NextURL string
+}
+
+// adminShell is the frame of an admin page whose body is not built from
+// sections yet: the frame, then a page head (the title, and the page's
+// facts on the right) over the body.
+templ adminShell(head AdminHeader, title string, active string) {
+	@adminFrame(head, title, active) {
+		<div class="flex min-w-0 flex-col gap-5" data-admin-body>
+			@adminSectionHead("gs-admin", title, adminPageMeta(head.Meta))
+			{ children... }
+		</div>
+	}
+}
+
+// adminSectionsShell is the frame of an admin page built from sections
+// (adminSection, settingsSection), which carry their own heads.
+templ adminSectionsShell(head AdminHeader, title string, active string) {
+	@adminFrame(head, title, active) {
+		{ children... }
+	}
+}
+
+// adminFrame is the chrome every /admin page shares: the console top bar,
+// then the Settings layout, the admin rail on the left and the page in the
+// column on the right. The rail links pages, so settings.js's scroll-spy
+// stays off (settingsLayout's spy); on a phone the rail is the Settings
+// chip strip and admin-nav.js keeps the current page's chip in view. The
+// rail foot (revision, Refresh) moves below the page there, as the
+// Settings rail's foot does.
+templ adminFrame(head AdminHeader, title string, active string) {
+	@ConsoleShell(ConsoleShellData{Title: "Admin: " + title, CSRF: head.CSRF, BodyClass: "page-console page-admin"}) {
+		@settingsLayout(settingsRailNav("Admin sections", adminRailHead(head), adminRailItems(head.Rail, active), adminRailFoot(head)), adminRailFoot(head), false) {
+			{ children... }
+		}
+	}
+}
+
+// adminRailHead is the rail heading: the shield mark over "Admin" and the
+// host.
+templ adminRailHead(head AdminHeader) {
+	<div class="flex size-9 flex-none items-center justify-center rounded border border-console-line-strong bg-console-bg-2 text-console-amber" aria-hidden="true">
+		@icoShield("size-4")
+	</div>
+	@settingsRailTitle("Admin", adminRailSub(head), "")
+}
+
+// adminRailSub is the rail heading's subtitle: the host, and the
+// environment when one is named.
+func adminRailSub(head AdminHeader) string {
+	switch {
+	case head.Environment == "":
+		return head.Host
+	case head.Host == "":
+		return head.Environment
+	default:
+		return head.Host + " · " + head.Environment
+	}
+}
+
+// adminRailItems marks the page being shown in the rail.
+func adminRailItems(rail []SettingsRailItem, active string) []SettingsRailItem {
+	out := make([]SettingsRailItem, len(rail))
+	for i, it := range rail {
+		it.Current = it.Key == active
+		out[i] = it
+	}
+	return out
+}
+
+// adminRailFoot is the rail's foot: the build the server runs and the
+// Refresh control, which re-reads the health snapshot.
+templ adminRailFoot(head AdminHeader) {
+	<div class="flex items-center justify-between gap-2" data-admin-rail-foot>
+		<span class="min-w-0 truncate font-console-mono text-[11px] text-console-ink-50" title={ "rev " + head.Revision } data-admin-revision>rev { adminShortRevision(head.Revision) }</span>
+		<a class={ setBtnClass("neutral", true) } href="/admin?refresh=1" data-admin-refresh>
+			@icoRefresh("size-3.5")
+			Refresh
+		</a>
+	</div>
+}
+
+// adminShortRevision is the revision as the rail foot shows it: the commit
+// of a stamped build ID (<release>+YYYY.MM.DD.<sha7>), else the first seven
+// characters of a commit. The full revision is the foot's tooltip.
+func adminShortRevision(rev string) string {
+	if i := strings.LastIndexByte(rev, '.'); i >= 0 && strings.Contains(rev, "+") {
+		return rev[i+1:]
+	}
+	if len(rev) > 7 && rev != "unknown" {
+		return rev[:7]
+	}
+	return rev
+}
+
+// adminPageMeta is the page head's facts, nil when there are none.
+func adminPageMeta(meta []string) templ.Component {
+	if len(meta) == 0 {
+		return nil
+	}
+	return adminPageMetaList(meta)
+}
+
+templ adminPageMetaList(meta []string) {
+	<span class="flex flex-wrap gap-x-3 gap-y-1 font-console-mono text-[11.5px] text-console-ink-50" data-admin-meta>
+		for _, m := range meta {
+			<span data-admin-page-meta>{ m }</span>
+		}
+	</span>
+}
+
+// adminUpdateNotice is the notice that a newer GitStack release than the
+// server's is out, at the top of the Overview.
+templ adminUpdateNotice(u AdminUpdate) {
+	if u.Newest != "" {
+		<section class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[3px] border border-console-blue/45 bg-console-blue-bg px-3 py-2 text-[12px] leading-snug" aria-label="Upgrade available" data-admin-update={ u.Newest }>
+			@icoArrowUpCircle("w-4 h-4 shrink-0 text-console-blue")
+			<p class="m-0 min-w-0 flex-1 text-console-ink-80">
+				<span class="text-console-ink-95 font-semibold">GitStack { u.Newest } is available.</span>
+				This server runs { u.Running }.
+				if u.GSNote != "" {
+					<span class="text-console-ink-65" data-admin-update-gs>{ u.GSNote }</span>
+				}
+			</p>
+			<a class="inline-flex shrink-0 items-center gap-1 text-console-blue font-console-mono text-[11px] font-semibold no-underline hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-console-blue" href={ templ.URL(u.NotesURL) } target="_blank" rel="noopener" data-admin-update-notes>
+				What's new
+				@icoArrowUpRight("w-3 h-3")
+				<span class="sr-only">(opens in a new tab)</span>
+			</a>
+		</section>
+	}
+}
+
+// adminPager is a listing's footer: the row range, then prev/next with the
+// page indicator. An unavailable direction renders as a dimmed, disabled
+// label so the controls do not shift between pages.
+templ adminPager(p AdminPager) {
+	if p.Total > 0 {
+		<nav class="flex flex-wrap items-center gap-x-4 gap-y-2 font-console-mono text-[11px]" aria-label="Pagination" data-admin-pager>
+			<span class="text-console-ink-50">Showing { strconv.Itoa(p.First) } to { strconv.Itoa(p.Last) } of { strconv.Itoa(p.Total) }</span>
+			if p.Pages > 1 {
+				<div class="flex items-center gap-2 ml-auto">
+					if p.PrevURL != "" {
+						<a class={ adminPagerBtnClass() } href={ templ.URL(p.PrevURL) } data-admin-page="prev">
+							@icoChevronLeft("w-3 h-3")
+							Prev
+						</a>
+					} else {
+						<span class={ adminPagerBtnClass() + " opacity-40" } aria-disabled="true">
+							@icoChevronLeft("w-3 h-3")
+							Prev
+						</span>
+					}
+					<span class="px-1 text-console-ink-65">page { strconv.Itoa(p.Page) } of { strconv.Itoa(p.Pages) }</span>
+					if p.NextURL != "" {
+						<a class={ adminPagerBtnClass() } href={ templ.URL(p.NextURL) } data-admin-page="next">
+							Next
+							@icoChevronRight("w-3 h-3")
+						</a>
+					} else {
+						<span class={ adminPagerBtnClass() + " opacity-40" } aria-disabled="true">
+							Next
+							@icoChevronRight("w-3 h-3")
+						</span>
+					}
+				</div>
+			}
+		</nav>
+	}
+}
+
+func adminPagerBtnClass() string {
+	return "inline-flex items-center gap-1 min-h-8 px-2.5 rounded-[3px] border border-console-line-strong bg-console-bg-1 text-console-ink-80 font-console-mono text-[11px] no-underline hover:text-console-blue hover:border-console-blue/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-console-blue"
+}
+
+// AdminOverviewPage is /admin: the update notice, then Needs a look when
+// something does, the health checks, the usage numbers, the last 24
+// hours' errors and the newest admin actions.
+templ AdminOverviewPage(head AdminHeader, data AdminOverviewData) {
+	@adminSectionsShell(head, "Overview", "overview") {
+		@adminUpdateNotice(head.Update)
+		if len(data.Attention) > 0 {
+			@adminSection("attention", "Needs a look", adminAside(data.AttentionAside)) {
+				@adminRowGroup() {
+					for _, a := range data.Attention {
+						@adminRow(AdminRow{Title: a.Title, Dot: a.Tone, Sub: a.Sub, Stack: a.ActionURL != "", Attrs: templ.Attributes{"data-admin-needs": a.Key}}) {
+							if a.ActionURL != "" {
+								@adminRowButton(a.ActionLabel, a.ActionURL, a.ActionExternal, templ.Attributes{"data-admin-needs-action": a.Key})
+							}
+						}
+					}
+				}
+			}
+		}
+		@adminSection("health", "Health", adminAside(data.HealthAside)) {
+			@adminRowGrid() {
+				for _, c := range data.Checks {
+					@adminRow(AdminRow{Title: c.Name, Sub: c.Line, MonoSub: true, Attrs: templ.Attributes{"data-admin-check": c.Key, "data-state": c.State}}) {
+						@adminStatusChip(c.State)
+					}
+				}
+			}
+		}
+		@adminSection("usage", "Usage", nil) {
+			@adminStats("Usage", data.Usage)
+		}
+		if data.Last24h != nil {
+			@adminSection("last-24h", "Last 24 hours", adminPostHogButton(data.PostHogURL)) {
+				@adminStats("Last 24 hours", data.Last24h)
+			}
+		}
+		if len(data.Actions) > 0 {
+			@adminActions(data.Actions)
+		}
+	}
+}
+
+// adminPostHogButton is the Last 24 hours head's way to PostHog, nil
+// without a PostHog project.
+func adminPostHogButton(url string) templ.Component {
+	if url == "" {
+		return nil
+	}
+	return adminRowButton("PostHog", url, true, templ.Attributes{"data-admin-posthog": true})
+}
+
+// The divided-strip frame, its grid and its cells (adminStats and the
+// storage counts). cols is the grid's column template class.
+func adminStripClass() string {
+	return "overflow-hidden rounded border border-console-line-strong bg-console-bg-1"
+}
+
+func adminStripGridClass(cols string) string {
+	return "grid -mr-px -mb-px " + cols
+}
+
+func adminStripCellClass() string {
+	return "min-w-0 px-4 py-3 border-r border-b border-console-line-strong bg-console-bg-1"
+}
+
+// State palette. Every state class lives here (not in Go files) so the
+// Tailwind source scan sees it.
+
+func adminDotClass(state string) string {
+	base := "inline-block shrink-0 w-2 h-2 rounded-full "
+	switch state {
+	case "warn":
+		return base + "bg-console-amber"
+	case "fail":
+		return base + "bg-console-del"
+	default:
+		return base + "bg-console-add"
+	}
+}
+
+func adminBannerClass(state string) string {
+	base := "flex flex-wrap items-start gap-x-3 gap-y-3 px-5 py-4 rounded border "
+	switch state {
+	case "warn":
+		return base + "border-console-amber/50 bg-console-amber/10"
+	case "fail":
+		return base + "border-console-del/50 bg-console-del-bg"
+	default:
+		return base + "border-console-add/40 bg-console-add-bg"
+	}
+}
+
+func adminChipClass() string {
+	return "inline-flex items-center gap-1 px-2 py-1 rounded border border-console-line-strong bg-console-bg-2 text-console-ink-80 font-console-mono text-[11px] no-underline hover:text-console-blue hover:border-console-blue/45"
+}
+
+templ adminStatBlock(title string, stats []AdminStat) {
+	<section class="min-w-0" aria-label={ title }>
+		<h3 class="m-0 mb-2 text-console-ink-50 font-console-mono text-[10px] font-semibold tracking-[0.12em] uppercase">{ title }</h3>
+		<dl class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-0 m-0 border border-console-line-strong rounded bg-console-bg-0">
+			for _, stat := range stats {
+				<dt class="px-3 py-[7px] border-b border-console-line text-console-ink-50 font-console-mono text-[11px] leading-[1.5]">{ stat.Label }</dt>
+				<dd class="m-0 px-3 py-[7px] border-b border-console-line text-console-ink-95 font-console-mono text-[11px] leading-[1.5] [overflow-wrap:anywhere]">{ stat.Value }</dd>
+			}
+		</dl>
+	</section>
+}

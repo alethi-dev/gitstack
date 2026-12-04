@@ -1,0 +1,26 @@
+.git
+.gitignore
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# Local state and secrets the build never needs: credentials for the dev
+# GitHub App, agent settings, other worktrees (each a whole checkout, with
+# its own dev state), and gs's local stack state. COPY . . would put them in
+# the build stage and its cache.
+.secrets
+.claude
+.worktrees
+.gitstack
+
+dev
+tmp
+*.log
+
+node_modules
+ui/node_modules
+ui/coverage
+
+dist
+coverage

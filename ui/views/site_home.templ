@@ -1,0 +1,1332 @@
+package views
+
+import (
+	"strconv"
+
+	"github.com/alethi-dev/gitstack/ui"
+	"github.com/alethi-dev/gitstack/ui/components"
+)
+
+// HomeDescription is the homepage's meta description.
+const HomeDescription = "GitStack is source control built for agents. Agents split each feature into a stack of small reviews, reviewer agents check them in parallel, and you decide what lands. It stays synced both ways with GitHub."
+
+// homeInstallCmd is the CLI installer the closing CTA offers.
+const homeInstallCmd = "curl -fsSL https://gitstack.sh/install.sh | sh"
+
+// homeDemoURL starts the live demo's guided tour.
+const homeDemoURL = "/demo?tour=onboarding"
+
+// homeTourStart is where the homepage's live demo starts: the demo repo's
+// files on its feature branch. homeTourURL starts the "home" autoplay tour
+// there (ui/widgets/ui-tour/tours.ts).
+const (
+	homeTourStart = "/demo/acme-pay/tree/add-auth/auth"
+	homeTourURL   = homeTourStart + "?tour=home"
+)
+
+// homeTourChapters name the "home" tour's chapters, in its order (the
+// chapters field in tours.ts): the strip under the frame shows them.
+var homeTourChapters = []string{"Search", "Follow a name", "Comment on a line", "Approve", "Land"}
+
+// homeDemoRepo is the demo repository (internal/server/demoseed). Its
+// pages are the ones the homepage may show in its frame.
+const homeDemoRepo = "/demo/acme-pay"
+
+// HomePage is the homepage, served at / to anonymous visitors and at
+// /marketing (and the old /logos) to everyone: the problem, what GitStack
+// is, the product itself, then how the loop works, that it is still plain
+// Git, GitHub sync, editing mid-stack, agents, the live demo, and pricing.
+// The floating index lists the sections as a stack.
+//
+// Every block renders its final frame, which is what crawlers, no-JS
+// visitors and reduced motion get. home.js arms the blocks still below the
+// fold (data-anim) and plays each once it scrolls into view; the hero's
+// headline and figure animate from CSS alone.
+templ HomePage(d HomePageData) {
+	@SiteLayout(SiteSEO{
+		Title:       "GitStack | Source control built for agents",
+		SocialTitle: "GitStack | Source control built for agents",
+		Description: HomeDescription,
+		Path:        "/",
+		// The headline's face, so it does not swap in after first paint.
+		Fonts: []string{"InterTight-Bold.woff2"},
+	}) {
+		@components.ModulePreloads(d.Preloads)
+		<div class="hm-page" data-home>
+			@SiteNav(SiteNavProps{})
+			@homeIndex()
+			<main>
+				@homeHero(d)
+				@homeProblem(d.Reviews)
+				@homeParallel()
+				@homeNoClone()
+				@homeAgents()
+				@homeHow()
+				@homeMidStack()
+				@homeGitHub()
+				@homeBrowse()
+				@homePricing(d.Pricing)
+				@homeTryIt()
+			</main>
+			@SiteFooter()
+		</div>
+		@SiteSearch(d.Islands)
+		<script src={ ui.AssetURL("home.js") } defer></script>
+		// The search island loads the same bootstrap; one tag is enough.
+		if d.BootstrapSrc != "" && d.BootstrapSrc != d.Islands.BootstrapSrc {
+			<script type="module" src={ d.BootstrapSrc }></script>
+		}
+	}
+}
+
+// homeText renders s as a text node, for a section lede with no markup.
+templ homeText(s string) {
+	{ s }
+}
+
+// homeStage is a section set on a stage: a surface that holds the
+// headline, the lede (nil for none) and the figures, so the copy sits on
+// the thing it describes. data-anim drives the one-shot reveal and whatever
+// the children animate (home.js). The kind picks the layout, so
+// neighbouring sections differ:
+//
+//   - "stack": a card, the children under the copy.
+//   - "split": a card, the copy and aside on the left, the children right.
+//   - "band": a full-bleed band, the children left, the copy and aside right.
+//   - "head": a card, the copy beside the aside, the children under both.
+//   - "center": a full-bleed band, the copy centered over the children.
+//   - "window": the copy is the title bar of the children's window.
+templ homeStage(id, kind, title string, lede, aside templ.Component, attrs templ.Attributes) {
+	<section id={ id } class={ "hm-sec", "is-staged", templ.KV("is-bleed", kind == "band" || kind == "center") } data-anim="static" data-home-reveal { attrs... }>
+		<div class="hm-sec-inner">
+			<div class={ "hm-stage", "is-" + kind }>
+				<div class="hm-stage-copy">
+					<h2 class="hm-h2 hm-rv" style="--d: 0ms">{ title }</h2>
+					if lede != nil {
+						<p class="hm-lede hm-rv" style="--d: 80ms">
+							@lede
+						</p>
+					}
+					if aside != nil {
+						<div class="hm-stage-aside hm-rv" style="--d: 160ms">
+							@aside
+						</div>
+					}
+				</div>
+				<div class="hm-stage-body">
+					{ children... }
+				</div>
+			</div>
+		</div>
+	</section>
+}
+
+// homeReplay is a figure's Replay button; home.js replays the reveal of
+// the [data-anim] block around it.
+templ homeReplay(label string) {
+	<button type="button" class="hm-replay" data-home-replay aria-label={ label }>
+		@homeReplayIcon()
+		Replay
+	</button>
+}
+
+templ homeReplayIcon() {
+	<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<path d="M3 12a9 9 0 1 0 3-6.7"></path>
+		<polyline points="3 3 3 9 9 9"></polyline>
+	</svg>
+}
+
+// ── Hero ────────────────────────────────────────────────────────────────
+
+// homeHero is the problem in one line, what GitStack is in the next, the
+// actions, then the product itself: the review page, a working copy the
+// home-review island drives. The server renders its first frame, so the
+// pane holds its size while the island loads.
+templ homeHero(d HomePageData) {
+	<section id="top" class="hm-hero">
+		<div class="hm-hero-inner">
+			@homeHeadline(d.Reviews)
+			<div class="hm-hero-shot">
+				<div class="hm-fit" data-home-fit data-fit-min="0.5">
+					<div class="hm-fit-inner" style="width: 1224px">
+						@components.WidgetMount("home-review", "home-review", d.ReviewSrc, d.Reviews) {
+							@homeReviewPane(d.Reviews)
+						}
+					</div>
+				</div>
+				<p class="hm-hero-hint">Try it: click a review, LGTM, then Land.</p>
+			</div>
+		</div>
+	</section>
+}
+
+// homeHeadline is the hero's text: the headline across the full width, then
+// the subtitle and actions with the stack figure beside them. Below 1024px
+// the small figure stands in. The text fades in once on first paint.
+templ homeHeadline(rs []HomeReview) {
+	<div class="hs-hero">
+		<div class="hs-smallfig">
+			@heroStack(heroCompact, rs)
+		</div>
+		<h1 class="hs-h1 hs-in" style="--d: 0ms"><span class="hs-line">Source control</span> <span class="hs-line">built for <span class="hs-key-blue">agents.</span></span></h1>
+		<div class="hs-body">
+			<div class="hs-copy">
+				<p class="hs-sub hs-in" style="--d: 100ms">Land code as fast as your agents write it, with fewer bugs getting through.</p>
+				<div class="hs-cta hs-in" style="--d: 200ms">
+					@homeSignUp("hero")
+				</div>
+			</div>
+			@heroStack(heroDesktop, rs)
+		</div>
+	</div>
+}
+
+// heroStack is the hero's figure: the logo's isometric plates, drawn large.
+// Four dashed plates (R1..R4, "open") hover over main; each fills brand
+// blue and reads LGTM in turn, then all four settle onto main and main
+// edges green: "landed in order". Pure CSS from first paint (site-home.css);
+// the base styles are the final frame. Decoration: the headline says it.
+templ heroStack(g heroGeo, rs []HomeReview) {
+	<div class={ "hk-stack", templ.KV("hk-compact", g.compact) } aria-hidden="true">
+		<svg viewBox={ g.view }>
+			<defs>
+				<linearGradient id={ g.gradID() } x1="0" y1="0" x2="0.6" y2="1">
+					<stop offset="0%" stop-color="#7dd3fc"></stop>
+					<stop offset="100%" stop-color="#3b82f6"></stop>
+				</linearGradient>
+			</defs>
+			@heroStackBase(g, g.base())
+			for _, p := range g.plates(rs) {
+				<g class="hk-plate" { styleAttr(p.Style)... }>
+					<path class="hk-side" d={ p.Faces.Left }></path>
+					<path class="hk-side hk-r" d={ p.Faces.Right }></path>
+					<path class="hk-top" d={ p.Faces.Top }></path>
+					<g class="hk-ok">
+						<path d={ p.Faces.Left } fill="#1e3a8a"></path>
+						<path d={ p.Faces.Right } fill="#1e40af"></path>
+						<path d={ p.Faces.Top } fill={ "url(#" + g.gradID() + ")" }></path>
+					</g>
+					<line class="hk-lead" x1={ p.Lead.X1 } y1={ p.Lead.Y } x2={ p.Lead.X2 } y2={ p.Lead.Y }></line>
+					<text class="hk-id" x={ num(g.idX()) } y={ p.LabelY }>{ p.ID }</text>
+					<text class="hk-state hk-open" x={ num(g.stateX()) } y={ p.LabelY }>open</text>
+					<text class="hk-state hk-lgtm" x={ num(g.stateX()) } y={ p.LabelY }>LGTM</text>
+					if !g.compact {
+						<text class="hk-title" x={ num(g.titleX()) } y={ p.LabelY }>{ p.Title }</text>
+					}
+				</g>
+			}
+		</svg>
+	</div>
+}
+
+// heroStackBase is main, the platform the plates settle onto, and its label.
+templ heroStackBase(g heroGeo, b heroBase) {
+	<g>
+		<path class="hk-base-side" d={ b.Faces.Left }></path>
+		<path class="hk-base-side hk-r" d={ b.Faces.Right }></path>
+		<path class="hk-base-top" d={ b.Faces.Top }></path>
+		<path class="hk-glow" d={ b.Faces.Top }></path>
+		<line class="hk-lead" x1={ b.Lead.X1 } y1={ b.Lead.Y } x2={ b.Lead.X2 } y2={ b.Lead.Y }></line>
+		<text class="hk-id hk-main" x={ num(g.idX()) } y={ b.LabelY }>main</text>
+		<text class="hk-state hk-was-base" x={ b.StateX } y={ b.LabelY }>base</text>
+		<text class="hk-title hk-landed" x={ b.LandedX } y={ b.LandedY }>landed in order</text>
+	</g>
+}
+
+// homeSignUp is the page's one call to action, shared by the hero and the
+// closing CTA: Get started, drawn as one of the logo's plates
+// (site-home.css .hm-cta-main), and Live demo as a text link with a play
+// mark. Both open console pages, which load in full.
+templ homeSignUp(where string) {
+	<div class="hm-signup">
+		<div class="hm-signup-row">
+			<a class="hm-cta-main" href={ templ.SafeURL(siteSignupHref(ctx)) } hx-boost="false" data-ph-capture-attribute-cta={ "signup_" + where }>
+				Get started
+				@icoArrowRight("hm-cta-icon")
+			</a>
+			<a class="hm-cta-demo" href={ templ.SafeURL(homeDemoURL) } hx-boost="false" data-ph-capture-attribute-cta={ "demo_" + where }>
+				@homePlayIcon()
+				Live demo
+			</a>
+		</div>
+		<p class="hm-signup-note">No card needed.</p>
+	</div>
+}
+
+// homePlayIcon is Live demo's play mark: a rounded triangle in a circle.
+templ homePlayIcon() {
+	<svg class="hm-cta-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.5"></circle><path d="M6.6 5.6v4.8l4-2.4z" fill="currentColor"></path></svg>
+}
+
+
+// ── The review page replica ─────────────────────────────────────────────
+
+// homeRailItem is one row of a stack rail (ui/views/review.templ's rail,
+// review-panels.css), used by the hero's review page, the mid-stack story
+// and the floating index.
+type homeRailItem struct {
+	ID, Title string
+	// Status is the word after the id; "" is "open".
+	Status string
+	// LGTM shows the LGTM marker; LGTMSlot renders it hidden when LGTM is
+	// false, for script that turns it on later.
+	LGTM, LGTMSlot bool
+	LGTMClass      string
+	Approved       bool
+	Current        bool
+	Last           bool
+	Landed         bool
+	Class          string
+	Tags           templ.Component
+	Size           templ.Component
+	// Href renders the row as a link (the index); Button as a button (the
+	// hero's selectable rail); otherwise a plain row.
+	Href   string
+	Button bool
+	Attrs  templ.Attributes
+}
+
+func (p homeRailItem) class() string {
+	c := "hm-stack-item"
+	if p.Landed {
+		c += " is-landed"
+	}
+	if p.Approved && !p.Landed {
+		c += " is-approved"
+	}
+	if p.Current {
+		c += " is-current"
+	}
+	if p.Last {
+		c += " is-last"
+	}
+	if p.Class != "" {
+		c += " " + p.Class
+	}
+	return c
+}
+
+func (p homeRailItem) status() string {
+	if p.Status == "" {
+		return "open"
+	}
+	return p.Status
+}
+
+templ homeRailRow(p homeRailItem) {
+	if p.Href != "" {
+		<a class={ p.class() } href={ templ.SafeURL(p.Href) } { p.Attrs... }>
+			@homeRailInner(p)
+		</a>
+	} else if p.Button {
+		<button type="button" class={ p.class() } { p.Attrs... }>
+			@homeRailInner(p)
+		</button>
+	} else {
+		<div class={ p.class() } { p.Attrs... }>
+			@homeRailInner(p)
+		</div>
+	}
+}
+
+templ homeRailInner(p homeRailItem) {
+	<span class="node"></span>
+	<span class="line">
+		<span class="id">{ p.ID }</span>
+		<span>{ p.status() }</span>
+		if p.LGTM || p.LGTMSlot {
+			<span class={ "lgtm", p.LGTMClass } hidden?={ !p.LGTM }>LGTM</span>
+		}
+		if p.Tags != nil {
+			@p.Tags
+		}
+		if p.Size != nil {
+			<span class="size">
+				@p.Size
+			</span>
+		}
+	</span>
+	<span class="title">{ p.Title }</span>
+}
+
+templ homeRailHead(label string, right templ.Component) {
+	<div class="hm-rv-head">
+		<span>{ label }</span>
+		if right != nil {
+			@right
+		}
+	</div>
+}
+
+templ homeRailBase() {
+	<div class="hm-stack-base">
+		<span class="node"></span>
+		<span class="name">main</span>
+		<span class="dim">base</span>
+	</div>
+}
+
+templ homeRailToggle() {
+	<span class="hm-rv-toggle">-</span>
+}
+
+templ homeCount(s string) {
+	<span class="count">{ s }</span>
+}
+
+templ homeSize(adds, dels int) {
+	<span class="add">+{ strconv.Itoa(adds) }</span>
+	if dels > 0 {
+		<span class="del">-{ strconv.Itoa(dels) }</span>
+	}
+}
+
+// homeReviewPane is the hero's review page in its first frame: R2 open and
+// waiting on review, R1 approved, the unified diff layout. The home-review
+// island (ui/widgets/home-review/ReviewPane.tsx) renders the same markup
+// and takes over; keep the two in step.
+templ homeReviewPane(rs []HomeReview) {
+	if len(rs) >= 2 {
+		@homeReviewFrame(rs, rs[1])
+	}
+}
+
+// homeReviewHeader is the review page's header (ui/views/review_header.templ)
+// in the hero's first frame: the stack ribbon, the chip beside the title,
+// the id before the title, Browse files and the meta row. Only R1 has its
+// LGTM, so r waits on one and the meta row names no approver.
+templ homeReviewHeader(rs []HomeReview, r HomeReview) {
+	<div class="hm-rp-header">
+		<div class="hm-rp-rib">
+			<span class="hm-rp-ribstack">
+				@icoLayers("")
+				add-billing
+			</span>
+			<span class="hm-rp-ribsegs" role="group" aria-label="Reviews in this stack">
+				for i, x := range rs {
+					<button
+						type="button"
+						class={ homeRibbonSegClass(i == 0, x.ID == r.ID) }
+						aria-label={ homeRibbonSegLabel(x, i == 0) }
+						title={ homeRibbonSegLabel(x, i == 0) }
+						{ ariaCurrentAttrs(x.ID == r.ID)... }
+					></button>
+				}
+			</span>
+			<span class="hm-rp-pos hm-mono"><b>{ strconv.Itoa(homeReviewIndex(rs, r) + 1) }</b> of { strconv.Itoa(len(rs)) }</span>
+		</div>
+		<div class="hm-rp-head">
+			<span class="hm-rp-chip" data-state="need">
+				@icoPerson("")
+				Needs LGTM
+			</span>
+			<div class="hm-rp-title">
+				<span class="hm-rp-tid">{ r.ID }</span>
+				{ r.Title }
+			</div>
+			<span class="hm-rp-browse hm-mono">
+				@icoFolder("")
+				Browse files
+			</span>
+			<div class="hm-rp-meta">
+				<span class="hm-rp-person">
+					<span class="hm-rp-av" aria-hidden="true">A</span>
+					acme
+					<span class="age">Sep 24</span>
+				</span>
+				<span class="hm-rp-size hm-mono">
+					<span>1 file</span>
+					@homeSize(r.Adds, r.Dels)
+				</span>
+			</div>
+		</div>
+	</div>
+}
+
+// homeReviewFrame is the review page showing r.
+templ homeReviewFrame(rs []HomeReview, r HomeReview) {
+	<div class="hm-rp hm-console" role="region" aria-label="Try the review page: pick a review, LGTM it, then land the stack">
+		@homeReviewTop()
+		<div class="hm-rp-body">
+			<div class="hm-rp-rail">
+				@homeRailHead("Navigate", homeCount("1 files"))
+				@homeRailHead("Stack", homeRailToggle())
+				<div class="hm-stack hm-rp-stack" role="group" aria-label="Reviews in this stack">
+					@homeRailBase()
+					for i, x := range rs {
+						@homeRailRow(homeRailItem{
+							ID: x.ID, Title: x.Title, LGTM: i == 0, Approved: i == 0,
+							Current: x.ID == r.ID, Last: i == len(rs)-1,
+							Size: homeSize(x.Adds, x.Dels), Button: true,
+							Attrs: ariaCurrentAttrs(x.ID == r.ID),
+						})
+					}
+				</div>
+				<div style="border-top: 1px solid var(--c-line-strong)">
+					@homeRailHead("Files", homeCount("1 · vs "+rs[0].ID))
+				</div>
+				<div class="hm-mono" style="display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-size: 12px">
+					if r.Status == "added" {
+						<span style="font-size: 10px; color: var(--c-add); border: 1px solid rgba(106,210,141,0.4); padding: 0 4px">A</span>
+					} else {
+						<span style="font-size: 10px; color: var(--c-amber); border: 1px solid rgba(245,185,90,0.4); padding: 0 4px">M</span>
+					}
+					<span style="color: var(--c-ink80)">{ homeFileName(r.Path) }</span>
+					<span style="color: var(--c-ink38)">{ homeFileDir(r.Path) }</span>
+					<span style="margin-left: auto; color: var(--c-add)">
+						+{ strconv.Itoa(r.Adds) }
+						if r.Dels > 0 {
+							<span style="color: #ef6f6c; margin-left: 4px">-{ strconv.Itoa(r.Dels) }</span>
+						}
+					</span>
+				</div>
+				<div style="border-top: 1px solid var(--c-line-strong)">
+					if r.Comment != nil {
+						@homeRailHead("Comments", homeCount("0 open · 1 resolved"))
+					} else {
+						@homeRailHead("Comments", homeCount("0 open"))
+					}
+				</div>
+				<div style="padding: 10px 12px; display: flex; flex-direction: column; gap: 4px">
+					if r.Comment != nil {
+						<div class="hm-mono" style="display: flex; justify-content: space-between; font-size: 11px; color: var(--c-ink65)">
+							<span>{ r.Comment.Where }</span>
+							<span style="color: var(--c-ink38)">resolved</span>
+						</div>
+						<div style="font-size: 12px; color: var(--c-ink50)">{ r.Comment.Body }</div>
+					} else {
+						<div class="hm-mono" style="font-size: 11px; color: var(--c-ink38)">No comments</div>
+					}
+				</div>
+			</div>
+			<div class="hm-rp-main">
+				@homeReviewHeader(rs, r)
+				<div style="margin: 0 28px; border-top: 1px solid var(--c-line)"></div>
+				<div style="display: flex; align-items: center; justify-content: space-between; padding: 14px 28px 12px">
+					<div class="hm-rp-seg" role="group" aria-label="Diff layout">
+						for _, o := range homeLayouts {
+							<button type="button" class="hm-rp-tool" aria-pressed={ boolString(o.Value == "unified") } aria-label={ o.Title } title={ o.Title }>
+								@homeLayoutIcon(o.Value)
+							</button>
+						}
+					</div>
+					<div class="hm-mono" style="display: flex; gap: 8px; font-size: 12px">
+						<button type="button" class="hm-rp-textbtn">Collapse all</button>
+						<button type="button" class="hm-rp-textbtn">Expand all</button>
+					</div>
+				</div>
+				<div class="hm-rp-file">
+					<button type="button" class="hm-rp-filehead hm-mono" aria-expanded="true">
+						<span style="color: var(--c-blue); width: 8px">-</span>
+						<span style="color: var(--c-ink95)">{ r.Path }</span>
+						<span style="margin-left: auto; font-size: 10px; letter-spacing: 0.1em; color: var(--c-ink50); text-transform: uppercase">{ r.Status }</span>
+						<span style="font-size: 11px">
+							<span style="color: var(--c-add)">+{ strconv.Itoa(r.Adds) }</span>
+							if r.Dels > 0 {
+								<span style="color: #ef6f6c; margin-left: 6px">-{ strconv.Itoa(r.Dels) }</span>
+							}
+						</span>
+					</button>
+					<div class="hm-mono hm-rp-hunk">{ homeHunk(r.Lines) }</div>
+					<div class="hm-code hm-rp-code is-unified">
+						for _, l := range r.Lines {
+							<div class="cl">
+								<span class="gn">{ homeLineNum(l.Old) }</span>
+								<span class="gn gn-new">{ homeLineNum(l.New) }</span>
+								<span class="cc" data-kind={ l.Kind }>
+									if l.HTML == "" {
+										{ " " }
+									} else {
+										@templ.Raw(l.HTML)
+									}
+								</span>
+							</div>
+						}
+					</div>
+				</div>
+				<div style="height: 22px"></div>
+				<div class="hm-rp-bar">
+					<div class="hm-mono" style="display: flex; align-items: center; gap: 14px; font-size: 12px; color: var(--c-ink80)">
+						<span style="display: flex">
+							<span style="border: 1px solid var(--c-line-strong); padding: 7px 10px; border-radius: 4px 0 0 4px">Patch <b style="font-weight: 600">{ strconv.Itoa(r.Patch) }</b> of { strconv.Itoa(r.Patch) } <span style="color: var(--c-ink38)">▾</span></span>
+							<span style="border: 1px solid var(--c-line-strong); border-left: 0; padding: 7px 10px; color: var(--c-ink50); border-radius: 0 4px 4px 0">vs parent <b style="color: var(--c-ink80); font-weight: 600">{ rs[0].ID }</b> <span style="color: var(--c-ink38)">▾</span></span>
+						</span>
+						<span style="width: 1px; height: 18px; background: var(--c-line-strong)"></span>
+						<span style="color: var(--c-ink50)" aria-live="polite">0 LGTM <span style="color: var(--c-ink38)">▾</span></span>
+					</div>
+					<div class="hm-mono hm-rp-actions">
+						<div class="hm-rp-menuwrap">
+							<button type="button" class="rv-more hm-rp-btn" aria-label="More actions" aria-haspopup="menu" aria-expanded="false">···</button>
+						</div>
+						<button type="button" class="hm-rp-btn">Land</button>
+						<button type="button" class="hm-rp-btn primary">LGTM</button>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+}
+
+// styleAttr is a computed style attribute (this templ version takes only
+// literal style values).
+func styleAttr(s string) templ.Attributes {
+	return templ.Attributes{"style": s}
+}
+
+// ariaCurrentAttrs marks the shown review's rail row.
+func ariaCurrentAttrs(on bool) templ.Attributes {
+	if on {
+		return templ.Attributes{"aria-current": "true"}
+	}
+	return nil
+}
+
+// homeReviewTop is the replica's app top bar.
+templ homeReviewTop() {
+	<div class="hm-rp-top">
+		@StackLogo()
+		<span style="font-weight: 600; color: var(--c-ink95)">gitstack</span>
+		<span style="width: 1px; height: 18px; background: var(--c-line-strong); margin: 0 4px"></span>
+		<span class="hm-rp-ns">
+			<span class="hm-rp-avatar">A</span>
+			acme
+		</span>
+		<span style="color: var(--c-ink38)">/</span>
+		<span style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--c-ink95)">
+			<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#9ba1ac" stroke-width="2" aria-hidden="true">
+				<rect x="4" y="3" width="16" height="18" rx="2"></rect>
+			</svg>
+			billing-service
+		</span>
+	</div>
+}
+
+// homeLayouts are the diff layouts, as the product's toolbar orders and
+// names them (ui/widgets/diff-viewer/layoutControls.tsx).
+var homeLayouts = []struct{ Value, Title string }{
+	{"unified", "Inline (unified) diff"},
+	{"split", "Side-by-side diff"},
+	{"new", "New version only"},
+	{"old", "Old version only"},
+}
+
+templ homeLayoutIcon(mode string) {
+	<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
+		switch mode {
+			case "unified":
+				<line x1="2.5" y1="4.5" x2="13.5" y2="4.5"></line>
+				<line x1="2.5" y1="8" x2="13.5" y2="8"></line>
+				<line x1="2.5" y1="11.5" x2="13.5" y2="11.5"></line>
+			case "split":
+				<rect x="2.3" y="3" width="11.4" height="10" rx="1"></rect>
+				<line x1="8" y1="3" x2="8" y2="13"></line>
+			case "new":
+				<line x1="8" y1="3.5" x2="8" y2="12.5"></line>
+				<line x1="3.5" y1="8" x2="12.5" y2="8"></line>
+			default:
+				<line x1="3.5" y1="8" x2="12.5" y2="8"></line>
+		}
+	</svg>
+}
+
+// ── Terminals ───────────────────────────────────────────────────────────
+
+// homeTerm is a terminal: cmd lines after a "$" prompt, output lines whole.
+// The full transcript is in the HTML; home.js types the lines of a
+// [data-home-type] section out a character at a time. offset numbers the
+// lines within the section's script (data-ln), so two terminals can play
+// one script.
+templ homeTerm(lines []homeTermLine, offset int, label, branch string) {
+	<div class="hm-term">
+		<div class="hm-term-bar" aria-hidden="true">
+			<span>{ label }</span>
+			<span>{ branch }</span>
+		</div>
+		<div class="hm-term-body">
+			for i, ln := range lines {
+				<div
+					class="hm-ln"
+					data-ln={ strconv.Itoa(offset + i) }
+					if ln.Pause > 0 {
+						data-pause={ strconv.Itoa(ln.Pause) }
+					}
+					if ln.Cmd != "" {
+						data-cmd={ ln.Cmd }
+					}
+				>
+					if ln.Cmd != "" {
+						<span class="b">$</span> <span data-ln-text>{ ln.Cmd }</span>
+					} else {
+						for _, s := range ln.Segs {
+							<span class={ s.C }>{ s.T }</span>
+						}
+					}
+				</div>
+			}
+		</div>
+	</div>
+}
+
+// ── The problem ─────────────────────────────────────────────────────────
+
+templ homeProblem(rs []HomeReview) {
+	@homeStage("problem", "stack", "Pull requests were built for code written by hand.", homeText("Your agent writes 2,000 lines in an afternoon. Your reviewer reads the first 200 and approves the rest."), nil, nil) {
+		@homeProblemFigure(rs)
+		<p class="pf-cap">With GitStack, your agent splits the branch into small reviews, and each one gets read.</p>
+	}
+}
+
+// homeProblemFigure is the same branch two ways, drawn as bars of shrunk
+// code lit by how closely they were read. As one pull request, the light
+// fades out a tenth of the way in, and the bug in R3's slice merges
+// unread. As a stack, every segment is read end to end, and the bug is
+// caught in R3. When scrolled into view, the pins and outcomes fade in.
+templ homeProblemFigure(rs []HomeReview) {
+	{{ segs := homeReadSegs(rs) }}
+	<figure class="pf-fig hm-app" data-anim="static" data-home-reveal data-reveal-margin="0px 0px -25% 0px" aria-label="One 2,041-line pull request, read for its first tenth and approved with a bug in it, next to the same change as four reviews, each read in full, with the bug caught in R3">
+		<div class="pf-row is-pr">
+			<div class="pf-label">
+				<span class="pf-name">
+					@homePRIcon()
+					One pull request
+				</span>
+				<span class="pf-meta">
+					@pfSize(homeAddsTotal(rs), homeDelsTotal(rs))
+					<span>43 files</span>
+				</span>
+			</div>
+			<div class="pf-track" aria-hidden="true">
+				<div class="pf-bar">
+					for _, sg := range segs {
+						for c, col := range sg.Cols {
+							@homeReadCol(col, sg.Start+c, c == sg.Bug, "bug")
+						}
+					}
+				</div>
+				<div class="pf-scale">
+					<span class="pf-scale-read">read</span>
+					<span class="pf-scale-skim">skimmed</span>
+					<span class="pf-scale-never">never opened</span>
+				</div>
+			</div>
+			<div class="pf-out is-bad">
+				<span class="pf-out-sub">Approved</span>
+				<span class="pf-out-main">Bug merged</span>
+			</div>
+		</div>
+		<div class="pf-row is-stack">
+			<div class="pf-label">
+				<span class="pf-name">
+					@homeStackIcon()
+					Same change, { strconv.Itoa(len(rs)) } reviews
+				</span>
+				<span class="pf-meta"><span>One idea each</span></span>
+			</div>
+			<div class="pf-track" aria-hidden="true">
+				<div class="pf-segs">
+					for _, sg := range segs {
+						<div class="pf-seg" { styleAttr(homeReadSegStyle(sg))... }>
+							<div class="pf-bar">
+								for c, col := range sg.Cols {
+									@homeReadCol(col, sg.Start+c, c == sg.Bug, "caught")
+								}
+							</div>
+							<span class="pf-seg-id">
+								<b>{ sg.R.ID }</b>
+								<span class="pf-seg-size">+{ homeThousands(sg.R.Adds) }</span>
+								<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+							</span>
+						</div>
+					}
+				</div>
+			</div>
+			<div class="pf-out is-good">
+				<span class="pf-out-sub">Approved</span>
+				<span class="pf-out-main">Bug caught</span>
+			</div>
+		</div>
+	</figure>
+}
+
+// homeReadCol is one column of shrunk code in the problem figure; the
+// bug's column draws its bad line in red and carries its pin.
+templ homeReadCol(lines []homeReadLine, x int, bug bool, pin string) {
+	<span class={ "pf-tk", templ.KV("is-bug", bug) } { styleAttr(homeReadColStyle(x))... }>
+		for j, l := range lines {
+			<span class={ "pf-ln", templ.KV("is-bad", bug && j == homeReadBugLine) } { styleAttr(homeReadLineStyle(l))... }></span>
+		}
+		if bug {
+			<span class="pf-pin">{ pin }</span>
+		}
+	</span>
+}
+
+// homeStackIcon is three plates, one on another.
+templ homeStackIcon() {
+	<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true">
+		<path d="M12 3l9 4.5-9 4.5-9-4.5z"></path>
+		<path d="M3 12l9 4.5 9-4.5"></path>
+		<path d="M3 16.5l9 4.5 9-4.5"></path>
+	</svg>
+}
+
+// homePRIcon is a small merge glyph: two commits joining one line.
+templ homePRIcon() {
+	<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<circle cx="6" cy="5" r="2.5"></circle>
+		<circle cx="6" cy="19" r="2.5"></circle>
+		<circle cx="18" cy="12" r="2.5"></circle>
+		<path d="M6 7.5v9M6 9c0 3 4 3 9.5 3"></path>
+	</svg>
+}
+
+// pfSize is a +adds -dels pair in the problem figure.
+templ pfSize(adds, dels int) {
+	<span class="pf-size">
+		<span class="add">+{ homeThousands(adds) }</span>
+		if dels > 0 {
+			<span class="del">{ " " }-{ strconv.Itoa(dels) }</span>
+		}
+	</span>
+}
+
+// ── How it works ────────────────────────────────────────────────────────
+
+templ homeHowLede() {
+	If you know Git, you know most of <code>gs</code>.
+}
+
+// homeHow types the basic loop across two terminals (home.js), under the
+// copy and its Replay button.
+templ homeHow() {
+	@homeStage("how", "head", "Commit normally. Carve reviews. Land in order.", homeHowLede(), homeHowReplay(), templ.Attributes{"data-home-type": "fast"}) {
+		<div class="hm-how-terms">
+			@homeTerm(homeHowLeft, 0, "billing-service", "add-billing")
+			@homeTerm(homeHowRight, len(homeHowLeft), "billing-service", "add-billing")
+		</div>
+	}
+}
+
+templ homeHowReplay() {
+	<div class="hm-replay-row">
+		@homeReplay("")
+	</div>
+}
+
+// ── GitHub sync ─────────────────────────────────────────────────────────
+
+templ homeGitHubLede() {
+	It's plain Git underneath, synced both ways with GitHub, so teammates who haven't switched keep using pull requests.
+}
+
+// homeGitHub plays six sync events across the two panes, a dot travelling
+// the connector in each event's direction: issues, pull requests and
+// checks come in; comments, merges and issue closes go out.
+templ homeGitHub() {
+	@homeStage("github", "center", "GitHub stays in the loop.", homeGitHubLede(), nil, nil) {
+		<div class="hm-sync">
+			<div class="hm-sync-frame gs" aria-hidden="true"></div>
+			<div class="hm-sync-frame gh" aria-hidden="true"></div>
+			<div class="hm-sync-row">
+				<div class="hm-sync-head">
+					<span style="font-size: 14px; font-weight: 600; color: var(--mk-blue)">GitStack</span>
+					<span style="color: var(--mk-blue)">System of record</span>
+				</div>
+				<div aria-hidden="true" style="display: flex; align-items: center; justify-content: center; color: var(--mk-blue)">
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+						<path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"></path>
+					</svg>
+				</div>
+				<div class="hm-sync-head">
+					<span style="font-size: 14px; font-weight: 600; color: var(--mk-ink-70)">GitHub</span>
+					<span style="color: var(--mk-ink-50)">Synced both ways</span>
+				</div>
+			</div>
+			<ul style="list-style: none; margin: 0; padding: 8px 0 12px; position: relative">
+				for i, e := range homeSyncEvents {
+					@homeSyncRow(e, homeSyncDelays(i))
+				}
+			</ul>
+		</div>
+		<div class="hm-replay-row" style="margin-top: 14px">
+			@homeReplay("")
+		</div>
+	}
+}
+
+// homeSyncRow is one sync event: its source card, the pulse along the
+// track, and the card it lands on.
+templ homeSyncRow(e homeSyncEvent, t homeSyncTimes) {
+	<li class="hm-sync-row">
+		if e.From == "gs" {
+			@homeSyncCell(e.LTag, e.L, false, t.Src)
+		} else {
+			@homeSyncCell(e.LTag, e.L, true, t.Dst)
+		}
+		<div class="hm-track" aria-hidden="true">
+			<span class={ "hm-pulse", templ.KV("to-r", e.From == "gs"), templ.KV("to-l", e.From != "gs") } { styleAttr(homeDelay(t.Pulse))... }></span>
+		</div>
+		if e.From == "gs" {
+			@homeSyncCell(e.RTag, e.R, true, t.Dst)
+		} else {
+			@homeSyncCell(e.RTag, e.R, false, t.Src)
+		}
+	</li>
+}
+
+templ homeSyncCell(tag, label string, twin bool, delay int) {
+	<div class={ "hm-sync-cell", templ.KV("twin", twin) } { styleAttr(homeDelay(delay))... }>
+		<div class="hm-sync-card">
+			<span class="hm-tag">{ tag }</span>
+			<span>{ label }</span>
+		</div>
+	</div>
+}
+
+// ── Edit mid-stack ──────────────────────────────────────────────────────
+
+templ homeMidLede() {
+	Amend the review with the comment. Reviews above it rebase, and keep their approvals if only their base moved.
+}
+
+// homeMidStack types out a fix to R2 while the rail beside it acts out each
+// step, with a one-line caption; the legend of patchset kinds sits beside
+// the copy. The HTML is the final frame; home.js steps the rail
+// (data-mid-*) by how many lines have finished.
+templ homeMidStack() {
+	@homeStage("midstack", "head", "Fix a lower review. Everything above follows.", homeMidLede(), homeMidLegend(), templ.Attributes{"data-home-type": "slow", "data-home-mid": ""}) {
+		<div class="hm-cols mid">
+			<div style="display: flex; flex-direction: column; gap: 10px; min-width: 0">
+				@homeTerm(homeMidScript, 0, "billing-service", "add-billing")
+				<div class="hm-replay-row">
+					@homeReplay("")
+				</div>
+			</div>
+			<div class="hm-mid-rail hm-app hm-rv" style="--d: 160ms">
+				@homeRailHead("Stack", homeRailToggle())
+				<div class="hm-stack">
+					@homeRailBase()
+					@homeRailRow(homeRailItem{ID: "R1", Title: "auth: user model", LGTM: true, Approved: true})
+					@homeRailRow(homeRailItem{ID: "R2", Title: "auth: password hashing", LGTM: true, LGTMClass: "is-lost", Tags: homeMidR2Tags(), Attrs: templ.Attributes{"data-mid-r2": ""}})
+					@homeRailRow(homeRailItem{ID: "R3", Title: "auth: login endpoint", LGTM: true, Approved: true, Current: true, Last: true, Tags: homeMidR3Tags(), Attrs: templ.Attributes{"data-mid-r3": ""}})
+				</div>
+				<div class="hm-mid-caption" aria-live="polite" data-mid-caption={ homeMidNarrationJSON() }>{ homeMidNarration[len(homeMidNarration)-1] }</div>
+			</div>
+		</div>
+	}
+}
+
+// homeMidLegend is what each patchset kind means for an approval; home.js
+// lights the revised and rebased rows as the rail reaches them.
+templ homeMidLegend() {
+	<div class="hm-legend">
+		<div class="hm-legend-row">
+			<span class="k" style="color: var(--mk-blue)">extended</span>
+			<span class="t">New commits on top of the slice. Read the new part.</span>
+		</div>
+		<div class="hm-legend-row" data-mid-lit="amber">
+			<span class="k" style="color: var(--mk-amber)">revised</span>
+			<span class="t">The slice's own content changed, so the approval resets.</span>
+		</div>
+		<div class="hm-legend-row" data-mid-lit="green">
+			<span class="k" style="color: var(--mk-green)">rebased</span>
+			<span class="t">Only the base moved, so the approval stays.</span>
+		</div>
+	</div>
+}
+
+templ homeMidR2Tags() {
+	<span class="hm-rtag" style="color: var(--c-add)" data-mid-thread>resolved</span>
+	<span class="hm-rtag" style="color: var(--c-amber)" data-mid-revised>revised</span>
+}
+
+templ homeMidR3Tags() {
+	<span class="hm-rtag" style="color: var(--c-add)" data-mid-rebased>rebased</span>
+}
+
+// ── Review in parallel ──────────────────────────────────────────────────
+
+templ homeParallelLede() {
+	Each review has its own diff, so one reviewer per review can run at the same time. Your agent starts them with plain <code>gs</code> commands.
+}
+
+// homeParallel shows the fan-out on a split stage: the copy and the stack
+// with what each reviewer left on the left, the findings landing together,
+// and one reviewer's commands on the right.
+templ homeParallel() {
+	@homeStage("parallel", "split", "Point a reviewer agent at each review.", homeParallelLede(), homeParallelRail(), nil) {
+		<div class="hm-rv" style="--d: 160ms; min-width: 0">
+			@homeTerm(homeParallelScript, 0, "billing-service", "add-billing")
+		</div>
+	}
+}
+
+// homeParallelRail is the stack with what each reviewer left, under the
+// parallel section's copy.
+templ homeParallelRail() {
+	<div class="hm-mid-rail hm-app">
+		@homeRailHead("Stack", homeRailToggle())
+		<div class="hm-stack">
+			@homeRailBase()
+			for i := len(homeParallelReviews) - 1; i >= 0; i-- {
+				@homeRailRow(homeRailItem{
+					ID: homeParallelReviews[i].ID, Title: homeParallelReviews[i].Title,
+					Current: i == 0, Last: i == 0,
+					Tags: homeParallelTag(homeParallelReviews[i].Found, i),
+				})
+			}
+		</div>
+		<div class="hm-mid-caption">Four reviewers, started together.</div>
+	</div>
+}
+
+// homeParallelTag is what one reviewer left: threads in amber, or a green
+// "reviewed" when it found nothing. All four arrive within a beat of each
+// other, since the reviewers run at once.
+templ homeParallelTag(found string, i int) {
+	if found != "" {
+		<span class="hm-rtag hm-rv" { styleAttr("color: var(--c-amber); " + homeDelay(900+i*90))... }>{ found }</span>
+	} else {
+		<span class="hm-rtag hm-rv" { styleAttr("color: var(--c-add); " + homeDelay(900+i*90))... }>reviewed</span>
+	}
+}
+
+// ── Work without a clone ────────────────────────────────────────────────
+
+templ homeNoCloneLede() {
+	Each agent reads, searches and commits over the API, so it starts work with a token instead of a checkout.
+}
+
+// homeNoClone is a full-bleed band: an agent's session with no checkout
+// on the left, the copy and what that buys on the right.
+templ homeNoClone() {
+	@homeStage("noclone", "band", "Run ten agents without ten clones.", homeNoCloneLede(), homeNoCloneWinList(), nil) {
+		<div class="hm-rv" style="--d: 160ms; min-width: 0">
+			@homeTerm(homeNoCloneScript, 0, "agent", "no checkout")
+		</div>
+	}
+}
+
+templ homeNoCloneWinList() {
+	<div class="hm-wins">
+		for _, v := range homeNoCloneWins {
+			<div class="hm-win">
+				<span class="k">{ v.Win }</span>
+				<span class="t">{ v.Body }</span>
+			</div>
+		}
+	</div>
+}
+
+// ── Agents ──────────────────────────────────────────────────────────────
+
+templ homeAgentsLede() {
+	Install the skill once, and your coding agent knows the workflow.
+}
+
+// homeAgents is a grid of tiles: a wide one with the copy and the skill
+// install, then one tile per thing you can ask your agent, with the
+// command it runs.
+templ homeAgents() {
+	<section id="agents" class="hm-sec is-staged" data-anim="static" data-home-reveal>
+		<div class="hm-sec-inner">
+			<div class="hm-bento">
+				<div class="hm-stage is-split hm-bento-main">
+					<div class="hm-stage-copy">
+						<h2 class="hm-h2 hm-rv" style="--d: 0ms">Your agent drives the same gs commands.</h2>
+						<p class="hm-lede hm-rv" style="--d: 80ms">
+							@homeAgentsLede()
+						</p>
+					</div>
+					<div class="hm-stage-body hm-rv" style="--d: 160ms">
+						@homeTerm(homeSkillScript, 0, "billing-service", "add-billing")
+					</div>
+				</div>
+				for n, a := range homeAsks {
+					<div class="hm-ask" { styleAttr(homeDelay(400 + n*120))... }>
+						@homeAskIcon()
+						<span class="q">{ a.Q }</span>
+						<span class="cmd">{ a.Cmd }</span>
+					</div>
+				}
+			</div>
+		</div>
+	</section>
+}
+
+templ homeAskIcon() {
+	<svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path>
+	</svg>
+}
+
+// ── The live demo ───────────────────────────────────────────────────────
+
+// homeBrowse frames the live demo: the demo repo with the "home" tour
+// (ui/widgets/ui-tour/tours.ts), which plays the section's story by itself
+// on the real product, framed the way the rest of the page frames product
+// replicas. home.js loads it once the section nears the viewport, plays it
+// while it is on screen, and puts a shield over it that keeps wheel and
+// touch scrolling on the page: a click on desktop stops the tour and hands
+// the demo to the visitor, a tap on a phone opens it full page. The
+// chapter strip under it follows the tour and jumps to a chapter. Without
+// script the frame is a link to the demo; with reduced motion it shows the
+// demo without the tour.
+templ homeBrowse() {
+	@homeStage("browse", "window", "Search, review and land from the browser.", nil, homeBrowseLink(), nil) {
+		<div class="hm-rv" style="--d: 160ms">
+			<div class="hm-demo" data-home-demo>
+				<div class="hm-fit" data-home-fit data-fit-min="0.5">
+					<div class="hm-demo-inner hm-console" data-home-demo-frame data-src={ homeTourURL } data-still={ homeTourStart } data-repo={ homeDemoRepo }>
+						<a class="hm-demo-shield" href={ templ.SafeURL(homeDemoURL) } hx-boost="false" data-home-demo-shield>
+							<span class="hm-demo-hint hm-demo-hint-click">Click to try the live demo</span>
+							<span class="hm-demo-hint hm-demo-hint-tap">Tap to open the live demo</span>
+						</a>
+					</div>
+				</div>
+				<div class="hm-tv-chapters" role="group" aria-label="Chapters" hidden data-home-demo-chapters>
+					for i, c := range homeTourChapters {
+						<button type="button" class="hm-tv-ch" data-home-demo-chapter={ strconv.Itoa(i) }>
+							<span class="bar"></span>
+							<span class="n hm-mono">{ strconv.Itoa(i + 1) }</span>
+							<span class="label">{ c }</span>
+						</button>
+					}
+					<button type="button" class="hm-replay hm-tv-play" aria-label="Pause" data-home-demo-play>
+						<span class="glyph" aria-hidden="true">❚❚</span>
+						<span class="word">Pause</span>
+					</button>
+				</div>
+				<p class="hm-tv-caption" aria-hidden="true" hidden data-home-demo-caption><span class="hm-mono" data-n>1</span> <span data-label>{ homeTourChapters[0] }</span></p>
+			</div>
+		</div>
+	}
+}
+
+templ homeBrowseLink() {
+	<a class="hm-arrow-link" href={ templ.SafeURL(homeDemoURL) } hx-boost="false">Open the live demo<span class="ar" aria-hidden="true">→</span></a>
+}
+
+// ── Pricing ─────────────────────────────────────────────────────────────
+
+// homePricing is centered: the headline and lede over the Start free
+// button on an offer card, then a column with the Compare features card that opens the plan
+// comparison with every limit and price (a <details>, so it opens without
+// script; home.js animates it open and closed), and the questions in rows
+// of the same style.
+templ homePricing(p HomePricing) {
+	<section id="pricing" class="hm-sec is-staged" data-anim="static" data-home-reveal>
+		<div class="hm-sec-inner">
+			<div class="hm-stage is-offer">
+				<div class="hm-stage-copy">
+					<h2 class="hm-h2 hm-rv" style="--d: 0ms">Free for open source.</h2>
+					<p class="hm-lede hm-rv" style="--d: 80ms">Every feature is included, and you pay only for the people on your private repos.</p>
+				</div>
+				<div class="hm-free-cta">
+					<a class={ siteButtonClass(true, false, "hm-free-btn") } href={ templ.SafeURL(siteSignupHref(ctx)) } hx-boost="false" data-ph-capture-attribute-cta="signup_pricing">Start free</a>
+				</div>
+			</div>
+			<div class="hm-pricing-col">
+				<details class="hm-cmp" data-home-cmp>
+					<summary class="hm-cmp-card">
+						<span class="hm-cmp-text">
+							<span class="hm-cmp-title">Compare features</span>
+							<span class="hm-cmp-sub">See every limit and price for Free, Pro and Enterprise.</span>
+						</span>
+						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<polyline points="6 9 12 15 18 9"></polyline>
+						</svg>
+					</summary>
+					<div class="hm-cmp-wrap">
+						<div>
+							<table class="hm-cmp-table">
+								<thead>
+									<tr>
+										<th>Feature</th>
+										<th class="col">Free</th>
+										<th class="col col-team">Pro</th>
+										<th class="col">Enterprise</th>
+									</tr>
+								</thead>
+								<tbody>
+									for _, g := range homePriceRows(p) {
+										<tr class="grp">
+											<td colspan="4">{ g.Group }</td>
+										</tr>
+										for _, r := range g.Rows {
+											<tr>
+												<td>{ r[0] }</td>
+												@homePriceCell(r[1], false)
+												@homePriceCell(r[2], true)
+												@homePriceCell(r[3], false)
+											</tr>
+										}
+									}
+								</tbody>
+							</table>
+						</div>
+					</div>
+				</details>
+				<p class="hm-pricing-note">Prices are in USD. Fair-use limits apply to repos, storage, traffic and automation, and the <a href="/docs/limits">docs</a> have the details.</p>
+				<div class="hm-faq">
+					<div class="hm-faq-group">
+						<h3 class="hm-faq-label">Questions from GitHub users</h3>
+						@homeFAQItem("What is GitStack?") {
+							GitStack is source control built for agents: a code host like GitHub, built around stacked changes. You or your agent work on one branch as usual and split it into small reviews that each do one thing. Reviewers, people or agents, read each review on its own, and the reviews land in order from the bottom of the stack up.
+						}
+						@homeFAQItem("Does GitStack store a copy of my code?") {
+							Yes, GitStack is a code host, so it stores a full copy of your repo the way GitHub does. When you link a GitHub repo, the copy on GitStack becomes the main one and GitHub keeps a mirror of it in sync.
+						}
+						@homeFAQItem("How is a review different than a pull request?") {
+							A pull request covers every commit on a branch, so the reviewer has to read all of it at once. A GitStack review covers one small slice of a branch, and a branch holds a stack of them that reviewers read and approve one at a time. When you fix a lower review, GitStack rebases the reviews above it, and they keep their approvals if only their base moved.
+						}
+						@homeFAQItem("Do I have to leave GitHub?") {
+							You don't have to leave GitHub, because GitStack keeps a linked repo in sync with it. GitStack holds the main copy and the GitHub repo stays connected as a mirror, so issues, comments and CI checks move in both directions.
+						}
+						@homeFAQItem("Can my teammates keep using GitHub?") {
+							Teammates who haven't switched can still open pull requests on GitHub, and GitStack shows those as reviews. Your comments, merges and closes post back to GitHub under your account.
+						}
+						@homeFAQItem("Does my CI keep working?") {
+							Your CI runs on GitHub as it does today, and GitStack syncs the check results back in.
+						}
+						@homeFAQItem("Do I need to learn a new tool?") {
+							GitStack adds one CLI, <code>gs</code>, whose commands mirror Git's, such as <code>gs add</code>, <code>gs commit</code> and <code>gs push</code>. You can also review, comment and land from the browser, and a coding agent learns <code>gs</code> from a skill you install once.
+						}
+						@homeFAQItem("What if I stop using it?") {
+							Your repo is an ordinary Git repo. If you leave, you can clone it with stock Git and push it anywhere, and you keep every branch and commit. Reviews and comment threads are kept on GitStack's server, and the API returns every one of them. Every plan, including Free, can export at any time.
+						}
+						@homeFAQItem("Can I self-host it?") {
+							GitStack doesn't offer a self-hosted build today, and the <code>gs</code> CLI is closed source.
+						}
+					</div>
+					<div class="hm-faq-group">
+						<h3 class="hm-faq-label">Questions about pricing</h3>
+						@homeFAQItem("Is any feature paid?") {
+							Every plan includes stacking, review, automerge, two-way GitHub sync and agent skills. Paid plans raise the number of people who can work in your private repos.
+						}
+						@homeFAQItem("Is open source free?") {
+							Public repos are free on every plan, and anyone can review and contribute to them without taking a seat. Fair-use limits on storage and traffic still apply.
+						}
+						@homeFAQItem("Does the free plan expire?") {
+							if p.PrivateTrial {
+								The free plan doesn't expire, and public repos stay free on it. Private repos on Free are a 14-day trial that starts with your first one and needs no card. After it ends they are read-only until you buy Pro or make them public.
+							} else {
+								The free plan doesn't expire because it isn't a trial, and you don't need a card to sign up.
+							}
+						}
+						@homeFAQItem("What does Pro cost?") {
+							Pro costs $12 per member a month, or $10 billed annually, for up to { p.ProMembers } members on your private repos.
+						}
+						@homeFAQItem("What does fair use mean?") {
+							Repos, storage and traffic have ceilings that keep one account from slowing GitStack down for everyone else, and the <a href="/docs/limits">limits page</a> lists them. If you need more, email <a href="mailto:dev@alethi.dev">dev@alethi.dev</a> and we can raise them.
+						}
+						@homeFAQItem("Why does GitStack cost money?") {
+							A solo developer builds GitStack, so it can't fund a large free tier with revenue from big customers the way large companies do, and paid plans cover the cost of running it. In return, all of the work goes into making GitStack better to use, and GitStack doesn't sell your data or use it for anything except running the service.
+						}
+						@homeFAQItem("What if I need more than Pro?") {
+							Enterprise has unlimited members, storage sized to your team, priority support and invoicing. Email <a href="mailto:dev@alethi.dev">dev@alethi.dev</a> to set it up.
+						}
+					</div>
+				</div>
+			</div>
+		</div>
+	</section>
+}
+
+// homeFAQItem is one question, closed until clicked. It is a <details>, so
+// it opens without script; home.js animates the wrap open and closed.
+templ homeFAQItem(q string) {
+	<details class="hm-faq-item" data-home-faq>
+		<summary>
+			{ q }
+			<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<polyline points="6 9 12 15 18 9"></polyline>
+			</svg>
+		</summary>
+		<div class="hm-faq-wrap">
+			<div>
+				<p>
+					{ children... }
+				</p>
+			</div>
+		</div>
+	</details>
+}
+
+// homePriceCell is one comparison cell: the blue square for included, a
+// dash for not included, or the value. team tints the Pro column.
+templ homePriceCell(v string, team bool) {
+	<td class={ "hm-cmp-cell", templ.KV("is-team", team) }>
+		switch v {
+			case "yes":
+				<span class="hm-cmp-yes" aria-label="Included"></span>
+			case "no":
+				<span class="hm-cmp-no" aria-label="Not included"></span>
+			default:
+				<span class="hm-cmp-val">{ v }</span>
+		}
+	</td>
+}
+
+// ── Closing CTA ─────────────────────────────────────────────────────────
+
+// homeTryIt is the hero's button again, with the CLI install field. #access
+// stays as an alias for older links to the old waitlist section.
+templ homeTryIt() {
+	<section id="try" class="hm-cta">
+		<span id="access" aria-hidden="true"></span>
+		<h2 class="hm-cta-h">Try it on your next branch.</h2>
+		@homeSignUp("cta")
+		<div class="hm-install" data-copied="false">
+			<span class="hm-install-lead">Install the CLI</span>
+			<code class="hm-install-cmd"><span class="dollar" aria-hidden="true">$ </span>{ homeInstallCmd }</code>
+			<button type="button" class="hm-install-copy" aria-label="Copy install command" data-ph-capture-attribute-cta="copy_install_cta" data-home-copy={ homeInstallCmd }>
+				<svg class="i-copy" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<rect x="9" y="9" width="11" height="11" rx="1.5"></rect>
+					<path d="M5 15V5.5A1.5 1.5 0 0 1 6.5 4H15"></path>
+				</svg>
+				<svg class="i-check" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<polyline points="20 6 9 17 4 12"></polyline>
+				</svg>
+			</button>
+			<span class="hm-sr" aria-live="polite"></span>
+		</div>
+	</section>
+}
+
+// ── Floating index ──────────────────────────────────────────────────────
+
+// homeIndex is the page's floating, frameless index, drawn like the review
+// page's stack rail: main on top, then each section as a review. home.js
+// marks the sections scrolled past LGTM and the one being read current,
+// names what is next, and shows the index once the hero scrolls away
+// (wide screens only).
+templ homeIndex() {
+	<nav class="hm-index" data-show="false" aria-label="On this page" data-home-index>
+		<div class="hm-index-head">
+			<span>Stack</span>
+			<button type="button" class="hm-index-toggle" aria-expanded="true" aria-label="Collapse the page index" data-home-index-toggle>-</button>
+		</div>
+		<div data-home-index-body>
+			<div class="hm-stack">
+				<a class="hm-stack-base" href="#top" data-home-index-top>
+					<span class="node"></span>
+					<span class="name">main</span>
+					<span class="dim">base</span>
+				</a>
+				for i, s := range homeSections {
+					@homeRailRow(homeRailItem{
+						ID: "R" + strconv.Itoa(i+1), Title: s.Title, LGTMSlot: true,
+						Last: i == len(homeSections)-1, Href: "#" + s.ID,
+						Attrs: templ.Attributes{"data-home-index-item": s.ID},
+					})
+				}
+			</div>
+			<div class="hm-index-foot">
+				<div class="hm-index-progress"><div style="width: 0%"></div></div>
+				<a class="hm-index-next" href={ templ.SafeURL("#" + homeSections[0].ID) } data-home-index-next>next: { homeSections[0].Title }</a>
+			</div>
+		</div>
+	</nav>
+}

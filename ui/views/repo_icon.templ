@@ -1,0 +1,27 @@
+package views
+
+import "net/url"
+
+// RepoIconURL is the address of a repo's icon at version (registry
+// Repo.IconVersion), "" when the repo has none. The version rides in the
+// query, so a new icon is a new URL, and the path has no file extension,
+// so a CDN that caches by extension leaves it alone.
+func RepoIconURL(ns, name, version string) string {
+	if version == "" {
+		return ""
+	}
+	return "/" + url.PathEscape(ns) + "/" + url.PathEscape(name) + "/icon?" + url.Values{"v": {version}}.Encode()
+}
+
+// repoIconMark is a repo's icon where a repo glyph would otherwise sit: the
+// image when the repo has one, else the glyph. cls sizes both and must
+// include the glyph's color. A broken image removes itself (shell.js,
+// data-remove-on-error), which leaves an empty box the glyph's size
+// rather than a broken-image badge.
+templ repoIconMark(src string, cls string) {
+	if src != "" {
+		<img class={ "rounded-[3px] object-cover " + cls } src={ src } alt="" aria-hidden="true" data-repo-icon data-remove-on-error/>
+	} else {
+		@icoRepo(cls)
+	}
+}

@@ -1,0 +1,51 @@
+package views
+
+// SettingsProfileFragment is the htmx response to a Profile change: the
+// section (swapped in place of #profile) plus its rail entry, out of band.
+templ SettingsProfileFragment(d SettingsProfileData) {
+	@settingsProfileSection(d)
+	@SettingsRailEntry(d.Rail, false, true)
+}
+
+// settingsProfileSection is the Profile section: which count the viewer's
+// profile contribution chart opens on, for everyone who views it. The
+// form saves as soon as the choice changes, like the Queue section.
+templ settingsProfileSection(d SettingsProfileData) {
+	@settingsSection("profile") {
+		@settingsSectionHead("profile", "Profile") {
+			How your profile looks to you and to everyone who visits it.
+		}
+		@settingsCard() {
+			<form
+				method="post"
+				action="/settings/profile"
+				hx-post="/settings/profile"
+				hx-trigger="change"
+				hx-target="#profile"
+				hx-swap="outerHTML"
+				class="m-0 flex flex-col gap-3.5 px-[18px] py-4 max-console:px-3.5"
+				data-settings-profile
+			>
+				<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+					<div class="flex min-w-0 flex-col gap-[3px]">
+						<span id="profile-chart-label" class="text-[14px] font-medium text-console-ink-95">Your profile's chart opens on</span>
+						<span id="profile-chart-desc" class="text-[13px] leading-[1.5] text-console-ink-65">Visitors can still switch for themselves; this is what everyone sees first.</span>
+					</div>
+					if d.Saved {
+						<span class="font-console-mono text-[11.5px] text-console-add" role="status" data-settings-profile-saved>Saved</span>
+					}
+				</div>
+				<div role="radiogroup" aria-labelledby="profile-chart-label" aria-describedby="profile-chart-desc" class="grid grid-cols-2 gap-2.5 max-console:grid-cols-1">
+					@settingsQueueOption(SettingsQueueOption{Value: "activity", Label: "Activity", Help: "Pushes, landed reviews and approvals on GitStack."}, d.ChartMode != "commits")
+					@settingsQueueOption(SettingsQueueOption{Value: "commits", Label: "Commits", Help: "Your commits on each repo's default branch, imported history included."}, d.ChartMode == "commits")
+				</div>
+				if d.SaveFailed {
+					<span class={ settingsFieldErrorClass() } role="alert" data-settings-profile-error>
+						@settingsAlertIcon()
+						Couldn't save that change. Try again.
+					</span>
+				}
+			</form>
+		}
+	}
+}

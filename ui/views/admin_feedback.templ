@@ -1,0 +1,326 @@
+package views
+
+import (
+	"strconv"
+	"strings"
+)
+
+// The admin Feedback page (/admin/feedback): one list of reports, bugs and
+// feature requests together, filtered by status (and optionally by kind).
+// Each report reads top to bottom: title and chips, one mono line of
+// context, the details, the reply if there is one, then the actions.
+// Respond opens the reply box under the report (admin-lists.js).
+
+// The status filter's keys, in the order the segmented filter shows them.
+const (
+	AdminFeedbackAwaiting = "awaiting"
+	AdminFeedbackAnswered = "answered"
+	AdminFeedbackResolved = "resolved"
+	AdminFeedbackArchived = "archived"
+)
+
+type AdminFeedbackRow struct {
+	ID string
+	// ShortID is the end of ID, shown on the report; ID is its tooltip.
+	ShortID string
+	// Kind is "bug" or "feature".
+	Kind    string
+	Title   string
+	Details string
+	// CreatedAt is the RFC3339 filing time, the tooltip of Age ("2d ago").
+	CreatedAt string
+	Age       string
+	Page      string
+	// Build, Browser and GSVersion are the debug context the report was
+	// sent with ("" when unknown, as on reports filed before it was
+	// recorded); UserAgent is the raw string behind Browser and BuildFull
+	// the full build ID behind Build.
+	Build     string
+	BuildFull string
+	Browser   string
+	UserAgent string
+	GSVersion string
+	// Author is the author's handle ("" when the account is gone or the
+	// report is anonymous, then AuthorLabel stands alone); AuthorLabel is
+	// what the line shows and AuthorTitle its tooltip (name, email).
+	Author      string
+	AuthorLabel string
+	AuthorTitle string
+	Response    string
+	// RespondedAt is the reply's RFC3339 time, the tooltip of RespondedAge.
+	RespondedAt  string
+	RespondedAge string
+	Responder    string
+	// Voters are the upvoters' handles, the votes chip's tooltip.
+	Voters             []string
+	VoteCount          int
+	ScreenshotAttached bool
+	// Status is the open/resolved lifecycle state ("open" or "resolved").
+	Status string
+	// Visibility is "public" (on the feedback board, votable) or "private".
+	Visibility string
+	// ArchivedAge is when an archived report was archived ("3d ago"), ""
+	// when active.
+	ArchivedAge string
+}
+
+type AdminFeedbackData struct {
+	// Status is the shown status (AdminFeedbackAwaiting and the rest) and
+	// Kind the kind filter ("" for both, "bug", "feature").
+	Status string
+	Kind   string
+	// Segments are the status filter with each status's count; KindOptions
+	// the kind select.
+	Segments    []AdminSegment
+	KindOptions []AdminSelectOption
+	Rows        []AdminFeedbackRow
+}
+
+templ AdminFeedbackPage(head AdminHeader, data AdminFeedbackData) {
+	@adminSectionsShell(head, "Feedback", "feedback") {
+		@adminSection("gs-admin", "Feedback", adminFeedbackBoardLink()) {
+			@AdminFeedbackSections(data)
+		}
+		@adminListsScript()
+	}
+}
+
+// adminFeedbackBoardLink is the section head's link to the public board.
+templ adminFeedbackBoardLink() {
+	<a class="gs-btn gs-btn-sm gs-btn-ghost" href="/_feedback/board" target="_blank" rel="noopener" hx-boost="false" data-admin-feedback-board>
+		Public board
+		@icoExternal("size-3")
+		<span class="sr-only">(opens in a new tab)</span>
+	</a>
+}
+
+// AdminFeedbackSections is the htmx-swappable part of the page: the filter
+// and the list. Every action form hx-posts to a mutation route and swaps
+// this wrapper (#admin-feedback-sections, outerHTML), carrying the filter
+// in hidden fields so the list comes back as it was, counts updated. It
+// renders no <script>: an htmx fragment gets a fresh CSP nonce that never
+// matches the document's, so an inline script would be blocked after a
+// swap.
+templ AdminFeedbackSections(data AdminFeedbackData) {
+	<div id="admin-feedback-sections" class="flex min-w-0 flex-col gap-3.5" data-admin-feedback-status={ data.Status }>
+		<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+			@adminSegmentedFilter("Status", data.Segments)
+			<form class="m-0 flex items-center gap-2" method="get" action="/admin/feedback" data-admin-toolbar>
+				if data.Status != AdminFeedbackAwaiting {
+					<input type="hidden" name="status" value={ data.Status }/>
+				}
+				<select name="kind" aria-label="Kind" class={ settingsSelectClass() + " h-8 pr-7" } data-admin-autosubmit data-admin-feedback-kind>
+					for _, opt := range data.KindOptions {
+						<option value={ opt.Value } selected?={ opt.Selected }>{ opt.Label }</option>
+					}
+				</select>
+				<noscript>
+					<button type="submit" class={ setBtnClass("neutral", true) }>Apply</button>
+				</noscript>
+			</form>
+		</div>
+		@adminRowGroup() {
+			if len(data.Rows) == 0 {
+				<p class="m-0 px-[18px] py-4 text-[13px] text-console-ink-50 max-console:px-3.5" data-admin-feedback-empty>{ adminFeedbackEmptyLabel(data.Status) }</p>
+			}
+			for _, row := range data.Rows {
+				@adminFeedbackItem(data, row)
+			}
+		}
+	</div>
+}
+
+// adminFeedbackItem is one report. data-feedback-replying (set by
+// admin-lists.js) swaps its action row for the reply box.
+templ adminFeedbackItem(data AdminFeedbackData, row AdminFeedbackRow) {
+	<article class="group/fb flex min-w-0 flex-col gap-2.5 border-t border-console-line p-[18px] first:border-t-0 max-console:px-3.5" data-feedback-row={ row.ID } data-feedback-kind={ row.Kind }>
+		<div class="flex flex-wrap items-center gap-2">
+			<h3 class="m-0 mr-1 min-w-0 text-[14.5px] font-medium leading-snug text-console-ink-95 [overflow-wrap:anywhere]">{ row.Title }</h3>
+			if row.Kind == "bug" {
+				<span class={ adminChipToneClass("red") } data-feedback-kind-chip="bug">Bug</span>
+			} else {
+				<span class={ adminChipToneClass("blue") } data-feedback-kind-chip="feature">Feature</span>
+			}
+			if row.Visibility == "public" {
+				<span class={ adminChipToneClass("") } data-feedback-visibility="public">Public</span>
+			} else {
+				<span class={ adminChipToneClass("") } data-feedback-visibility="private">Private</span>
+			}
+			if row.Kind != "bug" && row.Visibility == "public" {
+				<span class={ adminChipToneClass("") } title={ adminFeedbackVotersTitle(row.Voters) } data-feedback-votes={ strconv.Itoa(row.VoteCount) }>{ adminFeedbackVotesLabel(row.VoteCount) }</span>
+			}
+			<span class="ml-auto font-console-mono text-[11.5px] text-console-ink-50" title={ row.ID } data-feedback-id={ row.ID }>{ row.ShortID }</span>
+		</div>
+		<div class="flex min-w-0 flex-wrap gap-x-3 gap-y-1 font-console-mono text-[11.5px] text-console-ink-50" data-feedback-context>
+			if row.Author != "" {
+				<a class="text-console-blue no-underline hover:underline" href={ templ.URL("/admin/users/" + row.Author) } title={ row.AuthorTitle } data-feedback-author={ row.Author }>{ row.AuthorLabel }</a>
+			} else {
+				<span title={ row.AuthorTitle } data-feedback-author>{ row.AuthorLabel }</span>
+			}
+			<span title={ row.CreatedAt } data-feedback-age>{ row.Age }</span>
+			if row.ArchivedAge != "" {
+				<span data-feedback-archived-age>archived { row.ArchivedAge }</span>
+			}
+			if row.Page != "" {
+				<span class="min-w-0 [overflow-wrap:anywhere]" data-feedback-page>{ row.Page }</span>
+			}
+			if row.Browser != "" {
+				<span title={ row.UserAgent } data-feedback-browser>{ row.Browser }</span>
+			}
+			if row.Build != "" {
+				<span title={ row.BuildFull } data-feedback-build>build { row.Build }</span>
+			}
+			if row.GSVersion != "" {
+				<span data-feedback-gs>gs { row.GSVersion }</span>
+			}
+		</div>
+		if row.Details != "" {
+			<p class="m-0 max-w-[720px] whitespace-pre-wrap text-[13.5px] leading-[1.6] text-console-ink-80 [overflow-wrap:anywhere]" data-feedback-details>{ row.Details }</p>
+		}
+		if row.ScreenshotAttached {
+			<details class="min-w-0" data-feedback-screenshot>
+				<summary class={ adminChipToneClass("") + " cursor-pointer list-none select-none hover:text-console-ink-95 [&::-webkit-details-marker]:hidden" }>
+					@icoFeedbackImage("size-[11px] flex-none")
+					Screenshot
+				</summary>
+				<img class="mt-2 block max-h-[420px] max-w-full rounded border border-console-line-strong bg-console-bg-0" src={ "/_feedback/" + row.ID + "/screenshot" } alt={ "Screenshot attached to " + row.Title } loading="lazy"/>
+			</details>
+		}
+		if row.Response != "" {
+			<div class="flex min-w-0 max-w-[720px] flex-col gap-1 border-l-2 border-console-blue/60 pl-3" data-feedback-reply>
+				<span class="font-console-mono text-[11.5px] text-console-ink-50">
+					{ row.Responder } replied <span title={ row.RespondedAt }>{ row.RespondedAge }</span>
+				</span>
+				<p class="m-0 whitespace-pre-wrap text-[13.5px] leading-[1.6] text-console-ink-80 [overflow-wrap:anywhere]" data-feedback-reply-text>{ row.Response }</p>
+			</div>
+		}
+		@adminFeedbackActions(data, row)
+	</article>
+}
+
+// adminFeedbackActions is a report's controls. An archived report offers
+// Restore only (a permanent purge is CLI-only). Otherwise Respond (Edit
+// reply once answered), Resolve or Reopen, and Archive; while the reply box
+// is open, Send reply and Send and resolve take Respond's and Resolve's
+// place. The send buttons submit the reply form above them through their
+// form attribute, so the row stays one row.
+templ adminFeedbackActions(data AdminFeedbackData, row AdminFeedbackRow) {
+	if data.Status == AdminFeedbackArchived {
+		<div class="flex flex-wrap items-center gap-2">
+			@adminFeedbackActionForm(data, row.ID, "restore") {
+				<button type="submit" class={ setBtnClass("neutral", true) } data-feedback-restore={ row.ID }>Restore</button>
+			}
+		</div>
+	} else {
+		<form
+			id={ "feedback-reply-" + row.ID }
+			method="post"
+			action={ templ.URL("/admin/feedback/" + row.ID + "/respond") }
+			hx-post={ "/admin/feedback/" + row.ID + "/respond" }
+			hx-target="#admin-feedback-sections"
+			hx-swap="outerHTML"
+			class="m-0 mt-1 hidden min-w-0 flex-col gap-2 group-data-[feedback-replying]/fb:flex"
+			data-feedback-reply-form={ row.ID }
+		>
+			@adminFeedbackFilterFields(data)
+			<label for={ "feedback-response-" + row.ID } class="text-[13px] font-medium text-console-ink-95">Reply</label>
+			<textarea id={ "feedback-response-" + row.ID } name="response" rows="3" required maxlength="4000" class={ adminFeedbackTextareaClass() } data-feedback-response={ row.ID }>{ row.Response }</textarea>
+		</form>
+		<div class="flex flex-wrap items-center gap-2">
+			<button type="button" class={ setBtnClass("neutral", true) + " group-data-[feedback-replying]/fb:hidden" } aria-controls={ "feedback-reply-" + row.ID } data-feedback-reply-open={ row.ID }>
+				if row.Response != "" {
+					Edit reply
+				} else {
+					Respond
+				}
+			</button>
+			<button type="submit" form={ "feedback-reply-" + row.ID } class={ setBtnClass("primary", true) + " hidden group-data-[feedback-replying]/fb:inline-flex" } data-feedback-respond={ row.ID }>Send reply</button>
+			if row.Status != "resolved" {
+				<button type="submit" form={ "feedback-reply-" + row.ID } name="resolve" value="1" class={ setBtnClass("neutral", true) + " hidden group-data-[feedback-replying]/fb:inline-flex" } data-feedback-respond-resolve={ row.ID }>Send and resolve</button>
+			}
+			<button type="button" class="gs-btn gs-btn-sm gs-btn-ghost hidden group-data-[feedback-replying]/fb:inline-flex" data-feedback-reply-cancel={ row.ID }>Cancel</button>
+			<span class="contents group-data-[feedback-replying]/fb:hidden">
+				if row.Status == "resolved" {
+					@adminFeedbackActionForm(data, row.ID, "reopen") {
+						<button type="submit" class={ setBtnClass("neutral", true) } data-feedback-reopen={ row.ID }>Reopen</button>
+					}
+				} else {
+					@adminFeedbackActionForm(data, row.ID, "resolve") {
+						<button type="submit" class={ setBtnClass("neutral", true) } data-feedback-resolve={ row.ID }>Resolve</button>
+					}
+				}
+			</span>
+			<span class="ml-auto">
+				@adminFeedbackActionForm(data, row.ID, "archive") {
+					<button type="submit" class="gs-btn gs-btn-sm gs-btn-ghost" data-feedback-archive={ row.ID }>Archive</button>
+				}
+			</span>
+		</div>
+	}
+}
+
+// adminFeedbackActionForm is a one-button mutation form (resolve, reopen,
+// archive, restore): it hx-posts to /admin/feedback/{id}/{action} and swaps
+// the page's list. The method/action attrs are the conventional defaults,
+// not a working no-JS fallback: the CSRF token rides only on the
+// htmx:configRequest header hook in shell.js, so a native POST is refused.
+templ adminFeedbackActionForm(data AdminFeedbackData, id, action string) {
+	<form
+		method="post"
+		action={ templ.URL("/admin/feedback/" + id + "/" + action) }
+		hx-post={ "/admin/feedback/" + id + "/" + action }
+		hx-target="#admin-feedback-sections"
+		hx-swap="outerHTML"
+		class="m-0 inline-flex"
+	>
+		@adminFeedbackFilterFields(data)
+		{ children... }
+	</form>
+}
+
+// adminFeedbackFilterFields carries the shown filter through a mutation,
+// so the list re-renders as the admin left it.
+templ adminFeedbackFilterFields(data AdminFeedbackData) {
+	<input type="hidden" name="status" value={ data.Status }/>
+	if data.Kind != "" {
+		<input type="hidden" name="kind" value={ data.Kind }/>
+	}
+}
+
+// icoFeedbackImage marks an attached screenshot.
+templ icoFeedbackImage(cls string) {
+	<svg class={ cls } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1"></rect><circle cx="6" cy="6.5" r="1"></circle><path d="M2.5 12 6 9l2.5 2 2-1.5 3 2.5"></path></svg>
+}
+
+func adminFeedbackVotesLabel(n int) string {
+	if n == 1 {
+		return "1 vote"
+	}
+	return strconv.Itoa(n) + " votes"
+}
+
+// adminFeedbackVotersTitle lists who voted, the votes chip's tooltip.
+func adminFeedbackVotersTitle(voters []string) string {
+	return strings.Join(voters, ", ")
+}
+
+// adminFeedbackEmptyLabel is the list's line when the filter matches
+// nothing.
+func adminFeedbackEmptyLabel(status string) string {
+	switch status {
+	case AdminFeedbackAnswered:
+		return "Nothing answered"
+	case AdminFeedbackResolved:
+		return "Nothing resolved"
+	case AdminFeedbackArchived:
+		return "Nothing archived"
+	default:
+		return "Nothing awaiting a reply"
+	}
+}
+
+// adminFeedbackTextareaClass is the reply box: sans, like the reply it
+// becomes.
+func adminFeedbackTextareaClass() string {
+	return "min-h-[76px] w-full min-w-0 resize-y rounded-[3px] border border-console-line-strong bg-console-bg-0 px-2.5 py-[9px] text-[13px] leading-normal text-console-ink-95 focus:border-console-blue/60 focus:outline-none"
+}

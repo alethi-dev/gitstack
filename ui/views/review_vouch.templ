@@ -1,0 +1,282 @@
+package views
+
+import "strings"
+
+// ReviewVouch is a lane review's vouch row in the header's notice list,
+// for a writer on a repo whose policy has a [vouch] table
+// (docs/design/2026-11-24-vouch.md): where the lane's author stands in the
+// trust list and the one action that changes it. The rest of the actions sit
+// in the strip's menu, and a reason opens inside the strip, so nothing
+// covers the page.
+type ReviewVouch struct {
+	// Author is the lane owner's handle; Status is "vouched", "unvouched"
+	// or "denounced"; Details, the entry's details or reason.
+	Author  string
+	Status  string
+	Details string
+	// Source is the denounce_from repo that denounced them and SourceURL
+	// its page, "" when it is this repo's own list. A vouch here cannot
+	// lift such a denounce, so none is offered.
+	Source    string
+	SourceURL string
+	// File is the trust list's path and FileURL its page, "" while the
+	// base branch has none.
+	File    string
+	FileURL string
+	// Pending and PendingURL are the open vouch review that changes their
+	// entry; PendingWhat says what it does ("vouch", "denounce",
+	// "removal").
+	Pending     string
+	PendingURL  string
+	PendingWhat string
+	// Action is where the forms post; PageURL, the review page, which
+	// opens a form with ?vouch=<form> for a browser without script.
+	Action  string
+	PageURL string
+	// Open is the form open as the page renders ("vouch", "denounce"),
+	// "" for none; Error is why the last action was refused.
+	Open  string
+	Error string
+}
+
+// ReviewVouchSelf is the strip a contributor without write sees about
+// themselves: denounced on any review of the repo, or unvouched on their
+// own lane when lane stacks need a vouch. Nil for everyone else.
+type ReviewVouchSelf struct {
+	// Denounced, else unvouched. Where is the list that denounced them
+	// (a path, or a denounce_from repo) and WhereURL its page.
+	Denounced bool
+	Where     string
+	WhereURL  string
+	// Request is where to ask ("#1", or an https URL) and RequestURL its
+	// link; "" for nowhere.
+	Request    string
+	RequestURL string
+}
+
+// vouchTone is the notice row's icon tone for a status: grey unvouched,
+// a vouched green, a denounced red, a waiting change blue, an ask amber.
+func vouchTone(v ReviewVouch) string {
+	switch {
+	case v.Pending != "":
+		return "blue"
+	case v.Status == "vouched":
+		return "green"
+	case v.Status == "denounced":
+		return "red"
+	}
+	return "grey"
+}
+
+// vouchAskLabel is the request button: "Ask in #1", or "Ask" for a URL.
+func vouchAskLabel(request string) string {
+	if strings.HasPrefix(request, "#") {
+		return "Ask in " + request
+	}
+	return "Ask"
+}
+
+// vouchFormHref opens form on the review page without script.
+func vouchFormHref(v ReviewVouch, form string) string {
+	if form == "" {
+		return v.PageURL
+	}
+	return v.PageURL + "?vouch=" + form
+}
+
+templ vouchIcoMore(cls string) {
+	<svg class={ cls } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="3.5" cy="8" r=".75"></circle><circle cx="8" cy="8" r=".75"></circle><circle cx="12.5" cy="8" r=".75"></circle></svg>
+}
+
+templ vouchListLink(path, href string) {
+	if href != "" {
+		<a class="font-console-mono text-[12px] text-console-ink-80 no-underline hover:text-console-blue" href={ templ.SafeURL(href) }>{ path }</a>
+	} else {
+		<span class="font-console-mono text-[12px] text-console-ink-80">{ path }</span>
+	}
+}
+
+// reviewVouchStrip is the writer's row in the notice list. Its state line names the author;
+// its one action is Vouch (unvouched, denounced here), Open <review> (a
+// change is waiting), Open <repo> (denounced elsewhere), or none (vouched);
+// the menu holds Denounce and Remove. Vouch and Denounce open their reason
+// form inside the strip (review-layout's vouchStrip.ts, or ?vouch= without
+// script).
+templ reviewVouchStrip(v ReviewVouch) {
+	<div
+		id="review-vouch"
+		class="c__rv-notice group/vstrip"
+		data-tone={ vouchTone(v) }
+		data-testid="review-vouch"
+		data-vouch-strip
+		data-vouch-status={ v.Status }
+		if v.Open != "" {
+			data-open={ v.Open }
+		}
+	>
+		<span class="ico">
+			switch {
+				case v.Pending != "":
+					@icoPullRequest("")
+				case v.Status == "vouched":
+					@icoCircleCheck("")
+				case v.Status == "denounced":
+					@icoCircleX("")
+				default:
+					@icoCircleMinus("")
+			}
+		</span>
+		<span class="txt" data-vouch-line>
+			<b>{ v.Author }</b>
+			switch v.Status {
+				case "vouched":
+					is vouched
+				case "denounced":
+					is denounced
+					if v.Source != "" {
+						in{ " " }
+						@vouchListLink(v.Source, v.SourceURL)
+					}
+				default:
+					is not vouched
+					if v.Pending == "" {
+						in{ " " }
+						@vouchListLink(v.File, v.FileURL)
+					}
+			}
+			if v.Pending != "" {
+				{ " " }
+				<span class="dim">· { v.PendingWhat } waiting in</span>
+				<a class="rid" href={ templ.SafeURL(v.PendingURL) }>{ v.Pending }</a>
+			} else if v.Details != "" {
+				{ " " }
+				<span class="dim">· “<span data-vouch-details>{ v.Details }</span>”</span>
+			}
+		</span>
+		<span class="acts group-data-[open]/vstrip:hidden">
+			switch {
+				case v.Pending != "":
+					<a class="gs-btn gs-btn-sm gs-btn-secondary" href={ templ.SafeURL(v.PendingURL) } data-testid="review-vouch-pending">{ "Open " + v.Pending }</a>
+				case v.Source != "":
+					<a class="gs-btn gs-btn-sm gs-btn-secondary" href={ templ.SafeURL(v.SourceURL) } data-testid="review-vouch-source">{ "Open " + v.Source }</a>
+				case v.Status != "vouched":
+					<a class="gs-btn gs-btn-sm gs-btn-secondary" href={ templ.SafeURL(vouchFormHref(v, "vouch")) } data-vouch-open="vouch" data-testid="review-vouch-vouch">Vouch</a>
+			}
+			if v.Pending == "" && v.Source == "" {
+				@reviewVouchMenu(v)
+			}
+		</span>
+		if v.Pending == "" && v.Source == "" {
+			if v.Status != "vouched" {
+				@reviewVouchForm(v, "vouch", "Vouch", "primary")
+			}
+			if v.Status != "denounced" {
+				@reviewVouchForm(v, "denounce", "Denounce", "danger-solid")
+			}
+			<form id="review-vouch-remove" class="hidden" method="post" action={ templ.URL(v.Action) } hx-post={ v.Action }>
+				<input type="hidden" name="action" value="remove"/>
+			</form>
+		}
+		if v.Error != "" {
+			<div class={ settingsFieldErrorClass() + " basis-full c__rv-notice-sub" } role="alert" data-testid="review-vouch-error">
+				@settingsAlertIcon()
+				{ v.Error }
+			</div>
+		}
+	</div>
+}
+
+// reviewVouchMenu is the strip's more menu, the review bar's menu: Remove
+// and Denounce, then the trust list. The review-layout popover controller
+// opens it.
+templ reviewVouchMenu(v ReviewVouch) {
+	<span class="relative inline-flex">
+		<button
+			type="button"
+			class="gs-btn gs-btn-sm gs-btn-secondary px-[7px]!"
+			data-popover-trigger
+			aria-haspopup="menu"
+			aria-controls="rv-pop-vouch"
+			aria-expanded="false"
+			aria-label={ "More for " + v.Author }
+			title={ "More for " + v.Author }
+			data-testid="review-vouch-more"
+		>
+			@vouchIcoMore("w-3.5 h-3.5")
+		</button>
+		<div id="rv-pop-vouch" class="rv-pop rv-menu right-0 top-[calc(100%+8px)]! bottom-auto!" role="menu" aria-label={ "More for " + v.Author } data-testid="review-vouch-menu" hidden>
+			switch v.Status {
+				case "vouched":
+					<button type="submit" form="review-vouch-remove" role="menuitem" class="rv-pop-opt" data-testid="review-vouch-remove">
+						<span></span>
+						<span class="rv-pop-txt">Remove vouch</span>
+					</button>
+				case "denounced":
+					<button type="submit" form="review-vouch-remove" role="menuitem" class="rv-pop-opt" data-testid="review-vouch-remove">
+						<span></span>
+						<span class="rv-pop-txt">Remove denounce</span>
+					</button>
+			}
+			if v.Status != "denounced" {
+				<a role="menuitem" class="rv-pop-opt is-danger" href={ templ.SafeURL(vouchFormHref(v, "denounce")) } data-vouch-open="denounce" data-testid="review-vouch-denounce">
+					<span></span>
+					<span class="rv-pop-txt">Denounce</span>
+				</a>
+			}
+			if v.FileURL != "" {
+				<div class="rv-pop-hr" role="separator"></div>
+				<a role="menuitem" class="rv-pop-opt is-muted" href={ templ.SafeURL(v.FileURL) }>
+					<span></span>
+					<span class="rv-pop-txt">{ "Open " + v.File }</span>
+				</a>
+			}
+		</div>
+	</span>
+}
+
+// reviewVouchForm is a reason field and its confirm, in a row of the strip
+// of its own while open.
+templ reviewVouchForm(v ReviewVouch, action, submit, kind string) {
+	<form
+		class={ "c__rv-notice-form m-0 hidden basis-full items-center gap-2 max-console:flex-wrap", templ.KV("group-data-[open=vouch]/vstrip:flex", action == "vouch"), templ.KV("group-data-[open=denounce]/vstrip:flex", action == "denounce") }
+		method="post"
+		action={ templ.URL(v.Action) }
+		hx-post={ v.Action }
+		data-vouch-form={ action }
+		data-testid={ "review-vouch-form-" + action }
+	>
+		<input type="hidden" name="action" value={ action }/>
+		<input name="reason" maxlength="500" autocomplete="off" placeholder="Reason, public in the file" class={ setInputClass() + " flex-1 max-console:basis-full" } aria-label="Reason"/>
+		<a class="gs-btn gs-btn-sm gs-btn-secondary max-console:ml-auto" href={ templ.SafeURL(vouchFormHref(v, "")) } data-vouch-cancel>Cancel</a>
+		<button type="submit" class={ setBtnClass(kind, true) } data-testid={ "review-vouch-submit-" + action }>{ submit }</button>
+	</form>
+}
+
+// reviewVouchSelfStrip is what a contributor sees about themselves: that
+// they are denounced, before they type, or that lane stacks here need a
+// vouch, with where to ask.
+templ reviewVouchSelfStrip(s ReviewVouchSelf) {
+	if s.Denounced {
+		<div class="c__rv-notice" data-tone="red" data-testid="review-vouch-self" data-vouch-status="denounced">
+			<span class="ico">
+				@icoCircleX("")
+			</span>
+			<span class="txt">
+				You are denounced <span class="dim">in</span>{ " " }
+				@vouchListLink(s.Where, s.WhereURL)
+			</span>
+		</div>
+	} else {
+		<div class="c__rv-notice" data-tone="amber" data-testid="review-vouch-self" data-vouch-status="unvouched">
+			<span class="ico">
+				@icoCircleMinus("")
+			</span>
+			<span class="txt">Lane stacks here need a vouch <span class="dim">from a maintainer</span></span>
+			if s.RequestURL != "" {
+				<span class="acts">
+					<a class="gs-btn gs-btn-sm gs-btn-secondary" href={ templ.SafeURL(s.RequestURL) } data-testid="review-vouch-ask">{ vouchAskLabel(s.Request) }</a>
+				</span>
+			}
+		</div>
+	}
+}

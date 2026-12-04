@@ -1,0 +1,481 @@
+import { describe, it, expect } from "vitest";
+import type {
+  AggregateReview,
+  Capabilities,
+  CheckRow,
+  ReviewApproval,
+  ReviewChecks,
+} from "../shared/api-types";
+import { reviewStatus } from "./status";
+
+const pass = (name: string): CheckRow => ({ name, state: "passing" });
+const run = (name: string): CheckRow => ({ name, state: "running" });
+const fail = (name: string): CheckRow => ({ name, state: "failing" });
+const miss = (name: string): CheckRow => ({ name, state: "missing" });
+
+function checks(state: ReviewChecks["state"], required: CheckRow[], optional: CheckRow[] = []) {
+  return { state, required, optional };
+}
+
+function approval(
+  lgtms: number,
+  needed: number,
+  over: Partial<ReviewApproval> = {},
+): ReviewApproval {
+  return {
+    approved: lgtms >= needed,
+    lgtms,
+    lgtms_needed: needed,
+    waiting_on: [],
+    owner_lgtm_needed: false,
+    summary: "",
+    ...over,
+  };
+}
+
+// A three-review stack R22..R24 viewed at R24 (the top), approved, CI green.
+function agg(over: Partial<AggregateReview> = {}): AggregateReview {
+  return {
+    review_id: "R24",
+    status: "open",
+    base_branch: "main",
+    lgtms: [],
+    re_review_requests: [],
+    reviewers: [],
+    manifest: {
+      branch: "feat",
+      branch_tip: "c",
+      reviews: [
+        { review_id: "R22", tip_sha: "a" },
+        { review_id: "R23", tip_sha: "b" },
+        { review_id: "R24", tip_sha: "c" },
+      ],
+    },
+    stack_approved: { R22: true, R23: true, R24: true },
+    approval: approval(1, 1),
+    checks: checks("success", [pass("build"), pass("test")]),
+    ...over,
+  } as unknown as AggregateReview;
+}
+
+function caps(over: Partial<Capabilities> = {}): Capabilities {
+  return { can_land: true, land_blocked_by: null, land_targets: [], ...over } as Capabilities;
+}
+
+const tones = (s: ReturnType<typeof reviewStatus>) => s.tiles.map((t) => `${t.gate}:${t.tone}`);
+
+describe("reviewStatus", () => {
+  it("approved and green: three quiet tiles, Ready", () => {
+    const s = reviewStatus(agg(), caps(), "R24");
+    expect(tones(s)).toEqual(["approvals:ok", "checks:ok", "stack:ok"]);
+    expect([s.headline, s.headTone]).toEqual(["Ready", "ok"]);
+    expect(s.checks.summary).toBe("2 of 2 passing");
+    expect(s.stack.summary).toBe("R22 to R24, up to date");
+  });
+
+  it("a missing LGTM leaves passing checks green", () => {
+    const s = reviewStatus(
+      agg({ approval: approval(1, 2) }),
+      caps({ can_land: false, land_blocked_by: "no_lgtm" }),
+      "R24",
+    );
+    expect(tones(s)).toEqual(["approvals:wait", "checks:ok", "stack:ok"]);
+    expect([s.headline, s.headTone]).toEqual(["1 more LGTM", "wait"]);
+    expect(s.approvals.count).toBe("1 of 2");
+  });
+
+  it("a missing LGTM is named before running checks", () => {
+    const s = reviewStatus(
+      agg({ approval: approval(0, 1), checks: checks("pending", [run("build"), pass("test")]) }),
+      caps({ can_land: false, land_blocked_by: "no_lgtm" }),
+      "R24",
+    );
+    expect(tones(s)).toEqual(["approvals:wait", "checks:wait", "stack:ok"]);
+    expect(s.headline).toBe("1 more LGTM");
+  });
+
+  it("counts only required checks; optional ones are listed apart", () => {
+    const s = reviewStatus(
+      agg({
+        checks: checks("pending", [run("a"), run("b"), run("c"), pass("d")], [run("preview")]),
+      }),
+      caps({ can_land: false, land_blocked_by: "checks_pending" }),
+      "R24",
+    );
+    expect(s.headline).toBe("3 running");
+    expect(s.checks.optionalSummary).toBe("1 running");
+  });
+
+  it("a failing required check blocks; failing while others run is marked", () => {
+    const s = reviewStatus(
+      agg({ checks: checks("failure", [fail("test"), run("build"), pass("lint")]) }),
+      caps({ can_land: false, land_blocked_by: "checks_failed" }),
+      "R24",
+    );
+    expect(s.tiles[1]).toEqual({ gate: "checks", tone: "bad", mix: true });
+    expect([s.headline, s.headTone]).toEqual(["1 failing", "bad"]);
+    expect(s.checks.summary).toBe("1 failing, 1 running, 1 passing");
+  });
+
+  it("a repo that needs no LGTMs hides the approvals tile", () => {
+    const s = reviewStatus(
+      agg({ approval: approval(0, 0), checks: checks("pending", [run("a")]) }),
+      caps({ can_land: false, land_blocked_by: "checks_pending" }),
+      "R24",
+    );
+    expect(tones(s)).toEqual(["checks:wait", "stack:ok"]);
+    expect(s.approvals.hidden).toBe(true);
+  });
+
+  it("re-review and requested reviewers name the person", () => {
+    const rr = agg({
+      approval: approval(0, 1),
+      re_review_requests: [
+        { addressee: { ulid: "U1", handle: "dana", name: "", avatar_url: "" } },
+      ] as AggregateReview["re_review_requests"],
+    });
+    expect(reviewStatus(rr, caps({ can_land: false }), "R24").headline).toBe("Re-review from dana");
+    const waiting = agg({ approval: approval(1, 1, { approved: false, waiting_on: ["dana"] }) });
+    expect(reviewStatus(waiting, caps({ can_land: false }), "R24").headline).toBe(
+      "Waiting on dana",
+    );
+  });
+
+  it("an untested mid-stack review is idle, not failing", () => {
+    const s = reviewStatus(
+      agg({ review_id: "R23", checks: checks("missing", [miss("build")]) }),
+      caps({
+        can_land: false,
+        land_blocked_by: "checks_missing",
+        land_targets: [{ review_id: "R23", can_run_ci: true } as never],
+      }),
+      "R23",
+    );
+    expect(s.tiles[1].tone).toBe("idle");
+    expect([s.headline, s.headTone]).toEqual(["Untested", "quiet"]);
+  });
+
+  it("CI requested on a mid-stack review", () => {
+    const s = reviewStatus(
+      agg({ review_id: "R23", checks: checks("missing", [miss("build")]) }),
+      caps({
+        can_land: false,
+        land_blocked_by: "checks_missing",
+        land_targets: [{ review_id: "R23", ci_requested: true } as never],
+      }),
+      "R23",
+    );
+    expect([s.tiles[1].tone, s.headline]).toEqual(["idle", "CI requested"]);
+  });
+
+  it("a tip GitHub has not received yet waits for GitHub", () => {
+    const s = reviewStatus(
+      agg({ checks: checks("missing", [miss("build")]) }),
+      caps({ can_land: false, land_blocked_by: "checks_missing", mirror_pending: true }),
+      "R24",
+    );
+    expect([s.tiles[1].tone, s.checks.summary, s.headline, s.headTone]).toEqual([
+      "wait",
+      "Waiting for GitHub",
+      "Waiting for GitHub",
+      "wait",
+    ]);
+  });
+
+  it("no checks reported at the top of the stack is missing", () => {
+    const s = reviewStatus(
+      agg({ checks: checks("missing", [miss("build")]) }),
+      caps({ can_land: false, land_blocked_by: "checks_missing" }),
+      "R24",
+    );
+    // Nothing failed: grey, not red.
+    expect([s.tiles[1].tone, s.headline, s.headTone]).toEqual(["missing", "No checks", "quiet"]);
+  });
+
+  it("stack blockers come first", () => {
+    for (const [code, head] of [
+      ["needs_rebase", "Needs rebase"],
+      ["behind_base_branch", "Below not pushed"],
+      ["issue_required", "Needs a linked issue"],
+    ]) {
+      const s = reviewStatus(
+        agg({ approval: approval(0, 1) }),
+        caps({ can_land: false, land_blocked_by: code }),
+        "R24",
+      );
+      expect(s.tiles[2]).toEqual({ gate: "stack", tone: "bad" });
+      expect([s.headline, s.headTone]).toEqual([head, "bad"]);
+    }
+  });
+
+  it("a missing issue an owner may land past waits instead of blocking", () => {
+    const s = reviewStatus(agg({ issue_required: true }), caps({ can_land: true }), "R24");
+    expect(s.tiles[2]).toEqual({ gate: "stack", tone: "wait" });
+    expect([s.headline, s.headTone]).toEqual(["Needs a linked issue", "wait"]);
+    expect(s.stack.summary).toContain("needs a linked issue");
+  });
+
+  it("landed and abandoned", () => {
+    const landed = reviewStatus(
+      agg({ status: "landed", approval: null, lgtms: [{ status: "active" } as never] }),
+      caps({ can_land: false }),
+      "R24",
+    );
+    expect(tones(landed)).toEqual(["approvals:ok", "checks:ok", "stack:landed"]);
+    expect([landed.headline, landed.headTone]).toEqual(["Landed in main", "landed"]);
+    const gone = reviewStatus(agg({ status: "abandoned", approval: null }), caps(), "R24");
+    expect(gone.tiles.at(-1)?.tone).toBe("gone");
+    expect(gone.headline).toBe("Abandoned");
+  });
+
+  it("a GitHub PR shown as a review has no stack tile", () => {
+    const s = reviewStatus(agg(), caps({ is_pr_synced: true }), "R24");
+    expect(tones(s)).toEqual(["approvals:ok", "checks:ok"]);
+  });
+
+  it("a lower review's missing LGTM waits the approvals tile", () => {
+    const s = reviewStatus(
+      agg({ stack_approved: { R22: false, R23: true, R24: true } }),
+      caps({
+        can_land: false,
+        land_blocked_by: "no_lgtm",
+        land_approval: {
+          review_id: "R22",
+          lgtms: 0,
+          lgtms_needed: 1,
+          waiting_on: [],
+          owner_lgtm_needed: false,
+          summary: "",
+        },
+      }),
+      "R24",
+    );
+    expect(s.tiles[0].tone).toBe("wait");
+    expect(s.headline).toBe("1 more LGTM on R22");
+  });
+
+  it("an owner LGTM reads as a requirement, the same for every viewer", () => {
+    const needsOwner = agg({
+      stack_approved: { R22: true, R23: true, R24: false },
+      approval: approval(0, 0, { approved: false, owner_lgtm_needed: true }),
+    });
+    for (const c of [
+      caps({ can_bypass_approvals: true }),
+      caps({ can_land: false, land_blocked_by: "owners_approval_required" }),
+    ]) {
+      const s = reviewStatus(needsOwner, c, "R24");
+      expect(s.tiles[0].tone).toBe("wait");
+      expect([s.headline, s.headTone]).toEqual(["Owner approval required", "wait"]);
+      // The popover row says it too: there is no count to show.
+      expect(s.approvals.detail).toBe("Owner approval required");
+    }
+    // A short count speaks for itself.
+    const short = reviewStatus(
+      agg({ approval: approval(1, 2) }),
+      caps({ can_land: false, land_blocked_by: "no_lgtm" }),
+      "R24",
+    );
+    expect(short.approvals.detail).toBe("1 of 2");
+  });
+
+  it("a pull request whose pusher is unknown reads as that, not as more LGTMs", () => {
+    // No LGTM counts on it, so asking for one more would never be met.
+    const s = reviewStatus(
+      agg({
+        stack_approved: { R22: true, R23: true, R24: false },
+        approval: approval(0, 1, { approved: false, unmeetable: true, unknown_pusher: true }),
+      }),
+      caps({ can_land: false, land_blocked_by: "no_lgtm" }),
+      "R24",
+    );
+    expect([s.headline, s.headTone]).toEqual(["Unknown pusher", "wait"]);
+    expect(s.approvals.detail).toBe("Unknown pusher");
+  });
+});
+
+describe("reviewStatus, a lane waiting on its CLA", () => {
+  it("reads Waiting on CLA, amber, and names whom it waits on", () => {
+    const agg = {
+      review_id: "R5",
+      status: "open",
+      approval: {
+        approved: true,
+        lgtms: 0,
+        lgtms_needed: 0,
+        waiting_on: [],
+        owner_lgtm_needed: false,
+        summary: "",
+      },
+      checks: { state: "success", required: [], optional: [] },
+      cla: { path: "CLA.md", url: "/x", agreed: false, owner: "eve", waiting: true },
+    } as unknown as AggregateReview;
+    // The same for a viewer who could land it and one who could not.
+    for (const caps of [
+      { land_blocked_by: "cla_required" },
+      { can_land: false, land_blocked_by: null },
+    ] as unknown as Capabilities[]) {
+      const st = reviewStatus(agg, caps, "R5");
+      expect(st.headline).toBe("Waiting on CLA");
+      expect(st.headTone).toBe("wait");
+      expect(st.cla).toEqual({ owner: "eve", path: "CLA.md" });
+    }
+    const agreed = {
+      ...agg,
+      cla: { ...agg.cla!, agreed: true, waiting: false },
+    } as AggregateReview;
+    expect(
+      reviewStatus(agreed, { land_blocked_by: null } as unknown as Capabilities, "R5").cla,
+    ).toBeNull();
+  });
+});
+
+describe("reviewStatus, the CLA check", () => {
+  const agg = (cla: Record<string, unknown>) =>
+    ({
+      review_id: "R5",
+      status: "open",
+      checks: { state: "disabled", required: [], optional: [] },
+      cla: { path: "CLA.md", url: "/x", owner: "eve", ...cla },
+    }) as unknown as AggregateReview;
+  const caps = {} as Capabilities;
+
+  it("is a CLA check row with the gate's reason, counted among the required checks", () => {
+    const st = reviewStatus(
+      agg({
+        agreed: false,
+        waiting: true,
+        state: "failing",
+        detail: "@eve hasn't agreed to CLA.md",
+      }),
+      caps,
+      "R5",
+    );
+    expect(st.claCheck).toEqual({
+      name: "CLA",
+      state: "failing",
+      detail: "@eve hasn't agreed to CLA.md",
+    });
+    // It is not one of the CI rows, but the required checks' line and
+    // tile count it: a failing CLA waits on its owner.
+    expect(st.checks.required).toEqual([]);
+    expect(st.checks.summary).toBe("1 failing");
+    expect(st.checks.tone).toBe("wait");
+    expect(st.tiles.find((t) => t.gate === "checks")?.tone).toBe("wait");
+    expect(st.headline).toBe("Waiting on CLA");
+  });
+
+  it("names the accepted emails when a commit's author is refused", () => {
+    const st = reviewStatus(
+      agg({
+        agreed: true,
+        waiting: true,
+        state: "failing",
+        detail: "a commit is authored as x@y.test, which isn't the contributor's or a maintainer's",
+        accepted_emails: ["eve@example.com", "eve@work.test"],
+      }),
+      caps,
+      "R5",
+    );
+    expect(st.claCheck?.detail).toBe(
+      "a commit is authored as x@y.test, which isn't the contributor's or a maintainer's. Accepted: eve@example.com, eve@work.test",
+    );
+  });
+
+  it("tells anyone but the contributor what to do, without their emails", () => {
+    const st = reviewStatus(
+      agg({
+        agreed: true,
+        waiting: true,
+        state: "failing",
+        detail: "a commit is authored as x@y.test, which isn't the contributor's or a maintainer's",
+        unknown_author: "x@y.test",
+      }),
+      caps,
+      "R5",
+    );
+    expect(st.claCheck?.detail).toBe(
+      "a commit is authored as x@y.test, which isn't the contributor's or a maintainer's. The contributor recommits with an email of their GitStack account",
+    );
+  });
+
+  it("passes once the gate would", () => {
+    const st = reviewStatus(agg({ agreed: true, state: "passing" }), caps, "R5");
+    expect(st.claCheck).toEqual({ name: "CLA", state: "passing" });
+    expect(st.headline).not.toBe("Waiting on CLA");
+  });
+
+  it("is absent with no CLA, or on a closed review", () => {
+    expect(
+      reviewStatus({ ...agg({}), cla: undefined } as AggregateReview, caps, "R5").claCheck,
+    ).toBeNull();
+    expect(
+      reviewStatus(
+        { ...agg({ state: "passing" }), status: "landed" } as AggregateReview,
+        caps,
+        "R5",
+      ).claCheck,
+    ).toBeNull();
+  });
+});
+
+describe("reviewStatus, the CLA among the required checks", () => {
+  const caps = {} as Capabilities;
+  const agg = (checks: Record<string, unknown>, cla: Record<string, unknown>) =>
+    ({
+      review_id: "R5",
+      status: "open",
+      checks,
+      cla: { path: "CLA.md", url: "/x", owner: "eve", ...cla },
+    }) as unknown as AggregateReview;
+  const none = { state: "disabled", required: [], optional: [] };
+  const green = { state: "success", required: [pass("build"), pass("test")], optional: [] };
+
+  it("with no CI, a passing CLA reads 1 passing, not None", () => {
+    const st = reviewStatus(agg(none, { agreed: true, state: "passing" }), caps, "R5");
+    expect(st.checks.summary).toBe("1 passing");
+    expect(st.checks.tone).toBe("ok");
+  });
+
+  it("joins green CI in the count", () => {
+    const st = reviewStatus(agg(green, { agreed: true, state: "passing" }), caps, "R5");
+    expect(st.checks.summary).toBe("3 of 3 passing");
+    expect(st.checks.tone).toBe("ok");
+  });
+
+  it("turns green CI to waiting while the owner has not agreed", () => {
+    const st = reviewStatus(
+      agg(green, { agreed: false, waiting: true, state: "failing", detail: "x" }),
+      caps,
+      "R5",
+    );
+    expect(st.checks.summary).toBe("1 failing, 2 passing");
+    expect(st.checks.tone).toBe("wait");
+    expect(st.headline).toBe("Waiting on CLA");
+  });
+
+  it("leaves failing CI failing, and counts the CLA in its tally", () => {
+    const red = { state: "failure", required: [fail("build")], optional: [] };
+    const st = reviewStatus(agg(red, { agreed: true, state: "passing" }), caps, "R5");
+    expect(st.checks.tone).toBe("bad");
+    expect(st.checks.summary).toBe("1 failing, 1 passing");
+  });
+});
+
+describe("reviewStatus, a pull request's CI approval", () => {
+  it("names who approved CI on which patch", () => {
+    const tip = "3f9c2a1d0e";
+    const pr = agg({
+      origin: "github-pr",
+      branch_name: "gh-pr/7",
+      manifest: {
+        branch: "gh-pr/7",
+        branch_tip: tip,
+        reviews: [{ review_id: "R24", tip_sha: tip }],
+      },
+      patchsets: [{ num: 1, tip_sha: tip }],
+      checks: checks("pending", [miss("build")]),
+    } as unknown as Partial<AggregateReview>);
+    const st = reviewStatus(pr, caps({ ci_approval: { by: "tester", tip, patchset: 1 } }), "R24");
+    expect(st.checks.note).toBe("CI approved by tester on patch 1 (3f9c2a1).");
+  });
+});

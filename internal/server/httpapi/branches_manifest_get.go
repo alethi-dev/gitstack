@@ -1,0 +1,254 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/server/gitserver"
+	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	"github.com/alethi-dev/gitstack/internal/server/repos/repo"
+	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
+	"github.com/alethi-dev/gitstack/internal/server/review/projection"
+	"github.com/alethi-dev/gitstack/internal/server/review/refs"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
+)
+
+// handleBranchesManifestGet serves GET /api/v1/branches/{branch}/manifest?repo=
+// per design §5. Returns 404 branch_not_found when the branch ref is absent;
+// {manifest: null, reviews: []} when the branch exists but no manifest ref;
+// otherwise the joined view. The git side reads the branch, its manifest
+// reconciled against the review records, and (when asked) each open
+// review's signals; checks state and the approval verdict are the app's.
+//
+// Every 200 carries an ETag, a hash of its body bytes (writeJSONETag), and a
+// matching If-None-Match gets a 304. Clients poll this endpoint on every
+// branch status refresh, so an unchanged answer costs no transfer. It still
+// costs the full read: the body joins inputs with no cheap version key
+// (user handles, org membership, CI checks, the policy files, the automerge
+// flag, the caller's owner bypass), and a key built from some of them would
+// answer 304 over a change to the rest. Hashing the body also makes the tag
+// per caller exactly where the body is.
+func (s *Server) handleBranchesManifestGet(w http.ResponseWriter, r *http.Request) {
+	repoRec := ctxRepo(r)
+	branch, ok := branchURLParam(w, r)
+	if !ok {
+		return
+	}
+	if err := repo.Validate(repoRec.Namespace, repoRec.Name); err != nil {
+		writeErr(w, 404, "repo_not_found", err.Error())
+		return
+	}
+	// Signals cost a full projection per review: 1 for-each-ref, 1 rev-list
+	// per participating user ref, and ls-tree + cat-file per op, so roughly
+	// 1 + U + 2*O git subprocesses per review, not one cheap call. That is
+	// why they are opt-in and only the stack view asks for them. Sequential
+	// and uncached, even when the answer is a 304; the review page pays the
+	// same per-sibling projection cost behind an ETag cache
+	// (aggregate/get.go), which is the pattern to copy if this endpoint ever
+	// needs it.
+	wantSignals := r.URL.Query().Get("signals") == "1"
+	bm, err := s.reviews.BranchManifest(r.Context(), gitserver.BranchManifestRequest{
+		Repo:          repoID(repoRec),
+		Branch:        branch,
+		DefaultBranch: repoRec.BaseBranch(),
+		Signals:       wantSignals,
+	})
+	var refusal *gitserver.Refusal
+	switch {
+	case errors.Is(err, gitserver.ErrBranchNotFound), errors.Is(err, gitserver.ErrRepoNotFound):
+		writeErr(w, 404, "branch_not_found", "no such branch on server")
+		return
+	case errors.As(err, &refusal):
+		writeErr(w, 400, refusal.Code, refusal.Message)
+		return
+	case err != nil:
+		writeInternalErr(r.Context(), w, stepCode(err, "load_review"), stepCause(err))
+		return
+	}
+	// The stack description is branch-scoped state independent of the
+	// manifest, so it rides along on every 200 response shape. It is
+	// best-effort: a bad description blob must never break gs sync/stack.
+	if bm.DescriptionErr != nil {
+		log.WarnContext(r.Context(), "load stack description", "branch", branch, "err", bm.DescriptionErr)
+	}
+	// No manifest, or the whole stack landed: nothing open remains. Both
+	// answer the same shape, so sync clears the local manifest.
+	if bm.Manifest == nil {
+		writeJSONETag(w, r, map[string]any{
+			"manifest":    nil,
+			"reviews":     []any{},
+			"description": bm.Description,
+		})
+		return
+	}
+	reviews := make([]apiReview, 0, len(bm.Reviews))
+	revs := make([]*store.Review, len(bm.Reviews))
+	for i := range bm.Reviews {
+		revs[i] = &bm.Reviews[i]
+	}
+	ids := s.identitiesFor(r.Context(), revs...)
+	for _, rev := range revs {
+		reviews = append(reviews, toAPIReviewWith(r.Context(), rev, ids))
+	}
+	policyFile, err := reviewpolicy.FileFromBodies(bm.Config[reviewpolicy.PolicyPath], bm.Config[checkpolicy.ConfigPath], repoRec)
+	if err != nil {
+		writeInternalErr(r.Context(), w, "checks_state", err)
+		return
+	}
+	checksPolicy := policyFile.Checks
+	bypass := callerBypasses(r, repoRec, policyFile)
+	orgMembers := s.orgApprovers(r.Context(), repoRec)
+	blocked := s.blockedSet(r.Context(), repoRec)
+	prAuthors := reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(repoRec)))
+	states, stateErr := s.reviewsChecksStates(r.Context(), repoRec, checksPolicy, revs)
+	if stateErr != nil {
+		writeInternalErr(r.Context(), w, "checks_state", stateErr)
+		return
+	}
+	for i := range reviews {
+		rev := &bm.Reviews[i]
+		state := states[i]
+		if state.State != checkpolicy.StateDisabled {
+			reviews[i].ChecksState = string(state.State)
+		}
+		s.setChecksStarted(repoRec, rev, &reviews[i])
+		if wantSignals && rev.Status == store.StatusOpen {
+			// Best effort per review: a projection *error* leaves this
+			// review's counts absent (the client renders them as unknown)
+			// instead of failing the whole stack view. This covers errors
+			// only. opsInCommit deliberately skips a blob it cannot read or
+			// unmarshal and still returns nil (projection.go), so a corrupt
+			// op ref can still undercount silently. That is pre-existing,
+			// shared with the review page, and logged at Debug there.
+			if sigErr := bm.SignalsErr[rev.ReviewID]; sigErr != nil {
+				log.WarnContext(r.Context(), "review signals", "review_id", rev.ReviewID, "err", sigErr)
+				continue
+			}
+			sig := bm.Signals[rev.ReviewID]
+			prs := prAuthors.Of(r.Context(), rev)
+			lgtms, others := countedLGTMs(repoRec, orgMembers, sig.LGTMs, rev, prs, blocked)
+			reviews[i].LGTMCount = &lgtms
+			if others > 0 {
+				reviews[i].NonMemberLGTMCount = &others
+			}
+			reviews[i].OpenThreads = &sig.OpenThreads
+			reviews[i].Approval = s.apiApprovalFor(r.Context(), repoRec, policyFile, orgMembers, bypass, rev, sig.LGTMs, prs)
+		}
+	}
+	resp := map[string]any{
+		"manifest":    bm.Manifest,
+		"reviews":     reviews,
+		"description": bm.Description,
+	}
+	// issues is what the stack's links name, as each reference reads now
+	// (a renamed prefix shows its new spelling); gs stack prints them in
+	// place of the manifest's fixes as typed.
+	if s.issues != nil {
+		if refs, err := s.issues.BranchRefs(r.Context(), *repoRec, branch); err != nil {
+			log.WarnContext(r.Context(), "load issue links", "branch", branch, "err", err)
+		} else {
+			resp["issues"] = refs
+			// issue_required: the landing policy's [issues] require_fixes
+			// refuses the stack's land until it names an issue.
+			// issue_bypass: the caller may land it anyway, as an owner
+			// under owners_bypass or a site admin (the land gate's rule).
+			if policyFile.RequireFixes && len(refs) == 0 {
+				resp["issue_required"] = true
+				if bypass {
+					resp["issue_bypass"] = true
+				}
+			}
+		}
+	}
+	// checks_dispatch tells gs stack that a land starts missing checks
+	// itself ([checks] dispatch), so its hint says to land, not to push.
+	if checksPolicy.Enabled && checksPolicy.Dispatch != "" {
+		resp["checks_dispatch"] = true
+	}
+	// Automerge is per-branch app state, like the description. Omitted when
+	// the server has no automerge store or the read fails, so the client
+	// shows it as unknown rather than off. automerge stays the bare flag
+	// older gs clients read; automerge_state adds the pinned tips and why
+	// the server turned a pinned flag off.
+	if s.automerge != nil {
+		am, amErr := s.automerge.State(r.Context(), repoRec.Namespace, repoRec.Name, branch)
+		if amErr != nil {
+			log.WarnContext(r.Context(), "load automerge flag", "branch", branch, "err", amErr)
+		} else {
+			resp["automerge"] = am.Enabled
+			resp["automerge_state"] = am
+		}
+	}
+	writeJSONETag(w, r, resp)
+}
+
+// branchURLParam is the {branch} route param, path-unescaped and held to
+// the stack name rule (refs.ValidStackKey) before anything reads it, so
+// it reaches git only as a branch name, never as a revision. A name that
+// fails the rule never reads git: a name git refuses (revision syntax)
+// gets a 400 invalid_branch, and a name git allows but no stack can use
+// gets a 404 branch_not_found. ok=false after either.
+func branchURLParam(w http.ResponseWriter, r *http.Request) (string, bool) {
+	branch, err := url.PathUnescape(chi.URLParam(r, "branch"))
+	if err != nil {
+		writeErr(w, 400, "invalid_branch", "malformed branch name")
+		return "", false
+	}
+	if refs.ValidStackKey(branch) != nil {
+		if !gitserver.ValidRefName(branch) {
+			writeErr(w, 400, "invalid_branch", "invalid branch name")
+		} else {
+			writeErr(w, 404, "branch_not_found", "no such branch on server")
+		}
+		return "", false
+	}
+	return branch, true
+}
+
+// callerBypasses reports whether the caller may land past the approval
+// policy (an owner under owners_bypass, or a site admin). The verdict is
+// the same for every caller; whether this caller may land past it is not,
+// and gs stack tells an owner how to land a review no one else can approve.
+func callerBypasses(r *http.Request, repoRec *registry.Repo, policyFile reviewpolicy.File) bool {
+	u := ctxUser(r)
+	return u != nil && reviewpolicy.Bypasses(policyFile, repoRec, &reviewpolicy.Approver{ULID: u.ULID, IsAdmin: u.IsAdmin})
+}
+
+// orgApprovers lists the members of the org that owns repoRec whose LGTM
+// the approval policy counts (reviewpolicy.OrgApprovers); nil for a
+// personal repo, or when the server has no org membership store.
+func (s *Server) orgApprovers(ctx context.Context, repoRec *registry.Repo) []string {
+	if s.orgMembers == nil {
+		return nil
+	}
+	return reviewpolicy.OrgApprovers(ctx, repoRec, s.orgMembers.ListByOrg, s.users)
+}
+
+// apiApprovalFor is the approval policy's verdict on an open review, as
+// automerge would see it (no owner bypass), given its LGTMs, the org
+// members whose LGTM counts (orgApprovers) and the accounts of its PR
+// author (reviewpolicy.PRAuthors). nil, logged, when it cannot be
+// evaluated: the row shows it as unknown.
+func (s *Server) apiApprovalFor(ctx context.Context, repoRec *registry.Repo, policyFile reviewpolicy.File, orgMembers []string, bypass bool, rev *store.Review, lgtms map[string]projection.LGTM, prAuthors []string) *apiApproval {
+	st, err := reviewpolicy.EvaluateApprovals(policyFile, reviewpolicy.ApprovalInput{
+		Repo: repoRec, Review: rev, LGTMs: lgtms, ResolveUser: reviewpolicy.UserResolver(ctx, s.users), OrgMembers: orgMembers,
+		TouchesPolicy: func() (bool, error) { return s.reviewWrites.TouchesConfig(ctx, repoID(repoRec), *rev) },
+		ChangedFiles:  func() ([]string, error) { return s.reviewWrites.ChangedFiles(ctx, repoID(repoRec), *rev) },
+		PRAuthors:     prAuthors,
+	}, nil)
+	if err != nil {
+		log.WarnContext(ctx, "review approval", "review_id", rev.ReviewID, "err", err)
+		return nil
+	}
+	return &apiApproval{Approved: st.Approved(), BlockedBy: st.Code,
+		LGTMs: st.LGTMs, LGTMsNeeded: st.Needed, WaitingOn: st.Waiting,
+		OwnerLGTMNeeded: st.OwnerLGTMNeeded, Rule: st.Rule, OwnerRule: st.OwnerRule,
+		ChangedFilesUnknown: st.FilesUnknown, Summary: st.Summary(),
+		Unmeetable: st.Unmeetable, OwnerBypass: bypass && !st.Approved(), UnknownPusher: st.UnknownPusher}
+}

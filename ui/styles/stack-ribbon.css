@@ -1,0 +1,63 @@
+/* A stack's reviews as a row of blocks, bottom to top, each colored by its
+ * approval (stackRibbonSegs): the review header's ribbon, and the rail of
+ * an issue that a stack names. In app.css, which every page loads, rather
+ * than review.css, which only the review surfaces do. */
+@layer components {
+  /* Every block is 8px tall and filled; the current one keeps its height
+     and takes a blue ring. */
+  .c__rv-segs {
+    box-sizing: border-box;
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    gap: 4px;
+    min-width: calc(var(--n) * 8px + 14px);
+    max-width: calc(var(--n) * 26px + 14px);
+    height: 22px;
+    padding: 0 6px;
+  }
+  .c__rv-segs > * {
+    box-sizing: border-box;
+    display: block;
+    flex: 0 1 auto;
+    width: 22px;
+    min-width: 4px;
+    height: 8px;
+    border-radius: 2px;
+  }
+  .c__rv-segs a:hover {
+    filter: brightness(1.35);
+  }
+  .c__rv-segs a:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 2px;
+  }
+  .c__rv-segs > .is-ok {
+    background: color-mix(in srgb, var(--color-console-add) 70%, transparent);
+  }
+  .c__rv-segs > .is-need {
+    background: color-mix(in srgb, var(--color-console-amber) 75%, transparent);
+  }
+  .c__rv-segs > .is-open {
+    background: var(--color-console-ink-22);
+  }
+  .c__rv-segs > .is-landed {
+    background: color-mix(in srgb, var(--color-console-landed) 70%, transparent);
+  }
+  .c__rv-segs > .is-abandoned {
+    background: var(--color-console-ink-22);
+    opacity: 0.5;
+  }
+  .c__rv-segs > .is-uncovered {
+    background: repeating-linear-gradient(
+      135deg,
+      var(--color-console-amber) 0 2px,
+      transparent 2px 4px
+    );
+  }
+  .c__rv-segs > .is-current {
+    margin: 0 3px;
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 2px;
+  }
+}

@@ -1,0 +1,118 @@
+import { describe, it, expect } from "vitest";
+import { render } from "@solidjs/testing-library";
+import type { AggregateReview, Capabilities } from "../shared/api-types";
+import { reviewStatus } from "./status";
+import { StatusButton } from "./StatusButton";
+
+describe("StatusButton, a lane's CLA check", () => {
+  const status = (cla: Record<string, unknown>) =>
+    reviewStatus(
+      {
+        review_id: "R5",
+        status: "open",
+        checks: { state: "disabled", required: [], optional: [] },
+        cla: { path: "CLA.md", url: "/x", owner: "eve", agreed: false, ...cla },
+      } as unknown as AggregateReview,
+      {} as Capabilities,
+      "R5",
+    );
+  const show = (cla: Record<string, unknown>) =>
+    render(() => (
+      <StatusButton status={status(cla)} people={[]} personAction={() => null} busy={false} />
+    )).container;
+
+  it("lists the CLA under the required checks with the gate's reason", () => {
+    const pop = show({ waiting: true, state: "failing", detail: "@eve hasn't agreed to CLA.md" });
+    const row = pop.querySelector('[data-testid="status-popover"] [data-check="CLA"]');
+    expect(row?.classList.contains("is-bad")).toBe(true);
+    expect(row?.querySelector(".state")?.textContent).toBe("failing");
+    expect(row?.querySelector(".detail")?.textContent).toBe("@eve hasn't agreed to CLA.md");
+    expect(pop.querySelector('[data-testid="status-headline"]')?.textContent).toBe(
+      "Waiting on CLA",
+    );
+  });
+
+  it("reads passing, with no reason, once the gate would let the land go", () => {
+    const row = show({ agreed: true, state: "passing" }).querySelector('[data-check="CLA"]');
+    expect(row?.querySelector(".state")?.textContent).toBe("passing");
+    expect(row?.querySelector(".detail")).toBeNull();
+  });
+});
+
+describe("StatusButton, the required checks line with a CLA", () => {
+  const show = (checks: Record<string, unknown>, cla: Record<string, unknown>) =>
+    render(() => (
+      <StatusButton
+        status={reviewStatus(
+          {
+            review_id: "R5",
+            status: "open",
+            checks,
+            cla: { path: "CLA.md", url: "/x", owner: "eve", ...cla },
+          } as unknown as AggregateReview,
+          {} as Capabilities,
+          "R5",
+        )}
+        people={[]}
+        personAction={() => null}
+        busy={false}
+      />
+    )).container;
+  const gateCount = (pop: Element) =>
+    pop.querySelector('[data-testid="gate-checks"] .n')?.textContent;
+
+  it("counts an agreed CLA, and keeps its row when every check passed", () => {
+    const pop = show(
+      { state: "success", required: [{ name: "build", state: "passing" }], optional: [] },
+      { agreed: true, state: "passing" },
+    );
+    expect(gateCount(pop)).toBe("2 of 2 passing");
+    // The passing CI row folds away; the CLA row stays.
+    expect(pop.querySelector('[data-check="build"]')).toBeNull();
+    expect(pop.querySelector('[data-check="CLA"]')).not.toBeNull();
+  });
+
+  it("with no CI, never reads None beside a CLA row", () => {
+    const pop = show(
+      { state: "disabled", required: [], optional: [] },
+      { agreed: false, waiting: true, state: "failing", detail: "d" },
+    );
+    expect(gateCount(pop)).toBe("1 failing");
+    expect(pop.querySelector('[data-check="CLA"]')).not.toBeNull();
+  });
+});
+
+describe("StatusButton, a check's summary", () => {
+  it("shows the builder's summary as one line of text", () => {
+    const status = reviewStatus(
+      {
+        review_id: "R7",
+        status: "open",
+        checks: {
+          state: "failure",
+          required: [
+            {
+              name: "webhook:test",
+              state: "failing",
+              url: "https://ci.example.test/runs/9",
+              summary: "<b>12 failed</b> of 340",
+            },
+            { name: "webhook:lint", state: "passing" },
+          ],
+          optional: [],
+        },
+      } as unknown as AggregateReview,
+      {} as Capabilities,
+      "R7",
+    );
+    const pop = render(() => (
+      <StatusButton status={status} people={[]} personAction={() => null} busy={false} />
+    )).container;
+    const row = pop.querySelector('[data-check="webhook:test"]');
+    const summary = row?.querySelector(".summary");
+    expect(summary?.textContent).toBe("<b>12 failed</b> of 340");
+    expect(summary?.querySelector("b")).toBeNull();
+    expect(summary?.getAttribute("title")).toBe("<b>12 failed</b> of 340");
+    expect(pop.querySelector('[data-check="webhook:lint"] .summary')).toBeNull();
+  });
+});

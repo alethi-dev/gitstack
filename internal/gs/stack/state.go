@@ -1,0 +1,114 @@
+package stack
+
+import "github.com/alethi-dev/gitstack/internal/gs/reviewclient"
+
+// signalCount is a per-review count (LGTMs, open threads) that may be unknown
+// because the server did not report it. Zero and unknown are different facts:
+// "no LGTMs yet" and "we were never told" must never render the same way. The
+// zero value is unknown, so any path that forgets to set a count degrades to
+// "?" instead of asserting a confident 0.
+type signalCount struct {
+	value int
+	ok    bool
+}
+
+// fetched reports a successfully fetched count.
+func fetched(n int) signalCount { return signalCount{value: n, ok: true} }
+
+// unknownCount is the count of a signal whose fetch failed.
+var unknownCount = signalCount{}
+
+// Unknown reports whether the fetch behind this count failed.
+func (c signalCount) Unknown() bool { return !c.ok }
+
+// Value is the fetched count; it is meaningless when Unknown.
+func (c signalCount) Value() int { return c.value }
+
+type signals struct {
+	ServerStatus    string // "open" | "landed" | "abandoned"
+	HasLocalPending bool
+	OpenThreads     signalCount
+	LGTMs           signalCount
+	// Approval is the server's approval-policy verdict; nil from a server
+	// that does not send one, where one LGTM means ready.
+	Approval *reviewclient.Approval
+}
+
+// unknownTag is the state of a review whose signals are unknown. It is
+// deliberately not one of the confident tags: labelling a review [wip] on the
+// strength of a count that never arrived is how the stack view ends up lying
+// about state it never learned.
+const unknownTag = "unknown"
+
+// deriveTag follows the precedence locked in the plan vocabulary section.
+//
+// Facts that hold regardless of the fetched signals still win: a landed or
+// abandoned review, unpushed local work, and a known-positive open thread
+// count all decide the tag on their own. Only when the answer genuinely turns
+// on a count we failed to fetch does the tag degrade to [unknown].
+func deriveTag(s signals) string {
+	switch s.ServerStatus {
+	case "landed":
+		return "merged"
+	case "abandoned":
+		return "abandoned"
+	}
+	if s.HasLocalPending {
+		return "wip"
+	}
+	if !s.OpenThreads.Unknown() && s.OpenThreads.Value() > 0 {
+		return "wip"
+	}
+	if s.OpenThreads.Unknown() || s.LGTMs.Unknown() {
+		return unknownTag
+	}
+	if s.Approval != nil {
+		if s.Approval.Approved {
+			return "ready"
+		}
+		return "review"
+	}
+	if s.LGTMs.Value() >= 1 {
+		return "ready"
+	}
+	return "review"
+}
+
+// approvalNote is what the row says an unapproved review still needs, when
+// that is more than the plain one LGTM a row's empty metric already implies:
+// "needs 1 more LGTM (1 of 2)", "waiting on dev2", "needs an owner's LGTM",
+// one LGTM a path rule asks for ("needs an LGTM (src/**)"), or a pull
+// request no LGTM can approve because its pusher is unknown.
+func approvalNote(a *reviewclient.Approval) string {
+	if a == nil || a.Approved {
+		return ""
+	}
+	if a.UnknownPusher {
+		return a.Summary
+	}
+	if a.BlockedBy == "no_lgtm" && a.LGTMs == 0 && a.LGTMsNeeded == 1 && len(a.WaitingOn) == 0 && !a.OwnerLGTMNeeded &&
+		a.Rule == "" && !a.ChangedFilesUnknown {
+		return ""
+	}
+	return a.Summary
+}
+
+// ownerLands reports whether the caller can land a review no one else can
+// approve: the server says only its author could give what it lacks, and
+// that the caller may land past the policy as an owner.
+func ownerLands(a *reviewclient.Approval) bool {
+	return a != nil && !a.Approved && a.Unmeetable && a.OwnerBypass
+}
+
+// openStateTag is the coarse tag for views that deliberately do not fetch the
+// per-review signals. It reports only what the server status already says: an
+// open review is in review. Callers must not use it where wip/ready matters.
+func openStateTag(serverStatus string) string {
+	switch serverStatus {
+	case "landed":
+		return "merged"
+	case "abandoned":
+		return "abandoned"
+	}
+	return "review"
+}

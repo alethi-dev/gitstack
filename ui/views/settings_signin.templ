@@ -1,0 +1,289 @@
+package views
+
+// SettingsSignInFragment is the htmx response to a sign-in method removal:
+// the section (swapped in place of #sign-in) plus its rail entry, out of
+// band, so the rail line follows the change.
+templ SettingsSignInFragment(d SettingsSignInData) {
+	@settingsSignInSection(d)
+	@SettingsRailEntry(d.Rail, false, true)
+}
+
+// settingsSignInSection lists the ways the viewer signs in. Removing one
+// asks first, inline, as a device revoke does: Remove swaps the row for a
+// confirm strip (settings.js), whose button posts. The server sends a
+// session that has not signed in recently through /login/reauth first.
+// The last identity that works here cannot be removed: its Remove is
+// disabled, and the server refuses it too.
+templ settingsSignInSection(d SettingsSignInData) {
+	@settingsSection("sign-in") {
+		@settingsSectionHead("sign-in", "Sign-in methods") {
+			The ways you can sign in to GitStack. Removing one signs out your other browsers.
+		}
+		if d.Error != "" {
+			<div class={ setCalloutClass(ToneRed) + " items-start" } role="alert" data-sign-in-error>
+				@settingsAlertIcon()
+				<span class="min-w-0 flex-1">{ d.Error }</span>
+			</div>
+		}
+		// One list: the methods the viewer has, then a row for each one they
+		// could add, with its Add button, in the sign-in pages' order.
+		@settingsCard() {
+			if len(d.Rows) == 0 && !d.Passkeys && len(d.Add) == 0 {
+				<p class="m-0 px-[18px] py-9 text-center text-[14px] text-console-ink-65" data-sign-in-empty>No sign-in methods yet.</p>
+			}
+			for _, row := range d.Rows {
+				@settingsSignInRow(row)
+			}
+			for _, a := range d.Add {
+				<form class={ settingsAddRowClass } method="post" action={ templ.SafeURL(a.Action) } hx-boost="false" data-sign-in-add={ a.Method }>
+					<input type="hidden" name="csrf" value={ d.CSRF }/>
+					@settingsAddIcon() {
+						@settingsSignInAddIcon(a)
+					}
+					<span class="min-w-0 flex-1 text-[13.5px] font-medium text-console-ink-95">{ a.Name }</span>
+					<button type="submit" class={ setBtnClass("neutral", true) } aria-label={ a.Label } data-add-sign-in={ a.Method }>Add</button>
+				</form>
+			}
+			if d.Passkeys {
+				@settingsPasskeyAdd(d)
+			}
+		}
+		if d.ShowCodes {
+			@settingsRecoveryCodesRow(d.Codes)
+		}
+	}
+}
+
+// settingsRecoveryCodesRow is the recovery codes row: how many are left
+// and when the set was made, a quiet warning when it runs low or a
+// passkey-only account has none, and the link that makes a set.
+templ settingsRecoveryCodesRow(c SettingsRecoveryCodes) {
+	@settingsCard() {
+		<div class="flex items-center gap-3.5 px-[18px] py-3.5 max-console:flex-wrap max-console:px-3.5" id="recovery-codes" data-recovery-codes-row>
+			<span class="inline-flex size-8 flex-none items-center justify-center rounded-[3px] border border-console-line-strong bg-console-bg-0 text-console-ink-80" aria-hidden="true">
+				@RecoveryCodesMark("size-3.5")
+			</span>
+			<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
+				<span class="text-[13.5px] font-medium text-console-ink-95">Recovery codes</span>
+				<span class="flex flex-wrap items-center gap-x-[7px] gap-y-0.5 text-[12.5px] text-console-ink-65" data-recovery-codes-summary>
+					if c.HasSet {
+						<span>{ itoa(c.Left) } of { itoa(c.Total) } left</span>
+						<span class="text-console-ink-38" aria-hidden="true">·</span>
+						<span title={ c.Made.Title }>made { c.Made.Text }</span>
+					} else {
+						<span>None yet</span>
+					}
+				</span>
+				if c.Note != "" {
+					<span
+						class={ "text-[12.5px]", templ.KV("text-console-amber", c.Tone == ToneAmber), templ.KV("text-console-ink-65", c.Tone != ToneAmber) }
+						data-recovery-codes-note={ string(c.Tone) }
+					>{ c.Note }</span>
+				}
+			</div>
+			<div class="flex flex-none items-center gap-2.5 max-console:w-full max-console:justify-end">
+				<a class={ setBtnClass("neutral", true) } href="/settings/recovery-codes" hx-boost="false" data-recovery-codes-open>
+					if c.HasSet {
+						Regenerate
+					} else {
+						Generate
+					}
+				</a>
+			</div>
+		</div>
+	}
+}
+
+// settingsPasskeyAdd is the New passkey row: an optional name and Add.
+// passkeys.js runs the ceremony, and the page reloads at the section with
+// the new row. A session that has not signed in recently goes to
+// re-authenticate first and comes back with the name filled in.
+templ settingsPasskeyAdd(d SettingsSignInData) {
+	<form class="m-0 border-t border-console-line first:border-t-0" data-passkey-add data-passkey-scope>
+		<div class="flex items-center gap-3.5 px-[18px] py-3.5 max-console:flex-wrap max-console:px-3.5">
+			@settingsAddIcon() {
+				@PasskeyMark("size-3.5 flex-none")
+			}
+			<span class="flex-none text-[13.5px] font-medium text-console-ink-95">New passkey</span>
+			<span class="flex min-w-0 flex-1 justify-end">
+				<label for="gs-passkey-name" class="sr-only">Passkey name</label>
+				<input
+					id="gs-passkey-name"
+					name="name"
+					type="text"
+					value={ d.PasskeyName }
+					maxlength="64"
+					autocomplete="off"
+					placeholder="Name (optional)"
+					class={ setInputClass() + " w-full max-w-[220px] max-console:max-w-none" }
+				/>
+			</span>
+			<button type="submit" class={ setBtnClass("neutral", true) } aria-label="Add passkey" data-add-sign-in="passkey">Add</button>
+		</div>
+		<div class="px-[18px] pb-3 max-console:px-3.5 has-[[data-passkey-status][hidden]]:hidden">
+			@authPasskeyStatus()
+		</div>
+	</form>
+}
+
+// settingsAddRowClass is a method the viewer could add: a row in the
+// sign-in card, after the ones they have.
+const settingsAddRowClass = "m-0 flex items-center gap-3.5 border-t border-console-line px-[18px] py-3.5 first:border-t-0 max-console:px-3.5"
+
+// settingsAddIcon is a method's mark in a dashed square: the method is
+// not on the account yet.
+templ settingsAddIcon() {
+	<span class="inline-flex size-8 flex-none items-center justify-center rounded-[3px] border border-dashed border-console-line-strong text-console-ink-65" aria-hidden="true">
+		{ children... }
+	</span>
+}
+
+// settingsSignInAddIcon is the method's mark on its Add button.
+templ settingsSignInAddIcon(a SettingsSignInAdd) {
+	switch a.Method {
+		case "github":
+			@GitHubMark("size-3.5 flex-none")
+		case "oidc":
+			@OIDCMark(a.Provider, "size-3.5 flex-none")
+	}
+}
+
+// settingsSignInRow is one identity, with its confirm strip hidden behind
+// it (shown instead when the row comes back from re-authenticating).
+templ settingsSignInRow(row SettingsSignInRow) {
+	<div class="border-t border-console-line first:border-t-0" id={ "sign-in-" + row.ID } data-sign-in-row={ row.Method } data-settings-confirm-scope data-passkey-rename-scope>
+		<div class="flex items-center gap-3.5 px-[18px] py-3.5 max-console:flex-wrap max-console:px-3.5" data-settings-confirm-base hidden?={ row.Confirm }>
+			@settingsSignInIcon(row.Method, row.Label, false)
+			<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
+				<span class="flex min-w-0 items-baseline gap-2" data-passkey-rename-view>
+					<span class="text-[13.5px] font-medium text-console-ink-95">{ row.Label }</span>
+					if row.Name != "" {
+						<span class="truncate font-console-mono text-[12px] text-console-ink-65" data-sign-in-name>{ row.Name }</span>
+					}
+				</span>
+				if row.Renamable {
+					<form
+						class="m-0 flex flex-wrap items-center gap-2"
+						method="post"
+						action="/settings/sign-in/rename"
+						hx-post="/settings/sign-in/rename"
+						hx-target="#sign-in"
+						hx-swap="outerHTML"
+						data-passkey-rename
+						hidden
+					>
+						<input type="hidden" name="method" value={ row.Method }/>
+						<input type="hidden" name="provider" value={ row.Provider }/>
+						<input type="hidden" name="subject" value={ row.Subject }/>
+						<label for={ "sign-in-name-" + row.ID } class="sr-only">Passkey name</label>
+						<input
+							id={ "sign-in-name-" + row.ID }
+							name="name"
+							type="text"
+							value={ row.Name }
+							maxlength="64"
+							autocomplete="off"
+							placeholder="Passkey name"
+							class={ setInputClass() + " max-w-[220px] flex-1" }
+						/>
+						<button type="submit" class={ setBtnClass("primary", true) } data-passkey-rename-save>Save</button>
+						<button type="button" class={ setBtnClass("neutral", true) } data-passkey-rename-cancel>Cancel</button>
+					</form>
+				}
+				<span class="flex flex-wrap items-center gap-x-[7px] gap-y-0.5 text-[12.5px] text-console-ink-65">
+					if row.For != "" {
+						<span class="min-w-0 break-all" data-sign-in-for-host>for <span class="font-console-mono text-[12px]">{ row.For }</span></span>
+						<span class="text-console-ink-38" aria-hidden="true">·</span>
+					}
+					<span title={ row.Added.Title }>Added { row.Added.Text }</span>
+					<span class="text-console-ink-38" aria-hidden="true">·</span>
+					if row.Used {
+						<span title={ row.LastUsed.Title }>last used { row.LastUsed.Text }</span>
+					} else {
+						<span>never used</span>
+					}
+				</span>
+				<span class={ settingsFieldErrorClass() } role="alert" data-settings-confirm-error hidden>
+					@settingsAlertIcon()
+					Couldn't remove this method. Try again.
+				</span>
+			</div>
+			<div class="flex flex-none items-center gap-2.5 max-console:w-full max-console:justify-end">
+				if row.Locked {
+					<span class={ setTagClass(ToneRed) } title="Its signature counter went backwards, so it may have been copied." data-sign-in-locked>Locked</span>
+				} else if !row.Works {
+					<span class={ setTagClass(ToneAmber) } data-sign-in-unavailable>Unavailable</span>
+				} else if !row.Removable {
+					<span class={ setTagClass(ToneGray) } id={ "sign-in-only-" + row.ID } data-sign-in-only>Only method</span>
+				}
+				if row.Renamable {
+					<button type="button" class={ setBtnClass("neutral", true) } aria-label={ "Rename " + passkeyRowName(row) } data-passkey-rename-open>Rename</button>
+				}
+				<button
+					type="button"
+					class={ setBtnClass("danger", true) }
+					aria-label={ "Remove " + row.Label + " sign-in" }
+					disabled?={ !row.Removable }
+					if !row.Removable && row.Works {
+						aria-describedby={ "sign-in-only-" + row.ID }
+					}
+					data-settings-confirm-open
+				>Remove</button>
+			</div>
+		</div>
+		<div class="flex items-center gap-3.5 bg-console-del/5 px-[18px] py-3.5 max-console:flex-wrap max-console:px-3.5" data-settings-confirm hidden?={ !row.Confirm }>
+			@settingsSignInIcon(row.Method, row.Label, true)
+			<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
+				if row.Name != "" {
+					<span class="text-[13.5px] text-console-ink-95">Remove { row.Label } sign-in <span class="font-console-mono">{ row.Name }</span>?</span>
+				} else {
+					<span class="text-[13.5px] text-console-ink-95">Remove { row.Label } sign-in?</span>
+				}
+				if row.Method == "github" {
+					<span class="text-[12.5px] text-console-ink-65">Your other browsers are signed out. Your GitHub account stays connected.</span>
+				} else {
+					<span class="text-[12.5px] text-console-ink-65">Your other browsers are signed out.</span>
+				}
+			</div>
+			<form class="m-0 flex flex-wrap items-center gap-3 max-console:w-full max-console:justify-end" method="post" action="/settings/sign-in/remove" hx-post="/settings/sign-in/remove" hx-target="#sign-in" hx-swap="outerHTML">
+				<input type="hidden" name="method" value={ row.Method }/>
+				<input type="hidden" name="provider" value={ row.Provider }/>
+				<input type="hidden" name="subject" value={ row.Subject }/>
+				<label class="inline-flex cursor-pointer items-center gap-2 text-[12.5px] text-console-ink-80 max-console:w-full">
+					<input type="checkbox" class="gs-check" name="devices" value="1" checked?={ row.DevicesChecked }/>
+					Sign out every device
+				</label>
+				<button type="button" class={ setBtnClass("neutral", true) } data-settings-confirm-cancel>Cancel</button>
+				<button type="submit" class={ setBtnClass("danger-solid", true) } data-remove-sign-in={ row.Method }>Remove method</button>
+			</form>
+		</div>
+	</div>
+}
+
+// passkeyRowName names a passkey row for a control's label.
+func passkeyRowName(row SettingsSignInRow) string {
+	if row.Name != "" {
+		return "passkey " + row.Name
+	}
+	return "passkey"
+}
+
+// settingsSignInIcon is the method's mark in its square; danger tints it
+// for the confirm strip.
+templ settingsSignInIcon(method, label string, danger bool) {
+	<span
+		class={ "inline-flex size-8 flex-none items-center justify-center rounded-[3px] border bg-console-bg-0",
+			templ.KV("border-console-line-strong text-console-ink-80", !danger),
+			templ.KV("border-console-del/35 text-console-del", danger) }
+		aria-hidden="true"
+	>
+		switch method {
+			case "github":
+				@GitHubMark("size-3.5")
+			case "passkey":
+				@PasskeyMark("size-3.5")
+			default:
+				@OIDCMark(label, "size-3.5")
+		}
+	</span>
+}

@@ -1,0 +1,36 @@
+/* Source of the generated /static/app.css. Build: `bun run build:css`
+ * (part of `bun run build`). Do not edit ui/static/css/app.css directly.
+ *
+ * Tailwind v4 full import (includes preflight base reset). This file is only
+ * the entry point: tokens and rules live in the partials imported below,
+ * split by surface. Each partial declares its own @layer blocks -- layer
+ * placement is load-bearing (utilities must outrank components for the
+ * light-mode overrides), so keep rules in the layer they are in today.
+ * Within a layer, import order still breaks specificity ties; keep related
+ * rules in one file rather than relying on cross-file order.
+ * Utilities are generated on demand from the @source globs.
+ *
+ * The review surfaces (review chrome, diff viewer, comment threads) are NOT
+ * here: they build into a second stylesheet from review.css that only the
+ * pages rendering them load. Utilities stay in this file for every page,
+ * review markup included, since both files share one cascade. */
+@layer theme, base, components, utilities;
+
+@import "tailwindcss";
+@import "./theme.css";
+@import "./base.css";
+@import "./buttons.css";
+@import "./feedback.css";
+@import "./repo.css";
+@import "./stack-ribbon.css";
+@import "./history.css";
+@import "./issues.css";
+@import "./nav.css";
+@import "./polish.css";
+@import "./vivid.css";
+@import "./contrib.css";
+@import "./stars.css";
+
+@source "../views/**/*.templ";
+@source "../components/**/*.templ";
+@source "../widgets/**/*.{ts,tsx}";

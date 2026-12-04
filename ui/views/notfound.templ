@@ -1,0 +1,125 @@
+package views
+
+// NotFound is the styled 404 page. It renders for any browser-facing path
+// the router or a page handler cannot resolve: unmatched routes, missing
+// repos and reviews, and reserved or unknown namespaces. Handlers reach it
+// through ui/server renderNotFound, which stamps the signed-in flag the
+// action buttons switch on.
+//
+// The page is UNAUTHENTICATED and the echoed path is attacker-controlled,
+// so it renders through templ escaping only. It hardcodes the dark console
+// treatment in both themes, same as the login and invite pages.
+
+// NotFoundData is the view model for the 404 page.
+type NotFoundData struct {
+	// Path is the request path that failed to resolve, already truncated
+	// upstream so a garbage URL cannot blow up the terminal block.
+	Path string
+}
+
+templ NotFound(d NotFoundData) {
+	@ConsoleLayout("Page not found", "", "page-console") {
+		<div class="min-h-screen bg-console-bg-0">
+			// grid-cols-[minmax(0,1fr)]: an implicit grid track sizes to its
+			// content's min-content, and the terminal block's nowrap lines
+			// would widen the page past a phone screen instead of scrolling
+			// inside the block.
+			<main
+				class="grid grid-cols-[minmax(0,1fr)] place-items-center min-h-screen px-4 pt-9 pb-11 overflow-auto"
+				style="background: linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(0deg, rgba(255,255,255,0.027) 1px, transparent 1px), #0e1116; background-size: 34px 34px;"
+			>
+				<section class="w-full max-w-[560px] text-center" aria-label="Page not found">
+					<p class="mb-6 font-mono text-[11px] font-semibold tracking-[0.22em] uppercase text-[#7a8090]">HTTP 404 · ref not found</p>
+					<div class="flex items-end justify-center gap-3 mb-7 select-none" aria-hidden="true">
+						<span class="font-mono font-semibold text-[92px] leading-[0.8] text-[#e8eaed]">4</span>
+						@ghostStack()
+						<span class="font-mono font-semibold text-[92px] leading-[0.8] text-[#e8eaed]">4</span>
+					</div>
+					<h1 class="mb-3 text-[19px] font-semibold text-[#e8eaed]">This page is not in the stack</h1>
+					<p class="mb-7 text-[13px] leading-relaxed text-[#9ba1ac]">
+						The address does not point at anything on this server. It may
+						have moved, landed under a new name, or never existed.
+					</p>
+					<div class="mb-8 rounded-md border border-[rgba(255,255,255,0.10)] bg-[rgba(22,26,33,0.94)] px-4 py-3 text-left font-mono text-[12px] leading-[1.8] shadow-[inset_0_1px_0_rgba(255,255,255,0.03),0_22px_80px_rgba(0,0,0,0.42)] overflow-x-auto">
+						<p class="whitespace-nowrap text-[#c8ccd2]"><span class="text-[#5aa0ff]">$</span> gs checkout '{ d.Path }'</p>
+						<p class="whitespace-nowrap text-[#ef6f6c]">error: pathspec did not match any page known to gitstack</p>
+						<p class="whitespace-nowrap text-[#9ba1ac]">hint: check the address, or head back to solid ground</p>
+					</div>
+					<div class="flex flex-wrap items-center justify-center gap-3">
+						if SignedIn(ctx) {
+							<a
+								class="inline-flex items-center justify-center min-h-[38px] px-5 border border-[rgba(255,255,255,0.68)] rounded bg-[#f6f8fa] text-[13px] text-[#111820] font-semibold no-underline hover:border-white hover:bg-white hover:no-underline focus-visible:outline-[2px] focus-visible:outline-[#5aa0ff] focus-visible:outline-offset-2"
+								href="/dashboard"
+							>Back to your repos</a>
+						} else {
+							<a
+								class="inline-flex items-center justify-center min-h-[38px] px-5 border border-[rgba(255,255,255,0.68)] rounded bg-[#f6f8fa] text-[13px] text-[#111820] font-semibold no-underline hover:border-white hover:bg-white hover:no-underline focus-visible:outline-[2px] focus-visible:outline-[#5aa0ff] focus-visible:outline-offset-2"
+								href="/"
+							>Go to the homepage</a>
+							// Full document load: the login page's forms run inline
+							// scripts under their own response's CSP nonce (see
+							// LoginHref).
+							<a
+								class="inline-flex items-center justify-center min-h-[38px] px-5 border border-[rgba(255,255,255,0.18)] rounded bg-transparent text-[13px] text-[#c8ccd2] font-semibold no-underline hover:border-[rgba(255,255,255,0.38)] hover:text-[#e8eaed] hover:no-underline focus-visible:outline-[2px] focus-visible:outline-[#5aa0ff] focus-visible:outline-offset-2"
+								href={ templ.SafeURL(LoginHref(ctx)) }
+								hx-boost="false"
+							>Sign in</a>
+						}
+						// Full document load: /docs is a site page with its own
+						// head (ui.SitePageVersion).
+						<a
+							class="inline-flex items-center justify-center min-h-[38px] px-5 border border-[rgba(255,255,255,0.18)] rounded bg-transparent text-[13px] text-[#c8ccd2] font-semibold no-underline hover:border-[rgba(255,255,255,0.38)] hover:text-[#e8eaed] hover:no-underline focus-visible:outline-[2px] focus-visible:outline-[#5aa0ff] focus-visible:outline-offset-2"
+							href={ templ.URL(SiteHref(ctx, DocsHomeHref())) }
+							hx-boost="false"
+						>Read the docs</a>
+					</div>
+					<p class="mt-10">
+						<a class="inline-flex items-center gap-2 font-mono text-[11px] tracking-[0.16em] uppercase text-[#7a8090] no-underline hover:text-[#c8ccd2] hover:no-underline" href="/">
+							@StackLogo()
+							gitstack
+						</a>
+					</p>
+				</section>
+			</main>
+		</div>
+	}
+}
+
+// ghostStack is the 404 hero mark: the GitStack isometric stack with its top
+// plate reduced to a dashed outline drifting away, standing in for the page
+// that is not there. Geometry matches StackLogo in layout.templ; the drift
+// animation lives in ui/styles/polish.css (gs-404-ghost).
+templ ghostStack() {
+	<svg
+		class="w-[88px] h-[96px]"
+		viewBox="0 0 64 70"
+		aria-hidden="true"
+		focusable="false"
+	>
+		<defs>
+			<linearGradient id="gs-404-top" x1="0" y1="0" x2="0.6" y2="1">
+				<stop offset="0%" stop-color="#7dd3fc"></stop>
+				<stop offset="100%" stop-color="#3b82f6"></stop>
+			</linearGradient>
+		</defs>
+		<path d="M9 50 L32 61.5 L32 64.5 L9 53 Z" fill="#34c56f" fill-opacity="0.16" stroke="#34c56f" stroke-width="2" stroke-linejoin="round"></path>
+		<path d="M32 61.5 L55 50 L55 53 L32 64.5 Z" fill="#34c56f" fill-opacity="0.24" stroke="#34c56f" stroke-width="2" stroke-linejoin="round"></path>
+		<path d="M32 38.5 L55 50 L32 61.5 L9 50 Z" fill="#34c56f" fill-opacity="0.10" stroke="#34c56f" stroke-width="2" stroke-linejoin="round"></path>
+		<path d="M15 45 L32 53.5 L32 58.5 L15 50 Z" fill="#1e3a8a"></path>
+		<path d="M32 53.5 L49 45 L49 50 L32 58.5 Z" fill="#1e40af"></path>
+		<path d="M32 36.5 L49 45 L32 53.5 L15 45 Z" fill="url(#gs-404-top)"></path>
+		<path d="M15 34 L32 42.5 L32 47.5 L15 39 Z" fill="#1e3a8a"></path>
+		<path d="M32 42.5 L49 34 L49 39 L32 47.5 Z" fill="#1e40af"></path>
+		<path d="M32 25.5 L49 34 L32 42.5 L15 34 Z" fill="url(#gs-404-top)"></path>
+		<g class="gs-404-ghost">
+			<path
+				d="M32 8.5 L49 17 L32 25.5 L15 17 Z"
+				fill="rgba(90,160,255,0.08)"
+				stroke="#5aa0ff"
+				stroke-width="1.5"
+				stroke-dasharray="4 3"
+				stroke-linejoin="round"
+			></path>
+		</g>
+	</svg>
+}

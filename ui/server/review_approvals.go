@@ -1,0 +1,207 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+
+	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/server/gitserver"
+	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
+	"github.com/alethi-dev/gitstack/internal/server/review/projection"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
+	"github.com/alethi-dev/gitstack/internal/server/tracing"
+	"github.com/alethi-dev/gitstack/ui/views"
+)
+
+// The dashboard, the stacks page, and the repo home's stack rows judge
+// approval with the same evaluator as the land gate (reviewpolicy.
+// EvaluateApprovals), fed from the cached repo facts: the landing policy on
+// the base branch and which reviews change an owner-controlled file.
+
+// factsApproval evaluates rv's approval for caller (nil: as automerge sees
+// it, with no owner bypass, which is what "approved" means on a chip).
+// orgMembers are the org members whose LGTM counts (orgApprovers);
+// prAuthors are the accounts of a PR-synced review's GitHub author
+// (readPRAuthors), whose LGTM does not.
+func factsApproval(rec *registry.Repo, facts *repoFacts, lgtm map[string]map[string]projection.LGTM,
+	resolve func(string) (string, string, bool), orgMembers []string, prAuthors map[string][]string,
+	rv *store.Review, caller *reviewpolicy.Approver) reviewpolicy.ApprovalStatus {
+	touches := facts != nil && facts.TouchesPolicy[rv.ReviewID]
+	st, _ := reviewpolicy.EvaluateApprovals(facts.landingPolicy(), reviewpolicy.ApprovalInput{
+		Repo: rec, Review: rv, LGTMs: lgtm[rv.ReviewID], ResolveUser: resolve, OrgMembers: orgMembers,
+		PRAuthors:     prAuthors[rv.ReviewID],
+		TouchesPolicy: func() (bool, error) { return touches, nil },
+		ChangedFiles: func() ([]string, error) {
+			if files, ok := facts.changedFiles(rv.ReviewID); ok {
+				return files, nil
+			}
+			return nil, errChangedFilesUnknown
+		},
+	}, caller)
+	return st
+}
+
+var errChangedFilesUnknown = errors.New("changed files not listed")
+
+// readPRAuthors reads, by review id, the accounts linked to the GitHub
+// author of each review in facts mirrored from a pull request, and the
+// authors of the reviews an abandon absorbed into each
+// (reviewpolicy.PRAuthors), through p, which reads the accounts once and
+// only when one has a PR author, and the absorbed reviews only with a
+// loader (reviewLoader). A failed read is logged and leaves them out.
+func readPRAuthors(ctx context.Context, p *reviewpolicy.PRAuthors, facts *repoFacts) map[string][]string {
+	out := map[string][]string{}
+	if facts == nil {
+		return out
+	}
+	for _, stack := range facts.Stacks {
+		for _, rv := range stack.Reviews {
+			if rv.OriginAuthor != "" || len(reviewpolicy.AbsorbedReviewIDs(rv)) > 0 {
+				out[rv.ReviewID] = p.Of(ctx, rv)
+			}
+		}
+	}
+	return out
+}
+
+// reviewLoader loads repo's reviews by id, for
+// reviewpolicy.PRAuthors.WithReviews: the authors of a review an abandon
+// absorbed are authors of the one that absorbed it.
+func (s *Server) reviewLoader(repo gitserver.RepoID) func(ctx context.Context, reviewID string) (*store.Review, error) {
+	reviews := s.reviews()
+	return func(ctx context.Context, reviewID string) (*store.Review, error) {
+		rec, err := reviews.Review(ctx, repo, reviewID)
+		if err != nil {
+			return nil, err
+		}
+		return &rec.Review, nil
+	}
+}
+
+// orgApprovers lists the members of the org that owns rec whose LGTM the
+// approval policy counts (reviewpolicy.OrgApprovers); nil for a personal
+// repo, or when the server has no org membership store.
+func (s *Server) orgApprovers(ctx context.Context, rec *registry.Repo) []string {
+	if s.opts.OrgMembers == nil {
+		return nil
+	}
+	return reviewpolicy.OrgApprovers(ctx, rec, s.opts.OrgMembers.ListByOrg, s.opts.Users)
+}
+
+// repoHomeReviews is the repo home's review state from the git side: the
+// repo's facts (stack lines, landing policy) and each open review's approval.
+// When the facts can't be read the page still renders: approvals are left
+// out (logged, as they always were) and the stack lines are read branch by
+// branch instead (repoHomeUncoveredByBranch, loadStackDescriptions).
+type repoHomeReviews struct {
+	facts     *repoFacts
+	factsErr  error
+	approvals map[string]reviewpolicy.ApprovalStatus
+	// reviews and repo serve the branch-by-branch reads when factsErr is
+	// set.
+	reviews gitserver.ReviewReads
+	repo    gitserver.RepoID
+}
+
+// loadRepoHomeReviews reads the repo's facts once for the repo home's stack
+// rows, uncovered segments and approvals.
+func (s *Server) loadRepoHomeReviews(ctx context.Context, rec *registry.Repo, agg *views.OpenReviewsByBranch) repoHomeReviews {
+	sctx, endSpan := tracing.Start(ctx, "repohome.facts")
+	facts, err := s.loadRepoFacts(sctx, rec)
+	endSpan()
+	sctx, endSpan = tracing.Start(ctx, "repohome.approvals")
+	approvals := s.repoHomeApprovals(sctx, rec, facts, err, agg)
+	endSpan()
+	return repoHomeReviews{
+		facts: facts, factsErr: err, approvals: approvals,
+		reviews: s.reviews(), repo: rec.RepoID(),
+	}
+}
+
+// repoHomeApprovals evaluates every open review in agg under the repo's
+// approval policy, as automerge would (no owner bypass): the repo home's
+// stack rows mark a review approved only when the policy is met, and say
+// what is missing otherwise. Best-effort: a read failure logs and leaves
+// every review unapproved.
+func (s *Server) repoHomeApprovals(ctx context.Context, rec *registry.Repo, facts *repoFacts, factsErr error, agg *views.OpenReviewsByBranch) map[string]reviewpolicy.ApprovalStatus {
+	if agg == nil || rec == nil {
+		return nil
+	}
+	var ids []string
+	for _, branch := range agg.Branches {
+		for _, review := range branch.Reviews {
+			ids = append(ids, review.ReviewID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if factsErr != nil {
+		log.WarnContext(ctx, "repo home approvals facts", "err", factsErr)
+		return nil
+	}
+	states, err := s.reviewLGTMs(ctx, rec.RepoID(), ids)
+	if err != nil {
+		log.WarnContext(ctx, "repo home lgtm state", "err", err)
+		return nil
+	}
+	resolve := reviewpolicy.UserResolver(ctx, s.opts.Users)
+	orgMembers := s.orgApprovers(ctx, rec)
+	prAuthors := readPRAuthors(ctx, reviewpolicy.NewPRAuthors(s.opts.Users).WithReviews(s.reviewLoader(rec.RepoID())), facts)
+	out := make(map[string]reviewpolicy.ApprovalStatus, len(ids))
+	for _, stack := range facts.Stacks {
+		for _, rv := range stack.Reviews {
+			out[rv.ReviewID] = factsApproval(rec, facts, states, resolve, orgMembers, prAuthors, rv, nil)
+		}
+	}
+	return out
+}
+
+// approvalNote is what a review still needs, for a stack card or a status
+// tooltip: "" when approved, and "" for the plain "needs an LGTM" of the
+// default policy, which the LGTM icon already says (one a path rule asks
+// for names the rule, so it shows, as does a pull request whose pusher is
+// unknown, which no LGTM meets).
+func approvalNote(st reviewpolicy.ApprovalStatus) string {
+	if st.Approved() {
+		return ""
+	}
+	if st.UnknownPusher {
+		return st.Summary()
+	}
+	if st.Code == reviewpolicy.CodeNoLGTM && st.LGTMs == 0 && st.Needed == 1 && len(st.Waiting) == 0 && !st.OwnerLGTMNeeded &&
+		st.Rule == "" && !st.FilesUnknown {
+		return ""
+	}
+	return st.Summary()
+}
+
+// approvalStatusShort words an unmet approval policy for the stacks page's
+// status column: "Needs 1 more LGTM", "Waiting on dev2", "Needs owner
+// LGTM", "Unknown pusher", "Invalid policy", "Policy unavailable". "" for the default "needs an LGTM", which the
+// column's own "Needs LGTM" already says.
+func approvalStatusShort(st reviewpolicy.ApprovalStatus) string {
+	if st.UnknownPusher && (st.Code == reviewpolicy.CodeNoLGTM || st.Code == reviewpolicy.CodeOwnersApproval) {
+		return "Unknown pusher"
+	}
+	switch st.Code {
+	case reviewpolicy.CodeNoLGTM:
+		if st.LGTMs == 0 && st.Needed == 1 {
+			return ""
+		}
+		n := st.MoreLGTMs()
+		return "Needs " + strconv.Itoa(n) + " more " + pluralWord(n, "LGTM", "LGTMs")
+	case reviewpolicy.CodeReviewersPending:
+		return "Waiting on " + strings.Join(st.Waiting, ", ")
+	case reviewpolicy.CodeOwnersApproval:
+		return "Needs owner LGTM"
+	case reviewpolicy.CodePolicyInvalid:
+		return "Invalid policy"
+	case reviewpolicy.CodePolicyUnavailable:
+		return "Policy unavailable"
+	}
+	return ""
+}

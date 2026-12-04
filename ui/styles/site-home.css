@@ -1,0 +1,3603 @@
+/* The homepage's styles (views.HomePage, ui/views/site_home.templ), moved
+ * from the React site's homepage stylesheets with the class names kept.
+ * Imported by site.css, so only the site pages load it.
+ *
+ * Page chrome reads the --mk-* tokens (site.css), which are the console
+ * palette, so both themes follow the app's. The figures (the stack card,
+ * the mid-stack rail, the terminals, pricing) are drawn as app panels in
+ * the page's theme (.hm-app). The hero's review page and the live demo's
+ * frame are screenshots of the app (.hm-console) and stay dark in both
+ * themes.
+ *
+ * Motion model: every animated block carries data-anim="static|armed|play"
+ * (home.js). "static" is the server-rendered, no-JS and reduced-motion
+ * state and always shows the final content; "armed" hides content that is
+ * about to animate (only ever set on blocks still below the fold); "play"
+ * runs the one-shot animation. Nothing loops except the typing caret. */
+@layer components {
+  /* =======================================================================
+   * Hero headline (homeHeadline in site_home.templ). The headline spans
+   * the full width; below it the subtitle and actions sit left of the
+   * stack figure (below). At 1024px and up the figure rises into the
+   * empty space right of the headline's second line; below that the
+   * small drawing stands in (.hs-smallfig).
+   *
+   * The text fades in once on first paint, 100ms apart. Base styles are
+   * the final frame; keyframes supply the start with fill-mode both, so the
+   * server-rendered HTML animates with no JS gate and reduced motion (no
+   * animation) shows the end state.
+   * ===================================================================== */
+
+  .hs-hero {
+    --h1fs: clamp(42px, 8.2vw, 104px);
+    --pfs: clamp(17px, 1.9vw, 21px);
+    --fig: clamp(408px, 43vw, 580px);
+    /* Key-word color (console palette). */
+    --hs-blue: var(--color-console-blue);
+    --hs-ease: cubic-bezier(0.25, 0.6, 0.3, 1);
+    position: relative;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+  }
+
+  .hs-h1 {
+    margin: 0;
+    font-family: "Inter Tight", system-ui, sans-serif;
+    font-weight: 700;
+    font-size: var(--h1fs);
+    line-height: 0.96;
+    letter-spacing: -0.045em;
+    color: var(--mk-ink-95);
+  }
+  .hs-line {
+    display: block;
+  }
+  .hs-key-blue {
+    color: var(--hs-blue);
+  }
+
+  .hs-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hs-sub {
+    margin: 36px 0 0;
+    max-width: 600px;
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: var(--pfs);
+    line-height: 1.55;
+    color: var(--mk-ink-70);
+  }
+  .hs-cta {
+    margin-top: 40px;
+  }
+  .hs-cta .hm-signup {
+    align-items: flex-start;
+  }
+  .hs-cta .hm-signup-row {
+    justify-content: flex-start;
+  }
+
+  /* Below 1024px the big figure (with titles) does not fit, so the small
+     drawing (heroStack compact) stands in: on phones centered above the
+     headline, with the subtitle a size down so the actions stay on the
+     first screen; on tablets right of the subtitle and actions, its
+     spread-out plates rising into the space right of the headline's short
+     second line. */
+  .hs-smallfig {
+    display: none;
+  }
+  @media (max-width: 767px) {
+    .hs-smallfig {
+      display: flex;
+      justify-content: center;
+      margin-bottom: 28px;
+    }
+    .hs-smallfig .hk-compact {
+      width: min(320px, 100%);
+    }
+    .hs-sub {
+      margin-top: 28px;
+      font-size: 15.5px;
+      line-height: 1.5;
+    }
+    .hs-cta {
+      margin-top: 32px;
+    }
+  }
+  /* Short phones: a smaller figure, so the actions stay on the first screen. */
+  @media (max-width: 767px) and (max-height: 720px) {
+    .hs-smallfig {
+      margin-bottom: 20px;
+    }
+    .hs-smallfig .hk-compact {
+      width: 250px;
+    }
+  }
+  @media (min-width: 768px) and (max-width: 1023px) {
+    .hs-hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 300px;
+      grid-template-areas:
+        "h1 h1"
+        "copy fig";
+      column-gap: 32px;
+    }
+    .hs-h1 {
+      grid-area: h1;
+    }
+    .hs-body {
+      display: contents;
+    }
+    .hs-copy {
+      grid-area: copy;
+    }
+    .hs-smallfig {
+      grid-area: fig;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding-top: 36px;
+    }
+    .hs-smallfig .hk-compact {
+      width: 300px;
+    }
+  }
+
+  /* The figure's plates start 12.9% of its width below its top edge (the
+     spread-out frame); pull it up so that edge clears the headline's first
+     line by 24px. */
+  @media (min-width: 1024px) {
+    .hs-body {
+      grid-template-columns: minmax(0, 1fr) var(--fig);
+      column-gap: 40px;
+    }
+    .hs-body .hk-stack {
+      display: block;
+      margin-top: calc(24px - var(--h1fs) * 0.96 - var(--fig) * 0.129);
+    }
+  }
+
+  /* ---------- motion ---------- */
+  @media (prefers-reduced-motion: no-preference) {
+    .hs-in {
+      animation: hsIn 700ms var(--hs-ease) var(--d, 0ms) both;
+    }
+  }
+  @keyframes hsIn {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+
+  /* =======================================================================
+   * Hero stack figure (heroStack in site_home.templ). Timeline from
+   * first paint, one change at a time:
+   *
+   *   700ms              the figure fades in: four dashed "open" plates
+   *                      spread out over main
+   *   1900/2700/3500/4300 R1..R4 fill brand blue and read LGTM
+   *   5300ms             the plates settle onto main, 90ms apart, R1 first
+   *   6400ms             main edges green: "landed in order"
+   *
+   * Base styles are the final frame (settled, all LGTM, landed); keyframes
+   * supply the start states with fill-mode both, so the server-rendered HTML
+   * animates with no JS gate and reduced motion shows the end state. The
+   * approved plates are the logo's colors in both themes; everything else
+   * follows the page theme.
+   * ===================================================================== */
+
+  .hk-stack {
+    display: none;
+    --hk-pend-top: #0f151d;
+    --hk-pend-side: #0b1017;
+    --hk-pend-side-r: #0e141c;
+    --hk-pend-edge: #5a606e;
+    --hk-pend-edge-side: #3a4050;
+    --hk-base-top: #121922;
+    --hk-base-edge: rgba(255, 255, 255, 0.2);
+    --hk-base-edge-side: rgba(255, 255, 255, 0.14);
+    --hk-green: #6ad28d;
+    --hk-green-fill: rgba(106, 210, 141, 0.08);
+    --hk-lead: rgba(255, 255, 255, 0.2);
+    --hk-id: #9ba1ac;
+    --hk-dim: #7a8090;
+    --hk-title: #c8ccd2;
+  }
+  [data-theme="light"] .hk-stack {
+    --hk-pend-top: #f6f8fa;
+    --hk-pend-side: #e9edf2;
+    --hk-pend-side-r: #dfe4ea;
+    --hk-pend-edge: rgba(37, 45, 54, 0.38);
+    --hk-pend-edge-side: rgba(37, 45, 54, 0.2);
+    --hk-base-top: #eef1f5;
+    --hk-base-edge: rgba(37, 45, 54, 0.24);
+    --hk-base-edge-side: rgba(37, 45, 54, 0.16);
+    --hk-green: #15803d;
+    --hk-green-fill: rgba(21, 128, 61, 0.08);
+    --hk-lead: rgba(37, 45, 54, 0.25);
+    --hk-id: rgba(37, 45, 54, 0.7);
+    --hk-dim: rgba(37, 45, 54, 0.55);
+    --hk-title: rgba(17, 23, 29, 0.85);
+  }
+  .hk-stack svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  /* ---------- plates ---------- */
+  .hk-base-side {
+    fill: var(--hk-pend-side);
+    stroke: var(--hk-base-edge-side);
+    stroke-width: 1;
+  }
+  .hk-base-side.hk-r {
+    fill: var(--hk-pend-side-r);
+  }
+  .hk-base-top {
+    fill: var(--hk-base-top);
+    stroke: var(--hk-base-edge);
+    stroke-width: 1.25;
+  }
+  .hk-glow {
+    fill: var(--hk-green-fill);
+    stroke: var(--hk-green);
+    stroke-width: 1.5;
+    opacity: 0.55;
+  }
+  .hk-side {
+    fill: var(--hk-pend-side);
+    stroke: var(--hk-pend-edge-side);
+    stroke-width: 1;
+  }
+  .hk-side.hk-r {
+    fill: var(--hk-pend-side-r);
+  }
+  .hk-top {
+    fill: var(--hk-pend-top);
+    stroke: var(--hk-pend-edge);
+    stroke-width: 1.25;
+    stroke-dasharray: 5 4;
+  }
+
+  /* ---------- labels ---------- */
+  .hk-lead {
+    stroke: var(--hk-lead);
+    stroke-width: 1;
+  }
+  .hk-stack text {
+    font-family: "IBM Plex Mono", monospace;
+  }
+  .hk-id {
+    font-size: 12px;
+    font-weight: 600;
+    fill: var(--hk-id);
+  }
+  .hk-main {
+    font-weight: 500;
+    fill: var(--hk-title);
+  }
+  .hk-state {
+    font-size: 10.5px;
+    fill: var(--hk-dim);
+  }
+  .hk-lgtm {
+    font-weight: 600;
+    fill: var(--hk-green);
+  }
+  .hk-stack .hk-title {
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 13px;
+    fill: var(--hk-title);
+  }
+  .hk-stack .hk-landed {
+    fill: var(--hk-green);
+  }
+  .hk-open,
+  .hk-was-base {
+    opacity: 0;
+  }
+
+  /* The pending plate's strokes straddle its edges, so the approved fill
+     laid over it (.hk-ok) cannot cover their outer half: in the final frame
+     the dashed outline would peek around every approved plate. Hide the
+     pending plate once it is approved (the final frame); the motion block
+     keeps it until its approved fill has fully faded in. */
+  .hk-plate > .hk-side,
+  .hk-plate > .hk-top {
+    opacity: 0;
+  }
+
+  /* ---------- phone figure ---------- */
+  .hk-compact {
+    --hk-spread: -14px;
+    display: block;
+    width: 250px;
+  }
+  .hk-compact .hk-id {
+    font-size: 11px;
+  }
+  .hk-compact .hk-state {
+    font-size: 10px;
+  }
+  .hk-stack.hk-compact .hk-title {
+    font-size: 11px;
+  }
+
+  /* ---------- motion ---------- */
+  @media (prefers-reduced-motion: no-preference) {
+    .hk-stack svg {
+      animation: hkUp 700ms cubic-bezier(0.25, 0.6, 0.3, 1) 700ms both;
+    }
+    .hk-plate {
+      animation: hkSettle 900ms cubic-bezier(0.5, 0, 0.2, 1) calc(5300ms + var(--k) * 90ms) both;
+    }
+    .hk-ok {
+      animation: hkIn 520ms ease var(--g) both;
+    }
+    .hk-plate > .hk-side,
+    .hk-plate > .hk-top {
+      animation: hkOut 1ms linear calc(var(--g) + 520ms) both;
+    }
+    .hk-open {
+      animation: hkOut 200ms ease var(--g) both;
+    }
+    .hk-lgtm {
+      animation: hkIn 300ms ease calc(var(--g) + 160ms) both;
+    }
+    .hk-was-base {
+      animation: hkOut 200ms ease 6400ms both;
+    }
+    .hk-landed {
+      animation: hkIn 400ms ease 6550ms both;
+    }
+    .hk-glow {
+      animation: hkGlow 1200ms ease 6400ms both;
+    }
+  }
+
+  @keyframes hkUp {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  @keyframes hkIn {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes hkOut {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  /* Spread-out plates sit 30px per level above their settled place (14px
+     in the phone figure). */
+  @keyframes hkSettle {
+    from {
+      transform: translateY(calc(var(--k) * var(--hk-spread, -30px)));
+    }
+  }
+  @keyframes hkGlow {
+    0% {
+      opacity: 0;
+    }
+    35% {
+      opacity: 1;
+    }
+  }
+
+  /* =======================================================================
+   * The problem figure (homeProblemFigure): the same branch as one pull
+   * request and as a stack, drawn as bars of diff ticks lit by how
+   * closely they were read. Final frame: the pull request's light fades a
+   * tenth of the way in and its bug merges unread; every stack segment is
+   * lit and the bug is caught. */
+  .pf-fig {
+    margin: 0;
+    border: 1px solid var(--c-line-strong);
+    border-radius: 4px;
+    background: var(--c-bg0);
+    box-shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.6);
+    color: var(--c-ink95);
+  }
+  .pf-cap {
+    margin: 18px 0 0;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--mk-ink-70);
+  }
+  .pf-row {
+    display: grid;
+    grid-template-columns: 214px minmax(0, 1fr) 150px;
+    align-items: center;
+    gap: 28px;
+    padding: 34px 28px 30px;
+  }
+  .pf-row + .pf-row {
+    border-top: 1px solid var(--c-line-strong);
+  }
+  .pf-label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .pf-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--c-ink95);
+  }
+  .pf-name svg {
+    flex: none;
+    color: var(--c-ink50);
+  }
+  .pf-meta {
+    display: inline-flex;
+    gap: 10px;
+    padding-left: 20px;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 11.5px;
+    color: var(--c-ink50);
+  }
+  .pf-size .add {
+    color: var(--c-add);
+  }
+  .pf-size .del {
+    color: var(--c-del);
+  }
+  .pf-track {
+    position: relative;
+  }
+  .pf-bar {
+    display: flex;
+    gap: 9px;
+    height: 56px;
+    padding: 0 10px;
+    box-sizing: border-box;
+    border: 1px solid var(--c-line-strong);
+    border-radius: 3px;
+    background: var(--c-bg1);
+  }
+  .pf-tk {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+  }
+  .pf-ln {
+    display: block;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--c-blue);
+  }
+  /* One pull request: full light for the first tenth, then it fades. */
+  .is-pr .pf-tk {
+    opacity: clamp(0.09, calc(1 - (var(--x) - 0.09) * 5), 1);
+  }
+  .pf-ln.is-bad {
+    background: var(--c-del);
+  }
+  /* The pull request's bug column stays lit for its pin; its other lines
+     fade with their neighbours, and the bad line shows dimmed. */
+  .is-pr .pf-tk.is-bug {
+    opacity: 1;
+  }
+  .is-pr .pf-tk.is-bug .pf-ln {
+    opacity: 0.09;
+  }
+  .is-pr .pf-tk.is-bug .pf-ln.is-bad {
+    opacity: 0.6;
+  }
+  .pf-pin {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    left: 50%;
+    width: max-content;
+    translate: -50% 0;
+    padding: 0 6px;
+    border-radius: 3px;
+    background: var(--c-del);
+    color: var(--c-bg0);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 17px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .pf-pin::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    width: 1px;
+    height: 10px;
+    background: inherit;
+  }
+  .is-stack .pf-pin {
+    background: var(--c-amber);
+  }
+  .pf-scale {
+    position: relative;
+    height: 14px;
+    margin-top: 8px;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 10.5px;
+    line-height: 14px;
+    color: var(--c-ink50);
+  }
+  .pf-scale span {
+    position: absolute;
+    top: 0;
+    white-space: nowrap;
+  }
+  .pf-scale-read {
+    left: 0;
+    color: var(--c-blue);
+  }
+  .pf-scale-skim {
+    left: 13%;
+  }
+  .pf-scale-never {
+    left: 42%;
+    color: var(--c-ink38);
+  }
+  .pf-segs {
+    display: flex;
+    gap: 8px;
+  }
+  .pf-seg {
+    min-width: 0;
+  }
+  .pf-seg .pf-bar {
+    padding: 0 4px;
+    border-color: color-mix(in srgb, var(--c-blue) 45%, transparent);
+  }
+  .pf-seg-id {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 10.5px;
+    line-height: 14px;
+    color: var(--c-ink50);
+    white-space: nowrap;
+  }
+  .pf-seg-id b {
+    font-weight: 600;
+    color: var(--c-ink80);
+  }
+  .pf-seg-id svg {
+    color: var(--c-add);
+  }
+  /* The outcome: both rows were approved; only the result differs. */
+  .pf-out {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-left: 22px;
+    border-left: 1px solid var(--c-line-strong);
+  }
+  .pf-out-sub {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 11px;
+    color: var(--c-ink50);
+  }
+  .pf-out-main {
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .is-bad .pf-out-main {
+    color: var(--c-del);
+  }
+  .is-good .pf-out-main {
+    color: var(--c-add);
+  }
+  @media (max-width: 899px) {
+    .pf-row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+      padding: 22px 18px 20px;
+    }
+    .pf-meta {
+      padding-left: 0;
+    }
+    .pf-label {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+    .pf-track {
+      margin-top: 22px;
+    }
+    .pf-out {
+      flex-direction: row;
+      align-items: baseline;
+      justify-content: space-between;
+      padding: 14px 0 0;
+      border-left: 0;
+      border-top: 1px solid var(--c-line);
+    }
+  }
+  @media (max-width: 559px) {
+    .pf-bar {
+      gap: 4px;
+      height: 44px;
+      padding: 0 5px;
+    }
+    .pf-seg .pf-bar {
+      padding: 0 4px;
+    }
+    .pf-tk {
+      gap: 3px;
+    }
+    .pf-segs {
+      gap: 5px;
+    }
+    .pf-seg-size {
+      display: none;
+    }
+    .pf-seg-id {
+      gap: 4px;
+    }
+    .pf-scale-skim {
+      left: 15%;
+    }
+    .pf-scale-never {
+      left: 50%;
+    }
+  }
+
+  /* Motion: one beat. The bars are there from the start; the pins and
+     the two outcomes fade in together. */
+  .pf-fig[data-anim="armed"] .pf-pin,
+  .pf-fig[data-anim="armed"] .pf-out {
+    opacity: 0;
+  }
+  .pf-fig[data-anim="play"] .pf-pin,
+  .pf-fig[data-anim="play"] .pf-out {
+    animation: pfIn 400ms ease 300ms both;
+  }
+  @keyframes pfIn {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* =======================================================================
+   * The page: shell, sections, the hero, the replicas, terminals, the
+   * figures and the index. Kept after the hero and problem figure blocks:
+   * .hm-console's ink wins over .pf-fig's.
+   * ===================================================================== */
+
+  /* ---------- console palette ----------
+     The dark values of ui/styles/theme.css's --color-console-* tokens,
+     pinned here rather than read from them: those tokens turn light under
+     [data-theme="light"], and the replicas stay dark in both themes, like
+     screenshots of the app. */
+  .hm-console {
+    --c-bg0: #0e1116;
+    --c-bg1: #161a21;
+    --c-bg2: #1d222b;
+    --c-ink95: #e8eaed;
+    --c-ink80: #c8ccd2;
+    --c-ink65: #9ba1ac;
+    --c-ink50: #7a8090;
+    --c-ink38: #5a606e;
+    --c-ink22: #3a4050;
+    --c-line: rgba(255, 255, 255, 0.06);
+    --c-line-strong: rgba(255, 255, 255, 0.1);
+    --c-blue: #5aa0ff;
+    --c-blue-bg: rgba(90, 160, 255, 0.1);
+    --c-add: #6ad28d;
+    --c-del: #ef6f6c;
+    --c-amber: #f5b95a;
+    --c-landed: #9d7cf0;
+    color: var(--c-ink80);
+    font-family: "IBM Plex Sans", system-ui, sans-serif;
+  }
+  /* The figures drawn as app panels: the same variables, read from the
+     console tokens, so they follow the page's theme. */
+  .hm-app {
+    --c-bg0: var(--color-console-bg-0);
+    --c-bg1: var(--color-console-bg-1);
+    --c-bg2: var(--color-console-bg-2);
+    --c-ink95: var(--color-console-ink-95);
+    --c-ink80: var(--color-console-ink-80);
+    --c-ink65: var(--color-console-ink-65);
+    --c-ink50: var(--color-console-ink-50);
+    --c-ink38: var(--color-console-ink-38);
+    --c-ink22: var(--color-console-ink-22);
+    --c-line: var(--color-console-line);
+    --c-line-strong: var(--color-console-line-strong);
+    --c-blue: var(--color-console-blue);
+    --c-blue-bg: var(--color-console-blue-bg);
+    --c-add: var(--color-console-add);
+    --c-del: var(--color-console-del);
+    --c-amber: var(--color-console-amber);
+    --c-landed: var(--color-console-landed);
+    color: var(--c-ink80);
+    font-family: "IBM Plex Sans", system-ui, sans-serif;
+  }
+
+  /* ---------- page shell ---------- */
+  .hm-page {
+    background: var(--mk-paper);
+    color: var(--mk-ink-95);
+    overflow-x: clip;
+  }
+  .hm-mono {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+  }
+  .hm-page code {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 0.86em;
+    background: var(--color-console-bg-2);
+    border: 1px solid var(--mk-border-faint);
+    border-radius: 3px;
+    padding: 1px 5px;
+    white-space: nowrap;
+    color: var(--mk-ink-95);
+  }
+  .hm-arrow-link {
+    color: var(--mk-ink-70);
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .hm-arrow-link:hover {
+    color: var(--mk-ink-95);
+  }
+  .hm-arrow-link .ar {
+    display: inline-block;
+    margin-left: 4px;
+    color: var(--mk-blue);
+    transition: transform 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .hm-arrow-link:hover .ar {
+    transform: translateX(3px);
+  }
+  .hm-arrow-link:focus-visible,
+  .hm-page button:focus-visible,
+  .hm-page a:focus-visible {
+    outline: 2px solid var(--mk-blue);
+    outline-offset: 3px;
+  }
+
+  /* ---------- sections ---------- */
+  .hm-sec {
+    scroll-margin-top: 72px;
+    padding: 88px 16px;
+  }
+  .hm-sec-inner {
+    max-width: 1120px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+  }
+  @media (min-width: 820px) {
+    .hm-sec {
+      padding: 112px 32px;
+    }
+  }
+  /* Wide screens leave a left column for the floating stack index. */
+  @media (min-width: 1280px) {
+    .hm-sec {
+      padding: 120px 32px 120px 288px;
+    }
+    .hm-sec-inner {
+      margin: 0;
+    }
+  }
+  .hm-h2 {
+    margin: 0;
+    font-family: "Inter Tight", system-ui, sans-serif;
+    font-weight: 700;
+    font-size: clamp(34px, 5.2vw, 60px);
+    line-height: 1.04;
+    letter-spacing: -0.04em;
+    color: var(--mk-ink-95);
+    max-width: 980px;
+  }
+  .hm-lede {
+    margin: 0;
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: clamp(16.5px, 1.6vw, 19px);
+    line-height: 1.6;
+    color: var(--mk-ink-70);
+    max-width: 740px;
+  }
+  .hm-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    margin-top: 12px;
+    align-items: start;
+  }
+  @media (min-width: 900px) {
+    .hm-cols.mid {
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      gap: 32px;
+    }
+  }
+  /* ---------- stage (homeStage) ----------
+   * Every section sets its copy on a surface, and the kind of surface
+   * changes from section to section so the page has a rhythm:
+   *   stack, split, head  a card a step lighter than the page, a dot grid
+   *                       fading in toward one corner, a glow behind the
+   *                       figure;
+   *   band, center        a full-bleed band (the dots fading in from the
+   *                       right, or under a centered glow), no card on it;
+   *   window              the copy is the title bar of the figure's window.
+   * The agents section is a grid of tiles (.hm-bento). There are no rules
+   * between sections; the gaps between surfaces separate them. */
+  .hm-page {
+    --hm-stage-bg: var(--color-console-bg-1);
+    --hm-stage-dot: color-mix(in srgb, var(--mk-ink-95) 16%, transparent);
+    --hm-bleed-left: 0px;
+  }
+  [data-theme="light"] .hm-page {
+    --hm-stage-dot: color-mix(in srgb, var(--mk-ink-95) 18%, transparent);
+  }
+  @media (min-width: 1280px) {
+    .hm-page {
+      --hm-bleed-left: 264px;
+    }
+  }
+  .hm-sec.is-staged {
+    padding-top: 28px;
+    padding-bottom: 28px;
+  }
+  .hm-hero + .hm-sec.is-staged {
+    padding-top: 72px;
+  }
+  .hm-stage {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+    padding: 28px 18px 24px;
+    border: 1px solid var(--mk-border-faint);
+    border-radius: 12px;
+    background: var(--hm-stage-bg);
+  }
+  .hm-stage::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-image: radial-gradient(var(--hm-stage-dot) 1px, transparent 1.3px);
+    background-size: 20px 20px;
+    mask-image: radial-gradient(130% 110% at 100% 100%, #000 15%, transparent 80%);
+    pointer-events: none;
+  }
+  .hm-stage::after {
+    content: "";
+    position: absolute;
+    right: -10%;
+    bottom: -30%;
+    z-index: -1;
+    width: 70%;
+    height: 90%;
+    background: radial-gradient(closest-side, var(--hm-glow), transparent);
+    pointer-events: none;
+  }
+  .hm-stage-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+  .hm-stage .hm-h2 {
+    font-size: clamp(28px, 3.4vw, 40px);
+    line-height: 1.08;
+    letter-spacing: -0.035em;
+    max-width: 760px;
+  }
+  .hm-stage .hm-lede {
+    font-size: clamp(16px, 1.4vw, 17.5px);
+    max-width: 640px;
+  }
+  .hm-stage-body {
+    min-width: 0;
+  }
+  .hm-stage-aside {
+    margin-top: 12px;
+  }
+  @media (min-width: 820px) {
+    .hm-stage {
+      padding: 48px 44px 44px;
+      gap: 40px;
+    }
+  }
+  /* Phones: a narrower gutter and padding, so the figures keep their width. */
+  @media (max-width: 559px) {
+    .hm-sec.is-staged {
+      padding-left: 8px;
+      padding-right: 8px;
+    }
+    .hm-stage {
+      padding: 26px 14px 20px;
+      border-radius: 10px;
+    }
+  }
+  @media (min-width: 1000px) {
+    .hm-stage.is-split,
+    .hm-stage.is-band {
+      display: grid;
+      gap: 48px;
+      align-items: start;
+    }
+    .hm-stage.is-split {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    }
+    .hm-stage.is-split .hm-h2,
+    .hm-stage.is-band .hm-h2,
+    .hm-stage.is-head .hm-h2 {
+      font-size: clamp(28px, 2.9vw, 36px);
+    }
+    .hm-stage.is-split .hm-stage-aside {
+      margin-top: 20px;
+    }
+    /* The figure sits on the stage's floor, level with the aside's foot. */
+    .hm-stage.is-split .hm-stage-body {
+      align-self: end;
+    }
+  }
+
+  /* Band and center: the section is the surface, full bleed (on wide
+     screens it starts beside the page index and runs off the right edge).
+     The stage inside is unboxed and static, so its texture and glow cover
+     the whole band. */
+  .hm-sec.is-bleed {
+    position: relative;
+    isolation: isolate;
+    margin: 28px 0;
+    padding-top: 80px;
+    padding-bottom: 80px;
+  }
+  .hm-sec.is-bleed::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 var(--hm-bleed-left);
+    z-index: -2;
+    border-block: 1px solid var(--mk-border-faint);
+    background: var(--hm-stage-bg);
+  }
+  @media (min-width: 1280px) {
+    .hm-sec.is-bleed::before {
+      border-left: 1px solid var(--mk-border-faint);
+      border-radius: 16px 0 0 16px;
+    }
+  }
+  .hm-sec.is-bleed .hm-stage {
+    position: static;
+    overflow: visible;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .hm-sec.is-bleed .hm-stage::before {
+    inset: 0 0 0 var(--hm-bleed-left);
+  }
+  @media (max-width: 559px) {
+    .hm-sec.is-bleed {
+      padding: 64px 16px;
+    }
+  }
+  /* Band: the dots fade in from the right, the figure on the left. */
+  .hm-stage.is-band::before {
+    mask-image: linear-gradient(90deg, transparent 10%, #000 70%);
+  }
+  .hm-stage.is-band::after {
+    right: auto;
+    left: calc(var(--hm-bleed-left) + 10%);
+    bottom: 0;
+    width: 55%;
+    height: 100%;
+  }
+  @media (min-width: 1000px) {
+    .hm-stage.is-band {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+      gap: 56px;
+      align-items: center;
+    }
+    .hm-stage.is-band .hm-stage-body {
+      grid-row: 1;
+      grid-column: 1;
+    }
+    .hm-stage.is-band .hm-stage-copy {
+      grid-row: 1;
+      grid-column: 2;
+    }
+  }
+  /* Its list of wins hangs off a rail, one node per win. */
+  .hm-wins {
+    display: flex;
+    flex-direction: column;
+    margin-left: 4px;
+    border-left: 1px solid var(--mk-hairline);
+  }
+  .hm-win {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 10px 0 10px 22px;
+  }
+  .hm-win::before {
+    content: "";
+    position: absolute;
+    left: -5px;
+    top: 15px;
+    width: 9px;
+    height: 9px;
+    box-sizing: border-box;
+    border: 1.5px solid var(--mk-blue);
+    border-radius: 50%;
+    background: var(--hm-stage-bg);
+  }
+  .hm-win .k {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 12px;
+    color: var(--mk-blue);
+  }
+  .hm-win .t {
+    font-size: 14.5px;
+    line-height: 1.5;
+    color: var(--mk-ink-70);
+  }
+  /* Center: dots under a glow behind the figure, the copy centered. */
+  .hm-stage.is-center::before {
+    mask-image: radial-gradient(60% 70% at 50% 55%, #000 10%, transparent 75%);
+  }
+  .hm-stage.is-center::after {
+    right: auto;
+    left: calc(var(--hm-bleed-left) + (100% - var(--hm-bleed-left)) * 0.2);
+    bottom: 5%;
+    width: calc((100% - var(--hm-bleed-left)) * 0.6);
+    height: 70%;
+  }
+  .hm-stage.is-center .hm-stage-copy {
+    align-items: center;
+    text-align: center;
+  }
+  .hm-stage.is-center .hm-h2 {
+    max-width: none;
+  }
+
+  /* How it works: its two terminals, side by side on wide screens. */
+  .hm-how-terms {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  @media (min-width: 900px) {
+    .hm-how-terms {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+  }
+
+  /* Head: the copy beside the aside, the figures under both. */
+  @media (min-width: 1000px) {
+    .hm-stage.is-head .hm-stage-copy {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+      column-gap: 48px;
+      row-gap: 16px;
+    }
+    .hm-stage.is-head .hm-stage-aside {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      align-self: end;
+      margin-top: 0;
+    }
+  }
+
+  /* Window: the copy is the demo window's title bar, and the glow spills
+     out around the window. */
+  .hm-stage.is-window {
+    overflow: visible;
+    gap: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .hm-stage.is-window::before {
+    content: none;
+  }
+  .hm-stage.is-window::after {
+    right: 5%;
+    bottom: 0;
+    width: 90%;
+    height: 80%;
+  }
+  .hm-stage.is-window .hm-stage-copy {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 24px;
+    padding: 18px 22px;
+    border: 1px solid var(--color-console-line-strong);
+    border-bottom: 0;
+    border-radius: 12px 12px 0 0;
+    background:
+      radial-gradient(var(--hm-stage-dot) 1px, transparent 1.3px) 0 0 / 20px 20px,
+      var(--hm-stage-bg);
+  }
+  .hm-stage.is-window .hm-h2 {
+    font-size: clamp(22px, 2.4vw, 30px);
+  }
+  .hm-stage.is-window .hm-stage-aside {
+    margin-top: 0;
+  }
+  .hm-stage.is-window .hm-demo-inner {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
+  /* Bento: the agents section, a wide tile with the copy and the skill
+     install over one tile per thing you can ask. */
+  .hm-bento {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  @media (min-width: 820px) {
+    .hm-bento {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .hm-bento-main {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (min-width: 1000px) {
+    .hm-stage.hm-bento-main {
+      align-items: center;
+    }
+  }
+
+  .hm-replay-row {
+    display: flex;
+    justify-content: flex-end;
+  }
+  /* Replay, Pause: the console's small secondary button. */
+  .hm-replay {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    box-sizing: border-box;
+    border: 1px solid var(--color-btn-secondary-border);
+    border-radius: 4px;
+    background: var(--color-btn-secondary);
+    box-shadow: var(--shadow-btn-raised);
+    color: var(--mk-ink-70);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 11px;
+    padding: 0 10px;
+    cursor: pointer;
+    transition:
+      color 160ms ease,
+      border-color 160ms ease,
+      background-color 160ms ease;
+  }
+  .hm-replay:hover {
+    color: var(--mk-ink-95);
+    border-color: var(--color-btn-secondary-border-hover);
+    background: var(--color-btn-secondary-hover);
+  }
+
+  /* ---------- reveal (headline + lede rise in once) ---------- */
+  [data-anim="armed"] .hm-rv {
+    opacity: 0;
+  }
+  [data-anim="play"] .hm-rv {
+    animation: hmUp 560ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0ms) both;
+  }
+
+  /* ---------- hero ---------- */
+  .hm-hero {
+    position: relative;
+    isolation: isolate;
+    padding: 96px 16px 0;
+    text-align: center;
+    border-bottom: 1px solid var(--mk-hairline);
+  }
+  /* Depth: a soft blue glow behind the top of the review pane
+     (.hm-hero-shot::before); fainter in the light theme. */
+  .hm-page {
+    --hm-glow: color-mix(in srgb, var(--color-console-blue) 14%, transparent);
+  }
+  [data-theme="light"] .hm-page {
+    --hm-glow: color-mix(in srgb, var(--color-console-blue) 8%, transparent);
+  }
+  .hm-hero-inner {
+    max-width: 1224px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  /* ---------- the one call to action (the site's large primary) ---------- */
+  .hm-signup {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .hm-signup-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+  }
+  /* Phones: the pair stays on one row, each button splitting the width. */
+  @media (max-width: 479px) {
+    .hm-signup-row {
+      flex-wrap: nowrap;
+      align-self: stretch;
+      gap: 10px;
+    }
+    .hm-signup-row > a {
+      flex: 1 1 auto;
+      padding-left: 14px;
+      padding-right: 14px;
+    }
+  }
+  @media (max-width: 359px) {
+    .hm-signup-row {
+      flex-wrap: wrap;
+    }
+  }
+  .hm-signup-note {
+    margin: 0;
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 13px;
+    color: var(--mk-ink-50);
+  }
+
+  /* Get started, drawn as one of the logo's plates at the headline's
+     scale: the plates' top gradient for the face, their side blue as a
+     bottom edge, Inter Tight. The edge is a border, so the focus ring wraps
+     face and edge together. Hover lifts the face 2px off a thicker edge;
+     the negative margin keeps the row from moving. */
+  .hm-signup-row:has(.hm-cta-main) {
+    gap: 22px;
+    align-items: flex-start;
+  }
+  .hm-signup:has(.hm-cta-main) {
+    gap: 14px;
+  }
+  .hm-signup:has(.hm-cta-main) .hm-signup-note {
+    font-size: 14px;
+  }
+  .hm-cta-main {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    box-sizing: content-box;
+    height: 60px;
+    min-width: 144px;
+    padding: 0 34px;
+    border: 0;
+    border-bottom: 6px solid #1e40af;
+    border-radius: 3px;
+    background: linear-gradient(115deg, #7dd3fc 0%, #3b82f6 72%) padding-box;
+    color: #0b0e12;
+    font-family: "Inter Tight", system-ui, sans-serif;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.45),
+      0 1px 0 rgba(0, 0, 0, 0.35);
+  }
+  .hm-cta-main .hm-cta-icon {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    stroke-width: 2.1;
+  }
+  .hm-cta-main:hover {
+    transform: translateY(-2px);
+    border-bottom-width: 8px;
+    margin-bottom: -2px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.5),
+      0 1px 0 rgba(0, 0, 0, 0.35),
+      0 18px 30px -14px rgba(59, 130, 246, 0.8);
+  }
+  .hm-cta-main:hover .hm-cta-icon {
+    transform: translateX(3px);
+  }
+  .hm-cta-main:focus-visible,
+  .hm-cta-demo:focus-visible {
+    outline: 2px solid var(--mk-blue);
+    outline-offset: 3px;
+    border-radius: 3px;
+  }
+  /* Live demo: a text link in the same face, with a play mark. */
+  .hm-cta-demo {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    height: 60px;
+    padding: 0 8px;
+    color: var(--mk-ink-70);
+    font-family: "Inter Tight", system-ui, sans-serif;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .hm-cta-demo .hm-cta-icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    color: var(--mk-ink-50);
+  }
+  .hm-cta-demo:hover {
+    color: var(--mk-ink-95);
+  }
+  .hm-cta-demo:hover .hm-cta-icon {
+    color: var(--mk-blue);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hm-cta-main {
+      transition:
+        transform 260ms ease,
+        border-bottom-width 260ms ease,
+        margin-bottom 260ms ease,
+        box-shadow 260ms ease;
+    }
+    .hm-cta-main .hm-cta-icon {
+      transition: transform 260ms ease;
+    }
+    .hm-cta-demo,
+    .hm-cta-demo .hm-cta-icon {
+      transition: color 240ms ease;
+    }
+  }
+  @media (max-width: 479px) {
+    .hm-signup-row:has(.hm-cta-main) {
+      gap: 14px;
+    }
+    .hm-signup-row > a.hm-cta-main {
+      flex: 1 1 auto;
+      height: 54px;
+      min-width: 0;
+      padding: 0 16px;
+      border-bottom-width: 5px;
+      font-size: 19px;
+    }
+    .hm-cta-main .hm-cta-icon {
+      width: 18px;
+      height: 18px;
+    }
+    .hm-signup-row > a.hm-cta-demo {
+      flex: 0 0 auto;
+      height: 54px;
+      padding: 0 4px;
+      font-size: 18px;
+    }
+  }
+
+  /* ---------- install field ---------- */
+  .hm-install {
+    display: inline-flex;
+    align-items: stretch;
+    max-width: 100%;
+    height: 42px;
+    box-sizing: border-box;
+    overflow: hidden;
+    border: 1px solid var(--mk-hairline);
+    border-radius: 6px;
+    background: var(--mk-paper);
+    transition:
+      border-color 160ms ease,
+      box-shadow 160ms ease;
+  }
+  .hm-install:hover {
+    border-color: color-mix(in srgb, var(--mk-blue) 45%, transparent);
+  }
+  .hm-install:focus-within {
+    border-color: var(--mk-blue);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mk-blue) 16%, transparent);
+  }
+  .hm-install-lead {
+    display: flex;
+    align-items: center;
+    flex: none;
+    padding: 0 12px 0 14px;
+    border-right: 1px solid var(--mk-hairline);
+    background: var(--color-console-bg-1);
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 12px;
+    color: var(--mk-ink-50);
+    white-space: nowrap;
+  }
+  .hm-page .hm-install-cmd {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    padding: 0 6px 0 14px;
+    border: 0;
+    background: none;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 13px;
+    color: var(--mk-ink-95);
+    white-space: pre;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .hm-page .hm-install-cmd::-webkit-scrollbar {
+    display: none;
+  }
+  .hm-install-cmd .dollar {
+    color: var(--mk-ink-38);
+    user-select: none;
+  }
+  .hm-install-copy {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    margin: 4px 4px 4px 0;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--mk-ink-50);
+    cursor: pointer;
+    transition:
+      color 160ms ease,
+      background-color 160ms ease;
+  }
+  .hm-install-copy:hover {
+    color: var(--mk-ink-95);
+    background: var(--color-console-bg-2);
+  }
+  .hm-install-copy svg {
+    grid-area: 1 / 1;
+    transition:
+      opacity 180ms ease,
+      transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .hm-install-copy .i-check,
+  .hm-install[data-copied="true"] .hm-install-copy .i-copy {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  .hm-install[data-copied="true"] .hm-install-copy .i-check {
+    opacity: 1;
+    transform: none;
+  }
+  .hm-install[data-copied="true"] .hm-install-copy {
+    color: var(--mk-green);
+  }
+  .hm-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  @media (max-width: 559px) {
+    .hm-install-lead {
+      display: none;
+    }
+    .hm-page .hm-install-cmd {
+      font-size: 11.5px;
+      padding-left: 10px;
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+      mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+    }
+  }
+  .hm-hero-shot {
+    position: relative;
+    width: 100%;
+    margin-top: 72px;
+  }
+  .hm-hero-shot::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    left: 50%;
+    top: -150px;
+    width: min(1100px, 100%);
+    height: 460px;
+    transform: translateX(-50%);
+    background: radial-gradient(ellipse 50% 55% at 50% 58%, var(--hm-glow) 0%, transparent 72%);
+    pointer-events: none;
+  }
+  .hm-hero-hint {
+    margin: 0;
+    padding: 14px 0 18px;
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 13px;
+    color: var(--mk-ink-50);
+  }
+
+  /* ---------- phones: no review page (the stack figure sits above the headline) ---------- */
+  @media (max-width: 767px) {
+    .hm-hero {
+      padding-top: 100px;
+      padding-bottom: 56px;
+    }
+    .hm-hero-shot {
+      display: none;
+    }
+  }
+  @media (max-width: 767px) and (max-height: 720px) {
+    .hm-hero {
+      padding-top: 80px;
+    }
+  }
+
+  /* ---------- FitScale: a fixed-width replica scaled to its column ---------- */
+  .hm-fit {
+    width: 100%;
+    overflow: hidden;
+  }
+  .hm-fit > div {
+    transform-origin: top left;
+  }
+
+  /* ---------- review pane replica ---------- */
+  .hm-rp {
+    width: 1224px;
+    overflow: hidden;
+    text-align: left;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-bottom: 0;
+    border-radius: 6px 6px 0 0;
+    background: var(--c-bg0);
+    box-shadow: 0 -30px 80px rgba(90, 160, 255, 0.1);
+  }
+  .hm-rp-top {
+    height: 46px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--c-line-strong);
+    background: var(--c-bg1);
+    font-size: 13px;
+  }
+  .hm-rp-body {
+    display: grid;
+    grid-template-columns: 272px minmax(0, 1fr);
+  }
+  .hm-rp-rail {
+    border-right: 1px solid var(--c-line-strong);
+    background: var(--c-bg1);
+  }
+  .hm-rp-main {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .hm-rp-main {
+    background: var(--c-bg0);
+  }
+  /* The review header (review-panels.css .c__rv-rib, .c__rv-head,
+     .c__rv-chip, .c__rv-meta): the stack ribbon, the chip beside the
+     title, Browse files and the meta row. */
+  .hm-rp-header {
+    padding: 18px 28px 20px;
+  }
+  .hm-rp-rib {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .hm-rp-ribstack {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--c-ink80);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .hm-rp-ribstack svg,
+  .hm-rp-browse svg {
+    width: 13px;
+    height: 13px;
+    color: var(--c-ink50);
+  }
+  .hm-rp-ribsegs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 6px;
+  }
+  .hm-rp .hm-rp-ribseg {
+    box-sizing: border-box;
+    display: block;
+    width: 22px;
+    height: 8px;
+    padding: 0;
+    border: 0;
+    border-radius: 2px;
+    background: transparent;
+    cursor: pointer;
+    transition: background-color 300ms ease;
+  }
+  .hm-rp .hm-rp-ribseg:hover {
+    filter: brightness(1.35);
+  }
+  .hm-rp .hm-rp-ribseg.is-ok {
+    background: color-mix(in srgb, var(--c-add) 70%, transparent);
+  }
+  .hm-rp .hm-rp-ribseg.is-need {
+    background: color-mix(in srgb, var(--c-amber) 75%, transparent);
+  }
+  .hm-rp .hm-rp-ribseg.is-landed {
+    background: color-mix(in srgb, var(--c-landed) 70%, transparent);
+  }
+  .hm-rp .hm-rp-ribseg.is-current {
+    margin: 0 3px;
+    outline: 2px solid var(--c-blue);
+    outline-offset: 2px;
+  }
+  .hm-rp-pos {
+    color: var(--c-ink50);
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .hm-rp-pos b {
+    color: var(--c-ink95);
+    font-weight: 500;
+  }
+  .hm-rp-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 14px;
+    align-items: start;
+  }
+  .hm-rp-chip {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    margin-top: 2px;
+    padding: 0 10px 0 8px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    transition:
+      background-color 300ms ease,
+      border-color 300ms ease,
+      color 300ms ease;
+  }
+  .hm-rp-chip svg {
+    width: 15px;
+    height: 15px;
+  }
+  .hm-rp-chip[data-state="ready"] {
+    border-color: var(--c-add);
+    background: var(--c-add);
+    color: var(--c-bg0);
+  }
+  .hm-rp-chip[data-state="need"] {
+    border-color: color-mix(in srgb, var(--c-amber) 40%, transparent);
+    background: color-mix(in srgb, var(--c-amber) 13%, transparent);
+    color: var(--c-amber);
+  }
+  .hm-rp-chip[data-state="landed"] {
+    border-color: var(--c-landed);
+    background: var(--c-landed);
+    color: var(--c-bg0);
+  }
+  .hm-rp-tid {
+    margin-right: 10px;
+    color: var(--c-ink50);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 0.62em;
+    font-weight: 500;
+    vertical-align: 0.18em;
+  }
+  .hm-rp-title {
+    color: var(--c-ink95);
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+  }
+  .hm-rp-browse {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    margin-top: 2px;
+    padding: 0 10px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 4px;
+    background: #2b313c;
+    color: var(--c-ink95);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .hm-rp-meta {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 28px;
+    margin-top: 12px;
+  }
+  .hm-rp-person {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--c-ink80);
+    font-size: 13px;
+  }
+  .hm-rp-person .age {
+    color: var(--c-ink50);
+    font-size: 12px;
+  }
+  .hm-rp-av {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--c-blue) 30%, var(--c-bg2));
+    color: var(--c-ink95);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .hm-rp-size {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--c-ink65);
+    font-size: 12px;
+  }
+  .hm-rp-size .add {
+    color: var(--c-add);
+  }
+  .hm-rp-size .del {
+    color: var(--c-del);
+  }
+  .hm-rp-lgtm {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--c-add);
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  .hm-rp-lgtm svg {
+    width: 14px;
+    height: 14px;
+  }
+  .hm-rp-lgtm .hm-rp-av {
+    width: 20px;
+    height: 20px;
+    font-size: 10px;
+  }
+  .hm-rp-lgtm .who {
+    color: var(--c-ink80);
+    font-weight: 400;
+  }
+  /* The notice list (review-panels.css .c__rv-notices): a landed row. */
+  .hm-rp-notices {
+    grid-column: 1 / -1;
+    margin-top: 14px;
+    border: 1px solid var(--c-line-strong);
+    border-radius: 6px;
+    background: var(--c-bg1);
+  }
+  .hm-rp-notice {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 42px;
+    padding: 5px 6px 5px 12px;
+    color: var(--c-ink65);
+    font-size: 13px;
+  }
+  .hm-rp-notice .ico {
+    display: inline-flex;
+    color: var(--c-landed);
+  }
+  .hm-rp-notice .ico svg {
+    width: 16px;
+    height: 16px;
+  }
+  .hm-rp-notice .txt {
+    flex: 1;
+  }
+  .hm-rp-notice b {
+    color: var(--c-ink95);
+    font-weight: 500;
+  }
+  .hm-rp-notice .dim {
+    color: var(--c-ink50);
+  }
+  .hm-rp-ns {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px 4px 5px;
+    border: 1px solid var(--c-line-strong);
+    border-radius: 6px;
+    background: var(--c-bg2);
+    font-weight: 600;
+    color: var(--c-ink95);
+  }
+  .hm-rp-avatar {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #2b3a55;
+    color: var(--c-ink80);
+    font-size: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .hm-rp button {
+    font: inherit;
+  }
+  .hm-rp button:focus-visible {
+    outline: 2px solid var(--c-blue);
+    outline-offset: 1px;
+  }
+  /* The demo rail's rows are buttons. */
+  .hm-rp-stack button.hm-stack-item {
+    appearance: none;
+    width: 100%;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color 160ms ease,
+      padding 320ms ease;
+  }
+  .hm-rp-stack button.hm-stack-item.is-current {
+    background: var(--c-blue-bg);
+  }
+  .hm-rp-stack button.hm-stack-item:hover {
+    background: var(--c-bg2);
+  }
+  /* Landed reviews stay in the rail but go compact (review-panels.css). */
+  .hm-stack-item.is-landed {
+    padding-top: 3px;
+    padding-bottom: 3px;
+  }
+  .hm-stack-item.is-landed .node {
+    width: 7px;
+    height: 7px;
+    margin-top: 5px;
+    border-color: var(--c-landed);
+    background: var(--c-landed);
+    opacity: 0.7;
+  }
+  .hm-stack-item.is-landed .line > span:nth-child(2) {
+    color: var(--c-landed);
+  }
+  .hm-stack-item.is-landed .title {
+    color: var(--c-ink50);
+    font-size: 11.5px;
+  }
+  .hm-stack-item .title {
+    transition:
+      font-size 320ms ease,
+      color 320ms ease;
+  }
+  .hm-rp-textbtn {
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: transparent;
+    color: var(--c-ink80);
+    padding: 5px 10px;
+    cursor: pointer;
+  }
+  .hm-rp-textbtn:hover {
+    border-color: var(--c-ink38);
+    color: var(--c-ink95);
+  }
+  .hm-rp-file {
+    margin: 0 28px;
+    border: 1px solid var(--c-line-strong);
+    background: #11151b;
+  }
+  .hm-rp-filehead {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 14px;
+    border: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: var(--c-bg1);
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .hm-rp-hunk {
+    padding: 7px 14px;
+    font-size: 11.5px;
+    color: var(--c-blue);
+    background: var(--c-bg0);
+    border-bottom: 1px solid var(--c-line);
+  }
+  .hm-rp-code {
+    min-height: 390px;
+    background: #11151b;
+  }
+  .hm-rp-bar {
+    margin-top: auto;
+    border-top: 1px solid var(--c-line-strong);
+    padding: 9px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--c-bg1);
+  }
+  .hm-rp-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+  }
+  .hm-rp-blocked {
+    color: var(--c-ink65);
+    font-size: 11px;
+  }
+  .hm-rp-blocked .why {
+    color: #ef6f6c;
+  }
+  .hm-rp-given {
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 12px;
+    box-sizing: border-box;
+    border: 1px solid rgba(106, 210, 141, 0.45);
+    border-radius: 4px;
+    color: var(--c-add);
+  }
+  .hm-rp-status {
+    font-size: 11px;
+    color: var(--c-landed);
+  }
+  .hm-rp-menuwrap {
+    position: relative;
+  }
+  .hm-rp-menu {
+    position: absolute;
+    right: 0;
+    bottom: 40px;
+    z-index: 2;
+    min-width: 150px;
+    padding: 4px;
+    border: 1px solid var(--c-line-strong);
+    border-radius: 4px;
+    background: var(--c-bg2);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  }
+  .hm-rp-menu button {
+    display: block;
+    width: 100%;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--c-ink80);
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .hm-rp-menu button:hover,
+  .hm-rp-menu button:focus-visible {
+    background: var(--c-blue-bg);
+    color: var(--c-ink95);
+  }
+  .hm-rp-tool {
+    width: 34px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: transparent;
+    color: var(--c-ink65);
+    font-size: 15px;
+    cursor: pointer;
+  }
+  .hm-rp-tool:hover {
+    color: var(--c-ink95);
+  }
+  .hm-rp-tool[aria-pressed="true"] {
+    border-color: var(--c-blue);
+    background: var(--c-blue-bg);
+    color: var(--c-blue);
+  }
+  .hm-rp-tool + .hm-rp-tool {
+    border-left: 0;
+  }
+  .hm-rp-btn {
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 16px;
+    box-sizing: border-box;
+    border: 1px solid var(--c-line-strong);
+    border-radius: 4px;
+    background: var(--c-bg2);
+    color: var(--c-ink50);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 12px;
+  }
+  .hm-rp-btn {
+    cursor: pointer;
+    transition:
+      background-color 200ms ease,
+      color 200ms ease,
+      border-color 200ms ease;
+  }
+  .hm-rp-btn:not(:disabled):not(.primary) {
+    color: var(--c-ink80);
+  }
+  .hm-rp-btn:disabled {
+    cursor: not-allowed;
+  }
+  .hm-rp-btn.primary {
+    border-color: transparent;
+    background: var(--c-add);
+    color: var(--c-bg0);
+    font-weight: 600;
+  }
+  .hm-rp-btn.primary:hover {
+    background: color-mix(in srgb, var(--c-add) 86%, var(--c-ink95));
+  }
+  .hm-rp-btn.rv-more {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+    color: var(--c-ink80);
+  }
+  .hm-rp-btn.hm-land {
+    animation: hmLandRing 1000ms ease-out 250ms 2;
+  }
+  /* ---------- diff (tree-sitter ts-* palette, diff.css row tints) ---------- */
+  .hm-code {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 12.5px;
+    line-height: 20.5px;
+  }
+  .hm-code .cl {
+    display: grid;
+    grid-template-columns: 46px 64px minmax(0, 1fr);
+  }
+  .hm-code.is-split .cl {
+    grid-template-columns: 46px minmax(0, 1fr) 64px minmax(0, 1fr);
+  }
+  .hm-code .gn {
+    padding: 0 8px;
+    text-align: right;
+    color: var(--c-ink38);
+    background: var(--c-bg0);
+    user-select: none;
+  }
+  .hm-code .gn-new,
+  .hm-code.is-split .gn:nth-child(3) {
+    border-right: 1px solid var(--c-line);
+  }
+  .hm-code.is-split .cc:nth-child(2) {
+    border-right: 1px solid var(--c-line);
+  }
+  .hm-code .cc {
+    padding: 0 12px;
+    white-space: pre;
+    color: #c9d1d9;
+    overflow: hidden;
+  }
+  .hm-code .cc[data-kind="add"] {
+    background: rgba(106, 210, 141, 0.08);
+  }
+  .hm-code .cc[data-kind="del"] {
+    background: rgba(239, 111, 108, 0.08);
+  }
+  .hm-code .cc[data-kind="empty"] {
+    background: rgba(255, 255, 255, 0.015);
+  }
+  .hm-rp-hunk-hidden {
+    margin-left: 6px;
+    color: var(--c-ink50);
+  }
+  .hm-stack-item .size .del {
+    margin-left: 4px;
+    color: var(--c-del);
+  }
+  .hm-code .k {
+    color: #ff7b72;
+  }
+  .hm-code .s {
+    color: #a5d6ff;
+  }
+  .hm-code .cm {
+    color: #8b949e;
+    font-style: italic;
+  }
+  .hm-code .t {
+    color: #ffa657;
+  }
+  .hm-code .p {
+    color: #7ee787;
+  }
+  .hm-code .f {
+    color: #d2a8ff;
+  }
+  .hm-code .a {
+    color: #79c0ff;
+    font-style: italic;
+  }
+  .hm-code .n {
+    color: #79c0ff;
+  }
+
+  /* ---------- stack rail (ui/styles/review-panels.css) ---------- */
+  .hm-rv-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 36px;
+    padding: 9px 12px;
+    box-sizing: border-box;
+    color: var(--c-ink50);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    border-bottom: 1px solid var(--c-line);
+    background: var(--c-bg2);
+  }
+  .hm-rv-head .count {
+    letter-spacing: 0;
+    text-transform: none;
+    font-size: 11px;
+  }
+  .hm-rv-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    padding: 0;
+    border: 1px solid var(--c-line-strong);
+    border-radius: 3px;
+    background: transparent;
+    color: var(--c-ink50);
+    font-size: 11px;
+    line-height: 1;
+  }
+  .hm-stack {
+    padding: 8px 8px 10px;
+    font-family: "IBM Plex Mono", monospace;
+  }
+  .hm-stack-base,
+  .hm-stack-item {
+    position: relative;
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    column-gap: 8px;
+    padding: 6px 4px;
+    border-radius: 3px;
+    text-decoration: none;
+  }
+  .hm-stack-item {
+    color: var(--c-ink80);
+  }
+  .hm-stack-base {
+    grid-template-columns: 16px auto minmax(0, 1fr);
+    align-items: center;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    color: var(--c-ink50);
+    font-size: 11px;
+  }
+  .hm-stack-base .name {
+    margin-right: 6px;
+  }
+  .hm-stack-base .dim {
+    color: var(--c-ink38);
+  }
+  .hm-stack-base::before,
+  .hm-stack-item::before {
+    content: "";
+    position: absolute;
+    left: 11.5px;
+    width: 1px;
+    background: var(--c-ink22);
+  }
+  .hm-stack-base::before {
+    top: 50%;
+    bottom: 0;
+  }
+  .hm-stack-item::before {
+    top: 0;
+    bottom: 0;
+  }
+  .hm-stack-item.is-last::before {
+    bottom: calc(100% - 13px);
+  }
+  .hm-stack-base .node {
+    position: relative;
+    z-index: 1;
+    justify-self: center;
+    width: 8px;
+    height: 8px;
+    box-sizing: border-box;
+    border: 1px solid var(--c-ink38);
+    border-radius: 1px;
+    background: var(--c-bg1);
+  }
+  .hm-stack-item .node {
+    position: relative;
+    z-index: 1;
+    grid-row: 1 / span 2;
+    justify-self: center;
+    width: 9px;
+    height: 9px;
+    margin-top: 4px;
+    box-sizing: border-box;
+    border: 1.5px solid var(--c-ink38);
+    border-radius: 50%;
+    background: var(--c-bg1);
+    transition:
+      background-color 240ms ease,
+      border-color 240ms ease;
+  }
+  .hm-stack-item.is-approved .node {
+    background: var(--c-add);
+    border-color: var(--c-add);
+  }
+  .hm-stack-item.is-current {
+    background: var(--c-blue-bg);
+  }
+  .hm-stack-item.is-current .node {
+    background: var(--c-blue);
+    border-color: var(--c-blue);
+  }
+  .hm-stack-item.is-current .id {
+    color: var(--c-blue);
+  }
+  .hm-stack-item.is-current .title {
+    color: var(--c-ink95);
+  }
+  .hm-stack-item .line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--c-ink50);
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .hm-stack-item .id {
+    color: var(--c-ink65);
+    font-weight: 600;
+  }
+  .hm-stack-item .lgtm {
+    color: var(--c-add);
+    transition: opacity 300ms ease;
+  }
+  .hm-stack-item .size {
+    margin-left: auto;
+    color: var(--c-add);
+  }
+  .hm-stack-item .title {
+    grid-column: 2;
+    margin-top: 2px;
+    color: var(--c-ink80);
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 12.5px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .hm-rtag {
+    display: inline-block;
+    font-size: 9.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 0 5px;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    line-height: 15px;
+    animation: hmPop 380ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+
+  /* ---------- terminal (one row per line so lines can highlight) ---------- */
+  .hm-term {
+    overflow: hidden;
+    background: var(--mk-paper);
+    border: 1px solid var(--mk-hairline);
+    border-radius: 6px;
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 13.5px;
+    line-height: 1.75;
+    color: var(--mk-ink-95);
+    min-width: 0;
+  }
+  .hm-term-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    box-sizing: border-box;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--mk-hairline);
+    background: var(--color-console-bg-1);
+    font-size: 11px;
+    color: var(--mk-ink-50);
+  }
+  .hm-term-body {
+    padding: 14px 10px 16px;
+  }
+  .hm-ln {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: 0 14px;
+    min-height: 1.75em;
+    transition:
+      opacity 180ms ease,
+      background-color 180ms ease,
+      box-shadow 180ms ease;
+  }
+  .hm-ln.is-hidden {
+    visibility: hidden;
+  }
+  .hm-ln .o {
+    color: var(--mk-ink-50);
+  }
+  .hm-ln .c {
+    color: var(--mk-ink-38);
+  }
+  .hm-ln .b {
+    color: var(--mk-blue);
+  }
+  .hm-ln .g {
+    color: var(--mk-green);
+  }
+  .hm-ln .a {
+    color: var(--mk-amber);
+  }
+  .hm-caret {
+    display: inline-block;
+    width: 7px;
+    height: 15px;
+    margin-left: 2px;
+    vertical-align: -3px;
+    background: var(--mk-blue);
+    animation: hmBlink 1.05s steps(1) infinite;
+  }
+  @media (max-width: 719px) {
+    .hm-term {
+      font-size: 12px;
+    }
+  }
+
+  /* ---------- mid-stack story ---------- */
+  .hm-mid-rail {
+    overflow: hidden;
+    border: 1px solid var(--c-line-strong);
+    border-radius: 6px;
+    background: var(--c-bg1);
+  }
+  /* Its head is a panel header: bg-1, the mono caps label. */
+  .hm-mid-rail .hm-rv-head {
+    min-height: 40px;
+    border-bottom-color: var(--c-line-strong);
+    background: var(--c-bg1);
+    color: var(--c-ink65);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+  }
+  .hm-mid-rail .hm-stack-item .lgtm.is-lost {
+    opacity: 0.35;
+    text-decoration: line-through;
+  }
+  .hm-mid-rail .hm-stack-item.is-flash {
+    animation: hmFlashAmber 1100ms ease both;
+  }
+  .hm-mid-rail .hm-stack-item.node-pulse .node {
+    animation: hmNodeRing 900ms ease-out 2;
+  }
+  .hm-mid-caption {
+    border-top: 1px solid var(--c-line);
+    padding: 10px 12px;
+    min-height: 18px;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--c-ink65);
+  }
+  .hm-legend {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--mk-hairline);
+  }
+  .hm-legend-row {
+    display: flex;
+    gap: 14px;
+    align-items: baseline;
+    padding: 12px 8px;
+    border-bottom: 1px solid var(--mk-hairline);
+    transition: background-color 400ms ease;
+  }
+  .hm-legend-row .k {
+    flex: none;
+    width: 72px;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 12px;
+  }
+  .hm-legend-row .t {
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 14.5px;
+    line-height: 1.5;
+    color: var(--mk-ink-70);
+  }
+  .hm-legend-row.lit-amber {
+    background: rgba(245, 185, 90, 0.1);
+  }
+  .hm-legend-row.lit-green {
+    background: rgba(106, 210, 141, 0.09);
+  }
+
+  /* ---------- agents ---------- */
+  .hm-ask {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 168px;
+    box-sizing: border-box;
+    padding: 22px 22px 20px;
+    border: 1px solid var(--mk-border-faint);
+    border-radius: 12px;
+    background: var(--hm-stage-bg);
+  }
+  .hm-ask .ic {
+    color: var(--mk-blue);
+  }
+  .hm-ask .q {
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 19px;
+    line-height: 1.4;
+    color: var(--mk-ink-95);
+  }
+  .hm-ask .cmd {
+    align-self: flex-start;
+    margin-top: auto;
+    padding: 3px 8px;
+    border: 1px solid var(--mk-hairline);
+    border-radius: 3px;
+    background: var(--mk-paper);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 12.5px;
+    color: var(--mk-blue);
+  }
+  [data-anim="armed"] .hm-ask {
+    opacity: 0;
+  }
+  [data-anim="play"] .hm-ask {
+    animation: hmUp 420ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0ms) both;
+  }
+
+  /* ---------- GitHub two-way sync ---------- */
+  .hm-sync {
+    position: relative;
+    margin-top: 12px;
+    --track: 96px;
+  }
+  @media (max-width: 719px) {
+    .hm-sync {
+      --track: 30px;
+    }
+  }
+  .hm-sync-frame {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: calc((100% - var(--track)) / 2);
+    box-sizing: border-box;
+    border-radius: 6px;
+    background: var(--mk-term);
+  }
+  .hm-sync-frame.gs {
+    left: 0;
+    border: 1px solid color-mix(in srgb, var(--mk-blue) 45%, transparent);
+  }
+  .hm-sync-frame.gh {
+    right: 0;
+    border: 1px solid var(--mk-hairline);
+  }
+  .hm-sync-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--track) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .hm-sync-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--mk-hairline);
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 12px;
+  }
+  .hm-sync-cell {
+    padding: 5px 14px;
+    min-width: 0;
+  }
+  @media (max-width: 719px) {
+    .hm-sync-cell {
+      padding: 4px 6px;
+    }
+  }
+  .hm-sync-card {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    padding: 10px;
+    border: 1px solid var(--mk-border-faint);
+    border-radius: 4px;
+    background: var(--color-console-bg-2);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 13px;
+    color: var(--mk-ink-95);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .hm-tag {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--mk-blue);
+    border: 1px solid color-mix(in srgb, var(--mk-blue) 45%, transparent);
+    border-radius: 3px;
+    background: var(--color-console-blue-bg);
+    padding: 2px 6px;
+  }
+  .hm-track {
+    position: relative;
+  }
+  .hm-track::before {
+    content: "";
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    top: 50%;
+    height: 1px;
+    background: color-mix(in srgb, var(--mk-blue) 22%, transparent);
+  }
+  .hm-pulse {
+    position: absolute;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+    border-radius: 50%;
+    background: var(--mk-blue);
+    opacity: 0;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mk-blue) 22%, transparent);
+  }
+  [data-anim="armed"] .hm-sync-cell {
+    opacity: 0;
+  }
+  [data-anim="play"] .hm-sync-cell {
+    animation: hmUp 380ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--d, 0ms) both;
+  }
+  [data-anim="play"] .hm-sync-cell.twin .hm-sync-card {
+    animation: hmCellFlash 1100ms ease var(--d, 0ms) both;
+  }
+  [data-anim="play"] .hm-pulse.to-r {
+    animation: hmPulseR 560ms ease-in-out var(--d, 0ms) both;
+  }
+  [data-anim="play"] .hm-pulse.to-l {
+    animation: hmPulseL 560ms ease-in-out var(--d, 0ms) both;
+  }
+
+  /* ---------- pricing: free first ----------
+     Centered, unlike the other sections: the headline and lede over the
+     Start free button, then one column holding the Compare features card
+     (its table has the plan limits and prices) and the questions, whose
+     rows share the card's style. */
+  /* The offer card: centered, the glow rising from behind the button. */
+  .hm-stage.is-offer {
+    align-items: center;
+    gap: 28px;
+    text-align: center;
+  }
+  .hm-stage.is-offer .hm-stage-copy {
+    align-items: center;
+  }
+  .hm-stage.is-offer .hm-h2 {
+    max-width: none;
+  }
+  .hm-stage.is-offer::before {
+    mask-image: radial-gradient(70% 120% at 50% 100%, #000 10%, transparent 75%);
+  }
+  .hm-stage.is-offer::after {
+    right: 25%;
+    bottom: -45%;
+    width: 50%;
+  }
+  .hm-stage.is-offer + .hm-pricing-col {
+    margin-top: 28px;
+  }
+  .hm-free-cta {
+    display: flex;
+    justify-content: center;
+    margin-top: 6px;
+  }
+  .hm-pricing-col {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 800px;
+    margin: 56px auto 0;
+  }
+  .hm-cmp-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    min-height: 92px;
+    box-sizing: border-box;
+    padding: 18px 28px;
+    border: 1px solid var(--mk-hairline);
+    border-radius: 14px;
+    background: var(--color-console-bg-1);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--mk-ink-95) 6%, transparent);
+    list-style: none;
+    cursor: pointer;
+    transition:
+      border-color 160ms ease,
+      background-color 160ms ease;
+  }
+  .hm-cmp-card::-webkit-details-marker {
+    display: none;
+  }
+  .hm-cmp-card:hover {
+    border-color: color-mix(in srgb, var(--mk-blue) 45%, transparent);
+  }
+  .hm-cmp-card:focus-visible {
+    outline: 2px solid var(--mk-blue);
+    outline-offset: 2px;
+  }
+  .hm-cmp-text {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+    text-align: left;
+  }
+  .hm-cmp-title {
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--mk-ink-95);
+  }
+  .hm-cmp-sub {
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 15px;
+    color: var(--mk-ink-65);
+  }
+  .hm-cmp-card svg {
+    flex: none;
+    color: var(--mk-ink-50);
+    transition: transform 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .hm-cmp[open]:not([data-closing]) .hm-cmp-card svg {
+    transform: rotate(180deg);
+  }
+  .hm-cmp .hm-cmp-table {
+    margin-top: 16px;
+  }
+  .hm-pricing-note {
+    margin: 16px 0 0;
+    text-align: center;
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 12.5px;
+    color: var(--mk-ink-50);
+  }
+  .hm-pricing-note a {
+    color: var(--mk-blue);
+  }
+  /* Two classes, so it outranks .gs-btn wherever buttons.css loads. */
+  .hm-free-cta .hm-free-btn {
+    height: 60px;
+    min-width: 240px;
+    padding: 0 48px;
+    border-radius: 8px;
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 18px;
+    font-weight: 600;
+  }
+  .hm-faq {
+    display: flex;
+    flex-direction: column;
+    margin-top: 56px;
+  }
+  .hm-faq-group {
+    display: flex;
+    flex-direction: column;
+  }
+  .hm-faq-group + .hm-faq-group {
+    margin-top: 40px;
+  }
+  .hm-faq-label {
+    margin: 0 0 8px;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--mk-ink-65);
+  }
+  .hm-faq-item {
+    border-bottom: 1px solid var(--mk-hairline);
+  }
+  .hm-faq-item:first-of-type {
+    border-top: 1px solid var(--mk-hairline);
+  }
+  .hm-faq-item summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 60px;
+    box-sizing: border-box;
+    padding: 8px 0;
+    list-style: none;
+    cursor: pointer;
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 17px;
+    font-weight: 500;
+    color: var(--mk-ink-95);
+  }
+  .hm-faq-item summary::-webkit-details-marker {
+    display: none;
+  }
+  .hm-faq-item summary:focus-visible {
+    outline: 2px solid var(--mk-blue);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+  .hm-faq-item summary:hover {
+    color: var(--mk-blue);
+  }
+  .hm-faq-item summary svg {
+    flex: none;
+    color: var(--mk-ink-50);
+    transition: transform 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .hm-faq-item[open]:not([data-closing]) summary svg {
+    transform: rotate(180deg);
+  }
+  /* The answer folds like the comparison: open by default, so it shows
+     without script; home.js sets data-open to animate the rows and fades
+     the text with them. */
+  .hm-faq-wrap {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition: grid-template-rows 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .hm-faq-wrap[data-open="false"] {
+    grid-template-rows: 0fr;
+  }
+  .hm-faq-wrap > div {
+    overflow: hidden;
+  }
+  .hm-faq-wrap p {
+    transition:
+      opacity 240ms ease 40ms,
+      transform 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .hm-faq-wrap[data-open="false"] p {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hm-faq-wrap,
+    .hm-faq-wrap p,
+    .hm-faq-item summary svg {
+      transition: none;
+    }
+  }
+  /* home.js sets data-snap for one layout to close a fold instantly
+     before animating it open. */
+  .hm-cmp-wrap[data-snap],
+  .hm-cmp-wrap[data-snap] *,
+  .hm-faq-wrap[data-snap],
+  .hm-faq-wrap[data-snap] * {
+    transition: none !important;
+  }
+  .hm-faq-item code {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 0.92em;
+    color: var(--mk-ink-95);
+  }
+  .hm-faq-item p {
+    margin: 0;
+    max-width: 760px;
+    padding: 0 40px 20px 0;
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--mk-ink-65);
+  }
+  .hm-faq-item p a {
+    color: var(--mk-blue);
+  }
+  .hm-cmp-wrap {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .hm-cmp-wrap[data-open="true"] {
+    grid-template-rows: 1fr;
+  }
+  .hm-cmp-wrap > div {
+    overflow: hidden;
+  }
+  .hm-cmp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: "IBM Plex Sans", sans-serif;
+    font-size: 14px;
+    opacity: 0;
+    transition: opacity 300ms ease 80ms;
+  }
+  .hm-cmp-wrap[data-open="true"] .hm-cmp-table {
+    opacity: 1;
+  }
+  .hm-cmp-table th,
+  .hm-cmp-table td {
+    padding: 13px 4px;
+    border-bottom: 1px solid var(--mk-hairline);
+    color: var(--mk-ink-70);
+    text-align: left;
+  }
+  .hm-cmp-table thead th {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--mk-ink-95);
+    border-top: 1px solid var(--mk-hairline);
+    border-bottom: 1px solid var(--mk-hairline);
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+  .hm-cmp-table .grp td {
+    padding-top: 22px;
+    padding-bottom: 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--mk-ink-95);
+  }
+  .hm-cmp-table .col {
+    width: 150px;
+    text-align: center;
+  }
+  @media (max-width: 719px) {
+    .hm-cmp-table .col {
+      width: 72px;
+    }
+    .hm-cmp-table {
+      font-size: 13px;
+    }
+  }
+
+  /* ---------- CTA + footer ---------- */
+  .hm-cta {
+    scroll-margin-top: 72px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 24px;
+    position: relative;
+    isolation: isolate;
+    margin-top: 28px;
+    padding: 140px 16px 120px;
+  }
+  /* The last surface: a full-width band of dots under a glow, fading out
+     toward the footer. */
+  .hm-cta::before,
+  .hm-cta::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+  }
+  .hm-cta::before {
+    inset: 0;
+    border-top: 1px solid var(--mk-border-faint);
+    background:
+      radial-gradient(var(--hm-stage-dot) 1px, transparent 1.3px) 0 0 / 20px 20px,
+      linear-gradient(var(--hm-stage-bg), var(--mk-paper));
+    mask-image: radial-gradient(90% 100% at 50% 40%, #000 30%, transparent 90%);
+  }
+  .hm-cta::after {
+    left: 20%;
+    top: 10%;
+    width: 60%;
+    height: 70%;
+    background: radial-gradient(closest-side, var(--hm-glow), transparent);
+  }
+  .hm-cta-h {
+    margin: 0;
+    font-family: "Inter Tight", system-ui, sans-serif;
+    font-weight: 700;
+    font-size: clamp(38px, 5.6vw, 72px);
+    line-height: 1;
+    letter-spacing: -0.045em;
+    color: var(--mk-ink-95);
+  }
+
+  /* ---------- floating stack index (frameless, wide screens only) ---------- */
+  .hm-index {
+    position: fixed;
+    z-index: 15;
+    left: 16px;
+    top: 50%;
+    width: 236px;
+    max-height: calc(100vh - 112px);
+    overflow: auto;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-10px, -50%);
+    transition:
+      opacity 260ms ease,
+      transform 260ms ease;
+  }
+  .hm-index[data-show="true"],
+  .hm-index:focus-within {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(-50%);
+  }
+  @media (max-width: 1279px) {
+    .hm-index {
+      display: none;
+    }
+  }
+  .hm-index-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 12px 4px;
+    color: var(--mk-ink-38);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .hm-index-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    padding: 0;
+    border: 1px solid var(--mk-hairline);
+    border-radius: 3px;
+    background: transparent;
+    color: var(--mk-ink-50);
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 160ms ease;
+  }
+  .hm-index:hover .hm-index-toggle,
+  .hm-index-toggle:focus-visible,
+  .hm-index-toggle[aria-expanded="false"] {
+    opacity: 1;
+  }
+  /* Same geometry as the review pane's rail, recolored with the page tokens
+     so it sits on the page in either theme. The rail rules read the console
+     variables, so map them here (an undefined var would drop whole
+     declarations such as the dots' border shorthand). */
+  .hm-index {
+    --c-bg1: var(--mk-paper);
+    --c-bg2: transparent;
+    --c-ink95: var(--mk-ink-95);
+    --c-ink80: var(--mk-ink-65);
+    --c-ink65: var(--mk-ink-65);
+    --c-ink50: var(--mk-ink-50);
+    --c-ink38: var(--mk-ink-38);
+    --c-ink22: var(--mk-hairline);
+    --c-blue: var(--mk-blue);
+    --c-blue-bg: transparent;
+    --c-add: var(--mk-green);
+  }
+  .hm-index .hm-stack {
+    padding: 4px 0 6px;
+  }
+  .hm-index .hm-stack-base,
+  .hm-index .hm-stack-item {
+    cursor: pointer;
+  }
+  .hm-index .hm-stack-base {
+    color: var(--mk-ink-50);
+  }
+  .hm-index .hm-stack-base .dim {
+    color: var(--mk-ink-38);
+  }
+  .hm-index .hm-stack-base::before,
+  .hm-index .hm-stack-item::before {
+    background: var(--mk-hairline);
+  }
+  .hm-index .hm-stack-base .node,
+  .hm-index .hm-stack-item .node {
+    background: var(--mk-paper);
+    border-color: var(--mk-ink-38);
+  }
+  .hm-index .hm-stack-item .line {
+    color: var(--mk-ink-50);
+  }
+  .hm-index .hm-stack-item .id {
+    color: var(--mk-ink-65);
+  }
+  .hm-index .hm-stack-item .lgtm {
+    color: var(--mk-green);
+  }
+  .hm-index .hm-stack-item .title {
+    color: var(--mk-ink-65);
+    transition: color 200ms ease;
+  }
+  .hm-index .hm-stack-item.is-approved .title {
+    color: var(--mk-ink-50);
+  }
+  .hm-index .hm-stack-item.is-approved .node {
+    background: var(--mk-green);
+    border-color: var(--mk-green);
+    animation: hmNodePop 360ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .hm-index .hm-stack-item.is-current {
+    background: transparent;
+  }
+  .hm-index .hm-stack-item.is-current .node {
+    background: var(--mk-blue);
+    border-color: var(--mk-blue);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--mk-blue) 18%, transparent);
+  }
+  .hm-index .hm-stack-item.is-current .id {
+    color: var(--mk-blue);
+  }
+  .hm-index .hm-stack-item.is-current .title,
+  .hm-index .hm-stack-item:hover .title {
+    color: var(--mk-ink-95);
+  }
+  .hm-index-foot {
+    padding: 6px 4px 0 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .hm-index-progress {
+    height: 2px;
+    background: var(--mk-hairline);
+  }
+  .hm-index-progress > div {
+    height: 2px;
+    background: var(--mk-green);
+    transition: width 300ms ease;
+  }
+  .hm-index-next {
+    display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--mk-blue);
+    text-decoration: none;
+  }
+
+  /* ---------- hero intro (pure CSS, runs on first paint) ----------
+     Base styles are the final state; the keyframes supply the start and
+     fill-mode "both" holds it until each delay passes, so the server-rendered
+     HTML animates with no JS and reduced motion (animation: none) is the
+     final frame. The headline and actions, and the stack figure, have their
+     own blocks below; this one is the rest: the pane and its hint fade in
+     as one piece while the text settles, before the figure starts. The
+     pane's LGTM beat waits until the figure has landed (the home-review
+     island's BEAT_MS). */
+  .hm-hero-shot {
+    animation: hmIn 700ms ease 600ms both;
+  }
+
+  /* ---------- keyframes ---------- */
+  @keyframes hmIn {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes hmUp {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes hmPop {
+    0% {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    70% {
+      opacity: 1;
+      transform: scale(1.15);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes hmNodePop {
+    0% {
+      transform: scale(0.6);
+    }
+    60% {
+      transform: scale(1.35);
+    }
+    100% {
+      transform: none;
+    }
+  }
+  @keyframes hmNodeRing {
+    0% {
+      box-shadow: 0 0 0 0 rgba(106, 210, 141, 0.6);
+    }
+    100% {
+      box-shadow: 0 0 0 7px rgba(106, 210, 141, 0);
+    }
+  }
+  @keyframes hmLandRing {
+    0% {
+      box-shadow: 0 0 0 0 rgba(106, 210, 141, 0.55);
+    }
+    100% {
+      box-shadow: 0 0 0 10px rgba(106, 210, 141, 0);
+    }
+  }
+  @keyframes hmFlashAmber {
+    0%,
+    100% {
+      background: transparent;
+    }
+    30% {
+      background: rgba(245, 185, 90, 0.14);
+    }
+  }
+  @keyframes hmBlink {
+    50% {
+      opacity: 0;
+    }
+  }
+  @keyframes hmPulseR {
+    0% {
+      left: 8px;
+      opacity: 0;
+    }
+    15% {
+      opacity: 1;
+    }
+    85% {
+      opacity: 1;
+    }
+    100% {
+      left: calc(100% - 14px);
+      opacity: 0;
+    }
+  }
+  @keyframes hmPulseL {
+    0% {
+      left: calc(100% - 14px);
+      opacity: 0;
+    }
+    15% {
+      opacity: 1;
+    }
+    85% {
+      opacity: 1;
+    }
+    100% {
+      left: 8px;
+      opacity: 0;
+    }
+  }
+  @keyframes hmCellFlash {
+    0% {
+      border-color: color-mix(in srgb, var(--mk-blue) 90%, transparent);
+    }
+    100% {
+      border-color: var(--mk-border-faint);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hm-page *,
+    .hm-page *::before,
+    .hm-page *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+
+  /* =======================================================================
+   * Tokens and rules the page took from shared stylesheets before, and
+   * the parts new with the templ page.
+   * ===================================================================== */
+
+  /* site.css gives every site link its parent's color (.site-page a);
+     these links keep their own. */
+  .site-page a.hm-stack-item {
+    color: var(--c-ink80);
+  }
+  .site-page a.hm-stack-base {
+    color: var(--c-ink50);
+  }
+  .site-page a.hm-index-next {
+    color: var(--mk-blue);
+  }
+  .site-page a.hm-arrow-link {
+    color: var(--mk-ink-70);
+  }
+  .site-page a.hm-arrow-link:hover {
+    color: var(--mk-ink-95);
+  }
+
+  /* The stack figure's drop shadow. */
+  .hm-page {
+    --mk-term-shadow: rgba(7, 11, 16, 0.5);
+  }
+  [data-theme="light"] .hm-page {
+    --mk-term-shadow: rgba(140, 150, 160, 0.28);
+  }
+
+  /* FitScale's inner box: centered at full size; home.js scales it down
+     (from the top left) to fit a narrower column. */
+  .hm-fit-inner {
+    margin: 0 auto;
+  }
+
+  /* The replica's top bar mark (the shared StackLogo is nav-sized). */
+  .hm-rp-top .stack-logo {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* The demo diffs' syntax colors: the tree-sitter classes the review page
+     uses (internal/syntax/treesitter), in its github-dark values, pinned
+     like the rest of the replica so they stay dark in the light theme. */
+  .hm-code .ts-keyword,
+  .hm-code .ts-operator {
+    color: #ff7b72;
+  }
+  .hm-code .ts-string {
+    color: #a5d6ff;
+  }
+  .hm-code .ts-comment {
+    color: #8b949e;
+    font-style: italic;
+  }
+  .hm-code .ts-type {
+    color: #ffa657;
+  }
+  .hm-code .ts-property,
+  .hm-code .ts-tag {
+    color: #7ee787;
+  }
+  .hm-code .ts-function,
+  .hm-code .ts-attribute {
+    color: #d2a8ff;
+  }
+  .hm-code .ts-number,
+  .hm-code .ts-constant {
+    color: #79c0ff;
+  }
+  .hm-code .ts-variable-parameter {
+    color: #79c0ff;
+    font-style: italic;
+  }
+  .hm-code .ts-variable,
+  .hm-code .ts-punctuation {
+    color: #c9d1d9;
+  }
+
+  /* "Compare features" is a <details>, so the table opens without
+     script. home.js animates the wrap's rows (data-open) and holds the
+     open state until the close finishes (data-closing). */
+  .hm-cmp-wrap {
+    grid-template-rows: 1fr;
+  }
+  .hm-cmp-wrap[data-open="false"] {
+    grid-template-rows: 0fr;
+  }
+  .hm-cmp-table {
+    opacity: 1;
+  }
+  .hm-cmp-wrap[data-open="false"] .hm-cmp-table {
+    opacity: 0;
+  }
+  .hm-cmp-table .hm-cmp-cell {
+    text-align: center;
+  }
+  .hm-cmp-table .hm-cmp-cell.is-team,
+  .hm-cmp-table .col-team {
+    background: color-mix(in srgb, var(--mk-blue) 5%, transparent);
+  }
+  .hm-cmp-yes {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    background: var(--mk-blue);
+  }
+  .hm-cmp-no {
+    display: inline-block;
+    width: 11px;
+    height: 1px;
+    background: var(--mk-ink-38);
+    vertical-align: middle;
+  }
+  .hm-cmp-val {
+    color: var(--mk-ink-95);
+    font-family: "IBM Plex Sans", "Inter", system-ui, sans-serif;
+    font-size: 13.5px;
+  }
+
+  /* ---------- the live demo ----------
+     A frame the size of the old scripted walkthrough (1224 x 738 on
+     desktop, a 390 x 720 phone below 768px; home.js scales it to the
+     column) holding /demo in an iframe, loaded once the section nears the
+     viewport. The shield over it keeps wheel and touch scrolling on the
+     page: a click hands the pointer to the demo until it leaves the frame
+     (data-live); on phones the shield is a link to the demo. */
+  .hm-demo {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .hm-demo-inner {
+    position: relative;
+    width: 1224px;
+    height: 738px;
+    box-sizing: border-box;
+    overflow: hidden;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 6px;
+    background: var(--color-console-bg-0);
+    box-shadow: 0 30px 80px color-mix(in srgb, var(--color-console-blue) 8%, transparent);
+  }
+  @media (max-width: 767px) {
+    .hm-demo-inner {
+      width: 390px;
+      height: 720px;
+    }
+  }
+  .hm-demo-inner iframe {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: var(--c-bg0);
+  }
+  .hm-demo-shield {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .hm-demo[data-live] .hm-demo-shield {
+    display: none;
+  }
+  .hm-demo-hint {
+    padding: 10px 16px;
+    border: 1px solid var(--c-line-strong);
+    background: rgba(14, 17, 22, 0.9);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    color: var(--c-ink95);
+    font-family: "IBM Plex Sans", system-ui, sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    opacity: 0;
+    transition: opacity 160ms ease;
+  }
+  .hm-demo-shield:hover .hm-demo-hint,
+  .hm-demo-shield:focus-visible .hm-demo-hint,
+  .hm-demo-inner:not([data-loaded]) .hm-demo-hint {
+    opacity: 1;
+  }
+  .hm-demo-hint-tap {
+    display: none;
+  }
+  @media (max-width: 767px) {
+    .hm-demo-shield {
+      align-items: flex-end;
+    }
+    .hm-demo-hint-click {
+      display: none;
+    }
+    .hm-demo-hint-tap {
+      display: inline;
+      opacity: 1;
+    }
+    .hm-demo[data-playing] .hm-demo-hint-tap {
+      opacity: 0;
+    }
+  }
+
+  /* The live demo's chapter strip: one button per chapter of the tour in
+     the frame, with a bar that fills as the chapter plays (home.js sets
+     the fill's duration and delay from the tour's timing), and Play /
+     Pause. Phones show the numbers only, with the current chapter's name
+     under the strip. */
+  .hm-tv-chapters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 6px 16px;
+    margin-top: 14px;
+  }
+  .hm-page .hm-tv-ch {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 8px;
+    row-gap: 8px;
+    flex: 1 1 120px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    font: inherit;
+    font-family: "IBM Plex Sans", system-ui, sans-serif;
+    cursor: pointer;
+    color: var(--mk-ink-50);
+  }
+  .hm-tv-ch .bar {
+    grid-column: 1 / -1;
+    position: relative;
+    height: 2px;
+    background: var(--mk-hairline);
+    overflow: hidden;
+  }
+  .hm-tv-ch.is-done .bar {
+    background: color-mix(in srgb, var(--mk-blue) 55%, transparent);
+  }
+  .hm-tv-ch .fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 100%;
+    background: var(--mk-blue);
+    transform-origin: left;
+    animation-name: hmTvFill;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+  }
+  @keyframes hmTvFill {
+    from {
+      transform: scaleX(0);
+    }
+  }
+  .hm-tv-ch .n {
+    font-size: 11px;
+  }
+  .hm-tv-ch .label {
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hm-page .hm-tv-ch:hover,
+  .hm-page .hm-tv-ch.is-on {
+    color: var(--mk-ink-95);
+  }
+  .hm-tv-ch.is-on .n {
+    color: var(--mk-blue);
+  }
+  .hm-page .hm-tv-play {
+    flex: 0 0 auto;
+  }
+  .hm-tv-play .word {
+    margin-left: 6px;
+  }
+  .hm-tv-caption {
+    display: none;
+    margin: 0;
+    font-size: 14px;
+    color: var(--mk-ink-95);
+  }
+  .hm-tv-caption .hm-mono {
+    margin-right: 6px;
+    color: var(--mk-blue);
+    font-size: 12px;
+  }
+  @media (max-width: 767px) {
+    .hm-tv-chapters {
+      flex-wrap: nowrap;
+      gap: 8px;
+    }
+    .hm-page .hm-tv-ch {
+      flex: 1 1 0;
+    }
+    .hm-tv-ch .label,
+    .hm-tv-play .word {
+      display: none;
+    }
+    .hm-tv-caption {
+      display: block;
+    }
+  }
+}

@@ -1,0 +1,81 @@
+name: deploy
+
+# Deploys a main commit to production on Railway, by hand only: `mage deploy`
+# or the Run workflow button. Lands don't deploy on their own. The rules live
+# in cmd/proddeploy.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit to deploy (default: main's tip)"
+        type: string
+        default: ""
+      rollback:
+        description: "Allow a commit that is not newer than production's"
+        type: boolean
+        default: false
+      skip_config_check:
+        description: "Deploy without checking that the build starts with production's variables (a build from before the check), and over a production that does not trust its proxy"
+        type: boolean
+        default: false
+
+# actions: read lets proddeploy look up the commit's ci runs.
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  deploy:
+    # GitHub-hosted, not Blacksmith: this job holds the Railway token.
+    runs-on: ubuntu-latest
+    # Holds RAILWAY_TOKEN. Its deployment branch rule admits main only, so a
+    # workflow on another branch can't read the token.
+    # "gitstack / production" is also the environment Railway's GitHub App
+    # posts its deployment statuses to.
+    environment: gitstack / production
+    # One deploy at a time, and never cancel one mid-way.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    # A deploy takes about four minutes; proddeploy waits up to 30 for a
+    # running ci and gives up on the deploy after 25.
+    timeout-minutes: 65
+    # The production service's ids, variables of the environment above.
+    env:
+      RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
+      RAILWAY_ENVIRONMENT_ID: ${{ vars.RAILWAY_ENVIRONMENT_ID }}
+      RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_ID }}
+    # Actions are pinned by commit, the same commits release.yml pins: a
+    # moved tag would otherwise run new code next to RAILWAY_TOKEN.
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          # proddeploy compares production's commit with main's history.
+          fetch-depth: 0
+      # Go's module and build caches, so the config check's build of
+      # gitstack-server compiles only what changed instead of everything
+      # (3.5 minutes cold). setup-go keys the cache on go.sum and restores
+      # only that exact key, so the first deploy after a go.sum change is
+      # cold again and saves a new one; other deploys pay no upload. Its
+      # only writer is this job (every other setup-go here has cache:
+      # false), which runs on main only, and GitHub never lets another
+      # branch's cache reach main. The cache holds compiled objects and
+      # modules that go build trusts, so it is only as sound as the runs
+      # that wrote it: earlier deploys of main. go build gets none of the
+      # job's secrets (cmd/proddeploy buildEnv), so none land in it.
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+      - name: Deploy
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+          ROLLBACK: ${{ inputs.rollback }}
+          SKIP_CONFIG_CHECK: ${{ inputs.skip_config_check }}
+        # Before it deploys, proddeploy builds the target's gitstack-server
+        # and runs its check-config with the service's variables; the
+        # values stay inside proddeploy and never reach this log.
+        run: go run ./cmd/proddeploy -sha="$SHA" -rollback="$ROLLBACK" -skip-config-check="$SKIP_CONFIG_CHECK"

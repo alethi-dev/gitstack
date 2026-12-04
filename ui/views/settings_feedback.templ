@@ -1,0 +1,192 @@
+package views
+
+import "strconv"
+
+// SettingsFeedbackFragment is the Feedback section plus its rail entry out
+// of band. The section re-fetches itself (GET /settings/feedback) when the
+// feedback dialog reports a new submission, so a request sent from this page
+// shows up in the list without a reload.
+templ SettingsFeedbackFragment(d SettingsFeedbackData) {
+	@settingsFeedbackSection(d)
+	@SettingsRailEntry(d.Rail, false, true)
+}
+
+// settingsFeedbackSection lists the viewer's feature requests and bug
+// reports, each with a Sent, Answered, Resolved tracker, its visibility, and
+// the GitStack response when there is one. Public items link to their board
+// row; every item can be deleted behind an inline confirm (settings.js).
+// "New feedback" opens the same dialog as the help menu's Send feedback.
+templ settingsFeedbackSection(d SettingsFeedbackData) {
+	<section
+		id="feedback"
+		aria-labelledby="feedback-title"
+		data-settings-section="feedback"
+		class="flex scroll-mt-8 flex-col gap-3.5 max-console:scroll-mt-20"
+		hx-get="/settings/feedback"
+		hx-trigger="gs-feedback-created from:body"
+		hx-swap="outerHTML"
+	>
+		<div class="flex items-end gap-6 border-b border-console-line-strong pb-3 max-console:flex-col max-console:items-stretch max-console:gap-3">
+			<div class="flex min-w-0 flex-1 flex-col gap-1.5">
+				<h2 id="feedback-title" class="m-0 text-[20px] font-medium leading-tight text-console-ink-95">Feedback</h2>
+				<p class="m-0 text-[13.5px] leading-[1.55] text-console-ink-65">What you have sent. Public posts are on the feedback board, where others can upvote them. Private reports are only visible to you and the GitStack team.</p>
+			</div>
+			<div class="flex gap-2">
+				<a href="/_feedback/board" class={ setBtnClass("neutral", false) }>Feedback board</a>
+				@settingsNewFeedbackButton()
+			</div>
+		</div>
+		@settingsCard() {
+			if len(d.Items) == 0 {
+				<div class="flex flex-col items-center gap-3 px-[18px] py-9 text-center text-[14px] text-console-ink-65" data-feedback-empty>
+					<span>You have not sent any feedback yet.</span>
+					@settingsNewFeedbackButton()
+				</div>
+			}
+			for _, item := range d.Items {
+				@settingsFeedbackItem(item)
+			}
+		}
+	</section>
+}
+
+// settingsNewFeedbackButton opens the feedback dialog into
+// #gs-feedback-shell, exactly as the help menu's Send feedback does.
+templ settingsNewFeedbackButton() {
+	<button
+		type="button"
+		class={ setBtnClass("primary", false) }
+		hx-get="/_feedback/panel"
+		hx-target="#gs-feedback-shell"
+		hx-swap="innerHTML"
+		hx-push-url="false"
+		data-new-feedback
+	>New feedback</button>
+}
+
+// settingsFeedbackItem is one item. Its View on board and Delete buttons are
+// the confirm "base"; Delete swaps them for the confirm strip at the foot of
+// the item, whose button posts the delete and re-renders the section.
+templ settingsFeedbackItem(item SettingsFeedbackItem) {
+	<article class="flex flex-col gap-2.5 border-t border-console-line px-[18px] py-4 first:border-t-0 max-console:px-3.5" data-feedback-item={ item.ID } data-feedback-stage={ item.Stage } data-settings-confirm-scope>
+		<div class="flex items-start gap-3">
+			if item.Kind == "bug" {
+				<span class={ setTagClass(ToneRed) }>bug</span>
+			} else {
+				<span class={ setTagClass(ToneGray) }>feature</span>
+			}
+			<h3 class="m-0 min-w-0 flex-1 text-[14.5px] font-medium leading-[1.35] text-console-ink-95 [overflow-wrap:anywhere]">{ item.Title }</h3>
+			if item.Public {
+				<span class="inline-flex cursor-default select-none items-center gap-[5px] font-console-mono text-[12px] text-console-ink-80" aria-label={ feedbackVotesLabel(item.Votes) }>
+					@icoTriangleUp("size-[9px]")
+					{ strconv.Itoa(item.Votes) }
+				</span>
+			}
+		</div>
+		<div class="flex flex-wrap items-center gap-y-1.5">
+			<ol class="m-0 flex list-none items-center p-0" aria-label={ "Status: " + feedbackStageLabel(item.Stage) }>
+				@feedbackStep("Sent", true, item.Stage == FeedbackResolved, false)
+				@feedbackStep("Answered", item.Stage == FeedbackAnswered || (item.Stage == FeedbackResolved && item.Response != ""), item.Stage == FeedbackResolved, true)
+				@feedbackStep("Resolved", item.Stage == FeedbackResolved, true, true)
+			</ol>
+			<span class="ml-4 font-console-mono text-[11px] text-console-ink-50 max-console:ml-0 max-console:basis-full">
+				{ feedbackStageLabel(item.Stage) } · <span title={ item.Sent.Title }>sent { item.Sent.Text }</span> · { feedbackVisibility(item.Public) }
+			</span>
+			<span class="ml-auto flex gap-1.5 max-console:ml-0 max-console:basis-full max-console:pt-1" data-settings-confirm-base>
+				if item.Public {
+					<a href={ templ.URL(feedbackBoardURL(item.Kind, "") + "#" + feedbackBoardAnchor(item.ID)) } hx-boost="false" class={ setBtnClass("neutral", true) }>View on board</a>
+				}
+				<button type="button" class={ setBtnClass("danger", true) } aria-label={ "Delete " + item.Title } data-settings-confirm-open>Delete</button>
+			</span>
+		</div>
+		if item.Response != "" {
+			<div class="flex flex-col gap-1 rounded-[3px] border border-console-line-strong bg-console-bg-0 px-3 py-2.5" data-feedback-response>
+				<span class="font-console-mono text-[10.5px] uppercase tracking-[0.08em] text-console-ink-65">
+					GitStack response
+					if item.RespondedAt.Text != "" {
+						<span title={ item.RespondedAt.Title }>{ " · " + item.RespondedAt.Text }</span>
+					}
+				</span>
+				<span class="whitespace-pre-wrap text-[13px] leading-[1.5] text-console-ink-80 [overflow-wrap:anywhere]">{ item.Response }</span>
+			</div>
+		}
+		<div class={ setCalloutClass(ToneRed) + " items-center py-2.5 max-console:flex-wrap" } role="alertdialog" aria-label="Confirm delete" data-settings-confirm hidden>
+			<span class="min-w-0 flex-1">{ feedbackDeletePrompt(item) }</span>
+			<button type="button" class={ setBtnClass("neutral", true) } data-settings-confirm-cancel>Cancel</button>
+			<form class="m-0" method="post" action={ templ.URL("/_feedback/" + item.ID + "/delete") } hx-post={ "/_feedback/" + item.ID + "/delete" } hx-target="#feedback" hx-swap="outerHTML">
+				<button type="submit" class={ setBtnClass("danger-solid", true) } data-feedback-delete={ item.ID }>Delete</button>
+			</form>
+		</div>
+	</article>
+}
+
+// feedbackStep is one tracker step: a dot, preceded by a connecting line
+// unless it is the first. done fills the dot; resolved turns the whole
+// tracker green, the "closed" color.
+templ feedbackStep(label string, done, resolved, line bool) {
+	<li class="inline-flex items-center">
+		if line {
+			<span
+				class={ "mx-2.5 inline-block h-px w-9",
+					templ.KV("bg-console-add", done && resolved),
+					templ.KV("bg-console-blue", done && !resolved),
+					templ.KV("bg-console-line-strong", !done) }
+				aria-hidden="true"
+			></span>
+		}
+		<span class={ "inline-flex items-center gap-1.5 font-console-mono text-[11px]", templ.KV("text-console-ink-80", done), templ.KV("text-console-ink-38", !done) }>
+			<span
+				class={ "size-2 rounded-full",
+					templ.KV("bg-console-add", done && resolved),
+					templ.KV("bg-console-blue", done && !resolved),
+					templ.KV("border border-console-ink-38", !done) }
+				aria-hidden="true"
+			></span>
+			{ label }
+			if !done {
+				<span class="sr-only">(not yet)</span>
+			}
+		</span>
+	</li>
+}
+
+func feedbackStageLabel(stage string) string {
+	switch stage {
+	case FeedbackResolved:
+		return "Resolved"
+	case FeedbackAnswered:
+		return "Answered"
+	default:
+		return "Open"
+	}
+}
+
+func feedbackVisibility(public bool) string {
+	if public {
+		return "public"
+	}
+	return "private"
+}
+
+// feedbackDeletePrompt is the confirm strip's question. A public item says
+// what else goes with it: its place on the board and its votes.
+func feedbackDeletePrompt(item SettingsFeedbackItem) string {
+	noun := "request"
+	if item.Kind == "bug" {
+		noun = "report"
+	}
+	if !item.Public {
+		return "Delete this " + noun + "? This cannot be undone."
+	}
+	if item.Votes == 0 {
+		return "Delete this " + noun + "? It comes off the feedback board. This cannot be undone."
+	}
+	return "Delete this " + noun + "? It comes off the feedback board along with its " + feedbackVotesLabel(item.Votes) + ". This cannot be undone."
+}
+
+func feedbackVotesLabel(n int) string {
+	if n == 1 {
+		return "1 vote"
+	}
+	return strconv.Itoa(n) + " votes"
+}

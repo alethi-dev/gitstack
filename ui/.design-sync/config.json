@@ -1,0 +1,11 @@
+{
+  "pkg": "gitstack-ui",
+  "globalName": "GitStackUI",
+  "shape": "package",
+  "buildCmd": "mage design kit ui/.design-sync/.cache/kit",
+  "entry": ".design-sync/tokens-entry.mjs",
+  "cssEntry": ".design-sync/.cache/kit/css/gitstack.css",
+  "extraFonts": [".design-sync/.cache/kit/css/gitstack.css"],
+  "guidelinesGlob": [],
+  "readmeHeader": ".design-sync/conventions.md"
+}

@@ -1,0 +1,1597 @@
+/* Issues pages (/{ns}/{name}/issues and /issues/{n}): the list's rows, the
+ * label chips, the comment chain and the detail rail. Every rule reads the
+ * console tokens, so both themes follow. */
+@layer components {
+  /* ── Label chips (.iss-tint) ─────────────────────────────────────────── *
+   * A label's color arrives as its OKLCH hue (--lh, degrees) and chroma
+   * (--lc, capped at 0.14) on the chip's style; the theme picks the
+   * lightness of the fill, border and text, so every label reads at one
+   * weight in both themes. No --lc (a grey label, or none stored) is a
+   * neutral chip.                                                         */
+  .iss-tint {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 6px;
+    border: 1px solid oklch(0.42 calc(var(--lc, 0) * 0.55) var(--lh, 0));
+    border-radius: 3px;
+    background: oklch(0.27 calc(var(--lc, 0) * 0.4) var(--lh, 0));
+    color: oklch(0.86 calc(var(--lc, 0) * 0.75) var(--lh, 0));
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  [data-theme="light"] .iss-tint {
+    border-color: oklch(0.84 calc(var(--lc, 0) * 0.5) var(--lh, 0));
+    background: oklch(0.965 calc(var(--lc, 0) * 0.3) var(--lh, 0));
+    color: oklch(0.42 calc(var(--lc, 0) * 0.9) var(--lh, 0));
+  }
+
+  /* A label's color box in the repo settings' Issues section: the browser's
+   * color picker, framed like the console's inputs. */
+  .iss-color {
+    width: 30px;
+    height: 24px;
+    padding: 2px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    background: var(--color-console-bg-0);
+    cursor: pointer;
+  }
+  .iss-color::-webkit-color-swatch-wrapper {
+    padding: 0;
+  }
+  .iss-color::-webkit-color-swatch {
+    border: 0;
+    border-radius: 2px;
+  }
+  .iss-color::-moz-color-swatch {
+    border: 0;
+    border-radius: 2px;
+  }
+
+  /* ── Source chips (.iss-src) ─────────────────────────────────────────── *
+   * The tracker an issue lives in, at the head of its byline on a list
+   * that merges several: a quiet outline, so the reference and title stay
+   * what the eye reads first.                                             */
+  .iss-src {
+    display: inline-flex;
+    align-items: center;
+    height: 16px;
+    margin-right: 6px;
+    padding: 0 5px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    color: var(--color-console-ink-65);
+    font-family: var(--font-console-mono);
+    font-size: 10px;
+    line-height: 1;
+    vertical-align: 1px;
+    white-space: nowrap;
+  }
+
+  /* ── The list's bar (.iss-bar) ───────────────────────────────────────── *
+   * The state tabs, a rule, then the quick views and the filter menus. On
+   * a phone it stays one row that scrolls sideways.                       */
+  .iss-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 16px;
+    padding: 12px 0;
+    border-top: 1px solid var(--color-console-line);
+    border-bottom: 1px solid var(--color-console-line);
+  }
+  .iss-bar-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+  }
+  .iss-bar-rule {
+    width: 1px;
+    height: 16px;
+    background: var(--color-console-line-strong);
+  }
+
+  /* A filter menu: a tab-like button whose menu lists links. A picked
+   * filter reads "label: [swatch] flaky" in the active tab's box, with an
+   * x that drops it.                                                      */
+  .iss-fl {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: 28px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+  }
+  .iss-fl.is-on {
+    border-color: var(--color-console-line-strong);
+    background: var(--color-console-bg-2);
+  }
+  .iss-fl-menu {
+    height: 100%;
+  }
+  .iss-fl-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 100%;
+    max-width: 220px;
+    padding: 0 10px;
+    color: var(--color-console-ink-65);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    white-space: nowrap;
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+  }
+  .iss-fl-btn::-webkit-details-marker {
+    display: none;
+  }
+  .iss-fl-btn:hover,
+  .iss-fl.is-on .iss-fl-btn,
+  .iss-fl-menu[open] > .iss-fl-btn {
+    color: var(--color-console-ink-95);
+  }
+  .iss-fl-btn:focus-visible,
+  .iss-fl-x:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 1px;
+    border-radius: 3px;
+  }
+  .iss-fl.is-on .iss-fl-btn {
+    padding-right: 4px;
+  }
+  .iss-fl-x {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin-right: 3px;
+    border-radius: 3px;
+    color: var(--color-console-ink-50);
+  }
+  .iss-fl-x:hover {
+    background: var(--color-console-bg-3);
+    color: var(--color-console-ink-95);
+  }
+  .iss-fl-sw {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    background: oklch(0.7 var(--lc, 0) var(--lh, 0));
+  }
+  .iss-fl-panel {
+    position: absolute;
+    z-index: 30;
+    top: calc(100% + 6px);
+    left: 0;
+    width: 240px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 6px;
+    background: var(--color-console-bg-1);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+  }
+  .iss-fl-find {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--color-console-line);
+    color: var(--color-console-ink-50);
+  }
+  .iss-fl-find input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--color-console-ink-95);
+    font-family: var(--font-console-mono);
+    font-size: 11.5px;
+  }
+  .iss-fl-list {
+    display: grid;
+    max-height: 300px;
+    overflow-y: auto;
+    padding: 4px;
+  }
+  .iss-fl-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 30px;
+    padding: 0 8px;
+    border-radius: 3px;
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    text-decoration: none;
+  }
+  .iss-fl-row[hidden] {
+    display: none;
+  }
+  .iss-fl-row:hover,
+  .iss-fl-row:focus-visible {
+    background: var(--color-console-bg-2);
+    color: var(--color-console-ink-95);
+    outline: none;
+  }
+  .iss-fl-row.is-active {
+    color: var(--color-console-ink-95);
+  }
+
+  /* ── Empty lists (.iss-empty) ────────────────────────────────────────── *
+   * A repo with no issues yet, and a filter that matches none.            */
+  .iss-empty {
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    margin-top: 16px;
+    padding: 44px 16px;
+    border: 1px dashed var(--color-console-line-strong);
+    border-radius: 6px;
+    text-align: center;
+  }
+  .iss-empty.is-first {
+    gap: 12px;
+    padding: 52px 16px 56px;
+    background: var(--color-console-bg-1);
+  }
+  .iss-empty-title {
+    margin: 0;
+    color: var(--color-console-ink-95);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .iss-empty-line {
+    margin: 0;
+    color: var(--color-console-ink-80);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .iss-empty-line .iss-tint {
+    margin: 0 2px;
+    vertical-align: 1px;
+  }
+  .iss-empty-do {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+  }
+  /* A command to copy: the prompt, the command, a copy button. */
+  .iss-cmd {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 30px;
+    padding: 0 4px 0 12px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    background: var(--color-console-bg-0);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+  }
+  .iss-cmd code {
+    color: var(--color-console-ink-95);
+    font-family: inherit;
+  }
+  .iss-cmd-copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--color-console-ink-50);
+    cursor: pointer;
+  }
+  .iss-cmd-copy:hover {
+    background: var(--color-console-bg-3);
+    color: var(--color-console-ink-95);
+  }
+  .iss-cmd-copied,
+  .iss-cmd-copy[data-copied] .iss-cmd-copy-ico {
+    display: none;
+  }
+  .iss-cmd-copy[data-copied] .iss-cmd-copied {
+    display: block;
+  }
+
+  /* ── List rows (.iss-r-row) ──────────────────────────────────────────── *
+   * Issue, Comments, Updated; .is-linked adds the Linked review column.
+   * On phones a row is the issue and its time: the other cells carry
+   * max-console:hidden (a utility, so it beats their own display).       */
+  .iss-r-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 56px 48px 72px;
+    column-gap: 16px;
+    align-items: center;
+    padding: 10px;
+    border-bottom: 1px solid var(--color-console-line);
+  }
+  .iss-r-row.is-linked {
+    grid-template-columns: minmax(0, 1fr) 220px 56px 48px 72px;
+  }
+  /* A writer's rows lead with a check box for the triage bar. */
+  .iss-r-row.is-pick {
+    grid-template-columns: 16px minmax(0, 1fr) 56px 48px 72px;
+  }
+  .iss-r-row.is-pick.is-linked {
+    grid-template-columns: 16px minmax(0, 1fr) 220px 56px 48px 72px;
+  }
+  .iss-row-pick {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    accent-color: var(--color-console-blue);
+    cursor: pointer;
+  }
+  .iss-r-row:has(> .iss-row-pick:checked) {
+    background: color-mix(in srgb, var(--color-console-blue) 9%, transparent);
+  }
+
+  /* The triage bar (.iss-bulk): how many rows are checked and what to do
+   * with them, over the list while any is. */
+  .iss-bulk {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 6px 8px 6px 12px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 6px;
+    background: var(--color-console-bg-1);
+  }
+  .iss-bulk[hidden] {
+    display: none;
+  }
+  .iss-bulk[aria-busy="true"] {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+  .iss-bulk-count {
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+  }
+  .iss-bulk-menu {
+    position: relative;
+  }
+  .iss-bulk-btn {
+    gap: 6px;
+    list-style: none;
+    cursor: pointer;
+  }
+  .iss-bulk-btn::-webkit-details-marker {
+    display: none;
+  }
+  .iss-bulk-menu.is-off > .iss-bulk-btn {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .iss-bulk-menu .iss-fl-row {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .iss-bulk-menu .iss-fl-row .iss-bulk-on {
+    visibility: hidden;
+  }
+  .iss-bulk-menu .iss-fl-row.is-active .iss-bulk-on {
+    visibility: visible;
+  }
+
+  /* The people on an issue, overlapping. */
+  .iss-avs {
+    display: inline-flex;
+    align-items: center;
+  }
+  .iss-avs > .iss-av-sm {
+    width: 22px;
+    height: 22px;
+    font-size: 10px;
+    box-shadow: 0 0 0 2px var(--color-console-bg-0);
+  }
+  .iss-avs > .iss-av-sm + .iss-av-sm {
+    margin-left: -6px;
+  }
+  .iss-avs-more {
+    margin-left: 4px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 10.5px;
+  }
+
+  /* The Stack cell: an open stack's status chip and branch over its status
+   * in words, as the /stacks page shows the stack. */
+  .iss-stk {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+    color: var(--color-console-ink-80);
+    text-decoration: none;
+  }
+  .iss-stk-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .iss-stk-branch {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .iss-stk:hover .iss-stk-branch {
+    color: var(--color-console-blue);
+  }
+  .iss-r-row:hover {
+    background: color-mix(in srgb, var(--color-console-bg-2) 55%, transparent);
+  }
+  .iss-r-row.is-head {
+    padding-top: 9px;
+    padding-bottom: 9px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .iss-r-row.is-head:hover {
+    background: transparent;
+  }
+  @media (max-width: 819px) {
+    .iss-r-row,
+    .iss-r-row.is-linked {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .iss-r-row.is-pick,
+    .iss-r-row.is-pick.is-linked {
+      grid-template-columns: 16px minmax(0, 1fr) auto;
+    }
+    .iss-r-row.is-head {
+      display: none;
+    }
+    .iss-r-issue > .iss-r-phone {
+      display: flex;
+    }
+    /* The tabs over the filters, each one row that scrolls sideways; a
+     * filter menu opens as a sheet at the foot of the screen, which the
+     * scrolling row would otherwise clip. The search box spans the
+     * header's second line. */
+    .iss-bar {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+    }
+    .iss-bar-rule {
+      display: none;
+    }
+    .iss-bar-group {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .iss-bar-group::-webkit-scrollbar {
+      display: none;
+    }
+    .iss-fl {
+      position: static;
+      flex: none;
+    }
+    .iss-fl-panel {
+      position: fixed;
+      top: auto;
+      right: 12px;
+      bottom: 12px;
+      left: 12px;
+      width: auto;
+      max-height: 60vh;
+      overflow-y: auto;
+    }
+    .iss-search {
+      order: 1;
+      flex-basis: 100%;
+      margin-left: 0;
+    }
+    .iss-search label {
+      width: 100%;
+    }
+    /* A composer's foot: Write and Preview on a line of their own, the
+     * buttons together under them, so none wraps alone. */
+    .iss-r-card-foot:has(> .iss-md-tabs) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+    .iss-r-card-foot > .iss-md-tabs {
+      grid-column: 1 / -1;
+      justify-self: start;
+    }
+    .iss-r-card-foot > :nth-last-child(2):not(.iss-md-tabs) {
+      grid-column: 2;
+    }
+    .iss-r-card-foot > :last-child {
+      grid-column: 3;
+    }
+  }
+
+  /* The issue cell: [state icon] number, then the title and its labels,
+   * with the byline under the title. The number column is as wide as the
+   * page's widest number (--iss-idw, in characters, set on the list), so
+   * every title starts in the same place.                                */
+  .iss-r-issue {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 8px;
+    row-gap: 3px;
+    align-items: baseline;
+    min-width: 0;
+  }
+  .iss-r-issue.has-state {
+    grid-template-columns: 14px auto minmax(0, 1fr);
+  }
+  .iss-r-issue > svg {
+    align-self: start;
+    margin-top: 4px;
+  }
+  .iss-r-id {
+    min-width: calc(var(--iss-idw, 3) * 1ch);
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+  }
+  .iss-r-titleline {
+    min-width: 0;
+    line-height: 22px;
+  }
+  /* Space after each piece rather than before, so a label that wraps
+   * starts flush with the title. */
+  .iss-r-titleline > :not(:last-child) {
+    margin-right: 6px;
+  }
+  .iss-r-titleline > .iss-tint {
+    vertical-align: 1px;
+  }
+  .iss-r-issue > .iss-r-sub,
+  .iss-r-issue > .iss-r-phone {
+    grid-column: -2;
+  }
+  /* On a phone, where the Stack and assignee columns go, a row carries
+   * its stack's chip and status and its assignees under the byline. */
+  .iss-r-phone {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    order: 1;
+    margin-top: 4px;
+  }
+  .iss-r-t {
+    color: var(--color-console-ink-95);
+    font-size: 13.5px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .iss-r-t:hover {
+    color: var(--color-console-blue);
+  }
+  .iss-r-t.is-muted {
+    color: var(--color-console-ink-65);
+  }
+  .iss-r-sub {
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  .iss-r-sub a {
+    color: var(--color-console-ink-65);
+    text-decoration: none;
+  }
+  .iss-r-sub a:hover {
+    color: var(--color-console-blue);
+  }
+
+  /* ── Detail: the reference, the title, and editing in place ──────────── */
+  .iss-crumb {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .iss-icon-btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--color-console-ink-50);
+    cursor: pointer;
+  }
+  .iss-icon-btn:hover {
+    background: var(--color-console-bg-3);
+    color: var(--color-console-ink-95);
+  }
+  .iss-icon-btn:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 1px;
+  }
+  .iss-copied,
+  .iss-icon-btn[data-copied] .iss-copy-ico {
+    display: none;
+  }
+  .iss-icon-btn[data-copied] .iss-copied {
+    display: block;
+  }
+  .iss-title {
+    margin: 8px 0 24px;
+  }
+  .iss-title-h {
+    margin: 0;
+    color: var(--color-console-ink-95);
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .iss-title-h .iss-icon-btn {
+    margin-left: 6px;
+    vertical-align: 2px;
+  }
+  .iss-title-h[hidden],
+  .iss-title-form[hidden] {
+    display: none;
+  }
+  .iss-title-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .iss-title-form input {
+    flex: 1 1 320px;
+    min-width: 0;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--color-console-blue);
+    border-radius: 3px;
+    background: var(--color-console-bg-0);
+    color: var(--color-console-ink-95);
+    font-family: var(--font-sans);
+    font-size: 18px;
+    font-weight: 600;
+    outline: none;
+  }
+  /* A card's own tools, at the head's right: edit, delete. */
+  .iss-card-tools {
+    display: inline-flex;
+    gap: 2px;
+    margin: -4px -6px -4px auto;
+  }
+  .iss-edit[hidden],
+  [data-issue-edit-view][hidden] {
+    display: none;
+  }
+  .iss-edit textarea {
+    border-radius: 0;
+  }
+
+  /* ── Detail: the conversation and the rail ───────────────────────────── */
+  .iss-r-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 248px;
+    gap: 40px;
+    align-items: start;
+  }
+  /* Beside the chain, the rail stays in view while a long conversation
+   * scrolls (inside the console's <main>), as the review page's rail does. */
+  .iss-r-rail {
+    position: sticky;
+    top: 24px;
+    display: grid;
+    border-left: 1px solid var(--color-console-line);
+    padding-left: 20px;
+  }
+  /* The rail folded to a summary, for a phone (issueFold): closed, it
+   * hides the rail; open, the rail shows under it, one column. */
+  .iss-r-fold {
+    display: none;
+  }
+  @media (max-width: 819px) {
+    .iss-r-fold {
+      display: block;
+      margin-bottom: 16px;
+      padding: 10px 12px;
+      border: 1px solid var(--color-console-line);
+      border-radius: 6px;
+      background: var(--color-console-bg-1);
+    }
+    .iss-r-fold:not([open]) + .iss-r-grid > .iss-r-rail {
+      display: none;
+    }
+    .iss-r-fold[open] .iss-r-fold-more svg {
+      transform: rotate(180deg);
+    }
+  }
+  .iss-r-fold-sum {
+    display: grid;
+    gap: 8px;
+    list-style: none;
+    cursor: pointer;
+  }
+  .iss-r-fold-sum::-webkit-details-marker {
+    display: none;
+  }
+  .iss-r-fold-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    min-width: 0;
+    font-size: 13px;
+  }
+  .iss-r-fold-more {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  @media (max-width: 999px) {
+    .iss-r-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 28px;
+    }
+    .iss-r-rail {
+      position: static;
+      order: -1;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 20px;
+      border-left: 0;
+      border-bottom: 1px solid var(--color-console-line);
+      padding-left: 0;
+    }
+  }
+  .iss-r-sec {
+    min-width: 0;
+    padding: 12px 0 14px;
+    border-bottom: 1px solid var(--color-console-line);
+  }
+  .iss-r-sec:last-child,
+  .iss-r-sec:has(+ .iss-r-sec[hidden]:last-child) {
+    border-bottom: 0;
+  }
+  .iss-r-sec[hidden] {
+    display: none;
+  }
+  @media (max-width: 999px) {
+    .iss-r-sec {
+      border-bottom: 0;
+    }
+  }
+  /* On a phone the rail, opened from its summary, is one column: two
+   * columns of pickers and chips ran past the screen's edge. */
+  @media (max-width: 819px) {
+    .iss-r-rail {
+      grid-template-columns: minmax(0, 1fr);
+      margin-top: -8px;
+    }
+  }
+  .iss-r-sec h2 {
+    margin: 0 0 8px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 10px;
+    font-weight: 400;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .iss-r-labels {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .iss-r-person {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    color: var(--color-console-ink-80);
+    font-size: 12.5px;
+  }
+  .iss-r-review {
+    display: grid;
+    gap: 4px;
+    color: var(--color-console-ink-80);
+    font-size: 12.5px;
+  }
+  .iss-r-review a {
+    color: var(--color-console-ink-95);
+    text-decoration: none;
+  }
+  .iss-r-review a:hover {
+    color: var(--color-console-blue);
+  }
+  .iss-r-review > a:has([data-stack-title]) {
+    display: flex;
+    min-width: 0;
+  }
+  .iss-r-review [data-stack-title] {
+    font-size: 12.5px;
+  }
+  .iss-r-stackname {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+  }
+  /* The stack's reviews as the review header's ribbon draws them, with how
+   * many are approved beside the blocks. */
+  .iss-r-ribbon {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .iss-r-ribbon .c__rv-segs {
+    flex: 0 1 auto;
+    padding: 0;
+  }
+  .iss-r-ribbon b {
+    color: var(--color-console-ink-95);
+    font-weight: 500;
+  }
+  .iss-r-review small {
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+
+  /* A comment chain: each comment is its own card, and a rule down the
+   * avatar column ties the cards together so the order reads at a glance. */
+  .iss-r-chain {
+    position: relative;
+    display: grid;
+    gap: 14px;
+  }
+  .iss-r-chain::before {
+    content: "";
+    position: absolute;
+    top: 12px;
+    bottom: 12px;
+    left: 13px;
+    width: 1px;
+    background: var(--color-console-line-strong);
+  }
+  .iss-r-chain:has(> .iss-r-item:only-child)::before {
+    display: none;
+  }
+  .iss-r-item {
+    position: relative;
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    column-gap: 12px;
+  }
+  .iss-r-av {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 9999px;
+    background: var(--color-console-bg-3);
+    color: var(--color-console-ink-95);
+    font-size: 11px;
+    font-weight: 600;
+    box-shadow: 0 0 0 4px var(--color-console-bg-0);
+  }
+  /* A person's picture covers their initial; with none, or one that fails
+   * to load and removes itself, the initial shows. */
+  .iss-r-av img,
+  .iss-av-sm img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-fit: cover;
+  }
+  .iss-av-sm {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-console-blue) 30%, transparent);
+    color: var(--color-console-ink-95);
+    font-family: var(--font-sans);
+    font-size: 8.5px;
+    font-weight: 600;
+    line-height: 1;
+    user-select: none;
+  }
+  /* In a list row's byline, the author's avatar sits on the text's line. */
+  .iss-r-sub > .iss-av-sm {
+    width: 14px;
+    height: 14px;
+    margin-right: 5px;
+    vertical-align: -3px;
+  }
+  .iss-r-card {
+    min-width: 0;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 6px;
+    background: var(--color-console-bg-1);
+  }
+  .iss-r-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--color-console-line);
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  .iss-r-card-head b {
+    color: var(--color-console-ink-95);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .iss-r-card-body {
+    padding: 12px 14px;
+    color: var(--color-console-ink-80);
+    font-size: 13.5px;
+    line-height: 1.6;
+  }
+  .iss-r-card-body > :first-child {
+    margin-top: 0;
+  }
+  .iss-r-card-body > :last-child {
+    margin-bottom: 0;
+  }
+  .iss-r-card textarea {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    min-height: 84px;
+    padding: 10px 14px;
+    border: 0;
+    border-bottom: 1px solid var(--color-console-line);
+    border-radius: 6px 6px 0 0;
+    background: transparent;
+    color: var(--color-console-ink-95);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    resize: vertical;
+  }
+  .iss-r-card textarea:focus {
+    outline: none;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-console-blue) 60%, transparent);
+  }
+  .iss-r-card-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+  /* The new-issue form's template tabs, over its title. */
+  .iss-tpl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--color-console-line);
+  }
+
+  /* The rail's Subscribe button: a bell, or a struck one once following. */
+  .iss-sub-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .iss-sub-btn > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .iss-sub-btn[aria-pressed="true"] .iss-sub-off,
+  .iss-sub-btn[aria-pressed="false"] .iss-sub-on {
+    display: none;
+  }
+
+  /* A command to copy in the rail: gs issue start I3. */
+  .iss-cmd {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 5px 6px 5px 10px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 6px;
+    background: var(--color-console-bg-1);
+  }
+  .iss-cmd code {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-console-ink-95);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .iss-cmd code span {
+    color: var(--color-console-ink-50);
+  }
+
+  /* Reference suggestions under a composer's caret (/static/issues.js):
+   * the global search's rows in a small floating panel. */
+  .iss-ac {
+    position: fixed;
+    z-index: 70;
+    max-height: 320px;
+    overflow-y: auto;
+    padding: 4px 0 6px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 8px;
+    background: var(--color-console-bg-2);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+  }
+  .iss-ac[hidden] {
+    display: none;
+  }
+
+  /* An event on the chain: one quiet line between the comment cards, its
+   * mark a small ring on the chain's rule. */
+  .iss-ev {
+    position: relative;
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    column-gap: 12px;
+    align-items: start;
+    margin: -4px 0;
+  }
+  .iss-ev-ico {
+    position: relative;
+    z-index: 1;
+    margin-top: 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    justify-self: center;
+    width: 22px;
+    height: 22px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 9999px;
+    background: var(--color-console-bg-0);
+    color: var(--color-console-ink-65);
+  }
+  .iss-ev-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    margin: 0;
+    padding: 3px 0;
+    color: var(--color-console-ink-65);
+    font-size: 13px;
+    line-height: 20px;
+  }
+  .iss-ev-text b {
+    color: var(--color-console-ink-95);
+    font-weight: 600;
+  }
+  .iss-ev-old {
+    color: var(--color-console-ink-50);
+  }
+  .iss-ev-new {
+    color: var(--color-console-ink-95);
+  }
+  .iss-ev-branch {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+  }
+  a.iss-ev-branch:hover,
+  .iss-ev-ref:hover {
+    color: var(--color-console-blue);
+  }
+  .iss-ev-ref {
+    color: var(--color-console-ink-95);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+  }
+  .iss-ev-review {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 6px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .iss-ev-review:hover {
+    border-color: color-mix(in srgb, var(--color-console-blue) 50%, transparent);
+    color: var(--color-console-blue);
+  }
+  .iss-ev-when {
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  @media (max-width: 819px) {
+    .iss-r-item {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .iss-r-av,
+    .iss-r-chain::before,
+    .iss-r-card-foot > .iss-r-hint {
+      display: none;
+    }
+    .iss-ev {
+      grid-template-columns: 22px minmax(0, 1fr);
+      column-gap: 8px;
+    }
+  }
+
+  /* ── The close menu (.iss-close) ─────────────────────────────────────── *
+   * One button in the composer's foot that opens the reasons above it;
+   * Duplicate of opens a search of the repo's issues under them.          */
+  .iss-close {
+    position: relative;
+  }
+  .iss-close-btn {
+    gap: 6px;
+    list-style: none;
+    cursor: pointer;
+  }
+  .iss-close-btn::-webkit-details-marker {
+    display: none;
+  }
+  .iss-close-menu {
+    position: absolute;
+    z-index: 30;
+    right: 0;
+    bottom: calc(100% + 6px);
+    width: 320px;
+    padding: 4px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 6px;
+    background: var(--color-console-bg-1);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+  }
+  .iss-close-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 34px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--color-console-ink-95);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .iss-close-item:hover,
+  .iss-close-item:focus-visible,
+  .iss-close-item[aria-expanded="true"] {
+    background: var(--color-console-bg-2);
+    outline: none;
+  }
+  .iss-close-item:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .iss-dup {
+    margin-top: 4px;
+    border-top: 1px solid var(--color-console-line);
+  }
+  .iss-dup[hidden] {
+    display: none;
+  }
+  .iss-dup .iss-fl-find {
+    border-bottom: 0;
+  }
+  .iss-dup-list {
+    display: grid;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+  .iss-dup-row {
+    display: grid;
+    grid-template-columns: 14px auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--color-console-ink-95);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .iss-dup-row:hover,
+  .iss-dup-row:focus-visible {
+    background: var(--color-console-bg-2);
+    outline: none;
+  }
+  .iss-dup-row > b {
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11.5px;
+    font-weight: 400;
+  }
+  .iss-dup-row > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .iss-dup-dot {
+    width: 9px;
+    height: 9px;
+    border: 1.5px solid var(--color-console-add);
+    border-radius: 9999px;
+  }
+  .iss-dup-dot.is-closed {
+    border-color: var(--color-console-ink-50);
+  }
+  .iss-dup-none {
+    margin: 0;
+    padding: 8px 10px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  .iss-r-dup a {
+    color: var(--color-console-blue);
+  }
+
+  /* A composer's failed post: a red line between the text and the
+   * buttons, the text left as it was. */
+  .iss-post-err {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin: 0;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--color-console-line);
+    color: var(--color-console-del);
+    font-family: var(--font-console-mono);
+    font-size: 11.5px;
+  }
+  .iss-post-err[hidden] {
+    display: none;
+  }
+  .iss-post-why {
+    color: var(--color-console-ink-65);
+  }
+  .iss-post-why:empty {
+    display: none;
+  }
+
+  /* ── Write / Preview (.iss-md-tabs) ──────────────────────────────────── *
+   * A composer's view switch, as the review page's comment editors have
+   * (comments.css .md-tabs): segments in one framed control, the active one
+   * filled. Preview shows the draft as it will post in place of the text
+   * area, holding its height so the buttons stay put.                     */
+  .iss-md-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--color-console-line);
+    border-radius: 6px;
+    background: var(--color-console-bg-0);
+  }
+  .iss-md-tab {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--color-console-ink-65);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .iss-md-tab:hover {
+    color: var(--color-console-ink-95);
+  }
+  .iss-md-tab.is-active {
+    background: var(--color-console-bg-3);
+    color: var(--color-console-ink-95);
+    font-weight: 500;
+  }
+  .iss-md-tab:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 1px;
+  }
+  .iss-md-preview {
+    box-sizing: border-box;
+    min-height: 84px;
+    overflow: auto;
+    border-bottom: 1px solid var(--color-console-line);
+  }
+  .iss-md-preview[hidden] {
+    display: none;
+  }
+  .iss-md-note {
+    margin: 0;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  .iss-md-note.is-error {
+    color: var(--color-console-del);
+  }
+
+  /* ── New issue and the rail's pickers ────────────────────────────────── *
+   * The new-issue form is the chain's first card: a title line over the
+   * description. The source picker is a row of segments; a picker is its
+   * section's heading with a small button, the chosen chips, and a panel
+   * of checkboxes that opens under them.                                  */
+  .iss-new-title {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    padding: 10px 14px;
+    border: 0;
+    border-bottom: 1px solid var(--color-console-line);
+    border-radius: 6px 6px 0 0;
+    background: transparent;
+    color: var(--color-console-ink-95);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .iss-new-title:focus {
+    outline: none;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-console-blue) 60%, transparent);
+  }
+  .iss-new-title + textarea,
+  #issue-similar + textarea {
+    border-radius: 0;
+  }
+
+  /* Similar issues, under the new issue's title while it is typed. */
+  .iss-similar {
+    display: grid;
+    gap: 2px;
+    padding: 10px 14px 12px;
+    border-bottom: 1px solid var(--color-console-line);
+    background: color-mix(in srgb, var(--color-console-bg-2) 45%, transparent);
+  }
+  .iss-similar h2 {
+    margin: 0 0 6px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 10px;
+    font-weight: 400;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .iss-similar-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 26px;
+  }
+  .iss-similar-row .iss-r-id {
+    min-width: 0;
+  }
+  .iss-similar-t {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-console-ink-95);
+    font-size: 13px;
+    text-decoration: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .iss-similar-t:hover {
+    color: var(--color-console-blue);
+  }
+  .iss-new-src {
+    margin: 0;
+    border: 0;
+    border-bottom: 1px solid var(--color-console-line);
+  }
+  .iss-new-src legend {
+    padding: 0;
+  }
+  .iss-seg {
+    display: inline-flex;
+    cursor: pointer;
+  }
+  .iss-seg input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .iss-seg span {
+    display: inline-flex;
+    align-items: center;
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    color: var(--color-console-ink-65);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .iss-seg:hover span {
+    color: var(--color-console-ink-95);
+  }
+  .iss-seg input:checked + span {
+    border-color: var(--color-console-line-strong);
+    background: var(--color-console-bg-2);
+    color: var(--color-console-ink-95);
+  }
+  .iss-seg input:focus-visible + span {
+    outline: 2px solid color-mix(in srgb, var(--color-console-blue) 60%, transparent);
+    outline-offset: 1px;
+  }
+  .iss-pick-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .iss-r-sec .iss-pick-head h2 {
+    margin: 0;
+  }
+  .iss-pick-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin: -6px -4px -6px 0;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--color-console-ink-50);
+    cursor: pointer;
+  }
+  .iss-pick-btn:hover,
+  .iss-pick-btn[aria-expanded="true"] {
+    border-color: var(--color-console-line-strong);
+    color: var(--color-console-ink-95);
+  }
+  .iss-pick {
+    position: relative;
+  }
+  .iss-pick-panel {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 6px);
+    right: 0;
+    left: 0;
+    min-width: 200px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 6px;
+    background: var(--color-console-bg-1);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+  }
+  .iss-pick-panel[hidden] {
+    display: none;
+  }
+  .iss-pick-filter {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    height: 32px;
+    padding: 0 10px;
+    border: 0;
+    border-bottom: 1px solid var(--color-console-line);
+    border-radius: 6px 6px 0 0;
+    background: transparent;
+    color: var(--color-console-ink-95);
+    font-family: var(--font-console-mono);
+    font-size: 11.5px;
+  }
+  .iss-pick-filter:focus {
+    outline: none;
+  }
+  .iss-pick-list {
+    display: grid;
+    max-height: 240px;
+    overflow-y: auto;
+    padding: 4px;
+  }
+  .iss-pick-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+    padding: 0 6px;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .iss-pick-row[hidden] {
+    display: none;
+  }
+  .iss-pick-row:hover {
+    background: var(--color-console-bg-2);
+  }
+  .iss-pick-create {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 32px;
+    padding: 0 10px;
+    border: 0;
+    border-top: 1px solid var(--color-console-line);
+    border-radius: 0 0 6px 6px;
+    background: transparent;
+    color: var(--color-console-ink-80);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .iss-pick-create[hidden] {
+    display: none;
+  }
+  .iss-pick-create:hover,
+  .iss-pick-create:focus-visible {
+    background: var(--color-console-bg-2);
+    color: var(--color-console-ink-95);
+    outline: none;
+  }
+}

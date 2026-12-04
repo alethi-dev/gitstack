@@ -1,0 +1,1259 @@
+/* Review page panels: stack nav, comment nav, header, responsive. */
+@layer components {
+  /* ── Rail maximize control ────────────────────────────────────────────────
+     The button sits in the Navigate row, between the row's meta and its
+     collapse control; the rail anchors it and the meta leaves it room. Focus
+     mode's fixed drawer position outranks this by specificity. */
+  .page-review .c__rv-rail {
+    position: relative;
+  }
+  .page-review .c__rv-rail:has(> .c__rv-rail-maximize) > .c__rv-rail-panel-head .meta {
+    margin-right: 21px;
+  }
+  /* A bare icon button like the row's fold glyph (summary::after in
+     review-layout.css), matching the code browser's side-panel tools.
+     Pressed (maximized) takes the accent, like the other pressed toggles. */
+  .page-review .c__rv-rail-maximize {
+    position: absolute;
+    top: 8px;
+    right: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--color-console-ink-50);
+    cursor: pointer;
+  }
+  .page-review .c__rv-rail-maximize:hover {
+    background: var(--color-console-bg-3);
+    color: var(--color-console-ink-95);
+  }
+  .page-review .c__rv-rail-maximize:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 1px;
+  }
+  .page-review .c__rv-rail-maximize[aria-pressed="true"] {
+    background: var(--color-console-blue-bg);
+    color: var(--color-console-blue);
+  }
+
+  /* ── Stack nav: one connected line from the base branch up ─────────────── *
+   * Each row carries a node on a shared vertical rule (the ::before segments
+   * abut row to row), so the base -> top shape reads at a glance. The base
+   * branch is a small square node at the top. Node colors follow the app's
+   * status palette: approved = green, current = blue ring on a blue-tinted
+   * row, open = hollow, landed = small violet, abandoned = hollow and struck. */
+  .page-review .c__rv-stack {
+    padding: 8px 8px 10px;
+    font-family: var(--font-console-mono);
+  }
+  .page-review .c__rv-stack-base,
+  .page-review .c__rv-stack-item {
+    position: relative;
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    column-gap: 8px;
+    padding: 6px 4px;
+    border-radius: 3px;
+  }
+  /* The base row lays its square node, the branch name, and "base" inline. */
+  .page-review .c__rv-stack-base {
+    grid-template-columns: 16px auto minmax(0, 1fr);
+    align-items: center;
+    padding-top: 3px;
+    padding-bottom: 3px;
+    color: var(--color-console-ink-50);
+    font-size: 11px;
+  }
+  .page-review .c__rv-stack-base .name {
+    overflow: hidden;
+    margin-right: 6px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .page-review .c__rv-stack-base .dim {
+    color: var(--color-console-ink-38);
+  }
+  .page-review .c__rv-stack-base .node {
+    justify-self: center;
+    width: 8px;
+    height: 8px;
+    box-sizing: border-box;
+    border: 1px solid var(--color-console-ink-38);
+    border-radius: 1px;
+    background: var(--color-console-bg-1);
+  }
+  /* Connector: the base row draws the segment down from its node; every
+     review row draws a full-height segment, trimmed at the last row. */
+  .page-review .c__rv-stack-base::before,
+  .page-review .c__rv-stack-item::before {
+    content: "";
+    position: absolute;
+    left: 11.5px;
+    width: 1px;
+    background: var(--color-console-ink-22);
+  }
+  .page-review .c__rv-stack-base::before {
+    top: 50%;
+    bottom: 0;
+  }
+  .page-review .c__rv-stack-item::before {
+    top: 0;
+    bottom: 0;
+  }
+  .page-review .c__rv-stack-item:last-child::before {
+    bottom: calc(100% - 13px);
+  }
+  .page-review .c__rv-stack-base .node,
+  .page-review .c__rv-stack-item .node {
+    position: relative;
+    z-index: 1;
+  }
+  .page-review .c__rv-stack-item {
+    color: var(--color-console-ink-80);
+  }
+  .page-review .c__rv-stack-item:hover {
+    background: var(--color-console-bg-2);
+  }
+  .page-review .c__rv-stack-item .node {
+    grid-row: 1 / span 2;
+    justify-self: center;
+    width: 9px;
+    height: 9px;
+    margin-top: 4px;
+    box-sizing: border-box;
+    border: 1.5px solid var(--color-console-ink-38);
+    border-radius: 50%;
+    background: var(--color-console-bg-1);
+  }
+  .page-review .c__rv-stack-item .line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    color: var(--color-console-ink-50);
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .page-review .c__rv-stack-item .id {
+    color: var(--color-console-ink-65);
+    font-weight: 600;
+  }
+  .page-review .c__rv-stack-item .lgtm {
+    color: var(--color-console-add);
+  }
+  .page-review .c__rv-stack-item .size {
+    margin-left: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .page-review .c__rv-stack-item .size .add,
+  .page-review .c__rv-stack-base .add {
+    color: var(--color-console-add);
+  }
+  .page-review .c__rv-stack-item .size .mod {
+    color: var(--color-console-amber);
+  }
+  .page-review .c__rv-stack-item .size .del {
+    color: var(--color-console-del);
+  }
+  .page-review .c__rv-stack-item .title {
+    grid-column: 2;
+    margin-top: 2px;
+    color: var(--color-console-ink-80);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .page-review .c__rv-stack-item.is-approved .node {
+    border-color: var(--color-console-add);
+    background: var(--color-console-add);
+  }
+  .page-review .c__rv-stack-item.is-current {
+    background: var(--color-console-blue-bg);
+  }
+  .page-review .c__rv-stack-item.is-current .node {
+    border-color: var(--color-console-blue);
+    background: var(--color-console-blue);
+  }
+  .page-review .c__rv-stack-item.is-current .id {
+    color: var(--color-console-blue);
+  }
+  .page-review .c__rv-stack-item.is-current .title {
+    color: var(--color-console-ink-95);
+  }
+  /* Landed reviews stay in the rail for context but render compact so they
+     read as history, distinct from the open stack. */
+  .page-review .c__rv-stack-item.is-landed {
+    padding-top: 3px;
+    padding-bottom: 3px;
+  }
+  .page-review .c__rv-stack-item.is-landed .node {
+    width: 7px;
+    height: 7px;
+    border-color: var(--color-console-landed);
+    background: var(--color-console-landed);
+    opacity: 0.7;
+  }
+  .page-review .c__rv-stack-item.is-landed .status {
+    color: var(--color-console-landed);
+  }
+  .page-review .c__rv-stack-item.is-landed .title {
+    color: var(--color-console-ink-50);
+    font-size: 11.5px;
+  }
+  /* An abandoned review is out of play: a hollow node and its title struck
+     through. */
+  .page-review .c__rv-stack-item.is-abandoned .node {
+    border-color: var(--color-console-ink-38);
+    background: transparent;
+  }
+  .page-review .c__rv-stack-item.is-abandoned .status {
+    color: var(--color-console-ink-50);
+  }
+  .page-review .c__rv-stack-item.is-abandoned .title {
+    color: var(--color-console-ink-50);
+    text-decoration: line-through;
+  }
+  .page-review .c__rv-stack-item.is-uncovered .node {
+    border-color: var(--color-console-amber);
+    border-style: dashed;
+  }
+  .page-review .c__rv-stack-item.is-uncovered .id,
+  .page-review .c__rv-stack-item.is-uncovered .status {
+    color: var(--color-console-amber);
+  }
+  .page-review .c__rv-stack-item.is-uncovered.is-current {
+    background: color-mix(in srgb, var(--color-console-amber) 12%, transparent);
+  }
+  .page-review .c__rv-stack-item.is-uncovered.is-current .node {
+    background: var(--color-console-amber);
+  }
+
+  /* ── Empty-state paragraph ───────────────────────────────────────────────── */
+  .page-review .c__rv-empty {
+    margin: 0;
+    padding: 12px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    line-height: 1.5;
+  }
+
+  /* ── Comment nav (left rail) ─────────────────────────────────────────────── *
+   * One row per thread on this review: location + author on the first line,
+   * a one-line snippet of the root comment below. Sibling reviews' threads
+   * follow as compact single lines under "Elsewhere in the stack".          */
+  .page-review .c__rv-comment-nav {
+    display: grid;
+    padding: 6px 8px 10px;
+  }
+  .page-review .c__rv-comment-link {
+    display: grid;
+    gap: 1px;
+    min-width: 0;
+    padding: 5px 6px;
+    border-radius: 3px;
+    color: var(--color-console-ink-65);
+    cursor: pointer;
+  }
+  .page-review .c__rv-comment-link:hover {
+    background: var(--color-console-bg-2);
+  }
+  .page-review .c__rv-comment-link .where {
+    display: flex;
+    gap: 6px;
+    min-width: 0;
+    font-family: var(--font-console-mono);
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .page-review .c__rv-comment-link .scope {
+    overflow: hidden;
+    color: var(--color-console-ink-80);
+    text-overflow: ellipsis;
+  }
+  .page-review .c__rv-comment-link .who {
+    flex-shrink: 0;
+    margin-left: auto;
+    color: var(--color-console-ink-65);
+  }
+  .page-review .c__rv-comment-link .snippet {
+    overflow: hidden;
+    color: var(--color-console-ink-65);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .page-review .c__rv-comment-link.is-outdated .who,
+  .page-review .c__rv-comment-link.is-stale .who,
+  .page-review .c__rv-comment-link.is-anchor_lost .who {
+    color: var(--color-console-amber);
+  }
+  .page-review .c__rv-comment-link.is-resolved {
+    opacity: 0.5;
+  }
+  .page-review .c__rv-comment-elsewhere-head {
+    margin-top: 6px;
+    padding: 6px 6px 2px;
+    border-top: 1px solid var(--color-console-line);
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 10.5px;
+  }
+  .page-review .c__rv-comment-link.c__rv-comment-elsewhere {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 4px 6px;
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .page-review .c__rv-comment-elsewhere .state {
+    flex-shrink: 0;
+    color: var(--color-console-amber);
+  }
+  .page-review .c__rv-comment-elsewhere.is-resolved {
+    opacity: 1;
+  }
+  .page-review .c__rv-comment-elsewhere.is-resolved .state {
+    color: var(--color-console-ink-38);
+  }
+
+  /* ── Review header (ribbon, chip and title, meta, description) ─────────── */
+  .page-review .c__rv-header {
+    padding: 0 0 14px;
+  }
+  /* Stack ribbon: the stack's name, one segment per review (bottom left),
+     and the position. One line that never wraps: the segments shrink from
+     22px to 4px to fit, and past that the fit box hides them. The box puts
+     a zero-width spacer before the segments, whose flex basis is their
+     narrowest width (--n segments of 4px, 4px gaps, the padding and the
+     current one's margins), so they wrap onto a second line the box clips
+     instead of overflowing. */
+  .page-review .c__rv-rib {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    margin-bottom: 20px;
+  }
+  .page-review .c__rv-rib-stack {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    max-width: 55%;
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 11.5px;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .page-review .c__rv-rib-stack .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .page-review a.c__rv-rib-stack:hover {
+    color: var(--color-console-blue);
+  }
+  .page-review .c__rv-rib-ico {
+    flex: none;
+    width: 13px;
+    height: 13px;
+    color: var(--color-console-ink-50);
+  }
+  .page-review .c__rv-rib-fit {
+    display: flex;
+    flex: 0 1 calc(var(--n) * 26px + 14px);
+    flex-wrap: wrap;
+    align-content: flex-start;
+    min-width: 0;
+    height: 22px;
+    overflow: hidden;
+  }
+  .page-review .c__rv-rib-spacer {
+    flex: none;
+    width: 0;
+    height: 22px;
+  }
+  /* The blocks themselves (.c__rv-segs) are in stack-ribbon.css, which
+     every page loads: an issue's rail draws its stack with them too. */
+  .page-review .c__rv-pos {
+    flex: none;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .page-review .c__rv-pos b {
+    color: var(--color-console-ink-95);
+    font-weight: 500;
+  }
+  /* An abandoned review's page: the title and description dim, and the
+     diff greys out, so nothing reads as live work. */
+  .page-review .c__rv-main.is-abandoned .c__rv-header h1,
+  .page-review .c__rv-main.is-abandoned .c__rv-desc-body {
+    color: var(--color-console-ink-50);
+  }
+  .page-review .c__rv-main.is-abandoned .c__rv-diff-section {
+    filter: grayscale(1);
+    opacity: 0.45;
+  }
+  /* Sticky strip: pinned to the top of the main pane while the header is
+     scrolled away (stickyStrip.ts sets is-header-away on the pane). The
+     zero-height sticky box keeps it out of the page's flow; the bar hangs
+     from it across the pane, its bottom edge in the state's colour. */
+  .page-review .c__rv-sticky {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    height: 0;
+  }
+  .page-review .c__rv-sticky-bar {
+    position: absolute;
+    top: 0;
+    right: -28px;
+    left: -28px;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 46px;
+    padding: 0 28px;
+    border-bottom: 1px solid var(--color-console-line);
+    background: var(--color-console-bg-0);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 120ms ease,
+      visibility 0s linear 120ms;
+  }
+  .page-review .c__rv-main.is-header-away .c__rv-sticky-bar {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 120ms ease;
+  }
+  /* A diff file's stuck header sits under the strip, not behind it. */
+  .page-review .c__rv-main.is-header-away .diff-file > :is(.diff-file-header, .diff-file-headrow) {
+    top: 46px;
+  }
+  .page-review .c__rv-sticky-bar::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: -1px;
+    left: 0;
+    height: 2px;
+    background: var(--color-console-ink-38);
+  }
+  .page-review .c__rv-sticky-bar:has(.c__rv-chip[data-state="ready"])::after {
+    background: var(--color-console-add);
+  }
+  .page-review .c__rv-sticky-bar:has(.c__rv-chip[data-state="landed"])::after {
+    background: var(--color-console-landed);
+  }
+  .page-review
+    .c__rv-sticky-bar:has(
+      .c__rv-chip:is(
+        [data-state="need"],
+        [data-state="cla"],
+        [data-state="approval"],
+        [data-state="syncing"],
+        [data-state="running"]
+      )
+    )::after {
+    background: var(--color-console-amber);
+  }
+  .page-review
+    .c__rv-sticky-bar:has(
+      .c__rv-chip:is(
+        [data-state="failing"],
+        [data-state="rebase"],
+        [data-state="blocked"],
+        [data-state="reverted"]
+      )
+    )::after {
+    background: var(--color-console-del);
+  }
+  .page-review .c__rv-sticky-bar .c__rv-chip {
+    flex: none;
+    height: 22px;
+    margin: 0;
+    padding: 0 8px 0 6px;
+    font-size: 12px;
+  }
+  .page-review .c__rv-sticky-bar .c__rv-chip-ico svg {
+    width: 13px;
+    height: 13px;
+  }
+  .page-review .c__rv-sticky-bar .c__rv-tid {
+    flex: none;
+    margin: 0;
+    font-size: 12px;
+    vertical-align: 0;
+  }
+  .page-review .c__rv-sticky-bar .ttl {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-console-ink-95);
+    font-size: 14px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .page-review .c__rv-sticky-bar .grow {
+    flex: 1;
+  }
+  .page-review .c__rv-sticky-bar .c__rv-rib-fit {
+    max-width: 40%;
+  }
+  /* Chip, title and Browse files on one grid; the meta row, notices and
+     description under them span all of it. */
+  .page-review .c__rv-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 14px;
+    align-items: start;
+  }
+  .page-review .c__rv-head > .c__rv-browse {
+    margin-top: 2px;
+  }
+  .page-review .c__rv-browse svg {
+    width: 13px;
+    height: 13px;
+  }
+  /* Status chip: an icon and the state's word, as the review bar's status
+     button names it. Tinted while waiting or failing, solid once ready or
+     landed. Every icon is in the markup; data-state shows one (headerChip.ts
+     stamps it live). */
+  .page-review .c__rv-chip {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    margin-top: 2px;
+    padding: 0 10px 0 8px;
+    border: 1px solid var(--color-console-ink-38);
+    border-radius: 4px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .page-review .c__rv-chip-ico {
+    display: none;
+  }
+  .page-review .c__rv-chip-ico svg {
+    width: 15px;
+    height: 15px;
+  }
+  .page-review .c__rv-chip[data-state="ready"] .c__rv-chip-ico[data-for~="ready"],
+  .page-review .c__rv-chip[data-state="need"] .c__rv-chip-ico[data-for~="need"],
+  .page-review .c__rv-chip[data-state="cla"] .c__rv-chip-ico[data-for~="cla"],
+  .page-review .c__rv-chip[data-state="approval"] .c__rv-chip-ico[data-for~="approval"],
+  .page-review .c__rv-chip[data-state="syncing"] .c__rv-chip-ico[data-for~="syncing"],
+  .page-review .c__rv-chip[data-state="running"] .c__rv-chip-ico[data-for~="running"],
+  .page-review .c__rv-chip[data-state="failing"] .c__rv-chip-ico[data-for~="failing"],
+  .page-review .c__rv-chip[data-state="rebase"] .c__rv-chip-ico[data-for~="rebase"],
+  .page-review .c__rv-chip[data-state="blocked"] .c__rv-chip-ico[data-for~="blocked"],
+  .page-review .c__rv-chip[data-state="landed"] .c__rv-chip-ico[data-for~="landed"],
+  .page-review .c__rv-chip[data-state="reverted"] .c__rv-chip-ico[data-for~="reverted"],
+  .page-review .c__rv-chip[data-state="abandoned"] .c__rv-chip-ico[data-for~="abandoned"],
+  .page-review .c__rv-chip[data-state="neutral"] .c__rv-chip-ico[data-for~="neutral"],
+  .page-review .c__rv-chip[data-state="uncovered"] .c__rv-chip-ico[data-for~="uncovered"] {
+    display: inline-flex;
+  }
+  .page-review
+    .c__rv-chip:is(
+      [data-state="need"],
+      [data-state="cla"],
+      [data-state="approval"],
+      [data-state="syncing"],
+      [data-state="running"],
+      [data-state="uncovered"]
+    ) {
+    border-color: color-mix(in srgb, var(--color-console-amber) 40%, transparent);
+    background: color-mix(in srgb, var(--color-console-amber) 13%, transparent);
+    color: var(--color-console-amber);
+  }
+  .page-review
+    .c__rv-chip:is(
+      [data-state="failing"],
+      [data-state="rebase"],
+      [data-state="blocked"],
+      [data-state="reverted"]
+    ) {
+    border-color: color-mix(in srgb, var(--color-console-del) 40%, transparent);
+    background: color-mix(in srgb, var(--color-console-del) 13%, transparent);
+    color: var(--color-console-del);
+  }
+  .page-review .c__rv-chip[data-state="ready"] {
+    border-color: var(--color-console-add);
+    background: var(--color-console-add);
+    color: var(--color-console-bg-0);
+  }
+  .page-review .c__rv-chip[data-state="landed"] {
+    border-color: var(--color-console-landed);
+    background: var(--color-console-landed);
+    color: var(--color-console-bg-0);
+  }
+  [data-theme="light"] .page-review .c__rv-chip:is([data-state="ready"], [data-state="landed"]) {
+    color: #fff;
+  }
+  .page-review .c__rv-chip[data-state="uncovered"] {
+    border-style: dashed;
+    background: transparent;
+  }
+  /* The review id, grey and smaller, before the title. */
+  .page-review .c__rv-tid {
+    margin-right: 10px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 0.62em;
+    font-weight: 500;
+    vertical-align: 0.18em;
+  }
+  .page-review .c__rv-header h1 {
+    max-width: 980px;
+    margin: 0;
+    color: var(--color-console-ink-95);
+    font-family: var(--font-sans);
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+  }
+  /* Under the chip and title row, the meta row, the notices and the
+     description share the page's edges with the diff: they start at its
+     left edge and the notice box runs to its right edge. Only the
+     description's prose keeps a reading width. */
+  .page-review .c__rv-meta {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 28px;
+    margin-top: 12px;
+  }
+  .page-review .c__rv-person {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    color: var(--color-console-ink-80);
+    font-size: 13px;
+  }
+  .page-review .c__rv-person .age {
+    color: var(--color-console-ink-50);
+    font-size: 12px;
+  }
+  .page-review .c__rv-av {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    overflow: hidden;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--color-console-blue) 30%, var(--color-console-bg-2));
+    color: var(--color-console-ink-95);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .page-review .c__rv-av img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  /* Who gave the review an LGTM: a green "LGTM", their avatars overlapped,
+     their handles. */
+  .page-review .c__rv-lgtms {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--color-console-add);
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  .page-review .c__rv-lgtms-ico {
+    width: 14px;
+    height: 14px;
+  }
+  .page-review .c__rv-lgtms .avs {
+    display: inline-flex;
+  }
+  .page-review .c__rv-lgtms .avs .c__rv-av {
+    width: 20px;
+    height: 20px;
+    font-size: 10px;
+    box-shadow: 0 0 0 2px var(--color-console-bg-0);
+  }
+  .page-review .c__rv-lgtms .avs .c__rv-av + .c__rv-av {
+    margin-left: -5px;
+  }
+  .page-review .c__rv-lgtms .who {
+    color: var(--color-console-ink-80);
+    font-weight: 400;
+  }
+  /* Size: the file count, the code lines, and the lines left out of that
+     count. The left-out part carries a dotted underline because its hover
+     lists the files. */
+  .page-review .c__rv-size {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    color: var(--color-console-ink-65);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+  }
+  .page-review .c__rv-size .delta {
+    display: inline-flex;
+    gap: 6px;
+  }
+  .page-review .c__rv-size .add {
+    color: var(--color-console-add);
+  }
+  .page-review .c__rv-size .mod {
+    color: var(--color-console-amber);
+  }
+  .page-review .c__rv-size .del {
+    color: var(--color-console-del);
+  }
+  /* The uncovered page's create form, under the title row. */
+  .page-review .c__rv-under {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  /* Notices (review_notices.templ): every banner is a row of one contained
+     list on a neutral surface. Colour lives only in the 16px icon; a row is
+     one sentence, details after a grey "·", at most one button and a ···
+     menu. */
+  .page-review .c__rv-notices {
+    grid-column: 1 / -1;
+    margin-top: 14px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 6px;
+    background: var(--color-console-bg-1);
+  }
+  .page-review .c__rv-notice {
+    --tone: var(--color-console-ink-50);
+    box-sizing: border-box;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 8px;
+    min-height: 42px;
+    padding: 5px 6px 5px 12px;
+    color: var(--color-console-ink-65);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .page-review .c__rv-notice + .c__rv-notice {
+    border-top: 1px solid var(--color-console-line);
+  }
+  .page-review .c__rv-notice[data-tone="amber"] {
+    --tone: var(--color-console-amber);
+  }
+  .page-review .c__rv-notice[data-tone="green"] {
+    --tone: var(--color-console-add);
+  }
+  .page-review .c__rv-notice[data-tone="red"] {
+    --tone: var(--color-console-del);
+  }
+  .page-review .c__rv-notice[data-tone="violet"] {
+    --tone: var(--color-console-landed);
+  }
+  .page-review .c__rv-notice[data-tone="blue"] {
+    --tone: var(--color-console-blue);
+  }
+  .page-review .c__rv-notice > .ico {
+    display: inline-flex;
+    flex: none;
+    color: var(--tone);
+  }
+  .page-review .c__rv-notice > .ico svg {
+    width: 16px;
+    height: 16px;
+  }
+  .page-review .c__rv-notice .txt {
+    flex: 1 1 260px;
+    min-width: 0;
+  }
+  .page-review .c__rv-notice :is(b, .em) {
+    color: var(--color-console-ink-95);
+    font-weight: 500;
+  }
+  .page-review .c__rv-notice .dim {
+    color: var(--color-console-ink-50);
+  }
+  .page-review .c__rv-notice .warn {
+    color: var(--color-console-amber);
+    font-size: 12.5px;
+  }
+  .page-review .c__rv-notice .mono {
+    color: var(--color-console-ink-95);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+  }
+  .page-review .c__rv-notice :is(a.rid, a.sha) {
+    color: var(--color-console-blue);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    text-decoration: none;
+  }
+  .page-review .c__rv-notice :is(a.path, a.check) {
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    text-decoration: none;
+  }
+  .page-review .c__rv-notice a:is(.rid, .sha, .path, .check):hover {
+    color: var(--color-console-blue);
+    text-decoration: underline;
+  }
+  .page-review .c__rv-notice .acts {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .page-review .c__rv-notice .acts .gs-btn svg {
+    width: 13px;
+    height: 13px;
+  }
+  /* A row's second line (a reason form, the CLA's text) sits under its
+     sentence, past the icon. */
+  .page-review .c__rv-notice > :is(.sub, .c__rv-notice-form, .c__rv-notice-sub) {
+    flex-basis: 100%;
+    box-sizing: border-box;
+    padding-left: 26px;
+  }
+  .page-review .c__rv-notice-disc > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--color-console-blue);
+    font-size: 12.5px;
+    cursor: pointer;
+    list-style: none;
+  }
+  .page-review .c__rv-notice-disc > summary::-webkit-details-marker {
+    display: none;
+  }
+  .page-review .c__rv-notice-disc > summary svg {
+    width: 12px;
+    height: 12px;
+    transition: transform 120ms ease;
+  }
+  .page-review .c__rv-notice-disc[open] > summary svg {
+    transform: rotate(90deg);
+  }
+  .page-review .c__rv-notice-doc {
+    max-height: 360px;
+    margin-top: 8px;
+    padding: 10px 14px;
+    overflow-y: auto;
+    border: 1px solid var(--color-console-line);
+    border-radius: 4px;
+    background: var(--color-console-bg-0);
+    color: var(--color-console-ink-80);
+    font-size: 12.5px;
+  }
+  /* The left-out part and its file list. The tip is pure CSS: shown while
+     the part is hovered or focused, anchored under it, over the diff. */
+  .page-review .c__rv-noise {
+    position: relative;
+  }
+  .page-review .c__rv-size .noise {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-console-ink-50);
+    font: inherit;
+    text-decoration: underline dotted var(--color-console-ink-38);
+    text-underline-offset: 3px;
+    cursor: help;
+  }
+  .page-review .c__rv-size .noise:hover,
+  .page-review .c__rv-size .noise:focus-visible {
+    color: var(--color-console-ink-80);
+  }
+  .page-review .c__rv-noise-tip {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 60;
+    display: none;
+    flex-direction: column;
+    gap: 3px;
+    width: max-content;
+    max-width: min(560px, calc(100vw - 32px));
+    margin-top: 6px;
+    padding: 8px 10px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-2);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    color: var(--color-console-ink-80);
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  /* Bridges the 6px gap so the pointer can move from the part into the tip. */
+  .page-review .c__rv-noise-tip::before {
+    content: "";
+    position: absolute;
+    top: -7px;
+    right: 0;
+    left: 0;
+    height: 7px;
+  }
+  .page-review .c__rv-noise:hover .c__rv-noise-tip,
+  .page-review .c__rv-noise:focus-within .c__rv-noise-tip {
+    display: flex;
+  }
+  .page-review .c__rv-noise-tip .head,
+  .page-review .c__rv-noise-tip .more {
+    color: var(--color-console-ink-50);
+  }
+  .page-review .c__rv-noise-tip .row {
+    display: flex;
+    gap: 10px;
+    min-width: 0;
+  }
+  .page-review .c__rv-noise-tip .path {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .page-review .c__rv-noise-tip .kind {
+    margin-left: auto;
+    color: var(--color-console-ink-50);
+    white-space: nowrap;
+  }
+  .page-review .c__rv-noise-tip .n {
+    color: var(--color-console-ink-65);
+    white-space: nowrap;
+  }
+  [data-theme="light"] .page-review .c__rv-noise-tip {
+    box-shadow: 0 10px 28px rgba(20, 24, 31, 0.16);
+  }
+  /* The review's description (its commits' bodies): the box spans, the
+     prose keeps a reading width. */
+  .page-review .c__rv-desc {
+    position: relative;
+    grid-column: 1 / -1;
+    margin-top: 14px;
+  }
+  .page-review .c__rv-desc-body {
+    max-width: 820px;
+    color: var(--color-console-ink-80);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  .page-review .c__rv-desc-body > :first-child {
+    margin-top: 0;
+  }
+  .page-review .c__rv-desc-body > :last-child {
+    margin-bottom: 0;
+  }
+  /* The stack's description, at the top of the rail's Stack section: its
+     first line as a heading, then the rest. */
+  .page-review .c__rv-sdesc {
+    position: relative;
+    margin: 2px 16px 10px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--color-console-line);
+  }
+  .page-review .c__rv-sdesc-head {
+    margin-bottom: 3px;
+    color: var(--color-console-ink-95);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .page-review .c__rv-sdesc-head > * {
+    margin: 0;
+    font: inherit;
+  }
+  .page-review .c__rv-sdesc .c__rv-desc-body {
+    color: var(--color-console-ink-65);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  /* Clamp (both descriptions): the CSS-only checkbox toggle (visually
+     hidden but focusable) caps the body at three lines with a fade until
+     "more" is pressed. */
+  .page-review .c__rv-desc-toggle {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .page-review .c__rv-desc-toggle:not(:checked) ~ .c__rv-desc-body {
+    max-height: calc(13.5px * 1.55 * 3);
+    overflow: hidden;
+    mask-image: linear-gradient(180deg, #000 60%, transparent);
+  }
+  /* The review's description collapses to its first paragraph, whole up
+     to three lines, with no fade; the other blocks wait for "more". */
+  .page-review .c__rv-head > .c__rv-desc .c__rv-desc-toggle:not(:checked) ~ .c__rv-desc-body {
+    max-height: none;
+    mask-image: none;
+  }
+  .page-review
+    .c__rv-head
+    > .c__rv-desc
+    .c__rv-desc-toggle:not(:checked)
+    ~ .c__rv-desc-body
+    > :not(:first-child) {
+    display: none;
+  }
+  .page-review
+    .c__rv-head
+    > .c__rv-desc
+    .c__rv-desc-toggle:not(:checked)
+    ~ .c__rv-desc-body
+    > :first-child {
+    display: -webkit-box;
+    margin-bottom: 0;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+  .page-review .c__rv-sdesc .c__rv-desc-toggle:not(:checked) ~ .c__rv-desc-body {
+    max-height: calc(12.5px * 1.5 * 3);
+  }
+  .page-review .c__rv-desc-more {
+    display: inline-block;
+    margin-top: 2px;
+    color: var(--color-console-blue);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .page-review .c__rv-desc-more:hover {
+    text-decoration: underline;
+  }
+  .page-review .c__rv-desc-more .less {
+    display: none;
+  }
+  .page-review .c__rv-desc-toggle:checked ~ .c__rv-desc-more .more {
+    display: none;
+  }
+  .page-review .c__rv-desc-toggle:checked ~ .c__rv-desc-more .less {
+    display: inline;
+  }
+  .page-review .c__rv-desc-toggle:focus-visible ~ .c__rv-desc-more {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 2px;
+  }
+
+  /* ── "Create review" form (uncovered mode) ───────────────────────────────── */
+  .page-review .c__rv-create-review {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    max-width: 620px;
+    margin-top: 16px;
+    padding: 12px;
+    border: 1px solid rgba(245, 185, 90, 0.36);
+    border-radius: 4px;
+    background: rgba(245, 185, 90, 0.065);
+  }
+  .page-review .c__rv-create-review label {
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .page-review .c__rv-create-review div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .page-review .c__rv-create-review input,
+  .page-review .c__rv-create-review textarea {
+    min-width: 0;
+    height: 32px;
+    padding: 0 9px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    background: var(--color-console-bg-0);
+    color: var(--color-console-ink-95);
+    font: 12px var(--font-sans);
+  }
+  .page-review .c__rv-create-review textarea {
+    height: auto;
+    padding: 6px 9px;
+    line-height: 1.4;
+    resize: vertical;
+  }
+  .page-review .c__rv-create-review input:focus,
+  .page-review .c__rv-create-review textarea:focus {
+    border-color: rgba(245, 185, 90, 0.58);
+    outline: none;
+  }
+
+  /* ── "No patchsets yet" pending state ────────────────────────────────────── */
+  .page-review .c__rv-section {
+    margin-top: 24px;
+  }
+  .page-review .c__rv-pending {
+    display: grid;
+    gap: 10px;
+    margin-top: 24px;
+    padding: 18px;
+    border: 1px solid rgba(245, 185, 90, 0.38);
+    border-radius: 4px;
+    background: rgba(245, 185, 90, 0.065);
+    color: var(--color-console-ink-65);
+  }
+  .page-review .c__rv-pending h2,
+  .page-review .c__rv-pending p {
+    margin: 0;
+  }
+  .page-review .c__rv-pending h2 {
+    color: var(--color-console-ink-95);
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  .page-review .c__rv-pending p {
+    max-width: 680px;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .page-review .c__rv-pending code {
+    padding: 2px 5px;
+    border: 1px solid var(--color-console-line);
+    border-radius: 3px;
+    background: var(--color-console-bg-1);
+    color: var(--color-console-ink-95);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+  }
+
+  /* ── Diff viewer slot / loading placeholder ──────────────────────────────── */
+  .diff-viewer-slot [data-widget="diff-viewer"]:empty {
+    display: grid;
+    min-height: max(640px, calc(100vh - 260px));
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-1);
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    place-items: center;
+  }
+  .diff-viewer-slot [data-widget="diff-viewer"]:empty::before {
+    content: "Loading diff";
+  }
+
+  /* ── Responsive: mobile single-column layout ─────────────────────────────── */
+  @media (max-width: 820px) {
+    /* One column of stacked panes, and .c__rv itself becomes the page's
+     * scroll container: the shell is pinned to one viewport with overflow
+     * hidden (ConsoleShell Fixed), and the panes below give up their own
+     * scrolling, so without this nothing below the fold is reachable.
+     * grid-template-rows: none drops the desktop's single minmax(0, 1fr)
+     * row; otherwise the rail lands in a 0px row and its content spills
+     * over the review header. max-content rows keep each pane at its own
+     * height: auto rows let a collapsed rail (overflow: hidden, so no
+     * content-based minimum) shrink to a few pixels once the diff outgrew
+     * the viewport, leaving the diff covering its Navigate header with no
+     * way to reopen it. */
+    .page-review .c__rv {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: none;
+      grid-auto-rows: max-content;
+      height: 100%;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+    /* Mirrors the collapsed-rail column rule in review-layout.css at equal
+     * specificity, so this later rule keeps one column when the rail is
+     * collapsed too. Keep the two selectors identical: an extra :not() on
+     * that rule outranks this one and brings back the 42px column here.
+     * Child-scoped (`>`) for the same reason as that rule. */
+    .page-review .c__rv:not(.is-focus):not(.is-focus-shift):has(> .c__rv-rail:not([open])) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .page-review .c__rv-rail,
+    .page-review .c__rv-main {
+      overflow: visible;
+    }
+    /* Focus mode's rail is a fixed-height drawer, so it keeps scrolling. */
+    .page-review .c__rv.is-focus .c__rv-rail {
+      overflow: auto;
+    }
+    /* Drag handles and the rail maximize have no job in a single column:
+     * the rail already spans the full width. */
+    .page-review .c__rv-resizer,
+    .page-review .c__rv-rail-maximize {
+      display: none;
+    }
+    .page-review .c__rv-rail:has(> .c__rv-rail-maximize) > .c__rv-rail-panel-head .meta {
+      margin-right: 0;
+    }
+    .page-review .c__rv-rail {
+      border-right: 0;
+      border-bottom: 1px solid var(--color-console-line-strong);
+    }
+    .page-review .c__rv-rail:not([open]) .c__rv-rail-panel-head {
+      flex-direction: row;
+      justify-content: space-between;
+      height: auto;
+      min-height: 36px;
+      padding: 9px 12px;
+    }
+    .page-review .c__rv-rail:not([open]) .c__rv-rail-panel-head .label {
+      writing-mode: horizontal-tb;
+    }
+    .page-review .c__rv-inner {
+      padding: 20px 16px 44px;
+    }
+    .page-review .c__rv-sticky-bar {
+      right: -16px;
+      left: -16px;
+      padding: 0 16px;
+    }
+    .page-review .c__rv-header h1 {
+      font-size: 21px;
+    }
+    /* Narrow: Browse files keeps its icon. */
+    .page-review .c__rv-browse .label {
+      display: none;
+    }
+  }
+}

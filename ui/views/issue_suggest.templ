@@ -1,0 +1,50 @@
+package views
+
+// IssueSuggestGroup is one group of a composer's suggestions: Issues,
+// Reviews or People.
+type IssueSuggestGroup struct {
+	Label string
+	Rows  []IssueSuggestRow
+}
+
+// IssueSuggestRow is one suggestion: what it inserts ("I12", "R24",
+// "@robin"), and how it reads.
+type IssueSuggestRow struct {
+	Insert string
+	// ID is the reference shown before the title; "" for a person.
+	ID    string
+	Title string
+	// State and StateReason are an issue's, for its mark; Review marks a
+	// review row; Person a person's row.
+	State, StateReason string
+	Review             bool
+	Person             *IssuePerson
+	// Status is the row's state in words: "Open", "Landed".
+	Status string
+}
+
+// IssueSuggest is the suggestions a composer shows under the reference
+// being typed (/static/issues.js), as rows of the global search: the same
+// group labels and row shape, highlighted by aria-selected.
+templ IssueSuggest(groups []IssueSuggestGroup) {
+	for _, g := range groups {
+		@navSearchGroupLabel(g.Label)
+		for _, r := range g.Rows {
+			<button type="button" class={ navSearchRowClass() + " w-[calc(100%-12px)] text-left" } role="option" aria-selected="false" data-issue-ac-insert={ r.Insert } data-testid="issue-suggest-row">
+				if r.Person != nil {
+					@issueSmallAvatar(r.Person.Handle, r.Person.AvatarURL)
+					<span class="min-w-0 flex-1 truncate">{ r.Title }</span>
+				} else {
+					if r.Review {
+						@icoLayers("h-3.5 w-3.5 shrink-0 text-console-ink-50")
+					} else {
+						@issueStateIcon(r.State, r.StateReason, "h-3.5 w-3.5 shrink-0")
+					}
+					<span class="shrink-0 font-console-mono text-[12px] text-console-ink-65">{ r.ID }</span>
+					<span class="min-w-0 flex-1 truncate">{ r.Title }</span>
+					<span class="shrink-0 text-[11.5px] text-console-ink-50">{ r.Status }</span>
+				}
+			</button>
+		}
+	}
+}

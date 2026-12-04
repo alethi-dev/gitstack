@@ -1,0 +1,131 @@
+package views
+
+import "github.com/alethi-dev/gitstack/ui"
+
+// The setup wizard's first steps (docs/design/2026-11-11-setup-wizard.md):
+// a server with no users shows /setup and nothing else. The token step
+// takes the setup token the server printed to its log; the admin step makes
+// the first account, an admin, with a passkey (passkeys.js, through the
+// setup-only ceremony). Both are the sign-in page's panel (auth_panel.templ).
+
+// SetupPageData is /setup.
+type SetupPageData struct {
+	// Authorized is set once the browser holds the setup token: the admin
+	// step shows, else the token step.
+	Authorized bool
+	// BadToken is set when the token entered was not the setup token.
+	BadToken bool
+	// TokenRefused is set when GITSTACK_SETUP_TOKEN is too short to use:
+	// no token is taken until it is fixed.
+	TokenRefused bool
+	// PublicHost is the server's host, shown before the handle.
+	PublicHost string
+	// PasskeysOff is set when this server cannot make a passkey: its
+	// GITSTACK_PUBLIC_URL is not on a domain.
+	PasskeysOff bool
+}
+
+// Setup ceremony endpoints (httpapi), named on the passkey button.
+const (
+	SetupAdminBegin  = "/auth/passkey/setup/begin"
+	SetupAdminFinish = "/auth/passkey/setup/finish"
+)
+
+templ SetupPage(d SetupPageData) {
+	@authPage("Set up GitStack", "page-console page-login page-setup") {
+		if !d.Authorized {
+			@setupTokenStep(d)
+		} else {
+			@setupAdminStep(d)
+		}
+	}
+}
+
+templ setupTokenStep(d SetupPageData) {
+	@authHeader("Set up GitStack", 0) {
+		@authSub(nil) {
+			Enter the setup token from the server's log.
+		}
+	}
+	<form method="post" action="/setup" hx-boost="false" data-setup-token>
+		@authBody() {
+			if d.TokenRefused {
+				@authNote(ToneRed, templ.Attributes{"data-setup-token-refused": ""}) {
+					This server's GITSTACK_SETUP_TOKEN is too short to be safe, so setup is off. Set one of 32 characters or more, or unset it to get one in the log, then restart the server.
+				}
+			}
+			if d.BadToken {
+				@authNote(ToneRed, templ.Attributes{"data-setup-bad-token": ""}) {
+					That is not this server's setup token.
+				}
+			}
+			<div class="flex flex-col gap-2">
+				<label for="gs-setup-token" class={ authLabelClass }>Setup token</label>
+				<input
+					id="gs-setup-token"
+					name="token"
+					type="password"
+					autocomplete="off"
+					autocapitalize="none"
+					spellcheck="false"
+					required
+					autofocus
+					class={ authInputClass }
+				/>
+			</div>
+		}
+		@authFooter() {
+			<button type="submit" class="gs-btn gs-btn-primary">Continue</button>
+		}
+	</form>
+}
+
+templ setupAdminStep(d SetupPageData) {
+	@authHeader("Create the admin account", 0)
+	if d.PasskeysOff {
+		@authBody() {
+			@authNote(ToneAmber, templ.Attributes{"data-setup-no-passkeys": ""}) {
+				Passkeys need GITSTACK_PUBLIC_URL on a domain: <span class={ authMonoClass }>https://your-domain</span>, or <span class={ authMonoClass }>http://localhost</span> on this machine. Set it and restart the server.
+			}
+		}
+	} else {
+		<form method="get" action="/setup" hx-boost="false" data-passkey-scope data-passkey-signup-submit>
+			@authBody() {
+				<div class="flex flex-col gap-2">
+					<label for="gs-signup-handle" class={ authLabelClass }>Handle</label>
+					<div class="flex h-9 items-center rounded-[3px] border border-console-line-strong bg-console-bg-0 focus-within:border-console-blue/60">
+						if d.PublicHost != "" {
+							<span class="min-w-0 select-none truncate pl-3 font-console-mono text-[12.5px] text-console-ink-50 max-sm:text-[14px]">{ d.PublicHost + "/" }</span>
+						}
+						<input
+							id="gs-signup-handle"
+							name="handle"
+							type="text"
+							maxlength="39"
+							autocomplete="username"
+							autocapitalize="none"
+							spellcheck="false"
+							placeholder="your-handle"
+							autofocus
+							class={ "h-full min-w-[10ch] flex-1 border-0 bg-transparent pr-3 font-console-mono text-[12.5px] text-console-ink-95 outline-none placeholder:text-console-ink-38 max-sm:text-[16px]", templ.KV("pl-3", d.PublicHost == "") }
+						/>
+					</div>
+				</div>
+				@authPasskeyStatus()
+			}
+			@authFooter() {
+				<button
+					type="button"
+					class="gs-btn gs-btn-primary gap-2"
+					data-passkey-signup
+					data-passkey-begin={ SetupAdminBegin }
+					data-passkey-finish={ SetupAdminFinish }
+				>
+					@PasskeyMark("size-3.5 flex-none")
+					Create passkey
+				</button>
+			}
+		</form>
+		<script src={ ui.AssetURL("passkeys.js") } defer></script>
+	}
+}

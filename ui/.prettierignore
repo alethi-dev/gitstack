@@ -1,0 +1,14 @@
+node_modules
+static/dist
+static/app.css
+styles/legacy.css
+playwright-report
+test-results
+*.templ
+*_templ.go
+# Go-written golden files (json.MarshalIndent), compared byte for byte
+server/testdata/snapshots/*.json
+# design-sync (claude.ai/design) staging and output, see .design-sync/NOTES.md
+ds-bundle
+.ds-sync
+.design-sync/.cache

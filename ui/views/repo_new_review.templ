@@ -1,0 +1,221 @@
+package views
+
+import "strconv"
+
+// newReviewFilterMin is the branch count above which the popover grows a
+// filter box; a handful of branches reads faster as a plain list.
+const newReviewFilterMin = 6
+
+// reviewablePick is the branch the popover preselects: the branch the page is
+// showing when it can become a review, else the most recently pushed one.
+func reviewablePick(data RepoHomeData) (RepoHomeReviewableBranch, bool) {
+	for _, b := range data.ReviewableBranches {
+		if b.Name == data.PrimaryBranch {
+			return b, true
+		}
+	}
+	if len(data.ReviewableBranches) > 0 {
+		return data.ReviewableBranches[0], true
+	}
+	return RepoHomeReviewableBranch{}, false
+}
+
+// newReviewBases lists the branches the "into" select offers: every branch
+// but one carrying an open stack, which can never be another review's base
+// (landing would move that stack's branch out from under it).
+func newReviewBases(data RepoHomeData) []RepoHomeBranch {
+	out := make([]RepoHomeBranch, 0, len(data.Branches))
+	for _, b := range data.Branches {
+		if b.OpenReviewCount == 0 {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// initialBranchDeltaPreview is the preview the page renders before the
+// popover first opens: the picked branch's default title, no diff size yet.
+func initialBranchDeltaPreview(data RepoHomeData, pick RepoHomeReviewableBranch) BranchDeltaPreview {
+	return BranchDeltaPreview{
+		Namespace:    data.Namespace,
+		Name:         data.Name,
+		DefaultTitle: pick.DefaultTitle,
+		Commits:      pick.CommitCount,
+	}
+}
+
+const newReviewCapClass = "text-console-ink-50 font-console-mono text-[10px] tracking-[0.14em] uppercase"
+
+// repoNewReviewMenu is the Open stacks header's "+" button: a popover that
+// makes a review from a branch that has none yet. Reviews usually come from
+// the CLI, so it stays a small icon until asked for. The popover hangs from
+// the header (the details is static, the header relative), which keeps it
+// inside the rail on phones too. The branch radios and the base select
+// re-fetch the preview (diff size, title placeholder, Create state) through
+// htmx; the rest is plain form.
+templ repoNewReviewMenu(data RepoHomeData) {
+	<details class="group/newreview static shrink-0 -my-1 -mr-1.5" data-console-menu data-testid="repo-new-review">
+		<summary
+			class="inline-flex items-center justify-center w-[26px] h-[26px] border border-console-line-strong rounded-[5px] bg-console-bg-2 text-console-ink-80 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden hover:border-console-blue/60 hover:text-console-blue group-open/newreview:border-console-blue/60 group-open/newreview:bg-console-blue-bg group-open/newreview:text-console-blue"
+			aria-label="New review from a branch"
+			title="New review from a branch"
+		>
+			@icoPlus("w-3.5 h-3.5")
+		</summary>
+		<div class="absolute top-[calc(100%-4px)] right-2 z-30 w-[344px] max-w-[calc(100%-16px)] overflow-hidden border border-console-line-strong rounded-lg bg-console-bg-1 shadow-[0_12px_32px_rgba(0,0,0,0.45)]" role="dialog" aria-label="New review from a branch">
+			<div class="flex items-center justify-between gap-2 px-3 py-2 border-b border-console-line">
+				<span class={ newReviewCapClass }>New review from a branch</span>
+				<kbd class="px-1 border border-console-line-strong rounded-[3px] text-console-ink-50 font-console-mono text-[10px] leading-4">esc</kbd>
+			</div>
+			if pick, ok := reviewablePick(data); ok {
+				<form
+					method="post"
+					action={ templ.URL(branchDeltaCreateURL(data.Namespace, data.Name)) }
+					hx-post={ branchDeltaCreateURL(data.Namespace, data.Name) }
+					hx-swap="none"
+				>
+					if len(data.ReviewableBranches) > newReviewFilterMin {
+						<div class="px-3 pt-2.5 pb-1.5">
+							<input
+								type="search"
+								class="h-[30px] w-full px-2.5 border border-console-line-strong rounded-md bg-console-bg-0 text-console-ink-95 font-sans text-xs placeholder:text-console-ink-50 focus:border-console-blue/60 focus:outline-none"
+								placeholder="Filter branches"
+								aria-label="Filter branches"
+								autocomplete="off"
+								data-list-filter="[data-new-review-branches]"
+							/>
+						</div>
+					}
+					<fieldset class="m-0 p-0 border-0 min-w-0">
+						<legend class="sr-only">Branch</legend>
+						<div class="max-h-[232px] overflow-y-auto py-0.5" data-new-review-branches>
+							for _, b := range data.ReviewableBranches {
+								<label
+									class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 px-3 py-[7px] cursor-pointer hover:bg-console-bg-2 has-[:checked]:bg-console-bg-2"
+									data-filter-item
+									data-filter-text={ b.Name }
+								>
+									<input type="radio" name="compare" value={ b.Name } checked?={ b.Name == pick.Name } class="m-0 accent-console-blue" data-new-review-pick/>
+									<span class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-console-ink-95 font-console-mono text-[12px]" title={ b.Name }>{ b.Name }</span>
+									<span class="shrink-0 text-console-ink-50 font-console-mono text-[11px] whitespace-nowrap">
+										{ pluralCommits(b.CommitCount) }
+										if b.LastPush != "" {
+											{ " · " + b.LastPush }
+										}
+									</span>
+								</label>
+							}
+							<p class="m-0 px-3 py-2 text-console-ink-50 text-[12px]" data-filter-empty hidden>No branches match.</p>
+						</div>
+					</fieldset>
+					<p class="m-0 px-3 pt-1 pb-2.5 text-console-ink-50 text-[11.5px] leading-snug">Only branches ahead of their base with no open stack.</p>
+					<div class="flex items-center gap-2 px-3 pt-2.5 border-t border-console-line">
+						<label class="flex items-center gap-2 min-w-0">
+							<span class="text-console-ink-50 font-console-mono text-[11px]">into</span>
+							<select
+								name="base"
+								class="h-6 max-w-[160px] min-w-0 pl-1.5 pr-1 border border-console-line-strong rounded-[5px] bg-console-bg-0 text-console-ink-95 font-console-mono text-[12px] focus:border-console-blue/60 focus:outline-none"
+								data-new-review-pick
+							>
+								for _, branch := range newReviewBases(data) {
+									<option value={ branch.Name } selected?={ branch.Name == data.DefaultBase }>{ branch.Name }</option>
+								}
+							</select>
+						</label>
+						@branchDeltaStats(initialBranchDeltaPreview(data, pick), false)
+					</div>
+					<div
+						hx-get={ branchDeltaPreviewURL(data.Namespace, data.Name) }
+						hx-include="closest form"
+						hx-trigger="change from:[data-new-review-pick], toggle once from:closest details"
+						hx-swap="innerHTML"
+						data-testid="repo-new-review-preview"
+					>
+						@branchDeltaPreviewBody(initialBranchDeltaPreview(data, pick))
+					</div>
+				</form>
+			} else {
+				<p class="m-0 px-3 py-3 text-console-ink-65 text-[12.5px] leading-snug">No branches are ready. Push one with <code class="text-console-ink-80 font-console-mono text-[11.5px]">gs push</code>.</p>
+				@newReviewCLIHint(templ.Component(nil))
+			}
+		</div>
+	</details>
+}
+
+// BranchDeltaPreviewFragment is the preview endpoint's response: the title
+// field and footer in place, plus the diff size swapped out of band into the
+// "into" row, where it sits beside the base picker.
+templ BranchDeltaPreviewFragment(p BranchDeltaPreview) {
+	@branchDeltaPreviewBody(p)
+	@branchDeltaStats(p, true)
+}
+
+// branchDeltaStats is the diff size of the picked pair ("12 files +184 -41"),
+// empty until the first preview lands or when the pair is invalid.
+templ branchDeltaStats(p BranchDeltaPreview, oob bool) {
+	<span
+		id="new-review-stats"
+		if oob {
+			hx-swap-oob="true"
+		}
+		class="ml-auto shrink-0 text-console-ink-50 font-console-mono text-[11px] whitespace-nowrap"
+	>
+		if p.HasStats {
+			{ pluralFiles(p.Files) }
+			<span class="text-console-add">{ "+" + strconv.Itoa(p.Added) }</span>
+			<span class="text-console-del">{ "-" + strconv.Itoa(p.Removed) }</span>
+		}
+	</span>
+}
+
+templ branchDeltaPreviewBody(p BranchDeltaPreview) {
+	<div class="grid gap-2 px-3 pt-2 pb-3">
+		if p.Problem != "" {
+			<p class="m-0 text-console-amber text-[12px] leading-snug" role="status" data-testid="repo-new-review-problem">{ p.Problem }</p>
+		}
+		<input
+			name="title"
+			value={ p.Title }
+			placeholder={ titlePlaceholder(p) }
+			aria-label="Title"
+			autocomplete="off"
+			class="h-[30px] w-full min-w-0 px-2.5 border border-console-line-strong rounded-md bg-console-bg-0 text-console-ink-95 font-sans text-[12.5px] placeholder:text-console-ink-50 focus:border-console-blue/60 focus:outline-none"
+		/>
+	</div>
+	@newReviewCLIHint(newReviewSubmit(p))
+}
+
+templ newReviewSubmit(p BranchDeltaPreview) {
+	<button
+		type="submit"
+		disabled?={ p.Problem != "" }
+		title={ p.Problem }
+		class="gs-btn gs-btn-primary ml-auto"
+		data-testid="repo-new-review-submit"
+	>Create review</button>
+}
+
+// newReviewCLIHint is the popover's footer: the CLI equivalent with a copy
+// button, and the form's submit when there is one.
+templ newReviewCLIHint(submit templ.Component) {
+	<div class="flex items-center gap-1.5 px-3 py-2.5 border-t border-console-line bg-console-bg-0">
+		<span class="text-console-ink-50 font-console-mono text-[11px]">or</span>
+		<code class="text-console-ink-80 font-console-mono text-[11px]">gs review create</code>
+		<button
+			type="button"
+			class="gs-btn gs-btn-sm gs-btn-secondary shrink-0"
+			data-copy-text="gs review create"
+			aria-label="Copy gs review create"
+		>Copy</button>
+		if submit != nil {
+			@submit
+		}
+	</div>
+}
+
+func titlePlaceholder(p BranchDeltaPreview) string {
+	if p.DefaultTitle != "" {
+		return p.DefaultTitle
+	}
+	return "Title (optional)"
+}

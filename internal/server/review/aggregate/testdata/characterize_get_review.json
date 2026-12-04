@@ -1,0 +1,1293 @@
+{
+  "err-bad-filter": {
+    "error": "filter must be human|agent|all"
+  },
+  "err-bad-patchset": {
+    "error": "view_patchset must be a positive integer"
+  },
+  "err-unknown-patchset": {
+    "error": "unknown patchset"
+  },
+  "err-unknown-review": {
+    "error": "unknown review"
+  },
+  "err-unknown-review-bad-filter": {
+    "error": "unknown review"
+  },
+  "r1-owner": {
+    "review_id": "R1",
+    "repo": "acme/site",
+    "branch_name": "stack",
+    "base_branch": "main",
+    "position_in_stack": 1,
+    "stack_size": 2,
+    "title": "app: shout line two",
+    "status": "open",
+    "created_at": "2026-05-20T10:01:00Z",
+    "updated_at": "2026-05-20T10:02:00Z",
+    "activity_at": "2026-05-20T10:14:00Z",
+    "default_merge_kind": "squash",
+    "author": {
+      "ulid": "01HX0000000000000000000001",
+      "handle": "olive",
+      "name": "OLIVE",
+      "avatar_url": ""
+    },
+    "reviewers": [],
+    "patchsets": [
+      {
+        "num": 1,
+        "kind": "initial",
+        "tip_sha": "ad4d7450e9e69dce6fe0ae2c006945b447d690a7",
+        "tip_tree_sha": "566789397e36e0d3a9466d2b24eeedb1d121aa78",
+        "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+        "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+        "commit_shas": [
+          "ad4d7450e9e69dce6fe0ae2c006945b447d690a7"
+        ],
+        "branch_push_id": "push-ad4d745",
+        "created_at": "2026-05-20T10:01:00Z",
+        "pushed_by": {
+          "ulid": "01HX0000000000000000000001",
+          "handle": "olive",
+          "name": "OLIVE",
+          "avatar_url": ""
+        }
+      },
+      {
+        "num": 2,
+        "kind": "force_push",
+        "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+        "tip_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb",
+        "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+        "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+        "commit_shas": [
+          "4e2473f7926aaf1e88e76bebce30c9deb605fdd5"
+        ],
+        "branch_push_id": "push-4e2473f",
+        "created_at": "2026-05-20T10:02:00Z",
+        "pushed_by": {
+          "ulid": "01HX0000000000000000000001",
+          "handle": "olive",
+          "name": "OLIVE",
+          "avatar_url": ""
+        }
+      }
+    ],
+    "comments": [
+      {
+        "comment_id": "01HZ0000000000000000000C01",
+        "review_id": "R1",
+        "author": {
+          "ulid": "01HX0000000000000000000003",
+          "handle": "rhea",
+          "name": "RHEA",
+          "avatar_url": ""
+        },
+        "body": "Why **shout**?",
+        "body_html": "\u003cp\u003eWhy \u003cstrong\u003eshout\u003c/strong\u003e?\u003c/p\u003e\n",
+        "anchor": {
+          "kind": "line",
+          "commit_sha": "ad4d7450e9e69dce6fe0ae2c006945b447d690a7",
+          "file": "app.txt",
+          "start_line": 2,
+          "end_line": 2
+        },
+        "created_at": "2026-05-20T10:11:00Z",
+        "edited": false,
+        "thread": {
+          "resolved": false
+        },
+        "display": {
+          "status": "outdated",
+          "file": "app.txt",
+          "start_line": 2,
+          "end_line": 2
+        }
+      },
+      {
+        "comment_id": "01HZ0000000000000000000C02",
+        "review_id": "R1",
+        "author": {
+          "ulid": "01HX0000000000000000000001",
+          "handle": "olive",
+          "name": "OLIVE",
+          "avatar_url": ""
+        },
+        "body": "Emphasis.",
+        "body_html": "\u003cp\u003eEmphasis.\u003c/p\u003e\n",
+        "anchor": {
+          "kind": "review"
+        },
+        "created_at": "2026-05-20T10:12:00Z",
+        "edited": false,
+        "parent_id": "01HZ0000000000000000000C01",
+        "thread": {
+          "resolved": false
+        },
+        "display": {
+          "status": "anchor_lost"
+        }
+      },
+      {
+        "comment_id": "01HZ0000000000000000000C03",
+        "review_id": "R1",
+        "author": {
+          "ulid": "01HX0000000000000000000001",
+          "handle": "olive",
+          "name": "OLIVE",
+          "avatar_url": ""
+        },
+        "body": "Checked the tests.",
+        "body_html": "\u003cp\u003eChecked the tests.\u003c/p\u003e\n",
+        "anchor": {
+          "kind": "review"
+        },
+        "created_at": "2026-05-20T10:13:00Z",
+        "edited": false,
+        "client_kind": "agent",
+        "tool_name": "claude",
+        "thread": {
+          "resolved": true
+        },
+        "display": {
+          "status": "anchor_lost"
+        }
+      }
+    ],
+    "lgtms": [
+      {
+        "reviewer": {
+          "ulid": "01HX0000000000000000000003",
+          "handle": "rhea",
+          "name": "RHEA",
+          "avatar_url": ""
+        },
+        "status": "active",
+        "withdrawn": false,
+        "granted_at_patchset": 2,
+        "latest_created_at": "2026-05-20T10:14:00Z",
+        "op_id": "01HY0000000000000000000P02"
+      }
+    ],
+    "re_review_requests": [],
+    "manifest": {
+      "branch": "stack",
+      "branch_tip": "934712b6384db402289c53e4ad8bef17414eb83f",
+      "reviews": [
+        {
+          "review_id": "R1",
+          "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5"
+        },
+        {
+          "review_id": "R2",
+          "tip_sha": "934712b6384db402289c53e4ad8bef17414eb83f"
+        }
+      ]
+    },
+    "capabilities": {
+      "can_write": true,
+      "can_land": true,
+      "land_blocked_by": null,
+      "land_approval": null,
+      "land_review_count": 1,
+      "can_bypass_approvals": true,
+      "can_skip_checks": true,
+      "can_abandon": true,
+      "can_abandon_stack": true,
+      "can_lgtm": false,
+      "can_withdraw_lgtm": false,
+      "stack_lgtm_ids": [],
+      "can_request_re_review": true,
+      "can_comment": true,
+      "re_review_eligible_addressees": [
+        {
+          "ulid": "01HX0000000000000000000003",
+          "handle": "rhea",
+          "name": "RHEA",
+          "avatar_url": ""
+        }
+      ],
+      "resolvable_thread_ids": [
+        "01HZ0000000000000000000C01"
+      ],
+      "reopenable_thread_ids": [
+        "01HZ0000000000000000000C03"
+      ],
+      "splittable_at_shas": [],
+      "mergeable_with_lower": null,
+      "mergeable_with_upper": "R2",
+      "reorderable": true,
+      "editable_comment_ids": [
+        "01HZ0000000000000000000C02",
+        "01HZ0000000000000000000C03"
+      ],
+      "deletable_comment_ids": [
+        "01HZ0000000000000000000C02",
+        "01HZ0000000000000000000C03"
+      ],
+      "is_pr_synced": false,
+      "can_eject": false,
+      "can_merge_pr": false,
+      "can_close_pr": false,
+      "can_comment_pr": false,
+      "can_comment_pr_inline": false,
+      "can_review_pr": false,
+      "can_set_automerge": true,
+      "can_revert": false,
+      "land_targets": [
+        {
+          "review_id": "R2",
+          "title": "lib: add",
+          "review_count": 2,
+          "tip_sha": "934712b6384db402289c53e4ad8bef17414eb83f",
+          "can_land": true,
+          "land_blocked_by": null
+        },
+        {
+          "review_id": "R1",
+          "title": "app: shout line two",
+          "review_count": 1,
+          "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+          "can_land": true,
+          "land_blocked_by": null
+        }
+      ],
+      "can_resolve_threads": false
+    },
+    "stack_threads": [
+      {
+        "comment_id": "01HZ0000000000000000000C04",
+        "review_id": "R2",
+        "review_title": "lib: add",
+        "author": {
+          "ulid": "01HX0000000000000000000002",
+          "handle": "wren",
+          "name": "WREN",
+          "avatar_url": ""
+        },
+        "anchor": {
+          "kind": "review"
+        },
+        "created_at": "2026-05-20T10:15:00Z",
+        "resolved": false
+      }
+    ],
+    "approval": {
+      "approved": false,
+      "lgtms": 0,
+      "lgtms_needed": 1,
+      "waiting_on": [],
+      "owner_lgtm_needed": false,
+      "summary": "needs an LGTM",
+      "unmeetable": true
+    },
+    "stack_approved": {
+      "R1": false,
+      "R2": false
+    },
+    "stack_lgtms": {
+      "R1": 0,
+      "R2": 0
+    },
+    "additions": 1,
+    "deletions": 1,
+    "changed_files": 1
+  },
+  "r1-ps1-reviewer-human": {
+    "review_id": "R1",
+    "repo": "acme/site",
+    "branch_name": "stack",
+    "base_branch": "main",
+    "position_in_stack": 1,
+    "stack_size": 2,
+    "title": "app: shout line two",
+    "status": "open",
+    "created_at": "2026-05-20T10:01:00Z",
+    "updated_at": "2026-05-20T10:02:00Z",
+    "activity_at": "2026-05-20T10:14:00Z",
+    "default_merge_kind": "squash",
+    "author": {
+      "ulid": "01HX0000000000000000000001",
+      "handle": "olive",
+      "name": "OLIVE",
+      "avatar_url": ""
+    },
+    "reviewers": [],
+    "patchsets": [
+      {
+        "num": 1,
+        "kind": "initial",
+        "tip_sha": "ad4d7450e9e69dce6fe0ae2c006945b447d690a7",
+        "tip_tree_sha": "566789397e36e0d3a9466d2b24eeedb1d121aa78",
+        "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+        "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+        "commit_shas": [
+          "ad4d7450e9e69dce6fe0ae2c006945b447d690a7"
+        ],
+        "branch_push_id": "push-ad4d745",
+        "created_at": "2026-05-20T10:01:00Z",
+        "pushed_by": {
+          "ulid": "01HX0000000000000000000001",
+          "handle": "olive",
+          "name": "OLIVE",
+          "avatar_url": ""
+        }
+      },
+      {
+        "num": 2,
+        "kind": "force_push",
+        "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+        "tip_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb",
+        "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+        "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+        "commit_shas": [
+          "4e2473f7926aaf1e88e76bebce30c9deb605fdd5"
+        ],
+        "branch_push_id": "push-4e2473f",
+        "created_at": "2026-05-20T10:02:00Z",
+        "pushed_by": {
+          "ulid": "01HX0000000000000000000001",
+          "handle": "olive",
+          "name": "OLIVE",
+          "avatar_url": ""
+        }
+      }
+    ],
+    "comments": [
+      {
+        "comment_id": "01HZ0000000000000000000C01",
+        "review_id": "R1",
+        "author": {
+          "ulid": "01HX0000000000000000000003",
+          "handle": "rhea",
+          "name": "RHEA",
+          "avatar_url": ""
+        },
+        "body": "Why **shout**?",
+        "body_html": "\u003cp\u003eWhy \u003cstrong\u003eshout\u003c/strong\u003e?\u003c/p\u003e\n",
+        "anchor": {
+          "kind": "line",
+          "commit_sha": "ad4d7450e9e69dce6fe0ae2c006945b447d690a7",
+          "file": "app.txt",
+          "start_line": 2,
+          "end_line": 2
+        },
+        "created_at": "2026-05-20T10:11:00Z",
+        "edited": false,
+        "thread": {
+          "resolved": false
+        },
+        "display": {
+          "status": "active",
+          "file": "app.txt",
+          "start_line": 2,
+          "end_line": 2
+        }
+      },
+      {
+        "comment_id": "01HZ0000000000000000000C02",
+        "review_id": "R1",
+        "author": {
+          "ulid": "01HX0000000000000000000001",
+          "handle": "olive",
+          "name": "OLIVE",
+          "avatar_url": ""
+        },
+        "body": "Emphasis.",
+        "body_html": "\u003cp\u003eEmphasis.\u003c/p\u003e\n",
+        "anchor": {
+          "kind": "review"
+        },
+        "created_at": "2026-05-20T10:12:00Z",
+        "edited": false,
+        "parent_id": "01HZ0000000000000000000C01",
+        "thread": {
+          "resolved": false
+        },
+        "display": {
+          "status": "anchor_lost"
+        }
+      }
+    ],
+    "lgtms": [
+      {
+        "reviewer": {
+          "ulid": "01HX0000000000000000000003",
+          "handle": "rhea",
+          "name": "RHEA",
+          "avatar_url": ""
+        },
+        "status": "active",
+        "withdrawn": false,
+        "granted_at_patchset": 2,
+        "latest_created_at": "2026-05-20T10:14:00Z",
+        "op_id": "01HY0000000000000000000P02"
+      }
+    ],
+    "re_review_requests": [],
+    "manifest": {
+      "branch": "stack",
+      "branch_tip": "934712b6384db402289c53e4ad8bef17414eb83f",
+      "reviews": [
+        {
+          "review_id": "R1",
+          "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5"
+        },
+        {
+          "review_id": "R2",
+          "tip_sha": "934712b6384db402289c53e4ad8bef17414eb83f"
+        }
+      ]
+    },
+    "capabilities": {
+      "can_land": false,
+      "land_blocked_by": "no_lgtm",
+      "land_approval": {
+        "review_id": "R1",
+        "lgtms": 0,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": "needs an LGTM"
+      },
+      "land_review_count": 0,
+      "can_bypass_approvals": false,
+      "can_skip_checks": false,
+      "can_abandon": false,
+      "can_abandon_stack": false,
+      "can_lgtm": false,
+      "can_withdraw_lgtm": false,
+      "stack_lgtm_ids": [],
+      "can_request_re_review": false,
+      "can_comment": false,
+      "re_review_eligible_addressees": [],
+      "resolvable_thread_ids": [],
+      "reopenable_thread_ids": [],
+      "splittable_at_shas": [],
+      "mergeable_with_lower": null,
+      "mergeable_with_upper": null,
+      "reorderable": false,
+      "editable_comment_ids": [],
+      "deletable_comment_ids": [],
+      "is_pr_synced": false,
+      "can_eject": false,
+      "can_merge_pr": false,
+      "can_close_pr": false,
+      "can_comment_pr": false,
+      "can_comment_pr_inline": false,
+      "can_review_pr": false,
+      "can_set_automerge": false,
+      "can_revert": false,
+      "land_targets": [],
+      "can_resolve_threads": false
+    },
+    "stack_threads": [
+      {
+        "comment_id": "01HZ0000000000000000000C04",
+        "review_id": "R2",
+        "review_title": "lib: add",
+        "author": {
+          "ulid": "01HX0000000000000000000002",
+          "handle": "wren",
+          "name": "WREN",
+          "avatar_url": ""
+        },
+        "anchor": {
+          "kind": "review"
+        },
+        "created_at": "2026-05-20T10:15:00Z",
+        "resolved": false
+      }
+    ],
+    "approval": {
+      "approved": false,
+      "lgtms": 0,
+      "lgtms_needed": 1,
+      "waiting_on": [],
+      "owner_lgtm_needed": false,
+      "summary": "needs an LGTM",
+      "unmeetable": true
+    },
+    "stack_approved": {
+      "R1": false,
+      "R2": false
+    },
+    "stack_lgtms": {
+      "R1": 0,
+      "R2": 0
+    },
+    "additions": 1,
+    "deletions": 1,
+    "changed_files": 1
+  },
+  "r1-writer-agent": {
+    "review_id": "R1",
+    "repo": "acme/site",
+    "branch_name": "stack",
+    "base_branch": "main",
+    "position_in_stack": 1,
+    "stack_size": 2,
+    "title": "app: shout line two",
+    "status": "open",
+    "created_at": "2026-05-20T10:01:00Z",
+    "updated_at": "2026-05-20T10:02:00Z",
+    "activity_at": "2026-05-20T10:14:00Z",
+    "default_merge_kind": "squash",
+    "author": {
+      "ulid": "01HX0000000000000000000001",
+      "handle": "olive",
+      "name": "OLIVE",
+      "avatar_url": ""
+    },
+    "reviewers": [],
+    "patchsets": [
+      {
+        "num": 1,
+        "kind": "initial",
+        "tip_sha": "ad4d7450e9e69dce6fe0ae2c006945b447d690a7",
+        "tip_tree_sha": "566789397e36e0d3a9466d2b24eeedb1d121aa78",
+        "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+        "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+        "commit_shas": [
+          "ad4d7450e9e69dce6fe0ae2c006945b447d690a7"
+        ],
+        "branch_push_id": "push-ad4d745",
+        "created_at": "2026-05-20T10:01:00Z",
+        "pushed_by": {
+          "ulid": "01HX0000000000000000000001",
+          "handle": "olive",
+          "name": "OLIVE",
+          "avatar_url": ""
+        }
+      },
+      {
+        "num": 2,
+        "kind": "force_push",
+        "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+        "tip_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb",
+        "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+        "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+        "commit_shas": [
+          "4e2473f7926aaf1e88e76bebce30c9deb605fdd5"
+        ],
+        "branch_push_id": "push-4e2473f",
+        "created_at": "2026-05-20T10:02:00Z",
+        "pushed_by": {
+          "ulid": "01HX0000000000000000000001",
+          "handle": "olive",
+          "name": "OLIVE",
+          "avatar_url": ""
+        }
+      }
+    ],
+    "comments": [
+      {
+        "comment_id": "01HZ0000000000000000000C03",
+        "review_id": "R1",
+        "author": {
+          "ulid": "01HX0000000000000000000001",
+          "handle": "olive",
+          "name": "OLIVE",
+          "avatar_url": ""
+        },
+        "body": "Checked the tests.",
+        "body_html": "\u003cp\u003eChecked the tests.\u003c/p\u003e\n",
+        "anchor": {
+          "kind": "review"
+        },
+        "created_at": "2026-05-20T10:13:00Z",
+        "edited": false,
+        "client_kind": "agent",
+        "tool_name": "claude",
+        "thread": {
+          "resolved": true
+        },
+        "display": {
+          "status": "anchor_lost"
+        }
+      }
+    ],
+    "lgtms": [
+      {
+        "reviewer": {
+          "ulid": "01HX0000000000000000000003",
+          "handle": "rhea",
+          "name": "RHEA",
+          "avatar_url": ""
+        },
+        "status": "active",
+        "withdrawn": false,
+        "granted_at_patchset": 2,
+        "latest_created_at": "2026-05-20T10:14:00Z",
+        "op_id": "01HY0000000000000000000P02"
+      }
+    ],
+    "re_review_requests": [],
+    "manifest": {
+      "branch": "stack",
+      "branch_tip": "934712b6384db402289c53e4ad8bef17414eb83f",
+      "reviews": [
+        {
+          "review_id": "R1",
+          "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5"
+        },
+        {
+          "review_id": "R2",
+          "tip_sha": "934712b6384db402289c53e4ad8bef17414eb83f"
+        }
+      ]
+    },
+    "capabilities": {
+      "can_land": false,
+      "land_blocked_by": "no_lgtm",
+      "land_approval": {
+        "review_id": "R1",
+        "lgtms": 0,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": "needs an LGTM"
+      },
+      "land_review_count": 0,
+      "can_bypass_approvals": false,
+      "can_skip_checks": false,
+      "can_abandon": false,
+      "can_abandon_stack": false,
+      "can_lgtm": false,
+      "can_withdraw_lgtm": false,
+      "stack_lgtm_ids": [],
+      "can_request_re_review": false,
+      "can_comment": false,
+      "re_review_eligible_addressees": [],
+      "resolvable_thread_ids": [],
+      "reopenable_thread_ids": [],
+      "splittable_at_shas": [],
+      "mergeable_with_lower": null,
+      "mergeable_with_upper": null,
+      "reorderable": false,
+      "editable_comment_ids": [],
+      "deletable_comment_ids": [],
+      "is_pr_synced": false,
+      "can_eject": false,
+      "can_merge_pr": false,
+      "can_close_pr": false,
+      "can_comment_pr": false,
+      "can_comment_pr_inline": false,
+      "can_review_pr": false,
+      "can_set_automerge": false,
+      "can_revert": false,
+      "land_targets": [],
+      "can_resolve_threads": false
+    },
+    "approval": {
+      "approved": false,
+      "lgtms": 0,
+      "lgtms_needed": 1,
+      "waiting_on": [],
+      "owner_lgtm_needed": false,
+      "summary": "needs an LGTM",
+      "unmeetable": true
+    },
+    "stack_approved": {
+      "R1": false,
+      "R2": false
+    },
+    "stack_lgtms": {
+      "R1": 0,
+      "R2": 0
+    },
+    "additions": 1,
+    "deletions": 1,
+    "changed_files": 1
+  },
+  "r2-anonymous": {
+    "review_id": "R2",
+    "repo": "acme/site",
+    "branch_name": "stack",
+    "base_branch": "main",
+    "position_in_stack": 2,
+    "stack_size": 2,
+    "title": "lib: add",
+    "status": "open",
+    "created_at": "2026-05-20T10:03:00Z",
+    "updated_at": "2026-05-20T10:03:00Z",
+    "activity_at": "2026-05-20T10:15:00Z",
+    "default_merge_kind": "squash",
+    "author": {
+      "ulid": "01HX0000000000000000000001",
+      "handle": "olive",
+      "name": "OLIVE",
+      "avatar_url": ""
+    },
+    "reviewers": [],
+    "patchsets": [
+      {
+        "num": 1,
+        "kind": "initial",
+        "tip_sha": "934712b6384db402289c53e4ad8bef17414eb83f",
+        "tip_tree_sha": "df2f8d03c311a2a7ca57cd8c54ec1f55c86ad788",
+        "base_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+        "base_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb",
+        "commit_shas": [
+          "934712b6384db402289c53e4ad8bef17414eb83f"
+        ],
+        "branch_push_id": "push-934712b",
+        "created_at": "2026-05-20T10:03:00Z",
+        "pushed_by": {
+          "ulid": "01HX0000000000000000000001",
+          "handle": "olive",
+          "name": "OLIVE",
+          "avatar_url": ""
+        }
+      }
+    ],
+    "comments": [
+      {
+        "comment_id": "01HZ0000000000000000000C04",
+        "review_id": "R2",
+        "author": {
+          "ulid": "01HX0000000000000000000002",
+          "handle": "wren",
+          "name": "WREN",
+          "avatar_url": ""
+        },
+        "body": "Needs a test.",
+        "body_html": "\u003cp\u003eNeeds a test.\u003c/p\u003e\n",
+        "anchor": {
+          "kind": "review"
+        },
+        "created_at": "2026-05-20T10:15:00Z",
+        "edited": false,
+        "thread": {
+          "resolved": false
+        },
+        "display": {
+          "status": "anchor_lost"
+        }
+      }
+    ],
+    "lgtms": [],
+    "re_review_requests": [],
+    "manifest": {
+      "branch": "stack",
+      "branch_tip": "934712b6384db402289c53e4ad8bef17414eb83f",
+      "reviews": [
+        {
+          "review_id": "R1",
+          "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5"
+        },
+        {
+          "review_id": "R2",
+          "tip_sha": "934712b6384db402289c53e4ad8bef17414eb83f"
+        }
+      ]
+    },
+    "capabilities": {
+      "can_land": false,
+      "land_blocked_by": null,
+      "land_approval": null,
+      "land_review_count": 0,
+      "can_bypass_approvals": false,
+      "can_skip_checks": false,
+      "can_abandon": false,
+      "can_abandon_stack": false,
+      "can_lgtm": false,
+      "can_withdraw_lgtm": false,
+      "stack_lgtm_ids": [],
+      "can_request_re_review": false,
+      "can_comment": false,
+      "re_review_eligible_addressees": [],
+      "resolvable_thread_ids": [],
+      "reopenable_thread_ids": [],
+      "splittable_at_shas": [],
+      "mergeable_with_lower": null,
+      "mergeable_with_upper": null,
+      "reorderable": false,
+      "editable_comment_ids": [],
+      "deletable_comment_ids": [],
+      "is_pr_synced": false,
+      "can_eject": false,
+      "can_merge_pr": false,
+      "can_close_pr": false,
+      "can_comment_pr": false,
+      "can_comment_pr_inline": false,
+      "can_review_pr": false,
+      "can_set_automerge": false,
+      "can_revert": false,
+      "land_targets": [],
+      "can_resolve_threads": false
+    },
+    "stack_threads": [
+      {
+        "comment_id": "01HZ0000000000000000000C01",
+        "review_id": "R1",
+        "review_title": "app: shout line two",
+        "author": {
+          "ulid": "01HX0000000000000000000003",
+          "handle": "rhea",
+          "name": "RHEA",
+          "avatar_url": ""
+        },
+        "anchor": {
+          "kind": "line",
+          "commit_sha": "ad4d7450e9e69dce6fe0ae2c006945b447d690a7",
+          "file": "app.txt",
+          "start_line": 2,
+          "end_line": 2
+        },
+        "created_at": "2026-05-20T10:11:00Z",
+        "resolved": false
+      },
+      {
+        "comment_id": "01HZ0000000000000000000C03",
+        "review_id": "R1",
+        "review_title": "app: shout line two",
+        "author": {
+          "ulid": "01HX0000000000000000000001",
+          "handle": "olive",
+          "name": "OLIVE",
+          "avatar_url": ""
+        },
+        "anchor": {
+          "kind": "review"
+        },
+        "created_at": "2026-05-20T10:13:00Z",
+        "resolved": true
+      }
+    ],
+    "approval": {
+      "approved": false,
+      "lgtms": 0,
+      "lgtms_needed": 1,
+      "waiting_on": [],
+      "owner_lgtm_needed": false,
+      "summary": "needs an LGTM",
+      "unmeetable": true
+    },
+    "stack_approved": {
+      "R1": false,
+      "R2": false
+    },
+    "stack_lgtms": {
+      "R1": 0,
+      "R2": 0
+    },
+    "additions": 1,
+    "deletions": 0,
+    "changed_files": 1
+  },
+  "r2-writer": {
+    "review_id": "R2",
+    "repo": "acme/site",
+    "branch_name": "stack",
+    "base_branch": "main",
+    "position_in_stack": 2,
+    "stack_size": 2,
+    "title": "lib: add",
+    "status": "open",
+    "created_at": "2026-05-20T10:03:00Z",
+    "updated_at": "2026-05-20T10:03:00Z",
+    "activity_at": "2026-05-20T10:15:00Z",
+    "default_merge_kind": "squash",
+    "author": {
+      "ulid": "01HX0000000000000000000001",
+      "handle": "olive",
+      "name": "OLIVE",
+      "avatar_url": ""
+    },
+    "reviewers": [],
+    "patchsets": [
+      {
+        "num": 1,
+        "kind": "initial",
+        "tip_sha": "934712b6384db402289c53e4ad8bef17414eb83f",
+        "tip_tree_sha": "df2f8d03c311a2a7ca57cd8c54ec1f55c86ad788",
+        "base_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+        "base_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb",
+        "commit_shas": [
+          "934712b6384db402289c53e4ad8bef17414eb83f"
+        ],
+        "branch_push_id": "push-934712b",
+        "created_at": "2026-05-20T10:03:00Z",
+        "pushed_by": {
+          "ulid": "01HX0000000000000000000001",
+          "handle": "olive",
+          "name": "OLIVE",
+          "avatar_url": ""
+        }
+      }
+    ],
+    "comments": [
+      {
+        "comment_id": "01HZ0000000000000000000C04",
+        "review_id": "R2",
+        "author": {
+          "ulid": "01HX0000000000000000000002",
+          "handle": "wren",
+          "name": "WREN",
+          "avatar_url": ""
+        },
+        "body": "Needs a test.",
+        "body_html": "\u003cp\u003eNeeds a test.\u003c/p\u003e\n",
+        "anchor": {
+          "kind": "review"
+        },
+        "created_at": "2026-05-20T10:15:00Z",
+        "edited": false,
+        "thread": {
+          "resolved": false
+        },
+        "display": {
+          "status": "anchor_lost"
+        }
+      }
+    ],
+    "lgtms": [],
+    "re_review_requests": [],
+    "manifest": {
+      "branch": "stack",
+      "branch_tip": "934712b6384db402289c53e4ad8bef17414eb83f",
+      "reviews": [
+        {
+          "review_id": "R1",
+          "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5"
+        },
+        {
+          "review_id": "R2",
+          "tip_sha": "934712b6384db402289c53e4ad8bef17414eb83f"
+        }
+      ]
+    },
+    "capabilities": {
+      "can_land": false,
+      "land_blocked_by": "no_lgtm",
+      "land_approval": {
+        "review_id": "R1",
+        "lgtms": 0,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": "needs an LGTM"
+      },
+      "land_review_count": 0,
+      "can_bypass_approvals": false,
+      "can_skip_checks": false,
+      "can_abandon": false,
+      "can_abandon_stack": false,
+      "can_lgtm": false,
+      "can_withdraw_lgtm": false,
+      "stack_lgtm_ids": [],
+      "can_request_re_review": false,
+      "can_comment": false,
+      "re_review_eligible_addressees": [],
+      "resolvable_thread_ids": [],
+      "reopenable_thread_ids": [],
+      "splittable_at_shas": [],
+      "mergeable_with_lower": null,
+      "mergeable_with_upper": null,
+      "reorderable": false,
+      "editable_comment_ids": [],
+      "deletable_comment_ids": [],
+      "is_pr_synced": false,
+      "can_eject": false,
+      "can_merge_pr": false,
+      "can_close_pr": false,
+      "can_comment_pr": false,
+      "can_comment_pr_inline": false,
+      "can_review_pr": false,
+      "can_set_automerge": false,
+      "can_revert": false,
+      "land_targets": [],
+      "can_resolve_threads": false
+    },
+    "stack_threads": [
+      {
+        "comment_id": "01HZ0000000000000000000C01",
+        "review_id": "R1",
+        "review_title": "app: shout line two",
+        "author": {
+          "ulid": "01HX0000000000000000000003",
+          "handle": "rhea",
+          "name": "RHEA",
+          "avatar_url": ""
+        },
+        "anchor": {
+          "kind": "line",
+          "commit_sha": "ad4d7450e9e69dce6fe0ae2c006945b447d690a7",
+          "file": "app.txt",
+          "start_line": 2,
+          "end_line": 2
+        },
+        "created_at": "2026-05-20T10:11:00Z",
+        "resolved": false
+      },
+      {
+        "comment_id": "01HZ0000000000000000000C03",
+        "review_id": "R1",
+        "review_title": "app: shout line two",
+        "author": {
+          "ulid": "01HX0000000000000000000001",
+          "handle": "olive",
+          "name": "OLIVE",
+          "avatar_url": ""
+        },
+        "anchor": {
+          "kind": "review"
+        },
+        "created_at": "2026-05-20T10:13:00Z",
+        "resolved": true
+      }
+    ],
+    "approval": {
+      "approved": false,
+      "lgtms": 0,
+      "lgtms_needed": 1,
+      "waiting_on": [],
+      "owner_lgtm_needed": false,
+      "summary": "needs an LGTM",
+      "unmeetable": true
+    },
+    "stack_approved": {
+      "R1": false,
+      "R2": false
+    },
+    "stack_lgtms": {
+      "R1": 0,
+      "R2": 0
+    },
+    "additions": 1,
+    "deletions": 0,
+    "changed_files": 1
+  },
+  "r3-owner": {
+    "review_id": "R3",
+    "repo": "acme/site",
+    "branch_name": "solo",
+    "base_branch": "main",
+    "position_in_stack": 1,
+    "stack_size": 1,
+    "title": "solo: add",
+    "status": "open",
+    "created_at": "2026-05-20T10:05:00Z",
+    "updated_at": "2026-05-20T10:05:00Z",
+    "activity_at": "2026-05-20T10:05:00Z",
+    "default_merge_kind": "squash",
+    "author": {
+      "ulid": "01HX0000000000000000000002",
+      "handle": "wren",
+      "name": "WREN",
+      "avatar_url": ""
+    },
+    "reviewers": [
+      {
+        "ulid": "01HX0000000000000000000001",
+        "handle": "olive",
+        "name": "OLIVE",
+        "avatar_url": ""
+      }
+    ],
+    "patchsets": [
+      {
+        "num": 1,
+        "kind": "initial",
+        "tip_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+        "tip_tree_sha": "3451366b7682e61e2b10bf44a15338820beed58a",
+        "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+        "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+        "commit_shas": [
+          "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5"
+        ],
+        "branch_push_id": "push-96bd7b0",
+        "created_at": "2026-05-20T10:05:00Z",
+        "pushed_by": {
+          "ulid": "01HX0000000000000000000002",
+          "handle": "wren",
+          "name": "WREN",
+          "avatar_url": ""
+        }
+      }
+    ],
+    "comments": [],
+    "lgtms": [],
+    "re_review_requests": [],
+    "manifest": {
+      "branch": "solo",
+      "branch_tip": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+      "reviews": [
+        {
+          "review_id": "R3",
+          "tip_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5"
+        }
+      ]
+    },
+    "capabilities": {
+      "can_write": true,
+      "can_land": true,
+      "land_blocked_by": null,
+      "land_approval": null,
+      "land_review_count": 1,
+      "can_bypass_approvals": true,
+      "can_skip_checks": true,
+      "can_abandon": true,
+      "can_abandon_stack": true,
+      "can_lgtm": true,
+      "can_withdraw_lgtm": false,
+      "stack_lgtm_ids": [
+        "R3"
+      ],
+      "can_request_re_review": false,
+      "can_comment": true,
+      "re_review_eligible_addressees": [],
+      "resolvable_thread_ids": [],
+      "reopenable_thread_ids": [],
+      "splittable_at_shas": [],
+      "mergeable_with_lower": null,
+      "mergeable_with_upper": null,
+      "reorderable": false,
+      "editable_comment_ids": [],
+      "deletable_comment_ids": [],
+      "is_pr_synced": false,
+      "can_eject": false,
+      "can_merge_pr": false,
+      "can_close_pr": false,
+      "can_comment_pr": false,
+      "can_comment_pr_inline": false,
+      "can_review_pr": false,
+      "can_set_automerge": true,
+      "can_revert": false,
+      "land_targets": [
+        {
+          "review_id": "R3",
+          "title": "solo: add",
+          "review_count": 1,
+          "tip_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+          "can_land": true,
+          "land_blocked_by": null
+        }
+      ],
+      "can_resolve_threads": false
+    },
+    "approval": {
+      "approved": false,
+      "lgtms": 0,
+      "lgtms_needed": 1,
+      "waiting_on": [],
+      "owner_lgtm_needed": false,
+      "summary": "needs an LGTM"
+    },
+    "stack_approved": {
+      "R3": false
+    },
+    "stack_lgtms": {
+      "R3": 0
+    },
+    "additions": 1,
+    "deletions": 0,
+    "changed_files": 1
+  },
+  "r4-landed-writer": {
+    "review_id": "R4",
+    "repo": "acme/site",
+    "branch_name": "landed-top",
+    "base_branch": "main",
+    "position_in_stack": 1,
+    "stack_size": 1,
+    "title": "top: landed",
+    "status": "landed",
+    "created_at": "2026-05-20T10:06:00Z",
+    "updated_at": "2026-05-20T10:08:00Z",
+    "activity_at": "2026-05-20T10:08:00Z",
+    "default_merge_kind": "squash",
+    "landed_at": "2026-05-20T10:08:00Z",
+    "landed_merge_kind": "squash",
+    "landed_commit_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+    "landed_by": {
+      "ulid": "01HX0000000000000000000001",
+      "handle": "olive",
+      "name": "OLIVE",
+      "avatar_url": ""
+    },
+    "land_id": "land-1",
+    "author": {
+      "ulid": "01HX0000000000000000000003",
+      "handle": "rhea",
+      "name": "RHEA",
+      "avatar_url": ""
+    },
+    "reviewers": [],
+    "patchsets": [
+      {
+        "num": 1,
+        "kind": "initial",
+        "tip_sha": "3f65b7411701929b0a5be525453a603c36f7ff26",
+        "tip_tree_sha": "4c075d08518f287b2868f3f6e17b8242fb6e23d2",
+        "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+        "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+        "commit_shas": [
+          "3f65b7411701929b0a5be525453a603c36f7ff26"
+        ],
+        "branch_push_id": "push-3f65b74",
+        "created_at": "2026-05-20T10:06:00Z",
+        "pushed_by": {
+          "ulid": "01HX0000000000000000000003",
+          "handle": "rhea",
+          "name": "RHEA",
+          "avatar_url": ""
+        }
+      }
+    ],
+    "comments": [],
+    "lgtms": [],
+    "re_review_requests": [],
+    "manifest": {
+      "branch": "landed-top",
+      "branch_tip": "3f65b7411701929b0a5be525453a603c36f7ff26",
+      "reviews": [
+        {
+          "review_id": "R4",
+          "tip_sha": "3f65b7411701929b0a5be525453a603c36f7ff26"
+        }
+      ]
+    },
+    "capabilities": {
+      "can_land": false,
+      "land_blocked_by": "not_open",
+      "land_approval": null,
+      "land_review_count": 0,
+      "can_bypass_approvals": false,
+      "can_skip_checks": false,
+      "can_abandon": false,
+      "can_abandon_stack": false,
+      "can_lgtm": false,
+      "can_withdraw_lgtm": false,
+      "stack_lgtm_ids": [],
+      "can_request_re_review": false,
+      "can_comment": false,
+      "re_review_eligible_addressees": [],
+      "resolvable_thread_ids": [],
+      "reopenable_thread_ids": [],
+      "splittable_at_shas": [],
+      "mergeable_with_lower": null,
+      "mergeable_with_upper": null,
+      "reorderable": false,
+      "editable_comment_ids": [],
+      "deletable_comment_ids": [],
+      "is_pr_synced": false,
+      "can_eject": false,
+      "can_merge_pr": false,
+      "can_close_pr": false,
+      "can_comment_pr": false,
+      "can_comment_pr_inline": false,
+      "can_review_pr": false,
+      "can_set_automerge": false,
+      "can_revert": false,
+      "land_targets": [],
+      "can_resolve_threads": false
+    },
+    "approval": null,
+    "additions": 1,
+    "deletions": 0,
+    "changed_files": 1
+  }
+}

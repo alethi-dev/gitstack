@@ -1,0 +1,18 @@
+{
+  "path": "",
+  "rev": "main",
+  "resolved_sha": "0000000000000000000000000000000000000000",
+  "entries": [
+    {
+      "name": "src",
+      "kind": "tree",
+      "mode": "040000"
+    },
+    {
+      "name": "README.md",
+      "kind": "blob",
+      "size": 10,
+      "mode": "100644"
+    }
+  ]
+}

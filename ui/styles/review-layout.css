@@ -1,0 +1,373 @@
+/* Review page shell: rail + center grid, focus mode, rail panel, drag-resize. */
+@layer components {
+  /* ── Review page shell + file list ───────────────────────────────────────
+   * Rules that cannot be expressed as pure Tailwind utilities:
+   *   - CSS :has() container queries (grid column recalculation on open/close)
+   *   - summary::after / ::before pseudo-elements (collapse toggle icons, status banners)
+   *   - ::-webkit-details-marker removal
+   *   - details:not([open]) > summary parent-state rules
+   *   - @media responsive column changes
+   * Token mapping: --bg-{0-3} → --color-console-bg-{0-3},
+   *                --ink-{95..22} → --color-console-ink-{95..22},
+   *                --line / --line-strong → --color-console-line / --color-console-line-strong,
+   *                --blue / --blue-bg → --color-console-blue / --color-console-blue-bg,
+   *                --add / --add-bg → --color-console-add / (rgba literal),
+   *                --del → --color-console-del, --amber → --color-console-amber,
+   *                --sans / --mono → --font-sans / --font-console-mono.              */
+
+  /* ── 2-pane layout grid ─────────────────────────────────────────────────── */
+  /* The rail width is driven by --rv-rail-w so the review-layout widget can
+     persist a drag-resized width. The default below matches RAIL_DEFAULT in
+     ui/widgets/review-layout/index.ts: the rail opens wide enough for stack
+     titles and comment snippets, and a user who wants it narrower or wider
+     drags it (persisted per browser). The collapsed :has() rule below
+     hard-sets 42px (no var) so a closed rail always wins over a saved width.
+     Review details and actions live in the center pane's bottom bar. */
+  .page-review .c__rv {
+    display: grid;
+    --rv-rail-w: 284px;
+    grid-template-columns: var(--rv-rail-w) minmax(0, 1fr);
+    /* A single full-height row. Without an explicit rows track the implicit row
+       is `auto` (content height), so the rail column only stretches to the
+       diff's content height and stop short of the page bottom — the empty space
+       below reads as a gap. minmax(0,1fr) makes the row fill the container while
+       still allowing .c__rv-main to shrink and scroll internally. */
+    grid-template-rows: minmax(0, 1fr);
+    position: relative;
+    /* Fill the shell's second grid row (the app shell is h-screen), rather than
+       computing from 100vh — a `calc(100vh - 38px)` height falls short of the
+       true bottom whenever a horizontal scrollbar or sub-pixel rounding makes
+       the shell taller than 100vh. height:100% keeps a definite-height chain so
+       .c__rv-main still scrolls internally. */
+    height: 100%;
+    min-height: 0;
+    background: var(--color-console-bg-0);
+  }
+  /* Container query: pin the rail column to 42px when it collapses (a
+     literal, so collapse always wins over a saved width). The rail is a
+     direct child, and `>` keeps it that way for the match: a descendant
+     :has() here re-walked the whole review subtree (every diff row) on each
+     DOM change inside it, 5-40ms of style recalc per update on a big diff.
+     The phone-width rule in review-panels.css repeats this selector exactly
+     so it can override it; change both together. */
+  .page-review .c__rv:not(.is-focus):not(.is-focus-shift):has(> .c__rv-rail:not([open])) {
+    grid-template-columns: 42px minmax(0, 1fr);
+  }
+
+  /* ── Focus mode (issue #130) ────────────────────────────────────────────
+     A full-screen presentation mode toggled by the diff-viewer island: it sets
+     `is-focus` on this grid. The chrome (drag handle and review header) is
+     stripped so the diff fills a single full-width column with no side
+     gutters; the Diff toolbar and the review bar stay, so layout, thread
+     navigation, and actions remain in reach. The Navigate rail
+     stays mounted and re-enters as a slide-in overlay drawer (`is-drawer-open`)
+     so file / review / comment navigation still works without leaving focus. */
+  .page-review .c__rv.is-focus {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .page-review .c__rv.is-focus .c__rv-resizer,
+  .page-review .c__rv.is-focus .c__rv-header {
+    display: none;
+  }
+  .page-review .c__rv.is-focus .c__rv-inner {
+    /* .c__rv-inner already fills its column; focus just tightens the padding. */
+    padding: 8px 12px 48px;
+  }
+  /* Rail as an off-canvas overlay drawer. Lifted out of the grid flow and
+     translated out of view; the island slides it in via is-drawer-open,
+     sliding and fading its backdrop over the same 180ms in both directions.
+     The drawer transitions hang off is-drawer-ready, which the island adds
+     just after is-focus has applied, so arming them never starts one. */
+  .page-review .c__rv.is-focus .c__rv-rail {
+    position: fixed;
+    left: 0;
+    top: var(--spacing-console-topbar);
+    bottom: 0;
+    width: min(360px, 86vw);
+    z-index: 40;
+    transform: translateX(-100%);
+    box-shadow:
+      0 0 0 1px var(--color-console-line-strong),
+      8px 0 24px rgba(0, 0, 0, 0.4);
+  }
+  .page-review .c__rv.is-focus.is-drawer-open .c__rv-rail {
+    transform: none;
+  }
+  /* Dim backdrop behind the drawer (below the top app bar). It exists for
+     the whole of focus mode, invisible and click-through while the drawer is
+     closed, so it can fade out as well as in. */
+  .page-review .c__rv.is-focus::before {
+    content: "";
+    position: fixed;
+    inset: var(--spacing-console-topbar) 0 0 0;
+    z-index: 39;
+    background: rgba(0, 0, 0, 0.4);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .page-review .c__rv.is-focus.is-drawer-open::before {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+  .page-review .c__rv.is-focus.is-drawer-ready .c__rv-rail {
+    transition: transform 0.18s ease;
+  }
+  .page-review .c__rv.is-focus.is-drawer-ready::before {
+    transition:
+      opacity 0.18s ease,
+      visibility 0s linear 0.18s;
+  }
+  .page-review .c__rv.is-focus.is-drawer-ready.is-drawer-open::before {
+    transition:
+      opacity 0.18s ease,
+      visibility 0s linear 0s;
+  }
+  /* Entering and leaving focus mode (focusMode.ts). is-focus-shift is the
+     in-between state that looks exactly like settled focus mode while
+     keeping the normal grid: the rail column closed, the rail at its
+     measured width (--rv-shift-w) pushed off to the left, the header
+     collapsed, and the focus paddings. is-focus-anim carries the 200ms
+     transitions while a change is in flight; the rail's slide and its
+     column's close share one duration and easing, so the rail's right edge
+     stays glued to the diff pane's left edge. */
+  .page-review .c__rv.is-focus-anim {
+    transition: grid-template-columns 0.2s ease;
+  }
+  .page-review .c__rv.is-focus-anim .c__rv-rail {
+    width: var(--rv-shift-w);
+    transition: transform 0.2s ease;
+  }
+  /* A change reversed mid-flight can let the two drift a few pixels apart;
+     the diff pane stays on top so the rail tucks under it, never over. */
+  .page-review .c__rv.is-focus-anim .c__rv-main {
+    position: relative;
+    z-index: 1;
+  }
+  .page-review .c__rv.is-focus-anim .c__rv-header {
+    overflow: hidden;
+    max-height: var(--rv-header-h);
+    transition:
+      max-height 0.2s ease,
+      padding-bottom 0.2s ease,
+      opacity 0.2s ease;
+  }
+  .page-review .c__rv.is-focus-anim .c__rv-inner {
+    transition: padding 0.2s ease;
+  }
+  .page-review .c__rv.is-focus-anim .diff-viewer-toolbar {
+    transition: padding-left 0.2s ease;
+  }
+  .page-review .c__rv.is-focus-shift {
+    grid-template-columns: 0px minmax(0, 1fr);
+  }
+  .page-review .c__rv.is-focus-shift .c__rv-rail {
+    width: var(--rv-shift-w);
+    transform: translateX(-100%);
+  }
+  .page-review .c__rv.is-focus-shift .c__rv-resizer {
+    display: none;
+  }
+  .page-review .c__rv.is-focus-shift .c__rv-header {
+    max-height: 0;
+    padding-bottom: 0;
+    opacity: 0;
+  }
+  .page-review .c__rv.is-focus-shift .c__rv-inner {
+    padding: 8px 12px 48px;
+  }
+  .page-review .c__rv.is-focus-shift .diff-viewer-toolbar {
+    padding-left: 40px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .page-review .c__rv.is-focus-anim,
+    .page-review .c__rv.is-focus-anim .c__rv-rail,
+    .page-review .c__rv.is-focus-anim .c__rv-header,
+    .page-review .c__rv.is-focus-anim .c__rv-inner,
+    .page-review .c__rv.is-focus-anim .diff-viewer-toolbar,
+    .page-review .c__rv.is-focus.is-drawer-ready .c__rv-rail,
+    .page-review .c__rv.is-focus.is-drawer-ready::before,
+    .page-review .c__rv.is-focus.is-drawer-ready.is-drawer-open::before {
+      transition: none;
+    }
+  }
+
+  /* ── Rail (left nav) ─────────────────────────────────────────────────────── */
+  .page-review .c__rv-rail {
+    min-width: 0;
+    overflow: auto;
+    scrollbar-gutter: stable;
+    background: var(--color-console-bg-1);
+  }
+  .page-review .c__rv-rail {
+    border-right: 1px solid var(--color-console-line-strong);
+  }
+  .page-review .c__rv-rail:not([open]) {
+    overflow: hidden;
+  }
+  .page-review .c__rv-rail-body {
+    min-width: 0;
+  }
+
+  /* ── Drag-resize handles ────────────────────────────────────────────────── */
+  /* An absolutely positioned overlay on the rail's column boundary. It tracks
+     the grid var so it follows the rail. The review-layout widget wires the
+     pointer drag. */
+  .page-review .c__rv-resizer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 5px;
+    z-index: 5;
+    cursor: col-resize;
+    touch-action: none;
+    background: transparent;
+    transition: background 0.12s ease;
+  }
+  .page-review .c__rv-resizer:hover,
+  .page-review .c__rv-resizer.is-dragging {
+    background: var(--color-console-blue);
+    opacity: 0.55;
+  }
+  .page-review .c__rv-resizer-rail {
+    left: calc(var(--rv-rail-w) - 2px);
+  }
+  /* Hide the handle when the rail is collapsed (it pins to 42px and is not
+     meant to be dragged in that state). The handle is a later sibling of the
+     rail, so a sibling combinator says this without :has(). Written as a
+     descendant of .c__rv:has(...), it made Chrome restyle the whole review
+     subtree (every diff row) on any DOM change inside it: opening a
+     composer or rendering a thread cost ~0.5s of style recalc on a big diff. */
+  .page-review .c__rv-rail:not([open]) ~ .c__rv-resizer-rail {
+    display: none;
+  }
+  /* While dragging, suppress text selection + force the resize cursor page-wide. */
+  body.c__rv-resizing {
+    cursor: col-resize;
+    user-select: none;
+  }
+
+  /* ── Main content column ─────────────────────────────────────────────────── */
+  .page-review .c__rv-main {
+    min-width: 0;
+    overflow-y: scroll;
+    overflow-x: auto;
+    scrollbar-gutter: stable;
+    background: var(--color-console-bg-0);
+  }
+  .page-review .c__rv-inner {
+    /* Fill the diff pane instead of capping at a fixed readable column: on wide
+       screens the old max-width:1180px left large empty gutters, so the diff did
+       not use the width it had. It fills its column and scrolls internally like
+       focus mode; long code lines still scroll within each .diff-file. */
+    min-height: calc(100% + 1px);
+    padding: 16px 28px 72px;
+  }
+
+  /* ── Section / sub-panel headers (summary elements) ─────────────────────── */
+  .page-review .c__rv-rail-section {
+    border-bottom: 1px solid var(--color-console-line-strong);
+  }
+  .page-review .c__rv-rail-head,
+  .page-review .c__rv-rail-panel-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 36px;
+    padding: 9px 12px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .page-review summary.c__rv-rail-head,
+  .page-review summary.c__rv-rail-panel-head {
+    cursor: pointer;
+    list-style: none;
+  }
+  .page-review summary.c__rv-rail-head::-webkit-details-marker,
+  .page-review summary.c__rv-rail-panel-head::-webkit-details-marker {
+    display: none;
+  }
+  /* Collapse/expand toggle icon */
+  .page-review summary.c__rv-rail-head::after,
+  .page-review summary.c__rv-rail-panel-head::after {
+    content: "-";
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    color: var(--color-console-ink-50);
+    font-size: 11px;
+    line-height: 1;
+  }
+  .page-review summary.c__rv-rail-head > span:last-child,
+  .page-review summary.c__rv-rail-panel-head > span:last-child {
+    margin-left: auto;
+  }
+  .page-review details:not([open]) > summary.c__rv-rail-head::after,
+  .page-review details:not([open]) > summary.c__rv-rail-panel-head::after {
+    content: "+";
+  }
+  /* The whole rail folds with the code browser's side-panel glyph
+     (icoPanelClose in icons.templ), mirrored because this panel sits on the
+     left: chevron points into the panel to fold it, out of it to unfold. */
+  .page-review summary.c__rv-rail-panel-head::after,
+  .page-review details:not([open]) > summary.c__rv-rail-panel-head::after {
+    content: "";
+    width: 16px;
+    height: 16px;
+    border: 0;
+    background-color: currentColor;
+    -webkit-mask: var(--rv-rail-fold-icon) center / contain no-repeat;
+    mask: var(--rv-rail-fold-icon) center / contain no-repeat;
+  }
+  .page-review summary.c__rv-rail-panel-head {
+    --rv-rail-fold-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1.75' y='2.75' width='12.5' height='10.5' rx='1.5'/%3E%3Cpath d='M6 2.75v10.5M11 6.5 9.5 8 11 9.5'/%3E%3C/svg%3E");
+  }
+  .page-review details:not([open]) > summary.c__rv-rail-panel-head {
+    --rv-rail-fold-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1.75' y='2.75' width='12.5' height='10.5' rx='1.5'/%3E%3Cpath d='M6 2.75v10.5M9.5 6.5 11 8 9.5 9.5'/%3E%3C/svg%3E");
+  }
+  .page-review details:not([open]) > summary.c__rv-rail-head,
+  .page-review details:not([open]) > summary.c__rv-rail-panel-head {
+    border-bottom: 0;
+  }
+  .page-review summary.c__rv-rail-head:hover,
+  .page-review summary.c__rv-rail-panel-head:hover {
+    color: var(--color-console-ink-80);
+  }
+  .page-review .c__rv-rail-head,
+  .page-review .c__rv-rail-panel-head {
+    border-bottom: 1px solid var(--color-console-line);
+    background: var(--color-console-bg-2);
+  }
+  /* Collapsed rail panel: rotate to vertical */
+  .page-review .c__rv-rail:not([open]) .c__rv-rail-panel-head {
+    flex-direction: column-reverse;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    height: 100%;
+    min-height: 100%;
+    padding: 10px 0;
+  }
+  .page-review .c__rv-rail:not([open]) .c__rv-rail-panel-head .label {
+    writing-mode: vertical-rl;
+    text-orientation: mixed;
+  }
+  .page-review .c__rv-rail:not([open]) .c__rv-rail-panel-head .meta {
+    display: none;
+  }
+  .page-review .c__rv-rail-head span:last-child,
+  .page-review .c__rv-rail-panel-head span:last-child {
+    color: var(--color-console-ink-50);
+    letter-spacing: 0.04em;
+    text-transform: none;
+  }
+}

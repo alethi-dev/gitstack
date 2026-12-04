@@ -1,0 +1,552 @@
+name: release
+
+on:
+  # Releases are cut explicitly with a chosen version, which must equal
+  # buildinfo.Release at main's tip, after `mage deploy` has put that tip
+  # on gitstack.sh (or its parent, when the tip changes only Release):
+  #
+  #   gh workflow run release -f version=0.2.0
+  #
+  # Nothing commits back to main: main on GitHub is a mirror pushed from the
+  # forge, so a release flow that wrote to main would diverge it and require
+  # a resync after every release. Tags are outside the mirrored refs
+  # (refs/heads/*), so tagging here never contends with the forge.
+  #
+  # Jobs, each with only what it needs (docs/design/2026-11-01-releases.md,
+  # "Release order and the hosted check"):
+  #   hosted   gitstack.sh runs the commit being released, or one after it,
+  #            or its parent when it changes only buildinfo.Release
+  #   test     version and floors, signing key and key list, UI build and
+  #            the tests; the tests are skipped when ci already passed on
+  #            this commit on main
+  #   tag      tags the commit, with the release environment's token
+  #   image    builds, pushes and signs the server image for amd64 and
+  #            arm64 to GHCR; publish puts its digest in compat.json
+  #   publish  GoReleaser publishes a draft (archives, compat.json, the key
+  #            list, cosign signature, tap, Scoop) with the environment's
+  #            PATs
+  #   sign     minisign signs the checksums with the environment's key,
+  #            checks out no code, and publishes the draft
+  #
+  # dry_run runs every job from any branch without the release environment
+  # and publishes nothing: the checks report but do not stop the run, tag
+  # only looks, publish builds a GoReleaser snapshot, and sign signs that
+  # snapshot's checksums with a key made for the run
+  # (docs/operations/releasing.md, "Dry run").
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, without the v prefix (e.g. 0.2.0); for a dry run, buildinfo.Release"
+        required: true
+        type: string
+      dry_run:
+        description: "Dry run: publish nothing, run from any branch"
+        required: false
+        type: boolean
+        default: false
+
+# Each job asks for its own.
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+  DRY_RUN: ${{ inputs.dry_run }}
+  RELEASE_REPO: alethi-dev/gitstack-releases
+
+jobs:
+  hosted:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Validate the inputs
+        run: |
+          if [ "${DRY_RUN}" != true ] && [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "release must be dispatched from main, got ${GITHUB_REF}" >&2
+            exit 1
+          fi
+          if ! printf '%s' "${VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "version must be plain semver like 0.2.0, got: ${VERSION}" >&2
+            exit 1
+          fi
+
+      # Full history, so the commit gitstack.sh names can be compared with
+      # the one being released.
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # Never deploys: run `mage deploy` first, then dispatch the release.
+      # A tip that changes only buildinfo.Release passes on its parent.
+      - name: gitstack.sh runs this commit or a later one
+        continue-on-error: ${{ inputs.dry_run }}
+        run: go run ./cmd/releasetool hosted -commit "${GITHUB_SHA}"
+
+  # 8 vCPU: when ci has not passed on the commit, this job builds and tests
+  # everything cold (no caches, see the design's threat table), which took
+  # over 9 minutes on 2 vCPU. It holds no write token or secret.
+  test:
+    needs: hosted
+    runs-on: blacksmith-8vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      # Looks up this commit's ci runs.
+      actions: read
+    outputs:
+      pubkey: ${{ steps.pubkey.outputs.key }}
+    # The storage core's tests need a Postgres and the S3 backend's tests an
+    # S3, the same services ci.yml's build-and-test job runs (see the comment
+    # there). Without them the release's test step fails before tagging.
+    services:
+      minio:
+        image: bitnamilegacy/minio:2025.4.22
+        env:
+          MINIO_ROOT_USER: gitstack
+          MINIO_ROOT_PASSWORD: gitstack-secret
+        ports:
+          - 9000:9000
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:9000/minio/health/live"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: gitstack
+          POSTGRES_PASSWORD: gitstack
+          POSTGRES_DB: gitstack
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username gitstack"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # The version must equal buildinfo.Release in the commit being released
+      # (set by the release review) and be newer than every published release.
+      - name: Check the version against the source and published releases
+        continue-on-error: ${{ inputs.dry_run }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: go run ./cmd/releasetool check -version "${VERSION}"
+
+      # Refuses while internal/buildinfo/minisign.pub is the placeholder, so
+      # nothing is tagged before the signing key exists. The sign job checks
+      # its signature against this key before it publishes.
+      - name: Read the signing key
+        id: pubkey
+        continue-on-error: ${{ inputs.dry_run }}
+        run: |
+          key=$(go run ./cmd/releasetool pubkey)
+          echo "key=${key}" >> "$GITHUB_OUTPUT"
+
+      # Refuses while release/ holds the placeholder root key and key list,
+      # and when the list does not name the signing key above: gs update
+      # trusts a release only through that list, and publish attaches it
+      # to every release.
+      - name: Check the release key list
+        continue-on-error: ${{ inputs.dry_run }}
+        run: go run ./cmd/releasetool keys
+
+      # ci.yml runs the same build and tests on every main push, so a
+      # commit whose ci passed on main is not tested again. Only a passing
+      # push or manual run counts, as for a deploy (cmd/proddeploy). A
+      # commit without one, such as a dry run from a branch, runs them here.
+      - name: Did ci pass on this commit
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A failed lookup runs the tests rather than failing the release.
+          passed=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&branch=main&status=success&per_page=100" \
+            --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")] | length > 0') || passed=false
+          echo "passed=${passed}" >> "$GITHUB_OUTPUT"
+          if [ "${passed}" = true ]; then
+            echo "ci passed on ${GITHUB_SHA} on main; skipping the build and tests"
+          else
+            echo "no passing ci run on main for ${GITHUB_SHA}; running the build and tests"
+          fi
+
+      # Same Node pin as ci.yml (see the comment there).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.ci.outputs.passed != 'true'
+        with:
+          node-version-file: ui/.nvmrc
+          check-latest: true
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        if: steps.ci.outputs.passed != 'true'
+        with:
+          bun-version-file: ui/package.json
+          no-cache: true
+
+      - name: Build and test
+        if: steps.ci.outputs.passed != 'true'
+        env:
+          GITSTACK_TEST_DATABASE_URL: postgres://gitstack:gitstack@127.0.0.1:5432/gitstack?sslmode=disable
+          GITSTACK_TEST_S3_ENDPOINT: http://127.0.0.1:9000
+        run: |
+          go run github.com/magefile/mage@v1.17.2 ui build
+          go test -tags integration ./...
+
+  tag:
+    needs: test
+    runs-on: ubuntu-24.04
+    # A dry run uses no environment: it may run from a branch, and needs
+    # none of the environment's secrets.
+    environment: ${{ !inputs.dry_run && 'release' || '' }}
+    # The job's own token creates the tag: this repo is the only one it
+    # writes, and only this job, after test, gets contents: write. A dry
+    # run never reaches the tagging command.
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Refuse an existing tag
+        continue-on-error: ${{ inputs.dry_run }}
+        run: |
+          if out=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/v${VERSION}" 2>&1); then
+            echo "tag v${VERSION} already exists" >&2
+            exit 1
+          fi
+          case "${out}" in
+            *"HTTP 404"*) ;;
+            *) echo "looking up tag v${VERSION}: ${out}" >&2; exit 1 ;;
+          esac
+
+      - name: Tag the release
+        run: |
+          if [ "${DRY_RUN}" = true ]; then
+            echo "dry run: would tag ${GITHUB_SHA} as v${VERSION}"
+            exit 0
+          fi
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f ref="refs/tags/v${VERSION}" -f sha="${GITHUB_SHA}" >/dev/null
+          echo "tagged ${GITHUB_SHA} as v${VERSION}"
+
+  # The server image, ghcr.io/alethi-dev/gitstack:X.Y.Z and :latest, for
+  # amd64 and arm64, signed keyless with cosign. Its digest goes into
+  # compat.json, so a self-hoster can pin the image the release names. A
+  # dry run builds both platforms and pushes and signs nothing. The
+  # Dockerfile runs bun and the UI build once, natively, and the Go build
+  # once per platform, also natively, cross-compiling for arm64; QEMU runs
+  # only the arm64 runtime stages' RUN steps (apt-get, useradd).
+  # No build cache: every release changes the source, so the slow stages
+  # never hit, and a cached apt layer would keep old package versions.
+  # Runs on Blacksmith, unlike the other jobs that hold write tokens: the
+  # two Go builds need the cores (7 minutes on a 2-core GitHub runner).
+  # Whoever runs this job controls what the signed image contains, so this
+  # trusts Blacksmith with what self-hosters run (Joel, 2026-11-15).
+  image:
+    needs: tag
+    runs-on: blacksmith-8vcpu-ubuntu-2404
+    environment: ${{ !inputs.dry_run && 'release' || '' }}
+    permissions:
+      contents: read
+      packages: write
+      # cosign keyless (OIDC) signature over the image.
+      id-token: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Sign in to GHCR
+        if: ${{ !inputs.dry_run }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ !inputs.dry_run }}
+          tags: |
+            ghcr.io/alethi-dev/gitstack:${{ inputs.version }}
+            ghcr.io/alethi-dev/gitstack:latest
+          build-args: |
+            GITSTACK_VERSION=${{ inputs.version }}
+            GITSTACK_COMMIT=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ inputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+      - name: Install cosign (signing)
+        if: ${{ !inputs.dry_run }}
+        uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+        with:
+          cosign-release: v2.5.2
+
+      - name: Sign the image
+        if: ${{ !inputs.dry_run }}
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "ghcr.io/alethi-dev/gitstack@${DIGEST}"
+
+  publish:
+    needs: [tag, image]
+    runs-on: ubuntu-24.04
+    environment: ${{ !inputs.dry_run && 'release' || '' }}
+    permissions:
+      contents: read
+      # cosign keyless (OIDC) signature over the checksums file.
+      id-token: write
+    outputs:
+      checksums_sha256: ${{ steps.checksums.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # A version is never reused once anything of it is public, and a
+      # draft a failed run left behind is deleted by hand first.
+      - name: Refuse a release that already exists
+        if: ${{ !inputs.dry_run }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_MIRROR_TOKEN }}
+        run: go run ./cmd/releasetool fresh -repo "${RELEASE_REPO}" -version "${VERSION}"
+
+      # GoReleaser lists it in the release and in the checksums file.
+      # It names the image's digest; a dry run pushed no image, so names none.
+      - name: Write compat.json
+        env:
+          IMAGE_DIGEST: ${{ !inputs.dry_run && needs.image.outputs.digest || '' }}
+        run: go run ./cmd/releasetool compat -version "${VERSION}" -image-digest "${IMAGE_DIGEST}" -out .release/compat.json
+
+      - name: Install syft (SBOMs)
+        uses: anchore/sbom-action/download-syft@e22c389904149dbc22b58101806040fa8d37a610 # v0
+        with:
+          syft-version: v1.55.0
+
+      - name: Install cosign (signing)
+        uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+        with:
+          cosign-release: v2.5.2
+
+      # Publishes a draft release (.goreleaser.yml); the sign job publishes
+      # it. The Homebrew formula and the Scoop manifest are only written to
+      # dist/ here; the installers job pushes them once the release is public.
+      - name: Run GoReleaser
+        uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7
+        with:
+          distribution: goreleaser
+          version: v2.19.0
+          args: ${{ inputs.dry_run && 'release --snapshot --clean' || 'release --clean' }}
+        env:
+          # Creates the release + uploads artifacts to the public mirror repo.
+          # The tap and bucket tokens stay with installers, the only job
+          # that pushes to them.
+          GITHUB_TOKEN: ${{ secrets.RELEASE_MIRROR_TOKEN }}
+
+      # sign signs the checksums file only when it is this one, so a file
+      # put on the draft in its place between the jobs (by anyone holding
+      # RELEASE_MIRROR_TOKEN) is refused rather than signed.
+      - name: Hash the checksums for sign
+        id: checksums
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          sums=(dist/*_checksums.txt)
+          if [ "${#sums[@]}" -ne 1 ]; then
+            echo "want one checksums file in dist/, found ${#sums[@]}" >&2
+            exit 1
+          fi
+          sha=$(sha256sum "${sums[0]}" | cut -d' ' -f1)
+          echo "${sums[0]}: ${sha}"
+          echo "sha256=${sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Hand the formula and manifest to installers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installers
+          path: |
+            dist/homebrew/gs.rb
+            dist/scoop/gs.json
+          if-no-files-found: error
+          retention-days: 1
+
+      # A dry run publishes nothing, so sign gets the snapshot's checksums
+      # from here instead of from the draft release.
+      - name: Hand the snapshot's checksums to sign
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snapshot-checksums
+          path: dist/*_checksums.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  # Holds the signing key. It runs on a GitHub-hosted runner and checks out
+  # no code: no repo code, Go toolchain or GoReleaser hook shares a job with
+  # the key.
+  sign:
+    needs: [test, publish]
+    runs-on: ubuntu-24.04
+    environment: ${{ !inputs.dry_run && 'release' || '' }}
+    permissions: {}
+    env:
+      PUBKEY: ${{ needs.test.outputs.pubkey }}
+      # The sha256 of the checksums file publish made.
+      CHECKSUMS_SHA256: ${{ needs.publish.outputs.checksums_sha256 }}
+      MINISIGN_VERSION: "0.12"
+      # sha256 of minisign-0.12-linux.tar.gz, whose minisign signature
+      # verifies with the author's key
+      # RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3.
+      MINISIGN_SHA256: 9a599b48ba6eb7b1e80f12f36b94ceca7c00b7a5173c95c3efc88d9822957e73
+    steps:
+      - name: Install minisign
+        run: |
+          cd "${RUNNER_TEMP}"
+          curl -fsSL -o minisign.tar.gz \
+            "https://github.com/jedisct1/minisign/releases/download/${MINISIGN_VERSION}/minisign-${MINISIGN_VERSION}-linux.tar.gz"
+          echo "${MINISIGN_SHA256}  minisign.tar.gz" | sha256sum -c -
+          tar -xzf minisign.tar.gz minisign-linux/x86_64/minisign
+          install -m 0755 minisign-linux/x86_64/minisign "${RUNNER_TEMP}/minisign"
+
+      - name: Get the snapshot's checksums
+        if: ${{ inputs.dry_run }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: snapshot-checksums
+          path: ${{ runner.temp }}/sign
+
+      - name: Get the draft's checksums
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_MIRROR_TOKEN }}
+        run: |
+          gh release download "v${VERSION}" --repo "${RELEASE_REPO}" \
+            --pattern "gitstack_${VERSION}_checksums.txt" --dir "${RUNNER_TEMP}/sign"
+
+      # Refuse a checksums file other than the one publish made. The
+      # minisign signature covers compat.json only through the checksums
+      # file, so refuse one that does not list it.
+      - name: Sign the checksums
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "${RUNNER_TEMP}/sign"
+          sums=$(ls ./*_checksums.txt)
+          name=$(basename "${sums}")
+          got=$(sha256sum "${name}" | cut -d' ' -f1)
+          if [ -z "${CHECKSUMS_SHA256}" ] || [ "${got}" != "${CHECKSUMS_SHA256}" ]; then
+            echo "${name} has sha256 ${got}, but publish made one with ${CHECKSUMS_SHA256:-no sha256}; refusing to sign" >&2
+            exit 1
+          fi
+          compat="${name%_checksums.txt}_compat.json"
+          if ! grep -Eq "^[0-9a-f]{64}  ${compat}\$" "${name}"; then
+            echo "${name} does not list ${compat}; refusing to sign" >&2
+            exit 1
+          fi
+          key="${RUNNER_TEMP}/minisign.key"
+          trap 'rm -f "${key}"' EXIT
+          if [ "${DRY_RUN}" = true ]; then
+            # A key made for this run: the dry run proves the steps, not the key.
+            "${RUNNER_TEMP}/minisign" -G -W -p "${RUNNER_TEMP}/dry-run.pub" -s "${key}"
+            PUBKEY=$(sed -n 2p "${RUNNER_TEMP}/dry-run.pub")
+          else
+            if [ -z "${MINISIGN_SECRET_KEY}" ] || [ -z "${PUBKEY}" ]; then
+              echo "the release environment has no MINISIGN_SECRET_KEY, or the source has no signing key" >&2
+              exit 1
+            fi
+            printf '%s\n' "${MINISIGN_SECRET_KEY}" > "${key}"
+          fi
+          "${RUNNER_TEMP}/minisign" -S -s "${key}" -m "${name}" -t "${name}"
+          # The environment's key must be the one the source names, which is
+          # the one gs update trusts.
+          "${RUNNER_TEMP}/minisign" -V -P "${PUBKEY}" -m "${name}"
+
+      - name: Upload the signature and publish the release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_MIRROR_TOKEN }}
+        run: |
+          cd "${RUNNER_TEMP}/sign"
+          gh release upload "v${VERSION}" --repo "${RELEASE_REPO}" "gitstack_${VERSION}_checksums.txt.minisig"
+          gh release edit "v${VERSION}" --repo "${RELEASE_REPO}" --draft=false --latest
+
+  # Points Homebrew and Scoop at the release only after sign has made it
+  # public, so `brew upgrade` and `scoop update` never name a draft.
+  installers:
+    needs: sign
+    runs-on: ubuntu-24.04
+    environment: ${{ !inputs.dry_run && 'release' || '' }}
+    permissions: {}
+    steps:
+      - name: Get the formula and manifest
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installers
+          path: ${{ runner.temp }}/installers
+
+      - name: Push them to the tap and the bucket
+        env:
+          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+          SCOOP_BUCKET_GITHUB_TOKEN: ${{ secrets.SCOOP_BUCKET_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd "${RUNNER_TEMP}/installers"
+          push() { # token repo file message
+            local token=$1 repo=$2 file=$3 message=$4
+            if [ "${DRY_RUN}" = true ]; then
+              echo "dry run: would write ${file} to ${repo}:"
+              cat "${file}"
+              return
+            fi
+            local sha
+            sha=$(GH_TOKEN="${token}" gh api "repos/${repo}/contents/$(basename "${file}")" --jq .sha)
+            GH_TOKEN="${token}" gh api --method PUT "repos/${repo}/contents/$(basename "${file}")" \
+              -f message="${message}" -f sha="${sha}" \
+              -f content="$(base64 -w0 "${file}")" \
+              -f committer[name]=goreleaserbot -f committer[email]=bot@goreleaser.com >/dev/null
+            echo "wrote $(basename "${file}") to ${repo}"
+          }
+          push "${HOMEBREW_TAP_GITHUB_TOKEN}" alethi-dev/homebrew-tap homebrew/gs.rb \
+            "Brew formula update for gitstack version v${VERSION}"
+          push "${SCOOP_BUCKET_GITHUB_TOKEN}" alethi-dev/scoop-bucket scoop/gs.json \
+            "Scoop update for gitstack version v${VERSION}"

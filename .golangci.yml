@@ -1,0 +1,293 @@
+version: "2"
+
+run:
+  # The integration suite is build-tagged so plain `go test ./...` skips it;
+  # lint it anyway.
+  build-tags:
+    - integration
+
+linters:
+  default: standard
+  enable:
+    # The git boundary (#303, docs/design/2026-09-30-scale-out.md): app
+    # code (internal/server, ui/server, cmd/gitstack-server) reaches repos
+    # only through the internal/server/gitserver operations, by RepoID. The
+    # git side (internal/server/gitserver/local, internal/server/hooks) and
+    # the libraries it runs (internal/server/review, internal/server/repos,
+    # internal/gitcmd, internal/codesearch, ...) may touch repos directly;
+    # so may tests and fixtures. depguard keeps the repo-touching packages
+    # out of app imports; forbidigo bans the path-taking entry points of
+    # the libraries app code still imports for their types.
+    #
+    # Scale-out state (#312): with more than one server, a background loop
+    # on its own ticker runs on every server, and a process-local map of
+    # cross-request state is invisible to the others. forbidigo bans
+    # time.NewTicker, time.Tick and sync.Map in app code, sending loops
+    # through internal/server/jobs (which declares where each job runs) and
+    # shared state through internal/server/ttlstore. It does not catch a
+    # loop built on time.After or time.Sleep, or a plain map behind a
+    # mutex; review has to catch those.
+    - depguard
+    - forbidigo
+  settings:
+    depguard:
+      rules:
+        git-boundary:
+          list-mode: lax
+          files:
+            - "**/internal/server/**/*.go"
+            - "**/ui/server/**/*.go"
+            - "**/cmd/gitstack-server/**/*.go"
+            - "!$test"
+            - "!**/internal/server/gitserver/local/**"
+            - "!**/internal/server/hooks/**"
+            - "!**/internal/server/review/**"
+            - "!**/internal/server/repos/**"
+            - "!**/ui/server/internal/fixtures/**"
+            # testutil builds the tests' servers, with each test's repos on
+            # a storage core of its own (repocachetest).
+            - "!**/ui/server/testutil/**"
+            # config holds the commit-signing settings in gitcmd's own type
+            # (gitcmd.Signing) for the git side to sign with; it runs no git.
+            - "!**/internal/server/config/**"
+          deny:
+            - pkg: github.com/alethi-dev/gitstack/internal/server/repos/repolock
+              desc: "app code reaches repos through internal/server/gitserver; the git side takes the repo lock (#303)"
+            - pkg: github.com/alethi-dev/gitstack/internal/server/repos/gitfile
+              desc: "app code reaches repos through internal/server/gitserver (#303)"
+            - pkg: github.com/alethi-dev/gitstack/internal/gitcmd
+              desc: "app code reaches repos through internal/server/gitserver; only the git side runs git (#303)"
+            - pkg: github.com/go-git/go-git/v5
+              desc: "app code reaches repos through internal/server/gitserver; only the git side opens repos (#303)"
+            - pkg: github.com/alethi-dev/gitstack/internal/storage/repocache
+              desc: "app code reaches repos through internal/server/gitserver; the repo cache is the git side's (#303)"
+        # Core reads neutral check results only
+        # (docs/design/2026-10-03-connectors.md, Rules that keep core
+        # agnostic, rule 1): the required-check policy, the review bar's
+        # summary and the checks table never import a connector's own
+        # package, so each CI connector writes the checks table instead.
+        neutral-checks:
+          list-mode: lax
+          files:
+            - "**/internal/server/checks/**"
+            - "**/internal/server/review/checkpolicy/**"
+            - "**/internal/server/review/aggregate/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/alethi-dev/gitstack/internal/server/githubinbound
+              desc: "core reads the neutral checks table (internal/server/checks), never a connector's tables (connectors design, rule 1)"
+        # Core's side of the issue trackers is neutral
+        # (docs/design/2026-11-24-issue-trackers.md): package issues reaches
+        # every tracker, GitHub's included, through connect.Tracker, and
+        # never reads GitHub's issue projection itself.
+        issues-neutral:
+          list-mode: lax
+          files:
+            - "**/internal/server/issues/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/alethi-dev/gitstack/internal/server/githubinbound
+              desc: "core reaches a tracker through connect.Tracker (connect/githubissues for GitHub), never GitHub's projection (issue trackers design)"
+        # The storage seams (docs/design/2026-10-17-cloud-storage.md,
+        # Encapsulation): only internal/storage/refstore talks to the
+        # Postgres that holds the ref tables, so nothing else can write a
+        # ref row; refstore's TestOnlyCommitWritesRefRows keeps those writes
+        # inside refstore.Commit. The review data store's Postgres
+        # implementation, internal/server/review/reviewdb, is the second
+        # (docs/design/2026-10-20-review-data-in-postgres.md, Code shape);
+        # it keeps to its own tables and never writes a ref row. pgtest
+        # makes the test databases. Step 5 (the app tables on Postgres,
+        # docs/design/2026-10-30-app-tables-to-postgres.md) adds
+        # internal/server/db, which owns the app tables (app code reaches
+        # them only through it), and internal/server/appdb: the import
+        # that copies them in from SQLite and the entity cache's listener.
+        storage-postgres:
+          list-mode: lax
+          files:
+            - "$all"
+            - "!**/internal/storage/refstore/**"
+            - "!**/internal/server/review/reviewdb/**"
+            - "!**/internal/storage/pgtest/**"
+            - "!**/internal/storage/pgtrace/**"
+            - "!**/internal/server/appdb/**"
+            - "!**/internal/server/db/**"
+          deny:
+            - pkg: github.com/jackc/pgx/v5
+              desc: "only internal/storage/refstore, internal/server/review/reviewdb and internal/server/db (the app tables) talk to Postgres; ref rows change only through refstore.Commit (cloud storage design, rule 3)"
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^repo\.(Dir|Create|CreateWithOptions|PruneForeignRefs)$
+          pkg: ^github\.com/alethi/gitstack/internal/server/repos/repo$
+          msg: "app code names a repo by gitserver.RepoID; a name check is repo.Validate (#303)"
+        - pattern: ^access\.(ApplyDefaultBranchOwners|ApplyOwnersAt|BareOwners|EffectiveRepo|HydrateDefaultBranchOwners|ReadDefaultBranchOwners|ReadOwnersAt)$
+          pkg: ^github\.com/alethi/gitstack/internal/server/repos/access$
+          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+        - pattern: ^diskusage\.(RepoBytes|DirBytes)$
+          pkg: ^github\.com/alethi/gitstack/internal/server/repos/diskusage$
+          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+        - pattern: ^mirrorgit\.(FetchCommit|PruneMerged|PullFromGitHub|PushMirrorMove)$
+          pkg: ^github\.com/alethi/gitstack/internal/server/repos/mirrorgit$
+          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+        - pattern: ^scratch\.(IsRepoScratch|RepoScratch|RemoveClone)$
+          pkg: ^github\.com/alethi/gitstack/internal/server/repos/scratch$
+          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+        - pattern: ^socket\.(CatchUpBranch|CommitReviewPush|DeleteManifestRef|FinishPush|ForceRewriteManifestRef|ForgetBranchManifest|ForgetRepo|ReconcileBranchPushState|ReconcileRepoPushState|RecordPusher|RecordServerManifest|RewriteManifestRef|RewriteManifestRefUnrecorded|SkipPush|ValidateReviewPush)$
+          pkg: ^github\.com/alethi/gitstack/internal/server/hooks/socket$
+          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+        - pattern: ^stubs\.(InstallBareStubs)$
+          pkg: ^github\.com/alethi/gitstack/internal/server/hooks/stubs$
+          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+        - pattern: ^aggregate\.(PatchsetRefs|ReviewSignals)$
+          pkg: ^github\.com/alethi/gitstack/internal/server/review/aggregate$
+          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+        - pattern: ^landing\.(ApplyJournal|BuildLandedCommit|BuildLandedCommitWithOptions|BuildLandedHistoryWithOptions|BuildPlan|BuildPlanWithMergeKind|BuildSquashFromBehindWithOptions|CommitLand|CommitTreeMessageWithOptions|CommitTreeTwoParentsWithOptions|DefaultSquashMessage|GitIsAncestor|HasPending|RebaseReview|RebaseSliceOntoWithOptions|ReconcilePending|RestackUppersWithOptions|TryRebaseSliceWithOptions|UpdateRefCAS|WriteJournal)$
+          pkg: ^github\.com/alethi/gitstack/internal/server/review/landing$
+          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+        - pattern: ^policy\.(LoadFile|LoadFileAt|ReadConfigAt|ReviewTouchesOwnersFile|ReviewTouchesPath)$
+          pkg: ^github\.com/alethi/gitstack/internal/server/review/policy$
+          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+        - pattern: ^projection\.(LGTMState|LGTMStates|LookupCommentByID|OpenThreadCounts|ProjectReview|ReReviewRequests|ResolutionState|SignalStates|WalkChangeRefs|WalkReviewRefs|WalkUserRef)$
+          pkg: ^github\.com/alethi/gitstack/internal/server/review/projection$
+          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+        - pattern: ^refs\.(CommitTree|DeleteRef|ForceUpdateRef|GitOut|HashObject|MakeTree|ReadTip|UpdateRef)$
+          pkg: ^github\.com/alethi/gitstack/internal/server/review/refs$
+          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+        - pattern: ^store\.(AppendPatchset|AuditReviews|BranchHasOpenReviews|CanonicalManifest|CheckStackBase|CheckStackHome|CheckStoredBase|CompactOpenPositions|DeleteBranchDescription|DeleteReview|DependentStacks|FindDanglingPatchsets|ListReviews|LoadBranchDescription|Mutate|MutateRecord|NextOpenPosition|Open|OpenStack|PruneInvalidReviews|RepairDanglingPatchsets|SaveBranchDescription|SaveReview|SetBranchDescription|StoredStackBase|WritePatchsetPin)$
+          pkg: ^github\.com/alethi/gitstack/internal/server/review/store$
+          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+        # The review data store (docs/design/2026-10-20-review-data-in-postgres.md,
+        # Code shape): store.Open is the only way an operation gets a
+        # handle, from the Chooser the server installs. NewHandle serves a
+        # handle from a backend a test built.
+        - pattern: ^store\.NewHandle$
+          pkg: ^github\.com/alethi/gitstack/internal/server/review/store$
+          msg: "operations get their review data handle from store.Open; NewHandle is for tests (review data in Postgres design, Code shape)"
+        # repolock.OnAcquire is the tests' lock-order check (reviewdbtest).
+        - pattern: ^repolock\.OnAcquire$
+          pkg: ^github\.com/alethi/gitstack/internal/server/repos/repolock$
+          msg: "repolock.OnAcquire is a test hook; only reviewdbtest installs it"
+        # repolock.Use swaps the write lock's backend. Production runs on
+        # the volume lock until the flip (cloud storage step 6) installs
+        # the lease-backed one; until then only tests call it.
+        - pattern: ^repolock\.Use$
+          pkg: ^github\.com/alethi/gitstack/internal/server/repos/repolock$
+          msg: "repolock.Use swaps the write lock's backend; until the flip (cloud storage step 6) only tests call it"
+        # The catch-up's fault hook (hooks/socket/catchup.go) is for tests;
+        # _test.go files are exempt from forbidigo.
+        - pattern: ^socket\.SetCatchUpFault$
+          pkg: ^github\.com/alethi/gitstack/internal/server/hooks/socket$
+          msg: "socket.SetCatchUpFault is a test hook; only tests call it"
+        - pattern: ^socket\.SetPushFinishedHook$
+          pkg: ^github\.com/alethi/gitstack/internal/server/hooks/socket$
+          msg: "socket.SetPushFinishedHook is a test hook; only tests call it"
+        - pattern: ^local\.SetPushLeaseWait$
+          pkg: ^github\.com/alethi/gitstack/internal/server/gitserver/local$
+          msg: "local.SetPushLeaseWait is a test hook; only tests call it"
+        - pattern: ^local\.SetPushSpoolMax$
+          pkg: ^github\.com/alethi/gitstack/internal/server/gitserver/local$
+          msg: "local.SetPushSpoolMax is a test hook; only tests call it"
+        - pattern: ^codesearch\.(Engine\.(File|Listing|References|ReferencesAt|Search|SymbolSearch))$
+          pkg: ^github\.com/alethi/gitstack/internal/codesearch$
+          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+        - pattern: ^time\.(NewTicker|Tick)$
+          pkg: ^time$
+          msg: "a background loop is a jobs.Job started on the jobs.Runner, which owns the ticker and declares where the job runs (#312)"
+        - pattern: ^sync\.Map$
+          pkg: ^sync$
+          msg: "cross-request state goes in an internal/server/ttlstore store, not a process-local map (#312)"
+        # Cloud storage rule 6 (docs/design/2026-10-17-cloud-storage.md):
+        # under a write lease every git command runs the commit step's
+        # hooks. Only the repo cache's own sync and integrity check turn
+        # them off.
+        - pattern: ^gitcmd\.HooksOff$
+          pkg: ^github\.com/alethi/gitstack/internal/gitcmd$
+          msg: "only internal/storage/repocache turns hooks off under a write lease; every other git command runs the commit step (cloud storage rule 6)"
+  exclusions:
+    generated: lax
+    paths:
+      - ".*_templ\\.go$"
+    rules:
+      # The git boundary (#303) and the scale-out state rules (#312) hold
+      # app code only: the git side, the libraries it runs, fixtures and
+      # tests reach repos directly.
+      - linters: [forbidigo]
+        path-except: "^(internal/server|ui/server|cmd/gitstack-server)/"
+        text: "\\(#(303|312)\\)"
+      # The repo cache is the one place hooks go off under a lease (and
+      # gitcmd, which defines the policy).
+      - linters: [forbidigo]
+        path: "^internal/(storage/repocache|gitcmd)/"
+        text: "cloud storage rule 6"
+      - linters: [forbidigo]
+        path: "^(internal/server/(gitserver/local|hooks|review|repos)|ui/server/internal/fixtures)/"
+        text: "\\(#303\\)"
+      # The git side keeps its per-repo state (locks, caches) in process: it
+      # is the one place that state lives, sharded by repo (#307).
+      - linters: [forbidigo]
+        path: "^(internal/server/(gitserver/local|hooks|review|repos)|ui/server/internal/fixtures)/"
+        text: "process-local map"
+      # The runner owns the ticker; the TTL store owns the maps (#312).
+      - linters: [forbidigo]
+        path: "^internal/server/(jobs|ttlstore)/"
+        text: "\\(#312\\)"
+      # The store itself and its contract suite build handles from
+      # backends.
+      - linters: [forbidigo]
+        path: "^internal/server/review/store/"
+        text: "store\\.Open"
+      - linters: [forbidigo]
+        path: "^internal/server/review/reviewdb/reviewdbtest/"
+        text: "repolock\\.OnAcquire is a test hook"
+      # repocachetest installs the lease-backed backend for other packages'
+      # tests, as the flip will install it.
+      - linters: [forbidigo]
+        path: "^internal/storage/repocache/repocachetest/"
+        text: "repolock\\.Use swaps"
+      # storagecore.Install is the flip's way in, which tests call until
+      # the flip does.
+      - linters: [forbidigo]
+        path: "^internal/server/gitserver/local/storagecore/"
+        text: "repolock\\.Use swaps"
+      - linters: [forbidigo]
+        path: "_test\\.go$"
+      # errcheck: The codebase has ~330 unchecked return values (res.Body.Close,
+      # io.Copy, fmt.Fprintf, exec.Cmd.Run in tests, etc.). These are pre-existing
+      # and pervasive across production and test code. Fixing them is a separate,
+      # deliberate effort — not part of this gate. ZERO BEHAVIOR CHANGE rule applies.
+      - linters: [errcheck]
+        text: "Error return value"
+      - linters: [errcheck]
+        text: "error return value"
+      # staticcheck SA9009: False positive — lines 7 and 15 of ui/static.go contain
+      # "go:embed" as prose text inside doc comment blocks, not as directives.
+      # golangci-lint misidentifies them as malformed compiler directives.
+      - linters: [staticcheck]
+        text: "SA9009"
+      # staticcheck ST1005: Error string ends with punctuation. Pre-existing style
+      # in cmd/gs/main.go; changing it could alter error messages (behavior change).
+      - linters: [staticcheck]
+        text: "ST1005"
+      # staticcheck QF1001: De Morgan's law refactor suggestions in test files.
+      # Purely cosmetic; deferring to keep diff minimal and behavior-neutral.
+      - linters: [staticcheck]
+        text: "QF1001"
+      # staticcheck S1016: Struct literal vs type conversion suggestions in
+      # tomlstore.go. Cosmetic refactor deferred to keep this gate minimal.
+      - linters: [staticcheck]
+        text: "S1016"
+      # staticcheck S1011: Replace loop with append+spread suggestion in a test
+      # helper. Cosmetic refactor deferred to keep this gate minimal.
+      - linters: [staticcheck]
+        text: "S1011"
+
+formatters:
+  enable:
+    - gofmt
+  exclusions:
+    paths:
+      - ".*_templ\\.go$"
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

@@ -1,0 +1,14 @@
+package views
+
+import "strconv"
+
+// githubStarCount is the star icon and shortened count shown inside a link
+// to a GitHub repository; the link's title and label carry the exact count.
+// size is the count's text size class. The star's glow grows with the
+// count's stage (stars.css).
+templ githubStarCount(n int, size string) {
+	<span class={ "gs-stars inline-flex items-center gap-[3px] font-console-mono leading-none tabular-nums " + size } data-github-stars={ strconv.Itoa(n) } data-stage={ strconv.Itoa(starStage(n)) }>
+		@icoStar("gs-stars-icon w-3 h-3 flex-none")
+		<span class="gs-stars-n">{ starCountLabel(n) }</span>
+	</span>
+}

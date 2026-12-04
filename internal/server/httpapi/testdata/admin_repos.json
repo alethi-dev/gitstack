@@ -1,0 +1,167 @@
+{
+  "/api/v1/admin/repos": {
+    "body": {
+      "repos": [
+        {
+          "collaborators": 0,
+          "created_at": "2026-06-10T00:00:00Z",
+          "default_branch": "main",
+          "gh_mirror": "off",
+          "name": "api",
+          "namespace": "acme",
+          "owner": "root",
+          "visibility": "private"
+        },
+        {
+          "collaborators": 0,
+          "created_at": "2026-06-10T00:00:00Z",
+          "default_branch": "main",
+          "gh_mirror": "off",
+          "name": "gone",
+          "namespace": "acme",
+          "owner": "01HX0000000000000000000001",
+          "visibility": "private"
+        },
+        {
+          "collaborators": 1,
+          "created_at": "2026-05-20T00:00:00Z",
+          "default_branch": "main",
+          "gh_mirror": "off",
+          "name": "site",
+          "namespace": "acme",
+          "owner": "01HX0000000000000000000001",
+          "visibility": "private"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "/api/v1/admin/repos/acme/site": {
+    "body": {
+      "collaborator_list": [
+        {
+          "handle": "wren",
+          "role": "write"
+        }
+      ],
+      "collaborators": 1,
+      "created_at": "2026-05-20T00:00:00Z",
+      "default_branch": "main",
+      "disk_bytes": "\u003cmeasured\u003e",
+      "gh_mirror": "off",
+      "github": {
+        "last_mirror_at": "",
+        "last_mirror_error": "",
+        "mirror_enabled": false,
+        "open_issue_count": 0,
+        "slug": ""
+      },
+      "name": "site",
+      "namespace": "acme",
+      "owner": "01HX0000000000000000000001",
+      "reviews": {
+        "abandoned": 0,
+        "landed": 2,
+        "open": 3,
+        "open_list": [
+          {
+            "author": "01HX0000000000000000000001",
+            "branch": "stack",
+            "needs_rebase": false,
+            "review_id": "R1",
+            "title": "app: shout line two"
+          },
+          {
+            "author": "01HX0000000000000000000001",
+            "branch": "stack",
+            "needs_rebase": false,
+            "review_id": "R2",
+            "title": "lib: add"
+          },
+          {
+            "author": "wren",
+            "branch": "solo",
+            "needs_rebase": false,
+            "review_id": "R3",
+            "title": "solo: add"
+          }
+        ]
+      },
+      "visibility": "private"
+    },
+    "status": 200
+  },
+  "/api/v1/admin/repos/acme/site/review-audit": {
+    "body": {
+      "foreign_refs": [],
+      "invalid": [],
+      "name": "site",
+      "namespace": "acme",
+      "walked": 5
+    },
+    "status": 200
+  },
+  "/api/v1/admin/review-audit": {
+    "body": {
+      "repos": [],
+      "scanned": 2,
+      "skipped": [
+        "acme/gone"
+      ]
+    },
+    "status": 200
+  },
+  "listings": [
+    {
+      "namespace": "acme",
+      "name": "api",
+      "owner": "root",
+      "visibility": "private",
+      "default_branch": "main",
+      "collaborators": 0,
+      "gh_mirror": "off",
+      "created_at": "2026-06-10T00:00:00Z",
+      "MirrorEnabled": false,
+      "LastMirrorAt": "",
+      "LastMirrorErr": "",
+      "DiskBytes": -1,
+      "OpenReviews": 0,
+      "NeedsRebase": 0,
+      "ReviewsKnown": true
+    },
+    {
+      "namespace": "acme",
+      "name": "gone",
+      "owner": "01HX0000000000000000000001",
+      "visibility": "private",
+      "default_branch": "main",
+      "collaborators": 0,
+      "gh_mirror": "off",
+      "created_at": "2026-06-10T00:00:00Z",
+      "MirrorEnabled": false,
+      "LastMirrorAt": "",
+      "LastMirrorErr": "",
+      "DiskBytes": -1,
+      "OpenReviews": 0,
+      "NeedsRebase": 0,
+      "ReviewsKnown": false
+    },
+    {
+      "namespace": "acme",
+      "name": "site",
+      "owner": "01HX0000000000000000000001",
+      "visibility": "private",
+      "default_branch": "main",
+      "collaborators": 1,
+      "gh_mirror": "off",
+      "created_at": "2026-05-20T00:00:00Z",
+      "MirrorEnabled": false,
+      "LastMirrorAt": "",
+      "LastMirrorErr": "",
+      "DiskBytes": -1,
+      "OpenReviews": 3,
+      "NeedsRebase": 0,
+      "ReviewsKnown": true
+    }
+  ]
+}

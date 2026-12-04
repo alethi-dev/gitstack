@@ -1,0 +1,893 @@
+{
+  "repos": [
+    {
+      "qualified_name": "acme/site",
+      "default_branch": "main",
+      "main_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+      "open_review_count": 3
+    }
+  ],
+  "reviews": {
+    "body": {
+      "reviews": [
+        {
+          "activity_at": "2026-05-20T10:14:00Z",
+          "additions": 1,
+          "author": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000001"
+          },
+          "base_branch": "main",
+          "branch_name": "stack",
+          "changed_files": 1,
+          "created_at": "2026-05-20T10:01:00Z",
+          "default_merge_kind": "squash",
+          "deletions": 1,
+          "patchsets": [
+            {
+              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+              "branch_push_id": "push-ad4d745",
+              "commit_shas": [
+                "ad4d7450e9e69dce6fe0ae2c006945b447d690a7"
+              ],
+              "created_at": "2026-05-20T10:01:00Z",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": "01HX0000000000000000000001"
+              },
+              "tip_sha": "ad4d7450e9e69dce6fe0ae2c006945b447d690a7",
+              "tip_tree_sha": "566789397e36e0d3a9466d2b24eeedb1d121aa78"
+            },
+            {
+              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+              "branch_push_id": "push-4e2473f",
+              "commit_shas": [
+                "4e2473f7926aaf1e88e76bebce30c9deb605fdd5"
+              ],
+              "created_at": "2026-05-20T10:02:00Z",
+              "kind": "force_push",
+              "num": 2,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": "01HX0000000000000000000001"
+              },
+              "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+              "tip_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/site",
+          "review_id": "R1",
+          "reviewers": [],
+          "stack": {
+            "base": "main",
+            "branch": "stack",
+            "id": "R1",
+            "url": "/acme/site/branches/stack"
+          },
+          "stack_size": 2,
+          "status": "open",
+          "title": "app: shout line two",
+          "updated_at": "2026-05-20T10:02:00Z"
+        },
+        {
+          "activity_at": "2026-05-20T10:15:00Z",
+          "additions": 1,
+          "author": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000001"
+          },
+          "base_branch": "main",
+          "branch_name": "stack",
+          "changed_files": 1,
+          "created_at": "2026-05-20T10:03:00Z",
+          "default_merge_kind": "squash",
+          "deletions": 0,
+          "patchsets": [
+            {
+              "base_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+              "base_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb",
+              "branch_push_id": "push-934712b",
+              "commit_shas": [
+                "934712b6384db402289c53e4ad8bef17414eb83f"
+              ],
+              "created_at": "2026-05-20T10:03:00Z",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": "01HX0000000000000000000001"
+              },
+              "tip_sha": "934712b6384db402289c53e4ad8bef17414eb83f",
+              "tip_tree_sha": "df2f8d03c311a2a7ca57cd8c54ec1f55c86ad788"
+            }
+          ],
+          "position_in_stack": 2,
+          "repo": "acme/site",
+          "review_id": "R2",
+          "reviewers": [],
+          "stack": {
+            "base": "main",
+            "branch": "stack",
+            "id": "R1",
+            "url": "/acme/site/branches/stack"
+          },
+          "stack_size": 2,
+          "status": "open",
+          "title": "lib: add",
+          "updated_at": "2026-05-20T10:03:00Z"
+        },
+        {
+          "activity_at": "2026-05-20T10:05:00Z",
+          "additions": 1,
+          "author": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000002"
+          },
+          "base_branch": "main",
+          "branch_name": "solo",
+          "changed_files": 1,
+          "created_at": "2026-05-20T10:05:00Z",
+          "default_merge_kind": "squash",
+          "deletions": 0,
+          "patchsets": [
+            {
+              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+              "branch_push_id": "push-96bd7b0",
+              "commit_shas": [
+                "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5"
+              ],
+              "created_at": "2026-05-20T10:05:00Z",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": "01HX0000000000000000000002"
+              },
+              "tip_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+              "tip_tree_sha": "3451366b7682e61e2b10bf44a15338820beed58a"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/site",
+          "review_id": "R3",
+          "reviewers": [
+            {
+              "avatar_url": "",
+              "handle": "",
+              "name": "",
+              "ulid": "01HX0000000000000000000001"
+            }
+          ],
+          "stack": {
+            "base": "main",
+            "branch": "solo",
+            "id": "R3",
+            "url": "/acme/site/branches/solo"
+          },
+          "stack_size": 1,
+          "status": "open",
+          "title": "solo: add",
+          "updated_at": "2026-05-20T10:05:00Z"
+        },
+        {
+          "activity_at": "2026-05-20T10:08:00Z",
+          "additions": 1,
+          "author": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000003"
+          },
+          "base_branch": "main",
+          "branch_name": "landed-top",
+          "changed_files": 1,
+          "created_at": "2026-05-20T10:06:00Z",
+          "default_merge_kind": "squash",
+          "deletions": 0,
+          "land_id": "land-1",
+          "landed_at": "2026-05-20T10:08:00Z",
+          "landed_by": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000001"
+          },
+          "landed_commit_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+          "landed_merge_kind": "squash",
+          "patchsets": [
+            {
+              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+              "branch_push_id": "push-3f65b74",
+              "commit_shas": [
+                "3f65b7411701929b0a5be525453a603c36f7ff26"
+              ],
+              "created_at": "2026-05-20T10:06:00Z",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": "01HX0000000000000000000003"
+              },
+              "tip_sha": "3f65b7411701929b0a5be525453a603c36f7ff26",
+              "tip_tree_sha": "4c075d08518f287b2868f3f6e17b8242fb6e23d2"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/site",
+          "review_id": "R4",
+          "reviewers": [],
+          "stack": {
+            "base": "main",
+            "branch": "landed-top",
+            "id": "R4",
+            "url": "/acme/site/branches/landed-top"
+          },
+          "stack_size": 0,
+          "status": "landed",
+          "title": "top: landed",
+          "updated_at": "2026-05-20T10:08:00Z"
+        },
+        {
+          "activity_at": "2026-05-20T10:09:00Z",
+          "additions": 1,
+          "author": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000002"
+          },
+          "base_branch": "main",
+          "branch_name": "old",
+          "changed_files": 1,
+          "created_at": "2026-05-20T10:00:00Z",
+          "default_merge_kind": "squash",
+          "deletions": 0,
+          "land_id": "land-2",
+          "landed_at": "2026-05-20T10:09:00Z",
+          "landed_by": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000001"
+          },
+          "landed_commit_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+          "landed_merge_kind": "squash",
+          "patchsets": [
+            {
+              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+              "branch_push_id": "push-96bd7b0",
+              "commit_shas": [
+                "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5"
+              ],
+              "created_at": "2026-05-20T10:00:00Z",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": "01HX0000000000000000000002"
+              },
+              "tip_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+              "tip_tree_sha": "3451366b7682e61e2b10bf44a15338820beed58a"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/site",
+          "review_id": "R5",
+          "reviewers": [],
+          "stack": {
+            "base": "main",
+            "branch": "old",
+            "id": "R5",
+            "url": "/acme/site/branches/old"
+          },
+          "stack_size": 0,
+          "status": "landed",
+          "title": "readme: hello",
+          "updated_at": "2026-05-20T10:09:00Z"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "reviews?author=01HX0000000000000000000002": {
+    "body": {
+      "reviews": [
+        {
+          "activity_at": "2026-05-20T10:05:00Z",
+          "additions": 1,
+          "author": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000002"
+          },
+          "base_branch": "main",
+          "branch_name": "solo",
+          "changed_files": 1,
+          "created_at": "2026-05-20T10:05:00Z",
+          "default_merge_kind": "squash",
+          "deletions": 0,
+          "patchsets": [
+            {
+              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+              "branch_push_id": "push-96bd7b0",
+              "commit_shas": [
+                "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5"
+              ],
+              "created_at": "2026-05-20T10:05:00Z",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": "01HX0000000000000000000002"
+              },
+              "tip_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+              "tip_tree_sha": "3451366b7682e61e2b10bf44a15338820beed58a"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/site",
+          "review_id": "R3",
+          "reviewers": [
+            {
+              "avatar_url": "",
+              "handle": "",
+              "name": "",
+              "ulid": "01HX0000000000000000000001"
+            }
+          ],
+          "stack": {
+            "base": "main",
+            "branch": "solo",
+            "id": "R3",
+            "url": "/acme/site/branches/solo"
+          },
+          "stack_size": 1,
+          "status": "open",
+          "title": "solo: add",
+          "updated_at": "2026-05-20T10:05:00Z"
+        },
+        {
+          "activity_at": "2026-05-20T10:09:00Z",
+          "additions": 1,
+          "author": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000002"
+          },
+          "base_branch": "main",
+          "branch_name": "old",
+          "changed_files": 1,
+          "created_at": "2026-05-20T10:00:00Z",
+          "default_merge_kind": "squash",
+          "deletions": 0,
+          "land_id": "land-2",
+          "landed_at": "2026-05-20T10:09:00Z",
+          "landed_by": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000001"
+          },
+          "landed_commit_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+          "landed_merge_kind": "squash",
+          "patchsets": [
+            {
+              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+              "branch_push_id": "push-96bd7b0",
+              "commit_shas": [
+                "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5"
+              ],
+              "created_at": "2026-05-20T10:00:00Z",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": "01HX0000000000000000000002"
+              },
+              "tip_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+              "tip_tree_sha": "3451366b7682e61e2b10bf44a15338820beed58a"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/site",
+          "review_id": "R5",
+          "reviewers": [],
+          "stack": {
+            "base": "main",
+            "branch": "old",
+            "id": "R5",
+            "url": "/acme/site/branches/old"
+          },
+          "stack_size": 0,
+          "status": "landed",
+          "title": "readme: hello",
+          "updated_at": "2026-05-20T10:09:00Z"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "reviews?branch=stack": {
+    "body": {
+      "reviews": [
+        {
+          "activity_at": "2026-05-20T10:14:00Z",
+          "additions": 1,
+          "author": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000001"
+          },
+          "base_branch": "main",
+          "branch_name": "stack",
+          "changed_files": 1,
+          "created_at": "2026-05-20T10:01:00Z",
+          "default_merge_kind": "squash",
+          "deletions": 1,
+          "patchsets": [
+            {
+              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+              "branch_push_id": "push-ad4d745",
+              "commit_shas": [
+                "ad4d7450e9e69dce6fe0ae2c006945b447d690a7"
+              ],
+              "created_at": "2026-05-20T10:01:00Z",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": "01HX0000000000000000000001"
+              },
+              "tip_sha": "ad4d7450e9e69dce6fe0ae2c006945b447d690a7",
+              "tip_tree_sha": "566789397e36e0d3a9466d2b24eeedb1d121aa78"
+            },
+            {
+              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+              "branch_push_id": "push-4e2473f",
+              "commit_shas": [
+                "4e2473f7926aaf1e88e76bebce30c9deb605fdd5"
+              ],
+              "created_at": "2026-05-20T10:02:00Z",
+              "kind": "force_push",
+              "num": 2,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": "01HX0000000000000000000001"
+              },
+              "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+              "tip_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/site",
+          "review_id": "R1",
+          "reviewers": [],
+          "stack": {
+            "base": "main",
+            "branch": "stack",
+            "id": "R1",
+            "url": "/acme/site/branches/stack"
+          },
+          "stack_size": 2,
+          "status": "open",
+          "title": "app: shout line two",
+          "updated_at": "2026-05-20T10:02:00Z"
+        },
+        {
+          "activity_at": "2026-05-20T10:15:00Z",
+          "additions": 1,
+          "author": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000001"
+          },
+          "base_branch": "main",
+          "branch_name": "stack",
+          "changed_files": 1,
+          "created_at": "2026-05-20T10:03:00Z",
+          "default_merge_kind": "squash",
+          "deletions": 0,
+          "patchsets": [
+            {
+              "base_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+              "base_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb",
+              "branch_push_id": "push-934712b",
+              "commit_shas": [
+                "934712b6384db402289c53e4ad8bef17414eb83f"
+              ],
+              "created_at": "2026-05-20T10:03:00Z",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": "01HX0000000000000000000001"
+              },
+              "tip_sha": "934712b6384db402289c53e4ad8bef17414eb83f",
+              "tip_tree_sha": "df2f8d03c311a2a7ca57cd8c54ec1f55c86ad788"
+            }
+          ],
+          "position_in_stack": 2,
+          "repo": "acme/site",
+          "review_id": "R2",
+          "reviewers": [],
+          "stack": {
+            "base": "main",
+            "branch": "stack",
+            "id": "R1",
+            "url": "/acme/site/branches/stack"
+          },
+          "stack_size": 2,
+          "status": "open",
+          "title": "lib: add",
+          "updated_at": "2026-05-20T10:03:00Z"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "reviews?status=abandoned": {
+    "body": {
+      "reviews": []
+    },
+    "status": 200
+  },
+  "reviews?status=landed": {
+    "body": {
+      "reviews": [
+        {
+          "activity_at": "2026-05-20T10:08:00Z",
+          "additions": 1,
+          "author": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000003"
+          },
+          "base_branch": "main",
+          "branch_name": "landed-top",
+          "changed_files": 1,
+          "created_at": "2026-05-20T10:06:00Z",
+          "default_merge_kind": "squash",
+          "deletions": 0,
+          "land_id": "land-1",
+          "landed_at": "2026-05-20T10:08:00Z",
+          "landed_by": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000001"
+          },
+          "landed_commit_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+          "landed_merge_kind": "squash",
+          "patchsets": [
+            {
+              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+              "branch_push_id": "push-3f65b74",
+              "commit_shas": [
+                "3f65b7411701929b0a5be525453a603c36f7ff26"
+              ],
+              "created_at": "2026-05-20T10:06:00Z",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": "01HX0000000000000000000003"
+              },
+              "tip_sha": "3f65b7411701929b0a5be525453a603c36f7ff26",
+              "tip_tree_sha": "4c075d08518f287b2868f3f6e17b8242fb6e23d2"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/site",
+          "review_id": "R4",
+          "reviewers": [],
+          "stack": {
+            "base": "main",
+            "branch": "landed-top",
+            "id": "R4",
+            "url": "/acme/site/branches/landed-top"
+          },
+          "stack_size": 0,
+          "status": "landed",
+          "title": "top: landed",
+          "updated_at": "2026-05-20T10:08:00Z"
+        },
+        {
+          "activity_at": "2026-05-20T10:09:00Z",
+          "additions": 1,
+          "author": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000002"
+          },
+          "base_branch": "main",
+          "branch_name": "old",
+          "changed_files": 1,
+          "created_at": "2026-05-20T10:00:00Z",
+          "default_merge_kind": "squash",
+          "deletions": 0,
+          "land_id": "land-2",
+          "landed_at": "2026-05-20T10:09:00Z",
+          "landed_by": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000001"
+          },
+          "landed_commit_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+          "landed_merge_kind": "squash",
+          "patchsets": [
+            {
+              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+              "branch_push_id": "push-96bd7b0",
+              "commit_shas": [
+                "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5"
+              ],
+              "created_at": "2026-05-20T10:00:00Z",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": "01HX0000000000000000000002"
+              },
+              "tip_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+              "tip_tree_sha": "3451366b7682e61e2b10bf44a15338820beed58a"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/site",
+          "review_id": "R5",
+          "reviewers": [],
+          "stack": {
+            "base": "main",
+            "branch": "old",
+            "id": "R5",
+            "url": "/acme/site/branches/old"
+          },
+          "stack_size": 0,
+          "status": "landed",
+          "title": "readme: hello",
+          "updated_at": "2026-05-20T10:09:00Z"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "reviews?status=open": {
+    "body": {
+      "reviews": [
+        {
+          "activity_at": "2026-05-20T10:14:00Z",
+          "additions": 1,
+          "author": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000001"
+          },
+          "base_branch": "main",
+          "branch_name": "stack",
+          "changed_files": 1,
+          "created_at": "2026-05-20T10:01:00Z",
+          "default_merge_kind": "squash",
+          "deletions": 1,
+          "patchsets": [
+            {
+              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+              "branch_push_id": "push-ad4d745",
+              "commit_shas": [
+                "ad4d7450e9e69dce6fe0ae2c006945b447d690a7"
+              ],
+              "created_at": "2026-05-20T10:01:00Z",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": "01HX0000000000000000000001"
+              },
+              "tip_sha": "ad4d7450e9e69dce6fe0ae2c006945b447d690a7",
+              "tip_tree_sha": "566789397e36e0d3a9466d2b24eeedb1d121aa78"
+            },
+            {
+              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+              "branch_push_id": "push-4e2473f",
+              "commit_shas": [
+                "4e2473f7926aaf1e88e76bebce30c9deb605fdd5"
+              ],
+              "created_at": "2026-05-20T10:02:00Z",
+              "kind": "force_push",
+              "num": 2,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": "01HX0000000000000000000001"
+              },
+              "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+              "tip_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/site",
+          "review_id": "R1",
+          "reviewers": [],
+          "stack": {
+            "base": "main",
+            "branch": "stack",
+            "id": "R1",
+            "url": "/acme/site/branches/stack"
+          },
+          "stack_size": 2,
+          "status": "open",
+          "title": "app: shout line two",
+          "updated_at": "2026-05-20T10:02:00Z"
+        },
+        {
+          "activity_at": "2026-05-20T10:15:00Z",
+          "additions": 1,
+          "author": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000001"
+          },
+          "base_branch": "main",
+          "branch_name": "stack",
+          "changed_files": 1,
+          "created_at": "2026-05-20T10:03:00Z",
+          "default_merge_kind": "squash",
+          "deletions": 0,
+          "patchsets": [
+            {
+              "base_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+              "base_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb",
+              "branch_push_id": "push-934712b",
+              "commit_shas": [
+                "934712b6384db402289c53e4ad8bef17414eb83f"
+              ],
+              "created_at": "2026-05-20T10:03:00Z",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": "01HX0000000000000000000001"
+              },
+              "tip_sha": "934712b6384db402289c53e4ad8bef17414eb83f",
+              "tip_tree_sha": "df2f8d03c311a2a7ca57cd8c54ec1f55c86ad788"
+            }
+          ],
+          "position_in_stack": 2,
+          "repo": "acme/site",
+          "review_id": "R2",
+          "reviewers": [],
+          "stack": {
+            "base": "main",
+            "branch": "stack",
+            "id": "R1",
+            "url": "/acme/site/branches/stack"
+          },
+          "stack_size": 2,
+          "status": "open",
+          "title": "lib: add",
+          "updated_at": "2026-05-20T10:03:00Z"
+        },
+        {
+          "activity_at": "2026-05-20T10:05:00Z",
+          "additions": 1,
+          "author": {
+            "avatar_url": "",
+            "handle": "",
+            "name": "",
+            "ulid": "01HX0000000000000000000002"
+          },
+          "base_branch": "main",
+          "branch_name": "solo",
+          "changed_files": 1,
+          "created_at": "2026-05-20T10:05:00Z",
+          "default_merge_kind": "squash",
+          "deletions": 0,
+          "patchsets": [
+            {
+              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+              "branch_push_id": "push-96bd7b0",
+              "commit_shas": [
+                "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5"
+              ],
+              "created_at": "2026-05-20T10:05:00Z",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": "01HX0000000000000000000002"
+              },
+              "tip_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+              "tip_tree_sha": "3451366b7682e61e2b10bf44a15338820beed58a"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/site",
+          "review_id": "R3",
+          "reviewers": [
+            {
+              "avatar_url": "",
+              "handle": "",
+              "name": "",
+              "ulid": "01HX0000000000000000000001"
+            }
+          ],
+          "stack": {
+            "base": "main",
+            "branch": "solo",
+            "id": "R3",
+            "url": "/acme/site/branches/solo"
+          },
+          "stack_size": 1,
+          "status": "open",
+          "title": "solo: add",
+          "updated_at": "2026-05-20T10:05:00Z"
+        }
+      ]
+    },
+    "status": 200
+  }
+}

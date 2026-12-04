@@ -1,0 +1,107 @@
+package views
+
+import "strconv"
+
+// The "New organization" creator on the viewer's own home (the dashboard's
+// Organizations card, dashboard.templ): creates a new GitStack org linked to a
+// GitHub org they have the App installed on.
+
+// ReposPageOrgOption is one candidate GitHub org the viewer can turn into a
+// GitStack org: its login (shown) and the installation id (submitted). The
+// login is display-only; the server resolves the authoritative login from the
+// installation id on submit, so a tampered login can never take effect.
+type ReposPageOrgOption struct {
+	Login          string
+	InstallationID int64
+	// AvatarURL and GitHubID are the GitHub org's, recorded on the org
+	// namespace the picker creates.
+	AvatarURL string
+	GitHubID  int64
+}
+
+type ReposPageOrgCreate struct {
+	Action string
+	// Orgs are the viewer's installed GitHub orgs, offered as choices. Empty
+	// renders the "install on an organization" guidance instead of a picker.
+	Orgs []ReposPageOrgOption
+	// Selected is the installation id to pre-select after an error re-render so
+	// the viewer's choice survives.
+	Selected int64
+	Error    string
+	Notice   string
+	// AuthURL, when set, links to the GitHub user-authorization flow so the
+	// viewer can grant GitStack access to list their organizations.
+	AuthURL string
+	// Connect: the viewer has no GitHub account connected, so the picker
+	// asks them to connect one (AuthURL) before anything else.
+	Connect bool
+	// InstallURL links to the GitHub App install flow, shown when the viewer
+	// has no candidate orgs yet.
+	InstallURL string
+	// LoadURL is the GET endpoint the "New organization" button fetches the
+	// picker from, so listing the viewer's GitHub orgs (a live GitHub call)
+	// happens only when they open the creator, not on every home render.
+	LoadURL string
+}
+
+// OrgCreatePicker is the create-organization form loaded into #org-create-slot
+// when the viewer opens the creator: the GitHub org picker + submit, or
+// install/authorize guidance when they have no candidate orgs. It is fetched
+// via GET /-/orgs/new (so the GitHub call that lists their orgs only fires on
+// demand) and re-rendered here on a POST error.
+templ OrgCreatePicker(form ReposPageOrgCreate) {
+	<form
+		id="github-org-create-form"
+		class="grid gap-[9px] min-w-0 [&>*]:min-w-0"
+		method="post"
+		action={ templ.URL(form.Action) }
+		hx-post={ form.Action }
+		hx-target="#org-create-slot"
+		hx-swap="innerHTML"
+		hx-indicator="#github-org-create-spinner"
+	>
+		if form.Error != "" {
+			<div class="grid gap-2 max-w-full px-[10px] py-[9px] border border-console-amber/40 rounded-[3px] bg-console-amber/10 text-console-amber font-console-mono text-[11px] leading-[1.45] overflow-wrap-anywhere break-words">
+				<span class="min-w-0">{ form.Error }</span>
+				if form.AuthURL != "" {
+					<a class="text-[10px] tracking-[0.12em] uppercase overflow-wrap-anywhere text-console-amber-soft" href={ templ.URL(form.AuthURL) } target="_blank" rel="noopener" hx-boost="false">Authorize GitHub</a>
+				}
+				if form.InstallURL != "" {
+					<a class="text-[10px] tracking-[0.12em] uppercase overflow-wrap-anywhere text-console-amber-soft" href={ templ.URL(form.InstallURL) } target="_blank" rel="noopener" hx-boost="false">Open GitHub App</a>
+				}
+			</div>
+		}
+		if form.Notice != "" {
+			<div class="grid gap-2 max-w-full px-[10px] py-[9px] border border-console-blue/35 rounded-[3px] bg-console-blue/8 text-console-ink-80 font-console-mono text-[11px] leading-[1.45] overflow-wrap-anywhere break-words">
+				<span class="min-w-0">{ form.Notice }</span>
+			</div>
+		}
+		if len(form.Orgs) > 0 {
+			<label class="text-console-ink-50 font-console-mono text-[9px] tracking-[0.14em] uppercase" for="github-org-create-select">GitHub organization</label>
+			<div class="relative min-w-0">
+				<select id="github-org-create-select" class="w-full min-w-0 h-8 px-[9px] border border-console-line-strong rounded-[3px] bg-console-bg-0 text-console-ink-95 text-[12px] appearance-none cursor-pointer focus:border-console-blue/60 focus:outline-none [background-image:linear-gradient(45deg,transparent_50%,var(--color-console-ink-50)_50%),linear-gradient(135deg,var(--color-console-ink-50)_50%,transparent_50%)] [background-position:calc(100%-15px)_13px,calc(100%-10px)_13px] [background-size:5px_5px,5px_5px] [background-repeat:no-repeat]" name="installation_id" required>
+					for _, org := range form.Orgs {
+						<option value={ strconv.FormatInt(org.InstallationID, 10) } selected?={ org.InstallationID == form.Selected }>{ org.Login }</option>
+					}
+				</select>
+				<span id="github-org-create-spinner" class="c__ns-import-spinner" aria-hidden="true"></span>
+			</div>
+			<p class="m-0 text-console-ink-50 text-[11px] leading-[1.45]">Creates the GitStack organization so you can license it and import its repositories.</p>
+			<button class="gs-btn gs-btn-primary w-full min-w-0 mt-0.5" type="submit">Create organization</button>
+		} else if form.Connect {
+			<p class="m-0 text-console-ink-65 text-[12px] leading-[1.5]">Connect your GitHub account to see the organizations you can create here.</p>
+			<a class="gs-btn gs-btn-primary w-full gap-2" href={ templ.URL(form.AuthURL) } hx-boost="false" data-org-create-connect>
+				@GitHubMark("w-[13px] h-[13px] flex-none")
+				Connect GitHub
+			</a>
+		} else {
+			<p class="m-0 text-console-ink-65 text-[12px] leading-[1.5]">Install the GitStack App on a GitHub organization to create its GitStack organization here.</p>
+			if form.InstallURL != "" {
+				<a class="gs-btn gs-btn-primary w-full" href={ templ.URL(form.InstallURL) } hx-boost="false">Install on an organization</a>
+			}
+			if form.AuthURL != "" {
+				<a class="gs-btn gs-btn-secondary w-full" href={ templ.URL(form.AuthURL) } hx-boost="false">Authorize GitHub</a>
+			}
+		}
+	</form>
+}

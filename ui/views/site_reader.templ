@@ -1,0 +1,263 @@
+package views
+
+import (
+	"strconv"
+	"strings"
+)
+
+// The reader frame the docs, blog and changelog pages share, laid out like
+// a repo page: a crumb header with the page's actions on the right, then
+// three columns of app panels (rd-card), 232px | 1fr | 232px. Under 1100px
+// the right column drops; under 820px the page is one column and the left
+// card collapses into a disclosure above the page. Styles: the rd-* rules
+// in ui/styles/site-docs.css.
+
+// readerFrame configures siteReaderFrame.
+type readerFrame struct {
+	Crumbs []SiteCrumb
+	// Heading renders the last crumb as the page's h1, for a page whose
+	// cards carry no title of their own (the changelog).
+	Heading bool
+	// Actions sit at the crumb's right; nil for none.
+	Actions templ.Component
+	// Left is the left column (its card collapses on phones); Right the
+	// right one, nil for none.
+	Left  templ.Component
+	Right templ.Component
+	// Slide makes the page a reader page: focus mode (data-site-reader)
+	// folds the side columns away, and hovering the left edge slides in a
+	// rail holding Slide. nil for a page without focus mode.
+	Slide templ.Component
+}
+
+// siteReaderFrame renders the frame around its children, the center column.
+templ siteReaderFrame(f readerFrame) {
+	<div class="rd-page" data-site-reader?={ f.Slide != nil }>
+		if f.Slide != nil {
+			@siteFocusChrome()
+			@siteSlideRail() {
+				@f.Slide
+			}
+		}
+		<div class="rd-wrap">
+			<div class="rd-head">
+				@siteCrumbs(f.Crumbs, f.Heading)
+				if f.Actions != nil || f.Slide != nil {
+					<div class="rd-actions">
+						if f.Actions != nil {
+							@f.Actions
+						}
+						if f.Slide != nil {
+							@siteExitFocus()
+						}
+					</div>
+				}
+			</div>
+			<div class={ "rd-grid", templ.KV("has-right", f.Right != nil) }>
+				<div class="rd-side rd-side-l">
+					@f.Left
+				</div>
+				<main class="rd-main">
+					{ children... }
+				</main>
+				if f.Right != nil {
+					<div class="rd-side rd-side-r">
+						@f.Right
+					</div>
+				}
+			</div>
+		</div>
+	</div>
+}
+
+// siteCrumbs is the crumb header: parent segments as links, then the page.
+templ siteCrumbs(crumbs []SiteCrumb, heading bool) {
+	<div class="rd-crumb">
+		for i, c := range crumbs {
+			if i > 0 {
+				<span class="rd-crumb-sep" aria-hidden="true">/</span>
+			}
+			if i < len(crumbs)-1 {
+				<a href={ templ.SafeURL(c.Href) } class="rd-crumb-link">{ c.Label }</a>
+			} else if heading {
+				<h1 class="rd-crumb-leaf">{ c.Label }</h1>
+			} else {
+				<span class="rd-crumb-leaf" aria-current="page">{ c.Label }</span>
+			}
+		}
+	</div>
+}
+
+// readerTitle is a page's h1: the one its markdown opened with, else title.
+templ readerTitle(headHTML, title string) {
+	if headHTML != "" {
+		@templ.Raw(headHTML)
+	} else {
+		<h1>{ title }</h1>
+	}
+}
+
+// readerCardHead is a card's header row: its title, and a mono count or
+// note on the right ("" for none).
+templ readerCardHead(title, end string) {
+	<div class="rd-card-head">
+		<span class="rd-card-title">{ title }</span>
+		if end != "" {
+			<span class="rd-card-end">{ end }</span>
+		}
+	</div>
+}
+
+// readerDisclosure stands in for a left card's header on phones: a button
+// naming the card and where the reader is, which opens the card's list
+// ([data-site-picker-panel] inside the card's [data-site-picker]).
+templ readerDisclosure(label, current string) {
+	<button type="button" class="rd-disclose" aria-expanded="false" aria-label={ "Show " + strings.ToLower(label) + " list" } data-site-picker-toggle>
+		<span class="rd-disclose-label">{ label }</span>
+		if current != "" {
+			<span class="rd-crumb-sep" aria-hidden="true">/</span>
+			<span class="rd-disclose-current">{ current }</span>
+		}
+		@chevronGlyph()
+	</button>
+}
+
+// readerSub is a mono caps sub-heading inside a card's list.
+templ readerSub(label string) {
+	<div class="rd-sub">
+		<span>{ label }</span>
+		{ children... }
+	</div>
+}
+
+// readerTOC is "On this page": the page's h2s, numbered. site-docs.js
+// marks the one in view and smooth-scrolls on click; its title names the
+// j / k keys that step through the same headings.
+templ readerTOC(entries []SiteTOCEntry) {
+	<div class="rd-toc" data-site-toc title="j / k: next / previous section">
+		for i, e := range entries {
+			<a href={ templ.SafeURL("#" + e.ID) } class="rd-toc-row" data-site-toc-link={ e.ID }>
+				<span class="rd-toc-n">{ strconv.Itoa(i + 1) }</span>
+				<span>{ e.Text }</span>
+			</a>
+		}
+	</div>
+}
+
+// readerTOCCard is the right column's "On this page" card.
+templ readerTOCCard(entries []SiteTOCEntry) {
+	if len(entries) > 0 {
+		<nav class="rd-card" aria-label="On this page">
+			@readerCardHead("On this page", strconv.Itoa(len(entries)))
+			@readerTOC(entries)
+		</nav>
+	}
+}
+
+// readerPrevNext is the pair of cards under the page: back in reading
+// order or time on the left, forward on the right, each with its arrow.
+// A missing back page leaves a gap; a missing forward page does too, unless
+// noForward is set, which shows as a muted card ("None yet" past the
+// newest post).
+templ readerPrevNext(backLabel, forwardLabel string, back, forward *SiteNavLink, noForward string) {
+	if back != nil || forward != nil {
+		<nav class="rd-pn" aria-label="More pages">
+			@readerPNCard(backLabel, back, "", false)
+			@readerPNCard(forwardLabel, forward, noForward, true)
+		</nav>
+	}
+}
+
+templ readerPNCard(label string, link *SiteNavLink, empty string, forward bool) {
+	if link != nil {
+		<a href={ templ.SafeURL(link.Href) } class={ "rd-pn-card", templ.KV("is-next", forward) }>
+			@readerPNLabel(label, forward)
+			<span class="rd-pn-title">{ link.Title }</span>
+		</a>
+	} else if empty != "" {
+		<div class={ "rd-pn-card is-empty", templ.KV("is-next", forward) }>
+			@readerPNLabel(label, forward)
+			<span class="rd-pn-title">{ empty }</span>
+		</div>
+	} else {
+		<div class="rd-pn-spacer"></div>
+	}
+}
+
+// readerPNLabel is a prev / next card's label with its arrow: before the
+// label pointing left on the back card, after it pointing right on the
+// forward one.
+templ readerPNLabel(label string, forward bool) {
+	<span class="rd-pn-label">
+		if !forward {
+			<span class="rd-pn-arrow is-back">
+				@arrowGlyph(12)
+			</span>
+		}
+		{ label }
+		if forward {
+			<span class="rd-pn-arrow">
+				@arrowGlyph(12)
+			</span>
+		}
+	</span>
+}
+
+// readerChip is a square mono chip; tone is "", "blue" or "amber".
+templ readerChip(label, tone string) {
+	<span class={ "rd-chip", templ.KV("is-"+tone, tone != "") }>{ label }</span>
+}
+
+// copyMarkdownButton is the crumb's Copy as markdown button. site-docs.js
+// fetches the markdown at url and copies it.
+templ copyMarkdownButton(url, title string) {
+	<button type="button" class="gs-btn gs-btn-secondary rd-copy" title={ title } aria-label={ title } data-site-copy-md={ url }>
+		<span class="sd-copy-idle">
+			@copyGlyph(13)
+			Copy as markdown
+		</span>
+		<span class="sd-copy-done">
+			@checkGlyph(13)
+			Copied
+		</span>
+	</button>
+}
+
+// rssButton links a feed from the crumb.
+templ rssButton(href string) {
+	<a href={ templ.SafeURL(href) } class="gs-btn gs-btn-secondary" hx-boost="false">
+		<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<path d="M4 11a9 9 0 0 1 9 9"></path>
+			<path d="M4 4a16 16 0 0 1 16 16"></path>
+			<circle cx="5" cy="19" r="1"></circle>
+		</svg>
+		RSS
+	</a>
+}
+
+templ fileGlyph() {
+	<svg class="rd-file-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+		<polyline points="14 2 14 8 20 8"></polyline>
+	</svg>
+}
+
+templ arrowGlyph(size int) {
+	<svg width={ strconv.Itoa(size) } height={ strconv.Itoa(size) } viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<path d="M5 12h14M13 5l7 7-7 7"></path>
+	</svg>
+}
+
+templ chevronGlyph() {
+	<svg class="rd-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<polyline points="6 9 12 15 18 9"></polyline>
+	</svg>
+}
+
+// countLabel is "1 page" / "12 pages": n with the singular or plural noun.
+func countLabel(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
+}

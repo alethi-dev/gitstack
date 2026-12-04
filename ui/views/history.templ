@@ -1,0 +1,950 @@
+package views
+
+import (
+	"strconv"
+
+	"github.com/alethi-dev/gitstack/ui"
+	"github.com/alethi-dev/gitstack/ui/components"
+)
+
+// History page: /{ns}/{name}/history (Reviews tab) and
+// /{ns}/{name}/history/commits (Commits tab). Behavior (copy SHA, show more,
+// local times) lives in the external /static/history.js with delegated
+// listeners; nothing here carries an inline script.
+//
+// Times render in UTC inside <time datetime> elements; history.js rewrites
+// them, and regroups the day headers, in the viewer's zone. Without script
+// the page reads correctly in UTC.
+
+// historyShell is the page frame both tabs share: the console shell, the
+// "History" title with its branch pill, and the underline tabs.
+templ historyShell(h HistoryHeader) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     h.Namespace + "/" + h.Name + " · history",
+		CSRF:      h.CSRF,
+		BodyClass: "page-console page-history",
+		Namespace: h.Namespace,
+		Repo:      h.Name,
+		Rev:       h.Branch,
+	}) {
+		@ConsoleMain("max-w-[1280px]") {
+			<div data-history>
+				<div class="flex flex-wrap items-center gap-3">
+					<h1 class="m-0 text-console-ink-95 text-[22px] font-semibold tracking-[-0.01em]">History</h1>
+					@historyBranchPill(h)
+				</div>
+				<nav class="flex gap-1 mt-3.5 border-b border-console-line-strong" aria-label="History">
+					@historyTab(h.ReviewsURL, "Reviews", strconv.Itoa(h.ReviewsCount)+" landed", h.Tab == HistoryTabReviews)
+					@historyTab(h.CommitsURL, "Commits", strconv.Itoa(h.CommitsCount), h.Tab == HistoryTabCommits)
+				</nav>
+				{ children... }
+			</div>
+			<script src={ ui.AssetURL("history.js") } defer></script>
+		}
+	}
+}
+
+templ historyTab(href, label, count string, active bool) {
+	<a
+		class={ historyTabClass(active) }
+		href={ templ.URL(href) }
+		if active {
+			aria-current="page"
+		}
+	>
+		{ label }
+		<span class="px-1.5 rounded-[3px] bg-console-bg-2 text-console-ink-65 font-console-mono text-[10.5px] leading-[17px] font-normal">{ count }</span>
+	</a>
+}
+
+func historyTabClass(active bool) string {
+	base := "inline-flex items-center gap-2 h-10 px-3 -mb-px border-b-2 font-medium no-underline "
+	if active {
+		return base + "border-console-blue text-console-ink-95"
+	}
+	return base + "border-transparent text-console-ink-65 hover:text-console-ink-95"
+}
+
+// historyBranchPill is the branch picker: a pill that opens the branches
+// reviews have landed onto.
+templ historyBranchPill(h HistoryHeader) {
+	<details class="relative" data-history-branch>
+		<summary class="list-none [&::-webkit-details-marker]:hidden inline-flex items-center gap-1.5 h-[26px] px-[9px] rounded-[7px] border border-console-line-strong bg-console-bg-1 text-console-ink-95 font-console-mono text-[12px] cursor-pointer hover:border-console-blue/45">
+			@icoBranch("w-3 h-3 text-console-blue")
+			<span>{ h.Branch }</span>
+			@icoChevronDown("w-2.5 h-2.5 text-console-ink-65")
+		</summary>
+		<div class="absolute left-0 top-[calc(100%+6px)] z-30 min-w-[200px] max-h-[320px] overflow-auto p-1 rounded-md border border-console-line-strong bg-console-bg-1 shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
+			for _, b := range h.Branches {
+				<a
+					class={ historyMenuItemClass(b.Selected) + " font-console-mono text-[12px]" }
+					href={ templ.URL(b.URL) }
+					if b.Selected {
+						aria-current="true"
+					}
+				>{ b.Name }</a>
+			}
+		</div>
+	</details>
+}
+
+func historyMenuItemClass(selected bool) string {
+	base := "flex items-center gap-2 h-8 px-2.5 rounded-[5px] no-underline whitespace-nowrap "
+	if selected {
+		return base + "bg-console-blue-bg text-console-blue"
+	}
+	return base + "text-console-ink-80 hover:bg-console-bg-2 hover:text-console-ink-95"
+}
+
+// HistoryReviewsPage is the Reviews tab.
+templ HistoryReviewsPage(d HistoryReviewsData) {
+	@historyShell(d.Header) {
+		@historyBody(d.Side, d.Filters) {
+			@historyReviewsResults(d)
+		}
+	}
+}
+
+// HistoryReviewsLive answers a live filter change (the search box): the
+// results, plus the rail and chips out of band so their links carry the
+// new search.
+templ HistoryReviewsLive(d HistoryReviewsData) {
+	@historyReviewsResults(d)
+	@historySide(d.Side, true)
+	@historyChips(d.Filters, true)
+	@historyJump(d.Jump, true)
+}
+
+// historyReviewsResults is the result count, column heads, and the list.
+templ historyReviewsResults(d HistoryReviewsData) {
+	@historyResultsLine(d.Filters) {
+		<span><b class="text-console-ink-95 font-semibold">{ strconv.Itoa(d.Total) }</b> { plural(d.Total, "review", "reviews") } landed</span>
+	}
+	if d.Total == 0 {
+		<div class="mt-6">
+			@components.EmptyState("history-empty") {
+				if d.Filters.Active {
+					if d.Filters.Q != "" {
+						No landed review matches “{ d.Filters.Q }”.
+					} else {
+						No landed review matches these filters.
+					}
+					<span class="block mt-1.5 text-console-ink-50 text-[12.5px]">Try an R-id like R912, a SHA prefix, or clear the filters.</span>
+				} else {
+					No reviews have landed on this branch yet.
+				}
+			}
+		</div>
+	} else {
+		<div class={ historyReviewGridClass() + " mt-2.5 h-[26px] text-console-ink-50 font-console-mono text-[10.5px] tracking-[0.1em] uppercase max-console:hidden" } aria-hidden="true">
+			<span class="text-right">Time</span>
+			<span></span>
+			<span>Review</span>
+			<span>Title</span>
+			<span>Author</span>
+			<span>Landed by</span>
+			<span>Commit</span>
+			<span></span>
+		</div>
+		<div
+			id="history-list"
+			data-testid="history-reviews"
+			data-history-buckets={ d.Buckets }
+			data-history-noun-one="landed"
+			data-history-noun-many="landed"
+		>
+			@HistoryReviewsMore(d)
+		</div>
+	}
+}
+
+// HistoryReviewsMore renders one page of days plus, when more remain, the
+// load-more control. It is the whole ?fragment=more response.
+templ HistoryReviewsMore(d HistoryReviewsData) {
+	for _, day := range d.Days {
+		<section>
+			if !day.Continued {
+				@historyDayHeader(day.Label, day.Date, day.Summary)
+			}
+			for _, g := range day.Groups {
+				@historyReviewGroup(g)
+			}
+		</section>
+	}
+	if d.MoreURL != "" {
+		<div class="mt-4">
+			@ConsoleLoadMore("history-more", "history-load-more", d.MoreURL)
+		</div>
+	}
+}
+
+// historyDayHeader is a day's header, rendered for the UTC day. history.js
+// replaces every header in the list with ones for the viewer's days.
+templ historyDayHeader(label, date, summary string) {
+	<h2 class="flex items-baseline gap-2.5 m-0 mb-1 pt-[18px] pb-2 border-b border-console-line text-[13px] font-normal" data-history-day>
+		<span class="text-console-ink-95 font-semibold" data-history-day-label>{ label }</span>
+		<span class="text-console-ink-50" data-history-day-date>{ date }</span>
+		<span class="px-1.5 rounded-[3px] bg-console-bg-2 text-console-ink-65 font-console-mono text-[10.5px] leading-[17px]" data-history-day-summary>{ summary }</span>
+	</h2>
+}
+
+// historyClock is a land or commit time: "15:04" in UTC, which history.js
+// rewrites to the viewer's zone (title: the full timestamp).
+templ historyClock(at, text, title, class string) {
+	<time class={ class } datetime={ at } title={ title } data-history-clock>{ text }</time>
+}
+
+// historyReviewGroup is one land action. Several reviews landed together
+// get a caption row and a joined rail; a long group shows four rows and a
+// "Show N more" control (history.js flips data-open).
+templ historyReviewGroup(g HistoryReviewGroup) {
+	<div id={ g.ID } class="group/land pb-2" data-history-group data-history-unit data-at={ g.At } data-open="false">
+		if g.Together() {
+			<div class="grid grid-cols-[44px_20px_minmax(0,1fr)] gap-x-3 items-center h-8 text-console-ink-50 text-[12px] max-console:grid-cols-[20px_minmax(0,1fr)]">
+				@historyClock(g.At, g.Time, g.TimeTitle, "text-right text-console-ink-65 font-console-mono text-[11.5px] max-console:hidden")
+				<span class="c__hx-rl c__hx-rl--head self-stretch" aria-hidden="true">
+					<b></b>
+					<span class="c__hx-rl-mark">
+						@icoStack("w-2.5 h-2.5")
+					</span>
+				</span>
+				<span class="min-w-0 truncate">
+					<a class="inline-flex items-center gap-1 h-5 px-1.5 align-middle rounded-[5px] border border-console-line-strong bg-console-bg-1 text-console-ink-80 font-console-mono text-[11.5px] no-underline hover:border-console-blue/45 hover:text-console-blue" href={ templ.URL(g.BranchURL) }>
+						@icoStack("w-3 h-3 shrink-0 text-console-blue")
+						{ StackLabel(ctx, g.Branch) }
+					</a>
+					· { strconv.Itoa(len(g.Rows)) } reviews landed together ·
+					<a class="text-console-blue no-underline hover:underline" href={ templ.URL(g.StackURL) } data-testid="history-open-stack">Open stack</a>
+					<span class="console:hidden font-console-mono">
+						·
+						@historyClock(g.At, g.Time, g.TimeTitle, "")
+					</span>
+				</span>
+			</div>
+		}
+		for _, row := range g.Rows {
+			@historyReviewRow(row)
+		}
+		if g.MoreCount > 0 {
+			<div class="grid grid-cols-[44px_20px_minmax(0,1fr)] gap-x-3 items-center h-[26px] max-console:grid-cols-[20px_minmax(0,1fr)]">
+				<span class="max-console:hidden"></span>
+				<span class="c__hx-rl c__hx-rl--tail self-stretch" aria-hidden="true"><b></b></span>
+				<button
+					type="button"
+					class="justify-self-start p-0 border-0 bg-transparent text-console-blue text-[12.5px] cursor-pointer hover:underline"
+					data-history-more={ g.ID }
+					aria-expanded="false"
+				>
+					<span class="group-data-[open=true]/land:hidden">Show { strconv.Itoa(g.MoreCount) } more from { StackLabel(ctx, g.Branch) }</span>
+					<span class="hidden group-data-[open=true]/land:inline">Show fewer</span>
+				</button>
+			</div>
+		}
+	</div>
+}
+
+func historyReviewGridClass() string {
+	return "grid gap-x-3 items-center grid-cols-[44px_20px_64px_minmax(0,1fr)_132px_132px_72px_24px] max-[1100px]:grid-cols-[44px_20px_64px_minmax(0,1fr)_132px_72px_24px] max-console:grid-cols-[20px_64px_minmax(0,1fr)_24px]"
+}
+
+// A review row's id is its review id, so a link can anchor it (the review
+// page's "See in history"); :target highlights it.
+templ historyReviewRow(r HistoryReviewRow) {
+	<div
+		id={ r.ReviewID }
+		class={ historyReviewGridClass() + " h-10 scroll-mt-24 hover:bg-console-bg-1 target:bg-console-blue-bg " + historyExtraClass(r.Extra) }
+		data-testid="history-review-row"
+		data-history-review
+		if r.Extra {
+			data-history-extra
+		}
+	>
+		if r.Time != "" {
+			@historyClock(r.At, r.Time, r.TimeTitle, "text-right text-console-ink-65 font-console-mono text-[11.5px] max-console:hidden")
+		} else {
+			<span class="max-console:hidden"></span>
+		}
+		@historyRail(r.Rail)
+		<a class="justify-self-start px-1.5 py-px rounded-[5px] bg-console-blue-bg text-console-blue font-console-mono text-[11.5px] font-medium whitespace-nowrap no-underline hover:underline" href={ templ.URL(r.ReviewURL) }>{ r.ReviewID }</a>
+		<a class="min-w-0 truncate text-console-ink-95 text-[13.5px] no-underline hover:text-console-blue" href={ templ.URL(r.ReviewURL) } title={ titleOrUntitled(r.Title) }>{ titleOrUntitled(r.Title) }</a>
+		<span class="min-w-0 max-console:hidden">
+			@historyPersonCell(r.Author)
+		</span>
+		<span class="min-w-0 max-[1100px]:hidden">
+			@historyPersonCell(r.LandedBy)
+		</span>
+		if r.CommitURL != "" {
+			<a class="text-console-blue font-console-mono text-[12px] whitespace-nowrap no-underline hover:underline max-console:hidden" href={ templ.URL(r.CommitURL) } title="Open commit">{ r.ShortSHA }</a>
+			@historyCopyButton(r.SHA)
+		} else {
+			<span class="text-console-ink-50 max-console:hidden">-</span>
+			<span></span>
+		}
+	</div>
+}
+
+func historyExtraClass(extra bool) string {
+	if extra {
+		return "hidden group-data-[open=true]/land:grid"
+	}
+	return ""
+}
+
+// historyRail is a row's cell on the landed-together rail.
+templ historyRail(pos string) {
+	<span class={ "c__hx-rl self-stretch " + historyRailClass(pos) } aria-hidden="true"><b></b><i></i></span>
+}
+
+func historyRailClass(pos string) string {
+	if pos == HistoryRailSolo {
+		return "c__hx-rl--solo"
+	}
+	return "c__hx-rl--" + pos
+}
+
+// historyPersonCell is an avatar + handle, or a plain "-" when nobody was
+// recorded.
+templ historyPersonCell(p HistoryPerson) {
+	if p.Handle == "" {
+		<span class="text-console-ink-50" title="Not recorded">-</span>
+	} else {
+		<span class="inline-flex items-center gap-1.5 min-w-0 max-w-full text-console-ink-80 text-[13px] whitespace-nowrap">
+			@historyAvatar(p)
+			<span class="truncate">{ p.Name() }</span>
+		</span>
+	}
+}
+
+// historyPersonInline is an avatar + handle inside running text ("landed
+// by <avatar> dev2"): one inline-flex unit that sits on the text baseline
+// by its handle (self-baseline), with the avatar centered on the handle's
+// 16px line. Its own side margins stand in for the word spaces templ trims
+// around a component. class styles the handle.
+templ historyPersonInline(p HistoryPerson, class string) {
+	<span class="mx-[0.3em] inline-flex items-center gap-1 leading-4" data-history-person>
+		@historyAvatar(p)
+		<span class={ "self-baseline", class }>{ p.Name() }</span>
+	</span>
+}
+
+templ historyAvatar(p HistoryPerson) {
+	if p.Automerge {
+		<span class="inline-flex shrink-0 items-center justify-center w-4 h-4 rounded-full bg-console-bg-3 text-console-blue" aria-hidden="true">
+			@icoMerge("w-2.5 h-2.5")
+		</span>
+	} else {
+		<span class="relative inline-flex shrink-0 items-center justify-center w-4 h-4 rounded-full bg-console-blue/30 text-console-ink-95 text-[8.5px] font-semibold leading-none select-none" aria-hidden="true">
+			<span>{ navInitial(p.Handle) }</span>
+			if p.AvatarURL != "" {
+				<img class="absolute inset-0 h-full w-full rounded-full object-cover" src={ p.AvatarURL } alt="" data-remove-on-error/>
+			}
+		</span>
+	}
+}
+
+// historyCopyButton copies sha (shell.js's data-copy-text); the icon turns
+// to a check while data-copied is set.
+templ historyCopyButton(sha string) {
+	<button
+		type="button"
+		class="group/copy inline-flex items-center justify-center w-6 h-6 p-0 rounded-md border-0 bg-transparent text-console-ink-50 cursor-pointer hover:bg-console-bg-3 hover:text-console-ink-95"
+		data-copy-text={ sha }
+		data-copy-icon
+		aria-label="Copy SHA"
+		title="Copy SHA"
+	>
+		<svg class="w-[13px] h-[13px] group-data-[copied]/copy:hidden" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"></rect><path d="M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"></path></svg>
+		@icoCheck("w-[13px] h-[13px] hidden text-console-add group-data-[copied]/copy:block")
+	</button>
+}
+
+// HistoryCommitsPage is the Commits tab.
+templ HistoryCommitsPage(d HistoryCommitsData) {
+	@historyShell(d.Header) {
+		@historyBody(d.Side, d.Filters) {
+			@historyCommitsResults(d)
+		}
+	}
+}
+
+// HistoryCommitsLive is HistoryReviewsLive for the Commits tab.
+templ HistoryCommitsLive(d HistoryCommitsData) {
+	@historyCommitsResults(d)
+	@historySide(d.Side, true)
+	@historyChips(d.Filters, true)
+	@historyJump(d.Jump, true)
+}
+
+templ historyCommitsResults(d HistoryCommitsData) {
+	@historyResultsLine(d.Filters) {
+		<span><b class="text-console-ink-95 font-semibold">{ strconv.Itoa(d.Total) }</b> { plural(d.Total, "commit", "commits") }</span>
+		if d.Truncated {
+			<span>· searching the newest { strconv.Itoa(d.ScanMax) }</span>
+		}
+	}
+	if d.Total == 0 {
+		<div class="mt-6">
+			@components.EmptyState("history-empty") {
+				if d.Filters.Active {
+					if d.Filters.Q != "" {
+						No commit matches “{ d.Filters.Q }”.
+					} else {
+						No commit matches these filters.
+					}
+					<span class="block mt-1.5 text-console-ink-50 text-[12.5px]">Try a SHA prefix, an R-id, or clear the filters.</span>
+				} else {
+					No commits on this branch yet.
+				}
+			}
+		</div>
+	} else {
+		<div class={ historyCommitGridClass() + " mt-2.5 h-[26px] text-console-ink-50 font-console-mono text-[10.5px] tracking-[0.1em] uppercase max-console:hidden" } aria-hidden="true">
+			<span class="text-right">Time</span>
+			<span></span>
+			<span>Commit</span>
+			<span>Message</span>
+			<span>Review</span>
+			<span>Author</span>
+			<span class="text-right">Change</span>
+			<span></span>
+		</div>
+		<div
+			id="history-list"
+			data-testid="history-commits"
+			data-history-buckets={ d.Buckets }
+			data-history-noun-one="commit"
+			data-history-noun-many="commits"
+		>
+			@HistoryCommitsMore(d)
+		</div>
+	}
+}
+
+// HistoryCommitsMore renders one page of commit days plus, when more remain,
+// the load-more control. It is the whole ?fragment=more response.
+templ HistoryCommitsMore(d HistoryCommitsData) {
+	for _, day := range d.Days {
+		<section>
+			if !day.Continued {
+				@historyDayHeader(day.Label, day.Date, day.Summary)
+			}
+			for _, row := range day.Rows {
+				@historyCommitRow(row)
+			}
+		</section>
+	}
+	if d.MoreURL != "" {
+		<div class="mt-4">
+			@ConsoleLoadMore("history-more", "history-load-more", d.MoreURL)
+		</div>
+	}
+}
+
+func historyCommitGridClass() string {
+	return "grid gap-x-3 items-center grid-cols-[44px_20px_76px_minmax(0,1fr)_64px_132px_96px_24px] max-[1100px]:grid-cols-[44px_20px_76px_minmax(0,1fr)_64px_96px_24px] max-console:grid-cols-[20px_76px_minmax(0,1fr)_24px]"
+}
+
+templ historyCommitRow(r HistoryCommitRow) {
+	<div class={ historyCommitGridClass() + " h-10 hover:bg-console-bg-1" } data-testid="history-commit-row" data-sha={ r.SHA } data-history-unit data-at={ r.At }>
+		if r.Time != "" {
+			@historyClock(r.At, r.Time, r.TimeTitle, "text-right text-console-ink-65 font-console-mono text-[11.5px] max-console:hidden")
+		} else {
+			<span class="max-console:hidden"></span>
+		}
+		@historyRail(r.Rail)
+		<a class="text-console-blue font-console-mono text-[12px] font-medium whitespace-nowrap no-underline hover:underline" href={ templ.URL(r.CommitURL) } title={ r.SHA }>{ r.ShortSHA }</a>
+		<a class="min-w-0 truncate text-console-ink-95 text-[13.5px] no-underline hover:text-console-blue" href={ templ.URL(r.CommitURL) } title={ r.Subject }>{ r.Subject }</a>
+		if r.ReviewID != "" {
+			<a class="justify-self-start px-1.5 py-px rounded-[5px] bg-console-blue-bg text-console-blue font-console-mono text-[11.5px] font-medium whitespace-nowrap no-underline hover:underline max-console:hidden" href={ templ.URL(r.ReviewURL) } title={ "Landed via " + r.ReviewID }>{ r.ReviewID }</a>
+		} else {
+			<span class="max-console:hidden"></span>
+		}
+		<span class="min-w-0 max-[1100px]:hidden">
+			@historyPersonCell(r.Author)
+		</span>
+		<span class="text-right font-console-mono text-[11.5px] whitespace-nowrap max-console:hidden">
+			if r.Adds != "" {
+				<span class="text-console-add">{ r.Adds }</span> <span class="text-console-del">{ r.Dels }</span>
+			}
+		</span>
+		@historyCopyButton(r.SHA)
+	</div>
+}
+
+// historyBody lays out the left rail beside the filter row and results.
+templ historyBody(side HistorySide, f HistoryFilters) {
+	<div class="flex gap-8 pt-[18px]">
+		@historySide(side, false)
+		<div class="flex-1 min-w-0">
+			@historyFilterRow(f)
+			<div id="history-results" class="mt-3">
+				{ children... }
+			</div>
+		</div>
+	</div>
+}
+
+// historyResultsLine is the count line over the list, with "Clear filters"
+// when any filter is set.
+templ historyResultsLine(f HistoryFilters) {
+	<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-h-6 text-console-ink-50 text-[12.5px]">
+		{ children... }
+		if f.Active {
+			<a class={ historyChipClass(false) + " h-6" } href={ templ.URL(f.ClearURL) } data-testid="history-clear">Clear filters</a>
+		}
+	</div>
+}
+
+// historyStripPager is one of the strip's paging arrows: a link a window
+// back (earlier) or forward, or a dimmed glyph when there is nowhere to go.
+templ historyStripPager(href, label string, earlier bool) {
+	if href != "" {
+		<a class="flex items-center justify-center w-5 h-5 rounded text-console-ink-50 hover:bg-console-bg-2 hover:text-console-ink-95" href={ templ.URL(href) } aria-label={ label } title={ label } data-history-strip-page>
+			if earlier {
+				@icoChevronLeft("w-3.5 h-3.5")
+			} else {
+				@icoChevronRight("w-3.5 h-3.5")
+			}
+		</a>
+	} else {
+		<span class="flex items-center justify-center w-5 h-5 text-console-ink-38 opacity-50" aria-hidden="true">
+			if earlier {
+				@icoChevronLeft("w-3.5 h-3.5")
+			} else {
+				@icoChevronRight("w-3.5 h-3.5")
+			}
+		</span>
+	}
+}
+
+// historySide is the left rail: the per-day strip and the facets. oob marks
+// the copy a live filter response swaps in.
+templ historySide(side HistorySide, oob bool) {
+	<aside
+		id="history-side"
+		class="flex flex-col gap-[26px] w-[200px] shrink-0 max-console:hidden"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		<section>
+			<div class="flex items-center gap-1 mb-2.5">
+				<h2 class="m-0 mr-auto text-console-ink-50 font-console-mono text-[10.5px] font-normal tracking-[0.1em] uppercase">{ side.StripTitle }</h2>
+				@historyStripPager(side.StripOlderURL, "Earlier two weeks", true)
+				@historyStripPager(side.StripNewerURL, "Later two weeks", false)
+			</div>
+			<div
+				class="flex items-end gap-[3px] h-14"
+				role="group"
+				aria-label={ side.StripTitle + ", 14 days to " + side.StripTo }
+				data-history-strip
+				data-history-strip-offset={ strconv.Itoa(side.StripOffset) }
+				data-history-buckets={ side.StripBuckets }
+				data-history-strip-url={ side.StripURL }
+				data-history-strip-day={ side.StripDay }
+				data-history-strip-noun={ side.StripNoun }
+			>
+				for _, b := range side.Bars {
+					<a
+						class="c__hx-bar flex-1 min-h-0.5 rounded-t-[3px]"
+						data-state={ historyBarState(b) }
+						data-history-bar
+						{ historyBarStyle(b)... }
+						href={ templ.URL(b.URL) }
+						title={ b.Title }
+						if b.Selected {
+							aria-current="true"
+						}
+					><span class="sr-only">{ b.Title }</span></a>
+				}
+			</div>
+			<div class="flex justify-between mt-1.5 text-console-ink-50 font-console-mono text-[10.5px]"><span data-history-strip-from>{ side.StripFrom }</span><span data-history-strip-to>{ side.StripTo }</span></div>
+		</section>
+		for _, facet := range side.Facets {
+			<section>
+				<h2 class="m-0 mb-2 text-console-ink-50 font-console-mono text-[10.5px] font-normal tracking-[0.1em] uppercase">{ facet.Title }</h2>
+				if len(facet.Items) == 0 {
+					<p class="m-0 px-2 text-console-ink-50 text-[12.5px]">Nobody yet</p>
+				}
+				for _, it := range facet.Items {
+					@historyFacetRow(it)
+				}
+			</section>
+		}
+	</aside>
+}
+
+templ historyFacetRow(it HistoryFacetItem) {
+	<a
+		class={ historyFacetRowClass(it.On) }
+		href={ templ.URL(it.URL) }
+		if it.On {
+			aria-current="true"
+		}
+	>
+		if it.Label != "" {
+			<span class="min-w-0 truncate">{ it.Label }</span>
+		} else {
+			@historyAvatar(it.Person)
+			<span class="min-w-0 truncate">{ it.Person.Name() }</span>
+		}
+		<span class="ml-auto pl-2 text-console-ink-50 font-console-mono text-[11px]">{ strconv.Itoa(it.Count) }</span>
+	</a>
+}
+
+func historyFacetRowClass(on bool) string {
+	base := "flex items-center gap-2 w-full h-[30px] px-2 rounded-md text-[12.5px] no-underline "
+	if on {
+		return base + "bg-console-blue-bg text-console-blue"
+	}
+	return base + "text-console-ink-80 hover:bg-console-bg-1"
+}
+
+// historyBarState picks a bar's look (history.css .c__hx-bar): the selected
+// day, today, an empty day, or a plain day. history.js recomputes it for the
+// viewer's days.
+func historyBarState(b HistoryBar) string {
+	switch {
+	case b.Selected:
+		return "sel"
+	case b.Today && b.Count > 0:
+		return "today"
+	case b.Count == 0:
+		return "zero"
+	}
+	return "day"
+}
+
+// historyBarStyle sizes a bar to its day's count.
+func historyBarStyle(b HistoryBar) templ.Attributes {
+	return templ.Attributes{"style": "height:" + strconv.Itoa(b.Height) + "px"}
+}
+
+// historyFilterRow is the search box and the chips. Typing filters live
+// (htmx swaps #history-results); "/" focuses the box (history.js). The chips
+// sit outside the form so their links never inherit its htmx target.
+templ historyFilterRow(f HistoryFilters) {
+	<div class="relative flex flex-wrap items-center gap-2">
+		<form
+			id="history-filter"
+			class="flex flex-1 min-w-[220px]"
+			method="get"
+			action={ templ.URL(f.Action) }
+			hx-get={ f.Action }
+			hx-target="#history-results"
+			hx-swap="innerHTML"
+			hx-push-url="true"
+			hx-trigger="input changed delay:250ms from:#history-q, submit"
+			hx-sync="this:replace"
+			hx-params="not jump"
+			role="search"
+		>
+			for _, h := range f.Hidden {
+				<input type="hidden" name={ h.Name } value={ h.Value }/>
+			}
+			// A plain (no-JS) submit carries jump=1: an exact SHA prefix or
+			// R-id then goes straight to its commit or review.
+			<input type="hidden" name="jump" value="1"/>
+			<label class="flex flex-1 min-w-0 items-center gap-2 h-9 px-3 rounded-lg border border-console-line-strong bg-console-bg-1 focus-within:border-console-blue/60 focus-within:shadow-[0_0_0_3px_rgba(90,160,255,0.15)]">
+				@icoSearch("w-[15px] h-[15px] shrink-0 text-console-ink-50")
+				<span class="sr-only">{ f.Placeholder }</span>
+				<input
+					id="history-q"
+					aria-controls="history-jump"
+					class="flex-1 min-w-0 h-full border-0 outline-none bg-transparent text-console-ink-95 text-[13.5px] placeholder:text-console-ink-50"
+					type="text"
+					role="searchbox"
+					name="q"
+					value={ f.Q }
+					placeholder={ f.Placeholder }
+					autocomplete="off"
+					spellcheck="false"
+					data-history-q
+					data-slash-focus
+				/>
+				<kbd class="px-[5px] rounded border border-console-line-strong border-b-2 bg-console-bg-2 text-console-ink-65 font-console-mono text-[10.5px] leading-4 max-console:hidden" aria-hidden="true">/</kbd>
+			</label>
+		</form>
+		@historyChips(f, false)
+		@historyJump(HistoryJump{}, false)
+	</div>
+}
+
+// historyChips is the chip group: Approved by (Reviews tab) and the date
+// range. Each chip is a details menu of links.
+templ historyChips(f HistoryFilters, oob bool) {
+	<div
+		id="history-chips"
+		class="flex flex-wrap items-center gap-2"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		if f.Path != "" {
+			<a class={ historyChipClass(true) + " max-w-[280px]" } href={ templ.URL(f.PathClearURL) } title={ "Showing history for " + f.Path + ". Remove the path filter." } data-testid="history-path-chip">
+				<span class="shrink-0">path:</span>
+				<span class="min-w-0 truncate font-console-mono text-[11.5px]">{ f.Path }</span>
+				@icoX("w-3 h-3 shrink-0")
+				<span class="sr-only">Remove path filter</span>
+			</a>
+		} else if f.PathPickerURL != "" {
+			// The Path chip: a type-ahead over the branch's files and
+			// directories (history.js drives the keys and focus).
+			<details class="relative" data-history-chip data-history-path-picker>
+				<summary class={ historyChipClass(false) + " list-none [&::-webkit-details-marker]:hidden cursor-pointer" }>
+					Path
+					@icoChevronDown("w-2.5 h-2.5")
+				</summary>
+				<div class={ historyMenuClass() + " w-[min(360px,calc(100vw-32px))] max-h-[380px] max-console:right-auto max-console:left-0" }>
+					<label class="flex items-center gap-2 h-8 mb-1 px-2 rounded-md border border-console-line-strong bg-console-bg-0 focus-within:border-console-blue/60">
+						@icoSearch("w-3 h-3 shrink-0 text-console-ink-50")
+						<span class="sr-only">Filter History by a file or directory</span>
+						<input
+							class="flex-1 min-w-0 h-full border-0 outline-none bg-transparent text-console-ink-95 font-console-mono text-[12px] placeholder:text-console-ink-50 placeholder:font-sans"
+							type="text"
+							name="pq"
+							placeholder="Find a file or directory"
+							autocomplete="off"
+							spellcheck="false"
+							data-history-path-input
+							hx-get={ f.PathPickerURL }
+							hx-trigger="input changed delay:150ms, toggle from:closest details once"
+							hx-target="next [data-history-path-list]"
+							hx-swap="innerHTML"
+							hx-sync="this:replace"
+						/>
+					</label>
+					<div data-history-path-list role="listbox" aria-label="Paths"></div>
+				</div>
+			</details>
+		}
+		if f.ShowApproved {
+			<details class="relative" data-history-chip>
+				<summary class={ historyChipClass(f.ApprovedOn) + " list-none [&::-webkit-details-marker]:hidden cursor-pointer" }>
+					{ f.ApprovedLabel }
+					@icoChevronDown("w-2.5 h-2.5")
+				</summary>
+				<div
+					class={ historyMenuClass() }
+					hx-get={ f.ApproversURL }
+					hx-trigger="toggle from:closest details once"
+					hx-target="this"
+					hx-swap="innerHTML"
+					hx-disinherit="*"
+				>
+					<p class="m-0 px-2.5 py-2 text-console-ink-50 text-[12.5px]">Loading approvers</p>
+				</div>
+			</details>
+		}
+		<details class="relative" data-history-chip>
+			<summary class={ historyChipClass(f.DateOn) + " list-none [&::-webkit-details-marker]:hidden cursor-pointer" }>
+				if f.DateAt != "" {
+					<time datetime={ f.DateAt } data-history-date>{ f.DateLabel }</time>
+				} else {
+					{ f.DateLabel }
+				}
+				@icoChevronDown("w-2.5 h-2.5")
+			</summary>
+			<div class={ historyMenuClass() }>
+				for _, o := range f.DateOptions {
+					<a
+						class={ historyMenuItemClass(o.On) + " text-[12.5px]" }
+						href={ templ.URL(o.URL) }
+						if o.On {
+							aria-current="true"
+						}
+					>{ o.Label }</a>
+				}
+			</div>
+		</details>
+	</div>
+}
+
+// HistoryApproversMenu is the Approved-by chip's menu (loaded on open).
+templ HistoryApproversMenu(d HistoryApprovers) {
+	if len(d.Items) == 0 {
+		<p class="m-0 px-2.5 py-2 text-console-ink-50 text-[12.5px]">No approvals recorded on this branch</p>
+	}
+	for _, it := range d.Items {
+		<a
+			class={ historyMenuItemClass(it.On) + " text-[12.5px]" }
+			href={ templ.URL(it.URL) }
+			if it.On {
+				aria-current="true"
+			}
+		>
+			@historyAvatar(it.Person)
+			<span class="min-w-0 truncate">{ it.Person.Name() }</span>
+			<span class="ml-auto pl-3 text-console-ink-50 font-console-mono text-[11px]">{ strconv.Itoa(it.Count) }</span>
+		</a>
+	}
+}
+
+func historyMenuClass() string {
+	return "absolute right-0 top-[calc(100%+6px)] z-30 min-w-[200px] max-h-[320px] overflow-auto p-1 rounded-md border border-console-line-strong bg-console-bg-1 shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
+}
+
+func historyChipClass(on bool) string {
+	base := "inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[6px] border text-[12px] whitespace-nowrap no-underline "
+	if on {
+		return base + "border-console-blue/45 bg-console-blue-bg text-console-blue"
+	}
+	return base + "border-console-line-strong bg-transparent text-console-ink-65 hover:text-console-ink-80 hover:border-console-ink-38"
+}
+
+// HistoryPathMenu is the Path chip's suggestion list (the /history/paths
+// fragment): each entry links the current view with that path applied.
+templ HistoryPathMenu(d HistoryPathOptions) {
+	if len(d.Items) == 0 {
+		<p class="m-0 px-2.5 py-2 text-console-ink-50 text-[12.5px]">
+			if d.Query != "" {
+				No file or directory matches “{ d.Query }”.
+			} else {
+				No files on this branch.
+			}
+		</p>
+	}
+	for i, it := range d.Items {
+		<a
+			class={ historyMenuItemClass(false) + " text-[12.5px] data-[active]:bg-console-blue-bg data-[active]:text-console-blue" }
+			href={ templ.URL(it.URL) }
+			role="option"
+			data-history-path-item
+			if i == 0 {
+				data-active
+			}
+		>
+			if it.Dir {
+				@icoFolder("w-3.5 h-3.5 shrink-0 text-console-blue")
+			} else {
+				@icoFile("w-3.5 h-3.5 shrink-0 text-console-ink-50")
+			}
+			<span class="min-w-0 truncate font-console-mono text-[12px]" title={ it.Path }>
+				{ it.Path }
+				if it.Dir {
+					/
+				}
+			</span>
+		</a>
+	}
+}
+
+// historyJump is the "Jump to" dropdown under the filter box: the commit a
+// SHA prefix names, or the review an R-id names. Enter opens the first
+// commit, Shift+Enter its review, Escape closes it (history.js).
+templ historyJump(j HistoryJump, oob bool) {
+	<div
+		id="history-jump"
+		class={ "absolute left-0 top-11 z-40 w-[600px] max-w-full " + historyJumpVisibility(j) }
+		if oob {
+			hx-swap-oob="true"
+		}
+		data-history-jump
+		if j.Review {
+			data-history-jump-review
+		}
+	>
+		if len(j.Items) > 0 {
+			<div class="p-1.5 rounded-[10px] border border-console-line-strong bg-console-bg-1 shadow-[0_16px_40px_rgba(0,0,0,0.45)]" role="listbox" aria-label={ j.Title }>
+				<div class="px-2.5 pt-2 pb-1.5 text-console-ink-50 font-console-mono text-[10.5px] tracking-[0.1em] uppercase">{ j.Title }</div>
+				for i, it := range j.Items {
+					@historyJumpItem(it, i == 0, j.Review)
+				}
+				<div class="flex flex-wrap gap-x-3.5 gap-y-1 mt-1 px-2.5 pt-2 pb-1 border-t border-console-line text-console-ink-50 text-[12px]">
+					if j.Review {
+						@historyKeyHint("↵", "open review")
+					} else {
+						@historyKeyHint("↵", "open commit")
+						@historyKeyHint("⇧↵", "open its review")
+					}
+					@historyKeyHint("esc", "close")
+				</div>
+			</div>
+		} else if j.Review && j.Query != "" {
+			<div class="px-3 py-2.5 rounded-[10px] border border-console-line-strong bg-console-bg-1 text-console-ink-50 text-[12.5px] shadow-[0_16px_40px_rgba(0,0,0,0.45)]">
+				No review { j.Query } in this repository.
+			</div>
+		}
+	</div>
+}
+
+func historyJumpVisibility(j HistoryJump) string {
+	if len(j.Items) == 0 && j.Query == "" {
+		return "hidden"
+	}
+	return ""
+}
+
+templ historyJumpItem(it HistoryJumpItem, active bool, review bool) {
+	<div
+		class="group/jump rounded-[7px] data-[active]:bg-console-blue-bg"
+		role="option"
+		data-history-jump-item
+		if active {
+			data-active
+			aria-selected="true"
+		} else {
+			aria-selected="false"
+		}
+	>
+		<a
+			class="grid grid-cols-[78px_minmax(0,1fr)_auto] items-center gap-x-2.5 px-2.5 pt-2 pb-1 no-underline"
+			href={ templ.URL(historyJumpPrimaryURL(it, review)) }
+			data-history-jump-open
+		>
+			<span class="font-console-mono text-[12px] text-console-blue whitespace-nowrap">
+				if it.Match != "" {
+					<mark class="px-px rounded-sm bg-console-amber/25 text-console-amber">{ it.Match }</mark>{ it.Rest }
+				} else {
+					{ it.Rest }
+				}
+			</span>
+			<span class="min-w-0 truncate text-console-ink-95 text-[13px]">{ it.Subject }</span>
+			<span class="invisible group-data-[active]/jump:visible">@historyKbd("↵")</span>
+		</a>
+		<div class="flex flex-wrap items-center gap-x-1.5 pl-[98px] pr-2.5 pb-2 text-console-ink-50 text-[12px]">
+			if it.ReviewID != "" {
+				if it.SHA != "" {
+					<span>via</span>
+				}
+				<a class="px-1.5 rounded-[5px] bg-console-blue-bg text-console-blue font-console-mono text-[11.5px] no-underline hover:underline" href={ templ.URL(it.ReviewURL) } data-history-jump-review-link>{ it.ReviewID }</a>
+			} else if it.SHA != "" {
+				<span>not from a review</span>
+			}
+			if it.Status != "" && it.SHA == "" {
+				<span>· { it.Status }</span>
+			}
+			if it.SHA != "" && it.ReviewID != "" {
+				if it.LandedBy != "" {
+					<span>· landed by { it.LandedBy }</span>
+				} else {
+					<span>· landed</span>
+				}
+			}
+			if it.When != "" {
+				<span>· <time datetime={ it.WhenAt } data-history-stamp>{ it.When }</time></span>
+			}
+		</div>
+	</div>
+}
+
+// historyJumpPrimaryURL is where Enter (or a click) on an item goes: the
+// review for an R-id jump, otherwise the commit (the review when there is
+// no commit).
+func historyJumpPrimaryURL(it HistoryJumpItem, review bool) string {
+	if it.CommitURL != "" && !review {
+		return it.CommitURL
+	}
+	return it.ReviewURL
+}
+
+templ historyKeyHint(key, label string) {
+	<span class="inline-flex items-center gap-1.5">
+		@historyKbd(key)
+		{ label }
+	</span>
+}
+
+templ historyKbd(label string) {
+	<kbd class="px-[5px] rounded border border-console-line-strong border-b-2 bg-console-bg-2 text-console-ink-65 font-console-mono text-[10.5px] leading-4">{ label }</kbd>
+}

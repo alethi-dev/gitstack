@@ -1,0 +1,99 @@
+package views
+
+import "strconv"
+
+// Repo-list section for the namespace landing page (org homes and other
+// users' homes): the repo section, its hx-swap-oob twin, and the per-repo
+// row. Page shell and data types live in repos.templ;
+// the GitHub create/import cards in repos_github.templ.
+
+templ ReposListSection(sectionTitle string, emptyMessage string, items []ReposPageItem) {
+	<section id="namespace-repos-list" aria-label={ sectionTitle }>
+		@reposListSectionBody(sectionTitle, emptyMessage, items)
+	</section>
+}
+
+// reposListSectionBody is the shared interior of ReposListSection and its
+// hx-swap-oob twin: section heading, empty message, and the repo rows.
+templ reposListSectionBody(sectionTitle string, emptyMessage string, items []ReposPageItem) {
+	@ConsoleSectionHead(sectionTitle, "", strconv.Itoa(len(items))+" total")
+	if len(items) == 0 {
+		<p class="mt-7 text-console-ink-50 font-console-mono text-[12px]">{ emptyMessage }</p>
+	}
+	if len(items) > 0 {
+		<div class="flex flex-col">
+			for _, item := range items {
+				@ReposListItem(item)
+			}
+		</div>
+	}
+}
+
+templ ReposListSectionOOB(sectionTitle string, emptyMessage string, items []ReposPageItem) {
+	<section id="namespace-repos-list" hx-swap-oob="true" aria-label={ sectionTitle }>
+		@reposListSectionBody(sectionTitle, emptyMessage, items)
+	</section>
+}
+
+templ ReposListItem(item ReposPageItem) {
+	<article class="group/repo relative grid grid-cols-[minmax(0,1fr)] gap-2 py-4 border-b border-console-line first:pt-[14px] hover:bg-console-bg-1/40">
+		<div class="flex items-baseline gap-[10px] mb-1.5">
+			<a class="text-console-ink-95 font-console-mono text-[15px] font-semibold transition-colors duration-100 group-hover/repo:text-console-blue focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue focus-visible:outline-offset-[4px] after:absolute after:inset-0 after:content-['']" href={ templ.URL(item.URL) }>{ item.Name }</a>
+			if item.Visibility == "public" {
+				<span class="px-1.5 py-px rounded-[3px] bg-console-bg-2 text-console-add font-console-mono text-[10px] tracking-[0.1em] uppercase">{ item.Visibility }</span>
+			} else {
+				<span class="px-1.5 py-px rounded-[3px] bg-console-bg-2 text-console-ink-65 font-console-mono text-[10px] tracking-[0.1em] uppercase">{ item.Visibility }</span>
+			}
+			if item.Archived {
+				<span class="px-1.5 py-px rounded-[3px] bg-console-amber/10 text-console-amber font-console-mono text-[10px] tracking-[0.1em] uppercase" data-repo-archived>archived</span>
+			}
+			if item.GitHubURL != "" {
+				// Sits above the stretched repo link (after:inset-0) via z-[1] so
+				// the mark opens GitHub instead of the repo. hx-boost="false" keeps
+				// htmx from XHR-ing the cross-origin navigation.
+				<a
+					class="relative z-[1] self-center inline-flex items-center gap-1.5 text-console-ink-38 transition-colors duration-100 hover:text-console-ink-95 focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue focus-visible:outline-offset-[4px]"
+					href={ templ.URL(item.GitHubURL) }
+					target="_blank"
+					rel="noopener noreferrer"
+					hx-boost="false"
+					data-tip={ githubLinkTitle("Synced with GitHub - view repository", item.GitHubStars) }
+					aria-label={ githubLinkLabel(item.Name, item.GitHubStars) }
+				>
+					@GitHubMark("w-3.5 h-3.5 flex-none")
+					if item.GitHubStars > 0 {
+						@githubStarCount(item.GitHubStars, "text-[11px]")
+					}
+				</a>
+			}
+		</div>
+		<div class="flex items-center flex-wrap gap-[18px] text-console-ink-50 font-console-mono text-[11px]">
+			if item.OpenReviewCount > 0 {
+				<a class="relative z-[1] text-console-blue hover:text-console-ink-95 focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue focus-visible:outline-offset-[4px]" href={ templ.URL(item.URL) }>{ openReviewLabel(item.OpenReviewCount) }</a>
+			} else {
+				<span>{ openReviewLabel(item.OpenReviewCount) }</span>
+			}
+			if len(item.OpenByBranch) > 0 {
+				<span class="relative z-[1] inline-flex flex-wrap gap-2">
+					for _, branch := range item.OpenByBranch {
+						<a class="text-console-ink-65 hover:text-console-blue focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue focus-visible:outline-offset-[4px]" href={ templ.URL(branch.URL) }>{ branchReviewLabel(branch) }</a>
+					}
+				</span>
+			}
+		</div>
+	</article>
+}
+
+func openReviewLabel(n int) string {
+	if n == 1 {
+		return "1 open review"
+	}
+	return strconv.Itoa(n) + " open reviews"
+}
+
+func branchReviewLabel(branch ReposPageBranch) string {
+	if branch.ReviewCount == 1 {
+		return branch.Branch + " · 1 review"
+	}
+	return branch.Branch + " · " + strconv.Itoa(branch.ReviewCount) + " reviews"
+}

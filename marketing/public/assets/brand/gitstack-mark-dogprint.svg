@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="t" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+    <filter id="paw-shadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="1.1" stdDeviation="1.1" flood-color="#0f172a" flood-opacity="0.34"/>
+    </filter>
+  </defs>
+  <!-- landed base -->
+  <path d="M9 44 L32 55.5 L32 58.5 L9 47 Z" fill="#34c56f" fill-opacity="0.16" stroke="#34c56f" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M32 55.5 L55 44 L55 47 L32 58.5 Z" fill="#34c56f" fill-opacity="0.24" stroke="#34c56f" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M32 32.5 L55 44 L32 55.5 L9 44 Z" fill="#34c56f" fill-opacity="0.10" stroke="#34c56f" stroke-width="2" stroke-linejoin="round"/>
+  <!-- bottom plate -->
+  <path d="M15 39 L32 47.5 L32 52.5 L15 44 Z" fill="#1e3a8a"/>
+  <path d="M32 47.5 L49 39 L49 44 L32 52.5 Z" fill="#1e40af"/>
+  <path d="M32 30.5 L49 39 L32 47.5 L15 39 Z" fill="url(#t)"/>
+  <!-- middle plate -->
+  <path d="M15 28 L32 36.5 L32 41.5 L15 33 Z" fill="#1e3a8a"/>
+  <path d="M32 36.5 L49 28 L49 33 L32 41.5 Z" fill="#1e40af"/>
+  <path d="M32 19.5 L49 28 L32 36.5 L15 28 Z" fill="url(#t)"/>
+  <!-- top plate -->
+  <path d="M15 17 L32 25.5 L32 30.5 L15 22 Z" fill="#1e3a8a"/>
+  <path d="M32 25.5 L49 17 L49 22 L32 30.5 Z" fill="#1e40af"/>
+  <path d="M32 8.5 L49 17 L32 25.5 L15 17 Z" fill="url(#t)"/>
+
+  <!-- local/dev dogprint -->
+  <g filter="url(#paw-shadow)">
+    <g
+      transform="translate(47 13.5) rotate(-12) scale(0.92)"
+      fill="#0f172a"
+      stroke="#f8fafc"
+      stroke-width="1.2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <ellipse cx="-7.7" cy="-1.8" rx="2.45" ry="4" transform="rotate(-24 -7.7 -1.8)"/>
+      <ellipse cx="-2.8" cy="-6.1" rx="2.7" ry="4.35" transform="rotate(-8 -2.8 -6.1)"/>
+      <ellipse cx="2.8" cy="-6.1" rx="2.7" ry="4.35" transform="rotate(8 2.8 -6.1)"/>
+      <ellipse cx="7.7" cy="-1.8" rx="2.45" ry="4" transform="rotate(24 7.7 -1.8)"/>
+      <path d="M-8 5.1C-7.45 1.15-4.75-0.35-2.9 1.45C-1.55 2.75 1.55 2.75 2.9 1.45C4.75-0.35 7.45 1.15 8 5.1C8.75 10.45 4.35 13.05 0.95 10.15C0.35 9.65-0.35 9.65-0.95 10.15C-4.35 13.05-8.75 10.45-8 5.1Z"/>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,668 @@
+name: ci
+
+on:
+  workflow_dispatch:
+  pull_request:
+  # Pushes run CI only on main (the post-land boundary check that autorevert
+  # watches) and on gitstack/ci/<review-id>, the branches `gs review ci` pushes
+  # to test a lower review of a stack. A review branch gets CI when it is about
+  # to land: GitStack starts this workflow on the branch (workflow_dispatch,
+  # .gitstack/policy.toml [checks] dispatch) when a land, automerge, or
+  # `gs checks run` needs checks the tip has not run, so a review is tested
+  # once before landing instead of on every push.
+  push:
+    branches:
+      - main
+      - "gitstack/ci/**"
+  # Advisory scanning is time-driven, not commit-driven: the vuln DB is fetched
+  # live, so the same tree yields a different answer tomorrow. Running it per
+  # push re-scanned an unchanged dependency set ~240x a month; a daily run
+  # surfaces new advisories just as fast.
+  schedule:
+    - cron: "17 6 * * *"
+
+concurrency:
+  # The scheduled scan gets its own group: it runs against refs/heads/main, so
+  # sharing main's group would let a land burst cancel the nightly advisory run.
+  #
+  # A re-run (run_attempt above 1: GitStack re-running a red main commit's
+  # failed jobs to rule out a flake, or a person pressing Re-run) gets a group
+  # of its own too, keyed by its commit. In main's group it would cancel the
+  # tip's run (a commit deploys only once a ci run of it succeeded, see
+  # deploy.yml), and the next land would cancel it in turn. A first attempt
+  # has no suffix, so pushes and land bursts share one group and cancel each
+  # other exactly as before. run_attempt is a string, hence the quoted '1'.
+  group: ci-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}${{ github.run_attempt != '1' && format('-rerun-{0}', github.sha) || '' }}
+  # Landing a stack pushes main once per review, seconds apart, so per-commit
+  # main runs pile up on near-identical trees; roughly 40% of main runs were
+  # superseded within five minutes. Only a ref's newest tip is worth testing,
+  # and the newest tip of a land burst is the post-land boundary we care about.
+  cancel-in-progress: true
+
+# Test repos are throwaway: skip git's fsync in every job (the server's own git
+# scrubs GIT_* and still syncs). Same setting `mage test` applies locally.
+env:
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: core.fsync
+  GIT_CONFIG_VALUE_0: none
+
+# actions: read lets ci-scope.sh look up main's last succeeded run and the
+# runs that already tested a commit's tree.
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build-and-test:
+    if: github.event_name != 'schedule'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    # The storage core's tests (internal/storage) need a Postgres; each test
+    # package makes a database of its own on it (internal/storage/pgtest).
+    # Locally the same server is `mage db up`. The S3 backend's tests need an
+    # S3: MinIO, the same image `mage minio up` runs (magefiles/minio.go says
+    # why it is Bitnami's build). Each test uses a key prefix of its own.
+    # The sqlc release the Setup: sqlc step installs. To bump sqlc, change both:
+    # the sha256 is the "digest" GitHub lists for the linux_amd64 tar.gz asset.
+    #
+    # GOCACHEPROG="" turns off the runner's own Go cache program (Blacksmith
+    # sets one), so Go keeps its build and test cache in ~/.cache/go-build,
+    # which the gobuild cache steps below carry from run to run. Blacksmith's
+    # program restores compile outputs but never test results, so every run
+    # retested all ~180 packages. With the folder carried over, `go test`
+    # reruns only the packages whose code, dependencies, or the files and
+    # environment variables their tests read have changed, and reports the
+    # rest "(cached)". Go only ever caches a passing result.
+    env:
+      GOCACHEPROG: ""
+      SQLC_VERSION: "1.30.0"
+      SQLC_SHA256: 468aecee071bfe55e97fcbcac52ea0208eeca444f67736f3b8f0f3d6a106132e
+    services:
+      minio:
+        image: bitnamilegacy/minio:2025.4.22
+        env:
+          MINIO_ROOT_USER: gitstack
+          MINIO_ROOT_PASSWORD: gitstack-secret
+        ports:
+          - 9000:9000
+        options: >-
+          --health-cmd "curl -fsS http://127.0.0.1:9000/minio/health/live"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: gitstack
+          POSTGRES_PASSWORD: gitstack
+          POSTGRES_DB: gitstack
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username gitstack"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    # Every setup step (checkout, the setup-* actions, cache restores, the
+    # sqlc install) has a timeout of a few minutes: a download that hangs
+    # fails the run fast instead of holding it, as setup-node once did for 20
+    # minutes. Normally each takes seconds.
+    steps:
+      - uses: actions/checkout@v6
+        timeout-minutes: 5
+        with:
+          # Full history, so the scope step can diff against older commits.
+          fetch-depth: 0
+      # Docs-only pushes skip the steps below but the job still runs and
+      # reports success: the land gate needs this check present and green,
+      # and deploy.yml deploys only a commit whose whole run succeeded. Fails
+      # open: if the step errors, the output is unset and every step runs.
+      # Since it fails open, its own failure never hides a test's, so it is
+      # named as setup for GitStack's auto-revert like the install steps.
+      # --reuse-tested-tree: a main push whose exact tree already passed
+      # (normally on the review branch, before the land) skips the same way;
+      # see ci-scope.sh. lint and git-probes pass it too; e2e does not.
+      - name: "Setup: Scope"
+        id: scope
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/ci-scope.sh --reuse-tested-tree
+      - uses: actions/setup-go@v6
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false' || steps.scope.outputs.changelog == 'true' || steps.scope.outputs.links == 'true'
+        with:
+          go-version-file: go.mod
+          # setup-go's own cache is exact-key-match only, so a one-line go.sum
+          # change discards the whole build cache. Managed explicitly below with
+          # a restore-keys fallback instead.
+          cache: false
+      # Downloaded modules. build-and-test is the single writer; the other
+      # jobs restore it.
+      - uses: actions/cache@v6
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false' || steps.scope.outputs.links == 'true'
+        with:
+          path: ~/go/pkg/mod
+          key: gomod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          # Fall back to the newest prior cache when go.sum moves, so only the
+          # changed modules download.
+          restore-keys: |
+            gomod-${{ runner.os }}-
+      # Go's build and test cache (see GOCACHEPROG above): the newest one
+      # main saved. Saved under a key of its own per run at the end of the
+      # job, because a cache key is written once and this folder changes on
+      # every run.
+      - uses: actions/cache/restore@v6
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false' || steps.scope.outputs.links == 'true'
+        with:
+          path: ~/.cache/go-build
+          key: gobuild-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            gobuild-${{ runner.os }}-
+      # A skipped run that changed a changelog entry still validates it: the
+      # changelog package is stdlib-only, so this is seconds, not a build.
+      - name: Changelog entries
+        if: steps.scope.outputs.code == 'false' && steps.scope.outputs.changelog == 'true'
+        run: go test ./changelog/
+      # Same for short links: only the links tests, against the cached modules
+      # (the marketing package's tests import the markdown renderer).
+      - name: Short links
+        if: steps.scope.outputs.code == 'false' && steps.scope.outputs.links == 'true'
+        run: go test ./marketing/ -run 'TestLinksFile|TestParseLinks'
+      # vite and vitest run on Node (bun runs their scripts through it), so pin
+      # Node's major line in ui/.nvmrc instead of taking whatever the runner
+      # image ships. check-latest installs the newest 22.x on every run, so
+      # Node security releases arrive without an edit. Node 22 is supported
+      # until 2027-04-30; move ui/.nvmrc to the next LTS line before then.
+      - uses: actions/setup-node@v7
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false'
+        with:
+          node-version-file: ui/.nvmrc
+          check-latest: true
+      - uses: oven-sh/setup-bun@v2
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false'
+        with:
+          bun-version-file: ui/package.json
+      # Prebuilt binary. `go run sqlc@v1.30.0` recompiled sqlc from source on
+      # every run, which was the whole cost of the drift check below.
+      # sqlc-dev/setup-sqlc downloads only from downloads.sqlc.dev, and on
+      # 2026-10-19 the runners could not reach it: every main run failed here
+      # before building anything. The binary is cached by version, and a miss
+      # downloads the same file from the GitHub release first, with
+      # downloads.sqlc.dev as the fallback, checked against the sha256 GitHub
+      # publishes for the release asset (SQLC_VERSION and SQLC_SHA256 above).
+      - uses: actions/cache@v6
+        if: steps.scope.outputs.code != 'false'
+        timeout-minutes: 5
+        with:
+          path: ~/.local/sqlc
+          key: sqlc-${{ runner.os }}-${{ env.SQLC_VERSION }}
+      # The "Setup: " prefix marks a step that only installs a tool: GitStack's
+      # auto-revert reads a failure in it as no verdict on the commit, like a
+      # failed setup-* action. Each URL gets four tries of at most a minute.
+      - name: "Setup: sqlc"
+        if: steps.scope.outputs.code != 'false'
+        timeout-minutes: 10
+        run: |
+          dir="$HOME/.local/sqlc"
+          tarball="sqlc_${SQLC_VERSION}_linux_amd64.tar.gz"
+          if ! "$dir/sqlc" version 2>/dev/null | grep -qx "v$SQLC_VERSION"; then
+            for url in \
+              "https://github.com/sqlc-dev/sqlc/releases/download/v$SQLC_VERSION/$tarball" \
+              "https://downloads.sqlc.dev/$tarball"; do
+              if curl -fsSL --retry 3 --retry-all-errors --connect-timeout 10 --max-time 60 \
+                  -o "$RUNNER_TEMP/$tarball" "$url" \
+                && echo "$SQLC_SHA256  $RUNNER_TEMP/$tarball" | sha256sum --check --quiet; then
+                mkdir -p "$dir" && tar -xzf "$RUNNER_TEMP/$tarball" -C "$dir" sqlc
+                break
+              fi
+              echo "::warning::sqlc download from $url failed"
+            done
+          fi
+          "$dir/sqlc" version
+          echo "$dir" >> "$GITHUB_PATH"
+
+      # Full build exactly as contributors run it (templ gen, vite, budgets, go build).
+      - name: Build
+        if: steps.scope.outputs.code != 'false'
+        run: go run github.com/magefile/mage@v1.17.2 ui build
+
+      # Generated templ output must match committed files.
+      - name: Check templ generation drift
+        if: steps.scope.outputs.code != 'false'
+        run: |
+          go tool templ generate
+          git diff --exit-code -- '**/*_templ.go' \
+            || (echo "::error::*_templ.go out of sync — run 'go tool templ generate' and commit" && exit 1)
+
+      - name: Check sqlc generation drift
+        if: steps.scope.outputs.code != 'false'
+        run: |
+          sqlc generate -f internal/server/db/sqlc.yaml
+          git diff --exit-code internal/server/db
+
+      # The test database runs as `mage db up` runs it locally: no fsync
+      # (it holds throwaway test rows, and every package copies a database
+      # per test) and 300 connections (packages run their tests in
+      # parallel, each test with a pool of its own). A service container
+      # cannot be given server flags, so set them and restart it.
+      - name: "Setup: Postgres for tests"
+        if: steps.scope.outputs.code != 'false'
+        timeout-minutes: 2
+        run: |
+          pg=${{ job.services.postgres.id }}
+          for s in "fsync = off" "synchronous_commit = off" "full_page_writes = off" "max_connections = 300"; do
+            docker exec "$pg" psql --username gitstack --dbname gitstack --quiet --command "ALTER SYSTEM SET $s"
+          done
+          docker restart "$pg"
+          until docker exec "$pg" pg_isready --username gitstack --quiet; do sleep 1; done
+          docker exec "$pg" psql --username gitstack --dbname gitstack --tuples-only --command "SHOW max_connections"
+
+      - name: Go tests
+        if: steps.scope.outputs.code != 'false'
+        # The integration suite is build-tagged `integration`, so this skips
+        # it; the integration job runs it on a runner of its own.
+        env:
+          GITSTACK_TEST_DATABASE_URL: postgres://gitstack:gitstack@127.0.0.1:5432/gitstack?sslmode=disable
+          GITSTACK_TEST_S3_ENDPOINT: http://127.0.0.1:9000
+        run: go test ./...
+
+      # Main only, so the cache every branch restores always comes from main,
+      # and branches don't fill the store with ~2 GB copies of their own.
+      # After a failure too: Go caches only the packages that passed, which
+      # the next run can still skip.
+      - uses: actions/cache/save@v6
+        timeout-minutes: 5
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.scope.outputs.code != 'false' }}
+        with:
+          path: ~/.cache/go-build
+          key: gobuild-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # The integration suite (build-tagged `integration`), beside
+  # build-and-test on a runner of its own. As a step after the unit tests
+  # it added its 2.5 minutes to every run; as a job it pays its own setup
+  # (about a minute) but finishes alongside them. A runner of its own also
+  # keeps #227's co-tenant load away: it never shares CPUs with the unit
+  # packages. Restore-only: build-and-test is the single writer of both
+  # Go caches.
+  integration:
+    if: github.event_name != 'schedule'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    env:
+      GOCACHEPROG: ""
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: gitstack
+          POSTGRES_PASSWORD: gitstack
+          POSTGRES_DB: gitstack
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username gitstack"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v6
+        timeout-minutes: 5
+        with:
+          fetch-depth: 0
+      # Same scope rule as build-and-test, including --reuse-tested-tree.
+      - name: "Setup: Scope"
+        id: scope
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/ci-scope.sh --reuse-tested-tree
+      - uses: actions/setup-go@v6
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false'
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache/restore@v6
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false'
+        with:
+          path: ~/go/pkg/mod
+          key: gomod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            gomod-${{ runner.os }}-
+      - uses: actions/cache/restore@v6
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false'
+        with:
+          path: ~/.cache/go-build
+          key: gobuild-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            gobuild-${{ runner.os }}-
+      - uses: actions/setup-node@v7
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false'
+        with:
+          node-version-file: ui/.nvmrc
+          check-latest: true
+      - uses: oven-sh/setup-bun@v2
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false'
+        with:
+          bun-version-file: ui/package.json
+      # The binaries the suite builds embed the UI, so it is built as
+      # build-and-test builds it.
+      - name: Build
+        if: steps.scope.outputs.code != 'false'
+        run: go run github.com/magefile/mage@v1.17.2 ui build
+      # As in build-and-test: the test database runs as `mage db up` runs it.
+      - name: "Setup: Postgres for tests"
+        if: steps.scope.outputs.code != 'false'
+        timeout-minutes: 2
+        run: |
+          pg=${{ job.services.postgres.id }}
+          for s in "fsync = off" "synchronous_commit = off" "full_page_writes = off" "max_connections = 300"; do
+            docker exec "$pg" psql --username gitstack --dbname gitstack --quiet --command "ALTER SYSTEM SET $s"
+          done
+          docker restart "$pg"
+          until docker exec "$pg" pg_isready --username gitstack --quiet; do sleep 1; done
+          docker exec "$pg" psql --username gitstack --dbname gitstack --tuples-only --command "SHOW max_connections"
+      # -count=1: never a cached result. The suite `go build`s gs and the
+      # server and tests those binaries, and Go's test cache cannot see what
+      # a subprocess compiles: it keys this result on the test's own imports,
+      # a small part of what the binaries contain, so a change to the server
+      # alone could replay an old pass.
+      - name: Integration tests
+        if: steps.scope.outputs.code != 'false'
+        # Every server the suite boots keeps its app tables and review data
+        # in this Postgres; pgtest fails the run, never skips it, when the
+        # database cannot be reached.
+        env:
+          GITSTACK_TEST_DATABASE_URL: postgres://gitstack:gitstack@127.0.0.1:5432/gitstack?sslmode=disable
+        run: go test -count=1 -tags integration ./test/integration/...
+
+  # Go lint plus the UI's format, typecheck and unit tests. These were two
+  # jobs; each paid ~20-30s of runner setup and rounded up to its own billed
+  # minute, while the UI half runs in about 30s. One job on the small runner
+  # costs less and finishes well inside build-and-test's time.
+  lint:
+    if: github.event_name != 'schedule'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - uses: actions/checkout@v6
+        timeout-minutes: 5
+        with:
+          # Full history, so the scope step can diff against older commits.
+          fetch-depth: 0
+      # Docs-only pushes skip the steps below but the job still runs and
+      # reports success: the land gate needs this check present and green,
+      # and deploy.yml deploys only a commit whose whole run succeeded. Fails
+      # open: if the step errors, the output is unset and every step runs.
+      - name: "Setup: Scope"
+        id: scope
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/ci-scope.sh --reuse-tested-tree
+      # The secret scan: gitleaks over every tracked file, on its default
+      # rules and the allowlist in .gitleaks.toml. It runs on docs-only
+      # pushes too, since a secret can land in any file. Pinned like the
+      # linters, so a new rule set never fails a push on its own.
+      - name: Secret scan
+        timeout-minutes: 5
+        run: bash .github/secret-scan.sh
+      - uses: actions/setup-go@v6
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false'
+        with:
+          go-version-file: go.mod
+          cache: false
+      # Restore-only: build-and-test is the single writer of the module cache.
+      # This job keeps the runner's own Go cache for compile outputs.
+      - uses: actions/cache/restore@v6
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false'
+        with:
+          path: ~/go/pkg/mod
+          key: gomod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            gomod-${{ runner.os }}-
+      # templ-generated files are committed, so lint runs without a build step.
+      # Pinned: `latest` re-resolved the release on every run and silently
+      # changed the lint surface under us. Keep in step with .golangci.yml's
+      # `version: "2"` schema.
+      - uses: golangci/golangci-lint-action@v8
+        if: steps.scope.outputs.code != 'false'
+        with:
+          version: v2.15.0
+      # magefiles/ is its own Go module and every file is `//go:build mage`,
+      # so neither the root `go test ./...` nor golangci-lint ever sees it.
+      # Its tests are quick and need no build step, so they ride along here.
+      - name: Magefiles tests
+        if: steps.scope.outputs.code != 'false'
+        run: cd magefiles && go vet -tags mage ./... && go test -tags mage ./...
+      # The UI half runs even when a Go step above failed, so one CI round
+      # reports both halves, as the separate jobs used to.
+      # vite and vitest run on Node (bun runs their scripts through it), so pin
+      # Node's major line in ui/.nvmrc instead of taking whatever the runner
+      # image ships. check-latest installs the newest 22.x on every run, so
+      # Node security releases arrive without an edit. Node 22 is supported
+      # until 2027-04-30; move ui/.nvmrc to the next LTS line before then.
+      - uses: actions/setup-node@v7
+        timeout-minutes: 5
+        if: ${{ !cancelled() && steps.scope.outputs.code != 'false' }}
+        with:
+          node-version-file: ui/.nvmrc
+          check-latest: true
+      - uses: oven-sh/setup-bun@v2
+        timeout-minutes: 5
+        if: ${{ !cancelled() && steps.scope.outputs.code != 'false' }}
+        with:
+          bun-version-file: ui/package.json
+      # Setup, for auto-revert: a stale lockfile fails it, but only a land
+      # that changes package.json or bun.lock makes one, and GitStack counts
+      # that land's setup failures as real.
+      - name: "Setup: UI install"
+        id: ui-install
+        if: ${{ !cancelled() && steps.scope.outputs.code != 'false' }}
+        run: cd ui && bun install --frozen-lockfile
+      - name: UI format check
+        if: ${{ !cancelled() && steps.ui-install.outcome == 'success' }}
+        run: cd ui && bun run format:check
+      - name: UI CSS scope
+        if: ${{ !cancelled() && steps.ui-install.outcome == 'success' }}
+        run: cd ui && bun run lint:css
+      - name: UI typecheck
+        if: ${{ !cancelled() && steps.ui-install.outcome == 'success' }}
+        run: cd ui && bun run typecheck
+      - name: UI unit tests
+        if: ${{ !cancelled() && steps.ui-install.outcome == 'success' }}
+        run: cd ui && bun run test
+
+  # The git behavior probes (internal/gitbehavior) on exactly production's git:
+  # the Dockerfile's runtime-base stage, which installs the pinned git package.
+  # The cloud storage commit point rests on what these probes pin, and they
+  # skip on the runner's own newer git, so build-and-test never runs them.
+  # Here a probe fails instead of skipping when the git is not the pinned one.
+  # Needs only the standard library and Docker, so it is a small runner and
+  # well under a minute after setup. Docs-only pushes skip it like the other
+  # jobs. Not a required check, but a red push or manual run on main blocks
+  # the deploy (deploy.yml).
+  #
+  # It also runs on the daily schedule, which adds a check that Debian has no
+  # newer git than the pin and still has the pinned one, so a git security
+  # update or a vanished package shows up within a day rather than at a
+  # deploy. Only the scheduled run does that check: a newer Debian git says
+  # nothing about the commit, and deploys ignore scheduled runs
+  # (cmd/proddeploy counts push and workflow_dispatch runs only).
+  git-probes:
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - uses: actions/checkout@v6
+        timeout-minutes: 5
+        with:
+          # Full history, so the scope step can diff against older commits.
+          fetch-depth: 0
+      - name: "Setup: Scope"
+        id: scope
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/ci-scope.sh --reuse-tested-tree
+      - uses: actions/setup-go@v6
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false'
+        with:
+          go-version-file: go.mod
+          cache: false
+      # Restore-only: build-and-test is the single writer of the module cache.
+      # This job keeps the runner's own Go cache for compile outputs.
+      - uses: actions/cache/restore@v6
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false'
+        with:
+          path: ~/go/pkg/mod
+          key: gomod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            gomod-${{ runner.os }}-
+      - name: Git behavior probes
+        if: steps.scope.outputs.code != 'false'
+        run: bash .github/git-probes.sh
+      - name: Debian has no newer git
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        run: bash .github/git-probes.sh --newer
+
+  # Deliberately non-blocking (not in .gitstack/policy.toml [checks]): a new upstream
+  # advisory must not wedge landing. Scheduled + on-demand only, never per push.
+  # On demand means a manual run on main: GitStack starts this workflow on a
+  # review branch when a land needs checks (policy.toml [checks] dispatch), and
+  # those runs need only the required checks.
+  vulncheck:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - uses: actions/checkout@v6
+        timeout-minutes: 5
+      - uses: actions/setup-go@v6
+        timeout-minutes: 5
+        with:
+          go-version-file: go.mod
+          cache: false
+      # Restore-only: build-and-test is the single writer of the module cache.
+      # This job keeps the runner's own Go cache for compile outputs.
+      - uses: actions/cache/restore@v6
+        timeout-minutes: 5
+        with:
+          path: ~/go/pkg/mod
+          key: gomod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            gomod-${{ runner.os }}-
+      # Blocks only on vulnerabilities reachable from our code. The vuln DB
+      # is fetched live at scan time, so new advisories surface here without
+      # a tool or dependency bump. The tool itself is pinned so a govulncheck
+      # release cannot change the result on its own.
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
+      - uses: oven-sh/setup-bun@v2
+        timeout-minutes: 5
+        with:
+          bun-version-file: ui/package.json
+      # High/critical advisories in production JS deps only. Dev-tooling and
+      # lower-severity advisories are picked up during routine updates
+      # instead (see CONTRIBUTING.md).
+      - name: bun audit (ui)
+        run: cd ui && bun install --frozen-lockfile && bun audit --prod --audit-level=high
+
+  # Runs on pushes to main, and on any branch by manual dispatch
+  # (gh workflow run ci --ref <branch>). e2e doesn't gate landing, but on main
+  # it gates the deploy: deploy.yml deploys only a commit whose ci run
+  # succeeded, every job included. Run on every branch push it was a quarter
+  # of CI spend, and a path filter would not help since most stacks touch ui/. Agents run
+  # `mage ui e2e` once before landing a stack instead (AGENTS.md). A docs-only
+  # main push skips it like the Go jobs (ci-scope.sh).
+  # Main only, for manual runs too: a run GitStack starts on a review branch
+  # (see vulncheck) needs only the required checks.
+  e2e:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    # The e2e server keeps its review data in Postgres, which has no other
+    # backend, so this job needs the same Postgres as build-and-test.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: gitstack
+          POSTGRES_PASSWORD: gitstack
+          POSTGRES_DB: gitstack
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username gitstack"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v6
+        timeout-minutes: 5
+        with:
+          # Full history, so the scope step can diff against older commits.
+          fetch-depth: 0
+      - name: "Setup: Scope"
+        id: scope
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/ci-scope.sh
+      - uses: actions/setup-go@v6
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false'
+        with:
+          go-version-file: go.mod
+          cache: false
+      # Restore-only: build-and-test is the single writer of the module cache.
+      # This job keeps the runner's own Go cache for compile outputs.
+      - uses: actions/cache/restore@v6
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false'
+        with:
+          path: ~/go/pkg/mod
+          key: gomod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            gomod-${{ runner.os }}-
+      # vite and vitest run on Node (bun runs their scripts through it), so pin
+      # Node's major line in ui/.nvmrc instead of taking whatever the runner
+      # image ships. check-latest installs the newest 22.x on every run, so
+      # Node security releases arrive without an edit. Node 22 is supported
+      # until 2027-04-30; move ui/.nvmrc to the next LTS line before then.
+      - uses: actions/setup-node@v7
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false'
+        with:
+          node-version-file: ui/.nvmrc
+          check-latest: true
+      - uses: oven-sh/setup-bun@v2
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false'
+        with:
+          bun-version-file: ui/package.json
+      # The chromium download dominates the install step; only the apt half of
+      # --with-deps has to be redone each run. On Blacksmith runners the stock
+      # cache action transparently uses their colocated store, so there is no
+      # useblacksmith/* fork to reach for (those are archived).
+      - uses: actions/cache@v6
+        timeout-minutes: 5
+        if: steps.scope.outputs.code != 'false'
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('ui/bun.lock') }}
+          restore-keys: playwright-${{ runner.os }}-
+      - name: Install browsers
+        if: steps.scope.outputs.code != 'false'
+        run: cd ui && bun install --frozen-lockfile && bunx playwright install --with-deps chromium
+      - name: E2E
+        if: steps.scope.outputs.code != 'false'
+        env:
+          GITSTACK_TEST_DATABASE_URL: postgres://gitstack:gitstack@127.0.0.1:5432/gitstack?sslmode=disable
+        run: go run github.com/magefile/mage@v1.17.2 ui e2e

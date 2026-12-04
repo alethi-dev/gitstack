@@ -1,0 +1,612 @@
+package views
+
+import (
+	"strings"
+
+	"github.com/alethi-dev/gitstack/ui"
+)
+
+// The admin console's server page, /admin/server: the settings an admin
+// changes in the app (docs/design/2026-11-11-setup-wizard.md): who can
+// sign up, the GitHub App and the usage ping, with the Server internals
+// collapsed at the foot. The setup wizard continues
+// here after it makes the admin. It is built from the /settings sections, rows, tags and
+// buttons (settings.templ), so it reads as the same family. A setting its
+// env variable decides shows read only, naming the variable. Forms post
+// through htmx (the CSRF header) and swap their section. Continue on
+// GitHub swaps in the form that carries the manifest to GitHub's new-app
+// page, and admin-server.js submits it; without the script its own
+// Continue on GitHub button does. settings.js runs the Disconnect confirm.
+
+// AdminServerData is /admin/server.
+type AdminServerData struct {
+	Signup AdminServerSignup
+	GitHub AdminServerGitHub
+	Ping   AdminServerPing
+	// Trial is the hosted trial of private repos; nil off the hosted
+	// service or without plan enforcement, where it never applies.
+	Trial *AdminServerTrial
+	// ClientIP is how the server read the request that loaded the page.
+	ClientIP AdminServerClientIP
+	// Audit is the audit log; nil hides it (no audit provider, or the
+	// read failed).
+	Audit *AdminServerAudit
+	// Internals is the collapsed Server internals at the foot of the page.
+	Internals AdminServerInternals
+}
+
+// AdminServerClientIP is the Client IP section: the request that loaded
+// the page as it arrived (the peer and the forwarding headers) and what
+// the server reads from it under GITSTACK_TRUSTED_PROXIES. An operator
+// opens it through their proxies to see which address those connect from
+// before listing them, and to see that Cloudflare's origin secret
+// arrives. Never the secret or its header's value.
+type AdminServerClientIP struct {
+	// IP is the client IP the request resolved to, and Source the header
+	// it came from ("X-Forwarded-For", "Cf-Connecting-Ip"), "" when it is
+	// the connection's own peer.
+	IP     string
+	Source string
+	// RateKey is IP's rate limit key.
+	RateKey string
+	// Proxies is GITSTACK_TRUSTED_PROXIES' entries, empty when unset;
+	// Warning is why unset matters.
+	Proxies []string
+	Warning string
+	// HTTPS, PeerTrusted, OriginSecret and OriginMatch are the resolved
+	// values as the rows show them ("yes", "unset", "set, 2 values").
+	HTTPS        string
+	Peer         string
+	PeerTrusted  string
+	OriginSecret string
+	OriginMatch  string
+	// Headers is each forwarding header the server reads, as sent.
+	Headers []AdminClientIPRow
+}
+
+// AdminClientIPRow is one forwarding header and its value; Key names it
+// for tests (data-admin-client-ip).
+type AdminClientIPRow struct {
+	Key   string
+	Label string
+	Value string
+}
+
+// AdminServerInternals is the Server internals disclosure: runtime, the
+// application counts, org seats (one stat per org namespace; empty when
+// the server has no orgs), and past-due namespaces with their grace
+// deadlines (empty when none or billing is disabled). Empty blocks are
+// skipped.
+type AdminServerInternals struct {
+	Runtime       []AdminStat
+	Application   []AdminStat
+	Organizations []AdminStat
+	PastDue       []AdminStat
+}
+
+// AdminServerTrial is the switch for the hosted trial of private repos.
+type AdminServerTrial struct {
+	On bool
+	// Saved shows the saved note after a change.
+	Saved bool
+}
+
+// AdminServerSignup is who can sign up without an invite.
+type AdminServerSignup struct {
+	// Mode is closed, open or allowlist.
+	Mode string
+	// Env is the variable that sets it, "" when the admin does.
+	Env string
+	// Warning is why the mode deserves a look, "" when it does not.
+	Warning string
+	// Saved shows the saved note after a change.
+	Saved bool
+}
+
+// AdminServerGitHub is the GitHub App.
+type AdminServerGitHub struct {
+	// Env is set when env configures the App: GITSTACK_GH_APP_*.
+	Env bool
+	// Stored is set when the setup wizard stored one; its fields follow.
+	Stored bool
+	// Name is the App's name ("" for an App stored before names were);
+	// Slug, the short name in its URL.
+	Name     string
+	Slug     string
+	AppURL   string
+	Owner    string
+	OwnerURL string
+	// Off is why the Connect step is unavailable, "" when it is not.
+	Off string
+	// Error is a failed step's message.
+	Error string
+	// Pending is the step after Continue on GitHub: the form that takes
+	// the manifest to GitHub.
+	Pending *AdminServerGitHubCreate
+	// Org is the organization the admin typed, kept when the form comes
+	// back; OrgError is what is wrong with it.
+	Org      string
+	OrgError string
+}
+
+// AdminServerPing is the usage ping opt-in and its payload.
+type AdminServerPing struct {
+	On    bool
+	Env   string
+	Saved bool
+	// URL is where the ping goes.
+	URL string
+	// Payload is the JSON the ping sends, from the function that sends it.
+	Payload string
+}
+
+// AdminServerGitHubCreate is the form that posts the manifest to GitHub's
+// new-app page.
+type AdminServerGitHubCreate struct {
+	// Action is GitHub's new-app URL, with the state.
+	Action string
+	// Manifest is the JSON GitHub reads.
+	Manifest string
+	// Owner is the organization, "" for the admin's own account.
+	Owner string
+}
+
+// AdminServerGitHubConfirm is the App GitHub made, before it is stored.
+type AdminServerGitHubConfirm struct {
+	State    string
+	Name     string
+	Slug     string
+	AppURL   string
+	Owner    string
+	OwnerURL string
+}
+
+templ AdminServerPage(head AdminHeader, d AdminServerData) {
+	@adminSectionsShell(head, "Server", "server") {
+		<div class="grid max-w-[820px] min-w-0 grid-cols-[minmax(0,1fr)] gap-12">
+			@AdminServerSignupSection(d.Signup)
+			if d.Trial != nil {
+				@AdminServerTrialSection(*d.Trial)
+			}
+			@AdminServerGitHubSection(d.GitHub)
+			@AdminServerPingSection(d.Ping)
+			@adminServerClientIP(d.ClientIP)
+			if d.Audit != nil {
+				@adminAuditLog(*d.Audit)
+			}
+			@adminInternals(d.Internals)
+		</div>
+		@adminServerScripts()
+	}
+}
+
+// adminInternals is the collapsed Server internals section: runtime, the
+// application counts, org seats, and the past-due list.
+templ adminInternals(data AdminServerInternals) {
+	<details class="group/internals rounded border border-console-line-strong bg-console-bg-1" data-admin-internals>
+		<summary class="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-console-ink-65 font-console-mono text-[11px] font-semibold tracking-[0.1em] uppercase select-none hover:text-console-blue [&::-webkit-details-marker]:hidden">
+			@icoChevronRight("w-3 h-3 transition-transform group-open/internals:rotate-90")
+			Server internals
+		</summary>
+		<div class="grid grid-cols-2 gap-5 px-4 pb-4 max-console:grid-cols-1">
+			@adminStatBlock("Runtime", data.Runtime)
+			@adminStatBlock("Application", data.Application)
+			if len(data.Organizations) > 0 {
+				@adminStatBlock("Org seats", data.Organizations)
+			}
+			if len(data.PastDue) > 0 {
+				@adminStatBlock("Past due", data.PastDue)
+			}
+		</div>
+	</details>
+}
+
+// adminServerClientIP is the Client IP section: what the request resolved
+// to, whether the proxies it may come through are listed, and the request
+// as it arrived.
+templ adminServerClientIP(d AdminServerClientIP) {
+	@adminSection("client-ip", "Client IP", nil) {
+		@adminRowGrid() {
+			@adminClientIPRow("Client IP", "client-ip", d.IP) {
+				if d.Source != "" {
+					<span>From <span class="font-console-mono text-[12px] text-console-ink-80" data-admin-client-ip="source">{ d.Source }</span></span>
+				} else {
+					<span data-admin-client-ip="source">From the connection</span>
+				}
+			}
+			<div class={ setRowClass() } data-admin-client-ip-row="trusted-proxies">
+				<div class="flex min-w-0 flex-col gap-[3px]">
+					<span class="text-[14px] font-medium text-console-ink-95">Trusted proxies</span>
+					if len(d.Proxies) > 0 {
+						<span class="font-console-mono text-[12px] leading-[1.5] text-console-ink-65 [overflow-wrap:anywhere]" data-admin-client-ip="trusted-proxies">{ strings.Join(d.Proxies, ", ") }</span>
+					} else {
+						<span class="text-[13px] leading-[1.5] text-console-ink-65" data-admin-client-ip="trusted-proxies">{ d.Warning }</span>
+					}
+				</div>
+				if len(d.Proxies) > 0 {
+					@adminLabeledChip("ok", "Set")
+				} else {
+					@adminLabeledChip("warn", "Not set")
+				}
+			</div>
+			@adminClientIPRow("Rate limit key", "rate-limit-key", d.RateKey) {
+			}
+			@adminClientIPRow("HTTPS", "https", d.HTTPS) {
+			}
+			@adminClientIPRow("Peer", "peer", d.Peer) {
+				if len(d.Proxies) > 0 {
+					<span class="font-console-mono text-[12px]">trusted <span data-admin-client-ip="peer-trusted">{ d.PeerTrusted }</span></span>
+				}
+			}
+			@adminClientIPRow("Origin secret", "origin-secret", d.OriginSecret) {
+				if d.OriginSecret != "unset" {
+					<span class="font-console-mono text-[12px]">this request <span data-admin-client-ip="origin-secret-match">{ d.OriginMatch }</span></span>
+				}
+			}
+			for _, h := range d.Headers {
+				@adminClientIPRow(h.Label, h.Key, h.Value) {
+				}
+			}
+		}
+	}
+}
+
+// adminClientIPRow is one Client IP row: the label over an optional sub
+// line (children), and the value in mono on the right, wrapping when it
+// is a long header.
+templ adminClientIPRow(label, key, value string) {
+	<div class={ setRowClass() } data-admin-client-ip-row={ key }>
+		<div class="flex min-w-0 flex-col gap-[3px]">
+			<span class="text-[14px] font-medium text-console-ink-95">{ label }</span>
+			<span class="text-[13px] leading-[1.5] text-console-ink-65 empty:hidden">
+				{ children... }
+			</span>
+		</div>
+		<span class="max-w-[16rem] text-right font-console-mono text-[12px] text-console-ink-80 [overflow-wrap:anywhere] max-console:max-w-[11rem]" data-admin-client-ip={ key }>{ value }</span>
+	</div>
+}
+
+// adminLabeledChip is adminStatusChip with its own word ("Set", "Not
+// set").
+templ adminLabeledChip(state, label string) {
+	<span class={ adminStatusChipClass(state) } data-admin-chip={ state }>
+		switch state {
+			case "fail":
+				@icoX("size-[11px] flex-none")
+			case "warn":
+				@icoWarnTriangle("size-[11px] flex-none")
+			default:
+				@icoCheck("size-[11px] flex-none")
+		}
+		{ label }
+	</span>
+}
+
+templ adminServerScripts() {
+	<script src={ ui.AssetURL("settings.js") } defer></script>
+	<script src={ ui.AssetURL("admin-server.js") } defer></script>
+}
+
+// adminServerRowHead is a row's label and its one-line description.
+templ adminServerRowHead(id, label, desc string) {
+	<div class="flex min-w-0 flex-col gap-[3px]">
+		<span id={ id } class="text-[14px] font-medium text-console-ink-95">{ label }</span>
+		if desc != "" {
+			<span class="text-[13px] leading-[1.5] text-console-ink-65">{ desc }</span>
+		}
+	</div>
+}
+
+templ AdminServerSignupSection(d AdminServerSignup) {
+	@adminSection("signup", "Sign-up", nil) {
+		@adminRowGroup() {
+			<form
+				hx-post="/admin/server/signup"
+				hx-trigger="change"
+				hx-target="#signup"
+				hx-swap="outerHTML"
+				class="m-0 flex flex-col gap-3.5 px-[18px] py-4 max-console:px-3.5"
+				data-admin-server-signup
+			>
+				<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+					@adminServerRowHead("signup-mode-label", "Who can sign up", "")
+					if d.Env != "" {
+						<span class={ setTagClass(ToneGray) } data-admin-server-env>{ "Set by " + d.Env }</span>
+					} else if d.Saved {
+						<span class="font-console-mono text-[11.5px] text-console-add" role="status" data-admin-server-saved>Saved</span>
+					}
+				</div>
+				<fieldset class="m-0 grid min-w-0 grid-cols-2 gap-2.5 border-0 p-0 max-console:grid-cols-1" aria-labelledby="signup-mode-label" disabled?={ d.Env != "" }>
+					@adminServerOption("mode", "closed", "Invited only", "New people need an invite link.", d.Mode == "closed")
+					@adminServerOption("mode", "open", "Anyone", "Anyone who can reach this server can make an account.", d.Mode == "open")
+					if d.Mode == "allowlist" {
+						@adminServerOption("mode", "allowlist", "Allowlist", "Only the GitHub accounts in GITSTACK_AUTH_ALLOWLIST.", true)
+					}
+				</fieldset>
+				if d.Warning != "" {
+					<div class={ setCalloutClass(ToneAmber) + " items-start" } role="status" data-admin-server-signup-warning>
+						@settingsAlertIcon()
+						<span class="min-w-0 flex-1">{ d.Warning }</span>
+					</div>
+				}
+			</form>
+		}
+	}
+}
+
+// AdminServerTrialSection is the switch for the hosted trial of private
+// repos (billing/trial.go): off, no namespace is held to it; on, each
+// free namespace's clock starts at its next private repo check.
+templ AdminServerTrialSection(d AdminServerTrial) {
+	@adminSection("trial", "Plans", nil) {
+		@adminRowGroup() {
+			<form
+				hx-post="/admin/server/trial"
+				hx-trigger="change"
+				hx-target="#trial"
+				hx-swap="outerHTML"
+				class="m-0 flex flex-col gap-3.5 px-[18px] py-4 max-console:px-3.5"
+				data-admin-server-trial
+			>
+				<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+					@adminServerRowHead("trial-label", "Private repo trial", "")
+					if d.Saved {
+						<span class="font-console-mono text-[11.5px] text-console-add" role="status" data-admin-server-saved>Saved</span>
+					}
+				</div>
+				<fieldset class="m-0 grid min-w-0 grid-cols-2 gap-2.5 border-0 p-0 max-console:grid-cols-1" aria-labelledby="trial-label">
+					@adminServerOption("trial", "off", "Off", "Private repos stay writable on every plan.", !d.On)
+					@adminServerOption("trial", "on", "On", "On Free, private repos turn read-only 14 days after a namespace first uses one.", d.On)
+				</fieldset>
+			</form>
+		}
+	}
+}
+
+// adminServerOption is one choice of a setting named name, in the look of
+// the settings Queue and Profile choices.
+templ adminServerOption(name, value, label, help string, checked bool) {
+	<label class="flex cursor-pointer flex-col gap-1 rounded border border-console-line-strong bg-console-bg-0 px-3.5 py-3 has-[:checked]:border-console-blue/60 has-[:checked]:bg-console-blue/[0.08] has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 has-[:focus-visible]:outline has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-console-blue">
+		<span class="flex items-center gap-2 text-[13.5px] font-medium text-console-ink-95">
+			<input class="m-0 accent-console-blue" type="radio" name={ name } value={ value } checked?={ checked }/>
+			{ label }
+		</span>
+		<span class="text-[12px] leading-[1.45] text-console-ink-65">{ help }</span>
+	</label>
+}
+
+const adminServerGitHubUse = "Mirrors repos, syncs issues and checks, and signs people in with GitHub."
+
+templ AdminServerGitHubSection(d AdminServerGitHub) {
+	@adminSection("github", "GitHub", nil) {
+		if d.Error != "" {
+			<div class={ setCalloutClass(ToneRed) + " items-start" } role="alert" data-admin-server-github-error>
+				@settingsAlertIcon()
+				<span class="min-w-0 flex-1">{ d.Error }</span>
+			</div>
+		}
+		@adminRowGroup() {
+			if d.Env {
+				<div class={ setRowClass() + " max-console:grid-cols-1" }>
+					@adminServerRowHead("", "GitHub App", adminServerGitHubUse)
+					<div class="flex items-center justify-end max-console:justify-start">
+						<span class={ setTagClass(ToneGray) } data-admin-server-env>Set by GITSTACK_GH_APP_*</span>
+					</div>
+				</div>
+			} else if d.Stored {
+				@adminServerGitHubConnected(d)
+			} else if d.Off != "" {
+				<div class={ setRowClass() + " max-console:grid-cols-1" }>
+					<div class="flex min-w-0 flex-col gap-[3px]">
+						<span class="text-[14px] font-medium text-console-ink-95">GitHub App</span>
+						<span class="text-[13px] leading-[1.5] text-console-ink-65" data-admin-server-github-off>{ d.Off }</span>
+					</div>
+					<div class="flex items-center justify-end max-console:justify-start">
+						<span class={ setTagClass(ToneGray) }>Unavailable</span>
+					</div>
+				</div>
+			} else if d.Pending != nil {
+				@adminServerGitHubContinue(*d.Pending)
+			} else {
+				@adminServerGitHubStart(d)
+			}
+		}
+	}
+}
+
+// adminServerGitHubStart is Connect GitHub before it starts: who owns the
+// App, and the one button that takes the admin to GitHub.
+templ adminServerGitHubStart(d AdminServerGitHub) {
+	<form hx-post="/admin/server/github/start" hx-target="#github" hx-swap="outerHTML" class="m-0" data-admin-server-github-start>
+		<div class={ setRowClass() + " max-console:grid-cols-1 [&:has(#gs-github-owner-org:checked)_[data-admin-server-org]]:flex" }>
+			@adminServerRowHead("gs-github-owner-label", "Owner", "The GitHub account the App belongs to.")
+			<div class="flex min-w-0 flex-col items-end gap-2 max-console:items-start">
+				<div role="radiogroup" aria-labelledby="gs-github-owner-label" class={ settingsSegmentClass }>
+					@adminServerOwnerChoice("gs-github-owner-me", "me", "Your account", d.Org == "" && d.OrgError == "")
+					@adminServerOwnerChoice("gs-github-owner-org", "org", "Organization", d.Org != "" || d.OrgError != "")
+				</div>
+				<div class="hidden w-[260px] max-w-full flex-col gap-1.5" data-admin-server-org>
+					<label for="gs-github-org" class="sr-only">Organization name</label>
+					<input id="gs-github-org" name="org" type="text" maxlength="39" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="organization-name" value={ d.Org } class={ setInputClass() } aria-invalid?={ d.OrgError != "" }/>
+					if d.OrgError != "" {
+						<span class={ settingsFieldErrorClass() } role="alert" data-admin-server-org-error>
+							@settingsAlertIcon()
+							{ d.OrgError }
+						</span>
+					}
+				</div>
+			</div>
+		</div>
+		<div class={ setRowClass() + " max-console:grid-cols-1" }>
+			@adminServerRowHead("", "GitHub App", adminServerGitHubUse)
+			<div class="flex flex-wrap items-center justify-end gap-2.5 max-console:justify-start">
+				<span class={ setTagClass(ToneGray) } data-admin-server-github-not-connected>Not connected</span>
+				<button type="submit" class={ setBtnClass("primary", false) }>Continue on GitHub</button>
+			</div>
+		</div>
+	</form>
+}
+
+// adminServerOwnerChoice is one segment of the Owner control: a radio in
+// the look of the settings Theme segments.
+templ adminServerOwnerChoice(id, value, label string, checked bool) {
+	<label for={ id } class="flex h-7 cursor-pointer items-center rounded-[2px] px-3 font-console-mono text-[11px] text-console-ink-50 hover:text-console-ink-80 has-[:checked]:bg-console-bg-3 has-[:checked]:text-console-ink-95 has-[:focus-visible]:outline has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-console-blue">
+		<input id={ id } class="sr-only" type="radio" name="owner" value={ value } checked?={ checked }/>
+		{ label }
+	</label>
+}
+
+// adminServerGitHubContinue is the form that takes the manifest to GitHub.
+// admin-server.js submits it as soon as it arrives; its button does
+// without the script.
+templ adminServerGitHubContinue(d AdminServerGitHubCreate) {
+	<form method="post" action={ templ.SafeURL(d.Action) } class="m-0" data-admin-server-github-continue>
+		<div class={ setRowClass() + " max-console:grid-cols-1" }>
+			@adminServerRowHead("", "Owner", "The GitHub account the App belongs to.")
+			<div class="flex items-center justify-end gap-2.5 max-console:justify-start">
+				if d.Owner != "" {
+					<span class="font-console-mono text-[12px] text-console-ink-80" data-admin-server-github-pending-owner>{ "@" + d.Owner }</span>
+				} else {
+					<span class="text-[13px] text-console-ink-80" data-admin-server-github-pending-owner>Your account</span>
+				}
+				<a class={ setBtnClass("neutral", true) } href="/admin/server#github">Change</a>
+			</div>
+		</div>
+		<div class={ setRowClass() + " max-console:grid-cols-1" }>
+			@adminServerRowHead("", "GitHub App", adminServerGitHubUse)
+			<div class="flex flex-wrap items-center justify-end gap-2.5 max-console:justify-start">
+				<span class={ setTagClass(ToneBlue) }>Opening GitHub</span>
+				<button type="submit" class={ setBtnClass("primary", false) }>Continue on GitHub</button>
+			</div>
+		</div>
+		<input type="hidden" name="manifest" value={ d.Manifest }/>
+	</form>
+}
+
+// adminServerAppValue is the App on the right of its row: its name, with
+// the short name from its URL under it, linking to its page on GitHub.
+templ adminServerAppValue(name, slug, href string) {
+	<div class="flex min-w-0 flex-col items-end gap-[3px] max-console:items-start">
+		<span class="text-[13.5px] text-console-ink-95" data-admin-server-github="app">{ name }</span>
+		if slug != "" {
+			if href != "" {
+				<a class="font-console-mono text-[11.5px] text-console-ink-50 no-underline hover:text-console-blue hover:underline" href={ templ.SafeURL(href) } target="_blank" rel="noopener" data-admin-server-github="slug">{ slug }</a>
+			} else {
+				<span class="font-console-mono text-[11.5px] text-console-ink-50" data-admin-server-github="slug">{ slug }</span>
+			}
+		}
+	</div>
+}
+
+// adminServerOwnerValue is the App's owner on the right of its row.
+templ adminServerOwnerValue(owner, href string) {
+	if href != "" {
+		<a class="font-console-mono text-[12px] text-console-blue no-underline hover:underline" href={ templ.SafeURL(href) } target="_blank" rel="noopener" data-admin-server-github="owner">{ "@" + owner }</a>
+	} else {
+		<span class="font-console-mono text-[12px] text-console-ink-80" data-admin-server-github="owner">{ "@" + owner }</span>
+	}
+}
+
+templ adminServerGitHubConnected(d AdminServerGitHub) {
+	<div class={ setRowClass() + " max-console:grid-cols-1" }>
+		@adminServerRowHead("", "GitHub App", adminServerGitHubUse)
+		<div class="flex flex-wrap items-center justify-end gap-3 max-console:justify-start">
+			@adminServerAppValue(adminServerAppName(d.Name, d.Slug), adminServerAppSlug(d.Name, d.Slug), d.AppURL)
+			<span class={ setTagClass(ToneGreen) } data-admin-server-github-connected>Connected</span>
+		</div>
+	</div>
+	<div class={ setRowClass() + " max-console:grid-cols-1" }>
+		@adminServerRowHead("", "Owner", "The GitHub account the App belongs to.")
+		<div class="flex items-center justify-end max-console:justify-start">
+			@adminServerOwnerValue(d.Owner, d.OwnerURL)
+		</div>
+	</div>
+	<div class="border-t border-console-line" data-settings-confirm-scope>
+		<div class={ setRowClass() + " max-console:grid-cols-1" } data-settings-confirm-base>
+			<div class="flex min-w-0 flex-col gap-[3px]">
+				<span class="text-[14px] font-medium text-console-ink-95">Disconnect</span>
+				<span class="text-[13px] leading-[1.5] text-console-ink-65">Mirroring and GitHub sign-in stop. The App stays on GitHub.</span>
+				<span class="flex items-center gap-2 text-[12.5px] text-console-del" role="alert" data-settings-confirm-error hidden>
+					@settingsAlertIcon()
+					Couldn't disconnect the App. Try again.
+				</span>
+			</div>
+			<div class="flex items-center justify-end max-console:justify-start">
+				<button type="button" class={ setBtnClass("danger", true) } data-settings-confirm-open data-admin-server-github-disconnect>Disconnect</button>
+			</div>
+		</div>
+		<div class="flex items-center gap-3.5 bg-console-del/5 px-[18px] py-3.5 max-console:flex-wrap max-console:px-3.5" data-settings-confirm hidden>
+			<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
+				<span class="text-[13.5px] text-console-ink-95">Disconnect <span class="font-console-mono">{ adminServerAppSlugOr(d.Name, d.Slug) }</span>?</span>
+				<span class="text-[12.5px] text-console-ink-65">Mirroring and GitHub sign-in stop until you connect an App again.</span>
+			</div>
+			<button type="button" class={ setBtnClass("neutral", true) } data-settings-confirm-cancel>Cancel</button>
+			<form class="m-0" hx-post="/admin/server/github/disconnect" hx-target="#github" hx-swap="outerHTML">
+				<button type="submit" class={ setBtnClass("danger-solid", true) } data-admin-server-github-disconnect-confirm>Disconnect App</button>
+			</form>
+		</div>
+	</div>
+}
+
+// AdminServerGitHubConfirmPage shows the App GitHub made and stores it on
+// the admin's Use this App.
+templ AdminServerGitHubConfirmPage(head AdminHeader, d AdminServerGitHubConfirm) {
+	@adminSectionsShell(head, "Server", "server") {
+		<div class="grid max-w-[820px] min-w-0 grid-cols-[minmax(0,1fr)] gap-12">
+			@settingsSection("github") {
+				@settingsSectionHead("github", "GitHub made the App") {
+					Check its owner before this server uses it.
+				}
+				@settingsCard() {
+					<div class={ setRowClass() + " max-console:grid-cols-1" }>
+						@adminServerRowHead("", "GitHub App", adminServerGitHubUse)
+						<div class="flex items-center justify-end max-console:justify-start">
+							@adminServerAppValue(adminServerAppName(d.Name, d.Slug), adminServerAppSlug(d.Name, d.Slug), d.AppURL)
+						</div>
+					</div>
+					<div class={ setRowClass() + " max-console:grid-cols-1" }>
+						@adminServerRowHead("", "Owner", "The GitHub account the App belongs to.")
+						<div class="flex items-center justify-end max-console:justify-start">
+							@adminServerOwnerValue(d.Owner, d.OwnerURL)
+						</div>
+					</div>
+					<form hx-post="/admin/server/github/confirm" class="m-0 flex items-center justify-end gap-2.5 border-t border-console-line px-[18px] py-4 max-console:px-3.5" data-admin-server-github-confirm>
+						<input type="hidden" name="state" value={ d.State }/>
+						<a class={ setBtnClass("neutral", false) } href="/admin/server#github">Cancel</a>
+						<button type="submit" class={ setBtnClass("primary", false) }>Use this App</button>
+					</form>
+				}
+			}
+		</div>
+		@adminServerScripts()
+	}
+}
+
+templ AdminServerPingSection(d AdminServerPing) {
+	@adminSection("usage", "Usage ping", nil) {
+		@adminRowGroup() {
+			<form hx-post="/admin/server/usage" hx-target="#usage" hx-swap="outerHTML" class="m-0" data-admin-server-usage>
+				<div class={ setRowClass() + " max-console:grid-cols-1" }>
+					<div class="flex min-w-0 flex-col gap-[3px]">
+						<label class="flex items-center gap-2.5 text-[14px] font-medium text-console-ink-95">
+							<input class="m-0 accent-console-blue" type="checkbox" name="on" value="on" checked?={ d.On } disabled?={ d.Env != "" }/>
+							Send the usage ping
+						</label>
+						<span class="text-[13px] leading-[1.5] text-console-ink-65 [overflow-wrap:anywhere]">Daily, to <span class="font-console-mono text-[12px] text-console-ink-80" data-admin-server-usage-url>{ d.URL }</span></span>
+					</div>
+					if d.Env != "" {
+						<span class={ setTagClass(ToneGray) } data-admin-server-env>{ "Set by " + d.Env }</span>
+					} else {
+						<div class="flex items-center gap-2.5">
+							if d.Saved {
+								<span class={ setTagClass(ToneGreen) } data-admin-server-saved>Saved</span>
+							}
+							<button type="submit" class={ setBtnClass("primary", false) }>Save</button>
+						</div>
+					}
+				</div>
+				<pre class="m-0 overflow-x-auto border-t border-console-line bg-console-bg-0 px-[18px] py-3.5 font-console-mono text-[11.5px] leading-[1.6] text-console-ink-80 max-console:px-3.5" data-admin-server-usage-payload>{ d.Payload }</pre>
+			</form>
+		}
+	}
+}

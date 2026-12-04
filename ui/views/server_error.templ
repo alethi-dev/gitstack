@@ -1,0 +1,101 @@
+package views
+
+import (
+	"strconv"
+
+	"github.com/alethi-dev/gitstack/ui"
+)
+
+// ServerError is the styled 500 page. Full-page requests that fail on the
+// server reach it through ui/server serverError (a handler error) or the
+// HTTP server's panic recoverer. It shows the request's reference and the
+// build, so a user can quote both and we can find the request in our logs.
+//
+// Unlike the 404 it follows the viewer's theme through the console tokens.
+// Copy is shell.js's data-copy-text; Try again is wired by the external
+// server-error.js (CSP: no inline scripts).
+
+// ServerErrorData is the view model for the 500 page.
+type ServerErrorData struct {
+	// Ref is the request's ID (the X-Request-Id response header).
+	Ref string
+	// Build is the server build the request ran on.
+	Build string
+	// Status is the 5xx the page answers with; 0 is 500.
+	Status int
+}
+
+// StatusCode is the status the page shows: Status, or 500.
+func (d ServerErrorData) StatusCode() string {
+	if d.Status == 0 {
+		return "500"
+	}
+	return strconv.Itoa(d.Status)
+}
+
+// CopyText is what the Copy button puts on the clipboard.
+func (d ServerErrorData) CopyText() string {
+	return "ref " + d.Ref + " · build " + d.Build
+}
+
+templ ServerError(d ServerErrorData, csrf string) {
+	@ConsoleLayout("Something went wrong", csrf, "page-console") {
+		<script src={ ui.AssetURL("server-error.js") } defer></script>
+		<div class="min-h-screen bg-console-bg-1">
+			<main class="grid grid-cols-[minmax(0,1fr)] place-items-center min-h-screen px-4 pt-9 pb-11">
+				<section class="w-full max-w-[520px] text-center" aria-labelledby="server-error-title">
+					<p class="mb-5 font-console-mono text-[11px] font-semibold tracking-[0.22em] uppercase text-console-ink-50">HTTP { d.StatusCode() } · server error</p>
+					<p class="mb-6 font-console-mono font-semibold text-[92px] leading-[0.8] text-console-del select-none" aria-hidden="true">{ d.StatusCode() }</p>
+					<h1 id="server-error-title" class="mb-3 text-[19px] font-semibold text-console-ink-95">Something went wrong on our side</h1>
+					<p class="mb-7 text-[13px] leading-relaxed text-console-ink-65">
+						Try again in a moment. If it keeps happening, send us the reference below so we can find it in our logs.
+					</p>
+					<div class="mb-8 flex items-center gap-3 rounded-md border border-console-line-strong bg-console-bg-0 px-4 py-3 text-left" data-server-error-ref>
+						<dl class="m-0 min-w-0 flex-1 font-console-mono text-[12px] leading-[1.8]">
+							<div class="flex gap-3 min-w-0">
+								<dt class="w-[44px] shrink-0 text-console-ink-50">ref</dt>
+								<dd class="m-0 min-w-0 truncate text-console-ink-95" data-server-error-ref-id>{ d.Ref }</dd>
+							</div>
+							<div class="flex gap-3 min-w-0">
+								<dt class="w-[44px] shrink-0 text-console-ink-50">build</dt>
+								<dd class="m-0 min-w-0 truncate text-console-ink-80">{ d.Build }</dd>
+							</div>
+						</dl>
+						<button
+							type="button"
+							class={ setBtnClass("neutral", true) + " shrink-0 data-[copy-state=copied]:border-console-add/50 data-[copy-state=copied]:text-console-add data-[copy-state=copied]:hover:text-console-add data-[copy-state=failed]:border-console-del/60 data-[copy-state=failed]:text-console-del data-[copy-state=failed]:hover:text-console-del" }
+							data-copy-text={ d.CopyText() }
+							aria-label="Copy the reference and build"
+						>Copy</button>
+					</div>
+					<div class="flex flex-wrap items-center justify-center gap-3">
+						<button type="button" class={ setBtnClass("primary", false) } data-server-error-retry>Try again</button>
+						if SignedIn(ctx) {
+							// Opens the feedback dialog in place, like the help
+							// menu's Send feedback row.
+							<button
+								type="button"
+								class={ setBtnClass("neutral", false) }
+								hx-get="/_feedback/panel"
+								hx-target="#gs-feedback-shell"
+								hx-swap="innerHTML"
+								hx-push-url="false"
+							>Report this</button>
+						} else {
+							// Full document load: /_feedback sends a signed-out
+							// visitor through the login page, whose forms run
+							// inline scripts under their own response's nonce.
+							<a class={ setBtnClass("neutral", false) } href="/_feedback" hx-boost="false">Report this</a>
+						}
+					</div>
+					<p class="mt-10">
+						<a class="inline-flex items-center gap-2 font-console-mono text-[11px] tracking-[0.16em] uppercase text-console-ink-50 no-underline hover:text-console-ink-80 hover:no-underline" href="/">
+							@StackLogo()
+							gitstack
+						</a>
+					</p>
+				</section>
+			</main>
+		</div>
+	}
+}

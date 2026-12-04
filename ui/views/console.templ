@@ -1,0 +1,444 @@
+package views
+
+import (
+	"context"
+	"strings"
+)
+
+// Shared console page chrome. Every dark console page renders the same
+// shell: a 48px top bar (brand mark, namespace and repo switchers, search,
+// viewer controls; see navbar.templ) above a full-height content row,
+// composed from ConsoleShell / ConsoleMain / ConsoleBanner.
+
+// ConsoleShellData configures the console shell chrome. The page body (its
+// <main>) is passed as children.
+type ConsoleShellData struct {
+	// Title is the <title> prefix ("· gitstack" is appended by the layout).
+	Title string
+	CSRF  string
+	// BodyClass scopes the console surface, e.g. "page-console page-repo".
+	BodyClass string
+	// BrandHref overrides the brand-mark link target (default: viewer-dependent,
+	// see consoleBrandHref).
+	BrandHref string
+	// Namespace is the namespace the page belongs to ("" for pages outside
+	// any namespace: settings, admin, buy, feedback). The top bar's
+	// namespace switcher shows it, falling back to the signed-in viewer's
+	// own namespace.
+	Namespace string
+	// Repo is the repository the page belongs to, within Namespace ("" on
+	// namespace-level and global pages). The top bar's repo switcher shows
+	// it, or a muted "Repositories" placeholder when empty.
+	Repo string
+	// Rev is the branch or revision the page browses ("" off the code
+	// browser). The top bar's search scopes its file and code results to
+	// it; empty means the repo's default branch.
+	Rev string
+	// Fixed adds overflow-hidden to the shell grid so nothing inside it can
+	// scroll the shell itself. The review page uses this so its three panes
+	// own all scrolling. Non-fixed pages scroll inside ConsoleMain instead —
+	// the shell grid is always exactly one viewport tall (h-dvh) because
+	// the console body is overflow:hidden, so the <main> row must be
+	// viewport-bound for its overflow-auto to engage. h-dvh rather than
+	// h-screen: on mobile browsers 100vh is the height with the URL bar
+	// retracted, so an h-screen shell hides its bottom rows under the
+	// browser toolbar.
+	Fixed bool
+	// DemoMode shows the "Take a tour" launcher next to the session nav.
+	DemoMode bool
+	// DemoSearch shows the global search to a signed-out visitor too (it
+	// is signed-in only otherwise): the demo repo's code browser sets it,
+	// and the search then covers only that repo (handleNavSearch).
+	DemoSearch bool
+	// HeaderExtra is an optional slot rendered between the breadcrumb spacer
+	// and the session nav (the review page portals its diff tools here).
+	HeaderExtra templ.Component
+	// ChangelogCard lets the page show the changelog's launch card when one
+	// is due for the viewer (whats_new.templ). Only the dashboard and repo
+	// homes set it.
+	ChangelogCard bool
+}
+
+// consoleShellMode names the shell's scroll model for its data-console-shell
+// hook: "fixed" when the page's own panes own all scrolling (Fixed), else
+// "scroll", where ConsoleMain scrolls.
+func consoleShellMode(fixed bool) string {
+	if fixed {
+		return "fixed"
+	}
+	return "scroll"
+}
+
+func consoleShellClass(fixed bool) string {
+	// grid-cols-[minmax(0,1fr)]: without an explicit column, the implicit
+	// track sizes to the rows' min-content and the header's intrinsic width
+	// becomes a page-width floor — narrow viewports then scroll horizontally
+	// (#136). minmax(0,1fr) pins the column to the viewport and lets the
+	// rows' own min-w-0 handling do the shrinking.
+	if fixed {
+		return "grid h-dvh overflow-hidden grid-cols-[minmax(0,1fr)] grid-rows-[var(--spacing-console-topbar)_minmax(0,1fr)] bg-console-bg-0"
+	}
+	// min-h-dvh would let the grid grow with content, leaving ConsoleMain
+	// as tall as its children — overflow-auto never engages and the
+	// overflow:hidden body clips the page with no way to scroll.
+	return "grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[var(--spacing-console-topbar)_minmax(0,1fr)] bg-console-bg-0"
+}
+
+// consoleBrandHref resolves the brand mark's target. An explicit BrandHref
+// wins; otherwise the default depends on who is looking. A signed-in viewer
+// gets /dashboard, which redirects to their own namespace home. An anonymous
+// viewer gets the homepage: /dashboard has no page of its own for them,
+// it only redirects here, so linking straight to / saves the hop. CSRF is the
+// shell's existing signed-in signal (SessionNav switches on the same field).
+func consoleBrandHref(d ConsoleShellData) string {
+	if d.BrandHref != "" {
+		return d.BrandHref
+	}
+	if d.CSRF == "" {
+		return "/"
+	}
+	return "/dashboard"
+}
+
+// consoleBrandAttrs opts the brand mark out of hx-boost when it points at the
+// homepage. The homepage is a site page with its own head (its
+// gs-page-version differs from the console's), so shell.js would discard a
+// boosted fetch of it and load it in full anyway; going straight to the full
+// load saves that round trip.
+func consoleBrandAttrs(d ConsoleShellData) templ.Attributes {
+	if consoleBrandHref(d) == "/" {
+		return templ.Attributes{"hx-boost": "false"}
+	}
+	return nil
+}
+
+// ConsoleShell is the canonical console page frame: ConsoleLayout plus the
+// top bar and the shell grid. Children render as the second grid row and are
+// expected to be the page's <main> (usually ConsoleMain).
+templ ConsoleShell(d ConsoleShellData) {
+	@ConsoleLayout(d.Title, d.CSRF, d.BodyClass) {
+		<div class={ consoleShellClass(d.Fixed) } data-console-shell={ consoleShellMode(d.Fixed) }>
+			@consoleTopBar(d)
+			if archived, canUnarchive := navRepoArchived(ctx, d); archived {
+				<div class="grid min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]">
+					@repoArchivedBanner(d.Namespace+"/"+d.Repo, canUnarchive)
+					{ children... }
+				</div>
+			} else {
+				{ children... }
+			}
+		</div>
+		if d.ChangelogCard {
+			@changelogLaunchCard()
+		}
+	}
+}
+
+// ConsoleMain is the standard scrolling content region under the top bar: a
+// full-height overflow-auto <main> holding one centered content column.
+// extra appends to the column's classes — at minimum a max-w-console-*
+// width, plus any page-specific layout (the repo page passes its two-column
+// grid here). The column always keeps the shared px-9 pt-8 pb-20 gutters and
+// their narrow-viewport overrides.
+templ ConsoleMain(extra string) {
+	<main class="min-h-0 overflow-auto bg-console-bg-0">
+		<div class={ "mx-auto px-9 pt-8 pb-20 max-console:px-[18px] max-console:pt-6 " + extra }>
+			{ children... }
+		</div>
+	</main>
+}
+
+// ConsoleBanner is the accent-tinted page banner (the "branch bar") shown at
+// the top of the branch, commits, merged-reviews, and commit-detail content
+// columns: blue left edge, soft gradient fill, wrapping flex row. Children
+// compose the row, usually starting with ConsoleBannerKicker.
+templ ConsoleBanner() {
+	<div class="c__rp-branchbar flex flex-wrap items-center gap-x-3 gap-y-1.5 mb-5 px-4 py-3 border border-console-blue/40 rounded bg-[linear-gradient(90deg,rgba(90,160,255,0.12),var(--color-console-bg-1)_60%)] shadow-[inset_3px_0_0_var(--color-console-blue)]">
+		{ children... }
+	</div>
+}
+
+// ConsoleBannerKicker is the small uppercase mono label opening a
+// ConsoleBanner row; children are the icon plus label text.
+templ ConsoleBannerKicker() {
+	<span class="inline-flex items-center gap-1.5 text-console-ink-50 font-console-mono text-[10px] tracking-[0.16em] uppercase">
+		{ children... }
+	</span>
+}
+
+// ReadOnlyBannerData configures the over-quota read-only banner (#187),
+// rendered at the top of the namespace home and repo home pages for viewers
+// who can act (see canActOnBillingBanner in ui/server): the namespace owner,
+// an org owner/admin, or a site admin. ExportCommand is the git-clone-mirror
+// line shown in the export disclosure -- concrete (one repo) on the repo
+// page, a "<repo>" placeholder on the namespace page. RepoNames lists the
+// namespace's repos next to that placeholder so the viewer knows what to
+// substitute; it is only ever populated on the namespace page, from data the
+// page already loaded for its own repo list (no new query).
+//
+// LimitClause and LimitDetail name the quota that froze the namespace and by
+// how much it is over (#229). BOTH ARE RENDERED VERBATIM AND NEITHER IS
+// COMPOSED HERE: ui/server fills them from billing.ReadOnlyReason.Clause()
+// and .Detail(), the same two methods the git transport 403, the pre-receive
+// rejection and the landing 402 quote, so the console and the CLI cannot
+// describe one freeze two ways. Do not add a switch on the limit to this
+// package; extend ReadOnlyReason instead.
+//
+// LimitClause is never empty in practice -- Clause() is nil-receiver safe and
+// yields the generic "over its plan limits" for a reason that could not be
+// identified -- so the sentence below always reads. LimitDetail IS often
+// empty (same nil case), and the detail line is skipped entirely rather than
+// rendered blank.
+type ReadOnlyBannerData struct {
+	Namespace     string
+	ExportCommand string
+	RepoNames     []string
+	LimitClause   string
+	LimitDetail   string
+}
+
+// exportRepoList renders the comma-joined repo-name hint under the export
+// command's <repo> placeholder (namespace page only).
+func exportRepoList(names []string) string {
+	return strings.Join(names, ", ")
+}
+
+// ReadOnlyBanner is the "namespace is over its plan limits" console banner:
+// one sentence naming the quota that was hit, an optional line quantifying
+// the overage, then three affordances -- email us, export (a per-repo
+// mirror-clone command with a copy button), and delete guidance. The delete
+// flow itself already works on read-only namespaces (#184); this only links
+// to it, it does not duplicate it.
+templ ReadOnlyBanner(d ReadOnlyBannerData) {
+	@ConsoleBanner() {
+		<div class="flex w-full flex-col gap-3">
+			@ConsoleBannerKicker() {
+				@icoLock("w-3 h-3 text-console-del")
+				READ ONLY
+			}
+			<p class="m-0 text-console-ink-65 font-sans text-[12px] leading-snug" data-readonly-copy>
+				This namespace is { d.LimitClause }, so repos are read only. Export repos you want to keep, delete repos to get under the limit, or email us to raise it.
+			</p>
+			if d.LimitDetail != "" {
+				<p class="m-0 text-console-ink-80 font-console-mono text-[11px]" data-readonly-detail>{ d.LimitDetail }</p>
+			}
+			<div class="flex flex-wrap items-start gap-x-5 gap-y-3">
+				<a
+					class={ setBtnClass("primary", false) }
+					href="mailto:dev@alethi.dev"
+					hx-boost="false"
+					data-readonly-contact
+				>Email us</a>
+				<details class="group/export min-w-0">
+					<summary class="inline-flex cursor-pointer list-none items-center gap-1 text-console-blue font-console-mono text-[10px] tracking-[0.1em] uppercase select-none hover:underline [&::-webkit-details-marker]:hidden">
+						@icoChevronRight("w-3 h-3 transition-transform group-open/export:rotate-90")
+						Export
+					</summary>
+					<div class="mt-2.5 flex max-w-[52ch] flex-col gap-2">
+						<p class="m-0 text-console-ink-65 font-sans text-[12px]">Clone a full mirror of any repo:</p>
+						<div class="flex items-center gap-2">
+							<code
+								id="export-command"
+								class="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded-[3px] border border-console-line-strong bg-console-bg-0 px-2.5 py-1.5 font-console-mono text-[11px] text-console-ink-80"
+							>{ d.ExportCommand }</code>
+							<button
+								type="button"
+								class={ setBtnClass("neutral", false) + " shrink-0" }
+								data-copy-from="#export-command"
+							>Copy</button>
+						</div>
+						if len(d.RepoNames) > 0 {
+							<p class="m-0 text-console-ink-50 font-console-mono text-[11px]" data-readonly-repo-list>Repos: { exportRepoList(d.RepoNames) }</p>
+						}
+					</div>
+				</details>
+				<div class="flex flex-col gap-1 text-console-ink-65 font-sans text-[12px] leading-snug">
+					<a
+						class="font-console-mono text-[10px] uppercase tracking-[0.08em] text-console-blue hover:underline"
+						href={ templ.URL("/" + d.Namespace) }
+						data-readonly-delete-link
+					>Delete repos</a>
+					<span>Open a repo and use Danger zone to delete it.</span>
+				</div>
+			</div>
+		</div>
+	}
+}
+
+// TrialBannerData configures the banner on a private repo whose
+// namespace's trial ended (billing/trial.go). Sentence is
+// billing.ReadOnlyReason.TrialSentence as a sentence, quoted verbatim so
+// the console and the push refusal read the same; BuyURL is its /buy link
+// and SettingsURL the repo settings page, where it can be made public.
+type TrialBannerData struct {
+	Sentence    string
+	BuyURL      string
+	SettingsURL string
+}
+
+// TrialBanner is the ended-trial console banner: the sentence, then buy a
+// plan or make the repo public.
+templ TrialBanner(d TrialBannerData) {
+	@ConsoleBanner() {
+		<div class="flex w-full flex-col gap-3">
+			@ConsoleBannerKicker() {
+				@icoLock("w-3 h-3 text-console-del")
+				READ ONLY
+			}
+			<p class="m-0 text-console-ink-65 font-sans text-[12px] leading-snug" data-trial-copy>{ d.Sentence }</p>
+			<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+				<a class={ setBtnClass("primary", false) } href={ templ.URL(d.BuyURL) } data-trial-buy>Buy a plan</a>
+				<a class={ setBtnClass("neutral", false) } href={ templ.URL(d.SettingsURL) } data-trial-settings>Make public</a>
+			</div>
+		</div>
+	}
+}
+
+// TrialWarningBannerData configures the banner on a private repo during
+// the last days of its namespace's trial. Sentence is
+// billing.TrialWarningSentence, quoted verbatim; BuyURL is the /buy link.
+type TrialWarningBannerData struct {
+	Sentence string
+	BuyURL   string
+}
+
+// TrialWarningBanner is the trial-ending console banner: the sentence and
+// a Buy a plan button.
+templ TrialWarningBanner(d TrialWarningBannerData) {
+	@ConsoleBanner() {
+		<div class="flex w-full flex-col gap-3">
+			@ConsoleBannerKicker() {
+				@icoClock("w-3 h-3 text-console-amber")
+				TRIAL
+			}
+			<p class="m-0 text-console-ink-65 font-sans text-[12px] leading-snug" data-trial-warning-copy>{ d.Sentence }</p>
+			<a class={ setBtnClass("primary", false) + " w-fit" } href={ templ.URL(d.BuyURL) } data-trial-warning-buy>Buy a plan</a>
+		</div>
+	}
+}
+
+// GraceBannerData configures the payment-grace ("dunning") banner (#187):
+// same pages, same visibility rule as ReadOnlyBannerData. The server never
+// returns both a ReadOnlyBannerData and a GraceBannerData for the same
+// request -- read-only wins when both would apply -- but the render sites
+// (repo.templ, repos.templ) still check ReadOnlyBanner first as a second
+// line of defense against stacking them.
+//
+// PaymentURL is optional: billingPaymentURL returns "" when ns has no
+// reachable billing page for the current viewer (a site admin viewing
+// someone else's personal namespace) -- GraceBanner then renders its
+// informational copy without the "Update payment" link/button rather than
+// pointing at a page that 404s.
+type GraceBannerData struct {
+	GraceEnds  string
+	PaymentURL string
+}
+
+// GraceBanner is the payment-grace ("dunning") console banner: a fixed
+// one-sentence explanation plus, when PaymentURL is set, an "Update payment"
+// affordance.
+templ GraceBanner(d GraceBannerData) {
+	@ConsoleBanner() {
+		<div class="flex w-full flex-col gap-3">
+			@ConsoleBannerKicker() {
+				@icoClock("w-3 h-3 text-console-amber")
+				PAYMENT
+			}
+			<p class="m-0 text-console-ink-65 font-sans text-[12px] leading-snug" data-grace-copy>
+				We could not charge your payment method. Your Pro plan stays active until { d.GraceEnds }. Update payment to keep it.
+			</p>
+			if d.PaymentURL != "" {
+				<a
+					class={ setBtnClass("primary", false) + " w-fit" }
+					href={ templ.URL(d.PaymentURL) }
+					data-grace-update-payment
+				>Update payment</a>
+			}
+		</div>
+	}
+}
+
+// ConsoleSectionHead is the underlined section heading used on the namespace
+// home: uppercase mono title — linking to the section's page when href is
+// non-empty — with a muted meta label (usually a count) on the right.
+templ ConsoleSectionHead(title string, href string, meta string) {
+	<div class="flex items-center justify-between gap-3 pb-[11px] mb-0.5 border-b border-console-line">
+		// The typography lives on the h2 (not an inner span/anchor) so the
+		// heading's line box is sized by the 12px type — an inner element
+		// would leave the h2's 13px strut deciding the height and nudge
+		// everything below down a pixel.
+		<h2 class="m-0 text-console-ink-95 font-console-mono text-[12px] font-semibold tracking-[0.14em] uppercase">
+			if href != "" {
+				<a class="no-underline transition-colors duration-100 hover:text-console-blue focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue focus-visible:outline-offset-[4px]" href={ templ.URL(href) }>{ title }</a>
+			} else {
+				{ title }
+			}
+		</h2>
+		<span class="text-console-ink-50 font-console-mono text-[11px]">{ meta }</span>
+	</div>
+}
+
+// consoleCardRowClass styles a bordered console list row (commit changelog,
+// merged reviews, branch stack): a rounded card that highlights on hover.
+// cols is the row's grid-cols-[...] template utility.
+func consoleCardRowClass(cols string) string {
+	return "grid items-center gap-3 px-3.5 py-3 border border-console-line-strong rounded bg-console-bg-1 no-underline hover:border-console-blue/45 hover:bg-console-bg-2 " + cols
+}
+
+// consoleMetaRowClass styles a flush console list row (issues, per-branch
+// reviews, recently-merged panel entries): baseline-aligned columns divided
+// by hairlines. cols is the row's grid-cols-[...] template utility.
+func consoleMetaRowClass(cols string) string {
+	return "grid items-baseline gap-2.5 px-3.5 py-[10px] border-b border-console-line last:border-b-0 hover:bg-console-bg-2 " + cols
+}
+
+// ConsoleLoadMore is the htmx pagination control under a console list: a
+// full-width dashed button that swaps its own wrapper (outerHTML) with the
+// next page's rows plus a fresh control. id names the wrapper (and the
+// hx-target); url is the ?fragment=1 endpoint for the next slice.
+templ ConsoleLoadMore(id string, testID string, url string) {
+	<div id={ id }>
+		<button
+			type="button"
+			data-testid={ testID }
+			class="inline-flex w-full items-center justify-center gap-1.5 px-3.5 py-2 rounded border border-dashed border-console-line-strong bg-console-bg-1 text-console-ink-50 hover:text-console-blue hover:border-console-blue/45 font-console-mono text-[11px] tracking-[0.06em] cursor-pointer"
+			hx-get={ url }
+			hx-target={ "#" + id }
+			hx-swap="outerHTML"
+		>@icoChevronDown("w-3 h-3")
+<span>Load more</span></button>
+	</div>
+}
+
+// ConsoleNavPill is a small bordered pill link for cross-page repo
+// navigation (Repo / Commits / Merged reviews).
+templ ConsoleNavPill(href string, label string) {
+	<a
+		class="inline-flex items-center px-2.5 py-1 rounded border border-console-line-strong bg-console-bg-2 text-console-ink-65 font-console-mono text-[10px] tracking-[0.08em] uppercase no-underline hover:text-console-blue hover:border-console-blue/45"
+		href={ templ.URL(href) }
+	>{ label }</a>
+}
+
+// navRepoArchived reports whether the page's repo is archived and whether
+// the viewer may unarchive it (NavInfo.RepoArchive).
+func navRepoArchived(ctx context.Context, d ConsoleShellData) (bool, bool) {
+	if d.Namespace == "" || d.Repo == "" {
+		return false, false
+	}
+	if f := navFrom(ctx).RepoArchive; f != nil {
+		return f(d.Namespace, d.Repo)
+	}
+	return false, false
+}
+
+// repoArchivedBanner is the strip under the top bar on every page of an
+// archived repo, with Unarchive for those who may.
+templ repoArchivedBanner(repo string, canUnarchive bool) {
+	<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-console-amber/30 bg-console-amber/10 px-4 py-2 font-sans text-[12.5px] text-console-ink-80 max-console:px-3" role="status" data-repo-archived-banner>
+		@icoLock("size-3.5 shrink-0 text-console-amber")
+		<span class="min-w-0 flex-1">This repository is archived. It is read-only.</span>
+		if canUnarchive {
+			<button type="button" class={ setBtnClass("neutral", true) } data-repo-archive data-repo={ repo } data-archived="false">Unarchive</button>
+		}
+	</div>
+}

@@ -1,0 +1,95 @@
+/* History page (/{ns}/{name}/history): the landed-together rail. */
+@layer components {
+  /* ── Rail cell (.c__hx-rl) ─────────────────────────────────────────────── *
+   * A faint vertical track runs through every row, and every review or
+   * commit is the same filled dot. Reviews that landed in one land action
+   * are joined by a violet line (landed): on the Reviews tab it starts at the stack
+   * marker on the group's caption row (--head) and runs down to the last
+   * row (--bot); a collapsed group's "show more" row carries it on (--tail).
+   * Commit runs on the Commits tab start at their first row (--top).       */
+  .c__hx-rl {
+    position: relative;
+    display: block;
+    min-height: 100%;
+  }
+  .c__hx-rl::before {
+    content: "";
+    position: absolute;
+    left: 9px;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--color-console-line);
+  }
+  .c__hx-rl b {
+    position: absolute;
+    left: 9px;
+    width: 2px;
+    background: var(--color-console-landed);
+  }
+  .c__hx-rl--top b,
+  .c__hx-rl--head b {
+    top: 50%;
+    bottom: 0;
+  }
+  .c__hx-rl--tail b {
+    top: 0;
+    height: 50%;
+  }
+  [data-open="true"] > * > .c__hx-rl--tail b {
+    display: none;
+  }
+  .c__hx-rl--mid b {
+    top: 0;
+    bottom: 0;
+  }
+  .c__hx-rl--bot b {
+    top: 0;
+    height: 50%;
+  }
+  .c__hx-rl i {
+    position: absolute;
+    left: 5px;
+    top: 50%;
+    margin-top: -5px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--color-console-landed);
+    box-shadow: 0 0 0 2px var(--color-console-bg-0);
+  }
+  /* The group marker: a stack icon in a ring, larger than the row dots. */
+  .c__hx-rl-mark {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    margin-top: -10px;
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    border: 2px solid var(--color-console-landed);
+    background: var(--color-console-bg-0);
+    color: var(--color-console-landed);
+  }
+
+  /* ── Per-day strip bars (.c__hx-bar) ───────────────────────────────────── *
+   * data-state is set by the server for UTC days and recomputed by
+   * history.js for the viewer's days.                                       */
+  .c__hx-bar {
+    background: color-mix(in srgb, var(--color-console-blue) 55%, transparent);
+  }
+  .c__hx-bar[data-state="zero"] {
+    background: color-mix(in srgb, var(--color-console-blue) 20%, transparent);
+  }
+  .c__hx-bar[data-state="today"],
+  .c__hx-bar[data-state="sel"],
+  .c__hx-bar:hover {
+    background: var(--color-console-blue);
+  }
+  .c__hx-bar[data-state="zero"]:hover {
+    background: color-mix(in srgb, var(--color-console-blue) 40%, transparent);
+  }
+}

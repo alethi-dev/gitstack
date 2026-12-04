@@ -1,0 +1,109 @@
+package views
+
+import "github.com/alethi-dev/gitstack/ui"
+
+// navAdminEntry is the console top bar's Admin control, just before the
+// queue: a 32px button-height link with the status dot, and a status
+// popover (adminNavPopoverBody) on hover or keyboard focus, drawn as a bar menu
+// panel. It is not a <details> menu (the link itself goes to /admin), so
+// shell.js keeps it apart from the bar's menus by hand: pointing at it or
+// focusing it closes any open menu, and Escape dismisses its popover
+// (data-dismissed) until the pointer and focus leave. Below the console
+// breakpoint the bar has no room for it; the account menu's Admin row and
+// the avatar's dot carry the same signal there.
+templ navAdminEntry(nav AdminNav) {
+	<div class="group/adminnav relative shrink-0 max-console:hidden" data-admin-nav>
+		<a
+			class="flex h-8 items-center gap-2 rounded-lg px-2.5 font-medium text-console-ink-80 no-underline hover:bg-console-bg-2 hover:text-console-ink-95 hover:no-underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-console-blue aria-[current=page]:bg-console-bg-3 aria-[current=page]:text-console-ink-95"
+			href="/admin"
+			aria-label={ nav.Label }
+			if nav.Current {
+				aria-current="page"
+			}
+			data-admin-nav-link
+		>
+			<span class={ adminDotClass(nav.State) } data-admin-nav-dot={ nav.State } aria-hidden="true"></span>
+			Admin
+		</a>
+		<div class="invisible absolute right-0 top-full z-50 w-[288px] pt-1.5 opacity-0 transition-opacity duration-100 group-hover/adminnav:visible group-hover/adminnav:opacity-100 group-focus-within/adminnav:visible group-focus-within/adminnav:opacity-100 group-data-[dismissed]/adminnav:invisible! group-data-[dismissed]/adminnav:opacity-0!" data-admin-popover>
+			<div class="rounded-xl border border-console-line-strong bg-console-bg-2 p-3 text-console-ink-65 font-console-mono text-[11px] shadow-[0_16px_40px_rgba(0,0,0,0.5)] in-data-[theme=light]:shadow-[0_12px_32px_rgba(20,24,31,0.16)]">
+				@adminNavPopoverBody(nav)
+			</div>
+		</div>
+	</div>
+}
+
+// adminNavPopoverBody is the status popover's content: the overall line, the
+// first thing needing a look, three mini stats, and the way in.
+templ adminNavPopoverBody(nav AdminNav) {
+	<div class="flex items-center gap-2">
+		<span class={ adminDotClass(nav.State) } aria-hidden="true"></span>
+		<span class="min-w-0 truncate text-console-ink-95 font-semibold">{ nav.Summary }</span>
+		<span class="ml-auto shrink-0 text-console-ink-50">{ nav.Ratio }</span>
+	</div>
+	if nav.Attention != "" {
+		<a class="block mt-2 text-console-ink-80 font-sans text-[12px] leading-snug no-underline hover:text-console-blue" href={ templ.URL(nav.AttentionURL) }>{ nav.Attention }</a>
+	}
+	<dl class="grid grid-cols-3 gap-1.5 m-0 mt-3">
+		@adminNavStat("uptime", nav.Uptime)
+		@adminNavStat("cache", nav.Cache)
+		@adminNavStat("active 1d", nav.Active1d)
+	</dl>
+	<div class="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-console-line">
+		<a class="text-console-blue font-semibold no-underline hover:underline" href="/admin">Open admin</a>
+		<span class="text-console-ink-50" aria-hidden="true">
+			<kbd class={ adminKbdClass() }>g</kbd> <kbd class={ adminKbdClass() }>a</kbd>
+		</span>
+	</div>
+}
+
+templ adminNavStat(label string, value string) {
+	<div class="min-w-0 rounded border border-console-line bg-console-bg-0 px-2 py-1.5">
+		<dt class="truncate text-console-ink-50 text-[9px] tracking-[0.08em] uppercase">{ label }</dt>
+		<dd class="m-0 mt-0.5 truncate text-console-ink-95 text-[12px]">{ value }</dd>
+	</div>
+}
+
+// navAdminMenuRow is the account menu's Admin row, for site admins: the dot
+// and the label over a one-line status. It is the admin way in on narrow
+// screens, where the bar's Admin entry is hidden.
+templ navAdminMenuRow(nav AdminNav) {
+	<a
+		class={ navMenuItemClass("w-full py-1.5 font-sans text-[13px]") }
+		href="/admin"
+		aria-label={ nav.Label }
+		if nav.Current {
+			aria-current="page"
+		}
+		data-nav-item
+		data-admin-nav-link
+	>
+		<span class="flex w-4 shrink-0 justify-center" aria-hidden="true">
+			<span class={ adminDotClass(nav.State) }></span>
+		</span>
+		<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+			<span>Admin</span>
+			<span class="truncate text-[11px] text-console-ink-50">{ nav.Summary }, { nav.Ratio }</span>
+		</span>
+	</a>
+}
+
+// navAccountAdminDot marks the avatar when the admin state is not OK, so the
+// signal survives the bar's Admin entry being hidden on narrow screens.
+templ navAccountAdminDot() {
+	if navAccountAdminDotShown(ctx) {
+		{{ nav, _ := adminNavFrom(ctx) }}
+		<span class={ adminDotClass(nav.State) + " pointer-events-none absolute -right-0.5 -top-0.5 ring-2 ring-console-bg-1" } data-admin-menu-dot={ nav.State } aria-hidden="true"></span>
+	}
+}
+
+// adminShortcutScript loads the "g a" admin shortcut, only for site admins.
+templ adminShortcutScript() {
+	if _, ok := adminNavFrom(ctx); ok {
+		<script src={ ui.AssetURL("admin-nav.js") } defer></script>
+	}
+}
+
+func adminKbdClass() string {
+	return "inline-block min-w-[16px] rounded-[3px] border border-console-line-strong bg-console-bg-2 px-1 text-center text-console-ink-80 text-[10px]"
+}

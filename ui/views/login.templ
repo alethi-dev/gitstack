@@ -1,0 +1,285 @@
+package views
+
+import (
+	"net/url"
+
+	"github.com/alethi-dev/gitstack/ui"
+)
+
+// LoginPage renders the sign-in page. The primary CTA links to
+// /auth/github/start, which bounces through GitHub and returns to
+// `next` via /auth/github/callback.
+//
+// `errMsg` is non-empty when the previous attempt failed (e.g. the
+// signup gate rejected the GitHub user); the message renders above
+// the CTA.
+//
+// `githubOAuth` mirrors whether cfg.GitHubOAuth.ClientID is set —
+// equivalent to "is /auth/github/start mounted." When false, the
+// GitHub button is hidden so users don't click a 404.
+//
+// `devAuth` mirrors cfg.Auth.DevAuth. When true (local sandbox /
+// integration suite / self-host without an OAuth app), a stub
+// dev-login form renders below the GitHub button; submitting it
+// POSTs JSON to /auth/dev/login (login.js) and redirects to `next`
+// on success. The form is server-rendered behind the same flag the
+// route itself is gated on, so production builds never expose it.
+//
+// `passkeys` shows "Sign in with passkey" (passkeys.js runs the ceremony):
+// the server's public URL can have a relying party.
+//
+// `oidc` is the OIDC provider's name, "" when none is configured: its
+// button links to /auth/oidc/start. Every method's button is the same
+// neutral weight, so none reads as the one to pick.
+//
+// `signupOpen` links to /signup ("Create account") in the panel's
+// footer: the visitor could create an account now.
+//
+// `campaign` is the landing visit's attribution as an encoded query: its
+// utm_* params, else ref=<referring domain>, "" when there is neither. The
+// GitHub button forwards it to /auth/github/start so the signup analytics
+// event can be attributed.
+//
+// `linkGitHub` adds, under a GitHub signup's refusal, "Already have an
+// account? Add this GitHub to it" (/signup/link), for the refused signup
+// the browser keeps.
+//
+// With no method at all (no_sign_in_method) the page names the fixes
+// instead of a dead end (loginNoMethod). The server refuses to start
+// then, so only a server whose methods change under it reaches it.
+templ LoginPage(next, campaign, errCode, errMsg, oidc string, githubOAuth, passkeys, signupOpen, devAuth, linkGitHub bool) {
+	@authPage("Sign in", "page-console page-login") {
+		// Every "you cannot sign up right now" refusal pitches the waitlist:
+		// allowlist miss, closed signups, and the user cap (#249). Transient
+		// refusals (cancelled, throttled) keep the sign-in button instead so
+		// retrying stays one click away.
+		if loginWaitlist(errCode) {
+			@authHeader("Join the waitlist", 0)
+			@authBody() {
+				@authNote(ToneAmber, nil) {
+					{ errMsg }
+				}
+				if linkGitHub {
+					@loginLinkGitHub()
+				}
+				// The footer's button submits this form (form="..."), so
+				// the dev sign-in form below can sit in the same body.
+				<form id="gs-waitlist-form" action="/api/subscribe" method="post" hx-boost="false" class="flex flex-col gap-2" data-subscribe>
+					<input type="hidden" name="list" value="waitlist"/>
+					<input type="hidden" name="source" value="login"/>
+					@emailSignupHoneypot()
+					<label for="gs-waitlist-email" class={ authLabelClass }>Email</label>
+					<input
+						id="gs-waitlist-email"
+						name="email"
+						type="email"
+						required
+						autocomplete="email"
+						placeholder="you@example.com"
+						class={ authInputClass }
+					/>
+					<span id="gs-waitlist-status" class="text-[12px] leading-[1.45] text-console-del empty:hidden" aria-live="polite" data-subscribe-status></span>
+				</form>
+				if devAuth {
+					@loginDevForm(next)
+				}
+			}
+			@authFooter() {
+				<button type="submit" form="gs-waitlist-form" class="gs-btn gs-btn-primary" data-subscribe-submit data-busy-label="Joining...">Join waitlist</button>
+				<span class={ setTagClass(ToneGreen) } data-subscribe-done="gs-waitlist-form" hidden>
+					@signupCheckIcon("size-2.5 flex-none")
+					Joined
+				</span>
+			}
+		} else if !githubOAuth && !passkeys && oidc == "" && !devAuth {
+			@loginNoMethod()
+		} else {
+			@authHeader("Sign in", 0)
+			@authBody() {
+				if errMsg != "" {
+					@authNote(ToneRed, nil) {
+						{ errMsg }
+					}
+				}
+				if linkGitHub {
+					@loginLinkGitHub()
+				}
+				if githubOAuth {
+					// OAuth must leave the page through a top-level browser
+					// navigation; htmx would otherwise XHR the GitHub redirect.
+					<a
+						class="gs-btn gs-btn-secondary h-9 w-full gap-2"
+						href={ templ.SafeURL(githubStartURL(next, campaign)) }
+						hx-boost="false"
+					>
+						@authGitHubLabel("Sign in with GitHub")
+					</a>
+				}
+				if oidc != "" {
+					// A top-level navigation, like GitHub's: the provider's page
+					// cannot load in an htmx request.
+					<a
+						class="gs-btn gs-btn-secondary h-9 w-full gap-2"
+						href={ templ.SafeURL("/auth/oidc/start?next=" + next) }
+						hx-boost="false"
+						data-oidc-signin
+					>
+						@OIDCMark(oidc, "size-3.5 flex-none")
+						{ "Sign in with " + oidc }
+					</a>
+				}
+				if passkeys {
+					<div class="flex flex-col gap-2" data-passkey-scope>
+						<button
+							type="button"
+							class="gs-btn gs-btn-secondary h-9 w-full gap-2"
+							data-passkey-signin
+							data-next={ loginNextPath(next) }
+						>
+							@PasskeyMark("size-3.5 flex-none")
+							Sign in with passkey
+						</button>
+						@authPasskeyStatus()
+					</div>
+				}
+				<p class="m-0 text-center text-[12.5px]">
+					<a class={ authLinkClass } href="/login/recovery-code" data-login-recovery-code>Use a recovery code</a>
+				</p>
+				if devAuth {
+					@loginDevForm(next)
+				}
+			}
+			if signupOpen {
+				@authFooter() {
+					@authFooterNote() {
+						New to GitStack? <a class={ authLinkClass } href={ templ.SafeURL(signupURL(next, campaign)) } data-login-signup>Create account</a>
+					}
+				}
+			}
+		}
+		// The waitlist (subscribe.js) and dev sign-in (login.js) forms'
+		// behavior (a full page load runs them; the forms post JSON).
+		if loginWaitlist(errCode) {
+			<script src={ ui.AssetURL("subscribe.js") } defer></script>
+		}
+		<script src={ ui.AssetURL("login.js") } defer></script>
+		if passkeys {
+			<script src={ ui.AssetURL("passkeys.js") } defer></script>
+		}
+	}
+}
+
+// loginLinkGitHub is the refused GitHub signup's way to an account the
+// person has.
+templ loginLinkGitHub() {
+	<p class="m-0 text-[12.5px] leading-[1.5] text-console-ink-65" data-login-link-github>
+		Already have an account? <a class={ authLinkClass } href="/signup/link" hx-boost="false">Add this GitHub to it</a>
+	</p>
+}
+
+// loginNoMethod is the setup error of a server with no usable sign-in
+// method: the four ways to give it one
+// (docs/design/2026-11-01-sign-in.md, "A server with no usable method").
+templ loginNoMethod() {
+	@authHeader("Sign in to GitStack", 0)
+	@authBody() {
+		@authNote(ToneAmber, templ.Attributes{"data-login-no-method": true}) {
+			This server has no sign-in method set up. An operator can add one.
+		}
+		<ul class="m-0 flex list-none flex-col gap-2.5 p-0 text-[12.5px] leading-[1.5] text-console-ink-80">
+			@loginFix("GitHub sign-in", "GITSTACK_GH_CLIENT_ID", "GITSTACK_GH_CLIENT_SECRET")
+			@loginFix("An OIDC provider", "GITSTACK_OIDC_ISSUER", "GITSTACK_OIDC_CLIENT_ID")
+			@loginFix("Passkeys behind a proxy with a domain name and TLS", "GITSTACK_PUBLIC_URL=https://<domain>")
+			@loginFix("Passkeys over an SSH tunnel", "GITSTACK_PUBLIC_URL=http://localhost:<port>")
+		</ul>
+	}
+}
+
+// loginFix is one way to give the server a sign-in method, and the
+// variables it takes.
+templ loginFix(label string, vars ...string) {
+	<li class="flex min-w-0 flex-col gap-1" data-login-fix>
+		<span class="font-medium text-console-ink-95">{ label }</span>
+		<span class="flex min-w-0 flex-wrap gap-1.5">
+			for _, v := range vars {
+				<code class={ loginCodeClass + " break-all" }>{ v }</code>
+			}
+		</span>
+	</li>
+}
+
+// loginDevForm is the local dev sign-in, under a hairline below the GitHub
+// button (or alone at the top of the body). Its script posts the handle as
+// JSON to the form's action and continues to data-next.
+templ loginDevForm(next string) {
+	<div class="flex flex-col gap-2 border-t border-console-line pt-4 first:border-t-0 first:pt-0">
+		<label for="gs-dev-handle" class={ authLabelClass }>Local dev</label>
+		<form id="gs-dev-login-form" action="/auth/dev/login" method="post" hx-boost="false" class="grid grid-cols-[minmax(0,1fr)_auto] gap-2" data-next={ next } data-continue="/login/continue?next=">
+			<input
+				id="gs-dev-handle"
+				name="handle"
+				type="text"
+				required
+				autocomplete="off"
+				autocapitalize="none"
+				spellcheck="false"
+				placeholder="handle"
+				class={ authInputClass }
+			/>
+			<button class="gs-btn gs-btn-secondary h-9" type="submit">Sign in</button>
+		</form>
+		<span id="gs-dev-login-err" class="text-[12px] leading-[1.45] text-console-del empty:hidden"></span>
+	</div>
+}
+
+// loginWaitlist reports whether the refusal errCode pitches the waitlist.
+func loginWaitlist(errCode string) bool {
+	return errCode == "not_allowed" || errCode == "signup_closed" || errCode == "server_full"
+}
+
+// loginCodeClass is an environment variable named in the page's copy.
+const loginCodeClass = "rounded-[3px] bg-console-bg-2 px-1 py-px font-console-mono text-[12px] text-console-ink-95"
+
+templ GitHubMark(cls string) {
+	<svg
+		class={ cls }
+		viewBox="0 0 16 16"
+		aria-hidden="true"
+		focusable="false"
+	>
+		<path
+			fill="currentColor"
+			d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.55 7.55 0 0 1 8 3.87c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.19 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
+		></path>
+	</svg>
+}
+
+// loginNextPath is the page's already-encoded next as a path, for the
+// passkey button (the server checks it again).
+func loginNextPath(encoded string) string {
+	p, err := url.QueryUnescape(encoded)
+	if err != nil {
+		return ""
+	}
+	return p
+}
+
+// signupURL is the Create account link: the signup page with the same
+// already-encoded next and attribution the GitHub button carries.
+func signupURL(next, campaign string) string {
+	u := "/signup?next=" + next
+	if campaign != "" {
+		u += "&" + campaign
+	}
+	return u
+}
+
+// githubStartURL is the GitHub button's target: the already-encoded next
+// param plus the landing visit's encoded attribution, when there is one.
+func githubStartURL(next, campaign string) string {
+	u := "/auth/github/start?next=" + next
+	if campaign != "" {
+		u += "&" + campaign
+	}
+	return u
+}

@@ -1,0 +1,272 @@
+package views
+
+import (
+	"strconv"
+
+	"github.com/alethi-dev/gitstack/internal/buildinfo"
+	"github.com/alethi-dev/gitstack/ui/theme"
+)
+
+// The top bar's right-hand viewer controls: for a signed-in viewer the Admin
+// entry (admin_nav.templ; site admins only), the queue (navbar_queue.templ),
+// the help menu, and the account menu; for a signed-out visitor the help
+// menu and a Sign in link. The help and account menus hold only links, so
+// they render inline with the page.
+
+// navViewerControls renders the viewer's side of the bar.
+templ navViewerControls() {
+	if v := navFrom(ctx).Viewer; v != nil {
+		if nav, ok := adminNavFrom(ctx); ok {
+			@navAdminEntry(nav)
+		}
+		@navQueueButton()
+		<div class="max-console:hidden">
+			@navHelpMenu(true)
+		</div>
+		@navAccountMenu(*v)
+	} else {
+		@navHelpMenu(false)
+		// hx-boost="false": the login page drives its waitlist/dev-login
+		// forms with inline scripts that run under their own response's CSP
+		// nonce, so it must arrive as a full document load.
+		<a class="inline-flex h-8 shrink-0 items-center rounded-lg border border-console-line-strong bg-console-bg-2 px-3 font-medium text-console-ink-95 no-underline hover:border-console-blue/45 hover:no-underline" href={ templ.SafeURL(LoginHref(ctx)) } hx-boost="false" data-nav-sign-in>Sign in</a>
+	}
+}
+
+// navMenuRowClass styles a menu row with an icon, label, and optional
+// trailing hint.
+func navMenuRowClass() string {
+	return navMenuItemClass("h-[34px] w-full cursor-pointer border-0 bg-transparent text-left font-sans text-[13px]")
+}
+
+// navHelpMenu is the question-mark menu: docs and feedback. A signed-out
+// visitor has no account menu, so their help menu also carries the theme
+// switch; "Send feedback" is signed-in only, like the feedback dialog. A
+// signed-in viewer also gets What's new (whats_new.templ): an unread dot on
+// the icon and a first row that opens the changelog panel. The summary is
+// labelled by its text, not aria-label, so the dot's hidden count reads as
+// part of it and leaves with it.
+templ navHelpMenu(signedIn bool) {
+	<details class="group/navhelp relative shrink-0" data-console-menu data-nav-menu="help">
+		<summary
+			class={ navMenuSummaryClass("relative flex h-8 w-8 items-center justify-center rounded-lg text-console-ink-65 hover:bg-console-bg-2 hover:text-console-ink-95 group-open/navhelp:bg-console-bg-3 group-open/navhelp:text-console-ink-95") }
+		>
+			@icoHelp("h-[18px] w-[18px]")
+			<span class="sr-only">Help and docs</span>
+			if signedIn {
+				@navChangelogDot(navChangelogUnread(ctx))
+			}
+		</summary>
+		// data-view="whats-new" (set by shell.js) widens the popover for the
+		// What's new panel, which brings its own padding.
+		<div class={ navPopoverClass("right-0 w-[248px] data-[view=whats-new]:w-[400px] data-[view=whats-new]:p-0") } data-nav-help-popover>
+			<nav class="flex flex-col" aria-label="Help" data-nav-body>
+				if signedIn {
+					@navWhatsNewRow()
+				}
+				@navHelpLinks(signedIn)
+				if !signedIn {
+					@navMenuDivider()
+					@navThemeControl()
+				}
+				if signedIn {
+					@navMenuDivider()
+					@navHelpBuildFooter()
+				}
+			</nav>
+			if signedIn {
+				@navWhatsNewSlot()
+			}
+		</div>
+	</details>
+}
+
+// navHelpLinks are the docs and feedback rows the help and account menus
+// share.
+templ navHelpLinks(signedIn bool) {
+	// hx-boost="false": /docs is a site page with its own head
+	// (views.SiteLayout), so it loads in full; a boosted fetch would only be
+	// discarded for a full load (ui.SitePageVersion).
+	<a class={ navMenuRowClass() } href={ templ.URL(SiteHref(ctx, DocsHomeHref())) } hx-boost="false" data-nav-item>
+		@icoBook("h-4 w-4 shrink-0 text-console-ink-65")
+		<span class="flex-1">Docs</span>
+		@icoExternal("h-[13px] w-[13px] shrink-0 text-console-ink-50")
+	</a>
+	if signedIn {
+		// Opens the feedback dialog in place.
+		<a
+			class={ navMenuRowClass() }
+			href="/_feedback"
+			hx-get="/_feedback/panel"
+			hx-target="#gs-feedback-shell"
+			hx-swap="innerHTML"
+			hx-push-url="false"
+			data-nav-item
+		>
+			@icoMessage("h-4 w-4 shrink-0 text-console-ink-65")
+			<span class="flex-1">Send feedback</span>
+		</a>
+	}
+	// The public board of feature requests and bug reports, readable signed
+	// in or out.
+	<a class={ navMenuRowClass() } href="/_feedback/board" data-nav-item>
+		@icoBulb("h-4 w-4 shrink-0 text-console-ink-65")
+		<span class="flex-1">Feedback board</span>
+	</a>
+}
+
+// navHelpBuildFooter names the running server build and copies the debug
+// info a bug report needs (debug-info.js, keyed off data-copy-debug-info).
+templ navHelpBuildFooter() {
+	<div class="flex items-center gap-2 py-0.5 pr-0.5 pl-2.5" data-nav-build>
+		<div class="flex min-w-0 flex-1 flex-col">
+			<span class="text-[12px] leading-4 text-console-ink-50">Build</span>
+			<span class="truncate font-console-mono text-[11.5px] leading-4 text-console-ink-80" data-nav-build-id>{ buildinfo.Version }</span>
+		</div>
+		@copyDebugInfoButton()
+	</div>
+}
+
+// copyDebugInfoButton is the 28px icon button that copies the debug info
+// blob. debug-info.js handles the click (a delegated listener, so the
+// button works in lazily loaded fragments too) and swaps the copy icon for
+// the check for a moment; both icons are in the markup, so nothing moves.
+templ copyDebugInfoButton() {
+	<button
+		type="button"
+		class="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-console-ink-65 hover:bg-console-bg-3 hover:text-console-ink-95 focus-visible:bg-console-bg-3 focus-visible:text-console-ink-95 focus-visible:outline-none data-[copy-state=copied]:text-console-add"
+		aria-label="Copy debug info"
+		title="Copy debug info"
+		data-copy-debug-info
+	>
+		<span class="inline-flex" data-copy-icon="idle">
+			@icoCopy("h-[15px] w-[15px]")
+		</span>
+		<span class="inline-flex" data-copy-icon="done" hidden>
+			@icoCheck("h-[15px] w-[15px]")
+		</span>
+	</button>
+}
+
+// navThemeControl is the Dark / Light switch and, under it, the Default /
+// Vivid palette switch: two independent axes. The server marks the current
+// values; shell.js flips data-theme / data-palette and their cookies
+// (gs_theme, gs_palette) and keeps aria-checked in sync.
+templ navThemeControl() {
+	@navSegmentRow("nav-theme-label", "Theme") {
+		@navThemeOption(theme.Dark, "Dark")
+		@navThemeOption(theme.Light, "Light")
+	}
+	@navSegmentRow("nav-palette-label", "Palette") {
+		@navPaletteOption(theme.Default, "Default")
+		@navPaletteOption(theme.Vivid, "Vivid")
+	}
+}
+
+// navSegmentRow is one labeled segmented switch row in a menu; its children
+// are the role="radio" options.
+templ navSegmentRow(labelID, label string) {
+	<div class="flex h-10 items-center justify-between pr-1.5 pl-2.5">
+		<span class="text-console-ink-80" id={ labelID }>{ label }</span>
+		<div class="flex gap-0.5 rounded-[7px] border border-console-line bg-console-bg-0 p-0.5" role="radiogroup" aria-labelledby={ labelID }>
+			{ children... }
+		</div>
+	</div>
+}
+
+const navSegmentOptionClass = "h-6 cursor-pointer rounded-[5px] border-0 bg-transparent px-2 font-sans text-[12px] text-console-ink-65 hover:text-console-ink-95 aria-checked:bg-console-bg-3 aria-checked:text-console-ink-95"
+
+templ navThemeOption(value string, label string) {
+	<button
+		type="button"
+		class={ navSegmentOptionClass }
+		role="radio"
+		aria-checked={ strconv.FormatBool(theme.FromContext(ctx) == value) }
+		data-theme-set={ value }
+	>{ label }</button>
+}
+
+templ navPaletteOption(value string, label string) {
+	<button
+		type="button"
+		class={ navSegmentOptionClass }
+		role="radio"
+		aria-checked={ strconv.FormatBool(theme.PaletteFromContext(ctx) == value) }
+		data-palette-set={ value }
+	>{ label }</button>
+}
+
+// navAccountPlanLine is the account menu header's second line.
+func navAccountPlanLine(v NavViewer) string {
+	if v.Plan == "" {
+		return "Personal namespace"
+	}
+	return "Personal namespace · " + v.Plan
+}
+
+// navAccountMenu is the avatar button and its menu: the viewer's places,
+// settings, theme, help, and sign out.
+templ navAccountMenu(v NavViewer) {
+	<details class="group/navacct relative shrink-0" data-console-menu data-nav-menu="account">
+		<summary
+			class={ navMenuSummaryClass("relative flex h-8 w-8 items-center justify-center rounded-full bg-console-blue/30 text-[13px] font-semibold text-console-ink-95 hover:bg-console-blue/40 group-open/navacct:ring-2 group-open/navacct:ring-console-blue group-open/navacct:ring-offset-2 group-open/navacct:ring-offset-console-bg-1") }
+			aria-label={ navAccountLabel(ctx, v.Handle) }
+			data-nav-account={ v.Handle }
+		>
+			<span>{ navInitial(v.Handle) }</span>
+			if v.AvatarURL != "" {
+				<img class="absolute inset-0 h-full w-full rounded-full object-cover" src={ v.AvatarURL } alt="" data-remove-on-error/>
+			}
+			@navAccountAdminDot()
+			@navAccountChangelogDot(navChangelogUnread(ctx))
+		</summary>
+		<div class={ navAccountPanelClass("right-0 w-[288px]") }>
+			<nav class="flex flex-col" aria-label="Account" data-nav-body>
+				<div class="flex items-center gap-2.5 px-2.5 pt-2.5 pb-3">
+					@navAvatar(v.Handle, false, v.AvatarURL, "h-9 w-9 text-[15px]")
+					<span class="flex min-w-0 flex-col gap-0.5">
+						<span class="truncate text-[14px] font-semibold text-console-ink-95">{ v.Handle }</span>
+						<span class="truncate text-[12px] text-console-ink-50" data-nav-plan>{ navAccountPlanLine(v) }</span>
+					</span>
+				</div>
+				@navMenuDivider()
+				<a class={ navMenuRowClass() } href="/dashboard" data-nav-item>
+					@icoHome("h-4 w-4 shrink-0 text-console-ink-65")
+					<span class="flex-1">Dashboard</span>
+				</a>
+				if nav, ok := adminNavFrom(ctx); ok {
+					@navAdminMenuRow(nav)
+				}
+				@navMenuDivider()
+				// hx-boost="false": /settings is one page of sections and a
+				// full document load, so its own script (settings.js)
+				// initializes against a fresh page. The rows jump to their
+				// section's anchor.
+				<a class={ navMenuRowClass() } href="/settings" hx-boost="false" data-nav-item>
+					@icoSliders("h-4 w-4 shrink-0 text-console-ink-65")
+					<span class="flex-1">Settings</span>
+				</a>
+				<a class={ navMenuRowClass() } href="/settings#billing" hx-boost="false" data-nav-item>
+					@icoCard("h-4 w-4 shrink-0 text-console-ink-65")
+					<span class="flex-1">Billing and plan</span>
+				</a>
+				<a class={ navMenuRowClass() } href="/settings#devices" hx-boost="false" data-nav-item>
+					@icoMonitor("h-4 w-4 shrink-0 text-console-ink-65")
+					<span class="flex-1">Devices</span>
+				</a>
+				@navMenuDivider()
+				@navThemeControl()
+				@navMenuDivider()
+				@navAccountWhatsNewRow()
+				@navHelpLinks(true)
+				@navMenuDivider()
+				<form class="m-0" method="post" action="/logout" hx-boost="false">
+					<button class={ navMenuRowClass() } type="submit" data-nav-item data-nav-sign-out>
+						@icoSignOut("h-4 w-4 shrink-0 text-console-ink-65")
+						<span class="flex-1">Sign out</span>
+					</button>
+				</form>
+			</nav>
+		</div>
+	</details>
+}

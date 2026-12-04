@@ -1,0 +1,241 @@
+package views
+
+import (
+	"path"
+	"strconv"
+)
+
+// The global search's "Code matches" view: every code match for the query
+// in the page's repo, grouped by file, with a highlighted preview of the
+// selected one. It opens inside the search panel (navCodeView) from the
+// quick list's "All N code matches" row or Cmd/Ctrl+Enter; ui/server
+// serves its two fragments (NavCodeResults, NavCodePreview) and shell.js
+// drives it: the same input re-runs the code search as the viewer types,
+// arrow keys move through the matches, Enter opens one at its line, and
+// Escape goes back to the quick list.
+
+// NavCode is one code search's matches.
+type NavCode struct {
+	Query string
+	// Error explains a pattern or path filter the engine refused, or a
+	// search that could not run.
+	Error string
+	Files []NavCodeFile
+	// Matches and FileCount count the matching lines and files shown.
+	Matches   int
+	FileCount int
+	// More is set when the engine stopped short (a result cap or its
+	// deadline), so more matches may exist.
+	More bool
+}
+
+// NavCodeFile is one file's matching lines.
+type NavCodeFile struct {
+	Path  string
+	Lines []NavCodeLine
+}
+
+// NavCodeLine is one matching line: a link to the file at the line.
+type NavCodeLine struct {
+	Line int
+	URL  string
+	Segs []NavSearchSeg
+}
+
+// NavCodePreview is the lines around one match.
+type NavCodePreview struct {
+	Path string
+	Line int
+	// URL opens the file at Line.
+	URL string
+	// Func is the enclosing declaration's name, when the language's block
+	// query finds one.
+	Func string
+	// Note replaces the lines when there is nothing to show (a file that
+	// is gone, binary, or too large).
+	Note  string
+	Lines []NavCodePreviewLine
+}
+
+// NavCodePreviewLine is one preview line. HTML, when set, is the
+// highlighter's markup for the line (ui/server escapes every byte of
+// file text in it and adds only its own token spans and <mark>s);
+// otherwise Segs is the plain text with the matches marked.
+type NavCodePreviewLine struct {
+	No      int
+	HTML    string
+	Segs    []NavSearchSeg
+	Current bool
+}
+
+// Label is the footer count: "12 matches in 3 files".
+func (c NavCode) Label() string {
+	plus := ""
+	if c.More {
+		plus = "+"
+	}
+	return strconv.Itoa(c.Matches) + plus + " " + plural(c.Matches, "match", "matches") +
+		" in " + strconv.Itoa(c.FileCount) + plus + " " + plural(c.FileCount, "file", "files")
+}
+
+// navCodeDir is a path's directory, "" for a top-level file.
+func navCodeDir(p string) string {
+	if d := path.Dir(p); d != "." {
+		return d
+	}
+	return ""
+}
+
+// navCodeToggleClass styles an option toggle; aria-pressed lights it.
+func navCodeToggleClass() string {
+	return "flex h-[26px] min-w-[28px] cursor-pointer items-center justify-center rounded-[6px] border-0 bg-transparent px-1 font-console-mono text-[12px] text-console-ink-65 hover:bg-console-bg-3 hover:text-console-ink-95 aria-pressed:bg-console-blue-bg aria-pressed:text-console-blue focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue"
+}
+
+// navCodeView is the code matches view inside the search panel, hidden
+// until shell.js sets data-code on the search root. Its fields ride along
+// on both fragment requests: the options here, the page's repo and rev
+// from the panel header, and the query from the input. The two fragment
+// containers disinherit their htmx attributes, so a boosted match link
+// inside them never sends the search fields along.
+templ navCodeView() {
+	<div class="hidden min-h-0 flex-1 flex-col group-data-code/gsearch:flex" data-global-search-code>
+		<div class="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-console-line-strong px-3 py-2" id="global-search-code-params">
+			<button type="button" class="flex h-7 cursor-pointer items-center gap-1.5 rounded-[6px] border-0 bg-transparent pr-2.5 pl-1.5 text-[12.5px] text-console-ink-65 hover:bg-console-bg-3 hover:text-console-ink-95 focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue" data-code-back>
+				@icoArrowLeft("h-[14px] w-[14px] shrink-0")
+				All results
+			</button>
+			<span class="text-[13px] font-medium text-console-ink-95">Code matches</span>
+			<span class="mx-1.5 h-5 w-px bg-console-line-strong max-console:hidden" aria-hidden="true"></span>
+			<div class="flex items-center gap-0.5" role="group" aria-label="Match options">
+				<input type="hidden" name="case" value="" data-code-option="case"/>
+				<input type="hidden" name="word" value="" data-code-option="word"/>
+				<input type="hidden" name="regex" value="" data-code-option="regex"/>
+				<button type="button" class={ navCodeToggleClass() } aria-label="Match case" title="Match case" aria-pressed="false" data-code-toggle="case">Aa</button>
+				<button type="button" class={ navCodeToggleClass() } aria-label="Whole word" title="Whole word" aria-pressed="false" data-code-toggle="word">W</button>
+				<button type="button" class={ navCodeToggleClass() } aria-label="Regular expression" title="Regular expression (RE2)" aria-pressed="false" data-code-toggle="regex">.*</button>
+			</div>
+			<label class="ml-1.5 flex h-7 min-w-[180px] flex-1 items-center gap-1.5 rounded-[6px] border border-console-line bg-console-bg-1 px-2.5 text-console-ink-50 focus-within:border-console-blue/60 max-console:ml-0 max-console:basis-full">
+				@icoFilter("h-3 w-3 shrink-0")
+				<input
+					type="text"
+					name="paths"
+					class="min-w-0 flex-1 border-0 bg-transparent p-0 font-console-mono text-[12px] text-console-ink-95 outline-none placeholder:text-console-ink-50 focus-visible:outline-none"
+					aria-label="Limit to paths"
+					placeholder="Paths, e.g. ui/** -*_test.go"
+					autocomplete="off"
+					spellcheck="false"
+					data-code-paths
+				/>
+			</label>
+		</div>
+		<div class="grid min-h-0 flex-1 grid-cols-[minmax(0,400px)_minmax(0,1fr)] max-console:grid-cols-1">
+			<div
+				id="global-search-code-results"
+				class="min-h-0 overflow-y-auto border-r border-console-line py-1.5 max-console:border-r-0"
+				role="listbox"
+				aria-label="Code matches"
+				hx-get="/-/nav/code"
+				hx-trigger="code-refresh"
+				hx-include="#global-search-params, #global-search-code-params, [data-global-search-input]"
+				hx-sync="this:replace"
+				hx-disinherit="*"
+				data-code-results
+			></div>
+			<div
+				id="global-search-code-preview"
+				class="flex min-h-0 min-w-0 flex-col bg-console-bg-0 max-console:hidden"
+				hx-get="/-/nav/code/preview"
+				hx-trigger="preview-refresh"
+				hx-include="#global-search-params, #global-search-code-params, #global-search-preview-params, [data-global-search-input]"
+				hx-sync="this:replace"
+				hx-disinherit="*"
+				data-code-preview
+			></div>
+			<div id="global-search-preview-params" hidden>
+				<input type="hidden" name="path" value="" data-preview-path/>
+				<input type="hidden" name="line" value="" data-preview-line/>
+			</div>
+		</div>
+	</div>
+}
+
+// NavCodeResults is the matches fragment for GET /-/nav/code. Its count
+// swaps into the view's footer out of band.
+templ NavCodeResults(c NavCode) {
+	if c.Query == "" {
+		<p class="m-0 px-3.5 py-3 text-[12px] text-console-ink-50" data-code-hint>Type to search the code.</p>
+	} else if c.Error != "" {
+		<p class="m-0 px-3.5 py-3 text-[12px] text-console-del" data-code-error>{ c.Error }</p>
+	} else if len(c.Files) == 0 {
+		<p class="m-0 px-3.5 py-3 text-[12px] text-console-ink-50" data-code-empty>{ "No code matching \"" + c.Query + "\"" }</p>
+	} else {
+		for fi, f := range c.Files {
+			<div class={ "flex h-7 min-w-0 items-center gap-2 px-3.5 text-[12.5px] text-console-ink-95", templ.KV("mt-1", fi > 0) } role="presentation" title={ f.Path } data-code-file={ f.Path }>
+				<span class="shrink-0 truncate">{ path.Base(f.Path) }</span>
+				<span class="min-w-0 truncate font-console-mono text-[11px] text-console-ink-50">{ navCodeDir(f.Path) }</span>
+			</div>
+			for _, l := range f.Lines {
+				<a
+					class="mx-1.5 flex min-h-[26px] items-center gap-2 rounded-[6px] px-2 py-[3px] font-console-mono text-[12px] text-console-ink-80 no-underline outline-none hover:no-underline aria-selected:bg-console-bg-3 aria-selected:text-console-ink-95 aria-selected:shadow-[inset_2px_0_0_var(--color-console-blue)]"
+					href={ templ.URL(l.URL) }
+					role="option"
+					aria-selected="false"
+					data-code-item
+					data-code-path={ f.Path }
+					data-code-line={ strconv.Itoa(l.Line) }
+				>
+					<span class="w-8 shrink-0 text-right text-[11px] text-console-ink-50">{ strconv.Itoa(l.Line) }</span>
+					<span class="min-w-0 flex-1 truncate whitespace-pre">
+						@navCodeSegs(l.Segs)
+					</span>
+				</a>
+			}
+		}
+	}
+	<span id="global-search-code-count" hx-swap-oob="true">
+		if c.Query != "" && c.Error == "" && len(c.Files) > 0 {
+			{ c.Label() }
+		}
+	</span>
+}
+
+// NavCodePreview is the preview fragment for GET /-/nav/code/preview.
+templ NavCodePreviewBody(p NavCodePreview) {
+	<div class="flex h-9 shrink-0 items-center gap-2 border-b border-console-line pr-3 pl-3.5">
+		<span class="min-w-0 truncate font-console-mono text-[12px] text-console-ink-80" data-preview-location>
+			{ p.Path }<span class="text-console-ink-50">{ ":" + strconv.Itoa(p.Line) }</span>
+		</span>
+		if p.Func != "" {
+			<span class="shrink-0 text-[11.5px] text-console-ink-50" data-preview-func>in <span class="font-console-mono">{ p.Func }</span></span>
+		}
+		<span class="flex-1"></span>
+		<a
+			class="flex h-6 shrink-0 items-center rounded-[6px] bg-console-blue-bg px-2.5 text-[12px] text-console-blue no-underline hover:no-underline hover:bg-console-blue/20"
+			href={ templ.URL(p.URL) }
+			data-preview-open
+		>Open</a>
+	</div>
+	if p.Note != "" {
+		<p class="m-0 px-3.5 py-3 text-[12px] text-console-ink-50" data-preview-note>{ p.Note }</p>
+	} else {
+		<div class="chroma min-h-0 flex-1 overflow-auto bg-console-bg-0 py-2 font-console-mono text-[12.5px] leading-[21px]" data-preview-code>
+			for _, l := range p.Lines {
+				<div
+					class={ "flex min-w-max", templ.KV("bg-console-blue-bg shadow-[inset_2px_0_0_var(--color-console-blue)]", l.Current) }
+					if l.Current {
+						data-preview-current
+					}
+				>
+					<span class={ "w-12 shrink-0 pr-3.5 text-right select-none", templ.KV("text-console-blue-bright in-data-[theme=light]:text-console-blue", l.Current), templ.KV("text-console-ink-50", !l.Current) }>{ strconv.Itoa(l.No) }</span>
+					<span class="pr-4 whitespace-pre text-console-ink-80">
+						if l.HTML != "" {
+							@templ.Raw(l.HTML)
+						} else {
+							@navCodeSegs(l.Segs)
+						}
+					</span>
+				</div>
+			}
+		</div>
+	}
+}

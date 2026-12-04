@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# Decides whether a CI run has to build and test the code, and writes
+# code=true or code=false to $GITHUB_OUTPUT. The CI jobs gate their expensive
+# steps on it; they still run (and report success) either way, because the land
+# gate needs every check present and green, and the deploy workflow
+# (deploy.yml) deploys only a commit whose whole run succeeded. It also
+# writes changelog=true when a skipped run changed a changelog entry, and
+# links=true when it changed marketing/links.txt, so the one test that
+# validates each file still runs.
+#
+# code=false only for a push, or a workflow_dispatch on a branch other than
+# main (GitStack starting the checks on a review branch, [checks] dispatch in
+# .gitstack/policy.toml), whose every changed path is on the docs allowlist,
+# compared with:
+#   - on a branch other than main: its merge-base on origin/main.
+#   - on main (pushes only): the newest main commit whose push run
+#     succeeded. Not the parent: a land burst cancels the runs below its
+#     tip, so the parent may never have been tested. A succeeded run either
+#     tested its tree, reused a run of the same tree (below), or skipped by
+#     this same rule, so everything up to that commit is covered. Scheduled
+#     runs don't count, since they skip the Go jobs.
+# Anything else, including any failure below, prints code=true. So do
+# schedule and pull_request runs, a workflow_dispatch on main, and every
+# re-run (run attempt 2 and up): a re-run is asked to test the commit, such
+# as GitStack's auto-revert re-running a red main commit, and must never
+# skip the build because a later succeeded run moved the base it compares
+# with.
+#
+# --reuse-tested-tree (build-and-test, integration, lint, git-probes): a push to main
+# whose exact tree, every file byte for byte, already passed is not tested
+# again. It prints code=false when a succeeded push or workflow_dispatch run
+# of this workflow had the same tree and actually ran and passed the steps
+# in tested_steps below; that is normally the run GitStack started on the
+# review branch before the land. The jobs, the workflow and the tests are
+# then the same files as in that run, so a rerun could only differ through a
+# flake. The steps are checked, not just the run's result, because a run
+# that skipped by the docs rule passed without testing anything. e2e runs
+# the script without the flag: it runs only on main, so no review run has
+# tested the tree in it. First attempts only, like the rest of this script.
+#
+# Allowlist (paths nothing in the build, the tests, or the lint reads):
+#   docs/**   design notes, runbooks, API references; nothing embeds them
+#   *.md      at the repo root only (README, AGENTS, CONTRIBUTING, ...)
+#   changelog/YYYY-MM-DD-*.md
+#             release notes. They are embedded in the server binary, but only
+#             the changelog package parses them, and its test is the
+#             changelog=true step in build-and-test
+#   marketing/links.txt
+#             short links for social posts. Embedded in the server binary, but
+#             only marketing.ShortLink reads it, and its tests are the
+#             links=true step in build-and-test
+# Markdown below the root is NOT docs: internal/gs/skill/gitstack.md is
+# //go:embed'ed into gs, the rest of marketing/ is embedded into the server
+# binary, and ui/ is code. A skipped main push can still be deployed, so an
+# entry here must be safe to ship untested beyond its own step.
+set -u
+
+# The steps a reused run must have run and passed, as "<job>/<step name>".
+# One per job is enough to show its scope did not skip it, since a run
+# succeeds only when every step that ran passed. Renaming a step here
+# without updating this list turns reuse off, never on.
+tested_steps='["build-and-test/Go tests", "integration/Integration tests",
+	"lint/Magefiles tests", "lint/UI unit tests", "git-probes/Git behavior probes"]'
+
+# tested_run prints the URL of a succeeded run that tested HEAD's exact tree
+# (see --reuse-tested-tree above), or nothing. It looks at the newest 100
+# succeeded runs, a few days of lands. Needs GH_TOKEN with actions: read.
+tested_run() {
+	local tree ids id ok
+	tree=$(git rev-parse 'HEAD^{tree}') || return 0
+	ids=$(gh api "repos/${GITHUB_REPOSITORY:-}/actions/workflows/ci.yml/runs?status=success&per_page=100" \
+		--jq ".workflow_runs[] | select(.head_commit.tree_id == \"${tree}\" and (.event == \"push\" or .event == \"workflow_dispatch\")) | .id") || return 0
+	for id in $ids; do
+		ok=$(gh api "repos/${GITHUB_REPOSITORY:-}/actions/runs/${id}/jobs?per_page=100" \
+			--jq "[.jobs[] | .name as \$job | .steps[] | select(.conclusion == \"success\") | \"\(\$job)/\(.name)\"] as \$passed
+				| ${tested_steps} | all(.[]; . as \$s | any(\$passed[]; . == \$s))") || continue
+		if [ "$ok" = true ]; then
+			echo "https://github.com/${GITHUB_REPOSITORY:-}/actions/runs/${id}"
+			return 0
+		fi
+	done
+}
+
+reuse=false
+if [ "${1:-}" = --reuse-tested-tree ]; then
+	reuse=true
+fi
+code=true
+changelog=false
+links=false
+base=
+case "${GITHUB_EVENT_NAME:-}:${GITHUB_REF:-}" in
+push:refs/heads/main)
+	# Needs GH_TOKEN with actions: read.
+	if ! base=$(gh run list --repo "${GITHUB_REPOSITORY:-}" --workflow ci.yml \
+		--branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha // ""') ||
+		[ -z "$base" ]; then
+		echo "no succeeded main run found; running everything"
+		base=
+	elif ! git merge-base --is-ancestor "$base" HEAD; then
+		echo "last tested commit ${base} is not behind HEAD; running everything"
+		base=
+	fi
+	;;
+workflow_dispatch:refs/heads/main) ;;
+push:refs/heads/* | workflow_dispatch:refs/heads/*)
+	if ! base=$(git merge-base origin/main HEAD); then
+		echo "could not find the merge-base with origin/main; running everything"
+		base=
+	fi
+	;;
+esac
+if [ "${GITHUB_RUN_ATTEMPT:-1}" -gt 1 ]; then
+	echo "re-run (attempt ${GITHUB_RUN_ATTEMPT}); running everything"
+	base=
+fi
+tested=
+if [ "$reuse" = true ] && [ "${GITHUB_EVENT_NAME:-}:${GITHUB_REF:-}" = push:refs/heads/main ] &&
+	[ "${GITHUB_RUN_ATTEMPT:-1}" -eq 1 ]; then
+	tested=$(tested_run)
+fi
+if [ -n "$tested" ]; then
+	echo "this exact tree already passed in ${tested}; not testing it again"
+	code=false
+elif [ -n "$base" ]; then
+	if ! files=$(git diff --name-only --no-renames "$base" HEAD); then
+		echo "could not diff against ${base}; running everything"
+	elif [ -z "$files" ]; then
+		echo "no changes since ${base}; running everything"
+	else
+		echo "changed since ${base}:"
+		printf '%s\n' "$files" | sed 's/^/  /'
+		other=$(printf '%s\n' "$files" | grep -vE '^(docs/.+|[^/]+\.md|changelog/[0-9][^/]*\.md|marketing/links\.txt)$' || true)
+		if [ -z "$other" ]; then
+			code=false
+			if printf '%s\n' "$files" | grep -qE '^changelog/'; then
+				changelog=true
+			fi
+			if printf '%s\n' "$files" | grep -qxF marketing/links.txt; then
+				links=true
+			fi
+		fi
+	fi
+fi
+echo "code=${code} changelog=${changelog} links=${links}"
+printf 'code=%s\nchangelog=%s\nlinks=%s\n' "$code" "$changelog" "$links" >>"$GITHUB_OUTPUT"

@@ -1,0 +1,2172 @@
+/* The docs, blog and changelog: the reader frame (site_reader.templ and
+ * the pages on it), the parts of site markdown only docs and posts use (h1,
+ * callouts, details, responsive tables), the search modal and the minimap
+ * (the site-search and site-minimap islands). Imported by site.css, inside
+ * its components layer. The frame and the prose are drawn on the console
+ * tokens (--color-console-*, theme.css; light values in base.css), as app
+ * panels. */
+
+/* ── Nav tools: the Focus toggle (siteFocusToggle) ─────────────────── */
+.sd-focus-btn {
+  justify-content: center;
+  min-width: 76px;
+}
+.sd-focus-on,
+[data-site-focus] .sd-focus-off {
+  display: none;
+}
+[data-site-focus] .sd-focus-on {
+  display: inline;
+}
+/* No on state: the bar slides away in focus mode, and the Exit focus
+ * button (siteExitFocus) stands in for the toggle. The two share one
+ * view-transition-name, only ever on the visible one, so a toggle
+ * (site-docs.js toggleFocus) morphs the bar's button into the fixed one and
+ * back. The page itself is not cross-faded: its own transitions (the bar
+ * sliding, the column widening) run live underneath. */
+.sd-focus-btn {
+  view-transition-name: sd-focus-toggle;
+}
+[data-site-focus] .sd-focus-btn {
+  view-transition-name: none;
+}
+[data-site-focus] .sd-exit-focus {
+  view-transition-name: sd-focus-toggle;
+}
+::view-transition-group(sd-focus-toggle) {
+  animation-duration: 400ms;
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+/* Focus mode slides the nav away. */
+.site-page:has([data-site-reader]) .site-nav {
+  transition:
+    background 280ms ease,
+    box-shadow 280ms ease,
+    backdrop-filter 280ms ease,
+    transform 400ms ease-in-out;
+}
+[data-site-focus] .site-page:has([data-site-reader]) .site-nav {
+  transform: translateY(-100%);
+}
+
+/* ── The reader frame (site_reader.templ) ────────────────────────────── */
+/* A repo page's layout: a wide container, the crumb header, then
+ * 232px | 1fr | 232px of app panels. The right column drops under 1100px;
+ * under 820px it is one column and the left card turns into a disclosure
+ * above the page. */
+.rd-page {
+  --rd-blue-line: color-mix(in srgb, var(--color-console-blue) 45%, transparent);
+  --rd-sticky: 64px;
+  --rd-gutter: 32px;
+  --rd-focus-max: 1360px;
+  min-height: 100vh;
+}
+.rd-wrap {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 28px var(--rd-gutter) 64px;
+  transition: max-width 0.4s ease-in-out;
+}
+@media (max-width: 819.98px) {
+  .rd-wrap {
+    padding: 20px 16px 48px;
+  }
+}
+/* Focus mode hides the side cards and gives the article most of the
+ * viewport, so wide code, tables, and diagrams get room. */
+[data-site-focus] .rd-wrap {
+  max-width: var(--rd-focus-max);
+}
+
+/* The crumb header: parents in ink-50, the page in ink-95 semibold. */
+.rd-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin-bottom: 18px;
+}
+.rd-crumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+  font-family: var(--font-sans);
+  font-size: 22px;
+  line-height: 1.3;
+  color: var(--color-console-ink-95);
+}
+@media (max-width: 819.98px) {
+  .rd-crumb {
+    font-size: 18px;
+  }
+}
+.site-page .rd-crumb-link {
+  color: var(--color-console-ink-50);
+  transition: color 120ms;
+}
+.site-page .rd-crumb-link:hover {
+  color: var(--color-console-ink-95);
+}
+.rd-crumb-sep {
+  color: var(--color-console-ink-22);
+}
+.rd-crumb-leaf {
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--color-console-ink-95);
+}
+.rd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+/* The columns. In focus mode the side columns fold to nothing. */
+.rd-grid {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  transition:
+    grid-template-columns 0.4s ease-in-out,
+    column-gap 0.4s ease-in-out;
+}
+.rd-grid.has-right {
+  grid-template-columns: 232px minmax(0, 1fr) 232px;
+}
+.rd-main {
+  min-width: 0;
+}
+/* The rails scroll on their own once taller than the window. Their
+ * scrollbar gutter is kept whether or not they scroll, so folding or
+ * unfolding a docs section never narrows the card under the reader. */
+.rd-side {
+  position: sticky;
+  top: var(--rd-sticky);
+  min-width: 0;
+  max-height: calc(100vh - var(--rd-sticky) - 16px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  transition:
+    opacity 0.3s ease-in-out,
+    visibility 0.3s;
+}
+@media (max-width: 1099.98px) {
+  .rd-grid,
+  .rd-grid.has-right {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+  .rd-side-r {
+    display: none;
+  }
+}
+@media (max-width: 819.98px) {
+  .rd-grid,
+  .rd-grid.has-right {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  /* The left card stays in reach above the page, a disclosure under the
+   * bar; the shadow paints the page over what scrolls past above it. */
+  .rd-side-l {
+    top: 52px;
+    z-index: 20;
+    overflow: visible;
+    max-height: none;
+    box-shadow: 0 -8px 0 0 var(--mk-paper);
+  }
+}
+[data-site-focus] .rd-grid,
+[data-site-focus] .rd-grid.has-right {
+  grid-template-columns: 0 minmax(0, 1fr) 0;
+  column-gap: 0;
+}
+[data-site-focus] .rd-side {
+  visibility: hidden;
+  overflow: hidden;
+  opacity: 0;
+}
+/* One column: the sides drop out entirely, so the page needs its single
+ * track back (with 0 | 1fr | 0 it would land in the empty first one). */
+@media (max-width: 819.98px) {
+  [data-site-focus] .rd-grid,
+  [data-site-focus] .rd-grid.has-right {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-site-focus] .rd-side {
+    display: none;
+  }
+}
+
+/* ── Cards: app panels ───────────────────────────────────────────────── */
+.rd-card {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--color-console-bg-1);
+  border: 1px solid var(--color-console-line-strong);
+  border-radius: 6px;
+}
+.rd-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--color-console-line-strong);
+}
+.rd-card-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-console-ink-95);
+}
+.rd-card-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+  font-family: var(--font-console-mono);
+  font-size: 11px;
+  color: var(--color-console-ink-50);
+}
+.rd-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.rd-empty {
+  margin: 0;
+  padding: 24px 18px;
+  font-size: 14px;
+  color: var(--color-console-ink-65);
+}
+.rd-empty[hidden] {
+  display: none;
+}
+
+/* Square mono chips: neutral, blue (web) and amber (gs releases). */
+.rd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rd-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  font-family: var(--font-console-mono);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--color-console-ink-65);
+  border: 1px solid var(--color-console-line-strong);
+  border-radius: 3px;
+}
+.rd-chip.is-blue {
+  color: var(--color-console-blue);
+  background: var(--color-console-blue-bg);
+  border-color: var(--rd-blue-line);
+}
+.rd-chip.is-amber {
+  color: var(--color-console-amber);
+  background: color-mix(in srgb, var(--color-console-amber) 10%, transparent);
+  border-color: transparent;
+}
+.site-page a.rd-chip-link {
+  transition:
+    color 120ms,
+    border-color 120ms;
+}
+.site-page a.rd-chip-link:hover {
+  color: var(--color-console-ink-95);
+  border-color: var(--color-console-ink-38);
+}
+
+/* A left card's phone disclosure, in place of its header. */
+.rd-disclose {
+  display: none;
+}
+@media (max-width: 819.98px) {
+  .rd-side-l .rd-card-head {
+    display: none;
+  }
+  .rd-disclose {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    color: var(--color-console-ink-95);
+    text-align: left;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+  .rd-side-l [data-site-picker]:not([data-open]) [data-site-picker-panel] {
+    display: none;
+  }
+  .rd-side-l [data-site-picker][data-open] .rd-disclose {
+    border-bottom: 1px solid var(--color-console-line-strong);
+  }
+  .rd-side-l [data-site-picker-panel] {
+    max-height: calc(100vh - 160px);
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+}
+.rd-disclose-label {
+  font-weight: 600;
+}
+.rd-disclose-current {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-console-ink-65);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rd-chevron {
+  flex: none;
+  margin-left: auto;
+  color: var(--color-console-ink-50);
+  transition: transform 200ms ease;
+}
+[aria-expanded="true"] > .rd-chevron {
+  transform: rotate(180deg);
+}
+
+/* Page lists: mono caps sub-heads, 13px rows, the current one blue. */
+.rd-sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px 2px;
+  font-family: var(--font-console-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-console-ink-50);
+}
+.rd-list + .rd-sub,
+.rd-sec + .rd-sec > .rd-sub,
+.rd-sec + .rd-sub {
+  border-top: 1px solid var(--color-console-line);
+}
+/* A docs section's label folds its list away (site-docs.js). */
+.rd-sub-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.rd-sub-toggle:hover {
+  color: var(--color-console-ink-95);
+}
+.rd-sub-toggle > .rd-chevron {
+  width: 10px;
+  height: 10px;
+}
+.rd-sub-toggle[aria-expanded="true"] > .rd-chevron {
+  transform: none;
+}
+.rd-sub-toggle[aria-expanded="false"] > .rd-chevron {
+  transform: rotate(-90deg);
+}
+/* A folded section's list is gone; site-docs.js slides it shut and open
+ * (a height animation), and sets data-site-sec-instant while it restores
+ * folds on a page load, so the chevrons start turned instead of turning
+ * in front of the reader. */
+.rd-sec[data-closed] > .rd-list {
+  display: none;
+}
+.rd-sec[data-closed] > .rd-sub {
+  padding-bottom: 10px;
+}
+:root[data-site-sec-instant] .rd-chevron {
+  transition: none;
+}
+.rd-list {
+  margin: 0;
+  padding: 4px 0 8px;
+  list-style: none;
+}
+.site-page .rd-row {
+  display: block;
+  margin: 0 6px;
+  padding: 5px 8px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--color-console-ink-80);
+  border-radius: 5px;
+}
+.site-page .rd-row:hover {
+  color: var(--color-console-ink-95);
+  background: var(--color-console-bg-2);
+}
+.site-page .rd-row.is-active {
+  font-weight: 500;
+  color: var(--color-console-blue);
+  background: var(--color-console-blue-bg);
+}
+.site-page .rd-row-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+}
+.rd-row-n,
+.rd-row-date {
+  font-family: var(--font-console-mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--color-console-ink-50);
+}
+.site-page .rd-row-post {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 8px;
+  line-height: 1.35;
+}
+.site-page .rd-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  font-family: var(--font-console-mono);
+  font-size: 12px;
+  color: var(--color-console-blue);
+  border-top: 1px solid var(--color-console-line);
+}
+.site-page .rd-card-foot:hover {
+  background: var(--color-console-bg-2);
+}
+
+/* "On this page": numbered rows; site-docs.js marks the one in view. */
+.rd-toc {
+  display: flex;
+  flex-direction: column;
+}
+.site-page .rd-toc-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--color-console-ink-65);
+  border-top: 1px solid var(--color-console-line);
+  transition: color 120ms;
+}
+.site-page .rd-toc-row:first-child {
+  border-top: 0;
+}
+.site-page .rd-toc-row:hover {
+  color: var(--color-console-ink-95);
+}
+.site-page .rd-toc-row.is-active {
+  font-weight: 500;
+  color: var(--color-console-ink-95);
+}
+.rd-toc-row[hidden] {
+  display: none;
+}
+.rd-toc-n {
+  flex: none;
+  width: 16px;
+  padding-top: 1px;
+  font-family: var(--font-console-mono);
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--color-console-ink-38);
+}
+.is-active > .rd-toc-n {
+  color: var(--color-console-blue);
+}
+.rd-toc-end {
+  flex: none;
+  margin-left: auto;
+}
+
+/* The article card: its source file in mono, then the body on bg-0. */
+.rd-file-icon {
+  flex: none;
+  color: var(--color-console-ink-50);
+}
+.rd-file {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-console-mono);
+  font-size: 13px;
+  color: var(--color-console-ink-95);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rd-article-body {
+  padding: 32px 48px 40px;
+  background: var(--color-console-bg-0);
+}
+@media (max-width: 819.98px) {
+  .rd-article > .rd-card-head {
+    flex-wrap: wrap;
+  }
+  .rd-article-body {
+    padding: 24px 18px 28px;
+  }
+}
+/* In focus mode the article is the whole screen, so it scales up a touch;
+ * zoom keeps text, code and spacing in proportion. */
+[data-site-focus] .rd-article-body {
+  zoom: 1.08;
+}
+/* The post header: title, a quieter subtitle, then the byline, closed off
+ * from the article by a hairline so the subtitle never reads as the first
+ * paragraph. */
+.site-prose .rd-lede {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--color-console-ink-50);
+}
+.site-prose .rd-byline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 20px 0 26px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--color-console-line);
+}
+/* Initials in the same square avatar the review page uses for commenters. */
+.rd-byline-avatar {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid color-mix(in srgb, var(--color-console-blue) 30%, transparent);
+  border-radius: 4px;
+  background: var(--color-console-blue-bg);
+  color: var(--color-console-blue);
+  font-family: var(--font-console-mono);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+.rd-byline-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.rd-byline-author {
+  color: var(--color-console-ink-95);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+/* The date, then the reading time after a middle dot. */
+.rd-byline-meta {
+  display: flex;
+  flex-wrap: wrap;
+  color: var(--color-console-ink-50);
+  font-family: var(--font-console-mono);
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+.rd-byline-date + .rd-byline-read::before {
+  content: "\00b7" / "";
+  margin: 0 7px;
+}
+
+/* The card at the end of a post: what GitStack is and the getting-started
+ * link. Older / Newer under it lead on to other posts. */
+.rd-end {
+  margin-top: 16px;
+}
+.rd-end-main {
+  padding: 20px 22px 22px;
+}
+.rd-end-title {
+  margin: 0;
+  font-family: "Inter Tight", var(--font-sans);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  color: var(--color-console-ink-95);
+}
+.rd-end-text {
+  max-width: 62ch;
+  margin: 8px 0 16px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-console-ink-65);
+}
+.rd-end-cta {
+  gap: 8px;
+}
+@media (max-width: 819.98px) {
+  .rd-end-main {
+    padding: 18px 18px 20px;
+  }
+}
+
+/* The email signup box under a post (blogSubscribeCard, subscribe.js):
+ * the heading, an address field and Subscribe on one row, the quiet note
+ * under them. On success Subscribed takes the button's place. */
+.rd-signup {
+  margin-top: 16px;
+}
+.rd-signup-main {
+  padding: 18px 22px 18px;
+}
+.rd-signup-title {
+  margin: 0 0 12px;
+  font-family: "Inter Tight", var(--font-sans);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--color-console-ink-95);
+}
+.rd-signup-row {
+  display: flex;
+  gap: 8px;
+  max-width: 460px;
+}
+.rd-signup-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  font-family: var(--font-console-mono);
+  font-size: 12.5px;
+  color: var(--color-console-ink-95);
+  background: var(--color-console-bg-0);
+  border: 1px solid var(--color-console-line-strong);
+  border-radius: 3px;
+}
+.rd-signup-input::placeholder {
+  color: var(--color-console-ink-38);
+}
+.rd-signup-input:focus {
+  border-color: color-mix(in srgb, var(--color-console-blue) 60%, transparent);
+  outline: none;
+}
+.rd-signup-input:read-only {
+  color: var(--color-console-ink-65);
+}
+.rd-signup-btn {
+  flex-shrink: 0;
+}
+.rd-signup-done {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  font-family: var(--font-console-mono);
+  font-size: 12px;
+  color: var(--color-console-add);
+  background: var(--color-console-add-bg);
+  border: 1px solid color-mix(in srgb, var(--color-console-add) 35%, transparent);
+  border-radius: 3px;
+}
+.rd-signup-done[hidden] {
+  display: none;
+}
+.rd-signup-status {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--color-console-del);
+}
+.rd-signup-status:empty {
+  display: none;
+}
+.rd-signup-note {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--color-console-ink-50);
+}
+@media (max-width: 819.98px) {
+  .rd-signup-main {
+    padding: 16px 18px 18px;
+  }
+  /* 16px keeps iOS Safari from zooming in on focus. */
+  .rd-signup-input {
+    font-size: 16px;
+  }
+}
+
+/* Prev / next (docs), newer / older (posts) under the article. */
+.rd-pn {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}
+.rd-pn-card,
+.rd-pn-spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.rd-pn-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  background: var(--color-console-bg-1);
+  border: 1px solid var(--color-console-line-strong);
+  border-radius: 6px;
+  transition: border-color 120ms;
+}
+.site-page a.rd-pn-card:hover {
+  border-color: var(--rd-blue-line);
+}
+.rd-pn-card.is-next {
+  align-items: flex-end;
+  text-align: right;
+}
+.rd-pn-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-console-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-console-ink-65);
+}
+.rd-pn-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--color-console-ink-95);
+}
+.rd-pn-arrow {
+  display: inline-flex;
+  color: var(--color-console-blue);
+}
+.rd-pn-arrow.is-back {
+  transform: scaleX(-1);
+}
+.rd-pn-card.is-empty .rd-pn-arrow {
+  color: var(--color-console-ink-38);
+}
+.rd-pn-card.is-empty .rd-pn-title {
+  font-weight: 400;
+  color: var(--color-console-ink-50);
+}
+@media (max-width: 819.98px) {
+  .rd-pn {
+    flex-direction: column;
+  }
+  .rd-pn-spacer {
+    display: none;
+  }
+}
+
+/* The Next card in a doc's right column. */
+.site-page a.rd-next:hover {
+  border-color: var(--rd-blue-line);
+}
+.rd-next-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-console-ink-95);
+}
+.rd-next-body svg {
+  flex: none;
+  color: var(--color-console-blue);
+}
+
+/* Copy as markdown, on the crumb. */
+.rd-copy > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rd-copy[data-copied] {
+  color: var(--color-console-add);
+}
+
+/* Focus mode's chrome: the Exit focus button and the left-edge hint. The
+ * button is fixed at the top, at any scroll, just inside the article card's
+ * right edge (the gutter, or the centered column's margin plus the gutter):
+ * once a post's card header sticks to the top, the button sits in the
+ * header's right end, 4px in from its edges, where the tags fade out.
+ * Pinned to the window's corner instead, it straddled the header's edge
+ * wherever the card reaches under the corner. */
+.sd-exit-focus {
+  display: none;
+}
+[data-site-focus] .sd-exit-focus {
+  position: fixed;
+  top: 4px;
+  right: calc(max(var(--rd-gutter), (100% - var(--rd-focus-max)) / 2 + var(--rd-gutter)) + 5px);
+  z-index: 45;
+  display: inline-flex;
+}
+/* Reading progress: a blue line filling as the article card scrolls
+ * through the window (from its top reaching the top of the window to its
+ * end reaching the bottom). Pure CSS: a view timeline on the article,
+ * lifted to the page body by timeline-scope, drives a pseudo-element. The
+ * line hangs off the bar's bottom edge as the bar's own ::after, so the
+ * two move together when the page bounces past its end (a line fixed to
+ * the window stayed put while the sticky bar moved). In focus mode the bar
+ * slides away, so the page's ::before draws the line along the window's
+ * top edge instead. Without scroll timelines there is no line. */
+@supports (timeline-scope: --rd-article) and (animation-timeline: view()) {
+  .site-page:has(.rd-page[data-site-reader]) {
+    timeline-scope: --rd-article;
+  }
+  .rd-page[data-site-reader] .rd-article {
+    view-timeline: --rd-article block;
+  }
+  .site-page:has(.rd-page[data-site-reader]) .site-nav::after,
+  [data-site-focus] .rd-page[data-site-reader]::before {
+    content: "";
+    left: 0;
+    z-index: 50;
+    width: 100%;
+    height: 3px;
+    background: var(--color-console-blue);
+    transform: scaleX(0);
+    transform-origin: 0 50%;
+    pointer-events: none;
+    animation: rd-progress linear both;
+    animation-timeline: --rd-article;
+    animation-range: contain 0% contain 100%;
+  }
+  .site-page:has(.rd-page[data-site-reader]) .site-nav::after {
+    position: absolute;
+    top: calc(100% + 1px);
+  }
+  [data-site-focus] .site-page:has(.rd-page[data-site-reader]) .site-nav::after {
+    display: none;
+  }
+  [data-site-focus] .rd-page[data-site-reader]::before {
+    position: fixed;
+    top: 0;
+  }
+}
+@keyframes rd-progress {
+  to {
+    transform: scaleX(1);
+  }
+}
+.sd-edge-hint {
+  position: fixed;
+  top: 50%;
+  left: 4px;
+  z-index: 30;
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px;
+  opacity: 0.4;
+  transform: translateY(-50%);
+}
+[data-site-focus] .sd-edge-hint {
+  display: flex;
+}
+.sd-edge-hint > div {
+  width: 14px;
+  height: 1.5px;
+  background: var(--color-console-ink-50);
+  border-radius: 1px;
+}
+.sd-edge-hint > div:nth-child(2) {
+  width: 10px;
+}
+/* The focus-mode rail: hovering the strip at the left edge slides the
+ * panel in; it stays while hovered. */
+.sd-slide-edge,
+.sd-slide {
+  display: none;
+}
+[data-site-focus] .sd-slide-edge {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 40;
+  display: block;
+  width: 12px;
+  height: 100%;
+}
+[data-site-focus] .sd-slide {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 40;
+  display: block;
+  width: 260px;
+  height: 100%;
+  padding: 16px 0 32px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  background: var(--color-console-bg-1);
+  border-right: 1px solid var(--color-console-line-strong);
+  transform: translateX(-100%);
+  transition:
+    transform 0.25s ease-in-out,
+    box-shadow 0.25s ease-in-out;
+}
+/* The shadow only while the rail is out: tucked away, it would show at the
+ * page's left edge. */
+[data-site-focus] .sd-slide-edge:hover + .sd-slide,
+[data-site-focus] .sd-slide:hover {
+  transform: translateX(0);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+}
+.sd-slide .rd-sub + .rd-toc {
+  margin-top: 4px;
+}
+.sd-slide .rd-list + .rd-sub,
+.sd-slide .rd-sec + .rd-sec > .rd-sub,
+.sd-slide .rd-sec + .rd-sub,
+.sd-slide .rd-sub + .rd-toc {
+  border-top: 0;
+}
+
+/* ── /blog ───────────────────────────────────────────────────────────── */
+.site-page .rd-post {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  gap: 20px;
+  align-items: start;
+  padding: 20px 18px;
+  background: var(--color-console-bg-0);
+  border-top: 1px solid var(--color-console-line);
+  transition: background-color 120ms;
+}
+.site-page .rd-post:first-child {
+  border-top: 0;
+}
+.site-page .rd-post:hover {
+  background: var(--color-console-bg-1);
+}
+.rd-post-date {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 3px;
+  font-family: var(--font-console-mono);
+  font-size: 12px;
+  color: var(--color-console-ink-50);
+}
+/* The reading time under the date; beside it, after a dot, on phones. */
+.rd-post-read {
+  font-size: 11px;
+  color: var(--color-console-ink-38);
+}
+.rd-post-main {
+  display: block;
+  min-width: 0;
+}
+.rd-post h2 {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+  color: var(--color-console-ink-95);
+}
+.rd-post p {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--color-console-ink-65);
+}
+.rd-post .rd-chips {
+  margin-top: 10px;
+}
+.rd-post-arrow {
+  margin-top: 4px;
+  color: var(--color-console-ink-38);
+  transition: color 120ms;
+}
+.rd-post:hover .rd-post-arrow {
+  color: var(--color-console-blue);
+}
+@media (max-width: 819.98px) {
+  .site-page .rd-post {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .rd-post-arrow {
+    display: none;
+  }
+  .rd-post-date {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 0;
+  }
+  .rd-post-read::before {
+    content: "\00b7" / "";
+    margin: 0 7px;
+  }
+}
+.rd-about {
+  margin: 0;
+  padding: 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-console-ink-65);
+}
+
+/* The post's right card: Contents / Map tabs in its header. */
+.rd-tabs {
+  display: flex;
+  gap: 2px;
+  margin-left: -6px;
+}
+.rd-tab {
+  height: 26px;
+  padding: 0 8px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-console-ink-50);
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+  transition:
+    color 120ms,
+    background-color 120ms;
+}
+.rd-tab:hover {
+  color: var(--color-console-ink-80);
+}
+.rd-tab[aria-selected="true"] {
+  color: var(--color-console-ink-95);
+  background: var(--color-console-bg-2);
+}
+[data-blog-rail-view][hidden] {
+  display: none;
+}
+.rd-map {
+  padding: 10px 12px 14px;
+  background: var(--color-console-bg-0);
+}
+/* A post's title is the page's headline: the homepage's display face, set
+ * large. Below it hands off to the card header (see the hand-off). */
+.rd-article-post .site-prose h1 {
+  margin-bottom: 16px;
+  font-family: "Inter Tight", var(--font-sans);
+  font-size: clamp(48px, 6.2vw, 96px);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 0.98;
+}
+/* A post's section headings are signposts, not labels: the title's display
+ * face, well apart from the text above, on a hairline with a short blue
+ * bar at its start. */
+.rd-article-post .site-prose h2 {
+  position: relative;
+  margin: 64px 0 18px;
+  padding-top: 30px;
+  font-family: "Inter Tight", var(--font-sans);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.rd-article-post .site-prose h2::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: 48px;
+  height: 3px;
+  background: var(--color-console-blue);
+}
+.rd-article-post .site-prose :is(h2, h3) .site-heading-anchor {
+  font-size: 0.6em;
+  vertical-align: 0.2em;
+}
+.rd-article-post .site-prose h3 {
+  margin: 40px 0 10px;
+  font-family: "Inter Tight", var(--font-sans);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+@media (max-width: 819.98px) {
+  .rd-article-post .site-prose h2 {
+    margin-top: 48px;
+    font-size: 25px;
+  }
+  .rd-article-post .site-prose h3 {
+    font-size: 19px;
+  }
+}
+/* A heading the reader was just taken to (site-docs.js arrive) sits on a
+ * blue tint that fades out over 1.5s; reduced motion keeps it still until
+ * the class comes off. The tint is drawn behind the heading's text, out
+ * past its edges, and skips a post h2's padding above its rule. */
+.site-prose :is(h2, h3).is-arrived {
+  position: relative;
+  isolation: isolate;
+}
+.site-prose :is(h2, h3).is-arrived::after {
+  content: "";
+  position: absolute;
+  inset: var(--rd-arrive-top, -4px) -10px -4px;
+  z-index: -1;
+  background: color-mix(in srgb, var(--color-console-blue) 16%, transparent);
+  border-radius: 4px;
+  pointer-events: none;
+}
+.rd-article-post .site-prose h2 {
+  --rd-arrive-top: 24px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .site-prose :is(h2, h3).is-arrived::after {
+    animation: rd-arrive 1.5s ease-out both;
+  }
+}
+@keyframes rd-arrive {
+  0%,
+  35% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* The title hand-off. A post's card header sticks under the bar (to the
+ * top in focus mode, where the bar slides away); the card clips rather than
+ * hides its overflow, which would stop the header sticking. As the title
+ * scrolls under the header it recedes (lags the page a little, settles
+ * back, blurs and fades), and the header takes it over: the source file
+ * slides up and out, the title slides in, and the tags fade (in focus mode
+ * they would sit under Exit focus). All of it runs on a view timeline of
+ * the title, inset by the stuck header, so it tracks where the title is,
+ * not how far the page has scrolled. Browsers without scroll timelines,
+ * and reduced motion, keep the big title still and the file in the header.
+ * Phones skip all of it: the posts disclosure sticks under the bar there,
+ * already naming the post. */
+.rd-head-swap {
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+}
+.rd-head-swap > * {
+  grid-area: 1 / 1;
+}
+.rd-head-title {
+  visibility: hidden;
+  min-width: 0;
+  overflow: hidden;
+  font-family: "Inter Tight", var(--font-sans);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--color-console-ink-95);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (min-width: 820px) {
+  .rd-article-post {
+    --rd-head-top: var(--spacing-console-topbar, 48px);
+    overflow: clip;
+  }
+  [data-site-focus] .rd-article-post {
+    --rd-head-top: 0px;
+  }
+  /* Keeps a long title clear of Exit focus in the stuck header. */
+  [data-site-focus] .rd-article-post .rd-head-swap {
+    max-width: calc(100% - 128px);
+  }
+  .rd-article-post > .rd-card-head {
+    position: sticky;
+    top: var(--rd-head-top);
+    z-index: 5;
+    background: var(--color-console-bg-1);
+    transition: top 400ms ease-in-out;
+  }
+  .rd-article-post .site-prose :is(h2, h3) {
+    scroll-margin-top: calc(var(--rd-head-top) + 56px);
+  }
+  @supports (timeline-scope: --rd-title) and (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .rd-article-post {
+        timeline-scope: --rd-title;
+      }
+      .rd-article-post .site-prose > h1:first-of-type {
+        transform-origin: left top;
+        view-timeline: --rd-title block;
+        view-timeline-inset: calc(var(--rd-head-top) + 40px) 0px;
+        animation: rd-title-recede linear both;
+        animation-timeline: --rd-title;
+        animation-range: exit 0% exit 80%;
+      }
+      .rd-article-post .rd-head-swap > .rd-file {
+        animation: rd-head-out linear both;
+        animation-timeline: --rd-title;
+        animation-range: exit 45% exit 100%;
+      }
+      .rd-article-post > .rd-card-head > .rd-card-end {
+        animation: rd-head-fade linear both;
+        animation-timeline: --rd-title;
+        animation-range: exit 45% exit 100%;
+      }
+      .rd-head-title {
+        visibility: visible;
+        animation: rd-head-in linear both;
+        animation-timeline: --rd-title;
+        animation-range: exit 45% exit 100%;
+      }
+    }
+  }
+}
+@keyframes rd-title-recede {
+  to {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translateY(20%) scale(0.96);
+  }
+}
+@keyframes rd-head-out {
+  to {
+    opacity: 0;
+    transform: translateY(-70%);
+  }
+}
+@keyframes rd-head-fade {
+  to {
+    visibility: hidden;
+    opacity: 0;
+  }
+}
+@keyframes rd-head-in {
+  from {
+    opacity: 0;
+    transform: translateY(70%);
+  }
+}
+
+/* ── /changelog ──────────────────────────────────────────────────────── */
+.rd-seg {
+  display: inline-flex;
+}
+.rd-seg-btn {
+  position: relative;
+  height: 32px;
+  margin-left: -1px;
+  padding: 0 12px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-console-ink-65);
+  background: var(--color-console-bg-1);
+  border: 1px solid var(--color-console-line-strong);
+  border-radius: 0;
+  cursor: pointer;
+}
+.rd-seg-btn:first-child {
+  margin-left: 0;
+  border-radius: 4px 0 0 4px;
+}
+.rd-seg-btn:last-child {
+  border-radius: 0 4px 4px 0;
+}
+.rd-seg-btn:hover {
+  color: var(--color-console-ink-95);
+}
+.rd-seg-btn[aria-checked="true"] {
+  z-index: 1;
+  color: var(--color-console-blue);
+  background: var(--color-console-blue-bg);
+  border-color: var(--color-console-blue);
+}
+.rd-seg-btn:focus-visible {
+  z-index: 2;
+  outline: 2px solid var(--color-console-blue);
+  outline-offset: 2px;
+}
+.rd-day {
+  scroll-margin-top: 72px;
+}
+.rd-days {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.rd-day[hidden],
+.rd-ent[hidden] {
+  display: none;
+}
+.rd-day-date {
+  margin: 0;
+  font-family: var(--font-console-mono);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-console-ink-95);
+}
+.rd-ent {
+  position: relative;
+  padding: 18px 20px 20px;
+  background: var(--color-console-bg-0);
+  border-top: 1px solid var(--color-console-line);
+  scroll-margin-top: 72px;
+}
+.rd-ent:nth-child(1 of .rd-ent:not([hidden])) {
+  border-top: 0;
+}
+/* The gs-<version> anchor: placed at the entry's top, taking no room. */
+.rd-anchor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  scroll-margin-top: 72px;
+}
+.rd-ent-title {
+  margin: 10px 0 0;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+  color: var(--color-console-ink-95);
+}
+.site-page .rd-ent-title a:hover {
+  color: var(--color-console-blue);
+}
+.rd-ent-body {
+  margin-top: 8px;
+}
+.rd-ent-body.site-prose p,
+.rd-ent-body.site-prose ul,
+.rd-ent-body.site-prose ol {
+  margin-bottom: 10px;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.rd-ent-body.site-prose > :last-child {
+  margin-bottom: 0;
+}
+.site-page .rd-ent-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--color-console-blue);
+}
+.site-page .rd-ent-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.site-page .rd-toc-row[data-changelog-toc] {
+  align-items: center;
+}
+/* Copy-markdown buttons: idle and copied states, and the bare icon on a
+ * docs sub-head. */
+.sd-copy-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  color: var(--color-console-ink-38);
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: color 200ms ease;
+}
+.sd-copy-icon > span {
+  display: inline-flex;
+  align-items: center;
+}
+.sd-copy-done,
+[data-copied] > .sd-copy-idle {
+  display: none !important;
+}
+[data-copied] > .sd-copy-done {
+  display: inline-flex !important;
+}
+.sd-copy-icon:not([data-copied]):hover {
+  color: var(--color-console-blue);
+}
+.sd-copy-icon[data-copied] {
+  color: var(--color-console-add);
+}
+
+/* ── Not found ───────────────────────────────────────────────────────── */
+.sd-notfound {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 96px 20px;
+}
+.sd-notfound-code {
+  margin: 0 0 12px;
+  font-family: var(--font-console-mono);
+  font-size: 12px;
+  color: var(--color-console-ink-50);
+}
+.sd-notfound h1 {
+  margin: 0 0 12px;
+  font-family: var(--font-sans);
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--color-console-ink-95);
+}
+.sd-notfound p {
+  margin: 0 0 24px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--color-console-ink-80);
+}
+.site-page .sd-notfound a {
+  font-family: var(--font-console-mono);
+  font-size: 12px;
+  color: var(--color-console-blue);
+}
+
+/* ── Prose that only docs and posts use ──────────────────────────────── */
+.site-prose h1 {
+  margin: 0 0 10px;
+  font-family: var(--font-sans);
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  color: var(--color-console-ink-95);
+}
+@media (max-width: 819.98px) {
+  .site-prose h1 {
+    font-size: 26px;
+  }
+  .rd-article-post .site-prose h1 {
+    font-size: 40px;
+  }
+}
+/* A doc's opening paragraph reads as its lede. */
+.site-prose h1 + p {
+  margin-bottom: 22px;
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--color-console-ink-65);
+}
+.site-prose p > img:only-child {
+  display: block;
+}
+/* Themed diagrams (![alt](name.svg#themed)): both exports in one framed
+ * block, and the page's theme shows one; dark is the default. Not scoped
+ * to the prose, so the minimap's copy of the frame draws the same way. */
+.site-themed {
+  display: block;
+  margin-bottom: 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-console-line-strong);
+  border-radius: 6px;
+}
+.site-prose .site-themed img,
+.site-themed img {
+  width: 100%;
+  margin: 0;
+  vertical-align: top;
+  border: 0;
+  border-radius: 0;
+}
+.site-themed-light,
+[data-theme="light"] .site-themed-dark {
+  display: none;
+}
+[data-theme="light"] .site-themed-light {
+  display: block;
+}
+/* Screen-capture videos (![alt](name.mp4)): framed like an image, with a
+ * button over the whole video that plays and pauses it (site-docs.js).
+ * data-state on the frame picks the glyph: a quiet pause in the corner
+ * while it plays, a play glyph there once paused, and a larger centered
+ * play button while it has never played (reduced motion). The glyphs sit
+ * on a dark scrim in both themes, since they sit on the capture, not the
+ * page. */
+.site-video {
+  position: relative;
+  display: block;
+  margin-bottom: 14px;
+  overflow: hidden;
+  background: var(--color-console-bg-1);
+  border: 1px solid var(--color-console-line-strong);
+  border-radius: 6px;
+}
+.site-video video {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.site-video-toggle {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+.site-video-toggle:focus-visible {
+  outline: 2px solid var(--color-console-blue);
+  outline-offset: -2px;
+}
+.site-video-state {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: #fff;
+  background: rgb(0 0 0 / 0.6);
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 6px;
+  transition: opacity 150ms;
+}
+.site-video[data-state="playing"] .site-video-pause,
+.site-video[data-state="paused"] .site-video-play,
+.site-video[data-state="idle"] .site-video-play {
+  display: grid;
+}
+.site-video[data-state="playing"] .site-video-pause {
+  opacity: 0.45;
+}
+.site-video-toggle:hover .site-video-pause,
+.site-video-toggle:focus-visible .site-video-pause {
+  opacity: 1;
+}
+.site-video[data-state="idle"] .site-video-play {
+  right: auto;
+  bottom: auto;
+  top: 50%;
+  left: 50%;
+  width: 52px;
+  height: 52px;
+  transform: translate(-50%, -50%);
+}
+.site-video[data-state="idle"] .site-video-play svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* Images that open bigger in the lightbox (site-docs.js marks them). */
+[data-site-zoom] {
+  cursor: zoom-in;
+}
+[data-site-zoom]:focus-visible {
+  outline: 2px solid var(--color-console-blue);
+  outline-offset: 2px;
+}
+
+/* The lightbox: one image, fitted to the window by site-docs.js, over the
+ * dimmed page, and a close button in the corner. The dialog covers the
+ * window so a click anywhere lands on it (and closes it). */
+.sd-lightbox {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-out;
+}
+.sd-lightbox[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sd-lightbox::backdrop {
+  background: rgb(0 0 0 / 0.78);
+}
+.sd-lightbox-img {
+  display: block;
+  max-width: none;
+  background: var(--color-console-bg-0);
+  border: 1px solid var(--color-console-line-strong);
+  border-radius: 6px;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.5);
+}
+.sd-lightbox-close {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: var(--color-console-ink-95);
+  background: var(--color-console-bg-2);
+  border: 1px solid var(--color-console-line-strong);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.sd-lightbox-close:hover {
+  background: var(--color-console-bg-3);
+}
+.sd-lightbox-close:focus-visible {
+  outline: 2px solid var(--color-console-blue);
+  outline-offset: 2px;
+}
+:root:has(.sd-lightbox[open]) {
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sd-lightbox[open] .sd-lightbox-img {
+    animation: sd-lightbox-in 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .sd-lightbox[open]::backdrop {
+    animation: sd-lightbox-fade 180ms ease-out;
+  }
+}
+@keyframes sd-lightbox-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes sd-lightbox-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Callouts: a tinted box, blue by default, with a mono caps label. */
+.site-callout {
+  --callout: var(--color-console-blue);
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--callout) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--callout) 45%, transparent);
+  border-radius: 6px;
+}
+.site-callout-tip {
+  --callout: var(--color-console-add);
+}
+.site-callout-warn {
+  --callout: var(--color-console-amber);
+}
+.site-callout-error {
+  --callout: var(--color-console-del);
+}
+.site-callout-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  color: var(--callout);
+}
+.site-callout-icon {
+  display: none;
+}
+.site-callout-title {
+  font-family: var(--font-console-mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.site-prose .site-callout-body p,
+.site-prose .site-callout-body ul,
+.site-prose .site-callout-body ol {
+  margin-bottom: 8px;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.site-callout-body > :last-child,
+.site-details-body > :last-child {
+  margin-bottom: 0;
+}
+
+/* [!details]: collapsed under its title. */
+.site-details {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  background: var(--color-console-bg-1);
+  border: 1px solid var(--color-console-line-strong);
+  border-radius: 6px;
+}
+.site-details > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-console-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-console-ink-80);
+  list-style: none;
+  cursor: pointer;
+  transition: color 150ms;
+}
+.site-details > summary::-webkit-details-marker {
+  display: none;
+}
+.site-details > summary:hover {
+  color: var(--color-console-ink-95);
+}
+.site-details > summary svg {
+  flex-shrink: 0;
+  transition: transform 0.2s ease-in-out;
+}
+.site-details[open] > summary svg {
+  transform: rotate(90deg);
+}
+.site-details-body {
+  padding-top: 10px;
+}
+
+/* Tables: the table from 640px up, one card per row below. */
+.site-table {
+  margin-bottom: 14px;
+}
+.site-table-wide {
+  display: none;
+  overflow-x: auto;
+  border: 1px solid var(--color-console-line-strong);
+  border-radius: 6px;
+}
+@media (min-width: 640px) {
+  .site-table-wide {
+    display: block;
+  }
+}
+.site-prose .site-table table {
+  margin-bottom: 0;
+  font-family: var(--font-sans);
+}
+.site-prose .site-table thead tr {
+  border-bottom: 1px solid var(--color-console-line-strong);
+}
+.site-prose .site-table tbody tr:last-child {
+  border-bottom: 0;
+}
+.site-prose .site-table tbody tr:hover {
+  background: var(--color-console-bg-1);
+}
+.site-table-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+@media (min-width: 640px) {
+  .site-table-cards {
+    display: none;
+  }
+}
+.site-table-card {
+  padding: 10px 12px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.5;
+  background: var(--color-console-bg-1);
+  border: 1px solid var(--color-console-line-strong);
+  border-radius: 6px;
+}
+.site-table-cell + .site-table-cell {
+  margin-top: 6px;
+}
+.site-table-label {
+  margin-bottom: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-console-ink-50);
+}
+.site-table-value {
+  color: var(--color-console-ink-80);
+}
+.site-table-cell:first-child .site-table-value {
+  color: var(--color-console-ink-95);
+}
+
+/* ── Search (site-search island) ─────────────────────────────────────── */
+/* Drawn like the console's global search (ui/views/navbar_search.templ),
+ * on the console tokens so both themes follow: a fixed popup centered over
+ * the bar, its 34px input sitting on the bar's search trigger, the results
+ * panel 6px under it. Below the console breakpoint it opens full width
+ * under the bar. */
+.ss-pop {
+  position: fixed;
+  /* The bar's 34px trigger sits 6.5px down: centered in its 48px box
+   * less the 1px bottom border. */
+  top: 6.5px;
+  left: 50%;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(680px, calc(100vw - 24px));
+  font-family: var(--font-sans);
+  transform: translateX(-50%);
+}
+.ss-q {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 8px 0 12px;
+  color: var(--color-console-ink-65);
+  background: var(--color-console-bg-0);
+  border: 1px solid var(--color-console-blue);
+  border-radius: 9px;
+  box-shadow: 0 0 0 3px rgba(90, 160, 255, 0.18);
+}
+[data-theme="light"] .ss-q {
+  box-shadow: 0 0 0 3px rgba(9, 105, 218, 0.16);
+}
+.ss-q-icon {
+  flex-shrink: 0;
+}
+.ss-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--color-console-ink-95);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+.ss-input::placeholder {
+  color: var(--color-console-ink-50);
+}
+.ss-kbd {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  font-family: var(--font-console-mono);
+  font-size: 10.5px;
+  color: var(--color-console-ink-65);
+  background: var(--color-console-bg-3);
+  border: 1px solid var(--color-console-line);
+  border-radius: 4px;
+}
+/* The esc key cap doubles as the close button (a touch screen has no
+ * Escape key). */
+.ss-close {
+  line-height: normal;
+  cursor: pointer;
+}
+.ss-close:hover {
+  color: var(--color-console-ink-95);
+}
+.ss-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: min(600px, calc(100dvh - 110px));
+  overflow: hidden;
+  font-size: 13px;
+  text-align: left;
+  background: var(--color-console-bg-2);
+  border: 1px solid var(--color-console-line-strong);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+}
+[data-theme="light"] .ss-panel {
+  box-shadow: 0 12px 32px rgba(20, 24, 31, 0.16);
+}
+.ss-chips {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-console-line-strong);
+}
+.ss-chip {
+  height: 24px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--color-console-ink-65);
+  cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--color-console-line-strong);
+  border-radius: 3px;
+}
+.ss-chip:hover {
+  color: var(--color-console-ink-95);
+}
+.ss-chip[aria-pressed="true"] {
+  color: var(--color-console-blue);
+  background: var(--color-console-blue-bg);
+  border-color: transparent;
+}
+.ss-chip:focus-visible {
+  outline: 1px solid var(--color-console-blue);
+}
+.ss-results {
+  flex: 1;
+  min-height: 0;
+  padding-top: 2px;
+  overflow-y: auto;
+}
+.ss-note {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-console-ink-50);
+}
+.ss-code {
+  font-family: var(--font-console-mono);
+}
+.ss-group {
+  padding: 10px 14px 4px;
+  font-family: var(--font-console-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-console-ink-50);
+}
+.ss-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 34px;
+  margin: 0 6px;
+  padding: 7px 8px;
+  color: var(--color-console-ink-80);
+  text-decoration: none;
+  border-radius: 7px;
+  outline: none;
+}
+.ss-row:hover {
+  text-decoration: none;
+}
+.ss-row[aria-selected="true"] {
+  color: var(--color-console-ink-95);
+  background: var(--color-console-bg-3);
+}
+.ss-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-console-ink-50);
+}
+.ss-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ss-title,
+.ss-snippet {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ss-page {
+  color: var(--color-console-ink-50);
+}
+.ss-snippet {
+  font-size: 12px;
+  color: var(--color-console-ink-50);
+}
+.ss-mark {
+  font-weight: 600;
+  color: var(--color-console-blue);
+  background: transparent;
+}
+.ss-meta {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 18px;
+  font-family: var(--font-console-mono);
+  font-size: 11px;
+  color: var(--color-console-ink-50);
+}
+.ss-more {
+  width: calc(100% - 12px);
+  min-height: 28px;
+  padding: 4px 8px 4px 32px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--color-console-blue);
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+}
+.ss-pad {
+  height: 6px;
+}
+.ss-keys {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 8px 14px;
+  font-size: 11.5px;
+  color: var(--color-console-ink-50);
+  background: var(--color-console-bg-1);
+  border-top: 1px solid var(--color-console-line-strong);
+}
+.ss-key {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+/* Every cap is the same fixed box with its content centered, so text keys
+ * and the drawn glyphs (.ss-key-glyph) line up with each other and with
+ * the label beside them. */
+.ss-key-cap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 18px;
+  padding: 0 5px;
+  font-family: var(--font-console-mono);
+  line-height: 1;
+  color: var(--color-console-ink-65);
+  background: var(--color-console-bg-3);
+  border-radius: 4px;
+}
+.ss-key-glyph {
+  flex-shrink: 0;
+  width: 11px;
+  height: 11px;
+}
+@media (width < 820px) {
+  .ss-pop {
+    top: 52px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+    transform: none;
+  }
+  .ss-keys {
+    display: none;
+  }
+}
+
+/* ── Minimap (site-minimap island) ───────────────────────────────────── */
+.smm-map {
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.smm-map.is-dragging {
+  cursor: grabbing;
+}
+.smm-inner {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+}
+.smm-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.smm-clones {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.smm-view {
+  position: absolute;
+  right: 0;
+  left: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--color-console-ink-50) 8%, transparent);
+  border: 1px solid var(--color-console-ink-38);
+  border-radius: 3px;
+  transition:
+    background-color 150ms,
+    border-color 150ms;
+}
+.smm-map:hover .smm-view,
+.smm-map.is-dragging .smm-view {
+  background: var(--color-console-blue-bg);
+  border-color: color-mix(in srgb, var(--color-console-blue) 45%, transparent);
+}
+.smm-head {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: block;
+  overflow: hidden;
+  padding: 0 2px;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 14px;
+  color: var(--color-console-ink-80);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.smm-head:hover {
+  color: var(--color-console-ink-95);
+}
+.smm-head.is-title {
+  font-size: 11.5px;
+  color: var(--color-console-ink-95);
+}
+.smm-head.is-active {
+  color: var(--color-console-blue);
+}

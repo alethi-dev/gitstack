@@ -1,0 +1,2149 @@
+{
+  "abandon/non_top": {
+    "events": [
+      {
+        "name": "review.updated",
+        "payload": {
+          "kind": "force_push",
+          "patchset": 2,
+          "review_id": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.abandoned",
+        "payload": {
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.stack_changed",
+        "payload": {
+          "branch": "feat",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "abandoned_at": "\u003ctime\u003e",
+          "abandoned_reason": "absorb",
+          "activity_at": "\u003ctime\u003e",
+          "additions": 1,
+          "approval": null,
+          "author": {
+            "avatar_url": "",
+            "handle": "bob",
+            "name": "Bob",
+            "ulid": "\u003culid2\u003e"
+          },
+          "base_branch": "main",
+          "branch_name": "feat",
+          "capabilities": {
+            "can_abandon": false,
+            "can_abandon_stack": false,
+            "can_bypass_approvals": false,
+            "can_close_pr": false,
+            "can_comment": false,
+            "can_comment_pr": false,
+            "can_comment_pr_inline": false,
+            "can_eject": false,
+            "can_hide_comments": true,
+            "can_land": false,
+            "can_lgtm": false,
+            "can_merge_pr": false,
+            "can_request_re_review": false,
+            "can_resolve_threads": true,
+            "can_revert": false,
+            "can_review_pr": false,
+            "can_set_automerge": false,
+            "can_skip_checks": false,
+            "can_withdraw_lgtm": false,
+            "can_write": true,
+            "deletable_comment_ids": [],
+            "editable_comment_ids": [],
+            "is_pr_synced": false,
+            "land_approval": null,
+            "land_blocked_by": "not_open",
+            "land_review_count": 0,
+            "land_targets": [],
+            "mergeable_with_lower": null,
+            "mergeable_with_upper": null,
+            "re_review_eligible_addressees": [],
+            "reopenable_thread_ids": [],
+            "reorderable": false,
+            "resolvable_thread_ids": [],
+            "splittable_at_shas": [],
+            "stack_lgtm_ids": []
+          },
+          "changed_files": 1,
+          "checks": {
+            "optional": [],
+            "required": [],
+            "state": "disabled"
+          },
+          "comments": [],
+          "created_at": "\u003ctime\u003e",
+          "default_merge_kind": "squash",
+          "deletions": 0,
+          "lgtms": [],
+          "manifest": {
+            "branch": "feat",
+            "branch_tip": "\u003csha1\u003e",
+            "reviews": [
+              {
+                "review_id": "R2",
+                "tip_sha": "\u003csha2\u003e"
+              },
+              {
+                "review_id": "R3",
+                "tip_sha": "\u003csha1\u003e"
+              }
+            ]
+          },
+          "patchsets": [
+            {
+              "base_sha": "\u003csha3\u003e",
+              "base_tree_sha": "",
+              "branch_push_id": "",
+              "commit_shas": null,
+              "created_at": "\u003ctime\u003e",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": ""
+              },
+              "tip_sha": "\u003csha4\u003e",
+              "tip_tree_sha": "\u003csha5\u003e"
+            }
+          ],
+          "position_in_stack": 1,
+          "re_review_requests": [],
+          "repo": "alice/demo",
+          "review_id": "R1",
+          "reviewers": [],
+          "stack": {
+            "base": "main",
+            "branch": "feat",
+            "id": "R1",
+            "url": "/alice/demo/branches/feat"
+          },
+          "stack_approved": {
+            "R2": true,
+            "R3": true
+          },
+          "stack_lgtms": {
+            "R2": 0,
+            "R3": 0
+          },
+          "stack_size": 2,
+          "status": "abandoned",
+          "title": "review R1",
+          "updated_at": "\u003ctime\u003e"
+        },
+        "request": "POST reviews/R1/abandon {\"reason\":\"absorb\"}",
+        "status": 200
+      }
+    ]
+  },
+  "abandon/only": {
+    "events": [
+      {
+        "name": "review.abandoned",
+        "payload": {
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.stack_changed",
+        "payload": {
+          "branch": "feat",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "abandoned_at": "\u003ctime\u003e",
+          "activity_at": "\u003ctime\u003e",
+          "additions": 1,
+          "approval": null,
+          "author": {
+            "avatar_url": "",
+            "handle": "bob",
+            "name": "Bob",
+            "ulid": "\u003culid2\u003e"
+          },
+          "base_branch": "main",
+          "branch_name": "feat",
+          "capabilities": {
+            "can_abandon": false,
+            "can_abandon_stack": false,
+            "can_bypass_approvals": false,
+            "can_close_pr": false,
+            "can_comment": false,
+            "can_comment_pr": false,
+            "can_comment_pr_inline": false,
+            "can_eject": false,
+            "can_hide_comments": true,
+            "can_land": false,
+            "can_lgtm": false,
+            "can_merge_pr": false,
+            "can_request_re_review": false,
+            "can_resolve_threads": true,
+            "can_revert": false,
+            "can_review_pr": false,
+            "can_set_automerge": false,
+            "can_skip_checks": false,
+            "can_withdraw_lgtm": false,
+            "can_write": true,
+            "deletable_comment_ids": [],
+            "editable_comment_ids": [],
+            "is_pr_synced": false,
+            "land_approval": null,
+            "land_blocked_by": "not_open",
+            "land_review_count": 0,
+            "land_targets": [],
+            "mergeable_with_lower": null,
+            "mergeable_with_upper": null,
+            "re_review_eligible_addressees": [],
+            "reopenable_thread_ids": [],
+            "reorderable": false,
+            "resolvable_thread_ids": [],
+            "splittable_at_shas": [],
+            "stack_lgtm_ids": []
+          },
+          "changed_files": 1,
+          "checks": {
+            "optional": [],
+            "required": [],
+            "state": "disabled"
+          },
+          "comments": [],
+          "created_at": "\u003ctime\u003e",
+          "default_merge_kind": "squash",
+          "deletions": 0,
+          "lgtms": [],
+          "manifest": {
+            "branch": "feat",
+            "branch_tip": "",
+            "reviews": []
+          },
+          "patchsets": [
+            {
+              "base_sha": "\u003csha1\u003e",
+              "base_tree_sha": "",
+              "branch_push_id": "",
+              "commit_shas": null,
+              "created_at": "\u003ctime\u003e",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": ""
+              },
+              "tip_sha": "\u003csha2\u003e",
+              "tip_tree_sha": "\u003csha3\u003e"
+            }
+          ],
+          "position_in_stack": 1,
+          "re_review_requests": [],
+          "repo": "alice/demo",
+          "review_id": "R1",
+          "reviewers": [],
+          "stack": {
+            "base": "main",
+            "branch": "feat",
+            "id": "R1",
+            "url": "/alice/demo/branches/feat"
+          },
+          "stack_size": 0,
+          "status": "abandoned",
+          "title": "review R1",
+          "updated_at": "\u003ctime\u003e"
+        },
+        "request": "POST reviews/R1/abandon {}",
+        "status": 200
+      }
+    ]
+  },
+  "abandon/refusals": {
+    "events": null,
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "not_author_or_admin",
+            "message": "only the author or a repo owner may abandon"
+          }
+        },
+        "request": "POST reviews/R1/abandon {}",
+        "status": 403
+      },
+      {
+        "body": {
+          "error": {
+            "code": "unknown_review_id",
+            "message": "no such review"
+          }
+        },
+        "request": "POST reviews/R9/abandon {}",
+        "status": 404
+      },
+      {
+        "body": {
+          "error": {
+            "code": "invalid_review",
+            "message": "review_id must match ^R[0-9]+$"
+          }
+        },
+        "request": "POST reviews/x9/abandon {}",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "branch_ref_diverged",
+            "message": "the branch ref does not match the stack manifest; run 'gs sync' then 'gs push' to republish the stack, and retry the abandon"
+          }
+        },
+        "request": "POST reviews/R2/abandon {}",
+        "status": 409
+      },
+      {
+        "body": {
+          "error": {
+            "code": "not_open",
+            "message": "review is not open"
+          }
+        },
+        "request": "POST reviews/R1/abandon {}",
+        "status": 409
+      }
+    ]
+  },
+  "abandon/top": {
+    "events": [
+      {
+        "name": "review.abandoned",
+        "payload": {
+          "review_id": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.stack_changed",
+        "payload": {
+          "branch": "feat",
+          "review_id": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "abandoned_at": "\u003ctime\u003e",
+          "abandoned_reason": "scrap top",
+          "activity_at": "\u003ctime\u003e",
+          "additions": 1,
+          "approval": null,
+          "author": {
+            "avatar_url": "",
+            "handle": "bob",
+            "name": "Bob",
+            "ulid": "\u003culid2\u003e"
+          },
+          "base_branch": "main",
+          "branch_name": "feat",
+          "capabilities": {
+            "can_abandon": false,
+            "can_abandon_stack": false,
+            "can_bypass_approvals": false,
+            "can_close_pr": false,
+            "can_comment": false,
+            "can_comment_pr": false,
+            "can_comment_pr_inline": false,
+            "can_eject": false,
+            "can_hide_comments": true,
+            "can_land": false,
+            "can_lgtm": false,
+            "can_merge_pr": false,
+            "can_request_re_review": false,
+            "can_resolve_threads": true,
+            "can_revert": false,
+            "can_review_pr": false,
+            "can_set_automerge": false,
+            "can_skip_checks": false,
+            "can_withdraw_lgtm": false,
+            "can_write": true,
+            "deletable_comment_ids": [],
+            "editable_comment_ids": [],
+            "is_pr_synced": false,
+            "land_approval": null,
+            "land_blocked_by": "not_open",
+            "land_review_count": 0,
+            "land_targets": [],
+            "mergeable_with_lower": null,
+            "mergeable_with_upper": null,
+            "re_review_eligible_addressees": [],
+            "reopenable_thread_ids": [],
+            "reorderable": false,
+            "resolvable_thread_ids": [],
+            "splittable_at_shas": [],
+            "stack_lgtm_ids": []
+          },
+          "changed_files": 1,
+          "checks": {
+            "optional": [],
+            "required": [],
+            "state": "disabled"
+          },
+          "comments": [],
+          "created_at": "\u003ctime\u003e",
+          "default_merge_kind": "squash",
+          "deletions": 0,
+          "lgtms": [],
+          "manifest": {
+            "branch": "feat",
+            "branch_tip": "\u003csha1\u003e",
+            "reviews": [
+              {
+                "review_id": "R1",
+                "tip_sha": "\u003csha1\u003e"
+              }
+            ]
+          },
+          "patchsets": [
+            {
+              "base_sha": "\u003csha1\u003e",
+              "base_tree_sha": "",
+              "branch_push_id": "",
+              "commit_shas": null,
+              "created_at": "\u003ctime\u003e",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by": {
+                "avatar_url": "",
+                "handle": "",
+                "name": "",
+                "ulid": ""
+              },
+              "tip_sha": "\u003csha2\u003e",
+              "tip_tree_sha": "\u003csha3\u003e"
+            }
+          ],
+          "position_in_stack": 2,
+          "re_review_requests": [],
+          "repo": "alice/demo",
+          "review_id": "R2",
+          "reviewers": [],
+          "stack": {
+            "base": "main",
+            "branch": "feat",
+            "id": "R1",
+            "url": "/alice/demo/branches/feat"
+          },
+          "stack_approved": {
+            "R1": true
+          },
+          "stack_lgtms": {
+            "R1": 0
+          },
+          "stack_size": 1,
+          "status": "abandoned",
+          "title": "review R2",
+          "updated_at": "\u003ctime\u003e"
+        },
+        "request": "POST reviews/R2/abandon {\"reason\":\"scrap top\"}",
+        "status": 200
+      }
+    ]
+  },
+  "automerge/lands": {
+    "events": [
+      {
+        "name": "review.landed",
+        "payload": {
+          "landed_commit_sha": "\u003csha1\u003e",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.landed",
+        "payload": {
+          "landed_commit_sha": "\u003csha2\u003e",
+          "review_id": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "heads": {
+          "feat": "\u003csha3\u003e",
+          "main": "\u003csha2\u003e"
+        },
+        "reviews": [
+          {
+            "id": "R1",
+            "landed_by": "\u003culid2\u003e",
+            "needs_rebase": false,
+            "patchsets": 1,
+            "position": 1,
+            "status": "landed"
+          },
+          {
+            "id": "R2",
+            "landed_by": "\u003culid2\u003e",
+            "needs_rebase": false,
+            "patchsets": 1,
+            "position": 2,
+            "status": "landed"
+          }
+        ]
+      }
+    ]
+  },
+  "automerge/owner_file_needs_owner": {
+    "events": null,
+    "exchanges": [
+      {
+        "heads": {
+          "feat": "\u003csha1\u003e",
+          "main": "\u003csha2\u003e"
+        },
+        "reviews": [
+          {
+            "id": "R1",
+            "landed_by": "",
+            "needs_rebase": false,
+            "patchsets": 1,
+            "position": 1,
+            "status": "open"
+          }
+        ]
+      }
+    ]
+  },
+  "automerge/unapproved": {
+    "events": null,
+    "exchanges": [
+      {
+        "heads": {
+          "feat": "\u003csha1\u003e",
+          "main": "\u003csha2\u003e"
+        },
+        "reviews": [
+          {
+            "id": "R1",
+            "landed_by": "",
+            "needs_rebase": false,
+            "patchsets": 1,
+            "position": 1,
+            "status": "open"
+          },
+          {
+            "id": "R2",
+            "landed_by": "",
+            "needs_rebase": false,
+            "patchsets": 1,
+            "position": 2,
+            "status": "open"
+          }
+        ]
+      }
+    ]
+  },
+  "automerge/uncovered": {
+    "events": null,
+    "exchanges": [
+      {
+        "heads": {
+          "feat": "\u003csha1\u003e",
+          "main": "\u003csha2\u003e"
+        },
+        "reviews": [
+          {
+            "id": "R1",
+            "landed_by": "",
+            "needs_rebase": false,
+            "patchsets": 1,
+            "position": 1,
+            "status": "open"
+          }
+        ]
+      }
+    ]
+  },
+  "fold": {
+    "events": [
+      {
+        "name": "review.abandoned",
+        "payload": {
+          "review_id": "R3"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R3",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.stack_changed",
+        "payload": {
+          "branch": "feat",
+          "merged_review_id": "R3",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "merged_review_id": "R1"
+        },
+        "request": "POST reviews/merge_adjacent {\"lower_review_id\":\"R1\",\"upper_review_id\":\"R3\"}",
+        "status": 200
+      },
+      {
+        "body": {
+          "error": {
+            "code": "unknown_review_id",
+            "message": "lower not found"
+          }
+        },
+        "request": "POST reviews/merge_adjacent {\"lower_review_id\":\"R9\",\"upper_review_id\":\"R3\"}",
+        "status": 404
+      },
+      {
+        "body": {
+          "error": {
+            "code": "unknown_review_id",
+            "message": "upper not found"
+          }
+        },
+        "request": "POST reviews/merge_adjacent {\"lower_review_id\":\"R1\",\"upper_review_id\":\"R9\"}",
+        "status": 404
+      },
+      {
+        "body": {
+          "error": {
+            "code": "bad_request",
+            "message": "lower_review_id, upper_review_id required"
+          }
+        },
+        "request": "POST reviews/merge_adjacent {\"lower_review_id\":\"R1\"}",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "bad_request",
+            "message": "invalid JSON"
+          }
+        },
+        "request": "POST reviews/merge_adjacent {",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "not_adjacent",
+            "message": "reviews must be adjacent in the stack"
+          }
+        },
+        "request": "POST reviews/merge_adjacent {\"lower_review_id\":\"R1\",\"upper_review_id\":\"R2\",\"new_title\":\"both\"}",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "not_adjacent",
+            "message": "reviews must be adjacent in the stack"
+          }
+        },
+        "request": "POST reviews/merge_adjacent {\"lower_review_id\":\"R3\",\"upper_review_id\":\"R4\"}",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "different_branches",
+            "message": "reviews must be on the same branch"
+          }
+        },
+        "request": "POST reviews/merge_adjacent {\"lower_review_id\":\"R6\",\"upper_review_id\":\"R4\"}",
+        "status": 400
+      }
+    ]
+  },
+  "land/bad_base": {
+    "events": null,
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "bad_base",
+            "details": {
+              "base_branch": "feat"
+            },
+            "message": "cannot land feat into itself; retarget the stack with gs review rebase --stack --onto \u003cbranch\u003e"
+          }
+        },
+        "request": "POST reviews/R1/land {}",
+        "status": 409
+      }
+    ]
+  },
+  "land/behind_base_conflict": {
+    "events": null,
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "behind_base",
+            "details": {
+              "conflicting_files": [
+                "shared.txt"
+              ],
+              "required_action": "rebase locally and gs push",
+              "review_id": "R1"
+            },
+            "message": "review R1 conflicts with the moved base branch; rebase and push"
+          }
+        },
+        "request": "POST reviews/R1/land {}",
+        "status": 409
+      }
+    ]
+  },
+  "land/behind_base_kinds": {
+    "events": [
+      {
+        "name": "review.landed",
+        "payload": {
+          "landed_commit_sha": "\u003csha1\u003e",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "merge_kind_removed",
+            "message": "GitStack no longer lands with a merge commit: history on every base branch is linear. Use --squash (the default) or --rebase"
+          }
+        },
+        "request": "POST reviews/R1/land {\"merge_kind\":\"merge\"}",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "bad_request",
+            "message": "merge_kind must be squash or rebase"
+          }
+        },
+        "request": "POST reviews/R1/land {\"merge_kind\":\"octopus\"}",
+        "status": 400
+      },
+      {
+        "body": {
+          "base_branch": "main",
+          "landed": [
+            {
+              "landed_commit_sha": "\u003csha1\u003e",
+              "review_id": "R1"
+            }
+          ],
+          "needs_rebase": [],
+          "new_base_sha": "\u003csha1\u003e",
+          "restacked": []
+        },
+        "request": "POST reviews/R1/land {\"merge_kind\":\"rebase\"}",
+        "status": 200
+      }
+    ]
+  },
+  "land/checks_mirror_stale": {
+    "events": null,
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "checks_missing",
+            "details": {
+              "checks": [
+                "build"
+              ],
+              "ci_runnable": true,
+              "forge_sha": "\u003csha1\u003e",
+              "mirror_push": "none",
+              "mirror_sha": "",
+              "mirror_stale": true,
+              "required_action": "run gs repo resync-github so GitHub receives the commits, then wait for checks",
+              "review_id": "R1"
+            },
+            "message": "required checks have not reported for this review tip"
+          }
+        },
+        "request": "POST reviews/R1/land {}",
+        "status": 409
+      }
+    ]
+  },
+  "land/checks_missing_no_ingest": {
+    "events": null,
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "checks_missing",
+            "details": {
+              "required_action": "configure check ingestion and wait for the exact review tip",
+              "review_id": "R1"
+            },
+            "message": "required checks have not reported for this review tip"
+          }
+        },
+        "request": "POST reviews/R1/land {}",
+        "status": 409
+      }
+    ]
+  },
+  "land/checks_states": {
+    "events": [
+      {
+        "name": "review.landed",
+        "payload": {
+          "landed_commit_sha": "\u003csha1\u003e",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.restacked",
+        "payload": {
+          "new_patchset": 2,
+          "new_tip": "\u003csha2\u003e",
+          "position_in_stack": 1,
+          "review_id": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.restacked",
+        "payload": {
+          "new_patchset": 2,
+          "new_tip": "\u003csha3\u003e",
+          "position_in_stack": 2,
+          "review_id": "R3"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R3",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "checks_failed",
+            "details": {
+              "checks": [
+                "build"
+              ],
+              "required_action": "fix the failing checks, or use --skip-checks as an owner",
+              "review_id": "R1"
+            },
+            "message": "required checks are failing"
+          }
+        },
+        "request": "POST reviews/R1/land {}",
+        "status": 409
+      },
+      {
+        "body": {
+          "error": {
+            "code": "checks_pending",
+            "details": {
+              "checks": [
+                "build"
+              ],
+              "required_action": "wait for required checks to finish",
+              "review_id": "R2"
+            },
+            "message": "required checks are still running"
+          }
+        },
+        "request": "POST reviews/R2/land {}",
+        "status": 409
+      },
+      {
+        "body": {
+          "error": {
+            "code": "checks_missing",
+            "details": {
+              "checks": [
+                "build"
+              ],
+              "required_action": "wait for CI to report checks for the exact review tip",
+              "review_id": "R1",
+              "tested_boundary_review_id": "R3"
+            },
+            "message": "required checks have not reported for this review tip"
+          }
+        },
+        "request": "POST reviews/R1/land {}",
+        "status": 409
+      },
+      {
+        "body": {
+          "error": {
+            "code": "checks_override_forbidden",
+            "message": "only a repository owner or site admin may skip required checks"
+          }
+        },
+        "request": "POST reviews/R1/land {\"skip_checks\":true}",
+        "status": 403
+      },
+      {
+        "body": {
+          "base_branch": "main",
+          "landed": [
+            {
+              "landed_commit_sha": "\u003csha1\u003e",
+              "review_id": "R1"
+            }
+          ],
+          "needs_rebase": [],
+          "new_base_sha": "\u003csha1\u003e",
+          "restacked": [
+            {
+              "new_patchset": 2,
+              "new_tip": "\u003csha2\u003e",
+              "review_id": "R2"
+            },
+            {
+              "new_patchset": 2,
+              "new_tip": "\u003csha3\u003e",
+              "review_id": "R3"
+            }
+          ]
+        },
+        "request": "POST reviews/R1/land {\"skip_checks\":true}",
+        "status": 200
+      }
+    ]
+  },
+  "land/mirrored": {
+    "events": [
+      {
+        "name": "review.landed",
+        "payload": {
+          "landed_commit_sha": "\u003csha1\u003e",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.restacked",
+        "payload": {
+          "new_patchset": 2,
+          "new_tip": "\u003csha2\u003e",
+          "position_in_stack": 1,
+          "review_id": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "base_branch": "main",
+          "github_mirror": {
+            "ref": "refs/heads/main",
+            "sha": "\u003csha1\u003e",
+            "state": "ok"
+          },
+          "landed": [
+            {
+              "landed_commit_sha": "\u003csha1\u003e",
+              "review_id": "R1"
+            }
+          ],
+          "needs_rebase": [],
+          "new_base_sha": "\u003csha1\u003e",
+          "restacked": [
+            {
+              "new_patchset": 2,
+              "new_tip": "\u003csha2\u003e",
+              "review_id": "R2"
+            }
+          ]
+        },
+        "request": "POST reviews/R1/land {}",
+        "status": 200
+      }
+    ]
+  },
+  "land/no_lgtm": {
+    "events": null,
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "no_lgtm",
+            "details": {
+              "lgtms": 0,
+              "lgtms_needed": 1,
+              "owner_lgtm_needed": false,
+              "required_action": "ask a writer or owner to lgtm",
+              "review_id": "R1"
+            },
+            "message": "no active LGTM from a writer or owner"
+          }
+        },
+        "request": "POST reviews/R3/land {}",
+        "status": 409
+      }
+    ]
+  },
+  "land/no_lgtm_upper": {
+    "events": null,
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "no_lgtm",
+            "details": {
+              "lgtms": 0,
+              "lgtms_needed": 1,
+              "owner_lgtm_needed": false,
+              "required_action": "ask a writer or owner to lgtm",
+              "review_id": "R2"
+            },
+            "message": "no active LGTM from a writer or owner"
+          }
+        },
+        "request": "POST reviews/R3/land {}",
+        "status": 409
+      }
+    ]
+  },
+  "land/not_in_stack": {
+    "events": null,
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "not_in_stack",
+            "details": {
+              "review_id": "R5"
+            },
+            "message": "review R5 is open on feat but not in its stack (the branch manifest does not list it): push it, or abandon it if it is left over from an earlier stack"
+          }
+        },
+        "request": "POST reviews/R5/land {}",
+        "status": 409
+      }
+    ]
+  },
+  "land/owner_mid_stack": {
+    "events": [
+      {
+        "name": "review.landed",
+        "payload": {
+          "landed_commit_sha": "\u003csha1\u003e",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.landed",
+        "payload": {
+          "landed_commit_sha": "\u003csha2\u003e",
+          "review_id": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.restacked",
+        "payload": {
+          "new_patchset": 2,
+          "new_tip": "\u003csha3\u003e",
+          "position_in_stack": 1,
+          "review_id": "R3"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R3",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "base_branch": "main",
+          "landed": [
+            {
+              "landed_commit_sha": "\u003csha1\u003e",
+              "review_id": "R1"
+            },
+            {
+              "landed_commit_sha": "\u003csha2\u003e",
+              "review_id": "R2"
+            }
+          ],
+          "needs_rebase": [],
+          "new_base_sha": "\u003csha2\u003e",
+          "restacked": [
+            {
+              "new_patchset": 2,
+              "new_tip": "\u003csha3\u003e",
+              "review_id": "R3"
+            }
+          ]
+        },
+        "request": "POST reviews/R2/land {}",
+        "status": 200
+      }
+    ]
+  },
+  "land/owners_approval_required": {
+    "events": null,
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "owners_approval_required",
+            "details": {
+              "lgtms": 0,
+              "lgtms_needed": 0,
+              "owner_lgtm_needed": true,
+              "required_action": "ask a repo owner to lgtm",
+              "review_id": "R1"
+            },
+            "message": "changes to owner-controlled .gitstack policy require an owner LGTM"
+          }
+        },
+        "request": "POST reviews/R1/land {}",
+        "status": 409
+      }
+    ]
+  },
+  "land/policy_invalid": {
+    "events": [
+      {
+        "name": "review.landed",
+        "payload": {
+          "landed_commit_sha": "\u003csha1\u003e",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "policy_invalid",
+            "details": {
+              "lgtms": 0,
+              "lgtms_needed": 0,
+              "owner_lgtm_needed": false,
+              "policy_error": ".gitstack/policy.toml: unknown key bogus",
+              "required_action": "ask a repo owner to land a fix to .gitstack/policy.toml",
+              "review_id": "R1"
+            },
+            "message": ".gitstack/policy.toml: unknown key bogus; only a repo owner can land until it is fixed"
+          }
+        },
+        "request": "POST reviews/R1/land {}",
+        "status": 409
+      },
+      {
+        "body": {
+          "base_branch": "main",
+          "landed": [
+            {
+              "landed_commit_sha": "\u003csha1\u003e",
+              "review_id": "R1"
+            }
+          ],
+          "needs_rebase": [],
+          "new_base_sha": "\u003csha1\u003e",
+          "restacked": []
+        },
+        "request": "POST reviews/R1/land {}",
+        "status": 200
+      }
+    ]
+  },
+  "land/refusals": {
+    "events": null,
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "needs_rebase",
+            "details": {
+              "review_id": "R1"
+            },
+            "message": "a landing review needs rebase"
+          }
+        },
+        "request": "POST reviews/R2/land {}",
+        "status": 409
+      },
+      {
+        "body": {
+          "error": {
+            "code": "unknown_review_id",
+            "message": "no such review"
+          }
+        },
+        "request": "POST reviews/R9/land {}",
+        "status": 404
+      },
+      {
+        "body": {
+          "error": {
+            "code": "invalid_review",
+            "message": "review_id must match ^R[0-9]+$"
+          }
+        },
+        "request": "POST reviews/bogus/land {}",
+        "status": 400
+      },
+      {
+        "body": {
+          "landed": [],
+          "needs_rebase": [],
+          "new_base_sha": "",
+          "restacked": []
+        },
+        "request": "POST reviews/land_stack {\"branch\":\"nothing\"}",
+        "status": 200
+      },
+      {
+        "body": {
+          "error": {
+            "code": "bad_request",
+            "message": "branch required"
+          }
+        },
+        "request": "POST reviews/land_stack {\"branch\":\"\"}",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "bad_request",
+            "message": "invalid JSON"
+          }
+        },
+        "request": "POST reviews/land_stack not json",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "not_open",
+            "message": "review is not open"
+          }
+        },
+        "request": "POST reviews/R1/land {}",
+        "status": 409
+      }
+    ]
+  },
+  "land/reviewers_pending": {
+    "events": null,
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "reviewers_pending",
+            "details": {
+              "lgtms": 0,
+              "lgtms_needed": 0,
+              "owner_lgtm_needed": false,
+              "required_action": "ask alice to lgtm, or remove them as reviewers",
+              "review_id": "R1",
+              "waiting_on": [
+                "alice"
+              ]
+            },
+            "message": "waiting on requested reviewers: alice"
+          }
+        },
+        "request": "POST reviews/R1/land {}",
+        "status": 409
+      }
+    ]
+  },
+  "land/stack_whole": {
+    "events": [
+      {
+        "name": "review.landed",
+        "payload": {
+          "landed_commit_sha": "\u003csha1\u003e",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.landed",
+        "payload": {
+          "landed_commit_sha": "\u003csha2\u003e",
+          "review_id": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.landed",
+        "payload": {
+          "landed_commit_sha": "\u003csha3\u003e",
+          "review_id": "R3"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R3",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "base_branch": "main",
+          "landed": [
+            {
+              "landed_commit_sha": "\u003csha1\u003e",
+              "review_id": "R1"
+            },
+            {
+              "landed_commit_sha": "\u003csha2\u003e",
+              "review_id": "R2"
+            },
+            {
+              "landed_commit_sha": "\u003csha3\u003e",
+              "review_id": "R3"
+            }
+          ],
+          "needs_rebase": [],
+          "new_base_sha": "\u003csha3\u003e",
+          "restacked": []
+        },
+        "request": "POST reviews/land_stack {\"branch\":\"feat\"}",
+        "status": 200
+      }
+    ]
+  },
+  "land/upper_conflict": {
+    "events": [
+      {
+        "name": "review.landed",
+        "payload": {
+          "landed_commit_sha": "\u003csha1\u003e",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.needs_rebase",
+        "payload": {
+          "conflicting_files": [
+            "shared.txt"
+          ],
+          "onto": "\u003csha1\u003e",
+          "position_in_stack": 1,
+          "review_id": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "base_branch": "main",
+          "landed": [
+            {
+              "landed_commit_sha": "\u003csha1\u003e",
+              "review_id": "R1"
+            }
+          ],
+          "needs_rebase": [
+            {
+              "conflicting_files": [
+                "shared.txt"
+              ],
+              "onto": "\u003csha1\u003e",
+              "review_id": "R2"
+            }
+          ],
+          "new_base_sha": "\u003csha1\u003e",
+          "restacked": []
+        },
+        "request": "POST reviews/R1/land {}",
+        "status": 200
+      }
+    ]
+  },
+  "land/writer_approved": {
+    "events": [
+      {
+        "name": "review.landed",
+        "payload": {
+          "landed_commit_sha": "\u003csha1\u003e",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.landed",
+        "payload": {
+          "landed_commit_sha": "\u003csha2\u003e",
+          "review_id": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "base_branch": "main",
+          "landed": [
+            {
+              "landed_commit_sha": "\u003csha1\u003e",
+              "review_id": "R1"
+            },
+            {
+              "landed_commit_sha": "\u003csha2\u003e",
+              "review_id": "R2"
+            }
+          ],
+          "needs_rebase": [],
+          "new_base_sha": "\u003csha2\u003e",
+          "restacked": []
+        },
+        "request": "POST reviews/R2/land {\"message\":\"ship it\"}",
+        "status": 200
+      }
+    ]
+  },
+  "land/writer_not_author": {
+    "events": null,
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "forbidden",
+            "details": {
+              "review_id": "R1"
+            },
+            "message": "writers may only land their own reviews"
+          }
+        },
+        "request": "POST reviews/R1/land {}",
+        "status": 403
+      }
+    ]
+  },
+  "rebase/conflict": {
+    "events": [
+      {
+        "name": "review.needs_rebase",
+        "payload": {
+          "conflicting_files": [
+            "shared.txt"
+          ],
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.needs_rebase",
+        "payload": {
+          "conflicting_files": [
+            "shared.txt"
+          ],
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "needs_rebase",
+            "details": {
+              "conflicting_files": [
+                "shared.txt"
+              ],
+              "review_id": "R1"
+            },
+            "message": "rebase hit a conflict; resolve R1 locally and gs push"
+          }
+        },
+        "request": "POST reviews/R1/rebase {\"onto\":\"main\"}",
+        "status": 409
+      },
+      {
+        "body": {
+          "error": {
+            "code": "needs_rebase",
+            "details": {
+              "conflicting_files": [
+                "shared.txt"
+              ],
+              "review_id": "R1"
+            },
+            "message": "rebase hit a conflict; resolve R1 locally and gs push"
+          }
+        },
+        "request": "POST reviews/R1/rebase {\"onto\":\"main\"}",
+        "status": 409
+      }
+    ]
+  },
+  "rebase/onto_moved_main": {
+    "events": [
+      {
+        "name": "review.restacked",
+        "payload": {
+          "new_patchset": 2,
+          "new_tip": "\u003csha1\u003e",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.restacked",
+        "payload": {
+          "new_patchset": 2,
+          "new_tip": "\u003csha2\u003e",
+          "review_id": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.restacked",
+        "payload": {
+          "new_tip": "\u003csha2\u003e",
+          "review_id": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "base_branch": "",
+          "new_patchset": 2,
+          "new_tip": "\u003csha1\u003e",
+          "no_op": false,
+          "review_id": "R1"
+        },
+        "request": "POST reviews/R1/rebase {\"onto\":\"main\"}",
+        "status": 200
+      },
+      {
+        "body": {
+          "base_branch": "",
+          "new_patchset": 2,
+          "new_tip": "\u003csha2\u003e",
+          "no_op": false,
+          "review_id": "R2"
+        },
+        "request": "POST reviews/R2/rebase {\"onto\":\"main\"}",
+        "status": 200
+      },
+      {
+        "body": {
+          "base_branch": "",
+          "new_patchset": 0,
+          "new_tip": "\u003csha2\u003e",
+          "no_op": true,
+          "review_id": "R2"
+        },
+        "request": "POST reviews/R2/rebase {\"onto\":\"main\"}",
+        "status": 200
+      },
+      {
+        "body": {
+          "base_branch": "",
+          "new_patchset": 0,
+          "new_tip": "\u003csha2\u003e",
+          "no_op": true,
+          "review_id": "R2"
+        },
+        "request": "POST reviews/R2/rebase {\"onto\":\"main\"}",
+        "status": 200
+      }
+    ]
+  },
+  "rebase/refusals": {
+    "events": null,
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "unknown_review_id",
+            "message": "no such review"
+          }
+        },
+        "request": "POST reviews/R9/rebase {\"onto\":\"main\"}",
+        "status": 404
+      },
+      {
+        "body": {
+          "error": {
+            "code": "invalid_review",
+            "message": "review_id must match ^R[0-9]+$"
+          }
+        },
+        "request": "POST reviews/zz/rebase {\"onto\":\"main\"}",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "pr_synced_review",
+            "message": "This is a PR-synced review; rebase it on GitHub, not through gs."
+          }
+        },
+        "request": "POST reviews/R2/rebase {\"onto\":\"main\"}",
+        "status": 409
+      },
+      {
+        "body": {
+          "error": {
+            "code": "not_open",
+            "message": "review is not open"
+          }
+        },
+        "request": "POST reviews/R2/rebase {\"onto\":\"main\"}",
+        "status": 409
+      },
+      {
+        "body": {
+          "error": {
+            "code": "bad_onto",
+            "message": "onto must be a full commit SHA or a branch name (refs/heads/ only, no leading dash); got -x"
+          }
+        },
+        "request": "POST reviews/R1/rebase {\"onto\":\"-x\"}",
+        "status": 400
+      }
+    ]
+  },
+  "rebase/retarget": {
+    "events": [
+      {
+        "name": "review.stack_changed",
+        "payload": {
+          "base_branch": "release/1.x",
+          "branch": "feat",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.restacked",
+        "payload": {
+          "new_patchset": 2,
+          "new_tip": "\u003csha1\u003e",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.restacked",
+        "payload": {
+          "new_patchset": 2,
+          "new_tip": "\u003csha2\u003e",
+          "review_id": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "not_bottom",
+            "message": "the base belongs to the whole stack; retarget it from its bottom review (gs review rebase --stack --onto release/1.x)"
+          }
+        },
+        "request": "POST reviews/R2/rebase {\"onto\":\"release/1.x\",\"retarget\":true}",
+        "status": 409
+      },
+      {
+        "body": {
+          "error": {
+            "code": "bad_onto",
+            "message": "moving a stack to another base needs a branch name; got \u003csha3\u003e"
+          }
+        },
+        "request": "POST reviews/R1/rebase {\"onto\":\"\u003csha3\u003e\",\"retarget\":true}",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "bad_base",
+            "message": "a stack cannot land into its own branch \"feat\""
+          }
+        },
+        "request": "POST reviews/R1/rebase {\"onto\":\"feat\",\"retarget\":true}",
+        "status": 409
+      },
+      {
+        "body": {
+          "base_branch": "release/1.x",
+          "new_patchset": 2,
+          "new_tip": "\u003csha1\u003e",
+          "no_op": false,
+          "review_id": "R1"
+        },
+        "request": "POST reviews/R1/rebase {\"onto\":\"release/1.x\",\"retarget\":true}",
+        "status": 200
+      },
+      {
+        "body": {
+          "base_branch": "",
+          "new_patchset": 2,
+          "new_tip": "\u003csha2\u003e",
+          "no_op": false,
+          "review_id": "R2"
+        },
+        "request": "POST reviews/R2/rebase {\"onto\":\"release/1.x\"}",
+        "status": 200
+      }
+    ]
+  },
+  "rebase/retarget_conflict": {
+    "events": [
+      {
+        "name": "review.stack_changed",
+        "payload": {
+          "base_branch": "release/1.x",
+          "branch": "feat",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.needs_rebase",
+        "payload": {
+          "conflicting_files": [
+            "shared.txt"
+          ],
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "needs_rebase",
+            "details": {
+              "base_branch": "release/1.x",
+              "conflicting_files": [
+                "shared.txt"
+              ],
+              "review_id": "R1"
+            },
+            "message": "the stack now lands into release/1.x but R1 conflicts with it; run gs sync, resolve, then gs sync --continue"
+          }
+        },
+        "request": "POST reviews/R1/rebase {\"onto\":\"release/1.x\",\"retarget\":true}",
+        "status": 409
+      }
+    ]
+  },
+  "reorder": {
+    "events": [
+      {
+        "name": "review.stack_changed",
+        "payload": {
+          "branch": "feat",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "review.stack_changed",
+        "payload": {
+          "branch": "feat",
+          "review_id": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e"
+        ]
+      },
+      {
+        "name": "review.stack_changed",
+        "payload": {
+          "branch": "feat",
+          "review_id": "R3"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R3",
+          "repo:\u003culid1\u003e"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "invalid_reorder",
+            "message": "R2 tip is not an ancestor of R1 tip"
+          }
+        },
+        "request": "POST reviews/reorder {\"branch\":\"feat\",\"order\":[\"R2\",\"R1\",\"R3\"]}",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "unknown_review_id",
+            "message": "R9"
+          }
+        },
+        "request": "POST reviews/reorder {\"branch\":\"feat\",\"order\":[\"R1\",\"R9\"]}",
+        "status": 404
+      },
+      {
+        "body": {
+          "error": {
+            "code": "invalid_review",
+            "message": "nope"
+          }
+        },
+        "request": "POST reviews/reorder {\"branch\":\"feat\",\"order\":[\"R1\",\"nope\"]}",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "different_branches",
+            "message": "R1 is not on other"
+          }
+        },
+        "request": "POST reviews/reorder {\"branch\":\"other\",\"order\":[\"R1\"]}",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "bad_request",
+            "message": "branch, order required"
+          }
+        },
+        "request": "POST reviews/reorder {\"branch\":\"feat\"}",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "bad_request",
+            "message": "invalid JSON"
+          }
+        },
+        "request": "POST reviews/reorder []",
+        "status": 400
+      },
+      {
+        "body": {
+          "ok": true
+        },
+        "request": "POST reviews/reorder {\"branch\":\"feat\",\"order\":[\"R1\",\"R2\",\"R3\"]}",
+        "status": 200
+      },
+      {
+        "body": {
+          "error": {
+            "code": "invalid_reorder",
+            "message": "cannot order reviews without patchsets"
+          }
+        },
+        "request": "POST reviews/reorder {\"branch\":\"feat\",\"order\":[\"R1\",\"R2\"]}",
+        "status": 400
+      }
+    ]
+  },
+  "split": {
+    "events": [
+      {
+        "name": "review.stack_changed",
+        "payload": {
+          "branch": "feat",
+          "new_review_id": "R4",
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
+    "exchanges": [
+      {
+        "body": {
+          "error": {
+            "code": "at_tip",
+            "message": "cannot split at the tip"
+          }
+        },
+        "request": "POST reviews/R1/split {\"at_commit_sha\":\"\u003csha1\u003e\"}",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "at_commit_not_in_slice",
+            "message": "at_commit_sha is not in this review's slice"
+          }
+        },
+        "request": "POST reviews/R1/split {\"at_commit_sha\":\"\u003csha2\u003e\"}",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "bad_request",
+            "message": "at_commit_sha is required"
+          }
+        },
+        "request": "POST reviews/R1/split {\"at_commit_sha\":\"\"}",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "bad_request",
+            "message": "invalid JSON"
+          }
+        },
+        "request": "POST reviews/R1/split nope",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "merge_kind_removed",
+            "message": "GitStack no longer lands with a merge commit: history on every base branch is linear. Use --squash (the default) or --rebase"
+          }
+        },
+        "request": "POST reviews/R1/split {\"at_commit_sha\":\"\u003csha3\u003e\",\"new_merge_kind\":\"merge\"}",
+        "status": 400
+      },
+      {
+        "body": {
+          "error": {
+            "code": "unknown_review_id",
+            "message": "no such review"
+          }
+        },
+        "request": "POST reviews/R9/split {\"at_commit_sha\":\"\u003csha3\u003e\"}",
+        "status": 404
+      },
+      {
+        "body": {
+          "error": {
+            "code": "no_patchsets",
+            "message": "review has no patchsets to split from"
+          }
+        },
+        "request": "POST reviews/R3/split {\"at_commit_sha\":\"\u003csha3\u003e\"}",
+        "status": 409
+      },
+      {
+        "body": {
+          "new_review_id": "R4",
+          "position_in_stack": 2
+        },
+        "request": "POST reviews/R1/split {\"at_commit_sha\":\"\u003csha3\u003e\",\"new_title\":\"carved\",\"new_merge_kind\":\"rebase\"}",
+        "status": 200
+      },
+      {
+        "body": {
+          "error": {
+            "code": "pr_synced_review",
+            "message": "This is a PR-synced review (#7). You can't split it into multiple reviews. Eject it to a GitStack review stack first."
+          }
+        },
+        "request": "POST reviews/R2/split {\"at_commit_sha\":\"\u003csha3\u003e\"}",
+        "status": 409
+      }
+    ]
+  }
+}

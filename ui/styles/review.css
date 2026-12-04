@@ -1,0 +1,26 @@
+/* Source of the generated /static/review.css. Build: `bun run build:css`
+ * (part of `bun run build`). Do not edit ui/static/css/review.css directly.
+ *
+ * The review surfaces' rules: review chrome, the review bar, the diff viewer,
+ * and comment threads. Only pages that render them load this file (see
+ * ReviewStylesheet in ui/views/review_stylesheet.templ), from <body>, after
+ * app.css. That one cascade is why this file has no Tailwind import: app.css
+ * already carries the theme tokens, the base reset, and every utility (its
+ * @source globs scan the review markup too), and the layer order below
+ * matches app.css so these components rules still sit under its utilities. */
+@layer theme, base, components, utilities;
+
+@import "./review-layout.css";
+@import "./review-panels.css";
+@import "./review-bar.css";
+@import "./diff.css";
+@import "./comments.css";
+
+/* Lifts app.css's gate over the review region (base.css) once these rules
+ * apply, so a boosted navigation shows the region styled, not bare. */
+@layer base {
+  [data-review-css-gate] {
+    visibility: visible;
+    animation: none;
+  }
+}

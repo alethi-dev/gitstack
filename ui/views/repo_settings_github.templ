@@ -1,0 +1,408 @@
+package views
+
+// The repo settings page's GitHub section (#297): where the repo mirrors
+// to, whether the base branch's last mirror push failed, and what GitHub's
+// branch protection and rulesets on that branch will do to GitStack's
+// pushes, with the two ways out when they will refuse them.
+
+// RepoSettingsGitHub is the GitHub section's view-model; nil on the page
+// when the repo doesn't mirror to GitHub.
+type RepoSettingsGitHub struct {
+	// Repo is "owner/name" on GitHub; URL its page.
+	Repo string
+	URL  string
+	// Branch is the base branch GitStack lands on and mirrors.
+	Branch string
+	// MirrorError explains the base branch's last failed mirror push; ""
+	// while it is healthy. MirrorAt is when that push happened.
+	MirrorError string
+	MirrorAt    string
+	// Unknown: GitHub couldn't be read, so Rules says nothing either way.
+	Unknown bool
+	// PlanUnavailable: GitHub won't share the rules of a private repo on a
+	// free GitHub plan, so GitStack can't say whether there are any.
+	PlanUnavailable bool
+	// ClassicUnreadable: the app can't read classic branch protection
+	// (it needs Administration read); rulesets were still checked.
+	ClassicUnreadable bool
+	Rules             []RepoSettingsGitHubRule
+	// Blocking: some rule will refuse every GitStack push to Branch.
+	Blocking bool
+	// ChecksToml is a .gitstack/policy.toml [checks] table requiring the
+	// checks GitHub requires, for moving the CI gate into GitStack; "" when
+	// GitHub requires none or GitStack already requires them all.
+	ChecksToml string
+	// ChecksCovered: the landing policy already requires every check
+	// GitHub does. ChecksFile names the file its checks come from
+	// (.gitstack/policy.toml or .gitstack/checks.toml).
+	ChecksCovered bool
+	ChecksFile    string
+	// PolicyExists: the base branch already has a .gitstack/policy.toml,
+	// so the snippet is a table to add to it, not a new file.
+	PolicyExists bool
+	// Notice confirms a mirror just set up from this page.
+	Notice string
+	// Removal is the Remove mirror strip; nil when the viewer can't
+	// remove the mirror or the server can't say what removal would meet.
+	Removal *RepoSettingsGitHubRemoval
+}
+
+// RepoSettingsGitHubRemoval is what removing the GitHub mirror would meet,
+// shown before anyone presses Remove: what blocks it, and the required
+// checks that fail closed once it is gone.
+type RepoSettingsGitHubRemoval struct {
+	// Action is the form's POST target.
+	Action string
+	// ManagedBranches are the policy's [mirror] github_managed entries.
+	ManagedBranches []string
+	// PullRequestReviews are the open reviews made from pull requests.
+	PullRequestReviews []RepoSettingsReviewLink
+	// GitHubOnlyChecks are the required checks only GitHub reports.
+	GitHubOnlyChecks []string
+	// PolicyURL opens .gitstack/policy.toml on the base branch.
+	PolicyURL string
+	// Error is the last attempt's refusal, "" for none.
+	Error string
+}
+
+// RepoSettingsReviewLink is a review named in a settings notice.
+type RepoSettingsReviewLink struct {
+	ID  string
+	URL string
+}
+
+// Blocked reports whether removal is refused for now.
+func (r *RepoSettingsGitHubRemoval) Blocked() bool {
+	return len(r.ManagedBranches) > 0 || len(r.PullRequestReviews) > 0
+}
+
+// RepoSettingsGitHubMirror is the GitHub section of a repo with no working
+// GitHub mirror: the Mirror to GitHub form, or, once a GitHub repository
+// was created for it, the wait for the GitHub App to reach it.
+type RepoSettingsGitHubMirror struct {
+	// Action is the form's POST target.
+	Action string
+	// Owner, Name and Visibility fill the form.
+	Owner      string
+	Name       string
+	Visibility string
+	// Error is the last attempt's refusal. FixURL and FixLabel are a link
+	// that resolves it (install the app, connect GitHub); "" for none.
+	Error    string
+	FixURL   string
+	FixLabel string
+	// PendingRepo is "owner/name" when the repo is linked to a GitHub
+	// repository the app cannot reach yet; InstallURL gives it access.
+	PendingRepo string
+	InstallURL  string
+	// StillPending: Check again just ran and the app still can't reach it.
+	StillPending bool
+	// Notice confirms the mirror just removed from this page.
+	Notice string
+}
+
+// RepoSettingsGitHubRule is one GitHub rule on the branch.
+type RepoSettingsGitHubRule struct {
+	Source  string
+	Summary string
+	// Effect is RuleBlocks, RuleBypassed, or RuleSome.
+	Effect string
+}
+
+// What a GitHub rule does to GitStack's pushes.
+const (
+	RuleBlocks   = "blocks"
+	RuleBypassed = "bypassed"
+	RuleSome     = "some"
+)
+
+templ repoGitHubSection(d RepoSettingsData) {
+	{{ g := d.GitHub }}
+	@settingsSection("github") {
+		@settingsSectionHead("github", "GitHub") {
+			This repository mirrors to <a href={ templ.SafeURL(g.URL) } class="font-console-mono text-console-blue no-underline hover:underline" target="_blank" rel="noopener noreferrer" data-github-repo>{ g.Repo }</a>. Reviews land here in GitStack, then GitStack pushes the result to GitHub.
+		}
+		if g.Notice != "" {
+			<div class={ setCalloutClass(ToneBlue) + " items-center max-console:flex-wrap" } role="status" data-github-mirror-notice>
+				@icoCheck("size-3.5 flex-none text-console-blue")
+				<span class="min-w-0 flex-1">{ g.Notice }</span>
+			</div>
+		}
+		@settingsCard() {
+			<div class="flex items-center gap-3 px-4 py-3 border-b border-console-line max-console:flex-wrap" data-github-mirror>
+				<span class="min-w-0 flex-1 text-[13px] text-console-ink-80">Pushes of <span class="font-console-mono text-console-ink-95">{ g.Branch }</span> to GitHub</span>
+				if g.MirrorError != "" {
+					<span class={ setTagClass(ToneRed) }>failing</span>
+				} else {
+					<span class={ setTagClass(ToneGreen) }>ok</span>
+				}
+			</div>
+			if g.MirrorError != "" {
+				<p class="m-0 px-4 py-3 border-b border-console-line text-[13px] leading-[1.5] text-console-ink-80" data-github-mirror-error>
+					{ g.MirrorError }
+					if g.MirrorAt != "" {
+						<span class="text-console-ink-50"> Last attempt { g.MirrorAt }.</span>
+					}
+				</p>
+			}
+			<div class="flex flex-col gap-2 px-4 py-3" data-github-rules>
+				<span class="text-[13px] text-console-ink-80">GitHub's rules on <span class="font-console-mono text-console-ink-95">{ g.Branch }</span></span>
+				switch {
+					case g.Unknown:
+						<span class="text-[13px] text-console-ink-50">Couldn't reach GitHub to read them. Reload the page to try again.</span>
+					case g.PlanUnavailable && len(g.Rules) == 0:
+						<span class="flex items-start gap-2.5 text-[13px] leading-[1.5] text-console-ink-65" data-github-plan-hidden>
+							<span class={ setTagClass(ToneGray) + " flex-none" }>GitHub blocked</span>
+							<span>{ GitHubPlanHidesRulesTip }</span>
+						</span>
+					case len(g.Rules) == 0:
+						<span class="text-[13px] text-console-ink-50" data-github-no-rules>None that affect GitStack's pushes.</span>
+					default:
+						<ul class="m-0 flex list-none flex-col gap-1.5 p-0">
+							for _, r := range g.Rules {
+								<li class="flex items-center gap-2.5 text-[13px] leading-[1.45] text-console-ink-80 max-console:flex-wrap" data-github-rule={ r.Effect }>
+									@repoGitHubRuleTag(r.Effect)
+									<span class="min-w-0 flex-1"><span class="text-console-ink-95">{ r.Source }</span> { r.Summary }</span>
+								</li>
+							}
+						</ul>
+				}
+				if g.ClassicUnreadable {
+					<span class="text-[12.5px] leading-[1.5] text-console-ink-50" data-github-classic-unreadable>GitStack can't read classic branch protection. Give the GitStack app the Administration (read-only) permission on GitHub to check it too; rulesets were checked.</span>
+				}
+			</div>
+		}
+		if g.Blocking {
+			<div class={ setCalloutClass(ToneRed) + " items-start flex-col" } data-github-fix>
+				<span class="font-medium text-console-ink-95">GitHub will refuse GitStack's pushes to { g.Branch }.</span>
+				<span>GitHub never sees a pull request or passing checks for the commits GitStack lands, so these rules refuse every land. To keep them and land:</span>
+				<ol class="m-0 flex list-decimal flex-col gap-1 pl-5">
+					<li>Let the GitStack app bypass them: add it to each ruleset's bypass list and set it to Always. For classic branch protection, add it to the pull request bypass allowances, and to the push allowances if pushes are restricted.</li>
+					<li>Require the same status checks in the <span class="font-console-mono text-console-ink-95">[checks]</span> table of <span class="font-console-mono text-console-ink-95">.gitstack/policy.toml</span>, so GitStack enforces them before every land.</li>
+				</ol>
+			</div>
+		}
+		if g.ChecksToml != "" {
+			<div class="flex flex-col gap-2" data-github-checks-toml>
+				<div class="flex items-center gap-3 max-console:flex-wrap">
+					<span class="min-w-0 flex-1 text-[13px] leading-[1.5] text-console-ink-80">
+						if g.PolicyExists {
+							To require the same checks in GitStack, put this <span class="font-console-mono text-console-ink-95">[checks]</span> table in <span class="font-console-mono text-console-ink-95">.gitstack/policy.toml</span> on { g.Branch }, replacing any <span class="font-console-mono text-console-ink-95">[checks]</span> table there, and land it as a review. A repo owner must approve it.
+						} else {
+							To require the same checks in GitStack, commit this as <span class="font-console-mono text-console-ink-95">.gitstack/policy.toml</span> on { g.Branch } and land it as a review. A repo owner must approve it.
+						}
+					</span>
+					<button type="button" class={ setBtnClass("neutral", true) } data-copy-text={ g.ChecksToml }>Copy</button>
+				</div>
+				<pre class="m-0 overflow-x-auto rounded border border-console-line-strong bg-console-bg-0 px-3.5 py-3 font-console-mono text-[12px] leading-[1.55] text-console-ink-80">{ g.ChecksToml }</pre>
+			</div>
+		} else if g.ChecksCovered {
+			<p class="m-0 text-[13px] leading-[1.5] text-console-ink-65" data-github-checks-covered><span class="font-console-mono text-console-ink-80">{ g.ChecksFile }</span> already requires every check GitHub does, so turning GitHub's check requirement off keeps the same gate.</p>
+		}
+		if g.Removal != nil {
+			@repoGitHubRemoval(g.Repo, g.Removal)
+		}
+	}
+}
+
+// repoGitHubRemoval is the Remove mirror strip: the blockers, listed before
+// anyone presses Remove, or the button and its inline confirm, which names
+// the required checks only GitHub reports.
+templ repoGitHubRemoval(repo string, m *RepoSettingsGitHubRemoval) {
+	<div class="flex flex-col gap-2" data-settings-confirm-scope data-github-removal>
+		<div class="flex items-start gap-3 rounded-[3px] border border-console-line-strong bg-console-bg-1 px-4 py-3 max-console:flex-wrap" data-settings-confirm-base>
+			<div class="flex min-w-0 flex-1 flex-col gap-1.5 text-[13px] leading-[1.5]">
+				<span class="text-console-ink-95">Remove the GitHub mirror</span>
+				<span class="text-console-ink-65">GitStack stops pushing to { repo } and stops importing its pull requests and issues. Nothing on GitHub changes, and the repository can mirror again later.</span>
+				if m.Blocked() {
+					<ul class="m-0 flex list-none flex-col gap-1.5 p-0" data-github-removal-blockers>
+						if len(m.ManagedBranches) > 0 {
+							<li class="flex items-start gap-2 text-console-ink-80" data-github-removal-blocker="managed">
+								<span class="mt-[3px] flex-none text-console-amber">
+									@settingsAlertIcon()
+								</span>
+								<span>
+									GitHub manages{ " " }
+									for i, b := range m.ManagedBranches {
+										<span class="font-console-mono text-console-ink-95" data-github-removal-branch>{ b }</span>{ listSep(i, len(m.ManagedBranches)) }
+									}
+									Remove { plural(len(m.ManagedBranches), "it", "them") } from <span class="font-console-mono text-console-ink-95">github_managed</span> in <a href={ templ.URL(m.PolicyURL) } class="font-console-mono text-console-blue no-underline hover:underline">.gitstack/policy.toml</a> first.
+								</span>
+							</li>
+						}
+						if len(m.PullRequestReviews) > 0 {
+							<li class="flex items-start gap-2 text-console-ink-80" data-github-removal-blocker="pull_requests">
+								<span class="mt-[3px] flex-none text-console-amber">
+									@settingsAlertIcon()
+								</span>
+								<span>
+									Open reviews from GitHub pull requests:{ " " }
+									for i, r := range m.PullRequestReviews {
+										<a href={ templ.URL(r.URL) } class="font-console-mono text-console-blue no-underline hover:underline" data-github-removal-review>{ r.ID }</a>{ listSep(i, len(m.PullRequestReviews)) }
+									}
+									Merge or close each on GitHub, or abandon it, first.
+								</span>
+							</li>
+						}
+					</ul>
+				}
+				if m.Error != "" {
+					<span class={ settingsFieldErrorClass() } role="alert" data-github-removal-error>
+						@settingsAlertIcon()
+						{ m.Error }
+					</span>
+				}
+			</div>
+			<button type="button" class={ setBtnClass("danger", true) } disabled?={ m.Blocked() } data-settings-confirm-open data-github-removal-open>Remove mirror</button>
+		</div>
+		if !m.Blocked() {
+			<div class={ setCalloutClass(ToneRed) + " items-center max-console:flex-wrap" } data-settings-confirm hidden data-github-removal-confirm>
+				<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
+					<span class="text-[13.5px] text-console-ink-95">Remove the mirror to { repo }?</span>
+					if len(m.GitHubOnlyChecks) > 0 {
+						<span class="text-[12.5px] text-console-ink-65" data-github-removal-checks>
+							The landing policy requires{ " " }
+							for _, c := range m.GitHubOnlyChecks {
+								<span class="font-console-mono text-console-ink-95">{ c }</span>{ "," }
+							}
+							which only GitHub reports. { checksThem(len(m.GitHubOnlyChecks)) } will never report again, so lands that require { plural(len(m.GitHubOnlyChecks), "it", "them") } are refused until the policy changes.
+						</span>
+					} else {
+						<span class="text-[12.5px] text-console-ink-65">GitStack stops pushing to GitHub right away.</span>
+					}
+				</div>
+				<button type="button" class={ setBtnClass("neutral", true) } data-settings-confirm-cancel>Cancel</button>
+				<form class="m-0" method="post" action={ templ.URL(m.Action) } hx-post={ m.Action }>
+					<button type="submit" class={ setBtnClass("danger-solid", true) } data-github-removal-submit>Remove mirror</button>
+				</form>
+			</div>
+		}
+	</div>
+}
+
+// listSep follows item i of n in a sentence: ", " between, "." last.
+func listSep(i, n int) string {
+	if i == n-1 {
+		return "."
+	}
+	return ", "
+}
+
+func checksThem(n int) string {
+	if n == 1 {
+		return "That check"
+	}
+	return "Those checks"
+}
+
+// repoGitHubRuleTag says what a rule does to GitStack's pushes.
+templ repoGitHubRuleTag(effect string) {
+	switch effect {
+		case RuleBlocks:
+			<span class={ setTagClass(ToneRed) + " w-[118px] justify-center" }>blocks GitStack</span>
+		case RuleBypassed:
+			<span class={ setTagClass(ToneGreen) + " w-[118px] justify-center" }>GitStack bypasses</span>
+		default:
+			<span class={ setTagClass(ToneAmber) + " w-[118px] justify-center" }>some pushes</span>
+	}
+}
+
+// repoGitHubMirrorSection is the GitHub section of a repo with no working
+// mirror: the form that creates one on GitHub, or the wait for the GitHub
+// App to reach the repository it created.
+templ repoGitHubMirrorSection(m *RepoSettingsGitHubMirror) {
+	@settingsSection("github") {
+		@settingsSectionHead("github", "GitHub") {
+			if m.PendingRepo != "" {
+				Linked to <span class="font-console-mono text-console-ink-80">{ m.PendingRepo }</span>. Mirroring starts when the GitStack app can reach it.
+			} else {
+				Not mirrored to GitHub.
+			}
+		}
+		if m.Notice != "" {
+			<div class={ setCalloutClass(ToneBlue) + " items-center max-console:flex-wrap" } role="status" data-github-removed-notice>
+				@icoCheck("size-3.5 flex-none text-console-blue")
+				<span class="min-w-0 flex-1">{ m.Notice }</span>
+			</div>
+		}
+		if m.PendingRepo != "" {
+			<div class={ setCalloutClass(ToneAmber) + " items-center max-console:flex-wrap" } data-github-mirror-pending>
+				<span class="text-console-amber">
+					@settingsAlertIcon()
+				</span>
+				<span class="min-w-0 flex-1">
+					Give the GitStack app access to <span class="font-console-mono text-console-ink-95">{ m.PendingRepo }</span> on GitHub.
+					if m.StillPending {
+						<span class="text-console-ink-65" data-github-mirror-still-pending>Still no access.</span>
+					}
+				</span>
+				<a href={ templ.SafeURL(m.InstallURL) } class={ setBtnClass("primary", true) } data-github-mirror-install>Install app</a>
+				<form class="m-0" method="post" action={ templ.URL(m.Action) } hx-post={ m.Action }>
+					<button type="submit" class={ setBtnClass("neutral", true) } data-github-mirror-recheck>Check again</button>
+				</form>
+			</div>
+			if m.Error != "" {
+				<span class={ settingsFieldErrorClass() } role="alert" data-github-mirror-error>
+					@settingsAlertIcon()
+					{ m.Error }
+					if m.FixURL != "" {
+						<a href={ templ.SafeURL(m.FixURL) } class="text-console-blue no-underline hover:underline" data-github-mirror-fix>{ m.FixLabel }</a>
+					}
+				</span>
+			}
+		} else {
+			<form
+				method="post"
+				action={ templ.URL(m.Action) }
+				hx-post={ m.Action }
+				class="m-0 flex flex-col gap-2.5 rounded-[3px] border border-console-line-strong bg-console-bg-1 px-[18px] py-3.5 max-console:px-3.5"
+				data-github-mirror-form
+			>
+				<div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2 max-console:grid-cols-1">
+					<label class="flex min-w-0 flex-col gap-1.5">
+						<span class="text-[12.5px] text-console-ink-65">GitHub owner</span>
+						<input
+							name="github_owner"
+							value={ m.Owner }
+							autocomplete="off"
+							spellcheck="false"
+							class={ setInputClass() }
+							data-github-mirror-owner
+						/>
+					</label>
+					<label class="flex min-w-0 flex-col gap-1.5">
+						<span class="text-[12.5px] text-console-ink-65">Repository</span>
+						<input
+							name="name"
+							value={ m.Name }
+							required
+							autocomplete="off"
+							spellcheck="false"
+							class={ setInputClass() }
+							data-github-mirror-name
+						/>
+					</label>
+					<label class="flex min-w-0 flex-col gap-1.5">
+						<span class="text-[12.5px] text-console-ink-65">Visibility</span>
+						<select name="visibility" class={ settingsSelectClass() + " h-8" } data-github-mirror-visibility>
+							<option value="private" selected?={ m.Visibility != "public" }>private</option>
+							<option value="public" selected?={ m.Visibility == "public" }>public</option>
+						</select>
+					</label>
+				</div>
+				<div class="flex items-center gap-3 max-console:flex-wrap">
+					<button type="submit" class={ setBtnClass("primary", false) } data-github-mirror-submit>Mirror to GitHub</button>
+					if m.Error != "" {
+						<span class={ settingsFieldErrorClass() + " min-w-0 flex-1" } role="alert" data-github-mirror-error>
+							@settingsAlertIcon()
+							{ m.Error }
+							if m.FixURL != "" {
+								<a href={ templ.SafeURL(m.FixURL) } class="text-console-blue no-underline hover:underline" data-github-mirror-fix>{ m.FixLabel }</a>
+							}
+						</span>
+					}
+				</div>
+			</form>
+		}
+	}
+}

@@ -1,0 +1,267 @@
+package views
+
+import "strconv"
+
+// Pinned repositories (data types in pinned_types.go). The owner's section
+// sits on their dashboard between the contribution chart and the table:
+// a small heading, a Customize popover (pinned.js) that picks, orders and
+// saves the pins, and the tiles three across. With nothing pinned it is a
+// dashed strip whose button opens the same popover. Visitors get the tiles
+// two across above the repositories on the owner's home (PinnedVisitorSection).
+
+// PinnedOwnerSection is the dashboard's pinned section, also the fragment
+// a Save swaps in.
+templ PinnedOwnerSection(p PinnedSection) {
+	<section id={ PinnedSectionID } aria-label="Pinned repositories" data-pinned-section="owner">
+		<div class="flex items-center justify-between gap-3 mb-3">
+			<h2 class="m-0 text-console-ink-50 font-console-mono text-[11px] tracking-[0.14em] uppercase">Pinned</h2>
+			if len(p.Tiles) > 0 {
+				@pinPicker(p, false)
+			}
+		</div>
+		if len(p.Tiles) > 0 {
+			<div class="grid grid-cols-3 gap-3 max-console:grid-cols-1">
+				for _, t := range p.Tiles {
+					@pinnedTile(t)
+				}
+			</div>
+		} else {
+			<div class="flex items-center justify-center h-[86px] border border-dashed border-console-line-strong rounded-[4px]" data-pinned-empty>
+				@pinPicker(p, true)
+			</div>
+		}
+	</section>
+}
+
+// PinnedVisitorSection is the pinned repositories on a user's home, two
+// across above their repositories (one on phones). The page leaves it out
+// when the visitor can read none of them.
+templ PinnedVisitorSection(tiles []PinnedTile) {
+	<section aria-label="Pinned repositories" data-pinned-section="visitor">
+		<div class="flex items-center justify-between gap-3 pb-[11px] mb-3.5 border-b border-console-line">
+			<h2 class="m-0 text-console-ink-95 font-console-mono text-[12px] font-semibold tracking-[0.14em] uppercase">Pinned</h2>
+		</div>
+		<div class="grid grid-cols-2 gap-3 max-console:grid-cols-1">
+			for _, t := range tiles {
+				@pinnedTile(t)
+			}
+		</div>
+	</section>
+}
+
+// pinnedTile is one pinned repository. The name link stretches over the
+// whole tile (after:inset-0), so a click anywhere opens the repo; the
+// status line sits above it (relative z-[1]) and opens its review.
+templ pinnedTile(t PinnedTile) {
+	<article class="group/pin relative flex flex-col gap-3 min-w-0 px-4 py-[14px] border border-console-line rounded-[4px] bg-console-bg-1 transition-colors duration-100 hover:border-console-line-strong" data-pinned-repo={ t.Name }>
+		<div class="flex items-center gap-[10px] min-w-0">
+			<a class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-console-ink-95 font-console-mono text-[14px] font-semibold no-underline group-hover/pin:text-console-blue after:absolute after:inset-0 after:content-[''] focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue" href={ templ.URL(t.URL) }>{ t.Name }</a>
+			if t.Private {
+				<span class="relative z-[1] flex-none inline-flex cursor-default text-console-ink-50" role="img" data-tip="Private" aria-label="Private" data-pinned-private>
+					@icoLock("w-3 h-3")
+				</span>
+			}
+			if t.Stars > 0 {
+				<span class="relative z-[1] ml-auto inline-flex cursor-default items-center text-console-ink-50" data-tip={ githubStarsTitle(t.Stars) }>
+					@githubStarCount(t.Stars, "text-[11px]")
+				</span>
+			}
+		</div>
+		@pinnedStatusLine(t)
+		<div class="flex items-center gap-[18px] text-console-ink-50 font-console-mono text-[11px]">
+			<span class={ pinnedReviewsClass(t.OpenReviews) }>{ openReviewLabel(t.OpenReviews) }</span>
+			if t.LastPush != "" {
+				<span class="ml-auto" title={ t.LastPushTitle }>{ "pushed " + t.LastPush }</span>
+			}
+		</div>
+	</article>
+}
+
+// pinnedStatusLine is the tile's one line of review state: the open stack
+// that needs the owner, else the last landed review, else a muted note.
+templ pinnedStatusLine(t PinnedTile) {
+	if a := t.Attention; a != nil {
+		if top, ok := stackTop(a.Stack); ok {
+			{{ st := stackStatusOf(a.Stack) }}
+			<a class="group/pinline relative z-[1] flex items-center gap-2 min-w-0 no-underline" href={ templ.URL(a.URL) } data-pinned-line="attention" data-pinned-status={ a.Status }>
+				<span class={ stackChipClass(st) } data-ci={ st.CI } data-lgtm={ st.LGTM() } title={ st.Label }>
+					@stackStatusIcon(st.CI)
+					<span class="sr-only">{ st.Label }: </span>{ top.ReviewID }
+					@stackChipPR(top)
+				</span>
+				<span class="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-sans text-[12.5px] text-console-ink-95 group-hover/pinline:text-console-blue">{ stackTopTitle(top, a.Stack) }</span>
+				<span class={ "flex-none font-sans text-[12px] font-medium " + pinnedStatusClass(a.Status) }>{ DashboardStackLabel(a.Status) }</span>
+			</a>
+		}
+	} else if l := t.Landed; l != nil {
+		<a class="group/pinline relative z-[1] flex items-center gap-2 min-w-0 no-underline" href={ templ.URL(l.Review.URL) } data-pinned-line="landed">
+			<span class={ stacksClosedChipClass(StacksStateLanded) }>
+				@icoMerge("w-[13px] h-[13px]")
+				<span class="sr-only">Landed: </span>{ l.Review.ReviewID }
+				@stackChipPR(l.Review)
+			</span>
+			<span class="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-sans text-[12.5px] text-console-ink-80 group-hover/pinline:text-console-blue">{ l.Review.Title }</span>
+			<span class="flex-none text-console-ink-50 font-console-mono text-[11px]" title={ l.AgeTitle }>{ l.Age }</span>
+		</a>
+	} else {
+		<div class="flex items-center h-[22px] text-console-ink-50 font-sans text-[12.5px]" data-pinned-line="none">Nothing landed yet</div>
+	}
+}
+
+// pinPicker is the Customize popover: a filter, the pinnable repos as a
+// checklist (pinned ones first, in pin order, each with a drag handle),
+// the count against the cap, and Cancel / Save. pinned.js filters,
+// reorders, enforces the cap, and puts the list back on Cancel or close;
+// Save posts the checked ids in list order and swaps the section. empty
+// is the empty state's centered "Choose repositories" variant. The demo
+// shows the button inert.
+templ pinPicker(p PinnedSection, empty bool) {
+	if p.Demo {
+		<span class={ pinPickerButtonClass(empty) } aria-disabled="true" data-pin-picker-inert>
+			@icoPin("w-3 h-3")
+			<span>{ pinPickerLabel(empty) }</span>
+		</span>
+	} else {
+		<details class="relative" data-popover data-pin-picker>
+			<summary class={ pinPickerButtonClass(empty) + " list-none [&::-webkit-details-marker]:hidden" }>
+				@icoPin("w-3 h-3")
+				<span>{ pinPickerLabel(empty) }</span>
+			</summary>
+			<div role="dialog" aria-label="Pinned repositories" class={ pinPopoverClass(empty) }>
+				<form
+					method="post"
+					action={ templ.URL(p.Action) }
+					hx-post={ p.Action }
+					hx-target={ "#" + PinnedSectionID }
+					hx-swap="outerHTML"
+					data-pin-form
+					data-pin-max={ strconv.Itoa(p.Max) }
+				>
+					<div class="px-3 py-2.5 border-b border-console-line">
+						<label class="flex items-center gap-2 w-full h-[30px] px-[10px] border border-console-line-strong rounded-[3px] bg-console-bg-0 text-console-ink-50 focus-within:border-console-blue/60">
+							@icoSearch("w-3 h-3 flex-none")
+							<input class="flex-1 min-w-0 border-0 outline-none bg-transparent text-console-ink-95 font-console-mono text-[11px] placeholder:text-console-ink-50" type="search" placeholder="Filter repositories" aria-label="Filter repositories" autocomplete="off" data-pin-filter/>
+						</label>
+					</div>
+					<ul class="m-0 p-0 py-1 list-none max-h-[324px] overflow-y-auto" data-pin-list>
+						for i, c := range p.Choices {
+							if i > 0 && !c.Pinned && p.Choices[i-1].Pinned {
+								<li class="my-1 border-t border-console-line" role="separator" data-pin-divider></li>
+							}
+							@pinChoiceRow(c, i, pinChoiceDisabled(p, c))
+						}
+						<li class="hidden px-3 py-2 text-console-ink-50 font-console-mono text-[11px]" data-pin-nomatch>No matching repositories</li>
+					</ul>
+					<div class="flex items-center justify-between gap-3 px-3 py-2.5 border-t border-console-line">
+						<span class="text-console-ink-50 font-console-mono text-[11px]" aria-live="polite" data-pin-count>{ pinCountLabel(p) }</span>
+						<div class="flex gap-2">
+							<button type="button" class="gs-btn gs-btn-secondary gs-btn-sm" data-pin-cancel>Cancel</button>
+							<button type="submit" class="gs-btn gs-btn-primary gs-btn-sm">Save</button>
+						</div>
+					</div>
+				</form>
+			</div>
+		</details>
+	}
+}
+
+// pinChoiceRow is one repo in the popover's checklist. order is its place
+// in the saved list, which Cancel restores; a checked row can be dragged
+// by its handle or moved with Alt+Up/Down.
+templ pinChoiceRow(c PinChoice, order int, disabled bool) {
+	<li class="group/pinrow" data-pin-row data-pin-name={ c.Name } data-pin-order={ strconv.Itoa(order) } draggable={ strconv.FormatBool(c.Pinned) }>
+		<label class="flex items-center gap-2.5 h-9 px-3 cursor-pointer hover:bg-console-bg-2 group-data-[dragging]/pinrow:bg-console-bg-3 has-[:disabled]:cursor-not-allowed has-[:disabled]:hover:bg-transparent">
+			<span class="flex-none inline-flex text-console-ink-38 cursor-grab invisible group-has-[:checked]/pinrow:visible" aria-hidden="true" data-pin-grip>
+				@icoGrip("w-3 h-3.5")
+			</span>
+			<input type="checkbox" class="w-3.5 h-3.5 flex-none accent-console-blue" name="repo" value={ c.ID } checked?={ c.Pinned } disabled?={ disabled } aria-label={ "Pin " + c.Name } aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"/>
+			<span class="min-w-0 truncate font-console-mono text-[12px] text-console-ink-95 group-has-[:disabled]/pinrow:text-console-ink-38">{ c.Name }</span>
+			if c.Private {
+				<span class="flex-none inline-flex text-console-ink-50" role="img" title="Private" aria-label="Private">
+					@icoLock("w-3 h-3")
+				</span>
+			}
+			if c.Stars > 0 {
+				<span class="ml-auto inline-flex text-console-ink-50">
+					@githubStarCount(c.Stars, "text-[11px]")
+				</span>
+			}
+		</label>
+	</li>
+}
+
+func pinPickerLabel(empty bool) string {
+	if empty {
+		return "Choose repositories"
+	}
+	return "Customize"
+}
+
+// pinPickerButtonClass is the popover's button: a quiet ghost button by
+// the heading, a secondary one centered in the empty state.
+func pinPickerButtonClass(empty bool) string {
+	if empty {
+		return "gs-btn gs-btn-secondary gs-btn-sm"
+	}
+	return "gs-btn gs-btn-ghost gs-btn-sm"
+}
+
+// pinPopoverClass places the popover under its button: right-aligned
+// under Customize, centered under the empty state's button. Phones span
+// it across the column.
+func pinPopoverClass(empty bool) string {
+	base := "absolute top-[calc(100%+6px)] z-40 w-[340px] max-w-[calc(100vw-32px)] overflow-hidden border border-console-line-strong rounded-[4px] bg-console-bg-1 text-left shadow-[0_14px_36px_rgba(0,0,0,.5)]"
+	if empty {
+		return base + " left-1/2 -translate-x-1/2"
+	}
+	return base + " right-0"
+}
+
+// pinChoiceDisabled reports whether a row starts disabled: unchecked while
+// the cap is already reached.
+func pinChoiceDisabled(p PinnedSection, c PinChoice) bool {
+	return !c.Pinned && pinnedCount(p) >= p.Max
+}
+
+func pinnedCount(p PinnedSection) int {
+	n := 0
+	for _, c := range p.Choices {
+		if c.Pinned {
+			n++
+		}
+	}
+	return n
+}
+
+func pinCountLabel(p PinnedSection) string {
+	return strconv.Itoa(pinnedCount(p)) + " of " + strconv.Itoa(p.Max)
+}
+
+func pinnedReviewsClass(n int) string {
+	if n > 0 {
+		return "text-console-blue"
+	}
+	return ""
+}
+
+// pinnedStatusClass tints an owner tile's status label like the
+// dashboard's legend dots.
+func pinnedStatusClass(status string) string {
+	switch status {
+	case DashboardStackNeedsYou:
+		return "text-console-blue"
+	case DashboardStackFailing:
+		return "text-console-del"
+	case DashboardStackReady:
+		return "text-console-add"
+	default:
+		return "text-console-ink-65"
+	}
+}
+
+func githubStarsTitle(n int) string {
+	if n == 1 {
+		return "1 star on GitHub"
+	}
+	return strconv.Itoa(n) + " stars on GitHub"
+}

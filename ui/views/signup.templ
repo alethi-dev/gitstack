@@ -1,0 +1,546 @@
+package views
+
+import "github.com/alethi-dev/gitstack/ui"
+
+// The signup pages (/signup, and /signup/confirm after GitHub or the OIDC
+// provider) share the sign-in page's panel (auth_panel.templ). The handle
+// field checks as the visitor types: htmx asks GET /signup/handle and swaps the answer
+// (SignupHandleCheck) into the status slot beside the field's label; the
+// answer's hint swaps in under the field out of band. The server answers
+// only a visitor who may sign up.
+
+// SignupHidden is one hidden form field carried to /auth/github/start (next,
+// the landing visit's campaign tags).
+type SignupHidden struct {
+	Name, Value string
+}
+
+// SignupPageData is the /signup page.
+type SignupPageData struct {
+	// PickHandle shows the handle field. False when only GitHub can tell
+	// whether the visitor may sign up (allowlist mode): the handle is then
+	// picked after GitHub, on the confirm page.
+	PickHandle bool
+	// InviterHandle is set when the visitor holds a live invite.
+	InviterHandle string
+	// Hidden rides to /auth/github/start with the handle.
+	Hidden []SignupHidden
+	// PublicHost is the server's host ("gitstack.sh"), shown before the
+	// handle as the start of the account's address.
+	PublicHost string
+	// GitHub offers Continue with GitHub (GitHub sign-in is configured).
+	GitHub bool
+	// Passkey offers Create passkey: passkey signup is on and would admit
+	// the visitor. passkeys.js makes the passkey and the account on the
+	// page, then goes to Next.
+	Passkey bool
+	// OIDC is the OIDC provider's name when signing up through it would
+	// admit the visitor, "" otherwise: Continue with <name> leaves for
+	// /auth/oidc/start with the handle, and the handle is confirmed after.
+	OIDC string
+	Next string
+}
+
+// Handle check states beyond signup.HandleState's: an empty field, and a
+// visitor who checked too often.
+const (
+	SignupHandleEmpty   = "empty"
+	SignupHandleLimited = "rate_limited"
+)
+
+templ SignupPage(d SignupPageData) {
+	@authPage("Create account", "page-console page-login page-signup") {
+		@authHeader("Create your account", 1) {
+			if d.InviterHandle != "" {
+				@signupInvited(d.InviterHandle)
+			}
+		}
+		// A plain GET form: OAuth must leave the page through a top-level
+		// browser navigation, which htmx's boost would turn into an XHR.
+		// The passkey button reads the same handle field and stays on the
+		// page (passkeys.js). Without GitHub the form has nowhere to leave
+		// for: it stays on /signup, and its Enter makes the passkey.
+		<form
+			method="get"
+			action={ templ.SafeURL(signupFormAction(d)) }
+			hx-boost="false"
+			data-signup-form
+			data-passkey-scope
+			if !d.GitHub && d.OIDC == "" {
+				data-passkey-signup-submit
+			}
+		>
+			// Every method is the same full-width neutral button, in one
+			// order: GitHub, the OIDC provider, passkey.
+			@authBody() {
+				if d.PickHandle {
+					@signupHandleField(d.PublicHost, "", "")
+				}
+				if d.GitHub {
+					<button type="submit" class="gs-btn gs-btn-secondary h-9 w-full gap-2" data-signup-github>
+						@authGitHubLabel("Continue with GitHub")
+					</button>
+				}
+				if d.OIDC != "" {
+					@signupOIDCButton(d)
+				}
+				if d.Passkey {
+					@signupPasskeyButton(d)
+					@authPasskeyStatus()
+				}
+			}
+			for _, h := range d.Hidden {
+				<input type="hidden" name={ h.Name } value={ h.Value }/>
+			}
+			@authFooter() {
+				@authFooterNote() {
+					<a class={ authLinkClass } href="/login">Sign in instead</a>
+				}
+			}
+		</form>
+		if d.Passkey {
+			<script src={ ui.AssetURL("passkeys.js") } defer></script>
+		}
+	}
+}
+
+// signupFormAction is where the signup form goes: GitHub's start, else
+// the OIDC provider's, or this page when neither is offered.
+func signupFormAction(d SignupPageData) string {
+	if d.GitHub {
+		return "/auth/github/start"
+	}
+	if d.OIDC != "" {
+		return signupOIDCAction
+	}
+	return "/signup"
+}
+
+// signupOIDCAction starts an OIDC signup with the form's handle and next.
+const signupOIDCAction = "/auth/oidc/start"
+
+// signupOIDCButton leaves for the OIDC provider with the handle.
+templ signupOIDCButton(d SignupPageData) {
+	<button
+		type="submit"
+		formaction={ signupOIDCAction }
+		class="gs-btn gs-btn-secondary h-9 w-full gap-2"
+		data-signup-oidc
+	>
+		@OIDCMark(d.OIDC, "size-3.5 flex-none")
+		{ "Continue with " + d.OIDC }
+	</button>
+}
+
+// signupPasskeyButton makes the account with a passkey.
+templ signupPasskeyButton(d SignupPageData) {
+	<button
+		type="button"
+		class="gs-btn gs-btn-secondary h-9 w-full gap-2"
+		data-passkey-signup
+		data-next={ d.Next }
+	>
+		@PasskeyMark("size-3.5 flex-none")
+		Create passkey
+	</button>
+}
+
+// signupHandleField is the handle field: its label with the live check's
+// status slot beside it, the input behind the host prefix, and the check's
+// hint. value prefills it; state, when set, is the check's answer for that
+// value. A refused handle (data-handle-bad on the status tag) turns the
+// field's border red, focused or not.
+templ signupHandleField(host, value, state string) {
+	<div class="group/handle flex flex-col gap-2">
+		<div class="flex min-h-5 items-center gap-3">
+			<label for="gs-signup-handle" class={ "flex-1", authLabelClass }>Handle</label>
+			<span id="gs-signup-handle-state" aria-live="polite">
+				if state != "" {
+					@signupHandleTag(state)
+				}
+			</span>
+		</div>
+		<div class="flex h-9 items-center rounded-[3px] border border-console-line-strong bg-console-bg-0 focus-within:border-console-blue/60 group-has-[[data-handle-bad]]/handle:border-console-del/60 group-has-[[data-handle-bad]]/handle:focus-within:border-console-del/60">
+			if host != "" {
+				<span class="min-w-0 select-none truncate pl-3 font-console-mono text-[12.5px] text-console-ink-50 max-sm:text-[14px]">{ host + "/" }</span>
+			}
+			<input
+				id="gs-signup-handle"
+				name="handle"
+				type="text"
+				value={ value }
+				maxlength="39"
+				autocomplete="username"
+				autocapitalize="none"
+				spellcheck="false"
+				placeholder="your-handle"
+				class={ "h-full min-w-[10ch] flex-1 border-0 bg-transparent pr-3 font-console-mono text-[12.5px] text-console-ink-95 outline-none placeholder:text-console-ink-38 max-sm:text-[16px]", templ.KV("pl-3", host == "") }
+				hx-get="/signup/handle"
+				hx-trigger="input changed delay:400ms"
+				hx-target="#gs-signup-handle-state"
+				hx-sync="this:replace"
+				aria-describedby="gs-signup-handle-state gs-signup-handle-hint"
+			/>
+		</div>
+		@signupHandleHint(state, false)
+	</div>
+}
+
+// SignupHandleCheck is the handle check's answer: the status tag, swapped
+// into the slot beside the label, and the hint, swapped in under the field
+// out of band.
+templ SignupHandleCheck(state string) {
+	@signupHandleTag(state)
+	@signupHandleHint(state, true)
+}
+
+// signupHandleTag is the check's status tag. A refused handle carries
+// data-handle-bad, which reddens the field.
+templ signupHandleTag(state string) {
+	switch state {
+		case "free":
+			<span class={ setTagClass(ToneGreen) } data-handle-state={ state }>
+				@signupCheckIcon("size-2.5 flex-none")
+				Available
+			</span>
+		case "taken":
+			@signupHandleRefused(state, "Taken")
+		case "reserved":
+			@signupHandleRefused(state, "Reserved")
+		case "invalid":
+			@signupHandleRefused(state, "Invalid")
+		case SignupHandleLimited:
+			<span class={ setTagClass(ToneAmber) } data-handle-state={ state }>
+				@signupClockIcon("size-2.5 flex-none")
+				Rate limited
+			</span>
+		default:
+			<span data-handle-state={ SignupHandleEmpty }></span>
+	}
+}
+
+templ signupHandleRefused(state, label string) {
+	<span class={ setTagClass(ToneRed) } data-handle-state={ state } data-handle-bad>
+		@signupCrossIcon("size-2.5 flex-none")
+		{ label }
+	</span>
+}
+
+// signupHandleHint is the line under the field: what a valid handle is,
+// or when to check again. oob marks it for an out-of-band swap, for the
+// check's fragment.
+templ signupHandleHint(state string, oob bool) {
+	<p
+		id="gs-signup-handle-hint"
+		class={ "m-0 text-[12px] leading-[1.45] empty:hidden", templ.KV("text-console-del", state == "invalid"), templ.KV("text-console-ink-65", state != "invalid") }
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		switch state {
+			case "invalid":
+				Lowercase letters, numbers and single hyphens, up to 39 characters.
+			case SignupHandleLimited:
+				Try again in a few seconds.
+		}
+	</p>
+}
+
+templ signupInvited(handle string) {
+	@authSub(templ.Attributes{"data-signup-invited": true}) {
+		Invited by <span class={ authMonoClass }>{ "@" + handle }</span>
+	}
+}
+
+// emailSignupHoneypot is the email signup forms' bot trap: a "website"
+// field people never see or tab to, which a bot filling in every input
+// fills too, and /api/subscribe then drops the signup. It sits off screen
+// rather than display: none, which some bots skip.
+templ emailSignupHoneypot() {
+	<div class="absolute -left-[10000px] top-auto size-px overflow-hidden" aria-hidden="true">
+		<label>
+			Website
+			<input type="text" name="website" tabindex="-1" autocomplete="off"/>
+		</label>
+	</div>
+}
+
+templ signupCheckIcon(cls string) {
+	<svg class={ cls } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+		<path d="M3 8.5 6.5 12 13 4.5"></path>
+	</svg>
+}
+
+templ signupCrossIcon(cls string) {
+	<svg class={ cls } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
+		<path d="M4 4l8 8M12 4l-8 8"></path>
+	</svg>
+}
+
+templ signupClockIcon(cls string) {
+	<svg class={ cls } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false">
+		<circle cx="8" cy="8" r="6.25"></circle>
+		<path d="M8 4.75V8l2.25 1.5"></path>
+	</svg>
+}
+
+// SignupConfirmData is the handle picker after GitHub or the OIDC
+// provider (/signup/confirm).
+type SignupConfirmData struct {
+	// Expired: no pending signup (more than 10 minutes old, already
+	// finished, or never started in this browser).
+	Expired bool
+	// GitHubLogin and AvatarURL are the GitHub account that signed in.
+	GitHubLogin string
+	AvatarURL   string
+	// OIDCProvider is the OIDC provider's name for an OIDC signup, ""
+	// otherwise; OIDCAccount is the account that signed in, as the
+	// provider names it (its username, else email, else name).
+	OIDCProvider string
+	OIDCAccount  string
+	// Handle prefills the field; HandleState is the check's answer for it
+	// ("" for none).
+	Handle      string
+	HandleState string
+	// Notice says why the GitHub login's handle was not prefilled.
+	Notice string
+	// InviterHandle is set when a live invite admits the signup.
+	InviterHandle string
+	// Throttled: too many accounts are being made right now; the signup
+	// stays pending for a retry.
+	Throttled bool
+	// PublicHost is the server's host, shown before the handle.
+	PublicHost string
+	// CanLink offers adding the GitHub account to an account the person
+	// has instead (/signup/link): a GitHub signup, on a server with
+	// another way to sign in to that account.
+	CanLink bool
+}
+
+templ SignupConfirmPage(d SignupConfirmData) {
+	@authPage(signupConfirmTitle(d), "page-console page-login page-signup") {
+		if d.Expired {
+			<div data-signup-confirm="expired">
+				@authHeader("This signup has expired", 0) {
+					@authSub(nil) {
+						It was already finished, or it is more than 10 minutes old.
+					}
+				}
+				@authFooter() {
+					<a class="gs-btn gs-btn-primary" href="/signup">Start over</a>
+				}
+			</div>
+		} else {
+			<div data-signup-confirm="pick">
+				@authHeader("Pick your handle", 2) {
+					if d.InviterHandle != "" {
+						@signupInvited(d.InviterHandle)
+					}
+				}
+				// A full-page POST: success sets the session cookie and
+				// leaves for the new account's page.
+				<form method="post" action="/signup/confirm" hx-boost="false">
+					@authBody() {
+						if d.OIDCProvider != "" {
+							@signupOIDCAccount(d.OIDCProvider, d.OIDCAccount)
+						} else {
+							@signupGitHubAccount(d.GitHubLogin, d.AvatarURL)
+						}
+						if d.Throttled {
+							@authNote(ToneAmber, templ.Attributes{"data-signup-throttled": true}) {
+								Too many new accounts are being created right now. Try again in a few minutes.
+							}
+						}
+						if d.Notice != "" {
+							@authNote(ToneBlue, templ.Attributes{"data-signup-notice": true}) {
+								{ d.Notice }
+							}
+						}
+						@signupHandleField(d.PublicHost, d.Handle, d.HandleState)
+					}
+					@authFooter() {
+						if d.CanLink {
+							@authFooterNote() {
+								// It submits the form below, so Enter in the
+								// handle field still creates the account.
+								Have an account? <button type="submit" form="gs-signup-link" class={ authLinkClass + " cursor-pointer border-0 bg-transparent p-0 font-[inherit]" } data-signup-link>Add this GitHub to it</button>
+							}
+						}
+						<button type="submit" class="gs-btn gs-btn-primary" data-signup-create>Create account</button>
+					}
+				</form>
+				if d.CanLink {
+					<form id="gs-signup-link" method="post" action="/signup/confirm" hx-boost="false" hidden>
+						<input type="hidden" name="action" value="link"/>
+					</form>
+				}
+			</div>
+		}
+	}
+}
+
+// SignupLinkData is the sign-in that adds a pending GitHub signup's
+// account to an account the person has (/signup/link).
+type SignupLinkData struct {
+	// GitHubLogin and AvatarURL are the GitHub account to add.
+	GitHubLogin string
+	AvatarURL   string
+	// Next is where each sign-in comes back to, already encoded.
+	Next string
+	// OIDC is the OIDC provider's name, "" when none is configured.
+	OIDC string
+	// Passkeys and DevAuth: the server offers them.
+	Passkeys bool
+	DevAuth  bool
+	// RefusedMsg says why no account can be made from this GitHub account
+	// here, "" when one can; BackURL is then the way out instead of
+	// "Create a new account".
+	RefusedMsg string
+	BackURL    string
+}
+
+// SignupLinkConfirmData is the last step of adding a pending GitHub
+// signup's account to the account this browser is signed in to.
+type SignupLinkConfirmData struct {
+	// GitHubLogin and AvatarURL are the GitHub account to add.
+	GitHubLogin string
+	AvatarURL   string
+	// Handle is the signed-in account it is added to.
+	Handle string
+	// CSRF is the session's token, posted as a field.
+	CSRF string
+	// ErrMsg is a refused post's callout, "" for none.
+	ErrMsg string
+	// Refused: the account cannot take this GitHub account (it has
+	// another), so there is no Add GitHub.
+	Refused bool
+}
+
+// SignupLinkConfirmPage names both accounts and adds the GitHub one only
+// on a POST with the session's token. "Sign in as someone else" signs this
+// browser out and comes back to the link's sign-in.
+templ SignupLinkConfirmPage(d SignupLinkConfirmData) {
+	@authPage("Add GitHub", "page-console page-login page-signup") {
+		<div data-signup-link-confirm>
+			@authHeader("Add @"+d.GitHubLogin+" to @"+d.Handle+"?", 0)
+			<form method="post" action="/signup/link" hx-boost="false">
+				<input type="hidden" name="csrf" value={ d.CSRF }/>
+				@authBody() {
+					if d.ErrMsg != "" {
+						@authNote(ToneRed, templ.Attributes{"data-signup-link-error": true}) {
+							{ d.ErrMsg }
+						}
+					}
+					@signupGitHubAccount(d.GitHubLogin, d.AvatarURL)
+				}
+				@authFooter() {
+					@authFooterNote() {
+						Not you? <button type="submit" form="gs-signup-link-switch" class={ authLinkClass + " cursor-pointer border-0 bg-transparent p-0 font-[inherit]" } data-signup-link-switch>Sign in as someone else</button>
+					}
+					if !d.Refused {
+						<button type="submit" class="gs-btn gs-btn-primary" data-signup-link-add>Add GitHub</button>
+					}
+				}
+			</form>
+			<form id="gs-signup-link-switch" method="post" action="/signup/link" hx-boost="false" hidden>
+				<input type="hidden" name="csrf" value={ d.CSRF }/>
+				<input type="hidden" name="action" value="switch"/>
+			</form>
+		</div>
+	}
+}
+
+// SignupLinkPage is the sign-in to the account the GitHub account is added
+// to. GitHub is not offered: an account that signs in with GitHub already
+// has a GitHub account.
+templ SignupLinkPage(d SignupLinkData) {
+	@authPage("Sign in to add GitHub", "page-console page-login page-signup") {
+		<div data-signup-link-signin>
+			@authHeader("Sign in to add GitHub", 0)
+			@authBody() {
+				if d.RefusedMsg != "" {
+					@authNote(ToneAmber, templ.Attributes{"data-signup-link-refused": true}) {
+						{ d.RefusedMsg }
+					}
+				}
+				@signupGitHubAccount(d.GitHubLogin, d.AvatarURL)
+				if d.OIDC != "" {
+					<a
+						class="gs-btn gs-btn-secondary h-9 w-full gap-2"
+						href={ templ.SafeURL("/auth/oidc/start?next=" + d.Next) }
+						hx-boost="false"
+						data-oidc-signin
+					>
+						@OIDCMark(d.OIDC, "size-3.5 flex-none")
+						{ "Sign in with " + d.OIDC }
+					</a>
+				}
+				if d.Passkeys {
+					<div class="flex flex-col gap-2" data-passkey-scope>
+						<button
+							type="button"
+							class="gs-btn gs-btn-secondary h-9 w-full gap-2"
+							data-passkey-signin
+							data-next={ loginNextPath(d.Next) }
+						>
+							@PasskeyMark("size-3.5 flex-none")
+							Sign in with passkey
+						</button>
+						@authPasskeyStatus()
+					</div>
+				}
+				if d.DevAuth {
+					@loginDevForm(d.Next)
+				}
+			}
+			@authFooter() {
+				@authFooterNote() {
+					if d.BackURL != "" {
+						<a class={ authLinkClass } href={ templ.SafeURL(d.BackURL) } data-signup-link-back>Back to sign in</a>
+					} else {
+						<a class={ authLinkClass } href="/signup/confirm" data-signup-link-back>Create a new account</a>
+					}
+				}
+			}
+		</div>
+		<script src={ ui.AssetURL("login.js") } defer></script>
+		if d.Passkeys {
+			<script src={ ui.AssetURL("passkeys.js") } defer></script>
+		}
+	}
+}
+
+// signupGitHubAccount is the GitHub account that signed in, as a bordered
+// row: avatar, login, and a GitHub tag.
+templ signupGitHubAccount(login, avatarURL string) {
+	<div class="flex items-center gap-2.5 rounded-[3px] border border-console-line bg-console-bg-0 px-3 py-2.5" data-signup-github-login>
+		if avatarURL != "" {
+			<img class="size-5 flex-none rounded-[3px]" src={ avatarURL } alt="" width="20" height="20"/>
+		} else {
+			@GitHubMark("size-4 flex-none text-console-ink-65")
+		}
+		<span class={ "min-w-0 flex-1 truncate", authMonoClass }>{ login }</span>
+		<span class={ setTagClass(ToneGray) }>
+			@GitHubMark("size-2.5 flex-none")
+			GitHub
+		</span>
+	</div>
+}
+
+// signupOIDCAccount is the OIDC provider's account that signed in, as a
+// bordered row like GitHub's: the mark, the account, and the provider's
+// tag.
+templ signupOIDCAccount(provider, account string) {
+	<div class="flex items-center gap-2.5 rounded-[3px] border border-console-line bg-console-bg-0 px-3 py-2.5" data-signup-oidc-account>
+		@OIDCMark(provider, "size-4 flex-none text-console-ink-65")
+		<span class={ "min-w-0 flex-1 truncate", authMonoClass }>{ account }</span>
+		<span class={ setTagClass(ToneGray) + " max-w-[45%] truncate" }>{ provider }</span>
+	</div>
+}
+
+func signupConfirmTitle(d SignupConfirmData) string {
+	if d.Expired {
+		return "Signup expired"
+	}
+	return "Pick your handle"
+}

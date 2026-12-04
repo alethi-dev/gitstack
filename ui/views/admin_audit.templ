@@ -1,0 +1,117 @@
+package views
+
+// The audit log in the admin console: the Overview's Admin actions (the
+// last few admin changes) and the Server page's audit log table. ui/server
+// words each entry (admin_audit.go); these templates only set the type.
+
+// AdminAuditPart is one run of an audit sentence. Em sets it in the bright
+// ink (a handle, a repo, a namespace); Mono sets it in mono too (an id, a
+// commit, a count).
+type AdminAuditPart struct {
+	Text string
+	Em   bool
+	Mono bool
+}
+
+// AdminAuditRow is one audit log entry, worded.
+type AdminAuditRow struct {
+	ID string
+	// Action is the raw action ("user.patch"), the row's data hook.
+	Action string
+	// Actor is who did it ("@grindlemire"); Says the rest of the sentence
+	// ("made @ops an admin").
+	Actor AdminAuditPart
+	Says  []AdminAuditPart
+	// Target is the raw target ("user ops"), for the log's Target column.
+	Target string
+	// When is the entry's age ("2d ago"); At its time in UTC, the tooltip.
+	When string
+	At   string
+	// SignIn marks a sign-in event (auth.*, gs device approvals).
+	SignIn bool
+}
+
+// AdminServerAudit is the Server page's audit log: the filter, and the
+// rows it keeps.
+type AdminServerAudit struct {
+	Filter []AdminSegment
+	Rows   []AdminAuditRow
+}
+
+// adminAuditPart is one run of a sentence.
+templ adminAuditPart(p AdminAuditPart) {
+	if p.Mono {
+		<span class="font-console-mono text-[12px] text-console-ink-95">{ p.Text }</span>
+	} else if p.Em {
+		<span class="text-console-ink-95">{ p.Text }</span>
+	} else {
+		{ p.Text }
+	}
+}
+
+// adminAuditSays is the sentence after the actor.
+templ adminAuditSays(parts []AdminAuditPart) {
+	for _, p := range parts {
+		@adminAuditPart(p)
+	}
+}
+
+// adminActionsButton is the Admin actions head's way to the full log.
+templ adminActionsButton() {
+	<a class="gs-btn gs-btn-sm gs-btn-ghost" href="/admin/server#audit" data-admin-audit-link>Audit log</a>
+}
+
+// adminActions is the Overview's Admin actions: one sentence per entry
+// and its age.
+templ adminActions(rows []AdminAuditRow) {
+	@adminSection("admin-actions", "Admin actions", adminActionsButton()) {
+		@adminRowGroup() {
+			for _, r := range rows {
+				<div class={ setRowClass() + " max-console:grid-cols-1 max-console:gap-1" } data-admin-action={ r.Action }>
+					<span class="min-w-0 text-[13px] leading-[1.5] text-console-ink-65 [overflow-wrap:anywhere]" data-admin-action-text>
+						@adminAuditPart(r.Actor)
+						{ " " }
+						@adminAuditSays(r.Says)
+					</span>
+					<span class="font-console-mono text-[12px] whitespace-nowrap text-console-ink-50" title={ r.At }>{ r.When }</span>
+				</div>
+			}
+		}
+	}
+}
+
+// adminAuditLog is the Server page's audit log: the newest entries as a
+// table, filtered to admin changes, sign-ins or both.
+templ adminAuditLog(d AdminServerAudit) {
+	@adminSection("audit", "Audit log", adminSegmentedFilter("Audit log entries", d.Filter)) {
+		if len(d.Rows) == 0 {
+			@adminEmptyRows("Nothing logged yet.")
+		} else {
+			<div class="overflow-x-auto rounded border border-console-line-strong bg-console-bg-1" data-admin-audit>
+				<table class={ settingsTableClass() }>
+					<caption class="sr-only">Audit log</caption>
+					<thead>
+						<tr class="bg-console-bg-2 border-b border-console-line">
+							<th class={ settingsTableHeadCellClass() }>When</th>
+							<th class={ settingsTableHeadCellClass() }>Who</th>
+							<th class={ settingsTableHeadCellClass() }>Action</th>
+							<th class={ settingsTableHeadCellClass() + " max-console:hidden" }>Target</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, r := range d.Rows {
+							<tr class={ settingsTableRowClass() } data-admin-audit-row={ r.Action }>
+								<td class="px-3.5 py-2.5 align-top font-console-mono text-[11.5px] text-console-ink-50" title={ r.At }>{ r.When }</td>
+								<td class="px-3.5 py-2.5 align-top text-console-ink-95">{ r.Actor.Text }</td>
+								<td class="min-w-[240px] whitespace-normal px-3.5 py-2.5 align-top leading-[1.5] text-console-ink-65" data-admin-audit-says>
+									@adminAuditSays(r.Says)
+								</td>
+								<td class="px-3.5 py-2.5 align-top font-console-mono text-[11.5px] text-console-ink-50 max-console:hidden">{ r.Target }</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+	}
+}

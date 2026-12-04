@@ -1,0 +1,214 @@
+/* Vivid palette: a second, independent axis to the dark/light theme. <html>
+ * carries data-palette="vivid" (ui/theme, layout.templ) next to data-theme,
+ * so each block below matches one of the four looks. Default pages carry no
+ * data-palette and never match.
+ *
+ * Tokens live in @layer base like base.css's [data-theme] blocks; the extra
+ * attribute gives these blocks the higher specificity, so they win over
+ * those blocks while any token left out here keeps its light/dark value.
+ * The rules that recolor literals (diff rows, the diff viewer's fallback
+ * syntax classes) live in @layer utilities after
+ * polish.css and carry both attributes, so they outrank its light overrides.
+ * Token syntax colors for the tree-sitter and chroma classes are generated
+ * from Go (internal/syntax/treesitter palette) like the light ones.
+ *
+ * Every text color here was checked for >= 4.5:1 on the surfaces it sits on,
+ * the add/del diff rows included. */
+@layer base {
+  [data-palette="vivid"][data-theme="light"] {
+    --color-console-bg-0: #ffffff;
+    --color-console-bg-1: #eef3fc;
+    --color-console-bg-2: #dfe8f8;
+    --color-console-bg-3: #cbd9f2;
+    --color-console-ink-95: #0b1730;
+    --color-console-ink-80: #1e2f52;
+    --color-console-ink-65: #36486d;
+    --color-console-ink-50: #4a5b80;
+    --color-console-ink-38: #627399;
+    --color-console-ink-22: #a9b6cf;
+    --color-console-line: rgba(30, 70, 160, 0.14);
+    --color-console-line-strong: rgba(30, 70, 160, 0.24);
+    --color-console-blue: #1a56db;
+    --color-console-blue-bg: rgba(26, 86, 219, 0.12);
+    --color-console-add: #0f7a3a;
+    --color-console-add-bg: rgba(15, 138, 67, 0.12);
+    --color-console-del: #c81e3a;
+    --color-console-del-bg: rgba(200, 30, 58, 0.1);
+    --color-console-amber: #a15c00;
+    /* White text on every fill; Land fills a deeper green than the add ink. */
+    --color-btn-on-fill: #ffffff;
+    --color-btn-land-fill: #0d7f3e;
+    --color-btn-secondary: #ffffff;
+    --color-btn-secondary-hover: #eef3fc;
+    --color-btn-secondary-border: rgba(30, 70, 160, 0.25);
+    --color-btn-secondary-border-hover: rgba(30, 70, 160, 0.38);
+    /* Legacy family (body, the standard Layout nav). */
+    --color-fg: #0b1730;
+    --color-fg-muted: #4a5b80;
+    --color-bg: #ffffff;
+    --color-bg-subtle: #eef3fc;
+    --color-bg-hover: #dfe8f8;
+    --color-border: #c9d3e8;
+    --color-border-hover: #a9b6cf;
+    --color-accent: #1a56db;
+    --color-danger: #c81e3a;
+  }
+
+  [data-palette="vivid"][data-theme="dark"] {
+    --color-console-bg-0: #090c11;
+    --color-console-bg-1: #0f141c;
+    --color-console-bg-2: #151c27;
+    --color-console-bg-3: #1d2635;
+    --color-console-ink-95: #f2f5fa;
+    --color-console-ink-80: #d0d8e4;
+    --color-console-ink-65: #a3afc2;
+    --color-console-ink-50: #8090a8;
+    --color-console-ink-38: #5f6d84;
+    --color-console-ink-22: #3a465a;
+    --color-console-line: rgba(160, 190, 240, 0.09);
+    --color-console-line-strong: rgba(160, 190, 240, 0.16);
+    --color-console-blue: #6aa9ff;
+    --color-console-blue-bg: rgba(59, 130, 246, 0.18);
+    --color-console-add: #4ade80;
+    --color-console-add-bg: rgba(74, 222, 128, 0.12);
+    --color-console-del: #fb7185;
+    --color-console-del-bg: rgba(251, 113, 133, 0.14);
+    --color-console-amber: #fbbf24;
+    /* The blue accent is too light for white text, so primary fills a deeper
+     * blue with white text (and hovers darker, keeping the contrast); Land
+     * and danger keep their bright fills with dark text. */
+    --color-btn-on-fill: #0a0f18;
+    --color-btn-primary-fill: #2f6fe0;
+    --color-btn-primary-hover: #2a63c9;
+    --color-btn-on-primary: #ffffff;
+    --color-btn-on-land: #04210f;
+    --color-btn-secondary: #1a2230;
+    --color-btn-secondary-hover: #222c3d;
+    --color-btn-secondary-border: rgba(160, 190, 240, 0.2);
+    --color-btn-secondary-border-hover: rgba(160, 190, 240, 0.32);
+    /* Legacy family (body, the standard Layout nav). */
+    --color-fg: #f2f5fa;
+    --color-fg-muted: #a3afc2;
+    --color-bg: #090c11;
+    --color-bg-subtle: #0f141c;
+    --color-bg-hover: #151c27;
+    --color-border: rgba(160, 190, 240, 0.16);
+    --color-border-hover: rgba(160, 190, 240, 0.3);
+    --color-accent: #6aa9ff;
+    --color-danger: #fb7185;
+  }
+}
+
+@layer utilities {
+  /* Diff rows: tinted code cells and a deeper tint on their line-number
+   * gutters (unified rows carry data-kind on the row; split rows mark the
+   * side, so its gutter is the cell just before it). */
+  [data-palette="vivid"][data-theme="light"]
+    .diff-viewer-slot
+    .diff-row[data-kind="add"]
+    .diff-content,
+  [data-palette="vivid"][data-theme="light"] .diff-viewer-slot .diff-side[data-kind="add"] {
+    background: #dcf5e4;
+    color: #0b6b32;
+  }
+  [data-palette="vivid"][data-theme="light"]
+    .diff-viewer-slot
+    .diff-row[data-kind="del"]
+    .diff-content,
+  [data-palette="vivid"][data-theme="light"] .diff-viewer-slot .diff-side[data-kind="del"] {
+    background: #fde4e4;
+    color: #a3132c;
+  }
+  [data-palette="vivid"][data-theme="light"] .diff-viewer-slot .diff-row[data-kind="add"] .diff-ln,
+  [data-palette="vivid"][data-theme="light"]
+    .diff-viewer-slot
+    .diff-ln:has(+ .diff-side[data-kind="add"]) {
+    background: #c4ecd2;
+    color: var(--color-console-ink-50);
+  }
+  [data-palette="vivid"][data-theme="light"] .diff-viewer-slot .diff-row[data-kind="del"] .diff-ln,
+  [data-palette="vivid"][data-theme="light"]
+    .diff-viewer-slot
+    .diff-ln:has(+ .diff-side[data-kind="del"]) {
+    background: #f8cfd3;
+    color: var(--color-console-ink-50);
+  }
+  [data-palette="vivid"][data-theme="dark"]
+    .diff-viewer-slot
+    .diff-row[data-kind="add"]
+    .diff-content,
+  [data-palette="vivid"][data-theme="dark"] .diff-viewer-slot .diff-side[data-kind="add"] {
+    background: rgba(74, 222, 128, 0.12);
+    color: #bbf7d0;
+  }
+  [data-palette="vivid"][data-theme="dark"]
+    .diff-viewer-slot
+    .diff-row[data-kind="del"]
+    .diff-content,
+  [data-palette="vivid"][data-theme="dark"] .diff-viewer-slot .diff-side[data-kind="del"] {
+    background: rgba(251, 113, 133, 0.12);
+    color: #fecdd3;
+  }
+  /* Layer the gutter tint over bg-0 so the cell stays opaque like the
+   * default one. */
+  [data-palette="vivid"][data-theme="dark"] .diff-viewer-slot .diff-row[data-kind="add"] .diff-ln,
+  [data-palette="vivid"][data-theme="dark"]
+    .diff-viewer-slot
+    .diff-ln:has(+ .diff-side[data-kind="add"]) {
+    background:
+      linear-gradient(rgba(74, 222, 128, 0.2), rgba(74, 222, 128, 0.2)), var(--color-console-bg-0);
+    color: var(--color-console-ink-65);
+  }
+  [data-palette="vivid"][data-theme="dark"] .diff-viewer-slot .diff-row[data-kind="del"] .diff-ln,
+  [data-palette="vivid"][data-theme="dark"]
+    .diff-viewer-slot
+    .diff-ln:has(+ .diff-side[data-kind="del"]) {
+    background:
+      linear-gradient(rgba(251, 113, 133, 0.2), rgba(251, 113, 133, 0.2)), var(--color-console-bg-0);
+    color: var(--color-console-ink-65);
+  }
+
+  /* The diff viewer's client tokenizer classes (lines the server did not
+   * highlight), in the vivid syntax colors. Server-highlighted lines use the
+   * generated ts-* rules instead. */
+  [data-palette="vivid"][data-theme="light"] .diff-viewer-slot .diff-syntax-keyword,
+  [data-palette="vivid"][data-theme="light"] .diff-viewer-slot .diff-syntax-tag {
+    color: #c52165;
+  }
+  [data-palette="vivid"][data-theme="light"] .diff-viewer-slot .diff-syntax-string {
+    color: #9a5a00;
+  }
+  [data-palette="vivid"][data-theme="light"] .diff-viewer-slot .diff-syntax-comment {
+    color: #5c6981;
+  }
+  [data-palette="vivid"][data-theme="light"] .diff-viewer-slot .diff-syntax-number {
+    color: #ba3e0c;
+  }
+  [data-palette="vivid"][data-theme="light"] .diff-viewer-slot .diff-syntax-function,
+  [data-palette="vivid"][data-theme="light"] .diff-viewer-slot .diff-syntax-attr {
+    color: #1d5fd6;
+  }
+  [data-palette="vivid"][data-theme="light"] .diff-viewer-slot .diff-syntax-punct {
+    color: #4a5b80;
+  }
+  [data-palette="vivid"][data-theme="dark"] .diff-viewer-slot .diff-syntax-keyword,
+  [data-palette="vivid"][data-theme="dark"] .diff-viewer-slot .diff-syntax-tag {
+    color: #ff79a6;
+  }
+  [data-palette="vivid"][data-theme="dark"] .diff-viewer-slot .diff-syntax-string {
+    color: #f6c177;
+  }
+  [data-palette="vivid"][data-theme="dark"] .diff-viewer-slot .diff-syntax-comment {
+    color: #7d8aa0;
+  }
+  [data-palette="vivid"][data-theme="dark"] .diff-viewer-slot .diff-syntax-number {
+    color: #ff9e64;
+  }
+  [data-palette="vivid"][data-theme="dark"] .diff-viewer-slot .diff-syntax-function,
+  [data-palette="vivid"][data-theme="dark"] .diff-viewer-slot .diff-syntax-attr {
+    color: #7cb8ff;
+  }
+  [data-palette="vivid"][data-theme="dark"] .diff-viewer-slot .diff-syntax-punct {
+    color: #93a1b8;
+  }
+}

@@ -1,0 +1,398 @@
+package views
+
+import (
+	"strconv"
+
+	"github.com/alethi-dev/gitstack/ui"
+)
+
+// Stacks page: /{ns}/{name}/stacks. The state tabs, the filter chips, and
+// the table are three elements so a table navigation (chip, search, sort,
+// page, live refresh) swaps the table and refreshes the tabs and chips out
+// of band without touching the search box the viewer is typing in. The
+// search box and sort are a GET form, so the page works without script.
+// Live refresh lives in the external /static/stacks.js; nothing here
+// carries an inline script.
+templ StacksPage(d StacksPageData) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     d.Namespace + "/" + d.Name + " · stacks",
+		CSRF:      d.CSRF,
+		BodyClass: "page-console page-stacks",
+		Namespace: d.Namespace,
+		Repo:      d.Name,
+	}) {
+		@ConsoleMain("max-w-[1280px]") {
+			<div class="flex flex-wrap items-center gap-3">
+				<h1 class="m-0 text-console-ink-95 text-[22px] font-semibold tracking-[-0.01em]">Stacks</h1>
+				<a class="inline-flex items-center gap-1.5 h-[26px] px-[9px] rounded-[7px] border border-console-line-strong bg-console-bg-1 text-console-ink-80 font-console-mono text-[12px] no-underline hover:border-console-blue/45 hover:text-console-blue" href={ templ.URL("/" + d.Namespace + "/" + d.Name) }>
+					@icoRepo("w-3 h-3 text-console-blue")
+					<span>{ d.Namespace + "/" + d.Name }</span>
+				</a>
+			</div>
+			@stacksStateTabs(d.List, false)
+			@stacksToolbar(d.List)
+			@stacksRegion(d.List)
+			<script src={ ui.AssetURL("stacks.js") } defer></script>
+		}
+	}
+}
+
+// StacksFragment answers a table navigation: the table plus the tabs and
+// chips out of band, so their counts and links follow the search.
+templ StacksFragment(l StacksList) {
+	@stacksRegion(l)
+	@stacksStateTabs(l, true)
+	@stacksFilters(l, true)
+}
+
+// stacksStateTabs are the All / Open / Landed / Abandoned underline tabs, each a
+// plain navigation that keeps the search and sort.
+templ stacksStateTabs(l StacksList, oob bool) {
+	<nav
+		id="stacks-states"
+		class="flex gap-1 mt-3.5 border-b border-console-line-strong"
+		aria-label="Stack state"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		for _, tab := range l.States {
+			@historyTab(tab.URL, tab.Label, strconv.Itoa(tab.Count), tab.Active)
+		}
+	</nav>
+}
+
+// stacksToolbar is the chips, search box, and sort. htmx swaps only the
+// table and replaces the URL: typing refines the view, so each pause must
+// not add a Back entry.
+templ stacksToolbar(l StacksList) {
+	<form
+		id="stacks-toolbar"
+		class="flex items-center flex-wrap gap-3 py-3 border-b border-console-line"
+		method="get"
+		action={ templ.URL(l.BaseURL) }
+		hx-get={ l.BaseURL }
+		hx-target={ "#" + StacksListTarget }
+		hx-swap="outerHTML"
+		hx-replace-url="true"
+		hx-trigger="input changed delay:250ms from:#stacks-search, search from:#stacks-search, change from:#stacks-sort, submit"
+	>
+		@stacksFilters(l, false)
+		<span class="flex-1 max-console:hidden"></span>
+		<label class="flex items-center gap-2 w-[260px] h-[30px] px-[10px] border border-console-line-strong rounded-[3px] bg-console-bg-0 text-console-ink-50 focus-within:border-console-blue/60 max-console:w-auto max-console:flex-1 max-console:min-w-0">
+			@icoSearch("w-3 h-3 flex-none")
+			<input
+				id="stacks-search"
+				class="flex-1 min-w-0 border-0 outline-none bg-transparent text-console-ink-95 font-console-mono text-[11px] placeholder:text-console-ink-50"
+				type="search"
+				name="q"
+				value={ l.Query }
+				placeholder="Branch, title, or R-id"
+				aria-label="Search stacks by branch, title, or review id"
+				autocomplete="off"
+				data-testid="stacks-search"
+			/>
+		</label>
+		<label class="relative inline-flex items-center">
+			<span class="sr-only">Sort stacks</span>
+			<select
+				id="stacks-sort"
+				name="sort"
+				class={ dashSelectClass() }
+			>
+				<option value="updated" selected?={ l.Sort == StacksSortUpdated }>Last updated</option>
+				<option value="created" selected?={ l.Sort == StacksSortCreated }>Newest</option>
+				<option value="size" selected?={ l.Sort == StacksSortSize }>Most reviews</option>
+			</select>
+		</label>
+		<noscript><button type="submit" class="gs-btn gs-btn-secondary h-[30px]">Apply</button></noscript>
+	</form>
+}
+
+// stacksFilters is the open-stack chips plus the hidden state and filter
+// fields the toolbar form submits. On phones the chips scroll sideways in
+// one row under the search box.
+templ stacksFilters(l StacksList, oob bool) {
+	<div
+		id="stacks-filters"
+		class="flex flex-wrap gap-0.5 max-console:order-last max-console:w-full max-console:flex-nowrap max-console:overflow-x-auto"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		<input type="hidden" name="state" value={ l.State }/>
+		<input type="hidden" name="filter" value={ l.Filter }/>
+		for _, chip := range l.Filters {
+			<a
+				class={ dashTabClass(chip.Active) }
+				href={ templ.URL(chip.URL) }
+				hx-get={ chip.URL }
+				hx-target={ "#" + StacksListTarget }
+				hx-swap="outerHTML"
+				hx-push-url="true"
+				title={ chip.Title }
+				if chip.Active {
+					aria-current="page"
+				}
+				data-stacks-filter={ chip.Key }
+			>
+				<span>{ chip.Label }</span>
+				<span class="text-console-ink-50">{ strconv.Itoa(chip.Count) }</span>
+			</a>
+		}
+	</div>
+}
+
+// stacksRegion is the swappable table: column heads, rows, the pager, and
+// the stack cards loader. data-stacks-live hands stacks.js the event stream
+// and the view to reload when something on the repo changes.
+templ stacksRegion(l StacksList) {
+	<div
+		id={ StacksListTarget }
+		class="flex flex-col min-w-0"
+		data-testid="stacks-list"
+		data-stacks-live
+		data-stacks-events={ l.EventsURL }
+		data-stacks-url={ l.URL }
+	>
+		<div class={ stacksGridClass(l.State) + " py-[9px] border-b border-console-line text-console-ink-50 font-console-mono text-[10px] tracking-[0.12em] uppercase max-console:hidden" } aria-hidden="true">
+			<span>Stack</span>
+			<span class="max-[1100px]:hidden">Author</span>
+			<span class="text-right">Reviews</span>
+			if stacksOpenColumns(l.State) {
+				<span class="text-right">LGTM</span>
+				<span class="text-right max-[1100px]:hidden">Threads</span>
+			}
+			<span>Status</span>
+			<span class="text-right">Updated</span>
+		</div>
+		if len(l.Rows) == 0 {
+			<p class="m-0 px-[10px] py-6 text-console-ink-50 font-console-mono text-[12px]" data-testid="stacks-empty">{ l.EmptyMessage }</p>
+		}
+		for _, row := range l.Rows {
+			@stacksRow(l, row)
+		}
+		<div class="flex items-center justify-between gap-3 flex-wrap px-[10px] pt-[14px]">
+			<span class="text-console-ink-50 font-console-mono text-[11px]" data-testid="stacks-range">{ stacksRangeLabel(l) }</span>
+			if l.TotalPages > 1 {
+				<nav class="flex gap-1" aria-label="Stack pages">
+					@dashPagerArrow(l.PrevURL, "Previous page", true, "#"+StacksListTarget, true)
+					for _, p := range l.Pages {
+						if p.Gap {
+							<span class="inline-flex items-center justify-center min-w-7 h-7 text-console-ink-38 font-console-mono text-[11px]" aria-hidden="true">...</span>
+						} else {
+							<a
+								class={ dashPageClass(p.Current) }
+								href={ templ.URL(p.URL) }
+								hx-get={ p.URL }
+								hx-target={ "#" + StacksListTarget }
+								hx-swap="outerHTML"
+								hx-push-url="true"
+								if p.Current {
+									aria-current="page"
+								}
+							>{ strconv.Itoa(p.Num) }</a>
+						}
+					}
+					@dashPagerArrow(l.NextURL, "Next page", false, "#"+StacksListTarget, true)
+				</nav>
+			}
+		</div>
+		if l.CardsURL != "" {
+			<div
+				hidden
+				hx-get={ l.CardsURL }
+				hx-trigger={ "mouseenter once from:#" + StacksListTarget + ", focusin once from:#" + StacksListTarget }
+				hx-swap="none"
+				data-stack-cards-loader
+			></div>
+		}
+	</div>
+}
+
+// stacksRow is one stack: the repo home's status chip and top review title
+// over the branch and description, then the counts. Hovering or focusing a
+// row opens its stack card under the title (the closed card for a landed or
+// abandoned stack). On phones the counts fold into one status line. The
+// list's state picks the columns, so the All tab's closed rows line up with
+// its open ones and leave LGTM and threads blank.
+templ stacksRow(l StacksList, row StacksRow) {
+	<div class={ "group/stack relative " + stacksGridClass(l.State) + " py-2 border-b border-console-line hover:bg-console-bg-2/55" } data-testid="stacks-row" data-branch={ row.Group.BranchName } data-state={ row.State }>
+		<div class="relative grid gap-1 min-w-0">
+			if top, ok := stackTop(row.Group); ok {
+				if row.State == StacksStateOpen {
+					@repoStackHead(row.Group, top, stackStatusOf(row.Group))
+				} else {
+					@stacksClosedHead(row, top)
+				}
+			}
+			<div class="flex items-center gap-2 min-w-0 text-[11.5px] leading-4">
+				if IsLane(row.Group.BranchName) {
+					<span class="shrink-0 max-w-[45%] overflow-hidden text-ellipsis whitespace-nowrap text-console-ink-50 font-console-mono" data-lane-owner>{ StackLabel(ctx, row.Group.BranchName) }</span>
+				} else {
+					<a class="shrink-0 max-w-[45%] overflow-hidden text-ellipsis whitespace-nowrap text-console-ink-50 font-console-mono hover:text-console-blue" href={ templ.URL(row.Group.BranchURL) } title={ "Show files on " + row.Group.BranchName }>{ row.Group.BranchName }</a>
+				}
+				if row.Snippet != "" {
+					<span class="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-console-ink-65 font-sans" title={ row.Snippet }>{ row.Snippet }</span>
+				}
+			</div>
+			<div class="console:hidden flex items-center gap-2 text-console-ink-50 font-console-mono text-[11px]">
+				@stacksStatus(row)
+				<span>{ reviewCountLabel(row.Reviews) }</span>
+				if row.Updated != "" {
+					<span>{ row.Updated }</span>
+				}
+			</div>
+			if len(row.Group.Reviews) > 0 {
+				<div id={ StackCardID(l.Namespace, l.Name, row.Group.BranchName) } class="absolute top-full left-0 z-30 pt-2 invisible opacity-0 transition-[opacity,visibility] duration-100 group-hover/stack:visible group-hover/stack:opacity-100 group-hover/stack:delay-300 group-focus-within/stack:visible group-focus-within/stack:opacity-100 max-console:hidden" data-testid="stacks-card"></div>
+			}
+		</div>
+		<span class="min-w-0 max-[1100px]:hidden max-console:hidden">
+			@historyPersonCell(row.Author)
+		</span>
+		<span class="text-right text-console-ink-80 font-console-mono text-[12px] max-console:hidden">{ strconv.Itoa(row.Reviews) }</span>
+		if stacksOpenColumns(l.State) {
+			if row.State == StacksStateOpen {
+				<span class={ "text-right font-console-mono text-[12px] max-console:hidden " + stacksLGTMClass(row) } title={ strconv.Itoa(row.Approved) + " of " + strconv.Itoa(row.Reviews) + " reviews approved" }>{ strconv.Itoa(row.Approved) + "/" + strconv.Itoa(row.Reviews) }</span>
+			} else {
+				<span class="text-right text-console-ink-38 font-console-mono text-[12px] max-console:hidden">-</span>
+			}
+			<span class="text-right font-console-mono text-[12px] max-[1100px]:hidden max-console:hidden">
+				@stacksThreads(row.Threads)
+			</span>
+		}
+		<span class="min-w-0 max-console:hidden">
+			@stacksStatus(row)
+		</span>
+		<span class="text-right text-console-ink-50 font-console-mono text-[11px] whitespace-nowrap max-console:hidden" title={ row.UpdatedTitle }>{ row.Updated }</span>
+	</div>
+}
+
+// stacksClosedHead is a landed or abandoned row's link to its last review:
+// a violet id chip for landed, a muted one for abandoned, then the title.
+templ stacksClosedHead(row StacksRow, top RepoHomeReview) {
+	<a class="flex min-w-0 flex-1 items-center gap-2.5 text-console-ink-95 hover:text-console-blue" href={ templ.URL(top.URL) }>
+		<span class={ stacksClosedChipClass(row.State) }>
+			if row.State == StacksStateLanded {
+				@icoMerge("w-[13px] h-[13px]")
+			} else {
+				@icoX("w-[13px] h-[13px]")
+			}
+			<span class="sr-only">{ row.Status }: </span>{ top.ReviewID }
+			@stackChipPR(top)
+		</span>
+		<span class="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-sans text-[13.5px] font-medium">{ stackTopTitle(top, row.Group) }</span>
+	</a>
+}
+
+// stacksThreads is the open thread count: blue when any are open, a muted
+// zero otherwise, "-" when unknown.
+templ stacksThreads(n int) {
+	switch {
+		case n < 0:
+			<span class="text-console-ink-38" title="Open threads unknown">-</span>
+		case n == 0:
+			<span class="text-console-ink-38" title="No open threads">0</span>
+		default:
+			<span class="inline-flex items-center justify-end gap-1 text-console-blue" title={ strconv.Itoa(n) + " open threads" }>
+				@icoMessage("w-3 h-3")
+				{ strconv.Itoa(n) }
+			</span>
+	}
+}
+
+// stacksStatus is a row's status in words behind a tinted dot.
+templ stacksStatus(row StacksRow) {
+	<span class={ "inline-flex items-center gap-1.5 min-w-0 whitespace-nowrap font-sans text-[12.5px] " + stacksStatusTextClass(row.Status) } data-testid="stacks-status" title={ row.StatusTitle }>
+		<span class={ "flex-none w-1.5 h-1.5 rounded-full " + stacksStatusDotClass(row.Status) } aria-hidden="true"></span>
+		<span class="overflow-hidden text-ellipsis">{ stacksStatusText(row) }</span>
+	</span>
+}
+
+// stacksStatusText is the status the row shows: StatusText when the page
+// words it more precisely, else Status.
+func stacksStatusText(row StacksRow) string {
+	if row.StatusText != "" {
+		return row.StatusText
+	}
+	return row.Status
+}
+
+// stacksOpenColumns reports whether the list in state shows the LGTM and
+// threads columns: every tab that can hold an open stack.
+func stacksOpenColumns(state string) bool {
+	return state != StacksStateLanded && state != StacksStateAbandoned
+}
+
+// stacksGridClass lays out a row: stack, author, reviews, then LGTM and
+// threads where open stacks show, status, and updated. Narrower screens drop
+// the author and threads; phones stack everything under the title.
+func stacksGridClass(state string) string {
+	if stacksOpenColumns(state) {
+		return "grid gap-x-4 items-center px-[10px] grid-cols-[minmax(0,1fr)_140px_64px_56px_64px_150px_72px] max-[1100px]:grid-cols-[minmax(0,1fr)_64px_56px_150px_72px] max-console:grid-cols-1"
+	}
+	return "grid gap-x-4 items-center px-[10px] grid-cols-[minmax(0,1fr)_140px_64px_150px_72px] max-[1100px]:grid-cols-[minmax(0,1fr)_64px_150px_72px] max-console:grid-cols-1"
+}
+
+func stacksLGTMClass(row StacksRow) string {
+	if row.Reviews > 0 && row.Approved == row.Reviews {
+		return "text-console-add"
+	}
+	return "text-console-ink-65"
+}
+
+func stacksClosedChipClass(state string) string {
+	base := "shrink-0 inline-flex items-center gap-1 h-[22px] pl-1 pr-1.5 rounded border font-console-mono text-[12px] font-medium whitespace-nowrap "
+	if state == StacksStateLanded {
+		return base + "border-console-landed/35 bg-console-landed-bg text-console-landed"
+	}
+	return base + "border-dashed border-console-ink-65/60 text-console-ink-50"
+}
+
+func stacksStatusTextClass(status string) string {
+	switch status {
+	case StacksStatusNeedsYou:
+		return "text-console-blue"
+	case StacksStatusLanded:
+		return "text-console-landed"
+	case StacksStatusRebase, StacksStatusFailing:
+		return "text-console-del"
+	case StacksStatusReady:
+		return "text-console-add"
+	case StacksStatusRunning:
+		return "text-console-amber"
+	case StacksStatusAbandoned:
+		return "text-console-ink-50"
+	default:
+		return "text-console-ink-80"
+	}
+}
+
+func stacksStatusDotClass(status string) string {
+	switch status {
+	case StacksStatusNeedsYou:
+		return "bg-console-blue"
+	case StacksStatusLanded:
+		return "bg-console-landed"
+	case StacksStatusRebase, StacksStatusFailing:
+		return "bg-console-del"
+	case StacksStatusReady:
+		return "bg-console-add"
+	case StacksStatusRunning:
+		return "bg-console-amber"
+	default:
+		return "bg-console-ink-50"
+	}
+}
+
+// stacksRangeLabel is the pager's "1-25 of 80 stacks".
+func stacksRangeLabel(l StacksList) string {
+	if l.Total == 0 {
+		return "0 stacks"
+	}
+	noun := " stacks"
+	if l.Total == 1 {
+		noun = " stack"
+	}
+	return strconv.Itoa(l.From) + "-" + strconv.Itoa(l.To) + " of " + strconv.Itoa(l.Total) + noun
+}

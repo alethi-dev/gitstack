@@ -1,0 +1,400 @@
+package views
+
+import (
+	"context"
+	"net/url"
+	"strconv"
+
+	"github.com/alethi-dev/gitstack/changelog"
+	"github.com/alethi-dev/gitstack/marketing"
+	"github.com/alethi-dev/gitstack/ui/theme"
+)
+
+// SiteNavProps configures SiteNav.
+type SiteNavProps struct {
+	// Active is the section the page belongs to: "docs", "blog", or "" for
+	// none. "changelog" highlights Docs, which the changelog lives under.
+	Active string
+	// Tools renders extra controls before the theme toggle: the reader
+	// pages' Focus toggle (siteFocusToggle). nil for none.
+	Tools templ.Component
+}
+
+// siteSection is one of the bar's section links. They keep one fixed order
+// on every page; only the active one is drawn as a chip, so moving between
+// pages never reshuffles the bar. ScrollTo names a homepage section the
+// link scrolls to in place when it is already on the homepage (site.js).
+type siteSection struct {
+	Key, Label, Href, ScrollTo string
+}
+
+// siteSections follow the Docs split control in the bar, and all three
+// make the phone menu.
+var siteSections = []siteSection{
+	{Key: "blog", Label: "Blog", Href: "/blog"},
+	{Key: "pricing", Label: "Pricing", Href: "/#pricing", ScrollTo: "pricing"},
+}
+
+// siteNavActive maps a page's Active to the bar section it highlights.
+func siteNavActive(active string) string {
+	if active == "changelog" {
+		return "docs"
+	}
+	return active
+}
+
+// SiteNav is the site's sticky top bar, the console's bar in shape and on
+// every site page alike: the brand, the sections (Docs with its menu, Blog,
+// Pricing), the search trigger in the middle, then the page's tools, the
+// theme toggle, the session button (Sign in, or Console for a signed-in
+// viewer, see WithSiteHandle) and, on phones, the menu that holds the
+// sections.
+templ SiteNav(p SiteNavProps) {
+	<header class="site-nav sticky top-0 z-50 flex h-console-topbar min-w-0 items-center gap-4 border-b border-console-line-strong bg-console-bg-1 px-4 font-sans text-[13px] text-console-ink-95 max-console:gap-2 max-console:px-3" data-site-nav>
+		<div class="flex min-w-0 shrink grow basis-auto items-center gap-3 min-[1400px]:min-w-max min-[1400px]:basis-0">
+			<a href="/" class="site-brand inline-flex shrink-0 items-center gap-2 text-console-ink-95" aria-label="gitstack home" data-site-home>
+				@StackLogo()
+				<span class="text-[14px] font-semibold tracking-[-0.01em]">gitstack</span>
+			</a>
+			<span class="h-5 w-px shrink-0 bg-console-line-strong max-console:hidden" aria-hidden="true"></span>
+			<nav class="flex items-center gap-0.5 max-console:hidden" aria-label="Site">
+				@siteDocsSection(siteNavActive(p.Active) == "docs")
+				for _, sec := range siteSections {
+					<a
+						href={ templ.SafeURL(siteHomeHref(ctx, sec.Href)) }
+						class={ siteSectionClass(sec.Key == siteNavActive(p.Active), "px-2.5") }
+						if sec.ScrollTo != "" {
+							data-site-scroll-to={ sec.ScrollTo }
+						}
+					>{ sec.Label }</a>
+				}
+			</nav>
+		</div>
+		@siteSearchTrigger()
+		<div class="flex shrink-0 grow basis-auto items-center justify-end gap-2.5 max-console:flex-none max-console:gap-1.5 min-[1400px]:basis-0">
+			if p.Tools != nil {
+				@p.Tools
+			}
+			@SiteThemeToggle()
+			@siteSessionButton()
+			@siteNavMenu(p)
+		</div>
+	</header>
+}
+
+// siteSectionClass styles a bar section: muted text, or the app's
+// namespace chip (bg-2 and a border) for the active one. site-nav-section
+// and is-active are hooks for tests.
+func siteSectionClass(active bool, extra string) string {
+	c := "site-nav-section flex h-[30px] items-center whitespace-nowrap rounded-md border font-medium " + extra
+	if active {
+		return c + " is-active border-console-line-strong bg-console-bg-2 text-console-ink-95"
+	}
+	return c + " border-transparent text-console-ink-65 hover:text-console-ink-95"
+}
+
+// siteDocsSection is Docs as a split control, like the app's namespace
+// switcher: the name links to the docs, the chevron opens the docs menu (a
+// <details>; site.js closes it on an outside click or Escape). The chip,
+// not the <details>, is the positioned box, so the menu opens under the
+// whole control.
+templ siteDocsSection(active bool) {
+	<div class={ "relative flex h-[30px] items-center rounded-md border", templ.KV("border-console-line-strong bg-console-bg-2", active), templ.KV("border-transparent", !active) }>
+		<a href={ templ.URL(DocsHomeHref()) } class={ siteDocsLinkClass(active) }>Docs</a>
+		<details class="group/sitedocs h-full" data-site-docs-menu>
+			<summary class={ navMenuSummaryClass("mr-0.5 flex h-full w-[22px] items-center justify-center rounded text-console-ink-50 hover:bg-console-bg-3 hover:text-console-ink-95 group-open/sitedocs:bg-console-bg-3 group-open/sitedocs:text-console-ink-95") } aria-label="Docs menu">
+				@icoChevronDown("h-3 w-3")
+			</summary>
+			<nav class={ navPopoverClass("left-0 w-[280px]") } aria-label="Docs">
+				@siteMenuHead("Guides")
+				for _, l := range siteDocsMenuLinks(siteDocsMenuGuides) {
+					@siteMenuLink(l.Href, l.Title, "")
+				}
+				@siteMenuHead("Reference")
+				for _, l := range siteDocsMenuLinks(siteDocsMenuReference) {
+					@siteMenuLink(l.Href, l.Title, "")
+				}
+				if links := siteDocsMenuLinks(siteDocsMenuSelfHost); len(links) > 0 {
+					@siteMenuHead("Self-hosting")
+					for _, l := range links {
+						@siteMenuLink(l.Href, l.Title, "")
+					}
+				}
+				@siteMenuLink(DocsHomeHref(), "All docs", siteDocsCountLabel())
+				@siteMenuRule()
+				@siteMenuLink("/changelog", "Changelog", siteChangelogHint())
+			</nav>
+		</details>
+	</div>
+}
+
+// siteDocsLinkClass is the Docs name inside its split control; the
+// control draws the active chip, so the link only carries the text.
+func siteDocsLinkClass(active bool) string {
+	c := "site-nav-section flex h-full items-center whitespace-nowrap pr-1 pl-2.5 font-medium"
+	if active {
+		return c + " is-active text-console-ink-95"
+	}
+	return c + " text-console-ink-65 hover:text-console-ink-95"
+}
+
+// siteMenuHead is a mono caps group label inside a bar menu.
+templ siteMenuHead(label string) {
+	<div class="px-2.5 pt-2 pb-1 font-console-mono text-[10.5px] tracking-[0.08em] text-console-ink-50 uppercase">{ label }</div>
+}
+
+// siteMenuLink is one row of a bar menu, with an optional mono hint on
+// the right.
+templ siteMenuLink(href, label, hint string) {
+	<a href={ templ.SafeURL(href) } class={ navMenuItemClass("py-[7px] text-[13px]") }>
+		{ label }
+		if hint != "" {
+			<span class="ml-auto font-console-mono text-[11px] text-console-ink-50">{ hint }</span>
+		}
+	</a>
+}
+
+// siteMenuRule separates groups in a bar menu.
+templ siteMenuRule() {
+	<hr class="mx-1 my-1.5 h-px border-0 bg-console-line-strong"/>
+}
+
+// siteSearchTrigger opens the site search (the site-search island, which
+// also answers Cmd K / Ctrl K and "/"), drawn like the console's global
+// search trigger. The label gives way to "Search", then to the icon, as the
+// bar narrows; on phones only the icon shows. site.js reads the shortcut as
+// ^K off a Mac. [data-site-search-bar] is the box the island can anchor to.
+templ siteSearchTrigger() {
+	<div class="relative flex h-[34px] min-w-[140px] flex-[0_1000_480px] max-console:h-8 max-console:w-8 max-console:min-w-0 max-console:flex-none" data-site-search-bar>
+		<button
+			type="button"
+			class="@container flex h-full w-full min-w-0 items-center gap-2.5 rounded-[9px] border border-console-line-strong bg-console-bg-0 pr-2 pl-3 text-console-ink-50 hover:border-console-blue/45 hover:text-console-ink-65 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-console-blue max-console:justify-center max-console:rounded-md max-console:border-transparent max-console:bg-transparent max-console:p-0 max-console:text-console-ink-65 max-console:hover:bg-console-bg-2 max-console:hover:text-console-ink-95"
+			aria-label="Search docs, blog, and changelog"
+			aria-keyshortcuts="Meta+K Control+K"
+			aria-haspopup="dialog"
+			aria-expanded="false"
+			data-site-search-open
+		>
+			@icoSearch("h-4 w-4 shrink-0")
+			<span class="min-w-0 flex-1 truncate text-left max-console:hidden @max-[226px]:hidden">Search docs, blog, and changelog</span>
+			<span class="hidden min-w-0 flex-1 truncate text-left console:@max-[226px]:inline">Search</span>
+			<kbd class="ml-auto inline-flex h-[18px] shrink-0 items-center gap-px rounded border border-console-line-strong bg-console-bg-3 px-[5px] font-console-mono text-[10.5px] leading-none text-console-ink-65 max-console:hidden @max-[276px]:hidden" data-site-kbd>
+				@siteCmdGlyph()
+				K
+			</kbd>
+		</button>
+	</div>
+}
+
+// siteFocusToggle is the reader pages' bar tool: the focus mode toggle
+// (site-docs.js), a bordered secondary button like the review page's
+// Focus. Only pages with an article pass it, so other pages have no gap.
+// The bar slides away in focus mode, so the toggle never shows its on
+// state; the Exit focus button (siteFocusChrome) takes over. Phones have
+// no focus mode.
+templ siteFocusToggle() {
+	<button
+		type="button"
+		class={ siteButtonClass(false, false, "sd-focus-btn max-console:hidden") }
+		aria-label="Enter focus mode"
+		title="Focus mode (f)"
+		data-site-focus-toggle
+	>
+		<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path>
+		</svg>
+		<span class="sd-focus-off">Focus</span>
+		<span class="sd-focus-on">Exit focus</span>
+	</button>
+}
+
+// siteCmdGlyph is the Command key drawn as an icon: IBM Plex has no ⌘, and
+// a fallback font's sits lower and smaller than the mono K beside it. The
+// same shape as the search popup's key hints. site.js swaps the whole cap
+// for ^K off a Mac.
+templ siteCmdGlyph() {
+	<svg class="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"></path>
+	</svg>
+}
+
+// siteSessionButton is Sign in, or Console for a signed-in viewer, as a
+// bordered secondary button: the bar has no filled button. Both
+// destinations are console pages with their own head, so they load in full
+// rather than through a boosted fetch site.js would only discard.
+templ siteSessionButton() {
+	if handle := siteHandleFrom(ctx); handle != "" {
+		<a href={ templ.SafeURL("/" + url.PathEscape(handle)) } class={ siteButtonClass(false, false, "shrink-0") } hx-boost="false" data-site-session>Console</a>
+	} else {
+		<a href={ templ.SafeURL(LoginHref(ctx)) } class={ siteButtonClass(false, false, "shrink-0") } hx-boost="false" data-site-session>Sign in</a>
+	}
+}
+
+// siteNavMenu is the phone (< 820px) menu that holds the bar's sections.
+// site.js opens and closes it.
+templ siteNavMenu(p SiteNavProps) {
+	<div class="site-menu relative flex items-center console:hidden">
+		<button type="button" class="flex h-8 w-8 items-center justify-center rounded-md text-console-ink-65 hover:bg-console-bg-2 hover:text-console-ink-95 aria-expanded:bg-console-bg-3 aria-expanded:text-console-ink-95" aria-label="Open menu" aria-haspopup="menu" aria-expanded="false" data-site-menu-toggle>
+			<svg class="site-menu-open-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M3 6h18M3 12h18M3 18h18"></path>
+			</svg>
+			<svg class="site-menu-close-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M18 6 6 18M6 6l12 12"></path>
+			</svg>
+		</button>
+		<div class={ navPopoverClass("right-0 w-[240px]") } role="menu" hidden data-site-menu>
+			@siteNavMenuItem(DocsHomeHref(), "Docs", "", p.Active == "docs")
+			for _, sec := range siteSections {
+				@siteNavMenuItem(sec.Href, sec.Label, sec.ScrollTo, sec.Key == p.Active)
+			}
+			@siteMenuRule()
+			@siteNavMenuItem("/changelog", "Changelog", "", p.Active == "changelog")
+		</div>
+	</div>
+}
+
+// siteNavMenuItem is one row of the phone menu; the current section is
+// marked aria-current.
+templ siteNavMenuItem(href, label, scrollTo string, current bool) {
+	<a
+		role="menuitem"
+		href={ templ.SafeURL(siteHomeHref(ctx, href)) }
+		class={ navMenuItemClass("h-[34px] text-[13px] aria-[current=page]:bg-console-bg-3 aria-[current=page]:text-console-ink-95") }
+		if current {
+			aria-current="page"
+		}
+		if scrollTo != "" {
+			data-site-scroll-to={ scrollTo }
+		}
+	>{ label }</a>
+}
+
+// SiteThemeToggle is the site's light/dark switch (theme.js). It shows the
+// icon of the theme a click switches to, sun while dark and moon while
+// light, like the console's toggle, and its label names that theme.
+templ SiteThemeToggle() {
+	<button
+		type="button"
+		class="site-theme-toggle flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-console-ink-65 hover:bg-console-bg-2 hover:text-console-ink-95 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-console-blue"
+		data-theme-toggle
+		data-theme-toggle-label
+		aria-label={ siteThemeToggleLabel(ctx) }
+		title={ siteThemeToggleLabel(ctx) }
+	>
+		<svg class="site-theme-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<circle cx="12" cy="12" r="4"></circle>
+			<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+		</svg>
+		<svg class="site-theme-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+		</svg>
+	</button>
+}
+
+func siteThemeToggleLabel(ctx context.Context) string {
+	if theme.FromContext(ctx) == theme.Light {
+		return "Switch to dark theme"
+	}
+	return "Switch to light theme"
+}
+
+// SiteScrollTop is the fixed button that returns to the top of a long page;
+// site.js shows it once the page has scrolled.
+templ SiteScrollTop() {
+	<button type="button" class="site-scroll-top" title="Scroll to top" aria-label="Scroll to top" hidden data-site-scroll-top>
+		<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<path d="M12 19V5"></path>
+			<path d="M5 12l7-7 7 7"></path>
+		</svg>
+	</button>
+}
+
+// SiteFooter is the site's footer, a bg-1 band across the page like the
+// bar: the brand line, then the product and company links under mono caps
+// heads, then the legal line. Pricing and Get started are homepage
+// sections: there they scroll in place (site.js), elsewhere they open the
+// homepage at them.
+templ SiteFooter() {
+	<footer class="site-footer border-t border-console-line-strong bg-console-bg-1 font-sans text-console-ink-95">
+		<div class="flex flex-wrap justify-between gap-8 px-4 py-8">
+			<div class="max-w-[320px]">
+				<div class="flex items-center gap-2">
+					@StackLogo()
+					<span class="text-[14px] font-semibold tracking-[-0.01em]">gitstack</span>
+				</div>
+				<p class="mt-2.5 text-[13px] text-console-ink-65">Reviews you can finish, in two-way sync with GitHub.</p>
+			</div>
+			<div class="flex flex-wrap gap-14">
+				@siteFooterColumn("Product") {
+					@siteFooterLink("/#pricing", "Pricing", templ.Attributes{"data-site-scroll-to": "pricing"})
+					@siteFooterLink("/#try", "Get started", templ.Attributes{"data-site-scroll-to": "try"})
+					@siteFooterLink("/changelog", "Changelog", nil)
+					@siteFooterLink(LoginHref(ctx), "Sign in", templ.Attributes{"hx-boost": "false"})
+				}
+				@siteFooterColumn("Company") {
+					@siteFooterLink("https://alethi.dev", "Alethi.dev", nil)
+					@siteFooterLink("/terms", "Terms of service", nil)
+					@siteFooterLink("/privacy", "Privacy policy", nil)
+					@siteFooterLink("/dmca", "DMCA", nil)
+				}
+			</div>
+		</div>
+		<div class="border-t border-console-line px-4 py-3 font-console-mono text-[11px] text-console-ink-50">© 2026 Alethi.dev. All rights reserved.</div>
+	</footer>
+}
+
+// siteFooterColumn is one footer link column under its mono caps head.
+templ siteFooterColumn(label string) {
+	<nav aria-label={ label }>
+		<div class="font-console-mono text-[11px] font-semibold tracking-[0.12em] text-console-ink-65 uppercase">{ label }</div>
+		<ul class="mt-2.5 grid list-none gap-2 p-0">
+			{ children... }
+		</ul>
+	</nav>
+}
+
+templ siteFooterLink(href, label string, attrs templ.Attributes) {
+	<li><a href={ templ.SafeURL(siteHomeHref(ctx, href)) } class="text-[13px] text-console-ink-65 hover:text-console-ink-95" { attrs... }>{ label }</a></li>
+}
+
+// The docs menu's picks: the guide to start with, a few reference pages,
+// then where self-hosting starts, by slug. A slug with no page is skipped,
+// and so is a group left with none (the self-hosting pages are drafts until
+// the repo is public).
+var (
+	siteDocsMenuGuides    = []string{"getting-started"}
+	siteDocsMenuReference = []string{"cli-conventions", "reviews", "landing-and-cleanup"}
+	siteDocsMenuSelfHost  = []string{"self-hosting", "self-host-locally"}
+)
+
+// siteMenuEntry is one docs menu row.
+type siteMenuEntry struct{ Title, Href string }
+
+// siteDocsMenuLinks resolves docs slugs to their pages' titles and links.
+func siteDocsMenuLinks(slugs []string) []siteMenuEntry {
+	out := make([]siteMenuEntry, 0, len(slugs))
+	for _, slug := range slugs {
+		if p, _, ok := marketing.FindDoc(slug); ok {
+			out = append(out, siteMenuEntry{Title: p.Title, Href: "/docs/" + p.Slug})
+		}
+	}
+	return out
+}
+
+// siteChangelogHint is the Changelog row's hint: the latest gs release,
+// or "" when no entry names one.
+func siteChangelogHint() string {
+	if v := changelog.LatestGSVersion(changelog.All()); v != "" {
+		return "gs " + v
+	}
+	return ""
+}
+
+// siteDocsCountLabel is the "All docs" row's hint: how many pages there are.
+func siteDocsCountLabel() string {
+	n := len(marketing.Docs())
+	if n == 1 {
+		return "1 page"
+	}
+	return strconv.Itoa(n) + " pages"
+}

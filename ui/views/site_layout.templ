@@ -1,0 +1,114 @@
+package views
+
+import (
+	"github.com/alethi-dev/gitstack/ui"
+	"github.com/alethi-dev/gitstack/ui/theme"
+)
+
+// SiteLayout is the HTML shell for the public site's pages. Pages call it as
+// `@SiteLayout(seo) { @SiteNav(...) <main>...</main> }`.
+//
+// It differs from the console's Layout in what it loads: site.css after
+// app.css, and site.js plus theme.js in place of shell.js; no CSRF token
+// (site pages post nothing), no admin shortcut or debug-info tags. The theme
+// is stamped from the gs_theme cookie as in the console; the console's
+// palette axis does not apply to the site, so data-palette is never set.
+// The body takes part in hx-boost: links between site pages swap the body,
+// and site.js loads anything else in full (see ui.SitePageVersion).
+templ SiteLayout(seo SiteSEO) {
+	<!DOCTYPE html>
+	<html lang="en" data-theme={ theme.FromContext(ctx) }>
+		@SiteHead(seo)
+		<body hx-boost="true" class="site-page">
+			{ children... }
+		</body>
+	</html>
+}
+
+// SiteHead is the site pages' <head>: the SEO tags from seo, the site's
+// stylesheets, fonts and scripts, and the analytics config.
+templ SiteHead(seo SiteSEO) {
+	<head>
+		<meta charset="UTF-8"/>
+		<meta name="viewport" content="width=device-width, initial-scale=1"/>
+		// Distinct from the console's value (ui.SitePageVersion), so a boosted
+		// navigation between a console page and a site page loads in full.
+		<meta name="gs-page-version" content={ ui.SitePageVersion() }/>
+		<title>{ seo.Title }</title>
+		<meta name="description" content={ seo.Description }/>
+		<meta name="author" content={ seo.author() }/>
+		if seo.Robots != "" {
+			<meta name="robots" content={ seo.Robots }/>
+		}
+		// The bar's color (--color-console-bg-1) in the page's theme; theme.js
+		// swaps it when the toggle switches themes.
+		<meta name="theme-color" content={ siteThemeColor(ctx) } data-theme-color-dark={ siteThemeColorDark } data-theme-color-light={ siteThemeColorLight }/>
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
+		<link rel="canonical" href={ SiteOrigin + seo.Path }/>
+		<meta property="og:site_name" content="GitStack"/>
+		<meta property="og:title" content={ seo.socialTitle() }/>
+		<meta property="og:description" content={ seo.Description }/>
+		<meta property="og:type" content={ seo.ogType() }/>
+		<meta property="og:url" content={ shareURL(ctx, SiteOrigin+seo.Path) }/>
+		<meta property="og:image" content={ seo.image() }/>
+		<meta property="og:image:width" content="1200"/>
+		<meta property="og:image:height" content="630"/>
+		<meta property="og:locale" content="en_US"/>
+		<meta name="twitter:card" content="summary_large_image"/>
+		<meta name="twitter:title" content={ seo.socialTitle() }/>
+		<meta name="twitter:description" content={ seo.Description }/>
+		<meta name="twitter:image" content={ seo.image() }/>
+		if a := seo.Article; a != nil {
+			if a.Published != "" {
+				<meta property="article:published_time" content={ a.Published }/>
+			}
+			if a.Modified != "" {
+				<meta property="article:modified_time" content={ a.Modified }/>
+			}
+			if a.Author != "" {
+				<meta property="article:author" content={ a.Author }/>
+			}
+			if a.Section != "" {
+				<meta property="article:section" content={ a.Section }/>
+			}
+			for _, tag := range a.Tags {
+				<meta property="article:tag" content={ tag }/>
+			}
+			if a.TwitterCreator != "" {
+				<meta name="twitter:creator" content={ a.TwitterCreator }/>
+			}
+		}
+		if f := seo.Feed; f != nil {
+			<link rel="alternate" type="application/rss+xml" title={ f.Title } href={ f.URL }/>
+		}
+		// Structured data is not executable, so it needs no CSP nonce, and it
+		// sits in <head>, which boosted swaps never replace.
+		@templ.Raw(seo.jsonLD())
+		<link rel="stylesheet" href={ ui.AssetURL("app.css") }/>
+		<link rel="stylesheet" href={ ui.AssetURL("site.css") }/>
+		// The faces the site's text paints with, preloaded after the
+		// stylesheets. URLs must match the stylesheets' versioned font URLs.
+		// The Plex faces are font-display: optional (base.css), so a face that
+		// is not here yet when the page first paints stays a system font for
+		// that view: the bar's medium links and semibold wordmark need theirs
+		// preloaded too.
+		<link rel="preload" href={ ui.FontURL("IBMPlexSans-Regular.woff2") } as="font" type="font/woff2" crossorigin/>
+		<link rel="preload" href={ ui.FontURL("IBMPlexSans-Medium.woff2") } as="font" type="font/woff2" crossorigin/>
+		<link rel="preload" href={ ui.FontURL("IBMPlexSans-SemiBold.woff2") } as="font" type="font/woff2" crossorigin/>
+		<link rel="preload" href={ ui.FontURL("IBMPlexMono-Regular.woff2") } as="font" type="font/woff2" crossorigin/>
+		<link rel="preload" href={ ui.FontURL("InterTight-SemiBold.woff2") } as="font" type="font/woff2" crossorigin/>
+		for _, f := range seo.Fonts {
+			<link rel="preload" href={ ui.FontURL(f) } as="font" type="font/woff2" crossorigin/>
+		}
+		<script src={ ui.AssetURL("vendor/htmx.min.js") } defer></script>
+		<script src={ ui.AssetURL("theme.js") } defer></script>
+		<script src={ ui.AssetURL("site.js") } defer></script>
+		@analyticsHead(true)
+		// Ahrefs Web Analytics: cookieless page views for the public site.
+		// It loads from Ahrefs, so it carries the response's CSP nonce, and
+		// it follows hx-boost navigations through history.pushState.
+		if key := ahrefsKeyFrom(ctx); key != "" {
+			<script src={ AhrefsOrigin + "/analytics.js" } data-key={ key } nonce={ templ.GetNonce(ctx) } async></script>
+		}
+	</head>
+}

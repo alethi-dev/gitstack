@@ -1,0 +1,98 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Go
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+vendor/
+# ui/static/vendor/ holds committed copies of pinned JS deps (htmx) so
+# `go build` works without a prior `bun run build`. Exclude it from the
+# Go-vendor ignore above.
+!ui/static/vendor/
+bin/
+/gs
+/gitstack-server
+/gsadmin
+# `go build` run inside a cmd/<name> folder leaves its binary there.
+/cmd/gs/gs
+/cmd/gitstack-server/gitstack-server
+/cmd/gsadmin/gsadmin
+/cmd/proddeploy/proddeploy
+/cmd/releasetool/releasetool
+/cmd/sandboxperf/sandboxperf
+
+# Node / Vite
+node_modules/
+.vite/
+*.tsbuildinfo
+
+# Generic dist/ output — top-level only. The narrower /dist/ (instead
+# of dist/) lets ui/.gitignore handle ui/static/dist correctly: that
+# dir is tracked via .gitkeep because ui/static.go does
+# `//go:embed all:static/dist`, but vite output inside it is ignored.
+/dist/
+# compat.json the release workflow writes for GoReleaser (.goreleaser.yml).
+/.release/
+
+# Dev workflow scratch space
+/dev/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Env
+.env
+.env.*
+!.env.example
+!.env.local.github.example
+.env.local
+.env.*.local
+
+# Local secrets that should survive sandbox wipes.
+/.secrets/
+
+# Claude
+.claude/
+/.claire/
+
+# Playwright MCP
+.playwright-mcp/
+
+# Linked worktrees
+/.worktrees/
+
+# Local planning / spec / handoff docs. Kept out of the repo so they
+# don't clutter the tree or confuse agents working in-tree; archived
+# externally instead. (docs/api, docs/design, and docs/operations stay
+# tracked.)
+/docs/plans/
+/docs/superpowers/
+/docs/handoffs/
+
+# Local gitstack manifest + state, recreated per clone by the gs CLI.
+# Committed policy files (policy.toml) are the exception and stay tracked.
+!/.gitstack/
+/.gitstack/*
+!/.gitstack/policy.toml
+
+# design-sync (claude.ai/design) staging + output
+ui/.ds-sync/
+ui/ds-bundle/
+ui/.design-sync/.cache/
+ui/.design-sync/learnings/
+ui/.design-sync/node_modules

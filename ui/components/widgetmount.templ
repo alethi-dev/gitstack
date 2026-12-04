@@ -1,0 +1,30 @@
+package components
+
+// WidgetMount renders the two-element pattern the shared bootstrap
+// (ui/widgets/shared/bootstrap.ts) scans for:
+//
+//	<div data-widget="<name>" data-widget-id="<id>" data-widget-src="<src>"></div>
+//	<script type="application/json" id="props-<id>">…</script>
+//
+// `src` is the chunk URL resolved server-side via Server.widgetSrc (vite
+// manifest → hashed filename); bootstrap dynamic-imports it and calls the
+// chunk's exported mount(rootEl, props). `props` is any marshalable value;
+// templ.JSONScript marshals + script-escapes it.
+templ WidgetMount(name, id, src string, props any) {
+	<div data-widget={ name } data-widget-id={ id } data-widget-src={ src }>
+		{ children... }
+	</div>
+	@templ.JSONScript("props-"+id, props)
+}
+
+// ModulePreloads renders a <link rel="modulepreload"> per island chunk URL
+// (Server.modulePreloads resolves them from the vite manifest). Pages render
+// it at the top of their body content rather than in <head>: hx-boost
+// navigations swap only the body, and a modulepreload link inserted by the
+// swap still starts its fetch, so boosted and full loads both skip the
+// bootstrap -> shared -> widget import waterfall.
+templ ModulePreloads(urls []string) {
+	for _, u := range urls {
+		<link rel="modulepreload" href={ u }/>
+	}
+}

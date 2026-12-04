@@ -1,0 +1,246 @@
+package views
+
+import "strconv"
+
+// BlobPage renders a single file inside the shared code-browser shell.
+templ BlobPage(data BlobPageData) {
+	@CodeBrowseShell(blobShellData(data), blobTools(data), blobRail(data)) {
+		<div class="flex h-full flex-col">
+			// The stale-link notice: a line link whose lines were edited since
+			// its commit keeps its line numbers on this newer file, which may
+			// now hold other code. codebrowse.js shows this above the source
+			// then, counting the lines that changed (it marks them in the
+			// source), with a link to the lines on the link's own commit.
+			<div class="flex shrink-0 items-center gap-2.5 border-b border-console-line bg-console-bg-1 py-1.5 pr-2 pl-4 font-console-mono text-[12px] text-console-ink-65" role="status" data-cb-line-stale hidden>
+				@icoInfo("h-3.5 w-3.5 shrink-0 text-console-ink-38")
+				<span class="min-w-0 flex-1" data-cb-line-stale-text>These lines changed since this link was made.</span>
+				<a class="shrink-0 text-console-blue" href="#" data-cb-line-stale-link>View original</a>
+				<button class="grid h-6 w-6 shrink-0 place-items-center rounded-[3px] text-console-ink-38 hover:bg-console-bg-2 hover:text-console-ink-80" type="button" aria-label="Dismiss" data-cb-line-stale-close>
+					@icoX("h-3.5 w-3.5")
+				</button>
+			</div>
+			<div class="relative min-h-0 flex-1 overflow-clip">
+				if data.Scopes != "" {
+					// The enclosing-scope bar: pinned over the top of the source,
+					// it names the function or type the topmost visible line sits
+					// in. codebrowse.js fills and shows it from the scroller's
+					// data-cb-scopes ranges; it stays hidden without JS, and on
+					// files whose language has no block query there are no ranges
+					// and no bar at all.
+					<a class="c__cb-scope absolute inset-x-0 top-0 z-[3] flex h-[30px] items-center gap-2 border-b border-console-line bg-console-bg-1 pr-4 pl-4 font-console-mono text-[12px] text-console-ink-65 no-underline shadow-[0_6px_10px_-8px_rgba(0,0,0,0.5)] hover:no-underline in-data-[theme=light]:shadow-[0_6px_10px_-8px_rgba(20,24,31,0.2)]" href="#" data-cb-scope-bar hidden>
+						@icoBraces("h-3.5 w-3.5 shrink-0 text-console-ink-38")
+						<span class="chroma min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-pre" data-cb-scope-code></span>
+						<span class="shrink-0 text-[11px] text-console-ink-38" data-cb-scope-line></span>
+					</a>
+				}
+				<div class="h-full overflow-auto" data-cb-scroll data-cb-scopes={ data.Scopes } { blobRefsAttrs(data)... } { blobLineAttrs(data)... }>
+					if data.Missing {
+						<div class="grid min-h-full place-items-center p-12 font-console-mono text-xs text-console-ink-50">
+							<span>File is not present on { data.Rev }.</span>
+						</div>
+					} else if data.Image && (!data.SVG || data.SVGRendered) {
+						<div class="c__blob-image-frame" data-blob-image>
+							<img src={ data.RawURL } alt={ data.Path }/>
+						</div>
+					} else if data.SVG {
+						<div class="c__blob-source bg-console-bg-0" data-blob-source>
+							@templ.Raw(data.ContentHTML)
+						</div>
+					} else if data.TooLarge || data.Binary {
+						<div class="grid min-h-full place-content-center justify-items-center gap-3 p-12 font-console-mono text-xs text-console-ink-50">
+							if data.TooLarge {
+								<span>This file is too large to show here.</span>
+							}
+							<a class="gs-btn gs-btn-secondary" href={ templ.URL(data.RawURL) } hx-boost="false" data-blob-raw>View raw</a>
+						</div>
+					} else if data.Preview {
+						// userContentAttrs: rendered markdown can link anywhere on the
+						// site, so its links do full navigations (and pages outside the code
+						// browser have no #cb-pane for the scoped swap to select).
+						<article class="c__rp-md mx-auto w-[min(100%,110ch)] px-[34px] pt-7 pb-12 font-sans text-sm leading-[1.65] text-console-ink-80" { userContentAttrs()... } data-blob-markdown>
+							@templ.Raw(data.MarkdownHTML)
+						</article>
+					} else {
+						<div class="c__blob-source bg-console-bg-0" data-blob-source>
+							@templ.Raw(data.ContentHTML)
+						</div>
+						// Scroll past the end: nearly a viewport of blank space after
+						// the last line, so an outline or #L<n> jump near the end of the
+						// file still lands its line at the top, under the scope bar.
+						<div class="h-[calc(100%-66px)]" aria-hidden="true"></div>
+					}
+				</div>
+			</div>
+		</div>
+	}
+}
+
+// blobTools is a file page's header facts and actions: language, lines,
+// and size (the last change has its own bar), the markdown or SVG
+// view switch, then Raw and copy. A path missing on this revision gets a
+// note instead.
+templ blobTools(data BlobPageData) {
+	if data.Missing {
+		<span class="font-console-mono text-[11.5px] whitespace-nowrap text-console-del" data-blob-missing>not on { data.Rev }</span>
+	} else {
+		<span class="font-console-mono text-[11.5px] whitespace-nowrap text-console-ink-50 max-console:hidden">{ blobFacts(data) }</span>
+		if data.MarkdownHTML != "" {
+			<nav class={ blobViewSwitchClass() } aria-label="markdown view">
+				<a
+					class={ blobPreviewTabClass(data) }
+					href={ templ.URL(blobPreviewHref(data)) }
+					data-blob-view="preview"
+					if data.Preview {
+						aria-current="page"
+					}
+				>Preview</a>
+				<a
+					class={ blobSourceTabClass(data) }
+					href={ templ.URL(blobSourceHref(data)) }
+					data-blob-view="source"
+					if !data.Preview {
+						aria-current="page"
+					}
+				>Source</a>
+			</nav>
+		}
+		if data.SVG {
+			<nav class={ blobViewSwitchClass() } aria-label="svg view">
+				<a
+					class={ svgRenderedTabClass(data) }
+					href={ templ.URL(blobPreviewHref(data)) }
+					data-blob-view="rendered"
+					if data.SVGRendered {
+						aria-current="page"
+					}
+				>Rendered</a>
+				<a
+					class={ svgSourceTabClass(data) }
+					href={ templ.URL(blobSourceHref(data)) }
+					data-blob-view="source"
+					if !data.SVGRendered {
+						aria-current="page"
+					}
+				>Source</a>
+			</nav>
+		}
+		<div class="flex items-center gap-1">
+			<a class={ cbTextButtonClass() } href={ templ.URL(data.RawURL) } hx-boost="false">Raw</a>
+			if !data.Binary && !data.TooLarge && (!data.Image || data.SVG) {
+				<button type="button" class={ "group " + cbIconButtonClass() } data-copy-url={ data.RawURL } data-copy-icon aria-label="Copy file contents" title="Copy file contents">
+					@icoCopy("h-3.5 w-3.5 group-data-copied:hidden")
+					@icoCheck("hidden h-3.5 w-3.5 text-console-add group-data-copied:block")
+				</button>
+			}
+		</div>
+	}
+}
+
+// blobRail is the context rail beside a source file: a tab strip (Outline
+// today; References joins it later) over the file's declarations. Each
+// entry is a #L<n> anchor to its line; codebrowse.js marks the entry for
+// the section in view (aria-current="location") as the source scrolls.
+// Files the outline does not apply to (rendered markdown, images, binary
+// and prose files) get no rail, so their pane keeps its full width.
+func blobRail(data BlobPageData) templ.Component {
+	if !data.ShowOutline {
+		return nil
+	}
+	return blobOutlineRail(data)
+}
+
+// blobOutlineRail is the rail itself. The References tab shows whenever
+// the file's names can be looked up; its panel starts idle (a hint to click
+// a name) until codebrowse.js fills it (from the references JSON, as text)
+// on a click in the source, and shows the rail as an overlay on screens too
+// narrow to keep it docked.
+templ blobOutlineRail(data BlobPageData) {
+	<aside class="c__cb-rail relative flex min-h-0 min-w-0 flex-col border-l border-console-line-strong bg-console-bg-1 font-sans max-xl:hidden max-xl:data-[cb-refs-open]:fixed max-xl:data-[cb-refs-open]:top-(--spacing-console-topbar) max-xl:data-[cb-refs-open]:right-0 max-xl:data-[cb-refs-open]:bottom-0 max-xl:data-[cb-refs-open]:z-40 max-xl:data-[cb-refs-open]:flex max-xl:data-[cb-refs-open]:w-[min(320px,90vw)] max-xl:data-[cb-refs-open]:shadow-[-2px_0_18px_rgba(0,0,0,0.45)]" aria-label="File context" data-cb-rail>
+		// The resize handle on the panel's left edge (drag, arrow keys, or
+		// double-click to reset), docked layout only.
+		<div
+			class="c__cb-rail-handle absolute inset-y-0 -left-[3px] z-10 w-[6px] cursor-col-resize touch-none outline-none max-xl:hidden"
+			role="separator"
+			aria-orientation="vertical"
+			aria-label="Resize side panel"
+			aria-valuemin="240"
+			aria-valuemax="900"
+			aria-valuenow="280"
+			tabindex="0"
+			title="Drag to resize; double-click to reset"
+			data-cb-rail-handle
+		></div>
+		// The folded panel: a strip of tab buttons that reopen it.
+		<div class="c__cb-rail-strip flex-col items-center gap-1 pt-2.5" data-cb-rail-strip>
+			<button type="button" class={ railStripClass() } aria-label="Show outline" title="Outline" data-cb-rail-open="outline">
+				@icoOutlineList("h-4 w-4")
+				if len(data.Outline) > 0 {
+					<span class="font-console-mono text-[10px] text-console-ink-50">{ strconv.Itoa(len(data.Outline)) }</span>
+				}
+			</button>
+			if blobHasRefs(data) {
+				<button type="button" class={ railStripClass() } aria-label="Show references" title="References" data-cb-rail-open="refs">
+					@icoReferences("h-4 w-4")
+				</button>
+			}
+		</div>
+		<div class="c__cb-rail-head flex shrink-0 items-center gap-1 px-2.5 pt-2.5 pb-2">
+			<div class="grid min-w-0 flex-1 auto-cols-fr grid-flow-col gap-0.5 rounded-lg border border-console-line bg-console-bg-0 p-0.5" role="tablist" aria-label="Side panel">
+				<button type="button" class={ railTabClass() } role="tab" id="cb-rail-tab-outline" aria-selected="true" aria-controls="cb-rail-outline" data-cb-rail-tab="outline">
+					Outline
+					if len(data.Outline) > 0 {
+						<span class="font-console-mono text-[10.5px] font-normal text-console-ink-50">{ strconv.Itoa(len(data.Outline)) }</span>
+					}
+				</button>
+				if blobHasRefs(data) {
+					<button type="button" class={ railTabClass() } role="tab" id="cb-rail-tab-refs" aria-selected="false" aria-controls="cb-rail-refs" data-cb-rail-tab="refs">References</button>
+				}
+			</div>
+			<button type="button" class={ "group " + cbTreeToolClass() + " max-xl:hidden" } aria-label="Maximize side panel" title="Maximize side panel" aria-pressed="false" data-cb-rail-max>
+				@icoExpandAll("h-3.5 w-3.5 group-aria-pressed:hidden")
+				@icoCollapseAll("hidden h-3.5 w-3.5 group-aria-pressed:block")
+			</button>
+			<button type="button" class={ cbTreeToolClass() + " max-xl:hidden" } aria-label="Fold side panel" title="Fold side panel" data-cb-rail-fold>
+				@icoPanelClose("h-4 w-4")
+			</button>
+		</div>
+		<nav class="flex min-h-0 flex-1 flex-col gap-px overflow-auto px-2 pt-1 pb-3" id="cb-rail-outline" role="tabpanel" aria-labelledby="cb-rail-tab-outline" data-cb-outline>
+			if len(data.Outline) == 0 {
+				<p class="m-0 px-2 py-3 text-[12px] leading-[1.5] text-console-ink-50">No declarations found in this file.</p>
+			}
+			for _, d := range data.Outline {
+				<a class="group flex h-[27px] shrink-0 items-center gap-2 rounded-md px-2 font-console-mono text-[12px] whitespace-nowrap text-console-ink-65 no-underline hover:bg-console-bg-2 hover:text-console-ink-95 hover:no-underline aria-[current=location]:bg-console-blue/12 aria-[current=location]:text-console-ink-95 aria-[current=location]:shadow-[inset_2px_0_0_var(--color-console-blue)] focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-console-blue" href={ templ.SafeURL("#L" + strconv.Itoa(d.Line)) } data-cb-outline-line={ strconv.Itoa(d.Line) } data-cb-outline-name={ d.Name } title={ outlineKindLabel(d.Kind) + " " + d.Name + ", line " + strconv.Itoa(d.Line) }>
+					<span class={ outlineGlyphClass(d.Kind) } aria-hidden="true">{ outlineGlyph(d.Kind) }</span>
+					<span class="min-w-0 flex-1 truncate">{ d.Name }</span>
+					<span class="shrink-0 text-[11px] text-console-ink-38 group-aria-[current=location]:text-console-blue">{ strconv.Itoa(d.Line) }</span>
+				</a>
+			}
+		</nav>
+		<section class="group/refs flex min-h-0 flex-1 flex-col" id="cb-rail-refs" role="tabpanel" aria-labelledby="cb-rail-tab-refs" aria-live="polite" data-cb-refs data-cb-refs-idle hidden>
+			<p class="m-0 hidden px-4 py-3 text-[12px] leading-[1.5] text-console-ink-50 group-data-[cb-refs-idle]/refs:block" data-cb-refs-hint>Click a name in the source to list where it is defined and used. Cmd/Ctrl-click jumps straight to its definition.</p>
+			<div class="flex shrink-0 flex-col gap-1.5 border-b border-console-line px-3.5 pt-1.5 pb-3 group-data-[cb-refs-idle]/refs:hidden">
+				<div class="flex min-w-0 items-center gap-2">
+					<span class="min-w-0 flex-1 truncate font-console-mono text-[14px] font-semibold text-console-blue" data-cb-refs-name></span>
+					<button type="button" class={ cbTreeToolClass() } aria-label="Close references" title="Close references (Esc)" data-cb-refs-close>
+						@icoX("h-3.5 w-3.5")
+					</button>
+				</div>
+				<span class="text-[12px] text-console-ink-50" data-cb-refs-summary></span>
+			</div>
+			<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-2 py-3 group-data-[cb-refs-idle]/refs:hidden" data-cb-refs-body></div>
+			<div class="flex h-[38px] shrink-0 items-center gap-2.5 border-t border-console-line px-3.5 text-[11px] text-console-ink-50 group-data-[cb-refs-idle]/refs:hidden">
+				<span class="min-w-0 truncate" title="References are found by matching the name as a whole word, not by understanding the code, so a different thing with the same name shows up too.">Name match at <span class="font-console-mono" data-cb-refs-sha></span></span>
+			</div>
+		</section>
+	</aside>
+}
+
+// railStripClass styles a button in the folded panel's strip.
+func railStripClass() string {
+	return "flex w-7 cursor-pointer flex-col items-center gap-0.5 rounded-md border-0 bg-transparent py-1.5 text-console-ink-65 hover:bg-console-bg-2 hover:text-console-ink-95 focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue"
+}
+
+// railTabClass styles a rail tab; aria-selected marks the active one.
+func railTabClass() string {
+	return "flex h-[26px] cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 bg-transparent px-2 text-[12.5px] text-console-ink-65 hover:text-console-ink-95 aria-selected:cursor-default aria-selected:bg-console-bg-3 aria-selected:font-medium aria-selected:text-console-ink-95 focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue"
+}

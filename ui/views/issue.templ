@@ -1,0 +1,665 @@
+package views
+
+import (
+	"strings"
+
+	"github.com/alethi-dev/gitstack/ui"
+)
+
+// IssueDetail renders one issue: the conversation as a chain of cards (the
+// issue's own text first, then each comment, then the composer for a
+// writer) beside a rail with its state, the stack that names it, its labels
+// and where it lives. On narrow screens the rail moves above the chain.
+templ IssueDetail(data IssueDetailData) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     data.Namespace + "/" + data.Name + " · " + data.Issue.Ref,
+		CSRF:      data.CSRF,
+		BodyClass: "page-console page-repo",
+		Namespace: data.Namespace,
+		Repo:      data.Name,
+	}) {
+		@ConsoleMain("max-w-[1180px]") {
+			if data.Editable || data.CanComment || data.CanEdit || data.CanSubscribe {
+				<script src={ ui.AssetURL("issues.js") } defer></script>
+			}
+			<div class="iss-r-sub iss-crumb">
+				<a href={ templ.URL(data.ListURL) }>Issues</a> / { data.Issue.Ref }
+				<button type="button" class="iss-icon-btn" data-copy-text={ data.Issue.Ref } data-copy-icon aria-label={ "Copy " + data.Issue.Ref } data-tip={ "Copy " + data.Issue.Ref } data-testid="issue-copy-ref">
+					@icoCopy("w-3.5 h-3.5 iss-copy-ico")
+					@icoCheck("w-3.5 h-3.5 iss-copied text-console-add")
+				</button>
+			</div>
+			<div class="iss-title" data-issue-title data-issue-self={ data.Issue.Ref }>
+				<h1 class="iss-title-h" data-issue-title-view>
+					<span>{ data.Issue.Title }</span>
+					if data.CanEdit {
+						<button type="button" class="iss-icon-btn" aria-label="Edit title" data-tip="Edit title" data-issue-edit-title data-testid="issue-edit-title">
+							@icoPencil("w-4 h-4")
+						</button>
+					}
+				</h1>
+				if data.CanEdit {
+					<form class="iss-title-form" hidden data-issue-title-form data-api={ data.APIPath }>
+						<input name="title" value={ data.Issue.Title } required maxlength="256" autocomplete="off" aria-label="Title" data-testid="issue-title-input"/>
+						<button type="submit" class="gs-btn gs-btn-sm gs-btn-primary">Save</button>
+						<button type="button" class="gs-btn gs-btn-sm gs-btn-secondary" data-issue-title-cancel>Cancel</button>
+					</form>
+				}
+			</div>
+			@issueFold(data)
+			<div class="iss-r-grid">
+				<div class="iss-r-chain min-w-0" data-testid="issue-chain">
+					<div class="iss-r-item">
+						@issueAvatar(data.Issue.Author, data.Issue.AuthorAvatarURL)
+						<div class="iss-r-card">
+							<div class="iss-r-card-head">
+								<b>{ data.Issue.Author }</b>
+								if data.Created != "" {
+									<span title={ data.CreatedTitle }>opened { data.Created }</span>
+								}
+								if data.CanEdit {
+									<span class="iss-card-tools">
+										<button type="button" class="iss-icon-btn" aria-label="Edit description" data-tip="Edit description" data-issue-edit-open data-testid="issue-edit-body">
+											@icoPencil("w-3.5 h-3.5")
+										</button>
+									</span>
+								}
+							</div>
+							<div data-issue-edit-view>
+								if data.Elsewhere {
+									<div class="iss-r-card-body" data-testid="issue-elsewhere">
+										if data.Issue.Source.URL != "" {
+											<a class="gs-btn gs-btn-sm gs-btn-secondary" href={ templ.SafeURL(data.Issue.Source.URL) } target="_blank" rel="noopener noreferrer">
+												Open in { data.Issue.Source.Label }
+												@icoArrowUpRight("w-3 h-3 flex-none")
+											</a>
+										} else {
+											<span class="text-console-ink-50">The description and comments are in { data.Issue.Source.Label }.</span>
+										}
+									</div>
+								} else if data.BodyHTML != "" {
+									<div class="iss-r-card-body c__rp-md" { userContentAttrs()... }>
+										@templ.Raw(data.BodyHTML)
+									</div>
+								} else {
+									<div class="iss-r-card-body text-console-ink-50">No description.</div>
+								}
+							</div>
+							if data.CanEdit {
+								@issueEditor(data.Body, data.APIPath, "body", "Description editor")
+							}
+						</div>
+					</div>
+					for _, it := range data.Timeline() {
+						if it.Comment != nil {
+							@issueCommentCard(*it.Comment)
+						} else {
+							@issueEventLine(*it.Event)
+						}
+					}
+					if data.CanComment {
+						@IssueActions(data)
+					} else if data.SignInURL != "" {
+						<div class="iss-r-item" id="issue-actions">
+							<span aria-hidden="true"></span>
+							<div class="iss-r-card iss-r-card-foot justify-start">
+								<a class="gs-btn gs-btn-sm gs-btn-secondary" href={ templ.URL(data.SignInURL) } data-testid="issue-sign-in">Sign in to comment</a>
+							</div>
+						</div>
+					}
+				</div>
+				@issueRail(data)
+			</div>
+		}
+	}
+}
+
+// issueCommentCard is one comment on the chain.
+templ issueCommentCard(c IssueCommentRow) {
+	<div class="iss-r-item" data-testid="issue-comment">
+		@issueAvatar(c.Author, c.AuthorAvatarURL)
+		<div class="iss-r-card">
+			<div class="iss-r-card-head">
+				<b>{ c.Author }</b>
+				if c.When != "" {
+					<span title={ c.WhenTitle }>{ c.When }</span>
+				}
+				if c.Edited {
+					<span>edited</span>
+				}
+				if c.ViaGitStack {
+					<span>via GitStack</span>
+				}
+				if c.CanEdit || c.CanDelete {
+					<span class="iss-card-tools">
+						if c.CanEdit {
+							<button type="button" class="iss-icon-btn" aria-label="Edit comment" data-tip="Edit comment" data-issue-edit-open data-testid="issue-comment-edit">
+								@icoPencil("w-3.5 h-3.5")
+							</button>
+						}
+						if c.CanDelete {
+							<button type="button" class="iss-icon-btn" aria-label="Delete comment" data-tip="Delete comment" data-issue-comment-delete={ c.APIPath } data-testid="issue-comment-delete">
+								@icoTrash("w-3.5 h-3.5")
+							</button>
+						}
+					</span>
+				}
+			</div>
+			<div data-issue-edit-view>
+				<div class="iss-r-card-body c__rp-md" { userContentAttrs()... }>
+					@templ.Raw(c.BodyHTML)
+				</div>
+			</div>
+			if c.CanEdit {
+				@issueEditor(c.Body, c.APIPath, "body", "Comment editor")
+			}
+		</div>
+	</div>
+}
+
+// issueEventLine is one change in the issue's history, a compact line on
+// the chain between the comment cards: who did what, and when.
+templ issueEventLine(e IssueEventRow) {
+	<div class="iss-ev" data-testid="issue-event" data-kind={ e.Kind }>
+		<span class="iss-ev-ico" aria-hidden="true">
+			@issueEventIcon(e)
+		</span>
+		<p class="iss-ev-text">
+			if e.Kind == IssueEventLanded {
+				if e.Review != nil {
+					@issueEventReview(*e.Review)
+				} else if e.Branch != "" {
+					@issueEventBranch(e)
+				}
+				<span>landed and closed this</span>
+			} else {
+				if e.Actor != "" {
+					<b>{ e.Actor }</b>
+				}
+				switch e.Kind {
+					case IssueEventLabeled:
+						if len(e.Added) > 0 {
+							<span>added</span>
+							for _, l := range e.Added {
+								@issueLabelChip(l)
+							}
+						}
+						if len(e.Added) > 0 && len(e.Removed) > 0 {
+							<span>and</span>
+						}
+						if len(e.Removed) > 0 {
+							<span>removed</span>
+							for _, l := range e.Removed {
+								@issueLabelChip(l)
+							}
+						}
+					case IssueEventAssigned:
+						if e.Self {
+							<span>self-assigned</span>
+						} else if len(e.Assigned) > 0 {
+							<span>assigned</span>
+							@issueEventPeople(e.Assigned)
+						}
+						if len(e.Assigned) > 0 && len(e.Unassigned) > 0 {
+							<span>and</span>
+						}
+						if len(e.Unassigned) > 0 {
+							<span>unassigned</span>
+							@issueEventPeople(e.Unassigned)
+						}
+					case IssueEventRetitled:
+						<span>changed the title from</span>
+						<s class="iss-ev-old">{ e.From }</s>
+						<span>to</span>
+						<span class="iss-ev-new">{ e.To }</span>
+					case IssueEventClosed:
+						switch e.Reason {
+							case "not_planned":
+								<span>closed this as not planned</span>
+							case "duplicate":
+								<span>closed this as a duplicate</span>
+								if dup := e.DuplicateOf; dup != nil {
+									<span>of</span>
+									<a class="iss-ev-ref" href={ templ.URL(dup.URL) }>{ dup.Ref }</a>
+								}
+							default:
+								<span>closed this as completed</span>
+						}
+					case IssueEventReopened:
+						<span>reopened this</span>
+					case IssueEventLinked:
+						<span>linked this to</span>
+						@issueEventBranch(e)
+						if e.Review != nil {
+							@issueEventReview(*e.Review)
+						}
+					case IssueEventUnlinked:
+						<span>unlinked</span>
+						@issueEventBranch(e)
+				}
+			}
+			if e.When != "" {
+				<time class="iss-ev-when" title={ e.WhenTitle }>{ e.When }</time>
+			}
+		</p>
+	</div>
+}
+
+// issueEventIcon is an event line's mark on the chain.
+templ issueEventIcon(e IssueEventRow) {
+	switch e.Kind {
+		case IssueEventLabeled:
+			@icoTag("w-3 h-3")
+		case IssueEventAssigned:
+			@icoPerson("w-3 h-3")
+		case IssueEventRetitled:
+			@icoPencil("w-3 h-3")
+		case IssueEventClosed:
+			@issueStateIcon("closed", e.Reason, "w-3 h-3")
+		case IssueEventReopened:
+			@issueStateIcon("open", "", "w-3 h-3")
+		case IssueEventLanded:
+			@icoMerge("w-3 h-3 text-console-landed")
+		default:
+			@icoLayers("w-3 h-3")
+	}
+}
+
+// issueEventBranch is a stack's branch on an event line.
+templ issueEventBranch(e IssueEventRow) {
+	if e.BranchURL != "" {
+		<a class="iss-ev-branch" href={ templ.URL(e.BranchURL) }>{ e.Branch }</a>
+	} else {
+		<span class="iss-ev-branch">{ e.Branch }</span>
+	}
+}
+
+// issueEventReview is a review on an event line, as a square chip.
+templ issueEventReview(r IssueRef) {
+	<a class="iss-ev-review" href={ templ.URL(r.URL) } title={ r.Title }>{ r.Ref }</a>
+}
+
+// issueEventPeople names the people an assignment line changed.
+templ issueEventPeople(people []IssuePerson) {
+	<b>{ issuePeopleList(people) }</b>
+}
+
+// issuePeopleList joins handles as people read a list: "maya", "maya and
+// lee", "maya, lee and bo".
+func issuePeopleList(people []IssuePerson) string {
+	var b strings.Builder
+	for i, p := range people {
+		switch {
+		case i == 0:
+		case i == len(people)-1:
+			b.WriteString(" and ")
+		default:
+			b.WriteString(", ")
+		}
+		b.WriteString(p.Handle)
+	}
+	return b.String()
+}
+
+// IssueActions is the composer, the chain's last card, for a viewer who
+// may comment: a comment box, and for one who may close it (a writer, or
+// its author where the tracker takes readers' writes), close (completed
+// or not planned) or reopen.
+// Comment carries data-issue-comment (/static/issues.js): it posts the
+// box's text and reloads, or says in the card that it couldn't, with the
+// text left in the box. The state buttons carry data-issue-state: text in
+// the box posts as a comment first, so closing never drops it.
+templ IssueActions(data IssueDetailData) {
+	<div class="iss-r-item" id="issue-actions">
+		@issueAvatar(data.Viewer, data.ViewerAvatarURL)
+		<div class="iss-r-card" data-issue-md>
+			<textarea id="issue-comment-body" placeholder="Leave a comment" aria-label="Comment" rows="4" data-issue-md-input></textarea>
+			@issueMarkdownPreview()
+			@issuePostError("Couldn't post. Your comment is still here.")
+			<div class="iss-r-card-foot">
+				@issueMarkdownTabs("Comment editor")
+				<span class="iss-r-hint text-console-ink-50 font-console-mono text-[11px] mr-auto">Markdown</span>
+				if data.CanClose && data.Issue.State == "open" {
+					@issueCloseMenu(data)
+				} else if data.CanClose {
+					<button
+						type="button"
+						class="gs-btn gs-btn-sm gs-btn-secondary"
+						data-issue-state={ data.APIPath }
+						data-body={ `{"state":"open","reason":""}` }
+					>Reopen issue</button>
+				}
+				<button
+					type="button"
+					class="gs-btn gs-btn-sm gs-btn-primary"
+					data-issue-comment={ data.APIPath }
+					data-testid="issue-comment-submit"
+				>Comment</button>
+			</div>
+		</div>
+	</div>
+}
+
+// issueCloseMenu is the composer's one close control: a button that opens
+// the reasons, Completed, Not planned and, where the tracker keeps them,
+// Duplicate of, which searches the repo's issues for the one this repeats.
+// Each reason carries data-issue-state (/static/issues.js), so text in the
+// box posts first as a comment.
+templ issueCloseMenu(data IssueDetailData) {
+	<details class="iss-close" data-issue-menu data-testid="issue-close">
+		<summary class="gs-btn gs-btn-sm gs-btn-secondary iss-close-btn">
+			@icoCircleCheck("w-3.5 h-3.5 text-console-blue")
+			<span>Close issue</span>
+			@icoChevronDown("w-3 h-3 text-console-ink-50")
+		</summary>
+		<div class="iss-close-menu" role="menu" aria-label="Close as">
+			<button type="button" role="menuitem" class="iss-close-item" data-issue-state={ data.APIPath } data-body={ `{"state":"closed","reason":"completed"}` }>
+				@icoCircleCheck("w-4 h-4 flex-none text-console-blue")
+				<span>Completed</span>
+			</button>
+			<button type="button" role="menuitem" class="iss-close-item" data-issue-state={ data.APIPath } data-body={ `{"state":"closed","reason":"not_planned"}` }>
+				@icoNotPlanned("w-4 h-4 flex-none text-console-ink-50")
+				<span>Not planned</span>
+			</button>
+			if data.CanDuplicate {
+				<button type="button" role="menuitem" class="iss-close-item" aria-expanded="false" data-issue-dup-open>
+					@icoDuplicate("w-4 h-4 flex-none text-console-ink-50")
+					<span class="flex-1">Duplicate of</span>
+					@icoChevronRight("w-3 h-3 flex-none text-console-ink-50")
+				</button>
+				<div class="iss-dup" hidden data-issue-dup data-api={ data.IssuesAPI } data-self={ data.Issue.Ref } data-state-api={ data.APIPath }>
+					<label class="iss-fl-find">
+						@icoSearch("w-3 h-3 flex-none")
+						<input type="text" autocomplete="off" spellcheck="false" placeholder="Find the issue" aria-label="Find the issue this repeats" data-issue-dup-input data-testid="issue-dup-input"/>
+					</label>
+					<div class="iss-dup-list" data-issue-dup-list></div>
+				</div>
+			}
+		</div>
+	</details>
+}
+
+// issueEditor edits a card's Markdown in place: the text as it was, with
+// Write and Preview, Save and Cancel (/static/issues.js). Save patches
+// field at api ({"body": ...}) and reloads; a failure says so in the card
+// and keeps the text.
+templ issueEditor(text, api, field, label string) {
+	<div class="iss-edit" hidden data-issue-md data-issue-edit data-api={ api } data-field={ field }>
+		<textarea rows="6" aria-label={ label } data-issue-md-input data-issue-edit-input>{ text }</textarea>
+		@issueMarkdownPreview()
+		@issuePostError("Couldn't save. Your text is still here.")
+		<div class="iss-r-card-foot">
+			@issueMarkdownTabs(label)
+			<span class="mr-auto"></span>
+			<button type="button" class="gs-btn gs-btn-sm gs-btn-secondary" data-issue-edit-cancel>Cancel</button>
+			<button type="button" class="gs-btn gs-btn-sm gs-btn-primary" data-issue-edit-save data-testid="issue-edit-save">Save</button>
+		</div>
+	</div>
+}
+
+// issuePostError is a composer's line for a post that failed, shown by
+// /static/issues.js with the server's reason after msg.
+templ issuePostError(msg string) {
+	<p class="iss-post-err" hidden role="alert" data-issue-post-error data-testid="issue-post-error">
+		@icoX("w-3 h-3 flex-none")
+		<span>{ msg }</span>
+		<span class="iss-post-why" data-issue-post-why></span>
+	</p>
+}
+
+// issueMarkdownTabs switch a composer between its text and the text as it
+// will post (/static/issues.js renders it through the server's markdown
+// preview, the posted comment's pipeline).
+templ issueMarkdownTabs(label string) {
+	<div class="iss-md-tabs" role="tablist" aria-label={ label }>
+		<button type="button" role="tab" class="iss-md-tab is-active" aria-selected="true" data-issue-md-tab="write">Write</button>
+		<button type="button" role="tab" class="iss-md-tab" aria-selected="false" tabindex="-1" data-issue-md-tab="preview" data-testid="issue-md-preview-tab">Preview</button>
+	</div>
+}
+
+// issueMarkdownPreview is where a composer's preview shows, in place of its
+// text area.
+templ issueMarkdownPreview() {
+	<div class="iss-r-card-body c__rp-md iss-md-preview" hidden aria-live="polite" data-issue-md-preview data-testid="issue-md-preview" { userContentAttrs()... }></div>
+}
+
+// issueRail is the detail page's side column. Linked review shows only
+// when a stack names the issue, and Labels only when it has some.
+templ issueRail(data IssueDetailData) {
+	<aside class="iss-r-rail" aria-label="Issue details" data-testid="issue-rail">
+		<section class="iss-r-sec">
+			<h2>State</h2>
+			<div class={ "flex items-center gap-2 text-[13px] font-medium " + issueStateTextClass(data.Issue) }>
+				@issueStateIcon(data.Issue.State, data.Issue.StateReason, "w-3.5 h-3.5")
+				{ issueStateWord(data.Issue) }
+			</div>
+			if dup := data.Issue.DuplicateOf; dup != nil {
+				<div class="iss-r-sub iss-r-dup mt-1" data-testid="issue-duplicate-of">
+					of <a href={ templ.URL(dup.URL) }>{ dup.Ref }</a>
+					if dup.Title != "" {
+						{ dup.Title }
+					}
+				</div>
+			}
+			if when, title := issueRailWhen(data.Issue); when != "" {
+				<div class="iss-r-sub mt-1" title={ title }>{ when }</div>
+			}
+		</section>
+		if data.Issue.Link != nil {
+			<section class="iss-r-sec" data-testid="issue-linked-review">
+				<h2>Stack</h2>
+				if top, ok := issueStackTop(*data.Issue.Link); ok {
+					@issueRailStack(data.Issue, *data.Issue.Link, top)
+				} else {
+					<div class="iss-r-review">
+						<a class="flex min-w-0 items-center gap-2" href={ templ.URL(data.Issue.Link.URL) }>
+							@issueLinkChip(*data.Issue.Link)
+							<span class="min-w-0 truncate">{ data.Issue.Link.Title }</span>
+						</a>
+						if data.Issue.Link.Note != "" {
+							<small>{ data.Issue.Link.Note }</small>
+						}
+					</div>
+				}
+			</section>
+		}
+		if data.StartCommand != "" {
+			<section class="iss-r-sec" data-testid="issue-start">
+				<h2>Work on it</h2>
+				<div class="iss-cmd">
+					<code><span aria-hidden="true">$ </span>{ data.StartCommand }</code>
+					<button type="button" class="iss-icon-btn" data-copy-text={ data.StartCommand } data-copy-icon aria-label="Copy command" data-tip="Copy command" data-testid="issue-start-copy">
+						@icoCopy("w-3.5 h-3.5 iss-copy-ico")
+						@icoCheck("w-3.5 h-3.5 iss-copied text-console-add")
+					</button>
+				</div>
+			</section>
+		}
+		if data.Editable {
+			<section class="iss-r-sec" data-testid="issue-assignees">
+				@issuePickerHead("Assignees", "assignee")
+				@IssueAssigneePicker(data.Assignable, data.Issue.Assignees, data.APIPath)
+			</section>
+			<section class="iss-r-sec" data-testid="issue-labels">
+				@issuePickerHead("Labels", "label")
+				@IssueLabelPicker(data.RepoLabels, data.Issue.Labels, data.APIPath)
+			</section>
+		}
+		if !data.Editable && len(data.Issue.Assignees) > 0 {
+			<section class="iss-r-sec" data-testid="issue-assignees">
+				<h2>Assignees</h2>
+				<div class="grid gap-1.5">
+					for _, p := range data.Issue.Assignees {
+						@issuePersonRow(p)
+					}
+				</div>
+			</section>
+		}
+		if !data.Editable && len(data.Issue.Labels) > 0 {
+			<section class="iss-r-sec">
+				<h2>Labels</h2>
+				<div class="iss-r-labels">
+					for _, l := range data.Issue.Labels {
+						@issueLabelChip(l)
+					}
+				</div>
+			</section>
+		}
+		if data.CanSubscribe {
+			<section class="iss-r-sec" data-testid="issue-notifications">
+				<h2>Notifications</h2>
+				<button
+					type="button"
+					class="gs-btn gs-btn-sm gs-btn-secondary iss-sub-btn"
+					aria-pressed={ boolString(data.Subscribed) }
+					data-issue-subscribe={ data.SubscriptionAPI }
+					data-testid="issue-subscribe"
+				>
+					<span class="iss-sub-on">
+						@icoBellOff("w-3.5 h-3.5")
+						Unsubscribe
+					</span>
+					<span class="iss-sub-off">
+						@icoBell("w-3.5 h-3.5")
+						Subscribe
+					</span>
+				</button>
+			</section>
+		}
+		if data.Issue.Source.URL != "" {
+			<section class="iss-r-sec" data-testid="issue-source">
+				<h2>{ data.Issue.Source.Label }</h2>
+				<a class="inline-flex items-center gap-1 min-w-0 text-console-ink-80 font-console-mono text-[12px] hover:text-console-blue [overflow-wrap:anywhere]" href={ templ.SafeURL(data.Issue.Source.URL) } target="_blank" rel="noopener noreferrer">
+					{ data.Issue.Source.Ref }
+					@icoArrowUpRight("w-3 h-3 flex-none")
+				</a>
+			</section>
+		}
+	</aside>
+}
+
+// issueFold is the rail folded to a summary for a phone: the state, the
+// stack's chip and status, the assignees and the labels, over a Details
+// toggle that opens the whole rail under it. Wider screens hide it and
+// show the rail (issues.css).
+templ issueFold(data IssueDetailData) {
+	<details class="iss-r-fold" data-testid="issue-fold">
+		<summary class="iss-r-fold-sum">
+			<span class="iss-r-fold-line">
+				<span class={ "inline-flex items-center gap-1.5 font-medium " + issueStateTextClass(data.Issue) }>
+					@issueStateIcon(data.Issue.State, data.Issue.StateReason, "w-3.5 h-3.5")
+					{ issueStateWord(data.Issue) }
+				</span>
+				if l := data.Issue.Link; l != nil {
+					<span class="text-console-ink-38" aria-hidden="true">·</span>
+					if top, ok := issueStackTop(*l); ok {
+						@stackChip(top, stackStatusOf(l.Stack.Group))
+						@stacksStatus(*l.Stack)
+					} else {
+						@issueLinkChip(*l)
+					}
+				}
+			</span>
+			if len(data.Issue.Assignees) > 0 || len(data.Issue.Labels) > 0 {
+				<span class="iss-r-fold-line">
+					@issueAssigneeStack(data.Issue.Assignees)
+					for _, l := range data.Issue.Labels {
+						@issueLabelChip(l)
+					}
+				</span>
+			}
+			<span class="iss-r-fold-more">
+				Details
+				@icoChevronDown("w-3 h-3")
+			</span>
+		</summary>
+	</details>
+}
+
+// issueRailStack is the open stack that names the issue, as the review
+// page's header and the /stacks page show a stack: its branch, a block per
+// review with how many are approved, its top review's status chip and
+// title, and its status in words.
+templ issueRailStack(issue IssueRow, l IssueLinkedReview, top RepoHomeReview) {
+	<div class="iss-r-review">
+		<a class="iss-r-stackname" href={ templ.URL(l.Stack.Group.BranchURL) } title={ l.Branch }>
+			@icoLayers("w-3.5 h-3.5 flex-none text-console-ink-50")
+			<span class="min-w-0 truncate">{ l.Branch }</span>
+		</a>
+		<div class="iss-r-ribbon" data-testid="issue-stack-ribbon" { reviewRibbonSegsStyle(len(l.Stack.Group.Reviews))... }>
+			@stackRibbonSegs(stackRibbonOf(l.Stack.Group))
+			<span class="iss-r-sub whitespace-nowrap"><b>{ itoa(l.Stack.Approved) }</b> of { itoa(l.Stack.Reviews) } approved</span>
+		</div>
+		@repoStackHead(l.Stack.Group, top, stackStatusOf(l.Stack.Group))
+		@stacksStatus(*l.Stack)
+		<small>closes { issue.Ref } when it lands</small>
+	</div>
+}
+
+// issuePersonRow is an assignee: a small avatar and the handle.
+templ issuePersonRow(p IssuePerson) {
+	<span class="iss-r-person">
+		@issueSmallAvatar(p.Handle, p.AvatarURL)
+		{ p.Handle }
+	</span>
+}
+
+// issueSmallAvatar is a person's 16px avatar in a rail or a byline: their
+// picture over their initial, which shows through when there is no
+// picture or it fails to load (shell.js removes a broken
+// [data-remove-on-error] image).
+templ issueSmallAvatar(handle, avatarURL string) {
+	<span class="iss-av-sm" aria-hidden="true">
+		{ navInitial(handle) }
+		if avatarURL != "" {
+			<img src={ avatarURL } alt="" loading="lazy" data-remove-on-error/>
+		}
+	</span>
+}
+
+// issueAvatar is a person's avatar on the chain: their picture over their
+// initial, as issueSmallAvatar.
+templ issueAvatar(who, avatarURL string) {
+	<span class="iss-r-av" aria-hidden="true">
+		{ navInitial(who) }
+		if avatarURL != "" {
+			<img src={ avatarURL } alt="" loading="lazy" data-remove-on-error/>
+		}
+	</span>
+}
+
+// issueStateWord is the rail's state: Open, Closed, Not planned or
+// Duplicate.
+func issueStateWord(issue IssueRow) string {
+	switch issueStateKind(issue.State, issue.StateReason) {
+	case "duplicate":
+		return "Duplicate"
+	case "not_planned":
+		return "Not planned"
+	case "closed":
+		return "Closed"
+	}
+	return "Open"
+}
+
+func issueStateTextClass(issue IssueRow) string {
+	switch issueStateKind(issue.State, issue.StateReason) {
+	case "not_planned", "duplicate":
+		return "text-console-ink-65"
+	case "closed":
+		return "text-console-blue"
+	}
+	return "text-console-add"
+}
+
+// issueRailWhen is the line under the rail's state: when it closed, or
+// when an open issue last changed, with the exact time for a tooltip.
+func issueRailWhen(issue IssueRow) (string, string) {
+	if issue.State == "closed" && issue.Closed != "" {
+		return "closed " + issue.Closed, issue.ClosedTitle
+	}
+	if issue.Updated != "" {
+		return "updated " + issue.Updated, issue.UpdatedTitle
+	}
+	return "", ""
+}

@@ -1,0 +1,166 @@
+package views
+
+import "github.com/alethi-dev/gitstack/ui"
+
+// ReauthKind picks a method's form on the re-authentication page.
+type ReauthKind int
+
+const (
+	// ReauthGitHub is a button that leaves for GitHub.
+	ReauthGitHub ReauthKind = iota + 1
+	// ReauthDev is dev login's handle field.
+	ReauthDev
+	// ReauthPasskey runs the passkey ceremony on the page (passkeys.js)
+	// and posts its answer.
+	ReauthPasskey
+	// ReauthOIDC is a button that leaves for the OIDC provider.
+	ReauthOIDC
+)
+
+// ReauthMethod is one way the re-authentication page offers to sign in
+// again: which form it gets, and the method's name (the form's method
+// field) and label.
+type ReauthMethod struct {
+	Kind  ReauthKind
+	Name  string
+	Label string
+}
+
+// ReauthData is the re-authentication page (/login/reauth): the
+// signed-in account, its methods on this server, and the form fields
+// every method's POST to /auth/reauth carries.
+type ReauthData struct {
+	Handle string
+	// CSRF is the session's token. The forms leave through plain POSTs (a
+	// provider redirect cannot run through htmx), so it rides as a field.
+	CSRF string
+	// Next is where the browser returns once it is done.
+	Next    string
+	Methods []ReauthMethod
+	// ErrCode and ErrMsg are the last attempt's refusal, "" for none.
+	ErrCode string
+	ErrMsg  string
+}
+
+// ReauthPage asks the signed-in person to prove it is them again, with
+// one of their own methods, before an action that needs a recent sign-in.
+templ ReauthPage(d ReauthData) {
+	@authPage("Sign in again", "page-console page-login page-reauth") {
+		<div data-reauth>
+			@authHeader("Sign in again as "+d.Handle, 0)
+			@authBody() {
+				if d.ErrMsg != "" {
+					@authNote(ToneRed, templ.Attributes{"data-reauth-error": d.ErrCode}) {
+						{ d.ErrMsg }
+					}
+				}
+				if len(d.Methods) == 0 {
+					@authNote(ToneAmber, templ.Attributes{"data-reauth-error": "no_sign_in_method"}) {
+						This account has no sign-in method this server offers. Ask the server's operator for a recovery link.
+					}
+				}
+				for _, m := range d.Methods {
+					@reauthMethod(d, m)
+				}
+			}
+		</div>
+		if reauthHasPasskey(d) {
+			<script src={ ui.AssetURL("passkeys.js") } defer></script>
+		}
+	}
+}
+
+func reauthHasPasskey(d ReauthData) bool {
+	for _, m := range d.Methods {
+		if m.Kind == ReauthPasskey {
+			return true
+		}
+	}
+	return false
+}
+
+// reauthButtonClass is every method's button: the same neutral weight,
+// so none reads as the one to pick.
+const reauthButtonClass = "gs-btn gs-btn-secondary h-9 w-full gap-2"
+
+// reauthMethod is m's form.
+templ reauthMethod(d ReauthData, m ReauthMethod) {
+	switch m.Kind {
+		case ReauthGitHub:
+			@reauthGitHub(d, m)
+		case ReauthDev:
+			@reauthDev(d, m)
+		case ReauthPasskey:
+			@reauthPasskey(d, m)
+		case ReauthOIDC:
+			@reauthOIDC(d, m)
+	}
+}
+
+// reauthFields are the fields every method's form carries.
+templ reauthFields(d ReauthData, method string) {
+	<input type="hidden" name="csrf" value={ d.CSRF }/>
+	<input type="hidden" name="method" value={ method }/>
+	<input type="hidden" name="next" value={ d.Next }/>
+}
+
+// reauthGitHub leaves for GitHub through a top-level POST: htmx would XHR
+// the redirect.
+templ reauthGitHub(d ReauthData, m ReauthMethod) {
+	<form method="post" action="/auth/reauth" hx-boost="false">
+		@reauthFields(d, m.Name)
+		<button type="submit" class={ reauthButtonClass } data-reauth-method={ m.Name }>
+			@authGitHubLabel("Continue with " + m.Label)
+		</button>
+	</form>
+}
+
+// reauthOIDC leaves for the OIDC provider through a top-level POST, as
+// GitHub's does.
+templ reauthOIDC(d ReauthData, m ReauthMethod) {
+	<form method="post" action="/auth/reauth" hx-boost="false">
+		@reauthFields(d, m.Name)
+		<button type="submit" class={ reauthButtonClass } data-reauth-method={ m.Name }>
+			@OIDCMark(m.Label, "size-3.5 flex-none")
+			{ "Continue with " + m.Label }
+		</button>
+	</form>
+}
+
+// reauthPasskey asks the browser for one of the account's passkeys
+// (passkeys.js) and posts the answer in the credential field, a plain
+// form POST like the others.
+templ reauthPasskey(d ReauthData, m ReauthMethod) {
+	<form method="post" action="/auth/reauth" hx-boost="false" class="flex flex-col gap-2" data-passkey-scope>
+		@reauthFields(d, m.Name)
+		<input type="hidden" name="credential" value=""/>
+		<button type="button" class={ reauthButtonClass } data-passkey-reauth data-reauth-method={ m.Name }>
+			@PasskeyMark("size-3.5 flex-none")
+			Continue with passkey
+		</button>
+		@authPasskeyStatus()
+	</form>
+}
+
+// reauthDev is dev login's re-authentication: the handle, under a hairline
+// when GitHub is above it.
+templ reauthDev(d ReauthData, m ReauthMethod) {
+	<div class="flex flex-col gap-2 border-t border-console-line pt-4 first:border-t-0 first:pt-0">
+		<label for="gs-reauth-handle" class={ authLabelClass }>{ m.Label }</label>
+		<form method="post" action="/auth/reauth" hx-boost="false" class="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+			@reauthFields(d, m.Name)
+			<input
+				id="gs-reauth-handle"
+				name="handle"
+				type="text"
+				required
+				autocomplete="off"
+				autocapitalize="none"
+				spellcheck="false"
+				placeholder="handle"
+				class={ authInputClass }
+			/>
+			<button class="gs-btn gs-btn-secondary h-9" type="submit" data-reauth-method={ m.Name }>Sign in</button>
+		</form>
+	</div>
+}

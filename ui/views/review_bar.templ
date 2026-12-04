@@ -1,0 +1,215 @@
+package views
+
+import "github.com/alethi-dev/gitstack/ui/components"
+
+// reviewBar is the review bar pinned to the bottom of the center pane: the
+// compare control (patchset + diff base) and the open-thread jump on the
+// left, and on the right one status button (approvals, checks and stack,
+// with a headline naming the next thing) and the viewer's one next action,
+// both rendered by the action-panel island. Every popover opens upward and
+// is driven by the delegated controller in
+// ui/widgets/review-layout/popovers.ts (no inline script).
+templ reviewBar(data ReviewPageData) {
+	<footer class="c__rv-bar" aria-label="Review status and actions" data-testid="review-bar">
+		// The footer is the size container the shrink steps query; the row
+		// inside it is what they restyle (a container can't query itself).
+		<div class="rv-bar-row">
+			@reviewCompareControl(data)
+			// The review-signals island renders nothing: it keeps the page's
+			// server HTML (pane state classes, header, rails) in step with the live
+			// review.
+			@components.WidgetMount("review-signals", "rs-1", data.ReviewSignalsSrc, data.ReviewSignalsProps)
+			<span class="rv-bar-sep" aria-hidden="true"></span>
+			// The open-thread jump ("p ‹ Thread 1 of 3 open › n") is rendered by
+			// the diff-viewer island, which owns the live threads; the count here
+			// is its pre-hydration placeholder. With no open threads the slot
+			// stays empty, and CSS hides the separator before it.
+			<div class="rv-threads" data-thread-nav-slot data-testid="thread-nav-slot">
+				if data.UnresolvedThreadCount > 0 {
+					<span class="rv-tnav-empty">{ reviewOpenThreadsLabel(data.UnresolvedThreadCount) }</span>
+				}
+			</div>
+			<span class="rv-bar-grow"></span>
+			<div class="rv-bar-actions" data-tour="demo-actions">
+				if data.DemoMode {
+					// Illustrative, disabled actions so the product tour can point
+					// at them on the read-only demo repo.
+					<div class="action-panel action-panel-ssr rv-actions" aria-label="Review actions">
+						@reviewStatusPlaceholder()
+						<button type="button" class="rv-primary" data-action="lgtm" disabled>LGTM</button>
+					</div>
+				} else {
+					@components.WidgetMount("action-panel", "ap-1", data.ActionPanelSrc, data.ActionPanelProps) {
+						// Pre-hydration placeholder for the status button and the
+						// primary action, so the bar does not jump when the island
+						// mounts.
+						<div class="action-panel action-panel-ssr rv-actions" aria-label="Review actions loading">
+							@reviewStatusPlaceholder()
+							if data.ActionPanelProps.Capabilities.CanLGTM {
+								<button type="button" class="rv-primary" data-action="lgtm" disabled>LGTM</button>
+							} else if data.ActionPanelProps.Capabilities.CanMergePR {
+								<button type="button" class="rv-primary" data-action="merge-pr" disabled>Merge PR</button>
+							} else if data.ActionPanelProps.Capabilities.CanLand {
+								<button type="button" class="rv-primary" data-action="land" disabled>{ reviewLandLabel(data) }</button>
+							}
+						</div>
+					}
+				}
+			</div>
+		</div>
+	</footer>
+}
+
+// reviewStatusPlaceholder is the status button's shape before the
+// action-panel island mounts: its three tiles, not yet colored.
+templ reviewStatusPlaceholder() {
+	<div class="rv-st-wrap">
+		<button type="button" class="rv-st" disabled aria-label="Review status loading">
+			<span class="rv-tiles">
+				<span class="rv-tile is-idle">@icoGateApprovals()</span>
+				<span class="rv-tile is-idle">@icoGateChecks()</span>
+				<span class="rv-tile is-idle">@icoGateStack()</span>
+			</span>
+		</button>
+	</div>
+}
+
+// The status button's gate icons (the action-panel island draws the same
+// paths): a person for approvals, a pulse for checks, layers for the stack.
+templ icoGateApprovals() {
+	<svg class="rv-i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.25" r="2.5"></circle><path d="M3.25 13.5c.5-2.75 2.4-4.25 4.75-4.25s4.25 1.5 4.75 4.25"></path></svg>
+}
+
+templ icoGateChecks() {
+	<svg class="rv-i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 8.5h2.75l1.75-4.5 3 8.5 1.75-4h3.25"></path></svg>
+}
+
+templ icoGateStack() {
+	<svg class="rv-i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.75l5.25 2.75L8 8.25 2.75 5.5z"></path><path d="M2.75 9.25L8 12l5.25-2.75"></path></svg>
+}
+
+// reviewCompareControl is the bar's two-part compare control: the viewed
+// patchset ("Patch 4 of 4") and the diff base ("vs parent R802"), each
+// opening an upward popover. The base options navigate with a GET carrying
+// base=<key>, exactly like the old Base select form. The header's live
+// refresh swaps it by id, so a push made while the page is open shows in
+// the count, the patch list and the Latest link.
+templ reviewCompareControl(data ReviewPageData) {
+	<div id="rv-compare" class="rv-compare" data-tour="demo-base">
+		<div class="rv-seg">
+			<button
+				type="button"
+				class="rv-seg-btn"
+				data-testid="review-patch-trigger"
+				data-popover-trigger
+				aria-haspopup="menu"
+				aria-controls="rv-pop-patch"
+				aria-expanded="false"
+				aria-label={ reviewPatchTriggerLabel(data) }
+				title={ reviewPatchTriggerLabel(data) }
+			>
+				<span class="bw-full">Patch { reviewPatchsetPositionWords(data) }</span>
+				<span class="bw-short">P{ itoa(data.PatchsetNum) }</span>
+				<span class="rv-live-badge" data-live-patchset-badge></span>
+				@icoChevronDown("rv-caret")
+			</button>
+			<button
+				type="button"
+				class="rv-seg-btn"
+				data-testid="review-base-trigger"
+				data-popover-trigger
+				aria-haspopup="menu"
+				aria-controls="rv-pop-base"
+				aria-expanded="false"
+				aria-label={ reviewBaseTriggerLabel(data) }
+				title={ reviewBaseTriggerLabel(data) }
+			>
+				<span class="k bw-full">{ reviewBaseTriggerKicker(data) }</span>
+				<span class="k bw-short">vs</span>
+				<span class="rv-seg-val">{ reviewBaseLabel(data) }</span>
+				@icoChevronDown("rv-caret")
+			</button>
+			if reviewBehindLatest(data) {
+				<a
+					class="rv-seg-btn rv-seg-latest"
+					href={ templ.URL(reviewLatestHref(data)) }
+					data-testid="review-latest-link"
+					title={ "Show patch " + itoa(data.LatestPatchsetNum) + ", the latest" }
+				>
+					Latest
+				</a>
+			}
+		</div>
+		<div id="rv-pop-patch" class="rv-pop rv-pop-left" role="menu" aria-label="Patchsets" data-testid="review-patch-menu" hidden>
+			<div class="rv-pop-sec">Patches of { data.ReviewID }</div>
+			<div class="rv-pop-list">
+				// New patchsets pushed while the page is open land here, newest
+				// first, above the server-rendered list.
+				@components.WidgetMount("live-patchsets", "lp-1", data.LivePatchsetsSrc, data.LivePatchsetsProps)
+				for _, row := range reviewPatchsetsNewestFirst(data) {
+					<a
+						class={ reviewPatchsetClass(row) }
+						href={ templ.URL(reviewPatchMenuHref(data, row.Num)) }
+						role="menuitem"
+						if row.IsCurrent {
+							aria-current="page"
+						}
+					>
+						<span class="rv-pop-check" aria-hidden="true">
+							if row.IsCurrent {
+								@icoCheck("w-3 h-3")
+							}
+						</span>
+						<span class="num">Patch { itoa(row.Num) }</span>
+						<span class="meta">{ reviewPatchsetMeta(row) }</span>
+						if row.TipSHA != "" {
+							<span class="sha">{ shortSHA(row.TipSHA) }</span>
+						}
+					</a>
+				}
+			</div>
+		</div>
+		<div id="rv-pop-base" class="rv-pop rv-pop-left rv-pop-wide" role="menu" aria-label="Compare against" data-testid="review-base-menu" hidden>
+			<div class="rv-pop-sec">Compare patch { itoa(data.PatchsetNum) } against</div>
+			for _, opt := range reviewBaseMainOptions(data) {
+				@reviewBaseOptionLink(data, opt)
+			}
+			if prior := reviewBasePatchsetOptions(data); len(prior) > 0 {
+				<div class="rv-pop-hr" role="separator"></div>
+				<div class="rv-pop-sec">Earlier patches of { data.ReviewID }</div>
+				for _, opt := range prior {
+					@reviewBaseOptionLink(data, opt)
+				}
+			}
+			if note := reviewBaseNote(data); note != "" {
+				<div class="rv-pop-hr" role="separator"></div>
+				<p class="rv-pop-note" data-testid="review-base-note">{ note }</p>
+			}
+		</div>
+	</div>
+}
+
+templ reviewBaseOptionLink(data ReviewPageData, opt ReviewBaseOption) {
+	<a
+		class={ "rv-pop-opt", templ.KV("is-selected", opt.IsSelected) }
+		href={ templ.URL(reviewBaseOptionHref(data, opt)) }
+		role="menuitem"
+		data-base-key={ opt.Key }
+		if opt.IsSelected {
+			aria-current="true"
+		}
+	>
+		<span class="rv-pop-check" aria-hidden="true">
+			if opt.IsSelected {
+				@icoCheck("w-3 h-3")
+			}
+		</span>
+		<span class="rv-pop-txt">
+			{ reviewBaseOptionTitle(opt) }
+			if age := reviewBaseOptionAge(data, opt); age != "" {
+				<span class="dim">· { age }</span>
+			}
+			<small>{ reviewBaseOptionHint(data, opt) }</small>
+		</span>
+	</a>
+}

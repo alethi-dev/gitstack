@@ -1,0 +1,1145 @@
+package views
+
+import (
+	"context"
+	"path"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/alethi-dev/gitstack/internal/searchmatch"
+	"github.com/alethi-dev/gitstack/ui/theme"
+)
+
+// The global search's results: the body of the bar's search panel, served
+// by ui/server (handleNavSearch) as an htmx fragment on every debounced
+// keystroke. Rows are [data-search-item] options; shell.js moves the
+// highlight (aria-selected) with the arrow keys and opens the highlighted
+// row on Enter.
+
+// Search result kinds, the values of the panel's filter chips (?kind=).
+const (
+	NavSearchAll     = "all"
+	NavSearchReviews = "reviews"
+	NavSearchRepos   = "repos"
+	NavSearchFiles   = "files"
+	NavSearchCommits = "commits"
+)
+
+// NavSearch is one search's results.
+type NavSearch struct {
+	Query string
+	// Kind is one of the NavSearch* kinds.
+	Kind string
+	// Everywhere is set when the search ran past the page's repo (always on
+	// a page without one).
+	Everywhere bool
+	// HasRepo is set when the page belongs to a repo.
+	HasRepo bool
+	// GoTo holds the keyword shortcuts the query matched (only filled
+	// under the All chip).
+	GoTo []NavSearchGoTo
+	// SHAQuery is set when the query reads as a commit id prefix, the
+	// only queries the Commits group answers.
+	SHAQuery bool
+	// Commits are the page repo's commits whose ids start with the query.
+	Commits []NavSearchCommit
+	Reviews []NavSearchReview
+	Repos   []NavSearchRepo
+	Files   []NavSearchFile
+	// FilesMore counts matching files past the shown ones; a "N more
+	// files" row expands the group in place.
+	FilesMore int
+	// Symbols, Code and CodeAll fill only under All, on a repo page, for
+	// a query of two or more characters.
+	Symbols     []NavSearchSymbol
+	SymbolsMore int
+	Code        []NavSearchCodeLine
+	// CodeAll sums up every code match; its row opens them all.
+	CodeAll *NavSearchCodeAll
+	// Recent fills only for an empty query: the repos and reviews the
+	// viewer opened lately, newest first.
+	Recent []NavSearchRecent
+	// Issues are the issues the query finds in the page's repo (and, from
+	// a page with no repo, in the repos the viewer works in); Actions the
+	// things the query can start there (New issue).
+	Issues  []NavSearchIssue
+	Actions []NavSearchAction
+}
+
+// NavSearchIssue is one issue row.
+type NavSearchIssue struct {
+	// Ref is the issue as people type it ("I12", "#4").
+	Ref   string
+	Title string
+	// State and StateReason are its state, for its mark; Status the state
+	// in words ("Open").
+	State, StateReason, Status string
+	URL                        string
+	// Repo is "ns/name", shown when the row is not the page's repo's.
+	Repo string
+}
+
+// NavSearchAction is one action row: a thing the query can start.
+type NavSearchAction struct {
+	Label string
+	URL   string
+}
+
+// NavSearchRecent is one Recent row: a repo, or a review in it.
+type NavSearchRecent struct {
+	// Repo is "ns/name".
+	Repo string
+	// ReviewID, Title, and Status are set on a review row only.
+	ReviewID string
+	Title    string
+	Status   string
+	URL      string
+	// Private marks a private repo's row (repo rows only).
+	Private bool
+}
+
+// Symbol kinds, the glyph a symbol row shows.
+const (
+	NavSymbolFunc  = "f"
+	NavSymbolType  = "T"
+	NavSymbolConst = "c"
+	NavSymbolVar   = "v"
+)
+
+// NavSearchSymbol is one declaration row.
+type NavSearchSymbol struct {
+	Name string
+	// Kind is one of the NavSymbol* glyphs.
+	Kind string
+	Path string
+	Line int
+	URL  string
+}
+
+// NavSearchCodeLine is one matching line.
+type NavSearchCodeLine struct {
+	Path string
+	Line int
+	URL  string
+	// Segs is the line's text in runs, Hit marking the matches.
+	Segs []NavSearchSeg
+}
+
+// NavSearchSeg is a run of a code line; Hit marks a match.
+type NavSearchSeg struct {
+	Text string
+	Hit  bool
+}
+
+// NavSearchCodeAll counts every code match.
+type NavSearchCodeAll struct {
+	Matches int
+	Files   int
+	// More is set when the engine stopped short (a result cap or its
+	// deadline), so the counts are a floor.
+	More bool
+}
+
+// Label is the row text: "All 12 code matches in 3 files".
+func (c NavSearchCodeAll) Label() string {
+	plus := ""
+	if c.More {
+		plus = "+"
+	}
+	return "All " + strconv.Itoa(c.Matches) + plus + " code " + plural(c.Matches, "match", "matches") +
+		" in " + strconv.Itoa(c.Files) + plus + " " + plural(c.Files, "file", "files")
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
+// CodeSegs cuts text into runs around ranges, sorted [start, end) byte
+// offsets into it (the code search engine's LineMatch.Ranges), for a
+// one-line result row: the line's indentation is dropped, and when the
+// first match sits far into the line the text before it is cut to an
+// ellipsis and a little context, so the match shows before the row
+// truncates. A range that does not fall on valid UTF-8 boundaries leaves
+// the text unmarked.
+func CodeSegs(text string, ranges [][2]int) []NavSearchSeg {
+	from := len(text) - len(strings.TrimLeft(text, " \t"))
+	lead := ""
+	if len(ranges) > 0 && ranges[0][0]-from > codeSegsMaxLead {
+		from = ranges[0][0] - codeSegsContext
+		for from > 0 && !utf8.RuneStart(text[from]) {
+			from--
+		}
+		lead = "…"
+	}
+	segs := markSegs(text, ranges, from)
+	if lead != "" && len(segs) > 0 {
+		segs = append([]NavSearchSeg{{Text: lead}}, segs...)
+	}
+	return segs
+}
+
+// A row's first match starting more than codeSegsMaxLead bytes in is
+// shown with codeSegsContext bytes before it.
+const (
+	codeSegsMaxLead = 36
+	codeSegsContext = 16
+)
+
+// TextSegs cuts all of text into runs around ranges (see CodeSegs).
+func TextSegs(text string, ranges [][2]int) []NavSearchSeg {
+	return markSegs(text, ranges, 0)
+}
+
+// markSegs cuts text[from:] into runs around ranges.
+func markSegs(text string, ranges [][2]int, from int) []NavSearchSeg {
+	var out []NavSearchSeg
+	pos := from
+	for _, r := range ranges {
+		s, e := max(r[0], pos), min(r[1], len(text))
+		if e <= s {
+			continue
+		}
+		if !utf8.ValidString(text[pos:s]) || !utf8.ValidString(text[s:e]) {
+			return []NavSearchSeg{{Text: text[from:]}}
+		}
+		if s > pos {
+			out = append(out, NavSearchSeg{Text: text[pos:s]})
+		}
+		out = append(out, NavSearchSeg{Text: text[s:e], Hit: true})
+		pos = e
+	}
+	if pos < len(text) {
+		out = append(out, NavSearchSeg{Text: text[pos:]})
+	}
+	return out
+}
+
+// Go to row actions: what a row does besides following its URL.
+const (
+	// NavGoToLink follows URL like any result row.
+	NavGoToLink = ""
+	// NavGoToQueue opens the bar's queue popover in place (shell.js); URL,
+	// the dashboard's queue section, is the new-tab and fallback target.
+	NavGoToQueue = "queue"
+	// NavGoToFeedback opens the feedback panel in place, like the account
+	// menu's "Send feedback" row.
+	NavGoToFeedback = "feedback"
+	// NavGoToTheme switches the theme to Theme; it is a button, not a link.
+	NavGoToTheme = "theme"
+)
+
+// The themes a NavGoToTheme row switches to.
+const (
+	NavGoToThemeDark  = theme.Dark
+	NavGoToThemeLight = theme.Light
+)
+
+// Go to row icons.
+const (
+	NavGoToIconHome     = "home"
+	NavGoToIconInbox    = "inbox"
+	NavGoToIconSettings = "settings"
+	NavGoToIconBilling  = "billing"
+	NavGoToIconDevices  = "devices"
+	NavGoToIconInvite   = "invite"
+	NavGoToIconDocs     = "docs"
+	NavGoToIconFeedback = "feedback"
+	NavGoToIconIdea     = "idea"
+	NavGoToIconAdmin    = "admin"
+	NavGoToIconDark     = "dark"
+	NavGoToIconLight    = "light"
+	NavGoToIconBranches = "branches"
+	NavGoToIconHistory  = "history"
+	NavGoToIconMerged   = "merged"
+	NavGoToIconIssues   = "issues"
+	NavGoToIconCode     = "code"
+)
+
+// NavSearchGoTo is one "Go to" row: a page or an action a short keyword
+// reaches (ui/server/nav_goto.go holds the table).
+type NavSearchGoTo struct {
+	Label string
+	// Sub is muted text after the label ("landed reviews"), set when two
+	// rows share a label.
+	Sub string
+	// Alias is the keyword the query matched. The row shows it when
+	// neither the label nor Sub contains the query, so "tok" explains why
+	// Devices came up.
+	Alias string
+	// Hint is the muted text at the row's end.
+	Hint string
+	// Icon is one of the NavGoToIcon* names.
+	Icon string
+	// URL is the target; empty for a theme row.
+	URL string
+	// NoBoost marks a full document load (settings, docs, admin).
+	NoBoost bool
+	// External marks a page outside the app shell (the docs).
+	External bool
+	// Action is one of the NavGoTo* actions.
+	Action string
+	// Theme is the theme a NavGoToTheme row switches to.
+	Theme string
+}
+
+// shows reports whether the label or Sub contains query, so the row
+// needs no alias to explain itself.
+func (g NavSearchGoTo) shows(query string) bool {
+	q := strings.ToLower(strings.TrimSpace(query))
+	return strings.Contains(strings.ToLower(g.Label), q) || (g.Sub != "" && strings.Contains(strings.ToLower(g.Sub), q))
+}
+
+// NavSearchReview is one review row.
+type NavSearchReview struct {
+	ID    string
+	Title string
+	// Status is the review's status word: "Open", "Landed", or "Abandoned".
+	Status string
+	URL    string
+	// Repo is "ns/name", shown on Everywhere rows (review ids repeat across
+	// repos).
+	Repo string
+	// Exact marks an R-number jump.
+	Exact bool
+	// Landed marks a landed review found by its landed commit's id; the
+	// row shows a "landed" pill in place of the status word.
+	Landed bool
+	// Snippet is the stack description around the match, when that is
+	// what matched; it shows under the title so the row explains itself.
+	Snippet string
+}
+
+// NavSearchCommit is one commit row.
+type NavSearchCommit struct {
+	ShortSHA string
+	// HitLen is how many leading characters of ShortSHA the query
+	// matched (the query is a prefix of the full id).
+	HitLen  int
+	Subject string
+	URL     string
+	// Repo is "ns/name".
+	Repo string
+	// ReviewID is the landed review this commit landed, if any.
+	ReviewID string
+	// LandedBy is the handle of whoever landed ReviewID, if known.
+	LandedBy string
+	// When is the commit's age ("16h ago"); WhenTitle its date.
+	When      string
+	WhenTitle string
+}
+
+// hit is the marked part of ShortSHA.
+func (c NavSearchCommit) hit() string {
+	return c.ShortSHA[:min(max(c.HitLen, 0), len(c.ShortSHA))]
+}
+
+// Meta is the row's second line: "ns/name · via R12 · landed by dev ·
+// 16h ago".
+func (c NavSearchCommit) Meta() string {
+	parts := []string{c.Repo}
+	if c.ReviewID != "" {
+		parts = append(parts, "via "+c.ReviewID)
+		if c.LandedBy != "" {
+			parts = append(parts, "landed by "+c.LandedBy)
+		}
+	}
+	if c.When != "" {
+		parts = append(parts, c.When)
+	}
+	return strings.Join(parts, " · ")
+}
+
+// NavSearchRepo is one repo row.
+type NavSearchRepo struct {
+	// Name is "ns/name".
+	Name string
+	URL  string
+	// IconURL is the repo's icon, "" for the repo glyph.
+	IconURL     string
+	OpenReviews int
+	Private     bool
+	// Exact marks a repo whose name or "ns/name" is the query.
+	Exact bool
+}
+
+// NavSearchFile is one file row.
+type NavSearchFile struct {
+	Path string
+	// Line is the line URL opens at, from a "path:line" query; 0 for none.
+	Line int
+	URL  string
+}
+
+// fileQuery is the query file rows mark: a "path:line" query's path.
+func (s NavSearch) fileQuery() string {
+	q, _ := searchmatch.SplitLine(s.Query)
+	return q
+}
+
+func (s NavSearch) wants(kind string) bool {
+	return s.Kind == NavSearchAll || s.Kind == kind
+}
+
+// showFilesNote reports whether the Files group is replaced by a note: a
+// page with no repo has no files to search.
+func (s NavSearch) showFilesNote() bool {
+	return !s.HasRepo && s.wants(NavSearchFiles)
+}
+
+// showCommitsNote reports whether the Commits group is replaced by a note:
+// a page with no repo looks up no commits. Under All the note shows only
+// for a query that reads as a commit id.
+func (s NavSearch) showCommitsNote() bool {
+	return !s.HasRepo && (s.Kind == NavSearchCommits || (s.Kind == NavSearchAll && s.SHAQuery))
+}
+
+// showEmpty reports whether the "nothing matched" line shows: no rows, and
+// not a Files- or Commits-only search a note already answers.
+func (s NavSearch) showEmpty() bool {
+	if len(s.GoTo) > 0 || len(s.Commits) > 0 || len(s.Reviews) > 0 || len(s.Repos) > 0 || len(s.Files) > 0 ||
+		len(s.Symbols) > 0 || len(s.Code) > 0 || len(s.Issues) > 0 {
+		return false
+	}
+	return !(s.Kind == NavSearchFiles && s.showFilesNote()) && !(s.Kind == NavSearchCommits && s.showCommitsNote())
+}
+
+func (s NavSearch) emptyLabel() string {
+	what := "Nothing"
+	switch s.Kind {
+	case NavSearchReviews:
+		what = "No reviews"
+	case NavSearchRepos:
+		what = "No repos"
+	case NavSearchFiles:
+		what = "No files"
+	case NavSearchCommits:
+		if !s.SHAQuery {
+			return "Commits match by SHA: type 4 to 40 hex characters."
+		}
+		what = "No commits"
+	}
+	return what + " matching \"" + s.Query + "\""
+}
+
+// navSearchOptionID numbers the rows so the input can point
+// aria-activedescendant at the highlighted one.
+func navSearchOptionID(n int) string {
+	return "global-search-opt-" + strconv.Itoa(n)
+}
+
+// navSearchMarked renders text with the query's matches marked (see
+// searchmatch.Query.Ranges); path marks a file path, which marks the
+// file name's occurrence and, failing a literal match, fuzzy letters.
+templ navSearchMarked(text, query string, path bool) {
+	@navCodeSegs(markSegs(text, searchmatch.New(query).Ranges(text, path), 0))
+}
+
+// navSearchGroupLabel heads a result group.
+templ navSearchGroupLabel(label string) {
+	<div class="px-3.5 pt-2.5 pb-1 font-console-mono text-[10.5px] tracking-[0.08em] text-console-ink-50 uppercase" role="presentation" data-search-group={ strings.ToLower(label) }>{ label }</div>
+}
+
+// navSearchRowClass styles a result row. The highlight follows
+// aria-selected, which shell.js moves with the keys and the pointer.
+func navSearchRowClass() string {
+	return "mx-1.5 flex min-h-[34px] items-center gap-2.5 rounded-[7px] px-2 py-1.5 text-console-ink-80 no-underline outline-none hover:no-underline aria-selected:bg-console-bg-3 aria-selected:text-console-ink-95"
+}
+
+// reposLead reports whether the Repos group heads the results: the query
+// names a repo outright, so Enter opens it ahead of reviews or shortcuts
+// that merely mention the word.
+func (s NavSearch) reposLead() bool {
+	return s.wants(NavSearchRepos) && len(s.Repos) > 0 && s.Repos[0].Exact
+}
+
+// navSearchRepoGroup is the Repos group, which heads the results when the
+// query names a repo (reposLead) and otherwise follows Reviews.
+templ navSearchRepoGroup(s NavSearch) {
+	if s.wants(NavSearchRepos) && len(s.Repos) > 0 {
+		@navSearchGroupLabel("Repos")
+		for i, r := range s.Repos {
+			<a
+				id={ navSearchOptionID(len(s.Reviews) + i) }
+				class={ navSearchRowClass() }
+				href={ templ.URL(r.URL) }
+				role="option"
+				aria-selected="false"
+				data-search-item="repo"
+			>
+				@repoIconMark(r.IconURL, "h-3.5 w-3.5 shrink-0 text-console-ink-65")
+				<span class="min-w-0 flex-1 truncate">
+					@navSearchMarked(r.Name, s.Query, false)
+				</span>
+				if r.Private {
+					@icoLock("h-3.5 w-3.5 shrink-0 text-console-ink-50")
+				}
+				<span class="shrink-0 text-[11.5px] text-console-ink-50">{ navRepoOpenLabel(r.OpenReviews) }</span>
+			</a>
+		}
+	}
+}
+
+// navSearchIssueGroups is the Issues group, under All only.
+templ navSearchIssueGroups(s NavSearch) {
+	if s.Kind == NavSearchAll && len(s.Issues) > 0 {
+		@navSearchGroupLabel("Issues")
+		for i, iss := range s.Issues {
+			<a
+				id={ "global-search-issue-" + strconv.Itoa(i) }
+				class={ navSearchRowClass() }
+				href={ templ.URL(iss.URL) }
+				role="option"
+				aria-selected="false"
+				data-search-item="issue"
+			>
+				@issueStateIcon(iss.State, iss.StateReason, "h-3.5 w-3.5 shrink-0")
+				<span class="shrink-0 font-console-mono text-[12px] text-console-ink-65">{ iss.Ref }</span>
+				<span class="min-w-0 flex-1 truncate">
+					@navSearchMarked(iss.Title, s.Query, false)
+				</span>
+				if iss.Repo != "" {
+					<span class="max-w-[140px] shrink truncate font-console-mono text-[11px] text-console-ink-50">{ iss.Repo }</span>
+				}
+				<span class="shrink-0 text-[11.5px] text-console-ink-50">{ iss.Status }</span>
+			</a>
+		}
+	}
+}
+
+// navSearchActionGroup is the Actions group (New issue), under All only,
+// last: Enter never starts one ahead of a result.
+templ navSearchActionGroup(s NavSearch) {
+	if s.Kind == NavSearchAll && len(s.Actions) > 0 {
+		@navSearchGroupLabel("Actions")
+		for i, a := range s.Actions {
+			<a
+				id={ "global-search-action-" + strconv.Itoa(i) }
+				class={ navSearchRowClass() }
+				href={ templ.URL(a.URL) }
+				role="option"
+				aria-selected="false"
+				data-search-item="action"
+			>
+				@icoPlus("h-3.5 w-3.5 shrink-0 text-console-ink-65")
+				<span class="min-w-0 flex-1 truncate">{ a.Label }</span>
+			</a>
+		}
+	}
+}
+
+// NavSearchBody is the results fragment.
+templ NavSearchBody(s NavSearch) {
+	if s.Query == "" {
+		if len(s.Recent) > 0 {
+			@navSearchGroupLabel("Recent")
+			for i, r := range s.Recent {
+				@navSearchRecentRow(r, i)
+			}
+		}
+		<p class="m-0 px-3.5 py-3 text-[12px] text-console-ink-50" data-search-hint>
+			Search by review title, repo name, file path, or commit SHA. An id like <span class="font-console-mono">R12</span> jumps to that review, a path like <span class="font-console-mono">app.ts:42</span> opens that line, and a word like <span class="font-console-mono">settings</span> or <span class="font-console-mono">dark</span> goes straight there.
+		</p>
+	} else {
+		if s.reposLead() {
+			@navSearchRepoGroup(s)
+		}
+		if s.Kind == NavSearchAll && len(s.GoTo) > 0 {
+			@navSearchGroupLabel("Go to")
+			for i, g := range s.GoTo {
+				@navSearchGoToRow(g, s.Query, i)
+			}
+		}
+		@navSearchIssueGroups(s)
+		if s.wants(NavSearchCommits) && len(s.Commits) > 0 {
+			@navSearchGroupLabel("Commits")
+			for i, c := range s.Commits {
+				@navSearchCommitRow(c, i)
+			}
+		}
+		if s.showCommitsNote() {
+			@navSearchGroupLabel("Commits")
+			<p class="m-0 px-3.5 pb-1.5 text-[12px] text-console-ink-50" data-search-commits-note>Commit search works inside a repo.</p>
+		}
+		if s.wants(NavSearchReviews) && len(s.Reviews) > 0 {
+			@navSearchGroupLabel("Reviews")
+			for i, r := range s.Reviews {
+				<a
+					id={ navSearchOptionID(i) }
+					class={ navSearchRowClass() }
+					href={ templ.URL(r.URL) }
+					role="option"
+					aria-selected="false"
+					data-search-item="review"
+					if r.Exact {
+						data-search-exact
+					}
+				>
+					<span class="shrink-0 font-console-mono text-[12px] text-console-ink-65">
+						@navSearchMarked(r.ID, s.Query, false)
+					</span>
+					if r.Snippet != "" {
+						<span class="flex min-w-0 flex-1 flex-col">
+							<span class="truncate">{ r.Title }</span>
+							<span class="truncate text-[12px] text-console-ink-50" data-search-snippet>
+								@navSearchMarked(r.Snippet, s.Query, false)
+							</span>
+						</span>
+					} else if r.Landed {
+						<span class="flex min-w-0 flex-1 items-center gap-2">
+							<span class="min-w-0 truncate">{ r.Title }</span>
+							<span class="shrink-0 rounded-[3px] border border-console-landed/40 bg-console-landed-bg px-1.5 text-[11px] leading-[16px] text-console-landed" data-search-landed>landed</span>
+						</span>
+					} else {
+						<span class="min-w-0 flex-1 truncate">
+							@navSearchMarked(r.Title, s.Query, false)
+						</span>
+					}
+					if r.Repo != "" {
+						<span class="max-w-[140px] shrink truncate font-console-mono text-[11px] text-console-ink-50">{ r.Repo }</span>
+					}
+					if !r.Landed {
+						<span class="shrink-0 text-[11.5px] text-console-ink-50" data-search-status>{ r.Status }</span>
+					}
+				</a>
+			}
+		}
+		if !s.reposLead() {
+			@navSearchRepoGroup(s)
+		}
+		if s.wants(NavSearchFiles) && len(s.Files) > 0 {
+			@navSearchGroupLabel("Files")
+			for i, f := range s.Files {
+				<a
+					id={ navSearchOptionID(len(s.Reviews) + len(s.Repos) + i) }
+					class={ navSearchRowClass() }
+					href={ templ.URL(f.URL) }
+					role="option"
+					aria-selected="false"
+					data-search-item="file"
+				>
+					@icoFile("h-3.5 w-3.5 shrink-0 text-console-ink-65")
+					<span class="min-w-0 flex-1 truncate font-console-mono text-[12.5px]">
+						@navSearchMarked(f.Path, s.fileQuery(), true)
+						if f.Line > 0 {
+							<span class="text-console-ink-50" data-search-line>{ ":" + strconv.Itoa(f.Line) }</span>
+						}
+					</span>
+				</a>
+			}
+		}
+		if s.FilesMore > 0 {
+			@navSearchMoreRow("files", strconv.Itoa(s.FilesMore)+" more "+plural(s.FilesMore, "file", "files"))
+		}
+		if len(s.Symbols) > 0 {
+			@navSearchGroupLabel("Symbols")
+			for i, sym := range s.Symbols {
+				<a
+					id={ "global-search-sym-" + strconv.Itoa(i) }
+					class={ navSearchRowClass() }
+					href={ templ.URL(sym.URL) }
+					role="option"
+					aria-selected="false"
+					data-search-item="symbol"
+				>
+					@navSymbolGlyph(sym.Kind)
+					<span class="min-w-0 shrink truncate font-console-mono text-[12.5px]">
+						@navSearchMarked(sym.Name, s.Query, false)
+					</span>
+					<span class="min-w-0 flex-1 truncate text-right font-console-mono text-[11px] text-console-ink-50" data-search-path>{ sym.Path + ":" + strconv.Itoa(sym.Line) }</span>
+				</a>
+			}
+			if s.SymbolsMore > 0 {
+				@navSearchMoreRow("symbols", strconv.Itoa(s.SymbolsMore)+" more "+plural(s.SymbolsMore, "symbol", "symbols"))
+			}
+		}
+		if len(s.Code) > 0 {
+			@navSearchGroupLabel("Code")
+			for i, c := range s.Code {
+				<a
+					id={ "global-search-code-" + strconv.Itoa(i) }
+					class={ navSearchRowClass() }
+					href={ templ.URL(c.URL) }
+					role="option"
+					aria-selected="false"
+					title={ c.Path + ":" + strconv.Itoa(c.Line) }
+					data-search-item="code"
+				>
+					<span class="w-[132px] shrink-0 truncate font-console-mono text-[11px] text-console-ink-50 max-console:w-[96px]" data-search-path>{ path.Base(c.Path) + ":" + strconv.Itoa(c.Line) }</span>
+					<span class="min-w-0 flex-1 truncate whitespace-pre font-console-mono text-[12px]">
+						@navCodeSegs(c.Segs)
+					</span>
+				</a>
+			}
+		}
+		if s.CodeAll != nil {
+			<button
+				type="button"
+				id="global-search-code-all"
+				class={ navSearchRowClass() + " w-[calc(100%-12px)] cursor-pointer border-0 bg-transparent text-left font-sans text-[13px] text-console-blue" }
+				role="option"
+				aria-selected="false"
+				data-search-item="code-all"
+				data-search-code-all
+			>
+				@icoSearch("h-3.5 w-3.5 shrink-0")
+				<span class="min-w-0 flex-1 truncate">{ s.CodeAll.Label() }</span>
+				@navModEnterCap("shrink-0 text-[11px] max-console:hidden")
+			</button>
+		}
+		if s.showEmpty() {
+			<p class="m-0 px-3.5 py-3 text-[12px] text-console-ink-50" data-search-empty>{ s.emptyLabel() }</p>
+		}
+		@navSearchActionGroup(s)
+		if s.showFilesNote() {
+			@navSearchGroupLabel("Files")
+			<p class="m-0 px-3.5 pb-1.5 text-[12px] text-console-ink-50" data-search-files-note>File search works inside a repo.</p>
+		}
+		<div class="h-1.5" aria-hidden="true"></div>
+	}
+}
+
+// navSearchRecentRow is one Recent row, shaped like a review or repo
+// result row.
+templ navSearchRecentRow(r NavSearchRecent, i int) {
+	<a
+		id={ "global-search-recent-" + strconv.Itoa(i) }
+		class={ navSearchRowClass() }
+		href={ templ.URL(r.URL) }
+		role="option"
+		aria-selected="false"
+		data-search-item="recent"
+	>
+		if r.ReviewID != "" {
+			<span class="shrink-0 font-console-mono text-[12px] text-console-ink-65">{ r.ReviewID }</span>
+			<span class="min-w-0 flex-1 truncate">{ r.Title }</span>
+			<span class="max-w-[140px] shrink truncate font-console-mono text-[11px] text-console-ink-50">{ r.Repo }</span>
+			<span class="shrink-0 text-[11.5px] text-console-ink-50">{ r.Status }</span>
+		} else {
+			@icoRepo("h-3.5 w-3.5 shrink-0 text-console-ink-65")
+			<span class="min-w-0 flex-1 truncate">{ r.Repo }</span>
+			if r.Private {
+				@icoLock("h-3.5 w-3.5 shrink-0 text-console-ink-50")
+			}
+		}
+	</a>
+}
+
+// navSearchCommitRow is one commit row: the short id with the typed prefix
+// marked, the subject, and a second line naming the repo, the review that
+// landed it, and its age.
+templ navSearchCommitRow(c NavSearchCommit, i int) {
+	<a
+		id={ "global-search-commit-" + strconv.Itoa(i) }
+		class={ navSearchRowClass() }
+		href={ templ.URL(c.URL) }
+		role="option"
+		aria-selected="false"
+		data-search-item="commit"
+	>
+		@navSearchCommitIcon("h-3.5 w-3.5 shrink-0 text-console-ink-65")
+		<span class="w-[64px] shrink-0 font-console-mono text-[12px] text-console-ink-65" data-search-sha>
+			<mark class="rounded-[2px] bg-console-amber/20 text-console-amber-soft in-data-[theme=light]:text-console-amber">{ c.hit() }</mark>{ c.ShortSHA[len(c.hit()):] }
+		</span>
+		<span class="flex min-w-0 flex-1 flex-col">
+			<span class="truncate">{ c.Subject }</span>
+			<span class="truncate text-[12px] text-console-ink-50" title={ c.WhenTitle } data-search-commit-meta>{ c.Meta() }</span>
+		</span>
+	</a>
+}
+
+// navSearchCommitIcon is a commit on a line.
+templ navSearchCommitIcon(cls string) {
+	<svg class={ cls } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="2.5"></circle><path d="M8 1.5v4M8 10.5v4"></path></svg>
+}
+
+// navSearchMoreRow expands its group in place (shell.js re-runs the
+// search with ?expand=group).
+templ navSearchMoreRow(group, label string) {
+	<button
+		type="button"
+		id={ "global-search-more-" + group }
+		class={ navSearchRowClass() + " min-h-[28px] w-[calc(100%-12px)] cursor-pointer border-0 bg-transparent py-1 pl-[32px] text-left font-sans text-[12px] text-console-ink-50" }
+		role="option"
+		aria-selected="false"
+		data-search-item="more"
+		data-search-more={ group }
+	>{ label }</button>
+}
+
+// navSymbolGlyph is a symbol row's kind mark.
+templ navSymbolGlyph(kind string) {
+	<span
+		class={ "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] font-console-mono text-[10.5px] font-semibold", navSymbolGlyphClass(kind) }
+		aria-hidden="true"
+		data-symbol-kind={ kind }
+	>{ kind }</span>
+}
+
+func navSymbolGlyphClass(kind string) string {
+	switch kind {
+	case NavSymbolFunc:
+		return "bg-console-blue-bg text-console-blue"
+	case NavSymbolType:
+		return "bg-console-amber/15 text-console-amber"
+	case NavSymbolConst:
+		return "bg-console-add-bg text-console-add"
+	}
+	return "bg-console-bg-3 text-console-ink-65"
+}
+
+// navCodeSegs renders a code line's runs with its matches marked.
+templ navCodeSegs(segs []NavSearchSeg) {
+	for _, g := range segs {
+		if g.Hit {
+			<mark class="rounded-[2px] bg-console-amber/20 text-console-amber-soft in-data-[theme=light]:text-console-amber">{ g.Text }</mark>
+		} else {
+			{ g.Text }
+		}
+	}
+}
+
+// navSearchGoToOptionID numbers the Go to rows apart from the result rows
+// below them, so neither numbering depends on the other.
+func navSearchGoToOptionID(n int) string {
+	return "global-search-goto-" + strconv.Itoa(n)
+}
+
+// navSearchGoToRow is one Go to row: a link like any result row, or a
+// button for a theme switch (the account menu's data-theme-set mechanism).
+templ navSearchGoToRow(g NavSearchGoTo, query string, i int) {
+	if g.Action == NavGoToTheme {
+		<button
+			type="button"
+			id={ navSearchGoToOptionID(i) }
+			class={ navSearchRowClass() + " cursor-pointer border-0 bg-transparent text-left font-sans text-[13px]" }
+			role="option"
+			aria-selected="false"
+			data-search-item="goto"
+			data-theme-set={ g.Theme }
+		>
+			@navSearchGoToBody(g, query)
+		</button>
+	} else {
+		<a
+			id={ navSearchGoToOptionID(i) }
+			class={ navSearchRowClass() }
+			href={ templ.URL(g.URL) }
+			role="option"
+			aria-selected="false"
+			data-search-item="goto"
+			if g.NoBoost {
+				hx-boost="false"
+			}
+			if g.Action == NavGoToFeedback {
+				hx-get="/_feedback/panel"
+				hx-target="#gs-feedback-shell"
+				hx-swap="innerHTML"
+				hx-push-url="false"
+			}
+			if g.Action == NavGoToQueue {
+				data-search-goto="queue"
+			}
+		>
+			@navSearchGoToBody(g, query)
+		</a>
+	}
+}
+
+templ navSearchGoToBody(g NavSearchGoTo, query string) {
+	@navGoToIcon(g.Icon)
+	<span class="min-w-0 truncate">
+		@navSearchMarked(g.Label, query, false)
+	</span>
+	if g.Sub != "" {
+		<span class="shrink-0 text-[12px] text-console-ink-50" data-search-sub>
+			@navSearchMarked(g.Sub, strings.TrimSpace(query), false)
+		</span>
+	}
+	if !g.shows(query) {
+		<span class="shrink-0 font-console-mono text-[11.5px] text-console-ink-50" data-search-alias>
+			@navSearchMarked(g.Alias, strings.TrimSpace(query), false)
+		</span>
+	}
+	<span class="flex-1"></span>
+	<span class="shrink-0 text-[11.5px] text-console-ink-50">{ g.Hint }</span>
+	if g.External {
+		@icoExternal("h-[13px] w-[13px] shrink-0 text-console-ink-50")
+	}
+}
+
+// navGoToIcon draws a Go to row's icon by name.
+templ navGoToIcon(name string) {
+	switch name {
+		case NavGoToIconHome:
+			@icoHome(navGoToIconClass)
+		case NavGoToIconInbox:
+			@icoInbox(navGoToIconClass)
+		case NavGoToIconSettings:
+			@icoSliders(navGoToIconClass)
+		case NavGoToIconBilling:
+			@icoCard(navGoToIconClass)
+		case NavGoToIconDevices:
+			@icoMonitor(navGoToIconClass)
+		case NavGoToIconInvite:
+			@icoPlus(navGoToIconClass)
+		case NavGoToIconDocs:
+			@icoBook(navGoToIconClass)
+		case NavGoToIconFeedback:
+			@icoMessage(navGoToIconClass)
+		case NavGoToIconIdea:
+			@icoBulb(navGoToIconClass)
+		case NavGoToIconAdmin:
+			@icoLock(navGoToIconClass)
+		case NavGoToIconDark:
+			@icoMoon(navGoToIconClass)
+		case NavGoToIconLight:
+			@icoSun(navGoToIconClass)
+		case NavGoToIconBranches:
+			@icoStack(navGoToIconClass)
+		case NavGoToIconHistory:
+			@icoClock(navGoToIconClass)
+		case NavGoToIconMerged:
+			@icoMerge(navGoToIconClass)
+		case NavGoToIconIssues:
+			@icoIssue(navGoToIconClass)
+		case NavGoToIconCode:
+			@icoFolder(navGoToIconClass)
+		default:
+			@icoArrowRight(navGoToIconClass)
+	}
+}
+
+const navGoToIconClass = "h-3.5 w-3.5 shrink-0 text-console-ink-65"
+
+// navSearchChips are the panel's filter chips, in Shift+Tab order.
+var navSearchChips = []struct{ Kind, Label string }{
+	{NavSearchAll, "All"},
+	{NavSearchReviews, "Reviews"},
+	{NavSearchCommits, "Commits"},
+	{NavSearchRepos, "Repos"},
+	{NavSearchFiles, "Files"},
+}
+
+// navGlobalSearch is the bar's search. Closed, it is a trigger button;
+// clicking it or pressing Cmd/Ctrl+K (shell.js) opens a text input in the
+// same box with a results panel under it. The input queries
+// /-/nav/search as the viewer types, sending the filter chip, the scope,
+// the page's repo, and the rev the page browses (code browser pages) from
+// the panel header's fields. Below the console
+// breakpoint the trigger is an icon button and the input and panel open
+// full width under the bar. On a mid-width screen the bar squeezes the
+// search box before the location names (navbar.templ), so the trigger
+// compacts by its own width (container queries): it drops the shortcut
+// hint first, then trades the long label for "Search", down to a 140px
+// floor. The open input and panel keep a 460px floor so the filter row and
+// the key hints still fit on one line each.
+// navSearchDefaultScope is where a search starts: everywhere the viewer
+// can read, or only this repo for a signed-out visitor (the demo repo's
+// code browser, ConsoleShellData.DemoSearch), whose search covers no more.
+func navSearchDefaultScope(ctx context.Context) string {
+	if navFrom(ctx).Viewer == nil {
+		return "repo"
+	}
+	return "all"
+}
+
+// The width matches the 480px flex basis so the main row (navbar.templ)
+// sizes itself for the full search: a row's content size counts each
+// item's width, not its flex basis.
+templ navGlobalSearch(ns, repo, rev string) {
+	<div
+		class="group/gsearch relative flex h-[34px] w-[480px] min-w-[140px] flex-[0_1000_480px] max-console:h-8 max-console:w-8 max-console:min-w-0 max-console:flex-none"
+		data-global-search
+	>
+		<button
+			type="button"
+			class="@container flex h-full w-full min-w-0 items-center gap-2.5 rounded-[9px] border border-console-line-strong bg-console-bg-0 pl-3 pr-2 text-console-ink-50 hover:border-console-blue/45 hover:text-console-ink-65 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-console-blue console:group-data-open/gsearch:invisible max-console:justify-center max-console:border-transparent max-console:bg-transparent max-console:p-0 max-console:group-data-open/gsearch:bg-console-bg-3 max-console:group-data-open/gsearch:text-console-ink-95"
+			aria-label="Search repos, reviews, and files"
+			aria-keyshortcuts="Meta+K Control+K"
+			aria-expanded="false"
+			aria-controls="global-search-popup"
+			data-global-search-trigger
+		>
+			@icoSearch("h-4 w-4 shrink-0")
+			<span class="min-w-0 flex-1 truncate text-left max-console:hidden @max-[226px]:hidden">Search repos, reviews, and files</span>
+			<span class="hidden min-w-0 flex-1 truncate text-left console:@max-[226px]:inline" data-nav-search-short>Search</span>
+			<kbd class="shrink-0 rounded border border-console-line-strong bg-console-bg-3 px-[5px] py-px font-console-mono text-[10.5px] text-console-ink-65 max-console:hidden @max-[276px]:hidden" data-nav-shortcut-hint>⌘K</kbd>
+		</button>
+		<div
+			id="global-search-popup"
+			class="absolute inset-x-0 top-0 z-50 flex flex-col gap-1.5 console:min-w-[460px] max-console:fixed max-console:inset-x-3 max-console:top-[52px] console:group-data-code/gsearch:fixed console:group-data-code/gsearch:right-auto console:group-data-code/gsearch:left-1/2 console:group-data-code/gsearch:top-[7px] console:group-data-code/gsearch:w-[min(940px,calc(100vw-32px))] console:group-data-code/gsearch:-translate-x-1/2"
+			hidden
+			data-global-search-popup
+		>
+			<label class="flex h-[34px] shrink-0 items-center gap-2.5 rounded-[9px] border border-console-blue bg-console-bg-0 pr-2 pl-3 text-console-ink-65 shadow-[0_0_0_3px_rgba(90,160,255,0.18)] in-data-[theme=light]:shadow-[0_0_0_3px_rgba(9,105,218,0.16)]">
+				@icoSearch("h-4 w-4 shrink-0")
+				<input
+					type="text"
+					name="q"
+					class="min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-console-ink-95 outline-none placeholder:text-console-ink-50 focus-visible:outline-none"
+					role="combobox"
+					aria-label="Search repos, reviews, and files"
+					aria-expanded="true"
+					aria-controls="global-search-results"
+					aria-autocomplete="list"
+					placeholder="Search repos, reviews, and files"
+					autocomplete="off"
+					spellcheck="false"
+					hx-get="/-/nav/search"
+					hx-trigger="input changed delay:150ms, search-refresh delay:50ms"
+					hx-target="#global-search-results"
+					hx-include="#global-search-params"
+					hx-sync="this:replace"
+					data-global-search-input
+				/>
+				<kbd class="shrink-0 rounded border border-console-line bg-console-bg-3 px-[5px] py-px font-console-mono text-[10.5px] text-console-ink-65">esc</kbd>
+			</label>
+			<div class="flex max-h-[min(600px,calc(100dvh-110px))] flex-col overflow-hidden rounded-xl group-data-code/gsearch:h-[min(560px,calc(100dvh-110px))] border border-console-line-strong bg-console-bg-2 text-left font-sans text-[13px] shadow-[0_16px_40px_rgba(0,0,0,0.5)] in-data-[theme=light]:shadow-[0_12px_32px_rgba(20,24,31,0.16)]">
+				<div id="global-search-params" class="flex shrink-0 flex-wrap items-center gap-x-1.5 gap-y-2 border-b border-console-line-strong px-3 py-2.5 group-data-code/gsearch:hidden">
+					<input type="hidden" name="kind" value={ NavSearchAll } data-global-search-kind/>
+					<input type="hidden" name="scope" value={ navSearchDefaultScope(ctx) } data-global-search-scope/>
+					<input type="hidden" name="expand" value="" data-global-search-expand/>
+					if repo != "" {
+						<input type="hidden" name="repo" value={ ns + "/" + repo }/>
+						// The code browser's scoped navigations refresh this
+						// field out of band (tree.templ), so a branch switch
+						// retargets the search without a full page load.
+						<input type="hidden" id="global-search-rev" name="rev" value={ rev }/>
+					}
+					<div class="flex items-center gap-1" role="group" aria-label="Show">
+						for _, c := range navSearchChips {
+							<button
+								type="button"
+								class="h-6 rounded-[3px] border border-console-line-strong px-2 text-[12px] text-console-ink-65 hover:text-console-ink-95 aria-pressed:border-transparent aria-pressed:bg-console-blue-bg aria-pressed:text-console-blue focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue"
+								if c.Kind == NavSearchAll {
+									aria-pressed="true"
+								} else {
+									aria-pressed="false"
+								}
+								tabindex="-1"
+								data-search-kind={ c.Kind }
+							>{ c.Label }</button>
+						}
+					</div>
+					<span class="flex-1"></span>
+					if repo != "" && navFrom(ctx).Viewer != nil {
+						<div class="flex gap-0.5 rounded-[7px] border border-console-line bg-console-bg-0 p-0.5" role="radiogroup" aria-label="Search scope">
+							<button type="button" class={ navSearchScopeClass() } role="radio" aria-checked="false" tabindex="-1" data-search-scope="repo">This repo</button>
+							<button type="button" class={ navSearchScopeClass() } role="radio" aria-checked="true" tabindex="-1" data-search-scope="all">Everywhere</button>
+						</div>
+					}
+				</div>
+				<div id="global-search-results" class="min-h-0 flex-1 overflow-y-auto pt-0.5 group-data-code/gsearch:hidden" role="listbox" aria-label="Search results" data-global-search-results>
+					@NavSearchBody(NavSearch{})
+				</div>
+				if repo != "" {
+					@navCodeView()
+				}
+				<div class="flex shrink-0 flex-wrap items-center gap-x-3.5 gap-y-1 border-t border-console-line-strong bg-console-bg-1 px-3.5 py-2 text-[11.5px] text-console-ink-50 max-console:hidden group-data-code/gsearch:hidden" aria-hidden="true" data-search-keyhints>
+					@navSearchKeyHint("↑↓", "move")
+					@navSearchKeyHint("↵", "open")
+					// With a Code group in the results, Cmd/Ctrl+Enter opens
+					// every code match instead (shell.js swaps the label).
+					<span class="flex items-center gap-[5px] whitespace-nowrap">
+						@navModEnterCap("")
+						<span data-search-cmdenter-label>new tab</span>
+					</span>
+					@navSearchKeyHint("tab", "next")
+					@navSearchKeyHint("⇧tab", "type")
+				</div>
+				if repo != "" {
+					<div class="hidden shrink-0 flex-wrap items-center gap-x-3.5 gap-y-1 border-t border-console-line-strong bg-console-bg-1 px-3.5 py-2 text-[11.5px] text-console-ink-50 group-data-code/gsearch:flex">
+						<span id="global-search-code-count" aria-live="polite"></span>
+						<span class="flex-1"></span>
+						<span class="contents max-console:hidden" aria-hidden="true">
+							@navSearchKeyHint("↑↓", "move")
+							@navSearchKeyHint("↵", "open at line")
+							@navSearchKeyHint("esc", "back")
+						</span>
+					</div>
+				}
+			</div>
+		</div>
+	</div>
+}
+
+func navSearchScopeClass() string {
+	return "h-[22px] rounded-[5px] px-2 text-[11.5px] text-console-ink-65 hover:text-console-ink-95 aria-checked:bg-console-bg-3 aria-checked:text-console-ink-95 focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue"
+}
+
+// navSearchKeyHint is one footer hint: a key cap and what the key does.
+templ navSearchKeyHint(key, label string) {
+	<span class="flex items-center gap-[5px] whitespace-nowrap">
+		<span class={ navKeyCapClass() }>
+			for _, seg := range navKeySegs(key) {
+				if navKeyGlyphs[seg] != "" {
+					@navKeyGlyph(seg)
+				} else {
+					{ seg }
+				}
+			}
+		</span>
+		{ label }
+	</span>
+}
+
+// navModEnterCap is the Cmd+Enter key cap. Off Apple platforms shell.js
+// swaps the modifier's icon for "Ctrl" (data-nav-shortcut-alt) and keeps
+// the Enter icon.
+templ navModEnterCap(cls string) {
+	<span class={ strings.TrimSpace(navKeyCapClass() + " " + cls) }>
+		<span class="inline-flex" data-nav-shortcut-hint data-nav-shortcut-alt="Ctrl">
+			@navKeyGlyph("⌘")
+		</span>
+		@navKeyGlyph("↵")
+	</span>
+}
+
+// navKeyCapClass styles a key cap: every cap the same fixed box with its
+// content centered, so text keys and drawn glyphs line up with each other
+// and with the label beside them.
+func navKeyCapClass() string {
+	return "inline-flex h-[18px] items-center justify-center gap-[2px] rounded bg-console-bg-3 px-[5px] font-console-mono leading-none text-console-ink-65"
+}
+
+// navKeyGlyphs are the key glyphs no IBM Plex face carries, drawn as icons
+// (paths on a 24px grid): as text they fall back to a platform font that
+// sits lower and smaller than the mono text beside them, and differently
+// on every OS. The site search draws the same shapes
+// (ui/widgets/site-search/SearchPopup.tsx).
+var navKeyGlyphs = map[string]string{
+	"⌘": "M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3",
+	"↵": "M9 10l-5 5 5 5M20 4v7a4 4 0 0 1-4 4H4",
+	"⇧": "M9 18v-6H5l7-7 7 7h-4v6H9z",
+}
+
+// navKeySegs splits a key label into its icon glyphs and the text runs
+// between them: "⇧tab" is ["⇧", "tab"].
+func navKeySegs(key string) []string {
+	var segs []string
+	text := ""
+	for _, r := range key {
+		if g := string(r); navKeyGlyphs[g] != "" {
+			if text != "" {
+				segs = append(segs, text)
+				text = ""
+			}
+			segs = append(segs, g)
+			continue
+		}
+		text += string(r)
+	}
+	if text != "" {
+		segs = append(segs, text)
+	}
+	return segs
+}
+
+// navKeyGlyph draws one of navKeyGlyphs.
+templ navKeyGlyph(glyph string) {
+	<svg class="h-[11px] w-[11px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={ navKeyGlyphs[glyph] }></path></svg>
+}

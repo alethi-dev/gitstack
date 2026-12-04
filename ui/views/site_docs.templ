@@ -1,0 +1,243 @@
+package views
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/alethi-dev/gitstack/ui"
+	"github.com/alethi-dev/gitstack/ui/components"
+)
+
+// DocsPage is one docs page in the reader frame: the crumb with Copy as
+// markdown, the Docs card on the left, the article card (its source file,
+// section and date) with prev / next under it, and "On this page" and Next
+// on the right. Focus mode (f, or the nav's Focus button) folds the side
+// columns away; hovering the left edge brings back a rail with the page
+// list and the contents.
+templ DocsPage(d DocsPageData) {
+	@SiteLayout(d.SEO) {
+		@SiteNav(SiteNavProps{Active: "docs", Tools: siteFocusToggle()})
+		@SiteScrollTop()
+		@siteReaderFrame(readerFrame{
+			Crumbs: []SiteCrumb{
+				{Label: "docs", Href: DocsHomeHref()},
+				{Label: strings.ToLower(d.SectionLabel), Href: d.SectionHref},
+				{Label: d.Title},
+			},
+			Actions: copyMarkdownButton(d.MarkdownURL, "Copy this page as markdown"),
+			Left:    docsCard(d.Nav, d.Title),
+			Right:   docsRight(d),
+			Slide:   docsSlide(d),
+		}) {
+			<article class="rd-card rd-article">
+				<div class="rd-card-head">
+					@fileGlyph()
+					<span class="rd-file">{ d.File }</span>
+					<span class="rd-card-end">
+						@readerChip(d.SectionLabel, "")
+						if d.Date != "" {
+							<span class="rd-date">{ d.Date }</span>
+						}
+					</span>
+				</div>
+				<div class="rd-article-body" data-site-article>
+					<div
+						class="site-prose"
+						if d.SrcFile != "" {
+							data-src-file={ d.SrcFile }
+						}
+					>
+						@readerTitle(d.HeadHTML, d.Title)
+						@templ.Raw(d.BodyHTML)
+					</div>
+				</div>
+			</article>
+			@readerPrevNext("Previous", "Next", d.Prev, d.Next, "")
+		}
+		@siteIslands(d.Islands)
+		<script src={ ui.AssetURL("site-docs.js") } defer></script>
+	}
+}
+
+// docsRight is a doc's right column: "On this page", then the Next card.
+templ docsRight(d DocsPageData) {
+	<div class="rd-stack">
+		@readerTOCCard(d.TOC)
+		if d.Next != nil {
+			<a href={ templ.SafeURL(d.Next.Href) } class="rd-card rd-next">
+				@readerCardHead("Next", strings.ToLower(d.Next.Section))
+				<span class="rd-next-body">
+					<span class="rd-next-title">{ d.Next.Title }</span>
+					@arrowGlyph(14)
+				</span>
+			</a>
+		}
+	</div>
+}
+
+// docsSlide is the focus-mode rail on a doc: the page list, then the
+// contents.
+templ docsSlide(d DocsPageData) {
+	@docsTree(d.Nav)
+	if len(d.TOC) > 0 {
+		@readerSub("On this page")
+		@readerTOC(d.TOC)
+	}
+}
+
+// siteIslands mounts the search island and loads the widget bootstrap
+// (the blog minimap's mount sits in BlogPost's rail; its chunk is among
+// the preloads). The bootstrap module is referenced from the body, so a
+// boosted visit from a page without islands loads it; after that the
+// loaded module remounts the islands on every swap.
+templ siteIslands(is SiteIslands) {
+	if is.BootstrapSrc != "" {
+		@components.ModulePreloads(is.Preloads)
+		@components.WidgetMount("site-search", "site-search", is.SearchSrc, siteSearchProps{IndexURL: is.SearchIndexURL})
+		<script type="module" src={ is.BootstrapSrc }></script>
+	}
+}
+
+// SiteSearch is the search island the bar's search trigger opens, for a
+// page that mounts no other site island (the homepage, the changelog, the
+// legal pages).
+templ SiteSearch(is SiteIslands) {
+	@siteIslands(is)
+}
+
+// siteFocusChrome is what focus mode adds at the page's edge: a hint at
+// the left edge, where hovering slides the rail in. Hidden outside focus
+// mode.
+templ siteFocusChrome() {
+	<div class="sd-edge-hint" title="Hover for navigation" aria-hidden="true">
+		<div></div>
+		<div></div>
+		<div></div>
+	</div>
+}
+
+// siteExitFocus is focus mode's Exit focus button, rendered with the crumb
+// row's actions and fixed in place by site-docs.css so it stays in reach
+// at any scroll; hidden outside focus mode. Esc exits too.
+templ siteExitFocus() {
+	<button type="button" class="gs-btn gs-btn-secondary sd-exit-focus" title="Exit focus mode (Esc)" data-site-focus-toggle>
+		<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<polyline points="4 14 10 14 10 20"></polyline>
+			<polyline points="20 10 14 10 14 4"></polyline>
+			<line x1="14" y1="10" x2="21" y2="3"></line>
+			<line x1="3" y1="21" x2="10" y2="14"></line>
+		</svg>
+		Exit focus
+	</button>
+}
+
+// siteSlideRail is the focus-mode rail: a strip along the left edge that,
+// hovered, slides in a panel with the page list and the contents. Pure CSS
+// (the strip's :hover reveals the panel next to it).
+templ siteSlideRail() {
+	<div class="sd-slide-edge" aria-hidden="true"></div>
+	<nav class="sd-slide" aria-label="Pages">
+		{ children... }
+	</nav>
+}
+
+// docsCard is the Docs card: every doc under its section's mono caps
+// sub-heading (each with a copy-all-as-markdown button), then Updates with
+// the Changelog. On phones it collapses under a button naming current.
+templ docsCard(nav DocsNav, current string) {
+	<nav class="rd-card" aria-label="Docs" data-site-picker>
+		@readerDisclosure("Docs", current)
+		@readerCardHead("Docs", countLabel(nav.Pages, "page", "pages"))
+		<div class="rd-card-body" data-site-picker-panel>
+			@docsTree(nav)
+		</div>
+	</nav>
+}
+
+// docsTree is the docs page list, grouped by section, then Updates. A
+// section's label folds its list away; site-docs.js remembers which are
+// folded and keeps the current page's section open.
+templ docsTree(nav DocsNav) {
+	for _, sec := range nav.Sections {
+		<div class="rd-sec" data-site-sec={ sec.Key }>
+			<div class="rd-sub">
+				<button type="button" class="rd-sub-toggle" aria-expanded="true" data-site-sec-toggle>
+					<span>{ sec.Label }</span>
+					@chevronGlyph()
+				</button>
+				@copyMarkdownIcon(sec.MarkdownURL, "Copy all "+strings.ToLower(sec.Label)+" as markdown")
+			</div>
+			@readerList(sec.Pages)
+		</div>
+	}
+	@readerSub("Updates")
+	@readerList([]SiteNavLink{{Href: "/changelog", Title: "Changelog", Active: nav.ChangelogActive}})
+}
+
+// readerList is a card's list of pages, the current one accented.
+templ readerList(pages []SiteNavLink) {
+	<ul class="rd-list">
+		for _, p := range pages {
+			<li>
+				<a
+					href={ templ.SafeURL(p.Href) }
+					class={ "rd-row", templ.KV("is-active", p.Active) }
+					if p.Active {
+						aria-current="page"
+					}
+				>{ p.Title }</a>
+			</li>
+		}
+	</ul>
+}
+
+// copyMarkdownIcon is the bare copy glyph beside a section label.
+templ copyMarkdownIcon(url, title string) {
+	<button type="button" class="sd-copy-icon" title={ title } aria-label={ title } data-site-copy-md={ url }>
+		<span class="sd-copy-idle">
+			@copyGlyph(11)
+		</span>
+		<span class="sd-copy-done">
+			@checkGlyph(11)
+		</span>
+	</button>
+}
+
+templ copyGlyph(size int) {
+	<svg width={ strconv.Itoa(size) } height={ strconv.Itoa(size) } viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+		<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+	</svg>
+}
+
+templ checkGlyph(size int) {
+	<svg width={ strconv.Itoa(size) } height={ strconv.Itoa(size) } viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<polyline points="20 6 9 17 4 12"></polyline>
+	</svg>
+}
+
+// SiteNotFound is the 404 page for an unknown docs or blog address: the
+// section's nav and a link back to the section.
+templ SiteNotFound(d SiteNotFoundData) {
+	@SiteLayout(SiteSEO{
+		Title:       "Page not found | GitStack",
+		Description: "This page does not exist.",
+		Path:        "/" + d.Section,
+		Robots:      "noindex",
+	}) {
+		@SiteNav(SiteNavProps{Active: d.Section})
+		<main class="sd-notfound">
+			<p class="sd-notfound-code">404</p>
+			<h1>Page not found</h1>
+			if d.Section == "blog" {
+				<p>There is no blog post at this address.</p>
+				<a href="/blog">Back to the blog <span aria-hidden="true">→</span></a>
+			} else {
+				<p>There is no docs page at this address.</p>
+				<a href={ templ.URL(DocsHomeHref()) }>Back to the docs <span aria-hidden="true">→</span></a>
+			}
+		</main>
+		@siteIslands(d.Islands)
+		<script src={ ui.AssetURL("site-docs.js") } defer></script>
+	}
+}

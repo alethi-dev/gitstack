@@ -1,0 +1,190 @@
+package views
+
+import "github.com/alethi-dev/gitstack/ui"
+
+// ChangelogDescription is the /changelog page's meta description and the
+// RSS channel's description.
+const ChangelogDescription = "What's new in GitStack. The web app updates continuously; the gs CLI ships as numbered releases."
+
+// ChangelogPageData is the public /changelog page: every entry, newest
+// first, grouped by day, with its rendered body.
+type ChangelogPageData struct {
+	Days []ChangelogDay
+	// Docs is the Docs card, its Changelog row current.
+	Docs DocsNav
+	// Islands carries the docs and blog search, which the page's nav opens.
+	Islands SiteIslands
+}
+
+// ChangelogDay is one day's card on /changelog.
+type ChangelogDay struct {
+	// ID is the card's anchor, day-YYYY-MM-DD.
+	ID      string
+	ISODate string // YYYY-MM-DD
+	Date    string // "Oct 4, 2026"
+	// Releases are the gs versions whose newest entry is dated this day,
+	// newest first.
+	Releases []string
+	Entries  []ChangelogPageEntry
+}
+
+// ChangelogPageEntry is one entry on /changelog.
+type ChangelogPageEntry struct {
+	Slug    string
+	Title   string
+	Summary string
+	// BodyHTML is the entry's markdown body rendered for the site; "" shows
+	// Summary instead.
+	BodyHTML  string
+	Web       bool
+	CLI       bool
+	GSVersion string
+	Fix       bool
+	Link      string
+	LinkLabel string
+	// VersionAnchor is gs-<version> on the newest entry of each gs release,
+	// the extra anchor the gs upgrade nudge links to; "" elsewhere.
+	VersionAnchor string
+}
+
+var changelogFilters = []struct{ Key, Label string }{
+	{"all", "All"},
+	{"web", "Web app"},
+	{"cli", "gs CLI"},
+}
+
+// ChangelogPage is /changelog in the reader frame, under Docs: the crumb
+// with the All / Web app / gs CLI filter and RSS, the Docs card on the
+// left, one card per day in the middle (its date, the gs releases it
+// shipped, its entries), and the days on the right. Each entry is
+// anchored by its slug, and the newest entry of each gs release also by
+// gs-<version>. changelog.js filters the entries and hides empty days.
+templ ChangelogPage(d ChangelogPageData) {
+	@SiteLayout(SiteSEO{
+		Title:       "Changelog | GitStack",
+		Description: ChangelogDescription,
+		Path:        "/changelog",
+		Feed:        &SiteFeed{Title: "GitStack Changelog", URL: SiteOrigin + "/changelog.xml"},
+	}) {
+		@SiteNav(SiteNavProps{Active: "docs"})
+		@SiteScrollTop()
+		<div data-changelog>
+			@siteReaderFrame(readerFrame{
+				Crumbs:  []SiteCrumb{{Label: "docs", Href: DocsHomeHref()}, {Label: "changelog"}},
+				Heading: true,
+				Actions: changelogActions(),
+				Left:    docsCard(d.Docs, "Changelog"),
+				Right:   changelogDaysCard(d.Days),
+			}) {
+				<div class="rd-days">
+					<p class="rd-card rd-empty" data-changelog-empty hidden?={ len(d.Days) > 0 }>Nothing here yet.</p>
+					for _, day := range d.Days {
+						@changelogDay(day)
+					}
+				</div>
+			}
+		</div>
+		@SiteSearch(d.Islands)
+		<script src={ ui.AssetURL("changelog.js") } defer></script>
+		<script src={ ui.AssetURL("site-docs.js") } defer></script>
+	}
+}
+
+// changelogActions are the crumb's filter and RSS link.
+templ changelogActions() {
+	<div class="rd-seg" role="radiogroup" aria-label="Show">
+		for _, f := range changelogFilters {
+			<button type="button" role="radio" class="rd-seg-btn" aria-checked={ boolString(f.Key == "all") } data-changelog-filter={ f.Key }>{ f.Label }</button>
+		}
+	</div>
+	@rssButton("/changelog.xml")
+}
+
+// changelogDay is one day's card: date, releases, entry count, entries.
+templ changelogDay(day ChangelogDay) {
+	<section class="rd-card rd-day" id={ day.ID } data-changelog-day>
+		<div class="rd-card-head">
+			<h2 class="rd-day-date"><time datetime={ day.ISODate }>{ day.Date }</time></h2>
+			for _, v := range day.Releases {
+				@readerChip("gs "+v, "amber")
+			}
+			<span class="rd-card-end" data-changelog-count>{ countLabel(len(day.Entries), "change", "changes") }</span>
+		</div>
+		for _, e := range day.Entries {
+			@changelogEntry(e)
+		}
+	</section>
+}
+
+// changelogDaysCard is "On this page": the days, each with the releases
+// it shipped or a Web chip.
+templ changelogDaysCard(days []ChangelogDay) {
+	if len(days) > 0 {
+		<nav class="rd-card" aria-label="On this page">
+			@readerCardHead("On this page", countLabel(len(days), "day", "days"))
+			<div class="rd-toc" data-site-toc>
+				for _, day := range days {
+					<a href={ templ.SafeURL("#" + day.ID) } class="rd-toc-row" data-site-toc-link={ day.ID } data-changelog-toc={ day.ID }>
+						<span>{ day.Date }</span>
+						<span class="rd-toc-end">
+							if len(day.Releases) > 0 {
+								@readerChip("gs "+day.Releases[0], "amber")
+							} else {
+								@readerChip("Web", "blue")
+							}
+						</span>
+					</a>
+				}
+			</div>
+		</nav>
+	}
+}
+
+// changelogEntryAttrs are what changelog.js filters by, and the anchor.
+func changelogEntryAttrs(e ChangelogPageEntry) templ.Attributes {
+	attrs := templ.Attributes{"id": e.Slug, "data-slug": e.Slug}
+	if e.Web {
+		attrs["data-web"] = true
+	}
+	if e.CLI {
+		attrs["data-cli"] = true
+	}
+	return attrs
+}
+
+templ changelogTags(e ChangelogPageEntry) {
+	if e.Web {
+		@readerChip("Web", "blue")
+	}
+	if e.GSVersion != "" {
+		@readerChip("CLI "+e.GSVersion, "amber")
+	}
+	if e.Fix {
+		@readerChip("Fix", "")
+	}
+}
+
+templ changelogEntry(e ChangelogPageEntry) {
+	<article class="rd-ent" { changelogEntryAttrs(e)... }>
+		if e.VersionAnchor != "" {
+			<span class="rd-anchor" id={ e.VersionAnchor } aria-hidden="true"></span>
+		}
+		<div class="rd-chips">
+			@changelogTags(e)
+		</div>
+		<h3 class="rd-ent-title"><a href={ templ.SafeURL("#" + e.Slug) }>{ e.Title }</a></h3>
+		<div class="rd-ent-body site-prose">
+			if e.BodyHTML != "" {
+				@templ.Raw(e.BodyHTML)
+			} else {
+				<p class="rd-ent-summary">{ e.Summary }</p>
+			}
+		</div>
+		if e.Link != "" && e.LinkLabel != "" {
+			<a href={ templ.SafeURL(e.Link) } class="rd-ent-link">
+				{ e.LinkLabel }
+				@arrowGlyph(12)
+			</a>
+		}
+	</article>
+}

@@ -1,0 +1,468 @@
+package views
+
+import "strconv"
+
+// AdminRepoRow is one row of the /admin/repos table, display strings
+// preformatted by the handler.
+type AdminRepoRow struct {
+	Namespace string
+	Name      string
+	Private   bool
+	// OwnerKind is "user" or "org"; OwnerURL links the namespace (a user's
+	// admin page, or this table filtered to an org).
+	OwnerKind string
+	OwnerURL  string
+	People    int
+	// ReviewsKnown is false when the review scan failed (the cell shows a
+	// dash); NeedsRebase counts the open reviews flagged needs-rebase.
+	ReviewsKnown bool
+	OpenReviews  int
+	NeedsRebase  int
+	Disk         string
+	// Mirror is "ok" (synced), "fail", "pending" (enabled, no branch
+	// confirmed on GitHub yet), or "off"; MirrorLabel is the cell text and
+	// MirrorTitle the full timestamp or error.
+	Mirror       string
+	MirrorLabel  string
+	MirrorTitle  string
+	Created      string
+	CreatedTitle string
+}
+
+// AdminReposData is the /admin/repos view-model. Segments count every repo;
+// Rows arrive filtered (segment, visibility, ?q=), sorted, and cut to one
+// page. Matches is the filtered count, Total the repo count.
+type AdminReposData struct {
+	Query        string
+	Segments     []AdminSegment
+	Visibilities []AdminSelectOption
+	Hidden       []AdminParam
+	Columns      []AdminColumn
+	Rows         []AdminRepoRow
+	Matches      int
+	Total        int
+	Pager        AdminPager
+	// Aside is the section head's facts: the repo count, the total disk,
+	// the mirror count and how old the measurements are.
+	Aside []string
+	// Unavailable renders the empty state instead of the table: the server
+	// is wired without the admin data providers or the read failed.
+	Unavailable bool
+}
+
+// AdminRepoCollaborator is one grant on the repo detail page.
+type AdminRepoCollaborator struct {
+	Handle string
+	Role   string
+}
+
+// AdminOpenReviewRow is one open review on the repo detail page.
+type AdminOpenReviewRow struct {
+	ReviewID    string
+	Title       string
+	Author      string
+	Branch      string
+	NeedsRebase bool
+}
+
+// AdminRepoDetailData is the /admin/repos/{ns}/{name} view-model. Scalar
+// facts arrive preformatted (disk size) so the template stays declarative.
+type AdminRepoDetailData struct {
+	Namespace     string
+	Name          string
+	Owner         string
+	Visibility    string
+	DefaultBranch string
+	// Created is the creation date ("Jun 10, 2026").
+	Created  string
+	DiskSize string
+
+	Collaborators []AdminRepoCollaborator
+
+	ReviewsOpen      int
+	ReviewsLanded    int
+	ReviewsAbandoned int
+	OpenReviews      []AdminOpenReviewRow
+
+	MirrorEnabled bool
+	// MirrorState is the list's mirror state: "ok", "fail", "pending" or
+	// "off".
+	MirrorState string
+	MirrorSlug  string
+	// LastMirror is the last push to GitHub ("2m ago", "never"), with the
+	// full time as LastMirrorTitle.
+	LastMirror      string
+	LastMirrorTitle string
+	LastMirrorErr   string
+	OpenIssueCount  int
+
+	// Policy and CI are the landing policy's and the CI connector's one
+	// line each, nil when they could not be read (or the server connects
+	// no CI service). Storage is the storage core's state of the repo, nil
+	// on a server without the storage view.
+	Policy  *AdminRepoLine
+	CI      *AdminRepoLine
+	Storage *AdminRepoStorage
+
+	Unavailable bool
+}
+
+// AdminRepoLine is one summary row's line and the tone of its dot (none
+// when all is well).
+type AdminRepoLine struct {
+	Status string
+	Tone   SettingsTone
+}
+
+// AdminRepoStorage is the repo page's Storage row: the repo's state chip
+// ("" when the storage could not answer), its last checks or why it could
+// not answer, and the repo's storage page.
+type AdminRepoStorage struct {
+	State string
+	Sub   string
+	URL   string
+}
+
+templ AdminReposPage(head AdminHeader, data AdminReposData) {
+	@adminSectionsShell(head, "Repos", "repos") {
+		@adminSection("repos", "Repos", adminPageMeta(data.Aside)) {
+			if data.Unavailable {
+				@adminDataUnavailable()
+			} else {
+				<div class="flex min-w-0">
+					@adminSegmentedFilter("Show repos", data.Segments)
+				</div>
+				<form method="get" action="/admin/repos" class={ adminToolbarClass() } role="search" data-admin-toolbar>
+					@adminSearchInput(data.Query, "Repo or owner", "Filter repos by name or owner")
+					@adminFilterSelect("visibility", "Visibility", data.Visibilities)
+					@adminHiddenParams(data.Hidden)
+					<button type="submit" class={ adminApplyBtnClass() }>Apply</button>
+				</form>
+				if len(data.Rows) == 0 {
+					if data.Total == 0 {
+						@adminEmptyRows("No repos yet.")
+					} else {
+						@adminEmptyRows("No matching repos.")
+					}
+				} else {
+					// relative contains the sr-only labels, which would otherwise escape
+					// the scroll frame and widen the page on a phone.
+					<div class="relative overflow-x-auto rounded border border-console-line-strong bg-console-bg-1">
+						<table class={ settingsTableClass() }>
+							<caption class="sr-only">Repositories</caption>
+							@adminTableHead(data.Columns)
+							<tbody>
+								for _, row := range data.Rows {
+									@adminRepoTableRow(row)
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+				@adminPager(data.Pager)
+				@adminListsScript()
+			}
+		}
+	}
+}
+
+// adminRepoTableRow is one repo row. The repo name is the row's real link;
+// the rest of the row forwards clicks to it (admin-lists.js). A failing
+// mirror tints the row; the mirror cell says "failing" in words. Names are
+// sans; counts, sizes, the mirror's time and the date are mono.
+templ adminRepoTableRow(row AdminRepoRow) {
+	<tr data-admin-repo={ row.Namespace + "/" + row.Name } data-admin-row data-admin-alert?={ row.Mirror == "fail" } class={ adminRowClass(row.Mirror == "fail") }>
+		<td class="px-3.5 py-2.5">
+			<div class="flex items-center gap-2">
+				if row.Private {
+					<span class="inline-flex text-console-ink-50" role="img" aria-label="Private">
+						@icoLock("w-3.5 h-3.5")
+					</span>
+				} else {
+					<span class="inline-flex text-console-ink-50" role="img" aria-label="Public">
+						@icoGlobe("w-3.5 h-3.5")
+					</span>
+				}
+				<a class={ adminRowLinkClass() } href={ templ.URL("/admin/repos/" + row.Namespace + "/" + row.Name) } data-admin-row-link><span class="text-console-ink-65">{ row.Namespace }/</span><span class="text-console-ink-95 font-medium">{ row.Name }</span></a>
+			</div>
+		</td>
+		<td class="px-3.5 py-2.5">
+			<span class="inline-flex items-center gap-2">
+				<a class={ "text-console-ink-80 hover:text-console-blue " + adminRowLinkClass() } href={ templ.URL(row.OwnerURL) }>{ row.Namespace }</a>
+				<span class={ adminChipToneClass("") } data-admin-owner-kind={ row.OwnerKind }>{ adminRepoOwnerKindLabel(row.OwnerKind) }</span>
+			</span>
+		</td>
+		<td class="px-3.5 py-2.5 text-right text-console-ink-80 font-console-mono text-[12px]">{ strconv.Itoa(row.People) }</td>
+		<td class="px-3.5 py-2.5 text-right font-console-mono text-[12px]" data-admin-reviews>
+			if row.ReviewsKnown {
+				<span class="text-console-ink-80">{ strconv.Itoa(row.OpenReviews) }</span>
+				if row.NeedsRebase > 0 {
+					<span class="text-console-amber">({ strconv.Itoa(row.NeedsRebase) } need rebase)</span>
+				}
+			} else {
+				<span class="text-console-ink-50" title="The review scan failed; the server log has the error.">-</span>
+			}
+		</td>
+		<td class="px-3.5 py-2.5 text-right text-console-ink-80 font-console-mono text-[12px]">{ row.Disk }</td>
+		<td class="px-3.5 py-2.5 font-console-mono text-[12px]" data-admin-mirror={ row.Mirror }>
+			<span class={ "inline-flex items-center gap-[7px] " + adminMirrorTextClass(row.Mirror) } title={ row.MirrorTitle }>
+				<span class={ adminMirrorDotClass(row.Mirror) } aria-hidden="true"></span>
+				{ row.MirrorLabel }
+			</span>
+		</td>
+		<td class="px-3.5 py-2.5 text-console-ink-65 font-console-mono text-[12px]" title={ row.CreatedTitle }>{ row.Created }</td>
+		@adminRowChevron()
+	</tr>
+}
+
+func adminRepoOwnerKindLabel(kind string) string {
+	if kind == "org" {
+		return "Org"
+	}
+	return "User"
+}
+
+func adminMirrorTextClass(state string) string {
+	switch state {
+	case "ok":
+		return "text-console-add"
+	case "fail":
+		return "text-console-del"
+	case "pending":
+		return "text-console-amber"
+	default:
+		return "text-console-ink-50"
+	}
+}
+
+func adminMirrorDotClass(state string) string {
+	base := "inline-block shrink-0 size-[7px] rounded-full "
+	switch state {
+	case "ok":
+		return base + "bg-console-add"
+	case "fail":
+		return base + "bg-console-del"
+	case "pending":
+		return base + "bg-console-amber"
+	default:
+		return base + "bg-console-ink-38"
+	}
+}
+
+templ AdminRepoDetailPage(head AdminHeader, data AdminRepoDetailData) {
+	@adminSectionsShell(head, "Repo: "+data.Namespace+"/"+data.Name, "repos") {
+		@adminRepoHead("Repos", "/admin/repos", data.Namespace, data.Name, adminRepoHeadSub(data), true, adminRepoVisibilityChip(data.Visibility))
+		if data.Unavailable {
+			@adminDataUnavailable()
+		} else {
+			@adminSection("repository", "Repository", nil) {
+				@adminRowGrid() {
+					@adminRow(AdminRow{Title: "Owner", Sub: data.Owner, MonoSub: true, Attrs: templ.Attributes{"data-admin-repo-fact": "owner"}}) {
+						if data.Owner != "" {
+							@adminRowButton("User", "/admin/users/"+data.Owner, false, nil)
+						}
+					}
+					@adminRow(AdminRow{Title: "Default branch", Sub: adminDash(data.DefaultBranch), MonoSub: true, Attrs: templ.Attributes{"data-admin-repo-fact": "branch"}})
+					@adminRow(AdminRow{Title: "Reviews", Sub: adminRepoReviewCounts(data), MonoSub: true, Attrs: templ.Attributes{"data-admin-repo-fact": "reviews"}})
+					if data.Policy != nil {
+						@adminRow(AdminRow{Title: "Landing policy", Dot: data.Policy.Tone, Sub: data.Policy.Status, MonoSub: true, Attrs: templ.Attributes{"data-admin-repo-fact": "policy"}})
+					}
+					if data.CI != nil {
+						@adminRow(AdminRow{Title: "CI connector", Dot: data.CI.Tone, Sub: data.CI.Status, MonoSub: true, Attrs: templ.Attributes{"data-admin-repo-fact": "ci"}})
+					}
+					if data.Storage != nil {
+						@adminRow(AdminRow{Title: "Storage", Sub: data.Storage.Sub, MonoSub: true, Stack: true, Attrs: templ.Attributes{"data-admin-repo-fact": "storage"}}) {
+							if data.Storage.State != "" {
+								@adminStorageStateChip(data.Storage.State)
+							}
+							@adminRowButton("Explain", data.Storage.URL, false, templ.Attributes{"data-admin-repo-storage": data.Storage.URL})
+						}
+					}
+				}
+			}
+			@adminSection("github", "GitHub", nil) {
+				@adminRowGroup() {
+					@adminRow(AdminRow{Title: "Mirror", Sub: adminRepoMirrorSub(data), MonoSub: data.MirrorSlug != "", Attrs: templ.Attributes{"data-admin-repo-fact": "mirror"}}) {
+						@adminRepoMirrorChip(data.MirrorState)
+					}
+					if data.MirrorEnabled {
+						@adminRow(AdminRow{Title: "Last push to GitHub", Sub: data.LastMirror, MonoSub: true, Attrs: templ.Attributes{"data-admin-repo-fact": "last-mirror", "title": data.LastMirrorTitle}})
+					}
+					if data.LastMirrorErr != "" {
+						@adminRow(AdminRow{Title: "Last error", Dot: ToneRed, Sub: data.LastMirrorErr, MonoSub: true, Attrs: templ.Attributes{"data-admin-repo-fact": "mirror-error"}})
+					}
+					@adminRow(AdminRow{Title: "Open issues", Attrs: templ.Attributes{"data-admin-repo-fact": "issues"}}) {
+						<span class="font-console-mono text-[12px] text-console-ink-80">{ strconv.Itoa(data.OpenIssueCount) }</span>
+					}
+				}
+			}
+			if len(data.Collaborators) > 0 {
+				@adminSection("collaborators", "Collaborators", adminAside(strconv.Itoa(len(data.Collaborators)))) {
+					@adminRepoCollaboratorsTable(data.Collaborators)
+				}
+			}
+			if len(data.OpenReviews) > 0 {
+				@adminSection("open-reviews", "Open reviews", adminAside(strconv.Itoa(len(data.OpenReviews)))) {
+					@adminRepoReviewsTable(data.OpenReviews)
+				}
+			}
+		}
+	}
+}
+
+// adminRepoHead is a detail page's head (the repo page, a repo's storage
+// page): a crumb back to the list, the repo name, one sub line (mono when
+// it is data) and a chip on the right.
+templ adminRepoHead(crumb, crumbURL, ns, name, sub string, monoSub bool, chip templ.Component) {
+	<div class="flex flex-col gap-3.5 border-b border-console-line-strong pb-[18px]" data-admin-detail-head>
+		<a class="w-fit font-console-mono text-[11.5px] text-console-ink-50 no-underline hover:text-console-blue" href={ templ.URL(crumbURL) } data-admin-crumb>{ crumb } /</a>
+		<div class="flex flex-wrap items-center gap-x-3.5 gap-y-2">
+			<div class="flex min-w-0 flex-[1_1_240px] flex-col gap-1">
+				<h2 id="admin-detail-title" class="m-0 text-[20px] font-medium leading-tight text-console-ink-95 [overflow-wrap:anywhere]">
+					if name != "" {
+						<span class="text-console-ink-65">{ ns }/</span>{ name }
+					} else {
+						{ ns }
+					}
+				</h2>
+				if sub != "" {
+					<span class={ "text-console-ink-50 [overflow-wrap:anywhere]", templ.KV("font-console-mono text-[11.5px]", monoSub), templ.KV("text-[13px] leading-[1.5] text-console-ink-65", !monoSub) } data-admin-detail-sub>{ sub }</span>
+				}
+			</div>
+			if chip != nil {
+				@chip
+			}
+		</div>
+	</div>
+}
+
+// adminRepoHeadSub is the repo page head's line: when it was created and
+// its size on disk.
+func adminRepoHeadSub(data AdminRepoDetailData) string {
+	if data.Unavailable {
+		return ""
+	}
+	return "created " + data.Created + " · " + data.DiskSize + " on disk"
+}
+
+// adminRepoVisibilityChip is the head's Private or Public chip, nil when
+// the visibility is unknown.
+func adminRepoVisibilityChip(vis string) templ.Component {
+	switch vis {
+	case "private":
+		return adminChip("Private", "", templ.Attributes{"data-admin-chip": "private"})
+	case "public":
+		return adminChip("Public", "green", templ.Attributes{"data-admin-chip": "public"})
+	}
+	return nil
+}
+
+// adminRepoMirrorChip is the mirror's state as a chip with its mark.
+templ adminRepoMirrorChip(state string) {
+	<span class={ adminChipToneClass(adminRepoMirrorTone(state)) } data-admin-mirror={ state }>
+		switch state {
+			case "ok":
+				@icoCheck("size-[11px] flex-none")
+				Synced
+			case "fail":
+				@icoX("size-[11px] flex-none")
+				Failing
+			case "pending":
+				@icoClock("size-[11px] flex-none")
+				Pending
+			default:
+				Off
+		}
+	</span>
+}
+
+func adminRepoMirrorTone(state string) string {
+	switch state {
+	case "ok":
+		return "green"
+	case "fail":
+		return "red"
+	case "pending":
+		return "amber"
+	}
+	return ""
+}
+
+// adminRepoMirrorSub is the Mirror row's line: the GitHub repo it mirrors
+// to, or that it mirrors nowhere.
+func adminRepoMirrorSub(data AdminRepoDetailData) string {
+	if data.MirrorSlug != "" {
+		return data.MirrorSlug
+	}
+	if data.MirrorEnabled {
+		return "No GitHub repo linked"
+	}
+	return "Not mirrored to GitHub"
+}
+
+templ adminRepoCollaboratorsTable(collabs []AdminRepoCollaborator) {
+	<div class="relative overflow-x-auto rounded border border-console-line-strong bg-console-bg-1">
+		<table class={ settingsTableClass() }>
+			<caption class="sr-only">Collaborators</caption>
+			<thead>
+				<tr class="bg-console-bg-2 border-b border-console-line">
+					<th scope="col" class={ settingsTableHeadCellClass() }>User</th>
+					<th scope="col" class={ settingsTableHeadCellClass() }>Role</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, collab := range collabs {
+					<tr class={ settingsTableRowClass() } data-admin-collaborator={ collab.Handle }>
+						<td class="px-3.5 py-2.5">
+							<a class={ "text-console-ink-95 font-medium " + adminRowLinkClass() } href={ templ.URL("/admin/users/" + collab.Handle) }>{ collab.Handle }</a>
+						</td>
+						<td class="w-full px-3.5 py-2.5 text-console-ink-80 font-console-mono text-[12px]">{ collab.Role }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+templ adminRepoReviewsTable(reviews []AdminOpenReviewRow) {
+	<div class="relative overflow-x-auto rounded border border-console-line-strong bg-console-bg-1">
+		<table class={ settingsTableClass() }>
+			<caption class="sr-only">Open reviews</caption>
+			<thead>
+				<tr class="bg-console-bg-2 border-b border-console-line">
+					<th scope="col" class={ settingsTableHeadCellClass() }>Review</th>
+					<th scope="col" class={ settingsTableHeadCellClass() }>Title</th>
+					<th scope="col" class={ settingsTableHeadCellClass() }>Author</th>
+					<th scope="col" class={ settingsTableHeadCellClass() }>Stack</th>
+					<th scope="col" class={ settingsTableHeadCellClass() }><span class="sr-only">State</span></th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, review := range reviews {
+					<tr class={ settingsTableRowClass() } data-admin-open-review={ review.ReviewID }>
+						<td class="px-3.5 py-2.5 font-console-mono text-[12px] text-console-ink-95">{ review.ReviewID }</td>
+						<td class="px-3.5 py-2.5 min-w-[200px] whitespace-normal text-console-ink-95 [overflow-wrap:anywhere]">{ review.Title }</td>
+						<td class="px-3.5 py-2.5 text-console-ink-80">{ review.Author }</td>
+						<td class="px-3.5 py-2.5 text-console-ink-65 font-console-mono text-[12px]">{ StackLabel(ctx, review.Branch) }</td>
+						<td class="px-3.5 py-2.5 text-right">
+							if review.NeedsRebase {
+								<span class={ adminChipToneClass("amber") } data-admin-needs-rebase>
+									@icoWarnTriangle("size-[11px] flex-none")
+									Needs rebase
+								</span>
+							}
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+// adminRepoReviewCounts is the Reviews row's "N open, N landed, N
+// abandoned".
+func adminRepoReviewCounts(data AdminRepoDetailData) string {
+	return strconv.Itoa(data.ReviewsOpen) + " open, " +
+		strconv.Itoa(data.ReviewsLanded) + " landed, " +
+		strconv.Itoa(data.ReviewsAbandoned) + " abandoned"
+}

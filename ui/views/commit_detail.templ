@@ -1,0 +1,149 @@
+package views
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/alethi-dev/gitstack/ui"
+	"github.com/alethi-dev/gitstack/ui/components"
+)
+
+// CommitDetail renders a single commit's full message and its diff (vs the
+// first parent), reusing the shared diff-viewer widget for the delta. The
+// widget lazy-loads each file's hunks from data.DiffViewerProps.DiffUrl.
+templ CommitDetail(data CommitDetailData) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     data.Namespace + "/" + data.Name + " · " + data.ShortSHA,
+		CSRF:      data.CSRF,
+		BodyClass: "page-console page-commit-detail",
+		Namespace: data.Namespace,
+		Repo:      data.Name,
+	}) {
+		@ReviewStylesheet()
+		@components.ModulePreloads(data.ModulePreloads)
+		@ConsoleMain("max-w-console-lg") {
+			@ConsoleBanner() {
+				@ConsoleBannerKicker() {
+					Commit
+					<span class="text-console-blue normal-case tracking-normal">{ data.ShortSHA }</span>
+				}
+				<span class="ml-auto inline-flex flex-wrap items-center gap-2">
+					if data.OnDefault {
+						<span class="inline-flex items-center gap-2" data-testid="commit-nav">
+							@commitNavPill(data.NewerURL, "Newer", true)
+							@commitNavPill(data.OlderURL, "Older", false)
+						</span>
+					}
+					@ConsoleNavPill("/"+data.Namespace+"/"+data.Name, "Repo")
+					@ConsoleNavPill(data.HistoryURL, "History")
+				</span>
+			}
+			<section class="mb-5 px-4 py-4 border border-console-line-strong rounded bg-console-bg-1">
+						<h1 class="m-0 text-console-ink-95 font-sans text-[17px] font-semibold leading-snug">{ data.Subject }</h1>
+						if data.Body != "" {
+							<pre class="mt-3 mb-0 whitespace-pre-wrap break-words text-console-ink-80 font-console-mono text-[12px] leading-[1.5]">{ data.Body }</pre>
+						}
+						<div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-console-ink-50 font-console-mono text-[11px]">
+							<span class="text-console-ink-65">{ data.Author }</span>
+							<span class="text-console-ink-38">·</span>
+							<span title={ data.WhenAbs }>{ data.WhenRel }</span>
+							<span class="text-console-ink-38">·</span>
+							<span class="text-console-ink-65">{ data.ShortSHA }</span>
+							if data.ParentShortSHA != "" {
+								<span class="text-console-ink-38">·</span>
+								<span>parent <a class="text-console-blue no-underline hover:underline" href={ templ.URL("/" + data.Namespace + "/" + data.Name + "/commit/" + data.ParentSHA) }>{ data.ParentShortSHA }</a></span>
+							}
+							<span class="text-console-ink-38">·</span>
+							<span>{ strconv.Itoa(data.FileCount) } files <span class="text-console-add">+{ strconv.Itoa(data.AddedLines) }</span> <span class="text-console-del">-{ strconv.Itoa(data.RemovedLines) }</span></span>
+						</div>
+						if data.Landed != nil {
+							@commitLandedLine(*data.Landed)
+						}
+					</section>
+			<div class="diff-viewer-slot" data-testid="commit-diff" data-review-css-gate>
+				@components.WidgetMount("diff-viewer", "dv-1", data.DiffViewerSrc, data.DiffViewerProps)
+			</div>
+		}
+		if data.BootstrapSrc != "" {
+			<script type="module" src={ data.BootstrapSrc }></script>
+		}
+	}
+}
+
+// commitNavPill is one step along the default branch's first-parent
+// history: a pill with an arrow icon, or a dimmed one at an end (no href).
+templ commitNavPill(href, label string, newer bool) {
+	if href == "" {
+		<span class="gs-btn gs-btn-sm gs-btn-secondary" aria-disabled="true" title={ commitNavEndTitle(newer) }>
+			@commitNavLabel(label, newer)
+		</span>
+	} else {
+		<a class="gs-btn gs-btn-sm gs-btn-secondary" href={ templ.URL(href) } title={ commitNavTitle(newer) } data-testid={ "commit-" + strings.ToLower(label) }>
+			@commitNavLabel(label, newer)
+		</a>
+	}
+}
+
+templ commitNavLabel(label string, newer bool) {
+	if newer {
+		@icoArrowLeft("w-3 h-3")
+	}
+	<span>{ label }</span>
+	if !newer {
+		@icoArrowRight("w-3 h-3")
+	}
+}
+
+func commitNavTitle(newer bool) string {
+	if newer {
+		return "Newer commit on the default branch"
+	}
+	return "Older commit on the default branch"
+}
+
+func commitNavEndTitle(newer bool) string {
+	if newer {
+		return "The newest commit on the default branch"
+	}
+	return "The first commit on the default branch"
+}
+
+// commitLandedLine closes the commit card when a landed review brought the
+// commit onto its branch: which review, from which stack, who approved and
+// landed it and when, with ways to the review and into History.
+templ commitLandedLine(l CommitLanded) {
+	<div class="flex flex-wrap items-center gap-x-3 gap-y-2 mt-3 pt-3 border-t border-console-line text-console-ink-65 font-sans text-[13px] leading-relaxed" data-testid="commit-landed">
+		@icoMerge("w-4 h-4 shrink-0 text-console-landed")
+		// The 260px basis wraps the buttons under the text on phones instead
+		// of squeezing the text into a narrow column.
+		<span class="min-w-0 flex-[1_1_260px]">
+			Landed via
+			<a class="inline-block px-1.5 rounded-[5px] bg-console-blue-bg text-console-blue font-console-mono text-[11.5px] leading-[18px] no-underline hover:underline" href={ templ.URL(l.ReviewURL) }>{ l.ReviewID }</a>
+			if l.Branch != "" {
+				from <span class="text-console-ink-95 font-console-mono text-[12px]">{ StackLabel(ctx, l.Branch) }</span>
+			}
+			if len(l.Approvers) > 0 {
+				<span class="text-console-ink-38" aria-hidden="true">·</span>
+				approved by <span class="text-console-ink-95">{ strings.Join(l.Approvers, ", ") }</span>
+			}
+			if l.By.Handle != "" || l.At != "" {
+				<span class="text-console-ink-38" aria-hidden="true">·</span>
+				landed
+				if l.By.Handle != "" {
+					by
+					@historyPersonInline(l.By, "text-console-ink-95")
+				}
+				if l.At != "" {
+					<time datetime={ l.At } title={ l.WhenTitle } data-history-stamp>{ l.When }</time>
+				}
+			}
+		</span>
+		<span class="inline-flex shrink-0 items-center gap-2">
+			<a class={ commitLandedButtonClass } href={ templ.URL(l.ReviewURL) } data-testid="commit-landed-review">Open review</a>
+			<a class={ commitLandedButtonClass } href={ templ.URL(l.HistoryURL) } hx-boost="false" data-testid="commit-landed-history">See in history</a>
+		</span>
+	</div>
+	<script src={ ui.AssetURL("history.js") } defer></script>
+}
+
+const commitLandedButtonClass = "inline-flex items-center h-7 px-2.5 rounded-md border border-console-line-strong bg-console-bg-2 text-console-ink-95 text-[12.5px] no-underline whitespace-nowrap hover:bg-console-bg-3 hover:border-console-blue/60"

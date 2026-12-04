@@ -1,0 +1,227 @@
+package views
+
+// reviewRibbon is the header's first row: the stack's name (a link to its
+// branch, or a contributor lane's label), one segment per review bottom to
+// top, each linking to its review, and the viewed review's position. The
+// segments carry no CI, which is only known for the top review's tip.
+templ reviewRibbon(data ReviewPageData) {
+	<div class="c__rv-rib" data-testid="review-ribbon">
+		if IsLane(data.BranchName) {
+			<span class="c__rv-rib-stack" data-testid="review-lane" title={ StackLabel(ctx, data.BranchName) }>
+				@icoLayers("c__rv-rib-ico")
+				<span class="name">{ StackLabel(ctx, data.BranchName) }</span>
+			</span>
+		} else {
+			<a class="c__rv-rib-stack" href={ templ.URL(reviewBranchHref(data)) } title={ data.BranchName } data-testid="review-ribbon-stack">
+				@icoLayers("c__rv-rib-ico")
+				<span class="name">{ data.BranchName }</span>
+			</a>
+		}
+		if segs := reviewRibbonSegs(data); len(segs) > 0 {
+			// The fit box holds a zero-width spacer before the segments, so
+			// when even the narrowest segments do not fit beside the name
+			// they wrap onto a second line the box hides (review-panels.css).
+			<div class="c__rv-rib-fit" { reviewRibbonSegsStyle(len(segs))... }>
+				<span class="c__rv-rib-spacer" aria-hidden="true"></span>
+				@stackRibbonSegs(segs)
+			</div>
+		}
+		if pos := reviewRibbonPosition(data); pos.N > 0 {
+			<span class="c__rv-pos" data-testid="review-ribbon-position"><b>{ itoa(pos.N) }</b> of { itoa(pos.Of) }</span>
+		}
+	</div>
+}
+
+// stackRibbonSegs is one block per review of a stack, bottom to top, each
+// linking to its review and colored by its approval: the review header's
+// ribbon, and the rail of an issue that a stack names. The caller's box
+// hands the CSS the segment count (reviewRibbonSegsStyle).
+templ stackRibbonSegs(segs []reviewRibbonSeg) {
+	<nav class="c__rv-segs" aria-label="Reviews in this stack">
+		for _, seg := range segs {
+			<a
+				class={ reviewRibbonSegClass(seg) }
+				href={ templ.URL(seg.Href) }
+				title={ seg.Label }
+				aria-label={ seg.Label }
+				if seg.Current {
+					aria-current="page"
+				}
+				if seg.ReviewID != "" {
+					data-review-id={ seg.ReviewID }
+				}
+			></a>
+		}
+	</nav>
+}
+
+// reviewChip is the status chip beside the title: an icon and the state's
+// word ("Needs LGTM", "Ready"), in the state the review bar's status button
+// names. The server draws it (ReviewPageData.Chip); the action-panel
+// island then stamps data-state and the word from its live status, so the
+// two never disagree (headerChip.ts). Every state's icon is in the markup
+// and CSS shows the one data-state picks.
+templ reviewChip(data ReviewPageData, testid string) {
+	<span
+		class="c__rv-chip"
+		if testid != "" {
+			data-testid={ testid }
+		}
+		data-review-chip={ data.ReviewID }
+		data-state={ reviewChipState(data) }
+		aria-label={ reviewChipAria(data) }
+		role="img"
+	>
+		<span class="c__rv-chip-ico" data-for="ready">
+			@icoCircleCheck("")
+		</span>
+		<span class="c__rv-chip-ico" data-for="need cla">
+			@icoPerson("")
+		</span>
+		<span class="c__rv-chip-ico" data-for="running approval uncovered">
+			@icoClock("")
+		</span>
+		<span class="c__rv-chip-ico" data-for="syncing">
+			@icoSync("")
+		</span>
+		<span class="c__rv-chip-ico" data-for="failing rebase blocked">
+			@icoCircleX("")
+		</span>
+		<span class="c__rv-chip-ico" data-for="landed">
+			@icoMerge("")
+		</span>
+		<span class="c__rv-chip-ico" data-for="reverted">
+			@icoRevert("")
+		</span>
+		<span class="c__rv-chip-ico" data-for="abandoned">
+			@icoCircleMinus("")
+		</span>
+		<span class="c__rv-chip-ico" data-for="neutral">
+			@icoCircleDashed("")
+		</span>
+		<span class="word" data-chip-word aria-hidden="true">{ reviewChipLabel(data) }</span>
+	</span>
+}
+
+// reviewMeta is the row under the title: the author's avatar and handle
+// with the viewed patchset's age, who gave the review an LGTM, then the
+// review's size. A newer patch than the one viewed is a notice row.
+templ reviewMeta(data ReviewPageData) {
+	<div class="c__rv-meta" data-testid="review-meta">
+		if !data.IsUncovered && data.AuthorHandle != "" {
+			<span class="c__rv-person">
+				@reviewAvatar(data.AuthorHandle, data.AuthorAvatarURL)
+				<span class="handle" data-testid="review-author">{ data.AuthorHandle }</span>
+				if age := reviewMetaAge(data); age != "" {
+					<span class="age" data-testid="review-age">{ age }</span>
+				}
+			</span>
+		}
+		if lgtms := reviewMetaLGTMs(data); len(lgtms) > 0 {
+			<span class="c__rv-lgtms" data-testid="review-meta-lgtm">
+				@icoCheck("c__rv-lgtms-ico")
+				LGTM
+				<span class="avs" aria-hidden="true">
+					for _, l := range lgtms {
+						@reviewAvatar(l.Reviewer.Handle, l.Reviewer.AvatarURL)
+					}
+				</span>
+				<span class="who">{ reviewLGTMNames(lgtms) }</span>
+			</span>
+		}
+		if !data.NoPatchsets {
+			@reviewSize(data)
+		}
+	</div>
+}
+
+// reviewAvatar is a person's round avatar: their image over their initial,
+// which shows through when there is no image or it fails to load
+// (shell.js removes a broken [data-remove-on-error] image).
+templ reviewAvatar(handle, avatarURL string) {
+	<span class="c__rv-av" aria-hidden="true">
+		<span>{ navInitial(handle) }</span>
+		if avatarURL != "" {
+			<img src={ avatarURL } alt="" loading="lazy" data-remove-on-error/>
+		}
+	</span>
+}
+
+// reviewDescription is the review's own description, from its commits'
+// bodies (ReviewPageData.DescriptionHTML). Long text is clamped behind a
+// CSS-only more/less toggle (no script).
+templ reviewDescription(data ReviewPageData) {
+	<div class="c__rv-desc" data-testid="review-description">
+		if data.DescriptionClamp {
+			<input type="checkbox" id="rv-desc-more" class="c__rv-desc-toggle" aria-label="Show the whole description" hx-preserve/>
+		}
+		<div class="c__rv-desc-body c__rp-md" { userContentAttrs()... }>
+			@templ.Raw(data.DescriptionHTML)
+		</div>
+		if data.DescriptionClamp {
+			<label for="rv-desc-more" class="c__rv-desc-more">
+				<span class="more">more</span>
+				<span class="less">less</span>
+			</label>
+		}
+	</div>
+}
+
+// reviewStackDescription is the stack's description (issue #104) at the
+// top of the rail's Stack section, above the reviews: its first line as a
+// heading when it has one (StackDescriptionHeadHTML), then the rest,
+// clamped behind a CSS-only more/less toggle (no script) when long.
+templ reviewStackDescription(data ReviewPageData) {
+	<div class="c__rv-sdesc" data-testid="review-stack-description">
+		if data.StackDescriptionHeadHTML != "" {
+			<div class="c__rv-sdesc-head" { userContentAttrs()... }>
+				@templ.Raw(data.StackDescriptionHeadHTML)
+			</div>
+		}
+		if data.StackDescriptionClamp {
+			<input type="checkbox" id="rv-sdesc-more" class="c__rv-desc-toggle" aria-label="Show the whole stack description" hx-preserve/>
+		}
+		if data.StackDescriptionHTML != "" {
+			<div class="c__rv-desc-body c__rp-md" { userContentAttrs()... }>
+				@templ.Raw(data.StackDescriptionHTML)
+			</div>
+		}
+		if data.StackDescriptionClamp {
+			<label for="rv-sdesc-more" class="c__rv-desc-more">
+				<span class="more">more</span>
+				<span class="less">less</span>
+			</label>
+		}
+	</div>
+}
+
+// reviewSticky is the strip that pins to the top of the main pane once the
+// header scrolls away, so the review's state stays in view over the diff:
+// the chip, the id, the title and a mini ribbon, over an edge in the
+// state's colour. It repeats the header, so it is hidden from assistive
+// tech and holds nothing focusable. The review-layout island shows it
+// (stickyStrip.ts); the header's refresh swaps it out of band, and the
+// action-panel island stamps its chip as it does the header's.
+templ reviewSticky(data ReviewPageData) {
+	<div id="rv-sticky" class="c__rv-sticky" aria-hidden="true" data-testid="review-sticky">
+		<div class="c__rv-sticky-bar">
+			@reviewChip(data, "")
+			<span class="c__rv-tid">{ data.ReviewID }</span>
+			<span class="ttl">{ reviewPageTitle(data) }</span>
+			<span class="grow"></span>
+			if segs := reviewRibbonSegs(data); len(segs) > 0 {
+				<div class="c__rv-rib-fit" { reviewRibbonSegsStyle(len(segs))... }>
+					<span class="c__rv-rib-spacer"></span>
+					<span class="c__rv-segs">
+						for _, seg := range segs {
+							<span class={ reviewRibbonSegClass(seg) }></span>
+						}
+					</span>
+				</div>
+			}
+			if pos := reviewRibbonPosition(data); pos.N > 0 {
+				<span class="c__rv-pos"><b>{ itoa(pos.N) }</b> of { itoa(pos.Of) }</span>
+			}
+		</div>
+	</div>
+}

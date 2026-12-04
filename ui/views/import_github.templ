@@ -1,0 +1,599 @@
+package views
+
+import (
+	"strconv"
+
+	"github.com/alethi-dev/gitstack/ui"
+)
+
+// The Import from GitHub page's shared chrome and its Connect and Choose
+// steps. Types and the step rail live in import_github_types.go; the
+// Review and Progress steps in import_github_run.templ. import-github.js
+// (external, CSP script-src 'self') drives Choose's filter, selection
+// counts and plan meters, and the first-run install wait; every listener is
+// delegated, so the htmx swaps on this page need no scripts of their own.
+
+// importPage is the page frame: the console shell, the title and intro,
+// the step rail beside the step's body (children), and the sticky footer.
+templ importPage(c ImportChrome, step string, footer templ.Component) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     "Import from GitHub",
+		CSRF:      c.CSRF,
+		BodyClass: "page-console page-import",
+		Namespace: c.Namespace,
+	}) {
+		<main class="flex min-h-0 flex-col overflow-auto bg-console-bg-0" data-import-page={ step }>
+			<div class="mx-auto flex w-full max-w-[1100px] flex-1 flex-col gap-[22px] px-4 pt-7 pb-6">
+				<div class="flex flex-col gap-1.5">
+					@importTitle(c.Title, false)
+					<p class="m-0 max-w-[640px] text-[13.5px] leading-[1.5] text-console-ink-65">{ c.Intro }</p>
+				</div>
+				<div class="flex flex-wrap items-start gap-6">
+					@importRail(c.Rail)
+					<section class="flex min-w-0 flex-[999_1_560px] flex-col gap-4">
+						{ children... }
+					</section>
+				</div>
+			</div>
+			if footer != nil {
+				<footer class="sticky bottom-0 z-10 mt-7 border-t border-console-line-strong bg-console-bg-1 has-[[data-import-done=true]]:hidden">
+					@importFooterBar(false) {
+						@footer
+					}
+				</footer>
+			}
+			<script src={ ui.AssetURL("import-github.js") } defer></script>
+		</main>
+	}
+}
+
+// importTitle is the page heading. oob marks the copy a batch page refresh
+// swaps in, so "Importing" turns to "Imported" when the batch finishes.
+templ importTitle(title string, oob bool) {
+	<h1
+		id="import-title"
+		class="m-0 text-[22px] font-semibold leading-tight tracking-[-0.01em] text-console-ink-95"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>{ title }</h1>
+}
+
+// importFooterBar is the footer's content row. oob marks the copy a batch
+// page refresh swaps in.
+templ importFooterBar(oob bool) {
+	<div
+		id="import-footer"
+		class="mx-auto flex w-full max-w-[1100px] flex-wrap items-center gap-3 px-4 py-3"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		{ children... }
+	</div>
+}
+
+// importRail is the step list: a dot and the step's name over its status.
+// Steps the viewer can go back to are links.
+templ importRail(steps []ImportRailStep) {
+	@importRailNav(steps, false)
+}
+
+templ importRailNav(steps []ImportRailStep, oob bool) {
+	<nav
+		id="import-rail"
+		aria-label="Import steps"
+		class="flex max-w-[240px] flex-[1_1_200px] flex-col gap-0.5 max-console:max-w-none"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		for _, st := range steps {
+			if st.Href != "" && !st.Current {
+				<a href={ templ.SafeURL(st.Href) } class={ importRailItemClass(st.Current) } data-import-rail={ st.Key }>
+					@importRailBody(st)
+				</a>
+			} else {
+				<div
+					class={ importRailItemClass(st.Current) }
+					data-import-rail={ st.Key }
+					if st.Current {
+						aria-current="step"
+					}
+				>
+					@importRailBody(st)
+				</div>
+			}
+		}
+	</nav>
+}
+
+templ importRailBody(st ImportRailStep) {
+	<span class="mt-[5px] flex">
+		@settingsDot(st.Tone, "")
+	</span>
+	<span class="flex min-w-0 flex-col gap-0.5">
+		<span class="font-medium">{ st.Label }</span>
+		<span class="font-console-mono text-[11px] text-console-ink-50" data-import-rail-status>{ st.Status }</span>
+	</span>
+}
+
+func importRailItemClass(current bool) string {
+	base := "flex gap-2.5 rounded border px-2.5 py-[9px] text-[13px] no-underline "
+	if current {
+		return base + "border-console-line-strong bg-console-bg-1 text-console-ink-95"
+	}
+	return base + "border-transparent text-console-ink-65 hover:bg-console-bg-1 hover:text-console-ink-80"
+}
+
+// importChipClass is the page's status chip, square-cornered.
+func importChipClass(tone SettingsTone) string {
+	base := "inline-flex h-5 flex-none items-center gap-[5px] whitespace-nowrap rounded-[3px] border px-[7px] font-console-mono text-[10.5px] font-medium "
+	switch tone {
+	case ToneGreen:
+		return base + "border-console-add/35 bg-console-add-bg text-console-add"
+	case ToneRed:
+		return base + "border-console-del/40 bg-console-del-bg text-console-del"
+	case ToneAmber:
+		return base + "border-console-amber/35 bg-console-amber/10 text-console-amber"
+	case ToneBlue:
+		return base + "border-console-blue/40 bg-console-blue-bg text-console-blue"
+	default:
+		return base + "border-console-line-strong bg-transparent text-console-ink-65"
+	}
+}
+
+templ importChip(c ImportChip) {
+	<span class={ importChipClass(c.Tone) }>{ c.Label }</span>
+}
+
+// importCardHead is a card's mono uppercase header strip.
+templ importCardHead() {
+	<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1.5 border-b border-console-line bg-console-bg-2 px-3 py-[9px] font-console-mono text-[10px] uppercase tracking-[0.16em] text-console-ink-50">
+		{ children... }
+	</div>
+}
+
+func importCardClass() string {
+	return "overflow-hidden rounded border border-console-line-strong bg-console-bg-1"
+}
+
+// importAvatar is an account's GitHub avatar over its initial tile: the
+// initial shows when there is no avatar or the image fails to load
+// (shell.js drops a [data-remove-on-error] image that errors).
+templ importAvatar(login, avatarURL string, ready bool, small bool) {
+	<span
+		class={ "relative flex flex-none items-center justify-center overflow-hidden rounded-[3px] border border-console-line-strong bg-console-bg-2 font-console-mono font-semibold lowercase",
+			templ.KV("size-7 text-[12px]", !small), templ.KV("size-[22px] text-[11px]", small),
+			templ.KV("text-console-blue", ready), templ.KV("text-console-ink-50", !ready) }
+		aria-hidden="true"
+	>
+		{ importInitial(login) }
+		if avatarURL != "" {
+			<img class="absolute inset-0 size-full object-cover" src={ avatarURL } alt="" loading="lazy" data-remove-on-error/>
+		}
+	</span>
+}
+
+func importInitial(login string) string {
+	if login == "" {
+		return "?"
+	}
+	return string([]rune(login)[:1])
+}
+
+templ importLinkButton(l *ImportLink, small bool) {
+	if l != nil {
+		<a
+			class={ setBtnClass(importLinkKind(l), small) }
+			href={ templ.SafeURL(l.Href) }
+			if l.External || l.NewTab {
+				target="_blank"
+				rel="noopener"
+			}
+			if l.RefetchOnReturn {
+				data-import-refetch-on-return
+			}
+			if l.LeavesApp() {
+				hx-boost="false"
+			}
+		>
+			if l.External {
+				@GitHubMark("w-[13px] h-[13px] flex-none")
+			}
+			{ l.Label }
+		</a>
+	}
+}
+
+func importLinkKind(l *ImportLink) string {
+	if l.Primary {
+		return "primary"
+	}
+	return "neutral"
+}
+
+// importCallout is a tinted notice with an optional button.
+templ importCallout(tone SettingsTone, text string, action *ImportLink) {
+	<div class={ setCalloutClass(tone) + " flex-wrap items-center" } role="status">
+		<span class="min-w-[220px] flex-1">{ text }</span>
+		@importLinkButton(action, true)
+	</div>
+}
+
+// ImportConnectPage is step 1: the GitHub accounts the app can see, or the
+// first-run install walkthrough.
+templ ImportConnectPage(d ImportConnectData) {
+	@importPage(d.ImportChrome, ImportStepConnect, importConnectFooterFor(d)) {
+		if d.ActiveBatch != nil {
+			@importCallout(ToneBlue, "An import you started is still running.", d.ActiveBatch)
+		}
+		if d.Unconfigured {
+			@importCallout(ToneAmber, "GitHub import is not configured on this server.", nil)
+		} else if d.ReconnectURL != "" && d.FirstConnect {
+			@importConnect(d.ReconnectURL)
+		} else if d.ReconnectURL != "" {
+			@importReconnect(d.ReconnectURL)
+		} else if d.FirstRun {
+			@importFirstRun(d)
+		} else {
+			if d.Error != "" {
+				@importCallout(ToneAmber, d.Error, &ImportLink{Label: "Try again", Href: d.RefreshURL})
+			}
+			<div class={ importCardClass() } data-testid="import-accounts">
+				@importCardHead() {
+					<span>GitHub accounts</span>
+					<a class="tracking-[0.08em] text-console-blue no-underline hover:text-console-blue-soft" href={ templ.SafeURL(d.RefreshURL) }>Refresh</a>
+				}
+				for _, a := range d.Accounts {
+					@importAccountRow(a)
+				}
+			</div>
+			<div class="flex flex-wrap items-center justify-between gap-2.5 rounded border border-dashed border-console-line-strong px-3.5 py-3">
+				<span class="text-[12.5px] text-console-ink-65">Don't see an account? Install the app on it, then refresh this list.</span>
+				@importLinkButton(&ImportLink{Label: "Install on another account", Href: d.InstallURL, NewTab: true, RefetchOnReturn: true}, true)
+			</div>
+		}
+	}
+}
+
+// importReconnect is the one banner shown when the viewer's GitHub sign-in
+// can't be used: nothing about their accounts can be checked until they
+// authorize again.
+templ importReconnect(url string) {
+	<div class={ setCalloutClass(ToneAmber) + " flex-wrap items-center" } role="alert" data-testid="import-reconnect">
+		<span class="flex min-w-[240px] flex-1 flex-col gap-1">
+			<span class="font-medium text-console-ink-95">Reconnect GitHub</span>
+			<span>GitStack can't use your GitHub sign-in. It may have expired or been revoked. Reconnect to see the accounts you can import from.</span>
+		</span>
+		<a class={ setBtnClass("primary", true) } href={ templ.SafeURL(url) } hx-boost="false">
+			@GitHubMark("w-[13px] h-[13px] flex-none")
+			Reconnect GitHub
+		</a>
+	</div>
+}
+
+// importConnect is importReconnect for a viewer who has never connected
+// GitHub: their account has no GitHub to reconnect.
+templ importConnect(url string) {
+	<div class={ setCalloutClass(ToneBlue) + " flex-wrap items-center" } data-testid="import-connect">
+		<span class="flex min-w-[240px] flex-1 flex-col gap-1">
+			<span class="font-medium text-console-ink-95">Connect GitHub</span>
+			<span>Your account has no GitHub connected. Connect it to see the accounts you can import from.</span>
+		</span>
+		<a class={ setBtnClass("primary", true) } href={ templ.SafeURL(url) } hx-boost="false">
+			@GitHubMark("w-[13px] h-[13px] flex-none")
+			Connect GitHub
+		</a>
+	</div>
+}
+
+templ importAccountRow(a ImportAccountRow) {
+	<div
+		class={ "flex flex-wrap items-center gap-3 border-b border-console-line p-3.5 last:border-b-0", templ.KV("bg-console-amber/[0.04]", !a.Ready) }
+		data-import-account={ a.Login }
+	>
+		@importAvatar(a.Login, a.AvatarURL, a.Ready, false)
+		<div class="flex min-w-0 flex-[1_1_260px] flex-col gap-[3px]">
+			<div class="flex flex-wrap items-center gap-2">
+				<span class="font-console-mono text-[13px] font-semibold text-console-ink-95">{ a.Login }</span>
+				@importChip(ImportChip{Label: a.KindLabel})
+				for _, c := range a.Chips {
+					@importChip(c)
+				}
+			</div>
+			<span class="text-[12.5px] leading-[1.45] text-console-ink-65">
+				@importAccountDesc(a)
+			</span>
+		</div>
+		<span class="flex flex-none items-center gap-2">
+			@importChip(a.Status)
+			if a.Count != "" {
+				<span class="font-console-mono text-[11px] text-console-ink-50">{ a.Count }</span>
+			}
+		</span>
+		@importLinkButton(a.Action, true)
+	</div>
+}
+
+// importAccountDesc is an account's one line, its mono run inline with no
+// space around it (the copy carries its own spaces and punctuation).
+templ importAccountDesc(a ImportAccountRow) {
+	{ a.DescBefore }<span class="font-console-mono text-console-ink-80">{ a.DescMono }</span>{ a.DescAfter }
+}
+
+// importConnectFooterFor is the Connect step's footer, none on a server
+// without the GitHub App: the terminal's import needs the app too.
+func importConnectFooterFor(d ImportConnectData) templ.Component {
+	if d.Unconfigured {
+		return nil
+	}
+	return importConnectFooter(d)
+}
+
+templ importConnectFooter(d ImportConnectData) {
+	if d.ReconnectURL != "" || d.FirstRun {
+		<span class="font-console-mono text-[12px] text-console-ink-65">One repository from the terminal:</span>
+		<code class="rounded-[3px] border border-console-line bg-console-bg-0 px-1.5 py-0.5 font-console-mono text-[12px] text-console-ink-80">gs repo import github owner/repo</code>
+	} else {
+		<span class="font-console-mono text-[12px] text-console-ink-80">
+			{ countLabel(d.ReadyAccounts, "account", "accounts") + " ready · " + countLabel(d.AvailableRepos, "repository", "repositories") + " available" }
+		</span>
+		if d.AttentionAccounts > 0 {
+			<span class="font-console-mono text-[12px] text-console-amber">{ countLabel(d.AttentionAccounts, "account needs", "accounts need") + " attention" }</span>
+		}
+		<span class="flex-1"></span>
+		if d.ReadyAccounts > 0 {
+			<a class={ setBtnClass("primary", false) + " group" } href={ templ.SafeURL(d.ChooseURL) } data-import-busy>
+				@importBusySpinner()
+				Choose repositories
+			</a>
+		} else {
+			<span class={ setBtnClass("primary", false) } aria-disabled="true">Choose repositories</span>
+		}
+	}
+}
+
+// importFirstRun walks a viewer with no visible account through installing
+// the app. The Install button opens GitHub in a new tab; import-github.js
+// flips the card to its waiting state and reloads the page when GitHub
+// sends the viewer back (the install callback's completion page posts a
+// message to this tab).
+templ importFirstRun(d ImportConnectData) {
+	<div class={ importCardClass() } data-import-first-run data-refresh-url={ d.RefreshURL }>
+		@importCardHead() {
+			<span>Connect GitHub</span>
+			@importChip(ImportChip{Label: "Not connected"})
+		}
+		<div class="flex flex-col gap-[18px] p-5">
+			<div class="flex flex-col gap-1.5">
+				<h2 class="m-0 text-[16px] font-semibold text-console-ink-95">Install the GitStack app on GitHub</h2>
+				<p class="m-0 max-w-[620px] text-[13px] leading-[1.55] text-console-ink-65">GitStack reaches your repositories through its GitHub App. On GitHub you decide which accounts it's installed on and which repositories it can see, and you can change that any time.</p>
+			</div>
+			<ol class="m-0 flex list-none flex-col gap-3 p-0">
+				@importFirstRunStep("1", "Install on your account or an organization", "Choose all repositories or only some. Installing on an organization needs an organization owner.")
+				@importFirstRunStep("2", "Come back here", "Every account the app can see shows up, with the repositories you can import from it.")
+				@importFirstRunStep("3", "Pick repositories", "Checks run before anything is copied, so you'll see plan limits and size problems first.")
+			</ol>
+			<div class="flex flex-wrap items-center gap-2.5" data-import-install-start>
+				<a class={ setBtnClass("primary", false) } href={ templ.SafeURL(d.InstallURL) } target="_blank" rel="noopener" hx-boost="false" data-import-install>
+					@GitHubMark("w-[13px] h-[13px] flex-none")
+					Install GitHub App
+				</a>
+				<a class="gs-btn gs-btn-ghost" href={ templ.SafeURL(d.RefreshURL) }>I already installed it</a>
+			</div>
+			<div class="hidden flex-wrap items-center gap-3 rounded border border-console-blue/40 bg-console-blue/[0.08] px-3.5 py-3" data-import-install-wait>
+				@importSpinner()
+				<span class="flex min-w-[220px] flex-1 flex-col gap-0.5">
+					<span class="text-[13px] font-medium text-console-ink-95">Finish in the GitHub window</span>
+					<span class="text-[12.5px] text-console-ink-65">This page picks up the new accounts when GitHub sends you back.</span>
+				</span>
+				<a class={ setBtnClass("neutral", true) } href={ templ.SafeURL(d.InstallURL) } target="_blank" rel="noopener" hx-boost="false">Open GitHub again</a>
+				<button class="gs-btn gs-btn-sm gs-btn-ghost" type="button" data-import-install-cancel>Cancel</button>
+			</div>
+		</div>
+	</div>
+}
+
+templ importFirstRunStep(num, title, detail string) {
+	<li class="flex items-start gap-3">
+		<span class="flex size-[22px] flex-none items-center justify-center rounded-[3px] border border-console-line-strong bg-console-bg-2 font-console-mono text-[11px] text-console-ink-80">{ num }</span>
+		<span class="flex flex-col gap-0.5">
+			<span class="text-[13px] font-medium text-console-ink-95">{ title }</span>
+			<span class="text-[12.5px] text-console-ink-65">{ detail }</span>
+		</span>
+	</li>
+}
+
+// ImportChoosePage is step 2: every ready account's repositories to pick
+// from, grouped by destination, with the plan meters that keep the pick
+// inside each destination's limits.
+templ ImportChoosePage(d ImportChooseData) {
+	@importPage(d.ImportChrome, ImportStepChoose, importChooseFooter(d)) {
+		if d.Unconfigured {
+			@importCallout(ToneAmber, "GitHub import is not configured on this server.", nil)
+		} else if d.ReconnectURL != "" {
+			@importReconnect(d.ReconnectURL)
+		} else {
+			if d.Error != "" {
+				@importCallout(ToneAmber, d.Error, nil)
+			}
+			<form id="import-choose" class="flex flex-col gap-4" method="get" action={ templ.SafeURL(d.ReviewAction) } data-import-choose hx-boost="false">
+				<div class="flex flex-wrap items-center gap-2.5">
+					<label for="import-filter" class="sr-only">Filter repositories</label>
+					<input id="import-filter" class={ setInputClass() + " max-w-[320px] flex-[1_1_220px]" } type="search" placeholder="Filter repositories" autocomplete="off" data-import-filter/>
+					<div role="tablist" aria-label="Show" class="flex gap-0.5 rounded border border-console-line-strong bg-console-bg-1 p-0.5">
+						@importViewTab("all", "All", "", true)
+						@importViewTab("selected", "Selected", "0", false)
+						@importViewTab("blocked", "Blocked", strconv.Itoa(d.BlockedCount), false)
+					</div>
+				</div>
+				if len(d.Groups) == 0 {
+					<div class={ importCardClass() + " p-5 text-[13px] text-console-ink-65" }>No account is ready to import from yet. Fix the accounts below, or install the app on another one.</div>
+				}
+				for _, g := range d.Groups {
+					@importChooseGroup(g)
+				}
+				<p class="m-0 hidden rounded border border-dashed border-console-line-strong px-3.5 py-3 text-[12.5px] text-console-ink-65" data-import-no-match>No repositories match.</p>
+			</form>
+			if len(d.Unavailable) > 0 {
+				<div class={ importCardClass() }>
+					@importCardHead() {
+						<span>Not available yet</span>
+						<a class="tracking-[0.08em] text-console-blue no-underline hover:text-console-blue-soft" href={ templ.SafeURL(d.ConnectURL) }>Manage accounts</a>
+					}
+					for _, a := range d.Unavailable {
+						<div class="flex flex-wrap items-center gap-3 border-b border-console-line px-3.5 py-2.5 last:border-b-0">
+							@importAvatar(a.Login, a.AvatarURL, false, true)
+							<span class="font-console-mono text-[12.5px] font-semibold text-console-ink-95">{ a.Login }</span>
+							<span class="min-w-[200px] flex-1 text-[12.5px] text-console-ink-65">
+								@importAccountDesc(a)
+							</span>
+							@importLinkButton(a.Action, true)
+						</div>
+					}
+				</div>
+			}
+		}
+	}
+}
+
+templ importViewTab(key, label, count string, on bool) {
+	<button
+		type="button"
+		role="tab"
+		aria-selected={ strconv.FormatBool(on) }
+		class="h-[26px] rounded-[3px] px-2.5 font-console-mono text-[11.5px] text-console-ink-65 hover:text-console-ink-95 aria-selected:bg-console-bg-3 aria-selected:text-console-ink-95"
+		data-import-view={ key }
+	>
+		{ label }
+		if count != "" {
+			<span class="ml-1 text-console-ink-50" data-import-view-count={ key }>{ count }</span>
+		}
+	</button>
+}
+
+templ importChooseGroup(g ImportChooseGroup) {
+	<div
+		class={ importCardClass() }
+		data-import-group={ g.Key }
+		data-owner={ g.Login }
+		data-ns={ g.Namespace }
+		data-plan={ g.PlanName }
+		data-new-org={ strconv.FormatBool(g.NewOrg) }
+		data-max-repos={ strconv.Itoa(g.MaxRepos) }
+		data-used-repos={ strconv.Itoa(g.UsedRepos) }
+		data-pool={ strconv.FormatInt(g.PoolBytes, 10) }
+		data-used-bytes={ strconv.FormatInt(g.UsedBytes, 10) }
+		data-role-line={ g.RoleLine }
+	>
+		<div class="flex flex-wrap items-center gap-3 border-b border-console-line bg-console-bg-2 px-3.5 py-3">
+			// The account's tri-state box sits in the rows' checkbox column.
+			<span class="flex w-[18px] flex-none">
+				<input type="checkbox" class="gs-check" data-import-select-all aria-label={ "Select repositories from " + g.Login } data-tip="Select all"/>
+			</span>
+			@importAvatar(g.Login, g.AvatarURL, true, false)
+			<div class="flex min-w-0 flex-[1_1_300px] flex-col gap-1">
+				<div class="flex flex-wrap items-center gap-2">
+					<span class="font-console-mono text-[13px] font-semibold text-console-ink-95">{ g.Login }</span>
+					@importChip(ImportChip{Label: g.KindLabel})
+					if g.NewOrg {
+						@importChip(ImportChip{Label: "New organization", Tone: ToneBlue})
+					}
+					<span class="font-console-mono text-[11px] text-console-ink-50">into</span>
+					<span class="font-console-mono text-[12px] text-console-ink-80">{ g.Dest }</span>
+				</div>
+				<span class="font-console-mono text-[11px] text-console-ink-50" data-import-plan-line>{ g.RoleLine }</span>
+			</div>
+			if g.MaxRepos > 0 {
+				<div class="flex w-[150px] flex-none flex-col gap-1">
+					<span class="font-console-mono text-[11px] text-console-ink-65" data-import-meter-text>{ strconv.Itoa(g.UsedRepos) + " of " + strconv.Itoa(g.MaxRepos) + " repositories" }</span>
+					<div class="h-1 overflow-hidden rounded-[2px] bg-console-bg-3">
+						<div class="h-full rounded-[2px] bg-console-blue data-[over=true]:bg-console-amber" data-import-meter-bar></div>
+					</div>
+				</div>
+			}
+		</div>
+		<div class="hidden flex-wrap items-center justify-between gap-2.5 border-b border-console-amber/30 bg-console-amber/[0.07] px-3.5 py-2.5" data-import-over-box>
+			<span class="text-[12.5px] text-console-amber" data-import-over-text></span>
+			<a class="font-console-mono text-[11.5px] text-console-blue no-underline hover:text-console-blue-soft" href="mailto:dev@alethi.dev" hx-boost="false" data-import-over-contact>Email us</a>
+		</div>
+		for _, r := range g.Rows {
+			@importChooseRow(r)
+		}
+		if g.MoreCount > 0 {
+			<div class="border-t border-console-line px-3.5 py-2" data-import-more-row>
+				<button type="button" class="gs-btn gs-btn-sm gs-btn-ghost" data-import-more>{ "Show " + strconv.Itoa(g.MoreCount) + " more" }</button>
+			</div>
+		}
+	</div>
+}
+
+templ importChooseRow(r ImportChooseRow) {
+	<div
+		class={ "grid grid-cols-[18px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-console-line px-3.5 py-2 first:border-t-0 data-[blocked=true]:opacity-[0.62]", templ.KV("hidden", r.Hidden) }
+		data-import-row
+		data-name={ r.Name }
+		data-size={ strconv.FormatInt(r.SizeBytes, 10) }
+		data-blocked={ strconv.FormatBool(r.Blocked) }
+		if r.Hidden {
+			data-import-later
+		}
+	>
+		<input
+			type="checkbox"
+			class="gs-check"
+			id={ r.ID }
+			name="repo"
+			value={ r.Value }
+			checked?={ r.Selected && !r.Blocked }
+			disabled?={ r.Blocked }
+			data-import-check
+		/>
+		<span class="flex min-w-0 flex-wrap items-center gap-2">
+			<label for={ r.ID } class="truncate font-console-mono text-[12.5px] text-console-ink-95">{ r.Name }</label>
+			@importChip(ImportChip{Label: r.Visibility})
+			if r.Flag != "" {
+				@importChip(ImportChip{Label: r.Flag})
+			}
+		</span>
+		<span class="flex items-center justify-end gap-3">
+			<span class="w-[64px] text-right font-console-mono text-[11.5px] text-console-ink-65">{ r.SizeLabel }</span>
+			<span class="w-[86px] text-right font-console-mono text-[11px] text-console-ink-50 max-console:hidden">{ r.Pushed }</span>
+			<span class="flex w-[86px] justify-end">
+				if r.Status.Label != "" {
+					@importChip(r.Status)
+				}
+				<span class="hidden" data-import-over-chip>
+					@importChip(ImportChip{Label: "Over limit", Tone: ToneAmber})
+				</span>
+			</span>
+		</span>
+		if r.Reason != "" {
+			<div class="col-start-2 col-end-4 text-[12px] text-console-del">{ r.Reason }</div>
+		}
+	</div>
+}
+
+templ importChooseFooter(d ImportChooseData) {
+	<span class="font-console-mono text-[12px] text-console-ink-80" data-import-foot-count>0 repositories</span>
+	<span class="font-console-mono text-[12px] text-console-ink-50" data-import-foot-dest>Nothing selected</span>
+	<span class="hidden font-console-mono text-[12px] text-console-amber" data-import-foot-over>Over a plan limit</span>
+	<span class="flex-1"></span>
+	<a class="gs-btn gs-btn-ghost" href={ templ.SafeURL(d.BackURL) }>Back</a>
+	<button class={ setBtnClass("primary", false) + " group" } type="submit" form="import-choose" disabled data-import-continue data-import-busy>
+		@importBusySpinner()
+		Review import
+	</button>
+}
+
+// importSpinner is the 14px busy ring.
+templ importSpinner() {
+	<span class="size-3.5 flex-none animate-spin rounded-full border-2 border-console-blue/25 border-t-console-blue motion-reduce:animate-none" aria-hidden="true"></span>
+}
+
+// importBusySpinner shows inside a step button (class group) once
+// import-github.js marks it aria-busy on click.
+templ importBusySpinner() {
+	<span class="hidden size-3 flex-none animate-spin rounded-full border-2 border-current/30 border-t-current group-aria-busy:inline-block motion-reduce:animate-none" aria-hidden="true"></span>
+}

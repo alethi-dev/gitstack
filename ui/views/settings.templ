@@ -1,0 +1,543 @@
+package views
+
+import "github.com/alethi-dev/gitstack/ui"
+
+// SettingsPage renders GET /settings: every personal settings area on one
+// page. A sticky status rail on the left names each section with a one-line,
+// server-computed status and a colored dot; the sections stack in the
+// content column on the right. Below the console breakpoint the rail turns
+// into a horizontally scrolling row of section chips above the content.
+//
+// The rail items are plain #anchor links, so jumping works with JavaScript
+// off. settings.js (external, CSP script-src 'self') layers on smooth
+// scrolling, the scroll-spy that tracks which section is in view, and the
+// in-place controls. Nothing on this page, and nothing in the fragments its
+// forms swap in, may carry an inline script.
+templ SettingsPage(d SettingsPageData, csrf string) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     "Settings",
+		CSRF:      csrf,
+		BodyClass: "page-console page-settings",
+	}) {
+		@settingsScaffold(settingsRail(d), settingsOrgLinksFoot(d.OrgLinks)) {
+			if d.has("account") {
+				@settingsAccountSection(d.Account)
+			}
+			if d.has("sign-in") {
+				@settingsSignInSection(d.SignIn)
+			}
+			if d.has("commit-identity") {
+				@settingsCommitSection(d.Commit)
+			}
+			if d.has("profile") {
+				@settingsProfileSection(d.Profile)
+			}
+			if d.has("queue") {
+				@settingsQueueSection(d.Queue)
+			}
+			if d.has("devices") {
+				@settingsDevicesSection(d.Devices)
+			}
+			if d.has("invites") {
+				@settingsInvitesSection(d.Invites)
+			}
+			if d.has("billing") {
+				@settingsBillingSection(d.Billing)
+			}
+			if d.has("feedback") {
+				@settingsFeedbackSection(d.Feedback)
+			}
+		}
+		if d.has("sign-in") && d.SignIn.Passkeys {
+			// Add passkey and Rename (settings_signin.templ).
+			<script src={ ui.AssetURL("passkeys.js") } defer></script>
+		}
+	}
+}
+
+// settingsScaffold is the page body every settings page shares (/settings,
+// /{org}/-/settings, /{ns}/{repo}/settings): the scrolling main, the rail on
+// the left, and the section column (children) on the right. foot is the
+// rail's link list; on narrow screens, where the rail collapses into a chip
+// row, it moves below the sections instead. A nil foot renders nothing.
+//
+// settings.js is referenced here so every page built on the scaffold gets
+// the jump, scroll-spy, inline-confirm, and filter behavior without an
+// inline script.
+templ settingsScaffold(rail templ.Component, foot templ.Component) {
+	@settingsLayout(rail, foot, true) {
+		{ children... }
+	}
+	<script src={ ui.AssetURL("settings.js") } defer></script>
+}
+
+// settingsLayout is the scaffold's markup without its script: the scrolling
+// main, the rail, and the section column. spy marks the page for
+// settings.js's scroll-spy, which moves the rail's current item as the
+// reader scrolls; the admin console passes false, because its rail links
+// pages and the current item is the page itself.
+templ settingsLayout(rail templ.Component, foot templ.Component, spy bool) {
+	<main
+		class="min-h-0 overflow-auto bg-console-bg-0"
+		if spy {
+			data-settings-scroller
+		}
+	>
+		<div
+			class="mx-auto flex w-full max-w-[1200px] items-start gap-12 px-9 pt-8 pb-24 max-console:flex-col max-console:items-stretch max-console:gap-5 max-console:px-4 max-console:pt-0"
+			if spy {
+				data-settings-page
+			}
+		>
+			@rail
+			<div class="flex w-full min-w-0 max-w-[920px] flex-col gap-14 max-console:gap-10">
+				{ children... }
+				if foot != nil {
+					<div class="console:hidden">
+						@foot
+					</div>
+				}
+			</div>
+		</div>
+	</main>
+}
+
+// settingsRail is the personal page's section navigation.
+templ settingsRail(d SettingsPageData) {
+	@settingsRailNav("Settings sections", settingsPersonalRailHead(d.Handle, d.AvatarURL), d.Rail, settingsOrgLinksFoot(d.OrgLinks))
+}
+
+// settingsRailNav is the sticky section navigation every settings page
+// shares: a heading (head), one SettingsRailEntry per section, and an
+// optional link list under a hairline (foot, hidden on narrow screens where
+// the scaffold repeats it below the sections). In a rail of anchors the
+// first item starts as the current location and settings.js moves
+// aria-current as the reader scrolls; in a rail of pages (Href set) the
+// item marked Current is the page.
+templ settingsRailNav(label string, head templ.Component, rail []SettingsRailItem, foot templ.Component) {
+	<nav
+		aria-label={ label }
+		class="sticky top-8 flex w-[232px] flex-none flex-col gap-1 max-console:top-0 max-console:z-20 max-console:-mx-4 max-console:w-auto max-console:flex-row max-console:gap-1.5 max-console:overflow-x-auto max-console:[scrollbar-width:none] max-console:border-b max-console:border-console-line max-console:bg-console-bg-0 max-console:px-4 max-console:py-2.5"
+		data-settings-rail
+	>
+		<div class="flex items-center gap-3 px-3 pb-[18px] max-console:sr-only">
+			@head
+		</div>
+		for i, it := range rail {
+			@SettingsRailEntry(it, it.Current || (i == 0 && it.Href == ""), false)
+		}
+		if foot != nil {
+			<div class="mt-[18px] border-t border-console-line px-3 pt-3.5 max-console:hidden">
+				@foot
+			</div>
+		}
+	</nav>
+}
+
+// settingsPersonalRailHead is the personal page's rail heading: the viewer's
+// avatar over "Settings" and their handle. The avatar and the handle link
+// to the viewer's home.
+templ settingsPersonalRailHead(handle, avatarURL string) {
+	@settingsMonogram(handle, avatarURL, "text-console-blue", "/"+handle)
+	@settingsRailTitle("Settings", "@"+handle, "/"+handle)
+}
+
+// settingsMonogram is the 36px avatar at the head of a rail: the GitHub
+// avatar over the handle's initials, which show when there is no avatar or
+// it fails to load. color is the initials' text color class. href, when
+// set, makes the tile a link; it duplicates the title's link, so it stays
+// out of the tab order and the accessibility tree.
+templ settingsMonogram(handle, avatarURL, color, href string) {
+	if href != "" {
+		<a href={ templ.SafeURL(href) } tabindex="-1" aria-hidden="true" class="flex-none rounded no-underline hover:opacity-85" data-settings-rail-avatar>
+			@settingsMonogramTile(handle, avatarURL, color)
+		</a>
+	} else {
+		@settingsMonogramTile(handle, avatarURL, color)
+	}
+}
+
+templ settingsMonogramTile(handle, avatarURL, color string) {
+	<div class={ "relative flex size-9 flex-none items-center justify-center overflow-hidden rounded border border-console-line-strong bg-console-bg-2 font-console-mono text-[13px] font-semibold " + color } aria-hidden="true">
+		{ settingsInitials(handle) }
+		@settingsAvatarImg(avatarURL)
+	</div>
+}
+
+// settingsAvatarImg draws an avatar image over its tile's initials. A broken
+// image removes itself (shell.js, data-remove-on-error) and the initials
+// show through. An empty url draws nothing.
+templ settingsAvatarImg(avatarURL string) {
+	if avatarURL != "" {
+		<img class="absolute inset-0 h-full w-full rounded-[inherit] object-cover" src={ avatarURL } alt="" loading="lazy" data-remove-on-error/>
+	}
+}
+
+// settingsRailTitle is the rail heading's page title (the page's h1) over a
+// mono subtitle. href, when set, makes the subtitle a link.
+templ settingsRailTitle(title, sub, href string) {
+	<div class="flex min-w-0 flex-col gap-0.5">
+		<h1 class="m-0 truncate text-[17px] font-medium leading-tight text-console-ink-95">{ title }</h1>
+		if href != "" {
+			<a href={ templ.SafeURL(href) } class="truncate font-console-mono text-[11px] text-console-ink-50 no-underline hover:text-console-blue" data-settings-rail-home>{ sub }</a>
+		} else {
+			<span class="truncate font-console-mono text-[11px] text-console-ink-50">{ sub }</span>
+		}
+	</div>
+}
+
+// SettingsRailLink is one plain link in a rail's foot ("Organization home",
+// "acme settings").
+type SettingsRailLink struct {
+	Label string
+	Href  string
+}
+
+// settingsRailLinks is a rail foot of plain links. A nil or empty list
+// renders nothing, so callers pass it as the scaffold's foot through
+// settingsRailLinksFoot, which turns an empty list into a nil component.
+templ settingsRailLinks(links []SettingsRailLink) {
+	<div class="flex flex-col gap-2">
+		for _, l := range links {
+			<a href={ templ.SafeURL(l.Href) } class="font-console-mono text-[12px] text-console-ink-65 no-underline hover:text-console-blue">{ l.Label }</a>
+		}
+	</div>
+}
+
+// settingsRailLinksFoot is links as a rail foot, nil when there are none.
+func settingsRailLinksFoot(links []SettingsRailLink) templ.Component {
+	if len(links) == 0 {
+		return nil
+	}
+	return settingsRailLinks(links)
+}
+
+// settingsOrgLinksFoot is the personal page's rail foot: the organization
+// settings shortcuts, nil when the viewer manages no org.
+func settingsOrgLinksFoot(orgs []SettingsOrgLink) templ.Component {
+	if len(orgs) == 0 {
+		return nil
+	}
+	return settingsOrgLinks(orgs)
+}
+
+// SettingsRailEntry is one rail item: the section label over its status
+// line. It is exported because the section fragments re-render it
+// out-of-band (oob) after a change, so the rail line stays true without a
+// reload. An oob copy never claims aria-current; settings.js re-derives the
+// current item after every swap.
+//
+// On narrow screens the entry is a chip: the status text becomes
+// screen-reader-only (and the title tooltip) and a dot moves next to the
+// label, so the chip row still shows every section's color.
+templ SettingsRailEntry(it SettingsRailItem, current bool, oob bool) {
+	<a
+		id={ "settings-rail-" + it.Key }
+		href={ templ.SafeURL(settingsRailHref(it)) }
+		title={ settingsRailEntryTitle(it) }
+		data-settings-rail-item={ it.Key }
+		data-settings-rail-label={ it.Label }
+		if current {
+			aria-current={ settingsRailCurrent(it) }
+		}
+		if oob {
+			hx-swap-oob="true"
+		}
+		class={ settingsRailEntryClass(it.Href != "") }
+	>
+		<span class={ settingsRailLabelClass(it.Href != "") }>
+			@settingsRailDot(it.Tone, "console:hidden")
+			if it.Count != "" {
+				{ it.Label }
+				@settingsRailCount(it.Count, it.CountTone)
+			} else {
+				{ it.Label }
+			}
+		</span>
+		<span class="inline-flex items-center gap-[7px] text-[12px] text-console-ink-65 max-console:sr-only">
+			@settingsRailDot(it.Tone, "")
+			if len(it.Parts) > 0 {
+				<span class="min-w-0" data-settings-rail-text>
+					for i, p := range it.Parts {
+						@settingsRailPart(p, i)
+					}
+				</span>
+			} else {
+				<span data-settings-rail-text>{ it.Status }</span>
+			}
+		</span>
+	</a>
+}
+
+// settingsRailEntryTitle is an entry's tooltip, the plain-text version of
+// its label row and status line.
+func settingsRailEntryTitle(it SettingsRailItem) string {
+	if it.Count != "" {
+		return it.Label + " " + it.Count + ": " + it.Status
+	}
+	return it.Label + ": " + it.Status
+}
+
+// settingsRailCount is the label row's count chip, right-aligned in the
+// column rail and beside the label in the phone's chip strip. Blue is a
+// count that needs the viewer.
+templ settingsRailCount(count string, tone SettingsTone) {
+	<span class={ settingsRailCountClass(tone) } data-settings-rail-count={ count }>{ count }</span>
+}
+
+func settingsRailCountClass(tone SettingsTone) string {
+	base := "ml-auto inline-flex h-[18px] min-w-[18px] flex-none items-center justify-center rounded-[3px] border px-[5px] font-console-mono text-[11px] leading-none max-console:ml-0 "
+	if tone == ToneBlue {
+		return base + "border-console-blue bg-console-blue font-semibold text-console-bg-0"
+	}
+	return base + "border-console-line-strong bg-console-bg-2 text-console-ink-80"
+}
+
+// settingsRailPart is one token of a status line: a space before every
+// token but the first, and a wider one, read as a comma, before a Gap.
+templ settingsRailPart(p SettingsRailPart, i int) {
+	if p.Gap {
+		<span class="sr-only">,</span>
+	}
+	if i > 0 {
+		{ " " }
+	}
+	if p.Strong {
+		<span class={ "font-console-mono text-[11.5px] text-console-ink-95", templ.KV("ml-1.5", p.Gap) }>{ p.Text }</span>
+	} else {
+		<span class={ templ.KV("ml-1.5", p.Gap) }>{ p.Text }</span>
+	}
+}
+
+// settingsRailEntryClass / settingsRailLabelClass style a rail entry and
+// its label, raised while current: aria-current="location" in a rail of
+// anchors, "page" in a rail of pages.
+func settingsRailEntryClass(page bool) string {
+	if page {
+		return "group flex flex-col gap-1 rounded border border-transparent px-3 py-2.5 no-underline hover:bg-console-bg-1 aria-[current=page]:border-console-blue/40 aria-[current=page]:bg-console-bg-1 max-console:flex-none max-console:flex-row max-console:items-center max-console:border-console-line-strong max-console:px-2.5 max-console:py-1.5"
+	}
+	return "group flex flex-col gap-1 rounded border border-transparent px-3 py-2.5 no-underline hover:bg-console-bg-1 aria-[current=location]:border-console-blue/40 aria-[current=location]:bg-console-bg-1 max-console:flex-none max-console:flex-row max-console:items-center max-console:border-console-line-strong max-console:px-2.5 max-console:py-1.5"
+}
+
+func settingsRailLabelClass(page bool) string {
+	if page {
+		return "flex items-center gap-2 text-[13.5px] font-medium text-console-ink-80 group-aria-[current=page]:text-console-ink-95 max-console:text-[12.5px] max-console:whitespace-nowrap"
+	}
+	return "flex items-center gap-2 text-[13.5px] font-medium text-console-ink-80 group-aria-[current=location]:text-console-ink-95 max-console:text-[12.5px] max-console:whitespace-nowrap"
+}
+
+// settingsRailCurrent is a current entry's aria-current: the page in a
+// rail of pages, the location in a rail of anchors.
+func settingsRailCurrent(it SettingsRailItem) string {
+	if it.Href != "" {
+		return "page"
+	}
+	return "location"
+}
+
+// settingsRailHref is where a rail entry goes: its page, else its section's
+// anchor.
+func settingsRailHref(it SettingsRailItem) string {
+	if it.Href != "" {
+		return it.Href
+	}
+	return "#" + it.Key
+}
+
+// settingsDot is the 7px status dot. Its color is pure CSS off data-tone, so
+// settings.js can recolor a dot by flipping the attribute and the class
+// literals stay here where Tailwind's source scan sees them.
+templ settingsDot(tone SettingsTone, extra string) {
+	<span
+		data-tone={ string(tone) }
+		aria-hidden="true"
+		class={ "size-[7px] flex-none rounded-full data-[tone=red]:bg-console-del data-[tone=amber]:bg-console-amber data-[tone=blue]:bg-console-blue data-[tone=green]:bg-console-add data-[tone=gray]:bg-console-ink-38 " + extra }
+	></span>
+}
+
+// settingsRailDot is a rail entry's status dot. The rail only marks what
+// needs the viewer: red (broken), amber (needs attention) and blue (something
+// new). Green and gray sections draw no dot, so a colored dot always means
+// "look here". The dot keeps its element either way, so settings.js can
+// recolor it by flipping data-tone.
+templ settingsRailDot(tone SettingsTone, extra string) {
+	<span
+		data-tone={ string(tone) }
+		aria-hidden="true"
+		class={ "size-[7px] flex-none rounded-full data-[tone=red]:bg-console-del data-[tone=amber]:bg-console-amber data-[tone=blue]:bg-console-blue data-[tone=green]:hidden data-[tone=gray]:hidden " + extra }
+	></span>
+}
+
+// settingsOrgLinks lists the orgs whose settings page the viewer can open.
+templ settingsOrgLinks(orgs []SettingsOrgLink) {
+	<div class="flex flex-col gap-2">
+		<span class="font-console-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-console-ink-50">Organization settings</span>
+		for _, org := range orgs {
+			<a href={ templ.SafeURL(orgSettingsURL(org.Handle)) } class="inline-flex items-center gap-2 font-console-mono text-[12px] text-console-ink-65 no-underline hover:text-console-blue">
+				<span class="relative inline-flex size-4 flex-none items-center justify-center overflow-hidden rounded-[2px] bg-console-bg-3 text-[8px] font-semibold text-console-ink-80" aria-hidden="true">
+					{ settingsInitials(org.Handle) }
+					@settingsAvatarImg(org.AvatarURL)
+				</span>
+				{ org.Handle }
+			</a>
+		}
+	</div>
+}
+
+// settingsSection wraps one page section. The id is the rail anchor; the
+// scroll margin keeps a native #anchor jump from tucking the heading under
+// the sticky chip row on narrow screens.
+templ settingsSection(key string) {
+	<section id={ key } aria-labelledby={ key + "-title" } data-settings-section={ key } class="flex scroll-mt-8 flex-col gap-3.5 max-console:scroll-mt-20">
+		{ children... }
+	</section>
+}
+
+// settingsSectionHead is a section's title and one-line description
+// (children), over a hairline.
+templ settingsSectionHead(key, title string) {
+	<div class="flex flex-col gap-1.5 border-b border-console-line-strong pb-3">
+		<h2 id={ key + "-title" } class="m-0 text-[20px] font-medium leading-tight text-console-ink-95">{ title }</h2>
+		<p class="m-0 text-[13.5px] leading-[1.55] text-console-ink-65">
+			{ children... }
+		</p>
+	</div>
+}
+
+// settingsSectionHeadAside is settingsSectionHead with a block on the
+// right of the title (the org page's seats meter). On narrow screens the
+// aside drops below the description.
+templ settingsSectionHeadAside(key, title string, aside templ.Component) {
+	<div class="flex items-end gap-6 border-b border-console-line-strong pb-3 max-console:flex-col max-console:items-stretch max-console:gap-3">
+		<div class="flex min-w-0 flex-1 flex-col gap-1.5">
+			<h2 id={ key + "-title" } class="m-0 text-[20px] font-medium leading-tight text-console-ink-95">{ title }</h2>
+			<p class="m-0 text-[13.5px] leading-[1.55] text-console-ink-65">
+				{ children... }
+			</p>
+		</div>
+		@aside
+	</div>
+}
+
+// settingsAvatar is the 28px avatar on a member or collaborator row: the
+// GitHub avatar over the handle's initials.
+// dashed marks a row that exists only in a pending change; danger tints it
+// for a confirm strip.
+templ settingsAvatar(handle, avatarURL string, dashed, danger bool) {
+	<span
+		class={ "relative inline-flex size-7 overflow-hidden flex-none items-center justify-center rounded-[3px] border bg-console-bg-2 font-console-mono text-[10px] font-semibold",
+			templ.KV("border-console-line-strong text-console-ink-80", !dashed && !danger),
+			templ.KV("border-dashed border-console-ink-38 text-console-ink-65", dashed),
+			templ.KV("border-console-del/35 text-console-ink-80", danger) }
+		aria-hidden="true"
+	>
+		{ settingsInitials(handle) }
+		@settingsAvatarImg(avatarURL)
+	</span>
+}
+
+// settingsSelectClass is the compact role select on member and collaborator
+// rows and in the add forms.
+func settingsSelectClass() string {
+	return "h-[30px] min-w-0 rounded-[3px] border border-console-line-strong bg-console-bg-0 px-2 font-console-mono text-[11.5px] text-console-ink-95 focus:border-console-blue/60 focus:outline-none disabled:cursor-not-allowed disabled:opacity-45"
+}
+
+// settingsFieldErrorClass is the inline error line under a form field or on
+// a row.
+func settingsFieldErrorClass() string {
+	return "flex items-center gap-2 text-[12.5px] text-console-del"
+}
+
+// settingsCard is the bordered panel the section rows sit in.
+templ settingsCard() {
+	<div class="overflow-hidden rounded border border-console-line-strong bg-console-bg-1">
+		{ children... }
+	</div>
+}
+
+// settingsMono is the inline mono run used for command names and handles
+// inside body copy.
+templ settingsMono(text string) {
+	<span class="font-console-mono text-[0.92em] text-console-ink-80">{ text }</span>
+}
+
+// setBtnClass is a button or button-styled link on the shared button set
+// (ui/styles/buttons.css). kind is "neutral", "primary", "danger" (opens or
+// performs a destructive step: red text on the raised neutral) or
+// "danger-solid" (the final destructive confirm).
+func setBtnClass(kind string, small bool) string {
+	base := "gs-btn "
+	if small {
+		base += "gs-btn-sm "
+	}
+	switch kind {
+	case "primary":
+		return base + "gs-btn-primary"
+	case "danger":
+		return base + "gs-btn-secondary-danger"
+	case "danger-solid":
+		return base + "gs-btn-danger"
+	default:
+		return base + "gs-btn-secondary"
+	}
+}
+
+// setTagClass is the small bordered status tag. tone is one of the rail
+// tones; "gray" is the muted tag.
+func setTagClass(tone SettingsTone) string {
+	base := "inline-flex h-5 items-center gap-[5px] whitespace-nowrap rounded-[2px] border px-[7px] font-console-mono text-[10.5px] "
+	switch tone {
+	case ToneGreen:
+		return base + "border-console-add/35 bg-console-add-bg text-console-add"
+	case ToneRed:
+		return base + "border-console-del/40 bg-console-del-bg text-console-del"
+	case ToneAmber:
+		return base + "border-console-amber/35 bg-console-amber/10 text-console-amber"
+	case ToneBlue:
+		return base + "border-console-blue/40 bg-console-blue-bg text-console-blue"
+	default:
+		return base + "border-console-line-strong bg-console-bg-2 text-console-ink-65"
+	}
+}
+
+// setCalloutClass is the tinted notice box (idle devices, errors, one-time
+// links, payment trouble). tone picks the border and wash; callers add the
+// cross-axis alignment (items-start for wrapping copy, items-center for a
+// one-line notice with a button).
+func setCalloutClass(tone SettingsTone) string {
+	base := "flex gap-3 rounded border px-3.5 py-3 text-[13px] leading-[1.5] text-console-ink-80 "
+	switch tone {
+	case ToneRed:
+		return base + "border-console-del/40 bg-console-del/[0.07]"
+	case ToneAmber:
+		return base + "border-console-amber/35 bg-console-amber/[0.07]"
+	default:
+		return base + "border-console-blue/40 bg-console-blue/[0.08]"
+	}
+}
+
+// setRowClass is one label/control row inside a settingsCard.
+func setRowClass() string {
+	return "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-6 border-t border-console-line px-[18px] py-4 first:border-t-0 max-console:gap-4 max-console:px-3.5"
+}
+
+// setInputClass is the redesigned single-line text field.
+func setInputClass() string {
+	return "h-8 w-full min-w-0 rounded-[3px] border border-console-line-strong bg-console-bg-0 px-2.5 font-console-mono text-[11.5px] text-console-ink-95 placeholder:text-console-ink-50 focus:border-console-blue/60 focus:outline-none"
+}
+
+// settingsCheckSwitch is a checkbox drawn as the settings switch (the same
+// look as the Account section's), so a form posts it with no script. attrs
+// carries its label or description wiring.
+templ settingsCheckSwitch(id, name, value string, on bool, attrs templ.Attributes) {
+	<input
+		id={ id }
+		type="checkbox"
+		role="switch"
+		name={ name }
+		value={ value }
+		checked?={ on }
+		class="relative m-0 h-[22px] w-[38px] flex-none cursor-pointer appearance-none rounded-full border border-console-line-strong bg-console-bg-3 before:absolute before:left-0.5 before:top-0.5 before:size-4 before:rounded-full before:bg-console-ink-65 before:transition-[left] before:duration-150 before:content-[''] checked:border-console-blue/70 checked:bg-console-blue/35 checked:before:left-[18px] checked:before:bg-console-ink-95 focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue"
+		{ attrs... }
+	/>
+}

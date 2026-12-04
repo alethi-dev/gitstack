@@ -1,0 +1,27 @@
+package views
+
+// Shared console settings primitives: the page title and the settings table
+// classes. The org settings, buy, admin and console pages use them; the
+// personal /settings page has its own set in settings.templ.
+
+// settingsPageTitle is the page's h1, matching the repo home's title type.
+templ settingsPageTitle(title string) {
+	<h1 class="m-0 mb-2 text-console-ink-95 font-sans text-2xl font-semibold">{ title }</h1>
+}
+
+// settingsTableClass / settingsTableHeadCellClass / settingsTableRowClass
+// style the settings tables like flush console list rows: uppercase mono
+// header bar, hairline dividers, hover tint. Cells never wrap: every table
+// sits in an overflow-x-auto frame, so on a phone the row scrolls sideways
+// instead of splitting timestamps and IPs across lines.
+func settingsTableClass() string {
+	return "w-full border-collapse whitespace-nowrap text-console-ink-80 font-sans text-[12.5px]"
+}
+
+func settingsTableHeadCellClass() string {
+	return "text-left text-console-ink-50 font-console-mono text-[10px] tracking-[0.14em] uppercase font-medium px-3.5 py-2"
+}
+
+func settingsTableRowClass() string {
+	return "border-b border-console-line last:border-b-0 hover:bg-console-bg-2"
+}

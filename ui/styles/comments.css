@@ -1,0 +1,1080 @@
+/* Comment threads: overlay, reply, composer, comment markdown body, PR-state chip. */
+@layer components {
+  /* ── Comment threads, overlay, reply, composer ──────────────────────────────
+   * All classes selected by e2e + vitest tests are preserved verbatim.
+   * data-testids: comment-thread, comment-thread-toggle, outdated-bucket,
+   *   reply-open, reply, reply-body, reply-cancel, reply-submit, reply-error,
+   *   composer, composer-body, composer-cancel, composer-submit, composer-error,
+   *   thread-actions, thread-resolve-toggle, thread-error,
+   *   edit-delete, comment-edit, comment-delete, edit-body, edit-cancel,
+   *   edit-submit, edit-error, review-comments, review-comment-open.
+   * Token mapping: --line-strong → --color-console-line-strong,
+   *                --line → --color-console-line,
+   *                --bg-0/1/2/3 → --color-console-bg-0/1/2/3,
+   *                --ink-* → --color-console-ink-*, --blue → --color-console-blue,
+   *                --blue-bg → --color-console-blue-bg, --add / --add-bg →
+   *                --color-console-add / --color-console-add-bg,
+   *                --del → --color-console-del, --mono → --font-console-mono,
+   *                --sans → --font-sans. Non-tokenized rgba/hex literals kept verbatim. */
+
+  /* ── Review-comments section ───────────────────────────────────────────────
+   * One header with one collapse control: the bordered "Hide"/"Show" text
+   * button. The header carries the label and open/resolved counts; minimized,
+   * it also previews the newest review-level comment and is the whole
+   * section. Inside, the thread cards stack, then an always-visible "Start a
+   * new comment on the whole review..." field. */
+  .page-review .review-comments {
+    overflow: hidden;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 6px;
+    background: var(--color-console-bg-1);
+  }
+  .page-review .review-comments-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+    padding: 8px 12px 8px 14px;
+    border-bottom: 1px solid var(--color-console-line-strong);
+  }
+  .page-review .review-comments.is-minimized .review-comments-head {
+    border-bottom: 0;
+  }
+  .page-review .review-comments-head h3 {
+    flex-shrink: 0;
+    margin: 0;
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 10.5px;
+    font-weight: 400;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .page-review .review-comments-counts {
+    flex-shrink: 0;
+    font-family: var(--font-console-mono);
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .page-review .review-comments-counts .is-open {
+    color: var(--color-console-amber);
+  }
+  .page-review .review-comments-counts .is-resolved {
+    color: var(--color-console-add);
+  }
+  .page-review .review-comments-counts .sep,
+  .page-review .review-comments-counts .is-none {
+    color: var(--color-console-ink-50);
+  }
+  .page-review .review-comments-spacer {
+    flex: 1 1 auto;
+  }
+  .page-review .review-comments-preview {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-console-ink-65);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .page-review .review-comments-toggle {
+    flex-shrink: 0;
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-2);
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .page-review .review-comments-toggle:hover {
+    border-color: color-mix(in srgb, var(--color-console-blue) 50%, transparent);
+    color: var(--color-console-ink-95);
+  }
+  .page-review .review-comments-toggle:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 2px;
+  }
+  .page-review .review-comments-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px 0;
+  }
+  .page-review .review-comments-list .comment-thread {
+    margin: 0;
+    /* Rail "Comments" links and the bar's thread jump scroll a thread to the
+     * top of the diff pane (threadJump.ts); leave a small gap. */
+    scroll-margin-top: 12px;
+  }
+  /* Comfortable reading measure for review-wide prose. */
+  .page-review .review-comments .comment-body {
+    max-width: 72ch;
+  }
+  .page-review .review-comments-empty {
+    margin: 0;
+    padding: 12px 14px 0;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  .page-review .review-comments-add {
+    padding: 12px 14px 14px;
+  }
+  .page-review .review-comments-add .comment-composer {
+    padding: 0;
+    border-top: 0;
+  }
+
+  /* The "Reply..." and "Start a new comment..." fields: a button that looks
+     like an input and opens the real editor in place. */
+  .page-review .comment-field {
+    display: block;
+    width: 100%;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-0);
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    text-align: left;
+    cursor: text;
+  }
+  .page-review .comment-field:hover:not(:disabled) {
+    border-color: var(--color-console-ink-38);
+  }
+  .page-review .comment-field:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 1px;
+  }
+  .page-review .comment-field:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  /* ── Mirrored PR review-state chip ──────────────────────────────────────────
+     Prepended (server-side, trusted) to a formal PR review's sanitized body so
+     the approval / change-request signal stays visible in the review-comments
+     section. Small uppercase mono label, colored per state. */
+  .page-review .comment-body .pr-review-state {
+    display: inline-block;
+    margin: 0 0 6px;
+    padding: 2px 7px;
+    border-radius: 2px;
+    background: var(--color-console-bg-2);
+    color: var(--color-console-ink-65);
+    font-family: var(--font-console-mono);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .page-review .comment-body .pr-review-state-approved {
+    background: var(--color-console-add-bg);
+    color: var(--color-console-add);
+  }
+  .page-review .comment-body .pr-review-state-changes_requested {
+    background: var(--color-console-del-bg);
+    color: var(--color-console-del);
+  }
+  .page-review .comment-body .pr-review-state-dismissed {
+    color: var(--color-console-ink-50);
+  }
+
+  /* ── Comment thread container ──────────────────────────────────────────────── */
+  /* NOTE: the comment-thread family (and the widget's .diff-outdated bucket) is
+   * still scoped to .page-review because the review page is the only host that
+   * enables comments; other diff-viewer hosts (commit detail) mount with
+   * CommentsDisabled, so these never render there. If a new host page enables
+   * comments, rescope these to .diff-viewer-slot the way the diff-viewer widget
+   * block was (issue #116) or its threads will render unstyled. */
+  .page-review .comment-thread,
+  .page-review .diff-outdated {
+    margin: 10px 12px 12px 0;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 6px;
+    background: var(--color-console-bg-1);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+    /* Rail "Comments" links and the bar's thread jump scroll a thread to the
+     * top of the diff pane (threadJump.ts); leave a small gap. */
+    scroll-margin-top: 12px;
+  }
+  /* Resolved cards step back: a quieter border and a little less contrast. */
+  .page-review .comment-thread.is-resolved {
+    border-color: var(--color-console-line);
+    opacity: 0.85;
+  }
+
+  /* ── Thread card header ──────────────────────────────────────────────────
+   * State word, location, count, then (folded) a one-line preview, the
+   * resolve/reopen action, and one boxed chevron: the thread's only collapse
+   * control. The header is tinted by state: a faint amber wash while open, a
+   * faint green one once resolved. */
+  .page-review .comment-thread-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 6px 8px 6px 12px;
+    border-bottom: 1px solid var(--color-console-line);
+    border-radius: 6px 6px 0 0;
+    background: color-mix(in srgb, var(--color-console-amber) 7%, var(--color-console-bg-1));
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    /* The whole header folds and unfolds the thread (overlay.tsx). */
+    cursor: pointer;
+  }
+  .page-review .comment-thread.is-resolved .comment-thread-head {
+    background: color-mix(in srgb, var(--color-console-add) 7%, var(--color-console-bg-1));
+  }
+  .page-review .comment-thread.is-collapsed .comment-thread-head {
+    border-bottom: 0;
+    border-radius: 6px;
+  }
+  .page-review .comment-thread-head:focus {
+    outline: none;
+  }
+  /* The state reads as a status pill, like the review's own OPEN / LGTM
+   * pills in the page header: tinted, uppercase mono, square corners. */
+  .page-review .comment-thread-state {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--color-console-amber) 14%, transparent);
+    color: var(--color-console-amber);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+  }
+  .page-review .comment-thread.is-resolved .comment-thread-state {
+    background: color-mix(in srgb, var(--color-console-add) 14%, transparent);
+    color: var(--color-console-add);
+  }
+  .page-review .comment-thread-title {
+    flex-shrink: 0;
+    color: var(--color-console-ink-80);
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .page-review .comment-thread-count {
+    flex-shrink: 0;
+    color: var(--color-console-ink-50);
+    white-space: nowrap;
+  }
+  .page-review .comment-thread-spacer {
+    flex: 1 1 auto;
+  }
+  .page-review .comment-thread-preview {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-console-ink-65);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .page-review .comment-thread-head .thread-actions {
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .page-review .comment-thread-toggle {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--color-console-ink-65);
+    cursor: pointer;
+  }
+  .page-review .comment-thread-toggle:hover {
+    border-color: var(--color-console-ink-38);
+    color: var(--color-console-ink-95);
+  }
+  .page-review .comment-thread-toggle:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 1px;
+  }
+
+  /* ── Thread card body: comments, replies indented, then "Reply..." ────── */
+  .page-review .comment-thread-body {
+    padding-bottom: 12px;
+  }
+  .page-review .comment-thread-reply {
+    padding: 12px 14px 0 50px;
+  }
+  .page-review .comment-thread-body > .comment-reply {
+    padding: 12px 14px 0 50px;
+    border-top: 0;
+  }
+
+  /* ── Outdated-comments bucket ─────────────────────────────────────────────── */
+  .page-review .diff-outdated {
+    margin: 0;
+    padding: 12px;
+  }
+  .page-review .diff-outdated h3 {
+    margin: 0 0 10px;
+    color: var(--color-console-ink-65);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  /* ── Individual comment ────────────────────────────────────────────────────── */
+  .page-review .comment {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    gap: 10px;
+    padding: 12px 14px 0;
+  }
+  /* Replies are one flat list under the root (there is no deeper tree), so
+     they line up with it rather than indenting. */
+  .page-review .comment-avatar {
+    display: inline-grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    overflow: hidden;
+    border: 1px solid rgba(90, 160, 255, 0.3);
+    border-radius: 4px;
+    background: var(--color-console-blue-bg);
+    color: var(--color-console-blue);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    text-transform: uppercase;
+  }
+  .page-review .comment-avatar-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .page-review .comment-content {
+    min-width: 0;
+  }
+  .page-review .comment-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 7px;
+    min-height: 18px;
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  .page-review .comment-author {
+    color: var(--color-console-blue);
+    font-weight: 600;
+  }
+  .page-review .comment-bot-tag {
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 2px;
+    padding: 0 5px;
+    color: var(--color-console-ink-65);
+    font-size: 10px;
+  }
+  .page-review .comment-time,
+  .page-review .comment-edited {
+    color: var(--color-console-ink-50);
+  }
+  .page-review .comment-edited::before {
+    content: "/";
+    margin-right: 7px;
+    color: var(--color-console-ink-38);
+  }
+
+  /* A hidden comment (a maintainer hid it, or its author is blocked) folds
+     to one muted row across both grid columns. */
+  .page-review .comment-hidden-row {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 26px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  .page-review .comment-hidden-tag {
+    padding: 0 5px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    color: var(--color-console-ink-50);
+    line-height: 16px;
+  }
+  .page-review .comment.is-hidden .comment-body {
+    color: var(--color-console-ink-50);
+  }
+
+  /* ── Comment body (server-rendered HTML — utilities can't reach it) ─────────── */
+  .page-review .comment-body {
+    margin-top: 6px;
+    color: var(--color-console-ink-80);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.55;
+    /* Comments are prose: break long unbroken tokens (URLs, identifiers) so a
+     * comment can never widen its container past the pane. */
+    overflow-wrap: anywhere;
+  }
+  /* Headings: bodies authored with raw <h3> (Greptile/bot summaries) or
+     markdown ###. Tailwind's preflight resets h1–h6 to inherit, so without
+     these they render as plain body text. */
+  .page-review .comment-body h1,
+  .page-review .comment-body h2,
+  .page-review .comment-body h3,
+  .page-review .comment-body h4,
+  .page-review .comment-body h5,
+  .page-review .comment-body h6 {
+    margin: 14px 0 6px;
+    color: var(--color-console-ink-95);
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .page-review .comment-body h1 {
+    font-size: 18px;
+  }
+  .page-review .comment-body h2 {
+    font-size: 16px;
+  }
+  .page-review .comment-body h3 {
+    font-size: 14px;
+  }
+  .page-review .comment-body h4,
+  .page-review .comment-body h5,
+  .page-review .comment-body h6 {
+    font-size: 13px;
+  }
+  .page-review .comment-body h1:first-child,
+  .page-review .comment-body h2:first-child,
+  .page-review .comment-body h3:first-child,
+  .page-review .comment-body h4:first-child,
+  .page-review .comment-body h5:first-child,
+  .page-review .comment-body h6:first-child {
+    margin-top: 0;
+  }
+  .page-review .comment-body p {
+    margin: 0 0 8px;
+  }
+  .page-review .comment-body p:last-child {
+    margin-bottom: 0;
+  }
+  .page-review .comment-body a {
+    color: var(--color-console-blue);
+    text-decoration: underline;
+    text-decoration-color: rgba(90, 160, 255, 0.42);
+    text-underline-offset: 2px;
+  }
+  /* Tailwind's preflight strips list markers; rendered markdown needs them
+     back: discs (circles when nested) and decimals, in the muted ink. */
+  .page-review .comment-body ul,
+  .page-review .comment-body ol {
+    margin: 6px 0 8px;
+    padding-left: 22px;
+  }
+  .page-review .comment-body ul {
+    list-style: disc;
+  }
+  .page-review .comment-body ul ul,
+  .page-review .comment-body ol ul {
+    list-style: circle;
+  }
+  .page-review .comment-body ol {
+    list-style: decimal;
+  }
+  .page-review .comment-body li::marker {
+    color: var(--color-console-ink-65);
+  }
+  .page-review .comment-body li > ul,
+  .page-review .comment-body li > ol {
+    margin: 3px 0 0;
+  }
+  /* GFM task items carry their own checkbox: no bullet beside it. */
+  .page-review .comment-body li:has(> input[type="checkbox"]) {
+    list-style: none;
+  }
+  .page-review .comment-body ul:has(> li > input[type="checkbox"]) {
+    padding-left: 4px;
+  }
+  .page-review .comment-body li + li {
+    margin-top: 3px;
+  }
+  .page-review .comment-body blockquote {
+    margin: 8px 0;
+    padding: 0 0 0 10px;
+    border-left: 2px solid rgba(90, 160, 255, 0.36);
+    color: var(--color-console-ink-65);
+  }
+  .page-review .comment-body code {
+    padding: 1px 4px;
+    border-radius: 3px;
+    background: var(--color-console-bg-3);
+    color: var(--color-console-blue);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+  }
+  .page-review .comment-body pre {
+    overflow: auto;
+    margin: 9px 0;
+    padding: 10px 12px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-0) !important;
+    color: var(--color-console-ink-80) !important;
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    tab-size: 4;
+  }
+  .page-review .comment-body pre code {
+    display: block;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font-size: inherit;
+  }
+  .page-review .comment-body .chroma {
+    background: var(--color-console-bg-0) !important;
+    color: var(--color-console-ink-80) !important;
+  }
+  .page-review .comment-body .chroma .line {
+    display: block;
+  }
+  /* Token colors come from the served chroma/tree-sitter stylesheets (one
+   * shared palette, see ui/server/highlight.go); never recolor tokens here. */
+  .page-review .comment-body .chroma code,
+  .page-review .comment-body .chroma .line,
+  .page-review .comment-body .chroma .cl {
+    background: transparent !important;
+  }
+  .page-review .comment-body table {
+    display: block;
+    overflow-x: auto;
+    max-width: 100%;
+    margin: 8px 0;
+    border-collapse: collapse;
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+  }
+  .page-review .comment-body th,
+  .page-review .comment-body td {
+    padding: 5px 7px;
+    border: 1px solid var(--color-console-line-strong);
+  }
+  .page-review .comment-body th {
+    background: var(--color-console-bg-2);
+    color: var(--color-console-ink-95);
+  }
+  .page-review .comment-body input[type="checkbox"] {
+    margin: 0 6px 0 0;
+    vertical-align: -2px;
+  }
+
+  /* ── Comment controls / footer ────────────────────────────────────────────── */
+  .page-review .comment-controls,
+  .page-review .comment-reply,
+  .page-review .comment-composer {
+    padding: 8px 12px 10px;
+    border-top: 1px solid var(--color-console-line);
+  }
+  .page-review .comment .comment-controls {
+    margin-top: 8px;
+    padding: 0;
+    border-top: 0;
+  }
+  /* Nothing to offer on this comment (not the viewer's): no empty row. */
+  .page-review .comment .comment-controls:not(:has(button, textarea, .comment-error)) {
+    display: none;
+  }
+  .page-review .comment-actions,
+  .page-review .thread-actions,
+  .page-review .comment-edit-actions,
+  .page-review .reply-actions,
+  .page-review .composer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  /* Comment form action rows: right-align Cancel/Submit (gs-btn buttons). */
+  .page-review .comment-edit-actions,
+  .page-review .reply-actions,
+  .page-review .composer-actions {
+    justify-content: flex-end;
+    align-items: center;
+  }
+  /* ── Edit form / reply / composer ─────────────────────────────────────────── */
+  .page-review .comment-edit-form,
+  .page-review .comment-reply,
+  .page-review .comment-composer {
+    display: grid;
+    gap: 8px;
+  }
+  .page-review .comment-edit-form textarea,
+  .page-review .comment-reply textarea,
+  .page-review .comment-composer textarea {
+    width: 100%;
+    min-height: 76px;
+    padding: 8px 10px;
+    resize: vertical;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-0);
+    color: var(--color-console-ink-95);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  /* ── Markdown editor: Write / Preview tabs (markdownField.tsx) ───────────
+     The app's view switch, as on the blob page's markdown Preview/Source
+     (repo.css .c__blob-tab): segments inside one framed control, the active
+     one filled. Preview swaps the text area for the rendered draft in the
+     very .comment-body styles a posted comment gets, holding the text area's
+     height so the buttons below never move. */
+  .page-review .md-field {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .page-review .md-tabs {
+    display: inline-flex;
+    align-items: center;
+    justify-self: start;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--color-console-line);
+    border-radius: 8px;
+    background: var(--color-console-bg-1);
+  }
+  .page-review .md-tab {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--color-console-ink-65);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .page-review .md-tab:hover {
+    color: var(--color-console-ink-95);
+  }
+  .page-review .md-tab.is-active {
+    background: var(--color-console-bg-3);
+    color: var(--color-console-ink-95);
+    font-weight: 500;
+  }
+  .page-review .md-tab:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 1px;
+  }
+  .page-review .md-panel {
+    min-width: 0;
+  }
+  /* Block, so the text area leaves no inline baseline gap under it that the
+     preview box wouldn't have. */
+  .page-review .md-panel > textarea {
+    display: block;
+  }
+  .page-review .md-preview {
+    box-sizing: border-box;
+    min-height: 76px;
+    overflow: auto;
+    padding: 8px 10px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-0);
+  }
+  .page-review .md-preview > .comment-body {
+    margin-top: 0;
+  }
+  .page-review .md-preview > .comment-body.is-stale {
+    opacity: 0.6;
+  }
+  .page-review .md-preview-note {
+    margin: 0;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  .page-review .md-preview-note.is-error {
+    color: var(--color-console-del);
+  }
+  .page-review .md-hint {
+    margin-right: auto;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 10.5px;
+  }
+
+  /* ── Inline composer card (composer.tsx, on a diff line) ─────────────────
+   * Shaped like a posted thread card: the same shell, a header in the
+   * thread header's type with a blue wash and a NEW pill, then the editor.
+   * A draft and the thread it becomes read as one thing. */
+  .page-review .comment-composer.is-inline {
+    gap: 10px;
+    margin: 10px 12px 12px 0;
+    padding: 0 0 12px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 6px;
+    background: var(--color-console-bg-1);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  }
+  .page-review .comment-composer.is-inline > :not(.comment-composer-head) {
+    margin: 0 12px;
+  }
+  .page-review .comment-composer-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 6px 8px 6px 12px;
+    border-bottom: 1px solid var(--color-console-line);
+    border-radius: 6px 6px 0 0;
+    background: color-mix(in srgb, var(--color-console-blue) 7%, var(--color-console-bg-1));
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  .page-review .comment-composer-head .comment-thread-state {
+    background: var(--color-console-blue-bg);
+    color: var(--color-console-blue);
+  }
+
+  /* ── Shared error display (comment / thread / reply / composer / diff) ───── */
+  .page-review .comment-error,
+  .page-review .thread-error,
+  .page-review .reply-error,
+  .page-review .composer-error,
+  .diff-viewer-slot .diff-error {
+    color: var(--color-console-del);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  /* The repo refused the viewer (a block, a denounce): the kit's error
+     line, a sentence with an alert mark, not a code. */
+  .page-review .reply-error.is-refusal,
+  .page-review .composer-error.is-refusal {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+  }
+  .page-review .reply-error.is-refusal::before,
+  .page-review .composer-error.is-refusal::before {
+    content: "";
+    flex: none;
+    width: 13px;
+    height: 13px;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='8' cy='8' r='6.5'/%3E%3Cpath d='M8 4.5v4M8 11v.5'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
+  /* ── Action-panel + publish-all + live-patchsets ────────────────────────────
+   * Buttons here are gs-btn (buttons.css); these rules only lay them out.
+   * Token mapping: --line-strong → --color-console-line-strong,
+   *                --bg-{0-2} → --color-console-bg-{0-2},
+   *                --ink-{50/65/80} → --color-console-ink-{50/65/80},
+   *                --blue / --blue-bg → --color-console-blue / --color-console-blue-bg,
+   *                --add / --add-bg → --color-console-add / --color-console-add-bg,
+   *                --del → --color-console-del,
+   *                --mono / --sans → --font-console-mono / --font-sans.
+   * Non-tokenized rgba/hex literals kept verbatim.                              */
+
+  .page-review .action-panel textarea:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  /* ── Action-panel container ──────────────────────────────────────────────── *
+   * The action group itself lives in the review bar (review-bar.css); the
+   * server-rendered placeholder's disabled buttons read as "loading". */
+  .page-review .action-panel-ssr button:disabled {
+    cursor: wait;
+    opacity: 1;
+  }
+
+  /* ── Land-confirm dialog ─────────────────────────────────────────────────── */
+  .page-review .action-panel-confirm {
+    display: grid;
+    gap: 8px;
+  }
+  .page-review .action-panel-field-label {
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  /* Strategy picker: stacked radio cards with a visible dot, label, and
+     one-line description. Selection is blue on purpose — green is the accent
+     of the action buttons, and sharing it is what made the old selector read
+     as a row of buttons. */
+  .page-review .action-panel-strategies {
+    display: grid;
+    gap: 6px;
+  }
+  .page-review .action-panel-strategy {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+    padding: 7px 9px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    background: var(--color-console-bg-0);
+    cursor: pointer;
+  }
+  .page-review .action-panel-strategy:hover {
+    border-color: rgba(90, 160, 255, 0.45);
+  }
+  .page-review .action-panel-strategy.is-selected {
+    border-color: rgba(90, 160, 255, 0.55);
+    background: var(--color-console-blue-bg);
+  }
+  .page-review .action-panel-strategy.is-static {
+    cursor: default;
+  }
+  .page-review .action-panel-strategy input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .page-review .action-panel-strategy:has(input:focus-visible) {
+    outline: 2px solid rgba(90, 160, 255, 0.55);
+    outline-offset: 1px;
+  }
+  .page-review .action-panel-strategy:has(input:disabled) {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+  .page-review .action-panel-strategy-control {
+    position: relative;
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    margin-top: 1px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 50%;
+    background: var(--color-console-bg-0);
+  }
+  .page-review .action-panel-strategy:hover .action-panel-strategy-control,
+  .page-review .action-panel-strategy.is-selected .action-panel-strategy-control {
+    border-color: var(--color-console-blue);
+  }
+  .page-review .action-panel-strategy.is-selected .action-panel-strategy-control::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border-radius: 50%;
+    background: var(--color-console-blue);
+  }
+  .page-review .action-panel-strategy-text {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+  .page-review .action-panel-strategy-label {
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  .page-review .action-panel-strategy.is-selected .action-panel-strategy-label {
+    color: var(--color-console-ink-95);
+  }
+  .page-review .action-panel-strategy-desc {
+    color: var(--color-console-ink-50);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .page-review .action-panel-confirm textarea {
+    width: 100%;
+    min-height: 68px;
+    resize: vertical;
+    padding: 8px 9px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    background: var(--color-console-bg-0);
+    color: var(--color-console-ink-80);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .page-review .action-panel-confirm textarea:focus {
+    border-color: rgba(90, 160, 255, 0.55);
+    outline: none;
+  }
+  .page-review .action-panel-confirm-prompt {
+    margin: 0;
+    color: var(--color-console-ink-65);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  /* A land in flight keeps its step readable: the controls are disabled,
+     but dimming them read as a frozen page. The confirm button's spinner
+     says it is working. */
+  .page-review
+    .action-panel-confirm.is-working
+    :is(textarea, .action-panel-strategy, .action-panel-check) {
+    cursor: progress;
+    opacity: 1;
+  }
+  .page-review .action-panel-swap {
+    display: inline-grid;
+    place-items: center;
+  }
+  .page-review .action-panel-swap > .action-panel-swap-face {
+    display: inline-flex;
+    grid-area: 1 / 1;
+    align-items: center;
+  }
+  .page-review .action-panel-swap > .action-panel-swap-face[aria-hidden="true"] {
+    visibility: hidden;
+  }
+  .page-review .action-panel-spinner {
+    display: inline-block;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    width: 11px;
+    height: 11px;
+    margin-right: 6px;
+    border: 1.5px solid color-mix(in srgb, currentColor 30%, transparent);
+    border-top-color: currentColor;
+    border-radius: 50%;
+    vertical-align: -1px;
+    animation: action-panel-spin 0.9s linear infinite;
+  }
+  @keyframes action-panel-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .page-review .action-panel-spinner {
+      animation: none;
+    }
+  }
+  /* The land step's "Delete branch" option. */
+  .page-review .action-panel-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .page-review .action-panel-check input {
+    flex-shrink: 0;
+    margin: 2px 0 0;
+    accent-color: var(--color-console-blue);
+  }
+  .page-review .action-panel-check:has(input:disabled) {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+  .page-review .action-panel-check > span {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  .page-review .action-panel-check code {
+    color: var(--color-console-ink-95);
+    overflow-wrap: anywhere;
+  }
+  .page-review .action-panel-check small {
+    color: var(--color-console-ink-50);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .page-review .action-panel-confirm-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+  }
+  /* The merge flows end in one prominent action: the filled green confirm
+     (gs-btn-land) takes two thirds and Cancel stays narrow. Abandon keeps the
+     plain 50/50 layout. */
+  .page-review .action-panel-land .action-panel-confirm-actions,
+  .page-review .action-panel-merge .action-panel-confirm-actions {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+
+  /* ── Status / error notices ─────────────────────────────────────────────── */
+  .page-review .action-panel-error,
+  .page-review .action-panel-notice,
+  .page-review .publish-all-failures {
+    color: var(--color-console-del);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  /* A notice is a status ("Landed in main"), not a control: an icon and
+   * plain text in the status hue, with no box that would read as a button. */
+  .page-review .action-panel-notice {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .page-review .action-panel-notice.is-success {
+    color: var(--color-console-blue);
+  }
+  .page-review .action-panel-notice.is-muted {
+    color: var(--color-console-ink-65);
+  }
+
+  /* ── Publish-all indicator ───────────────────────────────────────────────── *
+   * A compact "2 pending · Publish all drafts" control in the review bar;
+   * any per-draft failures open above it. */
+  .page-review .publish-all {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .page-review .publish-all-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--color-console-blue);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  .page-review .publish-all-failures {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 10px);
+    width: max-content;
+    max-width: 360px;
+    margin: 0;
+    padding: 8px 12px 8px 26px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-2);
+    white-space: normal;
+  }
+}

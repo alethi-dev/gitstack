@@ -1,0 +1,175 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	gsrepo "github.com/alethi-dev/gitstack/internal/server/repos/repo"
+	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
+	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
+)
+
+// depsForRequest builds a aggregate.Deps from the live server state.
+func (s *Server) depsForRequest() aggregate.Deps {
+	deps := aggregate.Deps{
+		Repos:            s.repos,
+		Users:            s.users,
+		Reviews:          s.reviews,
+		IntegrationLabel: s.integrationLabel,
+	}
+	if s.orgMembers != nil {
+		deps.OrgMembershipsFor = s.orgMembers.MembershipsFor
+		deps.OrgMembersOf = s.orgMembers.ListByOrg
+	}
+	return deps
+}
+
+// writeAggregateResponse is the mutation-handler tail: rebuild the
+// aggregate via LiveReviewAggregate, set the ETag header, write JSON
+// with the supplied status. The mutation has already succeeded by this
+// point, so any non-sentinel error here is logged-and-500.
+func writeAggregateResponse(w http.ResponseWriter, r *http.Request, s *Server, ns, name, reviewID string, status int) {
+	writeAggregateResponseAs(w, r, s, ns, name, reviewID, status, nil)
+}
+
+// writeAggregateResponseAs is writeAggregateResponse for a mutation that
+// answers with more than the aggregate: body wraps the aggregate in the
+// response it writes. A nil body writes the aggregate alone.
+func writeAggregateResponseAs(w http.ResponseWriter, r *http.Request, s *Server, ns, name, reviewID string, status int,
+	body func(*aggregate.Aggregate) any) {
+	callerULID := ""
+	if u := ctxUser(r); u != nil {
+		callerULID = u.ULID
+	}
+	agg, etag, _, err := s.liveReviewAggregate(r.Context(), ctxRepo(r),
+		ns, name, reviewID,
+		r.URL.Query().Get("view_patchset"),
+		r.URL.Query().Get("filter"),
+		callerULID)
+	var liveErr *liveStateError
+	switch {
+	case errors.Is(err, aggregate.ErrUnknownReview):
+		writeErr(w, 404, "unknown_review_id", "no such review")
+		return
+	case errors.Is(err, aggregate.ErrUnknownPatchset):
+		writeErr(w, 404, "unknown_patchset", "no such patchset")
+		return
+	case errors.Is(err, aggregate.ErrInvalidFilter):
+		writeErr(w, 400, "bad_request", err.Error())
+		return
+	case errors.Is(err, aggregate.ErrInvalidViewPatchset):
+		writeErr(w, 400, "bad_request", err.Error())
+		return
+	case isRequestCanceled(err):
+		writeClientClosed(w)
+		return
+	case errors.As(err, &liveErr):
+		writeInternalErr(r.Context(), w, liveErr.code, liveErr.err)
+		return
+	case err != nil:
+		writeInternalErr(r.Context(), w, "aggregate", err)
+		return
+	}
+	w.Header().Set("ETag", etag)
+	if r.Method == http.MethodGet && r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	if body != nil {
+		writeJSON(w, status, body(agg))
+		return
+	}
+	writeJSON(w, status, agg)
+}
+
+// liveStateError is a failure reading the live check or CI state
+// LiveReviewAggregate layers onto the aggregate; code is the API error code
+// it answers with.
+type liveStateError struct {
+	code string
+	err  error
+}
+
+func (e *liveStateError) Error() string { return e.code + ": " + e.err.Error() }
+func (e *liveStateError) Unwrap() error { return e.err }
+
+// LiveReviewAggregate builds a review aggregate exactly as GET
+// /api/v1/repos/{ns}/{name}/reviews/{id} serves it: the git-derived
+// aggregate with live required-check and on-demand CI state layered on, and
+// the response ETag covering both. It also returns the review's own
+// required-check result. The review page renders from it and seeds its
+// islands with the ETag, so their first revalidation is a 304; sharing this
+// one function keeps the page's body and ETag from drifting away from the
+// API's. aggregate.GetReview's sentinel errors are returned unwrapped.
+func (s *Server) LiveReviewAggregate(
+	ctx context.Context, ns, name, reviewID, viewPatchset, filter, callerULID string,
+) (*aggregate.Aggregate, string, checkpolicy.Result, error) {
+	rec, ok := s.repos.Get(ctx, ns, name)
+	if !ok || rec == nil {
+		return nil, "", checkpolicy.Result{}, aggregate.ErrUnknownReview
+	}
+	return s.liveReviewAggregate(ctx, rec, ns, name, reviewID, viewPatchset, filter, callerULID)
+}
+
+func (s *Server) liveReviewAggregate(
+	ctx context.Context, rec *registry.Repo, ns, name, reviewID, viewPatchset, filter, callerULID string,
+) (*aggregate.Aggregate, string, checkpolicy.Result, error) {
+	deps := s.depsForRequest()
+	agg, etag, err := aggregate.GetReview(ctx, deps, ns, name, reviewID, viewPatchset, filter, callerULID)
+	if err != nil {
+		return nil, "", checkpolicy.Result{}, err
+	}
+	if err := gsrepo.Validate(ns, name); err != nil {
+		return nil, "", checkpolicy.Result{}, &liveStateError{"checks_path", err}
+	}
+	repo := s.repoID(ctx, ns, name)
+	// Aggregate values may come from the git-ETag-keyed process cache. Apply
+	// live check decoration to a value copy so one request can never poison a
+	// later request's cached CanLand capability.
+	decorated := *agg
+	decorated.Capabilities = agg.Capabilities
+	agg = &decorated
+	policy, err := s.loadChecksPolicy(ctx, rec)
+	if err != nil {
+		return nil, "", checkpolicy.Result{}, &liveStateError{"checks_state", err}
+	}
+	checkResult, err := s.decorateCheckCapability(ctx, rec, policy, agg)
+	if err != nil {
+		return nil, "", checkpolicy.Result{}, &liveStateError{"checks_state", err}
+	}
+	targetResults, err := s.decorateLandTargetChecks(ctx, rec, policy, agg)
+	if err != nil {
+		return nil, "", checkpolicy.Result{}, &liveStateError{"checks_state", err}
+	}
+	ciKey, err := s.decorateLandTargetCI(ctx, repo, rec, agg)
+	if err != nil {
+		return nil, "", checkpolicy.Result{}, &liveStateError{"ci_requests", err}
+	}
+	runKey := s.decorateRunChecks(ctx, rec, policy, agg, callerULID)
+	runKey += s.decorateMirrorPending(ctx, rec, agg)
+	runKey += s.decorateCancelChecks(ctx, repo, rec, policy, agg, callerULID)
+	runKey += s.decorateAutomerge(ctx, rec, agg)
+	agg.Stack = s.reviewStack(ctx, rec, agg.ReviewID, agg.BranchName, agg.BaseBranch)
+	var key strings.Builder
+	v := s.viewerOf(ctx, rec, callerULID)
+	if err := s.decorateModeration(ctx, rec, agg, v, &key); err != nil {
+		return nil, "", checkpolicy.Result{}, &liveStateError{"moderation", err}
+	}
+	if err := s.decorateLane(ctx, rec, agg, v, &key); err != nil {
+		return nil, "", checkpolicy.Result{}, &liveStateError{"lane", err}
+	}
+	if err := s.decoratePRCLA(ctx, rec, agg, v, &key); err != nil {
+		return nil, "", checkpolicy.Result{}, &liveStateError{"cla", err}
+	}
+	if err := s.decorateIssueRequired(ctx, rec, agg, &key); err != nil {
+		return nil, "", checkpolicy.Result{}, &liveStateError{"issue_required", err}
+	}
+	stackKey := key.String()
+	if agg.Stack != nil {
+		stackKey += agg.Stack.ID + "\x00" + agg.Stack.Base + "\x00" + agg.Stack.URL
+	}
+	return agg, reviewResponseETag(etag+ciKey+runKey+agg.Checks.Key()+stackKey, checkResult, targetResults...), checkResult, nil
+}

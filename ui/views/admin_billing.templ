@@ -1,0 +1,185 @@
+package views
+
+// AdminBillingData is /admin/billing, read-only: the past-due namespaces,
+// every namespace Stripe keeps on a paid plan, and the comped ones. Each
+// section hides when it has nothing in it. Plan changes stay in gsadmin.
+type AdminBillingData struct {
+	// Unavailable: the billing read failed.
+	Unavailable bool
+	PastDue     []AdminBillingPastDue
+	Paying      []AdminBillingPaying
+	Comped      []AdminBillingComped
+	// The section heads' counts ("1 past due", "3 paying", "2 comped").
+	PastDueAside string
+	PayingAside  string
+	CompedAside  string
+}
+
+// AdminBillingPastDue is one namespace inside its payment grace window.
+type AdminBillingPastDue struct {
+	Namespace string
+	Org       bool
+	// Sub is the plan, the seats and the grace end ("Pro, 4 seats. Grace
+	// ends Dec 6.").
+	Sub string
+	// StripeURL is the customer's Stripe dashboard page; "" draws no
+	// button.
+	StripeURL string
+}
+
+// AdminBillingPaying is one row of the Paying table.
+type AdminBillingPaying struct {
+	Namespace string
+	Org       bool
+	// Tier is the stored plan tier ("pro", "max").
+	Tier string
+	// Seats is "4 of 5" (used of paid), "5" when the members could not be
+	// counted, "-" when neither is known.
+	Seats string
+	// Status is the subscription's Stripe status as Stripe names it
+	// ("active", "past_due"); StatusLabel is how the chip says it.
+	Status      string
+	StatusLabel string
+	// Renews is the period end ("Dec 6"), RenewsTitle the full date.
+	Renews      string
+	RenewsTitle string
+	StripeURL   string
+}
+
+// AdminBillingComped is one namespace an admin set to a paid plan by hand.
+type AdminBillingComped struct {
+	Namespace string
+	Org       bool
+	Tier      string
+}
+
+// adminBillingEmpty reports whether there is nothing to list at all.
+func adminBillingEmpty(d AdminBillingData) bool {
+	return len(d.PastDue) == 0 && len(d.Paying) == 0 && len(d.Comped) == 0
+}
+
+// AdminBillingPage is /admin/billing: Past due (only when a namespace is),
+// Paying and Comped, or one quiet line when there is nothing to list.
+templ AdminBillingPage(head AdminHeader, data AdminBillingData) {
+	@adminSectionsShell(head, "Billing", "billing") {
+		if data.Unavailable {
+			@adminSection("billing", "Billing", nil) {
+				@adminEmptyRows("Billing could not be read.")
+			}
+		} else if adminBillingEmpty(data) {
+			@adminSection("billing", "Billing", nil) {
+				@adminEmptyRows("Every namespace is on Free.")
+			}
+		} else {
+			if len(data.PastDue) > 0 {
+				@adminSection("past-due", "Past due", adminAside(data.PastDueAside)) {
+					@adminRowGroup() {
+						for _, pd := range data.PastDue {
+							@adminRow(AdminRow{Title: pd.Namespace, Dot: ToneRed, Sub: pd.Sub, Stack: pd.StripeURL != "", TitleChips: adminBillingTitleChips(pd.Org), Attrs: templ.Attributes{"data-admin-billing-past-due": pd.Namespace}}) {
+								if pd.StripeURL != "" {
+									@adminRowButton("Open in Stripe", pd.StripeURL, true, templ.Attributes{"data-admin-billing-stripe": pd.Namespace})
+								}
+							}
+						}
+					}
+				}
+			}
+			if len(data.Paying) > 0 {
+				@adminSection("paying", "Paying", adminAside(data.PayingAside)) {
+					@adminBillingPayingTable(data.Paying)
+				}
+			}
+			if len(data.Comped) > 0 {
+				@adminSection("comped", "Comped", adminAside(data.CompedAside)) {
+					@adminRowGroup() {
+						for _, c := range data.Comped {
+							@adminRow(AdminRow{Title: c.Namespace, TitleChips: adminBillingTitleChips(c.Org), Attrs: templ.Attributes{"data-admin-billing-comped": c.Namespace}}) {
+								@adminTierChip(c.Tier, templ.Attributes{"data-admin-billing-tier": c.Tier})
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// adminBillingPayingColumns is the Paying table's header; the last column
+// holds the Stripe link.
+var adminBillingPayingColumns = []AdminColumn{
+	{Key: "namespace", Label: "Namespace"},
+	{Key: "plan", Label: "Plan"},
+	{Key: "seats", Label: "Seats", Numeric: true},
+	{Key: "status", Label: "Status"},
+	{Key: "renews", Label: "Renews"},
+	{Key: "stripe", Label: "Stripe", Hidden: true},
+}
+
+// adminBillingPayingTable is the Paying table. relative keeps the hidden
+// column label inside the scroll frame on a phone.
+templ adminBillingPayingTable(rows []AdminBillingPaying) {
+	<div class="relative overflow-x-auto rounded border border-console-line-strong bg-console-bg-1">
+		<table class={ settingsTableClass() }>
+			<caption class="sr-only">Paying namespaces</caption>
+			@adminTableHead(adminBillingPayingColumns)
+			<tbody>
+				for _, row := range rows {
+					<tr class={ settingsTableRowClass() } data-admin-billing-paying={ row.Namespace }>
+						<td class="px-3.5 py-2.5">
+							<span class="inline-flex items-center gap-2 text-[13px] font-medium text-console-ink-95">
+								{ row.Namespace }
+								if row.Org {
+									@adminBillingOrgChip()
+								}
+							</span>
+						</td>
+						<td class="px-3.5 py-2.5">
+							@adminTierChip(row.Tier, templ.Attributes{"data-admin-billing-tier": row.Tier})
+						</td>
+						<td class="px-3.5 py-2.5 text-right font-console-mono text-[12px] text-console-ink-80" data-admin-billing-seats>{ row.Seats }</td>
+						<td class="px-3.5 py-2.5">
+							if row.Status != "" {
+								<span class={ adminChipToneClass(adminBillingStatusTone(row.Status)) } data-admin-billing-status={ row.Status }>{ row.StatusLabel }</span>
+							} else {
+								<span class="font-console-mono text-[12px] text-console-ink-50">-</span>
+							}
+						</td>
+						<td class="px-3.5 py-2.5 font-console-mono text-[12px] text-console-ink-65" title={ row.RenewsTitle } data-admin-billing-renews>{ row.Renews }</td>
+						<td class="px-3.5 py-2.5 text-right">
+							if row.StripeURL != "" {
+								<a class="inline-flex items-center gap-1 rounded-sm font-console-mono text-[12px] text-console-blue no-underline hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-console-blue" href={ templ.URL(row.StripeURL) } target="_blank" rel="noopener" data-admin-billing-stripe={ row.Namespace }>
+									Stripe
+									@icoArrowUpRight("w-3 h-3")
+									<span class="sr-only">(opens in a new tab)</span>
+								</a>
+							}
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+// adminBillingTitleChips is a row's chips after its namespace: the Org
+// chip for an org, nil for a personal namespace.
+func adminBillingTitleChips(org bool) templ.Component {
+	if !org {
+		return nil
+	}
+	return adminBillingOrgChip()
+}
+
+// adminBillingOrgChip marks an org namespace.
+templ adminBillingOrgChip() {
+	@adminChip("Org", "", templ.Attributes{"data-admin-billing-org": ""})
+}
+
+// adminBillingStatusTone is a subscription status chip's tone: neutral
+// while active, amber otherwise.
+func adminBillingStatusTone(status string) string {
+	if status == "active" {
+		return ""
+	}
+	return "amber"
+}

@@ -1,0 +1,210 @@
+package views
+
+import (
+	"context"
+	"strconv"
+)
+
+// The dashboard's Reviews view: one row per stack in the viewer's working
+// set: its repo, the stack as the repo page's status chip and top review
+// title over where it stands, its age, and the one action that moves it
+// along. Data types live in
+// dashboard_types.go; the rows come from ui/server/dashboard_reviews.go.
+
+// DashboardReviewsTarget is the id of the swappable Reviews region.
+const DashboardReviewsTarget = "dashboard-reviews"
+
+// DashboardReviews is the swappable Reviews region: column heads, rows,
+// and the pager. The filter chips, the text filter, the sort, and the
+// pager all target it.
+templ DashboardReviews(l DashboardReviewList) {
+	<div
+		id={ DashboardReviewsTarget }
+		class="flex flex-col min-w-0"
+		data-page={ strconv.Itoa(l.Page) }
+		data-dashboard-filter={ l.Filter }
+		data-dashboard-fit={ strconv.Itoa(DashboardReviewRowPx) }
+		data-page-size={ strconv.Itoa(l.PageSize) }
+		data-total={ strconv.Itoa(l.Total) }
+	>
+		<div class={ dashReviewGridClass() + " py-[9px] border-b border-console-line text-console-ink-50 font-console-mono text-[10px] tracking-[0.12em] uppercase max-console:hidden" } aria-hidden="true" data-dashboard-fit-head>
+			<span>Repository</span>
+			<span>Stack</span>
+			<span class="max-[1100px]:hidden">Age</span>
+			<span></span>
+		</div>
+		if len(l.Rows) == 0 {
+			<p class="m-0 px-3.5 py-6 text-console-ink-50 font-console-mono text-[12px]" data-dashboard-reviews-empty>{ l.EmptyMessage }</p>
+		}
+		for _, row := range l.Rows {
+			@dashboardReviewRow(row)
+		}
+		<div class="flex items-center justify-between gap-3 flex-wrap min-h-[52px] px-3.5 py-3" data-dashboard-fit-foot>
+			<span class="text-console-ink-50 font-console-mono text-[11px]" data-dashboard-reviews-range>{ dashboardReviewsRangeLabel(l) }</span>
+			if l.TotalPages > 1 {
+				<nav class="flex gap-1" aria-label="Review pages">
+					@dashPagerArrow(l.PrevURL, "Previous page", true, "#"+DashboardReviewsTarget, true)
+					for _, p := range l.Pages {
+						if p.Gap {
+							<span class="inline-flex items-center justify-center min-w-7 h-7 text-console-ink-38 font-console-mono text-[11px]" aria-hidden="true">...</span>
+						} else {
+							<a
+								class={ dashPageClass(p.Current) }
+								href={ templ.URL(p.URL) }
+								hx-get={ p.URL }
+								hx-target={ "#" + DashboardReviewsTarget }
+								hx-swap="outerHTML"
+								hx-push-url="true"
+								if p.Current {
+									aria-current="page"
+								}
+							>{ strconv.Itoa(p.Num) }</a>
+						}
+					}
+					@dashPagerArrow(l.NextURL, "Next page", false, "#"+DashboardReviewsTarget, true)
+				</nav>
+			}
+		</div>
+		if l.CardsURL != "" {
+			<div
+				hidden
+				hx-get={ l.CardsURL }
+				hx-trigger={ "mouseenter once from:#" + DashboardReviewsTarget + ", focusin once from:#" + DashboardReviewsTarget }
+				hx-swap="none"
+				data-stack-cards-loader
+			></div>
+		}
+	</div>
+}
+
+// dashboardReviewRow is one stack. On wide screens it reads across the
+// columns; below 1100px the age folds into line two; on phones the repo
+// and the action share the first line and the stack takes the full width
+// under them. The whole row opens the stack: a link under everything
+// (hidden from the keyboard and screen readers, which reach the same page
+// through the title) takes clicks the row's own links and button don't.
+templ dashboardReviewRow(row DashboardReviewRow) {
+	<div
+		class={ "group/rrow relative " + dashReviewGridClass() + " min-h-[60px] py-2 border-b border-console-line cursor-pointer hover:bg-console-bg-2/55 focus-within:bg-console-bg-2/55 max-console:gap-y-2 max-console:py-3" }
+		data-dashboard-review={ row.Namespace + "/" + row.Name + ":" + row.Branch }
+	>
+		<a class="absolute inset-0" href={ templ.URL(row.TitleURL) } tabindex="-1" aria-hidden="true" data-dashboard-review-row-link></a>
+		<a class="relative z-[1] flex items-center gap-[7px] min-w-0 text-console-ink-65 font-console-mono text-[12px] no-underline hover:text-console-blue max-console:order-1" href={ templ.URL("/" + row.Namespace + "/" + row.Name) } title={ row.Namespace + "/" + row.Name } data-dashboard-review-repo>
+			@dashNamespaceMark(row.Namespace, row.AvatarURL, "flex-none inline-flex items-center justify-center w-4 h-4 rounded-[3px] bg-console-bg-2 font-console-mono text-[8px] font-semibold lowercase " + dashboardTintClass(row.Tint))
+			<span class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{ row.Name }</span>
+		</a>
+		<div class="flex flex-col gap-[5px] min-w-0 max-console:order-3 max-console:col-span-2">
+			@dashReviewHead(row)
+			<span class="flex items-center gap-2 min-w-0 overflow-hidden text-console-ink-50 font-console-mono text-[11.5px] whitespace-nowrap" title={ dashReviewMetaTitle(ctx, row) } data-dashboard-review-detail>
+				if len(row.Group.Reviews) > 0 {
+					<span class="shrink-0 max-w-[45%] overflow-hidden text-ellipsis">{ StackLabel(ctx, row.Branch) }</span>
+					<span aria-hidden="true">·</span>
+				}
+				<span class="min-w-0 overflow-hidden text-ellipsis">{ row.Detail }</span>
+				if row.Age != "" {
+					<span class="hidden max-[1100px]:inline" aria-hidden="true">·</span>
+					<span class="hidden max-[1100px]:inline shrink-0">{ row.Age }</span>
+				}
+			</span>
+		</div>
+		<span class="text-console-ink-50 font-console-mono text-[12px] whitespace-nowrap max-[1100px]:hidden" title={ row.AgeTitle } data-dashboard-review-age>{ row.Age }</span>
+		<span class="relative z-[1] min-w-0 max-console:order-2">
+			<a class={ dashReviewActionClass(row.ActionTone) } href={ templ.URL(row.ActionURL) } data-dashboard-review-action={ row.ActionTone }>{ row.Action }</a>
+		</span>
+		if row.Card {
+			@dashReviewCardSlot(row)
+		}
+	</div>
+}
+
+// dashReviewCardSlot is where a row's stack card opens on hover or keyboard
+// focus: next to the pointer, or under the focused title, fixed to the
+// viewport, over the corner What's new card (dashboard-cards.js places it
+// and sets data-open). The one-column layout drops the card. The slot
+// renders empty: the region's first hover or focus fetches every visible
+// row's card at once (DashboardReviews' loader), and the 300ms hover delay
+// covers the fetch. It comes last in the row so focus reaches its links
+// after the row's own.
+templ dashReviewCardSlot(row DashboardReviewRow) {
+	<div id={ StackCardID(row.Namespace, row.Name, row.Branch) } class="fixed left-0 top-0 z-[60] invisible opacity-0 transition-[opacity,visibility] duration-100 data-open:visible data-open:opacity-100 max-console:hidden" data-testid="dashboard-stack-card"></div>
+}
+
+// DashboardStackCards is the fragment behind the Reviews loader: one
+// out-of-band swap filling each named row's card slot.
+templ DashboardStackCards(cards []DashboardStackCard) {
+	for _, c := range cards {
+		if top, ok := stackTop(c.Group); ok {
+			<div id={ StackCardID(c.Namespace, c.Name, c.Group.BranchName) } hx-swap-oob="innerHTML">
+				@stackCard(c.Group, top)
+			</div>
+		}
+	}
+}
+
+// dashReviewHead is line one: the repo page's status chip for the stack's
+// top review and its title, one link to the review needing attention. A
+// landed stack gets the landed chip; a branch with no review yet names the
+// branch.
+templ dashReviewHead(row DashboardReviewRow) {
+	if top, ok := stackTop(row.Group); ok && row.Landed {
+		<a class="relative z-[1] flex min-w-0 items-center gap-2.5 text-console-ink-95 no-underline hover:text-console-blue group-hover/rrow:text-console-blue" href={ templ.URL(row.TitleURL) } data-dashboard-review-title>
+			<span class={ stacksClosedChipClass(StacksStateLanded) } data-testid="dashboard-stack-status" data-landed>
+				@icoMerge("w-[13px] h-[13px]")
+				<span class="sr-only">Landed: </span>{ top.ReviewID }
+				@stackChipPR(top)
+			</span>
+			<span class="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-sans text-[13.5px] font-medium">{ row.Title }</span>
+		</a>
+	} else if ok {
+		{{ st := stackStatusOf(row.Group) }}
+		<a class="relative z-[1] flex min-w-0 items-center gap-2.5 text-console-ink-95 no-underline hover:text-console-blue group-hover/rrow:text-console-blue" href={ templ.URL(row.TitleURL) } data-dashboard-review-title>
+			<span class={ stackChipClass(st) } data-testid="dashboard-stack-status" data-ci={ st.CI } data-lgtm={ st.LGTM() } title={ st.Label }>
+				@stackStatusIcon(st.CI)
+				<span class="sr-only">{ st.Label }: </span>{ top.ReviewID }
+				@stackChipPR(top)
+			</span>
+			<span class="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-sans text-[13.5px] font-medium">{ row.Title }</span>
+		</a>
+	} else {
+		<a class="relative z-[1] min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-console-ink-95 font-console-mono text-[13px] font-medium no-underline hover:text-console-blue group-hover/rrow:text-console-blue" href={ templ.URL(row.TitleURL) } data-dashboard-review-title>{ row.Title }</a>
+	}
+}
+
+// dashReviewMetaTitle is line two in full, for its tooltip.
+func dashReviewMetaTitle(ctx context.Context, row DashboardReviewRow) string {
+	s := row.Namespace + "/" + row.Name + " · "
+	if len(row.Group.Reviews) > 0 {
+		s += StackLabel(ctx, row.Branch) + " · "
+	}
+	return s + row.Detail
+}
+
+// dashReviewGridClass lays out a Reviews row: repository, stack, age,
+// action. Below 1100px the age folds into the stack's second line; phones
+// put the repository and the action on one line over the stack.
+func dashReviewGridClass() string {
+	return "grid gap-x-[14px] items-center px-3.5 grid-cols-[136px_minmax(0,1fr)_56px_120px] max-[1100px]:grid-cols-[120px_minmax(0,1fr)_116px] max-console:grid-cols-[minmax(0,1fr)_auto]"
+}
+
+// dashReviewActionClass is a row's action button: the next thing to do is
+// the one primary, other actions raised, and "Open stack" on rows that
+// don't need the viewer quiet.
+func dashReviewActionClass(tone string) string {
+	base := "gs-btn w-full h-[30px] px-2 max-console:w-auto max-console:h-[26px] "
+	switch tone {
+	case DashboardActionPrimary:
+		return base + "gs-btn-primary"
+	case DashboardActionQuiet:
+		return base + "gs-btn-ghost border-console-line-strong"
+	default:
+		return base + "gs-btn-secondary"
+	}
+}
+
+// dashboardReviewsRangeLabel is the pager's "1-10 of 34".
+func dashboardReviewsRangeLabel(l DashboardReviewList) string {
+	if l.Total == 0 {
+		return "0 of 0"
+	}
+	return strconv.Itoa(l.From) + "-" + strconv.Itoa(l.To) + " of " + strconv.Itoa(l.Total)
+}

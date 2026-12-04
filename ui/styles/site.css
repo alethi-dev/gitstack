@@ -1,0 +1,670 @@
+/* Source of the generated /static/site.css. Build: `bun run build:css`
+ * (part of `bun run build`). Do not edit ui/static/css/site.css directly.
+ *
+ * The public site's rules: the site chrome (nav, phone menu, footer), the
+ * markdown prose of site content, and the legal pages. Only the
+ * site pages load this file (SiteHead in ui/views/site_layout.templ), after
+ * app.css, which already carries the base reset, the console tokens, the
+ * IBM Plex faces and every utility. So, like review.css, it has no Tailwind
+ * import, and the layer order below matches app.css so these rules sit under
+ * its utilities.
+ *
+ * The site paints with the console palette: the --mk-* tokens below are
+ * aliases of the --color-console-* tokens, so both themes follow the app's.
+ * The console's vivid palette does not apply (site pages never set
+ * data-palette). Class names are hand-written and prefixed (site-*,
+ * legal-*); the bar and footer markup use the console utilities directly. */
+@layer theme, base, components, utilities;
+
+/* The docs and blog: their reading frame, search and minimap. */
+@import "./site-docs.css" layer(components);
+/* The homepage's own rules. */
+@import "./site-home.css";
+
+/* Inter Tight, the site's display face (headings, the wordmark), self-hosted
+ * from Google Fonts' latin subset. font-display: swap, as the site had with
+ * Google Fonts. @font-face lives outside layers (CSS spec requirement). */
+@font-face {
+  font-family: "Inter Tight";
+  src: url("/static/fonts/InterTight-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter Tight";
+  src: url("/static/fonts/InterTight-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter Tight";
+  src: url("/static/fonts/InterTight-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Inter Tight";
+  src: url("/static/fonts/InterTight-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@layer base {
+  /* The site's tokens are aliases of the console palette
+   * (--color-console-*, ui/styles/theme.css; light values in base.css), so
+   * site pages look like the app in both themes. The console tokens switch
+   * under [data-theme="light"] on <html>, and these resolve there, so one
+   * block covers both themes; only the token with no console counterpart
+   * (violet) sets its own light value. They are declared on [data-theme]
+   * too, so a subtree that sets its own theme (the design kit's swatch
+   * panels) resolves them in that theme. */
+  :root,
+  [data-theme] {
+    --mk-paper: var(--color-console-bg-0);
+    /* Code blocks and terminals: a panel surface on the page. */
+    --mk-term: var(--color-console-bg-1);
+    --mk-blue: var(--color-console-blue);
+    --mk-ink-95: var(--color-console-ink-95);
+    --mk-ink-70: var(--color-console-ink-80);
+    --mk-ink-65: var(--color-console-ink-65);
+    --mk-ink-50: var(--color-console-ink-50);
+    --mk-ink-38: var(--color-console-ink-38);
+    --mk-green: var(--color-console-add);
+    --mk-red: var(--color-console-del);
+    --mk-violet: #a78bfa;
+    --mk-nav-frost: color-mix(in srgb, var(--color-console-bg-1) 85%, transparent);
+    --mk-hairline: var(--color-console-line-strong);
+    --mk-raised: var(--color-console-bg-1);
+    --mk-border-faint: var(--color-console-line);
+    --mk-amber: var(--color-console-amber);
+    /* Frosted overlay panels (the scroll-to-top button). */
+    --mk-overlay: color-mix(in srgb, var(--color-console-bg-2) 95%, transparent);
+    /* Inline code in prose. */
+    --mk-code-inline: var(--color-console-ink-95);
+
+    --mk-display: "Inter Tight", "Inter", system-ui, sans-serif;
+    --mk-sans: "IBM Plex Sans", "Inter", system-ui, sans-serif;
+    --mk-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, monospace;
+  }
+  [data-theme="light"] {
+    --mk-violet: #8250df;
+  }
+
+  /* scrollbar-gutter keeps the layout width identical whether or not the
+   * page is tall enough to scroll, so moving between long and short pages
+   * never shifts the content sideways. */
+  html:has(> body.site-page) {
+    background: var(--mk-paper);
+    color-scheme: dark;
+    scrollbar-gutter: stable;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  html[data-theme="light"]:has(> body.site-page) {
+    color-scheme: light;
+  }
+  /* The site's scrollbars match the app's (base.css .page-console): thin,
+   * an ink thumb on the page color, in both themes, for the page itself and
+   * everything that scrolls inside it (code blocks, tables, rails). Browsers
+   * that support scrollbar-color use it; Safari reads the -webkit- rules. */
+  html:has(> body.site-page),
+  body.site-page * {
+    scrollbar-color: var(--color-console-ink-22) var(--color-console-bg-0);
+    scrollbar-width: thin;
+  }
+  html:has(> body.site-page)::-webkit-scrollbar,
+  body.site-page *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  html:has(> body.site-page)::-webkit-scrollbar-track,
+  body.site-page *::-webkit-scrollbar-track {
+    background: var(--color-console-bg-0);
+  }
+  html:has(> body.site-page)::-webkit-scrollbar-thumb,
+  body.site-page *::-webkit-scrollbar-thumb {
+    border: 2px solid var(--color-console-bg-0);
+    border-radius: 999px;
+    background: var(--color-console-ink-22);
+  }
+  html:has(> body.site-page)::-webkit-scrollbar-thumb:hover,
+  body.site-page *::-webkit-scrollbar-thumb:hover {
+    background: var(--color-console-ink-38);
+  }
+  html:has(> body.site-page)::-webkit-scrollbar-corner,
+  body.site-page *::-webkit-scrollbar-corner {
+    background: var(--color-console-bg-0);
+  }
+}
+
+@layer components {
+  .site-page {
+    min-height: 100vh;
+    background: var(--mk-paper);
+    color: var(--mk-ink-95);
+    font-family: var(--mk-sans);
+    font-size: 16px;
+    overflow-x: clip;
+  }
+  /* Zero specificity, so any class that colors a link (a button, a menu
+   * row) wins over it. */
+  :where(.site-page a) {
+    color: inherit;
+    text-decoration: none;
+  }
+  :where(.site-page a:hover) {
+    text-decoration: none;
+  }
+
+  /* ── Bar ───────────────────────────────────────────────────────────
+   * SiteNav (site_chrome.templ) is drawn with the console's utilities, as
+   * the console's own bar is; only the state its markup can't express
+   * lives here. */
+  /* The theme toggle shows the theme a click switches to. */
+  .site-theme-moon,
+  [data-theme="light"] .site-theme-sun {
+    display: none;
+  }
+  [data-theme="light"] .site-theme-moon {
+    display: block;
+  }
+  /* The phone menu button swaps to a close icon while its menu is open. */
+  .site-menu-close-icon,
+  [aria-expanded="true"] > .site-menu-open-icon {
+    display: none;
+  }
+  [aria-expanded="true"] > .site-menu-close-icon {
+    display: block;
+  }
+
+  /* ── Scroll to top ─────────────────────────────────────────────────── */
+  .site-scroll-top {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 30;
+    display: inline-flex;
+    padding: 8px;
+    color: var(--mk-ink-38);
+    background: var(--mk-overlay);
+    border-radius: 6px;
+    border: 1px solid var(--mk-border-faint);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    cursor: pointer;
+    opacity: 0.4;
+    transition:
+      opacity 0.2s,
+      color 0.2s,
+      border-color 0.2s;
+  }
+  .site-scroll-top[hidden] {
+    display: none;
+  }
+  .site-scroll-top:hover {
+    opacity: 1;
+    color: var(--mk-blue);
+    border-color: color-mix(in srgb, var(--mk-blue) 45%, transparent);
+  }
+
+  /* ── Prose: site markdown (markdown.RenderSite) ────────────────────── */
+  /* On the console palette, like a README in the app: 15px body in
+   * ink-80, h2s under a hairline, inline code on bg-2. */
+  .site-prose > :last-child {
+    margin-bottom: 0;
+  }
+  .site-prose p,
+  .site-prose ul,
+  .site-prose ol {
+    margin: 0 0 14px;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.7;
+    color: var(--color-console-ink-80);
+  }
+  .site-prose ul,
+  .site-prose ol {
+    margin-left: 20px;
+    padding: 0;
+  }
+  .site-prose ul {
+    list-style: disc;
+  }
+  .site-prose ol {
+    list-style: decimal;
+  }
+  .site-prose li {
+    margin-bottom: 6px;
+  }
+  .site-prose a {
+    color: var(--color-console-blue);
+    transition: color 0.2s;
+  }
+  .site-prose a:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .site-prose strong {
+    font-weight: 600;
+    color: var(--color-console-ink-95);
+  }
+  .site-prose :not(pre) > code {
+    padding: 1px 5px;
+    font-family: var(--font-console-mono);
+    font-size: 12.5px;
+    color: var(--color-console-ink-95);
+    background: var(--color-console-bg-2);
+    border: 1px solid var(--color-console-line);
+    border-radius: 3px;
+  }
+  .site-prose h2,
+  .site-prose h3 {
+    font-family: var(--font-sans);
+    font-weight: 600;
+    color: var(--color-console-ink-95);
+    scroll-margin-top: 72px;
+  }
+  .site-prose h2 {
+    margin: 36px 0 14px;
+    padding-top: 22px;
+    font-size: 19px;
+    line-height: 1.3;
+    letter-spacing: -0.005em;
+    border-top: 1px solid var(--color-console-line);
+  }
+  .site-prose h3 {
+    margin: 28px 0 8px;
+    font-size: 16px;
+    line-height: 1.35;
+    letter-spacing: -0.005em;
+  }
+  .site-prose .site-heading-anchor {
+    margin-left: 8px;
+    color: var(--color-console-ink-38);
+    opacity: 0.4;
+    transition:
+      color 150ms,
+      opacity 150ms;
+  }
+  .site-prose .site-heading-anchor:hover {
+    color: var(--color-console-blue);
+    text-decoration: none;
+    opacity: 1;
+  }
+  .site-prose blockquote {
+    margin: 0 0 14px;
+    padding-left: 14px;
+    border-left: 2px solid var(--color-console-line-strong);
+    color: var(--color-console-ink-65);
+  }
+  .site-prose hr {
+    height: 1px;
+    margin: 28px 0;
+    border: 0;
+    background: var(--color-console-line);
+  }
+  .site-prose img {
+    width: 100%;
+    margin-bottom: 14px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 6px;
+  }
+  .site-prose table {
+    width: 100%;
+    margin-bottom: 14px;
+    font-size: 13px;
+    border-collapse: collapse;
+  }
+  .site-prose thead {
+    border-bottom: 1px solid var(--color-console-line-strong);
+  }
+  .site-prose th {
+    padding: 8px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-align: left;
+    color: var(--color-console-ink-95);
+    background: var(--color-console-bg-1);
+  }
+  .site-prose td {
+    padding: 8px 12px;
+    color: var(--color-console-ink-80);
+  }
+  .site-prose tbody tr {
+    border-bottom: 1px solid var(--color-console-line);
+  }
+
+  /* Code blocks: an app panel, a bg-1 header row with the language and a
+   * Copy button over the highlighted code (the chroma / tree-sitter
+   * classes app.css colors). */
+  .site-code {
+    margin-bottom: 14px;
+    overflow: hidden;
+    background: var(--color-console-bg-0);
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 6px;
+  }
+  .site-code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 32px;
+    padding: 0 6px 0 12px;
+    background: var(--color-console-bg-1);
+    border-bottom: 1px solid var(--color-console-line-strong);
+  }
+  .site-code-lang {
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    color: var(--color-console-ink-50);
+  }
+  .site-code-copy {
+    display: flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    color: var(--color-console-ink-80);
+    background: var(--color-btn-secondary);
+    border: 1px solid var(--color-btn-secondary-border);
+    border-radius: 4px;
+    box-shadow: var(--shadow-btn-raised);
+    cursor: pointer;
+    transition:
+      color 120ms,
+      background-color 120ms,
+      border-color 120ms;
+  }
+  .site-code-copy > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .site-code-copy:hover {
+    color: var(--color-console-ink-95);
+    background: var(--color-btn-secondary-hover);
+    border-color: var(--color-btn-secondary-border-hover);
+  }
+  .site-code-copy-done,
+  .site-code-copy[data-copied] .site-code-copy-idle {
+    display: none !important;
+  }
+  .site-code-copy[data-copied] .site-code-copy-done {
+    display: flex !important;
+  }
+  .site-code-copy[data-copied] {
+    color: var(--color-console-add);
+    border-color: color-mix(in srgb, var(--color-console-add) 45%, transparent);
+  }
+  .site-code-body {
+    padding: 12px 14px;
+    overflow-x: auto;
+  }
+  .site-code-body pre {
+    margin: 0;
+    font-family: var(--font-console-mono);
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--color-console-ink-95);
+  }
+
+  /* ── Legal pages ───────────────────────────────────────────────────── */
+  .legal-page {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 56px 16px 72px;
+    font-size: 15.5px;
+    line-height: 1.7;
+    color: var(--mk-ink-70);
+  }
+  /* Titles in Plex Sans semibold, as in the app (Inter Tight is for the
+   * homepage's display headlines only). */
+  .legal-doc h1 {
+    margin: 0 0 10px;
+    font-family: var(--mk-sans);
+    font-size: 30px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    color: var(--mk-ink-95);
+  }
+  .legal-doc h2 {
+    margin: 40px 0 12px;
+    font-family: var(--mk-sans);
+    font-size: 19px;
+    font-weight: 600;
+    color: var(--mk-ink-95);
+  }
+  .legal-doc p {
+    margin: 15.5px 0;
+  }
+  .legal-doc .updated {
+    margin: 0 0 40px;
+    font-size: 12.5px;
+    color: var(--mk-ink-38);
+  }
+  .legal-doc ul,
+  .legal-doc ol {
+    margin: 12px 0;
+    padding-left: 22px;
+  }
+  .legal-doc ul {
+    list-style: disc;
+  }
+  .legal-doc ol {
+    list-style: decimal;
+  }
+  .legal-doc li {
+    margin: 6px 0;
+  }
+  .site-page .legal-doc a {
+    color: var(--mk-blue);
+  }
+  .site-page .legal-doc a:hover {
+    text-decoration: underline;
+  }
+  .legal-doc strong {
+    font-weight: 600;
+  }
+  .legal-doc code {
+    font-family: var(--mk-mono);
+    font-size: 0.92em;
+    color: var(--mk-ink-95);
+  }
+  /* The DMCA page's designated-agent box. */
+  .legal-doc .agent {
+    margin: 18px 0;
+    padding: 18px 20px;
+    border: 1px solid color-mix(in srgb, var(--mk-blue) 45%, transparent);
+    border-radius: 6px;
+    background: var(--color-console-blue-bg);
+  }
+  .legal-doc .agent .label {
+    margin: 0 0 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--mk-blue);
+  }
+  .legal-doc .agent p {
+    margin: 3px 0;
+  }
+  .legal-doc .agent .name {
+    font-weight: 500;
+    color: var(--mk-ink-95);
+  }
+  .legal-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 64px;
+    padding-top: 22px;
+    border-top: 1px solid var(--mk-hairline);
+    font-size: 12.5px;
+    color: var(--mk-ink-50);
+  }
+  .site-page .legal-foot a {
+    color: var(--mk-ink-50);
+  }
+  .site-page .legal-foot a:hover {
+    color: var(--mk-ink-95);
+  }
+}
+
+/* Code block surfaces: app.css appends the chroma stylesheet outside any
+ * layer, and its .chroma background would win over a layered rule, so this
+ * one is unlayered too. The frame's own --mk-term background shows through,
+ * as on the React site. */
+.site-code .chroma {
+  color: #c9d4e0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  /* The <pre>'s own 16px / 1.5 line box sets the 24px row pitch, with the
+   * code text at 13px inside it, as on the React site. The <pre> takes the
+   * code's face, so the two share a baseline and the pitch stays 24px. */
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.site-code .chroma code {
+  font-size: 13px;
+  line-height: 1.7;
+}
+/* chroma wraps each line in a flex row; inline, its lines take the same
+ * pitch as the tree-sitter output, which is plain text with newlines. */
+.site-code .chroma .line {
+  display: inline;
+}
+
+/* Marked lines (```go {2,5-7}): the marked lines take a blue tint with a
+ * bar at the frame's left edge and the rest dim, so the eye lands on the
+ * lines the prose is about. Each line is a block as wide as the frame's
+ * padding box; the <pre> grows to its longest line, so a line scrolled
+ * into view keeps its tint. Unlayered, to beat the chroma span reset. */
+.site-code-marks .site-code-body pre {
+  width: max-content;
+  min-width: 100%;
+}
+.site-code-marks .site-code-line {
+  display: inline-block;
+  box-sizing: border-box;
+  width: calc(100% + 28px);
+  margin: 0 -14px;
+  padding: 0 14px;
+  vertical-align: top;
+}
+/* An empty line still takes a row, so a marked blank line stays tinted. */
+.site-code-marks .site-code-line:empty::before {
+  content: "\200b";
+}
+/* Keep the highlighted code's 24px row pitch (see .site-code .chroma). */
+.site-code-marks .chroma .site-code-line {
+  line-height: 24px;
+}
+.site-code.site-code-marks .site-code-line-marked {
+  background: var(--color-console-blue-bg);
+  box-shadow: inset 2px 0 0 var(--color-console-blue);
+}
+.site-code-marks .site-code-line:not(.site-code-line-marked) {
+  opacity: 0.5;
+}
+
+/* Code colors: the React site's two shiki themes (dark and light) mapped
+ * onto the tree-sitter (ts-*) and chroma classes. Everything else,
+ * punctuation and variables included, takes the code's own color.
+ * Unlayered, like the chroma stylesheet these override. */
+.site-code .chroma span {
+  color: inherit;
+  font-style: normal;
+  font-weight: inherit;
+  background: none;
+}
+.site-code .chroma .ts-comment,
+.site-code .chroma .c,
+.site-code .chroma .c1,
+.site-code .chroma .cm {
+  color: #4e5a6b;
+}
+.site-code .chroma .ts-keyword,
+.site-code .chroma .ts-operator,
+.site-code .chroma .ts-tag,
+.site-code .chroma .k,
+.site-code .chroma .kd,
+.site-code .chroma .kn {
+  color: var(--color-console-blue);
+}
+.site-code .chroma .ts-string,
+.site-code .chroma .site-sh-arg,
+.site-code .chroma .s,
+.site-code .chroma .s1,
+.site-code .chroma .s2 {
+  color: var(--color-console-add);
+}
+.site-code .chroma .ts-number,
+.site-code .chroma .ts-constant,
+.site-code .chroma .site-json-key,
+.site-code .chroma .kc,
+.site-code .chroma .m,
+.site-code .chroma .mi,
+.site-code .chroma .mf {
+  color: #a78bfa;
+}
+.site-code .chroma .ts-function,
+.site-code .chroma .nb,
+.site-code .chroma .nf {
+  color: var(--color-console-blue-bright);
+}
+.site-code .chroma .ts-attribute {
+  color: #7dd3fc;
+}
+[data-theme="light"] .site-code .chroma {
+  color: #24292f;
+}
+[data-theme="light"] .site-code .chroma .ts-comment,
+[data-theme="light"] .site-code .chroma .c,
+[data-theme="light"] .site-code .chroma .c1,
+[data-theme="light"] .site-code .chroma .cm {
+  color: #6e7781;
+}
+[data-theme="light"] .site-code .chroma .ts-keyword,
+[data-theme="light"] .site-code .chroma .ts-operator,
+[data-theme="light"] .site-code .chroma .k,
+[data-theme="light"] .site-code .chroma .kd,
+[data-theme="light"] .site-code .chroma .kn {
+  color: #cf222e;
+}
+[data-theme="light"] .site-code .chroma .ts-string,
+[data-theme="light"] .site-code .chroma .site-sh-arg,
+[data-theme="light"] .site-code .chroma .s,
+[data-theme="light"] .site-code .chroma .s1,
+[data-theme="light"] .site-code .chroma .s2 {
+  color: #0a3069;
+}
+[data-theme="light"] .site-code .chroma .ts-number,
+[data-theme="light"] .site-code .chroma .ts-constant,
+[data-theme="light"] .site-code .chroma .kc,
+[data-theme="light"] .site-code .chroma .m,
+[data-theme="light"] .site-code .chroma .mi,
+[data-theme="light"] .site-code .chroma .mf {
+  color: #0550ae;
+}
+[data-theme="light"] .site-code .chroma .ts-tag {
+  color: #116329;
+}
+[data-theme="light"] .site-code .chroma .ts-attribute {
+  color: #0550ae;
+}
+[data-theme="light"] .site-code .chroma .site-json-key,
+[data-theme="light"] .site-code .chroma .ts-function,
+[data-theme="light"] .site-code .chroma .nb,
+[data-theme="light"] .site-code .chroma .nf {
+  color: #8250df;
+}

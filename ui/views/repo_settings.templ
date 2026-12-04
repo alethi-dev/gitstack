@@ -1,0 +1,582 @@
+package views
+
+import (
+	"net/url"
+	"strings"
+)
+
+// RepoSettingsCollaborator is one explicit collaborator row on the repo
+// access settings page.
+type RepoSettingsCollaborator struct {
+	Handle string
+	// AvatarURL is the collaborator's GitHub avatar; "" draws initials.
+	AvatarURL string
+	Role   string // owner | write | read
+	// Error is this row's inline error when a role change or a remove was
+	// refused.
+	Error string
+}
+
+// RepoSettingsData is the view-model for /{ns}/{name}/settings.
+type RepoSettingsData struct {
+	// CanManageAccess renders the Access section; CanDelete renders the
+	// Danger zone. The page is served to viewers holding either, and shows
+	// only what they hold.
+	CanManageAccess bool
+	CanDelete       bool
+
+	Namespace   string
+	Name        string
+	OwnerHandle string
+	Visibility  string // private | public
+	// Archived: the repo is read-only, and the Danger zone offers
+	// Unarchive in place of Archive.
+	Archived bool
+	// TakeOver is set for a repo that took over a renamed repo's name while
+	// its pushes are checked for unrelated history; the Danger zone offers
+	// to turn the check off. Nil otherwise.
+	TakeOver *RepoSettingsTakeOver
+	// DefaultBranch is the branch the landing policy is read from.
+	DefaultBranch string
+	// IconURL is the repo's icon for the rail head, "" for the glyph.
+	IconURL string
+	// Profile is the Profile section (icon and tagline), for a viewer who
+	// manages access; nil otherwise.
+	Profile *RepoSettingsProfile
+	// Collaborators are the repo's grants. Changes on this page take effect
+	// at once.
+	Collaborators []RepoSettingsCollaborator
+	// EmptyRepo is true when the default branch has no commits yet, so
+	// there is no landing policy to show.
+	EmptyRepo bool
+	// AddError is the add form's inline error, shown under the handle field.
+	AddError string
+	// PlanLimit is set when an add was refused by the private-collaborator
+	// plan gate; the red callout carries ErrorUpgradeURL as "See plans".
+	PlanLimit       bool
+	ErrorUpgradeURL string
+	// Notice confirms the access change just made ("@sam now has write
+	// access."); "" when there is none.
+	Notice string
+	// OrgSettingsURL links to the owning org's settings page when the viewer
+	// can manage that org; "" otherwise.
+	OrgSettingsURL string
+	// GitHub is the GitHub section, for a repo that mirrors to GitHub and
+	// a viewer who manages access; nil otherwise.
+	GitHub *RepoSettingsGitHub
+	// GitHubMirror is the GitHub section instead, for a repo with no
+	// working mirror on a server with the GitHub App, and a viewer who
+	// manages access; nil otherwise.
+	GitHubMirror *RepoSettingsGitHubMirror
+	// Blocks is the Blocked section, for a public repo and a viewer who
+	// manages access; nil otherwise.
+	Blocks *RepoSettingsBlocks
+	// Vouch is the Vouch section, for a viewer who manages access; nil
+	// otherwise.
+	Vouch *RepoSettingsVouch
+	// Policy is the Landing policy section, for a viewer who manages
+	// access; nil otherwise or when the policy can't be read.
+	Policy *RepoSettingsPolicy
+	// CI is the CI checks section, for a viewer who manages access on a
+	// server that connects CI services; nil otherwise.
+	CI *RepoSettingsCI
+	// Issues is the Issues section, for a viewer who manages access on a
+	// server that keeps issues; nil otherwise.
+	Issues *RepoSettingsIssues
+	// Rail lists the sections in page order with their status lines.
+	Rail []SettingsRailItem
+}
+
+// RepoSettingsBlocks is a public repo's Blocked section: who is blocked,
+// and the outcome of the last block or unblock.
+type RepoSettingsBlocks struct {
+	Users []RepoSettingsBlocked
+	// Error is the block form's refusal; Notice names the user just blocked
+	// (or unblocked, when Unblocked).
+	Error     string
+	Notice    string
+	Unblocked bool
+}
+
+// RepoSettingsBlocked is one blocked user.
+type RepoSettingsBlocked struct {
+	Handle string
+	// AvatarURL is the user's GitHub avatar; "" draws initials.
+	AvatarURL string
+	// Since is when they were blocked, a date.
+	Since string
+}
+
+// repoCollabRoles is the assignable role set, highest first -- the same set
+// the JSON API accepts.
+var repoCollabRoles = []string{"owner", "write", "read"}
+
+// RepoSettingsTakeOver is the name a repo took over from a renamed repo.
+type RepoSettingsTakeOver struct {
+	// Name is the name this repo took over ("ns/name").
+	Name string
+	// Now is where the renamed repo is now ("ns/name"), "" when the viewer
+	// cannot read it.
+	Now string
+}
+
+// RepoSettings renders the repo settings page in the same frame as
+// /settings: a status rail on the left and, on the right, the Access section
+// and the Danger zone, each for the viewers allowed to use it.
+// Forms post through htmx (hx-post) so the shared configRequest hook attaches
+// the session's CSRF header; the handlers answer with an HX-Redirect back to
+// this page, the same conventions as OrgSettings.
+templ RepoSettings(d RepoSettingsData, csrf string) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     d.Namespace + "/" + d.Name + " settings",
+		CSRF:      csrf,
+		BodyClass: "page-console page-repo-settings",
+		Namespace: d.Namespace,
+		Repo:      d.Name,
+	}) {
+		@settingsScaffold(repoSettingsRail(d), settingsRailLinksFoot(repoRailLinks(d))) {
+			if d.Profile != nil {
+				@repoProfileSection(d)
+			}
+			if d.CanManageAccess {
+				@repoAccessSection(d)
+			}
+			if d.Blocks != nil {
+				@repoBlockedSection(d)
+			}
+			if d.Vouch != nil {
+				@repoVouchSection(d)
+			}
+			if d.Policy != nil {
+				@repoPolicySection(d)
+			}
+			if d.GitHub != nil {
+				@repoGitHubSection(d)
+			} else if d.GitHubMirror != nil {
+				@repoGitHubMirrorSection(d.GitHubMirror)
+			}
+			if d.CI != nil {
+				@repoCISection(d.CI)
+			}
+			if d.Issues != nil {
+				@repoIssuesSection(d.Issues)
+			}
+			if d.CanDelete {
+				@repoDangerSection(d)
+			}
+		}
+	}
+}
+
+// repoSettingsRail is the repo page's section navigation.
+templ repoSettingsRail(d RepoSettingsData) {
+	@settingsRailNav("Repository settings sections", repoRailHead(d), d.Rail, settingsRailLinksFoot(repoRailLinks(d)))
+}
+
+// repoRailHead is the way back to the repository, then its icon (or the
+// repo glyph) over its name, namespace and visibility tag. The arrow, the
+// icon and the name all link to the repository; the icon duplicates the
+// name's link, so it stays out of the tab order.
+templ repoRailHead(d RepoSettingsData) {
+	<a
+		href={ templ.SafeURL(repoSettingsHomeHref(d.Namespace, d.Name)) }
+		class="-ml-1.5 flex size-7 flex-none items-center justify-center rounded text-console-ink-50 no-underline hover:bg-console-bg-2 hover:text-console-ink-95 focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue"
+		aria-label={ "Back to " + d.Namespace + "/" + d.Name }
+		data-tip="Back to repository"
+		data-repo-settings-back
+	>
+		@icoArrowLeft("size-4")
+	</a>
+	<a href={ templ.SafeURL(repoSettingsHomeHref(d.Namespace, d.Name)) } tabindex="-1" aria-hidden="true" class="flex size-9 flex-none items-center justify-center overflow-hidden rounded border border-console-line-strong bg-console-bg-2 text-console-ink-65 no-underline hover:opacity-85">
+		if d.IconURL != "" {
+			@repoIconMark(d.IconURL, "size-9")
+		} else {
+			<svg class="size-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+				<path d="M3 2.5h8.5a1.5 1.5 0 0 1 1.5 1.5v9.5H4.5A1.5 1.5 0 0 1 3 12V2.5Z"></path>
+				<path d="M3 12a1.5 1.5 0 0 1 1.5-1.5H13"></path>
+			</svg>
+		}
+	</a>
+	<div class="flex min-w-0 flex-col gap-[3px]">
+		<h1 class="m-0 truncate text-[17px] font-medium leading-tight">
+			<a href={ templ.SafeURL(repoSettingsHomeHref(d.Namespace, d.Name)) } class="text-console-ink-95 no-underline hover:text-console-blue" data-repo-settings-home>{ d.Name }</a>
+		</h1>
+		<span class="flex min-w-0 items-center gap-1.5">
+			<span class="truncate font-console-mono text-[11px] text-console-ink-50">{ d.Namespace }</span>
+			if d.Visibility == "public" {
+				<span class={ setTagClass(ToneGreen) + " h-[17px] text-[9.5px]" } data-repo-visibility>public</span>
+			} else {
+				<span class={ setTagClass(ToneGray) + " h-[17px] text-[9.5px]" } data-repo-visibility>{ d.Visibility }</span>
+			}
+			if d.Archived {
+				<span class={ setTagClass(ToneAmber) + " h-[17px] text-[9.5px]" } data-repo-archived>archived</span>
+			}
+		</span>
+	</div>
+}
+
+// repoRailLinks are the rail's foot links: the owning org's settings when
+// the viewer manages that org. The way back to the repository is the rail
+// head (repoRailHead).
+func repoRailLinks(d RepoSettingsData) []SettingsRailLink {
+	var links []SettingsRailLink
+	if d.OrgSettingsURL != "" {
+		links = append(links, SettingsRailLink{Label: d.Namespace + " settings", Href: d.OrgSettingsURL})
+	}
+	return links
+}
+
+// repoAccessSection is the Access section: the change confirmation, the
+// add form, the collaborator list, and the role legend.
+templ repoAccessSection(d RepoSettingsData) {
+	@settingsSection("access") {
+		@settingsSectionHead("access", "Access") {
+			Who can see and change this { d.Visibility } repository. Owned by <span class="font-console-mono text-console-ink-80" data-repo-owner>{ d.OwnerHandle }</span>.
+		}
+		if d.Notice != "" {
+			<div class={ setCalloutClass(ToneBlue) + " items-center max-console:flex-wrap" } role="status" data-repo-settings-notice>
+				@icoCheck("size-3.5 flex-none text-console-blue")
+				<span class="min-w-0 flex-1">{ d.Notice }</span>
+			</div>
+		}
+		if d.PlanLimit {
+			<div class={ setCalloutClass(ToneRed) + " items-center max-console:flex-wrap" } role="alert" data-repo-settings-error>
+				<span class="text-console-del">
+					@settingsAlertIcon()
+				</span>
+				<span class="min-w-0 flex-1">This private repo is at your plan's member limit (Free 3, Pro 10). Move to Pro for 10, or email <a href="mailto:dev@alethi.dev" class="text-console-blue hover:underline">dev@alethi.dev</a> about the Enterprise plan for a larger team.</span>
+				if d.ErrorUpgradeURL != "" {
+					<a href={ templ.SafeURL(d.ErrorUpgradeURL) } class={ setBtnClass("primary", true) } data-repo-settings-upgrade>See plans</a>
+				}
+			</div>
+		}
+		@repoAddCollaboratorForm(d)
+		@settingsCard() {
+			if len(d.Collaborators) == 0 {
+				<p class="m-0 px-[18px] py-[26px] text-center text-[13.5px] text-console-ink-65" data-no-collaborators>No collaborators yet.{ publicReadNote(d.Visibility) }</p>
+			}
+			for _, c := range d.Collaborators {
+				@repoCollaboratorRow(d, c)
+			}
+		}
+		<div class="grid grid-cols-3 gap-3 max-console:grid-cols-1" data-repo-role-legend>
+			@repoRoleLegend("read", "View and clone.")
+			@repoRoleLegend("write", "Also push and create reviews.")
+			@repoRoleLegend("owner", "Also manage access and delete the repository.")
+		</div>
+	}
+}
+
+// repoRoleLegend is one role and what it grants.
+templ repoRoleLegend(role, grants string) {
+	<div class="flex flex-col gap-[3px]">
+		<span class="font-console-mono text-[12px] text-console-ink-80">{ role }</span>
+		<span class="text-[12px] text-console-ink-50">{ grants }</span>
+	</div>
+}
+
+// repoAddCollaboratorForm is the add-by-handle form. Its refusals come back
+// through ?err= and render under the handle field.
+templ repoAddCollaboratorForm(d RepoSettingsData) {
+	<form
+		method="post"
+		action={ templ.URL(repoCollabsAction(d.Namespace, d.Name)) }
+		hx-post={ repoCollabsAction(d.Namespace, d.Name) }
+		class="m-0 flex flex-col gap-2 rounded border border-console-line-strong bg-console-bg-1 px-[18px] py-3.5 max-console:px-3.5"
+		data-repo-add-collaborator
+	>
+		<label for="repo-add-handle" class="text-[13px] text-console-ink-80">Add a collaborator</label>
+		<div class="flex gap-2 max-console:flex-wrap">
+			<input
+				id="repo-add-handle"
+				name="handle"
+				required
+				autocomplete="off"
+				spellcheck="false"
+				placeholder="GitStack handle"
+				class={ setInputClass() + " flex-1 max-console:basis-full", templ.KV("border-console-del/60", d.AddError != "") }
+				if d.AddError != "" {
+					aria-invalid="true"
+					aria-describedby="repo-add-error"
+				}
+			/>
+			<select name="role" aria-label="Role" class={ settingsSelectClass() + " h-8" }>
+				<option value="read" selected>read</option>
+				<option value="write">write</option>
+				<option value="owner">owner</option>
+			</select>
+			<button type="submit" class={ setBtnClass("primary", false) }>Add collaborator</button>
+		</div>
+		if d.AddError != "" {
+			<span id="repo-add-error" class={ settingsFieldErrorClass() } role="alert" data-repo-add-error>
+				@settingsAlertIcon()
+				{ d.AddError }
+			</span>
+		}
+	</form>
+}
+
+// repoCollaboratorRow is one collaborator with its remove confirm strip
+// hidden behind it. The role select saves as soon as it changes; the page
+// reloads onto the confirmation.
+templ repoCollaboratorRow(d RepoSettingsData, c RepoSettingsCollaborator) {
+	<div class="border-t border-console-line first:border-t-0" data-collab-row={ c.Handle } data-settings-confirm-scope>
+		<div class="grid min-h-[54px] grid-cols-[minmax(0,1fr)_150px_190px_90px] items-center gap-3.5 px-[18px] py-2 max-console:grid-cols-[minmax(0,1fr)_auto] max-console:gap-x-3 max-console:gap-y-2 max-console:px-3.5" data-settings-confirm-base>
+			<div class="flex min-w-0 items-center gap-3">
+				@settingsAvatar(c.Handle, c.AvatarURL, false, false)
+				<span class="truncate font-console-mono text-[13px] text-console-ink-95">{ "@" + c.Handle }</span>
+			</div>
+			<form
+				method="post"
+				action={ templ.URL(repoCollabAction(d.Namespace, d.Name, c.Handle, "role")) }
+				hx-post={ repoCollabAction(d.Namespace, d.Name, c.Handle, "role") }
+				hx-trigger="change"
+				class="m-0 flex min-w-0 items-center gap-2 max-console:col-span-2 max-console:row-start-2"
+			>
+				<select name="role" class={ settingsSelectClass() + " w-full" } aria-label={ "Role for " + c.Handle }>
+					for _, role := range repoCollabRoles {
+						<option value={ role } selected?={ role == c.Role }>{ role }</option>
+					}
+				</select>
+				<noscript>
+					<button type="submit" class={ setBtnClass("neutral", true) }>Update</button>
+				</noscript>
+			</form>
+			<span class="min-w-0 max-console:col-span-2 max-console:row-start-3 max-console:empty:hidden">
+				if c.Error != "" {
+					<span class={ settingsFieldErrorClass() + " text-[12px]" } role="alert" data-collab-error={ c.Handle }>
+						@settingsAlertIcon()
+						{ c.Error }
+					</span>
+				}
+			</span>
+			<span class="flex justify-end max-console:col-start-2 max-console:row-start-1">
+				<button type="button" class={ setBtnClass("danger", true) } aria-label={ "Remove @" + c.Handle } data-settings-confirm-open data-remove-collab={ c.Handle }>Remove</button>
+			</span>
+		</div>
+		<div class="flex items-center gap-3.5 bg-console-del/5 px-[18px] py-3.5 max-console:flex-wrap max-console:px-3.5" data-settings-confirm hidden>
+			@settingsAvatar(c.Handle, c.AvatarURL, false, true)
+			<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
+				<span class="text-[13.5px] text-console-ink-95">Remove <span class="font-console-mono">{ "@" + c.Handle }</span>'s access?</span>
+				<span class="text-[12.5px] text-console-ink-65">They lose this access right away.</span>
+			</div>
+			<button type="button" class={ setBtnClass("neutral", true) } data-settings-confirm-cancel>Cancel</button>
+			<form class="m-0" method="post" action={ templ.URL(repoCollabAction(d.Namespace, d.Name, c.Handle, "remove")) } hx-post={ repoCollabAction(d.Namespace, d.Name, c.Handle, "remove") }>
+				<button type="submit" class={ setBtnClass("danger-solid", true) } data-confirm-remove-collab={ c.Handle }>Remove</button>
+			</form>
+		</div>
+	</div>
+}
+
+// repoBlockedSection is a public repo's block list: the block-by-handle
+// form, then each blocked user with Unblock.
+templ repoBlockedSection(d RepoSettingsData) {
+	@settingsSection("blocked") {
+		@settingsSectionHead("blocked", "Blocked") {
+			Blocked users cannot push, comment or send stacks to this repository, and their comments are hidden.
+		}
+		if d.Blocks.Notice != "" {
+			<div class={ setCalloutClass(ToneBlue) + " items-center max-console:flex-wrap" } role="status" data-blocked-notice>
+				@icoCheck("size-3.5 flex-none text-console-blue")
+				<span class="min-w-0 flex-1">
+					if d.Blocks.Unblocked {
+						Unblocked <span class="font-console-mono">{ "@" + d.Blocks.Notice }</span>.
+					} else {
+						Blocked <span class="font-console-mono">{ "@" + d.Blocks.Notice }</span>.
+					}
+				</span>
+			</div>
+		}
+		<form
+			method="post"
+			action={ templ.URL(repoBlocksAction(d.Namespace, d.Name)) }
+			hx-post={ repoBlocksAction(d.Namespace, d.Name) }
+			class="m-0 flex flex-col gap-2 rounded border border-console-line-strong bg-console-bg-1 px-[18px] py-3.5 max-console:px-3.5"
+			data-repo-block-form
+		>
+			<label for="repo-block-handle" class="text-[13px] text-console-ink-80">Block a user</label>
+			<div class="flex gap-2 max-console:flex-wrap">
+				<input
+					id="repo-block-handle"
+					name="handle"
+					required
+					autocomplete="off"
+					spellcheck="false"
+					placeholder="GitStack handle"
+					class={ setInputClass() + " flex-1 max-console:basis-full", templ.KV("border-console-del/60", d.Blocks.Error != "") }
+					if d.Blocks.Error != "" {
+						aria-invalid="true"
+						aria-describedby="repo-block-error"
+					}
+				/>
+				<button type="submit" class={ setBtnClass("danger", false) }>Block</button>
+			</div>
+			if d.Blocks.Error != "" {
+				<span id="repo-block-error" class={ settingsFieldErrorClass() } role="alert" data-repo-block-error>
+					@settingsAlertIcon()
+					{ d.Blocks.Error }
+				</span>
+			}
+		</form>
+		if len(d.Blocks.Users) > 0 {
+			@settingsCard() {
+				for _, b := range d.Blocks.Users {
+					<div class="flex min-h-[54px] items-center gap-3 border-t border-console-line px-[18px] py-2 first:border-t-0 max-console:px-3.5" data-blocked-row={ b.Handle }>
+						@settingsAvatar(b.Handle, b.AvatarURL, false, false)
+						<span class="min-w-0 flex-1 truncate font-console-mono text-[13px] text-console-ink-95">{ "@" + b.Handle }</span>
+						if b.Since != "" {
+							<span class="shrink-0 font-console-mono text-[11px] text-console-ink-50">{ b.Since }</span>
+						}
+						<form class="m-0" method="post" action={ templ.URL(repoUnblockAction(d.Namespace, d.Name, b.Handle)) } hx-post={ repoUnblockAction(d.Namespace, d.Name, b.Handle) }>
+							<button type="submit" class={ setBtnClass("neutral", true) } data-unblock={ b.Handle }>Unblock</button>
+						</form>
+					</div>
+				}
+			}
+		}
+	}
+}
+
+func repoBlocksAction(ns, name string) string {
+	return "/" + url.PathEscape(ns) + "/" + url.PathEscape(name) + "/settings/blocks"
+}
+
+func repoUnblockAction(ns, name, handle string) string {
+	return repoBlocksAction(ns, name) + "/" + url.PathEscape(handle) + "/unblock"
+}
+
+// repoDangerSection is the Danger zone: renaming, archiving (or
+// unarchiving) and deleting the repository, and, on a repo that took over
+// a renamed repo's name, turning its unrelated-history check off. No
+// button acts by itself: shell.js asks through the shared confirm dialog
+// first, then calls the JSON API, which checks permission again.
+templ repoDangerSection(d RepoSettingsData) {
+	<section id="danger" aria-labelledby="danger-title" data-settings-section="danger" class="flex scroll-mt-8 flex-col gap-3.5 max-console:scroll-mt-20" data-testid="repo-danger-zone">
+		<div class="border-b border-console-line-strong pb-3">
+			<h2 id="danger-title" class="m-0 text-[20px] font-medium leading-tight text-console-del">Danger zone</h2>
+		</div>
+		<div class={ repoDangerRowClass() } data-repo-rename-row>
+			<div class="flex min-w-0 flex-1 flex-col gap-1">
+				<label for="repo-rename-name" class="text-[14px] font-medium text-console-ink-95">Rename this repository</label>
+				<span class="text-[13px] leading-[1.5] text-console-ink-65">The old name redirects here until someone creates a repository with that name.</span>
+			</div>
+			<div class="flex items-center gap-2 max-console:w-full">
+				<input
+					id="repo-rename-name"
+					type="text"
+					value={ d.Name }
+					autocomplete="off"
+					spellcheck="false"
+					maxlength="63"
+					class={ setInputClass() + " w-[200px] max-console:w-full" }
+					data-repo-rename-input
+				/>
+				<button
+					type="button"
+					data-repo-rename
+					data-repo={ d.Namespace + "/" + d.Name }
+					class={ setBtnClass("danger", false) + " shrink-0" }
+				>Rename</button>
+			</div>
+		</div>
+		<div class={ repoDangerRowClass() } data-repo-archive-row>
+			<div class="flex min-w-0 flex-1 flex-col gap-1">
+				if d.Archived {
+					<span class="text-[14px] font-medium text-console-ink-95">Unarchive this repository</span>
+					<span class="text-[13px] leading-[1.5] text-console-ink-65">It is read-only. Unarchived, it takes pushes, reviews and comments again.</span>
+				} else {
+					<span class="text-[14px] font-medium text-console-ink-95">Archive this repository</span>
+					<span class="text-[13px] leading-[1.5] text-console-ink-65">Make it read-only. It can still be cloned, fetched and browsed.</span>
+				}
+			</div>
+			<button
+				type="button"
+				data-repo-archive
+				data-repo={ d.Namespace + "/" + d.Name }
+				data-archived={ repoArchiveTarget(d.Archived) }
+				class={ setBtnClass("danger", false) }
+			>
+				if d.Archived {
+					Unarchive
+				} else {
+					Archive
+				}
+			</button>
+		</div>
+		if d.TakeOver != nil {
+			<div class={ repoDangerRowClass() } data-repo-unrelated-row>
+				<div class="flex min-w-0 flex-1 flex-col gap-1">
+					<span class="text-[14px] font-medium text-console-ink-95">Unrelated history check</span>
+					<span class="text-[13px] leading-[1.5] text-console-ink-65" data-repo-unrelated-copy>{ takeOverSentence(*d.TakeOver) }</span>
+				</div>
+				<button
+					type="button"
+					data-repo-unrelated-off
+					data-repo={ d.Namespace + "/" + d.Name }
+					class={ setBtnClass("danger", false) }
+				>Turn off</button>
+			</div>
+		}
+		<div class={ repoDangerRowClass() }>
+			<div class="flex min-w-0 flex-1 flex-col gap-1">
+				<span class="text-[14px] font-medium text-console-ink-95">Delete this repository</span>
+				<span class="text-[13px] leading-[1.5] text-console-ink-65">Permanently delete <span class="font-console-mono text-console-ink-80">{ d.Namespace + "/" + d.Name }</span> and all of its reviews. This cannot be undone.</span>
+			</div>
+			<button
+				type="button"
+				data-repo-delete
+				data-repo={ d.Namespace + "/" + d.Name }
+				data-redirect={ "/" + d.Namespace }
+				class={ setBtnClass("danger-solid", false) }
+			>Delete repository</button>
+		</div>
+	</section>
+}
+
+// repoDangerRowClass is one Danger zone row's frame.
+func repoDangerRowClass() string {
+	return "flex items-center gap-4 rounded border border-console-del/40 bg-console-del/5 px-[18px] py-4 max-console:flex-col max-console:items-start max-console:px-3.5"
+}
+
+// takeOverSentence says which name the repo took over, from where when the
+// viewer can see it, and what the check refuses.
+func takeOverSentence(t RepoSettingsTakeOver) string {
+	from := ""
+	if t.Now != "" {
+		from = " from the repository now at " + t.Now
+	}
+	return "This repository took over the name " + t.Name + from + ". Pushes of branches with history unrelated to this repository are refused."
+}
+
+// repoArchiveTarget is the archived state the archive button asks for.
+func repoArchiveTarget(archived bool) string {
+	if archived {
+		return "false"
+	}
+	return "true"
+}
+
+func repoSettingsHomeHref(ns, name string) string {
+	return "/" + url.PathEscape(ns) + "/" + url.PathEscape(name)
+}
+
+func repoSettingsHref(ns, name string) string {
+	return repoSettingsHomeHref(ns, name) + "/settings"
+}
+
+func repoCollabsAction(ns, name string) string {
+	return repoSettingsHref(ns, name) + "/collaborators"
+}
+
+func repoCollabAction(ns, name, handle, verb string) string {
+	return repoCollabsAction(ns, name) + "/" + url.PathEscape(handle) + "/" + verb
+}
+
+// publicReadNote qualifies the empty-state line: a public repo is readable
+// by everyone regardless of grants.
+func publicReadNote(visibility string) string {
+	if strings.EqualFold(visibility, "public") {
+		return " Anyone can read this repository because it is public."
+	}
+	return ""
+}

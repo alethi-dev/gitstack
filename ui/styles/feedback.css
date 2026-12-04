@@ -1,0 +1,137 @@
+/* ── Feedback full-page form: console-surface dark overrides ─────────────── *
+ * Light-mode styles are Tailwind utilities in feedback.templ. (The feedback
+ * dialog and the
+ * public board are styled with console tokens directly in feedback.templ and
+ * need no overrides here; the response box classes below also dress the
+ * admin feedback console.)
+ * These overrides fire only inside .page-console and use @theme tokens.
+ * They MUST live in @layer utilities: the light-mode styles are Tailwind
+ * utilities, and a later layer wins regardless of specificity — in
+ * @layer components these overrides lose and the panel renders white on
+ * dark pages. Inside the utilities layer the .page-console descendant
+ * selectors out-rank the single-class utilities.                              */
+@layer utilities {
+  /* Page variant (full-page feedback route). Now framed by ConsoleShell, so
+   * the body is viewport-bound (shell owns the top bar row) and the feedback
+   * surface fills and scrolls inside the shell's content row rather than
+   * scrolling the whole body past a non-existent top bar. */
+  .page-feedback {
+    overflow: hidden;
+  }
+  .page-feedback .gs-feedback-page {
+    display: grid;
+    place-items: start center;
+    min-height: 100%;
+    overflow-y: auto;
+    padding: 46px 16px 96px;
+    background:
+      linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+      linear-gradient(0deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+      var(--color-console-bg-0);
+    background-size: 34px 34px;
+  }
+}
+
+/* ── Screenshot highlight and redact editor (shell.js, .gs-shot-*) ──────── *
+ * JS-built full-screen overlay over the feedback dialog. Console tokens
+ * only, so it follows the light and dark themes. Its elements carry no
+ * Tailwind utilities, so the components layer is safe here.                 */
+@layer components {
+  .gs-shot-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    background: color-mix(in srgb, var(--color-console-bg-0) 97%, transparent);
+    backdrop-filter: blur(2px);
+  }
+  .gs-shot-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--color-console-line-strong);
+    background: var(--color-console-bg-1);
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  .gs-shot-title {
+    margin-right: 8px;
+    color: var(--color-console-ink-95);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .gs-shot-hint {
+    margin-left: 6px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+  }
+  .gs-shot-spacer {
+    flex: 1;
+  }
+  .gs-shot-btn {
+    display: inline-flex;
+    align-items: center;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    background: var(--color-console-bg-2);
+    color: var(--color-console-ink-80);
+    font: inherit;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+  }
+  .gs-shot-btn:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--color-console-blue) 45%, transparent);
+    color: var(--color-console-blue);
+  }
+  .gs-shot-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  .gs-shot-btn:focus-visible {
+    outline: 1px solid var(--color-console-blue);
+    outline-offset: 2px;
+  }
+  .gs-shot-tool[aria-pressed="true"],
+  .gs-shot-tool[aria-pressed="true"]:hover {
+    border-color: color-mix(in srgb, var(--color-console-amber) 45%, transparent);
+    background: color-mix(in srgb, var(--color-console-amber) 10%, transparent);
+    color: var(--color-console-amber);
+  }
+  .gs-shot-apply,
+  .gs-shot-apply:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--color-console-blue) 60%, transparent);
+    background: var(--color-console-blue-bg);
+    color: var(--color-console-blue);
+  }
+  /* One definite track, so the canvas's percentage max sizes resolve and
+   * the image scales down to fit the viewport below the toolbar. */
+  .gs-shot-stage {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    place-items: center;
+    overflow: hidden;
+    padding: 20px;
+  }
+  .gs-shot-canvas {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+    cursor: crosshair;
+    touch-action: none;
+  }
+}

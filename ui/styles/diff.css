@@ -1,0 +1,813 @@
+/* Diff-viewer widget: table, presentation controls, gap expander, responsive. */
+@layer components {
+  /* ── Diff-viewer widget ──────────────────────────────────────────────────
+   * The diff table is rendered programmatically by the Solid renderer
+   * (renderer.tsx / view.tsx). Its visual hooks — data-kind add/del/empty
+   * selectors, the .diff-row:hover compose-trigger reveal, the loading-sheen
+   * keyframe, and the syntax-token classes injected by HighlightedCode — cannot
+   * be expressed as pure utilities, and the unit + e2e suites select on these
+   * exact class names, so the rules live here, scoped to the .diff-viewer-slot
+   * host wrapper (present on every page that mounts the widget — review and
+   * commit detail — so the panel styles travel with the widget, issue #116)
+   * and rewritten against the --color-console-* tokens. Same token mapping as
+   * the 2j-i shell block above (--bg-{0-3} → --color-console-bg-{0-3}, etc.). */
+  .diff-viewer-slot .diff-viewer {
+    display: grid;
+    gap: 18px;
+  }
+  .diff-viewer-slot .diff-viewer-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-bottom: -4px;
+  }
+  .diff-viewer-slot .diff-viewer-toolbar button {
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    background: var(--color-console-bg-1);
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  .diff-viewer-slot .diff-viewer-toolbar button:hover {
+    border-color: rgba(90, 160, 255, 0.5);
+    color: var(--color-console-blue);
+  }
+  .diff-viewer-slot .diff-viewer-toolbar-spacer {
+    flex: 1;
+  }
+  /* ── Diff presentation controls (layout toggle + focus button) ──────────────
+     The layout toggle renders in the island's controls row
+     (.diff-viewer-toolbar); its styling keys off .rv-diff-tools. The focus
+     toggle is portaled into the top navbar's slot, outside
+     .diff-viewer-slot; it is a top bar control and carries the bar's utility
+     classes itself (layoutControls.tsx). The slot hides while empty. */
+  .rv-topbar-tools:empty {
+    display: none;
+  }
+  .rv-diff-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .rv-diff-tools button {
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    background: var(--color-console-bg-1);
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .rv-diff-tools button:hover {
+    border-color: rgba(90, 160, 255, 0.5);
+    color: var(--color-console-blue);
+  }
+  .rv-diff-tools .diff-view-toggle {
+    display: inline-flex;
+  }
+  .rv-diff-tools .diff-view-icon {
+    display: block;
+  }
+  /* Segmented control: adjacent buttons overlap by 1px so their borders collapse
+     into a single line; only the ends get rounded corners. The active button is
+     lifted (position + z-index) so its full 4-side highlight — including the
+     LEFT border — draws over its neighbors instead of being hidden by them. */
+  .rv-diff-tools .diff-view-toggle-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    padding: 0 6px;
+    color: var(--color-console-ink-65);
+    border-radius: 0;
+    margin-left: -1px;
+  }
+  .rv-diff-tools .diff-view-toggle-btn:first-child {
+    margin-left: 0;
+    border-top-left-radius: 3px;
+    border-bottom-left-radius: 3px;
+  }
+  .rv-diff-tools .diff-view-toggle-btn:last-child {
+    border-top-right-radius: 3px;
+    border-bottom-right-radius: 3px;
+  }
+  .rv-diff-tools .diff-view-toggle-btn.is-active {
+    z-index: 1;
+    border-color: var(--color-console-blue);
+    background: var(--color-console-blue-bg);
+    color: var(--color-console-blue);
+  }
+  /* The floating drawer toggle shown over the diff in focus mode, 10px
+     under the top bar, level with the diff toolbar it sits in front of. */
+  .diff-viewer-slot .rv-drawer-toggle {
+    position: fixed;
+    left: 10px;
+    top: calc(var(--spacing-console-topbar) + 10px);
+    z-index: 38;
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-1);
+    color: var(--color-console-ink-80);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    /* Fades in over the same 200ms the rail takes to slide away. */
+    animation: rv-drawer-toggle-in 0.2s ease both;
+  }
+  @keyframes rv-drawer-toggle-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .diff-viewer-slot .rv-drawer-toggle {
+      animation: none;
+    }
+  }
+  .diff-viewer-slot .rv-drawer-toggle:hover {
+    border-color: rgba(90, 160, 255, 0.5);
+    color: var(--color-console-blue);
+  }
+  .diff-viewer-slot .diff-file-slot {
+    min-width: 0;
+    max-width: 100%;
+    scroll-margin-top: 16px;
+    /* A loaded file stays mounted, so on a large review the browser would
+     * otherwise style, lay out, and paint every row of every file on each
+     * change. Off-screen files skip that work; their text stays in the DOM, so
+     * find-in-page, hash anchors, and thread jumps still reach it. `auto`
+     * keeps each file's last rendered height so the scrollbar holds still.
+     * The 600px placeholder must stay taller than the lazy-load rootMargin
+     * (500px, view.tsx), or a loaded off-screen file shrinks enough to pull
+     * the next file into range and every file fetches in a cascade. Block
+     * axis only: an intrinsic width would widen the grid column on phones. */
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 600px;
+  }
+  .diff-viewer-slot .diff-file {
+    /* clip, not auto: the card must not be a scroll container, or the
+     * header could only stick inside it. clip still trims children to the
+     * rounded border; the body below does the sideways scrolling. */
+    overflow: clip;
+    max-width: 100%;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-1);
+  }
+  .diff-viewer-slot .diff-file-body {
+    /* auto, not hidden: a diff (or an inline comment composer) wider than the
+     * pane must stay reachable via a scrollbar. With `hidden` the overflow was
+     * silently clipped and the composer's right-aligned Cancel/Submit fell off
+     * the edge, unclickable. */
+    overflow-x: auto;
+    /* Size container: .diff-overlay-inner sizes itself with 100cqw so comment
+     * threads pin to this pane's visible width while the code table scrolls. */
+    container-type: inline-size;
+  }
+  /* On the review and commit pages a file's header sticks to the top of the
+   * scrolling pane while the rest of its file is in view, so the file name
+   * stays on screen; the next file's header pushes it off. */
+  :is(.page-review, .page-commit-detail) .diff-file > :is(.diff-file-header, .diff-file-headrow) {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+  }
+  /* Focus mode floats its drawer toggle over the pane's top-left corner,
+   * where a stuck header's caret sits; the indent keeps the caret clear. */
+  .page-review .c__rv.is-focus .diff-file-header {
+    padding-left: 44px;
+  }
+  /* A thread a jump scrolls to (scrollIntoView on phones) lands below that
+   * header rather than under it. */
+  .page-review .diff-file-body [data-root-id] {
+    scroll-margin-top: 56px;
+  }
+  .diff-viewer-slot .diff-file-loading {
+    min-height: 420px;
+  }
+  .diff-viewer-slot .diff-file-loading[data-collapsed="true"] {
+    min-height: 0;
+  }
+  .diff-viewer-slot .diff-file-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 38px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--color-console-line-strong);
+    border-top: 0;
+    border-right: 0;
+    border-left: 0;
+    background: var(--color-console-bg-2);
+    color: var(--color-console-ink-95);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .diff-viewer-slot .diff-file[data-collapsed="true"] .diff-file-header {
+    border-bottom: 0;
+  }
+  .diff-viewer-slot .diff-file-header:hover {
+    background: var(--color-console-bg-3);
+  }
+  /* A markdown file's header row: the collapse button plus the Diff /
+   * Preview switch beside it (a button cannot nest another). The row takes
+   * over the header's background and bottom border. */
+  .diff-viewer-slot .diff-file-headrow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-right: 12px;
+    border-bottom: 1px solid var(--color-console-line-strong);
+    background: var(--color-console-bg-2);
+  }
+  .diff-viewer-slot .diff-file-headrow:has(> .diff-file-header:hover) {
+    background: var(--color-console-bg-3);
+  }
+  .diff-viewer-slot .diff-file-headrow > .diff-file-header {
+    flex: 1;
+    min-width: 0;
+    border-bottom: 0;
+    background: transparent;
+  }
+  .diff-viewer-slot .diff-md-toggle {
+    flex: none;
+  }
+  .diff-viewer-slot .diff-md-note {
+    padding: 28px 16px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    text-align: center;
+  }
+  .diff-viewer-slot .diff-loading-body {
+    display: grid;
+    gap: 9px;
+    padding: 14px 12px 16px 84px;
+    border-top: 1px solid var(--color-console-line);
+    background: var(--color-console-bg-1);
+  }
+  .diff-viewer-slot .diff-loading-body span {
+    display: block;
+    height: 12px;
+    max-width: 720px;
+    border-radius: 2px;
+    background: linear-gradient(
+      90deg,
+      var(--color-console-bg-2),
+      var(--color-console-bg-3),
+      var(--color-console-bg-2)
+    );
+    background-size: 180% 100%;
+    animation: diff-loading-sheen 1.2s ease-in-out infinite;
+  }
+  .diff-viewer-slot .diff-loading-body span:nth-child(2) {
+    max-width: 560px;
+  }
+  .diff-viewer-slot .diff-loading-body span:nth-child(3) {
+    max-width: 640px;
+  }
+  @keyframes diff-loading-sheen {
+    0% {
+      background-position: 100% 0;
+    }
+    100% {
+      background-position: 0 0;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .diff-viewer-slot .diff-loading-body span {
+      animation: none;
+    }
+  }
+  .diff-viewer-slot .diff-file-caret {
+    width: 12px;
+    color: var(--color-console-blue);
+    text-align: center;
+  }
+  /* The header path (DiffPath in renderer.tsx). Folders shrink first and
+   * clip from the left (an rtl box around ltr text), keeping the nearest in
+   * view; the name shrinks last, and only its head truncates, so the tail
+   * with the extension stays visible. */
+  .diff-viewer-slot .diff-path {
+    display: flex;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .diff-viewer-slot .diff-path-part {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .diff-viewer-slot .diff-path-dir {
+    flex: 0 8 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-console-ink-65);
+    text-align: left;
+    text-overflow: ellipsis;
+    direction: rtl;
+  }
+  .diff-viewer-slot .diff-path-name {
+    display: flex;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .diff-viewer-slot .diff-path-head {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .diff-viewer-slot .diff-path-tail {
+    flex: none;
+  }
+  .diff-viewer-slot .diff-path-old,
+  .diff-viewer-slot .diff-path-arrow {
+    color: var(--color-console-ink-50);
+  }
+  .diff-viewer-slot .diff-path-arrow {
+    flex: none;
+    white-space: pre;
+  }
+  .diff-viewer-slot .diff-status {
+    margin-left: auto;
+    color: var(--color-console-ink-50);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .diff-viewer-slot .diff-line-summary {
+    display: inline-flex;
+    flex: 0 0 auto;
+    gap: 6px;
+    color: var(--color-console-ink-50);
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .diff-viewer-slot .diff-line-add {
+    color: var(--color-console-add);
+  }
+  .diff-viewer-slot .diff-line-mod {
+    color: var(--color-console-amber);
+  }
+  .diff-viewer-slot .diff-line-del {
+    color: var(--color-console-del);
+  }
+  .diff-viewer-slot .diff-auto-reason {
+    flex: 0 0 auto;
+    padding: 1px 5px;
+    border: 1px solid var(--color-console-line);
+    border-radius: 999px;
+    color: var(--color-console-ink-50);
+    font-size: 10px;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .diff-viewer-slot .diff-binary,
+  .diff-viewer-slot .diff-too-large {
+    padding: 28px 16px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    text-align: center;
+  }
+  /* Image preview (image: true files): old/new frames side by side, the blob
+   * page's checkerboard treatment (.c__blob-image-frame, repo.css) at
+   * diff-pane scale. Light-theme checkerboard override lives in polish.css. */
+  .diff-viewer-slot .diff-image-panel {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 16px;
+  }
+  .diff-viewer-slot .diff-image-side {
+    flex: 1 1 240px;
+    min-width: 0;
+    margin: 0;
+  }
+  .diff-viewer-slot .diff-image-label {
+    margin-bottom: 6px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .diff-viewer-slot .diff-image-frame {
+    display: grid;
+    place-items: center;
+    min-height: 96px;
+    padding: 16px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background:
+      linear-gradient(45deg, rgba(255, 255, 255, 0.035) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(255, 255, 255, 0.035) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.035) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.035) 75%),
+      var(--color-console-bg-0);
+    background-position:
+      0 0,
+      0 8px,
+      8px -8px,
+      -8px 0;
+    background-size: 16px 16px;
+  }
+  .diff-viewer-slot .diff-image-frame img {
+    display: block;
+    max-width: 100%;
+    max-height: 480px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-1);
+  }
+  .diff-viewer-slot .diff-image-missing {
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  .diff-viewer-slot .diff-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+  .diff-viewer-slot .diff-table td {
+    padding: 0;
+    vertical-align: top;
+  }
+  .diff-viewer-slot .diff-hunk-header td {
+    padding: 7px 12px;
+    border-top: 1px solid var(--color-console-line);
+    border-bottom: 1px solid var(--color-console-line);
+    background: var(--color-console-bg-0);
+    color: var(--color-console-blue);
+    font-size: 11px;
+  }
+  /* "N added lines hidden in this layout" — the new/old projections filter one
+   * side out, so the header says so rather than leaving a context-only body
+   * looking unchanged. Muted: it annotates the header, it isn't part of it. */
+  .diff-viewer-slot .diff-hunk-hidden {
+    margin-left: 6px;
+    color: var(--color-console-ink-50);
+  }
+  /* Collapsed-gap expander row (GapExpanderRow in renderer.tsx): sits where
+   * hidden unchanged lines are. Above a hunk it is also that hunk's @@
+   * header, so the reveal icons occupy the line-number gutter and the header
+   * text lines up with the code column, like any other row of the diff. */
+  .diff-viewer-slot .diff-gap-row td {
+    padding: 0;
+    border-top: 1px solid var(--color-console-line);
+    border-bottom: 1px solid var(--color-console-line);
+    background: var(--color-console-blue-bg);
+    color: var(--color-console-blue);
+    font-size: 11px;
+  }
+  .diff-viewer-slot .diff-gap-inner {
+    display: flex;
+    align-items: stretch;
+    min-height: 30px;
+  }
+  /* As wide as unified's gutter (.diff-ln + .diff-ln-new), so the header
+   * text starts where the code does. */
+  .diff-viewer-slot .diff-gap-controls {
+    display: flex;
+    flex-shrink: 0;
+    align-items: stretch;
+    justify-content: center;
+    width: 110px;
+    border-right: 1px solid var(--color-console-line);
+  }
+  .diff-viewer-slot .diff-gap-controls button {
+    display: inline-flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    max-width: 30px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-console-blue);
+    cursor: pointer;
+  }
+  .diff-viewer-slot .diff-gap-controls button:hover {
+    background: var(--color-console-blue);
+    color: var(--color-console-bg-0);
+  }
+  .diff-viewer-slot .diff-gap-controls button:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: -2px;
+  }
+  .diff-viewer-slot .diff-gap-controls button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .diff-viewer-slot .diff-gap-controls button:disabled:hover {
+    background: transparent;
+    color: var(--color-console-blue);
+  }
+  .diff-viewer-slot .diff-gap-header {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    padding: 0 12px;
+    white-space: nowrap;
+  }
+  .diff-viewer-slot .diff-gap-count {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+    padding: 0 12px;
+    color: var(--color-console-ink-50);
+    white-space: nowrap;
+    user-select: none;
+  }
+  .diff-viewer-slot .diff-ln {
+    width: 46px;
+    min-width: 46px;
+    padding: 1px 8px !important;
+    background: var(--color-console-bg-0);
+    color: var(--color-console-ink-38);
+    text-align: right;
+    user-select: none;
+  }
+  .diff-viewer-slot .diff-ln-new {
+    position: relative;
+    width: 64px;
+    min-width: 64px;
+    border-right: 1px solid var(--color-console-line);
+  }
+  .diff-viewer-slot .diff-ln-wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 18px;
+    gap: 4px;
+    align-items: center;
+  }
+  .diff-viewer-slot .diff-ln-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .diff-viewer-slot .diff-content,
+  .diff-viewer-slot .diff-side {
+    min-width: 0;
+    padding: 1px 12px !important;
+    color: var(--color-console-ink-80);
+    white-space: pre;
+  }
+  /* Side-by-side soft-wraps instead of horizontally scrolling: each code
+   * column is only ~half the pane, so with white-space: pre nearly every
+   * real line overflowed on a laptop. table-layout: fixed plus the
+   * renderer's colgroup keep the two code columns an even 50/50 (auto
+   * layout would size them by content); the paired sides stay row-aligned
+   * because each pair is a single <tr>. Unified/new/old keep pre. */
+  .diff-viewer-slot .diff-table.diff-split {
+    table-layout: fixed;
+  }
+  /* The split layout's old gutter carries the old side's compose trigger
+   * and marker (a removed line), so it is as wide as the new gutter. */
+  .diff-viewer-slot .diff-split .diff-col-ln-old {
+    width: 64px;
+  }
+  .diff-viewer-slot .diff-ln-old-split {
+    position: relative;
+  }
+  .diff-viewer-slot .diff-split .diff-col-ln-new {
+    width: 64px;
+  }
+  .diff-viewer-slot .diff-split .diff-side {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .diff-viewer-slot .diff-row[data-kind="add"] .diff-content,
+  .diff-viewer-slot .diff-side[data-kind="add"] {
+    background: rgba(106, 210, 141, 0.08);
+    color: #b6e6c5;
+  }
+  .diff-viewer-slot .diff-row[data-kind="del"] .diff-content,
+  .diff-viewer-slot .diff-side[data-kind="del"] {
+    background: rgba(239, 111, 108, 0.08);
+    color: #f0b2af;
+  }
+  .diff-viewer-slot .diff-syntax-keyword,
+  .diff-viewer-slot .diff-syntax-tag {
+    color: #7ab8ff;
+  }
+  .diff-viewer-slot .diff-syntax-string {
+    color: #d6b77d;
+  }
+  .diff-viewer-slot .diff-syntax-comment {
+    color: #7a8799;
+  }
+  .diff-viewer-slot .diff-syntax-number {
+    color: #b5a3ff;
+  }
+  .diff-viewer-slot .diff-syntax-function,
+  .diff-viewer-slot .diff-syntax-attr {
+    color: #7bd7c0;
+  }
+  .diff-viewer-slot .diff-syntax-punct {
+    color: #9ca8b8;
+  }
+  .diff-viewer-slot .diff-side[data-kind="empty"] {
+    background: rgba(255, 255, 255, 0.02);
+  }
+  /* Compose trigger: hidden until its row is hovered or the trigger is focused.
+   * The e2e suite (06-diff-interactions.spec.ts) hovers the ancestor .diff-row
+   * to reveal it, so this :hover/:focus-visible reveal must stay verbatim. */
+  .diff-viewer-slot .diff-compose-trigger {
+    position: static;
+    display: inline-flex;
+    visibility: hidden;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border: 1px solid rgba(90, 160, 255, 0.45);
+    border-radius: 2px;
+    background: var(--color-console-blue-bg);
+    color: var(--color-console-blue);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    line-height: 1;
+  }
+  .diff-viewer-slot .diff-row:hover .diff-compose-trigger,
+  .diff-viewer-slot .diff-row-split:hover .diff-compose-trigger,
+  .diff-viewer-slot .diff-compose-trigger:focus-visible {
+    visibility: visible;
+  }
+  /* Pressing the trigger and dragging selects a line range (rangeSelect.ts);
+   * touch-action keeps a touch drag from scrolling the page instead. */
+  .diff-viewer-slot .diff-compose-trigger {
+    touch-action: none;
+    cursor: pointer;
+  }
+  .diff-range-dragging,
+  .diff-range-dragging * {
+    user-select: none;
+    cursor: ns-resize !important;
+  }
+  /* Line-range highlights. Inset box-shadows paint over each cell's own
+   * background (add/del tints, every palette) without replacing it.
+   * The selection (a drag in progress, or the span an open composer will
+   * comment on) tints the new-side cells and carries a solid bar on the code
+   * edge; a posted range comment's span keeps only a softer bar. Split view
+   * marks the new side only, since anchors are new-side lines. */
+  .diff-viewer-slot .diff-row.is-line-selected > td,
+  .diff-viewer-slot .diff-row-split.is-line-selected > .diff-ln-new {
+    box-shadow: inset 0 0 0 100vmax var(--color-console-blue-bg);
+  }
+  .diff-viewer-slot .diff-row.in-thread-span > .diff-content,
+  .diff-viewer-slot .diff-row-split.in-thread-span > .diff-side-new {
+    box-shadow: inset 2px 0 0 color-mix(in srgb, var(--color-console-blue) 55%, transparent);
+  }
+  .diff-viewer-slot .diff-row.is-line-selected > .diff-content,
+  .diff-viewer-slot .diff-row-split.is-line-selected > .diff-side-new {
+    box-shadow:
+      inset 2px 0 0 var(--color-console-blue),
+      inset 0 0 0 100vmax var(--color-console-blue-bg);
+  }
+  /* Minimal inline-comment marker (focus mode): a compact always-visible badge
+     on the commented line that toggles the overlay row, so a thread costs no
+     vertical space until the reader opens it. */
+  .diff-viewer-slot .diff-comment-marker {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 16px;
+    padding: 0 4px;
+    border: 1px solid rgba(90, 160, 255, 0.45);
+    border-radius: 8px;
+    background: var(--color-console-blue-bg);
+    color: var(--color-console-blue);
+    font-family: var(--font-console-mono);
+    font-size: 10px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .diff-viewer-slot .diff-comment-marker.is-expanded {
+    background: var(--color-console-blue);
+    color: var(--color-console-bg-0);
+  }
+  .diff-viewer-slot .diff-comment-marker-count {
+    font-weight: 600;
+  }
+  .diff-viewer-slot .diff-overlay-cell {
+    /* Line-number gutter width (.diff-ln-old 46px + .diff-ln-new 64px); also
+       consumed by .diff-overlay-inner so cell padding and pinning can't drift. */
+    --dv-overlay-indent: 110px;
+    padding: 0 0 0 var(--dv-overlay-indent) !important;
+    background: var(--color-console-bg-0);
+  }
+  /* Comment threads are prose: wrap them at the pane's visible width and keep
+   * them pinned there while the (possibly wider) code table scrolls. The
+   * definite width also stops long comment content from inflating the table's
+   * intrinsic width — one long comment must never force the whole file panel
+   * into horizontal scrolling. 100cqw resolves against .diff-file-body (the
+   * scroll container, container-type: inline-size above); the indent offsets keep the
+   * pinned block aligned under the code column. */
+  .page-review .diff-overlay-inner {
+    position: sticky;
+    left: var(--dv-overlay-indent);
+    width: calc(100cqw - var(--dv-overlay-indent));
+  }
+  /* Split view needs neither the pinning nor the two-gutter indent: the table
+   * is table-layout: fixed with wrapping code columns, so it is exactly the
+   * pane's width and never scrolls horizontally. Indenting to the new side
+   * would mean 50% + the gutter, squeezing thread prose into half a pane, so
+   * the overlay spans the full row and clears the old gutter only. */
+  .diff-viewer-slot .diff-split .diff-overlay-cell {
+    --dv-overlay-indent: 46px;
+  }
+  .page-review .diff-split .diff-overlay-inner {
+    position: static;
+    width: auto;
+  }
+  /* Inline (in-diff) composer/reply: left-align the action buttons so they stay
+   * within the visible file width even when the diff line is wider than the
+   * pane. Right-aligned (the default for these action rows), they get pushed
+   * into the horizontally-scrolled-away region and become unclickable. */
+  .diff-viewer-slot .diff-overlay-cell .composer-actions,
+  .diff-viewer-slot .diff-overlay-cell .reply-actions,
+  .diff-viewer-slot .diff-overlay-cell .comment-edit-actions {
+    justify-content: flex-start;
+  }
+
+  /* ── Diff-viewer responsive (≤820px): horizontal-scroll the diff table ─────
+   * The card stays the pane's width and the table scrolls inside it, exactly
+   * as on desktop (.diff-file-body is the scroll container). The 620px floor keeps
+   * split view's two code columns readable; long unified lines scroll past
+   * it. The card itself must not take the table's width: a fixed-width card
+   * ran off the right edge of a phone, and the comment overlay (sized to the
+   * card with 100cqw) took the composer's Submit button with it. */
+  @media (max-width: 820px) {
+    .diff-viewer-slot .diff-table {
+      font-size: 11px;
+      min-width: 620px;
+    }
+    /* Split view scrolls at this width too (the 620px floor), so its threads
+     * and composers pin to the visible pane like unified's do. */
+    .page-review .diff-split .diff-overlay-inner {
+      position: sticky;
+      width: calc(100cqw - var(--dv-overlay-indent));
+    }
+    .diff-viewer-slot .diff-ln {
+      width: 36px;
+      min-width: 36px;
+      padding-right: 6px !important;
+      padding-left: 4px !important;
+    }
+    /* The new-side gutter also holds the 18px comment/compose marker column
+     * (.diff-ln-wrap), so it keeps extra width over the old side. Sharing the
+     * 36px above left ~4px for the number and clipped it to one digit. */
+    .diff-viewer-slot .diff-ln-new {
+      width: 58px;
+      min-width: 58px;
+    }
+    .diff-viewer-slot .diff-gap-controls {
+      width: 94px;
+    }
+    .diff-viewer-slot .diff-split .diff-col-ln-old {
+      width: 58px;
+    }
+    .diff-viewer-slot .diff-split .diff-col-ln-new {
+      width: 58px;
+    }
+    /* Let the toolbar wrap as whole buttons rather than breaking "Collapse
+     * all" / "Expand all" across two lines inside a 28px-tall button; the
+     * tighter padding keeps them on the layout toggle's row at phone width. */
+    .diff-viewer-slot .diff-viewer-toolbar {
+      flex-wrap: wrap;
+    }
+    .diff-viewer-slot .diff-viewer-toolbar button {
+      padding: 0 8px;
+      white-space: nowrap;
+    }
+    .diff-viewer-slot .diff-content,
+    .diff-viewer-slot .diff-side {
+      padding-right: 8px !important;
+      padding-left: 8px !important;
+    }
+    /* The split selector is repeated here because it outranks the base rule on
+     * specificity, so it would otherwise survive this narrow-viewport reset. */
+    .diff-viewer-slot .diff-overlay-cell,
+    .diff-viewer-slot .diff-split .diff-overlay-cell {
+      --dv-overlay-indent: 0px;
+    }
+  }
+}

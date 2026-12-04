@@ -1,0 +1,612 @@
+package views
+
+import (
+	"github.com/alethi-dev/gitstack/ui"
+	"github.com/alethi-dev/gitstack/ui/components"
+)
+
+// CodeBrowseShell renders the shared dark console chrome for directory and
+// file browsing. The left tree is server-rendered from the selected branch's
+// root tree; links remain plain anchors so htmx boost and no-JS browsing both
+// work.
+//
+// Navigation between code-browse pages is scoped: the sidebar and the
+// content pane carry hx-target/hx-select="#cb-pane" plus
+// hx-select-oob="#cb-sidebar,#global-search-rev", so a boosted click
+// replaces only the content pane and out-of-band refreshes the sidebar's
+// row list and the top bar search's rev field. The <aside> element
+// itself is never swapped, which is what preserves its scroll position (and
+// the narrow-screen drawer checkbox) natively — shell.js used to rebuild the
+// scrollTop by hand around every full-body swap. Links outside those two
+// regions (the console top bar, the aside's repo-home header) still do
+// normal full-body boosted swaps, since they can leave the code browser.
+//
+// A scoped navigation (data.PaneOnly) gets only what that swap keeps: see
+// cbPaneFragment.
+templ CodeBrowseShell(data CodeBrowseShellData, tools templ.Component, rail templ.Component) {
+	if data.PaneOnly {
+		@cbPaneFragment(data, tools, rail) {
+			{ children... }
+		}
+	} else {
+		@codeBrowsePage(data, tools, rail) {
+			{ children... }
+		}
+	}
+}
+
+// cbPaneFragment answers a scoped navigation: the pane the swap selects,
+// the two regions it refreshes out of band, and the title htmx applies,
+// without the top bar and shell around them that the swap would discard.
+// Everything sits at the top level, where htmx looks for a fragment's
+// <title>.
+templ cbPaneFragment(data CodeBrowseShellData, tools templ.Component, rail templ.Component) {
+	<title>{ codeBrowseTitle(data) } · gitstack</title>
+	@cbSidebarNav(data)
+	@cbPane(data, tools, rail) {
+		{ children... }
+	}
+	// The top bar renders its search (and this field in it) only for a
+	// signed-in viewer, or on the demo repo.
+	if navFrom(ctx).Viewer != nil || data.DemoSearch {
+		<input type="hidden" id="global-search-rev" name="rev" value={ data.Rev }/>
+	}
+}
+
+// codeBrowsePage is the full code-browser page.
+templ codeBrowsePage(data CodeBrowseShellData, tools templ.Component, rail templ.Component) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     codeBrowseTitle(data),
+		CSRF:      data.CSRF,
+		BodyClass: "page-console page-tree",
+		Namespace: data.Namespace,
+		Repo:      data.Name,
+		Rev:       data.Rev,
+		DemoSearch: data.DemoSearch,
+	}) {
+		// The code browser owns its <main>: a two-column tree + content grid
+		// whose columns scroll internally, so it pins its height to the
+		// viewport minus the top bar instead of using ConsoleMain. The tree's
+		// width is --cb-tree-w, which codebrowse.js sets on the root element
+		// when the reader resizes, maximizes or folds the tree.
+		<main class="grid grid-cols-[var(--cb-tree-w,272px)_minmax(0,1fr)] h-[calc(100dvh-var(--spacing-console-topbar))] min-h-0 bg-console-bg-0 max-console:grid-cols-1" data-cb-main>
+			// tree-toggle drives the narrow-screen file-tree drawer (CSS-only,
+			// see .c__cb-tree-drawer in app.css). sr-only keeps it focusable.
+			<input type="checkbox" id="tree-toggle" class="sr-only" aria-hidden="true"/>
+			// The file tree panel: a fixed "Files" header over its own scroll
+			// container. [overflow-anchor:none]: scoped navigations replace
+			// the row list inside that container out-of-band; browser scroll
+			// anchoring reacts to that swap (new nav inserted before the old
+			// one is removed) by pinning scrollTop to the bottom. Anchoring is
+			// pure harm here, since the whole point of not swapping the aside
+			// is that scrollTop carries over untouched.
+			<aside
+				class="c__cb-tree-drawer relative min-h-0 min-w-0 flex-col border-r border-console-line-strong bg-console-bg-1 font-sans text-[13px]"
+				aria-label="Repository files"
+				data-cb-tree-panel
+			>
+				// The resize handle on the tree's right edge (drag, arrow keys,
+				// or double-click to reset), wide screens only: the narrow-screen
+				// drawer keeps its fixed width.
+				<div
+					class="c__cb-rail-handle absolute inset-y-0 -right-[3px] z-10 w-[6px] cursor-col-resize touch-none outline-none max-console:hidden"
+					role="separator"
+					aria-orientation="vertical"
+					aria-label="Resize file tree"
+					aria-valuemin="200"
+					aria-valuemax="900"
+					aria-valuenow="272"
+					tabindex="0"
+					title="Drag to resize; double-click to reset"
+					data-cb-tree-handle
+				></div>
+				// The folded tree: a strip whose one button reopens it.
+				<div class="c__cb-tree-strip flex-col items-center gap-1 pt-2.5">
+					<button type="button" class={ railStripClass() } aria-label="Show file tree" title="Files" data-cb-tree-open>
+						@icoFolder("h-4 w-4")
+					</button>
+				</div>
+				<div class="c__cb-tree-head flex h-10 shrink-0 items-center gap-1 pr-2 pl-4">
+					<span class="font-console-mono text-[10px] font-semibold tracking-[0.14em] text-console-ink-50 uppercase">Files</span>
+					<span class="flex-1"></span>
+					<button type="button" class={ cbTreeToolClass() } data-cb-reveal aria-label="Reveal current file" title="Reveal current file">
+						@icoCrosshair("h-3.5 w-3.5")
+					</button>
+					<button type="button" class={ cbTreeToolClass() } data-cb-collapse-all aria-label="Collapse all folders" title="Collapse all folders">
+						@icoFoldAll("h-3.5 w-3.5")
+					</button>
+					<button type="button" class={ "group " + cbTreeToolClass() + " max-console:hidden" } aria-label="Maximize file tree" title="Maximize file tree" aria-pressed="false" data-cb-tree-max>
+						@icoExpandAll("h-3.5 w-3.5 group-aria-pressed:hidden")
+						@icoCollapseAll("hidden h-3.5 w-3.5 group-aria-pressed:block")
+					</button>
+					<button type="button" class={ cbTreeToolClass() + " max-console:hidden" } aria-label="Fold file tree" title="Fold file tree" data-cb-tree-fold>
+						@icoPanelCloseLeft("h-4 w-4")
+					</button>
+				</div>
+				<div class="min-h-0 flex-1 overflow-auto [overflow-anchor:none] px-2 pb-4" data-cb-tree>
+					// The row list is the per-navigation part of the sidebar:
+					// which directories are expanded and which row is current
+					// depend on the current path plus the client's
+					// X-Cb-Expanded header (folders the user already had open),
+					// so scoped navigations refresh it out-of-band
+					// (hx-select-oob targets its id) while the scroll container
+					// around it stays put. data-cb-repo / data-cb-active-path
+					// ride along so shell.js's collapse bookkeeping always reads
+					// the freshly rendered scope.
+					@cbSidebarNav(data)
+				</div>
+			</aside>
+			// Narrow-screen backdrop: tapping it closes the tree drawer.
+			<label for="tree-toggle" class="c__cb-tree-backdrop" aria-hidden="true"></label>
+			// #cb-pane is the scoped-swap target: every link inside it
+			// (breadcrumbs, file rows, README links, the branch switcher) stays
+			// within the code browser, so a boosted navigation replaces just
+			// this pane and OOB-refreshes the sidebar rows. Rendered markdown
+			// is the exception (its articles opt out of htmx, userContentAttrs).
+			//
+			// The pane is a header over a body that fills the rest of the
+			// column, plus, on a file with an outline, the 280px context rail
+			// beside both (from the xl breakpoint up; narrower screens drop
+			// it). The rail rides inside the pane so it swaps with the file.
+			// The page's own scroll container ([data-cb-scroll]) is h-full
+			// inside the body, and every full-height state inside it uses
+			// min-h-full/h-full, so no height is ever computed from the
+			// header's size and the pane itself never scrolls.
+			@cbPane(data, tools, rail) {
+				{ children... }
+			}
+		</main>
+		<script src={ ui.AssetURL("codebrowse.js") } defer></script>
+	}
+}
+
+// cbSidebarNav is the sidebar's row list: the part of the file tree that
+// scoped navigations refresh out of band.
+templ cbSidebarNav(data CodeBrowseShellData) {
+	<nav
+		id="cb-sidebar"
+		class="flex flex-col"
+		aria-label="File tree"
+		data-cb-repo={ codeBrowseRepoKey(data) }
+		data-cb-active-path={ sidebarActivePath(data) }
+		{ cbScopedNavAttrs()... }
+	>
+		@cbTreeNodes(data, sidebarTree(data.Sidebar))
+	</nav>
+}
+
+// cbPane is the content pane, the scoped swap's target.
+templ cbPane(data CodeBrowseShellData, tools templ.Component, rail templ.Component) {
+	<section
+		id="cb-pane"
+		class={ cbPaneClass(rail != nil) }
+		{ cbScopedNavAttrs()... }
+	>
+		<div class="flex min-h-0 min-w-0 flex-col">
+			<h1 class="sr-only">{ data.Namespace + "/" + data.Name + " code browser" }</h1>
+			@cbPaneHeader(data, tools)
+			if data.LastChangeURL != "" {
+				@cbLastChangeLoader(data.LastChangeURL)
+			}
+			// overflow-clip keeps the enclosing-scope bar (blob.templ) inside
+			// the source as it slides up off a scope's end.
+			<div class="relative min-h-0 flex-1 overflow-clip" aria-label="Code browser content" role="region">
+				{ children... }
+			</div>
+		</div>
+		if rail != nil {
+			@rail
+		}
+	</section>
+}
+
+// cbPaneHeader is the content pane's one header row: the narrow-screen
+// Files toggle, back/forward slots (hidden until navigation history is
+// wired), the branch switcher with the resolved commit, the path crumbs,
+// and then the page's own facts and actions (tools: file size and Raw /
+// copy on a blob, the entry count on a directory) ahead of the permalink.
+// It wraps onto a second line on narrow screens rather than squeezing the
+// path to nothing; nothing below depends on its height.
+templ cbPaneHeader(data CodeBrowseShellData, tools templ.Component) {
+	<header class="flex min-h-[52px] shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-console-line-strong bg-console-bg-0 py-2.5 pr-4 pl-3 font-sans text-[13px] max-console:px-3">
+		<label for="tree-toggle" class={ "c__cb-tree-toggle hidden max-console:flex " + cbIconButtonClass() } role="button" aria-label="Show file tree" title="Show file tree">
+			@icoMenu("h-3.5 w-3.5")
+		</label>
+		// Back/forward walk the jump history (outline, reference and
+		// definition jumps, and file-to-file navigation) through the
+		// browser's own history, so its back button agrees. codebrowse.js
+		// reveals them and keeps them enabled only while there is somewhere
+		// to go; without JS the browser's buttons do the same job.
+		<div class="flex gap-0.5 max-console:hidden" data-cb-history hidden>
+			<button type="button" class={ cbIconButtonClass() } aria-label="Back" title="Back" data-cb-back disabled>
+				@icoArrowLeft("h-3.5 w-3.5")
+			</button>
+			<button type="button" class={ cbIconButtonClass() } aria-label="Forward" title="Forward" data-cb-forward disabled>
+				@icoArrowRight("h-3.5 w-3.5")
+			</button>
+		</div>
+		@cbBranchSwitcher(data)
+		@cbCrumbs(data)
+		<div class="ml-auto flex shrink-0 items-center gap-3">
+			if tools != nil {
+				@tools
+			}
+			if href := cbPermalinkHref(data); href != "" {
+				// The copied link carries the page's selected lines (its #L
+				// hash); codebrowse.js names them in the title and label.
+				<button type="button" class={ "group " + cbIconButtonClass() } data-copy-href={ href } data-copy-icon data-cb-permalink aria-label="Copy permalink" title="Copy permalink (pinned to this commit)">
+					@icoLink("h-3.5 w-3.5 group-data-copied:hidden")
+					@icoCheck("hidden h-3.5 w-3.5 text-console-add group-data-copied:block")
+				</button>
+			}
+		</div>
+	</header>
+}
+
+// cbCrumbs is the path: the repo, its folders, then the page itself, with
+// the full path as the tooltip and a copy button after it. A deep path
+// does not fit beside the branch chip and the page's tools, so
+// codebrowse.js folds crumbs into the "…" menu until the rest fits without
+// truncating: the folders, outermost first, then the repo (the top bar
+// names it too). Only then does the page's own name truncate, in the
+// middle, keeping its end (the extension) in view. The menu holds every
+// foldable crumb, each hidden until it is folded. Without JS the folders
+// just shrink.
+templ cbCrumbs(data CodeBrowseShellData) {
+	<nav class="flex min-w-0 flex-1 basis-[180px] items-center gap-1.5 font-console-mono text-[13px] whitespace-nowrap text-console-ink-65" aria-label="path" title={ cbPathTitle(data) } data-cb-crumbs>
+		for i, seg := range data.Breadcrumbs {
+			if i == len(data.Breadcrumbs)-1 {
+				<span class="flex min-w-0 items-center gap-1.5">
+					if i > 0 {
+						<span class="shrink-0 text-console-ink-22" aria-hidden="true" data-cb-crumb-sep>/</span>
+					}
+					@cbCurrentCrumb(data, seg)
+				</span>
+			} else if i == 0 {
+				<a class={ cbCrumbLinkClass() } href={ templ.URL(seg.Href) } data-cb-crumb-root data-cb-crumb-label>{ cbCrumbLabel(data, seg.Label) }</a>
+				<span class="flex shrink-0 items-center gap-1.5" data-cb-crumb-more hidden>
+					<span class="text-console-ink-22" aria-hidden="true" data-cb-crumb-sep>/</span>
+					<details class="group/cbcrumbs relative" data-console-menu>
+						<summary class={ navMenuSummaryClass("flex h-6 items-center rounded-md px-1.5 text-console-ink-65 hover:bg-console-bg-2 hover:text-console-ink-95 group-open/cbcrumbs:bg-console-bg-2") } aria-label="Show folded folders" title="Show folded folders">…</summary>
+						<div class="absolute top-[calc(100%+6px)] left-0 z-50 flex max-h-[min(420px,calc(100dvh-160px))] w-max max-w-[min(420px,calc(100vw-24px))] flex-col overflow-auto rounded-xl border border-console-line-strong bg-console-bg-2 p-1.5 font-console-mono text-[12.5px] shadow-[0_16px_40px_rgba(0,0,0,0.5)] in-data-[theme=light]:shadow-[0_12px_32px_rgba(20,24,31,0.16)]" role="menu" aria-label="Folded folders">
+							<a class={ navMenuItemClass("h-8") } href={ templ.URL(seg.Href) } role="menuitem" data-nav-item data-cb-crumb-root-item hidden>
+								@icoRepo("h-3.5 w-3.5 shrink-0 text-console-ink-50")
+								<span class="min-w-0 truncate">{ cbCrumbLabel(data, seg.Label) }</span>
+							</a>
+							for j, f := range cbCrumbFolders(data) {
+								<a class={ navMenuItemClass("h-8 " + cbCrumbIndentClass(j)) } href={ templ.URL(f.Href) } role="menuitem" data-nav-item data-cb-crumb-item hidden>
+									@icoFolder("h-3.5 w-3.5 shrink-0 text-console-ink-50")
+									<span class="min-w-0 truncate">{ f.Label }</span>
+								</a>
+							}
+						</div>
+					</details>
+				</span>
+			} else {
+				<span class="flex min-w-0 shrink-[8] items-center gap-1.5" data-cb-crumb>
+					<span class="shrink-0 text-console-ink-22" aria-hidden="true">/</span>
+					<a class={ cbCrumbLinkClass() } href={ templ.URL(seg.Href) } data-cb-crumb-label>{ seg.Label }</a>
+				</span>
+			}
+		}
+		if data.Path != "" {
+			<button type="button" class={ "group ml-0.5 " + cbTreeToolClass() } data-copy-text={ data.Path } data-copy-icon aria-label="Copy path" title="Copy path">
+				@icoCopy("h-3.5 w-3.5 group-data-copied:hidden")
+				@icoCheck("hidden h-3.5 w-3.5 text-console-add group-data-copied:block")
+			</button>
+		}
+	</nav>
+}
+
+// cbCurrentCrumb is the page's own name. A long one is split so that only
+// its head truncates and its last characters stay in view.
+templ cbCurrentCrumb(data CodeBrowseShellData, seg components.BreadcrumbSegment) {
+	if head, tail := components.NameParts(cbCrumbLabel(data, seg.Label)); tail != "" {
+		<span class={ "flex min-w-0 " + cbCurrentCrumbClass(data) } aria-current="page">
+			<span class="min-w-0 truncate" data-cb-crumb-label>{ head }</span>
+			<span class="shrink-0">{ tail }</span>
+		</span>
+	} else {
+		<span class={ "min-w-0 truncate " + cbCurrentCrumbClass(data) } aria-current="page" data-cb-crumb-label>{ head }</span>
+	}
+}
+
+// cbLastChangeLoader holds the last-change bar's place until it loads:
+// finding the commit walks the path's history, too slow to hold up every
+// page and scoped navigation for, so the bar arrives right after the page
+// (the same height, so nothing below moves) and disappears if the path
+// has no change to show. The unset hx-select pair stops the pane's
+// scoped-swap attributes from applying to this request.
+templ cbLastChangeLoader(url string) {
+	<div
+		class="h-9 shrink-0 border-b border-console-line bg-console-bg-0"
+		hx-get={ url }
+		hx-trigger="load"
+		hx-target="this"
+		hx-select="unset"
+		hx-select-oob="unset"
+		hx-swap="outerHTML"
+		aria-hidden="true"
+		data-cb-last-change-loader
+	></div>
+}
+
+// CodeBrowseLastChangeBar answers the loader: the bar, or nothing when
+// the path has no last change.
+templ CodeBrowseLastChangeBar(lc *CodeBrowseLastChange) {
+	if lc != nil {
+		@cbLastChange(*lc)
+	}
+}
+
+// cbLastChange is the bar under the pane header: who last changed this
+// path, with what commit (and the review it landed via), when, and a link
+// into History filtered to the path. Its links leave the code browser, so
+// they are plain page loads rather than scoped #cb-pane swaps.
+templ cbLastChange(lc CodeBrowseLastChange) {
+	<div class="flex h-9 shrink-0 items-center gap-2.5 border-b border-console-line bg-console-bg-0 pr-4 pl-3 font-sans text-[12.5px] text-console-ink-65 max-console:px-3" hx-boost="false" data-testid="cb-last-change">
+		// leading-normal: truncate's overflow clip would otherwise shave
+		// descenders ("g", "y") off the inline person's tight 16px line.
+		@historyPersonInline(lc.Author, "max-w-[140px] truncate leading-normal text-console-ink-95")
+		<a class="min-w-0 flex-1 truncate text-console-ink-80 no-underline hover:text-console-blue hover:no-underline" href={ templ.URL(lc.CommitURL) } title={ lc.Subject }>{ lc.Subject }</a>
+		if lc.ReviewID != "" {
+			<a class="shrink-0 text-console-ink-50 no-underline hover:no-underline max-console:hidden" href={ templ.URL(lc.ReviewURL) } title={ "Landed via " + lc.ReviewID }>
+				via <span class="rounded-[5px] bg-console-blue-bg px-1.5 font-console-mono text-[11.5px] leading-[18px] text-console-blue">{ lc.ReviewID }</span>
+			</a>
+		}
+		<a class="shrink-0 font-console-mono text-[12px] text-console-blue no-underline hover:underline max-console:hidden" href={ templ.URL(lc.CommitURL) } title={ lc.SHA }>{ lc.ShortSHA }</a>
+		if lc.When != "" {
+			<time class="shrink-0 whitespace-nowrap text-console-ink-50" datetime={ lc.At } title={ lc.WhenTitle } data-history-ago>{ lc.When }</time>
+		}
+		<a class={ cbTextButtonClass() + " gap-1.5" } href={ templ.URL(lc.HistoryURL) } title="History of this path" data-testid="cb-history-link">
+			@icoClock("h-3.5 w-3.5")
+			History
+		</a>
+		<script src={ ui.AssetURL("history.js") } defer></script>
+	</div>
+}
+
+// cbBranchSwitcher is the branch chip: the branch (or, browsing a bare
+// commit, nothing but its SHA) with the resolved short SHA beside it. It
+// opens a filterable list of branches, each a link to the same path on
+// that branch (the ?branch= redirect handles a path that moved). The list
+// loads the first time the menu opens, like the top bar's switchers, so a
+// page view (and every scoped navigation) skips listing a repo's branches;
+// shell.js adds the filter box and arrow-key handling shared with the top
+// bar's switchers. The loader overrides the pane's scoped-swap attributes
+// so the list lands in the menu body; the links in it restore them (see
+// CodeBrowseBranchMenu).
+templ cbBranchSwitcher(data CodeBrowseShellData) {
+	<details class="group/cbbranch relative shrink-0" data-console-menu data-nav-menu="branch">
+		<summary class={ navMenuSummaryClass("flex h-8 max-w-[240px] items-center gap-2 rounded-lg border border-console-line-strong bg-console-bg-2 pr-2 pl-2.5 text-console-ink-95 hover:border-console-blue/45 group-open/cbbranch:border-console-blue/50 max-console:max-w-[180px]") } aria-label="Switch branch" title="Switch branch">
+			@icoBranch("h-3.5 w-3.5 shrink-0 text-console-blue")
+			if data.OnBranch {
+				<span class="min-w-0 truncate font-medium">{ data.Rev }</span>
+			}
+			if data.ResolvedSHA != "" {
+				<span class="shrink-0 font-console-mono text-[11.5px] text-console-ink-50">{ shortSHA(data.ResolvedSHA) }</span>
+			}
+			@icoChevronDown("h-3 w-3 shrink-0 text-console-ink-65")
+		</summary>
+		<div class="absolute top-[calc(100%+6px)] left-0 z-50 flex max-h-[min(420px,calc(100dvh-160px))] w-[min(300px,calc(100vw-24px))] flex-col overflow-auto rounded-xl border border-console-line-strong bg-console-bg-2 p-1.5 text-left font-sans text-[13px] shadow-[0_16px_40px_rgba(0,0,0,0.5)] in-data-[theme=light]:shadow-[0_12px_32px_rgba(20,24,31,0.16)]" role="dialog" aria-label="Switch branch">
+			<div
+				class="flex flex-col"
+				data-nav-body
+				hx-get={ cbBranchMenuURL(data) }
+				hx-trigger="toggle once from:closest details"
+				hx-target="this"
+				hx-select="unset"
+				hx-select-oob="unset"
+				hx-swap="innerHTML"
+			>
+				@navMenuLoading()
+			</div>
+		</div>
+	</details>
+}
+
+// CodeBrowseBranchMenu is the branch switcher's list: every branch, as a
+// link to the page's path on it, the current one marked. The list carries
+// the pane's scoped-swap attributes again, since the menu body it loads
+// into overrides them.
+templ CodeBrowseBranchMenu(data CodeBrowseShellData, branches []CodeBrowseBranchOption) {
+	@navFilter("Find a branch", "Find a branch")
+	<div class="flex flex-col" data-nav-list { cbScopedNavAttrs()... }>
+		for _, b := range branches {
+			<a
+				class={ navMenuItemClass("h-8 font-console-mono text-[12.5px]") }
+				href={ templ.URL(cbBranchHref(data, b.Name)) }
+				data-nav-item
+				data-nav-name={ b.Name }
+				if b.IsCurrent {
+					aria-current="true"
+				}
+			>
+				@icoBranch("h-3.5 w-3.5 shrink-0 text-console-ink-50")
+				<span class="min-w-0 truncate">{ b.Name }</span>
+				if b.IsCurrent {
+					@icoCheck("ml-auto h-3.5 w-3.5 shrink-0 text-console-blue")
+				}
+			</a>
+		}
+	</div>
+	@navFilterEmpty()
+}
+
+// cbPaneClass lays out the pane: one column, or the file column plus the
+// context rail (280px unless the reader resized it) from the xl
+// breakpoint up.
+func cbPaneClass(hasRail bool) string {
+	cls := "grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)] bg-console-bg-0"
+	if hasRail {
+		// --cb-rail-w is the side panel's width: codebrowse.js sets it on
+		// the root element when the reader resizes, maximizes or folds the
+		// panel, so it outlives pane swaps and never relayouts the page in
+		// script.
+		cls += " xl:grid-cols-[minmax(0,1fr)_var(--cb-rail-w,280px)]"
+	}
+	return cls
+}
+
+// cbIconButtonClass styles the header's square icon buttons.
+func cbIconButtonClass() string {
+	return "flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md border border-console-line-strong bg-transparent p-0 text-console-ink-80 hover:border-console-blue/45 hover:text-console-ink-95 disabled:cursor-default disabled:opacity-40 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-console-blue"
+}
+
+// cbTextButtonClass styles the header's labeled buttons (Raw).
+func cbTextButtonClass() string {
+	return "flex h-7 shrink-0 items-center rounded-md border border-console-line-strong px-2.5 text-[12.5px] text-console-ink-80 no-underline hover:border-console-blue/45 hover:text-console-ink-95 hover:no-underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-1 focus-visible:outline-console-blue"
+}
+
+// cbTreeNodes renders one level of the file tree. An expanded folder
+// (an ancestor of the current path, or one the client re-requested via
+// X-Cb-Expanded) wraps its header and children in one group: the header is
+// sticky inside that group, so it stays pinned while the folder's rows
+// scroll past and lets go once they end, and the children column carries
+// the indentation guide. Every row keeps data-cb-row/data-cb-path so
+// shell.js can hide a collapsed folder's descendants.
+templ cbTreeNodes(d CodeBrowseShellData, nodes []sidebarNode) {
+	for _, n := range nodes {
+		if n.Row.IsDir && n.Row.Expanded {
+			<div class="flex flex-col">
+				// The name stays a plain anchor for no-JS browsing, but with
+				// JS a click on it collapses the folder like the chevron does
+				// (shell.js intercepts it in capture phase); once collapsed it
+				// navigates again. Both chevrons are rendered;
+				// group-aria-expanded CSS shows one, so shell.js only flips the
+				// attribute.
+				<div class={ "sticky bg-console-bg-1 " + sidebarStickyTop(n.Row.Depth) + " " + sidebarStickyZ(n.Row.Depth) } data-cb-row data-cb-path={ sidebarEntryPath(n.Row) }>
+					<div class={ sidebarRowClass(d, n.Row) }>
+						<button
+							type="button"
+							class="group -m-1 flex shrink-0 cursor-pointer items-center justify-center rounded border-0 bg-transparent p-1 text-console-ink-50 hover:text-console-ink-95"
+							data-cb-toggle
+							aria-expanded="true"
+							aria-label={ "Toggle " + n.Row.Name }
+						>
+							@icoChevronDown("h-3 w-3 hidden group-aria-expanded:block")
+							@icoChevronRight("h-3 w-3 block group-aria-expanded:hidden")
+						</button>
+						<a
+							class="min-w-0 flex-1 truncate text-inherit no-underline hover:no-underline"
+							href={ templ.URL(sidebarEntryHref(d, n.Row)) }
+							if sidebarIsCurrent(d, n.Row) {
+								aria-current="page"
+							}
+						>{ n.Row.Name }</a>
+						<span class="shrink-0 font-console-mono text-[10.5px] font-normal text-console-ink-38">{ sidebarChildCount(n) }</span>
+					</div>
+				</div>
+				<div class="ml-[14px] flex flex-col border-l border-console-line pl-1" role="group" aria-label={ n.Row.Name }>
+					@cbTreeNodes(d, n.Children)
+				</div>
+			</div>
+		} else if n.Row.IsDir {
+			<a
+				class={ sidebarRowClass(d, n.Row) }
+				href={ templ.URL(sidebarEntryHref(d, n.Row)) }
+				data-cb-row
+				data-cb-path={ sidebarEntryPath(n.Row) }
+				if sidebarIsCurrent(d, n.Row) {
+					aria-current="page"
+				}
+			>
+				@icoChevronRight("h-3 w-3 shrink-0 text-console-ink-50")
+				<span class="min-w-0 truncate">{ n.Row.Name }</span>
+			</a>
+		} else {
+			<a
+				class={ sidebarRowClass(d, n.Row) }
+				href={ templ.URL(sidebarEntryHref(d, n.Row)) }
+				data-cb-row
+				data-cb-path={ sidebarEntryPath(n.Row) }
+				if sidebarIsCurrent(d, n.Row) {
+					aria-current="page"
+				}
+			>
+				@icoFile(sidebarFileIconClass(n.Row))
+				<span class="min-w-0 truncate">{ n.Row.Name }</span>
+			</a>
+		}
+	}
+}
+
+// cbTreeToolClass styles the small icon buttons in the tree panel header.
+func cbTreeToolClass() string {
+	return "flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-console-ink-50 hover:bg-console-bg-2 hover:text-console-ink-95 focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue"
+}
+
+// TreePage renders a directory listing in the code-browser main panel. The
+// repository root is the exception: the sidebar already lists it, so the
+// panel opens on the README instead, and stays blank without one.
+templ TreePage(data TreePageData) {
+	@CodeBrowseShell(data.CodeBrowseShellData, treeTools(data), nil) {
+		<div class="h-full overflow-auto" data-cb-scroll>
+			if data.Path != "" {
+				@treeListing(data)
+			}
+			if data.Readme.Found && data.Readme.HTML != "" {
+				<section aria-label="README">
+					<div class="flex items-center justify-between gap-3.5 px-3.5 py-2 border-b border-console-line bg-console-bg-1 text-console-ink-50 font-console-mono text-[11px] tracking-[0.14em] uppercase">
+						<a class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-console-ink-80 hover:text-console-blue" href={ templ.URL(data.Readme.URL) }>{ data.Readme.Path }</a>
+						<span class="text-[10px] tracking-[0.08em] normal-case">{ formatSize(data.Readme.Size) }</span>
+					</div>
+					// userContentAttrs: rendered markdown can link anywhere on the
+					// site, so its links do full navigations (and pages outside the code
+					// browser have no #cb-pane for the scoped swap to select).
+					<article class="c__rp-md w-[min(100%,110ch)] mx-auto px-8 pt-[26px] pb-10 text-console-ink-80 font-sans text-sm leading-[1.65]" { userContentAttrs()... }>
+						@templ.Raw(data.Readme.HTML)
+					</article>
+				</section>
+			}
+		</div>
+	}
+}
+
+// treeListing is a directory's rows: a parent link below the root, then
+// folders and files.
+templ treeListing(data TreePageData) {
+	<div class="font-console-mono text-[12.5px]">
+		<div class="grid grid-cols-[26px_minmax(0,1fr)_96px] items-center min-h-[32px] border-b border-console-line bg-console-bg-0 text-console-ink-50 text-[10px] tracking-[0.14em] uppercase cursor-default">
+			<span class="overflow-hidden px-3 text-ellipsis whitespace-nowrap"></span>
+			<span class="overflow-hidden px-3 text-ellipsis whitespace-nowrap">name</span>
+			<span class="overflow-hidden px-3 text-ellipsis whitespace-nowrap text-right">size</span>
+		</div>
+		if treeParentHref(data.CodeBrowseShellData) != "" {
+			<a class="grid grid-cols-[26px_minmax(0,1fr)_96px] items-center min-h-[35px] border-b border-console-line text-console-ink-65 hover:bg-console-bg-2 focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-console-blue" href={ templ.URL(treeParentHref(data.CodeBrowseShellData)) } aria-label="parent directory">
+				<span class="flex items-center justify-center text-console-ink-38" aria-hidden="true">
+					@icoArrowLeft("w-3.5 h-3.5")
+				</span>
+				<span class="overflow-hidden px-3 text-ellipsis whitespace-nowrap">..</span>
+				<span class="overflow-hidden px-3 text-ellipsis whitespace-nowrap text-right text-console-ink-50 text-[11px]">-</span>
+			</a>
+		}
+		if len(data.Entries) == 0 {
+			<p class="m-0 border-b border-console-line py-7 px-[14px] text-console-ink-50 font-console-mono text-[12px]">This directory is empty.</p>
+		}
+		for _, e := range data.Entries {
+			if e.IsDir {
+				<a class="grid grid-cols-[26px_minmax(0,1fr)_96px] items-center min-h-[35px] border-b border-console-line text-console-blue hover:bg-console-bg-2 focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-console-blue" href={ templ.URL(treeChildHref(data, e.Name)) }>
+					<span class="flex items-center justify-center text-console-blue" aria-hidden="true">
+						@icoFolder("w-3.5 h-3.5")
+					</span>
+					<span class="overflow-hidden px-3 text-ellipsis whitespace-nowrap text-console-blue">{ e.Name + "/" }</span>
+					<span class="overflow-hidden px-3 text-ellipsis whitespace-nowrap text-right text-console-ink-50 text-[11px]">-</span>
+				</a>
+			} else {
+				<a class="grid grid-cols-[26px_minmax(0,1fr)_96px] items-center min-h-[35px] border-b border-console-line text-console-ink-80 hover:bg-console-bg-2 focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-console-blue" href={ templ.URL(blobHref(data, e.Name)) }>
+					<span class="flex items-center justify-center text-console-ink-38" aria-hidden="true">
+						@icoFile("w-3.5 h-3.5")
+					</span>
+					<span class="overflow-hidden px-3 text-ellipsis whitespace-nowrap text-console-ink-95">{ e.Name }</span>
+					<span class="overflow-hidden px-3 text-ellipsis whitespace-nowrap text-right text-console-ink-50 text-[11px]">{ formatSize(e.Size) }</span>
+				</a>
+			}
+		}
+	</div>
+}
+
+// treeTools is a directory page's header facts: how many entries it holds.
+templ treeTools(data TreePageData) {
+	<span class="font-console-mono text-[11.5px] whitespace-nowrap text-console-ink-50">{ treeEntryCountLabel(len(data.Entries)) }</span>
+}

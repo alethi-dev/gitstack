@@ -1,0 +1,2026 @@
+[
+  {
+    "name": "approved, CI green",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "success",
+        "required": [
+          {
+            "name": "build",
+            "state": "passing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "ready"
+  },
+  {
+    "name": "needs an LGTM, CI green",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": false
+      },
+      "approval": {
+        "approved": false,
+        "lgtms": 0,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "success",
+        "required": [
+          {
+            "name": "build",
+            "state": "passing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "need"
+  },
+  {
+    "name": "CI running",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "pending",
+        "required": [
+          {
+            "name": "build",
+            "state": "running"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "running"
+  },
+  {
+    "name": "CI failing",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "failure",
+        "required": [
+          {
+            "name": "build",
+            "state": "failing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "failing"
+  },
+  {
+    "name": "CI failing outranks a missing LGTM",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": false,
+        "lgtms": 0,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "failure",
+        "required": [
+          {
+            "name": "build",
+            "state": "failing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "failing"
+  },
+  {
+    "name": "needs rebase",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "success",
+        "required": [
+          {
+            "name": "build",
+            "state": "passing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": "needs_rebase",
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "rebase"
+  },
+  {
+    "name": "below not pushed",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "success",
+        "required": [
+          {
+            "name": "build",
+            "state": "passing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": "behind_base_branch",
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "blocked"
+  },
+  {
+    "name": "landed",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "landed",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": null,
+      "checks": {
+        "state": "success",
+        "required": [
+          {
+            "name": "build",
+            "state": "passing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "landed"
+  },
+  {
+    "name": "abandoned",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "abandoned",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": null,
+      "checks": {
+        "state": "success",
+        "required": [
+          {
+            "name": "build",
+            "state": "passing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "abandoned"
+  },
+  {
+    "name": "no checks reported on the top",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "missing",
+        "required": [
+          {
+            "name": "build",
+            "state": "missing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "neutral"
+  },
+  {
+    "name": "no checks reported outranks a missing LGTM",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": false,
+        "lgtms": 0,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "missing",
+        "required": [
+          {
+            "name": "build",
+            "state": "missing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "neutral"
+  },
+  {
+    "name": "mid-stack, untested on its own",
+    "aggregate": {
+      "review_id": "R23",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "missing",
+        "required": [
+          {
+            "name": "build",
+            "state": "missing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "neutral"
+  },
+  {
+    "name": "mid-stack, untested, needs an LGTM",
+    "aggregate": {
+      "review_id": "R23",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": false,
+        "lgtms": 0,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "missing",
+        "required": [
+          {
+            "name": "build",
+            "state": "missing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "need"
+  },
+  {
+    "name": "a lower review lacks its LGTM",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": false,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "success",
+        "required": [
+          {
+            "name": "build",
+            "state": "passing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "need"
+  },
+  {
+    "name": "no required checks",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "disabled",
+        "required": [],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "ready"
+  },
+  {
+    "name": "no checks data, policy asks no LGTM",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 0,
+        "lgtms_needed": 0,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": null,
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "ready"
+  },
+  {
+    "name": "waiting for GitHub",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "missing",
+        "required": [
+          {
+            "name": "build",
+            "state": "missing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": [],
+        "mirror_pending": true
+      }
+    },
+    "want": "syncing"
+  },
+  {
+    "name": "checks started",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "missing",
+        "required": [
+          {
+            "name": "build",
+            "state": "missing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": [],
+        "checks_started": true
+      }
+    },
+    "want": "neutral"
+  },
+  {
+    "name": "CI requested on this tip",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "missing",
+        "required": [
+          {
+            "name": "build",
+            "state": "missing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": [
+          {
+            "review_id": "R24",
+            "title": "",
+            "review_count": 3,
+            "tip_sha": "c",
+            "can_land": false,
+            "land_blocked_by": "checks_missing",
+            "ci_requested": true
+          }
+        ]
+      }
+    },
+    "want": "neutral"
+  },
+  {
+    "name": "waiting on the CLA",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "success",
+        "required": [
+          {
+            "name": "build",
+            "state": "passing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      },
+      "cla": {
+        "path": "CLA.md",
+        "url": "",
+        "agreed": false,
+        "owner": "robin",
+        "waiting": true,
+        "state": "failing"
+      }
+    },
+    "want": "cla"
+  },
+  {
+    "name": "CLA failing, nobody to wait on",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "success",
+        "required": [
+          {
+            "name": "build",
+            "state": "passing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      },
+      "cla": {
+        "path": "CLA.md",
+        "url": "",
+        "agreed": false,
+        "owner": "robin",
+        "state": "failing"
+      }
+    },
+    "want": "cla"
+  },
+  {
+    "name": "lane, CI not approved, viewer can approve",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "@robin/fix",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "missing",
+        "required": [
+          {
+            "name": "build",
+            "state": "missing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": [],
+        "can_write": true,
+        "can_approve_ci": true
+      }
+    },
+    "want": "approval"
+  },
+  {
+    "name": "lane, CI not approved, contributor waits",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "@robin/fix",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "missing",
+        "required": [
+          {
+            "name": "build",
+            "state": "missing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "approval"
+  },
+  {
+    "name": "lane, CI approved on this tip",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "@robin/fix",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "missing",
+        "required": [
+          {
+            "name": "build",
+            "state": "missing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": [],
+        "can_write": true,
+        "ci_approval": {
+          "by": "dev",
+          "tip": "c",
+          "patchset": 1
+        }
+      }
+    },
+    "want": "neutral"
+  },
+  {
+    "name": "lane, CI cancelled on this tip, contributor waits",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "@robin/fix",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "missing",
+        "required": [
+          {
+            "name": "build",
+            "state": "missing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": [],
+        "ci_approval": {
+          "by": "dev",
+          "tip": "c",
+          "patchset": 1,
+          "cancelled_by": "dev"
+        }
+      }
+    },
+    "want": "approval"
+  },
+  {
+    "name": "pull request, CI not approved, viewer can approve",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "gh-pr/7",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "gh-pr/7",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "missing",
+        "required": [
+          {
+            "name": "build",
+            "state": "missing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": [],
+        "is_pr_synced": true,
+        "can_write": true,
+        "can_approve_ci": true
+      },
+      "origin": "github-pr"
+    },
+    "want": "approval"
+  },
+  {
+    "name": "pull request, CI approved on this tip",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "gh-pr/7",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "gh-pr/7",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "missing",
+        "required": [
+          {
+            "name": "build",
+            "state": "missing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": [],
+        "is_pr_synced": true,
+        "can_write": true,
+        "ci_approval": {
+          "by": "dev",
+          "tip": "c",
+          "patchset": 1
+        }
+      },
+      "origin": "github-pr"
+    },
+    "want": "neutral"
+  },
+  {
+    "name": "PR-synced review ignores the stack gate",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "success",
+        "required": [
+          {
+            "name": "build",
+            "state": "passing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": "needs_rebase",
+        "land_approval": null,
+        "land_targets": [],
+        "is_pr_synced": true
+      }
+    },
+    "want": "ready"
+  },
+  {
+    "name": "can run checks, none ran",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": false,
+        "lgtms": 0,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "missing",
+        "required": [
+          {
+            "name": "build",
+            "state": "missing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": [],
+        "can_run_checks": true
+      }
+    },
+    "want": "need"
+  },
+  {
+    "name": "no linked issue, the land blocked",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "success",
+        "required": [
+          {
+            "name": "build",
+            "state": "passing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": "issue_required",
+        "land_approval": null,
+        "land_targets": []
+      },
+      "issue_required": true
+    },
+    "want": "blocked"
+  },
+  {
+    "name": "no linked issue, an owner may land past it",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "success",
+        "required": [
+          {
+            "name": "build",
+            "state": "passing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      },
+      "issue_required": true
+    },
+    "want": "blocked"
+  }
+]

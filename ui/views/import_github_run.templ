@@ -1,0 +1,654 @@
+package views
+
+import (
+	"strconv"
+	"strings"
+)
+
+// The Import from GitHub page's Review and Import steps (types in
+// import_github_run_types.go). The batch page's region polls itself with
+// htmx while the batch runs; the footer and the rail ride along out of
+// band, so nothing here needs a script.
+
+// ImportReviewPage is step 3: every selected repository preflighted
+// against its destination's plan, its name there, and GitHub's rules on
+// its default branch, before anything is copied.
+templ ImportReviewPage(d ImportReviewData) {
+	@importPage(d.ImportChrome, ImportStepReview, importReviewFooter(d)) {
+		if d.Unconfigured {
+			@importCallout(ToneAmber, "GitHub import is not configured on this server.", nil)
+		} else if d.ReconnectURL != "" {
+			@importReconnect(d.ReconnectURL)
+		} else {
+			if d.Error != "" {
+				@importCallout(ToneAmber, d.Error, nil)
+			}
+			for _, o := range d.NewOrgs {
+				@importNewOrgCallout(o)
+			}
+			for _, g := range d.Groups {
+				@importReviewTable(g)
+			}
+			if d.LandingURL != "" {
+				// Loads the branch-rule checks once the page is up; on a
+				// failure import-github.js turns the pending cells into the
+				// Can't check below.
+				<div hidden hx-get={ d.LandingURL } hx-trigger="load" hx-swap="none" data-import-landing-loader></div>
+				<template id="import-check-failed">
+					@importCheck(ImportCheck{Label: "Can't check", State: "unknown"})
+				</template>
+			}
+			if len(d.Groups) == 0 && d.Error == "" {
+				<div class={ importCardClass() + " p-5 text-[13px] text-console-ink-65" }>Nothing selected to import.</div>
+			}
+			<div class="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-4">
+				if len(d.LeftOut) > 0 {
+					<div class={ importCardClass() } data-testid="import-left-out">
+						@importCardHead() {
+							<span>Left out</span>
+							<a class="tracking-[0.08em] text-console-blue no-underline hover:text-console-blue-soft" href={ templ.SafeURL(d.ChangeURL) }>Change</a>
+						}
+						<ul class="m-0 flex list-none flex-col gap-2 p-3.5 text-[12.5px] leading-[1.5] text-console-ink-65">
+							for _, l := range d.LeftOut {
+								<li><span class="font-console-mono text-console-ink-80">{ strings.Join(l.Names, ", ") }</span>{ ": " + l.Reason }</li>
+							}
+						</ul>
+					</div>
+				}
+				<div class={ importCardClass() }>
+					@importCardHead() {
+						<span>What happens next</span>
+					}
+					<ul class="m-0 flex list-disc flex-col gap-2 py-3.5 pr-3.5 pl-8 text-[12.5px] leading-[1.5] text-console-ink-65">
+						<li>Repositories import a couple at a time, on the server. You can close this page.</li>
+						<li>Sizes above are GitHub's estimates. Each clone is checked again as it runs and stops if it passes the limit.</li>
+						<li>Issues, pull requests and checks sync in after each repository lands.</li>
+					</ul>
+				</div>
+			</div>
+		}
+	}
+}
+
+templ importNewOrgCallout(o ImportNewOrg) {
+	<div class={ importCardClass() } data-testid="import-new-org">
+		@importCardHead() {
+			<span>Creates an organization</span>
+			<a class="tracking-[0.08em] text-console-blue no-underline hover:text-console-blue-soft" href={ templ.URL(SiteHref(ctx, "/marketing#pricing")) } target="_blank" rel="noopener" hx-boost="false">Compare plans</a>
+		}
+		<div class="flex flex-col gap-3 p-3.5">
+			<div class="flex items-center gap-2.5">
+				@importAvatar(o.Login, o.AvatarURL, true, true)
+				<span class="font-console-mono text-[13px] font-semibold text-console-ink-95">{ o.Login }</span>
+				<span class="text-[12.5px] text-console-ink-65">Matches the GitHub organization of the same name. GitHub confirmed you're an admin.</span>
+			</div>
+			<ul class="m-0 flex list-none flex-col gap-1.5 p-0 text-[12.5px] leading-[1.5] text-console-ink-80">
+				@importBullet("You'll be its owner on GitStack.")
+				@importBullet(o.Plan)
+				@importBullet("Other admins of " + o.Login + " on GitHub join when they connect GitHub, up to the member limit. Add other members in organization settings.")
+			</ul>
+		</div>
+	</div>
+}
+
+templ importBullet(text string) {
+	<li class="flex items-start gap-2.5">
+		<span class="mt-[7px] size-[5px] flex-none rounded-full bg-console-ink-38" aria-hidden="true"></span>
+		<span>{ text }</span>
+	</li>
+}
+
+templ importReviewTable(g ImportReviewGroup) {
+	<div class={ importCardClass() } data-import-review={ g.Namespace }>
+		@importCardHead() {
+			<span class="flex flex-wrap items-center gap-2 normal-case tracking-normal">
+				@importAvatar(g.Namespace, g.AvatarURL, true, true)
+				<span class="font-console-mono text-[12px] text-console-ink-95">{ g.Namespace + "/" }</span>
+				if g.PlanName != "" {
+					@importChip(ImportChip{Label: g.PlanName})
+				}
+				if g.NewOrg {
+					@importChip(ImportChip{Label: "New", Tone: ToneBlue})
+				}
+			</span>
+			<span class="normal-case tracking-normal font-console-mono text-[11px] text-console-ink-65">{ g.Fit }</span>
+		}
+		<div class="overflow-x-auto">
+			<table class="w-full min-w-[640px] border-collapse">
+				<thead>
+					<tr class="font-console-mono text-[9.5px] uppercase tracking-[0.14em] text-console-ink-50">
+						<th class="border-b border-console-line px-3.5 py-2 text-left font-medium">Repository</th>
+						<th class="border-b border-console-line px-3.5 py-2 text-left font-medium">Size</th>
+						<th class="border-b border-console-line px-3.5 py-2 text-left font-medium">Plan</th>
+						<th class="border-b border-console-line px-3.5 py-2 text-left font-medium">Name</th>
+						<th class="border-b border-console-line px-3.5 py-2 text-left font-medium">Landing</th>
+					</tr>
+				</thead>
+				<tbody>
+					for _, r := range g.Rows {
+						<tr class={ "text-[12.5px]", templ.KV("opacity-[0.62]", r.Blocked) } data-import-review-row={ r.Name }>
+							<td class="border-t border-console-line px-3.5 py-2.5 align-top font-console-mono text-console-ink-95">{ r.Name }</td>
+							<td class="border-t border-console-line px-3.5 py-2.5 align-top font-console-mono text-console-ink-65">{ r.Size }</td>
+							<td class="border-t border-console-line px-3.5 py-2.5 align-top">
+								@importCheck(r.Plan)
+							</td>
+							<td class="border-t border-console-line px-3.5 py-2.5 align-top">
+								@importCheck(r.NameChk)
+							</td>
+							@importLandingCell(r, false)
+						</tr>
+						@importDetailRow(r, false)
+					}
+				</tbody>
+			</table>
+		</div>
+	</div>
+}
+
+// importLandingCell is a row's Landing cell. An importing row's cell has
+// an id the deferred branch-rule fragment swaps (oob).
+templ importLandingCell(r ImportReviewRow, oob bool) {
+	<td
+		if !r.Blocked {
+			id={ "import-landing-" + r.Key }
+		}
+		class="border-t border-console-line px-3.5 py-2.5 align-top"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		@importCheck(r.Landing)
+	</td>
+}
+
+// importDetailRow is the line under a row: its blocking rules, or a muted
+// note. An importing row always has one (empty while its rules are
+// pending) so the fragment has something to swap.
+templ importDetailRow(r ImportReviewRow, oob bool) {
+	if r.Blocking != nil || r.Detail != "" || !r.Blocked {
+		<tr
+			if !r.Blocked {
+				id={ "import-detail-" + r.Key }
+			}
+			if oob {
+				hx-swap-oob="true"
+			}
+		>
+			if r.Blocking != nil {
+				<td colspan="5" class="px-3.5 pt-0 pb-2.5">
+					@importBlockingRow(*r.Blocking)
+				</td>
+			} else if r.Detail != "" {
+				<td colspan="5" class="px-3.5 pt-0 pb-2.5">
+					<div class="rounded-[3px] bg-console-bg-2 px-3 py-2 text-[12px] leading-[1.5] text-console-ink-65">{ r.Detail }</div>
+				</td>
+			}
+		</tr>
+	}
+}
+
+// ImportLandingFragment is Review's deferred branch-rule checks: each
+// importing row's Landing cell and detail row, the footer's warning count
+// and the rail, all swapped out of band.
+templ ImportLandingFragment(d ImportReviewData, rail []ImportRailStep) {
+	for _, g := range d.Groups {
+		for _, r := range g.Rows {
+			if !r.Blocked {
+				@importLandingCell(r, true)
+				@importDetailRow(r, true)
+			}
+		}
+	}
+	@importWarningsItem(d.Warnings, true)
+	@importRailNav(rail, true)
+}
+
+// importBlockingRow lays out the rules that will refuse GitStack's land
+// pushes: the branch as a chip, one line per rule (where it lives, then
+// what it asks for), the reassurance that importing still works, and the
+// "How to allow it" disclosure.
+templ importBlockingRow(b ImportBlocking) {
+	<div class="flex flex-col gap-2 rounded-[3px] border border-console-amber/30 bg-console-amber/[0.06] px-3 py-2.5" data-import-blocking>
+		<div class="flex items-start gap-2.5">
+			<span class="mt-[3px] flex flex-none text-console-amber">
+				@icoWarnTriangle("size-3.5")
+			</span>
+			<div class="flex min-w-0 flex-1 flex-col gap-1.5">
+				for _, rule := range b.Rules {
+					<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-[1.45] text-console-ink-80">
+						<span class="inline-flex h-5 items-center rounded-[3px] border border-console-line-strong bg-console-bg-1 px-1.5 font-console-mono text-[11px] text-console-ink-95">{ b.Branch }</span>
+						<span class="text-console-ink-65">{ rule.Kind }</span>
+						if rule.Name != "" {
+							<span class="font-console-mono text-console-ink-95">{ rule.Name }</span>
+						}
+						<span>{ rule.Rule }</span>
+					</div>
+				}
+				<span class="text-[11.5px] text-console-ink-50">Importing still works. Lands reach GitHub once GitStack can bypass these rules.</span>
+			</div>
+		</div>
+		if len(b.Fix) > 0 {
+			<div class="pl-6">
+				<button
+					type="button"
+					class="group inline-flex items-center gap-1.5 font-console-mono text-[11.5px] text-console-blue hover:text-console-blue-soft"
+					aria-expanded="false"
+					aria-controls={ b.FixID }
+					data-import-disclosure
+				>
+					<span class="flex transition-transform duration-200 group-aria-expanded:rotate-90 motion-reduce:transition-none">
+						@icoChevronRight("size-3")
+					</span>
+					How to allow it
+				</button>
+				<div
+					id={ b.FixID }
+					class="grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity] duration-200 ease-out data-[open=true]:grid-rows-[1fr] data-[open=true]:opacity-100 motion-reduce:transition-none"
+					data-open="false"
+					inert
+				>
+					<div class="min-h-0 overflow-hidden">
+						<ol class="m-0 mt-2 flex list-none flex-col gap-1.5 p-0">
+							for i, st := range b.Fix {
+								<li class="flex items-start gap-2.5 text-[12px] leading-[1.5] text-console-ink-80">
+									<span class="flex size-[18px] flex-none items-center justify-center rounded-[3px] border border-console-line-strong bg-console-bg-1 font-console-mono text-[10.5px] text-console-ink-65">{ strconv.Itoa(i + 1) }</span>
+									<span>
+										{ st.Before }<span class="font-console-mono text-console-ink-95">{ st.Mono }</span>{ st.After }
+										if st.Href != "" {
+											<a class="ml-1 inline-flex items-center gap-1 text-console-blue no-underline hover:text-console-blue-soft" href={ templ.SafeURL(st.Href) } target="_blank" rel="noopener" hx-boost="false">
+												{ st.Link }
+												@icoArrowUpRight("size-3")
+											</a>
+										}
+									</span>
+								</li>
+							}
+						</ol>
+						if b.ChecksToml != "" {
+							<div class="mt-2 flex flex-col gap-1.5 pl-7">
+								<div class="flex items-center gap-2">
+									<span class="flex-1 text-[11.5px] text-console-ink-50">The checks GitHub requires, ready to paste:</span>
+									<button type="button" class={ setBtnClass("neutral", true) } data-copy-text={ b.ChecksToml }>Copy</button>
+								</div>
+								<pre class="m-0 overflow-x-auto rounded-[3px] border border-console-line-strong bg-console-bg-0 px-3 py-2.5 font-console-mono text-[11.5px] leading-[1.55] text-console-ink-80">{ b.ChecksToml }</pre>
+							</div>
+						}
+					</div>
+				</div>
+			</div>
+		}
+	</div>
+}
+
+// importCheck is one preflight verdict: an SVG mark (never a text glyph)
+// and a one- or two-word label.
+templ importCheck(c ImportCheck) {
+	<span class={ "inline-flex items-center gap-[5px] whitespace-nowrap font-console-mono text-[11.5px] font-medium",
+		templ.KV("text-console-add", c.State == "ok"), templ.KV("text-console-amber", c.State == "warn"),
+		templ.KV("text-console-del", c.State == "bad"), templ.KV("text-console-ink-50", c.State == "unknown"),
+		templ.KV("text-console-ink-65", c.State == "info"), templ.KV("text-console-ink-50", c.State == "pending") }
+		if c.State == "pending" {
+			data-import-landing-pending
+		}
+	>
+		switch c.State {
+			case "pending":
+				@importSpinner()
+			case "info":
+				@importTipIcon(c.Tip)
+			case "ok":
+				@icoCheck("size-3 flex-none")
+			case "warn":
+				@icoWarnTriangle("size-3 flex-none")
+			case "bad":
+				@icoX("size-3 flex-none")
+			default:
+				@icoCircleMinus("size-3 flex-none")
+		}
+		{ c.Label }
+	</span>
+}
+
+// importTipIcon is a focusable info mark whose tooltip (import-github.js,
+// [data-tip]) shows on hover and focus; screen readers get the text as its
+// label.
+templ importTipIcon(tip string) {
+	<span
+		class="inline-flex flex-none cursor-help rounded-full text-console-ink-50 hover:text-console-ink-80 focus-visible:text-console-ink-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-console-blue"
+		tabindex="0"
+		role="img"
+		aria-label={ tip }
+		data-tip={ tip }
+	>
+		@icoInfo("size-3")
+	</span>
+}
+
+// icoInfo is the info mark: a circle with an i.
+templ icoInfo(cls string) {
+	<svg class={ cls } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6"></circle><path d="M8 7.3v3.7"></path><circle cx="8" cy="5" r=".5" fill="currentColor"></circle></svg>
+}
+
+// icoWarnTriangle is the warning mark: a triangle with a stroke and a dot.
+templ icoWarnTriangle(cls string) {
+	<svg class={ cls } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2L14.5 13.5H1.5Z"></path><path d="M8 6.5v3.2"></path><circle cx="8" cy="11.6" r=".4"></circle></svg>
+}
+
+// importReviewFooter is one compact line of icons and numbers (the
+// repository count and size, an avatar per org the import creates, the
+// warning count), each with its details in a hover and focus tooltip, then
+// Back and the import button.
+templ importReviewFooter(d ImportReviewData) {
+	<span class="flex items-center gap-3.5 font-console-mono text-[12px]" data-import-summary>
+		@importSummaryItem(importReviewCountTip(d)) {
+			<span class="inline-flex items-center gap-1.5 text-console-ink-80">
+				@icoRepo("size-3.5 text-console-ink-50")
+				<span class="font-semibold text-console-ink-95">{ strconv.Itoa(d.Count) }</span>
+				if d.TotalBytes != "" {
+					<span class="text-console-ink-50">{ d.TotalBytes }</span>
+				}
+			</span>
+		}
+		for _, o := range d.NewOrgs {
+			@importSummaryItem("Creates the " + o.Login + " organization, with you as its owner") {
+				<span class="relative inline-flex">
+					@importAvatar(o.Login, o.AvatarURL, true, true)
+					<span class="absolute -top-1 -right-1 size-2 rounded-full bg-console-blue ring-2 ring-console-bg-1" aria-hidden="true"></span>
+				</span>
+			}
+		}
+		@importWarningsItem(d.Warnings, false)
+	</span>
+	<span class="flex-1"></span>
+	<a class="gs-btn gs-btn-ghost" href={ templ.SafeURL(d.BackURL) }>Back</a>
+	<form hx-post={ d.SubmitURL } hx-swap="none" class="contents" data-import-start>
+		for _, r := range d.Repos {
+			<input type="hidden" name="repo" value={ r }/>
+		}
+		<button class={ setBtnClass("primary", false) + " group" } type="submit" disabled?={ d.Count == 0 } data-import-busy>
+			@importBusySpinner()
+			{ "Import " + countLabel(d.Count, "repository", "repositories") }
+		</button>
+	</form>
+}
+
+// importWarningsItem is the footer's warning count; empty while there are
+// none (or the checks are still running). The branch-rule fragment swaps
+// it (oob).
+templ importWarningsItem(n int, oob bool) {
+	<span
+		id="import-warnings"
+		class="inline-flex"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		if n > 0 {
+			@importSummaryItem(countLabel(n, "repository has", "repositories have") + " GitHub branch rules that block lands. Importing still works.") {
+				<span class="inline-flex items-center gap-1 text-console-amber">
+					@icoWarnTriangle("size-3.5")
+					<span class="font-semibold">{ strconv.Itoa(n) }</span>
+				</span>
+			}
+		}
+	</span>
+}
+
+// importSummaryItem is one footer summary item: focusable, with tip as
+// its tooltip and accessible label.
+templ importSummaryItem(tip string) {
+	<span class="inline-flex cursor-default rounded-[3px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-console-blue" tabindex="0" role="img" aria-label={ tip } data-tip={ tip }>
+		{ children... }
+	</span>
+}
+
+func importReviewCountTip(d ImportReviewData) string {
+	tip := countLabel(d.Count, "repository", "repositories") + " to import"
+	if d.TotalBytes != "" {
+		tip += ", " + d.TotalBytes + " as GitHub reports them"
+	}
+	return tip
+}
+
+// ImportProgressPage is step 4: one batch, refreshing while it runs.
+templ ImportProgressPage(d ImportProgressData) {
+	@importPage(d.ImportChrome, ImportStepImport, importProgressFooter(d.Footer)) {
+		@importProgressRegion(d.Region)
+	}
+}
+
+// ImportProgressFragment is the batch page's refresh: the region, plus the
+// footer and the rail swapped out of band.
+templ ImportProgressFragment(d ImportProgressData) {
+	@importProgressRegion(d.Region)
+	@importFooterBar(true) {
+		@importProgressFooter(d.Footer)
+	}
+	@importRailNav(d.Rail, true)
+	@importTitle(d.Title, true)
+}
+
+templ importProgressRegion(r ImportProgressRegion) {
+	<div
+		id="import-progress"
+		class="flex flex-col gap-4"
+		data-import-live={ strconv.FormatBool(r.Live) }
+		hx-disinherit="*"
+		if r.Live {
+			hx-get={ r.URL }
+			hx-trigger={ "every " + r.Poll }
+			hx-target="this"
+			hx-swap="outerHTML"
+		}
+	>
+		if r.Complete != nil {
+			@importComplete(*r.Complete)
+		}
+		<div class="flex flex-col gap-2">
+			<div role="progressbar" aria-label="Import progress" aria-valuemin="0" aria-valuemax={ strconv.Itoa(r.Total) } class="flex h-1.5 overflow-hidden rounded-[2px] bg-console-bg-3">
+				for _, seg := range r.Segments {
+					<div class={ importSegmentClass(seg.Tone) } { importSegmentStyle(seg)... }></div>
+				}
+			</div>
+			<div class="flex flex-wrap gap-x-4 gap-y-1 font-console-mono text-[11px] text-console-ink-65">
+				for _, l := range r.Legend {
+					<span class="inline-flex items-center gap-1.5">
+						@settingsDot(l.Tone, "")
+						{ l.Label }
+					</span>
+				}
+			</div>
+		</div>
+		<div class={ importCardClass() } data-testid="import-items">
+			@importCardHead() {
+				<span>Repositories</span>
+				<span class="normal-case tracking-normal">{ r.Started }</span>
+			}
+			for _, row := range r.Rows {
+				@importProgressRow(row)
+			}
+		</div>
+		for _, h := range r.HeadsUp {
+			<div class={ setCalloutClass(ToneAmber) + " flex-wrap items-center" }>
+				<span class="min-w-[240px] flex-1">
+					Heads up:
+					<span class="font-console-mono">{ h.Name }</span>
+					has a GitHub branch rule that will refuse GitStack's land pushes until the app can bypass it.
+				</span>
+				<a class="font-console-mono text-[11.5px] text-console-blue no-underline hover:text-console-blue-soft" href={ templ.SafeURL(h.Settings) } target="_blank" rel="noopener" hx-boost="false">How to allow it</a>
+			</div>
+		}
+	</div>
+}
+
+func importSegmentStyle(seg ImportSegment) templ.Attributes {
+	return templ.Attributes{"style": "width:" + strconv.Itoa(seg.Percent) + "%"}
+}
+
+func importSegmentClass(tone SettingsTone) string {
+	switch tone {
+	case ToneGreen:
+		return "h-full bg-console-add"
+	case ToneRed:
+		return "h-full bg-console-del"
+	case ToneBlue:
+		return "h-full bg-console-blue"
+	default:
+		return "h-full bg-console-ink-22"
+	}
+}
+
+templ importProgressRow(r ImportProgressRow) {
+	<div class="grid grid-cols-[18px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-t border-console-line px-3.5 py-2.5 first:border-t-0" data-import-item={ r.ID } data-import-item-state={ r.Icon }>
+		<span class="flex items-center justify-center">
+			@importItemIcon(r.Icon)
+		</span>
+		if r.Org {
+			<span class="flex flex-wrap items-center gap-x-1.5 text-[12.5px] text-console-ink-80">
+				@importAvatar(r.OrgName, r.AvatarURL, true, true)
+				{ r.OrgBefore }
+				if r.OrgHref != "" {
+					<a class="font-console-mono text-console-blue no-underline hover:text-console-blue-soft" href={ templ.SafeURL(r.OrgHref) } target="_blank" rel="noopener" hx-boost="false">{ r.OrgName }</a>
+				} else {
+					<span class="font-console-mono">{ r.OrgName }</span>
+				}
+				{ r.OrgAfter }
+			</span>
+			<span class="flex items-center justify-end gap-3">
+				if r.Chip.Label != "" {
+					@importChip(r.Chip)
+				}
+				<span class="w-[44px] text-right font-console-mono text-[11px] text-console-ink-50">{ r.Elapsed }</span>
+				@importItemAction(r)
+			</span>
+		} else {
+			<span class="flex min-w-0 flex-wrap items-center gap-2">
+				@importAvatar(r.Name, r.AvatarURL, true, true)
+				if r.Href != "" {
+					<a class="truncate font-console-mono text-[12.5px] text-console-blue no-underline hover:text-console-blue-soft" href={ templ.SafeURL(r.Href) } target="_blank" rel="noopener" hx-boost="false">{ r.Name }</a>
+				} else {
+					<span class="truncate font-console-mono text-[12.5px] text-console-ink-95">{ r.Name }</span>
+				}
+				@importChip(r.Chip)
+				if r.Note != "" {
+					<span class="font-console-mono text-[11px] text-console-ink-50">{ r.Note }</span>
+				}
+			</span>
+			<span class="flex items-center justify-end gap-3">
+				<span class="w-[64px] text-right font-console-mono text-[11.5px] text-console-ink-65">{ r.Size }</span>
+				<span class="w-[44px] text-right font-console-mono text-[11px] text-console-ink-50">{ r.Elapsed }</span>
+				<span class="flex w-[72px] justify-end">
+					@importItemAction(r)
+				</span>
+			</span>
+		}
+		if r.Reason != "" {
+			<div class="col-start-2 col-end-4 text-[12px] leading-[1.45] text-console-del">{ r.Reason }</div>
+		}
+	</div>
+}
+
+templ importItemAction(r ImportProgressRow) {
+	if r.Open != "" {
+		<a class={ setBtnClass("neutral", true) } href={ templ.SafeURL(r.Open) } target="_blank" rel="noopener" hx-boost="false">Open</a>
+	} else if r.Post != "" {
+		<button
+			type="button"
+			class={ importItemActionClass(r.PostAs) }
+			hx-post={ r.Post }
+			hx-target="#import-progress"
+			hx-swap="outerHTML"
+		>{ r.PostAs }</button>
+	}
+}
+
+func importItemActionClass(label string) string {
+	if label == "Retry" {
+		return setBtnClass("neutral", true)
+	}
+	return "gs-btn gs-btn-sm gs-btn-ghost"
+}
+
+// importItemIcon is the row's state mark, all SVG.
+templ importItemIcon(state string) {
+	switch state {
+		case "done":
+			<span class="text-console-add">
+				@icoCheck("size-3.5")
+			</span>
+		case "failed":
+			<span class="text-console-del">
+				@icoX("size-3.5")
+			</span>
+		case "running":
+			@importSpinner()
+		case "canceled":
+			<span class="text-console-ink-50">
+				@icoCircleMinus("size-3.5")
+			</span>
+		default:
+			<span class="size-[7px] rounded-full bg-console-ink-38" aria-hidden="true"></span>
+	}
+}
+
+// importProgressFooter is the footer while the batch runs; once it is
+// done the completion card carries the next steps and the footer hides
+// (data-import-done on the bar).
+templ importProgressFooter(f ImportProgressFooter) {
+	<span class="hidden" data-import-done={ strconv.FormatBool(f.Done) }></span>
+	<span class="flex-1"></span>
+	if f.CancelURL != "" {
+		<button class="gs-btn gs-btn-ghost" type="button" hx-post={ f.CancelURL } hx-target="#import-progress" hx-swap="outerHTML">Cancel remaining</button>
+	}
+	if f.RetryURL != "" {
+		<button class={ setBtnClass("neutral", false) } type="button" hx-post={ f.RetryURL } hx-target="#import-progress" hx-swap="outerHTML">Retry failed</button>
+	}
+	<a class={ setBtnClass("primary", false) } href={ templ.SafeURL(f.DashboardURL) }>Go to dashboard</a>
+}
+
+// importComplete is the finished batch: a success (or attention) mark, the
+// counts as numbers, and what to do next.
+templ importComplete(c ImportCompletion) {
+	<div class="flex flex-wrap items-center gap-x-6 gap-y-4 rounded border border-console-line-strong bg-console-bg-1 px-5 py-4" data-import-complete>
+		<div class="flex items-center gap-3">
+			if c.Failed > 0 {
+				<span class="flex size-10 flex-none items-center justify-center rounded-full bg-console-amber/12 text-console-amber">
+					@icoWarnTriangle("size-5")
+				</span>
+			} else {
+				<span class="flex size-10 flex-none items-center justify-center rounded-full bg-console-add-bg text-console-add">
+					@icoCheck("size-5")
+				</span>
+			}
+			<span class="flex flex-col gap-0.5">
+				<span class="text-[15px] font-medium text-console-ink-95">{ c.Title }</span>
+				<span class="text-[12.5px] text-console-ink-65">{ c.Took }</span>
+			</span>
+		</div>
+		<div class="flex items-center gap-5">
+			@importStat(c.Imported, "imported", "text-console-add")
+			if c.Failed > 0 {
+				@importStat(c.Failed, "failed", "text-console-del")
+			}
+			if c.Canceled > 0 {
+				@importStat(c.Canceled, "canceled", "text-console-ink-65")
+			}
+		</div>
+		<div class="ml-auto flex flex-wrap items-center gap-2">
+			if c.RetryURL != "" {
+				<button class={ setBtnClass("neutral", false) } type="button" hx-post={ c.RetryURL } hx-target="#import-progress" hx-swap="outerHTML">Retry failed</button>
+			}
+			if c.OpenURL != "" {
+				<a class={ setBtnClass("neutral", false) } href={ templ.SafeURL(c.OpenURL) } hx-boost="false">{ c.OpenLabel }</a>
+			}
+			<a class={ setBtnClass("primary", false) } href={ templ.SafeURL(c.DashboardURL) } hx-boost="false">Go to dashboard</a>
+		</div>
+	</div>
+}
+
+templ importStat(n int, label, color string) {
+	<span class="flex flex-col">
+		<span class={ "text-[22px] font-semibold leading-none tabular-nums " + color }>{ strconv.Itoa(n) }</span>
+		<span class="mt-1 font-console-mono text-[10.5px] uppercase tracking-[0.12em] text-console-ink-50">{ label }</span>
+	</span>
+}

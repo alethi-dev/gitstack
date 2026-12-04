@@ -1,0 +1,227 @@
+package views
+
+// The sign-in, signup and invite pages share one panel: the feedback
+// dialog's panel (feedback.templ) centered on the plain console background.
+// A page composes it from authPage (the shell), authHeader (the mark, the
+// title, an optional authSub line and the signup step bar), authBody (the
+// fields and notices) and authFooter (a tinted strip: an authFooterNote
+// link on the left, the primary action on the right). A form that spans
+// the body and the footer wraps both.
+
+// authPanelClass is the panel: 400px, the feedback panel's border and
+// shadow. gs-feedback-panel picks up the light theme's softer shadow
+// (polish.css).
+const authPanelClass = "gs-feedback-panel w-full max-w-[400px] self-start overflow-hidden rounded-md border border-console-line-strong bg-console-bg-1 font-sans text-[13px] text-console-ink-95 shadow-[0_20px_50px_rgba(0,0,0,0.5)]"
+
+// authLabelClass is a field's label.
+const authLabelClass = "text-[12.5px] font-medium text-console-ink-80"
+
+// authInputClass is a single-line text field.
+const authInputClass = "h-9 w-full min-w-0 rounded-[3px] border border-console-line-strong bg-console-bg-0 px-3 font-console-mono text-[12.5px] text-console-ink-95 placeholder:text-console-ink-38 focus:border-console-blue/60 focus:outline-none max-sm:text-[16px]"
+
+// authMonoClass is an inline handle or login.
+const authMonoClass = "font-console-mono text-[12px] text-console-ink-95"
+
+// authLinkClass is a text link.
+const authLinkClass = "text-console-blue no-underline hover:underline"
+
+// authPage is the page shell: the console layout without the top bar, and
+// the panel about a seventh of the way down the viewport. The panel is
+// named by the authHeader title.
+templ authPage(title, bodyClass string) {
+	@authPageCSRF(title, "", bodyClass) {
+		{ children... }
+	}
+}
+
+// authPageCSRF is authPage for a signed-in page whose forms post through
+// htmx: csrf goes in the layout's meta tag, where htmx reads it.
+templ authPageCSRF(title, csrf, bodyClass string) {
+	@ConsoleLayout(title, csrf, bodyClass) {
+		<main class="flex min-h-screen justify-center bg-console-bg-0 px-4 pt-[14vh] pb-16 max-sm:px-3 max-sm:pt-8">
+			<section class={ authPanelClass } aria-labelledby="gs-auth-title">
+				{ children... }
+			</section>
+		</main>
+	}
+}
+
+// authHeader is the panel's centered header: the mark (a link home), the
+// title, any authSub children, and on the two signup steps the step bar.
+// step is 1 or 2 on the signup pages, 0 elsewhere.
+templ authHeader(title string, step int) {
+	<header class="flex flex-col items-center px-7 pt-8 pb-5 text-center max-sm:px-5">
+		<a href="/" aria-label="GitStack home" class="mb-5 no-underline">
+			@StackLogoSized("size-12")
+		</a>
+		<h1 id="gs-auth-title" class="m-0 text-[20px] font-medium leading-[1.2] tracking-[-0.01em] text-console-ink-95">{ title }</h1>
+		{ children... }
+		if step > 0 {
+			<div class="mt-4">
+				@authSteps(step)
+			</div>
+		}
+	</header>
+}
+
+// authSub is the line under the header's title.
+templ authSub(attrs templ.Attributes) {
+	<p class="m-0 mt-1.5 text-[13px] leading-[1.5] text-console-ink-65" { attrs... }>
+		{ children... }
+	</p>
+}
+
+// authSteps is the signup's two-step bar: blue for the steps reached.
+templ authSteps(step int) {
+	<div role="img" aria-label={ "Step " + itoa(step) + " of 2" } class="flex items-center gap-1.5">
+		@authStepSegment(true)
+		@authStepSegment(step >= 2)
+	</div>
+}
+
+templ authStepSegment(reached bool) {
+	if reached {
+		<span class="h-1 w-7 rounded-[3px] bg-console-blue"></span>
+	} else {
+		<span class="h-1 w-7 rounded-[3px] bg-console-line-strong"></span>
+	}
+}
+
+// authBody holds the panel's fields and notices.
+templ authBody() {
+	<div class="flex flex-col gap-4 px-7 pb-6 max-sm:px-5">
+		{ children... }
+	</div>
+}
+
+// authFooter is the tinted strip at the bottom of the panel: an
+// authFooterNote on the left, the primary action on the right.
+templ authFooter() {
+	<footer class="flex items-center justify-end gap-3 border-t border-console-line bg-console-bg-0/50 px-7 py-3.5 max-sm:px-5">
+		{ children... }
+	</footer>
+}
+
+// authFooterNote is the footer's left side: a secondary link.
+templ authFooterNote() {
+	<div class="min-w-0 flex-1 text-[12.5px] text-console-ink-65">
+		{ children... }
+	</div>
+}
+
+// authNote is a compact tinted notice. A red one is an alert; the others
+// are status lines.
+templ authNote(tone SettingsTone, attrs templ.Attributes) {
+	<div class={ authNoteClass(tone) } role={ authNoteRole(tone) }>
+		@authInfoIcon(authNoteIconClass(tone))
+		<span class="min-w-0 flex-1" { attrs... }>
+			{ children... }
+		</span>
+	</div>
+}
+
+func authNoteClass(tone SettingsTone) string {
+	base := "flex items-start gap-2.5 rounded-[3px] border px-3 py-2.5 text-[12.5px] leading-[1.5] text-console-ink-80 "
+	switch tone {
+	case ToneRed:
+		return base + "border-console-del/40 bg-console-del/[0.07]"
+	case ToneAmber:
+		return base + "border-console-amber/35 bg-console-amber/[0.07]"
+	default:
+		return base + "border-console-blue/40 bg-console-blue/[0.08]"
+	}
+}
+
+func authNoteIconClass(tone SettingsTone) string {
+	switch tone {
+	case ToneRed:
+		return "text-console-del"
+	case ToneAmber:
+		return "text-console-amber"
+	default:
+		return "text-console-blue"
+	}
+}
+
+func authNoteRole(tone SettingsTone) string {
+	if tone == ToneRed {
+		return "alert"
+	}
+	return "status"
+}
+
+templ authInfoIcon(cls string) {
+	<svg class={ "mt-[2px] size-3.5 flex-none", cls } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false">
+		<circle cx="8" cy="8" r="6.25"></circle>
+		<path d="M8 4.75v3.75M8 11.1v.15"></path>
+	</svg>
+}
+
+// PasskeyMark is the passkey method's key icon: Lucide's key-round (ISC),
+// stroked at 2.1 on its 24 grid to match the 1.4-on-16 auth marks.
+templ PasskeyMark(cls string) {
+	<svg class={ cls } viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+		<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"></path>
+		<circle cx="16.5" cy="7.5" r=".5" fill="currentColor"></circle>
+	</svg>
+}
+
+// OIDCMark is the OIDC provider's mark beside its name (label): Google's
+// G for a provider named Google, the ID card (SSOMark) for any other. It
+// follows the name, so the mark always matches the words beside it.
+templ OIDCMark(label, cls string) {
+	if label == GoogleLabel {
+		@GoogleMark(cls)
+	} else {
+		@SSOMark(cls)
+	}
+}
+
+// GoogleLabel is the OIDC provider name that draws Google's mark: the
+// name a server sets with GITSTACK_OIDC_NAME=Google, and the one GitStack
+// gives Google's issuer when the name is unset.
+const GoogleLabel = "Google"
+
+// GoogleMark is Google's G at the size of the other method marks (cls
+// sizes it). The dark theme draws it in one color, the text's, like the
+// GitHub and passkey marks; the light theme draws Google's four colors.
+// Both are rendered and base.css hides one per data-theme, as it does for
+// the theme toggle's icons.
+templ GoogleMark(cls string) {
+	<span class={ "inline-flex " + cls } aria-hidden="true" data-google-mark>
+		<svg class="gs-google-g-mono size-full" viewBox="0 0 18 18" fill="currentColor" focusable="false">
+			<path d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.91c1.7-1.57 2.69-3.88 2.69-6.62z"></path>
+			<path d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.91-2.26c-.81.54-1.84.86-3.05.86-2.34 0-4.33-1.58-5.04-3.71H.96v2.33A9 9 0 0 0 9 18z"></path>
+			<path d="M3.96 10.71A5.41 5.41 0 0 1 3.68 9c0-.59.1-1.17.28-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.04l3-2.33z"></path>
+			<path d="M9 3.58c1.32 0 2.51.45 3.35 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3 2.33C4.67 5.16 6.66 3.58 9 3.58z"></path>
+		</svg>
+		<svg class="gs-google-g-color size-full" viewBox="0 0 18 18" focusable="false">
+			<path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.91c1.7-1.57 2.69-3.88 2.69-6.62z"></path>
+			<path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.91-2.26c-.81.54-1.84.86-3.05.86-2.34 0-4.33-1.58-5.04-3.71H.96v2.33A9 9 0 0 0 9 18z"></path>
+			<path fill="#FBBC05" d="M3.96 10.71A5.41 5.41 0 0 1 3.68 9c0-.59.1-1.17.28-1.71V4.96H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.04l3-2.33z"></path>
+			<path fill="#EA4335" d="M9 3.58c1.32 0 2.51.45 3.35 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3 2.33C4.67 5.16 6.66 3.58 9 3.58z"></path>
+		</svg>
+	</span>
+}
+
+// SSOMark is the generic OIDC provider's mark: an ID card. Google gets its
+// own (OIDCMark).
+templ SSOMark(cls string) {
+	<svg class={ cls } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+		<rect x="1.5" y="3" width="13" height="10" rx="1.5"></rect>
+		<circle cx="5.5" cy="7.5" r="1.5"></circle>
+		<path d="M3.5 11c.4-1 1.1-1.5 2-1.5s1.6.5 2 1.5M9.5 6.5h3M9.5 9h2"></path>
+	</svg>
+}
+
+// authPasskeyStatus is a passkey control's status line: why the last
+// ceremony stopped (passkeys.js fills it).
+templ authPasskeyStatus() {
+	<span class="text-[12px] leading-[1.45] text-console-del" data-passkey-status role="status" aria-live="polite" hidden></span>
+}
+
+// authGitHubLabel is a GitHub button's mark and label.
+templ authGitHubLabel(label string) {
+	@GitHubMark("size-3.5 flex-none")
+	{ label }
+}

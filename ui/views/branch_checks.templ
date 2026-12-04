@@ -1,0 +1,171 @@
+package views
+
+import "strconv"
+
+// BranchChecks is the CI of a branch's tip, as the repo home's ref bar and
+// the dashboard's repo rows show it: one rolled-up status, and each check
+// with a link to its run.
+type BranchChecks struct {
+	// State is the roll-up: "success", "failure", "pending", or "" for no
+	// checks reported.
+	State string
+	// Checks are the tip's checks, failing first, then running, then the
+	// rest, each group by name.
+	Checks []BranchCheck
+	// ListURL is the page that lists them, the repo home with the list open
+	// (the dashboard's click-through).
+	ListURL string
+	// Open renders the list open (the repo home reached through ListURL).
+	Open bool
+}
+
+// BranchCheck is one check of a branch tip.
+type BranchCheck struct {
+	// Name is the check as a policy names it, pinned to its kind when the
+	// kind is not GitHub's ("buildkite:api/test").
+	Name string
+	// Outcome is the neutral outcome: pass, fail, running, cancelled,
+	// stale or skipped.
+	Outcome string
+	// URL is the run's page, "" for none.
+	URL string
+	// Summary is the builder's one-line summary, "" for none.
+	Summary string
+}
+
+// branchChecksLabel spells the roll-up out.
+func branchChecksLabel(c BranchChecks) string {
+	n := len(c.Checks)
+	count := strconv.Itoa(n) + " checks"
+	if n == 1 {
+		count = "1 check"
+	}
+	switch c.State {
+	case "failure":
+		return count + ", failing"
+	case "pending":
+		return count + ", running"
+	case "success":
+		return count + ", passing"
+	}
+	return count
+}
+
+// branchChecksTone is the roll-up's text color.
+func branchChecksTone(state string) string {
+	switch state {
+	case "failure":
+		return "text-console-del"
+	case "pending":
+		return "text-console-amber"
+	case "success":
+		return "text-console-add"
+	}
+	return "text-console-ink-50"
+}
+
+// checkOutcomeTone is one check's text color.
+func checkOutcomeTone(outcome string) string {
+	switch outcome {
+	case "fail":
+		return "text-console-del"
+	case "running":
+		return "text-console-amber"
+	case "pass", "skipped":
+		return "text-console-add"
+	}
+	return "text-console-ink-50"
+}
+
+// checkOutcomeLabel is one check's outcome in words.
+func checkOutcomeLabel(outcome string) string {
+	switch outcome {
+	case "fail":
+		return "failed"
+	case "pass":
+		return "passed"
+	case "running":
+		return "running"
+	case "skipped":
+		return "skipped"
+	case "cancelled":
+		return "cancelled"
+	}
+	return "no result"
+}
+
+// branchChecksIcon is the roll-up's icon.
+templ branchChecksIcon(state, cls string) {
+	switch state {
+		case "failure":
+			@icoCircleX(cls)
+		case "pending":
+			@icoCircleDashed(cls)
+		case "success":
+			@icoCircleCheck(cls)
+		default:
+			@icoCircleMinus(cls)
+	}
+}
+
+// checkOutcomeIcon is one check's icon.
+templ checkOutcomeIcon(outcome, cls string) {
+	switch outcome {
+		case "fail":
+			@icoCircleX(cls)
+		case "running":
+			@icoCircleDashed(cls)
+		case "pass", "skipped":
+			@icoCircleCheck(cls)
+		default:
+			@icoCircleMinus(cls)
+	}
+}
+
+// RepoBranchChecks is the ref bar's CI status: a button with the roll-up
+// that opens the tip's checks, each linking to its run.
+templ RepoBranchChecks(c BranchChecks) {
+	if len(c.Checks) > 0 {
+		<details class="group/checks relative shrink-0" data-testid="repo-branch-checks" data-branch-checks={ c.State } data-console-menu open?={ c.Open }>
+			<summary class={ repoButtonClass(false) + " list-none [&::-webkit-details-marker]:hidden" } title={ branchChecksLabel(c) } aria-label={ branchChecksLabel(c) }>
+				<span class={ "inline-flex " + branchChecksTone(c.State) } aria-hidden="true">
+					@branchChecksIcon(c.State, "w-3.5 h-3.5")
+				</span>
+				<span class="max-console:sr-only">Checks</span>
+			</summary>
+			<div class="absolute top-[calc(100%+6px)] right-0 z-30 w-[380px] max-w-[86vw] overflow-hidden border border-console-line-strong rounded-lg bg-console-bg-1 shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
+				<div class={ "px-3 py-2 border-b border-console-line font-console-mono text-[11px] " + branchChecksTone(c.State) }>{ branchChecksLabel(c) }</div>
+				<ul class="m-0 p-0 list-none max-h-[360px] overflow-y-auto" data-branch-checks-list>
+					for _, ck := range c.Checks {
+						<li class="flex items-start gap-2 px-3 py-2 border-b border-console-line last:border-b-0" data-branch-check={ ck.Outcome }>
+							<span class={ "inline-flex mt-[2px] " + checkOutcomeTone(ck.Outcome) } role="img" aria-label={ checkOutcomeLabel(ck.Outcome) } title={ checkOutcomeLabel(ck.Outcome) }>
+								@checkOutcomeIcon(ck.Outcome, "w-3.5 h-3.5")
+							</span>
+							<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+								if ck.URL != "" {
+									<a class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-console-mono text-[12px] text-console-ink-95 hover:text-console-blue" href={ templ.URL(ck.URL) } target="_blank" rel="noopener noreferrer" hx-boost="false">{ ck.Name }</a>
+								} else {
+									<span class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-console-mono text-[12px] text-console-ink-95">{ ck.Name }</span>
+								}
+								if ck.Summary != "" {
+									<span class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[12px] text-console-ink-65" title={ ck.Summary } data-check-summary>{ ck.Summary }</span>
+								}
+							</span>
+						</li>
+					}
+				</ul>
+			</div>
+		</details>
+	}
+}
+
+// DashboardBranchChecks is a dashboard repo row's CI status: the roll-up
+// icon of the base branch's tip, linking to the repo home with the list
+// open.
+templ DashboardBranchChecks(c BranchChecks) {
+	if len(c.Checks) > 0 {
+		<a class={ "relative z-[1] flex-none inline-flex " + branchChecksTone(c.State) + " hover:opacity-80" } href={ templ.URL(c.ListURL) } data-tip={ "Default branch: " + branchChecksLabel(c) } aria-label={ "Default branch: " + branchChecksLabel(c) } data-dashboard-checks={ c.State }>
+			@branchChecksIcon(c.State, "w-[13px] h-[13px]")
+		</a>
+	}
+}

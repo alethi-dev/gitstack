@@ -1,0 +1,391 @@
+package views
+
+import "github.com/alethi-dev/gitstack/ui/components"
+
+// Review renders /:ns/:name/reviews/:reviewId/:patchset with SSR chrome and
+// backed Solid islands for actions and diffs.
+templ Review(data ReviewPageData) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     reviewPageTitle(data) + " · " + data.Repo,
+		CSRF:      data.CSRFToken,
+		BodyClass: "page-console page-review",
+		Namespace: data.Namespace,
+		Repo:      data.Name,
+		// The three panes own all scrolling, so the shell is pinned to
+		// exactly one viewport.
+		Fixed:       true,
+		DemoMode:    data.DemoMode,
+		HeaderExtra: reviewTopbarTools(),
+	}) {
+		@ReviewStylesheet()
+		@components.ModulePreloads(data.ModulePreloads)
+		<main class={ reviewShellClass(data) } data-review-css-gate>
+			<details class="c__rv-rail" role="navigation" aria-label="Review navigation" open>
+				<summary class="c__rv-rail-panel-head">
+					<span class="label">Navigate</span>
+					<span class="meta">{ itoa(len(data.FileRows)) } files</span>
+				</summary>
+				if !data.HideDetails {
+					// One-click maximize of the left rail into a wide reading mode
+					// (issue #132), also on the M shortcut. It sits in the Navigate
+					// row beside that row's collapse control, since it resizes the
+					// whole rail. Rendered as a sibling of <summary>, not nested
+					// inside it: a real <button> descendant of <summary> trips axe's
+					// nested-interactive rule, because the disclosure summary carries
+					// an implicit ARIA button role of its own (two interactive
+					// controls, one inside the other). Absolutely positioned over the
+					// gap the row's meta leaves for it (see review-panels.css). Wired
+					// by the review-layout island (the same widget that owns
+					// drag-resize + persistence), gated the same way as the resizer
+					// handle so there is never a dead button.
+					<button
+						type="button"
+						class="c__rv-rail-maximize"
+						data-testid="review-rail-maximize"
+						data-action="rail-maximize"
+						aria-pressed="false"
+						title="Maximize the rail (M)"
+					>
+						<span data-icon="expand">
+							@icoExpandAll("w-3.5 h-3.5")
+						</span>
+						<span data-icon="collapse" hidden>
+							@icoCollapseAll("w-3.5 h-3.5")
+						</span>
+						<span class="sr-only">Maximize rail</span>
+					</button>
+				}
+				<div class="c__rv-rail-body">
+					<details id="rv-rail-stack" class="c__rv-rail-section" open data-rail-section="stack">
+						<summary class="c__rv-rail-head">Stack</summary>
+							if data.StackDescriptionHTML != "" {
+								@reviewStackDescription(data)
+							}
+							if len(data.StackRows) > 0 {
+								// The stack reads as one connected line from the base branch
+								// (a small square node at the top) up through each review.
+								<nav class="c__rv-stack" aria-label="Stack reviews" data-tour="demo-stack-nav">
+									<div class="c__rv-stack-base" data-testid="review-stack-base">
+										<span class="node" aria-hidden="true"></span>
+										<span class="name">{ reviewStackBaseLabel(data) }</span>
+										<span class="dim">base</span>
+									</div>
+									for _, row := range data.StackRows {
+										<a
+											class={ reviewStackItemClass(data, row) }
+											href={ templ.URL(reviewStackHref(data, row)) }
+											data-review-id={ row.ReviewID }
+											if row.ReviewID == data.ReviewID {
+												aria-current="page"
+											}
+										>
+											<span class="node" aria-hidden="true"></span>
+											<span class="line">
+												<span class="id">{ row.ReviewID }</span>
+												<span class="status">{ row.Status }</span>
+												if row.Approved {
+													<span class="lgtm" data-testid="review-stack-lgtm">LGTM</span>
+												}
+												if row.DiffSummary.Files > 0 {
+													<span class="size" title={ reviewStackSizeTitle(row) }>
+														@reviewDeltaSpans(reviewStackSizeLines(row))
+													</span>
+												}
+											</span>
+											if row.Title != "" {
+												<span class="title">{ row.Title }</span>
+											}
+										</a>
+									}
+									if data.Uncovered.CommitCount > 0 {
+										<a
+											class={ reviewUncoveredStackItemClass(data) }
+											href={ templ.URL(reviewUncoveredHref(data)) }
+											data-testid="review-stack-uncovered"
+										>
+											<span class="node" aria-hidden="true"></span>
+											<span class="line">
+												<span class="id">Uncovered</span>
+												<span class="status">{ pluralCommits(data.Uncovered.CommitCount) }</span>
+											</span>
+											<span class="title">{ uncoveredSummary(data.Uncovered) }</span>
+										</a>
+									}
+								</nav>
+							} else {
+								<p class="c__rv-empty">No branch manifest for this stack yet.</p>
+							}
+						</details>
+						<details id="rv-rail-files" class="c__rv-rail-section" open data-rail-section="files">
+							@reviewRailFiles(data)
+						</details>
+						if !data.HideComments {
+							// The Comments section re-fetches its own content when the
+							// review-signals island sees the review's threads change (a
+							// comment, reply, resolve, edit, or delete from this tab or
+							// over SSE), so the counts and links track the diff without a
+							// reload. innerHTML keeps the <details> itself, and with it
+							// the section's open state and the rail's scroll position.
+							// hx-disinherit keeps these attributes off the links inside.
+							<details
+								class="c__rv-rail-section"
+								open
+								data-rail-section="comments"
+								hx-get={ reviewRailRefreshURL(data) }
+								hx-trigger={ ReviewThreadsChangedEvent + " from:body" }
+								hx-swap="innerHTML"
+								hx-sync="this:replace"
+								hx-disinherit="*"
+							>
+								@reviewRailComments(data)
+							</details>
+						}
+				</div>
+			</details>
+			<section class={ reviewMainClass(data) }>
+				<div class="c__rv-inner">
+					// The header (stack ribbon, status chip, title, meta row,
+					// landed strip) and the rail's Stack section are server
+					// HTML. When the review-signals island hears the stack
+					// change while the page is open (a land, an LGTM, a
+					// retitle, a push), the header re-fetches this page and
+					// swaps itself, plus the Stack section and the bar's
+					// compare control out of band, so they read as a reload
+					// would without disturbing the diff. The action-panel
+					// island then stamps the chip from the bar's status. The fetch is pinned to the viewed patchset, so a
+					// push shows as a newer patch to move to, never as a new
+					// diff: Land sends the viewed tip. htmx takes the tab title
+					// from the same response. hx-disinherit keeps these
+					// attributes off the controls inside.
+					if !data.IsUncovered && !data.NoPatchsets {
+						@reviewSticky(data)
+					}
+					<header
+						id="rv-header"
+						class="c__rv-header"
+						data-testid="review-header"
+						if !data.IsUncovered && !data.NoPatchsets {
+							hx-get={ reviewPageRefreshURL(data) }
+							hx-trigger={ ReviewPageChangedEvent + " from:body" }
+							hx-select="#rv-header"
+							hx-select-oob="#rv-rail-stack:innerHTML,#rv-compare,#rv-sticky"
+							hx-swap="outerHTML"
+							hx-sync="this:replace"
+							hx-disinherit="*"
+						}
+					>
+						@reviewRibbon(data)
+						<div class="c__rv-head">
+							@reviewChip(data, "review-chip")
+							<h1>
+								if !data.IsUncovered && data.Title != "" {
+									<span class="c__rv-tid" data-testid="review-id">{ data.ReviewID }</span>
+								}
+								{ reviewPageTitle(data) }
+							</h1>
+							if !data.IsUncovered {
+								<a class="gs-btn gs-btn-sm gs-btn-secondary c__rv-browse" href={ templ.URL(reviewTreeHref(data)) } title="Browse files" data-testid="review-browse-files">
+									@icoFolder("")
+									<span class="label">Browse files</span>
+								</a>
+							}
+							@reviewMeta(data)
+							@reviewNotices(data)
+							if data.DescriptionHTML != "" {
+								@reviewDescription(data)
+							}
+							<div class="c__rv-under">
+								if data.IsUncovered && data.CanCreateReview {
+									<form
+										class="c__rv-create-review"
+										method="post"
+										hx-post={ uncoveredReviewCreateURL(data.Namespace, data.Name, data.BranchName) }
+										hx-swap="none"
+									>
+										<label for="uncovered-review-title">Review title</label>
+										<div>
+											<input id="uncovered-review-title" name="title" value={ uncoveredReviewTitle(data.Uncovered) }/>
+											<button type="submit" class="gs-btn gs-btn-primary">Create review</button>
+										</div>
+										if data.OfferStackDescription {
+											<label for="uncovered-review-description">Stack description (optional)</label>
+											<textarea id="uncovered-review-description" name="description" rows="3" placeholder="Why this stack exists and how it lands"></textarea>
+										}
+									</form>
+								}
+							</div>
+						</div>
+					</header>
+					// Where the header ends: the review-layout island shows the
+					// sticky strip once this scrolls past the top (stickyStrip.ts).
+					<div class="c__rv-header-end" data-rv-header-end></div>
+					if data.NoPatchsets {
+						<section class="c__rv-pending" data-testid="review-pending-push">
+							<h2>No patchsets yet</h2>
+							<p>This review exists on GitStack, but its commits have not been published yet.</p>
+							if data.PublishCommand != "" {
+								<p>Run <code>{ data.PublishCommand }</code> from <strong>{ StackLabel(ctx, data.BranchName) }</strong> to publish the first patchset.</p>
+							}
+						</section>
+					} else {
+						// No heading row: the diff-viewer island's own controls row
+						// (layout modes, collapse/expand all) opens the section.
+						<section class="c__rv-section c__rv-diff-section" aria-label="Diff">
+							<div class="diff-viewer-slot" data-tour="diff">
+								@components.WidgetMount("diff-viewer", "dv-1", data.DiffViewerSrc, data.DiffViewerProps)
+							</div>
+						</section>
+					}
+				</div>
+				if !data.HideDetails && !data.NoPatchsets {
+					@reviewBar(data)
+				}
+			</section>
+			if !data.HideDetails {
+				<div class="c__rv-resizer c__rv-resizer-rail" data-edge="rail" role="separator" aria-orientation="vertical" aria-label="Resize navigate panel"></div>
+				@components.WidgetMount("review-layout", "rl-1", data.ReviewLayoutSrc, ReviewLayoutProps{})
+			}
+		</main>
+		if data.BootstrapSrc != "" {
+			<script type="module" src={ data.BootstrapSrc }></script>
+		}
+	}
+}
+
+// reviewTopbarTools is the slot the diff-viewer island portals its focus-mode
+// toggle into, so it lives in the always-visible top bar (reachable even in
+// focus mode) instead of the diff toolbar. Empty (hidden) until the island
+// mounts.
+templ reviewTopbarTools() {
+	<div class="rv-topbar-tools" data-diff-tools-slot></div>
+}
+
+// PR-synced merge/close actions render through the shared action-panel
+// island (ActionPanel.tsx) in the review bar, gated by the Can*PR capability
+// flags in ActionPanelProps.Capabilities, POSTing to /pr/merge|/pr/close. The
+// irreversible Eject action stays out of the bar: it lives on the "PR sync"
+// banner at the top of the main view (a data-api-post button with
+// data-confirm, handled by shell.js) so it can't be clicked next to
+// merge/close.
+
+// reviewSize is the review's size in the header's meta row: the file
+// count, the code lines, and the lines left out of that count in plain words ("plus 21
+// lines in generated files"). It sits in the header, not with the diff's
+// controls, because it describes the review as a whole and is read once on
+// arrival. The text matches the stack rail's size tooltip (reviewSizeText).
+//
+// Hovering or focusing the left-out part shows which files they are. The tip
+// is plain CSS (:hover / :focus-within), so it needs no script and survives
+// htmx swaps; the part is a button so keyboard and touch can reach it.
+templ reviewSize(data ReviewPageData) {
+	<span class="c__rv-size" data-testid="review-diff-summary">
+		<span>{ pluralFiles(len(data.FileRows)) }</span>
+		if reviewHasLines(data.CodeDiffSummary) {
+			<span class="delta" title={ reviewDeltaTitle(data.CodeDiffSummary, data.NoiseFiles) }>
+				@reviewDeltaSpans(data.CodeDiffSummary)
+			</span>
+		} else {
+			<span>{ reviewNoCodeLabel(data.NoiseFiles) }</span>
+		}
+		if label := reviewNoisePart(data.CodeDiffSummary, data.NoiseFiles); label != "" {
+			<span class="c__rv-noise">
+				<button type="button" class="noise" aria-describedby="rv-noise-tip" data-testid="review-noise">{ label }</button>
+				<span class="c__rv-noise-tip" id="rv-noise-tip" role="tooltip" data-testid="review-noise-tip">
+					<span class="head">Not in the code count</span>
+					for _, f := range reviewNoiseTipFiles(data.NoiseFiles) {
+						<span class="row">
+							<span class="path">{ f.Path }</span>
+							<span class="kind">{ f.Kind }</span>
+							<span class="n">{ pluralLines(f.Lines) }</span>
+						</span>
+					}
+					if more := reviewNoiseTipMore(data.NoiseFiles); more > 0 {
+						<span class="more">and { itoa(more) } more</span>
+					}
+				</span>
+			</span>
+		}
+	</span>
+}
+
+// reviewDeltaSpans renders a line summary as colored "+a ~m -r" spans,
+// omitting zero parts (a pure addition reads "+96").
+templ reviewDeltaSpans(sum ReviewLineSummary) {
+	if sum.Added > 0 {
+		<span class="add">+{ itoa(sum.Added) }</span>
+	}
+	if sum.Modified > 0 {
+		<span class="mod">~{ itoa(sum.Modified) }</span>
+	}
+	if sum.Removed > 0 {
+		<span class="del">-{ itoa(sum.Removed) }</span>
+	}
+}
+
+// reviewRailFiles is the rail's Files section content: its header and the
+// file list with each file's comment count.
+templ reviewRailFiles(data ReviewPageData) {
+	<summary class="c__rv-rail-head">
+		<span>Files</span>
+		<span>{ reviewFilesLabel(data) }</span>
+	</summary>
+	if data.NoPatchsets {
+		<p class="c__rv-empty">Files appear after the first patchset is pushed.</p>
+	} else {
+		@components.FileList(data.FileRows)
+	}
+}
+
+// reviewRailComments is the rail's Comments section content: the open and
+// resolved thread counts and a link to every thread, then the threads on
+// the stack's other reviews.
+templ reviewRailComments(data ReviewPageData) {
+	<summary class="c__rv-rail-head">
+		<span>Comments</span>
+		<span>
+			if data.UnresolvedThreadCount > 0 {
+				<span class="text-console-amber">{ itoa(data.UnresolvedThreadCount) } open</span>
+			} else {
+				0 open
+			}
+			· { itoa(data.ThreadCount - data.UnresolvedThreadCount) } resolved
+		</span>
+	</summary>
+	if len(data.CommentLinks) == 0 && len(reviewElsewhereLinks(data)) == 0 {
+		<p class="c__rv-empty">No comment threads.</p>
+	} else {
+		<nav class="c__rv-comment-nav" aria-label="Comment threads">
+			for _, row := range data.CommentLinks {
+				<a class={ reviewCommentLinkClass(row) } href={ templ.URL(row.Href) } title={ row.Path }>
+					<span class="where">
+						<span class="scope">{ row.Label }</span>
+						<span class="who">{ reviewCommentWho(row) }</span>
+					</span>
+					if row.Snippet != "" {
+						<span class="snippet">{ row.Snippet }</span>
+					}
+				</a>
+			}
+			if elsewhere := reviewElsewhereLinks(data); len(elsewhere) > 0 {
+				<div class="c__rv-comment-elsewhere-head">Elsewhere in the stack</div>
+				for _, row := range elsewhere {
+					<a class={ "c__rv-comment-elsewhere " + reviewCommentLinkClass(row) } href={ templ.URL(row.Href) } title={ row.Path }>
+						<span class="scope">{ row.ReviewID } · { row.Label }</span>
+						<span class="state">{ reviewElsewhereState(row) }</span>
+					</a>
+				}
+			}
+		</nav>
+	}
+}
+
+// ReviewRailRefresh is the rail refresh fragment the Comments section
+// fetches when the review's threads change: that section's content, and
+// the Files section's content out of band, since its per-file comment
+// counts move with the same changes.
+templ ReviewRailRefresh(data ReviewPageData) {
+	@reviewRailComments(data)
+	<div hx-swap-oob="innerHTML:#rv-rail-files">
+		@reviewRailFiles(data)
+	</div>
+}

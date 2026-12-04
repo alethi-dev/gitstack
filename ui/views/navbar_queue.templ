@@ -1,0 +1,164 @@
+package views
+
+import "strconv"
+
+// The top bar's queue: a button with a count badge and a popover listing
+// what waits on the viewer, grouped by why. The data is the dashboard's
+// queue evaluation (ui/server/nav_queue.go). The popover body loads
+// from /-/nav/queue each time it opens (shell.js fires "nav-open" on a
+// [data-nav-refresh] body; htmx trigger filters would need eval, which the
+// CSP forbids), and the badge renders directly when the count is already
+// known for the request, else loads after the page.
+
+// NavQueue is the queue popover's body.
+type NavQueue struct {
+	// Total counts every queue item, shown or not.
+	Total  int
+	Groups []NavQueueGroup
+	// More counts the items past the popover's cap.
+	More int
+	// DashboardURL opens the dashboard's Reviews view, where the whole
+	// queue lives.
+	DashboardURL string
+}
+
+// NavQueueIssues is the queue group of the open issues assigned to the
+// viewer, after the reviews.
+const NavQueueIssues = "issues"
+
+// NavQueueGroup is one reason's run of items, in queue priority order.
+type NavQueueGroup struct {
+	Reason string // one of the DashboardQueue* reasons
+	Label  string
+	Items  []NavQueueItem
+}
+
+// NavQueueItem is one row: a review id (or a branch for a stack-level or
+// branch-level item), its title, and a meta line (repo plus detail).
+type NavQueueItem struct {
+	Label string
+	Title string
+	URL   string
+	Meta  string
+}
+
+// navQueueButton is the Queue control in the bar. Below xl its label goes
+// to screen readers only, leaving the icon and the count, so the right
+// column gives the location room on mid-width screens.
+templ navQueueButton() {
+	<details class="group/navq relative shrink-0" data-console-menu data-nav-menu="queue">
+		<summary class={ navMenuSummaryClass("flex h-8 items-center gap-2 rounded-lg border border-console-line-strong bg-console-bg-2 pr-2 pl-2.5 text-console-ink-80 hover:border-console-blue/45 hover:text-console-ink-95 group-open/navq:border-console-blue/50 group-open/navq:bg-console-bg-3 group-open/navq:text-console-ink-95 max-xl:px-2") }>
+			@icoInbox("h-4 w-4 shrink-0")
+			<span class="max-xl:sr-only">Queue</span>
+			if info := navFrom(ctx); info.QueueKnown {
+				@navQueueCountBadge(info.QueueCount, false)
+			} else {
+				// Loads the count once the page is up (it walks the viewer's
+				// repos, so the page render never waits on it).
+				<span id="nav-queue-count" hidden hx-get="/-/nav/queue/count" hx-trigger="load" hx-swap="outerHTML"></span>
+			}
+		</summary>
+		<div class={ navPanelClass("right-0 w-[440px]") } role="dialog" aria-label="Your queue">
+			<div
+				class="flex flex-col"
+				data-nav-body
+				hx-get="/-/nav/queue"
+				hx-trigger="nav-open"
+				data-nav-refresh
+			>
+				<div class="px-4 py-3">
+					@navMenuLoading()
+				</div>
+			</div>
+		</div>
+	</details>
+}
+
+// NavQueueCount is the queue badge. It hides at zero but stays in the DOM
+// (by id) so the popover can refresh it out of band.
+templ NavQueueCount(n int) {
+	@navQueueCountBadge(n, false)
+}
+
+// navQueueCountBadge renders the badge; oob marks the copy the popover's
+// response carries to refresh the one in the bar.
+templ navQueueCountBadge(n int, oob bool) {
+	<span
+		id="nav-queue-count"
+		class="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[3px] bg-console-blue px-[5px] text-[11px] leading-none font-semibold text-console-bg-0"
+		data-nav-queue-count={ strconv.Itoa(n) }
+		hidden?={ n == 0 }
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		{ strconv.Itoa(n) }
+		<span class="sr-only">{ navQueueWaitingLabel(n) }</span>
+	</span>
+}
+
+func navQueueWaitingLabel(n int) string {
+	if n == 0 {
+		return "nothing waiting on you"
+	}
+	return strconv.Itoa(n) + " waiting on you"
+}
+
+// navQueueReasonIcon draws a row's reason glyph in its reason's color (the
+// same colors as the dashboard's queue chips).
+templ navQueueReasonIcon(reason string) {
+	switch reason {
+		case DashboardQueueLand:
+			@icoMerge("h-4 w-4 shrink-0 text-console-add")
+		case DashboardQueueFail:
+			@icoX("h-4 w-4 shrink-0 text-console-del")
+		case DashboardQueueUncovered:
+			@icoBranch("h-4 w-4 shrink-0 text-console-amber")
+		case DashboardQueueRequested:
+			@icoEye("h-4 w-4 shrink-0 text-console-blue")
+		case DashboardQueueUpdated:
+			@icoRefresh("h-4 w-4 shrink-0 text-console-amber")
+		case DashboardQueueContribution:
+			@icoUsers("h-4 w-4 shrink-0 text-console-blue")
+		case NavQueueIssues:
+			@issueStateIcon("open", "", "h-4 w-4 shrink-0")
+		default:
+			@icoClock("h-4 w-4 shrink-0 text-console-ink-65")
+	}
+}
+
+templ NavQueueBody(q NavQueue) {
+	<div class="flex items-center gap-2 px-4 pt-3.5 pb-2.5">
+		<span class="text-[14px] font-semibold text-console-ink-95">Your queue</span>
+		<span class="text-[12px] text-console-ink-50" data-nav-queue-total>{ navQueueWaitingLabel(q.Total) }</span>
+		<span class="flex-1"></span>
+		<a class="rounded text-[12px] text-console-blue no-underline hover:underline" href={ templ.URL(q.DashboardURL) } data-nav-item>Open dashboard</a>
+	</div>
+	if q.Total == 0 {
+		<p class="m-0 px-4 pb-4 text-[13px] text-console-ink-50" data-nav-queue-empty>You are all caught up.</p>
+	}
+	for _, g := range q.Groups {
+		<div class="px-4 pt-2.5 pb-1 font-console-mono text-[10.5px] tracking-[0.08em] text-console-ink-50 uppercase" data-nav-queue-group={ g.Reason }>{ g.Label }</div>
+		for _, it := range g.Items {
+			<a class="flex items-center gap-3 px-4 py-2 text-console-ink-80 no-underline outline-none hover:bg-console-bg-3 hover:no-underline focus-visible:bg-console-bg-3" href={ templ.URL(it.URL) } data-nav-item>
+				@navQueueReasonIcon(g.Reason)
+				<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+					<span class="flex min-w-0 items-baseline gap-2">
+						<span class="shrink-0 font-console-mono text-[12px] text-console-ink-65">{ it.Label }</span>
+						<span class="min-w-0 truncate text-console-ink-95">{ it.Title }</span>
+					</span>
+					<span class="truncate text-[12px] text-console-ink-50">{ it.Meta }</span>
+				</span>
+			</a>
+		}
+	}
+	if q.More > 0 {
+		<a class="mt-1.5 flex items-center justify-between border-t border-console-line bg-console-bg-1 px-4 py-2.5 text-[12px] text-console-ink-65 no-underline hover:text-console-ink-95 hover:no-underline" href={ templ.URL(q.DashboardURL) } data-nav-item data-nav-queue-more>
+			<span>{ strconv.Itoa(q.More) } more on the dashboard</span>
+			@icoArrowRight("h-3.5 w-3.5 shrink-0")
+		</a>
+	} else {
+		<div class="h-2"></div>
+	}
+	@navQueueCountBadge(q.Total, true)
+}

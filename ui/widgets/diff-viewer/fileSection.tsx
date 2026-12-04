@@ -1,0 +1,206 @@
+// Per-file diff sections: the lazily-fetched file slot, its loading
+// placeholder, and the header line-summary meta. FileSection owns one file's
+// fetch/expand lifecycle; the DiffViewer supplies the fetcher, overlays, and
+// collapse state.
+import { Show, createEffect, createSignal, onMount } from "solid-js";
+import type { AnchorSide } from "../shared/api-types";
+import type { FileDiff } from "./types";
+import {
+  DiffPath,
+  FileDiffBody,
+  LineCounts,
+  type ComposeHandler,
+  type DiffView,
+  type LineSpans,
+  type MarkdownPreviewLoader,
+  type SelectStartHandler,
+} from "./renderer";
+import type { DiffGap, ExpandKind } from "./gaps";
+import type { CommentThreadView } from "./overlay";
+import type { DiffViewerFile } from "./view";
+
+export function FileSection(props: {
+  file: DiffViewerFile;
+  view: DiffView;
+  repo?: string; // "ns/name", forwarded to the body for image previews
+  eager: boolean;
+  fetchFn: () => Promise<FileDiff>;
+  expandContext: (fd: FileDiff, gap: DiffGap, kind: ExpandKind) => Promise<FileDiff>;
+  // side "old" asks about an old-side (removed) line, numbered by old_num.
+  overlayFor: (
+    file: string,
+    num: number,
+    side?: AnchorSide,
+  ) => ReturnType<typeof CommentThreadView> | null;
+  markerFor: (
+    file: string,
+    num: number,
+    side?: AnchorSide,
+  ) => { count: number; expanded: boolean; onToggle: () => void } | null;
+  // Present when old-side threads place on this diff (oldOverlay/oldMarker)
+  // and a removed line can take a new comment (onComposeOld).
+  oldSide?: boolean;
+  onComposeOld?: ComposeHandler;
+  onCompose?: ComposeHandler;
+  onSelectStart?: SelectStartHandler;
+  spans?: LineSpans;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
+  observe: (el: Element, onEnter: () => void) => void;
+  loadPreview?: MarkdownPreviewLoader; // enables the markdown Preview switch
+  // preview is the file's Diff / Preview choice, held by the viewer so a
+  // thread jump can switch the file back to its diff.
+  preview: boolean;
+  onPreviewChange: (preview: boolean) => void;
+}) {
+  const [diff, setDiff] = createSignal<FileDiff | null>(null);
+  const [error, setError] = createSignal<string | null>(null);
+  const [visible, setVisible] = createSignal(props.eager);
+  const [expanding, setExpanding] = createSignal(false);
+  let triggered = false;
+  let slot: HTMLElement | undefined;
+
+  const load = () => {
+    if (triggered) return;
+    triggered = true;
+    props
+      .fetchFn()
+      .then(setDiff)
+      .catch((e) => setError(String(e)));
+  };
+
+  const onExpandGap = async (gap: DiffGap, kind: ExpandKind) => {
+    const cur = diff();
+    if (!cur || expanding()) return;
+    setExpanding(true);
+    try {
+      setDiff(await props.expandContext(cur, gap, kind));
+    } catch {
+      // Transient fetch failure: keep the gap collapsed; the expander stays.
+    } finally {
+      setExpanding(false);
+    }
+  };
+
+  onMount(() => {
+    if (!props.eager && slot) props.observe(slot, () => setVisible(true));
+  });
+  createEffect(() => {
+    if (!props.collapsed && visible()) load();
+  });
+
+  return (
+    <section
+      id={`file-${props.file.path}`}
+      class="diff-file-slot"
+      data-path={props.file.path}
+      ref={slot}
+    >
+      <Show
+        when={diff()}
+        fallback={
+          <FilePending
+            file={props.file}
+            collapsed={props.collapsed}
+            onToggleCollapsed={props.onToggleCollapsed}
+          />
+        }
+      >
+        <FileDiffBody
+          diff={diff()!}
+          view={props.view}
+          repo={props.repo}
+          summary={props.file}
+          collapsed={props.collapsed}
+          overlay={(n) => props.overlayFor(props.file.path, n)}
+          marker={(n) => props.markerFor(props.file.path, n)}
+          oldOverlay={
+            props.oldSide ? (n) => props.overlayFor(props.file.path, n, "old") : undefined
+          }
+          oldMarker={props.oldSide ? (n) => props.markerFor(props.file.path, n, "old") : undefined}
+          onComposeOld={props.onComposeOld}
+          onToggleCollapsed={props.onToggleCollapsed}
+          onCompose={props.onCompose}
+          onSelectStart={props.onSelectStart}
+          spans={props.spans}
+          onExpandGap={onExpandGap}
+          expandBusy={expanding()}
+          loadPreview={props.loadPreview}
+          preview={props.preview}
+          onPreviewChange={props.onPreviewChange}
+        />
+      </Show>
+      <Show when={error()}>
+        <div class="diff-error" data-testid="diff-error">
+          {error()}
+        </div>
+      </Show>
+    </section>
+  );
+}
+
+function FilePending(props: {
+  file: DiffViewerFile;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
+}) {
+  return (
+    <div
+      class="diff-file diff-file-loading"
+      data-path={props.file.path}
+      data-status={props.file.status}
+      data-collapsed={props.collapsed ? "true" : "false"}
+    >
+      <button
+        type="button"
+        class="diff-file-header"
+        data-testid="diff-file-header"
+        aria-expanded={props.collapsed ? "false" : "true"}
+        onClick={props.onToggleCollapsed}
+      >
+        <span class="diff-file-caret" aria-hidden="true">
+          {props.collapsed ? "+" : "-"}
+        </span>
+        <DiffPath
+          path={props.file.path}
+          oldPath={props.file.status === "renamed" ? props.file.old_path : undefined}
+        />
+        <span class="diff-status">{props.file.status}</span>
+        <FileHeaderMeta file={props.file} />
+      </button>
+      <Show when={!props.collapsed}>
+        <div
+          class="diff-loading-body"
+          data-testid="diff-placeholder"
+          aria-label={`Loading ${props.file.path}`}
+        >
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
+function FileHeaderMeta(props: { file: DiffViewerFile }) {
+  const changed = () =>
+    (props.file.added_lines ?? 0) +
+    (props.file.modified_lines ?? 0) +
+    (props.file.removed_lines ?? 0);
+  return (
+    <>
+      <LineCounts
+        added={props.file.added_lines}
+        modified={props.file.modified_lines}
+        removed={props.file.removed_lines}
+      />
+      <Show when={props.file.auto_collapse_reason}>
+        <span class="diff-auto-reason">{props.file.auto_collapse_reason}</span>
+      </Show>
+      <Show when={changed() === 0 && props.file.binary}>
+        <span class="diff-auto-reason">binary</span>
+      </Show>
+    </>
+  );
+}

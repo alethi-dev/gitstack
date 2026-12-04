@@ -1,0 +1,17 @@
+package views
+
+import "github.com/alethi-dev/gitstack/ui"
+
+// ReviewStylesheet links /static/review.css, the review-surface rules (review
+// chrome, review bar, diff viewer, comment threads) that app.css leaves out.
+// Pages that render those surfaces call it first thing in their body, and
+// mark the region that needs the rules with data-review-css-gate.
+//
+// It sits in <body>, not <head>, because boosted navigation swaps only the
+// body: a head link would never reach a page entered from, say, the
+// dashboard. Browsers apply a body stylesheet as soon as it loads, but on a
+// boosted swap the region would render bare until then, so app.css hides
+// gated regions and review.css reveals them (see base.css).
+templ ReviewStylesheet() {
+	<link rel="stylesheet" href={ ui.AssetURL("review.css") }/>
+}

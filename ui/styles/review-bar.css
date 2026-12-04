@@ -1,0 +1,1317 @@
+/* Review bar: the status + actions bar pinned to the bottom of the review's
+   center pane, its compare control, and the upward popovers. */
+@layer components {
+  /* ── Bar shell ─────────────────────────────────────────────────────────────
+   * Sticky to the bottom of the scrolling center pane, so it stays in view
+   * while the diff scrolls and always spans exactly the pane (the rail and
+   * focus mode change that width). It is a size container: the shrink steps
+   * below query the bar's own width, never the viewport. Nothing in the bar
+   * wraps; controls that must give way truncate with an ellipsis instead. */
+  .page-review .c__rv-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    border-top: 1px solid var(--color-console-line-strong);
+    background: var(--color-console-bg-1);
+    box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.35);
+    font-family: var(--font-console-mono);
+    container: rv-bar / inline-size;
+  }
+  .page-review .rv-bar-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 52px;
+    padding: 0 14px 0 16px;
+  }
+  .page-review .c__rv-bar :where(button, a, label, span) {
+    white-space: nowrap;
+  }
+  .page-review .rv-bar-row > * {
+    flex-shrink: 0;
+  }
+  /* Only the compare control, the thread jump, and the action group's
+     blocked reason give way (with an ellipsis); every action keeps its
+     size. */
+  .page-review .rv-bar-row > .rv-bar-actions {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .page-review .rv-bar-sep {
+    width: 1px;
+    height: 22px;
+    margin: 0 6px;
+    background: var(--color-console-line-strong);
+  }
+  .page-review .rv-bar-row > .rv-bar-grow {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  /* Text variants for the three width steps (see "Shrink steps" below):
+       .bw-wide   wide only            .bw-med      medium only
+       .bw-full   wide and medium      .bw-short    narrow only
+                                       .bw-compact  medium and narrow
+     Whatever a step drops stays in the control's tooltip and aria-label. */
+  .page-review .c__rv-bar .bw-short,
+  .page-review .c__rv-bar .bw-med,
+  .page-review .c__rv-bar .bw-compact {
+    display: none;
+  }
+
+  /* ── Compare control: "Patch 4 of 4 ▾ | vs parent R802 ▾" ─────────────── */
+  .page-review .rv-compare {
+    position: relative;
+    display: flex;
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .page-review .rv-seg {
+    display: flex;
+    min-width: 0;
+    height: 32px;
+    overflow: hidden;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-2);
+  }
+  .page-review .rv-seg-btn {
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    padding: 0 10px;
+    border: 0;
+    background: transparent;
+    color: var(--color-console-ink-95);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .page-review .rv-seg-btn + .rv-seg-btn {
+    border-left: 1px solid var(--color-console-line-strong);
+  }
+  .page-review .rv-seg-btn:hover,
+  .page-review .rv-seg-btn[aria-expanded="true"] {
+    background: var(--color-console-bg-3);
+  }
+  .page-review .rv-seg-btn:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: -2px;
+  }
+  .page-review .rv-seg-btn .k {
+    color: var(--color-console-ink-50);
+  }
+  /* Shown only on a pinned patchset older than the latest. */
+  .page-review .rv-seg-latest {
+    flex-shrink: 0;
+    color: var(--color-console-blue);
+    text-decoration: none;
+  }
+  .page-review .rv-seg-val {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .page-review .rv-caret {
+    width: 11px;
+    height: 11px;
+    flex-shrink: 0;
+    color: var(--color-console-ink-38);
+    transition: transform 0.15s ease;
+  }
+  /* The chevron points up while its popover is open. */
+  .page-review [aria-expanded="true"] > .rv-caret,
+  .page-review [aria-expanded="true"] > .rv-land-caret {
+    transform: rotate(180deg);
+  }
+  .page-review .rv-live-badge:empty {
+    display: none;
+  }
+
+  /* ── Upward popovers ───────────────────────────────────────────────────────
+   * Anchored to their control's wrapper and opened above the bar. Hidden with
+   * the `hidden` attribute; the review-layout popover controller toggles it. */
+  .page-review .rv-pop {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    z-index: 30;
+    width: max-content;
+    min-width: 240px;
+    max-width: min(380px, calc(100vw - 32px));
+    max-height: min(60vh, 520px);
+    overflow-y: auto;
+    padding: 6px 0;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-2);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    color: var(--color-console-ink-95);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    text-align: left;
+  }
+  .page-review .rv-pop[hidden] {
+    display: none;
+  }
+  .page-review .rv-pop :where(button, a, label, span, small, p) {
+    white-space: normal;
+  }
+  .page-review .rv-pop-left {
+    left: 0;
+  }
+  .page-review .rv-pop-right {
+    right: 0;
+  }
+  .page-review .rv-pop-wide {
+    width: 340px;
+  }
+  .page-review .rv-pop-sec {
+    padding: 6px 12px 4px;
+    color: var(--color-console-ink-50);
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .page-review .rv-pop-hr {
+    height: 1px;
+    margin: 5px 0;
+    background: var(--color-console-line-strong);
+  }
+  .page-review .rv-pop-opt {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+    column-gap: 8px;
+    width: 100%;
+    padding: 6px 12px;
+    border: 0;
+    background: transparent;
+    color: var(--color-console-ink-95);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .page-review .rv-pop-opt:hover,
+  .page-review .rv-pop-opt:focus-visible {
+    outline: none;
+    background: var(--color-console-bg-3);
+  }
+  .page-review .rv-pop-opt.is-selected {
+    background: var(--color-console-blue-bg);
+  }
+  .page-review .rv-pop-check {
+    display: flex;
+    align-items: center;
+    height: 1.4em;
+    color: var(--color-console-blue);
+  }
+  .page-review .rv-pop-txt .dim {
+    color: var(--color-console-ink-50);
+  }
+  .page-review .rv-pop-opt small {
+    display: block;
+    margin-top: 1px;
+    color: var(--color-console-ink-65);
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+  }
+  .page-review .rv-pop-note {
+    margin: 2px 12px 4px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+  /* Patch rows: number, commits and age, short sha. */
+  .page-review .rv-pop-opt.rv-patch {
+    grid-template-columns: 14px auto minmax(0, 1fr) auto;
+    align-items: baseline;
+  }
+  .page-review .rv-patch .num {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .page-review .rv-patch .meta {
+    color: var(--color-console-ink-50);
+    font-size: 11px;
+  }
+  .page-review .rv-patch .sha {
+    color: var(--color-console-blue);
+    font-size: 11px;
+  }
+  .page-review .rv-patch.is-new {
+    box-shadow: inset 3px 0 0 var(--color-console-add);
+  }
+  .page-review .rv-pop-list > [data-widget="live-patchsets"] {
+    display: contents;
+  }
+  .page-review .c__rv-new-chip {
+    padding: 0 5px;
+    border: 1px solid color-mix(in srgb, var(--color-console-add) 40%, transparent);
+    border-radius: 3px;
+    color: var(--color-console-add);
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    line-height: 1.5;
+    text-transform: uppercase;
+  }
+
+  /* ── Popover rows: people and checks ──────────────────────────────────── */
+  .page-review .rv-bar-row > [data-widget="review-signals"] {
+    display: none;
+  }
+  .page-review .rv-dot {
+    flex-shrink: 0;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .page-review .c__rv-bar .is-bad,
+  .page-review .rv-pop .is-bad {
+    color: var(--color-console-del);
+  }
+  .page-review .c__rv-bar .is-wait,
+  .page-review .rv-pop .is-wait {
+    color: var(--color-console-amber);
+  }
+  .page-review .c__rv-bar .is-ok,
+  .page-review .rv-pop .is-ok {
+    color: var(--color-console-add);
+  }
+  .page-review .c__rv-bar .is-muted,
+  .page-review .rv-pop .is-muted {
+    color: var(--color-console-ink-65);
+  }
+  /* Reviewer rows in the status popover. */
+  .page-review .rv-person {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 9px;
+    padding: 6px 12px;
+  }
+  .page-review .rv-person .avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    box-sizing: border-box;
+    border: 1.5px solid var(--color-console-ink-22);
+    border-radius: 50%;
+    background: var(--color-console-bg-3);
+    color: var(--color-console-ink-80);
+    font-size: 10px;
+    font-weight: 600;
+    overflow: hidden;
+  }
+  /* A GitHub avatar fills the circle inside the state ring. */
+  .page-review .rv-person .avatar img {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  .page-review .rv-person .handle {
+    overflow: hidden;
+    color: var(--color-console-ink-95);
+    text-overflow: ellipsis;
+  }
+  .page-review .rv-person .state {
+    color: var(--color-console-ink-50);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .page-review .rv-person[data-state="lgtm"] .avatar {
+    border-color: var(--color-console-add);
+  }
+  .page-review .rv-person[data-state="lgtm"] .state {
+    color: var(--color-console-add);
+  }
+  .page-review .rv-person[data-state="rereview"] .avatar {
+    border-color: var(--color-console-amber);
+  }
+  .page-review .rv-person[data-state="rereview"] .state {
+    color: var(--color-console-amber);
+  }
+  /* Check rows in the checks popover: the dot, the name, the state, and a
+     link to the run when there is one. */
+  .page-review .rv-check-row {
+    display: grid;
+    grid-template-columns: 7px minmax(0, 1fr) auto 12px;
+    align-items: center;
+    column-gap: 9px;
+    padding: 6px 12px;
+    color: var(--color-console-ink-80);
+    text-decoration: none;
+  }
+  /* A row with no run to link to has no icon column, so its state ends
+     where the gate counts above and below it end. */
+  .page-review .rv-check-row:not(a) {
+    grid-template-columns: 7px minmax(0, 1fr) auto;
+  }
+  .page-review a.rv-check-row:hover,
+  .page-review a.rv-check-row:focus-visible {
+    outline: none;
+    background: var(--color-console-bg-3);
+  }
+  .page-review .rv-check-row .name {
+    overflow: hidden;
+    color: var(--color-console-ink-95);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .page-review .rv-check-row .state {
+    font-size: 11px;
+  }
+  .page-review .rv-check-row.is-ok .state {
+    color: var(--color-console-ink-50);
+  }
+  .page-review .rv-check-row .rv-ext {
+    /* On the first line, beside the state, even when a summary or a
+       reason wraps under the name. */
+    grid-row: 1;
+    grid-column: 4;
+    color: var(--color-console-ink-38);
+  }
+  /* The builder's one-line summary, under the name, cut to one line. */
+  .page-review .rv-check-row .summary {
+    grid-column: 2 / -1;
+    overflow: hidden;
+    color: var(--color-console-ink-50);
+    font-size: 11px;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* A check's reason (the CLA check's), under its name. */
+  .page-review .rv-check-row .detail {
+    grid-column: 2 / -1;
+    color: var(--color-console-ink-50);
+    font-size: 11px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  /* ── Status button: three tiles and a headline ────────────────────────────
+   * One neutral control (the compare control's box): only the tiles carry
+   * color, so passing CI stays green while an LGTM is missing. Fill is
+   * severity: a quiet tint is done, an amber outline is waiting, a solid red
+   * tile is a real failure, a dashed grey one is expected but not reported
+   * or not run yet, violet is landed, grey abandoned. The popover reads each gate. */
+  .page-review .rv-i {
+    flex-shrink: 0;
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .page-review .rv-i.is-heavy {
+    stroke-width: 2.2;
+  }
+  .page-review .rv-i .rv-dash {
+    stroke-dasharray: 2.2 2.2;
+  }
+  .page-review .rv-caret,
+  .page-review .rv-land-caret,
+  .page-review .rv-ext {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .page-review .rv-st-wrap {
+    position: relative;
+    display: flex;
+  }
+  .page-review .rv-st-wrap > .rv-pop {
+    right: 0;
+    left: auto;
+  }
+  .page-review .rv-st {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 8px 0 10px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-2);
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .page-review .rv-st:hover:not(:disabled),
+  .page-review .rv-st[aria-expanded="true"] {
+    background: var(--color-console-bg-3);
+  }
+  .page-review .rv-st:disabled {
+    cursor: default;
+  }
+  .page-review .rv-st:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: -2px;
+  }
+  .page-review .rv-st .rv-caret {
+    color: var(--color-console-ink-38);
+  }
+  .page-review .rv-st-head.is-quiet {
+    color: var(--color-console-ink-65);
+  }
+  .page-review .rv-st-head.is-landed,
+  .page-review .rv-gate .n.is-landed {
+    color: var(--color-console-landed);
+  }
+  .page-review .rv-tiles {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .page-review .rv-tile {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+  }
+  .page-review .rv-tile > .rv-i {
+    width: 11px;
+    height: 11px;
+  }
+  .page-review .rv-tile.is-ok {
+    background: color-mix(in srgb, var(--color-console-add) 16%, transparent);
+    color: var(--color-console-add);
+  }
+  .page-review .rv-tile.is-wait {
+    border: 1px solid color-mix(in srgb, var(--color-console-amber) 80%, transparent);
+    background: color-mix(in srgb, var(--color-console-amber) 10%, transparent);
+    color: var(--color-console-amber);
+  }
+  .page-review .rv-tile.is-bad {
+    background: var(--color-console-del);
+    color: var(--color-console-bg-0);
+  }
+  .page-review .rv-tile.is-bad > .rv-i,
+  .page-review .rv-tile.is-landed > .rv-i {
+    stroke-width: 2.1;
+  }
+  .page-review .rv-tile.is-missing,
+  .page-review .rv-tile.is-idle {
+    border: 1px dashed var(--color-console-ink-38);
+    color: var(--color-console-ink-50);
+  }
+  .page-review .rv-tile.is-landed {
+    background: var(--color-console-landed);
+    color: var(--color-console-bg-0);
+  }
+  .page-review .rv-tile.is-gone {
+    background: var(--color-console-ink-22);
+    color: var(--color-console-ink-80);
+  }
+  /* A failing check while others still run: an amber underline. */
+  .page-review .rv-tile.is-mix {
+    box-shadow: inset 0 -3px 0 var(--color-console-amber);
+  }
+  /* The popover: one row per gate, its tile first, its people or checks
+     indented under it. */
+  .page-review .rv-gates {
+    width: 392px;
+  }
+  .page-review .rv-gate {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 8px;
+    padding: 7px 12px 5px;
+    color: var(--color-console-ink-95);
+  }
+  .page-review .rv-gate-ico {
+    display: flex;
+  }
+  .page-review .rv-gate .n {
+    color: var(--color-console-ink-50);
+    font-size: 11px;
+  }
+  .page-review .rv-gate.is-none,
+  .page-review .rv-gate.is-quiet {
+    color: var(--color-console-ink-65);
+  }
+  .page-review .rv-gate .rv-none-ico {
+    color: var(--color-console-ink-50);
+  }
+  .page-review .rv-gate-ico > .rv-dot {
+    margin-left: 5px;
+  }
+  .page-review .rv-gates .rv-person,
+  .page-review .rv-gates .rv-check-row {
+    padding-top: 4px;
+    padding-bottom: 4px;
+    padding-left: 42px;
+  }
+  .page-review .rv-person.has-act,
+  .page-review .rv-gate.has-act {
+    grid-template-columns: 22px minmax(0, 1fr) auto auto;
+  }
+  .page-review .rv-person .gs-btn,
+  .page-review .rv-gate .gs-btn {
+    margin-left: 4px;
+  }
+  .page-review .rv-pop .rv-person .handle {
+    white-space: nowrap;
+  }
+
+  /* ── Open-thread jump: "p ‹ Thread 1 of 3 open › n" ─────────────────────── */
+  .page-review .rv-threads {
+    display: flex;
+    min-width: 0;
+  }
+  .page-review .rv-threads > div {
+    display: contents;
+  }
+  /* No open threads: the slot is empty (before hydration) or holds only the
+     island's empty portal div, so drop the separator before it. (:has can't
+     nest, hence :empty rather than :not(:has(...)).) */
+  .page-review .rv-bar-sep:has(+ .rv-threads:empty, + .rv-threads > div:empty) {
+    display: none;
+  }
+  /* The prev/next buttons never move: the label between them has a fixed
+     width sized for the longest variant ("99 of 99 open"), numbers are
+     tabular, and the control never shrinks. */
+  .page-review .rv-tnav {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    height: 32px;
+    border: 1px solid color-mix(in srgb, var(--color-console-amber) 30%, transparent);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--color-console-amber) 6%, transparent);
+    color: var(--color-console-amber);
+    font-size: 12px;
+  }
+  .page-review .rv-tnav-btn {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 8px;
+    border: 0;
+    background: transparent;
+    color: var(--color-console-amber);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .page-review .rv-tnav-btn:hover {
+    background: color-mix(in srgb, var(--color-console-amber) 12%, transparent);
+  }
+  .page-review .rv-tnav-btn:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: -2px;
+  }
+  .page-review .rv-tnav .kb {
+    padding: 0 4px;
+    border: 1px solid color-mix(in srgb, var(--color-console-amber) 35%, transparent);
+    border-radius: 3px;
+    font-size: 9.5px;
+    opacity: 0.8;
+  }
+  .page-review .rv-tnav-label {
+    width: 13ch;
+    overflow: hidden;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  /* ── Jump target ───────────────────────────────────────────────────────────
+     The thread a jump lands on gets an accent ring that fades out (the class
+     comes off after the fade; threadJump.ts). Inset, so the diff's scroll
+     clipping can't hide it. Reduced motion: the ring holds, then goes. */
+  .page-review .comment-thread.is-jump-target {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: -2px;
+    animation: rv-jump-ring 1.8s ease-out forwards;
+  }
+  @keyframes rv-jump-ring {
+    0%,
+    55% {
+      outline-color: var(--color-console-blue);
+    }
+    100% {
+      outline-color: transparent;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .page-review .comment-thread.is-jump-target {
+      animation: none;
+    }
+  }
+  .page-review .rv-tnav-empty {
+    overflow: hidden;
+    color: var(--color-console-ink-50);
+    font-size: 12px;
+    text-overflow: ellipsis;
+  }
+
+  /* ── Actions (right): status button, then the one next action ──────────── */
+  .page-review .rv-bar-row > .rv-bar-actions,
+  .page-review .rv-bar-actions > [data-widget="action-panel"] {
+    display: flex;
+    align-items: center;
+  }
+  .page-review .rv-actions {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+  }
+  .page-review .rv-actions > * {
+    flex-shrink: 0;
+  }
+  .page-review .rv-actions {
+    min-width: 0;
+  }
+  /* The bar's buttons follow the shared button set (buttons.css): Land and
+   * LGTM are filled green (the same land fill tokens as .gs-btn-land); Run
+   * CI, the auto-merge toggle and the menu carets are raised neutrals. */
+  .page-review .rv-primary,
+  .page-review .rv-btn {
+    --gs-btn-fill: var(--color-btn-land-fill, var(--color-console-add));
+    --gs-btn-on: var(--color-btn-on-land, var(--color-btn-on-fill));
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 16px;
+    border: 1px solid color-mix(in srgb, var(--gs-btn-fill) 82%, #000);
+    border-radius: 4px;
+    background: var(--gs-btn-fill);
+    box-shadow: var(--shadow-btn-fill);
+    color: var(--gs-btn-on);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .page-review .rv-primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--gs-btn-fill) 86%, var(--color-console-ink-95));
+  }
+  .page-review .rv-primary:active:not(:disabled) {
+    background: color-mix(in srgb, var(--gs-btn-fill) 88%, #000);
+    box-shadow: var(--shadow-btn-pressed);
+  }
+  .page-review .rv-btn,
+  .page-review .rv-land-more {
+    border: 1px solid var(--color-btn-secondary-border);
+    background: var(--color-btn-secondary);
+    box-shadow: var(--shadow-btn-raised);
+    color: var(--color-console-ink-95);
+  }
+  .page-review .rv-btn {
+    padding: 0 12px;
+    font-weight: 500;
+  }
+  .page-review .rv-btn:hover:not(:disabled),
+  .page-review .rv-land-more:hover:not(:disabled),
+  .page-review .rv-land-more[aria-expanded="true"] {
+    border-color: var(--color-btn-secondary-border-hover);
+    background: var(--color-btn-secondary-hover);
+    color: var(--color-console-ink-95);
+  }
+  .page-review .rv-primary:disabled,
+  .page-review .rv-btn:disabled {
+    border-color: var(--color-console-line-strong);
+    background: var(--color-console-bg-2);
+    box-shadow: none;
+    color: var(--color-console-ink-50);
+    font-weight: 400;
+    cursor: not-allowed;
+  }
+  .page-review .rv-primary:focus-visible,
+  .page-review .rv-btn:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 2px;
+  }
+  /* "You gave LGTM": the reviewer's approval as a quiet status. */
+  .page-review .rv-given {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid color-mix(in srgb, var(--color-console-add) 45%, transparent);
+    border-radius: 4px;
+    color: var(--color-console-add);
+  }
+  /* A non-member's LGTM, which the landing policy never counts: no green,
+     and a muted "not counted" in the button. */
+  .page-review .rv-uncounted {
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    font-weight: 400;
+  }
+  .page-review .rv-given.is-uncounted {
+    border-color: var(--color-console-line-strong);
+    color: var(--color-console-ink-80);
+  }
+  .page-review button.rv-given.is-uncounted:hover:not(:disabled),
+  .page-review button.rv-given.is-uncounted[aria-expanded="true"] {
+    background: var(--color-console-bg-2);
+  }
+  .page-review button.rv-given.is-uncounted .rv-land-caret {
+    color: var(--color-console-ink-50);
+  }
+  /* "You requested changes" on a PR-synced review: the same quiet status
+     in amber. */
+  .page-review .rv-given.is-changes {
+    border-color: color-mix(in srgb, var(--color-console-amber) 45%, transparent);
+    color: var(--color-console-amber);
+  }
+  /* The owner bypass at the foot of the status popover: a repo owner landing
+     past unmet LGTMs or required checks. Amber, set apart from the gates,
+     and it names each gate it skips. */
+  .page-review .rv-bypass {
+    margin: 6px 0 -6px;
+    padding: 2px 0 10px;
+    border-top: 1px dashed color-mix(in srgb, var(--color-console-amber) 55%, transparent);
+    background: color-mix(in srgb, var(--color-console-amber) 6%, transparent);
+  }
+  /* Its dashed edge is the separator: no rule above it, and none at the
+     top of a menu. */
+  .page-review .rv-pop-hr:has(+ .rv-bypass) {
+    display: none;
+  }
+  .page-review .rv-bypass:first-child {
+    margin-top: -6px;
+    border-top: 0;
+  }
+  .page-review .rv-bypass .rv-pop-sec {
+    color: var(--color-console-amber);
+  }
+  .page-review .rv-bypass-skip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 12px;
+    color: var(--color-console-ink-80);
+  }
+  .page-review .rv-bypass-skip > .rv-i {
+    color: var(--color-console-amber);
+  }
+  .page-review .rv-bypass-act {
+    display: flex;
+    justify-content: flex-end;
+    padding: 6px 12px 0;
+  }
+  .page-review .rv-bypass-btn {
+    border-color: color-mix(in srgb, var(--color-console-amber) 60%, transparent);
+    background: color-mix(in srgb, var(--color-console-amber) 12%, transparent);
+    color: var(--color-console-amber);
+  }
+  .page-review .rv-bypass-btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-console-amber) 20%, transparent);
+  }
+  /* A repo owner who is not the author: "You gave LGTM" opens their stack
+     menu, so it is a button whose caret never hides. */
+  .page-review button.rv-given {
+    padding: 0 8px 0 12px;
+    background: transparent;
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .page-review button.rv-given:hover:not(:disabled),
+  .page-review button.rv-given[aria-expanded="true"] {
+    background: color-mix(in srgb, var(--color-console-add) 10%, transparent);
+  }
+  .page-review button.rv-given .rv-land-caret {
+    color: color-mix(in srgb, var(--color-console-add) 70%, transparent);
+  }
+  .page-review button.rv-given:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 2px;
+  }
+  /* A menu toggle whose label carries an icon (the stack menu's
+     Auto-merge). */
+  .page-review .rv-tl {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .page-review .rv-pop-opt.rv-toggle-row .rv-merge {
+    color: var(--color-console-blue);
+  }
+  /* Auto-merge. The author's toggle is a raised button that turns blue
+     (pressed) while it is armed; a reviewer sees a quiet note. */
+  .page-review .rv-btn[aria-pressed="true"] {
+    border-color: color-mix(in srgb, var(--color-console-blue) 55%, transparent);
+    background: var(--color-console-blue-bg);
+    box-shadow: var(--shadow-btn-pressed);
+  }
+  .page-review .rv-land.is-split .rv-btn[aria-pressed="true"] + .rv-land-more {
+    border-color: color-mix(in srgb, var(--color-console-blue) 55%, transparent);
+  }
+  /* Land as owner: its caret takes the button's green, so the split reads
+     as one control. */
+  .page-review
+    .rv-land.is-split
+    .rv-primary[data-action="land-owner"]:not(:disabled)
+    + .rv-land-more {
+    --gs-btn-fill: var(--color-btn-land-fill, var(--color-console-add));
+    border-color: color-mix(in srgb, var(--gs-btn-fill) 82%, #000);
+    background: var(--gs-btn-fill);
+    box-shadow:
+      var(--shadow-btn-fill),
+      inset 1px 0 0 color-mix(in srgb, #000 18%, transparent);
+    color: var(--color-btn-on-land, var(--color-btn-on-fill));
+  }
+  .page-review
+    .rv-land.is-split
+    .rv-primary[data-action="land-owner"]:not(:disabled)
+    + .rv-land-more:is(:hover:not(:disabled), [aria-expanded="true"]) {
+    background: color-mix(in srgb, var(--gs-btn-fill) 86%, var(--color-console-ink-95));
+    color: var(--color-btn-on-land, var(--color-btn-on-fill));
+  }
+  .page-review .rv-btn > .rv-merge,
+  .page-review .rv-automerge-note > .rv-merge {
+    color: var(--color-console-blue);
+  }
+  .page-review .rv-automerge-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--color-console-ink-65);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .page-review .rv-run-ci::before {
+    content: "";
+    border-style: solid;
+    border-width: 4.5px 0 4.5px 7px;
+    border-color: transparent transparent transparent var(--color-console-blue);
+  }
+  /* Approve CI on a contributor's lane whose change touches the files CI
+     setup reads: amber, a warning triangle for the play mark, and a card
+     above it on hover or focus naming those files. */
+  .page-review .rv-btn.rv-ci-warn {
+    border-color: color-mix(in srgb, var(--color-console-amber) 60%, transparent);
+    background: color-mix(in srgb, var(--color-console-amber) 12%, var(--color-console-bg-2));
+    box-shadow: none;
+    color: var(--color-console-amber);
+  }
+  .page-review .rv-btn.rv-ci-warn:hover:not(:disabled),
+  .page-review .rv-btn.rv-ci-warn:focus-visible {
+    border-color: color-mix(in srgb, var(--color-console-amber) 60%, transparent);
+    background: color-mix(in srgb, var(--color-console-amber) 18%, var(--color-console-bg-2));
+    color: var(--color-console-amber);
+  }
+  .page-review .rv-ci-files {
+    display: none;
+    width: 380px;
+  }
+  .page-review .rv-land:hover > .rv-ci-files,
+  .page-review .rv-land:focus-within > .rv-ci-files {
+    display: block;
+  }
+  /* Bridges the gap above the button so the pointer keeps hover on its way
+     up into the card and can scroll a long list. */
+  .page-review .rv-land:has(> .rv-ci-files)::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    height: 10px;
+  }
+  .page-review .rv-ci-files-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 2px;
+    padding: 6px 12px 8px;
+    border-bottom: 1px solid var(--color-console-line);
+    color: var(--color-console-amber);
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+  .page-review .rv-ci-files-head > .rv-i {
+    margin-top: 2px;
+  }
+  .page-review .rv-check-row.rv-ci-file {
+    grid-template-columns: 12px minmax(0, 1fr) auto;
+  }
+  .page-review .rv-ci-file > .rv-i {
+    color: var(--color-console-amber);
+  }
+  .page-review .rv-ci-add {
+    color: var(--color-console-add);
+  }
+  .page-review .rv-ci-del {
+    color: var(--color-console-del);
+  }
+  /* Cancel CI while an approved lane tip's checks run: a quiet button. */
+  .page-review .rv-btn.rv-ci-cancel {
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-console-ink-65);
+    font-weight: 400;
+  }
+  .page-review .rv-btn.rv-ci-cancel:hover:not(:disabled) {
+    background: var(--color-console-bg-2);
+    color: var(--color-console-ink-95);
+  }
+  /* The status popover's line about a lane's CI approval, under the
+     required checks, in line with the check names. */
+  .page-review .rv-pop-note.rv-ci-note {
+    margin: 2px 12px 6px 42px;
+  }
+  .page-review .rv-status {
+    font-size: 11px;
+  }
+  .page-review .rv-land {
+    position: relative;
+    display: flex;
+  }
+  /* Split button: "Land 3 reviews" plus a caret that opens the Land menu. */
+  .page-review .rv-land.is-split .rv-land-btn {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  .page-review .rv-land-more {
+    width: 26px;
+    height: 32px;
+    padding: 0;
+    border-left: 0;
+    border-radius: 0 4px 4px 0;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .page-review .rv-land-caret {
+    width: 12px;
+    height: 12px;
+    transition: transform 0.15s ease;
+  }
+  .page-review .rv-land-more:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 2px;
+  }
+  .page-review .rv-land-menu {
+    width: 360px;
+  }
+  .page-review .rv-land-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 10px;
+    padding: 7px 12px;
+  }
+  .page-review .rv-land-row .id {
+    color: var(--color-console-ink-95);
+  }
+  .page-review .rv-land-row .dim {
+    color: var(--color-console-ink-50);
+    font-size: 11px;
+  }
+  .page-review .rv-land-row small {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 1px;
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+  }
+  .page-review .rv-land-row small > .rv-i {
+    width: 11px;
+    height: 11px;
+  }
+  .page-review .rv-menu {
+    width: 300px;
+  }
+  /* A menu item's icon centers on its one-line label. */
+  .page-review .rv-menu .rv-pop-opt {
+    align-items: center;
+  }
+  .page-review .rv-pop-opt.is-danger {
+    color: var(--color-console-del);
+  }
+  /* Destructive menu items (abandon, close a PR): an icon in the menu's
+     leading column, a quiet red that strengthens on hover and focus. */
+  .page-review .rv-pop-opt.rv-danger-opt {
+    align-items: center;
+    color: color-mix(in srgb, var(--color-console-del) 80%, var(--color-console-ink-80));
+  }
+  .page-review .rv-pop-opt.rv-danger-opt > .rv-i {
+    color: color-mix(in srgb, var(--color-console-del) 70%, transparent);
+  }
+  .page-review .rv-pop-opt.rv-danger-opt .dim {
+    color: var(--color-console-ink-50);
+  }
+  .page-review .rv-pop-opt.rv-danger-opt:hover:not(:disabled),
+  .page-review .rv-pop-opt.rv-danger-opt:focus-visible {
+    background: color-mix(in srgb, var(--color-console-del) 10%, transparent);
+    color: var(--color-console-del);
+  }
+  .page-review .rv-pop-opt.rv-danger-opt:hover:not(:disabled) > .rv-i,
+  .page-review .rv-pop-opt.rv-danger-opt:focus-visible > .rv-i {
+    color: var(--color-console-del);
+  }
+  /* What a destructive confirm does to the commits, in one line. */
+  .page-review .rv-confirm .rv-consequence {
+    margin: 0;
+    padding: 6px 8px;
+    border-left: 2px solid color-mix(in srgb, var(--color-console-amber) 70%, transparent);
+    background: color-mix(in srgb, var(--color-console-amber) 7%, transparent);
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .page-review .rv-pop-opt:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+  /* Menu toggle row: label + subtitle on the left, a switch on the right. */
+  .page-review .rv-pop-opt.rv-toggle-row {
+    grid-template-columns: minmax(0, 1fr) 28px;
+    align-items: center;
+  }
+  .page-review .rv-switch {
+    position: relative;
+    width: 26px;
+    height: 14px;
+    border-radius: 7px;
+    background: var(--color-console-ink-22);
+  }
+  .page-review .rv-switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--color-console-ink-65);
+    transition: transform 0.12s ease;
+  }
+  .page-review .rv-switch.is-on {
+    background: var(--color-console-blue);
+  }
+  .page-review .rv-switch.is-on::after {
+    background: var(--color-console-bg-0);
+    transform: translateX(12px);
+  }
+  /* Confirm steps (land, abandon, PR merge/close) and action errors open in
+     a panel anchored above the bar's right edge. */
+  .page-review .rv-confirm {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 10px);
+    z-index: 30;
+    display: grid;
+    gap: 8px;
+    width: min(380px, calc(100vw - 32px));
+    padding: 12px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-2);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    white-space: normal;
+  }
+  .page-review .rv-confirm :where(button, a, label, span, small, p) {
+    white-space: normal;
+  }
+  .page-review .rv-confirm .action-panel-strategy {
+    background: var(--color-console-bg-1);
+  }
+  /* Revert on a landed review: its picker lists the landed stack ("Revert up
+     to") and names the new branch, in the confirm textarea's recipe. */
+  .page-review .rv-btn > .rv-rev {
+    color: var(--color-console-ink-65);
+  }
+  .page-review .rv-confirm .rv-input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 30px;
+    padding: 0 9px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    background: var(--color-console-bg-0);
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+  }
+  .page-review .rv-confirm .action-panel-strategy-label .dim {
+    color: var(--color-console-ink-50);
+  }
+  .page-review .rv-error-panel {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .page-review .rv-error-dismiss {
+    display: inline-flex;
+    padding: 2px;
+    border: 0;
+    background: transparent;
+    color: var(--color-console-ink-50);
+    cursor: pointer;
+  }
+
+  /* ── Shrink steps ─────────────────────────────────────────────────────────
+   * Container queries on the bar's own width (the rail and focus mode change
+   * the pane width, so the viewport says nothing). Nothing wraps:
+   *   wide    everything spelled out;
+   *   medium  check counts without words, "1 of 3 open", carets dropped,
+   *           "Land 3 reviews" kept, "Publish 2" for pending drafts;
+   *   narrow  "P4 vs R802", dots + counts, arrows + "1/3", "Land 3".
+   * A bar whose content outgrows its step takes the narrow wording early
+   * ("Tight fit" below).                                                  */
+  @container rv-bar (max-width: 1100px) {
+    .page-review .c__rv-bar .bw-wide,
+    .page-review .c__rv-bar .rv-caret {
+      display: none;
+    }
+    .page-review .c__rv-bar .bw-med,
+    .page-review .c__rv-bar .bw-compact {
+      display: inline;
+    }
+  }
+  /* Tight fit (barFit.ts). The width steps above assume a typical bar, but
+     what the bar holds varies: a pending draft, the open-thread jump, CI
+     checks, a stacked review's "vs parent R802" and "Land 3 reviews" each
+     add width. When the medium wording does not fit, the compare control
+     used to absorb the shortfall and ellipsize into fragments ("Patch 1 o |
+     vs R…") while the primary action slid off the edge. barFit measures the
+     bar instead and sets data-fit="tight" while the current wording
+     overflows, and the bar takes the narrow wording early. */
+  .page-review .c__rv-bar[data-fit="tight"] :is(.bw-wide, .bw-full, .bw-med) {
+    display: none;
+  }
+  .page-review .c__rv-bar[data-fit="tight"] :is(.bw-short, .bw-compact) {
+    display: inline;
+  }
+  .page-review .c__rv-bar[data-fit="tight"] .rv-tnav-btn {
+    justify-content: center;
+    width: 24px;
+    padding: 0;
+  }
+  .page-review .c__rv-bar[data-fit="tight"] .rv-tnav-label {
+    width: 5ch;
+  }
+  @container rv-bar (max-width: 720px) {
+    .page-review .c__rv-bar .bw-full,
+    .page-review .c__rv-bar .bw-med {
+      display: none;
+    }
+    .page-review .c__rv-bar .bw-short {
+      display: inline;
+    }
+    .page-review .rv-bar-row > .rv-bar-sep {
+      margin: 0 2px;
+    }
+    .page-review .rv-seg-btn {
+      gap: 5px;
+      padding: 0 8px;
+    }
+    .page-review .rv-st {
+      gap: 6px;
+      padding: 0 8px;
+    }
+    .page-review .rv-tnav-btn {
+      justify-content: center;
+      width: 24px;
+      padding: 0;
+    }
+    .page-review .rv-tnav-label {
+      width: 5ch;
+    }
+    .page-review .rv-primary {
+      padding: 0 12px;
+    }
+    .page-review .rv-given {
+      padding: 0 10px;
+    }
+    .page-review button.rv-given {
+      padding: 0 8px 0 10px;
+    }
+  }
+  /* Phone widths: the gutters and gaps tighten further so the actions keep
+     their room. */
+  @container rv-bar (max-width: 480px) {
+    .page-review .rv-bar-row {
+      gap: 4px;
+      padding: 0 8px;
+    }
+    .page-review .rv-bar-row > .rv-bar-sep {
+      display: none;
+    }
+    .page-review .rv-seg-btn {
+      padding: 0 6px;
+    }
+    .page-review .rv-st {
+      padding: 0 6px;
+    }
+    /* The thread jump keeps its arrows (and p/n); its count gives way
+       before the compare control does. */
+    .page-review .rv-tnav-label {
+      display: none;
+    }
+    /* Popovers and confirms span the bar instead of hanging off their own
+       control: a control sitting mid-bar left a 240px+ menu nowhere to go
+       but off-screen. Unpositioning the wrappers makes the sticky
+       bar their containing block. */
+    .page-review .c__rv-bar :is(.rv-compare, .rv-st-wrap, .rv-actions, .rv-land) {
+      position: static;
+    }
+    .page-review .c__rv-bar :is(.rv-pop, .rv-confirm) {
+      right: 8px;
+      left: 8px;
+      width: auto;
+      min-width: 0;
+      max-width: none;
+    }
+  }
+
+  /* ── Diff section ──────────────────────────────────────────────────────── */
+  /* No heading row: a rule under the header, then the diff-viewer island's
+     controls row (layout modes left, collapse/expand all right). */
+  .page-review .c__rv-diff-section {
+    margin-top: 4px;
+    padding-top: 12px;
+    border-top: 1px solid var(--color-console-line-strong);
+  }
+  /* Focus mode hides the header and floats the rail's drawer toggle over the
+     pane's top-left corner, level with the controls row (4px section margin
+     under the 8px pane padding); keep the layout modes clear of it. */
+  .page-review .c__rv.is-focus .diff-viewer-toolbar {
+    padding-left: 40px;
+  }
+  .page-review .c__rv.is-focus .c__rv-diff-section {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  /* Light theme: the dark-tuned drop shadows read as smudges on white. */
+  [data-theme="light"] .page-review .c__rv-bar {
+    box-shadow: 0 -6px 18px rgba(20, 24, 31, 0.08);
+  }
+  [data-theme="light"] .page-review .rv-pop,
+  [data-theme="light"] .page-review .rv-confirm {
+    box-shadow: 0 10px 28px rgba(20, 24, 31, 0.16);
+  }
+}

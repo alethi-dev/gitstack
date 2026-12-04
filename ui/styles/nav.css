@@ -1,0 +1,60 @@
+/* The StackLogo mark and the demo tour launcher. */
+@layer components {
+  /* .stack-logo sizes the StackLogo mark on console and login pages.
+   * .session-nav-link is the demo pages' "Take a tour" launcher; the
+   * .page-console rules below restyle it for the console top bar. */
+  .stack-logo {
+    display: block;
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+  }
+  /* The shared StackLogo mark is nav-sized (22px); the login page drops it into
+   * a larger badge, so scale it to a fraction of that badge instead of a fixed
+   * size. Sizing relative to the container keeps the logo centered with even
+   * padding at whatever the badge dimensions become, rather than pinning a
+   * magic number that has to stay in sync with the badge by hand. */
+  .page-login .stack-logo {
+    width: 60%;
+    height: 60%;
+  }
+  .session-nav-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .session-nav-link:hover {
+    border-color: var(--color-border-hover);
+    background: var(--color-bg-hover);
+    text-decoration: none;
+  }
+
+  /* ── Console tour launcher ───────────────────────────────────────────────
+   * Overrides the base .session-nav-link inside .page-console.               */
+  .page-console .session-nav-link {
+    min-height: 24px;
+    padding: 0 8px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    background: var(--color-console-bg-2);
+    color: var(--color-console-ink-65);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .page-console .session-nav-link:hover {
+    border-color: rgba(90, 160, 255, 0.5);
+    background: var(--color-console-blue-bg);
+    color: var(--color-console-blue);
+    text-decoration: none;
+  }
+}

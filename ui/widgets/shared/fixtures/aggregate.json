@@ -1,0 +1,87 @@
+{
+  "review_id": "R5",
+  "repo": "joel/gitstack",
+  "branch_name": "feat/foo",
+  "base_branch": "main",
+  "position_in_stack": 1,
+  "stack_size": 2,
+  "title": "Add file list to review viewer",
+  "status": "open",
+  "created_at": "2026-05-22T10:00:00Z",
+  "updated_at": "2026-05-22T10:00:00Z",
+  "activity_at": "2026-05-22T10:00:00Z",
+  "default_merge_kind": "squash",
+  "author": {
+    "ulid": "01H000AUTHOR",
+    "handle": "joel",
+    "name": "Joel",
+    "avatar_url": ""
+  },
+  "reviewers": [
+    {
+      "ulid": "01H000ALICE",
+      "handle": "alice",
+      "name": "Alice",
+      "avatar_url": ""
+    }
+  ],
+  "patchsets": [
+    {
+      "num": 1,
+      "kind": "initial",
+      "tip_sha": "aaa1111",
+      "tip_tree_sha": "ttt1111",
+      "base_sha": "bbb1111",
+      "base_tree_sha": "tbb1111",
+      "commit_shas": ["aaa1111"],
+      "branch_push_id": "push-1",
+      "created_at": "2026-05-22T10:00:00Z",
+      "pushed_by": {
+        "ulid": "01H000AUTHOR",
+        "handle": "joel",
+        "name": "Joel",
+        "avatar_url": ""
+      }
+    }
+  ],
+  "comments": [],
+  "lgtms": [],
+  "re_review_requests": [],
+  "manifest": {
+    "branch": "feat/foo",
+    "branch_tip": "aaa1111",
+    "reviews": [
+      {
+        "review_id": "R5",
+        "tip_sha": "aaa1111"
+      }
+    ],
+    "resolves": []
+  },
+  "capabilities": {
+    "can_write": true,
+    "can_land": false,
+    "land_blocked_by": "no_lgtm",
+    "land_review_count": 0,
+    "can_abandon": true,
+    "can_lgtm": false,
+    "can_withdraw_lgtm": false,
+    "can_request_re_review": false,
+    "can_comment": true,
+    "re_review_eligible_addressees": [],
+    "resolvable_thread_ids": [],
+    "splittable_at_shas": [],
+    "mergeable_with_lower": null,
+    "mergeable_with_upper": null,
+    "reorderable": false,
+    "editable_comment_ids": [],
+    "deletable_comment_ids": [],
+    "is_pr_synced": false,
+    "can_eject": false,
+    "can_merge_pr": false,
+    "can_close_pr": false,
+    "can_comment_pr": false,
+    "can_comment_pr_inline": false,
+    "can_set_automerge": true
+  }
+}

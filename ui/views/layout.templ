@@ -1,0 +1,207 @@
+package views
+
+import (
+	"github.com/alethi-dev/gitstack/internal/buildinfo"
+	"github.com/alethi-dev/gitstack/ui"
+	"github.com/alethi-dev/gitstack/ui/theme"
+)
+
+// pageHead is the shared <head> for the console shells (ConsoleLayout), so
+// the CSRF wiring, htmx load, and the htmx body-class sync stay defined in
+// exactly one place.
+//
+// The CSRF token is embedded as <meta name="csrf-token"> and attached
+// to every htmx-issued request by the `htmx:configRequest` listener in
+// /static/shell.js (loaded with defer). Solid widget mutations read the
+// same meta tag via widgets/shared/csrf.ts. Bearer/Basic-auth callers
+// are exempt at the middleware layer.
+templ pageHead(title string, csrf string) {
+	<head>
+		<meta charset="UTF-8"/>
+		<meta name="viewport" content="width=device-width, initial-scale=1"/>
+		<meta name="csrf-token" content={ csrf }/>
+		// Every page asset's fingerprint in one value: shell.js reloads in
+		// full when a boosted navigation brings a different one (a deploy
+		// changed the scripts this tab is still running).
+		<meta name="gs-page-version" content={ ui.PageVersion() }/>
+		// No executable inline scripts ride along in boosted swaps: pages that
+		// need per-page script either reference external same-origin files
+		// (CSP script-src 'self'; e.g. github-cards.js, settings.js) or are
+		// full document loads (login: its inline scripts run under their own
+		// response's nonce). That keeps the document's CSP nonce out of the
+		// swap path entirely — no meta round-trip, no htmx re-stamping.
+		<title>{ title } · gitstack</title>
+		@pageMetaHead(title)
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
+		<link rel="stylesheet" href={ ui.AssetURL("app.css") }/>
+		// The two faces nearly every console page paints with, preloaded after
+		// the stylesheet so they don't compete with it. The faces use
+		// font-display: optional, so a face that misses the first paint is
+		// skipped for that page view; the other weights load on demand.
+		// Preload URLs must match app.css's versioned font URLs exactly.
+		<link rel="preload" href={ ui.FontURL("IBMPlexSans-Regular.woff2") } as="font" type="font/woff2" crossorigin/>
+		<link rel="preload" href={ ui.FontURL("IBMPlexMono-Regular.woff2") } as="font" type="font/woff2" crossorigin/>
+		<script src={ ui.AssetURL("vendor/htmx.min.js") } defer></script>
+		<script src={ ui.AssetURL("theme.js") } defer></script>
+		<script src={ ui.AssetURL("shell.js") } defer></script>
+		@adminShortcutScript()
+		@debugInfoHead()
+		@analyticsHead(false)
+	</head>
+}
+
+// pageMetaHead is the page's description, canonical URL and share tags
+// (page_meta.go). Without a canonical address it renders only the
+// description, since og:url and og:image must be absolute; without a card
+// it renders no image tags and the small X card. og:url keeps
+// the request's utm_* tags (WithShareCampaign); the canonical never does.
+templ pageMetaHead(title string) {
+	if d := pageDescriptionFrom(ctx); d != "" {
+		<meta name="description" content={ d }/>
+	}
+	if u, ok := pageURLFrom(ctx); ok {
+		<link rel="canonical" href={ u.Origin + u.Path }/>
+		<meta property="og:site_name" content="GitStack"/>
+		<meta property="og:type" content="website"/>
+		<meta property="og:title" content={ title }/>
+		if d := pageDescriptionFrom(ctx); d != "" {
+			<meta property="og:description" content={ d }/>
+		}
+		<meta property="og:url" content={ shareURL(ctx, u.Origin+u.Path) }/>
+		if img := pageImageURL(ctx, u.Origin); img != "" {
+			<meta property="og:image" content={ img }/>
+			<meta property="og:image:width" content="1200"/>
+			<meta property="og:image:height" content="630"/>
+			<meta name="twitter:card" content="summary_large_image"/>
+			<meta name="twitter:image" content={ img }/>
+		} else {
+			<meta name="twitter:card" content="summary"/>
+		}
+		<meta name="twitter:title" content={ title }/>
+		if d := pageDescriptionFrom(ctx); d != "" {
+			<meta name="twitter:description" content={ d }/>
+		}
+	}
+}
+
+// analyticsHead is the PostHog page config (see analytics.go) shared by the
+// console's pageHead and the public site's SiteHead. site marks the page as
+// part of the public site, where the client keeps no cookies or storage
+// (ui/widgets/analytics/posthog.ts).
+templ analyticsHead(site bool) {
+	if a, ok := analyticsFrom(ctx); ok {
+		<meta name="posthog-key" content={ a.Key }/>
+		// The server build every client event carries (app_build).
+		<meta name="posthog-build" content={ buildinfo.Version }/>
+		if a.Route != "" {
+			// The page's route pattern (/{ns}/{repo}/reviews/{id}), so
+			// browser timings group by page rather than by raw URL.
+			<meta name="posthog-route" content={ a.Route }/>
+		}
+		if a.UserULID != "" {
+			<meta name="posthog-user" content={ a.UserULID }/>
+			<meta name="posthog-handle" content={ a.UserHandle }/>
+		}
+		if site {
+			<meta name="posthog-site" content="true"/>
+		}
+		if a.Country != "" {
+			// Cookieless events carry no IP to geolocate, so anonymous
+			// site visitors send their country instead.
+			<meta name="posthog-country" content={ a.Country }/>
+		}
+		<script type="module" src={ a.Src }></script>
+	}
+}
+
+// debugInfoHead carries the facts the "Copy debug info" buttons put on the
+// clipboard (debug-info.js reads them at click time), in one place for every
+// page: the server build, the viewer's handle, and the gs version their
+// devices last reported. Signed-in viewers only, like the buttons.
+templ debugInfoHead() {
+	if v := navFrom(ctx).Viewer; v != nil {
+		<meta name="gs-debug-build" content={ buildinfo.Version }/>
+		<meta name="gs-debug-account" content={ v.Handle }/>
+		if v.GSVersion != "" {
+			<meta name="gs-debug-gs" content={ v.GSVersion }/>
+		}
+		<script src={ ui.AssetURL("debug-info.js") } defer></script>
+	}
+}
+
+// DemoTourButton launches the onboarding tour. The relative "?tour=onboarding"
+// href keeps the current path and only sets the query, so the tour starts at the
+// step matching the page the visitor is on (see ui-tour/index.ts defaultStartStep)
+// rather than jumping back to the beginning. hx-boost is disabled so the browser
+// does a full navigation and shell.js re-evaluates ?tour= to load the widget.
+// Shown only on demo pages (DemoMode).
+templ DemoTourButton() {
+	<a class="session-nav-link whitespace-nowrap" href="?tour=onboarding" hx-boost="false" data-demo-tour-launch>Take a tour</a>
+}
+
+// StackLogo is the GitStack mark from the marketing site: an isometric stack
+// of three review plates. Kept inline so SSR pages do not need an extra asset
+// fetch before the nav renders.
+templ StackLogo() {
+	@stackLogoSVG("stack-logo")
+}
+
+// StackLogoSized is StackLogo with extra classes, such as a size utility
+// for a mark drawn larger than the nav's.
+templ StackLogoSized(cls string) {
+	@stackLogoSVG("stack-logo " + cls)
+}
+
+templ stackLogoSVG(class string) {
+	<svg
+		class={ class }
+		viewBox="0 0 64 64"
+		aria-hidden="true"
+		focusable="false"
+	>
+		<defs>
+			<linearGradient id="stack-logo-top" x1="0" y1="0" x2="0.6" y2="1">
+				<stop offset="0%" stop-color="#7dd3fc"></stop>
+				<stop offset="100%" stop-color="#3b82f6"></stop>
+			</linearGradient>
+		</defs>
+		<path d="M9 44 L32 55.5 L32 58.5 L9 47 Z" fill="#34c56f" fill-opacity="0.16" stroke="#34c56f" stroke-width="2" stroke-linejoin="round"></path>
+		<path d="M32 55.5 L55 44 L55 47 L32 58.5 Z" fill="#34c56f" fill-opacity="0.24" stroke="#34c56f" stroke-width="2" stroke-linejoin="round"></path>
+		<path d="M32 32.5 L55 44 L32 55.5 L9 44 Z" fill="#34c56f" fill-opacity="0.10" stroke="#34c56f" stroke-width="2" stroke-linejoin="round"></path>
+		<path d="M15 39 L32 47.5 L32 52.5 L15 44 Z" fill="#1e3a8a"></path>
+		<path d="M32 47.5 L49 39 L49 44 L32 52.5 Z" fill="#1e40af"></path>
+		<path d="M32 30.5 L49 39 L32 47.5 L15 39 Z" fill="url(#stack-logo-top)"></path>
+		<path d="M15 28 L32 36.5 L32 41.5 L15 33 Z" fill="#1e3a8a"></path>
+		<path d="M32 36.5 L49 28 L49 33 L32 41.5 Z" fill="#1e40af"></path>
+		<path d="M32 19.5 L49 28 L32 36.5 L15 28 Z" fill="url(#stack-logo-top)"></path>
+		<path d="M15 17 L32 25.5 L32 30.5 L15 22 Z" fill="#1e3a8a"></path>
+		<path d="M32 25.5 L49 17 L49 22 L32 30.5 Z" fill="#1e40af"></path>
+		<path d="M32 8.5 L49 17 L32 25.5 L15 17 Z" fill="url(#stack-logo-top)"></path>
+	</svg>
+}
+
+// ConsoleLayout is for full-bleed product surfaces that own their page chrome.
+// Pages pass a body class so their dark, dense treatment stays scoped.
+templ ConsoleLayout(title string, csrf string, bodyClass string) {
+	<!DOCTYPE html>
+	<html
+		lang="en"
+		data-theme={ theme.FromContext(ctx) }
+		if theme.PaletteFromContext(ctx) == theme.Vivid {
+			data-palette={ theme.Vivid }
+		}
+		{ codePanelRootAttrs(ctx)... }
+	>
+		@pageHead(title, csrf)
+		<body hx-boost="true" class={ bodyClass }>
+			<span hidden data-body-class={ bodyClass }></span>
+			{ children... }
+			// Feedback is signed-in only (SignedIn is stamped by the page
+			// wrapper; csrf is not a signed-in signal): no dialog shell for
+			// anonymous visitors, including the login and demo pages.
+			if SignedIn(ctx) {
+				@FeedbackShell()
+			}
+		</body>
+	</html>
+}

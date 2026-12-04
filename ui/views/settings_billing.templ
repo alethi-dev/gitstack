@@ -1,0 +1,415 @@
+package views
+
+import "strconv"
+
+// SettingsBillingData is the Plan and billing section of /settings.
+type SettingsBillingData struct {
+	// Namespace is the viewer's own handle -- the /buy?ns= upgrade link and
+	// the portal POST route both key off it. On the org settings page it is
+	// the org handle.
+	Namespace string
+	// Org is true when the section renders on an org's settings page: the
+	// copy speaks about the org namespace, the plan card shows its seats,
+	// and the portal POST goes to the org's route.
+	Org bool
+	// PlanUnavailable is true when the org's plan tier could not be read.
+	// The card then says so instead of claiming a (wrong) plan.
+	PlanUnavailable bool
+	// Enabled is false when Stripe billing is not configured on this server
+	// at all (no secret key) -- every other field is then irrelevant and the
+	// card renders a single "not enabled" line.
+	Enabled bool
+	State   BillingState
+	// Error is a human-readable banner for a failed portal POST redirect
+	// (e.g. no billing customer yet).
+	Error string
+	// FreeSummary is the Free plan's allowance line ("3 repositories, 3
+	// private collaborators, 1.0 GiB of storage."), built by the server from
+	// the plan catalog so the page cannot drift from the real limits.
+	FreeSummary string
+	// Storage is the namespace's storage pool usage (#229). Zero value
+	// (Known false) renders no storage row -- which is also what a server
+	// with no storage seam wired gets.
+	Storage StorageUsage
+	// ReadOnly is true when the namespace is actually frozen for writes over
+	// its storage pool: over the cap AND the server enforcing plans. Only
+	// then may the page say repos are read only.
+	ReadOnly bool
+	// Counts is the namespace's repo, member, and sync usage (#241). Each
+	// row's zero value renders nothing, so an unwired seam degrades to fewer
+	// rows rather than to zeroes. Seats is never a usage row: a personal
+	// namespace has no org membership rows, and an org's seats sit in the
+	// plan card and the Members section.
+	Counts NamespaceCounts
+	// SyncResets is the first day of next month (UTC), when the monthly
+	// sync-operation allowance resets, e.g. "Oct 1".
+	SyncResets string
+	// Orgs are the organizations the viewer owns. The panel is hidden when
+	// there are none: orgs where the viewer is only a member are billed to
+	// their owners.
+	Orgs []SettingsOwnedOrg
+	// Rail is the section's rail line.
+	Rail SettingsRailItem
+}
+
+// SettingsOwnedOrg is one row of the "Organizations you own" panel. The
+// server writes the status line; the template only picks the actions.
+type SettingsOwnedOrg struct {
+	Handle string
+	// AvatarURL is the org's GitHub avatar; "" draws initials.
+	AvatarURL string
+	// Tier is the plan label ("Pro", "Free", "Enterprise").
+	Tier string
+	// Line is the seats and renewal (or trouble) summary, and LineTone its
+	// color: gray normally, amber at the seat limit, red on a failed payment.
+	Line     string
+	LineTone SettingsTone
+	// Upgrade shows the Upgrade button (a Free org at its seat limit).
+	Upgrade bool
+	// UpdatePayment shows the Update payment button (a Pro org in its
+	// payment grace period).
+	UpdatePayment bool
+}
+
+// SettingsUsageRow is one usage meter row, assembled from the count and
+// storage figures by SettingsUsageRows.
+type SettingsUsageRow struct {
+	// Key names the row for tests and styling hooks ("repos", "members",
+	// "storage", "sync").
+	Key   string
+	Label string
+	// Short is the row's name inside a sentence, e.g. the rail line
+	// "Pro, collaborators 9 of 10".
+	Short  string
+	Figure string
+	// Note is the line under the label; NoteTone is gray for a plain
+	// subtitle, amber at the limit, red when over.
+	Note     string
+	NoteTone SettingsTone
+	// Limited is false on an unlimited tier: the row then shows "No limit"
+	// in place of the meter.
+	Limited bool
+	Percent int
+	// Tone is the meter color: blue normally, amber at 90% or at the limit,
+	// red when over.
+	Tone SettingsTone
+	// Over and AtLimit keep the storage and count rows' own markers for the
+	// tests that pin them.
+	Over    bool
+	AtLimit bool
+}
+
+// meterTone is the shared meter color rule: red past the ceiling, amber at
+// 90% of it or at it, blue otherwise.
+func meterTone(over, atLimit bool, percent int) SettingsTone {
+	switch {
+	case over:
+		return ToneRed
+	case atLimit || percent >= 90:
+		return ToneAmber
+	default:
+		return ToneBlue
+	}
+}
+
+// SettingsUsageRows is the section's usage meters in display order. A row
+// whose figure is unknown is left out (see CountUsage.Known). The server's
+// rail line reads the same rows, so the two can never disagree.
+func SettingsUsageRows(d SettingsBillingData) []SettingsUsageRow {
+	var rows []SettingsUsageRow
+	count := func(key, label, short string, u CountUsage, limitNote, subtitle string) {
+		if !u.Known {
+			return
+		}
+		r := SettingsUsageRow{
+			Key: key, Label: label, Short: short, Figure: countFigure(u),
+			Limited: u.Limit != "", Percent: u.Percent, Over: u.Over, AtLimit: u.AtLimit,
+			Note: subtitle, NoteTone: ToneGray,
+		}
+		r.Tone = meterTone(u.Over, u.AtLimit, u.Percent)
+		if limitNote != "" {
+			r.Note, r.NoteTone = limitNote, r.Tone
+		}
+		rows = append(rows, r)
+	}
+	count("repos", "Repositories", "repositories", d.Counts.Repos, repoCountNote(d.Counts.Repos), "")
+	count("members", "Collaborators on private repos", "collaborators", d.Counts.Members, memberCountNote(d.Counts.Members), memberSubtitle(!d.Org))
+	if u := d.Storage; u.Known {
+		r := SettingsUsageRow{
+			Key: "storage", Label: "Storage", Short: "storage", Figure: storageFigure(u),
+			Limited: u.Limit != "", Percent: u.Percent, Over: u.Over, NoteTone: ToneGray,
+		}
+		r.Tone = meterTone(u.Over, false, u.Percent)
+		if u.Over {
+			r.Note, r.NoteTone = "Over the fair-use limit. Delete repos, or email dev@alethi.dev to raise it.", ToneRed
+		}
+		rows = append(rows, r)
+	}
+	count("sync", "Sync operations", "sync operations", d.Counts.SyncOps, syncOpsLimitNote(d.Counts.SyncOps, d.SyncResets), syncOpsSubtitle(d.SyncResets))
+	return rows
+}
+
+// syncOpsSubtitle is the sync row's standing line: the count is monthly.
+func syncOpsSubtitle(resets string) string {
+	if resets == "" {
+		return "This month."
+	}
+	return "This month, resets " + resets + "."
+}
+
+// syncOpsLimitNote is the sync row's at-the-ceiling line. Like every count
+// note it claims a refusal only where the server enforces plans; either way
+// it says when the allowance comes back and that reads are untouched.
+func syncOpsLimitNote(u CountUsage, resets string) string {
+	if !u.AtLimit {
+		return ""
+	}
+	when := "at the start of next month"
+	if resets != "" {
+		when = "on " + resets
+	}
+	if !u.Enforced {
+		return "At the plan limit for this month. It resets " + when + "."
+	}
+	return "Pushes are refused until the allowance resets " + when + ". Clone and fetch still work."
+}
+
+// settingsBillingSection is the Plan and billing section: the plan card for
+// the lifecycle state, the usage meters, and the organizations the viewer
+// owns.
+templ settingsBillingSection(d SettingsBillingData) {
+	@settingsSection("billing") {
+		@settingsSectionHead("billing", "Plan and billing") {
+			if d.Org {
+				Plan and usage for the { d.Namespace } namespace. Payment method and invoices live in Stripe.
+			} else {
+				Plan and usage for your personal namespace and the organizations you own. Payment method and invoices live in Stripe.
+			}
+		}
+		if d.Error != "" {
+			<div class={ setCalloutClass(ToneRed) + " items-start" } role="alert" data-billing-error>
+				@settingsAlertIcon()
+				<span class="min-w-0 flex-1">{ d.Error }</span>
+			</div>
+		}
+		if !d.Enabled {
+			<div class="rounded border border-console-line-strong bg-console-bg-1 px-[18px] py-4 text-[13.5px] text-console-ink-65" data-billing-state="disabled" data-billing-disabled>Billing is not enabled on this server.</div>
+		} else {
+			if d.State.InGrace {
+				<div class={ setCalloutClass(ToneRed) + " items-center" } data-billing-grace>
+					@settingsClockIcon("text-console-del")
+					<span class="min-w-0 flex-1">We could not charge your payment method. Pro stays active until { d.State.GraceEnds }. Update payment to keep it.</span>
+					if d.State.HasCustomer {
+						@billingPortalForm(d.portalAction(), "Update payment", true)
+					}
+				</div>
+			}
+			if d.ReadOnly {
+				<div class={ setCalloutClass(ToneRed) + " items-center" } data-billing-readonly>
+					@icoLock("mt-0.5 size-3.5 flex-none text-console-del")
+					<span class="min-w-0 flex-1">This namespace is over its plan storage quota, so repos are read only. Export repos you want to keep, delete repos to get under the limit, or email us to raise it.</span>
+					<a href="mailto:dev@alethi.dev" hx-boost="false" class={ setBtnClass("primary", true) } data-billing-readonly-contact>Email us</a>
+				</div>
+			}
+			@settingsCard() {
+				@settingsPlanCard(d)
+				for _, row := range SettingsUsageRows(d) {
+					@settingsUsageRow(row)
+				}
+			}
+		}
+		if len(d.Orgs) > 0 {
+			<div class="flex flex-col gap-2" data-billing-orgs>
+				<span class="font-console-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-console-ink-50">Organizations you own</span>
+				@settingsCard() {
+					for _, org := range d.Orgs {
+						@settingsOwnedOrgRow(org)
+					}
+				}
+			</div>
+		}
+	}
+}
+
+// settingsPlanCard is the plan headline, the one-line summary for the
+// lifecycle state, and its actions.
+templ settingsPlanCard(d SettingsBillingData) {
+	<div class="flex items-center gap-4 px-[18px] py-4 max-console:flex-col max-console:items-start max-console:px-3.5" data-billing-state={ billingStateKey(d) }>
+		<div class="flex min-w-0 flex-1 flex-col gap-[5px]">
+			<div class="flex items-center gap-2.5">
+				if d.PlanUnavailable {
+					<span class="text-[22px] font-medium leading-none text-console-ink-50" data-billing-plan>Plan unavailable</span>
+				} else {
+					<span class="text-[22px] font-medium leading-none text-console-ink-95" data-billing-plan>{ planTierLabel(d.State.Tier) }</span>
+				}
+				switch {
+					case d.PlanUnavailable:
+					case d.State.InGrace:
+						<span class={ setTagClass(ToneRed) }>payment failed</span>
+					case d.Org:
+						if d.Counts.Seats.Known {
+							<span class="font-console-mono text-[12px] text-console-ink-65" data-billing-org-seats>{ d.Counts.Seats.Used } { seatWordFor(d.Counts.Seats.Used) }</span>
+						}
+					default:
+						<span class="font-console-mono text-[12px] text-console-ink-65">{ d.Namespace }</span>
+				}
+			</div>
+			<span class="text-[13.5px] text-console-ink-80">
+				switch billingStateKey(d) {
+					case "unavailable":
+						if d.Counts.Seats.Known || !d.Org {
+							<span data-billing-unavailable>Try again in a minute.</span>
+						} else {
+							<span data-billing-unavailable>Seats unavailable. Try again in a minute.</span>
+						}
+					case "free":
+						<span data-billing-free>{ d.FreeSummary }</span>
+					case "grace":
+						<span data-billing-seats>{ strconv.Itoa(d.State.Seats) } { billingSeatWord(d.State.Seats) }.</span> Active until { d.State.GraceEnds }.
+					case "stripe":
+						if !d.Org {
+							<span data-billing-seats>{ strconv.Itoa(d.State.Seats) } { billingSeatWord(d.State.Seats) }.</span>
+						}
+						if d.State.PeriodEnd != "" {
+							<span data-billing-renews>Renews { d.State.PeriodEnd }.</span>
+						}
+						if d.Org {
+							<span data-billing-seats-note>Billed seats update automatically within a few minutes.</span>
+						}
+					default:
+						<span data-billing-manual>Your plan is managed by GitStack. Email <a href="mailto:dev@alethi.dev" class="text-console-blue hover:underline">dev@alethi.dev</a> with billing questions.</span>
+				}
+			</span>
+		</div>
+		switch billingStateKey(d) {
+			case "free":
+				<div class="flex flex-wrap gap-2">
+					<a href={ templ.URL(SiteHref(ctx, "/marketing#pricing")) } hx-boost="false" class={ setBtnClass("neutral", false) }>Compare plans</a>
+					<a href={ templ.SafeURL(billingUpgradeURL(d.Namespace)) } class={ setBtnClass("primary", false) } data-billing-upgrade>Upgrade to Pro</a>
+				</div>
+			case "stripe", "grace":
+				<div class="flex flex-wrap gap-2">
+					if !d.State.InGrace {
+						<a href={ templ.URL(SiteHref(ctx, "/marketing#pricing")) } hx-boost="false" class={ setBtnClass("neutral", false) }>Compare plans</a>
+					}
+					if d.State.HasCustomer {
+						@billingPortalForm(d.portalAction(), "Manage billing", false)
+					}
+				</div>
+		}
+	</div>
+}
+
+// settingsUsageRow is one meter: label and note, the bar (or "No limit"),
+// and the figure.
+templ settingsUsageRow(r SettingsUsageRow) {
+	<div
+		class="grid grid-cols-[280px_minmax(0,1fr)_160px] items-center gap-[18px] border-t border-console-line px-[18px] py-[13px] max-console:grid-cols-[minmax(0,1fr)_auto] max-console:gap-x-3 max-console:gap-y-2 max-console:px-3.5"
+		if r.Key == "storage" {
+			data-storage-usage
+		} else {
+			data-count-usage={ r.Key }
+		}
+	>
+		<div class="flex min-w-0 flex-col gap-0.5">
+			<span class="text-[13.5px] text-console-ink-95">{ r.Label }</span>
+			if r.Note != "" {
+				<span
+					class={ "text-[12px]", templ.KV("text-console-ink-50", r.NoteTone == ToneGray), templ.KV("text-console-amber", r.NoteTone == ToneAmber), templ.KV("text-console-del", r.NoteTone == ToneRed) }
+					if r.Key == "storage" && r.Over {
+						data-storage-over
+					}
+					if r.Key != "storage" && r.NoteTone != ToneGray {
+						data-count-limit={ r.Key }
+					}
+				>{ r.Note }</span>
+			}
+		</div>
+		if r.Limited {
+			<div class="h-1.5 overflow-hidden rounded-[3px] bg-console-bg-3 max-console:order-last max-console:col-span-2" role="progressbar" aria-label={ r.Label + " used" } aria-valuemin="0" aria-valuemax="100" aria-valuenow={ strconv.Itoa(r.Percent) } aria-valuetext={ r.Figure }>
+				<span
+					data-tone={ string(r.Tone) }
+					class="block h-full rounded-[3px] data-[tone=amber]:bg-console-amber data-[tone=blue]:bg-console-blue data-[tone=red]:bg-console-del"
+					{ percentWidth(r.Percent)... }
+				></span>
+			</div>
+		} else {
+			<span class="text-[12px] text-console-ink-50 max-console:hidden">No limit</span>
+		}
+		<span class={ "text-right font-console-mono text-[12px]", templ.KV("text-console-ink-80", r.Tone == ToneBlue), templ.KV("text-console-amber", r.Tone == ToneAmber), templ.KV("text-console-del", r.Tone == ToneRed) }>{ r.Figure }</span>
+	</div>
+}
+
+// settingsOwnedOrgRow is one organization the viewer owns.
+templ settingsOwnedOrgRow(org SettingsOwnedOrg) {
+	<div class="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-t border-console-line px-[18px] py-3.5 first:border-t-0 max-console:px-3.5" data-owned-org={ org.Handle }>
+		<span class="relative inline-flex size-[22px] flex-none items-center justify-center overflow-hidden rounded-[3px] bg-console-bg-3 font-console-mono text-[9px] font-semibold text-console-ink-80" aria-hidden="true">
+			{ settingsInitials(org.Handle) }
+			@settingsAvatarImg(org.AvatarURL)
+		</span>
+		<span class="font-console-mono text-[13px] text-console-ink-95">{ org.Handle }</span>
+		if org.Tier == "Free" {
+			<span class={ setTagClass(ToneGray) }>{ org.Tier }</span>
+		} else {
+			<span class={ setTagClass(ToneBlue) }>{ org.Tier }</span>
+		}
+		<span class={ "min-w-0 flex-1 text-[13px]", templ.KV("text-console-ink-65", org.LineTone == ToneGray), templ.KV("text-console-amber", org.LineTone == ToneAmber), templ.KV("text-console-del", org.LineTone == ToneRed) }>{ org.Line }</span>
+		<span class="flex flex-wrap gap-1.5">
+			if org.UpdatePayment {
+				@billingPortalForm(orgBillingPortalAction(org.Handle), "Update payment", true)
+			}
+			if org.Upgrade {
+				<a href={ templ.SafeURL(billingUpgradeURL(org.Handle)) } class={ setBtnClass("primary", true) }>Upgrade</a>
+			}
+			<a href={ templ.SafeURL(orgSettingsURL(org.Handle)) } class={ setBtnClass("neutral", true) }>Org settings</a>
+		</span>
+	</div>
+}
+
+// portalAction is where "Manage billing" and "Update payment" post: the
+// personal route, or the org's.
+func (d SettingsBillingData) portalAction() string {
+	if d.Org {
+		return orgBillingPortalAction(d.Namespace)
+	}
+	return "/settings/billing/portal"
+}
+
+// seatWordFor pluralizes a preformatted seat count.
+func seatWordFor(used string) string {
+	if used == "1" {
+		return "seat"
+	}
+	return "seats"
+}
+
+// billingPortalForm is a POST into Stripe's Customer Portal ("Manage
+// billing", "Update payment"): hx-post so the shared configRequest hook
+// attaches the CSRF header; the handler answers with HX-Redirect straight to
+// the Stripe-hosted URL rather than swapping HTML.
+templ billingPortalForm(action, label string, small bool) {
+	<form class="m-0" method="post" action={ templ.URL(action) } hx-post={ action }>
+		<button type="submit" class={ setBtnClass("primary", small) } data-manage-billing>{ label }</button>
+	</form>
+}
+
+// billingStateKey names the rendered branch for a data-billing-state probe,
+// letting tests and snapshots assert which lifecycle state (or the org
+// page's plan-unavailable state)
+// rendered without parsing copy.
+func billingStateKey(d SettingsBillingData) string {
+	switch {
+	case !d.Enabled:
+		return "disabled"
+	case d.PlanUnavailable:
+		return "unavailable"
+	case d.State.InGrace:
+		return "grace"
+	case d.State.IsFree():
+		return "free"
+	case d.State.IsStripeManaged():
+		return "stripe"
+	default:
+		return "manual"
+	}
+}

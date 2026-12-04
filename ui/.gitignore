@@ -1,0 +1,10 @@
+node_modules/
+*.log
+static/dist/*
+!static/dist/.gitkeep
+static/css/*
+!static/css/.gitkeep
+static/min/*
+!static/min/.gitkeep
+playwright-report/
+test-results/

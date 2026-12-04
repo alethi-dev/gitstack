@@ -1,0 +1,54 @@
+package views
+
+// ContactConfirmData is /settings/contact-email/confirm, the page a confirm
+// link opens (docs/design/2026-11-21-transactional-email.md). Address is
+// the address the link adds, "" when the link confirms nothing for the
+// signed-in account: wrong, expired, used, or another account's.
+type ContactConfirmData struct {
+	CSRF    string
+	Handle  string
+	Token   string
+	Address string
+	// ErrMsg is why the confirm was refused, "" for none.
+	ErrMsg string
+}
+
+// ContactConfirmPage asks the signed-in owner to confirm the address. The
+// confirm is a POST (htmx, for the session's CSRF header), so a mail
+// scanner that opens the link confirms nothing.
+templ ContactConfirmPage(d ContactConfirmData) {
+	@authPageCSRF("Confirm email", d.CSRF, "page-console page-login page-contact-confirm") {
+		if d.Address == "" {
+			@authHeader("This link doesn't work", 0) {
+				@authSub(templ.Attributes{"data-contact-confirm-invalid": true}) {
+					It expired, was already used, or is for another account. You're signed in as <span class={ authMonoClass }>{ "@" + d.Handle }</span>.
+				}
+			}
+			@authFooter() {
+				<a class="gs-btn gs-btn-primary" href="/settings#account">Back to Settings</a>
+			}
+		} else {
+			@authHeader("Confirm email", 0) {
+				@authSub(nil) {
+					Make <span class={ authMonoClass } data-contact-confirm-address>{ d.Address }</span> the contact email for <span class={ authMonoClass }>{ "@" + d.Handle }</span>.
+				}
+			}
+			<form class="m-0" hx-post="/settings/contact-email/confirm" hx-swap="none" data-contact-confirm-form>
+				<input type="hidden" name="token" value={ d.Token }/>
+				if d.ErrMsg != "" {
+					@authBody() {
+						@authNote(ToneRed, templ.Attributes{"data-contact-confirm-error": true}) {
+							{ d.ErrMsg }
+						}
+					}
+				}
+				@authFooter() {
+					@authFooterNote() {
+						<a class={ authLinkClass } href="/settings#account">Cancel</a>
+					}
+					<button type="submit" class="gs-btn gs-btn-primary" data-contact-confirm>Confirm email</button>
+				}
+			</form>
+		}
+	}
+}

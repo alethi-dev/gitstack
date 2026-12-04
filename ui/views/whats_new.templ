@@ -1,0 +1,333 @@
+package views
+
+import (
+	"context"
+	"strconv"
+)
+
+// The changelog in the console: an unread dot on the help icon, the help
+// menu's "What's new" row with its count, the What's new panel the row
+// opens in place of the menu, and the launch card for highlighted entries.
+// The entries live in the changelog package; ui/server turns them into the
+// view data here. Unread means dated after the viewer last opened the
+// panel (users.changelog_seen_at), and POST /-/changelog/seen moves that
+// mark to now. Its response clears the dot and the count out of band, by
+// the ids below, so neither waits for a page load.
+
+// navChangelogUnread is the signed-in viewer's unread entry count; 0 for a
+// signed-out visitor.
+func navChangelogUnread(ctx context.Context) int {
+	if v := navFrom(ctx).Viewer; v != nil {
+		return v.ChangelogUnread
+	}
+	return 0
+}
+
+// navChangelogNewLabel spells the unread count for screen readers.
+func navChangelogNewLabel(n int) string {
+	if n == 1 {
+		return "1 new update"
+	}
+	return strconv.Itoa(n) + " new updates"
+}
+
+// navChangelogDot is the help icon's unread dot: 7px blue at the icon's
+// top-right, ringed with the bar's background like the avatar's admin dot.
+// Its hidden text finishes the summary's label ("Help and docs, 2 new
+// updates"). With nothing unread it is an empty placeholder that keeps the
+// id for the seen response to target.
+templ navChangelogDot(n int) {
+	if n > 0 {
+		<span id="nav-changelog-dot" data-changelog-dot={ strconv.Itoa(n) }>
+			<span class="pointer-events-none absolute top-1 right-1 h-[7px] w-[7px] rounded-full bg-console-blue ring-2 ring-console-bg-1" aria-hidden="true"></span>
+			<span class="sr-only">, { navChangelogNewLabel(n) }</span>
+		</span>
+	} else {
+		<span id="nav-changelog-dot" hidden></span>
+	}
+}
+
+// navChangelogCount is a What's new row's "N new" pill. id tells the help
+// menu's pill from the account menu's, so the seen response clears both.
+templ navChangelogCount(id string, n int) {
+	if n > 0 {
+		<span id={ id } class="shrink-0 rounded-[3px] bg-console-blue-bg px-1.5 py-px font-console-mono text-[10.5px] font-medium text-console-blue" data-changelog-count={ strconv.Itoa(n) }>{ strconv.Itoa(n) } new</span>
+	} else {
+		<span id={ id } hidden></span>
+	}
+}
+
+// navAccountChangelogDot is the unread dot on the avatar, below the console
+// breakpoint only: there the help menu (and its dot) is hidden, so the
+// avatar carries the signal. The admin dot owns the same corner, so this
+// one stands down while that one shows. It is decorative: the avatar's
+// aria-label names the button, and the menu's What's new row reads the
+// count.
+templ navAccountChangelogDot(n int) {
+	if n > 0 && !navAccountAdminDotShown(ctx) {
+		<span id="nav-changelog-dot-account" class="pointer-events-none absolute -top-0.5 -right-0.5 h-[7px] w-[7px] rounded-full bg-console-blue ring-2 ring-console-bg-1 console:hidden" data-changelog-dot-account={ strconv.Itoa(n) } aria-hidden="true"></span>
+	} else {
+		<span id="nav-changelog-dot-account" hidden></span>
+	}
+}
+
+// navAccountWhatsNewRow is the account menu's What's new row, which reaches
+// the changelog where the help menu is hidden. It is a plain link to
+// /changelog; with htmx it first marks every entry read, and the seen
+// response's HX-Redirect then makes the same trip.
+templ navAccountWhatsNewRow() {
+	<a
+		class={ navMenuRowClass() }
+		href={ templ.URL(SiteHref(ctx, "/changelog")) }
+		hx-boost="false"
+		hx-post="/-/changelog/seen?then=changelog"
+		hx-swap="none"
+		data-nav-item
+		data-nav-account-whats-new
+	>
+		@icoMegaphone("h-4 w-4 shrink-0 text-console-blue")
+		<span class="flex-1">What's new</span>
+		@navChangelogCount("nav-changelog-count-account", navChangelogUnread(ctx))
+	</a>
+}
+
+// navWhatsNewRow is the help menu's first row. shell.js swaps the menu for
+// the What's new panel when it is clicked ([data-whats-new-open]).
+templ navWhatsNewRow() {
+	<button type="button" class={ navMenuRowClass() } data-nav-item data-whats-new-open>
+		@icoMegaphone("h-4 w-4 shrink-0 text-console-blue")
+		<span class="flex-1">What's new</span>
+		@navChangelogCount("nav-changelog-count", navChangelogUnread(ctx))
+	</button>
+}
+
+// ChangelogSeen is POST /-/changelog/seen's response: the dots and the
+// counts, in both menus, cleared out of band. The caller's own swap (none,
+// or deleting the launch card) ignores the rest.
+templ ChangelogSeen() {
+	<span id="nav-changelog-dot" hidden hx-swap-oob="true"></span>
+	<span id="nav-changelog-count" hidden hx-swap-oob="true"></span>
+	<span id="nav-changelog-dot-account" hidden hx-swap-oob="true"></span>
+	<span id="nav-changelog-count-account" hidden hx-swap-oob="true"></span>
+}
+
+// WhatsNew is the What's new panel's view data, newest entries first.
+type WhatsNew struct {
+	Groups []WhatsNewGroup
+	// Unread counts the unread entries. Above zero, the panel marks them
+	// read as it loads (POST /-/changelog/seen).
+	Unread int
+	// Build is the server's build ID, for the footer.
+	Build string
+}
+
+// WhatsNewGroup is a run of entries under one label ("This week", "Last
+// week", "Earlier").
+type WhatsNewGroup struct {
+	Label   string
+	Entries []WhatsNewEntry
+}
+
+// WhatsNewEntry is one changelog entry as the panel shows it.
+type WhatsNewEntry struct {
+	Slug    string
+	Title   string
+	Date    string // "Oct 1"
+	ISODate string // "2026-10-01"
+	Summary string
+	// Surface is "web", "cli", or "both"; the filter reads it.
+	Surface string
+	Unread  bool
+	// Web tags the entry for the web app; GSVersion ("" for none) for the
+	// gs release that ships it; Fix as a bug fix.
+	Web       bool
+	GSVersion string
+	Fix       bool
+	Link      string
+	LinkLabel string
+}
+
+// navWhatsNewSlot is where the panel loads, inside the help menu's popover
+// and hidden until the What's new row asks for it. It reloads on every
+// open, so a reopened panel shows the read state the last one left.
+templ navWhatsNewSlot() {
+	<div class="flex min-h-0 flex-1 flex-col" hidden data-whats-new-slot hx-get="/-/nav/whats-new" hx-trigger="whats-new-open">
+		<div class="px-4 py-3">
+			@navMenuLoading()
+		</div>
+	</div>
+}
+
+// WhatsNewPanel is the /-/nav/whats-new fragment: a header with the way
+// back and the full changelog, the All / Web / CLI filter (shell.js hides
+// what it leaves out), the entries grouped by week, and the build footer.
+templ WhatsNewPanel(p WhatsNew) {
+	<section class="flex min-h-0 flex-1 flex-col" aria-labelledby="whats-new-title" data-whats-new-panel>
+		if p.Unread > 0 {
+			<span hidden hx-post="/-/changelog/seen" hx-trigger="load" hx-swap="none" data-whats-new-seen></span>
+		}
+		<div class="flex items-center gap-2 px-3.5 pt-3 pb-2.5">
+			<button type="button" class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-console-ink-65 hover:bg-console-bg-3 hover:text-console-ink-95 focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue" aria-label="Back to help menu" data-whats-new-back>
+				@icoChevronLeft("h-3.5 w-3.5")
+			</button>
+			<h2 id="whats-new-title" class="m-0 flex-1 text-[14px] font-semibold text-console-ink-95">What's new</h2>
+			// hx-boost="false": /changelog is a site page with its own head
+			// (views.SiteLayout), so it loads in full; a boosted fetch would
+			// only be discarded for a full load (ui.SitePageVersion).
+			<a class="inline-flex shrink-0 items-center gap-1 text-[12px] text-console-blue no-underline hover:underline" href={ templ.URL(SiteHref(ctx, "/changelog")) } hx-boost="false" data-whats-new-full>
+				Full changelog
+				@icoArrowRight("h-3 w-3")
+			</a>
+		</div>
+		<div class="flex items-center border-b border-console-line px-3.5 pb-2.5">
+			<div class="flex gap-0.5 rounded-[7px] border border-console-line bg-console-bg-0 p-0.5" role="radiogroup" aria-label="Show">
+				@whatsNewFilter("all", "All", true)
+				@whatsNewFilter("web", "Web", false)
+				@whatsNewFilter("cli", "CLI", false)
+			</div>
+		</div>
+		<div class="min-h-0 flex-1 overflow-auto px-1.5 pt-1 pb-1.5" data-whats-new-list>
+			for _, g := range p.Groups {
+				<section data-whats-new-group aria-label={ g.Label }>
+					<h3 class="m-0 px-2.5 pt-2.5 pb-1 font-console-mono text-[10.5px] font-normal tracking-[0.12em] text-console-ink-50 uppercase">{ g.Label }</h3>
+					for _, e := range g.Entries {
+						@whatsNewEntry(e)
+					}
+				</section>
+			}
+			<p class="m-0 px-2.5 py-3 text-[12.5px] text-console-ink-50" hidden?={ len(p.Groups) > 0 } data-whats-new-empty>Nothing here yet.</p>
+		</div>
+		<div class="flex shrink-0 items-center gap-2 border-t border-console-line bg-console-bg-1 px-3.5 py-2" data-whats-new-footer>
+			<span class="min-w-0 flex-1 truncate text-[11.5px] text-console-ink-50">You're on <span class="font-console-mono text-console-ink-80" data-whats-new-build>{ p.Build }</span></span>
+			// The help menu footer's button: debug-info.js (loaded by
+			// pageHead) copies the debug blob and swaps its icon.
+			@copyDebugInfoButton()
+		</div>
+	</section>
+}
+
+// whatsNewFilter is one segment of the panel's filter, styled like the
+// theme switch's.
+templ whatsNewFilter(value string, label string, checked bool) {
+	<button
+		type="button"
+		class="h-6 cursor-pointer rounded-[5px] border-0 bg-transparent px-2.5 font-sans text-[12px] text-console-ink-65 hover:text-console-ink-95 aria-checked:bg-console-bg-3 aria-checked:text-console-ink-95"
+		role="radio"
+		aria-checked={ strconv.FormatBool(checked) }
+		data-whats-new-filter={ value }
+	>{ label }</button>
+}
+
+// whatsNewEntry is one entry: the unread dot, title and date, a two-line
+// summary, then its tags and link. The title links to the entry on the full
+// changelog, and its ::after stretches over the row so the whole row opens
+// it; the entry's own link sits above that overlay.
+templ whatsNewEntry(e WhatsNewEntry) {
+	<article class="relative flex gap-2.5 rounded-lg px-2.5 py-[9px] hover:bg-console-bg-3" data-whats-new-entry={ e.Slug } data-surface={ e.Surface }>
+		<span class={ whatsNewDotClass(e.Unread) } aria-hidden="true" data-whats-new-unread?={ e.Unread }></span>
+		<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
+			<div class="flex items-baseline gap-2">
+				<h4 class="m-0 min-w-0 flex-1 text-[13px] font-semibold text-console-ink-95">
+					// hx-boost="false" for the same reason as Full changelog.
+					<a class="text-inherit no-underline outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline focus-visible:after:outline-1 focus-visible:after:outline-console-blue" href={ templ.SafeURL(SiteHref(ctx, "/changelog#"+e.Slug)) } hx-boost="false" data-whats-new-entry-link>{ e.Title }</a>
+					if e.Unread {
+						<span class="sr-only">(new)</span>
+					}
+				</h4>
+				<time class="shrink-0 font-console-mono text-[11px] text-console-ink-50" datetime={ e.ISODate }>{ e.Date }</time>
+			</div>
+			<p class="m-0 line-clamp-2 text-[12.5px] leading-[1.45] text-console-ink-65">{ e.Summary }</p>
+			<div class="mt-0.5 flex flex-wrap items-center gap-1.5">
+				if e.Web {
+					<span class={ whatsNewTagClass("web") }>Web</span>
+				}
+				if e.GSVersion != "" {
+					<span class={ whatsNewTagClass("cli") }>CLI { e.GSVersion }</span>
+				}
+				if e.Fix {
+					<span class={ whatsNewTagClass("fix") }>Fix</span>
+				}
+				if e.Link != "" {
+					<a class="relative ml-1 text-[12px] text-console-blue no-underline hover:underline" href={ templ.SafeURL(SiteHref(ctx, e.Link)) } hx-boost="false">{ e.LinkLabel }</a>
+				}
+			</div>
+		</div>
+	</article>
+}
+
+func whatsNewDotClass(unread bool) string {
+	if unread {
+		return "mt-1.5 h-[7px] w-[7px] shrink-0 rounded-full bg-console-blue"
+	}
+	return "mt-1.5 h-[7px] w-[7px] shrink-0 rounded-full"
+}
+
+// whatsNewTagClass styles a tag pill: blue for the web app, amber for a gs
+// release, neutral for a fix.
+func whatsNewTagClass(kind string) string {
+	base := "rounded-[3px] px-[5px] font-console-mono text-[10.5px] leading-[17px] "
+	switch kind {
+	case "web":
+		return base + "bg-console-blue-bg text-console-blue"
+	case "cli":
+		return base + "bg-console-amber/10 text-console-amber"
+	}
+	return base + "bg-console-bg-3 text-console-ink-65"
+}
+
+// ChangelogCard is the launch card's entry: the newest highlighted entry,
+// when the viewer has not seen it, it is newer than their account, and it
+// is under two weeks old (ui/server decides).
+type ChangelogCard struct {
+	Slug    string
+	Title   string
+	Date    string // "Oct 1"
+	ISODate string
+	Summary string
+}
+
+// changelogLaunchCard is the one-time card in the bottom-left corner for a
+// highlighted entry, on the pages that opt in (ConsoleShellData's
+// ChangelogCard: the dashboard and repo homes, never the review page, whose
+// pinned bar owns the bottom of the screen). Each of its three actions
+// marks the changelog seen and removes the card; "See what's new" also
+// opens the panel (shell.js), or the full changelog where the bar has no
+// help menu. It fades in and does nothing else.
+templ changelogLaunchCard() {
+	if v := navFrom(ctx).Viewer; v != nil && v.ChangelogCard != nil {
+		<aside
+			class="fixed bottom-5 left-5 z-40 flex w-[340px] max-w-[calc(100vw-40px)] flex-col gap-2 rounded-xl border border-console-line-strong bg-console-bg-2 p-3.5 font-sans text-[13px] shadow-[0_16px_40px_rgba(0,0,0,0.5)] transition-opacity duration-200 starting:opacity-0 in-data-[theme=light]:shadow-[0_12px_32px_rgba(20,24,31,0.16)]"
+			aria-label="New in GitStack"
+			data-changelog-card={ v.ChangelogCard.Slug }
+		>
+			<div class="flex items-center gap-2">
+				<span class="rounded-[3px] bg-console-blue-bg px-1.5 py-px font-console-mono text-[10.5px] font-medium tracking-[0.08em] text-console-blue">NEW</span>
+				<time class="flex-1 text-[11.5px] text-console-ink-50" datetime={ v.ChangelogCard.ISODate }>{ v.ChangelogCard.Date }</time>
+				<button type="button" class="-my-1 flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-console-ink-50 hover:bg-console-bg-3 hover:text-console-ink-95 focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue" aria-label="Dismiss" { changelogCardSeenAttrs()... }>
+					@icoX("h-3.5 w-3.5")
+				</button>
+			</div>
+			<h2 class="m-0 text-[14px] font-semibold text-console-ink-95">{ v.ChangelogCard.Title }</h2>
+			<p class="m-0 text-[12.5px] leading-[1.45] text-console-ink-65">{ v.ChangelogCard.Summary }</p>
+			<div class="mt-1 flex items-center gap-3.5">
+				<button type="button" class={ changelogCardActionClass("font-medium text-console-blue hover:underline") } data-whats-new-open data-whats-new-href={ SiteHref(ctx, "/changelog#"+v.ChangelogCard.Slug) } { changelogCardSeenAttrs()... }>See what's new</button>
+				<button type="button" class={ changelogCardActionClass("text-console-ink-65 hover:text-console-ink-95") } { changelogCardSeenAttrs()... }>Got it</button>
+			</div>
+		</aside>
+	}
+}
+
+// changelogCardSeenAttrs make a card action mark the changelog seen and
+// remove the card once the server has it.
+func changelogCardSeenAttrs() templ.Attributes {
+	return templ.Attributes{
+		"hx-post":   "/-/changelog/seen",
+		"hx-target": "closest [data-changelog-card]",
+		"hx-swap":   "delete",
+		"data-changelog-card-action": true,
+	}
+}
+
+func changelogCardActionClass(extra string) string {
+	return "cursor-pointer border-0 bg-transparent p-0 font-sans text-[12.5px] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-console-blue " + extra
+}

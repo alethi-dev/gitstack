@@ -1,0 +1,723 @@
+{
+  "closed_before_first_sync": {
+    "log": [
+      "materialize #7: \u003cnil\u003e"
+    ],
+    "state": {
+      "pointers": {
+        "7": ""
+      },
+      "refs": [
+        "refs/heads/main \u003csha1\u003e"
+      ],
+      "reviews": null
+    }
+  },
+  "closed_then_reopened": {
+    "log": [
+      "admit fetch acme/app",
+      "fetch done",
+      "set pr acme/app#7 review \"R1\"",
+      "materialize #7: \u003cnil\u003e",
+      "materialize #7: \u003cnil\u003e",
+      "materialize #7: \u003cnil\u003e",
+      "admit fetch acme/app",
+      "fetch done",
+      "materialize #7: \u003cnil\u003e"
+    ],
+    "state": {
+      "pointers": {
+        "7": "R1"
+      },
+      "refs": [
+        "refs/gitstack/branches/gh-pr/7/manifest \u003csha1\u003e",
+        "refs/gitstack/github-base/main \u003csha2\u003e",
+        "refs/gitstack/reviews/R1/patchsets/1 \u003csha3\u003e",
+        "refs/heads/gh-pr/7 \u003csha3\u003e",
+        "refs/heads/main \u003csha2\u003e"
+      ],
+      "reviews": [
+        {
+          "author_ulid": "\u003culid1\u003e",
+          "base_branch": "main",
+          "branch_name": "gh-pr/7",
+          "created_at": "\u003ctime\u003e",
+          "default_merge_kind": "squash",
+          "origin": "github-pr",
+          "origin_ref": "7",
+          "patchsets": [
+            {
+              "base_sha": "\u003csha2\u003e",
+              "base_tree_sha": "\u003csha5\u003e",
+              "branch_push_id": "P1",
+              "commit_shas": [
+                "\u003csha3\u003e"
+              ],
+              "created_at": "\u003ctime\u003e",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by_ulid": "\u003culid1\u003e",
+              "tip_sha": "\u003csha3\u003e",
+              "tip_tree_sha": "\u003csha4\u003e"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/app",
+          "review_id": "R1",
+          "status": "open",
+          "title": "Add feature"
+        }
+      ]
+    }
+  },
+  "create": {
+    "log": [
+      "admit fetch acme/app",
+      "fetch done",
+      "set pr acme/app#7 review \"R1\"",
+      "materialize #7: \u003cnil\u003e"
+    ],
+    "state": {
+      "pointers": {
+        "7": "R1"
+      },
+      "refs": [
+        "refs/gitstack/branches/gh-pr/7/manifest \u003csha1\u003e",
+        "refs/gitstack/github-base/main \u003csha2\u003e",
+        "refs/gitstack/reviews/R1/patchsets/1 \u003csha3\u003e",
+        "refs/heads/gh-pr/7 \u003csha3\u003e",
+        "refs/heads/main \u003csha2\u003e"
+      ],
+      "reviews": [
+        {
+          "author_ulid": "\u003culid1\u003e",
+          "base_branch": "main",
+          "branch_name": "gh-pr/7",
+          "created_at": "\u003ctime\u003e",
+          "default_merge_kind": "squash",
+          "origin": "github-pr",
+          "origin_ref": "7",
+          "patchsets": [
+            {
+              "base_sha": "\u003csha2\u003e",
+              "base_tree_sha": "\u003csha5\u003e",
+              "branch_push_id": "P1",
+              "commit_shas": [
+                "\u003csha3\u003e"
+              ],
+              "created_at": "\u003ctime\u003e",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by_ulid": "\u003culid1\u003e",
+              "tip_sha": "\u003csha3\u003e",
+              "tip_tree_sha": "\u003csha4\u003e"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/app",
+          "review_id": "R1",
+          "status": "open",
+          "title": "Add feature"
+        }
+      ]
+    }
+  },
+  "dedupe_unset_pointer": {
+    "log": [
+      "set pr acme/app#7 review \"R2\"",
+      "admit fetch acme/app",
+      "fetch done",
+      "materialize #7: \u003cnil\u003e"
+    ],
+    "state": {
+      "pointers": {
+        "7": "R2"
+      },
+      "refs": [
+        "refs/gitstack/branches/gh-pr/7/manifest \u003csha1\u003e",
+        "refs/gitstack/github-base/main \u003csha2\u003e",
+        "refs/heads/gh-pr/7 \u003csha3\u003e",
+        "refs/heads/main \u003csha2\u003e"
+      ],
+      "reviews": [
+        {
+          "author_ulid": "\u003culid1\u003e",
+          "base_branch": "main",
+          "branch_name": "gh-pr/7",
+          "created_at": "\u003ctime\u003e",
+          "default_merge_kind": "",
+          "origin": "github-pr",
+          "origin_ref": "7",
+          "patchsets": [
+            {
+              "base_sha": "",
+              "base_tree_sha": "",
+              "branch_push_id": "",
+              "commit_shas": null,
+              "created_at": "",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by_ulid": "",
+              "tip_sha": "\u003csha3\u003e",
+              "tip_tree_sha": ""
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/app",
+          "review_id": "R2",
+          "status": "open",
+          "title": "dup 1"
+        }
+      ]
+    }
+  },
+  "eject": {
+    "log": [
+      "admit fetch acme/app",
+      "fetch done",
+      "set pr acme/app#7 review \"R1\"",
+      "materialize #7: \u003cnil\u003e",
+      "set pr acme/app#7 review \"\"",
+      "eject R1: \u003cnil\u003e",
+      "eject R1: \u003cnil\u003e",
+      "eject R99: \u003cnil\u003e",
+      "admit fetch acme/app",
+      "fetch done",
+      "set pr acme/app#7 review \"R2\"",
+      "materialize #7: \u003cnil\u003e"
+    ],
+    "state": {
+      "pointers": {
+        "7": "R2"
+      },
+      "refs": [
+        "refs/gitstack/branches/gh-pr/7/manifest \u003csha1\u003e",
+        "refs/gitstack/branches/pr-7-synced/manifest \u003csha2\u003e",
+        "refs/gitstack/github-base/main \u003csha3\u003e",
+        "refs/gitstack/reviews/R1/patchsets/1 \u003csha4\u003e",
+        "refs/gitstack/reviews/R2/patchsets/1 \u003csha4\u003e",
+        "refs/heads/gh-pr/7 \u003csha4\u003e",
+        "refs/heads/main \u003csha3\u003e",
+        "refs/heads/pr-7-synced \u003csha4\u003e"
+      ],
+      "reviews": [
+        {
+          "author_ulid": "\u003culid1\u003e",
+          "base_branch": "main",
+          "branch_name": "pr-7-synced",
+          "created_at": "\u003ctime\u003e",
+          "default_merge_kind": "squash",
+          "patchsets": [
+            {
+              "base_sha": "\u003csha3\u003e",
+              "base_tree_sha": "\u003csha6\u003e",
+              "branch_push_id": "P1",
+              "commit_shas": [
+                "\u003csha4\u003e"
+              ],
+              "created_at": "\u003ctime\u003e",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by_ulid": "\u003culid1\u003e",
+              "tip_sha": "\u003csha4\u003e",
+              "tip_tree_sha": "\u003csha5\u003e"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/app",
+          "review_id": "R1",
+          "status": "open",
+          "title": "Add feature"
+        },
+        {
+          "author_ulid": "\u003culid1\u003e",
+          "base_branch": "main",
+          "branch_name": "gh-pr/7",
+          "created_at": "\u003ctime\u003e",
+          "default_merge_kind": "squash",
+          "origin": "github-pr",
+          "origin_ref": "7",
+          "patchsets": [
+            {
+              "base_sha": "\u003csha3\u003e",
+              "base_tree_sha": "\u003csha6\u003e",
+              "branch_push_id": "P2",
+              "commit_shas": [
+                "\u003csha4\u003e"
+              ],
+              "created_at": "\u003ctime\u003e",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by_ulid": "\u003culid1\u003e",
+              "tip_sha": "\u003csha4\u003e",
+              "tip_tree_sha": "\u003csha5\u003e"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/app",
+          "review_id": "R2",
+          "status": "open",
+          "title": "Add feature"
+        }
+      ]
+    }
+  },
+  "fast_forward": {
+    "log": [
+      "admit fetch acme/app",
+      "fetch done",
+      "set pr acme/app#7 review \"R1\"",
+      "materialize #7: \u003cnil\u003e",
+      "admit fetch acme/app",
+      "fetch done",
+      "materialize #7: \u003cnil\u003e"
+    ],
+    "state": {
+      "pointers": {
+        "7": "R1"
+      },
+      "refs": [
+        "refs/gitstack/branches/gh-pr/7/manifest \u003csha1\u003e",
+        "refs/gitstack/github-base/main \u003csha2\u003e",
+        "refs/gitstack/reviews/R1/patchsets/1 \u003csha3\u003e",
+        "refs/gitstack/reviews/R1/patchsets/2 \u003csha4\u003e",
+        "refs/heads/gh-pr/7 \u003csha4\u003e",
+        "refs/heads/main \u003csha2\u003e"
+      ],
+      "reviews": [
+        {
+          "author_ulid": "\u003culid1\u003e",
+          "base_branch": "main",
+          "branch_name": "gh-pr/7",
+          "created_at": "\u003ctime\u003e",
+          "default_merge_kind": "squash",
+          "origin": "github-pr",
+          "origin_ref": "7",
+          "patchsets": [
+            {
+              "base_sha": "\u003csha2\u003e",
+              "base_tree_sha": "\u003csha6\u003e",
+              "branch_push_id": "P1",
+              "commit_shas": [
+                "\u003csha3\u003e"
+              ],
+              "created_at": "\u003ctime\u003e",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by_ulid": "\u003culid1\u003e",
+              "tip_sha": "\u003csha3\u003e",
+              "tip_tree_sha": "\u003csha5\u003e"
+            },
+            {
+              "base_sha": "\u003csha2\u003e",
+              "base_tree_sha": "\u003csha6\u003e",
+              "branch_push_id": "P2",
+              "commit_shas": [
+                "\u003csha3\u003e",
+                "\u003csha4\u003e"
+              ],
+              "created_at": "\u003ctime\u003e",
+              "kind": "fast_forward",
+              "num": 2,
+              "old_tip_sha": "\u003csha3\u003e",
+              "predecessor": "R1/1",
+              "pushed_by_ulid": "\u003culid1\u003e",
+              "tip_sha": "\u003csha4\u003e",
+              "tip_tree_sha": "\u003csha7\u003e"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/app",
+          "review_id": "R1",
+          "status": "open",
+          "title": "Add feature"
+        }
+      ]
+    }
+  },
+  "force_push": {
+    "log": [
+      "admit fetch acme/app",
+      "fetch done",
+      "set pr acme/app#7 review \"R1\"",
+      "materialize #7: \u003cnil\u003e",
+      "admit fetch acme/app",
+      "fetch done",
+      "materialize #7: \u003cnil\u003e"
+    ],
+    "state": {
+      "pointers": {
+        "7": "R1"
+      },
+      "refs": [
+        "refs/gitstack/branches/gh-pr/7/manifest \u003csha1\u003e",
+        "refs/gitstack/github-base/main \u003csha2\u003e",
+        "refs/gitstack/reviews/R1/patchsets/1 \u003csha3\u003e",
+        "refs/gitstack/reviews/R1/patchsets/2 \u003csha4\u003e",
+        "refs/heads/gh-pr/7 \u003csha4\u003e",
+        "refs/heads/main \u003csha2\u003e"
+      ],
+      "reviews": [
+        {
+          "author_ulid": "\u003culid1\u003e",
+          "base_branch": "main",
+          "branch_name": "gh-pr/7",
+          "created_at": "\u003ctime\u003e",
+          "default_merge_kind": "squash",
+          "origin": "github-pr",
+          "origin_ref": "7",
+          "patchsets": [
+            {
+              "base_sha": "\u003csha2\u003e",
+              "base_tree_sha": "\u003csha6\u003e",
+              "branch_push_id": "P1",
+              "commit_shas": [
+                "\u003csha3\u003e"
+              ],
+              "created_at": "\u003ctime\u003e",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by_ulid": "\u003culid1\u003e",
+              "tip_sha": "\u003csha3\u003e",
+              "tip_tree_sha": "\u003csha5\u003e"
+            },
+            {
+              "base_sha": "\u003csha2\u003e",
+              "base_tree_sha": "\u003csha6\u003e",
+              "branch_push_id": "P2",
+              "commit_shas": [
+                "\u003csha4\u003e"
+              ],
+              "created_at": "\u003ctime\u003e",
+              "kind": "force_push",
+              "num": 2,
+              "old_tip_sha": "\u003csha3\u003e",
+              "predecessor": "R1/1",
+              "pushed_by_ulid": "\u003culid1\u003e",
+              "tip_sha": "\u003csha4\u003e",
+              "tip_tree_sha": "\u003csha7\u003e"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/app",
+          "review_id": "R1",
+          "status": "open",
+          "title": "Add feature"
+        }
+      ]
+    }
+  },
+  "merged": {
+    "log": [
+      "admit fetch acme/app",
+      "fetch done",
+      "set pr acme/app#7 review \"R1\"",
+      "materialize #7: \u003cnil\u003e",
+      "materialize #7: \u003cnil\u003e"
+    ],
+    "state": {
+      "pointers": {
+        "7": "R1"
+      },
+      "refs": [
+        "refs/gitstack/branches/gh-pr/7/manifest \u003csha1\u003e",
+        "refs/gitstack/github-base/main \u003csha2\u003e",
+        "refs/gitstack/reviews/R1/patchsets/1 \u003csha3\u003e",
+        "refs/heads/main \u003csha2\u003e"
+      ],
+      "reviews": [
+        {
+          "author_ulid": "\u003culid1\u003e",
+          "base_branch": "main",
+          "branch_name": "gh-pr/7",
+          "created_at": "\u003ctime\u003e",
+          "default_merge_kind": "squash",
+          "landed_at": "\u003ctime\u003e",
+          "landed_commit_sha": "\u003csha3\u003e",
+          "landed_merge_kind": "squash",
+          "origin": "github-pr",
+          "origin_ref": "7",
+          "patchsets": [
+            {
+              "base_sha": "\u003csha2\u003e",
+              "base_tree_sha": "\u003csha5\u003e",
+              "branch_push_id": "P1",
+              "commit_shas": [
+                "\u003csha3\u003e"
+              ],
+              "created_at": "\u003ctime\u003e",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by_ulid": "\u003culid1\u003e",
+              "tip_sha": "\u003csha3\u003e",
+              "tip_tree_sha": "\u003csha4\u003e"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/app",
+          "review_id": "R1",
+          "status": "landed",
+          "title": "Add feature"
+        }
+      ]
+    }
+  },
+  "merged_without_merged_at": {
+    "log": [
+      "admit fetch acme/app",
+      "fetch done",
+      "set pr acme/app#7 review \"R1\"",
+      "materialize #7: \u003cnil\u003e",
+      "materialize #7: \u003cnil\u003e"
+    ],
+    "state": {
+      "pointers": {
+        "7": "R1"
+      },
+      "refs": [
+        "refs/gitstack/branches/gh-pr/7/manifest \u003csha1\u003e",
+        "refs/gitstack/github-base/main \u003csha2\u003e",
+        "refs/gitstack/reviews/R1/patchsets/1 \u003csha3\u003e",
+        "refs/heads/main \u003csha2\u003e"
+      ],
+      "reviews": [
+        {
+          "author_ulid": "\u003culid1\u003e",
+          "base_branch": "main",
+          "branch_name": "gh-pr/7",
+          "created_at": "\u003ctime\u003e",
+          "default_merge_kind": "squash",
+          "landed_at": "\u003ctime\u003e",
+          "landed_commit_sha": "\u003csha3\u003e",
+          "landed_merge_kind": "squash",
+          "origin": "github-pr",
+          "origin_ref": "7",
+          "patchsets": [
+            {
+              "base_sha": "\u003csha2\u003e",
+              "base_tree_sha": "\u003csha5\u003e",
+              "branch_push_id": "P1",
+              "commit_shas": [
+                "\u003csha3\u003e"
+              ],
+              "created_at": "\u003ctime\u003e",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by_ulid": "\u003culid1\u003e",
+              "tip_sha": "\u003csha3\u003e",
+              "tip_tree_sha": "\u003csha4\u003e"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/app",
+          "review_id": "R1",
+          "status": "landed",
+          "title": "Add feature"
+        }
+      ]
+    }
+  },
+  "refusals": {
+    "log": [
+      "materialize bad repo: materialize: no bare repo for bad ns/app",
+      "eject bad repo: eject: no bare repo for bad ns/app",
+      "materialize #99: materialize: pr acme/app#99 not found",
+      "admit fetch refused",
+      "materialize #7: materialize: fetch pr head refused: repository at its size cap"
+    ],
+    "state": {
+      "pointers": {
+        "7": ""
+      },
+      "refs": [
+        "refs/heads/main \u003csha1\u003e"
+      ],
+      "reviews": null
+    }
+  },
+  "reopened_with_new_head": {
+    "log": [
+      "admit fetch acme/app",
+      "fetch done",
+      "set pr acme/app#7 review \"R1\"",
+      "materialize #7: \u003cnil\u003e",
+      "materialize #7: \u003cnil\u003e",
+      "admit fetch acme/app",
+      "fetch done",
+      "materialize #7: \u003cnil\u003e"
+    ],
+    "state": {
+      "pointers": {
+        "7": "R1"
+      },
+      "refs": [
+        "refs/gitstack/branches/gh-pr/7/manifest \u003csha1\u003e",
+        "refs/gitstack/github-base/main \u003csha2\u003e",
+        "refs/gitstack/reviews/R1/patchsets/1 \u003csha3\u003e",
+        "refs/gitstack/reviews/R1/patchsets/2 \u003csha4\u003e",
+        "refs/heads/gh-pr/7 \u003csha4\u003e",
+        "refs/heads/main \u003csha2\u003e"
+      ],
+      "reviews": [
+        {
+          "author_ulid": "\u003culid1\u003e",
+          "base_branch": "main",
+          "branch_name": "gh-pr/7",
+          "created_at": "\u003ctime\u003e",
+          "default_merge_kind": "squash",
+          "origin": "github-pr",
+          "origin_ref": "7",
+          "patchsets": [
+            {
+              "base_sha": "\u003csha2\u003e",
+              "base_tree_sha": "\u003csha6\u003e",
+              "branch_push_id": "P1",
+              "commit_shas": [
+                "\u003csha3\u003e"
+              ],
+              "created_at": "\u003ctime\u003e",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by_ulid": "\u003culid1\u003e",
+              "tip_sha": "\u003csha3\u003e",
+              "tip_tree_sha": "\u003csha5\u003e"
+            },
+            {
+              "base_sha": "\u003csha2\u003e",
+              "base_tree_sha": "\u003csha6\u003e",
+              "branch_push_id": "P2",
+              "commit_shas": [
+                "\u003csha3\u003e",
+                "\u003csha4\u003e"
+              ],
+              "created_at": "\u003ctime\u003e",
+              "kind": "fast_forward",
+              "num": 2,
+              "old_tip_sha": "\u003csha3\u003e",
+              "predecessor": "R1/1",
+              "pushed_by_ulid": "\u003culid1\u003e",
+              "tip_sha": "\u003csha4\u003e",
+              "tip_tree_sha": "\u003csha7\u003e"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/app",
+          "review_id": "R1",
+          "status": "open",
+          "title": "Add feature"
+        }
+      ]
+    }
+  },
+  "review_deleted_under_pointer": {
+    "log": [
+      "admit fetch acme/app",
+      "fetch done",
+      "set pr acme/app#7 review \"R1\"",
+      "materialize #7: \u003cnil\u003e",
+      "admit fetch acme/app",
+      "fetch done",
+      "set pr acme/app#7 review \"R2\"",
+      "materialize #7: \u003cnil\u003e"
+    ],
+    "state": {
+      "pointers": {
+        "7": "R2"
+      },
+      "refs": [
+        "refs/gitstack/branches/gh-pr/7/manifest \u003csha1\u003e",
+        "refs/gitstack/github-base/main \u003csha2\u003e",
+        "refs/gitstack/reviews/R2/patchsets/1 \u003csha3\u003e",
+        "refs/heads/gh-pr/7 \u003csha3\u003e",
+        "refs/heads/main \u003csha2\u003e"
+      ],
+      "reviews": [
+        {
+          "author_ulid": "\u003culid1\u003e",
+          "base_branch": "main",
+          "branch_name": "gh-pr/7",
+          "created_at": "\u003ctime\u003e",
+          "default_merge_kind": "squash",
+          "origin": "github-pr",
+          "origin_ref": "7",
+          "patchsets": [
+            {
+              "base_sha": "\u003csha2\u003e",
+              "base_tree_sha": "\u003csha5\u003e",
+              "branch_push_id": "P2",
+              "commit_shas": [
+                "\u003csha3\u003e"
+              ],
+              "created_at": "\u003ctime\u003e",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by_ulid": "\u003culid1\u003e",
+              "tip_sha": "\u003csha3\u003e",
+              "tip_tree_sha": "\u003csha4\u003e"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/app",
+          "review_id": "R2",
+          "status": "open",
+          "title": "Add feature"
+        }
+      ]
+    }
+  },
+  "unchanged": {
+    "log": [
+      "admit fetch acme/app",
+      "fetch done",
+      "set pr acme/app#7 review \"R1\"",
+      "materialize #7: \u003cnil\u003e",
+      "admit fetch acme/app",
+      "fetch done",
+      "materialize #7: \u003cnil\u003e"
+    ],
+    "state": {
+      "pointers": {
+        "7": "R1"
+      },
+      "refs": [
+        "refs/gitstack/branches/gh-pr/7/manifest \u003csha1\u003e",
+        "refs/gitstack/github-base/main \u003csha2\u003e",
+        "refs/gitstack/reviews/R1/patchsets/1 \u003csha3\u003e",
+        "refs/heads/gh-pr/7 \u003csha3\u003e",
+        "refs/heads/main \u003csha2\u003e"
+      ],
+      "reviews": [
+        {
+          "author_ulid": "\u003culid1\u003e",
+          "base_branch": "main",
+          "branch_name": "gh-pr/7",
+          "created_at": "\u003ctime\u003e",
+          "default_merge_kind": "squash",
+          "origin": "github-pr",
+          "origin_ref": "7",
+          "patchsets": [
+            {
+              "base_sha": "\u003csha2\u003e",
+              "base_tree_sha": "\u003csha5\u003e",
+              "branch_push_id": "P1",
+              "commit_shas": [
+                "\u003csha3\u003e"
+              ],
+              "created_at": "\u003ctime\u003e",
+              "kind": "initial",
+              "num": 1,
+              "pushed_by_ulid": "\u003culid1\u003e",
+              "tip_sha": "\u003csha3\u003e",
+              "tip_tree_sha": "\u003csha4\u003e"
+            }
+          ],
+          "position_in_stack": 1,
+          "repo": "acme/app",
+          "review_id": "R1",
+          "status": "open",
+          "title": "Add feature"
+        }
+      ]
+    }
+  }
+}

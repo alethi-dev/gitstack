@@ -1,0 +1,43 @@
+/* GitHub star counts (ui/views/github_stars.templ). The star is a muted
+ * gold and gains a soft glow as the count grows, by stage: 1 (under 100)
+ * is an outline, 2 (100+) half fills, 3 (1k+) fills with a faint glow, 4
+ * (10k+) glows a little more and tints the count. Hovering the link turns
+ * the star one point, which lands it back on its own shape. */
+@layer components {
+  .gs-stars {
+    --gs-stars-gold: color-mix(
+      in srgb,
+      var(--color-console-amber) 70%,
+      var(--color-console-ink-50)
+    );
+    --gs-stars-glow: color-mix(in srgb, var(--color-console-amber) 30%, transparent);
+    --gs-stars-halo: color-mix(in srgb, var(--color-console-amber) 14%, transparent);
+  }
+  [data-theme="light"] .gs-stars {
+    --gs-stars-glow: color-mix(in srgb, var(--color-console-amber) 20%, transparent);
+    --gs-stars-halo: color-mix(in srgb, var(--color-console-amber) 9%, transparent);
+  }
+  .gs-stars-icon {
+    color: var(--gs-stars-gold);
+    transition: transform 480ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .gs-stars[data-stage="2"] .gs-stars-icon {
+    fill: color-mix(in srgb, var(--gs-stars-gold) 30%, transparent);
+  }
+  .gs-stars[data-stage="3"] .gs-stars-icon {
+    fill: var(--gs-stars-gold);
+    filter: drop-shadow(0 0 1.5px var(--gs-stars-glow));
+  }
+  .gs-stars[data-stage="4"] .gs-stars-icon {
+    fill: var(--gs-stars-gold);
+    filter: drop-shadow(0 0 2px var(--gs-stars-glow)) drop-shadow(0 0 6px var(--gs-stars-halo));
+  }
+  .gs-stars[data-stage="4"] .gs-stars-n {
+    color: color-mix(in srgb, var(--gs-stars-gold) 70%, currentColor);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :is(a:hover, a:focus-visible) .gs-stars-icon {
+      transform: rotate(72deg) scale(1.12);
+    }
+  }
+}

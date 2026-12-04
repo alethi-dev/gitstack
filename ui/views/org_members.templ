@@ -1,0 +1,261 @@
+package views
+
+import (
+	"net/url"
+	"strconv"
+)
+
+// Org members page: /{org}/-/members. The role tabs and the table are two
+// elements so a table navigation (search, sort, page) swaps the table and
+// refreshes the tabs' counts out of band without touching the search box
+// the viewer is typing in. The search box and sort are a GET form, so the
+// page works without script.
+templ OrgMembersPage(d OrgMembersPageData) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     d.Org + " · members",
+		CSRF:      d.CSRF,
+		BodyClass: "page-console page-org-members",
+		Namespace: d.Org,
+	}) {
+		@ConsoleMain("max-w-[1100px]") {
+			<div class="flex flex-wrap items-center gap-3">
+				<h1 class="m-0 text-console-ink-95 text-[22px] font-semibold tracking-[-0.01em]">Members</h1>
+				<a class="inline-flex items-center gap-1.5 h-[26px] px-[9px] rounded-[7px] border border-console-line-strong bg-console-bg-1 text-console-ink-80 font-console-mono text-[12px] no-underline hover:border-console-blue/45 hover:text-console-blue" href={ templ.URL("/" + url.PathEscape(d.Org)) } data-org-members-org>
+					@icoUsers("w-3 h-3 text-console-blue")
+					<span>{ "@" + d.Org }</span>
+				</a>
+				if d.ManageURL != "" || d.LeaveURL != "" {
+					<span class="flex-1"></span>
+				}
+				if d.ManageURL != "" {
+					<a class="gs-btn gs-btn-secondary" href={ templ.URL(d.ManageURL) } data-org-members-manage>
+						@icoSliders("w-3 h-3")
+						Manage members
+					</a>
+				}
+				if d.LeaveURL != "" {
+					@orgMembersLeave(d)
+				}
+			</div>
+			if d.Error != "" {
+				<div class={ setCalloutClass(ToneRed) + " mt-3.5 items-center" } role="alert" data-org-members-error>{ d.Error }</div>
+			}
+			@orgMembersRoleTabs(d.List, false)
+			@orgMembersToolbar(d.List)
+			@orgMembersRegion(d.List)
+		}
+	}
+}
+
+// OrgMembersTableFragment answers a table navigation: the table plus the role
+// tabs out of band, so their counts and links follow the search.
+templ OrgMembersTableFragment(l OrgMembersTable) {
+	@orgMembersRegion(l)
+	@orgMembersRoleTabs(l, true)
+}
+
+// orgMembersRoleTabs are the All / Owners / Admins / Members underline tabs,
+// each a plain navigation that keeps the search and sort.
+templ orgMembersRoleTabs(l OrgMembersTable, oob bool) {
+	<nav
+		id="org-members-roles"
+		class="flex gap-1 mt-3.5 border-b border-console-line-strong [&>a]:flex-none max-console:gap-0 max-console:[&>a]:px-1.5"
+		aria-label="Member role"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		for _, tab := range l.Roles {
+			@historyTab(tab.URL, tab.Label, strconv.Itoa(tab.Count), tab.Active)
+		}
+	</nav>
+}
+
+// orgMembersToolbar is the search box and sort. htmx swaps only the table
+// and replaces the URL: typing refines the view, so each pause must not add
+// a Back entry.
+templ orgMembersToolbar(l OrgMembersTable) {
+	<form
+		id="org-members-toolbar"
+		class="flex items-center flex-wrap gap-3 py-3 border-b border-console-line"
+		method="get"
+		action={ templ.URL(l.BaseURL) }
+		hx-get={ l.BaseURL }
+		hx-target={ "#" + OrgMembersTableTarget }
+		hx-swap="outerHTML"
+		hx-replace-url="true"
+		hx-trigger="input changed delay:250ms from:#org-members-search, search from:#org-members-search, change from:#org-members-sort, submit"
+	>
+		<input type="hidden" name="role" value={ l.Role }/>
+		<label class="flex items-center gap-2 w-[260px] h-[30px] px-[10px] border border-console-line-strong rounded-[3px] bg-console-bg-0 text-console-ink-50 focus-within:border-console-blue/60 max-console:w-auto max-console:flex-1 max-console:min-w-0">
+			@icoSearch("w-3 h-3 flex-none")
+			<input
+				id="org-members-search"
+				class="flex-1 min-w-0 border-0 outline-none bg-transparent text-console-ink-95 font-console-mono text-[11px] placeholder:text-console-ink-50"
+				type="search"
+				name="q"
+				value={ l.Query }
+				placeholder="Handle or name"
+				aria-label="Search members by handle or name"
+				autocomplete="off"
+			/>
+		</label>
+		<span class="flex-1 max-console:hidden"></span>
+		<label class="relative inline-flex items-center">
+			<span class="sr-only">Sort members</span>
+			<select
+				id="org-members-sort"
+				name="sort"
+				class={ dashSelectClass() }
+			>
+				<option value="role" selected?={ l.Sort == OrgMembersSortRole }>Role</option>
+				<option value="name" selected?={ l.Sort == OrgMembersSortName }>Handle</option>
+				<option value="joined" selected?={ l.Sort == OrgMembersSortJoined }>Recently joined</option>
+			</select>
+		</label>
+		<noscript><button type="submit" class="gs-btn gs-btn-secondary h-[30px]">Apply</button></noscript>
+	</form>
+}
+
+// orgMembersRegion is the swappable table: column heads, rows, and the
+// pager.
+templ orgMembersRegion(l OrgMembersTable) {
+	<div id={ OrgMembersTableTarget } class="flex flex-col min-w-0" data-testid="org-members-list">
+		<div class={ orgMembersGridClass() + " py-[9px] border-b border-console-line text-console-ink-50 font-console-mono text-[10px] tracking-[0.12em] uppercase max-console:hidden" } aria-hidden="true">
+			<span>Member</span>
+			<span>Role</span>
+			<span class="text-right">Joined</span>
+		</div>
+		if len(l.Rows) == 0 {
+			<p class="m-0 px-[10px] py-6 text-console-ink-50 font-console-mono text-[12px]" data-testid="org-members-empty">{ l.EmptyMessage }</p>
+		}
+		for _, row := range l.Rows {
+			@orgMembersRow(row)
+		}
+		<div class="flex items-center justify-between gap-3 flex-wrap px-[10px] pt-[14px]">
+			<span class="text-console-ink-50 font-console-mono text-[11px]" data-testid="org-members-range">{ orgMembersRangeLabel(l) }</span>
+			if l.TotalPages > 1 {
+				<nav class="flex gap-1" aria-label="Member pages">
+					@dashPagerArrow(l.PrevURL, "Previous page", true, "#"+OrgMembersTableTarget, true)
+					for _, p := range l.Pages {
+						if p.Gap {
+							<span class="inline-flex items-center justify-center min-w-7 h-7 text-console-ink-38 font-console-mono text-[11px]" aria-hidden="true">...</span>
+						} else {
+							<a
+								class={ dashPageClass(p.Current) }
+								href={ templ.URL(p.URL) }
+								hx-get={ p.URL }
+								hx-target={ "#" + OrgMembersTableTarget }
+								hx-swap="outerHTML"
+								hx-push-url="true"
+								if p.Current {
+									aria-current="page"
+								}
+							>{ strconv.Itoa(p.Num) }</a>
+						}
+					}
+					@dashPagerArrow(l.NextURL, "Next page", false, "#"+OrgMembersTableTarget, true)
+				</nav>
+			}
+		</div>
+	</div>
+}
+
+// orgMembersRow is one member: avatar, handle linking to their page, and
+// display name, then role and join date.
+templ orgMembersRow(row OrgMembersRow) {
+	<div class={ orgMembersGridClass() + " py-2 border-b border-console-line hover:bg-console-bg-2/55" } data-testid="org-members-row" data-member={ row.Handle }>
+		<div class="flex items-center gap-3 min-w-0">
+			@orgMemberAvatar(row.Handle, row.AvatarURL, "w-8 h-8 text-[12px]")
+			<div class="flex flex-col min-w-0">
+				<a class="truncate font-console-mono text-[13px] text-console-ink-95 no-underline hover:text-console-blue-bright" href={ templ.URL("/" + url.PathEscape(row.Handle)) }>
+					{ "@" + row.Handle }
+					if row.You {
+						<span class="text-console-ink-50">(you)</span>
+					}
+				</a>
+				if row.DisplayName != "" && row.DisplayName != row.Handle {
+					<span class="truncate text-console-ink-50 text-[12px]">{ row.DisplayName }</span>
+				}
+			</div>
+		</div>
+		<span data-member-role={ row.Handle }>
+			@OrgRolePill(row.Role)
+		</span>
+		<span class="text-right text-console-ink-50 font-console-mono text-[11px] whitespace-nowrap max-console:hidden" title={ row.JoinedTitle }>{ row.Joined }</span>
+	</div>
+}
+
+// orgMemberAvatar is a round user avatar: the handle's initial under the
+// GitHub picture, which removes itself if it fails to load. size carries
+// the width, height, and initial's font size.
+templ orgMemberAvatar(handle, avatarURL, size string) {
+	<span class={ "relative inline-flex flex-none items-center justify-center overflow-hidden rounded-full bg-console-blue/30 text-console-ink-95 font-semibold leading-none select-none " + size } aria-hidden="true">
+		<span>{ navInitial(handle) }</span>
+		if avatarURL != "" {
+			<img class="absolute inset-0 h-full w-full object-cover" src={ avatarURL } alt="" data-remove-on-error/>
+		}
+	</span>
+}
+
+// OrgRolePill is an org role as a small tinted pill: owners blue, admins
+// amber, members neutral.
+templ OrgRolePill(role string) {
+	<span class={ "inline-flex items-center h-5 px-[7px] rounded-[3px] border font-console-mono text-[10.5px] leading-none whitespace-nowrap " + orgRolePillClass(role) }>{ role }</span>
+}
+
+func orgRolePillClass(role string) string {
+	switch role {
+	case OrgMembersRoleOwner:
+		return "border-console-blue/45 bg-console-blue/12 text-console-blue"
+	case OrgMembersRoleAdmin:
+		return "border-console-amber/45 bg-console-amber/10 text-console-amber"
+	default:
+		return "border-console-line-strong bg-console-bg-2 text-console-ink-65"
+	}
+}
+
+func orgMembersGridClass() string {
+	return "grid gap-x-4 items-center px-[10px] grid-cols-[minmax(0,1fr)_96px_96px] max-console:grid-cols-[minmax(0,1fr)_auto]"
+}
+
+func orgMembersRangeLabel(l OrgMembersTable) string {
+	if l.Total == 0 {
+		return "0 members"
+	}
+	noun := " members"
+	if l.Total == 1 {
+		noun = " member"
+	}
+	return strconv.Itoa(l.From) + "-" + strconv.Itoa(l.To) + " of " + strconv.Itoa(l.Total) + noun
+}
+
+// orgMembersLeave is the viewer's Leave button and its confirm popover. The
+// org's only owner gets the button disabled, the reason in its tooltip (on
+// a wrapper, since disabled buttons don't show one everywhere).
+templ orgMembersLeave(d OrgMembersPageData) {
+	if d.LeaveBlocked != "" {
+		<span class="inline-flex" title={ d.LeaveBlocked }>
+			<button type="button" class="gs-btn gs-btn-secondary" aria-label={ "Leave organization: " + d.LeaveBlocked } disabled data-org-members-leave-blocked>
+				@icoSignOut("w-3 h-3")
+				Leave
+			</button>
+		</span>
+	} else {
+		<details class={ dashPopoverAnchorClass() } data-org-members-leave>
+			<summary class="gs-btn gs-btn-secondary list-none [&::-webkit-details-marker]:hidden">
+				@icoSignOut("w-3 h-3")
+				<span>Leave</span>
+			</summary>
+			<div class={ dashPopoverClass() }>
+				<div class="px-3 py-[9px] border-b border-console-line bg-console-bg-2 text-console-ink-50 font-console-mono text-[10px] tracking-[0.16em] uppercase">Leave organization</div>
+				<form class="grid gap-3 m-0 p-[14px]" method="post" action={ templ.URL(d.LeaveURL) } hx-post={ d.LeaveURL }>
+					<p class="m-0 text-[13px] leading-[1.5] text-console-ink-80">
+						{ "You lose member access to @" + d.Org + "'s repos. An owner or admin can add you back." }
+					</p>
+					<button type="submit" class={ setBtnClass("danger-solid", true) + " justify-self-start" } data-org-members-leave-confirm>{ "Leave @" + d.Org }</button>
+				</form>
+			</div>
+		</details>
+	}
+}

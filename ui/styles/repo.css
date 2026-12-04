@@ -1,0 +1,800 @@
+/* Repo browsing surfaces: file-tree drawer, README markdown, repos page, blob page. */
+@layer components {
+  /* ── Code browser file-tree drawer (narrow screens) ────────────────────── *
+   * At >=821px the tree is a normal left grid column. Under 820px it is hidden
+   * and revealed as a slide-in drawer over the content by the #tree-toggle
+   * checkbox (CSS-only, no JS — preserves no-JS browsing). These overrides MUST
+   * live in @layer components (not utilities) only insofar as the :checked rule
+   * out-specifies the base rule within the same layer.                        */
+  .page-tree .c__cb-tree-drawer {
+    display: flex;
+  }
+  .page-tree .c__cb-tree-backdrop {
+    display: none;
+  }
+  @media (max-width: 820px) {
+    .page-tree .c__cb-tree-drawer {
+      display: none;
+    }
+    .page-tree #tree-toggle:checked ~ .c__cb-tree-drawer {
+      display: flex;
+      position: fixed;
+      top: var(--spacing-console-topbar);
+      left: 0;
+      bottom: 0;
+      width: min(280px, 82vw);
+      z-index: 40;
+      box-shadow: 2px 0 18px rgba(0, 0, 0, 0.55);
+    }
+    .page-tree #tree-toggle:checked ~ .c__cb-tree-backdrop {
+      display: block;
+      position: fixed;
+      inset: var(--spacing-console-topbar) 0 0 0;
+      z-index: 30;
+      background: rgba(0, 0, 0, 0.5);
+    }
+  }
+
+  /* ── Repo README markdown body (.c__rp-md article) ─────────────────────── *
+   * These element selectors cover generated HTML inside templ.Raw — utilities
+   * cannot reach it, so they live here, scoped to .c__rp-md.                  */
+  .c__rp-md h1 {
+    margin: 0 0 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--color-console-line-strong);
+    color: var(--color-console-ink-95);
+    font-size: 28px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  .c__rp-md h2 {
+    margin: 36px 0 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--color-console-line);
+    color: var(--color-console-ink-95);
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  .c__rp-md h3 {
+    margin: 24px 0 8px;
+    color: var(--color-console-ink-95);
+    font-size: 14.5px;
+    font-weight: 600;
+  }
+  .c__rp-md p {
+    margin: 10px 0;
+  }
+  .c__rp-md code {
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: var(--color-console-bg-3);
+    color: var(--color-console-ink-95);
+    font-family: var(--font-console-mono);
+    font-size: 12.5px;
+  }
+  .c__rp-md pre {
+    overflow-x: auto;
+    margin: 14px 0;
+    padding: 14px 16px;
+    border: 1px solid var(--color-console-line);
+    border-radius: 4px;
+    background: var(--color-console-bg-0);
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 12.5px;
+    line-height: 1.55;
+  }
+  .c__rp-md pre code {
+    padding: 0;
+    background: transparent;
+    color: inherit;
+  }
+  /* Tailwind's preflight strips list markers; rendered markdown (READMEs,
+     the stack description) needs them back: discs (circles when nested)
+     and decimals. */
+  .c__rp-md ul,
+  .c__rp-md ol {
+    margin: 10px 0;
+    padding-left: 22px;
+  }
+  .c__rp-md ul {
+    list-style: disc;
+  }
+  .c__rp-md ul ul,
+  .c__rp-md ol ul {
+    list-style: circle;
+  }
+  .c__rp-md ol {
+    list-style: decimal;
+  }
+  .c__rp-md li {
+    margin: 6px 0;
+  }
+  .c__rp-md li::marker {
+    color: var(--color-console-ink-65);
+  }
+  .c__rp-md li:has(> input[type="checkbox"]) {
+    list-style: none;
+  }
+  .c__rp-md ul:has(> li > input[type="checkbox"]) {
+    padding-left: 4px;
+  }
+  .c__rp-md a {
+    border-bottom: 1px solid rgba(90, 160, 255, 0.3);
+    color: var(--color-console-blue);
+  }
+  .c__rp-md a:hover {
+    border-bottom-color: var(--color-console-blue);
+  }
+  .c__rp-md strong {
+    color: var(--color-console-ink-95);
+    font-weight: 600;
+  }
+  .c__rp-md table {
+    width: 100%;
+    margin: 16px 0;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .c__rp-md th,
+  .c__rp-md td {
+    padding: 8px 12px;
+    border: 1px solid var(--color-console-line-strong);
+    text-align: left;
+    vertical-align: top;
+  }
+  .c__rp-md th {
+    background: var(--color-console-bg-2);
+    color: var(--color-console-ink-95);
+    font-weight: 600;
+  }
+  .c__rp-md img {
+    display: inline-block;
+    max-width: 100%;
+    height: auto;
+    border: 1px solid var(--color-console-line);
+    border-radius: 4px;
+    background: var(--color-console-bg-2);
+    vertical-align: middle;
+  }
+  .c__rp-md picture {
+    display: inline-block;
+    max-width: 100%;
+  }
+  .c__rp-md [align="center"] {
+    text-align: center;
+  }
+  .c__rp-md [align="right"] {
+    text-align: right;
+  }
+  .c__rp-md [align="left"] {
+    text-align: left;
+  }
+
+  /* ── Namespace/repos page: import-card spinner ───────────────────────────
+   * The spinner is positioned absolutely inside a relative wrapper and shown
+   * by JS-driven htmx-request class or data-waiting-* attributes. Pure
+   * utilities cannot represent pseudo-class triggers on sibling forms, so
+   * the keyframe + show-logic live here. */
+  .c__ns-import-spinner {
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    width: 14px;
+    height: 14px;
+    margin-top: -7px;
+    border: 2px solid rgba(90, 160, 255, 0.22);
+    border-top-color: var(--color-console-blue);
+    border-radius: 999px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .c__ns-import-spinner.htmx-request,
+  [data-waiting-install="true"] .c__ns-import-spinner,
+  [data-waiting-auth="true"] .c__ns-import-spinner {
+    opacity: 1;
+    animation: c-ns-import-spin 0.72s linear infinite;
+  }
+  @keyframes c-ns-import-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* ── Blob page: view switch segments (.c__blob-tab / .c__blob-tab--active)
+   * The markdown Preview/Source and SVG Rendered/Source switches, drawn as
+   * segments inside one framed control (blobViewSwitchClass). The class
+   * string is assembled by Go helpers (blobSourceTabClass and friends), so
+   * the hover and active states live here as component rules.              */
+  .c__blob-tab {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 6px;
+    color: var(--color-console-ink-65);
+    font-size: 12px;
+    text-decoration: none;
+  }
+  .c__blob-tab:hover {
+    color: var(--color-console-ink-95);
+    text-decoration: none;
+  }
+  .c__blob-tab--active {
+    background: var(--color-console-bg-3);
+    color: var(--color-console-ink-95);
+    font-weight: 500;
+  }
+
+  /* ── Blob page: image preview frame (checkerboard + centred) ─────────────── */
+  .c__blob-image-frame {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    padding: 24px;
+    background:
+      linear-gradient(45deg, rgba(255, 255, 255, 0.035) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(255, 255, 255, 0.035) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.035) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.035) 75%),
+      var(--color-console-bg-0);
+    background-position:
+      0 0,
+      0 8px,
+      8px -8px,
+      -8px 0;
+    background-size: 16px 16px;
+  }
+  .c__blob-image-frame img {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-1);
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.34);
+  }
+
+  /* ── Blob page: chroma syntax-highlight layout ────────────────────────────
+   * These rules target classes injected by the Go chroma renderer into the
+   * templ.Raw region — utilities cannot reach generated HTML. Moved intact
+   * from the legacy tree-page section; scoped to .c__blob-source (kept as
+   * a hook class on the wrapper div in blob.templ).                           */
+  /* The source fills its scroller at least to the bottom (so the gutter
+   * runs the full height) without any computed height: the scroller is
+   * definite, .c__blob-source is a one-cell grid at min-height 100%, so the
+   * stretched .chroma cell is definite too and the table can take 100%.  */
+  .c__blob-source {
+    display: grid;
+    min-height: 100%;
+  }
+  .c__blob-source .chroma {
+    margin: 0;
+    background: var(--color-console-bg-0) !important;
+    color: var(--color-console-ink-80) !important;
+    font-family: var(--font-console-mono);
+    font-size: 12.5px;
+    line-height: 1.6;
+    tab-size: 4;
+  }
+  .c__blob-source .chroma .lntable {
+    width: 100%;
+    height: 100%;
+    border-spacing: 0;
+  }
+  .c__blob-source .chroma .lntd {
+    padding: 0;
+    vertical-align: top;
+  }
+  .c__blob-source .chroma .lntd:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    width: 1%;
+    border-right: 1px solid var(--color-console-line);
+    background: var(--color-console-bg-1) !important;
+  }
+  /* The columns' side padding sits on each line (number and code) rather
+   * than on the columns, so a selected line's band runs edge to edge. */
+  .c__blob-source .chroma .lntd:first-child .chroma {
+    padding: 14px 0;
+    background: var(--color-console-bg-1) !important;
+  }
+  .c__blob-source .chroma .lntd:last-child .chroma {
+    padding: 14px 0;
+  }
+  .c__blob-source .chroma .lntd:last-child .line {
+    padding: 0 18px;
+  }
+  .c__blob-source .chroma .lnt {
+    display: block;
+    min-width: 3.2ch;
+    padding: 0 10px 0 16px;
+    color: var(--color-console-ink-38) !important;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    cursor: pointer;
+    user-select: none;
+    /* A #L<n> jump clears the enclosing-scope bar pinned over the source. */
+    scroll-margin-top: 44px;
+  }
+  .c__blob-source .chroma .lnlinks {
+    color: inherit;
+    text-decoration: none;
+  }
+  .c__blob-source .chroma .lnt:hover {
+    color: var(--color-console-ink-80) !important;
+  }
+  /* Selected lines (#L<n> or #L<a>-L<b>, marked by codebrowse.js): one warm
+   * band across the number and the code, a solid bar on the gutter's outer
+   * edge, and a full-strength number. Amber, so a selection never reads as
+   * the blue reference marks. */
+  .c__blob-source {
+    --cb-sel-band: rgba(245, 185, 90, 0.13);
+    --cb-sel-gutter: rgba(245, 185, 90, 0.24);
+    --cb-sel-bar: #f5b95a;
+  }
+  [data-theme="light"] .c__blob-source {
+    --cb-sel-band: rgba(255, 214, 51, 0.3);
+    --cb-sel-gutter: rgba(255, 196, 0, 0.42);
+    --cb-sel-bar: #d4a72c;
+  }
+  .c__blob-source .chroma .lnt.is-line-sel {
+    background: var(--cb-sel-gutter);
+    box-shadow: inset 3px 0 0 var(--cb-sel-bar);
+    color: var(--color-console-ink-95) !important;
+    font-weight: 600;
+  }
+  .c__blob-source .chroma .lntd:last-child .line.is-line-sel {
+    background: var(--cb-sel-band) !important;
+  }
+  /* Lines that changed since a line link's commit (codebrowse.js marks
+   * them inside the selection the link lands on): the same band and bar,
+   * in the diff's removal red. */
+  .c__blob-source {
+    --cb-chg-band: rgba(248, 113, 113, 0.14);
+    --cb-chg-gutter: rgba(248, 113, 113, 0.26);
+    --cb-chg-bar: #f87171;
+  }
+  [data-theme="light"] .c__blob-source {
+    --cb-chg-band: rgba(207, 34, 46, 0.11);
+    --cb-chg-gutter: rgba(207, 34, 46, 0.2);
+    --cb-chg-bar: #cf222e;
+  }
+  .c__blob-source .chroma .lnt.is-line-changed {
+    background: var(--cb-chg-gutter);
+    box-shadow: inset 3px 0 0 var(--cb-chg-bar);
+  }
+  .c__blob-source .chroma .lntd:last-child .line.is-line-changed {
+    background: var(--cb-chg-band) !important;
+  }
+  /* While a selection is being dragged out. */
+  .c__cb-line-dragging,
+  .c__cb-line-dragging * {
+    cursor: ns-resize !important;
+    user-select: none !important;
+  }
+  /* Token colors come from the served chroma stylesheet, which is generated
+   * from the tree-sitter palette (ui/server/highlight.go paletteChromaStyle),
+   * so Chroma-fallback files (templ, SQL, TOML, ...) color like tree-sitter
+   * ones. Only clear the wrapper backgrounds here; never recolor tokens. */
+  .c__blob-source .chroma code,
+  .c__blob-source .chroma .line,
+  .c__blob-source .chroma .cl {
+    background: transparent !important;
+  }
+
+  /* The enclosing-scope bar (blob.templ) carries a copy of the scope's first
+   * source line, inside a .chroma span so the token colors apply; only the
+   * chroma wrapper's own background and color are dropped.                */
+  .c__cb-scope .chroma {
+    background: transparent !important;
+    color: var(--color-console-ink-80) !important;
+  }
+  .c__cb-scope:hover .chroma {
+    color: var(--color-console-ink-95) !important;
+  }
+
+  /* ── Code browser: click a name for its references ───────────────────────
+   * codebrowse.js builds the References panel from the references JSON (as
+   * text nodes), so its pieces are component classes rather than utilities
+   * on server-rendered markup. The name under the pointer and every
+   * occurrence of a looked-up name are painted with the CSS Custom
+   * Highlight API, which marks text ranges without touching the DOM.      */
+  [data-cb-scroll][data-cb-hot] .lntd:last-child {
+    cursor: pointer;
+  }
+  ::highlight(cb-ref-hover) {
+    text-decoration: underline;
+    text-decoration-color: var(--color-console-blue);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+  ::highlight(cb-ref) {
+    background-color: color-mix(in srgb, var(--color-console-blue) 16%, transparent);
+  }
+  ::highlight(cb-ref-sel) {
+    background-color: color-mix(in srgb, var(--color-console-blue) 34%, transparent);
+  }
+  .c__cb-kbd {
+    padding: 1px 5px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-3);
+    color: var(--color-console-ink-65);
+    font-family: var(--font-console-mono);
+    font-size: 10.5px;
+  }
+  .c__cb-refs-kick {
+    padding: 0 6px 4px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .c__cb-refs-section {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .c__cb-refs-def {
+    display: block;
+    margin-bottom: 6px;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--color-console-blue) 30%, transparent);
+    border-radius: 8px;
+    background: var(--color-console-bg-0);
+    color: inherit;
+    text-decoration: none;
+  }
+  .c__cb-refs-def:hover {
+    border-color: color-mix(in srgb, var(--color-console-blue) 55%, transparent);
+    text-decoration: none;
+  }
+  .c__cb-refs-def-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 28px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--color-console-line);
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 11.5px;
+  }
+  .c__cb-refs-def-head > :first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .c__cb-refs-def-head > :last-child {
+    margin-left: auto;
+    flex: none;
+    color: var(--color-console-ink-50);
+    font-size: 11px;
+  }
+  .c__cb-refs-code {
+    padding: 6px 10px 8px;
+    overflow: hidden;
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 11.5px;
+    line-height: 19px;
+    text-overflow: ellipsis;
+    white-space: pre;
+  }
+  .c__cb-refs-file {
+    padding: 6px 6px 2px;
+    overflow: hidden;
+    color: var(--color-console-ink-65);
+    font-family: var(--font-console-mono);
+    font-size: 11.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .c__cb-refs-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 28px;
+    padding: 0 10px;
+    border-radius: 6px;
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 11.5px;
+    text-decoration: none;
+  }
+  .c__cb-refs-row:hover {
+    background: var(--color-console-bg-2);
+    text-decoration: none;
+  }
+  .c__cb-refs-row[aria-current] {
+    background: var(--color-console-blue-bg);
+  }
+  .c__cb-refs-ln {
+    flex: none;
+    min-width: 28px;
+    color: var(--color-console-ink-50);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .c__cb-refs-row[aria-current] .c__cb-refs-ln {
+    color: var(--color-console-blue);
+  }
+  .c__cb-refs-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+  }
+  .c__cb-refs-in {
+    padding: 0 0 6px 48px;
+    color: var(--color-console-ink-50);
+    font-size: 11px;
+  }
+  .c__cb-refs-in span {
+    color: var(--color-console-ink-65);
+    font-family: var(--font-console-mono);
+  }
+  .c__cb-refs-hit {
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--color-console-blue) 22%, transparent);
+    color: var(--color-console-ink-95);
+  }
+  .c__cb-refs-note {
+    margin: 0;
+    padding: 4px 8px;
+    color: var(--color-console-ink-50);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .c__cb-refs-retry {
+    margin: 4px 8px;
+    align-self: flex-start;
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--color-console-ink-80);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .c__cb-refs-retry:hover {
+    border-color: color-mix(in srgb, var(--color-console-blue) 45%, transparent);
+    color: var(--color-console-ink-95);
+  }
+
+  /* The hover card over a name (codebrowse.js): its definition line, where
+   * it lives, how widely it is used, and what a click does. Built from
+   * text nodes like the References panel; it never takes the pointer.    */
+  .c__cb-hover {
+    position: fixed;
+    z-index: 60;
+    width: min(460px, calc(100vw - 16px));
+    overflow: hidden;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 10px;
+    background: var(--color-console-bg-2);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+    font-family: var(--font-sans);
+    pointer-events: none;
+  }
+  [data-theme="light"] .c__cb-hover {
+    box-shadow: 0 12px 32px rgba(20, 24, 31, 0.16);
+  }
+  .c__cb-hover-code {
+    display: block;
+    padding: 10px 14px;
+    overflow: hidden;
+    border-bottom: 1px solid var(--color-console-line);
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 12.5px;
+    line-height: 20px;
+    text-overflow: ellipsis;
+    white-space: pre;
+  }
+  .c__cb-hover-foot {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 34px;
+    padding: 0 14px;
+    color: var(--color-console-ink-65);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .c__cb-hover-where {
+    min-width: 0;
+    overflow: hidden;
+    font-family: var(--font-console-mono);
+    font-size: 11.5px;
+    text-overflow: ellipsis;
+  }
+  .c__cb-hover-uses {
+    flex: none;
+    color: var(--color-console-ink-50);
+  }
+  .c__cb-hover-keys {
+    flex: none;
+    margin-left: auto;
+    color: var(--color-console-ink-50);
+    font-size: 11px;
+  }
+  @media (max-width: 560px) {
+    .c__cb-hover-keys {
+      display: none;
+    }
+  }
+
+  /* Result and hover-card lines carry syntax runs inside a .chroma span
+   * (so the token colors apply, as in the source view); only the chroma
+   * wrapper's own background and color are dropped.                      */
+  .c__cb-refs-code.chroma,
+  .c__cb-refs-text.chroma,
+  .c__cb-hover-code.chroma {
+    background: transparent !important;
+    color: var(--color-console-ink-80) !important;
+  }
+
+  /* A result line (codebrowse.js codeText) is a flex row sized by its
+   * box, so it follows the panel's width. The rest ellipsizes on the
+   * right. A lead (the text well before the match) gives up its width
+   * first, down to just its left-edge ellipsis (2ch: browsers drop an
+   * ellipsis that does not fit whole): rtl moves the overflow and the
+   * ellipsis to the left, and the isolated ltr text inside keeps the code
+   * in reading order.                                                   */
+  .c__cb-line.chroma {
+    display: flex;
+    min-width: 0;
+    overflow: hidden;
+    white-space: pre;
+  }
+  .c__cb-line-lead {
+    flex: 0 100000 auto;
+    min-width: 2ch;
+    overflow: hidden;
+    direction: rtl;
+    text-overflow: ellipsis;
+  }
+  .c__cb-line-lead-text {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+  .c__cb-line-rest {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .c__cb-refs-kind {
+    flex: none;
+    padding: 0 5px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    color: var(--color-console-ink-50);
+    font-size: 10px;
+    line-height: 15px;
+  }
+  .c__cb-hover-none {
+    color: var(--color-console-ink-50);
+    font-family: var(--font-sans);
+    font-size: 12px;
+  }
+  .c__cb-hover-name {
+    color: var(--color-console-ink-95);
+    font-family: var(--font-console-mono);
+    font-size: 12.5px;
+  }
+
+  /* Same-named definitions that do not match the clicked reference fold
+   * away under the best one, dimmed.                                     */
+  .c__cb-refs-others {
+    margin-top: 2px;
+  }
+  .c__cb-refs-others > summary {
+    padding: 4px 6px;
+    border-radius: 6px;
+    color: var(--color-console-ink-50);
+    font-size: 11.5px;
+    cursor: pointer;
+    list-style-position: inside;
+  }
+  .c__cb-refs-others > summary:hover {
+    background: var(--color-console-bg-2);
+    color: var(--color-console-ink-80);
+  }
+  .c__cb-refs-others[open] > summary {
+    margin-bottom: 6px;
+  }
+  .c__cb-refs-others .c__cb-refs-def {
+    border-color: var(--color-console-line-strong);
+    opacity: 0.85;
+  }
+
+  /* A result path: the file name, then the dimmed directory suffix that
+   * tells it apart from the others shown (codebrowse.js pathLabels).    */
+  .c__cb-path {
+    display: flex;
+    min-width: 0;
+    align-items: baseline;
+    gap: 6px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .c__cb-path-base {
+    flex: none;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--color-console-ink-80);
+    font-weight: 500;
+    text-overflow: ellipsis;
+  }
+  .c__cb-path-dir {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-console-ink-50);
+    font-size: 0.92em;
+    text-overflow: ellipsis;
+  }
+  /* The directory keeps its nearest folders: it overflows, and takes its
+   * ellipsis, on the left (rtl), with the path itself kept in ltr order. */
+  .c__cb-path-cut {
+    direction: rtl;
+  }
+  .c__cb-path-cut > span {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
+  /* The resize handles of the side panel and the file tree, and their
+   * folded strips. Widths live on the root element: --cb-rail-w (the pane
+   * grid's second track) and --cb-tree-w (the page grid's first);
+   * data-cb-rail-min / data-cb-tree-min there fold a panel to its strip.
+   * The handle being dragged carries data-dragging.                      */
+  .c__cb-rail-handle::after {
+    content: "";
+    position: absolute;
+    inset: 0 2px;
+    border-radius: 1px;
+    background: transparent;
+    transition: background-color 120ms;
+  }
+  .c__cb-rail-handle:hover::after,
+  .c__cb-rail-handle:focus-visible::after,
+  .c__cb-rail-handle[data-dragging]::after {
+    background: var(--color-console-blue);
+  }
+  [data-cb-panel-dragging],
+  [data-cb-panel-dragging] * {
+    cursor: col-resize !important;
+    user-select: none;
+  }
+  .c__cb-rail-strip,
+  .c__cb-tree-strip {
+    display: none;
+  }
+  @media (min-width: 1280px) {
+    /* !important: the panel's children carry display utilities, which
+     * outrank this layer. */
+    [data-cb-rail-min] .c__cb-rail > :not(.c__cb-rail-strip) {
+      display: none !important;
+    }
+    [data-cb-rail-min] .c__cb-rail > .c__cb-rail-strip {
+      display: flex;
+    }
+  }
+  @media (min-width: 821px) {
+    [data-cb-tree-min] .c__cb-tree-drawer > :not(.c__cb-tree-strip) {
+      display: none !important;
+    }
+    [data-cb-tree-min] .c__cb-tree-drawer > .c__cb-tree-strip {
+      display: flex;
+    }
+  }
+}

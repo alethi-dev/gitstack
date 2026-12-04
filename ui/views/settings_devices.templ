@@ -1,0 +1,224 @@
+package views
+
+import (
+	"context"
+	"io"
+	"strconv"
+	"strings"
+)
+
+// SettingsDevicesFragment is the htmx response to a device revoke: the
+// Devices section (swapped in place of #devices) plus its rail entry, out of
+// band, so the rail line follows the change.
+templ SettingsDevicesFragment(d SettingsDevicesData) {
+	@settingsDevicesSection(d)
+	@SettingsRailEntry(d.Rail, false, true)
+}
+
+// settingsDevicesSection lists every machine the viewer signed in from with
+// gs login. Revoking asks first, inline: the Revoke button swaps its row for
+// a confirm strip (settings.js), and only the confirm strip's button posts.
+// Devices idle for 90 days or more are called out above the list with a
+// one-click bulk revoke that confirms the same way.
+templ settingsDevicesSection(d SettingsDevicesData) {
+	@settingsSection("devices") {
+		@settingsSectionHead("devices", "Devices") {
+			Each machine where you ran{ " " }
+			@settingsMono("gs login")
+			has its own sign-in. Revoking one signs that machine out.
+		}
+		if len(d.Idle) > 0 {
+			@settingsIdleNotice(d)
+		}
+		if len(d.Rows) == 0 {
+			@settingsCard() {
+				<p class="m-0 px-[18px] py-9 text-center text-[14px] text-console-ink-65" data-devices-empty>
+					No devices yet. Run{ " " }
+					@settingsMono("gs login")
+					on a machine to sign in.
+				</p>
+			}
+		} else {
+			@settingsCard() {
+				for _, row := range d.Rows {
+					@settingsDeviceRow(row, d.RevokeFailed == row.ULID)
+				}
+			}
+			<div class="flex flex-wrap gap-x-[18px] gap-y-1.5 text-[12px] text-console-ink-50" aria-hidden="true">
+				<span class="inline-flex items-center gap-1.5">
+					@settingsDot(ToneGreen, "")
+					seen in the last hour
+				</span>
+				<span class="inline-flex items-center gap-1.5">
+					@settingsDot(ToneBlue, "")
+					seen in the last 30 days
+				</span>
+				<span class="inline-flex items-center gap-1.5">
+					@settingsDot(ToneGray, "")
+					31 to 90 days
+				</span>
+				<span class="inline-flex items-center gap-1.5">
+					@settingsDot(ToneAmber, "")
+					idle 90+ days
+				</span>
+			</div>
+		}
+	}
+}
+
+// settingsIdleNotice is the amber callout naming the idle devices, with the
+// bulk revoke behind an inline confirm. The form posts the ULIDs it showed;
+// the server revokes only those that are still the viewer's and still idle.
+templ settingsIdleNotice(d SettingsDevicesData) {
+	<div data-settings-confirm-scope data-devices-idle>
+		<div class={ setCalloutClass(ToneAmber) + " items-center" } data-settings-confirm-base>
+			@settingsClockIcon("text-console-amber")
+			<div class="flex min-w-0 flex-1 flex-col gap-1">
+				<span>
+					if len(d.Idle) == 1 {
+						@settingsDeviceName(d.Idle[0].Name)
+						{ "has not been seen in " + strconv.Itoa(d.Idle[0].IdleDays) + " days." }
+					} else {
+						{ strconv.Itoa(len(d.Idle)) } devices have not been seen in 90+ days:{ " " }
+						@idleDeviceNames(d.Idle)
+					}
+				</span>
+				if d.IdleRevokeFailed {
+					<span class="flex items-center gap-2 text-[12.5px] text-console-del" role="alert">
+						@settingsAlertIcon()
+						Couldn't revoke these devices. Try again.
+					</span>
+				}
+			</div>
+			<button type="button" class={ setBtnClass("danger", true) } data-settings-confirm-open>{ idleRevokeLabel(len(d.Idle)) }</button>
+		</div>
+		<div class={ setCalloutClass(ToneRed) + " items-center" } data-settings-confirm hidden>
+			<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
+				if len(d.Idle) == 1 {
+					<span class="text-[13.5px] text-console-ink-95">Revoke <span class="font-console-mono">{ d.Idle[0].Name }</span>?</span>
+					<span class="text-[12.5px] text-console-ink-65">It is signed out right away and needs to run <span class="font-console-mono">gs login</span> again.</span>
+				} else {
+					<span class="text-[13.5px] text-console-ink-95">{ "Revoke these " + strconv.Itoa(len(d.Idle)) + " devices?" }</span>
+					<span class="text-[12.5px] text-console-ink-65">They are signed out right away and need to run <span class="font-console-mono">gs login</span> again.</span>
+				}
+			</div>
+			<button type="button" class={ setBtnClass("neutral", true) } data-settings-confirm-cancel>Cancel</button>
+			<form class="m-0" method="post" action="/settings/devices/revoke-idle" hx-post="/settings/devices/revoke-idle" hx-target="#devices" hx-swap="outerHTML">
+				for _, row := range d.Idle {
+					<input type="hidden" name="ulid" value={ row.ULID }/>
+				}
+				<button type="submit" class={ setBtnClass("danger-solid", true) } data-revoke-idle>
+					if len(d.Idle) == 1 {
+						Revoke device
+					} else {
+						Revoke devices
+					}
+				</button>
+			</form>
+		</div>
+	</div>
+}
+
+// settingsDeviceRow is one device, with its confirm strip hidden behind it.
+templ settingsDeviceRow(row SettingsDeviceRow, failed bool) {
+	<div class="border-t border-console-line first:border-t-0" data-device-row={ row.ULID } data-settings-confirm-scope>
+		<div class="flex items-center gap-3.5 px-[18px] py-3.5 max-console:px-3.5" data-settings-confirm-base>
+			@settingsDeviceIcon(false)
+			<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
+				<span class="truncate font-console-mono text-[13px] text-console-ink-95">{ row.Name }</span>
+				<span class="flex flex-wrap items-center gap-x-[7px] gap-y-0.5 text-[12.5px] text-console-ink-65">
+					@settingsDot(row.Tone, "")
+					if row.Seen {
+						<span title={ row.LastSeen.Title }>Last seen { row.LastSeen.Text }</span>
+					} else {
+						<span>Never seen</span>
+					}
+					if row.IP != "" {
+						<span class="text-console-ink-38" aria-hidden="true">·</span>
+						<span class="font-console-mono text-[11.5px]">{ row.IP }</span>
+					}
+					<span class="text-console-ink-38" aria-hidden="true">·</span>
+					<span title={ row.Added.Title }>added { row.Added.Text }</span>
+				</span>
+				<span class="flex items-center gap-2 text-[12.5px] text-console-del" role="alert" data-settings-confirm-error hidden?={ !failed }>
+					@settingsAlertIcon()
+					Couldn't revoke this device. Try again.
+				</span>
+			</div>
+			<button type="button" class={ setBtnClass("danger", true) } aria-label={ "Revoke " + row.Name } data-settings-confirm-open>Revoke</button>
+		</div>
+		<div class="flex items-center gap-3.5 bg-console-del/5 px-[18px] py-3.5 max-console:flex-wrap max-console:px-3.5" data-settings-confirm hidden>
+			@settingsDeviceIcon(true)
+			<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
+				<span class="text-[13.5px] text-console-ink-95">Revoke <span class="font-console-mono">{ row.Name }</span>?</span>
+				<span class="text-[12.5px] text-console-ink-65">It is signed out right away and needs to run <span class="font-console-mono">gs login</span> again.</span>
+			</div>
+			<button type="button" class={ setBtnClass("neutral", true) } data-settings-confirm-cancel>Cancel</button>
+			<form class="m-0" method="post" action={ templ.URL("/settings/devices/" + row.ULID + "/revoke") } hx-post={ "/settings/devices/" + row.ULID + "/revoke" } hx-target="#devices" hx-swap="outerHTML">
+				<button type="submit" class={ setBtnClass("danger-solid", true) } data-revoke-device={ row.ULID }>Revoke device</button>
+			</form>
+		</div>
+	</div>
+}
+
+// settingsDeviceName is a device name inside running copy.
+templ settingsDeviceName(name string) {
+	<span class="font-console-mono text-console-ink-95">{ name }</span>
+}
+
+// settingsDeviceIcon is the terminal glyph in its square; danger tints it
+// for the confirm strip.
+templ settingsDeviceIcon(danger bool) {
+	<span
+		class={ "inline-flex size-8 flex-none items-center justify-center rounded-[3px] border bg-console-bg-0",
+			templ.KV("border-console-line-strong text-console-ink-65", !danger),
+			templ.KV("border-console-del/35 text-console-del", danger) }
+		aria-hidden="true"
+	>
+		<svg class="size-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+			<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"></rect>
+			<path d="M4.5 6.5 6.5 8.5 4.5 10.5M8.5 10.5h3"></path>
+		</svg>
+	</span>
+}
+
+// settingsClockIcon is the idle / grace-period clock.
+templ settingsClockIcon(color string) {
+	<svg class={ "mt-0.5 size-3.5 flex-none " + color } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false">
+		<circle cx="8" cy="8" r="6.5"></circle>
+		<path d="M8 4.5V8l2.5 1.5"></path>
+	</svg>
+}
+
+// idleDeviceNames is "a, b, c." with each name in mono. Written by hand
+// rather than as a templ loop so no whitespace lands between a name and the
+// comma or period after it.
+func idleDeviceNames(rows []SettingsDeviceRow) templ.Component {
+	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
+		var b strings.Builder
+		for i, row := range rows {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString(`<span class="font-console-mono text-console-ink-95">`)
+			b.WriteString(templ.EscapeString(row.Name))
+			b.WriteString(`</span>`)
+		}
+		b.WriteString(".")
+		_, err := io.WriteString(w, b.String())
+		return err
+	})
+}
+
+// idleRevokeLabel is the bulk button: "Revoke it", "Revoke both", "Revoke
+// all 3".
+func idleRevokeLabel(n int) string {
+	switch n {
+	case 1:
+		return "Revoke it"
+	case 2:
+		return "Revoke both"
+	default:
+		return "Revoke all " + strconv.Itoa(n)
+	}
+}

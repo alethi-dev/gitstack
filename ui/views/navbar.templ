@@ -1,0 +1,326 @@
+package views
+
+import (
+	"context"
+	"net/url"
+	"strings"
+)
+
+// The console top bar: a 48px bar of three columns. The left column holds
+// the brand mark and the location (namespace switcher / repo switcher); the
+// center holds the global search (navbar_search.templ; signed-in only,
+// since every result is scoped to what the viewer can read); the right
+// holds page tools and the viewer's controls, and never shrinks below its
+// content.
+//
+// The location is the most useful thing in the bar, so as the bar narrows
+// the search gives up width first: it shrinks from 480px, sheds its ⌘K hint
+// and then its long label as it goes (container queries on the trigger),
+// and only once it is at its compact minimum do the names start to
+// truncate. Between the console breakpoint and 1400px the main row
+// (data-nav-main) enforces that order: the location and the search share
+// one row that takes whatever the right column leaves, the location keeps
+// its content width (it does not flex-shrink) but is capped at the row
+// minus the search's minimum, and the search takes the rest. Splitting the
+// shortfall by flex-shrink factors instead (search 1000, location 1) also
+// handed the location a sliver of it, and a sub-pixel cut is enough to
+// ellipsize a name: "payments" read "paymen…" at 1024px while the search
+// was still 388px wide. Below the console breakpoint the row dissolves
+// (display: contents) and the location shrinks against the icon-only
+// search. From 1400px up there is room for everything: the row dissolves
+// too, and the side columns switch to equal flex-basis-0 columns so the
+// search sits centered in the bar (the left column's floor becomes its
+// max-content, so a long location moves the search off center instead of
+// truncating).
+// Below xl the right column compacts (the Queue and Focus labels drop to
+// their icons), and below lg the wordmark gives way.
+//
+// Every menu is a native <details data-console-menu> disclosure: the summary
+// is keyboard- and screen-reader-operable on its own, and shell.js closes
+// open menus on outside click and Escape and keeps one open at a time. Menu
+// bodies that need data load lazily from /-/nav/* fragment endpoints the
+// first time the menu opens, so a page render pays only for names.
+
+templ consoleTopBar(d ConsoleShellData) {
+	<header class="relative z-50 flex h-console-topbar min-w-0 items-center gap-4 border-b border-console-line-strong bg-console-bg-1 px-4 font-sans text-[13px] text-console-ink-95 max-console:gap-2 max-console:px-3" data-console-topbar>
+		// The main row: see the top of this file.
+		<div class="flex min-w-0 shrink grow basis-auto items-center gap-4 max-console:contents min-[1400px]:contents" data-nav-main>
+			<div class={ navLocationClass(navHasSearch(ctx, d)) } data-nav-left>
+				<a class="inline-flex shrink-0 items-center gap-2 text-console-ink-95 no-underline hover:no-underline" aria-label="gitstack home" data-nav-brand href={ templ.URL(consoleBrandHref(d)) } { consoleBrandAttrs(d)... }>
+					@StackLogo()
+					// The wordmark gives way to the location below the lg
+					// breakpoint.
+					<span class="text-[14px] font-semibold tracking-[-0.01em] max-lg:hidden">gitstack</span>
+				</a>
+				if ns := navNamespace(ctx, d); ns != "" {
+					<span class="h-5 w-px shrink-0 bg-console-line-strong max-console:hidden" aria-hidden="true"></span>
+					<nav class="flex min-w-0 items-center gap-1" aria-label="Location">
+						@navNamespaceSwitcher(ns, navNamespaceIsOrg(ctx, ns))
+						if navFrom(ctx).Viewer != nil || d.Repo != "" {
+							<span class="shrink-0 px-0.5 text-console-ink-22" aria-hidden="true">/</span>
+							@navRepoSwitcher(ns, d.Repo)
+						}
+					</nav>
+				}
+			</div>
+			if navHasSearch(ctx, d) {
+				@navGlobalSearch(d.Namespace, d.Repo, d.Rev)
+			}
+		</div>
+		<div class="flex shrink-0 grow basis-auto items-center justify-end gap-2.5 max-console:flex-none max-console:gap-1.5 min-[1400px]:basis-0">
+			if d.HeaderExtra != nil {
+				@d.HeaderExtra
+			}
+			if d.DemoMode {
+				@DemoTourButton()
+			}
+			@navViewerControls()
+		</div>
+	</header>
+}
+
+// navHasSearch reports whether the bar shows the global search: only to a
+// signed-in viewer, since every result is scoped to what they can read, or
+// on the demo.
+func navHasSearch(ctx context.Context, d ConsoleShellData) bool {
+	return navFrom(ctx).Viewer != nil || d.DemoSearch
+}
+
+// navLocationClass styles the left column (brand and location). In the
+// main row beside the search (console breakpoint to 1400px), it keeps its
+// content width and is capped at the row minus the search's 140px minimum
+// and the row's 16px gap, so the names truncate only once the search can
+// shrink no further.
+func navLocationClass(hasSearch bool) string {
+	c := "flex min-w-0 shrink grow basis-auto items-center gap-3 max-console:gap-2 min-[1400px]:min-w-max min-[1400px]:basis-0"
+	if hasSearch {
+		c += " console:max-[1400px]:shrink-0 console:max-[1400px]:max-w-[calc(100%-156px)]"
+	}
+	return c
+}
+
+// navInitial is a namespace's one-letter avatar.
+func navInitial(handle string) string {
+	for _, r := range handle {
+		return strings.ToUpper(string(r))
+	}
+	return "?"
+}
+
+// navAvatarClass styles a namespace avatar: round for a person, a rounded
+// square for an org, the same split the dashboard draws. size is the
+// width/height/text utility set.
+func navAvatarClass(isOrg bool, size string) string {
+	base := "inline-flex shrink-0 items-center justify-center font-sans font-semibold leading-none select-none " + size
+	if isOrg {
+		return base + " rounded-[5px] bg-console-blue-bg text-console-blue"
+	}
+	return base + " rounded-full bg-console-blue/30 text-console-ink-95"
+}
+
+// navAvatar is a namespace's avatar: its initial, with the avatar image (when
+// there is one) drawn over it. A broken image removes itself (shell.js,
+// data-remove-on-error) and the initial shows through.
+templ navAvatar(handle string, isOrg bool, avatarURL string, size string) {
+	<span class={ navAvatarClass(isOrg, "relative "+size) } aria-hidden="true" data-nav-avatar={ navAvatarKind(isOrg) }>
+		<span>{ navInitial(handle) }</span>
+		if avatarURL != "" {
+			<img class="absolute inset-0 h-full w-full rounded-[inherit] object-cover" src={ avatarURL } alt="" data-remove-on-error/>
+		}
+	</span>
+}
+
+// navAvatarKind names the avatar's shape for data-nav-avatar: an org draws
+// a rounded square, a person a circle.
+func navAvatarKind(isOrg bool) string {
+	if isOrg {
+		return "org"
+	}
+	return "person"
+}
+
+// navNamespaceAvatarURL is ns's avatar image from the request's nav data, or
+// "" when there is none.
+func navNamespaceAvatarURL(ctx context.Context, ns string) string {
+	if f := navFrom(ctx).NamespaceAvatarURL; f != nil {
+		return f(ns)
+	}
+	return ""
+}
+
+// navMenuSummaryClass is shared by every bar control that opens a menu:
+// no native marker, the pointer, and the console focus ring.
+func navMenuSummaryClass(extra string) string {
+	return "list-none cursor-pointer select-none [&::-webkit-details-marker]:hidden focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-console-blue " + extra
+}
+
+// navPanelClass positions a menu panel under its control. side is
+// "left-0" or "right-0" plus a width utility. Below the console breakpoint
+// every panel pins to the viewport edges instead, so no panel can widen the
+// page. Panels whose lists grow (switchers, the queue) stop at 560px.
+func navPanelClass(side string) string {
+	return navPanelBaseClass("max-h-[min(560px,calc(100dvh-64px))] ") + side
+}
+
+// navAccountPanelClass is the account menu's panel. Its rows are fixed, so
+// it takes its full height and only scrolls when the window is too short.
+func navAccountPanelClass(side string) string {
+	return navPanelBaseClass("max-h-[calc(100dvh-64px)] ") + side + " p-1.5"
+}
+
+func navPanelBaseClass(maxHeight string) string {
+	return "absolute top-[calc(100%+6px)] z-50 flex " + maxHeight + "flex-col overflow-auto rounded-xl border border-console-line-strong bg-console-bg-2 text-left font-sans text-[13px] shadow-[0_16px_40px_rgba(0,0,0,0.5)] in-data-[theme=light]:shadow-[0_12px_32px_rgba(20,24,31,0.16)] max-console:fixed max-console:inset-x-3 max-console:top-[52px] max-console:w-auto "
+}
+
+// navPopoverClass is navPanelClass with the inset padding list menus use.
+func navPopoverClass(side string) string {
+	return navPanelClass(side) + " p-1.5"
+}
+
+// navNamespaceSwitcher is the bordered namespace chip. A signed-in viewer
+// gets one chip with two controls: the name is a plain link to the
+// namespace (their own namespace is their dashboard, so this is the one
+// click back home), and the chevron after a hairline opens a menu of their
+// namespaces. A signed-out visitor gets only the link, since they have no
+// namespaces to switch between. Narrow screens keep only the avatar as the
+// link: the repo name is the part of the location worth the room.
+templ navNamespaceSwitcher(ns string, isOrg bool) {
+	if navFrom(ctx).Viewer == nil {
+		<a class="flex h-8 min-w-0 max-w-[240px] items-center gap-2 rounded-lg border border-console-line-strong bg-console-bg-2 pl-1.5 pr-2.5 font-medium text-console-ink-95 no-underline hover:border-console-blue/45 hover:no-underline max-console:px-[5px]" href={ templ.URL("/" + ns) } data-nav-namespace={ ns }>
+			@navAvatar(ns, isOrg, navNamespaceAvatarURL(ctx, ns), "h-5 w-5 text-[11px]")
+			<span class="min-w-0 truncate max-console:sr-only">{ ns }</span>
+		</a>
+	} else {
+		// The chip, not the <details>, is the positioned box, so the menu
+		// opens under the whole chip rather than under the chevron.
+		<div class="relative flex h-8 min-w-0 max-w-[240px] shrink-[1] items-center rounded-lg border border-console-line-strong bg-console-bg-2 hover:border-console-blue/45 has-open:border-console-blue/50" data-nav-switcher="namespace">
+			<a class={ navSwitcherLinkClass("h-full gap-2 rounded-l-[7px] pl-1.5 pr-2 hover:bg-console-bg-3 max-console:pr-[5px]") } href={ templ.URL("/" + ns) } data-nav-namespace={ ns }>
+				@navAvatar(ns, isOrg, navNamespaceAvatarURL(ctx, ns), "h-5 w-5 text-[11px]")
+				<span class="min-w-0 truncate max-console:sr-only">{ ns }</span>
+			</a>
+			<span class="h-4 w-px shrink-0 bg-console-line-strong" aria-hidden="true"></span>
+			<details class="group/navns h-full shrink-0" data-console-menu data-nav-menu="namespace">
+				<summary class={ navMenuSummaryClass(navSwitcherChevronClass("h-full rounded-r-[7px] hover:bg-console-bg-3 group-open/navns:bg-console-bg-3 group-open/navns:text-console-ink-95")) } aria-label="Switch namespace">
+					@icoChevronDown(navSwitcherChevronIconClass)
+				</summary>
+				<div class={ navPopoverClass("left-0 w-[320px]") } role="dialog" aria-label="Switch namespace">
+					<div
+						class="flex flex-col"
+						data-nav-body
+						hx-get={ navNamespacesURL(ns) }
+						hx-trigger="toggle once from:closest details"
+					>
+						@navMenuLoading()
+					</div>
+				</div>
+			</details>
+		</div>
+	}
+}
+
+// navSwitcherLinkClass styles a switcher's name link; extra sizes it.
+func navSwitcherLinkClass(extra string) string {
+	return "flex min-w-0 items-center font-medium text-console-ink-95 no-underline hover:no-underline focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-1 focus-visible:outline-console-blue " + extra
+}
+
+// navSwitcherChevronClass styles the chevron button that opens a switcher's
+// menu: 28px wide, with an invisible pad that stretches its hit area to 44px
+// tall (and a little past its right edge) without growing the bar.
+func navSwitcherChevronClass(extra string) string {
+	return "relative flex w-7 shrink-0 items-center justify-center text-console-ink-65 hover:text-console-ink-95 after:absolute after:-inset-y-1.5 after:left-0 after:-right-1 " + extra
+}
+
+// navSwitcherChevronIconClass is the one chevron every switcher draws.
+const navSwitcherChevronIconClass = "h-3.5 w-3.5 shrink-0"
+
+// navRepoSwitcher is the repo control after the namespace. On a repo page
+// a signed-in viewer gets the repo's name as a plain link to the repo home
+// and a chevron that opens the namespace's repo list; on a page that belongs
+// to no repo there is nothing to link to, so a muted "Repositories" button
+// opens the list on its own. A signed-out visitor gets only the link. The
+// repo control is capped (a 30-character name still fits) so a very long
+// name cannot claim the bar on a wide screen, where the location keeps its
+// full width.
+templ navRepoSwitcher(ns string, repo string) {
+	if navFrom(ctx).Viewer == nil {
+		<a class="flex h-8 min-w-0 max-w-[280px] items-center gap-[7px] rounded-lg px-2 font-medium text-console-ink-95 no-underline hover:bg-console-bg-2 hover:no-underline" href={ templ.URL("/" + ns + "/" + repo) } data-nav-repo={ repo }>
+			@navRepoMark(ns, repo)
+			<span class="min-w-0 truncate">{ repo }</span>
+		</a>
+	} else if repo != "" {
+		<div class="relative flex min-w-0 max-w-[280px] shrink-[3] items-center gap-px" data-nav-switcher="repo">
+			<a class={ navSwitcherLinkClass("h-8 gap-[7px] rounded-lg px-2 hover:bg-console-bg-2") } href={ templ.URL("/" + ns + "/" + repo) } data-nav-repo={ repo }>
+				@navRepoMark(ns, repo)
+				<span class="min-w-0 truncate">{ repo }</span>
+			</a>
+			<details class="group/navrepo shrink-0" data-console-menu data-nav-menu="repo">
+				<summary class={ navMenuSummaryClass(navSwitcherChevronClass("h-8 rounded-lg hover:bg-console-bg-2 group-open/navrepo:bg-console-bg-3 group-open/navrepo:text-console-ink-95 group-open/navrepo:ring-1 group-open/navrepo:ring-inset group-open/navrepo:ring-console-blue/50")) } aria-label="Switch repository">
+					@icoChevronDown(navSwitcherChevronIconClass)
+				</summary>
+				@navRepoMenuPanel(ns, repo)
+			</details>
+		</div>
+	} else {
+		<details class="group/navrepo relative min-w-0 shrink-[3]" data-console-menu data-nav-menu="repo">
+			<summary class={ navMenuSummaryClass("flex h-8 min-w-0 items-center gap-[7px] rounded-lg px-2 text-console-ink-50 hover:bg-console-bg-2 hover:text-console-ink-80 group-open/navrepo:bg-console-bg-3 group-open/navrepo:ring-1 group-open/navrepo:ring-inset group-open/navrepo:ring-console-blue/50") } aria-label="Pick a repository">
+				<span class="min-w-0 truncate">Repositories</span>
+				@icoChevronDown(navSwitcherChevronIconClass)
+			</summary>
+			@navRepoMenuPanel(ns, "")
+		</details>
+	}
+}
+
+// navRepoMark is the mark before the repo's name in the bar: its icon,
+// or the repo glyph when it has none.
+templ navRepoMark(ns, repo string) {
+	if src := navRepoIconURL(ctx, ns, repo); src != "" {
+		@repoIconMark(src, "size-4 shrink-0 max-console:hidden")
+	} else {
+		@icoRepo("h-3.5 w-3.5 shrink-0 text-console-ink-65 max-console:hidden")
+	}
+}
+
+// navRepoIconURL is ns/repo's icon from the request's nav data, or "" when
+// it has none.
+func navRepoIconURL(ctx context.Context, ns, repo string) string {
+	if f := navFrom(ctx).RepoIconURL; f != nil && repo != "" {
+		return f(ns, repo)
+	}
+	return ""
+}
+
+// navRepoMenuPanel is the repo list menu, loaded the first time it opens.
+templ navRepoMenuPanel(ns string, repo string) {
+	<div class={ navPopoverClass("left-0 w-[340px]") } role="dialog" aria-label="Switch repository">
+		<div
+			class="flex flex-col"
+			data-nav-body
+			hx-get={ navReposURL(ns, repo) }
+			hx-trigger="toggle once from:closest details"
+		>
+			@navMenuLoading()
+		</div>
+	</div>
+}
+
+// navMenuLoading is a lazy menu body's placeholder until its fragment
+// arrives.
+templ navMenuLoading() {
+	<div class="px-2.5 py-2 text-[12px] text-console-ink-50" data-nav-loading>Loading...</div>
+}
+
+// navNamespacesURL loads the namespace menu's body; current gets the check.
+func navNamespacesURL(current string) string {
+	return "/-/nav/namespaces?" + url.Values{"current": {current}}.Encode()
+}
+
+// navReposURL loads the repo menu's body for ns; repo ("" for none) gets
+// the check.
+func navReposURL(ns, repo string) string {
+	v := url.Values{"ns": {ns}}
+	if repo != "" {
+		v.Set("current", repo)
+	}
+	return "/-/nav/repos?" + v.Encode()
+}

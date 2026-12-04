@@ -1,0 +1,66 @@
+package views
+
+// SettingsQueueFragment is the htmx response to a Queue change: the section
+// (swapped in place of #queue) plus its rail entry, out of band, so the rail
+// line follows the change.
+templ SettingsQueueFragment(d SettingsQueueData) {
+	@settingsQueueSection(d)
+	@SettingsRailEntry(d.Rail, false, true)
+}
+
+// settingsQueueSection is the Queue section: one radio group choosing how
+// long a review imported from a GitHub pull request stays in the viewer's
+// queue. The form saves as soon as a choice changes (hx-trigger="change");
+// the server answers with this section re-rendered.
+templ settingsQueueSection(d SettingsQueueData) {
+	@settingsSection("queue") {
+		@settingsSectionHead("queue", "Queue") {
+			What keeps a review in your queue on the dashboard and in the top bar.
+		}
+		@settingsCard() {
+			<form
+				method="post"
+				action="/settings/queue"
+				hx-post="/settings/queue"
+				hx-trigger="change"
+				hx-target="#queue"
+				hx-swap="outerHTML"
+				class="m-0 flex flex-col gap-3.5 px-[18px] py-4 max-console:px-3.5"
+				data-settings-queue
+			>
+				<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+					<div class="flex min-w-0 flex-col gap-[3px]">
+						<span id="queue-github-label" class="text-[14px] font-medium text-console-ink-95">GitHub PRs stay in my queue</span>
+						<span id="queue-github-desc" class="text-[13px] leading-[1.5] text-console-ink-65">Only for reviews imported from GitHub pull requests.</span>
+					</div>
+					if d.Saved {
+						<span class="font-console-mono text-[11.5px] text-console-add" role="status" data-settings-queue-saved>Saved</span>
+					}
+				</div>
+				<div role="radiogroup" aria-labelledby="queue-github-label" aria-describedby="queue-github-desc" class="grid grid-cols-3 gap-2.5 max-console:grid-cols-1">
+					for _, opt := range d.Options {
+						@settingsQueueOption(opt, opt.Value == d.Mode)
+					}
+				</div>
+				if d.SaveFailed {
+					<span class={ settingsFieldErrorClass() } role="alert" data-settings-queue-error>
+						@settingsAlertIcon()
+						Couldn't save that change. Try again.
+					</span>
+				}
+			</form>
+		}
+	}
+}
+
+// settingsQueueOption is one radio card. The checked card takes the blue
+// treatment (pure CSS off :has(:checked)), like the feedback form's cards.
+templ settingsQueueOption(opt SettingsQueueOption, checked bool) {
+	<label class="flex cursor-pointer flex-col gap-1 rounded border border-console-line-strong bg-console-bg-0 px-3.5 py-3 has-[:checked]:border-console-blue/60 has-[:checked]:bg-console-blue/[0.08] has-[:focus-visible]:outline has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-console-blue">
+		<span class="flex items-center gap-2 text-[13.5px] font-medium text-console-ink-95">
+			<input class="m-0 accent-console-blue" type="radio" name="mode" value={ opt.Value } checked?={ checked }/>
+			{ opt.Label }
+		</span>
+		<span class="text-[12px] leading-[1.45] text-console-ink-65">{ opt.Help }</span>
+	</label>
+}

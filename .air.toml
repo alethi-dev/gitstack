@@ -1,0 +1,13 @@
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  cmd = "go build -o ./tmp/gitstack-server ./cmd/gitstack-server"
+  bin = "./tmp/gitstack-server serve"
+  include_dir = ["internal", "ui", "cmd/gitstack-server"]
+  include_ext = ["go"]
+  exclude_dir = ["tmp", "node_modules", "ui/node_modules", "ui/static/dist", "dist", "dev"]
+  delay = 200
+
+[log]
+  time = true

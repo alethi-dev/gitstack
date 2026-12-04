@@ -1,0 +1,10 @@
+# test/docker-smoke.sh's addition to compose.yaml: dev login (the public URL
+# is loopback), which mints the account its git steps run as. Dev login
+# needs a loopback listen address, so the server listens on the container's
+# own 127.0.0.1: the script reaches it with docker exec, never through the
+# published port.
+services:
+  gitstack:
+    environment:
+      GITSTACK_DEV_AUTH: "true"
+      GITSTACK_LISTEN: "127.0.0.1:8080"

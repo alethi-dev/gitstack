@@ -1,0 +1,157 @@
+package views
+
+import (
+	"net/url"
+	"strconv"
+
+	"github.com/alethi-dev/gitstack/ui"
+)
+
+// An org namespace home (/{org}) in the dashboard layout: a compact header
+// with the org's links and, for viewers who may create repos there, the
+// GitHub import/create buttons; the dashboard's one table over the org's
+// repos (no scope tabs, the page is one namespace), which members can switch
+// to the Reviews view of their stacks there; and the stack legend. The demo
+// namespace keeps Repos so the product tour's targets stay put. Data types
+// live in dashboard_types.go.
+
+templ OrgHome(d OrgHomePageData) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     "Repos",
+		CSRF:      d.CSRF,
+		BodyClass: "page-console page-namespace page-dashboard page-org-home",
+		Namespace: d.Handle,
+	}) {
+		<main class="min-h-0 overflow-auto bg-console-bg-0">
+			<div class="flex flex-col gap-[26px] max-w-[1252px] mx-auto px-9 pt-7 pb-9 max-console:px-4 max-console:pt-6 max-console:pb-16">
+				if d.ReadOnlyBanner != nil {
+					<div data-testid="readonly-banner">
+						@ReadOnlyBanner(*d.ReadOnlyBanner)
+					</div>
+				} else if d.GraceBanner != nil {
+					<div data-testid="grace-banner">
+						@GraceBanner(*d.GraceBanner)
+					</div>
+				}
+				@orgHomeHeader(d)
+				<div class={ dashLayoutClass() }>
+					@DashboardTableSection(d.Table)
+					<aside class={ dashAsideClass() }>
+						@DashboardSideView(d.Table, false)
+						if len(d.Members) > 0 {
+							@orgHomeMembers(d)
+						}
+					</aside>
+				</div>
+			</div>
+			<script src={ ui.AssetURL("dashboard-cards.js") } defer></script>
+			<script src={ ui.AssetURL("dashboard-fit.js") } defer></script>
+		</main>
+	}
+}
+
+// orgHomeHeader is the org home's header: avatar; the name with an
+// organization badge and the viewer's role; a quiet line of icon stats
+// (handle, repos, members, queue); a notice when connecting GitHub would
+// reveal more repos; and the settings and GitHub import/create buttons (the
+// latter each opening its existing flow in a popover).
+templ orgHomeHeader(d OrgHomePageData) {
+	<div class="relative flex items-center gap-4 max-console:flex-wrap">
+		@dashboardAvatar(d.Handle, d.AvatarURL)
+		<div class="flex-1 min-w-0 flex flex-col gap-[7px]">
+			<div class="flex items-center flex-wrap gap-x-2.5 gap-y-1.5">
+				<h1 class="m-0 text-console-ink-95 text-[24px] font-medium leading-[1.15] tracking-normal">{ orgHomeDisplayName(d) }</h1>
+				<span class="inline-flex items-center h-5 px-[7px] rounded-[3px] border border-console-line-strong text-console-ink-65 font-console-mono text-[9.5px] tracking-[0.14em] uppercase leading-none" data-org-badge>Organization</span>
+				if d.Role != "" {
+					<span data-org-role={ d.Role } title={ "Your role in " + d.Handle }>
+						@OrgRolePill(d.Role)
+					</span>
+				}
+			</div>
+			<div class="flex items-center flex-wrap gap-x-4 gap-y-1 text-console-ink-50 font-console-mono text-[12px]">
+				<span class="text-console-ink-65">{ "@" + d.Handle }</span>
+				<span class="inline-flex items-center gap-1.5">
+					@icoRepo("w-3.5 h-3.5 flex-none")
+					<span id="dashboard-repo-count">{ countLabel(d.Table.Repos.RepoCount, "repository", "repositories") }</span>
+				</span>
+				if d.MembersURL != "" {
+					<a class="inline-flex items-center gap-1.5 text-console-ink-50 no-underline hover:text-console-ink-95" href={ templ.URL(d.MembersURL) } data-org-members-stat>
+						@icoUsers("w-3.5 h-3.5 flex-none")
+						{ countLabel(d.MemberCount, "member", "members") }
+					</a>
+				}
+			</div>
+			if d.ConnectGitHubURL != "" {
+				<a class="inline-flex items-center gap-1.5 self-start text-console-ink-50 text-[12px] no-underline hover:text-console-blue" href={ templ.URL(d.ConnectGitHubURL) } hx-boost="false" data-org-connect-github>
+					@icoHelp("w-3.5 h-3.5 flex-none")
+					Connect GitHub
+					@icoArrowRight("w-3 h-3 flex-none")
+				</a>
+			}
+			if d.AskOwnerToAdd {
+				<span class="inline-flex items-center gap-1.5 self-start text-console-ink-50 text-[12px]" data-org-ask-owner>
+					@icoHelp("w-3.5 h-3.5 flex-none")
+					An org owner must add you to see private repos.
+				</span>
+			}
+		</div>
+		if d.SettingsURL != "" || d.CanImportGitHub || d.CanCreateGitHub {
+			<div class="flex flex-none gap-2">
+				if d.SettingsURL != "" {
+					<a class="gs-btn gs-btn-secondary" href={ templ.URL(d.SettingsURL) } data-org-settings-link>
+						@icoSliders("w-3 h-3")
+						Settings
+					</a>
+				}
+				if d.CanImportGitHub {
+					@GitHubImportCard(d.GitHubImport, false)
+				}
+				if d.CanCreateGitHub {
+					@GitHubCreateCard(d.GitHubCreate, false)
+				}
+			</div>
+		}
+	</div>
+}
+
+// orgHomeMembers is the Members panel: the first few users, each linking to
+// their page, and a link to the members page with everyone and their roles.
+templ orgHomeMembers(d OrgHomePageData) {
+	<section id="org-members" aria-label="Members" class="flex flex-col gap-2 p-3 border border-console-line rounded-[4px]">
+		<a class="flex items-baseline justify-between text-console-ink-50 font-console-mono text-[10px] tracking-[0.16em] uppercase no-underline hover:text-console-ink-95" href={ templ.URL(d.MembersURL) }>
+			Members
+			<span class="tracking-normal" data-org-member-count>{ strconv.Itoa(d.MemberCount) }</span>
+		</a>
+		<ul class="m-0 p-0 list-none flex flex-col gap-[6px]">
+			for _, m := range d.Members {
+				<li class="flex items-center gap-[9px] min-w-0" data-org-member={ m.Handle }>
+					@orgMemberAvatar(m.Handle, m.AvatarURL, "w-6 h-6 text-[10px]")
+					<a class="truncate font-console-mono text-[12px] text-console-ink-95 no-underline hover:text-console-blue-bright" href={ templ.URL("/" + url.PathEscape(m.Handle)) }>
+						{ "@" + m.Handle }
+						if m.You {
+							<span class="text-console-ink-50">(you)</span>
+						}
+					</a>
+				</li>
+			}
+		</ul>
+		<a class="inline-flex items-center gap-1.5 pt-1 text-console-blue font-console-mono text-[11px] no-underline hover:text-console-blue-bright" href={ templ.URL(d.MembersURL) } data-org-members-all>
+			{ orgHomeMembersAllLabel(d.MemberCount) }
+			@icoArrowRight("w-3 h-3")
+		</a>
+	</section>
+}
+
+func orgHomeMembersAllLabel(n int) string {
+	if n == 1 {
+		return "See 1 member"
+	}
+	return "See all " + strconv.Itoa(n) + " members"
+}
+
+func orgHomeDisplayName(d OrgHomePageData) string {
+	if d.DisplayName != "" {
+		return d.DisplayName
+	}
+	return d.Handle
+}

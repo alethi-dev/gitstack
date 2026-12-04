@@ -1,0 +1,55 @@
+package views
+
+import "strconv"
+
+// RequestError is the styled page for a 4xx a browser met on a page load
+// or a native form post, where the server's answer was a JSON error meant
+// for programs (ui/server writeBrowserError). It says what happened in
+// plain words and offers a way back; it never shows the error's own
+// message, which is written for API clients and can carry detail. Same
+// console treatment as the 500 page, following the viewer's theme.
+
+// RequestErrorData is the view model for the request error page.
+type RequestErrorData struct {
+	// Status is the HTTP status the page answers with.
+	Status int
+	// Label is the kicker's short name for the status ("forbidden").
+	Label string
+	// Heading and Message say what happened and what to do next.
+	Heading string
+	Message string
+	// BackURL is the "Go back" target: the page the visitor came from on
+	// this site, else their console or the homepage.
+	BackURL string
+	// SignIn offers a Sign in link (a 401 to a signed-out visitor).
+	SignIn bool
+}
+
+templ RequestError(d RequestErrorData, csrf string) {
+	@ConsoleLayout(d.Heading, csrf, "page-console") {
+		<div class="min-h-screen bg-console-bg-1">
+			<main class="grid grid-cols-[minmax(0,1fr)] place-items-center min-h-screen px-4 pt-9 pb-11">
+				<section class="w-full max-w-[520px] text-center" aria-labelledby="request-error-title" data-request-error={ strconv.Itoa(d.Status) }>
+					<p class="mb-5 font-console-mono text-[11px] font-semibold tracking-[0.22em] uppercase text-console-ink-50">HTTP { strconv.Itoa(d.Status) } · { d.Label }</p>
+					<p class="mb-6 font-console-mono font-semibold text-[92px] leading-[0.8] text-console-amber select-none" aria-hidden="true">{ strconv.Itoa(d.Status) }</p>
+					<h1 id="request-error-title" class="mb-3 text-[19px] font-semibold text-console-ink-95">{ d.Heading }</h1>
+					<p class="mb-8 text-[13px] leading-relaxed text-console-ink-65">{ d.Message }</p>
+					<div class="flex flex-wrap items-center justify-center gap-3">
+						// Full document loads: the page may sit on an /api/ path
+						// and the way back should start from a fresh page.
+						<a class={ setBtnClass("primary", false) } href={ templ.SafeURL(d.BackURL) } hx-boost="false">Go back</a>
+						if d.SignIn {
+							<a class={ setBtnClass("neutral", false) } href={ templ.SafeURL(LoginHref(ctx)) } hx-boost="false">Sign in</a>
+						}
+					</div>
+					<p class="mt-10">
+						<a class="inline-flex items-center gap-2 font-console-mono text-[11px] tracking-[0.16em] uppercase text-console-ink-50 no-underline hover:text-console-ink-80 hover:no-underline" href="/" hx-boost="false">
+							@StackLogo()
+							gitstack
+						</a>
+					</p>
+				</section>
+			</main>
+		</div>
+	}
+}

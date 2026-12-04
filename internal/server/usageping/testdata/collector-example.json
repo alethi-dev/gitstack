@@ -1,0 +1,27 @@
+{
+  "instance_id": "0b6f6c1e-2a49-4d55-9f61-6f3c8a3f2d10",
+  "version": "0.13.0",
+  "users": 4,
+  "repos": 17,
+  "client_versions": {
+    "0.12.4": 1,
+    "0.13.0": 3
+  },
+  "http_5xx_24h": 2,
+  "panics_24h": 0,
+  "email_failures_24h": 1,
+  "mirror_push_failures_24h": 0,
+  "job_errors_24h": {
+    "storage-check-all": 1
+  },
+  "os_arch": "linux/amd64",
+  "postgres_major": "17",
+  "storage": "s3",
+  "servers": 1,
+  "active_users_7d": 3,
+  "pushes_7d": 41,
+  "reviews_created_7d": 12,
+  "reviews_landed_7d": 9,
+  "schema_version": "16.5.19",
+  "days_since_first_boot": 30
+}

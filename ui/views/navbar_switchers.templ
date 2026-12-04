@@ -1,0 +1,192 @@
+package views
+
+import "strconv"
+
+// Bodies of the top bar's namespace and repo menus, served as htmx
+// fragments by ui/server (handleNavNamespaces, handleNavRepos) the first
+// time a menu opens. Both start with a filter box; shell.js filters the
+// [data-nav-item] rows by data-nav-name as the viewer types.
+
+// NavNamespaceMenu is the namespace menu: the viewer's namespaces, personal
+// first, then their orgs by handle.
+type NavNamespaceMenu struct {
+	Current string
+	Items   []NavNamespaceItem
+	// NewOrgURL is where "New organization" leads; "" hides it (org
+	// creation is not configured on this server).
+	NewOrgURL string
+}
+
+// NavNamespaceItem is one namespace row.
+type NavNamespaceItem struct {
+	Handle    string
+	URL       string
+	IsOrg     bool
+	AvatarURL string // "" draws the initial
+	Plan      string // org plan label; "" leaves it out
+	RepoCount int
+	Current   bool
+}
+
+// NavRepoMenu is the repo menu for one namespace: the repos there the viewer
+// can read, most recently pushed first, capped (Total counts them all).
+type NavRepoMenu struct {
+	Namespace    string
+	Current      string
+	Items        []NavRepoItem
+	Total        int
+	NamespaceURL string
+}
+
+// NavRepoItem is one repo row.
+type NavRepoItem struct {
+	Name string
+	URL  string
+	// IconURL is the repo's icon, "" for the repo glyph.
+	IconURL     string
+	OpenReviews int
+	Private     bool
+	Current     bool
+}
+
+// navNamespaceMeta is a namespace row's second line: "Personal · 3 repos" or
+// "Organization · Pro · 9 repos".
+func navNamespaceMeta(it NavNamespaceItem) string {
+	repos := strconv.Itoa(it.RepoCount) + " repos"
+	if it.RepoCount == 1 {
+		repos = "1 repo"
+	}
+	if !it.IsOrg {
+		return "Personal · " + repos
+	}
+	if it.Plan != "" {
+		return "Organization · " + it.Plan + " · " + repos
+	}
+	return "Organization · " + repos
+}
+
+// navRepoOpenLabel is a repo row's open review count.
+func navRepoOpenLabel(n int) string {
+	if n == 0 {
+		return "no open reviews"
+	}
+	return strconv.Itoa(n) + " open"
+}
+
+// navAllReposLabel is the repo menu's footer link.
+func navAllReposLabel(m NavRepoMenu) string {
+	if m.Total == 1 {
+		return "Repositories in " + m.Namespace
+	}
+	return "All " + strconv.Itoa(m.Total) + " repositories in " + m.Namespace
+}
+
+// navMenuItemClass styles a menu row link: muted until hovered, focused, or
+// current.
+func navMenuItemClass(extra string) string {
+	return "flex items-center gap-2.5 rounded-[7px] px-2.5 text-console-ink-80 no-underline outline-none hover:bg-console-bg-3 hover:text-console-ink-95 hover:no-underline focus-visible:bg-console-bg-3 focus-visible:text-console-ink-95 aria-[current=true]:bg-console-bg-3 aria-[current=true]:text-console-ink-95 " + extra
+}
+
+// navFilter is the filter box at the top of a switcher menu.
+templ navFilter(label string, placeholder string) {
+	<label class="mb-1 flex h-[34px] shrink-0 items-center gap-2 rounded-[7px] border border-console-line bg-console-bg-0 px-2.5 text-console-ink-50 focus-within:border-console-blue/60">
+		@icoSearch("h-3.5 w-3.5 shrink-0")
+		<input
+			type="text"
+			class="min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-console-ink-95 outline-none placeholder:text-console-ink-50 focus-visible:outline-none"
+			aria-label={ label }
+			placeholder={ placeholder }
+			autocomplete="off"
+			spellcheck="false"
+			data-nav-filter
+		/>
+	</label>
+}
+
+// navMenuSectionLabel is a small uppercase mono heading inside a menu.
+templ navMenuSectionLabel(label string) {
+	<div class="px-2.5 pt-2 pb-1 font-console-mono text-[10.5px] tracking-[0.08em] text-console-ink-50 uppercase">{ label }</div>
+}
+
+// navMenuDivider separates menu groups.
+templ navMenuDivider() {
+	<div class="mx-1.5 my-1.5 h-px shrink-0 bg-console-line" role="separator"></div>
+}
+
+// navFilterEmpty shows when the filter hides every row.
+templ navFilterEmpty() {
+	<div class="px-2.5 py-2 text-[12px] text-console-ink-50" data-nav-empty hidden>No matches</div>
+}
+
+templ NavNamespaceMenuBody(m NavNamespaceMenu) {
+	@navFilter("Find a namespace", "Find a namespace")
+	@navMenuSectionLabel("Switch to")
+	<div class="flex flex-col" data-nav-list>
+		for _, it := range m.Items {
+			<a
+				class={ navMenuItemClass("py-[7px]") }
+				href={ templ.URL(it.URL) }
+				if it.Current {
+					aria-current="true"
+				}
+				data-nav-item
+				data-nav-name={ it.Handle }
+			>
+				@navAvatar(it.Handle, it.IsOrg, it.AvatarURL, "h-7 w-7 text-[12px]")
+				<span class="flex min-w-0 flex-1 flex-col gap-px">
+					<span class="truncate text-console-ink-95">{ it.Handle }</span>
+					<span class="truncate text-[12px] text-console-ink-50">{ navNamespaceMeta(it) }</span>
+				</span>
+				if it.Current {
+					@icoCheck("h-4 w-4 shrink-0 text-console-blue")
+				}
+			</a>
+		}
+		@navFilterEmpty()
+	</div>
+	if m.NewOrgURL != "" {
+		@navMenuDivider()
+		<a class={ navMenuItemClass("h-[34px]") } href={ templ.URL(m.NewOrgURL) } data-nav-new-org>
+			@icoPlus("h-4 w-4 shrink-0 text-console-ink-65")
+			<span>New organization</span>
+		</a>
+	}
+}
+
+templ NavRepoMenuBody(m NavRepoMenu) {
+	@navFilter("Find a repository", "Find a repository in "+m.Namespace)
+	if len(m.Items) == 0 {
+		<div class="px-2.5 py-2 text-[12px] text-console-ink-50" data-nav-no-repos>No repositories here yet.</div>
+	} else {
+		@navMenuSectionLabel("Recently pushed")
+		<div class="flex flex-col" data-nav-list>
+			for _, it := range m.Items {
+				<a
+					class={ navMenuItemClass("h-9") }
+					href={ templ.URL(it.URL) }
+					if it.Current {
+						aria-current="true"
+					}
+					data-nav-item
+					data-nav-name={ it.Name }
+				>
+					@repoIconMark(it.IconURL, "h-4 w-4 shrink-0 text-console-ink-65")
+					<span class="min-w-0 flex-1 truncate">{ it.Name }</span>
+					if it.Private {
+						@icoLock("h-3.5 w-3.5 shrink-0 text-console-ink-50")
+					}
+					<span class="shrink-0 text-[12px] text-console-ink-50">{ navRepoOpenLabel(it.OpenReviews) }</span>
+					if it.Current {
+						@icoCheck("h-3.5 w-3.5 shrink-0 text-console-blue")
+					}
+				</a>
+			}
+			@navFilterEmpty()
+		</div>
+	}
+	@navMenuDivider()
+	<a class={ navMenuItemClass("h-[34px]") } href={ templ.URL(m.NamespaceURL) } data-nav-all-repos>
+		<span class="min-w-0 flex-1 truncate">{ navAllReposLabel(m) }</span>
+		@icoArrowRight("h-3.5 w-3.5 shrink-0 text-console-ink-50")
+	</a>
+}

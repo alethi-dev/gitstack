@@ -1,0 +1,371 @@
+[
+  {
+    "body": "pick two different branches\n",
+    "hx_redirect": "",
+    "location": "",
+    "request": "POST /alice/site/reviews/from-branches base=main\u0026compare=main",
+    "status": 400
+  },
+  {
+    "body": "branch not found\n",
+    "hx_redirect": "",
+    "location": "",
+    "request": "POST /alice/site/reviews/from-branches base=main\u0026compare=nope",
+    "status": 404
+  },
+  {
+    "body": "branch not found\n",
+    "hx_redirect": "",
+    "location": "",
+    "request": "POST /alice/site/reviews/from-branches base=-x\u0026compare=feature",
+    "status": 404
+  },
+  {
+    "body": "no commits between the selected branches\n",
+    "hx_redirect": "",
+    "location": "",
+    "request": "POST /alice/site/reviews/from-branches base=feature\u0026compare=main",
+    "status": 409
+  },
+  {
+    "body": "branch not found\n",
+    "hx_redirect": "",
+    "location": "",
+    "request": "POST /alice/site/reviews/from-branches base=feature\u0026compare=feature2",
+    "status": 404
+  },
+  {
+    "body": "no commits between the selected branches\n",
+    "hx_redirect": "",
+    "location": "",
+    "request": "POST /alice/site/reviews/from-branches base=feature\u0026compare=main",
+    "status": 409
+  },
+  {
+    "event": "review.stack_changed",
+    "payload": {
+      "branch": "feature",
+      "review_id": "R1"
+    },
+    "topics": [
+      "branch:\u003culid1\u003e:feature",
+      "review:\u003culid1\u003e:R1",
+      "repo:\u003culid1\u003e"
+    ]
+  },
+  {
+    "body": "",
+    "hx_redirect": "/alice/site/reviews/R1",
+    "location": "",
+    "request": "POST /alice/site/reviews/from-branches base=main\u0026compare=feature",
+    "status": 204
+  },
+  {
+    "description": null,
+    "manifest": {
+      "branch": "feature",
+      "branch_tip": "\u003csha1\u003e",
+      "reviews": [
+        {
+          "review_id": "R1",
+          "tip_sha": "\u003csha1\u003e"
+        }
+      ]
+    },
+    "reviews": [
+      {
+        "author_ulid": "\u003culid2\u003e",
+        "base_branch": "main",
+        "branch_name": "feature",
+        "created_at": "\u003ctime\u003e",
+        "default_merge_kind": "squash",
+        "patchsets": [
+          {
+            "base_sha": "\u003csha3\u003e",
+            "base_tree_sha": "\u003csha4\u003e",
+            "branch_push_id": "web-delta-R1",
+            "commit_shas": [
+              "\u003csha1\u003e"
+            ],
+            "created_at": "\u003ctime\u003e",
+            "kind": "initial",
+            "num": 1,
+            "pushed_by_ulid": "\u003culid2\u003e",
+            "tip_sha": "\u003csha1\u003e",
+            "tip_tree_sha": "\u003csha2\u003e"
+          }
+        ],
+        "position_in_stack": 1,
+        "repo": "alice/site",
+        "review_id": "R1",
+        "status": "open",
+        "title": "feature readme"
+      }
+    ]
+  },
+  {
+    "body": "compare branch already has reviews; use its stack\n",
+    "hx_redirect": "",
+    "location": "",
+    "request": "POST /alice/site/reviews/from-branches base=main\u0026compare=feature\u0026title=again",
+    "status": 409
+  },
+  {
+    "body": "That base has open reviews of its own. Pick another base.\n",
+    "hx_redirect": "",
+    "location": "",
+    "request": "POST /alice/site/reviews/from-branches base=feature\u0026compare=feature2",
+    "status": 409
+  },
+  {
+    "body": "Other reviews land into main, so it cannot carry a stack of its own. Land or retarget them first.\n",
+    "hx_redirect": "",
+    "location": "",
+    "request": "POST /alice/site/reviews/from-branches base=feature2\u0026compare=main\u0026title=x",
+    "status": 409
+  },
+  {
+    "body": "branch has no uncovered commits\n",
+    "hx_redirect": "",
+    "location": "",
+    "request": "POST /alice/site/branches/feature/uncovered/reviews title=t",
+    "status": 409
+  },
+  {
+    "event": "review.stack_changed",
+    "payload": {
+      "branch": "feature",
+      "review_id": "R2"
+    },
+    "topics": [
+      "branch:\u003culid1\u003e:feature",
+      "review:\u003culid1\u003e:R2",
+      "repo:\u003culid1\u003e"
+    ]
+  },
+  {
+    "body": "",
+    "hx_redirect": "",
+    "location": "/alice/site/reviews/R2",
+    "request": "POST /alice/site/branches/feature/uncovered/reviews description=why+this+stack",
+    "status": 303
+  },
+  {
+    "description": {
+      "branch": "feature",
+      "description": "why this stack",
+      "updated_at": "\u003ctime\u003e",
+      "updated_by_ulid": "\u003culid2\u003e"
+    },
+    "manifest": {
+      "branch": "feature",
+      "branch_tip": "\u003csha5\u003e",
+      "reviews": [
+        {
+          "review_id": "R1",
+          "tip_sha": "\u003csha1\u003e"
+        },
+        {
+          "review_id": "R2",
+          "tip_sha": "\u003csha5\u003e"
+        }
+      ]
+    },
+    "reviews": [
+      {
+        "author_ulid": "\u003culid2\u003e",
+        "base_branch": "main",
+        "branch_name": "feature",
+        "created_at": "\u003ctime\u003e",
+        "default_merge_kind": "squash",
+        "patchsets": [
+          {
+            "base_sha": "\u003csha3\u003e",
+            "base_tree_sha": "\u003csha4\u003e",
+            "branch_push_id": "web-delta-R1",
+            "commit_shas": [
+              "\u003csha1\u003e"
+            ],
+            "created_at": "\u003ctime\u003e",
+            "kind": "initial",
+            "num": 1,
+            "pushed_by_ulid": "\u003culid2\u003e",
+            "tip_sha": "\u003csha1\u003e",
+            "tip_tree_sha": "\u003csha2\u003e"
+          }
+        ],
+        "position_in_stack": 1,
+        "repo": "alice/site",
+        "review_id": "R1",
+        "status": "open",
+        "title": "feature readme"
+      },
+      {
+        "author_ulid": "\u003culid2\u003e",
+        "base_branch": "main",
+        "branch_name": "feature",
+        "created_at": "\u003ctime\u003e",
+        "default_merge_kind": "squash",
+        "patchsets": [
+          {
+            "base_sha": "\u003csha1\u003e",
+            "base_tree_sha": "\u003csha2\u003e",
+            "branch_push_id": "web-uncovered-R2",
+            "commit_shas": [
+              "\u003csha5\u003e"
+            ],
+            "created_at": "\u003ctime\u003e",
+            "kind": "initial",
+            "num": 1,
+            "pushed_by_ulid": "\u003culid2\u003e",
+            "tip_sha": "\u003csha5\u003e",
+            "tip_tree_sha": "\u003csha2\u003e"
+          }
+        ],
+        "position_in_stack": 2,
+        "repo": "alice/site",
+        "review_id": "R2",
+        "status": "open",
+        "title": "more work"
+      }
+    ]
+  },
+  {
+    "event": "review.stack_changed",
+    "payload": {
+      "branch": "feature",
+      "review_id": "R3"
+    },
+    "topics": [
+      "branch:\u003culid1\u003e:feature",
+      "review:\u003culid1\u003e:R3",
+      "repo:\u003culid1\u003e"
+    ]
+  },
+  {
+    "body": "",
+    "hx_redirect": "/alice/site/reviews/R3",
+    "location": "",
+    "request": "POST /alice/site/branches/feature/uncovered/reviews description=ignored%2C+one+is+set\u0026title=top",
+    "status": 204
+  },
+  {
+    "description": {
+      "branch": "feature",
+      "description": "why this stack",
+      "updated_at": "\u003ctime\u003e",
+      "updated_by_ulid": "\u003culid2\u003e"
+    },
+    "manifest": {
+      "branch": "feature",
+      "branch_tip": "\u003csha6\u003e",
+      "reviews": [
+        {
+          "review_id": "R1",
+          "tip_sha": "\u003csha1\u003e"
+        },
+        {
+          "review_id": "R2",
+          "tip_sha": "\u003csha5\u003e"
+        },
+        {
+          "review_id": "R3",
+          "tip_sha": "\u003csha6\u003e"
+        }
+      ]
+    },
+    "reviews": [
+      {
+        "author_ulid": "\u003culid2\u003e",
+        "base_branch": "main",
+        "branch_name": "feature",
+        "created_at": "\u003ctime\u003e",
+        "default_merge_kind": "squash",
+        "patchsets": [
+          {
+            "base_sha": "\u003csha3\u003e",
+            "base_tree_sha": "\u003csha4\u003e",
+            "branch_push_id": "web-delta-R1",
+            "commit_shas": [
+              "\u003csha1\u003e"
+            ],
+            "created_at": "\u003ctime\u003e",
+            "kind": "initial",
+            "num": 1,
+            "pushed_by_ulid": "\u003culid2\u003e",
+            "tip_sha": "\u003csha1\u003e",
+            "tip_tree_sha": "\u003csha2\u003e"
+          }
+        ],
+        "position_in_stack": 1,
+        "repo": "alice/site",
+        "review_id": "R1",
+        "status": "open",
+        "title": "feature readme"
+      },
+      {
+        "author_ulid": "\u003culid2\u003e",
+        "base_branch": "main",
+        "branch_name": "feature",
+        "created_at": "\u003ctime\u003e",
+        "default_merge_kind": "squash",
+        "patchsets": [
+          {
+            "base_sha": "\u003csha1\u003e",
+            "base_tree_sha": "\u003csha2\u003e",
+            "branch_push_id": "web-uncovered-R2",
+            "commit_shas": [
+              "\u003csha5\u003e"
+            ],
+            "created_at": "\u003ctime\u003e",
+            "kind": "initial",
+            "num": 1,
+            "pushed_by_ulid": "\u003culid2\u003e",
+            "tip_sha": "\u003csha5\u003e",
+            "tip_tree_sha": "\u003csha2\u003e"
+          }
+        ],
+        "position_in_stack": 2,
+        "repo": "alice/site",
+        "review_id": "R2",
+        "status": "open",
+        "title": "more work"
+      },
+      {
+        "author_ulid": "\u003culid2\u003e",
+        "base_branch": "main",
+        "branch_name": "feature",
+        "created_at": "\u003ctime\u003e",
+        "default_merge_kind": "squash",
+        "patchsets": [
+          {
+            "base_sha": "\u003csha5\u003e",
+            "base_tree_sha": "\u003csha2\u003e",
+            "branch_push_id": "web-uncovered-R3",
+            "commit_shas": [
+              "\u003csha6\u003e"
+            ],
+            "created_at": "\u003ctime\u003e",
+            "kind": "initial",
+            "num": 1,
+            "pushed_by_ulid": "\u003culid2\u003e",
+            "tip_sha": "\u003csha6\u003e",
+            "tip_tree_sha": "\u003csha2\u003e"
+          }
+        ],
+        "position_in_stack": 3,
+        "repo": "alice/site",
+        "review_id": "R3",
+        "status": "open",
+        "title": "top"
+      }
+    ]
+  },
+  {
+    "body": "branch has no uncovered commits\n",
+    "hx_redirect": "",
+    "location": "",
+    "request": "POST /alice/site/branches/nobranch/uncovered/reviews ",
+    "status": 409
+  }
+]

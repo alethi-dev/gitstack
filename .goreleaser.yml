@@ -1,0 +1,200 @@
+version: 2
+
+project_name: gitstack
+
+builds:
+  - id: gs
+    main: ./cmd/gs
+    binary: gs
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - >-
+        -s -w
+        -X github.com/alethi-dev/gitstack/internal/buildinfo.Version={{ .Version }}
+        -X github.com/alethi-dev/gitstack/internal/buildinfo.Commit={{ .Commit }}
+        -X github.com/alethi-dev/gitstack/internal/buildinfo.Date={{ .Date }}
+        -X github.com/alethi-dev/gitstack/internal/buildinfo.BuiltBy=goreleaser
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: gs
+    ids:
+      - gs
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    # Released gs ships under its EULA (release/eula/LICENSE) until the
+    # public release, which switches it to LICENSE-APACHE
+    # (docs/design/2026-10-31-open-source.md, "Before the first public
+    # commit"). The repo's own LICENSE is the server's AGPL.
+    files:
+      - src: release/eula/LICENSE
+        strip_parent: true
+      - THIRD_PARTY_NOTICES.md
+
+# Linux system packages. nfpm is pure Go, so .deb/.rpm build on any host
+# (including macOS snapshot runs) — no dpkg/rpmbuild needed.
+nfpms:
+  - id: gs
+    package_name: gs
+    ids:
+      - gs
+    vendor: Alethi LLC
+    homepage: https://gitstack.sh
+    maintainer: Alethi LLC <dev@alethi.dev>
+    description: A small, opinionated stacked-diff tool for git.
+    # Free-to-use proprietary EULA; the full text ships in the package below.
+    license: Proprietary
+    formats:
+      - deb
+      - rpm
+    bindir: /usr/bin
+    section: utils
+    # Plain entries on purpose: `type: doc` makes nfpm drop the files from
+    # the .deb payload entirely (verified against goreleaser v2.14.0).
+    contents:
+      - src: release/eula/LICENSE
+        dst: /usr/share/doc/gs/LICENSE
+      - src: THIRD_PARTY_NOTICES.md
+        dst: /usr/share/doc/gs/THIRD_PARTY_NOTICES.md
+
+# Homebrew formula, pushed to alethi-dev/homebrew-tap on release. Skipped on
+# snapshot builds, so no token is needed for local validation.
+#
+# GoReleaser is phasing `brews` toward `homebrew_casks`, but we stay on the
+# formula deliberately: casks quarantine unsigned binaries under Gatekeeper,
+# which breaks `gs` until macOS notarization lands. Revisit this once
+# notarization is in place (see the deferred signing work in #148).
+brews:
+  - name: gs
+    ids:
+      - gs
+    repository:
+      owner: alethi-dev
+      name: homebrew-tap
+    # Written to dist/ only: the release workflow's installers job pushes it
+    # with HOMEBREW_TAP_GITHUB_TOKEN after the sign job makes the release
+    # public. No token here: GoReleaser reads one only to push, so the
+    # publish job runs without the tap's token.
+    skip_upload: true
+    homepage: https://gitstack.sh
+    description: A small, opinionated stacked-diff tool for git.
+    # Not an SPDX id, but our own tap isn't subject to homebrew-core audit
+    # rules; the full EULA ships inside the release archives.
+    license: Proprietary
+    # gs collides with Homebrew core's ghostscript: it also installs a `gs`
+    # binary and claims the `gs` alias. Homebrew links only one file named gs,
+    # so declare the conflict for a clear up-front error instead of a silent
+    # symlink clash, and steer dual-need users to the install script.
+    conflicts:
+      - ghostscript
+    caveats: |
+      GitStack installs `gs`, which shares a name with Ghostscript's `gs`.
+      If you also need Ghostscript, install GitStack via the script instead:
+        curl -fsSL https://gitstack.sh/install.sh | sh
+    install: |
+      bin.install "gs"
+    test: |
+      system "#{bin}/gs", "version"
+
+# Scoop manifest for Windows, pushed to alethi-dev/scoop-bucket on release.
+# Also skipped on snapshot builds.
+scoops:
+  - name: gs
+    ids:
+      - gs
+    repository:
+      owner: alethi-dev
+      name: scoop-bucket
+    # Pushed by the installers job with SCOOP_BUCKET_GITHUB_TOKEN, like the
+    # formula, so no token here either.
+    skip_upload: true
+    homepage: https://gitstack.sh
+    description: A small, opinionated stacked-diff tool for git.
+    license: Proprietary
+
+# Software bill of materials for every archive. Requires syft on the runner;
+# skip locally with --skip=sbom.
+sboms:
+  - id: archive
+    artifacts: archive
+
+# Keyless cosign signature over the checksums file. Requires cosign + OIDC in
+# CI; auto-skipped on snapshot builds. Signing the checksums file transitively
+# covers every artifact listed in it.
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sig"
+    certificate: "${artifact}.pem"
+    args:
+      - sign-blob
+      - "--output-signature=${signature}"
+      - "--output-certificate=${certificate}"
+      - "${artifact}"
+      - "--yes"
+    artifacts: checksum
+    output: true
+
+# compat.json (cmd/releasetool compat: the release's version, floors and
+# image digest) is listed in the checksums file, so the signatures over the
+# checksums cover it. The workflow writes it to .release/compat.json
+# (gitignored; GoReleaser reads extra files only from inside the checkout)
+# before GoReleaser runs, and without it GoReleaser stops, so no release
+# goes out without one. A local snapshot needs it too:
+#   go run ./cmd/releasetool compat -version <Release> -out .release/compat.json
+#   goreleaser release --snapshot --clean --skip=sbom,sign
+checksum:
+  name_template: "{{ .ProjectName }}_{{ .Version }}_checksums.txt"
+  extra_files:
+    - glob: ./.release/compat.json
+      name_template: "{{ .ProjectName }}_{{ .Version }}_compat.json"
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-devel"
+
+# Disabled deliberately: we do not want an auto-generated commit-message
+# changelog published to the public releases repo. Release notes stay minimal;
+# curate them by hand when a release warrants notes.
+changelog:
+  disable: true
+
+release:
+  # Publish artifacts to the PUBLIC download mirror rather than the private
+  # source repo, so brew/scoop/apt can fetch them. The mirror push uses
+  # RELEASE_MIRROR_TOKEN (a cross-repo PAT); the default GITHUB_TOKEN only
+  # reaches the repo running the workflow.
+  github:
+    owner: alethi-dev
+    name: gitstack-releases
+  prerelease: auto
+  # A draft: the workflow's sign job adds the minisign signature over the
+  # checksums and only then publishes it (docs/design/2026-11-01-releases.md).
+  draft: true
+  replace_existing_draft: false
+  mode: keep-existing
+  # A version is never reused once anything is public: an upload whose name
+  # is already on the release fails instead of replacing it.
+  replace_existing_artifacts: false
+  extra_files:
+    - glob: ./.release/compat.json
+      name_template: "{{ .ProjectName }}_{{ .Version }}_compat.json"
+    # The root-signed release key list (release/), on every release, so a
+    # gs built before a signing key rotation learns the new list.
+    - glob: ./release/keys.json
+      name_template: keys.json
+    - glob: ./release/keys.json.minisig
+      name_template: keys.json.minisig

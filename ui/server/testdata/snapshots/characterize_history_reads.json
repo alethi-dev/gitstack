@@ -1,0 +1,427 @@
+{
+  "commit_nav/a1": {
+    "newer": "",
+    "older": "",
+    "on_default": false
+  },
+  "commit_nav/m0": {
+    "newer": "/acme/diffs/commit/2ce8dc1f3bed46d35313c7b601feaa4f8758e6fd",
+    "older": "",
+    "on_default": true
+  },
+  "commit_nav/m1": {
+    "newer": "",
+    "older": "/acme/diffs/commit/2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+    "on_default": true
+  },
+  "default_branch": "main",
+  "describe": [
+    {
+      "SHA": "ef5ffd09b2ea2c6a0bf1225b3b45a1221585b61e",
+      "At": "2026-05-20T10:14:00Z",
+      "Author": "Fixture",
+      "Subject": "merge pr"
+    },
+    {
+      "SHA": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+      "At": "2026-05-20T10:02:00Z",
+      "Author": "Fixture",
+      "Subject": "greeter: farewell, rename and tidy"
+    },
+    {
+      "SHA": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+      "At": "2026-05-20T10:00:00Z",
+      "Author": "Fixture",
+      "Subject": "initial"
+    },
+    {
+      "SHA": "883dc4dd11a305c961b336a5d6f31f6eb90a936b",
+      "At": "2026-05-20T10:04:00Z",
+      "Author": "Fixture",
+      "Subject": "big: fill"
+    },
+    {
+      "SHA": "dfe0c15f3e4665be47614b2b9d7b68603e184585",
+      "At": "2026-05-20T10:05:00Z",
+      "Author": "Fixture",
+      "Subject": "huge: add"
+    }
+  ],
+  "jump/0000": {
+    "Title": "",
+    "Query": "",
+    "Review": false,
+    "Items": null
+  },
+  "jump/R1": {
+    "Title": "Jump to review",
+    "Query": "R1",
+    "Review": true,
+    "Items": [
+      {
+        "SHA": "",
+        "Match": "",
+        "Rest": "",
+        "Subject": "greeter: farewell",
+        "CommitURL": "",
+        "ReviewID": "R1",
+        "ReviewURL": "/acme/diffs/reviews/R1",
+        "LandedBy": "",
+        "When": "",
+        "WhenAt": "",
+        "Status": "open"
+      }
+    ]
+  },
+  "jump/beef": {
+    "Title": "",
+    "Query": "",
+    "Review": false,
+    "Items": null
+  },
+  "jump/fb01bd4": {
+    "Title": "Jump to commit",
+    "Query": "fb01bd4",
+    "Review": false,
+    "Items": [
+      {
+        "SHA": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+        "Match": "fb01bd4",
+        "Rest": "c",
+        "Subject": "greeter: farewell, rename and tidy",
+        "CommitURL": "/acme/diffs/commit/fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+        "ReviewID": "",
+        "ReviewURL": "",
+        "LandedBy": "",
+        "When": "May 20 10:02",
+        "WhenAt": "2026-05-20T10:02:00Z",
+        "Status": ""
+      }
+    ]
+  },
+  "jump/fb01bd4c5bfe128ef6a860b534071ea1584c17fa": {
+    "Title": "Jump to commit",
+    "Query": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+    "Review": false,
+    "Items": [
+      {
+        "SHA": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+        "Match": "fb01bd4c",
+        "Rest": "",
+        "Subject": "greeter: farewell, rename and tidy",
+        "CommitURL": "/acme/diffs/commit/fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+        "ReviewID": "",
+        "ReviewURL": "",
+        "LandedBy": "",
+        "When": "May 20 10:02",
+        "WhenAt": "2026-05-20T10:02:00Z",
+        "Status": ""
+      }
+    ]
+  },
+  "last_change/": {
+    "commit": {
+      "SHA": "dfe0c15f3e4665be47614b2b9d7b68603e184585",
+      "At": "2026-05-20T10:05:00Z",
+      "Author": "Fixture",
+      "Subject": "huge: add"
+    },
+    "err": null,
+    "found": true
+  },
+  "last_change/../x": {
+    "commit": {
+      "SHA": "",
+      "At": "0001-01-01T00:00:00Z",
+      "Author": "",
+      "Subject": ""
+    },
+    "err": null,
+    "found": false
+  },
+  "last_change/README.md": {
+    "commit": {
+      "SHA": "2ce8dc1f3bed46d35313c7b601feaa4f8758e6fd",
+      "At": "2026-05-20T10:01:00Z",
+      "Author": "Fixture",
+      "Subject": "readme: say more"
+    },
+    "err": null,
+    "found": true
+  },
+  "last_change/main.go": {
+    "commit": {
+      "SHA": "883dc4dd11a305c961b336a5d6f31f6eb90a936b",
+      "At": "2026-05-20T10:04:00Z",
+      "Author": "Fixture",
+      "Subject": "big: fill"
+    },
+    "err": null,
+    "found": true
+  },
+  "last_change/nope": {
+    "commit": {
+      "SHA": "",
+      "At": "0001-01-01T00:00:00Z",
+      "Author": "",
+      "Subject": ""
+    },
+    "err": null,
+    "found": false
+  },
+  "log/-x": {
+    "commits": null,
+    "count": 0,
+    "err": null,
+    "truncated": false
+  },
+  "log/fb01bd4c5bfe128ef6a860b534071ea1584c17fa": {
+    "commits": [
+      {
+        "SHA": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+        "At": "2026-05-20T10:02:00Z",
+        "Author": "Fixture",
+        "Subject": "greeter: farewell, rename and tidy"
+      },
+      {
+        "SHA": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "At": "2026-05-20T10:00:00Z",
+        "Author": "Fixture",
+        "Subject": "initial"
+      }
+    ],
+    "count": 2,
+    "err": null,
+    "truncated": false
+  },
+  "log/feat": {
+    "commits": [
+      {
+        "SHA": "dfe0c15f3e4665be47614b2b9d7b68603e184585",
+        "At": "2026-05-20T10:05:00Z",
+        "Author": "Fixture",
+        "Subject": "huge: add"
+      },
+      {
+        "SHA": "883dc4dd11a305c961b336a5d6f31f6eb90a936b",
+        "At": "2026-05-20T10:04:00Z",
+        "Author": "Fixture",
+        "Subject": "big: fill"
+      },
+      {
+        "SHA": "dc6a1029f764486dc81e0c5d20a9c87163c140dd",
+        "At": "2026-05-20T10:03:00Z",
+        "Author": "Fixture",
+        "Subject": "greeter: farewell, rename and tidy"
+      },
+      {
+        "SHA": "2ce8dc1f3bed46d35313c7b601feaa4f8758e6fd",
+        "At": "2026-05-20T10:01:00Z",
+        "Author": "Fixture",
+        "Subject": "readme: say more"
+      }
+    ],
+    "count": 5,
+    "err": null,
+    "truncated": true
+  },
+  "log/main": {
+    "commits": [
+      {
+        "SHA": "2ce8dc1f3bed46d35313c7b601feaa4f8758e6fd",
+        "At": "2026-05-20T10:01:00Z",
+        "Author": "Fixture",
+        "Subject": "readme: say more"
+      },
+      {
+        "SHA": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "At": "2026-05-20T10:00:00Z",
+        "Author": "Fixture",
+        "Subject": "initial"
+      }
+    ],
+    "count": 2,
+    "err": null,
+    "truncated": false
+  },
+  "log/merged": {
+    "commits": [
+      {
+        "SHA": "ef5ffd09b2ea2c6a0bf1225b3b45a1221585b61e",
+        "At": "2026-05-20T10:14:00Z",
+        "Author": "Fixture",
+        "Subject": "merge pr"
+      },
+      {
+        "SHA": "5b874fdefaeaac536663abe32edbc7e0596eac47",
+        "At": "2026-05-20T10:06:00Z",
+        "Author": "Fixture",
+        "Subject": "pr: add"
+      },
+      {
+        "SHA": "2ce8dc1f3bed46d35313c7b601feaa4f8758e6fd",
+        "At": "2026-05-20T10:01:00Z",
+        "Author": "Fixture",
+        "Subject": "readme: say more"
+      },
+      {
+        "SHA": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "At": "2026-05-20T10:00:00Z",
+        "Author": "Fixture",
+        "Subject": "initial"
+      }
+    ],
+    "count": 4,
+    "err": null,
+    "truncated": false
+  },
+  "log/nope": {
+    "commits": null,
+    "count": 0,
+    "err": null,
+    "truncated": false
+  },
+  "nav_commits/2b29": [
+    {
+      "SHA": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+      "Subject": "initial",
+      "When": "2026-05-20T10:00:00Z",
+      "ReviewID": "",
+      "LandedBy": ""
+    }
+  ],
+  "nav_commits/fb01bd": [
+    {
+      "SHA": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+      "Subject": "greeter: farewell, rename and tidy",
+      "When": "2026-05-20T10:02:00Z",
+      "ReviewID": "",
+      "LandedBy": ""
+    }
+  ],
+  "nav_commits/ffffff": null,
+  "nav_lookup/2b29": {
+    "commits": [
+      {
+        "SHA": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "Subject": "initial",
+        "When": "2026-05-20T10:00:00Z",
+        "ReviewID": "",
+        "LandedBy": ""
+      }
+    ],
+    "err": null
+  },
+  "nav_lookup/fb01bd": {
+    "commits": [
+      {
+        "SHA": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+        "Subject": "greeter: farewell, rename and tidy",
+        "When": "2026-05-20T10:02:00Z",
+        "ReviewID": "",
+        "LandedBy": ""
+      }
+    ],
+    "err": null
+  },
+  "nav_lookup/ffffff": {
+    "commits": null,
+    "err": null
+  },
+  "neighbors/a1": {
+    "err": null,
+    "found": false,
+    "newer": "",
+    "older": ""
+  },
+  "neighbors/m0": {
+    "err": null,
+    "found": true,
+    "newer": "2ce8dc1f3bed46d35313c7b601feaa4f8758e6fd",
+    "older": ""
+  },
+  "neighbors/m1": {
+    "err": null,
+    "found": true,
+    "newer": "",
+    "older": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08"
+  },
+  "path/feat:big.txt": {
+    "err": null,
+    "set": {
+      "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08": true,
+      "883dc4dd11a305c961b336a5d6f31f6eb90a936b": true
+    }
+  },
+  "path/feat:main.go": {
+    "err": null,
+    "set": {
+      "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08": true,
+      "883dc4dd11a305c961b336a5d6f31f6eb90a936b": true,
+      "dc6a1029f764486dc81e0c5d20a9c87163c140dd": true
+    }
+  },
+  "path/main:nope": {
+    "err": null,
+    "set": {}
+  },
+  "path/merged:pr.txt": {
+    "err": null,
+    "set": {
+      "5b874fdefaeaac536663abe32edbc7e0596eac47": true
+    }
+  },
+  "path/nope:main.go": {
+    "err": null,
+    "set": {}
+  },
+  "path_entries": {
+    "err": null,
+    "paths": [
+      "README.md",
+      "big.txt",
+      "café.txt",
+      "data.bin",
+      "huge.txt",
+      "logo.png",
+      "main.go",
+      "my notes.txt",
+      "naïve.txt",
+      "new_name.txt",
+      "notes.txt"
+    ]
+  },
+  "prefix/all-hex": [
+    "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08"
+  ],
+  "resolvable/HEAD": true,
+  "resolvable/fb01bd4c": true,
+  "resolvable/feat": true,
+  "resolvable/main": true,
+  "resolvable/nope": false,
+  "resolve/feat": {
+    "err": null,
+    "sha": "dfe0c15f3e4665be47614b2b9d7b68603e184585"
+  },
+  "resolve/nope": {
+    "error": "unknown rev"
+  },
+  "stats": {
+    "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08": {
+      "Adds": 87,
+      "Dels": 0
+    },
+    "883dc4dd11a305c961b336a5d6f31f6eb90a936b": {
+      "Adds": 10973,
+      "Dels": 1
+    },
+    "dfe0c15f3e4665be47614b2b9d7b68603e184585": {
+      "Adds": 39590,
+      "Dels": 0
+    },
+    "fb01bd4c5bfe128ef6a860b534071ea1584c17fa": {
+      "Adds": 10,
+      "Dels": 4
+    }
+  }
+}

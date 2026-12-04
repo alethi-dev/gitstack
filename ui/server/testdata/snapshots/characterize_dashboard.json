@@ -1,0 +1,942 @@
+{
+  "facts": {
+    "acme/site": {
+      "LastPush": "2026-05-20T10:07:00Z",
+      "Stacks": [
+        {
+          "Branch": "solo",
+          "Description": "",
+          "Reviews": [
+            {
+              "review_id": "R3",
+              "repo": "acme/site",
+              "branch_name": "solo",
+              "base_branch": "main",
+              "position_in_stack": 1,
+              "author_ulid": "01HX0000000000000000000002",
+              "title": "solo: add",
+              "status": "open",
+              "created_at": "2026-05-20T10:05:00Z",
+              "default_merge_kind": "squash",
+              "reviewer_ulids": [
+                "01HX0000000000000000000001"
+              ],
+              "patchsets": [
+                {
+                  "num": 1,
+                  "kind": "initial",
+                  "tip_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+                  "tip_tree_sha": "3451366b7682e61e2b10bf44a15338820beed58a",
+                  "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+                  "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+                  "commit_shas": [
+                    "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5"
+                  ],
+                  "branch_push_id": "push-96bd7b0",
+                  "created_at": "2026-05-20T10:05:00Z",
+                  "pushed_by_ulid": "01HX0000000000000000000002"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Branch": "stack",
+          "Description": "Shout line two, then add the lib.",
+          "Reviews": [
+            {
+              "review_id": "R1",
+              "repo": "acme/site",
+              "branch_name": "stack",
+              "base_branch": "main",
+              "position_in_stack": 1,
+              "author_ulid": "01HX0000000000000000000001",
+              "title": "app: shout line two",
+              "status": "open",
+              "created_at": "2026-05-20T10:01:00Z",
+              "default_merge_kind": "squash",
+              "patchsets": [
+                {
+                  "num": 1,
+                  "kind": "initial",
+                  "tip_sha": "ad4d7450e9e69dce6fe0ae2c006945b447d690a7",
+                  "tip_tree_sha": "566789397e36e0d3a9466d2b24eeedb1d121aa78",
+                  "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+                  "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+                  "commit_shas": [
+                    "ad4d7450e9e69dce6fe0ae2c006945b447d690a7"
+                  ],
+                  "branch_push_id": "push-ad4d745",
+                  "created_at": "2026-05-20T10:01:00Z",
+                  "pushed_by_ulid": "01HX0000000000000000000001"
+                },
+                {
+                  "num": 2,
+                  "kind": "force_push",
+                  "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+                  "tip_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb",
+                  "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+                  "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+                  "commit_shas": [
+                    "4e2473f7926aaf1e88e76bebce30c9deb605fdd5"
+                  ],
+                  "branch_push_id": "push-4e2473f",
+                  "created_at": "2026-05-20T10:02:00Z",
+                  "pushed_by_ulid": "01HX0000000000000000000001"
+                }
+              ]
+            },
+            {
+              "review_id": "R2",
+              "repo": "acme/site",
+              "branch_name": "stack",
+              "base_branch": "main",
+              "position_in_stack": 2,
+              "author_ulid": "01HX0000000000000000000001",
+              "title": "lib: add",
+              "status": "open",
+              "created_at": "2026-05-20T10:03:00Z",
+              "default_merge_kind": "squash",
+              "patchsets": [
+                {
+                  "num": 1,
+                  "kind": "initial",
+                  "tip_sha": "934712b6384db402289c53e4ad8bef17414eb83f",
+                  "tip_tree_sha": "df2f8d03c311a2a7ca57cd8c54ec1f55c86ad788",
+                  "base_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+                  "base_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb",
+                  "commit_shas": [
+                    "934712b6384db402289c53e4ad8bef17414eb83f"
+                  ],
+                  "branch_push_id": "push-934712b",
+                  "created_at": "2026-05-20T10:03:00Z",
+                  "pushed_by_ulid": "01HX0000000000000000000001"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "Uncovered": {
+        "landed-top": {
+          "Segment": {
+            "BranchName": "landed-top",
+            "BaseSHA": "3f65b7411701929b0a5be525453a603c36f7ff26",
+            "TipSHA": "593dd6afadf7375adeb0252acb8b01350e66ac66",
+            "ShortSHA": "593dd6a",
+            "CommitCount": 1,
+            "LatestSubject": "",
+            "LatestCommitBy": ""
+          },
+          "TipAt": "2026-05-20T10:07:00Z",
+          "AuthorULID": "01HX0000000000000000000003"
+        },
+        "stack": {
+          "Segment": {
+            "BranchName": "stack",
+            "BaseSHA": "934712b6384db402289c53e4ad8bef17414eb83f",
+            "TipSHA": "82eb2ba020278c60b00b7df51546f7918e4a288c",
+            "ShortSHA": "82eb2ba",
+            "CommitCount": 1,
+            "LatestSubject": "",
+            "LatestCommitBy": ""
+          },
+          "TipAt": "2026-05-20T10:04:00Z",
+          "AuthorULID": "01HX0000000000000000000001"
+        }
+      },
+      "Policy": {
+        "Enabled": false,
+        "Required": null,
+        "Dispatch": ""
+      },
+      "Landing": {
+        "Checks": {
+          "Enabled": false,
+          "Required": null,
+          "Dispatch": ""
+        },
+        "ChecksSource": "",
+        "ChecksTomlIgnored": false,
+        "ChecksTomlExists": false,
+        "Approvals": {
+          "MinLGTMs": 1,
+          "RequireRequestedReviewers": false,
+          "OwnersBypass": true
+        },
+        "PolicyExists": true,
+        "HasApprovals": true,
+        "ApprovalRules": null,
+        "PruneKeep": null,
+        "GitHubManagedGlobs": null,
+        "CIBranches": null,
+        "CITags": null,
+        "PullRequests": "import",
+        "HasPullRequests": false,
+        "OnRed": "revert",
+        "HasLanding": false,
+        "RequireFixes": false,
+        "CLA": "",
+        "Vouch": {
+          "Require": null,
+          "RequireSet": false,
+          "File": "",
+          "Request": "",
+          "DenounceFrom": null
+        },
+        "HasVouch": false,
+        "VouchInvalid": null,
+        "Invalid": null,
+        "Unavailable": null
+      },
+      "TouchesPolicy": {
+        "R1": false,
+        "R2": false,
+        "R3": false
+      },
+      "ChangedFiles": null
+    }
+  },
+  "lgtm": {
+    "R1": {
+      "01HX0000000000000000000003": {
+        "reviewer": "01HX0000000000000000000003",
+        "status": "active",
+        "withdrawn": false,
+        "granted_at_patchset": 2,
+        "latest_created_at": "2026-05-20T10:14:00Z",
+        "op_id": "01HY0000000000000000000P02"
+      }
+    },
+    "R2": {},
+    "R3": {}
+  },
+  "open_by_branch": {
+    "Branches": [
+      {
+        "BranchName": "solo",
+        "AuthorHandle": "",
+        "AuthorULID": "01HX0000000000000000000002",
+        "Reviews": [
+          {
+            "ReviewID": "R3",
+            "BranchName": "solo",
+            "Title": "solo: add",
+            "AuthorHandle": "",
+            "AuthorULID": "01HX0000000000000000000002",
+            "PositionInStack": 1,
+            "StackSize": 1,
+            "Status": "open",
+            "LatestPatchset": 1,
+            "LatestKind": "initial",
+            "TipSHA": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+            "UpdatedAt": "2026-05-20T10:05:00Z",
+            "DiffSummary": {
+              "Added": 0,
+              "Modified": 0,
+              "Removed": 0,
+              "Files": 0
+            },
+            "CodeDiffSummary": {
+              "Added": 0,
+              "Modified": 0,
+              "Removed": 0,
+              "Files": 0
+            },
+            "NoiseFiles": null,
+            "Origin": "",
+            "OriginRef": "",
+            "Approved": false,
+            "NeedsLGTM": false
+          }
+        ]
+      },
+      {
+        "BranchName": "stack",
+        "AuthorHandle": "",
+        "AuthorULID": "01HX0000000000000000000001",
+        "Reviews": [
+          {
+            "ReviewID": "R1",
+            "BranchName": "stack",
+            "Title": "app: shout line two",
+            "AuthorHandle": "",
+            "AuthorULID": "01HX0000000000000000000001",
+            "PositionInStack": 1,
+            "StackSize": 2,
+            "Status": "open",
+            "LatestPatchset": 2,
+            "LatestKind": "force_push",
+            "TipSHA": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+            "UpdatedAt": "2026-05-20T10:02:00Z",
+            "DiffSummary": {
+              "Added": 0,
+              "Modified": 0,
+              "Removed": 0,
+              "Files": 0
+            },
+            "CodeDiffSummary": {
+              "Added": 0,
+              "Modified": 0,
+              "Removed": 0,
+              "Files": 0
+            },
+            "NoiseFiles": null,
+            "Origin": "",
+            "OriginRef": "",
+            "Approved": false,
+            "NeedsLGTM": false
+          },
+          {
+            "ReviewID": "R2",
+            "BranchName": "stack",
+            "Title": "lib: add",
+            "AuthorHandle": "",
+            "AuthorULID": "01HX0000000000000000000001",
+            "PositionInStack": 2,
+            "StackSize": 2,
+            "Status": "open",
+            "LatestPatchset": 1,
+            "LatestKind": "initial",
+            "TipSHA": "934712b6384db402289c53e4ad8bef17414eb83f",
+            "UpdatedAt": "2026-05-20T10:03:00Z",
+            "DiffSummary": {
+              "Added": 0,
+              "Modified": 0,
+              "Removed": 0,
+              "Files": 0
+            },
+            "CodeDiffSummary": {
+              "Added": 0,
+              "Modified": 0,
+              "Removed": 0,
+              "Files": 0
+            },
+            "NoiseFiles": null,
+            "Origin": "",
+            "OriginRef": "",
+            "Approved": false,
+            "NeedsLGTM": false
+          }
+        ]
+      }
+    ]
+  },
+  "queue/anonymous": null,
+  "queue/owner": [
+    {
+      "Reason": 0,
+      "At": "2026-05-20T10:03:00Z",
+      "Repo": {
+        "ID": "6AN1AD9JXN9MRZEJYVTH1X121S",
+        "Namespace": "acme",
+        "Name": "site",
+        "OwnerULID": "01HX0000000000000000000001",
+        "CreatedAt": "2026-05-20T00:00:00Z",
+        "Visibility": "private",
+        "DefaultBranch": "main",
+        "GitHubLink": {
+          "Owner": "",
+          "Repo": "",
+          "RepoID": 0,
+          "InstallationID": 0,
+          "MirrorEnabled": false,
+          "LastMirrorRef": "",
+          "LastMirrorSHA": "",
+          "LastMirrorAt": "",
+          "LastMirrorError": "",
+          "AllowMergeCommit": false,
+          "AllowSquashMerge": false,
+          "AllowRebaseMerge": false,
+          "Stars": 0,
+          "Public": false,
+          "StatsAt": ""
+        },
+        "CIIntegrations": 0,
+        "ChecksGateKept": false,
+        "Tagline": "",
+        "IconVersion": "",
+        "ArchivedAt": "",
+        "ArchivedBy": "",
+        "TookOverName": false,
+        "OwnerCollabs": null,
+        "WriteCollabs": [
+          "01HX0000000000000000000002",
+          "01HX0000000000000000000003"
+        ],
+        "ReadCollabs": null
+      },
+      "Branch": "stack",
+      "ReviewID": "",
+      "Title": "Shout line two, then add the lib.",
+      "TitleURL": "/acme/site/reviews/R2",
+      "Detail": "1 of 2 approved",
+      "Action": "Land stack",
+      "ActionURL": "/acme/site/reviews/R2"
+    },
+    {
+      "Reason": 3,
+      "At": "2026-05-20T10:05:00Z",
+      "Repo": {
+        "ID": "6AN1AD9JXN9MRZEJYVTH1X121S",
+        "Namespace": "acme",
+        "Name": "site",
+        "OwnerULID": "01HX0000000000000000000001",
+        "CreatedAt": "2026-05-20T00:00:00Z",
+        "Visibility": "private",
+        "DefaultBranch": "main",
+        "GitHubLink": {
+          "Owner": "",
+          "Repo": "",
+          "RepoID": 0,
+          "InstallationID": 0,
+          "MirrorEnabled": false,
+          "LastMirrorRef": "",
+          "LastMirrorSHA": "",
+          "LastMirrorAt": "",
+          "LastMirrorError": "",
+          "AllowMergeCommit": false,
+          "AllowSquashMerge": false,
+          "AllowRebaseMerge": false,
+          "Stars": 0,
+          "Public": false,
+          "StatsAt": ""
+        },
+        "CIIntegrations": 0,
+        "ChecksGateKept": false,
+        "Tagline": "",
+        "IconVersion": "",
+        "ArchivedAt": "",
+        "ArchivedBy": "",
+        "TookOverName": false,
+        "OwnerCollabs": null,
+        "WriteCollabs": [
+          "01HX0000000000000000000002",
+          "01HX0000000000000000000003"
+        ],
+        "ReadCollabs": null
+      },
+      "Branch": "solo",
+      "ReviewID": "R3",
+      "Title": "solo: add",
+      "TitleURL": "/acme/site/reviews/R3",
+      "Detail": "from wren · 0 of 1 approved",
+      "Action": "Review R3",
+      "ActionURL": "/acme/site/reviews/R3"
+    }
+  ],
+  "queue/reviewer": [
+    {
+      "Reason": 2,
+      "At": "2026-05-20T10:07:00Z",
+      "Repo": {
+        "ID": "6AN1AD9JXN9MRZEJYVTH1X121S",
+        "Namespace": "acme",
+        "Name": "site",
+        "OwnerULID": "01HX0000000000000000000001",
+        "CreatedAt": "2026-05-20T00:00:00Z",
+        "Visibility": "private",
+        "DefaultBranch": "main",
+        "GitHubLink": {
+          "Owner": "",
+          "Repo": "",
+          "RepoID": 0,
+          "InstallationID": 0,
+          "MirrorEnabled": false,
+          "LastMirrorRef": "",
+          "LastMirrorSHA": "",
+          "LastMirrorAt": "",
+          "LastMirrorError": "",
+          "AllowMergeCommit": false,
+          "AllowSquashMerge": false,
+          "AllowRebaseMerge": false,
+          "Stars": 0,
+          "Public": false,
+          "StatsAt": ""
+        },
+        "CIIntegrations": 0,
+        "ChecksGateKept": false,
+        "Tagline": "",
+        "IconVersion": "",
+        "ArchivedAt": "",
+        "ArchivedBy": "",
+        "TookOverName": false,
+        "OwnerCollabs": null,
+        "WriteCollabs": [
+          "01HX0000000000000000000002",
+          "01HX0000000000000000000003"
+        ],
+        "ReadCollabs": null
+      },
+      "Branch": "landed-top",
+      "ReviewID": "",
+      "Title": "1 commit on landed-top",
+      "TitleURL": "/acme/site/branches/landed-top/uncovered",
+      "Detail": "pushed, not in a review",
+      "Action": "Create review",
+      "ActionURL": "/acme/site/branches/landed-top/uncovered"
+    }
+  ],
+  "queue/writer": null,
+  "repo_home_approvals": {
+    "R1": {
+      "Code": "",
+      "Bypassed": false,
+      "LGTMs": 1,
+      "Needed": 1,
+      "Rule": "",
+      "FilesUnknown": false,
+      "Waiting": null,
+      "OwnerLGTMNeeded": false,
+      "PolicyFileChange": false,
+      "Lane": false,
+      "OwnerRule": "",
+      "Invalid": "",
+      "Unmeetable": false,
+      "UnknownPusher": false,
+      "OwnersBypass": true
+    },
+    "R2": {
+      "Code": "no_lgtm",
+      "Bypassed": false,
+      "LGTMs": 0,
+      "Needed": 1,
+      "Rule": "",
+      "FilesUnknown": false,
+      "Waiting": null,
+      "OwnerLGTMNeeded": false,
+      "PolicyFileChange": false,
+      "Lane": false,
+      "OwnerRule": "",
+      "Invalid": "",
+      "Unmeetable": false,
+      "UnknownPusher": false,
+      "OwnersBypass": true
+    },
+    "R3": {
+      "Code": "no_lgtm",
+      "Bypassed": false,
+      "LGTMs": 0,
+      "Needed": 1,
+      "Rule": "",
+      "FilesUnknown": false,
+      "Waiting": null,
+      "OwnerLGTMNeeded": false,
+      "PolicyFileChange": false,
+      "Lane": false,
+      "OwnerRule": "",
+      "Invalid": "",
+      "Unmeetable": false,
+      "UnknownPusher": false,
+      "OwnersBypass": true
+    }
+  },
+  "stacks/anonymous": [
+    {
+      "Branch": "solo",
+      "Title": "solo: add",
+      "URL": "/acme/site/reviews/R3",
+      "Status": "review",
+      "Reviews": 1,
+      "Approved": 0,
+      "LGTMd": 0,
+      "At": "2026-05-20T10:05:00Z",
+      "Mine": false,
+      "Entries": [
+        {
+          "ReviewID": "R3",
+          "Title": "solo: add",
+          "BranchName": "",
+          "URL": "/acme/site/reviews/R3",
+          "Status": "",
+          "LatestPatchset": 0,
+          "TipSHA": "",
+          "CheckState": "",
+          "PRNumber": "",
+          "PRURL": "",
+          "HasLGTM": false,
+          "LGTMs": 0,
+          "Approval": "",
+          "NeedsViewer": false
+        }
+      ],
+      "Author": "01HX0000000000000000000002",
+      "AuthorName": "wren",
+      "Created": "2026-05-20T10:05:00Z",
+      "NeedsYou": false,
+      "Ready": false,
+      "NeedsRebase": false,
+      "TopCheck": "",
+      "Approval": "R3: needs an LGTM",
+      "ApprovalShort": "",
+      "WaitingOn": [
+        "olive"
+      ],
+      "Requested": true,
+      "Bypass": false
+    },
+    {
+      "Branch": "stack",
+      "Title": "Shout line two, then add the lib.",
+      "URL": "/acme/site/reviews/R2",
+      "Status": "review",
+      "Reviews": 2,
+      "Approved": 1,
+      "LGTMd": 1,
+      "At": "2026-05-20T10:03:00Z",
+      "Mine": false,
+      "Entries": [
+        {
+          "ReviewID": "R1",
+          "Title": "app: shout line two",
+          "BranchName": "",
+          "URL": "/acme/site/reviews/R1",
+          "Status": "",
+          "LatestPatchset": 0,
+          "TipSHA": "",
+          "CheckState": "",
+          "PRNumber": "",
+          "PRURL": "",
+          "HasLGTM": true,
+          "LGTMs": 1,
+          "Approval": "",
+          "NeedsViewer": false
+        },
+        {
+          "ReviewID": "R2",
+          "Title": "lib: add",
+          "BranchName": "",
+          "URL": "/acme/site/reviews/R2",
+          "Status": "",
+          "LatestPatchset": 0,
+          "TipSHA": "",
+          "CheckState": "",
+          "PRNumber": "",
+          "PRURL": "",
+          "HasLGTM": false,
+          "LGTMs": 0,
+          "Approval": "",
+          "NeedsViewer": false
+        }
+      ],
+      "Author": "01HX0000000000000000000001",
+      "AuthorName": "olive",
+      "Created": "2026-05-20T10:01:00Z",
+      "NeedsYou": false,
+      "Ready": false,
+      "NeedsRebase": false,
+      "TopCheck": "",
+      "Approval": "R2: needs an LGTM",
+      "ApprovalShort": "",
+      "WaitingOn": null,
+      "Requested": false,
+      "Bypass": false
+    }
+  ],
+  "stacks/owner": [
+    {
+      "Branch": "solo",
+      "Title": "solo: add",
+      "URL": "/acme/site/reviews/R3",
+      "Status": "you",
+      "Reviews": 1,
+      "Approved": 0,
+      "LGTMd": 0,
+      "At": "2026-05-20T10:05:00Z",
+      "Mine": false,
+      "Entries": [
+        {
+          "ReviewID": "R3",
+          "Title": "solo: add",
+          "BranchName": "",
+          "URL": "/acme/site/reviews/R3",
+          "Status": "",
+          "LatestPatchset": 0,
+          "TipSHA": "",
+          "CheckState": "",
+          "PRNumber": "",
+          "PRURL": "",
+          "HasLGTM": false,
+          "LGTMs": 0,
+          "Approval": "",
+          "NeedsViewer": true
+        }
+      ],
+      "Author": "01HX0000000000000000000002",
+      "AuthorName": "wren",
+      "Created": "2026-05-20T10:05:00Z",
+      "NeedsYou": true,
+      "Ready": false,
+      "NeedsRebase": false,
+      "TopCheck": "",
+      "Approval": "R3: needs an LGTM",
+      "ApprovalShort": "",
+      "WaitingOn": [
+        "olive"
+      ],
+      "Requested": true,
+      "Bypass": false
+    },
+    {
+      "Branch": "stack",
+      "Title": "Shout line two, then add the lib.",
+      "URL": "/acme/site/reviews/R2",
+      "Status": "ready",
+      "Reviews": 2,
+      "Approved": 1,
+      "LGTMd": 1,
+      "At": "2026-05-20T10:03:00Z",
+      "Mine": true,
+      "Entries": [
+        {
+          "ReviewID": "R1",
+          "Title": "app: shout line two",
+          "BranchName": "",
+          "URL": "/acme/site/reviews/R1",
+          "Status": "",
+          "LatestPatchset": 0,
+          "TipSHA": "",
+          "CheckState": "",
+          "PRNumber": "",
+          "PRURL": "",
+          "HasLGTM": true,
+          "LGTMs": 1,
+          "Approval": "",
+          "NeedsViewer": false
+        },
+        {
+          "ReviewID": "R2",
+          "Title": "lib: add",
+          "BranchName": "",
+          "URL": "/acme/site/reviews/R2",
+          "Status": "",
+          "LatestPatchset": 0,
+          "TipSHA": "",
+          "CheckState": "",
+          "PRNumber": "",
+          "PRURL": "",
+          "HasLGTM": false,
+          "LGTMs": 0,
+          "Approval": "",
+          "NeedsViewer": false
+        }
+      ],
+      "Author": "01HX0000000000000000000001",
+      "AuthorName": "olive",
+      "Created": "2026-05-20T10:01:00Z",
+      "NeedsYou": false,
+      "Ready": true,
+      "NeedsRebase": false,
+      "TopCheck": "",
+      "Approval": "R2: needs an LGTM",
+      "ApprovalShort": "",
+      "WaitingOn": null,
+      "Requested": false,
+      "Bypass": true
+    }
+  ],
+  "stacks/reviewer": [
+    {
+      "Branch": "solo",
+      "Title": "solo: add",
+      "URL": "/acme/site/reviews/R3",
+      "Status": "review",
+      "Reviews": 1,
+      "Approved": 0,
+      "LGTMd": 0,
+      "At": "2026-05-20T10:05:00Z",
+      "Mine": false,
+      "Entries": [
+        {
+          "ReviewID": "R3",
+          "Title": "solo: add",
+          "BranchName": "",
+          "URL": "/acme/site/reviews/R3",
+          "Status": "",
+          "LatestPatchset": 0,
+          "TipSHA": "",
+          "CheckState": "",
+          "PRNumber": "",
+          "PRURL": "",
+          "HasLGTM": false,
+          "LGTMs": 0,
+          "Approval": "",
+          "NeedsViewer": false
+        }
+      ],
+      "Author": "01HX0000000000000000000002",
+      "AuthorName": "wren",
+      "Created": "2026-05-20T10:05:00Z",
+      "NeedsYou": false,
+      "Ready": false,
+      "NeedsRebase": false,
+      "TopCheck": "",
+      "Approval": "R3: needs an LGTM",
+      "ApprovalShort": "",
+      "WaitingOn": [
+        "olive"
+      ],
+      "Requested": true,
+      "Bypass": false
+    },
+    {
+      "Branch": "stack",
+      "Title": "Shout line two, then add the lib.",
+      "URL": "/acme/site/reviews/R2",
+      "Status": "review",
+      "Reviews": 2,
+      "Approved": 1,
+      "LGTMd": 1,
+      "At": "2026-05-20T10:03:00Z",
+      "Mine": false,
+      "Entries": [
+        {
+          "ReviewID": "R1",
+          "Title": "app: shout line two",
+          "BranchName": "",
+          "URL": "/acme/site/reviews/R1",
+          "Status": "",
+          "LatestPatchset": 0,
+          "TipSHA": "",
+          "CheckState": "",
+          "PRNumber": "",
+          "PRURL": "",
+          "HasLGTM": true,
+          "LGTMs": 1,
+          "Approval": "",
+          "NeedsViewer": false
+        },
+        {
+          "ReviewID": "R2",
+          "Title": "lib: add",
+          "BranchName": "",
+          "URL": "/acme/site/reviews/R2",
+          "Status": "",
+          "LatestPatchset": 0,
+          "TipSHA": "",
+          "CheckState": "",
+          "PRNumber": "",
+          "PRURL": "",
+          "HasLGTM": false,
+          "LGTMs": 0,
+          "Approval": "",
+          "NeedsViewer": false
+        }
+      ],
+      "Author": "01HX0000000000000000000001",
+      "AuthorName": "olive",
+      "Created": "2026-05-20T10:01:00Z",
+      "NeedsYou": false,
+      "Ready": false,
+      "NeedsRebase": false,
+      "TopCheck": "",
+      "Approval": "R2: needs an LGTM",
+      "ApprovalShort": "",
+      "WaitingOn": null,
+      "Requested": false,
+      "Bypass": false
+    }
+  ],
+  "stacks/writer": [
+    {
+      "Branch": "solo",
+      "Title": "solo: add",
+      "URL": "/acme/site/reviews/R3",
+      "Status": "review",
+      "Reviews": 1,
+      "Approved": 0,
+      "LGTMd": 0,
+      "At": "2026-05-20T10:05:00Z",
+      "Mine": true,
+      "Entries": [
+        {
+          "ReviewID": "R3",
+          "Title": "solo: add",
+          "BranchName": "",
+          "URL": "/acme/site/reviews/R3",
+          "Status": "",
+          "LatestPatchset": 0,
+          "TipSHA": "",
+          "CheckState": "",
+          "PRNumber": "",
+          "PRURL": "",
+          "HasLGTM": false,
+          "LGTMs": 0,
+          "Approval": "",
+          "NeedsViewer": false
+        }
+      ],
+      "Author": "01HX0000000000000000000002",
+      "AuthorName": "wren",
+      "Created": "2026-05-20T10:05:00Z",
+      "NeedsYou": false,
+      "Ready": false,
+      "NeedsRebase": false,
+      "TopCheck": "",
+      "Approval": "R3: needs an LGTM",
+      "ApprovalShort": "",
+      "WaitingOn": [
+        "olive"
+      ],
+      "Requested": true,
+      "Bypass": false
+    },
+    {
+      "Branch": "stack",
+      "Title": "Shout line two, then add the lib.",
+      "URL": "/acme/site/reviews/R2",
+      "Status": "review",
+      "Reviews": 2,
+      "Approved": 1,
+      "LGTMd": 1,
+      "At": "2026-05-20T10:03:00Z",
+      "Mine": false,
+      "Entries": [
+        {
+          "ReviewID": "R1",
+          "Title": "app: shout line two",
+          "BranchName": "",
+          "URL": "/acme/site/reviews/R1",
+          "Status": "",
+          "LatestPatchset": 0,
+          "TipSHA": "",
+          "CheckState": "",
+          "PRNumber": "",
+          "PRURL": "",
+          "HasLGTM": true,
+          "LGTMs": 1,
+          "Approval": "",
+          "NeedsViewer": false
+        },
+        {
+          "ReviewID": "R2",
+          "Title": "lib: add",
+          "BranchName": "",
+          "URL": "/acme/site/reviews/R2",
+          "Status": "",
+          "LatestPatchset": 0,
+          "TipSHA": "",
+          "CheckState": "",
+          "PRNumber": "",
+          "PRURL": "",
+          "HasLGTM": false,
+          "LGTMs": 0,
+          "Approval": "",
+          "NeedsViewer": false
+        }
+      ],
+      "Author": "01HX0000000000000000000001",
+      "AuthorName": "olive",
+      "Created": "2026-05-20T10:01:00Z",
+      "NeedsYou": false,
+      "Ready": false,
+      "NeedsRebase": false,
+      "TopCheck": "",
+      "Approval": "R2: needs an LGTM",
+      "ApprovalShort": "",
+      "WaitingOn": null,
+      "Requested": false,
+      "Bypass": false
+    }
+  ]
+}

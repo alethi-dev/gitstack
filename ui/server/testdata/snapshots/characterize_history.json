@@ -1,0 +1,340 @@
+{
+  "branch_stack/landed-top": {
+    "BranchName": "landed-top",
+    "BaseBranch": "main",
+    "Reviews": [
+      {
+        "ReviewID": "R4",
+        "BranchName": "landed-top",
+        "Title": "top: landed",
+        "AuthorHandle": "",
+        "AuthorULID": "01HX0000000000000000000003",
+        "PositionInStack": 1,
+        "StackSize": 1,
+        "Status": "landed",
+        "LatestPatchset": 1,
+        "LatestKind": "initial",
+        "TipSHA": "3f65b7411701929b0a5be525453a603c36f7ff26",
+        "UpdatedAt": "2026-05-20T10:06:00Z",
+        "DiffSummary": {
+          "Added": 1,
+          "Modified": 0,
+          "Removed": 0,
+          "Files": 1
+        },
+        "CodeDiffSummary": {
+          "Added": 1,
+          "Modified": 0,
+          "Removed": 0,
+          "Files": 1
+        },
+        "NoiseFiles": null,
+        "Origin": "",
+        "OriginRef": "",
+        "Approved": false,
+        "NeedsLGTM": false
+      }
+    ],
+    "Uncovered": {
+      "BranchName": "landed-top",
+      "BaseSHA": "3f65b7411701929b0a5be525453a603c36f7ff26",
+      "TipSHA": "593dd6afadf7375adeb0252acb8b01350e66ac66",
+      "ShortSHA": "593dd6a",
+      "CommitCount": 1,
+      "LatestSubject": "top: after land",
+      "LatestCommitBy": ""
+    },
+    "HasManifest": true,
+    "Description": "Top file, landed already.",
+    "DescriptionHTML": "\u003cp\u003eTop file, landed already.\u003c/p\u003e\n",
+    "CanEditDescription": false
+  },
+  "branch_stack/missing": {
+    "BranchName": "missing",
+    "BaseBranch": "",
+    "Reviews": null,
+    "Uncovered": {
+      "BranchName": "",
+      "BaseSHA": "",
+      "TipSHA": "",
+      "ShortSHA": "",
+      "CommitCount": 0,
+      "LatestSubject": "",
+      "LatestCommitBy": ""
+    },
+    "HasManifest": false,
+    "Description": "",
+    "DescriptionHTML": "",
+    "CanEditDescription": false
+  },
+  "branch_stack/solo": {
+    "BranchName": "solo",
+    "BaseBranch": "main",
+    "Reviews": [
+      {
+        "ReviewID": "R3",
+        "BranchName": "solo",
+        "Title": "solo: add",
+        "AuthorHandle": "",
+        "AuthorULID": "01HX0000000000000000000002",
+        "PositionInStack": 1,
+        "StackSize": 1,
+        "Status": "open",
+        "LatestPatchset": 1,
+        "LatestKind": "initial",
+        "TipSHA": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+        "UpdatedAt": "2026-05-20T10:05:00Z",
+        "DiffSummary": {
+          "Added": 1,
+          "Modified": 0,
+          "Removed": 0,
+          "Files": 1
+        },
+        "CodeDiffSummary": {
+          "Added": 1,
+          "Modified": 0,
+          "Removed": 0,
+          "Files": 1
+        },
+        "NoiseFiles": null,
+        "Origin": "",
+        "OriginRef": "",
+        "Approved": false,
+        "NeedsLGTM": false
+      }
+    ],
+    "Uncovered": {
+      "BranchName": "",
+      "BaseSHA": "",
+      "TipSHA": "",
+      "ShortSHA": "",
+      "CommitCount": 0,
+      "LatestSubject": "",
+      "LatestCommitBy": ""
+    },
+    "HasManifest": true,
+    "Description": "",
+    "DescriptionHTML": "",
+    "CanEditDescription": false
+  },
+  "branch_stack/stack": {
+    "BranchName": "stack",
+    "BaseBranch": "main",
+    "Reviews": [
+      {
+        "ReviewID": "R1",
+        "BranchName": "stack",
+        "Title": "app: shout line two",
+        "AuthorHandle": "",
+        "AuthorULID": "01HX0000000000000000000001",
+        "PositionInStack": 1,
+        "StackSize": 2,
+        "Status": "open",
+        "LatestPatchset": 2,
+        "LatestKind": "force_push",
+        "TipSHA": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+        "UpdatedAt": "2026-05-20T10:02:00Z",
+        "DiffSummary": {
+          "Added": 0,
+          "Modified": 1,
+          "Removed": 0,
+          "Files": 1
+        },
+        "CodeDiffSummary": {
+          "Added": 0,
+          "Modified": 1,
+          "Removed": 0,
+          "Files": 1
+        },
+        "NoiseFiles": null,
+        "Origin": "",
+        "OriginRef": "",
+        "Approved": false,
+        "NeedsLGTM": false
+      },
+      {
+        "ReviewID": "R2",
+        "BranchName": "stack",
+        "Title": "lib: add",
+        "AuthorHandle": "",
+        "AuthorULID": "01HX0000000000000000000001",
+        "PositionInStack": 2,
+        "StackSize": 2,
+        "Status": "open",
+        "LatestPatchset": 1,
+        "LatestKind": "initial",
+        "TipSHA": "934712b6384db402289c53e4ad8bef17414eb83f",
+        "UpdatedAt": "2026-05-20T10:03:00Z",
+        "DiffSummary": {
+          "Added": 1,
+          "Modified": 0,
+          "Removed": 0,
+          "Files": 1
+        },
+        "CodeDiffSummary": {
+          "Added": 1,
+          "Modified": 0,
+          "Removed": 0,
+          "Files": 1
+        },
+        "NoiseFiles": null,
+        "Origin": "",
+        "OriginRef": "",
+        "Approved": false,
+        "NeedsLGTM": false
+      }
+    ],
+    "Uncovered": {
+      "BranchName": "stack",
+      "BaseSHA": "934712b6384db402289c53e4ad8bef17414eb83f",
+      "TipSHA": "82eb2ba020278c60b00b7df51546f7918e4a288c",
+      "ShortSHA": "82eb2ba",
+      "CommitCount": 1,
+      "LatestSubject": "notes: wip",
+      "LatestCommitBy": ""
+    },
+    "HasManifest": true,
+    "Description": "Shout line two, then add the lib.\n\nThe second paragraph is detail.",
+    "DescriptionHTML": "\u003cp\u003eShout line two, then add the lib.\u003c/p\u003e\n\u003cp\u003eThe second paragraph is detail.\u003c/p\u003e\n",
+    "CanEditDescription": false
+  },
+  "commit_landed/c1": null,
+  "commit_landed/c4": {
+    "ReviewID": "R5",
+    "ReviewURL": "/acme/site/reviews/R5",
+    "Branch": "old",
+    "Approvers": null,
+    "By": {
+      "Handle": "olive",
+      "AvatarURL": "",
+      "Automerge": false
+    },
+    "When": "",
+    "WhenTitle": "Wed, May 20 2026 10:09 UTC",
+    "At": "2026-05-20T10:09:00Z",
+    "HistoryURL": "/acme/site/history?day=2026-05-20T00%3A00%3A00Z#R5"
+  },
+  "commit_landed/main": {
+    "ReviewID": "R4",
+    "ReviewURL": "/acme/site/reviews/R4",
+    "Branch": "landed-top",
+    "Approvers": null,
+    "By": {
+      "Handle": "olive",
+      "AvatarURL": "",
+      "Automerge": false
+    },
+    "When": "",
+    "WhenTitle": "Wed, May 20 2026 10:08 UTC",
+    "At": "2026-05-20T10:08:00Z",
+    "HistoryURL": "/acme/site/history?day=2026-05-20T00%3A00%3A00Z#R4"
+  },
+  "history_landed": [
+    {
+      "Rev": {
+        "review_id": "R5",
+        "repo": "acme/site",
+        "branch_name": "old",
+        "base_branch": "main",
+        "position_in_stack": 1,
+        "author_ulid": "01HX0000000000000000000002",
+        "title": "readme: hello",
+        "status": "landed",
+        "created_at": "2026-05-20T10:00:00Z",
+        "landed_at": "2026-05-20T10:09:00Z",
+        "landed_merge_kind": "squash",
+        "landed_commit_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+        "landed_by_ulid": "01HX0000000000000000000001",
+        "land_id": "land-2",
+        "default_merge_kind": "squash",
+        "patchsets": null
+      },
+      "At": "2026-05-20T10:09:00Z",
+      "Key": "land:land-2"
+    },
+    {
+      "Rev": {
+        "review_id": "R4",
+        "repo": "acme/site",
+        "branch_name": "landed-top",
+        "base_branch": "main",
+        "position_in_stack": 1,
+        "author_ulid": "01HX0000000000000000000003",
+        "title": "top: landed",
+        "status": "landed",
+        "created_at": "2026-05-20T10:06:00Z",
+        "landed_at": "2026-05-20T10:08:00Z",
+        "landed_merge_kind": "squash",
+        "landed_commit_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+        "landed_by_ulid": "01HX0000000000000000000001",
+        "land_id": "land-1",
+        "default_merge_kind": "squash",
+        "patchsets": null
+      },
+      "At": "2026-05-20T10:08:00Z",
+      "Key": "land:land-1"
+    }
+  ],
+  "landed_onto": [
+    "main"
+  ],
+  "last_change/README.md": {
+    "Author": {
+      "Handle": "rhea",
+      "AvatarURL": "",
+      "Automerge": false
+    },
+    "Subject": "initial",
+    "SHA": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+    "ShortSHA": "db9ae617",
+    "CommitURL": "/acme/site/commit/db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+    "ReviewID": "R4",
+    "ReviewURL": "/acme/site/reviews/R4",
+    "When": "",
+    "WhenTitle": "Wed, May 20 2026 10:00 UTC",
+    "At": "2026-05-20T10:00:00Z",
+    "HistoryURL": "/acme/site/history/commits?path=README.md"
+  },
+  "last_change/solo.txt": {
+    "Author": {
+      "Handle": "wren",
+      "AvatarURL": "",
+      "Automerge": false
+    },
+    "Subject": "solo: add",
+    "SHA": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+    "ShortSHA": "96bd7b08",
+    "CommitURL": "/acme/site/commit/96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+    "ReviewID": "R5",
+    "ReviewURL": "/acme/site/reviews/R5",
+    "When": "",
+    "WhenTitle": "Wed, May 20 2026 10:05 UTC",
+    "At": "2026-05-20T10:05:00Z",
+    "HistoryURL": "/acme/site/history/commits?branch=solo\u0026path=solo.txt"
+  },
+  "repo_home_stacked": {
+    "landed-top": true,
+    "solo": true,
+    "stack": true
+  },
+  "repo_home_uncovered": {
+    "landed-top": {
+      "BranchName": "landed-top",
+      "BaseSHA": "3f65b7411701929b0a5be525453a603c36f7ff26",
+      "TipSHA": "593dd6afadf7375adeb0252acb8b01350e66ac66",
+      "ShortSHA": "593dd6a",
+      "CommitCount": 1,
+      "LatestSubject": "top: after land",
+      "LatestCommitBy": ""
+    },
+    "stack": {
+      "BranchName": "stack",
+      "BaseSHA": "934712b6384db402289c53e4ad8bef17414eb83f",
+      "TipSHA": "82eb2ba020278c60b00b7df51546f7918e4a288c",
+      "ShortSHA": "82eb2ba",
+      "CommitCount": 1,
+      "LatestSubject": "notes: wip",
+      "LatestCommitBy": ""
+    }
+  }
+}

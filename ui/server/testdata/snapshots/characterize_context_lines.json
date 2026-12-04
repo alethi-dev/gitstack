@@ -1,0 +1,335 @@
+{
+  "bad-range": {
+    "err": {
+      "error": "invalid range 5..4"
+    },
+    "lines": null
+  },
+  "base-side": {
+    "err": null,
+    "lines": {
+      "path": "README.md",
+      "sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+      "start": 1,
+      "end": 3,
+      "total_lines": 3,
+      "block": false,
+      "lines": [
+        {
+          "content": "# demo",
+          "html": "\u003cspan class=\"ts-punctuation\"\u003e#\u003c/span\u003e demo"
+        },
+        {
+          "content": ""
+        },
+        {
+          "content": "hello",
+          "html": "hello"
+        }
+      ]
+    }
+  },
+  "big-over-highlight-cap": {
+    "err": null,
+    "lines": {
+      "path": "big.txt",
+      "sha": "883dc4dd11a305c961b336a5d6f31f6eb90a936b",
+      "start": 1,
+      "end": 3,
+      "total_lines": 10972,
+      "block": false,
+      "lines": [
+        {
+          "content": "line 000000 of a file whose diff is over the render cap"
+        },
+        {
+          "content": "line 000001 of a file whose diff is over the render cap"
+        },
+        {
+          "content": "line 000002 of a file whose diff is over the render cap"
+        }
+      ]
+    }
+  },
+  "binary": {
+    "err": {
+      "error": "binary blob has no context lines"
+    },
+    "lines": null
+  },
+  "deleted": {
+    "err": {
+      "error": "file not found at sha"
+    },
+    "lines": null
+  },
+  "directory": {
+    "err": {
+      "error": "file not found at sha"
+    },
+    "lines": null
+  },
+  "dot-slash": {
+    "err": {
+      "error": "file not found at sha"
+    },
+    "lines": null
+  },
+  "huge-too-large": {
+    "err": {
+      "error": "blob too large for context expansion"
+    },
+    "lines": null
+  },
+  "leading-slash": {
+    "err": {
+      "error": "file not found at sha"
+    },
+    "lines": null
+  },
+  "main-1-12": {
+    "err": null,
+    "lines": {
+      "path": "main.go",
+      "sha": "dc6a1029f764486dc81e0c5d20a9c87163c140dd",
+      "start": 1,
+      "end": 12,
+      "total_lines": 70,
+      "block": false,
+      "lines": [
+        {
+          "content": "package demo",
+          "html": "\u003cspan class=\"ts-keyword\"\u003epackage\u003c/span\u003e \u003cspan class=\"ts-variable\"\u003edemo\u003c/span\u003e"
+        },
+        {
+          "content": ""
+        },
+        {
+          "content": "import \"strings\"",
+          "html": "\u003cspan class=\"ts-keyword\"\u003eimport\u003c/span\u003e \u003cspan class=\"ts-string\"\u003e\u0026#34;strings\u0026#34;\u003c/span\u003e"
+        },
+        {
+          "content": ""
+        },
+        {
+          "content": "// Greeter says hello.",
+          "html": "\u003cspan class=\"ts-comment\"\u003e// Greeter says hello.\u003c/span\u003e"
+        },
+        {
+          "content": "type Greeter struct {",
+          "html": "\u003cspan class=\"ts-keyword\"\u003etype\u003c/span\u003e \u003cspan class=\"ts-type\"\u003eGreeter\u003c/span\u003e \u003cspan class=\"ts-keyword\"\u003estruct\u003c/span\u003e {"
+        },
+        {
+          "content": "\tname  string",
+          "html": "\t\u003cspan class=\"ts-property\"\u003ename\u003c/span\u003e  \u003cspan class=\"ts-type\"\u003estring\u003c/span\u003e"
+        },
+        {
+          "content": "\tcount int",
+          "html": "\t\u003cspan class=\"ts-property\"\u003ecount\u003c/span\u003e \u003cspan class=\"ts-type\"\u003eint\u003c/span\u003e"
+        },
+        {
+          "content": "}",
+          "html": "}"
+        },
+        {
+          "content": ""
+        },
+        {
+          "content": "// NewGreeter builds a Greeter.",
+          "html": "\u003cspan class=\"ts-comment\"\u003e// NewGreeter builds a Greeter.\u003c/span\u003e"
+        },
+        {
+          "content": "func NewGreeter(name string) *Greeter {",
+          "html": "\u003cspan class=\"ts-keyword\"\u003efunc\u003c/span\u003e \u003cspan class=\"ts-function\"\u003eNewGreeter\u003c/span\u003e(\u003cspan class=\"ts-variable-parameter\"\u003ename\u003c/span\u003e \u003cspan class=\"ts-type\"\u003estring\u003c/span\u003e) \u003cspan class=\"ts-operator\"\u003e*\u003c/span\u003e\u003cspan class=\"ts-type\"\u003eGreeter\u003c/span\u003e {"
+        }
+      ]
+    }
+  },
+  "main-block-down": {
+    "err": null,
+    "lines": {
+      "path": "main.go",
+      "sha": "dc6a1029f764486dc81e0c5d20a9c87163c140dd",
+      "start": 30,
+      "end": 34,
+      "total_lines": 70,
+      "block": true,
+      "lines": [
+        {
+          "content": "\tfor i := 0; i \u003c n; i++ {",
+          "html": "\t\u003cspan class=\"ts-keyword\"\u003efor\u003c/span\u003e i \u003cspan class=\"ts-operator\"\u003e:=\u003c/span\u003e \u003cspan class=\"ts-number\"\u003e0\u003c/span\u003e; i \u003cspan class=\"ts-operator\"\u003e\u0026lt;\u003c/span\u003e n; i\u003cspan class=\"ts-operator\"\u003e++\u003c/span\u003e {"
+        },
+        {
+          "content": "\t\ttotal += i * 2",
+          "html": "\t\ttotal += i \u003cspan class=\"ts-operator\"\u003e*\u003c/span\u003e \u003cspan class=\"ts-number\"\u003e2\u003c/span\u003e"
+        },
+        {
+          "content": "\t}",
+          "html": "\t}"
+        },
+        {
+          "content": "\treturn total",
+          "html": "\t\u003cspan class=\"ts-keyword\"\u003ereturn\u003c/span\u003e total"
+        },
+        {
+          "content": "}",
+          "html": "}"
+        }
+      ]
+    }
+  },
+  "main-block-up": {
+    "err": null,
+    "lines": {
+      "path": "main.go",
+      "sha": "dc6a1029f764486dc81e0c5d20a9c87163c140dd",
+      "start": 28,
+      "end": 35,
+      "total_lines": 70,
+      "block": true,
+      "lines": [
+        {
+          "content": "func helper(n int) int {",
+          "html": "\u003cspan class=\"ts-keyword\"\u003efunc\u003c/span\u003e \u003cspan class=\"ts-function\"\u003ehelper\u003c/span\u003e(\u003cspan class=\"ts-variable-parameter\"\u003en\u003c/span\u003e \u003cspan class=\"ts-type\"\u003eint\u003c/span\u003e) \u003cspan class=\"ts-type\"\u003eint\u003c/span\u003e {"
+        },
+        {
+          "content": "\ttotal := 0",
+          "html": "\ttotal \u003cspan class=\"ts-operator\"\u003e:=\u003c/span\u003e \u003cspan class=\"ts-number\"\u003e0\u003c/span\u003e"
+        },
+        {
+          "content": "\tfor i := 0; i \u003c n; i++ {",
+          "html": "\t\u003cspan class=\"ts-keyword\"\u003efor\u003c/span\u003e i \u003cspan class=\"ts-operator\"\u003e:=\u003c/span\u003e \u003cspan class=\"ts-number\"\u003e0\u003c/span\u003e; i \u003cspan class=\"ts-operator\"\u003e\u0026lt;\u003c/span\u003e n; i\u003cspan class=\"ts-operator\"\u003e++\u003c/span\u003e {"
+        },
+        {
+          "content": "\t\ttotal += i * 2",
+          "html": "\t\ttotal += i \u003cspan class=\"ts-operator\"\u003e*\u003c/span\u003e \u003cspan class=\"ts-number\"\u003e2\u003c/span\u003e"
+        },
+        {
+          "content": "\t}",
+          "html": "\t}"
+        },
+        {
+          "content": "\treturn total",
+          "html": "\t\u003cspan class=\"ts-keyword\"\u003ereturn\u003c/span\u003e total"
+        },
+        {
+          "content": "}",
+          "html": "}"
+        },
+        {
+          "content": ""
+        }
+      ]
+    }
+  },
+  "main-clamp": {
+    "err": null,
+    "lines": {
+      "path": "main.go",
+      "sha": "dc6a1029f764486dc81e0c5d20a9c87163c140dd",
+      "start": 60,
+      "end": 70,
+      "total_lines": 70,
+      "block": false,
+      "lines": [
+        {
+          "content": "func main() {",
+          "html": "\u003cspan class=\"ts-keyword\"\u003efunc\u003c/span\u003e \u003cspan class=\"ts-function\"\u003emain\u003c/span\u003e() {"
+        },
+        {
+          "content": "\tg := NewGreeter(\"world\")",
+          "html": "\tg \u003cspan class=\"ts-operator\"\u003e:=\u003c/span\u003e \u003cspan class=\"ts-function\"\u003eNewGreeter\u003c/span\u003e(\u003cspan class=\"ts-string\"\u003e\u0026#34;world\u0026#34;\u003c/span\u003e)"
+        },
+        {
+          "content": "\t_ = g.Greet()",
+          "html": "\t_ \u003cspan class=\"ts-operator\"\u003e=\u003c/span\u003e g.\u003cspan class=\"ts-function\"\u003eGreet\u003c/span\u003e()"
+        },
+        {
+          "content": "\t_ = useHelper()",
+          "html": "\t_ \u003cspan class=\"ts-operator\"\u003e=\u003c/span\u003e \u003cspan class=\"ts-function\"\u003euseHelper\u003c/span\u003e()"
+        },
+        {
+          "content": "\t_, _ = lookup(\"two\")",
+          "html": "\t_, _ \u003cspan class=\"ts-operator\"\u003e=\u003c/span\u003e \u003cspan class=\"ts-function\"\u003elookup\u003c/span\u003e(\u003cspan class=\"ts-string\"\u003e\u0026#34;two\u0026#34;\u003c/span\u003e)"
+        },
+        {
+          "content": "}",
+          "html": "}"
+        },
+        {
+          "content": ""
+        },
+        {
+          "content": "// Farewell says goodbye.",
+          "html": "\u003cspan class=\"ts-comment\"\u003e// Farewell says goodbye.\u003c/span\u003e"
+        },
+        {
+          "content": "func (g *Greeter) Farewell() string {",
+          "html": "\u003cspan class=\"ts-keyword\"\u003efunc\u003c/span\u003e (\u003cspan class=\"ts-variable-parameter\"\u003eg\u003c/span\u003e \u003cspan class=\"ts-operator\"\u003e*\u003c/span\u003e\u003cspan class=\"ts-type\"\u003eGreeter\u003c/span\u003e) \u003cspan class=\"ts-function\"\u003eFarewell\u003c/span\u003e() \u003cspan class=\"ts-type\"\u003estring\u003c/span\u003e {"
+        },
+        {
+          "content": "\treturn \"bye, \" + g.name",
+          "html": "\t\u003cspan class=\"ts-keyword\"\u003ereturn\u003c/span\u003e \u003cspan class=\"ts-string\"\u003e\u0026#34;bye, \u0026#34;\u003c/span\u003e \u003cspan class=\"ts-operator\"\u003e+\u003c/span\u003e g.\u003cspan class=\"ts-property\"\u003ename\u003c/span\u003e"
+        },
+        {
+          "content": "}",
+          "html": "}"
+        }
+      ]
+    }
+  },
+  "main-past-eof": {
+    "err": null,
+    "lines": {
+      "path": "main.go",
+      "sha": "dc6a1029f764486dc81e0c5d20a9c87163c140dd",
+      "start": 0,
+      "end": 0,
+      "total_lines": 70,
+      "block": false,
+      "lines": []
+    }
+  },
+  "missing": {
+    "err": {
+      "error": "file not found at sha"
+    },
+    "lines": null
+  },
+  "non-ascii": {
+    "err": null,
+    "lines": {
+      "path": "café.txt",
+      "sha": "dc6a1029f764486dc81e0c5d20a9c87163c140dd",
+      "start": 1,
+      "end": 1,
+      "total_lines": 1,
+      "block": false,
+      "lines": [
+        {
+          "content": "café"
+        }
+      ]
+    }
+  },
+  "tree-id": {
+    "err": null,
+    "lines": {
+      "path": "main.go",
+      "sha": "4948758c724823b8d91abcb6b2dc3ae3ec2c7d0e",
+      "start": 1,
+      "end": 2,
+      "total_lines": 70,
+      "block": false,
+      "lines": [
+        {
+          "content": "package demo",
+          "html": "\u003cspan class=\"ts-keyword\"\u003epackage\u003c/span\u003e \u003cspan class=\"ts-variable\"\u003edemo\u003c/span\u003e"
+        },
+        {
+          "content": ""
+        }
+      ]
+    }
+  }
+}

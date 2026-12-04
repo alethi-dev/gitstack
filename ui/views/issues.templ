@@ -1,0 +1,647 @@
+package views
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/alethi-dev/gitstack/ui"
+)
+
+// IssuesList renders a repo's issues from every tracker it uses: state
+// tabs with counts, a source filter when there is more than one source, a
+// search box, and a paged table. The tabs, filter, search and pager are
+// plain GET navigations, so the page works without script. The Linked
+// review column and the In a stack tab show only when the server knows
+// which stacks name which issues (ShowLinks).
+templ IssuesList(data IssueListData) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     data.Namespace + "/" + data.Name + " · issues",
+		CSRF:      data.CSRF,
+		BodyClass: "page-console page-repo",
+		Namespace: data.Namespace,
+		Repo:      data.Name,
+	}) {
+		@ConsoleMain("max-w-[1180px]") {
+			<script src={ ui.AssetURL("issues.js") } defer></script>
+			<div class="flex flex-wrap items-center gap-3">
+				<h1 class="m-0 text-console-ink-95 text-[22px] font-semibold tracking-[-0.01em]">Issues</h1>
+				<a class="inline-flex items-center gap-1.5 h-[26px] px-[9px] rounded-[7px] border border-console-line-strong bg-console-bg-1 text-console-ink-80 font-console-mono text-[12px] no-underline hover:border-console-blue/45 hover:text-console-blue" href={ templ.URL("/" + data.Namespace + "/" + data.Name) }>
+					@icoRepo("w-3 h-3 text-console-blue")
+					<span>{ data.Namespace + "/" + data.Name }</span>
+				</a>
+				<form class="iss-search ml-auto" method="get" action={ templ.URL(data.BaseURL) } role="search">
+					for _, h := range data.Hidden {
+						<input type="hidden" name={ h.Name } value={ h.Value }/>
+					}
+					<label class="flex items-center gap-2 w-[300px] h-[30px] px-[10px] border border-console-line-strong rounded-[3px] bg-console-bg-0 text-console-ink-50 focus-within:border-console-blue/60 max-console:w-auto max-console:flex-1 max-console:min-w-0">
+						@icoSearch("w-3 h-3 flex-none")
+						<input
+							class="flex-1 min-w-0 border-0 outline-none bg-transparent text-console-ink-95 font-console-mono text-[11px] placeholder:text-console-ink-50"
+							type="search"
+							name="q"
+							value={ data.Query }
+							placeholder="Title, label:bug, or I12"
+							aria-label="Search issues"
+							autocomplete="off"
+							data-testid="issues-search"
+						/>
+					</label>
+				</form>
+				if data.NewIssueURL != "" {
+					<a class="gs-btn gs-btn-sm gs-btn-primary" href={ templ.URL(data.NewIssueURL) } data-testid="issues-new">New issue</a>
+				}
+			</div>
+			<div class="iss-bar">
+				<nav class="iss-bar-group" aria-label="Issue state">
+					for _, tab := range data.Tabs {
+						<a
+							class={ dashTabClass(tab.Active) }
+							href={ templ.URL(tab.URL) }
+							if tab.Active {
+								aria-current="page"
+							}
+							data-issues-tab={ tab.Key }
+						>
+							<span>{ tab.Label }</span>
+							<span class="text-console-ink-50">{ strconv.Itoa(tab.Count) }</span>
+						</a>
+					}
+				</nav>
+				if len(data.Quick) > 0 || len(data.Menus) > 0 {
+					<span class="iss-bar-rule" aria-hidden="true"></span>
+					<div class="iss-bar-group" role="group" aria-label="Filters" data-testid="issues-filters">
+						for _, v := range data.Quick {
+							<a
+								class={ dashTabClass(v.Active) }
+								href={ templ.URL(v.URL) }
+								if v.Active {
+									aria-current="page"
+								}
+								data-issues-quick={ v.Key }
+							>
+								<span>{ v.Label }</span>
+								<span class="text-console-ink-50">{ strconv.Itoa(v.Count) }</span>
+							</a>
+						}
+						for _, m := range data.Menus {
+							@issuesFilterMenu(m)
+						}
+					</div>
+				}
+			</div>
+			for _, name := range data.Unassignable {
+				<p class="flex items-center gap-2 m-0 mt-3 px-[10px] text-console-ink-65 font-console-mono text-[11px]" data-testid="issues-unassignable">
+					@icoPerson("w-3 h-3 flex-none text-console-ink-50")
+					<span>{ name } issues are assigned on { name }, so this view leaves them out</span>
+				</p>
+			}
+			for _, name := range data.Unavailable {
+				<p class="flex items-center gap-2 m-0 mt-3 px-[10px] text-console-ink-65 font-console-mono text-[11px]" data-testid="issues-unavailable">
+					@icoWarnTriangle("w-3 h-3 flex-none text-console-ink-50")
+					<span>{ name } unavailable</span>
+				</p>
+			}
+			if len(data.Issues) == 0 && data.FirstIssue {
+				@issuesFirst(data)
+			} else if len(data.Issues) == 0 && data.Filtered {
+				<div class="iss-empty" data-testid="issues-empty">
+					<p class="iss-empty-line" data-testid="issues-no-match">
+						{ data.NoMatch.Lead }
+						if data.NoMatch.Label != nil {
+							{ " " }
+							@issueLabelChip(*data.NoMatch.Label)
+						}
+						if data.NoMatch.Tail != "" {
+							{ " " + data.NoMatch.Tail }
+						}
+					</p>
+					<a class="gs-btn gs-btn-sm gs-btn-secondary" href={ templ.URL(data.ClearURL) } data-testid="issues-clear">Clear filters</a>
+				</div>
+			} else if len(data.Issues) == 0 {
+				<div class="mt-4 rounded border border-dashed border-console-line-strong bg-console-bg-1 px-4 py-4 text-console-ink-65 text-sm" data-testid="issues-empty">{ data.EmptyMessage }</div>
+			} else {
+				if data.CanTriage {
+					@issuesBulkBar(data)
+				}
+				<div data-testid="issues-list" { issuesIDWidth(data.IDWidth)... }>
+					<div class={ issuesRowClass(data) + " is-head" } aria-hidden?={ !data.CanTriage }>
+						if data.CanTriage {
+							<input type="checkbox" class="iss-row-pick" aria-label="Select every issue on the page" data-issue-pick-all data-testid="issues-pick-all"/>
+						}
+						<span>Issue</span>
+						if data.ShowLinks {
+							<span class="max-console:hidden">Stack</span>
+						}
+						<span class="max-console:hidden"><span class="sr-only">Assignees</span></span>
+						<span class="max-console:hidden flex justify-end" title="Comments">
+							@icoMessage("w-3 h-3")
+							<span class="sr-only">Comments</span>
+						</span>
+						<span class="text-right">{ issuesTimeHead(data.State) }</span>
+					</div>
+					for _, issue := range data.Issues {
+						@issuesRow(data, issue)
+					}
+				</div>
+			}
+			if len(data.Issues) > 0 || data.PrevURL != "" {
+				<div class="flex items-center justify-between gap-3 flex-wrap px-[10px] pt-[14px]">
+					<span class="text-console-ink-50 font-console-mono text-[11px]" data-testid="issues-range">{ issuesRangeLabel(data) }</span>
+					if data.PrevURL != "" || data.NextURL != "" {
+						<nav class="flex gap-1" aria-label="Issue pages">
+							@issuesPagerArrow(data.PrevURL, "Previous page", true)
+							@issuesPagerArrow(data.NextURL, "Next page", false)
+						</nav>
+					}
+				</div>
+			}
+		}
+	}
+}
+
+// issuesRow is one issue: its number, title and labels over a byline, the
+// stack that names it, its comment count, and when it last changed (or
+// closed, on the Closed tab).
+templ issuesRow(data IssueListData, issue IssueRow) {
+	<div class={ issuesRowClass(data) } data-issue={ issue.Ref }>
+		if data.CanTriage {
+			<input
+				type="checkbox"
+				class="iss-row-pick"
+				aria-label={ "Select " + issue.Ref }
+				value={ issue.Ref }
+				data-issue-pick-row
+				data-labels={ issueLabelNames(issue.Labels) }
+				data-assignees={ issuePeopleHandles(issue.Assignees) }
+				data-taggable?={ issue.Taggable }
+				data-testid="issues-pick"
+			/>
+		}
+		<div class={ issuesIssueClass(data.State) }>
+			if issuesShowState(data.State) {
+				@issueStateIcon(issue.State, issue.StateReason, "w-3.5 h-3.5")
+			}
+			<span class="iss-r-id">{ issue.Ref }</span>
+			<div class="iss-r-titleline">
+				<a class={ issuesTitleClass(issue) } href={ templ.URL(issue.URL) }>{ issue.Title }</a>
+				for _, l := range issue.Labels {
+					@issueLabelChip(l)
+				}
+			</div>
+			if issue.Link != nil || len(issue.Assignees) > 0 {
+				<span class="iss-r-phone">
+					if issue.Link != nil {
+						if top, ok := issueStackTop(*issue.Link); ok {
+							@stackChip(top, stackStatusOf(issue.Link.Stack.Group))
+							@stacksStatus(*issue.Link.Stack)
+						} else {
+							@issueLinkChip(*issue.Link)
+						}
+					}
+					<span class="flex-1"></span>
+					@issueAssigneeStack(issue.Assignees)
+				</span>
+			}
+			<span class="iss-r-sub">
+				if len(data.Sources) > 0 && !issue.Source.Builtin {
+					@issueSourceChip(issue.Source)
+				}
+				@issueSmallAvatar(issue.Author, issue.AuthorAvatarURL)
+				{ issuesByline(issue) }
+			</span>
+		</div>
+		if data.ShowLinks {
+			if issue.Link != nil {
+				<div class="max-console:hidden min-w-0">
+					@issueStackCell(*issue.Link)
+				</div>
+			} else {
+				<span class="max-console:hidden text-console-ink-38 font-console-mono text-[12px]">-</span>
+			}
+		}
+		<span class="max-console:hidden">
+			@issueAssigneeStack(issue.Assignees)
+		</span>
+		if issue.Comments > 0 {
+			<span class="max-console:hidden text-right font-console-mono text-[12px]">
+				<span class="inline-flex items-center justify-end gap-1 text-console-ink-80">
+					@icoMessage("w-3 h-3")
+					{ strconv.Itoa(issue.Comments) }
+				</span>
+			</span>
+		} else {
+			<span class="max-console:hidden"></span>
+		}
+		<span class="text-right text-console-ink-50 font-console-mono text-[11px] whitespace-nowrap" title={ issuesTimeTitle(data.State, issue) }>{ issuesTime(data.State, issue) }</span>
+	</div>
+}
+
+// issuesFirst greets a repo with no issues yet: how to file the first, on
+// the page or from the command line.
+templ issuesFirst(data IssueListData) {
+	<div class="iss-empty is-first" data-testid="issues-first">
+		@icoIssue("w-6 h-6 text-console-ink-50")
+		<p class="iss-empty-title">No issues yet</p>
+		<div class="iss-empty-do">
+			if data.NewIssueURL != "" {
+				<a class="gs-btn gs-btn-sm gs-btn-primary" href={ templ.URL(data.NewIssueURL) }>New issue</a>
+			}
+			<span class="iss-cmd">
+				<span class="text-console-ink-50" aria-hidden="true">$</span>
+				<code>gs issue create -t "..."</code>
+				<button type="button" class="iss-cmd-copy" data-copy-text={ `gs issue create -t "..."` } data-copy-icon aria-label="Copy command" data-testid="issues-first-copy">
+					@icoCopy("w-3.5 h-3.5 iss-cmd-copy-ico")
+					@icoCheck("w-3.5 h-3.5 iss-cmd-copied text-console-add")
+				</button>
+			</span>
+		</div>
+	</div>
+}
+
+// issuesFilterMenu is one filter over the list (Label, Assignee, Source):
+// a button that opens a menu of links, each the list under that choice,
+// with a box that narrows them where there are many. A picked choice shows
+// on the button, with a link beside it that drops the filter.
+templ issuesFilterMenu(m IssueFilterMenu) {
+	<div class={ "iss-fl", templ.KV("is-on", m.Value != "") } data-testid={ "issues-filter-" + m.Key }>
+		<details class="iss-fl-menu" data-issue-menu>
+			<summary class="iss-fl-btn">
+				if m.Value != "" {
+					<span class="text-console-ink-50">{ strings.ToLower(m.Label) }:</span>
+					if m.Key == "label" {
+						<span class="iss-fl-sw" { issueTintAttrs(IssueLabel{Tint: m.ValueTint})... }></span>
+					}
+					if m.Person {
+						@issueSmallAvatar(m.Value, m.ValueAvatarURL)
+					}
+					<span class="min-w-0 truncate">{ m.Value }</span>
+				} else {
+					<span>{ m.Label }</span>
+					@icoChevronDown("w-3 h-3 flex-none")
+				}
+			</summary>
+			<div class="iss-fl-panel">
+				if m.Filter != "" {
+					<label class="iss-fl-find">
+						@icoSearch("w-3 h-3 flex-none")
+						<input type="text" autocomplete="off" spellcheck="false" placeholder={ m.Filter } aria-label={ m.Filter } data-issue-menu-filter/>
+					</label>
+				}
+				<div class="iss-fl-list">
+					for _, c := range m.Choices {
+						<a
+							class={ "iss-fl-row", templ.KV("is-active", c.Active) }
+							href={ templ.URL(c.URL) }
+							data-issue-menu-name={ c.Label }
+							if c.Kind != "" {
+								data-issues-source={ c.Kind }
+							}
+							if c.Active {
+								aria-current="page"
+							}
+						>
+							if m.Key == "label" {
+								<span class="iss-fl-sw" { issueTintAttrs(IssueLabel{Tint: c.Tint})... }></span>
+							}
+							if m.Person {
+								@issueSmallAvatar(c.Label, c.AvatarURL)
+							}
+							<span class="min-w-0 flex-1 truncate">{ c.Label }</span>
+							if c.Active {
+								@icoCheck("w-3 h-3 flex-none text-console-blue")
+							}
+						</a>
+					}
+				</div>
+			</div>
+		</details>
+		if m.Value != "" {
+			<a class="iss-fl-x" href={ templ.URL(m.ClearURL) } aria-label={ "Clear " + strings.ToLower(m.Label) }>
+				@icoX("w-3 h-3")
+			</a>
+		}
+	</div>
+}
+
+// issuesPagerArrow is the pager's previous or next arrow; a span, dimmed,
+// at either end.
+templ issuesPagerArrow(href string, label string, prev bool) {
+	if href == "" {
+		<span class={ dashPageClass(false) + " opacity-35 cursor-default" } aria-hidden="true">
+			if prev {
+				@icoChevronLeft("w-3 h-3")
+			} else {
+				@icoChevronRight("w-3 h-3")
+			}
+		</span>
+	} else {
+		<a class={ dashPageClass(false) } href={ templ.URL(href) } aria-label={ label }>
+			if prev {
+				@icoChevronLeft("w-3 h-3")
+			} else {
+				@icoChevronRight("w-3 h-3")
+			}
+		</a>
+	}
+}
+
+// issueAssigneeStack is the people on an issue as overlapping avatars,
+// three at most and a count of the rest, each named on hover.
+templ issueAssigneeStack(people []IssuePerson) {
+	if len(people) > 0 {
+		<span class="iss-avs" data-testid="issue-assignees" title={ issuePeopleNames(people) }>
+			for i, p := range people {
+				if i < 3 {
+					@issueSmallAvatar(p.Handle, p.AvatarURL)
+				}
+			}
+			if len(people) > 3 {
+				<span class="iss-avs-more">+{ strconv.Itoa(len(people) - 3) }</span>
+			}
+			<span class="sr-only">Assigned to { issuePeopleNames(people) }</span>
+		</span>
+	}
+}
+
+// issuePeopleNames is people's handles, comma separated.
+func issuePeopleNames(people []IssuePerson) string {
+	names := make([]string, len(people))
+	for i, p := range people {
+		names[i] = p.Handle
+	}
+	return strings.Join(names, ", ")
+}
+
+// issueSourceChip names the tracker an issue lives in, on a list that
+// merges several.
+templ issueSourceChip(src IssueSource) {
+	<span class="iss-src" data-issue-source={ src.Kind }>{ src.Label }</span>
+}
+
+// issueLabelChip is one label, tinted with its color.
+templ issueLabelChip(l IssueLabel) {
+	<span class="iss-tint" { issueTintAttrs(l)... }>{ l.Name }</span>
+}
+
+// issueTintAttrs is a label chip's tint as its style attribute; none for
+// a neutral chip.
+func issueTintAttrs(l IssueLabel) templ.Attributes {
+	if l.Tint == "" {
+		return nil
+	}
+	return templ.Attributes{"style": l.Tint}
+}
+
+// issueStackCell is the stack that names an issue, in a list row: an open
+// stack as the /stacks page shows it (its top review's status chip and
+// branch over its status in words), a landed one by its last land.
+templ issueStackCell(l IssueLinkedReview) {
+	if top, ok := issueStackTop(l); ok {
+		<a class="iss-stk" href={ templ.URL(top.URL) } data-testid="issue-stack">
+			<span class="iss-stk-head">
+				@stackChip(top, stackStatusOf(l.Stack.Group))
+				<span class="iss-stk-branch">{ l.Branch }</span>
+			</span>
+			@stacksStatus(*l.Stack)
+		</a>
+	} else {
+		<a class="flex min-w-0 items-center gap-2 text-console-ink-80 hover:text-console-blue" href={ templ.URL(l.URL) }>
+			@issueLinkChip(l)
+			<span class="min-w-0 truncate text-[12.5px]">{ l.Title }</span>
+		</a>
+	}
+}
+
+// issueStackTop is an open stack's top review, which its chip names; ok is
+// false for a stack shown by one review (landed, or not evaluated).
+func issueStackTop(l IssueLinkedReview) (RepoHomeReview, bool) {
+	if l.Stack == nil {
+		return RepoHomeReview{}, false
+	}
+	return stackTop(l.Stack.Group)
+}
+
+// issueLinkChip is a linked review's id chip: dashed while its stack is
+// open, tinted violet with the merge mark once it landed.
+templ issueLinkChip(l IssueLinkedReview) {
+	if l.Landed {
+		<span class="shrink-0 inline-flex items-center gap-1 h-[22px] pl-1 pr-1.5 rounded-[3px] border font-console-mono text-[12px] font-medium whitespace-nowrap border-console-landed/35 bg-console-landed-bg text-console-landed">
+			@icoMerge("w-[13px] h-[13px]")
+			{ l.ReviewID }
+		</span>
+	} else {
+		<span class="shrink-0 inline-flex items-center gap-1 h-[22px] pl-1 pr-1.5 rounded-[3px] font-console-mono text-[12px] font-medium whitespace-nowrap border border-dashed border-console-ink-65/80 text-console-ink-65">
+			@icoCircleMinus("w-[13px] h-[13px]")
+			{ l.ReviewID }
+		</span>
+	}
+}
+
+// issueStateIcon is an issue's state mark: an open circle (green), a
+// checked one for completed (blue), a struck one for not planned (grey).
+templ issueStateIcon(state, reason, cls string) {
+	switch issueStateKind(state, reason) {
+		case "duplicate":
+			<svg class={ cls + " text-console-ink-50" } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" role="img" aria-label="Duplicate"><circle cx="6" cy="8" r="4"></circle><circle cx="10" cy="8" r="4"></circle></svg>
+		case "not_planned":
+			<svg class={ cls + " text-console-ink-50" } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" role="img" aria-label="Not planned"><circle cx="8" cy="8" r="6"></circle><path d="M4.25 11.75l7.5-7.5"></path></svg>
+		case "closed":
+			<svg class={ cls + " text-console-blue" } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Closed"><circle cx="8" cy="8" r="6"></circle><path d="M5.5 8.25l1.75 1.75 3.25-3.5"></path></svg>
+		default:
+			<svg class={ cls + " text-console-add" } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" role="img" aria-label="Open"><circle cx="8" cy="8" r="6"></circle><circle cx="8" cy="8" r="1.25" fill="currentColor"></circle></svg>
+	}
+}
+
+// issueStateKind folds a state and its reason into "open", "closed"
+// (completed), "not_planned" or "duplicate".
+func issueStateKind(state, reason string) string {
+	switch {
+	case state != "closed":
+		return "open"
+	case reason == "not_planned", reason == "duplicate":
+		return reason
+	}
+	return "closed"
+}
+
+func issuesRowClass(data IssueListData) string {
+	c := "iss-r-row"
+	if data.ShowLinks {
+		c += " is-linked"
+	}
+	if data.CanTriage {
+		c += " is-pick"
+	}
+	return c
+}
+
+// issueLabelNames and issuePeopleHandles are a row's labels and assignees
+// for the triage bar, one per line.
+func issueLabelNames(labels []IssueLabel) string {
+	names := make([]string, len(labels))
+	for i, l := range labels {
+		names[i] = l.Name
+	}
+	return strings.Join(names, "\n")
+}
+
+func issuePeopleHandles(people []IssuePerson) string {
+	names := make([]string, len(people))
+	for i, p := range people {
+		names[i] = p.Handle
+	}
+	return strings.Join(names, "\n")
+}
+
+// issuesBulkBar is the writer's triage bar over the list
+// (/static/issues.js): it shows once a row is checked, with how many, and
+// labels, assigns or closes them all with one request. A row whose
+// tracker labels elsewhere (GitHub's) leaves Label and Assign off while
+// it is checked.
+templ issuesBulkBar(data IssueListData) {
+	<div class="iss-bulk" hidden data-issue-bulk data-api={ data.BulkAPI } data-testid="issues-bulk">
+		<span class="iss-bulk-count" data-issue-bulk-count aria-live="polite"></span>
+		<span class="iss-bar-rule" aria-hidden="true"></span>
+		@issuesBulkMenu("label", "Label", "Filter labels") {
+			for _, l := range data.BulkLabels {
+				<button type="button" class="iss-fl-row" data-issue-bulk-label={ l.Name } data-issue-menu-name={ l.Name }>
+					<span class="iss-fl-sw" { issueTintAttrs(l)... }></span>
+					<span class="min-w-0 flex-1 truncate">{ l.Name }</span>
+					@icoCheck("w-3 h-3 flex-none text-console-blue iss-bulk-on")
+				</button>
+			}
+		}
+		@issuesBulkMenu("assignee", "Assign", "Filter people") {
+			for _, p := range data.BulkPeople {
+				<button type="button" class="iss-fl-row" data-issue-bulk-assignee={ p.Handle } data-issue-menu-name={ p.Handle }>
+					@issueSmallAvatar(p.Handle, p.AvatarURL)
+					<span class="min-w-0 flex-1 truncate">{ p.Handle }</span>
+					@icoCheck("w-3 h-3 flex-none text-console-blue iss-bulk-on")
+				</button>
+			}
+		}
+		@issuesBulkMenu("close", "Close", "") {
+			<button type="button" class="iss-fl-row" data-issue-bulk-close="completed">
+				@icoCircleCheck("w-3.5 h-3.5 flex-none text-console-blue")
+				<span class="min-w-0 flex-1">Completed</span>
+			</button>
+			<button type="button" class="iss-fl-row" data-issue-bulk-close="not_planned">
+				@icoNotPlanned("w-3.5 h-3.5 flex-none text-console-ink-50")
+				<span class="min-w-0 flex-1">Not planned</span>
+			</button>
+		}
+		<button type="button" class="gs-btn gs-btn-sm gs-btn-ghost ml-auto" data-issue-bulk-clear data-testid="issues-bulk-clear">Clear</button>
+	</div>
+}
+
+// issuesBulkMenu is one of the triage bar's menus: a button that opens
+// its choices, with a filter box when filter names one.
+templ issuesBulkMenu(key, label, filter string) {
+	<details class="iss-fl-menu iss-bulk-menu" data-issue-menu data-issue-bulk-menu={ key } data-testid={ "issues-bulk-" + key }>
+		<summary class="gs-btn gs-btn-sm gs-btn-secondary iss-bulk-btn">
+			switch key {
+				case "label":
+					@icoTag("w-3.5 h-3.5")
+				case "assignee":
+					@icoPerson("w-3.5 h-3.5")
+				default:
+					@icoCircleCheck("w-3.5 h-3.5")
+			}
+			<span>{ label }</span>
+		</summary>
+		<div class="iss-fl-panel">
+			if filter != "" {
+				<label class="iss-fl-find">
+					@icoSearch("w-3 h-3 flex-none")
+					<input type="text" autocomplete="off" spellcheck="false" placeholder={ filter } aria-label={ filter } data-issue-menu-filter/>
+				</label>
+			}
+			<div class="iss-fl-list">
+				{ children... }
+			</div>
+		</div>
+	</details>
+}
+
+// issuesShowState is whether rows lead with a state icon: on the tabs that
+// can list a closed issue.
+func issuesShowState(state string) bool {
+	return state == IssuesStateClosed || state == IssuesStateAll
+}
+
+func issuesIssueClass(state string) string {
+	if issuesShowState(state) {
+		return "iss-r-issue has-state"
+	}
+	return "iss-r-issue"
+}
+
+func issuesTitleClass(issue IssueRow) string {
+	if k := issueStateKind(issue.State, issue.StateReason); k == "not_planned" || k == "duplicate" {
+		return "iss-r-t is-muted"
+	}
+	return "iss-r-t"
+}
+
+// issuesIDWidth sets the number column's width, in characters.
+func issuesIDWidth(n int) templ.Attributes {
+	return templ.Attributes{"style": "--iss-idw: " + strconv.Itoa(max(n, 2))}
+}
+
+// issuesByline is "robin opened Nov 22", plus "not planned" for an issue
+// closed as such.
+func issuesByline(issue IssueRow) string {
+	s := issue.Author
+	if issue.Opened != "" {
+		s += " opened " + issue.Opened
+	}
+	switch issueStateKind(issue.State, issue.StateReason) {
+	case "not_planned":
+		s += " · not planned"
+	case "duplicate":
+		if issue.DuplicateOf != nil {
+			s += " · duplicate of " + issue.DuplicateOf.Ref
+		} else {
+			s += " · duplicate"
+		}
+	}
+	return s
+}
+
+func issuesTimeHead(state string) string {
+	if state == IssuesStateClosed {
+		return "Closed"
+	}
+	return "Updated"
+}
+
+func issuesTime(state string, issue IssueRow) string {
+	if state == IssuesStateClosed && issue.Closed != "" {
+		return issue.Closed
+	}
+	return issue.Updated
+}
+
+func issuesTimeTitle(state string, issue IssueRow) string {
+	if state == IssuesStateClosed && issue.Closed != "" {
+		return issue.ClosedTitle
+	}
+	return issue.UpdatedTitle
+}
+
+// issuesRangeLabel is the pager's "1-25 of 80 issues", "1-25" when a
+// source could not count.
+func issuesRangeLabel(l IssueListData) string {
+	noun := " issues"
+	if l.Total == 1 {
+		noun = " issue"
+	}
+	if l.From == 0 {
+		return strconv.Itoa(l.Total) + noun
+	}
+	r := strconv.Itoa(l.From) + "-" + strconv.Itoa(l.To)
+	if !l.TotalKnown {
+		return r
+	}
+	return r + " of " + strconv.Itoa(l.Total) + noun
+}

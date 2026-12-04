@@ -1,0 +1,916 @@
+package views
+
+import (
+	"strconv"
+	"strings"
+)
+
+// AdminUserRow is one row of the /admin/users table. Display strings arrive
+// preformatted by the handler (it knows "now"), so the template stays
+// declarative.
+type AdminUserRow struct {
+	Handle   string
+	Email    string
+	IsAdmin  bool
+	Disabled bool
+	// Methods are the sign-in methods the account has an identity for
+	// ("github", "oidc", "passkey"), sorted; empty for none.
+	Methods []string
+	// Tier is the stored plan tier: "free", "pro", or "max" (shown as
+	// Enterprise).
+	Tier  string
+	Repos int
+	// CLI is the gs the user's devices run ("gs 0.14.0"), "never" for an
+	// account with no device, and "-" when none has reported a version.
+	// CLIOld marks a version older than the newest gs release.
+	CLI    string
+	CLIOld bool
+	// LastSeen is the later of the devices' last call and the last browser
+	// sign-in, relative ("4 min ago", "yesterday", "never"), and
+	// LastSeenTitle the full timestamp ("" when never seen). Activity
+	// buckets it for the dot: "day", "month", "old", or "never".
+	LastSeen      string
+	LastSeenTitle string
+	Activity      string
+	// Joined is the account's creation date ("Sep 15, 2026"), JoinedTitle
+	// the full timestamp.
+	Joined      string
+	JoinedTitle string
+}
+
+// AdminUsersData is the /admin/users view-model. Segments count every
+// account; Rows arrive filtered (segment, plan, ?q=), sorted, and cut to one
+// page. Matches is the filtered count across all pages, Total the account
+// count.
+type AdminUsersData struct {
+	Query    string
+	Segments []AdminSegment
+	Plans    []AdminSelectOption
+	// Hidden are the params the toolbar form carries through a submit.
+	Hidden  []AdminParam
+	Columns []AdminColumn
+	Rows    []AdminUserRow
+	Matches int
+	Total   int
+	Pager   AdminPager
+	// Unavailable renders the empty state instead of the table: the server
+	// is wired without the admin data providers or the read failed.
+	Unavailable bool
+	// OIDCLabel is the server's OIDC provider name ("Google"), "" when it
+	// offers none: the users list draws its mark for an oidc method.
+	OIDCLabel string
+}
+
+// AdminUserDeviceRow is one gs device on the user page. LastSeen is
+// relative ("2 days ago", "never"), with the full timestamp as
+// LastSeenTitle.
+type AdminUserDeviceRow struct {
+	Name                    string
+	LastSeen, LastSeenTitle string
+	LastSeenIP              string
+	// Version is the gs the device last reported, "" for none; Old marks one
+	// older than the newest gs release.
+	Version string
+	Old     bool
+}
+
+// AdminUserRepoRow is one repo the user can reach, on the detail page.
+type AdminUserRepoRow struct {
+	Namespace  string
+	Name       string
+	Role       string // owner, write or read
+	Visibility string
+	// OpenReviews counts the repo's open reviews, "-" when unknown.
+	OpenReviews string
+}
+
+// AdminUserSignInRow is one of the user's sign-in identities on the detail
+// page. Dates arrive preformatted, each with its full timestamp as Title.
+type AdminUserSignInRow struct {
+	Method string
+	// Label names the method ("GitHub", "Passkey", the OIDC provider's
+	// name); Name is the account or the passkey's label, "" for none.
+	Label string
+	Name  string
+	// For is the host or issuer a passkey or single sign-on identity was
+	// made for, when this server no longer offers it there.
+	For                 string
+	Added, AddedTitle   string
+	LastUsed, UsedTitle string
+	Works, Locked       bool
+}
+
+// AdminUserSessionRow is one of the user's live browser sessions. Its
+// stored key is a hash of the cookie and never reaches the page either.
+type AdminUserSessionRow struct {
+	SignedIn, SignedInTitle string
+	Expires, ExpiresTitle   string
+	// Recovery marks a recovery link's restricted session; Current the
+	// viewing admin's own browser.
+	Recovery, Current bool
+}
+
+// AdminUserCommit is the git author the server's commits for the user
+// carry: Kind is one of the CommitKind tags, Chosen whether the user picked
+// the email rather than the default.
+type AdminUserCommit struct {
+	Name, Email, Kind string
+	Chosen            bool
+}
+
+// AdminUserEmail is the account's contact email: Address, "" for none, and
+// whether it is one of the user's verified addresses. Known is false on a
+// server without contact emails, which shows the account email unjudged.
+type AdminUserEmail struct {
+	Address          string
+	Confirmed, Known bool
+}
+
+// AdminUserFeedbackRow is one piece of feedback the user sent.
+type AdminUserFeedbackRow struct {
+	ID    string
+	Title string
+	// Kind is "Bug" or "Feature"; Visibility "public" or "private".
+	Kind       string
+	Visibility string
+	// Sent is relative, with the full timestamp as SentTitle.
+	Sent, SentTitle string
+	// Awaiting is open feedback nobody has answered yet.
+	Awaiting bool
+}
+
+// The user page's actions, by the name each posts to
+// (/admin/users/{handle}/<action>).
+const (
+	AdminActionSignOut     = "sign-out"
+	AdminActionMakeAdmin   = "make-admin"
+	AdminActionRemoveAdmin = "remove-admin"
+	AdminActionDisable     = "disable"
+	AdminActionEnable      = "enable"
+)
+
+// AdminUserActions is the state of the user page's actions.
+type AdminUserActions struct {
+	// Available is whether the server wires the writes; the actions are
+	// left off without them.
+	Available bool
+	// Self is the viewing admin's own account: it cannot disable itself or
+	// remove its own admin, so those are not offered.
+	Self bool
+	// Confirm is the action whose confirm is open, "" for none.
+	Confirm string
+	// Error is the refusal the last action came back with, "" for none,
+	// and Failed that action: the message shows in its section.
+	Error  string
+	Failed string
+}
+
+// AdminUserDetailData is the /admin/users/{handle} view-model.
+type AdminUserDetailData struct {
+	Handle   string
+	ULID     string
+	IsAdmin  bool
+	Disabled bool
+	Tier     string
+	// Joined is the account's creation date and LastSeen the later of its
+	// devices' last call and its last browser sign-in ("never" for
+	// neither), each with its full timestamp as the Title.
+	Joined, JoinedTitle     string
+	LastSeen, LastSeenTitle string
+	Email                   AdminUserEmail
+	// RecoveryCodes is the set's count ("8 of 10 left", "none"), never a
+	// code; RecoveryCodesTitle says when it was made.
+	RecoveryCodes, RecoveryCodesTitle string
+	Devices                           []AdminUserDeviceRow
+	// Account is whether the account's own records were read: the sign-in
+	// methods, sessions, commit identity and the actions. False leaves
+	// those off (the account went between the two reads, or a read
+	// failed).
+	Account     bool
+	SignIns     []AdminUserSignInRow
+	SessionList []AdminUserSessionRow
+	Commit      AdminUserCommit
+	Actions     AdminUserActions
+	// Invites is nil when the invites service is unwired; the row is
+	// hidden then.
+	Invites *AdminUserInvites
+	// Repos are the repos in the user's namespace; Feedback what the user
+	// sent. Each section hides when empty.
+	Repos       []AdminUserRepoRow
+	Feedback    []AdminUserFeedbackRow
+	Unavailable bool
+}
+
+templ AdminUsersPage(head AdminHeader, data AdminUsersData) {
+	@adminSectionsShell(head, "Users", "users") {
+		@adminSection("users", "Users", adminUsersAside(data)) {
+			if data.Unavailable {
+				@adminDataUnavailable()
+			} else {
+				<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+					@adminSegmentedFilter("Show", data.Segments)
+					<form method="get" action="/admin/users" class="flex min-w-0 flex-wrap items-center gap-2.5 max-console:w-full" role="search" data-admin-toolbar>
+						<div class="flex w-[240px] min-w-0 max-console:w-auto max-console:flex-1">
+							@adminSearchInput(data.Query, "Handle or email", "Filter users by handle or email")
+						</div>
+						<select name="plan" aria-label="Plan" class="h-8 min-w-0 rounded-[3px] border border-console-line-strong bg-console-bg-1 pl-2.5 pr-7 font-console-mono text-[11.5px] text-console-ink-95 focus:border-console-blue/60 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-console-blue" data-admin-autosubmit>
+							for _, opt := range data.Plans {
+								<option value={ opt.Value } selected?={ opt.Selected }>{ opt.Label }</option>
+							}
+						</select>
+						@adminHiddenParams(data.Hidden)
+						<noscript><button type="submit" class={ adminApplyBtnClass() }>Apply</button></noscript>
+					</form>
+				</div>
+				if len(data.Rows) == 0 {
+					@adminEmptyRows("No matching users.")
+				} else {
+					// relative contains the sr-only labels, which would otherwise escape
+					// the scroll frame and widen the page on a phone.
+					<div class="relative overflow-x-auto rounded border border-console-line-strong bg-console-bg-1">
+						<table class={ settingsTableClass() }>
+							<caption class="sr-only">Users</caption>
+							@adminTableHead(data.Columns)
+							<tbody>
+								for _, row := range data.Rows {
+									@adminUserTableRow(row, data.OIDCLabel)
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+				<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+					@adminPager(data.Pager)
+					if len(data.Rows) > 0 {
+						<span class="ml-auto inline-flex flex-wrap items-center gap-x-3.5 gap-y-1 font-console-mono text-[11px] text-console-ink-50" aria-hidden="true">
+							<span class="inline-flex items-center gap-[7px]"><span class={ adminActivityDotClass("day") }></span>24 hours</span>
+							<span class="inline-flex items-center gap-[7px]"><span class={ adminActivityDotClass("month") }></span>30 days</span>
+							<span class="inline-flex items-center gap-[7px]"><span class={ adminActivityDotClass("old") }></span>30 days+</span>
+						</span>
+					}
+				</div>
+				@adminListsScript()
+			}
+		}
+	}
+}
+
+// adminUsersAside is the section head's count ("4 users", "1 of 4 users"),
+// nil when the data is unavailable.
+func adminUsersAside(data AdminUsersData) templ.Component {
+	if data.Unavailable {
+		return nil
+	}
+	return adminAside(adminCountLabel(data.Matches, data.Total, "user", "users"))
+}
+
+// adminUserTableRow is one account row. The handle is the row's real link;
+// the rest of the row forwards clicks to it (admin-lists.js).
+templ adminUserTableRow(row AdminUserRow, oidcLabel string) {
+	<tr data-admin-user={ row.Handle } data-admin-row class={ adminRowClass(false) }>
+		<td class="px-3.5 py-2.5">
+			<div class="flex min-w-0 items-center gap-2.5">
+				@adminAvatar(row.Handle)
+				<a class={ "text-[13px] font-medium text-console-ink-95 " + adminRowLinkClass() } href={ templ.URL("/admin/users/" + row.Handle) } title={ row.Email } data-admin-row-link>{ row.Handle }</a>
+				if row.IsAdmin {
+					@adminChip("Admin", "blue", templ.Attributes{"data-admin-admin": true})
+				}
+				if row.Disabled {
+					@adminChip("Disabled", "red", templ.Attributes{"data-admin-disabled": true})
+				}
+			</div>
+		</td>
+		<td class="px-3.5 py-2.5" data-admin-methods>
+			@adminSignInMethods(row.Methods, oidcLabel)
+		</td>
+		<td class="px-3.5 py-2.5" data-admin-plan={ row.Tier }>
+			@adminTierChip(row.Tier, nil)
+		</td>
+		<td class="px-3.5 py-2.5 text-right font-console-mono text-[12px] text-console-ink-80">{ strconv.Itoa(row.Repos) }</td>
+		<td class={ "px-3.5 py-2.5 font-console-mono text-[12px] whitespace-nowrap", adminCLIClass(row.CLI, row.CLIOld) } data-admin-cli={ row.CLI } data-admin-cli-old?={ row.CLIOld }>{ row.CLI }</td>
+		<td class="px-3.5 py-2.5">
+			<span class={ "inline-flex items-center gap-[7px] font-console-mono text-[12px] whitespace-nowrap", templ.KV("text-console-ink-50", row.Activity == "never"), templ.KV("text-console-ink-80", row.Activity != "never") } title={ row.LastSeenTitle } data-admin-activity={ row.Activity }>
+				<span class={ adminActivityDotClass(row.Activity) } aria-hidden="true"></span>
+				{ row.LastSeen }
+			</span>
+		</td>
+		<td class="px-3.5 py-2.5 font-console-mono text-[12px] whitespace-nowrap text-console-ink-65" title={ row.JoinedTitle }>{ row.Joined }</td>
+		@adminRowChevron()
+	</tr>
+}
+
+// adminCLIClass tints the CLI cell: amber for a gs older than the newest
+// release, dim when the account never used gs or it never said which.
+func adminCLIClass(cli string, old bool) string {
+	switch {
+	case old:
+		return "text-console-amber"
+	case cli == "never" || cli == "-":
+		return "text-console-ink-50"
+	default:
+		return "text-console-ink-80"
+	}
+}
+
+// adminActivityDotClass tints the last-seen dot: green within a day, blue
+// within 30 days, amber older (the Dormant segment), a hollow ring when
+// never seen. The text beside it always states the time, so the dot is
+// decoration.
+func adminActivityDotClass(activity string) string {
+	base := "inline-block size-[7px] shrink-0 rounded-full "
+	switch activity {
+	case "day":
+		return base + "bg-console-add"
+	case "month":
+		return base + "bg-console-blue"
+	case "never":
+		return base + "border border-console-ink-50"
+	default:
+		return base + "bg-console-amber"
+	}
+}
+
+templ AdminUserDetailPage(head AdminHeader, data AdminUserDetailData) {
+	@adminSectionsShell(head, "User: "+data.Handle, "users") {
+		if data.Unavailable {
+			<div class="flex flex-col gap-3.5">
+				@adminUserBackLink()
+				@adminDataUnavailable()
+			</div>
+		} else {
+			@AdminUserDetailBody(data)
+		}
+	}
+}
+
+// AdminUserDetailBody is the user page below the shell: the header, then
+// Account, Devices and sessions, Repos, Feedback and Access, each section
+// left off when it has nothing to show. It renders no <script>, so an htmx
+// response can swap it in place.
+templ AdminUserDetailBody(data AdminUserDetailData) {
+	<div id="admin-user-detail" class="flex min-w-0 flex-col gap-12 max-console:gap-10">
+		@adminUserHead(data)
+		@adminUserAccountSection(data)
+		if adminUserHasDevices(data) {
+			@adminSection("user-devices", "Devices and sessions", adminSignOutAside(data)) {
+				if adminUserErrorIn(data) == "devices" {
+					@adminUserActionError(data.Actions.Error)
+				}
+				@adminRowGroup() {
+					for _, dev := range data.Devices {
+						@adminUserIconRow(icoMonitor("size-3.5 flex-none text-console-ink-65"), dev.Name, adminDeviceSub(dev), dev.LastSeenTitle, templ.Attributes{"data-admin-device": dev.Name}) {
+							if dev.Version != "" {
+								@adminChip("gs "+dev.Version, adminOldTone(dev.Old), templ.Attributes{"data-admin-device-gs": dev.Version, "data-admin-cli-old": dev.Old})
+							}
+						}
+					}
+					for _, sess := range data.SessionList {
+						@adminUserIconRow(icoGlobe("size-3.5 flex-none text-console-ink-65"), "Browser session", "signed in "+sess.SignedIn+" · expires "+sess.Expires, sess.SignedInTitle, templ.Attributes{"data-admin-session": true}) {
+							if sess.Recovery {
+								@adminChip("Recovery", "amber", templ.Attributes{"data-admin-session-recovery": true})
+							} else if sess.Current {
+								@adminChip("This browser", "blue", templ.Attributes{"data-admin-session-current": true})
+							}
+						}
+					}
+				}
+			}
+		}
+		if len(data.Repos) > 0 {
+			@adminSection("user-repos", "Repos", adminAside(strconv.Itoa(len(data.Repos)))) {
+				@adminUserReposTable(data.Repos)
+			}
+		}
+		if len(data.Feedback) > 0 {
+			@adminSection("user-feedback", "Feedback", adminAside(strconv.Itoa(len(data.Feedback)))) {
+				@adminRowGroup() {
+					for _, f := range data.Feedback {
+						@adminRow(AdminRow{Title: f.Title, Dot: adminFeedbackDot(f.Awaiting), Sub: f.Kind + ", " + f.Visibility + " · " + f.Sent, Attrs: templ.Attributes{"data-admin-user-feedback": f.ID}}) {
+							@adminRowButton("Respond", "/admin/feedback", false, templ.Attributes{"data-admin-feedback-respond": f.ID})
+						}
+					}
+				}
+			}
+		}
+		@adminUserAccessSection(data)
+	</div>
+}
+
+// adminUserBackLink is the way back to the list, above the page's head.
+templ adminUserBackLink() {
+	<a class="self-start rounded-sm font-console-mono text-[11.5px] text-console-ink-50 no-underline hover:text-console-ink-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-console-blue" href="/admin/users" data-admin-back>Users /</a>
+}
+
+// adminUserHead is the page's head: the way back, the avatar and handle,
+// when the account joined and was last seen, and its chips.
+templ adminUserHead(data AdminUserDetailData) {
+	<header class="flex flex-col gap-3.5 border-b border-console-line-strong pb-[18px]" data-admin-user-head>
+		@adminUserBackLink()
+		<div class="flex flex-wrap items-center gap-3.5">
+			<span class={ adminUserHeadAvatarClass(data.Handle) } aria-hidden="true">{ navInitial(data.Handle) }</span>
+			<div class="flex min-w-0 flex-[1_1_240px] flex-col gap-1">
+				<h2 class="m-0 text-[20px] font-medium leading-tight text-console-ink-95 [overflow-wrap:anywhere]">{ data.Handle }</h2>
+				<span class="font-console-mono text-[11.5px] text-console-ink-50" data-admin-user-when>
+					<span title={ data.JoinedTitle }>joined { data.Joined }</span>
+					{ " · " }
+					<span title={ data.LastSeenTitle }>last seen { data.LastSeen }</span>
+				</span>
+			</div>
+			<div class="flex flex-wrap items-center gap-1.5">
+				if data.IsAdmin {
+					@adminChip("Admin", "blue", templ.Attributes{"data-admin-admin": true})
+				}
+				if data.Disabled {
+					@adminChip("Disabled", "red", templ.Attributes{"data-admin-disabled": true})
+				}
+				<span class="inline-flex" data-admin-plan={ data.Tier }>
+					@adminTierChip(data.Tier, nil)
+				</span>
+			</div>
+		</div>
+	</header>
+}
+
+// adminUserHeadAvatarClass is the list's avatar at the head's size.
+func adminUserHeadAvatarClass(handle string) string {
+	return strings.Replace(strings.Replace(adminAvatarClass(handle), "w-7 h-7", "size-9", 1), "text-[12px]", "text-[14px]", 1)
+}
+
+// adminUserAccountSection is the account's facts: contact email, sign-in
+// methods, plan, commit identity, invites, and the ULID and recovery codes
+// folded into one row.
+templ adminUserAccountSection(data AdminUserDetailData) {
+	@adminSection("user-account", "Account", nil) {
+		@adminRowGroup() {
+			@adminRow(AdminRow{Title: "Contact email", Sub: adminNone(data.Email.Address), MonoSub: true, Attrs: templ.Attributes{"data-admin-email": data.Email.Address}}) {
+				if data.Email.Known && data.Email.Address != "" {
+					if data.Email.Confirmed {
+						@adminChip("Confirmed", "green", templ.Attributes{"data-admin-email-confirmed": true})
+					} else {
+						@adminChip("Unconfirmed", "amber", templ.Attributes{"data-admin-email-unconfirmed": true})
+					}
+				}
+			}
+			if data.Account {
+				@adminUserSignInRow(data.SignIns)
+			}
+			@adminRow(AdminRow{Title: "Plan", Sub: planTierLabel(data.Tier), Attrs: templ.Attributes{"data-admin-fact": "plan"}})
+			if data.Account {
+				@adminRow(AdminRow{Title: "Commit identity", Sub: adminCommitAuthor(data.Commit), MonoSub: true, Stack: true, Attrs: templ.Attributes{"data-admin-commit": true}}) {
+					<span class="font-console-mono text-[12px] text-console-ink-50 text-right" data-admin-commit-kind>{ adminCommitKind(data.Commit) }</span>
+				}
+			}
+			if data.Invites != nil {
+				if len(data.Invites.Rows) > 0 {
+					@adminUserDetailsRow("Invites", adminInvitesSub(data.Invites), templ.Attributes{"data-admin-invites": true}) {
+						<ul class="m-0 flex list-none flex-col gap-1.5 p-0">
+							for _, inv := range data.Invites.Rows {
+								<li class="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-console-mono text-[12px] text-console-ink-65" data-admin-invite={ inv.ULID }>
+									<span class="text-console-ink-95 [overflow-wrap:anywhere]">{ adminDash(inv.Email) }</span>
+									<span>{ inv.Status }</span>
+									<span>sent { adminDate(inv.CreatedAt) }</span>
+									if inv.RedeemedByHandle != "" {
+										<a class="text-console-blue no-underline hover:underline" href={ templ.URL("/admin/users/" + inv.RedeemedByHandle) }>{ "@" + inv.RedeemedByHandle }</a>
+									} else if inv.RedeemedByULID != "" {
+										<span>{ inv.RedeemedByULID }</span>
+									}
+								</li>
+							}
+						</ul>
+						<p class="m-0 mt-2.5 text-[13px] text-console-ink-65">
+							Accepted down the tree <span class="font-console-mono text-[12px] text-console-ink-95" data-admin-invites-tree>{ strconv.Itoa(data.Invites.TransitiveAccepted) }</span>
+						</p>
+					}
+				} else {
+					@adminRow(AdminRow{Title: "Invites", Sub: adminInvitesSub(data.Invites), Attrs: templ.Attributes{"data-admin-invites": true}})
+				}
+			}
+			@adminUserDetailsRow("ULID and recovery codes", "", templ.Attributes{"data-admin-ids": true}) {
+				<dl class="m-0 grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-5 gap-y-1.5">
+					<dt class="text-[13px] text-console-ink-65">ULID</dt>
+					<dd class="m-0 font-console-mono text-[12px] text-console-ink-95 [overflow-wrap:anywhere]" data-admin-ulid>{ data.ULID }</dd>
+					<dt class="text-[13px] text-console-ink-65">Recovery codes</dt>
+					<dd class="m-0 font-console-mono text-[12px] text-console-ink-95" title={ data.RecoveryCodesTitle } data-admin-recovery-codes>{ data.RecoveryCodes }</dd>
+				</dl>
+			}
+		}
+	}
+}
+
+// adminUserSignInRow lists the sign-in methods in one row, each with its
+// account and, when this server cannot use it, why; when each was added
+// and last used is its hover title.
+templ adminUserSignInRow(rows []AdminUserSignInRow) {
+	<div class={ setRowClass() } data-admin-sign-in>
+		<div class="flex min-w-0 flex-col gap-[3px]">
+			<span class="text-[14px] font-medium text-console-ink-95">Sign-in methods</span>
+			if len(rows) == 0 {
+				<span class="font-console-mono text-[12px] leading-[1.5] text-console-ink-65" data-admin-sign-in-empty>none</span>
+			} else {
+				<ul class="m-0 flex list-none flex-wrap items-center gap-x-4 gap-y-1 p-0 text-[13px] leading-[1.5] text-console-ink-65">
+					for _, row := range rows {
+						<li class="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5" title={ "added " + row.Added + ", last used " + row.LastUsed } data-admin-sign-in-row={ row.Method }>
+							<span class="text-console-ink-80" data-admin-sign-in-label>{ row.Label }</span>
+							if row.Name != "" {
+								<span class="font-console-mono text-[12px] [overflow-wrap:anywhere]" data-admin-sign-in-name>{ row.Name }</span>
+							}
+							if row.For != "" {
+								<span class="font-console-mono text-[12px] text-console-ink-50" data-admin-sign-in-for>for { row.For }</span>
+							}
+							if row.Locked {
+								@adminChip("Locked", "red", templ.Attributes{"data-admin-sign-in-locked": true})
+							} else if !row.Works {
+								@adminChip("Unavailable", "amber", templ.Attributes{"data-admin-sign-in-unavailable": true})
+							}
+						</li>
+					}
+				</ul>
+			}
+		</div>
+	</div>
+}
+
+// adminUserAccessSection is the account's access, each with the action
+// that changes it: site admin, and whether the account may sign in. The
+// viewing admin's own account offers neither.
+templ adminUserAccessSection(data AdminUserDetailData) {
+	@adminSection("user-access", "Access", nil) {
+		if adminUserErrorIn(data) == "access" {
+			@adminUserActionError(data.Actions.Error)
+		}
+		@adminRowGroup() {
+			<div class={ adminUserActionRowClass() } data-admin-fact="admin">
+				@adminUserActionText("Site admin", adminYesNoLabel(data.IsAdmin))
+				if adminActionsOn(data) && !data.Actions.Self {
+					if data.IsAdmin {
+						@adminConfirmAction(data, AdminActionRemoveAdmin, "Remove admin", "Remove @"+data.Handle+"'s site admin access?", true)
+					} else {
+						@adminConfirmAction(data, AdminActionMakeAdmin, "Make admin", "Make @"+data.Handle+" a site admin?", false)
+					}
+				}
+			</div>
+			<div class={ adminUserActionRowClass() } data-admin-fact="disabled">
+				@adminUserActionText("Account", adminEnabledLabel(data.Disabled))
+				if adminActionsOn(data) && !data.Actions.Self {
+					if data.Disabled {
+						@adminDirectAction(data.Handle, AdminActionEnable, "Enable")
+					} else {
+						@adminConfirmAction(data, AdminActionDisable, "Disable", "Disable @"+data.Handle+"? Every session and gs device is signed out, and sign-in is refused.", true)
+					}
+				}
+			</div>
+		}
+	}
+}
+
+// adminUserActionRowClass is a row whose action can open a confirm strip:
+// it wraps, so the open strip takes the row's whole width under the text.
+func adminUserActionRowClass() string {
+	return "flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-console-line px-[18px] py-4 first:border-t-0 max-console:gap-x-4 max-console:px-3.5"
+}
+
+templ adminUserActionText(title, sub string) {
+	<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
+		<span class="text-[14px] font-medium text-console-ink-95">{ title }</span>
+		<span class="text-[13px] leading-[1.5] text-console-ink-65" data-admin-fact-value>{ sub }</span>
+	</div>
+}
+
+// adminUserActionError is the refusal an action came back with, at the top
+// of the section the action is in.
+templ adminUserActionError(msg string) {
+	<div class={ setCalloutClass(ToneRed) + " items-start" } role="alert" data-admin-action-error>
+		@icoWarnTriangle("size-[13px] mt-[3px] flex-none text-console-del")
+		<span class="min-w-0 flex-1">{ msg }</span>
+	</div>
+}
+
+// adminUserErrorIn names the section that shows the last action's refusal:
+// "devices" for signing out, "access" for the rest, "" for none.
+func adminUserErrorIn(data AdminUserDetailData) string {
+	switch {
+	case data.Actions.Error == "":
+		return ""
+	case data.Actions.Failed == AdminActionSignOut && adminUserHasDevices(data):
+		return "devices"
+	default:
+		return "access"
+	}
+}
+
+func adminUserHasDevices(data AdminUserDetailData) bool {
+	return len(data.Devices) > 0 || len(data.SessionList) > 0
+}
+
+// adminSignOutAside is Sign out everywhere in the Devices and sessions
+// head, nil when the actions are off.
+func adminSignOutAside(data AdminUserDetailData) templ.Component {
+	if !adminActionsOn(data) {
+		return nil
+	}
+	return adminConfirmAction(data, AdminActionSignOut, "Sign out everywhere", adminSignOutQuestion(data), true)
+}
+
+// adminUserIconRow is a row of the Devices and sessions group: a mark and
+// a title over a mono sub line (subTitle its hover), and children on the
+// right.
+templ adminUserIconRow(icon templ.Component, title, sub, subTitle string, attrs templ.Attributes) {
+	<div class={ setRowClass() } { attrs... }>
+		<div class="flex min-w-0 flex-col gap-[3px]">
+			<span class="flex min-w-0 items-center gap-2 text-[14px] font-medium text-console-ink-95">
+				@icon
+				<span class="min-w-0 [overflow-wrap:anywhere]">{ title }</span>
+			</span>
+			<span class="font-console-mono text-[12px] leading-[1.5] text-console-ink-65 [overflow-wrap:anywhere]" title={ subTitle } data-admin-row-sub>{ sub }</span>
+		</div>
+		<div class="flex items-center justify-end gap-2.5">
+			{ children... }
+		</div>
+	</div>
+}
+
+// adminUserDetailsRow is a row that opens: the title and sub line over a
+// chevron, the children under them.
+templ adminUserDetailsRow(title, sub string, attrs templ.Attributes) {
+	<details class="group border-t border-console-line first:border-t-0" { attrs... }>
+		<summary class="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-6 px-[18px] py-4 hover:bg-console-bg-2 max-console:gap-4 max-console:px-3.5 [&::-webkit-details-marker]:hidden">
+			<span class="flex min-w-0 flex-col gap-[3px]">
+				<span class="text-[14px] font-medium text-console-ink-95">{ title }</span>
+				if sub != "" {
+					<span class="text-[13px] leading-[1.5] text-console-ink-65" data-admin-row-sub>{ sub }</span>
+				}
+			</span>
+			@icoChevronDown("size-3.5 flex-none text-console-ink-50 group-open:rotate-180")
+		</summary>
+		<div class="px-[18px] pb-4 max-console:px-3.5">
+			{ children... }
+		</div>
+	</details>
+}
+
+// adminUserReposTable lists the repos the user can reach, each linking to
+// its admin page, with the user's role on it.
+templ adminUserReposTable(repos []AdminUserRepoRow) {
+	<div class="relative overflow-x-auto rounded border border-console-line-strong bg-console-bg-1">
+		<table class={ settingsTableClass() }>
+			<caption class="sr-only">Repos</caption>
+			<thead>
+				<tr class="bg-console-bg-2 border-b border-console-line">
+					<th scope="col" class={ settingsTableHeadCellClass() }>Repo</th>
+					<th scope="col" class={ settingsTableHeadCellClass() }>Role</th>
+					<th scope="col" class={ settingsTableHeadCellClass() }>Visibility</th>
+					<th scope="col" class={ settingsTableHeadCellClass() + " text-right" }>Open reviews</th>
+				</tr>
+			</thead>
+			<tbody>
+				for _, repo := range repos {
+					<tr class={ settingsTableRowClass() } data-admin-user-repo={ repo.Namespace + "/" + repo.Name }>
+						<td class="px-3.5 py-2.5 text-[13px]">
+							<a class="text-console-ink-95 no-underline hover:underline" href={ templ.URL("/admin/repos/" + repo.Namespace + "/" + repo.Name) }><span class="text-console-ink-65">{ repo.Namespace + "/" }</span>{ repo.Name }</a>
+						</td>
+						<td class="px-3.5 py-2.5 text-[13px] text-console-ink-80" data-admin-user-repo-role>{ repo.Role }</td>
+						<td class="px-3.5 py-2.5">
+							@adminChip(repo.Visibility, adminVisibilityTone(repo.Visibility), nil)
+						</td>
+						<td class="px-3.5 py-2.5 text-right font-console-mono text-[12px] text-console-ink-80" data-admin-open-reviews>{ repo.OpenReviews }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+func adminVisibilityTone(visibility string) string {
+	if visibility == "public" {
+		return "green"
+	}
+	return ""
+}
+
+func adminOldTone(old bool) string {
+	if old {
+		return "amber"
+	}
+	return ""
+}
+
+func adminFeedbackDot(awaiting bool) SettingsTone {
+	if awaiting {
+		return ToneBlue
+	}
+	return ""
+}
+
+// adminDeviceSub is a device's sub line: when it was last seen and from
+// where.
+func adminDeviceSub(dev AdminUserDeviceRow) string {
+	if dev.LastSeenIP == "" {
+		return "last seen " + dev.LastSeen
+	}
+	return "last seen " + dev.LastSeen + " · " + dev.LastSeenIP
+}
+
+// adminCommitAuthor is the commit identity as git writes it.
+func adminCommitAuthor(c AdminUserCommit) string {
+	return adminDash(c.Name) + " <" + adminDash(c.Email) + ">"
+}
+
+// adminCommitKind is the commit email's kind and who picked it.
+func adminCommitKind(c AdminUserCommit) string {
+	source := "default"
+	if c.Chosen {
+		source = "chosen"
+	}
+	return adminDash(c.Kind) + ", " + source
+}
+
+// adminInvitesSub sums up the user's invites: sent, accepted, and how many
+// are left to send.
+func adminInvitesSub(inv *AdminUserInvites) string {
+	left := strconv.Itoa(inv.Remaining) + " of " + strconv.Itoa(inv.Quota) + " left"
+	if inv.Unlimited {
+		left = "unlimited"
+	}
+	return strconv.Itoa(inv.Sent) + " sent, " + strconv.Itoa(inv.Accepted) + " accepted, " + left
+}
+
+func adminNone(s string) string {
+	if s == "" {
+		return "none"
+	}
+	return s
+}
+
+func adminYesNoLabel(b bool) string {
+	if b {
+		return "Yes"
+	}
+	return "No"
+}
+
+func adminEnabledLabel(disabled bool) string {
+	if disabled {
+		return "Disabled"
+	}
+	return "Enabled"
+}
+
+// adminActionsOn reports whether the page offers its actions: the server
+// wires the writes and the account's records were read.
+func adminActionsOn(data AdminUserDetailData) bool {
+	return data.Actions.Available && data.Account
+}
+
+// adminSignOutQuestion is the sign-out confirm's question; signing out
+// yourself keeps this browser.
+func adminSignOutQuestion(data AdminUserDetailData) string {
+	if data.Actions.Self {
+		return "Sign out your other browsers and every gs device?"
+	}
+	return "Sign @" + data.Handle + " out of every browser and gs device?"
+}
+
+// adminConfirmAction is an action that asks first: its button opens a
+// strip with the question and the button that posts. Open when the page
+// came back to it from re-authenticating. The forms are htmx only, on
+// purpose: the CSRF token rides in the header shell.js adds, which a plain
+// form post cannot carry.
+templ adminConfirmAction(data AdminUserDetailData, action, label, question string, danger bool) {
+	<details class="group open:flex open:basis-full open:flex-col open:items-end" open?={ data.Actions.Confirm == action } data-admin-action={ action }>
+		<summary class={ adminActionBtnClass(danger) + " list-none cursor-pointer [&::-webkit-details-marker]:hidden" }>
+			<span class="group-open:hidden">{ label }</span>
+			<span class="hidden group-open:inline">Cancel</span>
+		</summary>
+		<form
+			hx-post={ adminActionURL(data.Handle, action) }
+			hx-target="#admin-user-detail"
+			hx-swap="outerHTML"
+			class={ "mt-1.5 flex flex-wrap items-center justify-end gap-x-3 gap-y-2 self-stretch rounded-[3px] border px-3 py-2",
+				templ.KV("border-console-del/35 bg-console-del/5", danger),
+				templ.KV("border-console-line-strong bg-console-bg-1", !danger) }
+		>
+			<span class="mr-auto min-w-0 font-sans text-[12.5px] text-console-ink-80">{ question }</span>
+			<button type="submit" class={ adminActionSubmitClass(danger) } data-admin-action-submit={ action }>{ label }</button>
+		</form>
+	</details>
+}
+
+// adminDirectAction is an action that posts at once (Enable restores
+// access, so it asks nothing).
+templ adminDirectAction(handle, action, label string) {
+	<form
+		hx-post={ adminActionURL(handle, action) }
+		hx-target="#admin-user-detail"
+		hx-swap="outerHTML"
+		class="m-0"
+		data-admin-action={ action }
+	>
+		<button type="submit" class={ setBtnClass("neutral", true) } data-admin-action-submit={ action }>{ label }</button>
+	</form>
+}
+
+func adminActionURL(handle, action string) string {
+	return "/admin/users/" + handle + "/" + action
+}
+
+func adminActionBtnClass(danger bool) string {
+	if danger {
+		return setBtnClass("danger", true)
+	}
+	return setBtnClass("neutral", true)
+}
+
+func adminActionSubmitClass(danger bool) string {
+	if danger {
+		return setBtnClass("danger-solid", true)
+	}
+	return setBtnClass("primary", true)
+}
+
+// adminSignInMethods is an account's sign-in methods as chips, a dim
+// "none" when it has none. oidcLabel is the server's OIDC provider name.
+templ adminSignInMethods(methods []string, oidcLabel string) {
+	if len(methods) == 0 {
+		<span class="font-console-mono text-[12px] text-console-ink-50" data-admin-method-none>none</span>
+	} else {
+		<span class="inline-flex items-center gap-1.5">
+			for _, m := range methods {
+				@adminChip(adminListMethodLabel(m, oidcLabel), "", templ.Attributes{"data-admin-method": m})
+			}
+		</span>
+	}
+}
+
+// adminListMethodLabel names a method in the users list: the OIDC
+// provider's name when the server has one.
+func adminListMethodLabel(method, oidcLabel string) string {
+	if method == "oidc" && oidcLabel != "" {
+		return oidcLabel
+	}
+	return adminMethodLabel(method)
+}
+
+// adminMethodLabel names a sign-in method.
+func adminMethodLabel(method string) string {
+	switch method {
+	case "github":
+		return "GitHub"
+	case "passkey":
+		return "Passkey"
+	case "oidc":
+		return "Single sign-on"
+	default:
+		return method
+	}
+}
+
+// adminDataUnavailable is the empty state for admin pages on a server wired
+// without the admin data providers (or whose read failed).
+templ adminDataUnavailable() {
+	<p class="m-0 p-3 border border-dashed border-console-line-strong rounded text-console-ink-50 font-console-mono text-xs">Admin data is unavailable on this server.</p>
+}
+
+// adminCountLabel is the toolbar count: "N users" unfiltered, "N of M
+// users" otherwise.
+func adminCountLabel(shown, total int, one, many string) string {
+	noun := many
+	if total == 1 {
+		noun = one
+	}
+	if shown == total {
+		return strconv.Itoa(total) + " " + noun
+	}
+	return strconv.Itoa(shown) + " of " + strconv.Itoa(total) + " " + noun
+}
+
+// adminDate trims an RFC3339 timestamp to its date for table cells; unknown
+// or non-conforming values pass through.
+func adminDate(ts string) string {
+	if len(ts) >= 10 {
+		return ts[:10]
+	}
+	return adminDash(ts)
+}
+
+// adminLastSeen renders a last-seen timestamp, or "never" when the user or
+// device has never been observed.
+func adminLastSeen(ts string) string {
+	if ts == "" {
+		return "never"
+	}
+	return adminDate(ts)
+}
+
+func adminDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+func adminYesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
+}

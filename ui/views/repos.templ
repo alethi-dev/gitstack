@@ -1,0 +1,242 @@
+package views
+
+import (
+	"strconv"
+	"strings"
+)
+
+// The namespace landing page for other users' homes and the demo namespace:
+// data types, the page shell (header, about aside), and its label helpers.
+// The viewer's own home is the dashboard (dashboard.templ) and org homes
+// share its layout (org_home.templ). The
+// repo-list section lives in repos_list.templ; the GitHub create/import cards
+// in repos_github.templ.
+
+type ReposPageData struct {
+	Namespace       ReposPageNamespace
+	Items           []ReposPageItem
+	SectionTitle    string
+	EmptyMessage    string
+	CanCreateGitHub bool
+	GitHubCreate    ReposPageGitHubCreate
+	CanImportGitHub bool
+	GitHubImport    ReposPageGitHubImport
+	CSRF            string
+	// DemoMode renders the import/create panels in an illustrative, inert
+	// state (forced open, submit disabled) for the demo namespace tour, and
+	// shows the "Take a tour" launcher.
+	DemoMode bool
+	// ConnectGitHubURL is set for org namespace pages so a logged-in viewer
+	// can connect GitHub to access org repos. Empty hides the control.
+	ConnectGitHubURL string
+	// OrgSettingsURL links to the org settings page (/{org}/-/settings) on an
+	// org namespace home when the viewer may manage the org (org owner/admin
+	// or site admin). Empty hides the link.
+	OrgSettingsURL string
+	// ReadOnlyBanner shows the over-quota read-only banner (#187): upgrade,
+	// export, and delete guidance. nil hides it. Populated only for viewers
+	// who can act (namespace owner, org owner/admin, site admin); mutually
+	// exclusive with GraceBanner -- read-only wins when both would apply.
+	ReadOnlyBanner *ReadOnlyBannerData
+	// GraceBanner shows the payment-grace ("dunning") banner (#187), same
+	// visibility rule as ReadOnlyBanner. nil hides it.
+	GraceBanner *GraceBannerData
+	// Contributions is the namespace user's contribution chart, nil for
+	// none (orgs, the demo).
+	Contributions *ContributionChart
+	// Pinned are the namespace user's pinned repositories the viewer can
+	// read, in pin order; none leaves the section out.
+	Pinned []PinnedTile
+}
+
+type ReposPageNamespace struct {
+	Handle      string
+	DisplayName string
+	Kind        string
+	Tagline     string
+	RepoCount   int
+	// AvatarURL is the GitHub avatar for this namespace's user. Empty renders
+	// the initials fallback.
+	AvatarURL string
+}
+
+// ReposPageItem is the per-row view-model rendered on the repos
+// landing page. Built by the handler from internal/repos + a per-
+// repo open-reviews-by-branch lookup. Kept narrow so the template
+// stays focused; downstream plans can expand fields as the page
+// grows.
+type ReposPageItem struct {
+	Name            string            // e.g. "site"
+	URL             string            // e.g. "/alice/site"
+	Visibility      string            // e.g. "public" or "private"
+	Archived        bool              // shows the archived tag
+	OpenReviewCount int               // total open reviews across branches
+	OpenByBranch    []ReposPageBranch // ordered, may be empty
+	// GitHubURL is the linked GitHub repository's web URL (e.g.
+	// "https://github.com/acme/site"), or "" when the repo is not synced with
+	// GitHub. Non-empty renders the GitHub link indicator in the repo row.
+	GitHubURL string
+	// GitHubStars is the linked GitHub repository's star count, shown beside
+	// the GitHub mark; 0 hides it (as does a private GitHub repository).
+	GitHubStars int
+}
+
+type ReposPageBranch struct {
+	Branch      string `json:"branch"`
+	URL         string `json:"url"`
+	ReviewCount int    `json:"review_count"`
+}
+
+type ReposPageGitHubImport struct {
+	Action         string
+	Repo           string
+	Error          string
+	Notice         string
+	InstallURL     string
+	// NoticeLink names the notice's link to InstallURL: "Connect GitHub" or
+	// "Reconnect GitHub" when it is a GitHub authorization, "" for an App
+	// install ("Open GitHub App").
+	NoticeLink     string
+	WaitingInstall bool
+	OpenInstall    bool
+	Imported       bool
+	// Popover renders the card as the dashboard header's "Import from
+	// GitHub" button and popover instead of the collapsible aside card.
+	Popover bool
+}
+
+type ReposPageGitHubCreate struct {
+	Action         string
+	Name           string
+	GitHubOwner    string
+	Visibility     string
+	Error          string
+	Notice         string
+	AuthURL        string
+	InstallURL     string
+	WaitingAuth    bool
+	WaitingInstall bool
+	OpenAuth       bool
+	OpenInstall    bool
+	Created        bool
+	// OwnerOptional leaves the GitHub account field optional: the viewer
+	// has no GitHub account yet, and creating with it empty sends them to
+	// Connect GitHub first.
+	OwnerOptional bool
+	// Popover renders the card as the dashboard header's "New repository"
+	// button and popover instead of the collapsible aside card.
+	Popover bool
+	// PlainAction is where the card's GitStack-only create posts: a repo
+	// hosted here with no GitHub repository, the create gs repo create
+	// makes. Empty hides it.
+	PlainAction string
+	// GitHubOff says the server has no GitHub App: the card offers only the
+	// GitStack-only create.
+	GitHubOff bool
+	// PlainFirst leads with the GitStack-only create and leaves out the
+	// GitHub account field: the viewer has no GitHub account and has not
+	// started the GitHub create. A GitHub create's answer clears it, so a
+	// viewer partway through connecting keeps the GitHub form.
+	PlainFirst bool
+}
+
+// Repos renders the namespace landing page for the logged-in user's owned
+// repositories. The repo list is pure SSR until backed search/filter data
+// exists; keep the surface limited to real server-provided fields.
+templ Repos(data ReposPageData) {
+	// The brand mark intentionally uses the default target (/dashboard, which
+	// redirects a signed-in viewer to their OWN namespace home) rather than
+	// this page's namespace: on an org/other-user home a namespace-scoped brand
+	// link is a self-link that strands the viewer with no chrome route back to
+	// their own home. The namespace itself is still reachable from repo pages
+	// via the breadcrumb.
+	@ConsoleShell(ConsoleShellData{
+		Title:     "Repos",
+		CSRF:      data.CSRF,
+		BodyClass: "page-console page-namespace",
+		DemoMode:  data.DemoMode,
+		Namespace: data.Namespace.Handle,
+	}) {
+		// The namespace home keeps its own <main>: its content column uses a
+		// pt-9 top gutter (vs the shared ConsoleMain pt-8).
+		<main class="min-h-0 overflow-auto bg-console-bg-0">
+				<div class="max-w-console-xl mx-auto px-9 pt-9 pb-20 max-console:px-[18px] max-console:pt-6 max-console:pb-16">
+					if data.ReadOnlyBanner != nil {
+						<div class="mb-7" data-testid="readonly-banner">
+							@ReadOnlyBanner(*data.ReadOnlyBanner)
+						</div>
+					} else if data.GraceBanner != nil {
+						<div class="mb-7" data-testid="grace-banner">
+							@GraceBanner(*data.GraceBanner)
+						</div>
+					}
+					<div class="grid grid-cols-[96px_minmax(0,1fr)] gap-[22px] items-center pb-6 mb-7 border-b border-console-line-strong">
+						<div class="relative flex items-center justify-center w-24 h-24 overflow-hidden border border-console-line-strong rounded-md bg-console-bg-2 text-console-blue font-console-mono text-[36px] font-semibold tracking-normal lowercase">
+							<span>{ namespaceAvatar(data.Namespace.Handle) }</span>
+							if data.Namespace.AvatarURL != "" {
+								<img class="c__ns-avatar-img absolute inset-0 w-full h-full object-cover" src={ data.Namespace.AvatarURL } alt={ data.Namespace.Handle } data-remove-on-error/>
+							}
+						</div>
+						<div class="flex flex-col gap-[6px] min-w-0">
+							<span class="text-console-ink-50 font-console-mono text-[13px] tracking-[0.06em]">{ "@" + data.Namespace.Handle + " · " + data.Namespace.Kind }</span>
+							<h1 class="m-0 text-console-ink-95 text-[30px] font-medium tracking-normal leading-[1.15]">{ data.Namespace.DisplayName }</h1>
+							<span class="max-w-[60ch] mt-1 text-console-ink-65 text-sm">{ data.Namespace.Tagline }</span>
+							if data.ConnectGitHubURL != "" {
+								<a class="mt-2 inline-flex items-center gap-2 self-start font-console-mono text-[12px] font-semibold text-console-blue no-underline" href={ templ.URL(data.ConnectGitHubURL) } hx-boost="false">Connect GitHub to access org repos</a>
+							}
+							if data.OrgSettingsURL != "" {
+								<a class="mt-2 inline-flex items-center gap-2 self-start font-console-mono text-[12px] font-semibold text-console-blue no-underline" href={ templ.URL(data.OrgSettingsURL) } data-org-settings-link>Org settings</a>
+							}
+						</div>
+					</div>
+
+					if data.Contributions != nil {
+						<div class="mb-9">
+							@ContributionChartMount(data.Contributions)
+						</div>
+					}
+					<div class="grid grid-cols-[minmax(0,1fr)_280px] gap-10 max-console:grid-cols-1 max-console:gap-7">
+						<div class="flex flex-col gap-[34px] min-w-0 max-console:order-2">
+							if len(data.Pinned) > 0 {
+								@PinnedVisitorSection(data.Pinned)
+							}
+							@ReposListSection(data.SectionTitle, data.EmptyMessage, data.Items)
+						</div>
+
+						<aside class="flex flex-col gap-[22px] min-w-0 max-console:order-1">
+							<div class="overflow-hidden border border-console-line rounded-[4px] bg-console-bg-1">
+								<div class="flex items-baseline justify-between px-3 py-[9px] border-b border-console-line bg-console-bg-2 text-console-ink-50 font-console-mono text-[10px] tracking-[0.16em] uppercase">
+									<span>About</span>
+								</div>
+								<div class="p-[14px] text-console-ink-80 text-[13px] leading-[1.55]">
+									<dl class="grid gap-x-3 gap-y-2 text-console-ink-50 font-console-mono text-[11px]">
+										<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-3 items-baseline"><dt>Owner</dt><dd class="block text-console-ink-95 text-[13px] font-medium m-0">{ "@" + data.Namespace.Handle }</dd></div>
+										<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-3 items-baseline"><dt>Repositories</dt><dd id="namespace-about-repo-count" class="block text-console-ink-95 text-[13px] font-medium m-0">{ strconv.Itoa(data.Namespace.RepoCount) }</dd></div>
+										<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-3 items-baseline"><dt>Namespace</dt><dd class="block text-console-ink-95 text-[13px] font-medium m-0">{ data.Namespace.Kind }</dd></div>
+									</dl>
+								</div>
+							</div>
+							if data.CanCreateGitHub {
+								@GitHubCreateCard(data.GitHubCreate, data.DemoMode)
+							}
+							if data.CanImportGitHub {
+								@GitHubImportCard(data.GitHubImport, data.DemoMode)
+							}
+						</aside>
+					</div>
+				</div>
+			</main>
+	}
+}
+
+func namespaceAvatar(handle string) string {
+	handle = strings.TrimSpace(handle)
+	if handle == "" {
+		return "gs"
+	}
+	r := []rune(handle)
+	if len(r) == 1 {
+		return strings.ToLower(string(r[0]))
+	}
+	return strings.ToLower(string(r[0:2]))
+}

@@ -1,0 +1,37 @@
+# Short links for social posts: https://gitstack.sh/go/<code> forwards to the
+# target, a path on this site with its utm_* tags (links.go). One link per
+# line: code, then target. Never change or reuse a code once it's posted.
+
+# 2026-10-06 batch
+r7ps /docs?utm_source=x&utm_medium=social&utm_campaign=rubber-stamp&utm_content=20261006-1
+rbbe /docs?utm_source=bluesky&utm_medium=social&utm_campaign=ai-volume&utm_content=20261006-2
+vz4v /docs?utm_source=linkedin&utm_medium=social&utm_campaign=ai-volume&utm_content=20261006-3
+v7h8 /docs?utm_source=x&utm_medium=social&utm_campaign=rubber-stamp&utm_content=20261006-4
+
+# 2026-10-06 batch, retargeted to the homepage (2026-10-14)
+ex73 /?utm_source=bluesky&utm_medium=social&utm_campaign=ai-volume&utm_content=20261006-2
+4ds3 /?utm_source=linkedin&utm_medium=social&utm_campaign=ai-volume&utm_content=20261006-3
+gbrc /?utm_source=x&utm_medium=social&utm_campaign=rubber-stamp&utm_content=20261006-4
+
+# 2026-10-15 batch
+wgaf /?utm_source=bluesky&utm_medium=social&utm_campaign=rubber-stamp&utm_content=20261015-1
+tbxc /?utm_source=x&utm_medium=social&utm_campaign=ai-volume&utm_content=20261015-2
+htvz /?utm_source=linkedin&utm_medium=social&utm_campaign=rubber-stamp&utm_content=20261015-3
+7wpm /?utm_source=bluesky&utm_medium=social&utm_campaign=ai-volume&utm_content=20261015-4
+
+# 2026-10-15 batch, GitHub stacked PRs comparison (blog post)
+znp6 /blog/gitstack-vs-github-stacked-pull-requests?utm_source=linkedin&utm_medium=social&utm_campaign=github-stacks&utm_content=20261015-5
+mape /blog/gitstack-vs-github-stacked-pull-requests?utm_source=bluesky&utm_medium=social&utm_campaign=github-stacks&utm_content=20261015-6
+25gz /blog/gitstack-vs-github-stacked-pull-requests?utm_source=x&utm_medium=social&utm_campaign=github-stacks&utm_content=20261015-7
+4wxj /blog/the-constraint-you-forgot-you-agreed-to?utm_source=linkedin&utm_medium=social&utm_campaign=github-stacks&utm_content=20261015-5
+jwnt /blog/the-constraint-you-forgot-you-agreed-to?utm_source=linkedin&utm_medium=social&utm_campaign=rubber-stamp&utm_content=20261015-3
+
+# Profile links (not posts): the website link on Joel's profiles
+hw44 /?utm_source=linkedin&utm_medium=profile&utm_campaign=profile&utm_content=linkedin-profile
+f4a3 /?utm_source=x&utm_medium=profile&utm_campaign=profile&utm_content=x-profile
+b38r /?utm_source=bluesky&utm_medium=profile&utm_campaign=profile&utm_content=bluesky-profile
+
+# 2026-11-11 batch, built-for-agents positioning
+734z /?utm_source=reddit&utm_medium=social&utm_campaign=parallel-review&utm_content=20261111-1
+3f8w /?utm_source=linkedin&utm_medium=social&utm_campaign=build-big&utm_content=20261111-2
+w29v /?utm_source=bluesky&utm_medium=social&utm_campaign=no-clone&utm_content=20261111-3

@@ -1,0 +1,80 @@
+# GitStack on one machine: the server and the Postgres it keeps its data in.
+#
+#   export GITSTACK_PUBLIC_URL=https://git.example.com   # where people reach it
+#   export GITSTACK_SECRET_KEY=$(openssl rand -base64 32) # keep it with your backups
+#   docker compose up -d
+#   docker compose logs gitstack | grep "setup token"     # then open /setup
+#
+# Or put those settings in a .env file next to this one. Compose reads .env
+# for the ${...} values below, and the server gets every other line of it
+# too, so any GITSTACK_ setting (sign-in, email, GitHub, log level) goes
+# there with no override file. Needs Docker Compose 2.24 or newer.
+#
+# The server listens on 127.0.0.1:8080. Put Caddy or Tailscale in front of it
+# for HTTPS.
+#
+# Git data lives in Postgres (every branch and tag) and in the objects folder
+# on the gitstack-data volume (the packs). Postgres, the gitstack-data volume
+# and GITSTACK_SECRET_KEY are one backup set: pg_dump first, then copy /data.
+# https://gitstack.sh/docs/self-host-backups has the backup and restore steps.
+
+services:
+  gitstack:
+    image: ${GITSTACK_IMAGE:-ghcr.io/alethi-dev/gitstack:latest}
+    restart: unless-stopped
+    # On stop the server lets running pushes and fetches finish (up to 120
+    # seconds), then the HTTP shutdown and the GitHub mirror drain (20
+    # more). Docker's default of 10 seconds would kill a push mid-flight.
+    stop_grace_period: 150s
+    ports:
+      - "${GITSTACK_BIND:-127.0.0.1:8080}:8080"
+    volumes:
+      - gitstack-data:/data
+    # Every line of .env reaches the server; a missing .env is fine. The
+    # environment: entries below win over it. The fixed ones (the database
+    # and GITSTACK_OBJSTORE) describe this file's own Postgres and volume,
+    # the backup set above, so .env cannot point the server elsewhere;
+    # change them in a compose.override.yaml.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      GITSTACK_DATABASE_URL: postgres://gitstack:gitstack@postgres:5432/gitstack?sslmode=disable
+      GITSTACK_PUBLIC_URL: ${GITSTACK_PUBLIC_URL:?set GITSTACK_PUBLIC_URL to the address people reach this server at}
+      GITSTACK_SECRET_KEY: ${GITSTACK_SECRET_KEY:?set GITSTACK_SECRET_KEY, made once with openssl rand -base64 32}
+      # The proxy in front (Caddy, Tailscale) reaches the server from a
+      # private address; its X-Forwarded-For is read only from there.
+      GITSTACK_TRUSTED_PROXIES: ${GITSTACK_TRUSTED_PROXIES:-private}
+      GITSTACK_SETUP_TOKEN: ${GITSTACK_SETUP_TOKEN:-}
+      # Git data on the storage core, as on gitstack.sh: refs in Postgres,
+      # packs in the objects folder on the gitstack-data volume. The first
+      # start links the folder to the database. The server keeps nothing
+      # else on the volume.
+      GITSTACK_OBJSTORE: file:///data/objects
+      # The scratch folder, on the container's own disk: each repo's
+      # working cache, the server's lease holder id and its instance lock.
+      # A restart keeps it; a recreated container fills the caches again
+      # from Postgres and the objects folder.
+      GITSTACK_STORAGE_SCRATCH: /tmp/gitstack-storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: gitstack
+      POSTGRES_PASSWORD: gitstack
+      POSTGRES_DB: gitstack
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "gitstack", "-d", "gitstack"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  gitstack-data:
+  postgres-data:

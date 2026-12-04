@@ -1,0 +1,32 @@
+# gitleaks: the secret scan CI runs over every tracked file
+# (.github/workflows/ci.yml), on gitleaks' default rules. What it allows
+# here is test fixtures, generated templ code and documentation examples,
+# none of them a credential. Add to it only with the same care: a real
+# secret that lands in the public repo has to be rotated, not allowed.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "test fixtures, generated code, documentation examples"
+paths = [
+  # templ's generated code: its switch arms read as keys to the
+  # generic-api-key rule.
+  '''_templ\.go$''',
+  # A throwaway SSH key the signing-key tests write and read.
+  '''^internal/server/config/signing_key_test\.go$''',
+]
+regexes = [
+  # The 64-hex test secrets (origin secret, analytics, client IP tests).
+  '''0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef''',
+  '''fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210''',
+  # The docs' redacted gs token example.
+  '''gsd_9f3c\.\.\.redacted''',
+  # Ahrefs' public page key, the one the site's script tag carries.
+  '''E17Zoy8Xa8sW6UaQOQ4rjA''',
+  # The release minisign public key install.sh's SIGNING_KEYS carries
+  # (equal to release/keys.json); a key rotation updates this line too.
+  '''RWSWpU2cUXaJ85zkLLOefNq8y6JTDRaOFLr27NowhustDDhBd3fei/VE''',
+  # An env variable's name in the sign-in e2e harness.
+  '''SIGNIN_CLOSED_PASSKEYS_INVITE=''',
+]

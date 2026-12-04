@@ -1,0 +1,373 @@
+package views
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/alethi-dev/gitstack/ui"
+	"github.com/alethi-dev/gitstack/ui/components"
+)
+
+// BlogIndex is /blog in the reader frame: the Tags card on the left (All
+// posts and each tag, filtering the list server-side), the post list in
+// the middle (date and reading time, title, description, tags), the About
+// card on the right.
+templ BlogIndex(d BlogIndexData) {
+	@SiteLayout(d.SEO) {
+		@SiteNav(SiteNavProps{Active: "blog"})
+		@SiteScrollTop()
+		@siteReaderFrame(readerFrame{
+			Crumbs:  blogIndexCrumbs(d.Tag),
+			Actions: rssButton("/blog/rss.xml"),
+			Left:    blogTagsCard(d.Tags, d.Tag),
+			Right:   blogAboutCard(),
+		}) {
+			<section class="rd-card">
+				<div class="rd-card-head">
+					<h1 class="rd-card-title">Posts</h1>
+					<span class="rd-card-end">{ countLabel(len(d.Posts), "post", "posts") }</span>
+				</div>
+				if len(d.Posts) == 0 {
+					<p class="rd-empty">No posts yet. Check back soon.</p>
+				} else {
+					<div class="rd-posts">
+						for _, p := range d.Posts {
+							<a href={ templ.SafeURL(p.Href) } class="rd-post">
+								<span class="rd-post-date">
+									{ p.Date }
+									if p.ReadMinutes > 0 {
+										<span class="rd-post-read">{ readTimeLabel(p.ReadMinutes) }</span>
+									}
+								</span>
+								<div class="rd-post-main">
+									<h2>{ p.Title }</h2>
+									<p>{ p.Description }</p>
+									if len(p.Tags) > 0 {
+										<span class="rd-chips">
+											for _, tag := range p.Tags {
+												@readerChip(tag, "")
+											}
+										</span>
+									}
+								</div>
+								<span class="rd-post-arrow">
+									@arrowGlyph(14)
+								</span>
+							</a>
+						}
+					</div>
+				}
+			</section>
+		}
+		@siteIslands(d.Islands)
+		<script src={ ui.AssetURL("site-docs.js") } defer></script>
+	}
+}
+
+func blogIndexCrumbs(tag string) []SiteCrumb {
+	if tag == "" {
+		return []SiteCrumb{{Label: "blog"}}
+	}
+	return []SiteCrumb{{Label: "blog", Href: "/blog"}, {Label: tag}}
+}
+
+// blogTagsCard is the blog index's Tags card.
+templ blogTagsCard(tags []BlogTag, current string) {
+	<nav class="rd-card" aria-label="Tags" data-site-picker>
+		@readerDisclosure("Tags", blogTagLabel(current))
+		@readerCardHead("Tags", strconv.Itoa(max(0, len(tags)-1)))
+		<ul class="rd-list rd-card-body" data-site-picker-panel>
+			for _, t := range tags {
+				<li>
+					<a
+						href={ templ.SafeURL(t.Href) }
+						class={ "rd-row rd-row-count", templ.KV("is-active", t.Active) }
+						if t.Active {
+							aria-current="page"
+						}
+					>
+						{ t.Label }
+						<span class="rd-row-n">{ strconv.Itoa(t.Count) }</span>
+					</a>
+				</li>
+			}
+		</ul>
+	</nav>
+}
+
+// bylineInitials is the byline avatar's text: the first letters of the
+// author's first and last names ("Joel Holsteen" -> "JH"), or one letter
+// for a one-word name.
+func bylineInitials(name string) string {
+	words := strings.Fields(name)
+	if len(words) == 0 {
+		return ""
+	}
+	first := []rune(words[0])[:1]
+	if len(words) == 1 {
+		return strings.ToUpper(string(first))
+	}
+	last := []rune(words[len(words)-1])[:1]
+	return strings.ToUpper(string(first) + string(last))
+}
+
+func blogTagLabel(tag string) string {
+	if tag == "" {
+		return "All posts"
+	}
+	return tag
+}
+
+// blogPostActions sits at a post's crumb: copy the post as markdown (to
+// paste into an LLM, say) and the blog's RSS feed.
+templ blogPostActions(markdownURL string) {
+	@copyMarkdownButton(markdownURL, "Copy this post as markdown")
+	@rssButton("/blog/rss.xml")
+}
+
+templ blogAboutCard() {
+	<aside class="rd-card">
+		@readerCardHead("About", "")
+		<p class="rd-about">{ BlogAbout }</p>
+	</aside>
+}
+
+// BlogPost is one post in the reader frame: the Posts card on the left
+// (by year), the post card (its source file and tags; title, description,
+// byline, body), then the email signup box, the end card and Older / Newer
+// under it, and on the
+// right one card whose Contents / Map tabs switch between the contents
+// list and a minimap of the post (the site-minimap island).
+templ BlogPost(d BlogPostData) {
+	@SiteLayout(d.SEO) {
+		@SiteNav(SiteNavProps{Active: "blog", Tools: siteFocusToggle()})
+		@SiteScrollTop()
+		@siteReaderFrame(readerFrame{
+			Crumbs:  []SiteCrumb{{Label: "blog", Href: "/blog"}, {Label: d.Title}},
+			Actions: blogPostActions(d.MarkdownURL),
+			Left:    blogPostsCard(d.Posts, d.Title),
+			Right:   blogRailCard(d),
+			Slide:   blogSlide(d),
+		}) {
+			<article class="rd-card rd-article rd-article-post">
+				<div class="rd-card-head">
+					@fileGlyph()
+					<span class="rd-head-swap">
+						<span class="rd-file">{ d.File }</span>
+						<span class="rd-head-title" aria-hidden="true">{ d.Title }</span>
+					</span>
+					if len(d.Tags) > 0 {
+						<span class="rd-card-end">
+							for _, tag := range d.Tags {
+								<a href={ templ.SafeURL(BlogTagHref(tag)) } class="rd-chip rd-chip-link">{ tag }</a>
+							}
+						</span>
+					}
+				</div>
+				<div class="rd-article-body" data-site-article>
+					<div
+						class="site-prose"
+						if d.SrcFile != "" {
+							data-src-file={ d.SrcFile }
+						}
+					>
+						@readerTitle(d.HeadHTML, d.Title)
+						if d.Description != "" {
+							<p class="rd-lede">{ d.Description }</p>
+						}
+						<div class="rd-byline">
+							if d.Author != "" {
+								<span class="rd-byline-avatar" aria-hidden="true">{ bylineInitials(d.Author) }</span>
+							}
+							<span class="rd-byline-text">
+								if d.Author != "" {
+									<span class="rd-byline-author">{ d.Author }</span>
+								}
+								if d.Date != "" || d.ReadMinutes > 0 {
+									<span class="rd-byline-meta">
+										if d.Date != "" {
+											<span class="rd-byline-date">{ d.Date }</span>
+										}
+										if d.ReadMinutes > 0 {
+											<span class="rd-byline-read">{ readTimeLabel(d.ReadMinutes) }</span>
+										}
+									</span>
+								}
+							</span>
+						</div>
+						@templ.Raw(d.BodyHTML)
+					</div>
+				</div>
+			</article>
+			@blogSubscribeCard(d.Slug)
+			@blogEndCard()
+			@readerPrevNext("Older", "Newer", d.Next, d.Prev, "None yet")
+		}
+		@siteIslands(d.Islands)
+		<script src={ ui.AssetURL("site-docs.js") } defer></script>
+		<script src={ ui.AssetURL("subscribe.js") } defer></script>
+	}
+}
+
+// blogSubscribeCard is the email signup box under a post: an address
+// POSTed to /api/subscribe (subscribe.js) for the subscribers list, with the
+// post as its source. The
+// blog is served only by the hosted service (registerSiteRoutes), as is
+// the endpoint, so the box needs no gate of its own.
+templ blogSubscribeCard(slug string) {
+	<aside class="rd-card rd-signup" aria-labelledby="rd-signup-title">
+		<form class="rd-signup-main" action="/api/subscribe" method="post" hx-boost="false" data-subscribe>
+			<input type="hidden" name="list" value="subscribers"/>
+			<input type="hidden" name="source" value={ "blog:" + slug }/>
+			@emailSignupHoneypot()
+			<h2 id="rd-signup-title" class="rd-signup-title">{ BlogSubscribeTitle }</h2>
+			<div class="rd-signup-row">
+				<label for="rd-signup-email" class="sr-only">Email address</label>
+				<input
+					id="rd-signup-email"
+					class="rd-signup-input"
+					type="email"
+					name="email"
+					required
+					autocomplete="email"
+					placeholder="you@example.com"
+				/>
+				<button type="submit" class={ siteButtonClass(true, false, "rd-signup-btn") } data-subscribe-submit data-busy-label="Subscribing...">Subscribe</button>
+				<span class="rd-signup-done" data-subscribe-done hidden>
+					@signupCheckIcon("size-3 flex-none")
+					Subscribed
+				</span>
+			</div>
+			<p class="rd-signup-status" role="status" aria-live="polite" data-subscribe-status></p>
+			<p class="rd-signup-note">{ BlogSubscribeNote }</p>
+		</form>
+	</aside>
+}
+
+// blogEndCard closes a post: what GitStack is and where to start (the
+// getting-started docs). The Older / Newer cards right under it are the
+// way on to another post.
+templ blogEndCard() {
+	<aside class="rd-card rd-end" aria-labelledby="rd-end-title">
+		<div class="rd-end-main">
+			<h2 id="rd-end-title" class="rd-end-title">{ BlogEndTitle }</h2>
+			<p class="rd-end-text">{ BlogEndText }</p>
+			<a href={ templ.URL(DocsHomeHref()) } class={ siteButtonClass(true, false, "rd-end-cta") }>
+				{ BlogEndCTA }
+				@arrowGlyph(13)
+			</a>
+		</div>
+	</aside>
+}
+
+// blogPostsCard is the Posts card: posts by year, newest first, the
+// current one accented, then All posts.
+templ blogPostsCard(posts []SiteNavLink, current string) {
+	<nav class="rd-card" aria-label="Posts" data-site-picker>
+		@readerDisclosure("Posts", current)
+		@readerCardHead("Posts", strconv.Itoa(len(posts))+" total")
+		<div class="rd-card-body" data-site-picker-panel>
+			@blogPostTree(posts)
+			<a href="/blog" class="rd-card-foot">
+				All posts
+				@arrowGlyph(12)
+			</a>
+		</div>
+	</nav>
+}
+
+templ blogPostTree(posts []SiteNavLink) {
+	for _, y := range blogPostYears(posts) {
+		@readerSub(y.Year)
+		<ul class="rd-list">
+			for _, p := range y.Posts {
+				<li>
+					<a
+						href={ templ.SafeURL(p.Href) }
+						class={ "rd-row rd-row-post", templ.KV("is-active", p.Active) }
+						if p.Active {
+							aria-current="page"
+						}
+					>
+						{ p.Title }
+						if p.Date != "" {
+							<span class="rd-row-date">{ siteShortDate(p.Date) }</span>
+						}
+					</a>
+				</li>
+			}
+		</ul>
+	}
+}
+
+// blogRailCard is the post's right card: Contents / Map tabs in its
+// header. MapFirst opens it on the map. A post with no h2s has no
+// contents, so the card is the map alone.
+templ blogRailCard(d BlogPostData) {
+	if len(d.TOC) == 0 {
+		<nav class="rd-card rd-rail is-map" aria-label="Map of the post">
+			@readerCardHead("Map", "")
+			@blogMinimap(d.Islands, false)
+		</nav>
+	} else {
+		<nav class={ "rd-card rd-rail", templ.KV("is-map", d.MapFirst) } aria-label="On this page" data-blog-rail>
+			<div class="rd-card-head">
+				<div class="rd-tabs" role="tablist" aria-label="On this page">
+					@blogRailTab("toc", "Contents", !d.MapFirst)
+					@blogRailTab("map", "Map", d.MapFirst)
+				</div>
+				<span class="rd-card-end">{ strconv.Itoa(len(d.TOC)) }</span>
+			</div>
+			<div id="blog-rail-panel" role="tabpanel" aria-labelledby={ blogRailTabID(d.MapFirst) }>
+				<div data-blog-rail-view="toc" hidden?={ d.MapFirst }>
+					@readerTOC(d.TOC)
+				</div>
+				@blogMinimap(d.Islands, !d.MapFirst)
+			</div>
+		</nav>
+	}
+}
+
+// blogMinimap is the Map view: the site-minimap island on bg-0.
+templ blogMinimap(is SiteIslands, hidden bool) {
+	<div class="rd-map" data-blog-rail-view="map" hidden?={ hidden }>
+		if is.MinimapSrc != "" {
+			@components.WidgetMount("site-minimap", "site-minimap", is.MinimapSrc, struct{}{})
+		}
+	</div>
+}
+
+// blogSlide is the focus-mode rail on a post: the posts, then the contents.
+templ blogSlide(d BlogPostData) {
+	@blogPostTree(d.Posts)
+	if len(d.TOC) > 0 {
+		@readerSub("On this page")
+		@readerTOC(d.TOC)
+	}
+}
+
+func blogRailTabID(mapFirst bool) string {
+	if mapFirst {
+		return "blog-rail-tab-map"
+	}
+	return "blog-rail-tab-toc"
+}
+
+// blogRailTab is one of the rail card's Contents / Map tabs; site-docs.js
+// switches them (click, or the arrow keys).
+templ blogRailTab(value, label string, on bool) {
+	<button
+		type="button"
+		id={ "blog-rail-tab-" + value }
+		class="rd-tab"
+		role="tab"
+		aria-selected={ boolString(on) }
+		aria-controls="blog-rail-panel"
+		if on {
+			tabindex="0"
+		} else {
+			tabindex="-1"
+		}
+		data-blog-rail-tab={ value }
+	>{ label }</button>
+}

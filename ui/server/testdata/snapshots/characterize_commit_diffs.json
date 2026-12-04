@@ -1,0 +1,1996 @@
+{
+  "commit/a1": {
+    "base": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+    "base_tree": "e93f1716b8e27d4027320cb2430002fc4240940c",
+    "detail": {
+      "Namespace": "acme",
+      "Name": "diffs",
+      "Repo": "acme/diffs",
+      "CSRF": "csrf",
+      "SHA": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+      "ShortSHA": "fb01bd4",
+      "Subject": "greeter: farewell, rename and tidy",
+      "Body": "The body explains the change\nover two lines.",
+      "Author": "Fixture",
+      "WhenAbs": "2026-05-20 10:02 UTC",
+      "WhenRel": "",
+      "ParentSHA": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+      "ParentShortSHA": "2b29aa5",
+      "FileCount": 8,
+      "AddedLines": 7,
+      "RemovedLines": 1,
+      "HistoryURL": "/acme/diffs/history/commits",
+      "OnDefault": false,
+      "NewerURL": "",
+      "OlderURL": "",
+      "Landed": null,
+      "DiffViewerSrc": "/dv.js",
+      "BootstrapSrc": "/boot.js",
+      "DiffViewerProps": {
+        "reviewId": "commit",
+        "patchsetNum": 0,
+        "repo": "acme/diffs",
+        "tipSha": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+        "base": "parent",
+        "files": [
+          {
+            "path": "café.txt",
+            "old_path": null,
+            "status": "modified",
+            "binary": false,
+            "added_lines": 0,
+            "modified_lines": 1,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          },
+          {
+            "path": "data.bin",
+            "old_path": null,
+            "status": "added",
+            "binary": false,
+            "added_lines": 0,
+            "modified_lines": 0,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          },
+          {
+            "path": "gone.txt",
+            "old_path": null,
+            "status": "deleted",
+            "binary": false,
+            "added_lines": 0,
+            "modified_lines": 0,
+            "removed_lines": 1,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          },
+          {
+            "path": "logo.png",
+            "old_path": null,
+            "status": "modified",
+            "binary": false,
+            "added_lines": 0,
+            "modified_lines": 0,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          },
+          {
+            "path": "main.go",
+            "old_path": null,
+            "status": "modified",
+            "binary": false,
+            "added_lines": 5,
+            "modified_lines": 1,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          },
+          {
+            "path": "my notes.txt",
+            "old_path": null,
+            "status": "added",
+            "binary": false,
+            "added_lines": 1,
+            "modified_lines": 0,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          },
+          {
+            "path": "naïve.txt",
+            "old_path": "draft.txt",
+            "status": "renamed",
+            "binary": false,
+            "added_lines": 1,
+            "modified_lines": 0,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          },
+          {
+            "path": "new_name.txt",
+            "old_path": "old_name.txt",
+            "status": "renamed",
+            "binary": false,
+            "added_lines": 0,
+            "modified_lines": 1,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          }
+        ],
+        "comments": [],
+        "commentsDisabled": true,
+        "diffUrl": "/api/v1/repos/acme/diffs/commit/fb01bd4c5bfe128ef6a860b534071ea1584c17fa/diff"
+      },
+      "ModulePreloads": null
+    },
+    "detail_err": null,
+    "diffs": {
+      "café.txt": {
+        "path": "café.txt",
+        "old_path": null,
+        "status": "modified",
+        "binary": false,
+        "too_large": false,
+        "hunks": [
+          {
+            "old_start": 1,
+            "old_lines": 1,
+            "new_start": 1,
+            "new_lines": 1,
+            "lines": [
+              {
+                "kind": "del",
+                "content": "cafe",
+                "old_num": 1,
+                "new_num": null
+              },
+              {
+                "kind": "add",
+                "content": "café",
+                "old_num": null,
+                "new_num": 1
+              }
+            ]
+          }
+        ],
+        "tip_sha": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+        "base_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base_tree_sha": "e93f1716b8e27d4027320cb2430002fc4240940c",
+        "new_blob_lines": 1
+      },
+      "data.bin": {
+        "path": "data.bin",
+        "old_path": null,
+        "status": "added",
+        "binary": true,
+        "too_large": false,
+        "hunks": null,
+        "tip_sha": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+        "base_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base_tree_sha": "e93f1716b8e27d4027320cb2430002fc4240940c"
+      },
+      "gone.txt": {
+        "path": "gone.txt",
+        "old_path": null,
+        "status": "deleted",
+        "binary": false,
+        "too_large": false,
+        "hunks": [
+          {
+            "old_start": 1,
+            "old_lines": 1,
+            "new_start": 0,
+            "new_lines": 0,
+            "lines": [
+              {
+                "kind": "del",
+                "content": "bye",
+                "old_num": 1,
+                "new_num": null
+              }
+            ]
+          }
+        ],
+        "tip_sha": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+        "base_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base_tree_sha": "e93f1716b8e27d4027320cb2430002fc4240940c"
+      },
+      "logo.png": {
+        "path": "logo.png",
+        "old_path": null,
+        "status": "modified",
+        "binary": true,
+        "too_large": false,
+        "hunks": null,
+        "tip_sha": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+        "base_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base_tree_sha": "e93f1716b8e27d4027320cb2430002fc4240940c",
+        "image": true
+      },
+      "main.go": {
+        "path": "main.go",
+        "old_path": null,
+        "status": "modified",
+        "binary": false,
+        "too_large": false,
+        "hunks": [
+          {
+            "old_start": 16,
+            "old_lines": 7,
+            "new_start": 16,
+            "new_lines": 7,
+            "lines": [
+              {
+                "kind": "context",
+                "content": "// Greet greets once.",
+                "old_num": 16,
+                "new_num": 16,
+                "html": "\u003cspan class=\"ts-comment\"\u003e// Greet greets once.\u003c/span\u003e"
+              },
+              {
+                "kind": "context",
+                "content": "func (g *Greeter) Greet() string {",
+                "old_num": 17,
+                "new_num": 17,
+                "html": "\u003cspan class=\"ts-keyword\"\u003efunc\u003c/span\u003e (\u003cspan class=\"ts-variable-parameter\"\u003eg\u003c/span\u003e \u003cspan class=\"ts-operator\"\u003e*\u003c/span\u003e\u003cspan class=\"ts-type\"\u003eGreeter\u003c/span\u003e) \u003cspan class=\"ts-function\"\u003eGreet\u003c/span\u003e() \u003cspan class=\"ts-type\"\u003estring\u003c/span\u003e {"
+              },
+              {
+                "kind": "context",
+                "content": "\tg.count++",
+                "old_num": 18,
+                "new_num": 18,
+                "html": "\tg.\u003cspan class=\"ts-property\"\u003ecount\u003c/span\u003e\u003cspan class=\"ts-operator\"\u003e++\u003c/span\u003e"
+              },
+              {
+                "kind": "del",
+                "content": "\tmsg := \"hello, \" + g.name",
+                "old_num": 19,
+                "new_num": null,
+                "html": "\tmsg \u003cspan class=\"ts-operator\"\u003e:=\u003c/span\u003e \u003cspan class=\"ts-string\"\u003e\u0026#34;hello, \u0026#34;\u003c/span\u003e \u003cspan class=\"ts-operator\"\u003e+\u003c/span\u003e g.\u003cspan class=\"ts-property\"\u003ename\u003c/span\u003e"
+              },
+              {
+                "kind": "add",
+                "content": "\tmsg := \"hi there, \" + g.name",
+                "old_num": null,
+                "new_num": 19,
+                "html": "\tmsg \u003cspan class=\"ts-operator\"\u003e:=\u003c/span\u003e \u003cspan class=\"ts-string\"\u003e\u0026#34;hi there, \u0026#34;\u003c/span\u003e \u003cspan class=\"ts-operator\"\u003e+\u003c/span\u003e g.\u003cspan class=\"ts-property\"\u003ename\u003c/span\u003e"
+              },
+              {
+                "kind": "context",
+                "content": "\treturn strings.ToUpper(msg)",
+                "old_num": 20,
+                "new_num": 20,
+                "html": "\t\u003cspan class=\"ts-keyword\"\u003ereturn\u003c/span\u003e strings.\u003cspan class=\"ts-function\"\u003eToUpper\u003c/span\u003e(msg)"
+              },
+              {
+                "kind": "context",
+                "content": "}",
+                "old_num": 21,
+                "new_num": 21,
+                "html": "}"
+              },
+              {
+                "kind": "context",
+                "content": "",
+                "old_num": 22,
+                "new_num": 22
+              }
+            ]
+          },
+          {
+            "old_start": 63,
+            "old_lines": 3,
+            "new_start": 63,
+            "new_lines": 8,
+            "lines": [
+              {
+                "kind": "context",
+                "content": "\t_ = useHelper()",
+                "old_num": 63,
+                "new_num": 63,
+                "html": "\t_ \u003cspan class=\"ts-operator\"\u003e=\u003c/span\u003e \u003cspan class=\"ts-function\"\u003euseHelper\u003c/span\u003e()"
+              },
+              {
+                "kind": "context",
+                "content": "\t_, _ = lookup(\"two\")",
+                "old_num": 64,
+                "new_num": 64,
+                "html": "\t_, _ \u003cspan class=\"ts-operator\"\u003e=\u003c/span\u003e \u003cspan class=\"ts-function\"\u003elookup\u003c/span\u003e(\u003cspan class=\"ts-string\"\u003e\u0026#34;two\u0026#34;\u003c/span\u003e)"
+              },
+              {
+                "kind": "context",
+                "content": "}",
+                "old_num": 65,
+                "new_num": 65,
+                "html": "}"
+              },
+              {
+                "kind": "add",
+                "content": "",
+                "old_num": null,
+                "new_num": 66
+              },
+              {
+                "kind": "add",
+                "content": "// Farewell says goodbye.",
+                "old_num": null,
+                "new_num": 67,
+                "html": "\u003cspan class=\"ts-comment\"\u003e// Farewell says goodbye.\u003c/span\u003e"
+              },
+              {
+                "kind": "add",
+                "content": "func (g *Greeter) Farewell() string {",
+                "old_num": null,
+                "new_num": 68,
+                "html": "\u003cspan class=\"ts-keyword\"\u003efunc\u003c/span\u003e (\u003cspan class=\"ts-variable-parameter\"\u003eg\u003c/span\u003e \u003cspan class=\"ts-operator\"\u003e*\u003c/span\u003e\u003cspan class=\"ts-type\"\u003eGreeter\u003c/span\u003e) \u003cspan class=\"ts-function\"\u003eFarewell\u003c/span\u003e() \u003cspan class=\"ts-type\"\u003estring\u003c/span\u003e {"
+              },
+              {
+                "kind": "add",
+                "content": "\treturn \"bye, \" + g.name",
+                "old_num": null,
+                "new_num": 69,
+                "html": "\t\u003cspan class=\"ts-keyword\"\u003ereturn\u003c/span\u003e \u003cspan class=\"ts-string\"\u003e\u0026#34;bye, \u0026#34;\u003c/span\u003e \u003cspan class=\"ts-operator\"\u003e+\u003c/span\u003e g.\u003cspan class=\"ts-property\"\u003ename\u003c/span\u003e"
+              },
+              {
+                "kind": "add",
+                "content": "}",
+                "old_num": null,
+                "new_num": 70,
+                "html": "}"
+              }
+            ]
+          }
+        ],
+        "tip_sha": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+        "base_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base_tree_sha": "e93f1716b8e27d4027320cb2430002fc4240940c",
+        "new_blob_lines": 70
+      },
+      "my notes.txt": {
+        "path": "my notes.txt",
+        "old_path": null,
+        "status": "added",
+        "binary": false,
+        "too_large": false,
+        "hunks": [
+          {
+            "old_start": 0,
+            "old_lines": 0,
+            "new_start": 1,
+            "new_lines": 1,
+            "lines": [
+              {
+                "kind": "add",
+                "content": "notes",
+                "old_num": null,
+                "new_num": 1
+              }
+            ]
+          }
+        ],
+        "tip_sha": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+        "base_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base_tree_sha": "e93f1716b8e27d4027320cb2430002fc4240940c",
+        "new_blob_lines": 1
+      },
+      "naïve.txt": {
+        "path": "naïve.txt",
+        "old_path": "draft.txt",
+        "status": "renamed",
+        "binary": false,
+        "too_large": false,
+        "hunks": [
+          {
+            "old_start": 4,
+            "old_lines": 3,
+            "new_start": 4,
+            "new_lines": 4,
+            "lines": [
+              {
+                "kind": "context",
+                "content": "delta",
+                "old_num": 4,
+                "new_num": 4
+              },
+              {
+                "kind": "context",
+                "content": "epsilon",
+                "old_num": 5,
+                "new_num": 5
+              },
+              {
+                "kind": "context",
+                "content": "zeta",
+                "old_num": 6,
+                "new_num": 6
+              },
+              {
+                "kind": "add",
+                "content": "eta",
+                "old_num": null,
+                "new_num": 7
+              }
+            ]
+          }
+        ],
+        "tip_sha": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+        "base_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base_tree_sha": "e93f1716b8e27d4027320cb2430002fc4240940c",
+        "new_blob_lines": 7
+      },
+      "new_name.txt": {
+        "path": "new_name.txt",
+        "old_path": "old_name.txt",
+        "status": "renamed",
+        "binary": false,
+        "too_large": false,
+        "hunks": [
+          {
+            "old_start": 2,
+            "old_lines": 7,
+            "new_start": 2,
+            "new_lines": 7,
+            "lines": [
+              {
+                "kind": "context",
+                "content": "two",
+                "old_num": 2,
+                "new_num": 2
+              },
+              {
+                "kind": "context",
+                "content": "three",
+                "old_num": 3,
+                "new_num": 3
+              },
+              {
+                "kind": "context",
+                "content": "four",
+                "old_num": 4,
+                "new_num": 4
+              },
+              {
+                "kind": "del",
+                "content": "five",
+                "old_num": 5,
+                "new_num": null
+              },
+              {
+                "kind": "add",
+                "content": "FIVE",
+                "old_num": null,
+                "new_num": 5
+              },
+              {
+                "kind": "context",
+                "content": "six",
+                "old_num": 6,
+                "new_num": 6
+              },
+              {
+                "kind": "context",
+                "content": "seven",
+                "old_num": 7,
+                "new_num": 7
+              },
+              {
+                "kind": "context",
+                "content": "eight",
+                "old_num": 8,
+                "new_num": 8
+              }
+            ]
+          }
+        ],
+        "tip_sha": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
+        "base_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base_tree_sha": "e93f1716b8e27d4027320cb2430002fc4240940c",
+        "new_blob_lines": 10
+      }
+    },
+    "err": null,
+    "found": true,
+    "sha": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa"
+  },
+  "commit/bogus": {
+    "base": "",
+    "base_tree": "",
+    "detail": {
+      "Namespace": "",
+      "Name": "",
+      "Repo": "",
+      "CSRF": "",
+      "SHA": "",
+      "ShortSHA": "",
+      "Subject": "",
+      "Body": "",
+      "Author": "",
+      "WhenAbs": "",
+      "WhenRel": "",
+      "ParentSHA": "",
+      "ParentShortSHA": "",
+      "FileCount": 0,
+      "AddedLines": 0,
+      "RemovedLines": 0,
+      "HistoryURL": "",
+      "OnDefault": false,
+      "NewerURL": "",
+      "OlderURL": "",
+      "Landed": null,
+      "DiffViewerSrc": "",
+      "BootstrapSrc": "",
+      "DiffViewerProps": {
+        "reviewId": "",
+        "patchsetNum": 0,
+        "repo": "",
+        "files": null,
+        "comments": null
+      },
+      "ModulePreloads": null
+    },
+    "detail_err": null,
+    "err": {
+      "error": "unknown rev"
+    },
+    "found": false,
+    "sha": ""
+  },
+  "commit/g1": {
+    "base": "2ce8dc1f3bed46d35313c7b601feaa4f8758e6fd",
+    "base_tree": "fa2cd011444f6705c236849b08b76d13363a751b",
+    "detail": {
+      "Namespace": "acme",
+      "Name": "diffs",
+      "Repo": "acme/diffs",
+      "CSRF": "csrf",
+      "SHA": "ef5ffd09b2ea2c6a0bf1225b3b45a1221585b61e",
+      "ShortSHA": "ef5ffd0",
+      "Subject": "merge pr",
+      "Body": "",
+      "Author": "Fixture",
+      "WhenAbs": "2026-05-20 10:14 UTC",
+      "WhenRel": "",
+      "ParentSHA": "2ce8dc1f3bed46d35313c7b601feaa4f8758e6fd",
+      "ParentShortSHA": "2ce8dc1",
+      "FileCount": 1,
+      "AddedLines": 1,
+      "RemovedLines": 0,
+      "HistoryURL": "/acme/diffs/history/commits",
+      "OnDefault": false,
+      "NewerURL": "",
+      "OlderURL": "",
+      "Landed": null,
+      "DiffViewerSrc": "/dv.js",
+      "BootstrapSrc": "/boot.js",
+      "DiffViewerProps": {
+        "reviewId": "commit",
+        "patchsetNum": 0,
+        "repo": "acme/diffs",
+        "tipSha": "ef5ffd09b2ea2c6a0bf1225b3b45a1221585b61e",
+        "base": "parent",
+        "files": [
+          {
+            "path": "pr.txt",
+            "old_path": null,
+            "status": "added",
+            "binary": false,
+            "added_lines": 1,
+            "modified_lines": 0,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          }
+        ],
+        "comments": [],
+        "commentsDisabled": true,
+        "diffUrl": "/api/v1/repos/acme/diffs/commit/ef5ffd09b2ea2c6a0bf1225b3b45a1221585b61e/diff"
+      },
+      "ModulePreloads": null
+    },
+    "detail_err": null,
+    "diffs": {
+      "pr.txt": {
+        "path": "pr.txt",
+        "old_path": null,
+        "status": "added",
+        "binary": false,
+        "too_large": false,
+        "hunks": [
+          {
+            "old_start": 0,
+            "old_lines": 0,
+            "new_start": 1,
+            "new_lines": 1,
+            "lines": [
+              {
+                "kind": "add",
+                "content": "from a pull request",
+                "old_num": null,
+                "new_num": 1
+              }
+            ]
+          }
+        ],
+        "tip_sha": "ef5ffd09b2ea2c6a0bf1225b3b45a1221585b61e",
+        "base_sha": "2ce8dc1f3bed46d35313c7b601feaa4f8758e6fd",
+        "base_tree_sha": "fa2cd011444f6705c236849b08b76d13363a751b",
+        "new_blob_lines": 1
+      }
+    },
+    "err": null,
+    "found": true,
+    "sha": "ef5ffd09b2ea2c6a0bf1225b3b45a1221585b61e"
+  },
+  "commit/m0": {
+    "base": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+    "base_tree": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+    "detail": {
+      "Namespace": "acme",
+      "Name": "diffs",
+      "Repo": "acme/diffs",
+      "CSRF": "csrf",
+      "SHA": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+      "ShortSHA": "2b29aa5",
+      "Subject": "initial",
+      "Body": "",
+      "Author": "Fixture",
+      "WhenAbs": "2026-05-20 10:00 UTC",
+      "WhenRel": "",
+      "ParentSHA": "",
+      "ParentShortSHA": "",
+      "FileCount": 8,
+      "AddedLines": 87,
+      "RemovedLines": 0,
+      "HistoryURL": "/acme/diffs/history/commits",
+      "OnDefault": false,
+      "NewerURL": "",
+      "OlderURL": "",
+      "Landed": null,
+      "DiffViewerSrc": "/dv.js",
+      "BootstrapSrc": "/boot.js",
+      "DiffViewerProps": {
+        "reviewId": "commit",
+        "patchsetNum": 0,
+        "repo": "acme/diffs",
+        "tipSha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base": "parent",
+        "files": [
+          {
+            "path": "README.md",
+            "old_path": null,
+            "status": "added",
+            "binary": false,
+            "added_lines": 3,
+            "modified_lines": 0,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          },
+          {
+            "path": "big.txt",
+            "old_path": null,
+            "status": "added",
+            "binary": false,
+            "added_lines": 1,
+            "modified_lines": 0,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          },
+          {
+            "path": "café.txt",
+            "old_path": null,
+            "status": "added",
+            "binary": false,
+            "added_lines": 1,
+            "modified_lines": 0,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          },
+          {
+            "path": "draft.txt",
+            "old_path": null,
+            "status": "added",
+            "binary": false,
+            "added_lines": 6,
+            "modified_lines": 0,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          },
+          {
+            "path": "gone.txt",
+            "old_path": null,
+            "status": "added",
+            "binary": false,
+            "added_lines": 1,
+            "modified_lines": 0,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          },
+          {
+            "path": "logo.png",
+            "old_path": null,
+            "status": "added",
+            "binary": false,
+            "added_lines": 0,
+            "modified_lines": 0,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          },
+          {
+            "path": "main.go",
+            "old_path": null,
+            "status": "added",
+            "binary": false,
+            "added_lines": 65,
+            "modified_lines": 0,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          },
+          {
+            "path": "old_name.txt",
+            "old_path": null,
+            "status": "added",
+            "binary": false,
+            "added_lines": 10,
+            "modified_lines": 0,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          }
+        ],
+        "comments": [],
+        "commentsDisabled": true,
+        "diffUrl": "/api/v1/repos/acme/diffs/commit/2b29aa5cc10bdca8f5c4d64b596a916ae7243d08/diff"
+      },
+      "ModulePreloads": null
+    },
+    "detail_err": null,
+    "diffs": {
+      "README.md": {
+        "path": "README.md",
+        "old_path": null,
+        "status": "added",
+        "binary": false,
+        "too_large": false,
+        "hunks": [
+          {
+            "old_start": 0,
+            "old_lines": 0,
+            "new_start": 1,
+            "new_lines": 3,
+            "lines": [
+              {
+                "kind": "add",
+                "content": "# demo",
+                "old_num": null,
+                "new_num": 1,
+                "html": "\u003cspan class=\"ts-punctuation\"\u003e#\u003c/span\u003e demo"
+              },
+              {
+                "kind": "add",
+                "content": "",
+                "old_num": null,
+                "new_num": 2
+              },
+              {
+                "kind": "add",
+                "content": "hello",
+                "old_num": null,
+                "new_num": 3,
+                "html": "hello"
+              }
+            ]
+          }
+        ],
+        "tip_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base_sha": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "base_tree_sha": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "new_blob_lines": 3
+      },
+      "big.txt": {
+        "path": "big.txt",
+        "old_path": null,
+        "status": "added",
+        "binary": false,
+        "too_large": false,
+        "hunks": [
+          {
+            "old_start": 0,
+            "old_lines": 0,
+            "new_start": 1,
+            "new_lines": 1,
+            "lines": [
+              {
+                "kind": "add",
+                "content": "small for now",
+                "old_num": null,
+                "new_num": 1
+              }
+            ]
+          }
+        ],
+        "tip_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base_sha": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "base_tree_sha": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "new_blob_lines": 1
+      },
+      "café.txt": {
+        "path": "café.txt",
+        "old_path": null,
+        "status": "added",
+        "binary": false,
+        "too_large": false,
+        "hunks": [
+          {
+            "old_start": 0,
+            "old_lines": 0,
+            "new_start": 1,
+            "new_lines": 1,
+            "lines": [
+              {
+                "kind": "add",
+                "content": "cafe",
+                "old_num": null,
+                "new_num": 1
+              }
+            ]
+          }
+        ],
+        "tip_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base_sha": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "base_tree_sha": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "new_blob_lines": 1
+      },
+      "draft.txt": {
+        "path": "draft.txt",
+        "old_path": null,
+        "status": "added",
+        "binary": false,
+        "too_large": false,
+        "hunks": [
+          {
+            "old_start": 0,
+            "old_lines": 0,
+            "new_start": 1,
+            "new_lines": 6,
+            "lines": [
+              {
+                "kind": "add",
+                "content": "alpha",
+                "old_num": null,
+                "new_num": 1
+              },
+              {
+                "kind": "add",
+                "content": "beta",
+                "old_num": null,
+                "new_num": 2
+              },
+              {
+                "kind": "add",
+                "content": "gamma",
+                "old_num": null,
+                "new_num": 3
+              },
+              {
+                "kind": "add",
+                "content": "delta",
+                "old_num": null,
+                "new_num": 4
+              },
+              {
+                "kind": "add",
+                "content": "epsilon",
+                "old_num": null,
+                "new_num": 5
+              },
+              {
+                "kind": "add",
+                "content": "zeta",
+                "old_num": null,
+                "new_num": 6
+              }
+            ]
+          }
+        ],
+        "tip_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base_sha": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "base_tree_sha": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "new_blob_lines": 6
+      },
+      "gone.txt": {
+        "path": "gone.txt",
+        "old_path": null,
+        "status": "added",
+        "binary": false,
+        "too_large": false,
+        "hunks": [
+          {
+            "old_start": 0,
+            "old_lines": 0,
+            "new_start": 1,
+            "new_lines": 1,
+            "lines": [
+              {
+                "kind": "add",
+                "content": "bye",
+                "old_num": null,
+                "new_num": 1
+              }
+            ]
+          }
+        ],
+        "tip_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base_sha": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "base_tree_sha": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "new_blob_lines": 1
+      },
+      "logo.png": {
+        "path": "logo.png",
+        "old_path": null,
+        "status": "added",
+        "binary": true,
+        "too_large": false,
+        "hunks": null,
+        "tip_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base_sha": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "base_tree_sha": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "image": true
+      },
+      "main.go": {
+        "path": "main.go",
+        "old_path": null,
+        "status": "added",
+        "binary": false,
+        "too_large": false,
+        "hunks": [
+          {
+            "old_start": 0,
+            "old_lines": 0,
+            "new_start": 1,
+            "new_lines": 65,
+            "lines": [
+              {
+                "kind": "add",
+                "content": "package demo",
+                "old_num": null,
+                "new_num": 1,
+                "html": "\u003cspan class=\"ts-keyword\"\u003epackage\u003c/span\u003e \u003cspan class=\"ts-variable\"\u003edemo\u003c/span\u003e"
+              },
+              {
+                "kind": "add",
+                "content": "",
+                "old_num": null,
+                "new_num": 2
+              },
+              {
+                "kind": "add",
+                "content": "import \"strings\"",
+                "old_num": null,
+                "new_num": 3,
+                "html": "\u003cspan class=\"ts-keyword\"\u003eimport\u003c/span\u003e \u003cspan class=\"ts-string\"\u003e\u0026#34;strings\u0026#34;\u003c/span\u003e"
+              },
+              {
+                "kind": "add",
+                "content": "",
+                "old_num": null,
+                "new_num": 4
+              },
+              {
+                "kind": "add",
+                "content": "// Greeter says hello.",
+                "old_num": null,
+                "new_num": 5,
+                "html": "\u003cspan class=\"ts-comment\"\u003e// Greeter says hello.\u003c/span\u003e"
+              },
+              {
+                "kind": "add",
+                "content": "type Greeter struct {",
+                "old_num": null,
+                "new_num": 6,
+                "html": "\u003cspan class=\"ts-keyword\"\u003etype\u003c/span\u003e \u003cspan class=\"ts-type\"\u003eGreeter\u003c/span\u003e \u003cspan class=\"ts-keyword\"\u003estruct\u003c/span\u003e {"
+              },
+              {
+                "kind": "add",
+                "content": "\tname  string",
+                "old_num": null,
+                "new_num": 7,
+                "html": "\t\u003cspan class=\"ts-property\"\u003ename\u003c/span\u003e  \u003cspan class=\"ts-type\"\u003estring\u003c/span\u003e"
+              },
+              {
+                "kind": "add",
+                "content": "\tcount int",
+                "old_num": null,
+                "new_num": 8,
+                "html": "\t\u003cspan class=\"ts-property\"\u003ecount\u003c/span\u003e \u003cspan class=\"ts-type\"\u003eint\u003c/span\u003e"
+              },
+              {
+                "kind": "add",
+                "content": "}",
+                "old_num": null,
+                "new_num": 9,
+                "html": "}"
+              },
+              {
+                "kind": "add",
+                "content": "",
+                "old_num": null,
+                "new_num": 10
+              },
+              {
+                "kind": "add",
+                "content": "// NewGreeter builds a Greeter.",
+                "old_num": null,
+                "new_num": 11,
+                "html": "\u003cspan class=\"ts-comment\"\u003e// NewGreeter builds a Greeter.\u003c/span\u003e"
+              },
+              {
+                "kind": "add",
+                "content": "func NewGreeter(name string) *Greeter {",
+                "old_num": null,
+                "new_num": 12,
+                "html": "\u003cspan class=\"ts-keyword\"\u003efunc\u003c/span\u003e \u003cspan class=\"ts-function\"\u003eNewGreeter\u003c/span\u003e(\u003cspan class=\"ts-variable-parameter\"\u003ename\u003c/span\u003e \u003cspan class=\"ts-type\"\u003estring\u003c/span\u003e) \u003cspan class=\"ts-operator\"\u003e*\u003c/span\u003e\u003cspan class=\"ts-type\"\u003eGreeter\u003c/span\u003e {"
+              },
+              {
+                "kind": "add",
+                "content": "\treturn \u0026Greeter{name: name}",
+                "old_num": null,
+                "new_num": 13,
+                "html": "\t\u003cspan class=\"ts-keyword\"\u003ereturn\u003c/span\u003e \u003cspan class=\"ts-operator\"\u003e\u0026amp;\u003c/span\u003e\u003cspan class=\"ts-type\"\u003eGreeter\u003c/span\u003e{name: name}"
+              },
+              {
+                "kind": "add",
+                "content": "}",
+                "old_num": null,
+                "new_num": 14,
+                "html": "}"
+              },
+              {
+                "kind": "add",
+                "content": "",
+                "old_num": null,
+                "new_num": 15
+              },
+              {
+                "kind": "add",
+                "content": "// Greet greets once.",
+                "old_num": null,
+                "new_num": 16,
+                "html": "\u003cspan class=\"ts-comment\"\u003e// Greet greets once.\u003c/span\u003e"
+              },
+              {
+                "kind": "add",
+                "content": "func (g *Greeter) Greet() string {",
+                "old_num": null,
+                "new_num": 17,
+                "html": "\u003cspan class=\"ts-keyword\"\u003efunc\u003c/span\u003e (\u003cspan class=\"ts-variable-parameter\"\u003eg\u003c/span\u003e \u003cspan class=\"ts-operator\"\u003e*\u003c/span\u003e\u003cspan class=\"ts-type\"\u003eGreeter\u003c/span\u003e) \u003cspan class=\"ts-function\"\u003eGreet\u003c/span\u003e() \u003cspan class=\"ts-type\"\u003estring\u003c/span\u003e {"
+              },
+              {
+                "kind": "add",
+                "content": "\tg.count++",
+                "old_num": null,
+                "new_num": 18,
+                "html": "\tg.\u003cspan class=\"ts-property\"\u003ecount\u003c/span\u003e\u003cspan class=\"ts-operator\"\u003e++\u003c/span\u003e"
+              },
+              {
+                "kind": "add",
+                "content": "\tmsg := \"hello, \" + g.name",
+                "old_num": null,
+                "new_num": 19,
+                "html": "\tmsg \u003cspan class=\"ts-operator\"\u003e:=\u003c/span\u003e \u003cspan class=\"ts-string\"\u003e\u0026#34;hello, \u0026#34;\u003c/span\u003e \u003cspan class=\"ts-operator\"\u003e+\u003c/span\u003e g.\u003cspan class=\"ts-property\"\u003ename\u003c/span\u003e"
+              },
+              {
+                "kind": "add",
+                "content": "\treturn strings.ToUpper(msg)",
+                "old_num": null,
+                "new_num": 20,
+                "html": "\t\u003cspan class=\"ts-keyword\"\u003ereturn\u003c/span\u003e strings.\u003cspan class=\"ts-function\"\u003eToUpper\u003c/span\u003e(msg)"
+              },
+              {
+                "kind": "add",
+                "content": "}",
+                "old_num": null,
+                "new_num": 21,
+                "html": "}"
+              },
+              {
+                "kind": "add",
+                "content": "",
+                "old_num": null,
+                "new_num": 22
+              },
+              {
+                "kind": "add",
+                "content": "// Count is how many times g greeted.",
+                "old_num": null,
+                "new_num": 23,
+                "html": "\u003cspan class=\"ts-comment\"\u003e// Count is how many times g greeted.\u003c/span\u003e"
+              },
+              {
+                "kind": "add",
+                "content": "func (g *Greeter) Count() int {",
+                "old_num": null,
+                "new_num": 24,
+                "html": "\u003cspan class=\"ts-keyword\"\u003efunc\u003c/span\u003e (\u003cspan class=\"ts-variable-parameter\"\u003eg\u003c/span\u003e \u003cspan class=\"ts-operator\"\u003e*\u003c/span\u003e\u003cspan class=\"ts-type\"\u003eGreeter\u003c/span\u003e) \u003cspan class=\"ts-function\"\u003eCount\u003c/span\u003e() \u003cspan class=\"ts-type\"\u003eint\u003c/span\u003e {"
+              },
+              {
+                "kind": "add",
+                "content": "\treturn g.count",
+                "old_num": null,
+                "new_num": 25,
+                "html": "\t\u003cspan class=\"ts-keyword\"\u003ereturn\u003c/span\u003e g.\u003cspan class=\"ts-property\"\u003ecount\u003c/span\u003e"
+              },
+              {
+                "kind": "add",
+                "content": "}",
+                "old_num": null,
+                "new_num": 26,
+                "html": "}"
+              },
+              {
+                "kind": "add",
+                "content": "",
+                "old_num": null,
+                "new_num": 27
+              },
+              {
+                "kind": "add",
+                "content": "func helper(n int) int {",
+                "old_num": null,
+                "new_num": 28,
+                "html": "\u003cspan class=\"ts-keyword\"\u003efunc\u003c/span\u003e \u003cspan class=\"ts-function\"\u003ehelper\u003c/span\u003e(\u003cspan class=\"ts-variable-parameter\"\u003en\u003c/span\u003e \u003cspan class=\"ts-type\"\u003eint\u003c/span\u003e) \u003cspan class=\"ts-type\"\u003eint\u003c/span\u003e {"
+              },
+              {
+                "kind": "add",
+                "content": "\ttotal := 0",
+                "old_num": null,
+                "new_num": 29,
+                "html": "\ttotal \u003cspan class=\"ts-operator\"\u003e:=\u003c/span\u003e \u003cspan class=\"ts-number\"\u003e0\u003c/span\u003e"
+              },
+              {
+                "kind": "add",
+                "content": "\tfor i := 0; i \u003c n; i++ {",
+                "old_num": null,
+                "new_num": 30,
+                "html": "\t\u003cspan class=\"ts-keyword\"\u003efor\u003c/span\u003e i \u003cspan class=\"ts-operator\"\u003e:=\u003c/span\u003e \u003cspan class=\"ts-number\"\u003e0\u003c/span\u003e; i \u003cspan class=\"ts-operator\"\u003e\u0026lt;\u003c/span\u003e n; i\u003cspan class=\"ts-operator\"\u003e++\u003c/span\u003e {"
+              },
+              {
+                "kind": "add",
+                "content": "\t\ttotal += i",
+                "old_num": null,
+                "new_num": 31,
+                "html": "\t\ttotal += i"
+              },
+              {
+                "kind": "add",
+                "content": "\t}",
+                "old_num": null,
+                "new_num": 32,
+                "html": "\t}"
+              },
+              {
+                "kind": "add",
+                "content": "\treturn total",
+                "old_num": null,
+                "new_num": 33,
+                "html": "\t\u003cspan class=\"ts-keyword\"\u003ereturn\u003c/span\u003e total"
+              },
+              {
+                "kind": "add",
+                "content": "}",
+                "old_num": null,
+                "new_num": 34,
+                "html": "}"
+              },
+              {
+                "kind": "add",
+                "content": "",
+                "old_num": null,
+                "new_num": 35
+              },
+              {
+                "kind": "add",
+                "content": "func useHelper() int {",
+                "old_num": null,
+                "new_num": 36,
+                "html": "\u003cspan class=\"ts-keyword\"\u003efunc\u003c/span\u003e \u003cspan class=\"ts-function\"\u003euseHelper\u003c/span\u003e() \u003cspan class=\"ts-type\"\u003eint\u003c/span\u003e {"
+              },
+              {
+                "kind": "add",
+                "content": "\ttotal := helper(3)",
+                "old_num": null,
+                "new_num": 37,
+                "html": "\ttotal \u003cspan class=\"ts-operator\"\u003e:=\u003c/span\u003e \u003cspan class=\"ts-function\"\u003ehelper\u003c/span\u003e(\u003cspan class=\"ts-number\"\u003e3\u003c/span\u003e)"
+              },
+              {
+                "kind": "add",
+                "content": "\treturn total + helper(4)",
+                "old_num": null,
+                "new_num": 38,
+                "html": "\t\u003cspan class=\"ts-keyword\"\u003ereturn\u003c/span\u003e total \u003cspan class=\"ts-operator\"\u003e+\u003c/span\u003e \u003cspan class=\"ts-function\"\u003ehelper\u003c/span\u003e(\u003cspan class=\"ts-number\"\u003e4\u003c/span\u003e)"
+              },
+              {
+                "kind": "add",
+                "content": "}",
+                "old_num": null,
+                "new_num": 39,
+                "html": "}"
+              },
+              {
+                "kind": "add",
+                "content": "",
+                "old_num": null,
+                "new_num": 40
+              },
+              {
+                "kind": "add",
+                "content": "// Table is a lookup table.",
+                "old_num": null,
+                "new_num": 41,
+                "html": "\u003cspan class=\"ts-comment\"\u003e// Table is a lookup table.\u003c/span\u003e"
+              },
+              {
+                "kind": "add",
+                "content": "var Table = map[string]int{",
+                "old_num": null,
+                "new_num": 42,
+                "html": "\u003cspan class=\"ts-keyword\"\u003evar\u003c/span\u003e Table \u003cspan class=\"ts-operator\"\u003e=\u003c/span\u003e \u003cspan class=\"ts-keyword\"\u003emap\u003c/span\u003e[\u003cspan class=\"ts-type\"\u003estring\u003c/span\u003e]\u003cspan class=\"ts-type\"\u003eint\u003c/span\u003e{"
+              },
+              {
+                "kind": "add",
+                "content": "\t\"one\":   1,",
+                "old_num": null,
+                "new_num": 43,
+                "html": "\t\u003cspan class=\"ts-string\"\u003e\u0026#34;one\u0026#34;\u003c/span\u003e:   \u003cspan class=\"ts-number\"\u003e1\u003c/span\u003e,"
+              },
+              {
+                "kind": "add",
+                "content": "\t\"two\":   2,",
+                "old_num": null,
+                "new_num": 44,
+                "html": "\t\u003cspan class=\"ts-string\"\u003e\u0026#34;two\u0026#34;\u003c/span\u003e:   \u003cspan class=\"ts-number\"\u003e2\u003c/span\u003e,"
+              },
+              {
+                "kind": "add",
+                "content": "\t\"three\": 3,",
+                "old_num": null,
+                "new_num": 45,
+                "html": "\t\u003cspan class=\"ts-string\"\u003e\u0026#34;three\u0026#34;\u003c/span\u003e: \u003cspan class=\"ts-number\"\u003e3\u003c/span\u003e,"
+              },
+              {
+                "kind": "add",
+                "content": "\t\"four\":  4,",
+                "old_num": null,
+                "new_num": 46,
+                "html": "\t\u003cspan class=\"ts-string\"\u003e\u0026#34;four\u0026#34;\u003c/span\u003e:  \u003cspan class=\"ts-number\"\u003e4\u003c/span\u003e,"
+              },
+              {
+                "kind": "add",
+                "content": "\t\"five\":  5,",
+                "old_num": null,
+                "new_num": 47,
+                "html": "\t\u003cspan class=\"ts-string\"\u003e\u0026#34;five\u0026#34;\u003c/span\u003e:  \u003cspan class=\"ts-number\"\u003e5\u003c/span\u003e,"
+              },
+              {
+                "kind": "add",
+                "content": "\t\"six\":   6,",
+                "old_num": null,
+                "new_num": 48,
+                "html": "\t\u003cspan class=\"ts-string\"\u003e\u0026#34;six\u0026#34;\u003c/span\u003e:   \u003cspan class=\"ts-number\"\u003e6\u003c/span\u003e,"
+              },
+              {
+                "kind": "add",
+                "content": "\t\"seven\": 7,",
+                "old_num": null,
+                "new_num": 49,
+                "html": "\t\u003cspan class=\"ts-string\"\u003e\u0026#34;seven\u0026#34;\u003c/span\u003e: \u003cspan class=\"ts-number\"\u003e7\u003c/span\u003e,"
+              },
+              {
+                "kind": "add",
+                "content": "\t\"eight\": 8,",
+                "old_num": null,
+                "new_num": 50,
+                "html": "\t\u003cspan class=\"ts-string\"\u003e\u0026#34;eight\u0026#34;\u003c/span\u003e: \u003cspan class=\"ts-number\"\u003e8\u003c/span\u003e,"
+              },
+              {
+                "kind": "add",
+                "content": "\t\"nine\":  9,",
+                "old_num": null,
+                "new_num": 51,
+                "html": "\t\u003cspan class=\"ts-string\"\u003e\u0026#34;nine\u0026#34;\u003c/span\u003e:  \u003cspan class=\"ts-number\"\u003e9\u003c/span\u003e,"
+              },
+              {
+                "kind": "add",
+                "content": "\t\"ten\":   10,",
+                "old_num": null,
+                "new_num": 52,
+                "html": "\t\u003cspan class=\"ts-string\"\u003e\u0026#34;ten\u0026#34;\u003c/span\u003e:   \u003cspan class=\"ts-number\"\u003e10\u003c/span\u003e,"
+              },
+              {
+                "kind": "add",
+                "content": "}",
+                "old_num": null,
+                "new_num": 53,
+                "html": "}"
+              },
+              {
+                "kind": "add",
+                "content": "",
+                "old_num": null,
+                "new_num": 54
+              },
+              {
+                "kind": "add",
+                "content": "func lookup(key string) (int, bool) {",
+                "old_num": null,
+                "new_num": 55,
+                "html": "\u003cspan class=\"ts-keyword\"\u003efunc\u003c/span\u003e \u003cspan class=\"ts-function\"\u003elookup\u003c/span\u003e(\u003cspan class=\"ts-variable-parameter\"\u003ekey\u003c/span\u003e \u003cspan class=\"ts-type\"\u003estring\u003c/span\u003e) (\u003cspan class=\"ts-type\"\u003eint\u003c/span\u003e, \u003cspan class=\"ts-type\"\u003ebool\u003c/span\u003e) {"
+              },
+              {
+                "kind": "add",
+                "content": "\tv, ok := Table[key]",
+                "old_num": null,
+                "new_num": 56,
+                "html": "\tv, ok \u003cspan class=\"ts-operator\"\u003e:=\u003c/span\u003e Table[key]"
+              },
+              {
+                "kind": "add",
+                "content": "\treturn v, ok",
+                "old_num": null,
+                "new_num": 57,
+                "html": "\t\u003cspan class=\"ts-keyword\"\u003ereturn\u003c/span\u003e v, ok"
+              },
+              {
+                "kind": "add",
+                "content": "}",
+                "old_num": null,
+                "new_num": 58,
+                "html": "}"
+              },
+              {
+                "kind": "add",
+                "content": "",
+                "old_num": null,
+                "new_num": 59
+              },
+              {
+                "kind": "add",
+                "content": "func main() {",
+                "old_num": null,
+                "new_num": 60,
+                "html": "\u003cspan class=\"ts-keyword\"\u003efunc\u003c/span\u003e \u003cspan class=\"ts-function\"\u003emain\u003c/span\u003e() {"
+              },
+              {
+                "kind": "add",
+                "content": "\tg := NewGreeter(\"world\")",
+                "old_num": null,
+                "new_num": 61,
+                "html": "\tg \u003cspan class=\"ts-operator\"\u003e:=\u003c/span\u003e \u003cspan class=\"ts-function\"\u003eNewGreeter\u003c/span\u003e(\u003cspan class=\"ts-string\"\u003e\u0026#34;world\u0026#34;\u003c/span\u003e)"
+              },
+              {
+                "kind": "add",
+                "content": "\t_ = g.Greet()",
+                "old_num": null,
+                "new_num": 62,
+                "html": "\t_ \u003cspan class=\"ts-operator\"\u003e=\u003c/span\u003e g.\u003cspan class=\"ts-function\"\u003eGreet\u003c/span\u003e()"
+              },
+              {
+                "kind": "add",
+                "content": "\t_ = useHelper()",
+                "old_num": null,
+                "new_num": 63,
+                "html": "\t_ \u003cspan class=\"ts-operator\"\u003e=\u003c/span\u003e \u003cspan class=\"ts-function\"\u003euseHelper\u003c/span\u003e()"
+              },
+              {
+                "kind": "add",
+                "content": "\t_, _ = lookup(\"two\")",
+                "old_num": null,
+                "new_num": 64,
+                "html": "\t_, _ \u003cspan class=\"ts-operator\"\u003e=\u003c/span\u003e \u003cspan class=\"ts-function\"\u003elookup\u003c/span\u003e(\u003cspan class=\"ts-string\"\u003e\u0026#34;two\u0026#34;\u003c/span\u003e)"
+              },
+              {
+                "kind": "add",
+                "content": "}",
+                "old_num": null,
+                "new_num": 65,
+                "html": "}"
+              }
+            ]
+          }
+        ],
+        "tip_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base_sha": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "base_tree_sha": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "new_blob_lines": 65
+      },
+      "old_name.txt": {
+        "path": "old_name.txt",
+        "old_path": null,
+        "status": "added",
+        "binary": false,
+        "too_large": false,
+        "hunks": [
+          {
+            "old_start": 0,
+            "old_lines": 0,
+            "new_start": 1,
+            "new_lines": 10,
+            "lines": [
+              {
+                "kind": "add",
+                "content": "one",
+                "old_num": null,
+                "new_num": 1
+              },
+              {
+                "kind": "add",
+                "content": "two",
+                "old_num": null,
+                "new_num": 2
+              },
+              {
+                "kind": "add",
+                "content": "three",
+                "old_num": null,
+                "new_num": 3
+              },
+              {
+                "kind": "add",
+                "content": "four",
+                "old_num": null,
+                "new_num": 4
+              },
+              {
+                "kind": "add",
+                "content": "five",
+                "old_num": null,
+                "new_num": 5
+              },
+              {
+                "kind": "add",
+                "content": "six",
+                "old_num": null,
+                "new_num": 6
+              },
+              {
+                "kind": "add",
+                "content": "seven",
+                "old_num": null,
+                "new_num": 7
+              },
+              {
+                "kind": "add",
+                "content": "eight",
+                "old_num": null,
+                "new_num": 8
+              },
+              {
+                "kind": "add",
+                "content": "nine",
+                "old_num": null,
+                "new_num": 9
+              },
+              {
+                "kind": "add",
+                "content": "ten",
+                "old_num": null,
+                "new_num": 10
+              }
+            ]
+          }
+        ],
+        "tip_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base_sha": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "base_tree_sha": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "new_blob_lines": 10
+      }
+    },
+    "err": null,
+    "found": true,
+    "sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08"
+  },
+  "commit/main": {
+    "base": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+    "base_tree": "e93f1716b8e27d4027320cb2430002fc4240940c",
+    "detail": {
+      "Namespace": "acme",
+      "Name": "diffs",
+      "Repo": "acme/diffs",
+      "CSRF": "csrf",
+      "SHA": "2ce8dc1f3bed46d35313c7b601feaa4f8758e6fd",
+      "ShortSHA": "2ce8dc1",
+      "Subject": "readme: say more",
+      "Body": "",
+      "Author": "Fixture",
+      "WhenAbs": "2026-05-20 10:01 UTC",
+      "WhenRel": "",
+      "ParentSHA": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+      "ParentShortSHA": "2b29aa5",
+      "FileCount": 1,
+      "AddedLines": 0,
+      "RemovedLines": 0,
+      "HistoryURL": "/acme/diffs/history/commits",
+      "OnDefault": false,
+      "NewerURL": "",
+      "OlderURL": "",
+      "Landed": null,
+      "DiffViewerSrc": "/dv.js",
+      "BootstrapSrc": "/boot.js",
+      "DiffViewerProps": {
+        "reviewId": "commit",
+        "patchsetNum": 0,
+        "repo": "acme/diffs",
+        "tipSha": "2ce8dc1f3bed46d35313c7b601feaa4f8758e6fd",
+        "base": "parent",
+        "files": [
+          {
+            "path": "README.md",
+            "old_path": null,
+            "status": "modified",
+            "binary": false,
+            "added_lines": 0,
+            "modified_lines": 1,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          }
+        ],
+        "comments": [],
+        "commentsDisabled": true,
+        "diffUrl": "/api/v1/repos/acme/diffs/commit/2ce8dc1f3bed46d35313c7b601feaa4f8758e6fd/diff"
+      },
+      "ModulePreloads": null
+    },
+    "detail_err": null,
+    "diffs": {
+      "README.md": {
+        "path": "README.md",
+        "old_path": null,
+        "status": "modified",
+        "binary": false,
+        "too_large": false,
+        "hunks": [
+          {
+            "old_start": 1,
+            "old_lines": 3,
+            "new_start": 1,
+            "new_lines": 3,
+            "lines": [
+              {
+                "kind": "context",
+                "content": "# demo",
+                "old_num": 1,
+                "new_num": 1,
+                "html": "\u003cspan class=\"ts-punctuation\"\u003e#\u003c/span\u003e demo"
+              },
+              {
+                "kind": "context",
+                "content": "",
+                "old_num": 2,
+                "new_num": 2
+              },
+              {
+                "kind": "del",
+                "content": "hello",
+                "old_num": 3,
+                "new_num": null,
+                "html": "hello"
+              },
+              {
+                "kind": "add",
+                "content": "hello world",
+                "old_num": null,
+                "new_num": 3,
+                "html": "hello world"
+              }
+            ]
+          }
+        ],
+        "tip_sha": "2ce8dc1f3bed46d35313c7b601feaa4f8758e6fd",
+        "base_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
+        "base_tree_sha": "e93f1716b8e27d4027320cb2430002fc4240940c",
+        "new_blob_lines": 3
+      }
+    },
+    "err": null,
+    "found": true,
+    "sha": "2ce8dc1f3bed46d35313c7b601feaa4f8758e6fd"
+  },
+  "commit/u1": {
+    "base": "883dc4dd11a305c961b336a5d6f31f6eb90a936b",
+    "base_tree": "95d1a9976aab81f84234f80656c8642eaaa1554a",
+    "detail": {
+      "Namespace": "acme",
+      "Name": "diffs",
+      "Repo": "acme/diffs",
+      "CSRF": "csrf",
+      "SHA": "dfe0c15f3e4665be47614b2b9d7b68603e184585",
+      "ShortSHA": "dfe0c15",
+      "Subject": "huge: add",
+      "Body": "",
+      "Author": "Fixture",
+      "WhenAbs": "2026-05-20 10:05 UTC",
+      "WhenRel": "",
+      "ParentSHA": "883dc4dd11a305c961b336a5d6f31f6eb90a936b",
+      "ParentShortSHA": "883dc4d",
+      "FileCount": 2,
+      "AddedLines": 39590,
+      "RemovedLines": 0,
+      "HistoryURL": "/acme/diffs/history/commits",
+      "OnDefault": false,
+      "NewerURL": "",
+      "OlderURL": "",
+      "Landed": null,
+      "DiffViewerSrc": "/dv.js",
+      "BootstrapSrc": "/boot.js",
+      "DiffViewerProps": {
+        "reviewId": "commit",
+        "patchsetNum": 0,
+        "repo": "acme/diffs",
+        "tipSha": "dfe0c15f3e4665be47614b2b9d7b68603e184585",
+        "base": "parent",
+        "files": [
+          {
+            "path": "huge.txt",
+            "old_path": null,
+            "status": "added",
+            "binary": false,
+            "added_lines": 39589,
+            "modified_lines": 0,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": true,
+            "auto_collapse_reason": "large diff"
+          },
+          {
+            "path": "notes.txt",
+            "old_path": null,
+            "status": "added",
+            "binary": false,
+            "added_lines": 1,
+            "modified_lines": 0,
+            "removed_lines": 0,
+            "comment_count": 0,
+            "discounted_for_summary": false,
+            "auto_collapse": false,
+            "auto_collapse_reason": ""
+          }
+        ],
+        "comments": [],
+        "commentsDisabled": true,
+        "diffUrl": "/api/v1/repos/acme/diffs/commit/dfe0c15f3e4665be47614b2b9d7b68603e184585/diff"
+      },
+      "ModulePreloads": null
+    },
+    "detail_err": null,
+    "diffs": {
+      "huge.txt": {
+        "path": "huge.txt",
+        "old_path": null,
+        "status": "added",
+        "binary": false,
+        "too_large": true,
+        "hunks": null,
+        "tip_sha": "dfe0c15f3e4665be47614b2b9d7b68603e184585",
+        "base_sha": "883dc4dd11a305c961b336a5d6f31f6eb90a936b",
+        "base_tree_sha": "95d1a9976aab81f84234f80656c8642eaaa1554a"
+      },
+      "notes.txt": {
+        "path": "notes.txt",
+        "old_path": null,
+        "status": "added",
+        "binary": false,
+        "too_large": false,
+        "hunks": [
+          {
+            "old_start": 0,
+            "old_lines": 0,
+            "new_start": 1,
+            "new_lines": 1,
+            "lines": [
+              {
+                "kind": "add",
+                "content": "uncovered",
+                "old_num": null,
+                "new_num": 1
+              }
+            ]
+          }
+        ],
+        "tip_sha": "dfe0c15f3e4665be47614b2b9d7b68603e184585",
+        "base_sha": "883dc4dd11a305c961b336a5d6f31f6eb90a936b",
+        "base_tree_sha": "95d1a9976aab81f84234f80656c8642eaaa1554a",
+        "new_blob_lines": 1
+      }
+    },
+    "err": null,
+    "found": true,
+    "sha": "dfe0c15f3e4665be47614b2b9d7b68603e184585"
+  },
+  "preview/ main .. delta ": {
+    "err": null,
+    "preview": {
+      "Namespace": "",
+      "Name": "",
+      "Title": "",
+      "DefaultTitle": "delta: grow",
+      "HasStats": true,
+      "Commits": 2,
+      "Files": 2,
+      "Added": 4,
+      "Removed": 0,
+      "Problem": ""
+    }
+  },
+  "preview/-x..delta": {
+    "err": null,
+    "preview": {
+      "Namespace": "",
+      "Name": "",
+      "Title": "",
+      "DefaultTitle": "",
+      "HasStats": false,
+      "Commits": 0,
+      "Files": 0,
+      "Added": 0,
+      "Removed": 0,
+      "Problem": "That branch no longer exists."
+    }
+  },
+  "preview/delta..main": {
+    "err": null,
+    "preview": {
+      "Namespace": "",
+      "Name": "",
+      "Title": "",
+      "DefaultTitle": "",
+      "HasStats": false,
+      "Commits": 0,
+      "Files": 0,
+      "Added": 0,
+      "Removed": 0,
+      "Problem": "Other reviews land into main, so it cannot carry a stack of its own. Land or retarget them first."
+    }
+  },
+  "preview/feat..delta": {
+    "err": null,
+    "preview": {
+      "Namespace": "",
+      "Name": "",
+      "Title": "",
+      "DefaultTitle": "",
+      "HasStats": false,
+      "Commits": 0,
+      "Files": 0,
+      "Added": 0,
+      "Removed": 0,
+      "Problem": "That base has open reviews of its own. Pick another base."
+    }
+  },
+  "preview/main..delta": {
+    "err": null,
+    "preview": {
+      "Namespace": "",
+      "Name": "",
+      "Title": "",
+      "DefaultTitle": "delta: grow",
+      "HasStats": true,
+      "Commits": 2,
+      "Files": 2,
+      "Added": 4,
+      "Removed": 0,
+      "Problem": ""
+    }
+  },
+  "preview/main..feat": {
+    "err": null,
+    "preview": {
+      "Namespace": "",
+      "Name": "",
+      "Title": "",
+      "DefaultTitle": "",
+      "HasStats": false,
+      "Commits": 0,
+      "Files": 0,
+      "Added": 0,
+      "Removed": 0,
+      "Problem": "This branch already has a stack. Add to it with gs push."
+    }
+  },
+  "preview/main..main": {
+    "err": null,
+    "preview": {
+      "Namespace": "",
+      "Name": "",
+      "Title": "",
+      "DefaultTitle": "",
+      "HasStats": false,
+      "Commits": 0,
+      "Files": 0,
+      "Added": 0,
+      "Removed": 0,
+      "Problem": "Pick two different branches."
+    }
+  },
+  "preview/main..missing": {
+    "err": null,
+    "preview": {
+      "Namespace": "",
+      "Name": "",
+      "Title": "",
+      "DefaultTitle": "",
+      "HasStats": false,
+      "Commits": 0,
+      "Files": 0,
+      "Added": 0,
+      "Removed": 0,
+      "Problem": "That branch no longer exists."
+    }
+  },
+  "uncovered/feat": {
+    "diffs": {
+      "huge.txt": {
+        "path": "huge.txt",
+        "old_path": null,
+        "status": "added",
+        "binary": false,
+        "too_large": true,
+        "hunks": null,
+        "tip_sha": "dfe0c15f3e4665be47614b2b9d7b68603e184585",
+        "base_sha": "883dc4dd11a305c961b336a5d6f31f6eb90a936b",
+        "base_tree_sha": "95d1a9976aab81f84234f80656c8642eaaa1554a"
+      },
+      "notes.txt": {
+        "path": "notes.txt",
+        "old_path": null,
+        "status": "added",
+        "binary": false,
+        "too_large": false,
+        "hunks": [
+          {
+            "old_start": 0,
+            "old_lines": 0,
+            "new_start": 1,
+            "new_lines": 1,
+            "lines": [
+              {
+                "kind": "add",
+                "content": "uncovered",
+                "old_num": null,
+                "new_num": 1
+              }
+            ]
+          }
+        ],
+        "tip_sha": "dfe0c15f3e4665be47614b2b9d7b68603e184585",
+        "base_sha": "883dc4dd11a305c961b336a5d6f31f6eb90a936b",
+        "base_tree_sha": "95d1a9976aab81f84234f80656c8642eaaa1554a",
+        "new_blob_lines": 1
+      }
+    },
+    "err": null,
+    "files": [
+      {
+        "Path": "huge.txt",
+        "OldPath": "",
+        "Status": "A",
+        "AddedLines": 39589,
+        "ModifiedLines": 0,
+        "RemovedLines": 0,
+        "CommentCount": 0,
+        "DiscountedForSummary": false,
+        "AutoCollapse": true,
+        "AutoCollapseReason": "large diff"
+      },
+      {
+        "Path": "notes.txt",
+        "OldPath": "",
+        "Status": "A",
+        "AddedLines": 1,
+        "ModifiedLines": 0,
+        "RemovedLines": 0,
+        "CommentCount": 0,
+        "DiscountedForSummary": false,
+        "AutoCollapse": false,
+        "AutoCollapseReason": ""
+      }
+    ],
+    "files_err": null,
+    "found": true,
+    "target": {
+      "Segment": {
+        "BranchName": "feat",
+        "BaseSHA": "883dc4dd11a305c961b336a5d6f31f6eb90a936b",
+        "TipSHA": "dfe0c15f3e4665be47614b2b9d7b68603e184585",
+        "ShortSHA": "dfe0c15",
+        "CommitCount": 1,
+        "LatestSubject": "huge: add",
+        "LatestCommitBy": ""
+      },
+      "BaseTreeSHA": "95d1a9976aab81f84234f80656c8642eaaa1554a",
+      "BaseReview": "R2"
+    }
+  },
+  "uncovered/missing": {
+    "err": null,
+    "found": false,
+    "target": {
+      "Segment": {
+        "BranchName": "",
+        "BaseSHA": "",
+        "TipSHA": "",
+        "ShortSHA": "",
+        "CommitCount": 0,
+        "LatestSubject": "",
+        "LatestCommitBy": ""
+      },
+      "BaseTreeSHA": "",
+      "BaseReview": ""
+    }
+  },
+  "uncovered/pr": {
+    "err": null,
+    "found": false,
+    "target": {
+      "Segment": {
+        "BranchName": "",
+        "BaseSHA": "",
+        "TipSHA": "",
+        "ShortSHA": "",
+        "CommitCount": 0,
+        "LatestSubject": "",
+        "LatestCommitBy": ""
+      },
+      "BaseTreeSHA": "",
+      "BaseReview": ""
+    }
+  }
+}

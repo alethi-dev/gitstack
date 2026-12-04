@@ -1,0 +1,300 @@
+package views
+
+// The repo settings page's Issues section: the trackers this repo's issues
+// come from (docs/design/2026-11-24-issue-trackers.md), each with its
+// prefixes, who sees it on a public repo, and whether new issues go to
+// it; and GitStack's own tracker turned off or on. Its forms post through
+// htmx and the handler answers with the section itself.
+
+// RepoSettingsIssues is the Issues section's view-model; nil on the page
+// when the server keeps no issues or the viewer cannot manage the repo.
+type RepoSettingsIssues struct {
+	// Action is the section's POST root: Action+"/{id}",
+	// Action+"/{id}/off", Action+"/on".
+	Action string
+	// Public: the repo is public, so each tracker says who sees it.
+	Public   bool
+	Trackers []RepoSettingsIssueTracker
+	// Off are the built-in trackers turned off, which the section turns
+	// back on.
+	Off []RepoSettingsIssueOff
+	// Notice confirms the change just made; Error is the last save's
+	// refusal, for tracker ErrorID ("" for the section).
+	Notice, Error, ErrorID string
+	// Setups are the connect forms of the outside trackers an owner
+	// connects here (the HTTP kind).
+	Setups []RepoSettingsIssueSetup
+	// ConnectError is the last connect's refusal, ConnectKind the form it
+	// belongs to and ConnectField the field at fault; Values refill it.
+	ConnectError, ConnectKind, ConnectField string
+	Values                                  map[string]string
+}
+
+// RepoSettingsIssueSetup is one kind's connect form.
+type RepoSettingsIssueSetup struct {
+	Kind   string
+	Label  string
+	Fields []RepoSettingsCIField
+}
+
+// RepoSettingsIssueValue is one of a connected tracker's settings, shown
+// on its card.
+type RepoSettingsIssueValue struct {
+	Key, Label, Value string
+}
+
+// RepoSettingsIssueTracker is one tracker of the repo.
+type RepoSettingsIssueTracker struct {
+	ID    string
+	Kind  string
+	Label string
+	// Prefixes are its spellings, space separated, the first canonical
+	// ("I GS"); Example is a reference in it ("I12").
+	Prefixes string
+	Example  string
+	// Public is "true" when people without write see it on a public repo.
+	Public bool
+	// Default: new issues go to it. CanDefault: it files issues.
+	Default, CanDefault bool
+	// Builtin: every repo has it unless turned off (GitStack's own).
+	Builtin bool
+	// Broken: the tracker refused its credentials; Detail says how.
+	Broken bool
+	Detail string
+	// Labels are the repo's labels in this tracker, when their colors are
+	// set here (GitStack's own); each row sets one's color.
+	Labels []RepoSettingsIssueLabel
+	// Connected: an owner connected it here (an HTTP adapter), so the
+	// card checks and removes it. KindLabel is its kind ("HTTP"), Values
+	// its settings, and Secret the signing secret its adapter checks
+	// calls with.
+	Connected bool
+	KindLabel string
+	Values    []RepoSettingsIssueValue
+	Secret    string
+}
+
+// RepoSettingsIssueLabel is one label of a tracker: its chip and its
+// color, "#rrggbb" for the color box.
+type RepoSettingsIssueLabel struct {
+	Chip  IssueLabel
+	Color string
+}
+
+// RepoSettingsIssueOff is a built-in tracker the repo turned off.
+type RepoSettingsIssueOff struct {
+	Kind  string
+	Label string
+}
+
+// RepoIssuesSection is the section on its own, the htmx answer to its
+// forms.
+templ RepoIssuesSection(c *RepoSettingsIssues) {
+	@repoIssuesSection(c)
+}
+
+templ repoIssuesSection(c *RepoSettingsIssues) {
+	<div id="issues-settings" data-issues-section>
+		@settingsSection("issues") {
+			@settingsSectionHead("issues", "Issues") {
+				Where this repo's issues come from. A reference is a tracker's prefix and an issue's key, as in <span class="font-console-mono text-console-ink-80">gs review create --fixes I12</span>.
+			}
+			if c.Notice != "" {
+				<div class={ setCalloutClass(ToneBlue) + " items-center" } role="status" data-issues-notice>
+					@icoCheck("size-3.5 flex-none text-console-blue")
+					<span class="min-w-0 flex-1">{ c.Notice }</span>
+				</div>
+			}
+			if c.Error != "" && c.ErrorID == "" {
+				<p class={ settingsFieldErrorClass() + " m-0" } role="alert" data-issues-error>
+					@settingsAlertIcon()
+					{ c.Error }
+				</p>
+			}
+			for _, t := range c.Trackers {
+				@repoIssueTracker(c, t)
+			}
+			for _, st := range c.Setups {
+				@repoIssueConnectForm(c, st)
+			}
+			for _, o := range c.Off {
+				@settingsCard() {
+					<div class="flex items-center gap-3 px-4 py-3 max-console:flex-wrap" data-issues-off={ o.Kind }>
+						<span class="min-w-0 flex-1 text-[13px] text-console-ink-80">
+							<span class="text-console-ink-95">{ o.Label }</span>
+							<span class={ setTagClass(ToneGray) + " ml-2" }>off</span>
+						</span>
+						<form class="m-0" method="post" action={ templ.URL(c.Action + "/on") } hx-post={ c.Action + "/on" } hx-target="#issues-settings" hx-swap="outerHTML">
+							<input type="hidden" name="kind" value={ o.Kind }/>
+							<button type="submit" class={ setBtnClass("neutral", true) } data-issues-on={ o.Kind }>Turn on</button>
+						</form>
+					</div>
+				}
+			}
+		}
+	</div>
+}
+
+// repoIssueTracker is one tracker's card: its name and state, and the
+// form that sets its prefixes, visibility and whether it is the default.
+templ repoIssueTracker(c *RepoSettingsIssues, t RepoSettingsIssueTracker) {
+	@settingsCard() {
+		<div class="flex items-center gap-3 px-4 py-3 border-b border-console-line max-console:flex-wrap" data-issues-tracker={ t.Kind }>
+			<span class="flex min-w-0 flex-1 items-center gap-2 text-[13px]">
+				<span class="text-console-ink-95">{ t.Label }</span>
+				<span class="font-console-mono text-[12px] text-console-ink-50">{ t.Example }</span>
+				if t.Default {
+					<span class={ setTagClass(ToneBlue) } data-issues-default>default</span>
+				}
+				if t.Connected {
+					<span class={ setTagClass(ToneGray) } data-issues-kind={ t.Kind }>{ t.KindLabel }</span>
+				}
+				if t.Broken {
+					<span class={ setTagClass(ToneRed) }>broken</span>
+				}
+			</span>
+			if t.Connected {
+				<form class="m-0" method="post" action={ templ.URL(c.Action + "/" + t.ID + "/check") } hx-post={ c.Action + "/" + t.ID + "/check" } hx-target="#issues-settings" hx-swap="outerHTML">
+					<button type="submit" class={ setBtnClass("neutral", true) } data-issues-check={ t.ID }>Check</button>
+				</form>
+				<form class="m-0" method="post" action={ templ.URL(c.Action + "/" + t.ID + "/remove") } hx-post={ c.Action + "/" + t.ID + "/remove" } hx-target="#issues-settings" hx-swap="outerHTML" hx-confirm={ "Remove " + t.Label + "? Its issues stop showing here, and the stacks' links to them are deleted. Nothing changes in " + t.Label + "." }>
+					<button type="submit" class={ setBtnClass("danger", true) } data-issues-remove={ t.ID }>Remove</button>
+				</form>
+			}
+			if t.Builtin {
+				<form class="m-0" method="post" action={ templ.URL(c.Action + "/" + t.ID + "/off") } hx-post={ c.Action + "/" + t.ID + "/off" } hx-target="#issues-settings" hx-swap="outerHTML" hx-confirm={ "Turn off " + t.Label + " issues? They stop showing, new ones can't be filed, and its references are refused at push. Nothing is deleted: turning it on brings it all back." }>
+					<button type="submit" class={ setBtnClass("danger", true) } data-issues-turn-off={ t.Kind }>Turn off</button>
+				</form>
+			}
+		</div>
+		if t.Broken && t.Detail != "" {
+			<p class="m-0 flex items-center gap-2 px-4 py-3 border-b border-console-line text-[13px] leading-[1.5] text-console-del">
+				@settingsAlertIcon()
+				<span>{ t.Detail }</span>
+			</p>
+		}
+		if t.Connected {
+			for _, v := range t.Values {
+				@repoCIValueRow(v.Label, v.Value, false, "tracker-"+v.Key)
+			}
+			@repoCIValueRow("Signing secret", t.Secret, true, "tracker-secret")
+		}
+		<form
+			class="m-0 flex flex-col gap-3 px-4 py-3"
+			method="post"
+			action={ templ.URL(c.Action + "/" + t.ID) }
+			hx-post={ c.Action + "/" + t.ID }
+			hx-target="#issues-settings"
+			hx-swap="outerHTML"
+			data-issues-form={ t.Kind }
+		>
+			<div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3 max-console:grid-cols-1">
+				<label class="flex min-w-0 flex-col gap-1.5">
+					<span class="text-[12.5px] text-console-ink-65">Prefixes</span>
+					<input name="prefixes" value={ t.Prefixes } required autocomplete="off" spellcheck="false" class={ setInputClass() } data-issues-prefixes={ t.Kind }/>
+					<span class="text-[12px] leading-[1.45] text-console-ink-50">The first prints; the rest are aliases.</span>
+				</label>
+				if c.Public {
+					<label class="flex min-w-0 flex-col gap-1.5">
+						<span class="text-[12.5px] text-console-ink-65">Visible to</span>
+						<select name="public" class={ settingsSelectClass() + " h-8" } data-issues-public={ t.Kind }>
+							<option value="true" selected?={ t.Public }>Everyone</option>
+							<option value="false" selected?={ !t.Public }>People with write</option>
+						</select>
+					</label>
+				}
+			</div>
+			<div class="flex items-center gap-3 max-console:flex-wrap">
+				if t.CanDefault {
+					<label class="flex items-center gap-1.5 text-[12.5px] text-console-ink-80">
+						<input type="checkbox" name="default" value="true" checked?={ t.Default } data-issues-make-default={ t.Kind }/>
+						New issues go here
+					</label>
+				}
+				<span class="flex-1"></span>
+				if c.Error != "" && c.ErrorID == t.ID {
+					<span class={ settingsFieldErrorClass() + " min-w-0" } role="alert" data-issues-error={ t.Kind }>
+						@settingsAlertIcon()
+						{ c.Error }
+					</span>
+				}
+				<button type="submit" class={ setBtnClass("primary", true) } data-issues-save={ t.Kind }>Save</button>
+			</div>
+		</form>
+		if len(t.Labels) > 0 {
+			@repoIssueLabels(c, t)
+		}
+	}
+}
+
+// repoIssueLabels is a tracker's labels, each with its color: a row per
+// label whose color box saves the new color.
+templ repoIssueLabels(c *RepoSettingsIssues, t RepoSettingsIssueTracker) {
+	<div class="border-t border-console-line px-4 py-3" data-issues-labels={ t.Kind }>
+		<h3 class="m-0 mb-2 text-[12.5px] font-normal text-console-ink-65">Labels</h3>
+		<div class="grid gap-1.5">
+			for _, l := range t.Labels {
+				<form
+					class="m-0 flex items-center gap-3"
+					method="post"
+					action={ templ.URL(c.Action + "/" + t.ID + "/labels") }
+					hx-post={ c.Action + "/" + t.ID + "/labels" }
+					hx-target="#issues-settings"
+					hx-swap="outerHTML"
+					data-issues-label={ l.Chip.Name }
+				>
+					<input type="hidden" name="name" value={ l.Chip.Name }/>
+					<span class="min-w-0 flex-1">
+						@issueLabelChip(l.Chip)
+					</span>
+					<input class="iss-color" type="color" name="color" value={ l.Color } aria-label={ "Color of " + l.Chip.Name }/>
+					<button type="submit" class={ setBtnClass("neutral", true) }>Save</button>
+				</form>
+			}
+		</div>
+	</div>
+}
+
+// repoIssueConnectForm is one outside tracker kind's connect form.
+templ repoIssueConnectForm(c *RepoSettingsIssues, st RepoSettingsIssueSetup) {
+	<form
+		method="post"
+		action={ templ.URL(c.Action + "/connect") }
+		hx-post={ c.Action + "/connect" }
+		hx-target="#issues-settings"
+		hx-swap="outerHTML"
+		class="m-0 flex flex-col gap-2.5 rounded-[3px] border border-console-line-strong bg-console-bg-1 px-[18px] py-3.5 max-console:px-3.5"
+		data-issues-connect={ st.Kind }
+	>
+		<input type="hidden" name="kind" value={ st.Kind }/>
+		<span class="text-[13px] font-medium text-console-ink-95">Connect an { st.Label } tracker</span>
+		<div class="grid grid-cols-2 gap-2 max-console:grid-cols-1">
+			for _, f := range st.Fields {
+				<label class="flex min-w-0 flex-col gap-1.5">
+					<span class="text-[12.5px] text-console-ink-65">{ f.Label }</span>
+					<input name={ f.Key } value={ connectValue(c, st.Kind, f) } required autocomplete="off" spellcheck="false" placeholder={ f.Placeholder } class={ setInputClass() } data-issues-field={ f.Key } aria-invalid?={ c.ConnectKind == st.Kind && c.ConnectField == f.Key }/>
+					if f.Help != "" {
+						<span class="text-[12px] leading-[1.45] text-console-ink-50">{ f.Help }</span>
+					}
+				</label>
+			}
+		</div>
+		<div class="flex items-center gap-3 max-console:flex-wrap">
+			<button type="submit" class={ setBtnClass("primary", false) } data-issues-connect-submit>Connect</button>
+			if c.ConnectError != "" && c.ConnectKind == st.Kind {
+				<span class={ settingsFieldErrorClass() + " min-w-0 flex-1" } role="alert" data-issues-connect-error={ c.ConnectField }>
+					@settingsAlertIcon()
+					{ c.ConnectError }
+				</span>
+			}
+		</div>
+	</form>
+}
+
+// connectValue refills a refused connect form's field.
+func connectValue(c *RepoSettingsIssues, kind string, f RepoSettingsCIField) string {
+	if c.ConnectKind != kind || f.Secret {
+		return ""
+	}
+	return c.Values[f.Key]
+}

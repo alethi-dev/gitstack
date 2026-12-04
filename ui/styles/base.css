@@ -1,0 +1,281 @@
+/* ── Base layer: global resets + console shell foundation ────────────────── *
+ * Element-level rules (*, body, a) cannot be utilities; console-surface base
+ * (.page-console) cannot be utilities either — it must fire on the body
+ * element itself. @font-face lives outside layers (CSS spec requirement).    */
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("/static/fonts/IBMPlexSans-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: optional;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("/static/fonts/IBMPlexSans-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: optional;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("/static/fonts/IBMPlexSans-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: optional;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/static/fonts/IBMPlexMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: optional;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/static/fonts/IBMPlexMono-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: optional;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/static/fonts/IBMPlexMono-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: optional;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    color: var(--color-fg);
+    background: var(--color-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* View-transition: keep the dark bg during htmx-boost swaps on console pages */
+  html.gs-console-transition,
+  html.gs-console-transition body {
+    background: var(--color-console-bg-0);
+  }
+  html.gs-console-transition body.htmx-swapping,
+  html.gs-console-transition body.htmx-settling {
+    min-height: 100vh;
+  }
+
+  /* Review-surface gate. The review rules live in a second stylesheet,
+   * /static/review.css, linked from the body of the pages that need it
+   * (ReviewStylesheet in ui/views/review_stylesheet.templ). A boosted
+   * navigation inserts that link with the swap, so the region it styles
+   * would paint bare until the file loads; instead it stays hidden, and
+   * review.css reveals it. The delayed reveal is the fallback: a stylesheet
+   * that never loads must not leave the page blank. */
+  [data-review-css-gate] {
+    visibility: hidden;
+    animation: gs-review-css-gate 0s linear 3s forwards;
+  }
+  @keyframes gs-review-css-gate {
+    to {
+      visibility: visible;
+    }
+  }
+
+  a {
+    color: var(--color-accent);
+    text-decoration: none;
+  }
+  a:hover {
+    text-decoration: underline;
+  }
+
+  /* Every enabled <button> is a click affordance; disabled ones read as such.
+   * Tailwind v4's preflight leaves buttons at the default cursor, so this base
+   * rule guarantees the pointer site-wide. Utility classes (e.g. cursor-default)
+   * still override it. */
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  /* ── Console surface base ─────────────────────────────────────────────── *
+   * Body-level styles for all dark console pages (.page-console on body).
+   * Must live in @layer base so that utility classes added in markup can
+   * still override individual properties.                                    */
+  .page-console {
+    min-height: 100vh;
+    margin: 0;
+    background: var(--color-console-bg-0);
+    color: var(--color-console-ink-95);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    overflow: hidden;
+    scrollbar-color: var(--color-console-ink-22) var(--color-console-bg-0);
+    scrollbar-width: thin;
+  }
+  .page-console * {
+    scrollbar-color: var(--color-console-ink-22) var(--color-console-bg-0);
+    scrollbar-width: thin;
+  }
+  .page-console::-webkit-scrollbar,
+  .page-console *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  .page-console::-webkit-scrollbar-track,
+  .page-console *::-webkit-scrollbar-track {
+    background: var(--color-console-bg-0);
+  }
+  .page-console::-webkit-scrollbar-thumb,
+  .page-console *::-webkit-scrollbar-thumb {
+    border: 2px solid var(--color-console-bg-0);
+    border-radius: 999px;
+    background: var(--color-console-ink-22);
+  }
+  .page-console::-webkit-scrollbar-thumb:hover,
+  .page-console *::-webkit-scrollbar-thumb:hover {
+    background: var(--color-console-ink-38);
+  }
+  .page-console::-webkit-scrollbar-corner,
+  .page-console *::-webkit-scrollbar-corner {
+    background: var(--color-console-bg-0);
+  }
+
+  /* Reset element defaults inside console surfaces */
+  .page-console a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .page-console a:hover {
+    text-decoration: none;
+  }
+  .page-console button,
+  .page-console input {
+    font: inherit;
+  }
+  .page-console button {
+    appearance: none;
+  }
+  .page-console .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  /* Shared keyboard-focus treatment (#146): one visible outline for every
+   * interactive control on console pages. Components that need a tighter
+   * offset (dense diff controls) keep their own focus-visible utilities,
+   * which override via their later position in the utilities layer. */
+  .page-console a:focus-visible,
+  .page-console button:focus-visible,
+  .page-console summary:focus-visible,
+  .page-console select:focus-visible,
+  .page-console input:focus-visible,
+  .page-console textarea:focus-visible,
+  .page-console [role="button"]:focus-visible {
+    outline: 1px solid var(--color-console-blue);
+    outline-offset: 2px;
+  }
+
+  /* Mobile: allow console surfaces to scroll at narrow viewports */
+  @media (max-width: 820px) {
+    .page-console {
+      overflow: auto;
+    }
+  }
+
+  /* ── Theme overrides ─────────────────────────────────────────────────────
+   * @theme (in @layer theme) holds the dark console palette + the light
+   * legacy palette as the no-attribute fallback. These [data-theme] blocks
+   * live in @layer base, which outranks @layer theme, so they win the token
+   * values. <html> always carries an explicit data-theme (see layout.templ).
+   *   - [data-theme="light"]: console family → light values
+   *   - [data-theme="dark"]:  legacy family  → dark values                  */
+  [data-theme="light"] {
+    /* Surfaces: white content behind code, with cooler, slightly more defined
+     * panel/header steps so the UI reads as structured rather than hazy. */
+    --color-console-bg-0: #ffffff;
+    --color-console-bg-1: #f4f6f9;
+    --color-console-bg-2: #e9edf2;
+    --color-console-bg-3: #dbe0e7;
+    /* Ink ramp: darker muted levels than plain Primer light. The mid/low inks
+     * (ink-65/50/38) carry most of the small mono chrome, so bumping their
+     * contrast is the biggest readability win and kills the washed-out feel. */
+    --color-console-ink-95: #1c2128;
+    --color-console-ink-80: #2f363d;
+    --color-console-ink-65: #47505a;
+    --color-console-ink-50: #59626d;
+    --color-console-ink-38: #78828d;
+    --color-console-ink-22: #aab3bd;
+    /* Borders: stronger than Primer's near-invisible hairlines so panels and
+     * separators actually delineate on white. */
+    --color-console-line: rgba(20, 24, 31, 0.12);
+    --color-console-line-strong: rgba(20, 24, 31, 0.2);
+    --color-console-blue: #0868d1;
+    --color-console-blue-bg: rgba(9, 105, 218, 0.1);
+    --color-console-add: #1a7f37;
+    --color-console-add-bg: rgba(26, 127, 55, 0.1);
+    --color-console-del: #cf222e;
+    --color-console-del-bg: rgba(207, 34, 46, 0.1);
+    --color-console-amber: #9a6700;
+    /* 6.5:1 on white, 5.5:1 on bg-2 and 5.3:1 on its own 9% tint. */
+    --color-console-landed: #6f42c1;
+    --color-console-landed-bg: rgba(111, 66, 193, 0.1);
+    /* Buttons: white text on the darker light accents, and a white raised
+     * secondary with a hairline shadow instead of the dark-tuned glow. */
+    --color-btn-on-fill: #ffffff;
+    --color-btn-secondary: #ffffff;
+    --color-btn-secondary-hover: #f4f6f9;
+    --color-btn-secondary-border: rgba(20, 24, 31, 0.22);
+    --color-btn-secondary-border-hover: rgba(20, 24, 31, 0.34);
+    --shadow-btn-fill: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 0 rgba(20, 24, 31, 0.12);
+    --shadow-btn-raised: 0 1px 0 rgba(20, 24, 31, 0.06);
+    --shadow-btn-pressed: inset 0 1px 2px rgba(20, 24, 31, 0.18);
+  }
+
+  [data-theme="dark"] {
+    --color-fg: #e8eaed;
+    --color-fg-muted: #9ba1ac;
+    --color-bg: #0e1116;
+    --color-bg-subtle: #161a21;
+    --color-bg-hover: #1d222b;
+    --color-border: rgba(255, 255, 255, 0.1);
+    --color-border-hover: rgba(255, 255, 255, 0.24);
+    --color-accent: #5aa0ff;
+    --color-danger: #ef6f6c;
+  }
+
+  /* Toggle shows the icon for the theme you would switch TO. */
+  .gs-theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+  }
+  .gs-theme-icon {
+    display: none;
+  }
+  [data-theme="dark"] .gs-theme-icon-sun {
+    display: inline-flex;
+  }
+  [data-theme="light"] .gs-theme-icon-moon {
+    display: inline-flex;
+  }
+  /* Google's G (GoogleMark): one color on dark, Google's four on light. */
+  [data-theme="dark"] .gs-google-g-color,
+  [data-theme="light"] .gs-google-g-mono {
+    display: none;
+  }
+}

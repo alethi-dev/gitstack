@@ -1,0 +1,74 @@
+/* Design tokens (@theme): light palette, console dark palette, chrome measurements, syntax colors, fonts. */
+@theme {
+  /* Light-mode design tokens */
+  --color-fg: #1f2328;
+  --color-fg-muted: #656d76;
+  --color-bg: #ffffff;
+  --color-bg-subtle: #f6f8fa;
+  --color-bg-hover: #f3f4f6;
+  --color-border: #d0d7de;
+  --color-border-hover: #afb8c1;
+  --color-accent: #0969da;
+  --color-danger: #cf222e;
+  --radius-md: 6px;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Console-surface dark-mode tokens */
+  --color-console-bg-0: #0e1116;
+  --color-console-bg-1: #161a21;
+  --color-console-bg-2: #1d222b;
+  --color-console-bg-3: #252a34;
+  --color-console-ink-95: #e8eaed;
+  --color-console-ink-80: #c8ccd2;
+  --color-console-ink-65: #9ba1ac;
+  --color-console-ink-50: #7a8090;
+  --color-console-ink-38: #5a606e;
+  --color-console-ink-22: #3a4050;
+  --color-console-line: rgba(255, 255, 255, 0.06);
+  --color-console-line-strong: rgba(255, 255, 255, 0.1);
+  --color-console-blue: #5aa0ff;
+  --color-console-blue-bg: rgba(90, 160, 255, 0.1);
+  --color-console-add: #6ad28d;
+  --color-console-add-bg: rgba(106, 210, 141, 0.1);
+  --color-console-del: #ef6f6c;
+  --color-console-del-bg: rgba(239, 111, 108, 0.1);
+  --color-console-amber: #f5b95a;
+  /* Landed: violet, so blue means only links, the current item and the
+   * primary action. Light value in base.css. */
+  --color-console-landed: #9d7cf0;
+  --color-console-landed-bg: rgba(157, 124, 240, 0.1);
+  /* Soft accent tints for text sitting on tinted dark surfaces (alert-box
+   * links, primary-button hover text). Deliberately NOT theme-switched:
+   * they only ever render on surfaces that stay dark-tinted in both themes,
+   * matching the previous hardcoded hex values. */
+  --color-console-amber-soft: #ffd48a;
+  --color-console-blue-soft: #b7d7ff;
+  --color-console-blue-bright: #9ecbff;
+  /* Button surfaces (buttons.css). Filled buttons put on-fill text on an
+   * accent; the secondary button is a raised neutral one step lighter than
+   * any console panel, so it never blends into the surface it sits on.
+   * Light values live in base.css's [data-theme="light"] block. */
+  --color-btn-on-fill: #0b0e12;
+  --color-btn-secondary: #2b313c;
+  --color-btn-secondary-hover: #343b47;
+  --color-btn-secondary-border: rgba(255, 255, 255, 0.16);
+  --color-btn-secondary-border-hover: rgba(255, 255, 255, 0.26);
+  --shadow-btn-fill: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 2px rgba(0, 0, 0, 0.55);
+  --shadow-btn-raised: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-btn-pressed: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  /* Console chrome measurements (issue #145). The topbar height feeds the
+   * shared shell grid; the breakpoint powers the `console:`/`max-console:`
+   * variants (820px — the point where console pages collapse to one column);
+   * the container widths are the standard centered content columns. */
+  --spacing-console-topbar: 48px;
+  --breakpoint-console: 820px;
+  --container-console-sm: 860px;
+  --container-console-md: 920px;
+  --container-console-lg: 1100px;
+  --container-console-xl: 1180px;
+  --font-sans:
+    "IBM Plex Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial,
+    sans-serif;
+  --font-console-mono:
+    "IBM Plex Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}

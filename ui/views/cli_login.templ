@@ -1,0 +1,184 @@
+package views
+
+// CLILoginState picks which version of the gs login confirm page renders.
+type CLILoginState string
+
+const (
+	// CLILoginConfirm asks the signed-in person to approve or deny.
+	CLILoginConfirm CLILoginState = "confirm"
+	// CLILoginApproved follows an approval: gs now holds a token.
+	CLILoginApproved CLILoginState = "approved"
+	// CLILoginDenied follows a denial: gs stays signed out.
+	CLILoginDenied CLILoginState = "denied"
+	// CLILoginGone is an unknown, expired, or already decided login.
+	CLILoginGone CLILoginState = "gone"
+	// CLILoginLocked follows the wrong code that locked the login.
+	CLILoginLocked CLILoginState = "locked"
+)
+
+// CLILoginData is the gs login confirm page (/login/cli).
+type CLILoginData struct {
+	State CLILoginState
+	// CSRF is the session's token; htmx sends it with Approve and Deny.
+	CSRF        string
+	HandshakeID string
+	// Handle is the signed-in account the login would sign gs in as.
+	Handle string
+	// DeviceName is the name gs sent at begin. It is the device's own
+	// claim, so the page labels it as such.
+	DeviceName string
+	Started    TimeLabel
+	// StartIP is the address the login began from, "" when unknown.
+	StartIP string
+	// OtherNetwork is set when StartIP is unknown or differs from this
+	// browser's address.
+	OtherNetwork bool
+	// CodeError is the note under the code field after a refused
+	// Approve, "" for none.
+	CodeError string
+	// AskCode shows the code field. It is false only for a login begun by
+	// a gs too old to print the code (clihandshake.Pending.CodeOptional).
+	AskCode bool
+}
+
+// CLILoginPage renders the gs login confirm page on the sign-in pages'
+// panel. Approve and Deny are separate POST forms; the body's hx-boost
+// sends them through htmx, which attaches the CSRF header.
+templ CLILoginPage(d CLILoginData) {
+	@authPageCSRF(cliLoginTitle(d.State), d.CSRF, "page-console page-login page-cli-login") {
+		<div data-cli-login={ string(d.State) }>
+			switch d.State {
+				case CLILoginConfirm:
+					@cliLoginConfirm(d)
+				case CLILoginApproved:
+					@cliLoginDone("Return to your terminal", "gs is signed in as "+d.Handle+". You can close this tab.")
+				case CLILoginDenied:
+					@cliLoginDone("Login denied", "gs stays signed out. You can close this tab.")
+				case CLILoginLocked:
+					@cliLoginDone("Too many wrong codes", "This login is locked. Run gs login again.")
+				default:
+					@cliLoginDone("This login link has expired", "It was already used, or it is more than 10 minutes old. Run gs login again.")
+			}
+		</div>
+	}
+}
+
+// cliLoginConfirm asks to approve the login: who gs would sign in as, the
+// facts about where it started, the code gs printed in the terminal, and
+// Deny beside Approve. A login from another network warns and makes Deny
+// the primary action; that warning is the defense against a lure that also
+// carries the code. The code field sits in the body but belongs to the
+// Approve form (form="cli-approve"); it is never filled in (see
+// ui/server/handlers_cli_login.go).
+templ cliLoginConfirm(d CLILoginData) {
+	@authHeader("Sign in gs as "+d.Handle+"?", 0)
+	@authBody() {
+		<dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-[3px] border border-console-line bg-console-bg-0 px-3 py-2.5 font-console-mono text-[12px]">
+			<dt class="text-console-ink-50">Device calls itself</dt>
+			<dd class="m-0 break-all text-console-ink-95" data-cli-device>{ d.DeviceName }</dd>
+			<dt class="text-console-ink-50">Started</dt>
+			<dd class="m-0 text-console-ink-95" title={ d.Started.Title }>{ d.Started.Text }</dd>
+			<dt class="text-console-ink-50">From IP</dt>
+			<dd class="m-0 break-all text-console-ink-95" data-cli-ip>
+				if d.StartIP != "" {
+					{ d.StartIP }
+				} else {
+					unknown
+				}
+			</dd>
+		</dl>
+		if d.OtherNetwork {
+			<div role="alert" data-cli-other-network class={ authNoteClass(ToneRed) }>
+				@cliLoginWarningIcon()
+				<span class="min-w-0 flex-1">Started from a different network than this browser. Deny if someone sent you this link or code.</span>
+			</div>
+		}
+		if d.AskCode {
+			<div class="flex flex-col gap-1.5">
+				<label for="cli-code" class={ authLabelClass }>Code from your terminal</label>
+				<input
+					id="cli-code"
+					form="cli-approve"
+					name="code"
+					type="text"
+					required
+					autofocus
+					autocomplete="off"
+					autocapitalize="characters"
+					spellcheck="false"
+					maxlength="16"
+					placeholder="XXXX-XXXX"
+					class={ authInputClass, "uppercase tracking-[0.12em]" }
+					data-cli-code
+					{ cliCodeAttrs(d)... }
+				/>
+				if d.CodeError != "" {
+					<div id="cli-code-error" role="alert" data-cli-code-error class={ authNoteClass(ToneRed) }>
+						@authInfoIcon(authNoteIconClass(ToneRed))
+						<span class="min-w-0 flex-1">{ d.CodeError }</span>
+					</div>
+				}
+			</div>
+		}
+	}
+	@authFooter() {
+		<form method="post" action="/login/cli/deny">
+			<input type="hidden" name="h" value={ d.HandshakeID }/>
+			<button type="submit" class={ "gs-btn", cliLoginButton(d.OtherNetwork) } data-cli-deny>Deny</button>
+		</form>
+		<form id="cli-approve" method="post" action="/login/cli/approve">
+			<input type="hidden" name="h" value={ d.HandshakeID }/>
+			<button type="submit" class={ "gs-btn", cliLoginButton(!d.OtherNetwork) } data-cli-approve>Approve</button>
+		</form>
+	}
+}
+
+// cliLoginDone is a finished login: a title and one line, nothing to press.
+templ cliLoginDone(title, body string) {
+	@authHeader(title, 0) {
+		@authSub(nil) {
+			{ body }
+		}
+	}
+}
+
+templ cliLoginWarningIcon() {
+	<svg class="size-3.5 flex-none mt-[2px] text-console-del" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+		<path d="M8 1.75 15 14.25H1L8 1.75Z"></path>
+		<path d="M8 6.25v3.5M8 12v.25"></path>
+	</svg>
+}
+
+// cliCodeAttrs marks the code field invalid after a refused Approve and
+// points it at the note.
+func cliCodeAttrs(d CLILoginData) templ.Attributes {
+	if d.CodeError == "" {
+		return templ.Attributes{}
+	}
+	return templ.Attributes{"aria-invalid": "true", "aria-describedby": "cli-code-error"}
+}
+
+// cliLoginButton styles Approve and Deny: the safe choice is the primary
+// one. Approve is primary unless the login started from another network,
+// when Deny is. The buttons keep their places either way.
+func cliLoginButton(primary bool) string {
+	if primary {
+		return "gs-btn-primary"
+	}
+	return "gs-btn-secondary"
+}
+
+func cliLoginTitle(s CLILoginState) string {
+	switch s {
+	case CLILoginApproved:
+		return "gs login approved"
+	case CLILoginDenied:
+		return "gs login denied"
+	case CLILoginGone:
+		return "gs login expired"
+	case CLILoginLocked:
+		return "gs login locked"
+	default:
+		return "Approve gs login"
+	}
+}

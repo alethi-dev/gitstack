@@ -1,0 +1,151 @@
+/* Shared console buttons. Every clickable action uses one of these, so a
+ * button never reads as a status pill (tint + uppercase mono text) or as a
+ * bare outline on a panel of the same color.
+ *
+ *   .gs-btn                    base: 32px, mono 12px, sentence case
+ *   .gs-btn-sm                 26px, for dense rows (land menu, thread actions)
+ *   .gs-btn-primary            filled blue: the one main action on a surface
+ *   .gs-btn-land               filled green: land, merge, approve
+ *   .gs-btn-danger             filled red: the final destructive confirm only
+ *   .gs-btn-secondary          raised neutral: everything else
+ *   .gs-btn-secondary-danger   raised neutral with red text: opens or performs
+ *                              a destructive step that is not a final confirm
+ *   .gs-btn-ghost              text only: toolbar-style and quiet row actions
+ *
+ * Colors come from the console tokens plus the --color-btn-* and
+ * --shadow-btn-* tokens (theme.css, light values in base.css), so both
+ * themes follow from the same rules. A palette whose accents don't suit
+ * one on-fill color sets the optional per-fill tokens (vivid.css):
+ * --color-btn-primary-fill / -primary-hover / -on-primary and
+ * --color-btn-land-fill / -on-land; unset, they fall back to the accent
+ * and --color-btn-on-fill. Lives in @layer components: layout
+ * utilities on the same element (w-full, shrink-0) still win, and review.css
+ * rules must not target these buttons with descendant `button` selectors. */
+@layer components {
+  .gs-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-sizing: border-box;
+    height: 32px;
+    padding: 0 14px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0;
+    text-decoration: none;
+    text-transform: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      box-shadow 120ms ease;
+  }
+  .gs-btn:hover {
+    text-decoration: none;
+  }
+  .gs-btn:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 2px;
+  }
+  .gs-btn:disabled,
+  .gs-btn[aria-disabled="true"] {
+    box-shadow: none;
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  .gs-btn-sm {
+    height: 26px;
+    padding: 0 10px;
+    font-size: 11.5px;
+  }
+
+  /* Filled: accent background, on-fill text. Hover mixes toward the ink
+   * (lighter on dark, darker on light); pressed mixes toward black. */
+  .gs-btn-primary {
+    --gs-btn-fill: var(--color-btn-primary-fill, var(--color-console-blue));
+    --gs-btn-on: var(--color-btn-on-primary, var(--color-btn-on-fill));
+  }
+  .gs-btn-land {
+    --gs-btn-fill: var(--color-btn-land-fill, var(--color-console-add));
+    --gs-btn-on: var(--color-btn-on-land, var(--color-btn-on-fill));
+  }
+  .gs-btn-danger {
+    --gs-btn-fill: var(--color-console-del);
+    --gs-btn-on: var(--color-btn-on-fill);
+  }
+  .gs-btn-primary,
+  .gs-btn-land,
+  .gs-btn-danger {
+    border-color: color-mix(in srgb, var(--gs-btn-fill) 82%, #000);
+    background: var(--gs-btn-fill);
+    box-shadow: var(--shadow-btn-fill);
+    color: var(--gs-btn-on);
+    font-weight: 600;
+  }
+  .gs-btn-primary:hover:not(:disabled),
+  .gs-btn-land:hover:not(:disabled),
+  .gs-btn-danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--gs-btn-fill) 86%, var(--color-console-ink-95));
+    color: var(--gs-btn-on);
+  }
+  .gs-btn-primary:hover:not(:disabled) {
+    background: var(
+      --color-btn-primary-hover,
+      color-mix(in srgb, var(--gs-btn-fill) 86%, var(--color-console-ink-95))
+    );
+  }
+  .gs-btn-primary:active:not(:disabled),
+  .gs-btn-land:active:not(:disabled),
+  .gs-btn-danger:active:not(:disabled) {
+    background: color-mix(in srgb, var(--gs-btn-fill) 88%, #000);
+    box-shadow: var(--shadow-btn-pressed);
+  }
+
+  /* Raised neutral. */
+  .gs-btn-secondary,
+  .gs-btn-secondary-danger {
+    border-color: var(--color-btn-secondary-border);
+    background: var(--color-btn-secondary);
+    box-shadow: var(--shadow-btn-raised);
+    color: var(--color-console-ink-95);
+  }
+  .gs-btn-secondary-danger {
+    color: var(--color-console-del);
+  }
+  .gs-btn-secondary:hover:not(:disabled),
+  .gs-btn-secondary-danger:hover:not(:disabled) {
+    border-color: var(--color-btn-secondary-border-hover);
+    background: var(--color-btn-secondary-hover);
+  }
+  .gs-btn-secondary:hover:not(:disabled) {
+    color: var(--color-console-ink-95);
+  }
+  .gs-btn-secondary-danger:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--color-console-del) 55%, transparent);
+    color: var(--color-console-del);
+  }
+  .gs-btn-secondary:active:not(:disabled),
+  .gs-btn-secondary-danger:active:not(:disabled) {
+    background: var(--color-console-bg-3);
+    box-shadow: var(--shadow-btn-pressed);
+  }
+
+  /* Text only. */
+  .gs-btn-ghost {
+    background: transparent;
+    color: var(--color-console-ink-65);
+  }
+  .gs-btn-ghost:hover:not(:disabled) {
+    background: var(--color-console-bg-3);
+    color: var(--color-console-ink-95);
+  }
+  .gs-btn-ghost:active:not(:disabled) {
+    background: var(--color-console-bg-2);
+  }
+}

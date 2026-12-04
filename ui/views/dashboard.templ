@@ -1,0 +1,920 @@
+package views
+
+import (
+	"strconv"
+
+	"github.com/alethi-dev/gitstack/ui"
+)
+
+// The viewer's own namespace home (reached via /dashboard): a compact header
+// with the GitHub import/create entry points, one table that shows either
+// the repositories (scope tabs, filter, sort, server-side pager) or the
+// reviews (the viewer's queue and stacks, dashboard_reviews.templ), and a
+// right column with the viewer's organizations. Data types live in
+// dashboard_types.go.
+
+templ Dashboard(d DashboardPageData) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     "Repos",
+		CSRF:      d.CSRF,
+		BodyClass: "page-console page-namespace page-dashboard",
+		Namespace: d.Handle,
+		ChangelogCard: true,
+		DemoMode:  d.DemoMode,
+	}) {
+		<main class="min-h-0 overflow-auto bg-console-bg-0">
+			<div class="flex flex-col gap-[26px] max-w-[1252px] mx-auto px-9 pt-7 pb-9 max-console:px-4 max-console:pt-6 max-console:pb-16">
+				if d.ReadOnlyBanner != nil {
+					<div data-testid="readonly-banner">
+						@ReadOnlyBanner(*d.ReadOnlyBanner)
+					</div>
+				} else if d.GraceBanner != nil {
+					<div data-testid="grace-banner">
+						@GraceBanner(*d.GraceBanner)
+					</div>
+				}
+				if d.DemoMode {
+					@dashboardDemoStrip()
+				}
+				@dashboardHeader(d)
+				@ContributionChartMount(d.Contributions)
+				if d.Pinned != nil {
+					@PinnedOwnerSection(*d.Pinned)
+				}
+				<div class={ dashLayoutClass() }>
+					@DashboardTableSection(d.Table)
+					<aside class={ dashAsideClass() }>
+						@DashboardSideView(d.Table, false)
+						if d.ShowOrganizations {
+							@dashboardOrgsCard(d)
+						}
+					</aside>
+				</div>
+			</div>
+			<script src={ ui.AssetURL("dashboard-cards.js") } defer></script>
+			<script src={ ui.AssetURL("dashboard-fit.js") } defer></script>
+			if d.Pinned != nil && !d.DemoMode {
+				<script src={ ui.AssetURL("pinned.js") } defer></script>
+			}
+		</main>
+	}
+}
+
+// dashboardHeader is the page header: avatar, display name, the stat line,
+// and the GitHub buttons: Import from GitHub goes to the import page, New
+// repository opens its create flow in a popover.
+templ dashboardHeader(d DashboardPageData) {
+	<div class="relative flex items-center gap-4 max-console:flex-wrap">
+		@dashboardAvatar(d.Handle, d.AvatarURL)
+		<div class="flex-1 min-w-0 flex flex-col gap-[5px]">
+			<h1 class="m-0 text-console-ink-95 text-[24px] font-medium leading-[1.15] tracking-normal">{ dashboardDisplayName(d) }</h1>
+			<div class="flex items-center flex-wrap gap-x-[14px] gap-y-1 text-console-ink-50 font-console-mono text-[12px]">
+				<span>{ "@" + d.Handle }</span>
+				<span id="dashboard-repo-count">{ countLabel(d.Table.Repos.RepoCount, "repository", "repositories") }</span>
+				<span>{ countLabel(len(d.Orgs), "organization", "organizations") }</span>
+			</div>
+		</div>
+		if d.CanImportGitHub || d.CanCreateGitHub {
+			<div class="flex flex-none gap-2">
+				if d.CanImportGitHub {
+					@dashboardImportLink(d.DemoMode)
+				}
+				if d.CanCreateGitHub {
+					@GitHubCreateCard(d.GitHubCreate, d.DemoMode)
+				}
+			</div>
+		}
+	</div>
+}
+
+// dashboardImportLink is the header's Import from GitHub button: a link to
+// the import page (/-/import/github), where every GitHub account the app
+// can see lists its repositories. The demo shows it inert, like its other
+// actions.
+templ dashboardImportLink(demo bool) {
+	if demo {
+		<span id="github-import-link" data-tour="demo-import" class="gs-btn gs-btn-secondary" aria-disabled="true">
+			@GitHubMark("w-[13px] h-[13px] flex-none")
+			<span>Import from GitHub</span>
+		</span>
+	} else {
+		<a id="github-import-link" data-tour="demo-import" class="gs-btn gs-btn-secondary" href="/-/import/github">
+			@GitHubMark("w-[13px] h-[13px] flex-none")
+			<span>Import from GitHub</span>
+		</a>
+	}
+}
+
+// dashboardDemoStrip tells a visitor to the demo whose home they are
+// looking at, and offers the tour from the top of the page.
+templ dashboardDemoStrip() {
+	<div class="flex items-center flex-wrap gap-x-3 gap-y-2 px-[14px] py-[10px] border border-console-blue/30 rounded-[4px] bg-console-blue/[0.06] text-[13px] text-console-ink-80" data-testid="demo-strip">
+		<span class="flex-none w-1.5 h-1.5 rounded-full bg-console-blue" aria-hidden="true"></span>
+		<span class="flex-1 min-w-[220px]">You are viewing GitStack as <span class="font-console-mono text-console-ink-95">{ "@demo" }</span>, an engineer on Acme's payments team. Everything here is sample data, and nothing you click changes it.</span>
+		<a class="gs-btn gs-btn-sm gs-btn-primary" href="?tour=onboarding" hx-boost="false" data-demo-tour-launch>Take the tour</a>
+	</div>
+}
+
+// dashNamespaceMark is a namespace's small square in the dashboard's tabs,
+// rows and Organizations card: the owner's GitHub avatar over the handle's
+// initials, which show if there is no avatar or it fails to load.
+templ dashNamespaceMark(handle, avatarURL, class string) {
+	<span class={ "relative overflow-hidden " + class } aria-hidden="true">
+		{ namespaceAvatar(handle) }
+		if avatarURL != "" {
+			<img class="absolute inset-0 w-full h-full object-cover" src={ avatarURL } alt="" loading="lazy" data-remove-on-error/>
+		}
+	</span>
+}
+
+// dashboardAvatar is a namespace home's header avatar: the GitHub avatar over
+// the handle's initials, which show if the image fails to load.
+templ dashboardAvatar(handle, avatarURL string) {
+	<div class="relative flex-none flex items-center justify-center w-[52px] h-[52px] overflow-hidden border border-console-line-strong rounded-md bg-console-bg-2 text-console-blue font-console-mono text-[20px] font-semibold lowercase">
+		<span>{ namespaceAvatar(handle) }</span>
+		if avatarURL != "" {
+			<img class="c__ns-avatar-img absolute inset-0 w-full h-full object-cover" src={ avatarURL } alt={ handle } data-remove-on-error/>
+		}
+	</div>
+}
+
+// DashboardTableSection is the page's one table in its current view: the
+// Repositories | Reviews tabs, folder style, over a card holding the view's
+// toolbar (its filters as a segmented control, then the text filter and
+// sort) and region. The tabs' links swap this whole section and push the
+// URL.
+templ DashboardTableSection(t DashboardTable) {
+	<section
+		id={ DashboardTableTarget }
+		aria-label={ dashboardTableLabel(t) }
+		class="flex flex-col min-w-0"
+		data-dashboard-view={ dashboardTableView(t) }
+		if t.View == DashboardViewReviews {
+			data-tour="demo-queue"
+		}
+	>
+		if t.Switch.View != "" {
+			@dashboardViewSwitch(t.Switch)
+		} else {
+			<div class="flex items-end">
+				<h2 class={ "m-0 " + dashViewTabClass(true) + " cursor-default" }>Repositories</h2>
+			</div>
+		}
+		<div class="min-w-0 overflow-hidden border border-console-line-strong rounded-[6px] rounded-tl-none bg-console-bg-1" data-dashboard-card>
+			if t.View == DashboardViewReviews {
+				@dashboardReviewsToolbar(t.Reviews)
+				@DashboardReviews(t.Reviews)
+			} else {
+				@dashboardRepoToolbar(t.Repos, t.Switch)
+				@DashboardRepos(t.Repos)
+			}
+		</div>
+	</section>
+}
+
+// dashboardViewSwitch is the table's tabs: Repositories and Reviews, folder
+// style, the shown one joined to the card under it. Each is a link to its
+// view with a count; the Reviews count turns blue while stacks need the
+// viewer, whichever view is shown.
+templ dashboardViewSwitch(sw DashboardViewSwitch) {
+	<div class="flex items-end gap-1 min-w-0" role="tablist" aria-label="Dashboard view" data-dashboard-switch>
+		@dashViewTab(sw.ReposURL, "Repositories", sw.RepoCount, sw.View == DashboardViewRepos, false, "demo-repos")
+		@dashViewTab(sw.ReviewsURL, "Reviews", sw.ReviewCount, sw.View == DashboardViewReviews, sw.ReviewCount > 0, "")
+	</div>
+}
+
+templ dashViewTab(href, label string, count int, active, blue bool, tour string) {
+	<a
+		role="tab"
+		aria-selected={ strconv.FormatBool(active) }
+		class={ dashViewTabClass(active) }
+		href={ templ.URL(href) }
+		hx-get={ href }
+		hx-target={ "#" + DashboardTableTarget }
+		hx-swap="outerHTML"
+		hx-push-url="true"
+		if tour != "" {
+			data-tour={ tour }
+		}
+		data-dashboard-view-tab={ label }
+	>
+		<span>{ label }</span>
+		<span class={ dashViewCountClass(blue) }>{ strconv.Itoa(count) }</span>
+	</a>
+}
+
+// dashViewTabClass is a folder tab: the shown one takes the card's color
+// and border and sits 1px over the card's top edge, hiding it; the others
+// are muted, with a hover state. The tab row is 42px tall; the side
+// column's console:pt-[42px] (dashboard and org home) matches it so the side
+// cards start level with the card's top edge.
+func dashViewTabClass(active bool) string {
+	base := "relative inline-flex items-center gap-2.5 px-[18px] border border-b-0 rounded-t-[6px] font-sans text-[14px] font-semibold no-underline whitespace-nowrap max-console:px-3.5 max-console:text-[13px]"
+	if active {
+		return base + " z-[1] -mb-px h-[43px] border-console-line-strong bg-console-bg-1 text-console-ink-95"
+	}
+	return base + " h-[42px] cursor-pointer border-transparent text-console-ink-50 hover:bg-console-bg-1/60 hover:text-console-ink-95"
+}
+
+// dashViewCountClass is a tab's count badge, blue when blue.
+func dashViewCountClass(blue bool) string {
+	base := "inline-flex items-center justify-center min-w-5 h-5 px-[5px] rounded-[3px] font-console-mono text-[11px] font-semibold"
+	if blue {
+		return base + " bg-console-blue text-console-bg-0"
+	}
+	return base + " bg-console-bg-3 text-console-ink-80"
+}
+
+// dashboardTableView is the view the section shows, "repos" when the page
+// has no switch (an org home a visitor is not a member of).
+func dashboardTableView(t DashboardTable) string {
+	if t.View == DashboardViewReviews {
+		return DashboardViewReviews
+	}
+	return DashboardViewRepos
+}
+
+func dashboardTableLabel(t DashboardTable) string {
+	if t.View == DashboardViewReviews {
+		return "Reviews"
+	}
+	return "Repositories"
+}
+
+// dashboardReviewsToolbar is the Reviews toolbar, the card's top bar: the
+// filters as a segmented control, then the text filter and the sort on the
+// right. It is a GET form, so it works without JS; with htmx the text
+// filter (debounced) and sort swap only #dashboard-reviews and replace the
+// URL. The filters live in their own element so list responses refresh
+// them out of band without touching the input being typed in.
+templ dashboardReviewsToolbar(l DashboardReviewList) {
+	<form
+		id="dashboard-reviews-toolbar"
+		class={ dashToolbarClass() }
+		method="get"
+		action={ templ.URL(l.BaseURL) }
+		hx-get={ l.BaseURL }
+		hx-target={ "#" + DashboardReviewsTarget }
+		hx-swap="outerHTML"
+		hx-replace-url="true"
+		hx-trigger="input changed delay:250ms from:#dashboard-review-filter, search from:#dashboard-review-filter, change from:#dashboard-review-sort, submit"
+	>
+		<input type="hidden" name="view" value={ DashboardViewReviews }/>
+		@dashboardReviewFilters(l, false)
+		<span class="flex-1 max-console:hidden"></span>
+		<label class={ dashSearchClass() }>
+			@icoSearch("w-3 h-3 flex-none")
+			<input
+				id="dashboard-review-filter"
+				aria-keyshortcuts="/"
+				data-slash-focus
+				class="flex-1 min-w-0 border-0 outline-none bg-transparent text-console-ink-95 font-console-mono text-[11px] placeholder:text-console-ink-50"
+				type="search"
+				name="q"
+				value={ l.Query }
+				placeholder="Title, branch, or R-id"
+				aria-label="Filter reviews by title, branch, or review id"
+				autocomplete="off"
+			/>
+			@dashFilterKey()
+		</label>
+		<label class="relative inline-flex items-center">
+			<span class="sr-only">Sort reviews</span>
+			<select
+				id="dashboard-review-sort"
+				name="sort"
+				class={ dashSelectClass() }
+			>
+				<option value={ DashboardReviewsSortPriority } selected?={ l.Sort != DashboardReviewsSortUpdated }>Priority</option>
+				<option value={ DashboardReviewsSortUpdated } selected?={ l.Sort == DashboardReviewsSortUpdated }>Last updated</option>
+			</select>
+		</label>
+		<noscript><button type="submit" class="gs-btn gs-btn-secondary h-[30px]">Apply</button></noscript>
+	</form>
+}
+
+// dashboardReviewFilters renders the filters as a segmented control plus
+// the hidden filter field the toolbar form submits (one sideways-scrolling
+// strip under the search on phones). oob marks the copy appended to list
+// responses.
+templ dashboardReviewFilters(l DashboardReviewList, oob bool) {
+	<div
+		id="dashboard-review-filters"
+		class={ dashSegmentClass() }
+		role="group"
+		aria-label="Show"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		<input type="hidden" name="filter" value={ l.Filter }/>
+		for _, f := range l.Filters {
+			<a
+				class={ dashSegmentItemClass(f.Active) }
+				href={ templ.URL(f.URL) }
+				hx-get={ f.URL }
+				hx-target={ "#" + DashboardReviewsTarget }
+				hx-swap="outerHTML"
+				hx-push-url="true"
+				if f.Active {
+					aria-current="page"
+				}
+				data-dashboard-review-filter={ f.Key }
+			>
+				<span>{ f.Label }</span>
+				<span class={ dashSegmentCountClass(f.Active) }>{ strconv.Itoa(f.Count) }</span>
+			</a>
+		}
+	</div>
+}
+
+// DashboardReviewsFragment answers a Reviews navigation (chip, pager, text
+// filter, sort): the region plus the chips out of band so the active chip,
+// its counts, and the form's hidden filter follow.
+templ DashboardReviewsFragment(l DashboardReviewList) {
+	@DashboardReviews(l)
+	@dashboardReviewFilters(l, true)
+}
+
+// dashboardRepoToolbar is the repo table's toolbar, the card's top bar:
+// the scope tabs as a segmented control, then the filter and the sort on
+// the right. It is a GET form so the filter and sort work without JS; with
+// htmx the filter (debounced) and sort re-render only #dashboard-repos and
+// replace the URL with the new state: typing is refinement, not
+// navigation, so each pause must not add a Back entry. The scopes live in
+// their own element so list responses can refresh them out-of-band without
+// touching the filter input the viewer is typing in. On phones the scopes
+// go under the filter and sort as one sideways-scrolling strip.
+templ dashboardRepoToolbar(l DashboardRepoList, sw DashboardViewSwitch) {
+	<form
+		id="dashboard-repo-toolbar"
+		class={ dashToolbarClass() }
+		method="get"
+		action={ templ.URL(l.BaseURL) }
+		hx-get={ l.BaseURL }
+		hx-target="#dashboard-repos"
+		hx-swap="outerHTML"
+		hx-replace-url="true"
+		hx-trigger="input changed delay:250ms from:#dashboard-repo-filter, search from:#dashboard-repo-filter, change from:#dashboard-repo-sort, submit"
+	>
+		if sw.View != "" {
+			<input type="hidden" name="view" value={ DashboardViewRepos }/>
+		}
+		if len(l.Tabs) > 0 {
+			@dashboardRepoTabs(l, false)
+		}
+		<span class="flex-1 max-console:hidden"></span>
+		<label class={ dashSearchClass() }>
+			@icoSearch("w-3 h-3 flex-none")
+			<input
+				id="dashboard-repo-filter"
+				aria-keyshortcuts="/"
+				data-slash-focus
+				class="flex-1 min-w-0 border-0 outline-none bg-transparent text-console-ink-95 font-console-mono text-[11px] placeholder:text-console-ink-50"
+				type="search"
+				name="q"
+				value={ l.Query }
+				placeholder="Filter repositories"
+				aria-label="Filter repositories"
+				autocomplete="off"
+			/>
+			@dashFilterKey()
+		</label>
+		<label class="relative inline-flex items-center">
+			<span class="sr-only">Sort repositories</span>
+			<select
+				id="dashboard-repo-sort"
+				name="sort"
+				class={ dashSelectClass() }
+			>
+				<option value="push" selected?={ l.Sort != DashboardSortName && l.Sort != DashboardSortStars }>Last push</option>
+				<option value={ DashboardSortStars } selected?={ l.Sort == DashboardSortStars }>Most stars</option>
+				<option value="name" selected?={ l.Sort == DashboardSortName }>Name</option>
+			</select>
+		</label>
+	</form>
+}
+
+// dashboardRepoTabs renders the scope tabs as a segmented control plus the
+// hidden scope field the toolbar form submits. oob marks the copy appended
+// to list responses.
+templ dashboardRepoTabs(l DashboardRepoList, oob bool) {
+	<div
+		id="dashboard-repo-tabs"
+		class={ dashSegmentClass() }
+		role="group"
+		aria-label="Scope"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		<input type="hidden" name="scope" value={ l.Scope }/>
+		for _, tab := range l.Tabs {
+			<a
+				class={ dashSegmentItemClass(tab.Active) }
+				href={ templ.URL(tab.URL) }
+				hx-get={ tab.URL }
+				hx-target="#dashboard-repos"
+				hx-swap="outerHTML"
+				hx-push-url="true"
+				if tab.Active {
+					aria-current="page"
+				}
+				data-dashboard-scope={ tab.Scope }
+			>
+				if tab.Handle != "" {
+					@dashNamespaceMark(tab.Handle, tab.AvatarURL, "inline-flex items-center justify-center w-3.5 h-3.5 rounded-[2px] bg-console-bg-3 text-[7px] font-semibold lowercase " + dashboardTintClass(tab.Tint))
+				}
+				<span>{ tab.Label }</span>
+				<span class={ dashSegmentCountClass(tab.Active) }>{ strconv.Itoa(tab.Count) }</span>
+			</a>
+		}
+	</div>
+}
+
+// dashLayoutClass is the table and the side column next to it. While the
+// side column shows nothing (Repositories, with no other cards) the table
+// takes the full width.
+func dashLayoutClass() string {
+	return "grid grid-cols-[minmax(0,1fr)_272px] gap-9 items-start max-console:grid-cols-1 max-console:gap-7 [&:not(:has(>aside>:not([hidden])))]:grid-cols-1"
+}
+
+// dashAsideClass is the side column, hidden while all its parts are.
+func dashAsideClass() string {
+	return "flex flex-col gap-[18px] min-w-0 console:pt-[42px] [&:not(:has(>:not([hidden])))]:hidden"
+}
+
+// dashToolbarClass is the card's top bar: segmented filters on the left,
+// search and sort on the right, wrapping on narrow screens.
+func dashToolbarClass() string {
+	return "flex items-center flex-wrap gap-x-2.5 gap-y-2 px-3.5 py-3 border-b border-console-line-strong"
+}
+
+// dashSegmentClass is a boxed segmented control, set apart from the folder
+// tabs above it.
+func dashSegmentClass() string {
+	return "inline-flex gap-0.5 p-0.5 min-w-0 border border-console-line-strong rounded-[4px] bg-console-bg-0 max-console:order-last max-console:w-full max-console:overflow-x-auto"
+}
+
+func dashSegmentItemClass(active bool) string {
+	base := "flex-none inline-flex items-center gap-[7px] h-[26px] px-2.5 rounded-[3px] font-console-mono text-[12px] whitespace-nowrap no-underline cursor-pointer"
+	if active {
+		return base + " bg-console-bg-3 text-console-ink-95"
+	}
+	return base + " text-console-ink-50 hover:bg-console-bg-2 hover:text-console-ink-95"
+}
+
+func dashSegmentCountClass(active bool) string {
+	if active {
+		return "text-console-blue"
+	}
+	return "text-console-ink-50"
+}
+
+// dashFilterKey is the "/" hint at a toolbar filter's right edge
+// (shell.js's [data-slash-focus]); phones have no keyboard to press it with.
+templ dashFilterKey() {
+	<kbd class="flex-none min-w-[16px] px-1 rounded-[3px] border border-console-line-strong bg-console-bg-2 text-center text-console-ink-65 font-console-mono text-[10px] leading-4 max-console:hidden" aria-hidden="true">/</kbd>
+}
+
+func dashSearchClass() string {
+	return "flex items-center gap-2 w-[240px] h-[30px] px-[10px] border border-console-line-strong rounded-[3px] bg-console-bg-0 text-console-ink-50 focus-within:border-console-blue/60 max-console:w-auto max-console:flex-1 max-console:min-w-0"
+}
+
+// dashSelectClass is a toolbar's sort select, the search field's height.
+// No letter-spacing: an engine that sizes a select without it clips the
+// widest option's last letter.
+func dashSelectClass() string {
+	return "inline-flex items-center h-[30px] pl-3 pr-7 border border-console-line-strong rounded-[3px] bg-console-bg-2 text-console-ink-80 font-console-mono text-[11px] whitespace-nowrap cursor-pointer select-none appearance-none hover:border-console-blue/45 hover:text-console-ink-95 [background-image:linear-gradient(45deg,transparent_50%,var(--color-console-ink-50)_50%),linear-gradient(135deg,var(--color-console-ink-50)_50%,transparent_50%)] [background-position:calc(100%-13px)_12px,calc(100%-9px)_12px] [background-size:4px_4px,4px_4px] [background-repeat:no-repeat]"
+}
+
+// DashboardRepos is the swappable repo table region: column heads, rows, and
+// the pager. Tab and pager links, the filter, and the sort all target it.
+templ DashboardRepos(l DashboardRepoList) {
+	@dashboardReposRegion(l, false)
+}
+
+// DashboardReposFragment answers a table navigation (tab, pager, filter,
+// sort): the table region plus the tabs out-of-band so the active tab and the
+// form's hidden scope follow.
+templ DashboardReposFragment(l DashboardRepoList) {
+	@dashboardReposRegion(l, false)
+	if len(l.Tabs) > 0 {
+		@dashboardRepoTabs(l, true)
+	}
+}
+
+// DashboardReposOOB refreshes the whole table out-of-band (after a GitHub
+// import or create), including the tabs and the header repo count.
+templ DashboardReposOOB(l DashboardRepoList) {
+	@dashboardReposRegion(l, true)
+	if len(l.Tabs) > 0 {
+		@dashboardRepoTabs(l, true)
+	}
+	<span id="dashboard-repo-count" hx-swap-oob="true">{ countLabel(l.RepoCount, "repository", "repositories") }</span>
+}
+
+templ dashboardReposRegion(l DashboardRepoList, oob bool) {
+	<div
+		id="dashboard-repos"
+		class={ dashRepoTableClass() }
+		data-page={ strconv.Itoa(l.Page) }
+		data-dashboard-fit={ strconv.Itoa(DashboardRepoRowPx) }
+		data-page-size={ strconv.Itoa(l.PageSize) }
+		data-total={ strconv.Itoa(l.Total) }
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		<div class={ dashRepoRowClass() + " py-[9px] border-b border-console-line text-console-ink-50 font-console-mono text-[10px] tracking-[0.12em] uppercase whitespace-nowrap" } data-dashboard-fit-head>
+			<span>Repository</span>
+			<span class="max-console:hidden">Open stacks</span>
+			<span class="text-right">Last push</span>
+			<span></span>
+		</div>
+		if len(l.Rows) == 0 {
+			<p class="col-span-full m-0 px-3.5 py-6 text-console-ink-50 font-console-mono text-[12px]" data-dashboard-empty>{ l.EmptyMessage }</p>
+		}
+		for _, row := range l.Rows {
+			@dashboardRepoRow(row)
+		}
+		<div class="col-span-full flex items-center gap-3 flex-wrap min-h-[52px] px-3.5 py-3" data-dashboard-fit-foot>
+			<span class="text-console-ink-50 font-console-mono text-[11px]" data-dashboard-range>{ dashboardRangeLabel(l) }</span>
+			<span class="flex-1"></span>
+			@dashboardStackLegend()
+			if l.TotalPages > 1 {
+				<nav class="flex gap-1" aria-label="Repository pages">
+					@dashPagerArrow(l.PrevURL, "Previous page", true, "#dashboard-repos", true)
+					for _, p := range l.Pages {
+						if p.Gap {
+							<span class="inline-flex items-center justify-center min-w-7 h-7 text-console-ink-38 font-console-mono text-[11px]" aria-hidden="true">...</span>
+						} else {
+							<a
+								class={ dashPageClass(p.Current) }
+								href={ templ.URL(p.URL) }
+								hx-get={ p.URL }
+								hx-target="#dashboard-repos"
+								hx-swap="outerHTML"
+								hx-push-url="true"
+								if p.Current {
+									aria-current="page"
+								}
+							>{ strconv.Itoa(p.Num) }</a>
+						}
+					}
+					@dashPagerArrow(l.NextURL, "Next page", false, "#dashboard-repos", true)
+				</nav>
+			}
+		</div>
+	</div>
+}
+
+templ dashboardRepoRow(row DashboardRepoRow) {
+	// The repo link stretches over the whole row (after:inset-0), so a click
+	// anywhere opens the repo, as the pointer cursor and the trailing chevron
+	// say; the lock, GitHub mark, checks and stack chips sit above it
+	// (relative z-[1]) so they keep their own targets and tooltips.
+	<div class={ dashRepoRowClass() + " group/drow relative h-[52px] border-b border-console-line cursor-pointer hover:bg-console-bg-2/55" } data-dashboard-repo={ row.Namespace + "/" + row.Name }>
+		<div class="flex items-center gap-[9px] min-w-0 h-[22px]">
+			if row.IconURL != "" {
+				@repoIconMark(row.IconURL, "flex-none w-5 h-5")
+			} else {
+				@dashNamespaceMark(row.Namespace, row.AvatarURL, "flex-none inline-flex items-center justify-center w-5 h-5 rounded-[3px] bg-console-bg-2 font-console-mono text-[9px] font-semibold lowercase " + dashboardTintClass(row.Tint))
+			}
+			<a class="group/repo min-w-0 overflow-hidden text-ellipsis whitespace-nowrap font-console-mono text-[13px] no-underline after:absolute after:inset-0 after:content-[''] focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue focus-visible:outline-offset-[4px]" href={ templ.URL(row.URL) } data-dashboard-repo-link>
+				// Phones show just the name, the namespace kept for screen readers.
+				<span class="text-console-ink-50 max-console:sr-only">{ row.Namespace + "/" }</span><span class="font-semibold text-console-ink-95 group-hover/repo:text-console-blue">{ row.Name }</span>
+			</a>
+			if row.Contributor {
+				<span class="flex-none inline-flex items-center h-[18px] px-[6px] rounded-[3px] border border-console-line-strong bg-console-bg-2 text-console-ink-65 font-console-mono text-[10px] leading-none whitespace-nowrap" data-dashboard-contributor>Contributor</span>
+			}
+			if row.Archived {
+				<span class="flex-none inline-flex items-center h-[18px] px-[6px] rounded-[3px] border border-console-amber/40 text-console-amber font-console-mono text-[10px] leading-none whitespace-nowrap" data-dashboard-archived>archived</span>
+			}
+			if row.Visibility == "private" {
+				<span class="relative z-[1] flex-none inline-flex cursor-default text-console-ink-50" role="img" data-tip="Private" aria-label="Private" data-dashboard-private>
+					@icoLock("w-3 h-3")
+				</span>
+			}
+			if row.GitHubURL != "" {
+				<a
+					class="relative z-[1] flex-none inline-flex items-center gap-1.5 text-console-ink-50 hover:text-console-ink-95"
+					href={ templ.URL(row.GitHubURL) }
+					target="_blank"
+					rel="noopener noreferrer"
+					hx-boost="false"
+					data-tip={ githubLinkTitle("Synced with GitHub", row.GitHubStars) }
+					aria-label={ githubLinkLabel(row.Name, row.GitHubStars) }
+				>
+					@GitHubMark("w-[13px] h-[13px] flex-none")
+					if row.GitHubStars > 0 {
+						@githubStarCount(row.GitHubStars, "text-[11px]")
+					}
+				</a>
+			}
+			@DashboardBranchChecks(row.Checks)
+		</div>
+		<div class="flex items-center gap-2 min-w-0 max-console:hidden" data-dashboard-stacks>
+			for _, chip := range row.Stacks {
+				<a class={ dashStackChipClass(chip.Status) } href={ templ.URL(chip.URL) } title={ chip.Tooltip } data-dashboard-stack={ chip.Status }>
+					<span class={ "flex-none w-1.5 h-1.5 rounded-full " + dashStackDotClass(chip.Status) } aria-hidden="true"></span>
+					<span class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{ StackLabel(ctx, chip.Branch) }</span>
+				</a>
+			}
+			if row.MoreStacks > 0 {
+				<a class="relative z-[1] flex-none inline-flex items-center h-6 px-2 border border-console-line-strong rounded-[2px] bg-console-bg-0 text-console-ink-65 font-console-mono text-[11px] no-underline hover:border-console-blue/60 hover:text-console-ink-95" href={ templ.URL(row.MoreURL) } title="More open stacks">{ "+" + strconv.Itoa(row.MoreStacks) }</a>
+			}
+			if len(row.Stacks) == 0 {
+				<span class="text-console-ink-38 font-console-mono text-[11px]">none</span>
+			}
+		</div>
+		<span class="text-right text-console-ink-50 font-console-mono text-[11px] leading-[22px] whitespace-nowrap" title={ row.LastPushTitle }>{ row.LastPush }</span>
+		@dashRowChevron()
+	</div>
+}
+
+// dashRowChevron is a clickable row's trailing chevron, brighter while the
+// row is hovered.
+templ dashRowChevron() {
+	<span class="inline-flex justify-end text-console-ink-38 group-hover/drow:text-console-ink-80" aria-hidden="true" data-dashboard-row-chevron>
+		@icoChevronRight("w-3.5 h-3.5")
+	</span>
+}
+
+// dashPagerArrow is a previous/next pager control: a link swapping target
+// (pushing the URL when push is set), or a dimmed placeholder at either end.
+templ dashPagerArrow(href string, label string, prev bool, target string, push bool) {
+	if href == "" {
+		<span class={ dashPageClass(false) + " opacity-35 cursor-default" } aria-hidden="true">
+			if prev {
+				@icoChevronLeft("w-3 h-3")
+			} else {
+				@icoChevronRight("w-3 h-3")
+			}
+		</span>
+	} else {
+		<a
+			class={ dashPageClass(false) }
+			href={ templ.URL(href) }
+			hx-get={ href }
+			hx-target={ target }
+			hx-swap="outerHTML"
+			if push {
+				hx-push-url="true"
+			}
+			aria-label={ label }
+		>
+			if prev {
+				@icoChevronLeft("w-3 h-3")
+			} else {
+				@icoChevronRight("w-3 h-3")
+			}
+		</a>
+	}
+}
+
+// dashboardOrgsCard lists the viewer's organizations (each linking to the
+// org's home) and hosts the lazy-loading "New organization" creator.
+templ dashboardOrgsCard(d DashboardPageData) {
+	<section id="organizations-card" aria-label="Organizations" class="overflow-hidden border border-console-line rounded-[4px] bg-console-bg-1">
+		<div class="flex justify-between px-3 py-[9px] border-b border-console-line bg-console-bg-2 text-console-ink-50 font-console-mono text-[10px] tracking-[0.16em] uppercase">
+			<span>Organizations</span>
+			<span>{ strconv.Itoa(len(d.Orgs)) }</span>
+		</div>
+		if len(d.Orgs) > 0 {
+			<ul class="m-0 p-0 list-none" data-org-memberships>
+				for _, o := range d.Orgs {
+					<li data-org-membership={ o.Handle }>
+						<a class="flex items-center gap-[10px] px-3 py-[10px] border-b border-console-line no-underline hover:bg-console-bg-2/55" href={ templ.URL("/" + o.Handle) }>
+							@dashNamespaceMark(o.Handle, o.AvatarURL, "flex-none inline-flex items-center justify-center w-7 h-7 rounded-[4px] bg-console-bg-3 font-console-mono text-[11px] font-semibold lowercase " + dashboardTintClass(o.Tint))
+							<span class="flex-1 min-w-0 flex flex-col gap-0.5">
+								<span class="overflow-hidden text-ellipsis whitespace-nowrap text-console-ink-95 font-console-mono text-[12px]">{ "@" + o.Handle }</span>
+								<span class="text-console-ink-50 font-console-mono text-[10px]"><span data-org-membership-role>{ o.Role }</span>{ " · " + countLabel(o.RepoCount, "repo", "repos") }</span>
+							</span>
+						</a>
+					</li>
+				}
+			</ul>
+		} else {
+			<p class="m-0 px-3 py-[10px] border-b border-console-line text-console-ink-50 text-[12px] leading-[1.5]" data-org-memberships-empty>You are not a member of any organization yet.</p>
+		}
+		if d.CanCreateOrg {
+			<div id="org-create-slot" class="grid gap-[9px] min-w-0 px-3 py-[10px]">
+				<button
+					type="button"
+					class="gs-btn gs-btn-secondary w-full"
+					hx-get={ d.OrgCreate.LoadURL }
+					hx-target="#org-create-slot"
+					hx-swap="innerHTML"
+					data-org-create-open
+				>
+					@icoPlus("w-3 h-3")
+					<span>New organization</span>
+				</button>
+			</div>
+		}
+	</section>
+}
+
+// DashboardSideView is the side column's part that follows the table's
+// view: on Reviews the legend of the rows' stack chips. A view switch
+// refreshes it out of band (oob); on Repositories it stays in the page,
+// empty and hidden, so the next switch has a target. Phones skip it, as
+// they do the legend.
+templ DashboardSideView(t DashboardTable, oob bool) {
+	<div
+		id="dashboard-side-view"
+		class="flex flex-col gap-[18px] min-w-0 max-console:hidden"
+		if oob {
+			hx-swap-oob="true"
+		}
+		if t.View != DashboardViewReviews {
+			hidden
+		}
+	>
+		if t.View == DashboardViewReviews {
+			@dashboardChipLegend()
+		}
+	</div>
+}
+
+// dashboardChipLegend explains the Reviews rows' stack chips with chips
+// toned by the same stackStatusTone, so the legend always matches them: the
+// hue and icon are the top review's CI (columns), the fill is approval
+// (rows). An approved stack whose CI passed is the solid ready-to-land chip.
+templ dashboardChipLegend() {
+	<section aria-label="Stack chip legend" class="flex flex-col gap-3 p-3.5 border border-console-line-strong rounded-[6px] bg-console-bg-1 max-console:hidden" data-dashboard-chip-legend>
+		<span class="text-console-ink-50 font-console-mono text-[10.5px] tracking-[0.14em] uppercase">Stacks</span>
+		<div class="grid grid-cols-[minmax(0,1fr)_repeat(3,44px)] gap-x-1.5 gap-y-2 items-center text-console-ink-80 text-[12px]">
+			<span class="text-console-ink-50 font-console-mono text-[10px] uppercase tracking-[0.1em]">CI</span>
+			for _, ci := range dashLegendCI {
+				<span class="text-center text-console-ink-50 font-console-mono text-[10px]">{ ci }</span>
+			}
+			<span>needs LGTM</span>
+			for _, ci := range dashLegendCI {
+				@dashLegendChip(stackStatus{CI: ci})
+			}
+			<span>approved</span>
+			for _, ci := range dashLegendCI {
+				@dashLegendChip(stackStatus{CI: ci, Approved: true, AllLGTM: true})
+			}
+		</div>
+		<span class="text-console-ink-65 text-[11.5px]">Solid green is ready to land.</span>
+	</section>
+}
+
+// dashLegendCI are the legend's CI columns, in the order a run goes.
+var dashLegendCI = []string{stackCIPassed, stackCIRunning, stackCIFailing}
+
+// dashLegendChip is a sample stack chip: the real chip's tone and icon,
+// without an R-id.
+templ dashLegendChip(st stackStatus) {
+	<span class={ "justify-self-center flex-none inline-flex items-center justify-center w-[30px] h-[22px] rounded " + stackStatusTone(st) } title={ dashLegendChipTitle(st) } data-ci={ st.CI } data-lgtm={ st.LGTM() }>
+		@stackStatusIcon(st.CI)
+		<span class="sr-only">{ dashLegendChipTitle(st) }</span>
+	</span>
+}
+
+// dashLegendChipTitle names a sample chip's state, as the real chip's
+// tooltip does.
+func dashLegendChipTitle(st stackStatus) string {
+	if st.Ready() {
+		return "Ready to land"
+	}
+	if st.Approved {
+		return stackCILabels[st.CI] + " · approved"
+	}
+	return stackCILabels[st.CI] + " · needs LGTM"
+}
+
+// dashboardStackLegend explains the repo table's stack chip dots, in the
+// table's footer.
+templ dashboardStackLegend() {
+	<div aria-label="Stack legend" role="group" class="flex items-center flex-wrap gap-x-3.5 gap-y-1 text-console-ink-50 font-console-mono text-[11px] max-[1100px]:hidden">
+		for _, status := range []string{DashboardStackNeedsYou, DashboardStackFailing, DashboardStackPending, DashboardStackReady} {
+			<span class="inline-flex items-center gap-1.5">
+				<span class={ "flex-none w-1.5 h-1.5 rounded-full " + dashStackDotClass(status) } aria-hidden="true"></span>
+				{ DashboardStackLabel(status) }
+			</span>
+		}
+	</div>
+}
+
+// DashboardStackLabel spells a stack chip status out, for the legend and the
+// chip tooltips.
+func DashboardStackLabel(status string) string {
+	switch status {
+	case DashboardStackNeedsYou:
+		return "needs your review"
+	case DashboardStackFailing:
+		return "CI failing"
+	case DashboardStackPending:
+		return "CI running"
+	case DashboardStackReady:
+		return "ready to land"
+	default:
+		return "in review"
+	}
+}
+
+func dashStackDotClass(status string) string {
+	switch status {
+	case DashboardStackNeedsYou:
+		return "bg-console-blue"
+	case DashboardStackFailing:
+		return "bg-console-del"
+	case DashboardStackPending:
+		return "bg-console-amber"
+	case DashboardStackReady:
+		return "bg-console-add"
+	default:
+		return "bg-console-ink-50"
+	}
+}
+
+// dashStackChipClass frames a stack chip; one that needs the viewer gets a
+// blue outline and tint.
+func dashStackChipClass(status string) string {
+	base := "relative z-[1] inline-flex items-center gap-[7px] min-w-0 max-w-[160px] h-6 px-2 border rounded-[2px] font-console-mono text-[11px] no-underline hover:border-console-blue/60 hover:text-console-ink-95"
+	if status == DashboardStackNeedsYou {
+		return base + " border-console-blue/55 bg-console-blue/8 text-console-ink-80"
+	}
+	return base + " border-console-line-strong bg-console-bg-0 text-console-ink-65"
+}
+
+func dashboardDisplayName(d DashboardPageData) string {
+	if d.DisplayName != "" {
+		return d.DisplayName
+	}
+	return d.Handle
+}
+
+// dashboardRangeLabel is the pager's "1-10 of 34".
+func dashboardRangeLabel(l DashboardRepoList) string {
+	if l.Total == 0 {
+		return "0 of 0"
+	}
+	return strconv.Itoa(l.From) + "-" + strconv.Itoa(l.To) + " of " + strconv.Itoa(l.Total)
+}
+
+// dashboardTintClass colors a namespace's initials: the viewer's own
+// namespace (tint 0) in blue, then each org in turn.
+func dashboardTintClass(tint int) string {
+	if tint < 0 {
+		return "text-console-ink-65"
+	}
+	if tint == 0 {
+		return "text-console-blue"
+	}
+	switch (tint - 1) % 4 {
+	case 0:
+		return "text-console-add"
+	case 1:
+		return "text-console-amber"
+	case 2:
+		return "text-console-blue-soft"
+	default:
+		return "text-console-ink-80"
+	}
+}
+
+// dashRepoTableClass lays out the repo table's columns: repository, open
+// stacks, last push, chevron. The repository column is as wide as the
+// longest name on the page, so names truncate only once the stacks column
+// is down to a single short chip; narrow screens drop the stacks column.
+func dashRepoTableClass() string {
+	return "grid grid-cols-[minmax(0,max-content)_minmax(96px,1fr)_76px_14px] gap-x-5 min-w-0 max-console:grid-cols-[minmax(0,1fr)_auto_14px] max-console:gap-x-3"
+}
+
+// dashRepoRowClass makes a head or body row span the table and line up with
+// its columns.
+func dashRepoRowClass() string {
+	return "col-span-full grid grid-cols-subgrid items-center px-3.5"
+}
+
+// dashPopoverClass positions a header button's flow panel under it. On narrow
+// screens the button's <details> goes static (dashPopoverAnchorClass), so the
+// panel spans the header instead of hanging off the screen edge.
+func dashPopoverClass() string {
+	return "absolute right-0 top-[calc(100%+8px)] z-40 w-[320px] overflow-hidden border border-console-line-strong rounded-[4px] bg-console-bg-1 shadow-[0_8px_24px_rgba(0,0,0,0.45)] max-console:left-0 max-console:w-auto"
+}
+
+func dashPopoverAnchorClass() string {
+	return "relative max-console:static"
+}
+
+func dashTabClass(active bool) string {
+	base := "inline-flex items-center gap-[7px] h-7 px-2.5 border rounded-[3px] font-console-mono text-[11px] whitespace-nowrap no-underline hover:text-console-ink-95"
+	if active {
+		return base + " border-console-line-strong bg-console-bg-2 text-console-ink-95"
+	}
+	return base + " border-transparent bg-transparent text-console-ink-65"
+}
+
+func dashPageClass(current bool) string {
+	base := "inline-flex items-center justify-center min-w-7 h-7 px-2 border rounded-[3px] font-console-mono text-[11px] no-underline"
+	if current {
+		return base + " border-console-blue/50 bg-console-blue/12 text-console-blue"
+	}
+	return base + " border-console-line-strong bg-transparent text-console-ink-65 hover:border-console-blue/45 hover:text-console-ink-95"
+}

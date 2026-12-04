@@ -1,0 +1,611 @@
+package views
+
+import "strconv"
+
+// The admin console's storage pages: /admin/storage (the storage core's
+// counts and every repo's state) and /admin/storage/{ns}/{name} (one repo
+// explained, the `gsadmin storage explain -v` view). Read only: no control
+// here changes anything. Every class lives in this file so the Tailwind
+// source scan sees it.
+
+// AdminStoragePause is a standing delete pause.
+type AdminStoragePause struct {
+	By     string
+	Reason string
+	// Since is its age ("3m ago"), At the full time.
+	Since string
+	At    string
+}
+
+// AdminStorageCoreRow is one row of the Storage core group: what it is,
+// one mono line of its state, and a dot when it needs a look.
+type AdminStorageCoreRow struct {
+	Key  string
+	Name string
+	Line string
+	Tone SettingsTone
+}
+
+// AdminStorageRow is one repo row of /admin/storage.
+type AdminStorageRow struct {
+	// Repo is ns/name, or the id of a repo only the storage holds; URL is
+	// its explain page, "" for an id-only repo.
+	Namespace string
+	Name      string
+	ID        string
+	URL       string
+	// State is matching, behind, mismatched or deleted.
+	State   string
+	Version string
+	// LastFullCheck is the last passing full check, LastCheck the last
+	// passing check of either speed; each Title is the full time.
+	LastFullCheck      string
+	LastFullCheckTitle string
+	LastCheck          string
+	LastCheckTitle     string
+	// Problem is the row's short problem label as tokens (a Strong token
+	// is data, set in mono), never a sentence; empty draws a dash.
+	// ProblemKind is its gitserver kind, ProblemTone its chip tone ("red",
+	// "amber"; "" for plain text, a fact rather than a problem), and
+	// ProblemTitle the full text, the tooltip.
+	Problem      []SettingsRailPart
+	ProblemKind  string
+	ProblemTone  string
+	ProblemTitle string
+}
+
+// AdminStorageData is the /admin/storage view-model.
+type AdminStorageData struct {
+	// Unavailable: the server is wired without the storage provider or
+	// its read failed. Off: the server has no storage view (tests).
+	Unavailable bool
+	Off         bool
+	// NotLinked says why every delete is refused when the bucket is not
+	// linked to the database (gsadmin storage bind); "" once it is.
+	NotLinked string
+	// DeletesOff is true where this deployment has not turned the
+	// deleting jobs' deletes on (GITSTACK_STORAGE_DELETES).
+	DeletesOff bool
+	Pause      *AdminStoragePause
+	// Segments filter the repos by state (?state=), each with its count;
+	// Aside is the section head's "3 of 4 matching".
+	Segments []AdminSegment
+	Aside    string
+	// Rows are the repos in the selected segment; Total counts every repo.
+	Rows  []AdminStorageRow
+	Total int
+	// Core is the storage core's own state: the writer, its caches, the
+	// replays and leases, and the scheduled jobs' last runs.
+	Core []AdminStorageCoreRow
+}
+
+// AdminStorageProblem is one problem with its fix.
+type AdminStorageProblem struct {
+	// Severity is "fail" or "warn".
+	Severity string
+	Code     string
+	// Title names the problem in a few words; Action is at most one short
+	// line of what to do, "" for none.
+	Title  string
+	Action string
+	// What is the storage's full sentence, Fix the command to run and
+	// Guide the runbook section, all behind a closed Details.
+	What  string
+	Fix   string
+	Guide string
+}
+
+// AdminStorageCell is one cell of a detail table; Tone tints it ("fail",
+// "warn", "ok" or "").
+type AdminStorageCell struct {
+	Text  string
+	Title string
+	Tone  string
+}
+
+// AdminStorageTable is one table of the deep dive.
+type AdminStorageTable struct {
+	Key     string
+	Title   string
+	Columns []string
+	Rows    [][]AdminStorageCell
+}
+
+// AdminStorageStateRow is one row of a repo page's State group: a name
+// with its value on the right (mono, Title its tooltip; Tone draws it as
+// a chip of that tone), or with Text under the name, wrapping, for a long
+// text such as a check's error.
+type AdminStorageStateRow struct {
+	Key   string
+	Label string
+	Value string
+	Title string
+	Tone  string
+	Text  string
+}
+
+// AdminStorageRepoData is the /admin/storage/{ns}/{name} view-model.
+type AdminStorageRepoData struct {
+	Unavailable bool
+	Off         bool
+	Namespace   string
+	Name        string
+	ID          string
+	State       string
+	// StateRows explain the head's state chip: what is wrong and its
+	// dates, with any error text in a row of its own; none hides the
+	// group.
+	StateRows []AdminStorageStateRow
+	// NotReady says why the explanation is missing (it timed out, or the
+	// storage could not answer); "" when it is whole.
+	NotReady string
+	Pause    *AdminStoragePause
+	Problems []AdminStorageProblem
+	// The explain view's groups, one row each; Replays is the repo's
+	// pushes waiting for their replay (empty hides the section) and
+	// ReplaysAside its count.
+	Overview     []AdminStat
+	Checks       []AdminStat
+	Packs        []AdminStat
+	Replays      []AdminStat
+	ReplaysAside string
+	Anomalies    []string
+	// Detail is the `-v` deep dive, one table each.
+	Detail []AdminStorageTable
+}
+
+templ AdminStoragePage(head AdminHeader, data AdminStorageData) {
+	@adminSectionsShell(head, "Storage", "storage") {
+		@adminSection("storage", "Storage", adminStorageAside(data)) {
+			if data.Unavailable {
+				@adminDataUnavailable()
+			} else if data.Off {
+				@adminStorageOff()
+			} else {
+				if data.Pause != nil {
+					@adminStoragePauseBanner(*data.Pause)
+				}
+				if data.NotLinked != "" {
+					@adminStorageNotLinkedBanner(data.NotLinked)
+				}
+				if data.DeletesOff {
+					@adminStorageDeletesOffBanner()
+				}
+				<div class="flex min-w-0">
+					@adminSegmentedFilter("Show repos", data.Segments)
+				</div>
+				if len(data.Rows) == 0 {
+					if data.Total == 0 {
+						@adminEmptyRows("No repos.")
+					} else {
+						@adminEmptyRows("No repos in this state.")
+					}
+				} else {
+					<div class="relative overflow-x-auto rounded border border-console-line-strong bg-console-bg-1">
+						<table class={ settingsTableClass() }>
+							<caption class="sr-only">Repositories in the storage core</caption>
+							<thead>
+								<tr class="bg-console-bg-2 border-b border-console-line">
+									<th scope="col" class={ settingsTableHeadCellClass() }>Repo</th>
+									<th scope="col" class={ settingsTableHeadCellClass() }>State</th>
+									<th scope="col" class={ settingsTableHeadCellClass() + " text-right" }>Version</th>
+									<th scope="col" class={ settingsTableHeadCellClass() }>Full check</th>
+									<th scope="col" class={ settingsTableHeadCellClass() }>Last check</th>
+									<th scope="col" class={ settingsTableHeadCellClass() }>Problems</th>
+									<th scope="col" class={ settingsTableHeadCellClass() }><span class="sr-only">Open</span></th>
+								</tr>
+							</thead>
+							<tbody>
+								for _, row := range data.Rows {
+									@adminStorageTableRow(row)
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+				@adminListsScript()
+			}
+		}
+		if len(data.Core) > 0 {
+			@adminSection("core", "Storage core", nil) {
+				@adminRowGrid() {
+					for _, c := range data.Core {
+						@adminRow(AdminRow{Title: c.Name, Dot: c.Tone, Sub: c.Line, MonoSub: true, Attrs: templ.Attributes{"data-admin-storage-core": c.Key}})
+					}
+				}
+			}
+		}
+	}
+}
+
+// adminStorageAside is the Storage head's aside, nil while the storage
+// has nothing to count.
+func adminStorageAside(data AdminStorageData) templ.Component {
+	if data.Aside == "" {
+		return nil
+	}
+	return adminAside(data.Aside)
+}
+
+templ adminStorageTableRow(row AdminStorageRow) {
+	<tr data-admin-storage-repo={ adminStorageRowKey(row) } data-state={ row.State } data-admin-row?={ row.URL != "" } class={ adminStorageRowClass(row) }>
+		<td class="px-3.5 py-2.5">
+			if row.URL != "" {
+				<a class={ adminRowLinkClass() } href={ templ.URL(row.URL) } data-admin-row-link><span class="text-console-ink-65">{ row.Namespace }/</span><span class="text-console-ink-95 font-medium">{ row.Name }</span></a>
+			} else {
+				<span class="text-console-ink-65 font-console-mono text-[12px] whitespace-normal break-all" title="Only the storage holds this repo">{ row.ID }</span>
+			}
+		</td>
+		<td class="px-3.5 py-2.5">
+			@adminStorageStateChip(row.State)
+		</td>
+		<td class="px-3.5 py-2.5 text-right text-console-ink-80 font-console-mono text-[12px]">{ row.Version }</td>
+		<td class="px-3.5 py-2.5 text-console-ink-65 font-console-mono text-[12px]" title={ row.LastFullCheckTitle }>{ row.LastFullCheck }</td>
+		<td class="px-3.5 py-2.5 text-console-ink-65 font-console-mono text-[12px]" title={ row.LastCheckTitle }>{ row.LastCheck }</td>
+		<td class="px-3.5 py-2.5 whitespace-nowrap" title={ row.ProblemTitle } data-admin-storage-problem={ row.ProblemKind }>
+			if len(row.Problem) == 0 {
+				<span class="text-console-ink-38">-</span>
+			} else if row.ProblemTone != "" {
+				<span class={ adminChipToneClass(row.ProblemTone) }>
+					@adminStorageParts(row.Problem, "font-semibold")
+				</span>
+			} else {
+				<span class="font-console-mono text-[12px] text-console-ink-80">
+					@adminStorageParts(row.Problem, "")
+				</span>
+			}
+		</td>
+		if row.URL != "" {
+			@adminRowChevron()
+		} else {
+			<td class="w-8 pl-1 pr-3 py-2"></td>
+		}
+	</tr>
+}
+
+func adminStorageRowKey(row AdminStorageRow) string {
+	if row.Name != "" {
+		return row.Namespace + "/" + row.Name
+	}
+	return row.ID
+}
+
+func adminStorageRowClass(row AdminStorageRow) string {
+	if row.URL == "" {
+		return "border-b border-console-line last:border-b-0"
+	}
+	return adminRowClass(row.State == "mismatched")
+}
+
+// adminStorageParts is a problem label's tokens, a space between each;
+// strong is the class of a Strong token (data), "" to set it like the
+// rest.
+templ adminStorageParts(parts []SettingsRailPart, strong string) {
+	for i, p := range parts {
+		if i > 0 {
+			{ " " }
+		}
+		if p.Strong && strong != "" {
+			<span class={ strong }>{ p.Text }</span>
+		} else {
+			{ p.Text }
+		}
+	}
+}
+
+// adminStorageStateChip is a repo's state: a square chip with its mark
+// and one word, so the state never rests on color.
+templ adminStorageStateChip(state string) {
+	<span class={ adminChipToneClass(adminStorageStateTone(state)) } data-admin-storage-state={ state }>
+		switch state {
+			case "matching":
+				@icoCheck("size-[11px] flex-none")
+			case "behind":
+				@icoClock("size-[11px] flex-none")
+			case "mismatched":
+				@icoX("size-[11px] flex-none")
+			default:
+				@icoCircleMinus("size-[11px] flex-none")
+		}
+		{ adminStorageStateLabel(state) }
+	</span>
+}
+
+func adminStorageStateLabel(state string) string {
+	switch state {
+	case "matching":
+		return "Matching"
+	case "behind":
+		return "Behind"
+	case "mismatched":
+		return "Mismatched"
+	case "deleted":
+		return "Deleted"
+	}
+	return "Unknown"
+}
+
+func adminStorageStateTone(state string) string {
+	switch state {
+	case "matching":
+		return "green"
+	case "behind":
+		return "amber"
+	case "mismatched":
+		return "red"
+	}
+	return ""
+}
+
+// adminStoragePauseBanner is the delete pause, as loud as the overview's
+// failing banner.
+templ adminStoragePauseBanner(p AdminStoragePause) {
+	<section class={ adminBannerClass("warn") } aria-label="Deletes paused" data-admin-storage-pause>
+		@icoWarnTriangle("w-4 h-4 mt-0.5 shrink-0 text-console-amber")
+		<div class="min-w-0 flex-1">
+			<h3 class="m-0 text-console-ink-95 text-[15px] font-semibold leading-snug">Deletes paused</h3>
+			<p class="m-0 mt-1 text-console-ink-80 text-[13px] leading-snug [overflow-wrap:anywhere]" data-admin-storage-pause-reason>{ p.Reason }</p>
+			<p class="m-0 mt-1.5 text-console-ink-50 font-console-mono text-[11px]" title={ p.At }>by { p.By }, { p.Since }</p>
+		</div>
+	</section>
+}
+
+// adminStorageNotLinkedBanner is a bucket no operator has linked to the
+// database yet: every delete is refused until the bind.
+templ adminStorageNotLinkedBanner(why string) {
+	<section class={ adminBannerClass("warn") } aria-label="Not linked" data-admin-storage-notlinked>
+		@icoWarnTriangle("w-4 h-4 mt-0.5 shrink-0 text-console-amber")
+		<div class="min-w-0 flex-1">
+			<h3 class="m-0 text-console-ink-95 text-[15px] font-semibold leading-snug">Not linked</h3>
+			<p class="m-0 mt-1 text-console-ink-80 font-console-mono text-[11px] leading-snug [overflow-wrap:anywhere]" data-admin-storage-notlinked-reason>{ why }</p>
+			<p class="m-0 mt-1.5 text-console-ink-50 font-console-mono text-[11px]">gsadmin storage bind</p>
+		</div>
+	</section>
+}
+
+// adminStorageDeletesOffBanner is a deployment whose deleting jobs run
+// dry: deletes are on only where GITSTACK_STORAGE_DELETES=on.
+templ adminStorageDeletesOffBanner() {
+	<section class={ adminBannerClass("warn") } aria-label="Deletes off" data-admin-storage-deletesoff>
+		@icoInfo("w-4 h-4 mt-0.5 shrink-0 text-console-amber")
+		<div class="min-w-0 flex-1">
+			<h3 class="m-0 text-console-ink-95 text-[15px] font-semibold leading-snug">Deletes off (this deployment)</h3>
+			<p class="m-0 mt-1.5 text-console-ink-50 font-console-mono text-[11px]">GITSTACK_STORAGE_DELETES=on</p>
+		</div>
+	</section>
+}
+
+templ adminStorageNotReady(why string) {
+	<section class={ adminBannerClass("fail") } aria-label="Storage not connected" data-admin-storage-notready>
+		@icoCircleX("w-4 h-4 mt-0.5 shrink-0 text-console-del")
+		<div class="min-w-0 flex-1">
+			<h3 class="m-0 text-console-ink-95 text-[15px] font-semibold leading-snug">Storage not connected</h3>
+			<p class="m-0 mt-1 text-console-ink-80 font-console-mono text-[11px] leading-snug [overflow-wrap:anywhere]">{ why }</p>
+		</div>
+	</section>
+}
+
+templ adminStorageOff() {
+	<p class="m-0 p-3 border border-dashed border-console-line-strong rounded text-console-ink-50 font-console-mono text-xs" data-admin-storage-off>This server has no storage view.</p>
+}
+
+templ AdminStorageRepoPage(head AdminHeader, data AdminStorageRepoData) {
+	@adminSectionsShell(head, "Storage: "+adminStorageRepoTitle(data), "storage") {
+		<div class="flex flex-col gap-4 min-w-0">
+			@adminRepoHead("Storage", "/admin/storage", adminStorageRepoHeadNS(data), data.Name, "", false, adminStorageRepoChip(data))
+			if data.Unavailable {
+				@adminDataUnavailable()
+			} else if data.Off {
+				@adminStorageOff()
+			} else {
+				if data.Pause != nil {
+					@adminStoragePauseBanner(*data.Pause)
+				}
+				if data.NotReady != "" {
+					@adminStorageNotReady(data.NotReady)
+				}
+			}
+		</div>
+		if !data.Unavailable && !data.Off {
+			if len(data.StateRows) > 0 {
+				@adminSection("state", "State", nil) {
+					@adminStorageStateGroup(data)
+				}
+			}
+			if len(data.Problems) > 0 {
+				@adminSection("problems", "Problems", adminAside(strconv.Itoa(len(data.Problems)))) {
+					@adminStorageProblems(data.Problems)
+				}
+			}
+			if len(data.Anomalies) > 0 {
+				@adminSection("anomalies", "Open anomalies", adminAside(strconv.Itoa(len(data.Anomalies)))) {
+					@adminStorageList("anomalies", data.Anomalies)
+				}
+			}
+			@adminStorageStats("repo", "Repo", data.Overview)
+			@adminStorageStats("checks", "Checks", data.Checks)
+			@adminStorageStats("packs", "Packs", data.Packs)
+			if len(data.Replays) > 0 {
+				@adminSection("replays", "Replays", adminAside(data.ReplaysAside)) {
+					@adminRowGroup() {
+						for _, st := range data.Replays {
+							@adminRow(AdminRow{Title: st.Label, Sub: st.Value, MonoSub: true, Attrs: templ.Attributes{"data-admin-storage-replay": st.Label}})
+						}
+					}
+				}
+			}
+			if len(data.Detail) > 0 {
+				@adminSection("details", "Details", nil) {
+					<div class="min-w-0 overflow-hidden rounded border border-console-line-strong bg-console-bg-1" data-admin-storage-detail>
+						for _, t := range data.Detail {
+							@adminStorageDetailTable(t)
+						}
+					</div>
+				}
+			}
+		}
+	}
+}
+
+// adminStorageStateGroup is the State group: a row per fact behind the
+// head's state chip.
+templ adminStorageStateGroup(data AdminStorageRepoData) {
+	@adminRowGroup() {
+		for _, r := range data.StateRows {
+			@adminRow(AdminRow{Title: r.Label, Sub: r.Text, MonoSub: true, Attrs: templ.Attributes{"data-admin-storage-staterow": r.Key}}) {
+				if r.Value != "" {
+					if r.Tone != "" {
+						<span class={ adminChipToneClass(r.Tone) } title={ r.Title }>{ r.Value }</span>
+					} else {
+						<span class="font-console-mono text-[12px] text-console-ink-80 whitespace-nowrap" title={ r.Title }>{ r.Value }</span>
+					}
+				}
+			}
+		}
+	}
+}
+
+// adminStorageStats is one group of the explain view as two columns of
+// rows, a name over its mono value; nothing when the group is empty.
+templ adminStorageStats(key, title string, stats []AdminStat) {
+	if len(stats) > 0 {
+		@adminSection(key, title, nil) {
+			@adminRowGrid() {
+				for _, st := range stats {
+					@adminRow(AdminRow{Title: st.Label, Sub: st.Value, MonoSub: true, Attrs: templ.Attributes{"data-admin-storage-stat": st.Label}})
+				}
+			}
+		}
+	}
+}
+
+// adminStorageRepoHeadNS is the head's first part: the namespace, or the
+// id of a repo only the storage holds.
+func adminStorageRepoHeadNS(data AdminStorageRepoData) string {
+	if data.Name == "" && data.ID != "" {
+		return data.ID
+	}
+	return data.Namespace
+}
+
+// adminStorageRepoChip is the head's state chip, nil before the storage
+// has answered.
+func adminStorageRepoChip(data AdminStorageRepoData) templ.Component {
+	if data.State == "" {
+		return nil
+	}
+	return adminStorageStateChip(data.State)
+}
+
+func adminStorageRepoTitle(data AdminStorageRepoData) string {
+	if data.Name != "" {
+		return data.Namespace + "/" + data.Name
+	}
+	return data.ID
+}
+
+// adminStorageProblems lists each problem as a row: a short title after
+// a mark for its severity, one action line, and the storage's full text,
+// the command and the guide section behind a closed Details.
+templ adminStorageProblems(ps []AdminStorageProblem) {
+	@adminRowGroup() {
+		for _, p := range ps {
+			<div class={ setRowClass() } data-admin-storage-problem-code={ p.Code } data-severity={ p.Severity }>
+				<div class="flex min-w-0 flex-col gap-[3px]">
+					<span class="flex min-w-0 items-start gap-2 text-[14px] font-medium text-console-ink-95">
+						if p.Severity == "fail" {
+							@icoX("mt-[3px] size-3.5 flex-none text-console-del")
+						} else {
+							@icoWarnTriangle("mt-[3px] size-3.5 flex-none text-console-amber")
+						}
+						<span class="min-w-0 [overflow-wrap:anywhere]" data-admin-storage-problem-title>{ p.Title }</span>
+					</span>
+					if p.Action != "" {
+						<span class="pl-[22px] text-[13px] leading-[1.5] text-console-ink-65" data-admin-storage-action>{ p.Action }</span>
+					}
+					<details class="group/sprob mt-1 pl-[22px]" data-admin-storage-problem-details>
+						<summary class="inline-flex cursor-pointer list-none items-center gap-1 text-[12px] text-console-ink-50 select-none hover:text-console-blue [&::-webkit-details-marker]:hidden">
+							@icoChevronRight("size-3 flex-none transition-transform group-open/sprob:rotate-90")
+							Details
+						</summary>
+						<div class="mt-2 flex min-w-0 flex-col gap-1.5">
+							<p class="m-0 text-[13px] leading-[1.5] text-console-ink-65 [overflow-wrap:anywhere]">{ p.What }</p>
+							if p.Fix != "" {
+								<code class="font-console-mono text-[12px] leading-[1.5] text-console-ink-80 [overflow-wrap:anywhere]" data-admin-storage-fix>{ p.Fix }</code>
+							}
+							if p.Guide != "" {
+								<span class="font-console-mono text-[12px] leading-[1.5] text-console-ink-50 [overflow-wrap:anywhere]" data-admin-storage-guide>{ p.Guide }</span>
+							}
+						</div>
+					</details>
+				</div>
+			</div>
+		}
+	}
+}
+
+// adminStorageList is a group of mono lines, one row each.
+templ adminStorageList(key string, lines []string) {
+	<div class="overflow-hidden rounded border border-console-line-strong bg-console-bg-1" data-admin-storage-list={ key }>
+		for _, l := range lines {
+			<div class="border-t border-console-line px-[18px] py-3 font-console-mono text-[12px] leading-[1.5] text-console-ink-80 [overflow-wrap:anywhere] first:border-t-0 max-console:px-3.5">{ l }</div>
+		}
+	</div>
+}
+
+// adminStorageDetailTable is one collapsed table of the deep dive, a row
+// of the Details group; plain <details>, so it needs no script.
+templ adminStorageDetailTable(t AdminStorageTable) {
+	<details class="group/sdetail min-w-0 border-t border-console-line first:border-t-0" data-admin-storage-table={ t.Key }>
+		<summary class="flex cursor-pointer list-none items-center gap-2 px-[18px] py-3 text-[14px] font-medium text-console-ink-95 select-none hover:text-console-blue max-console:px-3.5 [&::-webkit-details-marker]:hidden">
+			@icoChevronRight("size-3.5 flex-none text-console-ink-50 transition-transform group-open/sdetail:rotate-90")
+			{ t.Title }
+			<span class="ml-auto font-console-mono text-[11.5px] font-normal text-console-ink-50">{ adminStorageRowCount(t) }</span>
+		</summary>
+		if len(t.Rows) == 0 {
+			<p class="m-0 px-[18px] pb-3 text-console-ink-50 font-console-mono text-[12px] max-console:px-3.5">None</p>
+		} else {
+			<div class="relative overflow-x-auto border-t border-console-line">
+				<table class={ settingsTableClass() }>
+					<thead>
+						<tr class="bg-console-bg-2 border-b border-console-line">
+							for _, c := range t.Columns {
+								<th scope="col" class={ settingsTableHeadCellClass() }>{ c }</th>
+							}
+						</tr>
+					</thead>
+					<tbody>
+						for _, row := range t.Rows {
+							<tr class={ settingsTableRowClass() }>
+								for _, cell := range row {
+									<td class={ adminStorageCellClass(cell.Tone) } title={ cell.Title }>{ cell.Text }</td>
+								}
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+		}
+	</details>
+}
+
+func adminStorageRowCount(t AdminStorageTable) string {
+	n := len(t.Rows)
+	if n == 1 {
+		return "1 row"
+	}
+	return strconv.Itoa(n) + " rows"
+}
+
+func adminStorageCellClass(tone string) string {
+	base := "px-3.5 py-2 font-console-mono text-[12px] "
+	switch tone {
+	case "fail":
+		return base + "text-console-del"
+	case "warn":
+		return base + "text-console-amber"
+	case "ok":
+		return base + "text-console-add"
+	}
+	return base + "text-console-ink-80"
+}

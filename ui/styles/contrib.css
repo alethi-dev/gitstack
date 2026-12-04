@@ -1,0 +1,1234 @@
+/* Contribution chart island (ui/widgets/contribution-chart). Every color
+ * comes from the console tokens, so the chart follows the light, dark and
+ * vivid themes. Geometry (cell step, lanes) is set inline by the island;
+ * the chart's cells are SVG rects colored by class. */
+@layer components {
+  .cc-wrap {
+    container: cc / inline-size;
+  }
+  .cc-card {
+    --cc-l0: var(--color-console-bg-2);
+    --cc-l1: color-mix(in srgb, var(--color-console-blue) 26%, var(--color-console-bg-2));
+    --cc-l2: color-mix(in srgb, var(--color-console-blue) 50%, var(--color-console-bg-2));
+    --cc-l3: color-mix(in srgb, var(--color-console-blue) 78%, var(--color-console-bg-2));
+    --cc-l4: var(--color-console-blue);
+    --cc-gold: var(--color-console-amber);
+    --cc-pre: color-mix(in srgb, var(--color-console-bg-2) 55%, var(--color-console-bg-1));
+    --cc-blue-ink: color-mix(in srgb, var(--color-console-blue) 55%, var(--color-console-ink-95));
+    --cc-pin-gold: color-mix(in srgb, var(--color-console-amber) 17%, var(--color-console-bg-1));
+    --cc-pin-blue: color-mix(in srgb, var(--color-console-blue) 13%, var(--color-console-bg-1));
+    --cc-pin-plain: var(--color-console-bg-3);
+    --cc-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    --cc-behind: brightness(0.72);
+    --cc-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    /* The quiet days a comeback ends. */
+    --cc-break-fill: color-mix(in srgb, var(--color-console-blue) 12%, var(--color-console-bg-2));
+    --cc-break-line: color-mix(in srgb, var(--color-console-blue) 60%, transparent);
+    /* The card: the header bar over the chart and its patterns. */
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 6px;
+    background: var(--color-console-bg-1);
+    color: var(--color-console-ink-80);
+    font-family: var(--font-sans);
+  }
+  [data-theme="light"] .cc-card {
+    --cc-shadow: 0 8px 24px rgba(20, 24, 31, 0.16);
+    --cc-behind: brightness(0.94) saturate(0.7);
+  }
+
+  /* Everything under the header; collapsing folds it to --cc-shut, the
+   * room the collapsed bar needs below the header (a 108px bar inside the
+   * border at full width). */
+  .cc-body {
+    --cc-shut: 54px;
+    display: grid;
+    flex: 1;
+    grid-template-rows: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    transition:
+      grid-template-rows 360ms var(--cc-ease),
+      min-height 360ms var(--cc-ease);
+  }
+  .cc-collapsed .cc-body {
+    grid-template-rows: 0fr;
+    min-height: var(--cc-shut);
+    cursor: pointer;
+    transition-delay: 60ms;
+  }
+  /* The chart beside the 307px patterns column (its 1px rule included).
+   * The rule under the header is their top border, inside the clipped
+   * body, so it folds away with it. */
+  .cc-body-in {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 307px;
+    min-height: 0;
+    min-width: 0;
+  }
+  .cc-body-in.cc-clip {
+    overflow: hidden;
+  }
+  .cc-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 12px 20px 14px;
+    border-top: 1px solid var(--color-console-line);
+  }
+
+  /* The collapsed bar, laid over the card (positions are inside its
+   * border): the year's total over "in the last year" and the current
+   * streak, the mini grid (9px cells) with its months, and the year's
+   * stats at the right. It fades out first on open and in last on close. */
+  .cc-shut {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .cc-shut > * {
+    position: absolute;
+    margin: 0;
+    opacity: 0;
+    transition: opacity 120ms;
+  }
+  .cc-collapsed .cc-shut > * {
+    opacity: 1;
+    transition: opacity 160ms 300ms;
+  }
+  .cc-shut-meta {
+    top: 16px;
+    left: 20px;
+    width: 196px;
+  }
+  .cc-shut-title {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .cc-shut-total {
+    overflow-x: clip;
+    color: var(--color-console-ink-95);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cc-shut-sub {
+    color: var(--color-console-ink-65);
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .cc-shut-streak {
+    margin-top: 10px;
+    color: var(--color-console-blue);
+    font-size: 13px;
+    line-height: 18px;
+    white-space: nowrap;
+  }
+  .cc-shut-since {
+    display: none;
+  }
+  .cc-shut-grid {
+    top: 12px;
+    left: 240px;
+    width: 581px;
+  }
+  /* The mini grid's slot: the 845x109 grid scaled to the slot's width. */
+  .cc-mini-slot {
+    height: 75px;
+  }
+  .cc-shut-months {
+    position: relative;
+    height: 12px;
+    margin-top: 5px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 10px;
+    line-height: 12px;
+  }
+  .cc-shut-months span {
+    position: absolute;
+    top: 0;
+    white-space: nowrap;
+  }
+  .cc-shut-months .cc-jan {
+    color: var(--color-console-ink-80);
+  }
+  .cc-shut-stats {
+    top: 14px;
+    right: 56px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 186px;
+    visibility: hidden;
+    transition:
+      opacity 120ms,
+      visibility 0s 120ms;
+  }
+  .cc-collapsed .cc-shut-stats {
+    visibility: visible;
+    transition: opacity 160ms 300ms;
+  }
+  .cc-stat {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12px;
+    line-height: 18px;
+    white-space: nowrap;
+  }
+  .cc-stat dt {
+    color: var(--color-console-ink-50);
+  }
+  .cc-stat dd {
+    margin: 0;
+    color: var(--color-console-ink-95);
+    font-family: var(--font-console-mono);
+    font-weight: 600;
+  }
+  .cc-stat-gold dd {
+    color: var(--cc-gold);
+  }
+  .cc-stat-short {
+    display: none;
+  }
+  /* The mini grid: one positioned column per week, its transform set by
+   * the island (the slot collapsed, the full grid open). It shows while
+   * collapsed and during the morph; the full grid shows otherwise. */
+  .cc-mini {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    pointer-events: none;
+    visibility: hidden;
+  }
+  .cc-collapsed .cc-mini,
+  .cc-morph .cc-mini {
+    visibility: visible;
+  }
+  .cc-collapsed .cc-cells,
+  .cc-morph .cc-cells {
+    visibility: hidden;
+  }
+  /* A column is a 13x109 svg of its days (one path per class). */
+  .cc-mcol {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+    transform-origin: 0 0;
+  }
+  .cc-morph .cc-mcol {
+    transition:
+      transform 320ms var(--cc-ease),
+      opacity 200ms;
+  }
+
+  /* The morph around the columns: opening, the patterns slide in and the
+   * chart's labels, timeline and legend fade in last; closing, those go
+   * first and the streak line comes in after the columns land. */
+  .cc-days,
+  .cc-grid,
+  .cc-strip-row,
+  .cc-legend {
+    transition: opacity 160ms 240ms;
+  }
+  .cc-collapsed .cc-days,
+  .cc-collapsed .cc-grid,
+  .cc-collapsed .cc-strip-row,
+  .cc-collapsed .cc-legend {
+    opacity: 0;
+    transition: opacity 120ms;
+  }
+  .cc-patterns {
+    transition:
+      opacity 260ms 120ms,
+      transform 260ms 120ms var(--cc-ease);
+  }
+  .cc-collapsed .cc-patterns {
+    opacity: 0;
+    transform: translateX(28px);
+    transition:
+      opacity 160ms,
+      transform 160ms;
+  }
+  /* The header's own headline and streak give way to the collapsed bar. */
+  .cc-title,
+  .cc-head-streak {
+    transition: opacity 160ms 200ms;
+  }
+  .cc-collapsed .cc-title,
+  .cc-collapsed .cc-head-streak {
+    opacity: 0;
+    transition: opacity 120ms;
+  }
+
+  /* The streak glow: one static shadow outside the card that grows with
+   * the owner's current streak (5, 10, 20, 40+ weekdays), so the card's
+   * box never changes. The top stage turns gold, with a gold hairline on
+   * the top edge and a gold count. */
+  .cc-card[data-stage="1"] {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--color-console-blue) 8%, transparent),
+      0 0 18px color-mix(in srgb, var(--color-console-blue) 6%, transparent);
+  }
+  .cc-card[data-stage="2"] {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--color-console-blue) 14%, transparent),
+      0 0 28px color-mix(in srgb, var(--color-console-blue) 10%, transparent);
+  }
+  .cc-card[data-stage="3"] {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--color-console-blue) 20%, transparent),
+      0 0 40px color-mix(in srgb, var(--color-console-blue) 14%, transparent),
+      0 0 90px color-mix(in srgb, var(--color-console-blue) 6%, transparent);
+  }
+  .cc-card[data-stage="4"] {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--color-console-amber) 26%, transparent),
+      0 0 44px color-mix(in srgb, var(--color-console-amber) 12%, transparent),
+      0 0 110px color-mix(in srgb, var(--color-console-blue) 8%, transparent);
+  }
+  .cc-card[data-stage="4"]::before {
+    position: absolute;
+    top: -1px;
+    right: 24px;
+    left: 24px;
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--color-console-amber) 80%, transparent),
+      transparent
+    );
+    content: "";
+    pointer-events: none;
+  }
+  .cc-card[data-stage="4"] .cc-streak-n {
+    color: var(--cc-gold);
+  }
+
+  /* One 54px bar at every width: the headline and the rule truncate
+   * rather than wrap, so the card's height never depends on its copy. A
+   * click anywhere on the bar folds or unfolds the chart. */
+  .cc-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 16px;
+    height: 54px;
+    padding: 0 16px 0 20px;
+    cursor: pointer;
+  }
+  .cc-head:hover .cc-toggle {
+    background: var(--color-console-bg-2);
+    color: var(--color-console-ink-95);
+  }
+  .cc-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    margin: 0;
+    /* Clipped across only, so the noun's tap area can reach above and
+     * below the line. */
+    overflow-x: clip;
+    color: var(--color-console-ink-95);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 20px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The headline's noun switches the mode: a dashed underline and a swap
+   * icon mark it as the control. A click on it never folds the chart.
+   * Only the visible copy (the header's open, the collapsed bar's shut)
+   * takes the pointer. */
+  .cc-noun {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0 -3px;
+    padding: 0 3px;
+    border: 0;
+    border-bottom: 1px dashed color-mix(in srgb, var(--color-console-ink-95) 35%, transparent);
+    border-radius: 3px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    line-height: inherit;
+    cursor: pointer;
+    transition:
+      background-color 120ms,
+      border-color 120ms;
+  }
+  .cc-noun:hover {
+    border-bottom-color: color-mix(in srgb, var(--color-console-ink-95) 70%, transparent);
+    background: color-mix(in srgb, var(--color-console-ink-95) 6%, transparent);
+  }
+  .cc-noun:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 1px;
+  }
+  .cc-noun-icon {
+    flex: none;
+    color: var(--color-console-ink-65);
+    stroke-width: 2.2px;
+  }
+  .cc-collapsed .cc-title .cc-noun,
+  .cc-shut .cc-noun {
+    pointer-events: none;
+  }
+  .cc-collapsed .cc-shut .cc-noun {
+    pointer-events: auto;
+  }
+  /* The first time the owner sees the switch, a note under the noun. */
+  .cc-hint {
+    position: absolute;
+    z-index: 6;
+    padding: 4px 8px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    background: var(--color-console-bg-3);
+    color: var(--color-console-ink-80);
+    font-size: 12px;
+    line-height: 16px;
+    white-space: nowrap;
+    pointer-events: none;
+    box-shadow: var(--cc-shadow);
+    animation: cc-hint 240ms var(--cc-ease) both;
+  }
+  .cc-hint::before {
+    position: absolute;
+    top: -4px;
+    left: 12px;
+    width: 7px;
+    height: 7px;
+    border-top: 1px solid var(--color-console-line-strong);
+    border-left: 1px solid var(--color-console-line-strong);
+    background: inherit;
+    transform: rotate(45deg);
+    content: "";
+  }
+  @keyframes cc-hint {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+  /* The mode switch's re-tint: the old mode's cells, laid over the new,
+   * wipe away left to right under one moving mask. Collapsed, the mini
+   * columns fade in turn instead. */
+  .cc-wave {
+    pointer-events: none;
+    mask-image: linear-gradient(90deg, transparent 0 45%, #000 55% 100%);
+    mask-size: 300% 100%;
+    mask-repeat: no-repeat;
+    animation: cc-wave 420ms var(--cc-ease) both;
+  }
+  @keyframes cc-wave {
+    from {
+      mask-position: 100% 0;
+    }
+    to {
+      mask-position: 0 0;
+    }
+  }
+  .cc-mini[data-wave="1"] .cc-mcol {
+    animation: cc-retint-1 280ms calc(var(--c) * 4ms) backwards;
+  }
+  .cc-mini[data-wave="2"] .cc-mcol {
+    animation: cc-retint-2 280ms calc(var(--c) * 4ms) backwards;
+  }
+  @keyframes cc-retint-1 {
+    from {
+      opacity: 0.25;
+    }
+  }
+  @keyframes cc-retint-2 {
+    from {
+      opacity: 0.25;
+    }
+  }
+
+  /* The previewed or pinned pattern's rule, beside the headline. */
+  .cc-rule {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-console-ink-65);
+    font-size: 12px;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The owner's current streak and when it started, at the bar's right. */
+  .cc-head-streak {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 14px;
+    white-space: nowrap;
+    color: var(--color-console-ink-65);
+    font-size: 13px;
+  }
+  .cc-head-sep {
+    width: 1px;
+    height: 16px;
+    background: var(--color-console-line-strong);
+  }
+  .cc-streak-n {
+    color: var(--color-console-blue);
+    font-family: var(--font-console-mono);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .cc-toggle {
+    display: inline-flex;
+    cursor: pointer;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    background: transparent;
+    color: var(--color-console-ink-65);
+  }
+  .cc-toggle:hover {
+    background: var(--color-console-bg-2);
+    color: var(--color-console-ink-95);
+  }
+  /* Collapsed, the chevron moves to the taller bar's middle. */
+  .cc-toggle {
+    transition: transform 360ms var(--cc-ease);
+  }
+  .cc-collapsed .cc-toggle {
+    transform: translateY(27px);
+  }
+  .cc-toggle svg {
+    stroke-width: 2px;
+    transform: rotate(180deg);
+    transition: transform 200ms var(--cc-ease);
+  }
+  .cc-collapsed .cc-toggle svg {
+    transform: none;
+  }
+  /* Back to today keeps its slot beside the chevron and fades in and out,
+   * so the bar never reflows as the window moves. Under 600px it is the
+   * icon alone. */
+  .cc-today {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    background: transparent;
+    color: var(--color-console-ink-65);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 160ms,
+      visibility 160ms;
+  }
+  .cc-today.cc-today-on {
+    opacity: 1;
+    visibility: visible;
+  }
+  .cc-today:hover {
+    color: var(--color-console-ink-95);
+    background: var(--color-console-bg-2);
+  }
+  .cc-today-icon {
+    display: none;
+    stroke-width: 2px;
+  }
+
+  /* The stage keeps its design size; the fit box scales it to the card, or
+   * scrolls it sideways when scaling would make it too small. */
+  .cc-fit {
+    position: relative;
+    flex: none;
+    min-width: 0;
+    margin: 0 0 10px;
+  }
+  .cc-fit.cc-scroll {
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 4px;
+  }
+  .cc-stage {
+    position: relative;
+    transform-origin: 0 0;
+  }
+  .cc-row {
+    display: flex;
+    gap: 10px;
+  }
+  .cc-days {
+    position: relative;
+    flex: none;
+    width: 28px;
+    height: 192px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 10px;
+    line-height: 1.5;
+  }
+  .cc-days span {
+    position: absolute;
+    left: 0;
+  }
+  .cc-grid {
+    position: relative;
+    width: 848px;
+    height: 192px;
+  }
+  .cc-month {
+    position: absolute;
+    top: 24px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 10px;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+  .cc-month.cc-jan {
+    color: var(--color-console-ink-80);
+  }
+
+  .cc-cells {
+    position: absolute;
+    left: 0;
+    display: block;
+    overflow: hidden;
+  }
+  .cc-cells path {
+    stroke-width: 1;
+  }
+  .cc-l0 {
+    fill: var(--cc-l0);
+    background: var(--cc-l0);
+  }
+  .cc-l1 {
+    fill: var(--cc-l1);
+    background: var(--cc-l1);
+  }
+  .cc-l2 {
+    fill: var(--cc-l2);
+    background: var(--cc-l2);
+  }
+  .cc-l3 {
+    fill: var(--cc-l3);
+    background: var(--cc-l3);
+  }
+  .cc-l4 {
+    fill: var(--cc-l4);
+    background: var(--cc-l4);
+  }
+  .cc-gold {
+    fill: var(--cc-gold);
+    background: var(--cc-gold);
+  }
+  .cc-pre {
+    fill: var(--cc-pre);
+  }
+  .cc-fut {
+    fill: none;
+    stroke: var(--color-console-line);
+  }
+
+  /* Dimming: while a pattern or label is lit, the past's one group fades
+   * (a single opacity transition, not one per cell) and the lit days are
+   * drawn again on top of it in .cc-lit, at full strength. */
+  .cc-base {
+    transition: opacity 140ms;
+  }
+  .cc-cells[data-dim] .cc-base {
+    opacity: 0.15;
+  }
+  /* A comeback's break: the quiet days it ends, tinted and outlined. */
+  .cc-cells .cc-break {
+    fill: var(--cc-break-fill);
+    stroke: var(--cc-break-line);
+    stroke-dasharray: 2 2;
+  }
+
+  .cc-span {
+    position: absolute;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--color-console-ink-65);
+    transition: opacity 140ms;
+  }
+  .cc-span.cc-faded {
+    opacity: 0.25;
+  }
+
+  /* Labels (pins) and decks. */
+  .cc-pin {
+    --pin-bg: var(--cc-pin-plain);
+    --pin-fg: var(--color-console-ink-95);
+    position: absolute;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 20px;
+    padding: 0 7px;
+    border: 0;
+    border-radius: 3px;
+    background: var(--pin-bg);
+    color: var(--pin-fg);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: default;
+  }
+  .cc-pin[data-kind="best"] {
+    --pin-bg: var(--cc-pin-gold);
+    --pin-fg: var(--cc-gold);
+  }
+  .cc-pin[data-kind="back"],
+  .cc-pin[data-kind="join"] {
+    --pin-bg: var(--cc-pin-blue);
+    --pin-fg: var(--cc-blue-ink);
+  }
+  .cc-pin svg {
+    flex: none;
+    stroke-width: 2.4px;
+  }
+  .cc-caret {
+    position: absolute;
+    top: -5px;
+    width: 0;
+    height: 0;
+    border-right: 4px solid transparent;
+    border-bottom: 5px solid var(--pin-bg);
+    border-left: 4px solid transparent;
+    transition: opacity 180ms;
+  }
+  .cc-caret.cc-caret-down {
+    top: 20px;
+    border-top: 5px solid var(--pin-bg);
+    border-bottom: 0;
+  }
+
+  .cc-deck {
+    position: absolute;
+    z-index: 4;
+    border-radius: 6px;
+    background-color: transparent;
+    transition:
+      left 260ms var(--cc-ease),
+      width 260ms var(--cc-ease),
+      height 260ms var(--cc-ease),
+      background-color 200ms,
+      box-shadow 200ms;
+  }
+  .cc-deck.cc-open {
+    background-color: color-mix(in srgb, var(--color-console-bg-1) 96%, transparent);
+    box-shadow:
+      0 0 0 1px var(--color-console-line-strong),
+      var(--cc-shadow);
+  }
+  .cc-deck-card {
+    left: 0;
+    top: 0;
+    display: flex;
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
+    cursor: pointer;
+    transition:
+      transform 260ms var(--cc-ease),
+      width 260ms var(--cc-ease),
+      filter 200ms;
+  }
+  .cc-deck-card.cc-behind {
+    filter: var(--cc-behind);
+  }
+  .cc-face {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: opacity 180ms;
+  }
+  .cc-behind .cc-face,
+  .cc-behind .cc-caret {
+    opacity: 0;
+  }
+  .cc-more {
+    overflow: hidden;
+    max-width: 0;
+    margin-left: auto;
+    padding: 1px 0;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--color-console-bg-0) 45%, transparent);
+    color: var(--color-console-ink-95);
+    font-family: var(--font-console-mono);
+    font-size: 10px;
+    font-weight: 600;
+    opacity: 0;
+    transition:
+      max-width 220ms,
+      opacity 180ms,
+      padding 220ms;
+  }
+  .cc-more.cc-more-on {
+    max-width: 26px;
+    padding: 1px 4px;
+    opacity: 1;
+  }
+
+  .cc-tip {
+    position: absolute;
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 250px;
+    padding: 10px 12px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 6px;
+    background: var(--color-console-bg-3);
+    box-shadow: var(--cc-shadow);
+    pointer-events: none;
+    transform: translateY(-100%);
+  }
+  [data-theme="light"] .cc-tip {
+    background: var(--color-console-bg-0);
+  }
+  .cc-tip-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .cc-tip-title {
+    color: var(--color-console-ink-95);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .cc-tip-title.cc-tip-gold {
+    color: var(--cc-gold);
+  }
+  .cc-tip-date {
+    color: var(--color-console-ink-65);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  .cc-tip-detail {
+    color: var(--color-console-ink-65);
+    font-size: 12px;
+  }
+  .cc-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .cc-tag {
+    padding: 1px 6px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--color-console-blue) 12%, transparent);
+    color: var(--cc-blue-ink);
+    font-size: 11px;
+  }
+  .cc-tag[data-tone="gold"] {
+    background: color-mix(in srgb, var(--color-console-amber) 14%, transparent);
+    color: var(--cc-gold);
+  }
+  .cc-tag[data-tone="plain"] {
+    background: color-mix(in srgb, var(--color-console-ink-95) 8%, transparent);
+    color: var(--color-console-ink-95);
+  }
+
+  /* Timeline strip and its window. The island sets the row's left margin
+   * and width to the grid's columns, so the rule and the strip line up
+   * with the grid. */
+  .cc-strip-row {
+    display: flex;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--color-console-line);
+  }
+  .cc-strip {
+    position: relative;
+    flex: none;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+  .cc-strip.cc-dragging {
+    cursor: grabbing;
+  }
+  /* A year or less: the window already covers everything. */
+  .cc-strip.cc-fixed {
+    cursor: default;
+  }
+  .cc-strip svg {
+    display: block;
+    pointer-events: none;
+  }
+  .cc-bars {
+    fill: var(--color-console-ink-22);
+  }
+  .cc-bars-in {
+    fill: var(--color-console-blue);
+  }
+  .cc-year-rule {
+    stroke: var(--color-console-line-strong);
+    stroke-width: 1;
+  }
+  .cc-year {
+    fill: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 10px;
+  }
+  .cc-brush {
+    position: absolute;
+    top: 0;
+    height: 38px;
+    border: 1px solid color-mix(in srgb, var(--color-console-ink-95) 24%, transparent);
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--color-console-ink-95) 4%, transparent);
+    transition:
+      background-color 120ms,
+      border-color 120ms;
+  }
+  .cc-dragging .cc-brush {
+    border-color: color-mix(in srgb, var(--color-console-blue) 70%, transparent);
+    background: color-mix(in srgb, var(--color-console-blue) 8%, transparent);
+  }
+  .cc-brush:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 2px;
+  }
+  .cc-grip {
+    position: absolute;
+    top: 12px;
+    width: 3px;
+    height: 14px;
+    border-right: 1px solid var(--color-console-ink-50);
+    border-left: 1px solid var(--color-console-ink-50);
+    pointer-events: none;
+  }
+  .cc-dragging .cc-grip {
+    border-color: var(--cc-blue-ink);
+  }
+  .cc-grip-l {
+    left: 3px;
+  }
+  .cc-grip-r {
+    right: 3px;
+  }
+
+  .cc-legend {
+    display: flex;
+    flex: none;
+    margin-top: auto;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 10px;
+  }
+  .cc-legend-word {
+    margin: 0 4px;
+  }
+  .cc-swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+  }
+  .cc-legend-gold {
+    margin-left: 10px;
+  }
+
+  /* Patterns: a 307px column beside the chart, under the shared header
+   * (50px head, six 34px rows); below 1060px they move under the chart. */
+  .cc-patterns {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border-top: 1px solid var(--color-console-line);
+    border-left: 1px solid var(--color-console-line);
+  }
+  /* A fixed 50px: baseline-aligning the 13px title with the 11px mono
+   * scope otherwise rounds to 50 or 51px. */
+  .cc-patterns-head {
+    display: flex;
+    height: 50px;
+    align-items: baseline;
+    justify-content: space-between;
+    margin: 0;
+    padding: 20px 20px 10px;
+    color: var(--color-console-ink-95);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+  .cc-scope {
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    font-weight: 400;
+  }
+  .cc-pattern {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 34px;
+    padding: 0 20px;
+    border: 0;
+    border-top: 1px solid var(--color-console-line);
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  /* Deep stacks fold away in Commits mode. */
+  .cc-pattern {
+    transition:
+      height 240ms var(--cc-ease),
+      opacity 160ms;
+  }
+  .cc-pattern.cc-fold {
+    height: 0;
+    overflow: hidden;
+    border-top-width: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .cc-pattern.cc-on {
+    background: color-mix(in srgb, var(--color-console-ink-95) 5%, transparent);
+  }
+  .cc-pattern[aria-pressed="true"] {
+    box-shadow: inset 2px 0 0 var(--color-console-blue);
+  }
+  .cc-pattern-icon {
+    flex: none;
+    color: var(--color-console-ink-65);
+    stroke-width: 2px;
+  }
+  .cc-pattern.cc-on .cc-pattern-icon {
+    color: var(--color-console-ink-95);
+  }
+  .cc-pattern[data-kind="gold"] .cc-pattern-icon,
+  .cc-pattern[data-kind="gold"] .cc-pattern-n {
+    color: var(--cc-gold);
+  }
+  .cc-pattern-label {
+    flex: 1;
+    min-width: 0;
+    color: var(--color-console-ink-80);
+    font-size: 13px;
+  }
+  .cc-pattern-n {
+    color: var(--color-console-ink-95);
+    font-family: var(--font-console-mono);
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  /* Beside a narrow chart the patterns would shrink it past legibility:
+   * below this width they move under it, in the same card, two columns of
+   * three rows. */
+  /* Narrower, the collapsed bar keeps two stats: the best day's count
+   * and the gold days. */
+  @container cc (max-width: 1099px) {
+    .cc-stat-more,
+    .cc-stat-full {
+      display: none;
+    }
+    .cc-stat-short {
+      display: inline;
+    }
+    .cc-shut-stats {
+      top: 22px;
+      gap: 4px;
+      width: 96px;
+    }
+  }
+  @container cc (max-width: 1059px) {
+    .cc-body-in {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    /* Collapsed: a 102px bar, the mini grid (8px cells at most) between
+     * the total and the stats. */
+    .cc-body {
+      --cc-shut: 48px;
+    }
+    .cc-shut-grid {
+      left: 232px;
+      width: min(528px, 100cqw - 410px);
+    }
+    .cc-mini-slot {
+      height: calc(min(528px, 100cqw - 410px) * 109 / 845);
+    }
+    .cc-shut-months {
+      margin-top: 4px;
+    }
+    .cc-collapsed .cc-toggle {
+      transform: translateY(24px);
+    }
+    .cc-patterns {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      border-left: 0;
+    }
+    .cc-patterns-head {
+      grid-column: 1 / -1;
+    }
+    .cc-pattern:nth-of-type(even) {
+      border-left: 1px solid var(--color-console-line);
+    }
+    .cc-pattern:nth-of-type(5) {
+      border-radius: 0 0 0 5px;
+    }
+    .cc-pattern:nth-of-type(6) {
+      border-radius: 0 0 5px 0;
+    }
+    .cc-pattern.cc-fold {
+      display: none;
+    }
+  }
+  /* Phones: one column of patterns, a 50px header with the count alone. */
+  @container cc (max-width: 599px) {
+    .cc-patterns {
+      display: flex;
+    }
+    .cc-pattern:nth-of-type(even) {
+      border-left: 0;
+    }
+    .cc-pattern:nth-of-type(5) {
+      border-radius: 0;
+    }
+    .cc-pattern:nth-of-type(6) {
+      border-radius: 0 0 5px 5px;
+    }
+    .cc-patterns-head,
+    .cc-pattern {
+      padding-right: 14px;
+      padding-left: 14px;
+    }
+    .cc-main {
+      padding: 12px 14px;
+    }
+    /* Collapsed: the total on one line, the streak and its start under
+     * it, then the mini grid across the bar with its months; no stats. */
+    .cc-body {
+      --cc-shut: calc(38px + round((100cqw - 34px) * 109 / 845, 1px));
+    }
+    .cc-shut-meta {
+      top: 12px;
+      right: 56px;
+      left: 16px;
+      width: auto;
+    }
+    .cc-shut-title {
+      display: block;
+      overflow-x: clip;
+      color: var(--color-console-ink-95);
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 20px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .cc-shut-total,
+    .cc-shut-sub {
+      color: inherit;
+      font: inherit;
+    }
+    .cc-shut-streak {
+      margin-top: 2px;
+      color: var(--color-console-ink-65);
+      font-size: 12px;
+    }
+    .cc-shut-since {
+      display: inline;
+    }
+    .cc-shut-grid {
+      top: 64px;
+      left: 16px;
+      width: calc(100cqw - 34px);
+    }
+    .cc-mini-slot {
+      height: calc((100cqw - 34px) * 109 / 845);
+    }
+    .cc-shut-months {
+      font-size: 9px;
+    }
+    .cc-shut-stats {
+      display: none;
+    }
+    .cc-collapsed .cc-toggle {
+      transform: none;
+    }
+    /* No room for a pattern's rule beside the headline: the headline
+     * takes the space (each row still describes its rule to assistive
+     * tech). */
+    .cc-head {
+      gap: 8px;
+      height: 50px;
+      padding: 0 12px 0 14px;
+    }
+    .cc-title {
+      flex: 1 1 auto;
+      font-size: 14px;
+    }
+    /* The noun keeps a 44px tall tap area. */
+    .cc-noun::after {
+      position: absolute;
+      inset: -12px -4px;
+      content: "";
+    }
+    .cc-pattern.cc-fold {
+      display: flex;
+    }
+    .cc-rule {
+      display: none;
+    }
+    /* "Since ..." and "Current streak" give way to just the count. */
+    .cc-since,
+    .cc-head-sep,
+    .cc-head-streak-word {
+      display: none;
+    }
+    .cc-today {
+      width: 24px;
+      padding: 0;
+    }
+    .cc-today-icon {
+      display: block;
+    }
+    .cc-today-text {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cc-card *,
+    .cc-card *::before,
+    .cc-card *::after {
+      transition: none !important;
+    }
+    .cc-hint,
+    .cc-mcol {
+      animation: none !important;
+    }
+  }
+}

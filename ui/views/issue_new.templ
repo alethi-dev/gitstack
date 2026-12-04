@@ -1,0 +1,246 @@
+package views
+
+import (
+	"strings"
+
+	"github.com/alethi-dev/gitstack/ui"
+)
+
+// IssueNew renders the new-issue form in the issue page's Linked layout:
+// the title and the description as the chain's first card, beside a rail
+// with the tracker it goes to (when there is a choice), and for a writer
+// its labels and assignees. The form posts JSON through the delegated
+// handler in /static/issues.js and opens the new issue; without script it
+// does nothing, as every API form here. The form opts out of the body's
+// hx-boost: a boosted form would also send a GET of this page with the
+// fields in its query and swap a fresh form in under the post.
+templ IssueNew(data IssueNewData) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     data.Namespace + "/" + data.Name + " · new issue",
+		CSRF:      data.CSRF,
+		BodyClass: "page-console page-repo",
+		Namespace: data.Namespace,
+		Repo:      data.Name,
+	}) {
+		@ConsoleMain("max-w-[1180px]") {
+			<script src={ ui.AssetURL("issues.js") } defer></script>
+			<div class="iss-r-sub"><a href={ templ.URL(data.ListURL) }>Issues</a> / New</div>
+			<h1 class="m-0 mt-2 mb-6 text-console-ink-95 text-[24px] font-semibold tracking-[-0.01em] leading-tight">New issue</h1>
+			<form class="iss-r-grid" hx-boost="false" data-issue-form data-api={ data.APIPath } data-testid="issue-new-form">
+				<div class="iss-r-chain min-w-0">
+					<div class="iss-r-item">
+						@issueAvatar(data.Viewer, data.ViewerAvatarURL)
+						<div class="iss-r-card" data-issue-md>
+							if len(data.Templates) > 0 {
+								@issueTemplateTabs(data)
+							}
+							<input
+								class="iss-new-title"
+								name="title"
+								value={ data.Title }
+								required
+								maxlength="256"
+								autocomplete="off"
+								placeholder="Title"
+								aria-label="Title"
+								autofocus
+								data-testid="issue-new-title"
+								hx-get={ data.SimilarURL }
+								hx-trigger="input changed delay:300ms, load"
+								hx-target="#issue-similar"
+								hx-swap="innerHTML"
+								hx-sync="this:replace"
+							/>
+							<div id="issue-similar" aria-live="polite" data-testid="issue-similar"></div>
+							<textarea name="body" placeholder="Describe the issue" aria-label="Description" rows="10" data-issue-md-input data-testid="issue-new-body">{ data.Body }</textarea>
+							@issueMarkdownPreview()
+							@issuePostError("Couldn't file the issue. Your draft is still here.")
+							<div class="iss-r-card-foot">
+								@issueMarkdownTabs("Description editor")
+								<span class="iss-r-hint text-console-ink-50 font-console-mono text-[11px] mr-auto">Markdown</span>
+								<a class="gs-btn gs-btn-sm gs-btn-secondary" href={ templ.URL(data.ListURL) }>Cancel</a>
+								<button type="submit" class="gs-btn gs-btn-sm gs-btn-primary" data-testid="issue-new-submit">File issue</button>
+							</div>
+						</div>
+					</div>
+				</div>
+				<aside class="iss-r-rail" aria-label="New issue details" data-testid="issue-new-rail">
+					if len(data.Creators) > 1 {
+						<fieldset class="iss-r-sec iss-new-src" data-testid="issue-new-source">
+							<legend><h2>Source</h2></legend>
+							<div class="flex flex-wrap gap-0.5">
+								for _, c := range data.Creators {
+									<label class="iss-seg">
+										<input type="radio" name="tracker" value={ c.Kind } checked?={ c.Default } data-assigns?={ c.Assigns } data-issue-tracker={ c.Kind }/>
+										<span>{ c.Label }</span>
+									</label>
+								}
+							</div>
+						</fieldset>
+					} else if len(data.Creators) == 1 {
+						<input type="hidden" name="tracker" value={ data.Creators[0].Kind } data-assigns?={ data.Creators[0].Assigns }/>
+					}
+					if data.CanTag {
+						<section class="iss-r-sec">
+							@issuePickerHead("Labels", "label")
+							@IssueLabelPicker(data.RepoLabels, data.TemplateLabels, "")
+						</section>
+						<section class="iss-r-sec" data-issue-assign-sec>
+							@issuePickerHead("Assignees", "assignee")
+							@IssueAssigneePicker(data.Assignable, nil, "")
+						</section>
+					}
+				</aside>
+			</form>
+		}
+	}
+}
+
+// issueTemplateTabs is the new-issue form's template chooser: a tab per
+// template of the repo and Blank. Picking one (/static/issues.js) puts its
+// title prefix, its text and its labels in the form where the draft has
+// not changed them, and the form files with it.
+templ issueTemplateTabs(data IssueNewData) {
+	<input type="hidden" name="template" value={ data.Template } data-issue-template-field/>
+	<div class="iss-tpl" role="tablist" aria-label="Template" data-testid="issue-templates">
+		for _, t := range data.Templates {
+			<button
+				type="button"
+				role="tab"
+				class={ "iss-md-tab", templ.KV("is-active", t.Slug == data.Template) }
+				aria-selected={ boolString(t.Slug == data.Template) }
+				data-issue-template={ t.Slug }
+				data-title={ t.Title }
+				data-body={ t.Body }
+				data-labels={ strings.Join(t.Labels, "\n") }
+				if t.About != "" {
+					data-tip={ t.About }
+				}
+			>{ t.Name }</button>
+		}
+		<button
+			type="button"
+			role="tab"
+			class={ "iss-md-tab", templ.KV("is-active", data.Template == "") }
+			aria-selected={ boolString(data.Template == "") }
+			data-issue-template=""
+			data-title=""
+			data-body=""
+			data-labels=""
+		>Blank</button>
+	</div>
+}
+
+// IssueSimilar is the new-issue form's Similar issues: the repo's issues
+// whose titles share words with the title being typed, each opening in a
+// new tab so the draft stays. Nothing when there are none.
+templ IssueSimilar(rows []IssueRow) {
+	if len(rows) > 0 {
+		<section class="iss-similar" aria-label="Similar issues">
+			<h2>Similar issues</h2>
+			for _, r := range rows {
+				<div class="iss-similar-row" data-issue={ r.Ref }>
+					@issueStateIcon(r.State, r.StateReason, "w-3.5 h-3.5 flex-none")
+					<span class="iss-r-id">{ r.Ref }</span>
+					<a class="iss-similar-t" href={ templ.URL(r.URL) } target="_blank" rel="noopener">{ r.Title }</a>
+					if r.Link != nil {
+						if top, ok := issueStackTop(*r.Link); ok {
+							@stackChip(top, stackStatusOf(r.Link.Stack.Group))
+						} else {
+							@issueLinkChip(*r.Link)
+						}
+					}
+				</div>
+			}
+		</section>
+	}
+}
+
+// issuePickerHead is a rail section's heading with the button that opens
+// its picker below it.
+templ issuePickerHead(title, kind string) {
+	<div class="iss-pick-head">
+		<h2>{ title }</h2>
+		<button type="button" class="iss-pick-btn" aria-label={ "Edit " + title } aria-expanded="false" data-issue-pick-toggle={ kind }>
+			@icoSliders("w-3 h-3")
+		</button>
+	</div>
+}
+
+// IssueLabelPicker is a rail's labels: the chips on the issue, and a
+// closed panel of every label of the repo to check or clear, with a box
+// that filters them and, for a name no label has, a row that makes it. api is the issue's JSON API path, which a change patches
+// at once; "" is the new-issue form, which sends them when it files.
+templ IssueLabelPicker(all []IssueLabel, on []IssueLabel, api string) {
+	<div class="iss-pick" data-issue-pick="label" data-api?={ api != "" } data-api-path={ api } data-testid="issue-label-picker">
+		<div class="iss-r-labels" data-issue-pick-shown>
+			for _, l := range on {
+				@issueLabelChip(l)
+			}
+			if len(on) == 0 {
+				<span class="iss-r-sub" data-issue-pick-none>None yet</span>
+			}
+		</div>
+		<div class="iss-pick-panel" hidden data-issue-pick-panel>
+			<input class="iss-pick-filter" type="text" autocomplete="off" spellcheck="false" placeholder="Filter or add a label" aria-label="Filter or add a label" data-issue-pick-input/>
+			<div class="iss-pick-list" data-issue-pick-list>
+				for _, l := range all {
+					<label class="iss-pick-row" data-issue-pick-name={ l.Name }>
+						<input class="gs-check" type="checkbox" value={ l.Name } checked?={ issueLabelOn(on, l.Name) } data-issue-pick-box/>
+						@issueLabelChip(l)
+					</label>
+				}
+			</div>
+			<button type="button" class="iss-pick-create" hidden data-issue-pick-create data-testid="issue-label-create">
+				@icoPlus("w-3 h-3 flex-none")
+				<span>Create label</span>
+				<span class="iss-tint" data-issue-pick-create-name></span>
+			</button>
+		</div>
+	</div>
+}
+
+// IssueAssigneePicker is a rail's assignees: the people on the issue, and
+// a closed panel of everyone with write to check or clear. api is as for
+// IssueLabelPicker.
+templ IssueAssigneePicker(all []IssuePerson, on []IssuePerson, api string) {
+	<div class="iss-pick" data-issue-pick="assignee" data-api?={ api != "" } data-api-path={ api } data-testid="issue-assignee-picker">
+		<div class="grid gap-1.5" data-issue-pick-shown>
+			for _, p := range on {
+				@issuePersonRow(p)
+			}
+			if len(on) == 0 {
+				<span class="iss-r-sub" data-issue-pick-none>No one</span>
+			}
+		</div>
+		<div class="iss-pick-panel" hidden data-issue-pick-panel>
+			<input class="iss-pick-filter" type="text" autocomplete="off" spellcheck="false" placeholder="Filter people" aria-label="Filter people" data-issue-pick-input/>
+			<div class="iss-pick-list" data-issue-pick-list>
+				for _, p := range all {
+					<label class="iss-pick-row" data-issue-pick-name={ p.Handle }>
+						<input class="gs-check" type="checkbox" value={ p.Handle } checked?={ issuePersonOn(on, p.Handle) } data-issue-pick-box/>
+						@issuePersonRow(p)
+					</label>
+				}
+			</div>
+		</div>
+	</div>
+}
+
+func issueLabelOn(on []IssueLabel, name string) bool {
+	for _, l := range on {
+		if l.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func issuePersonOn(on []IssuePerson, handle string) bool {
+	for _, p := range on {
+		if p.Handle == handle {
+			return true
+		}
+	}
+	return false
+}

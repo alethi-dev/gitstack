@@ -1,0 +1,365 @@
+package views
+
+import (
+	"net/url"
+	"strconv"
+	"strings"
+)
+
+// Member row locks: why a row's controls are not offered. The server still
+// enforces both rules; the page only shows them up front.
+const (
+	// OrgLockOwner: the viewer is an org admin and the row is an owner.
+	// Admins manage members and admins, never owners.
+	OrgLockOwner = "owner"
+	// OrgLockLastOwner: the row is the organization's only owner, who can be
+	// neither demoted nor removed until another owner exists.
+	OrgLockLastOwner = "last-owner"
+)
+
+// OrgSettingsMember is one membership row on the org settings page.
+type OrgSettingsMember struct {
+	Handle string
+	// AvatarURL is the member's GitHub avatar; "" draws initials.
+	AvatarURL string
+	Role   string
+	// Joined is when the membership started; Text is "" when unknown.
+	Joined TimeLabel
+	// You marks the viewer's own row.
+	You bool
+	// Lock is "" for an editable row, else OrgLockOwner or OrgLockLastOwner.
+	Lock string
+	// RoleOptions are the roles the viewer may assign this member. Owners
+	// (and site admins) see owner/admin/member; org admins see admin/member.
+	RoleOptions []string
+	// Saved marks the row whose role change just saved (the instant-save
+	// fragment); Error is that row's inline error when the change or a
+	// remove was refused.
+	Saved bool
+	Error string
+}
+
+// OrgMembersData is the Members section.
+type OrgMembersData struct {
+	// Org is the org handle the forms post to.
+	Org  string
+	Rows []OrgSettingsMember
+	// Seats is org membership against the plan's member ceiling (#241).
+	// Known false renders "unavailable" rather than a "0" no gate agrees with.
+	Seats CountUsage
+	// CanManageOwners is true when the viewer is an org owner or a site
+	// admin; it widens the add form's role options to include owner.
+	CanManageOwners bool
+	// AddError is the add form's inline error, shown under the handle field.
+	AddError string
+	// SeatLimit replaces the add form with the at-the-limit callout: the org
+	// is at its ceiling on a server that enforces it, or an add was just
+	// refused for it.
+	SeatLimit bool
+	// Upgrade shows "Upgrade to Pro" in that callout (the org is on Free).
+	Upgrade bool
+	// Rail is the section's rail line.
+	Rail SettingsRailItem
+}
+
+// OrgSettingsData is the view-model for /{org}/-/settings. Built by
+// handleOrgSettings for org owners, org admins, and site admins only.
+type OrgSettingsData struct {
+	Handle      string
+	DisplayName string
+	// AvatarURL is the org's GitHub avatar; "" draws initials.
+	AvatarURL string
+	// Rail lists the sections in page order with their status lines.
+	Rail    []SettingsRailItem
+	Members OrgMembersData
+	// Billing is the Plan and billing section, the same one /settings
+	// renders, for the org namespace (Org true).
+	Billing SettingsBillingData
+}
+
+// orgMemberFilterMin is the member count past which the list grows a
+// client-side filter field.
+const orgMemberFilterMin = 10
+
+// OrgSettings renders the org settings page in the same frame as /settings:
+// a status rail on the left (Members, Plan and billing) and one section per
+// area on the right. Forms post through htmx (hx-post) so the shared
+// configRequest hook attaches the session's CSRF header. The add form and
+// removes answer with an HX-Redirect back to this page; a role change swaps
+// the member list in place (OrgMembersFragment).
+templ OrgSettings(d OrgSettingsData, csrf string) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     d.Handle + " settings",
+		CSRF:      csrf,
+		BodyClass: "page-console page-org-settings",
+		Namespace: d.Handle,
+	}) {
+		@settingsScaffold(orgSettingsRail(d), settingsRailLinksFoot(orgRailLinks(d.Handle))) {
+			@orgMembersSection(d.Members)
+			@settingsBillingSection(d.Billing)
+		}
+	}
+}
+
+// orgSettingsRail is the org page's section navigation.
+templ orgSettingsRail(d OrgSettingsData) {
+	@settingsRailNav("Organization settings sections", orgRailHead(d), d.Rail, settingsRailLinksFoot(orgRailLinks(d.Handle)))
+}
+
+// orgRailHead is the org's avatar over its name and "Organization
+// settings". The avatar links to the org's home, as the rail foot's
+// "Organization home" does.
+templ orgRailHead(d OrgSettingsData) {
+	@settingsMonogram(d.Handle, d.AvatarURL, "text-console-add", "/"+url.PathEscape(d.Handle))
+	@settingsRailTitle(d.DisplayName, "Organization settings", "")
+}
+
+// orgRailLinks are the rail's way out: the org's home and the viewer's own
+// settings.
+func orgRailLinks(org string) []SettingsRailLink {
+	return []SettingsRailLink{
+		{Label: "Organization home", Href: "/" + url.PathEscape(org)},
+		{Label: "Your settings", Href: "/settings"},
+	}
+}
+
+// orgMembersSection is the Members section: the seats meter, the add form
+// (or the at-the-limit callout), the member list, and the role legend.
+templ orgMembersSection(d OrgMembersData) {
+	@settingsSection("members") {
+		@settingsSectionHeadAside("members", "Members", orgSeatsMeter(d.Seats)) {
+			People in { d.Org }. Admins of the GitHub organization join when they connect GitHub.
+		}
+		if d.SeatLimit {
+			<div class={ setCalloutClass(ToneAmber) + " items-center max-console:flex-wrap" } data-org-seat-limit>
+				<span class="text-console-amber">
+					@settingsAlertIcon()
+				</span>
+				<span class="min-w-0 flex-1">This organization is at its plan's member limit (Free 3, Pro 10). Move to Pro for 10, or email <a href="mailto:dev@alethi.dev" class="text-console-blue hover:underline">dev@alethi.dev</a> about the Enterprise plan for a larger team.</span>
+				if d.Upgrade {
+					<a href={ templ.SafeURL(billingUpgradeURL(d.Org)) } class={ setBtnClass("primary", true) } data-org-seat-upgrade>Upgrade to Pro</a>
+				}
+			</div>
+		} else {
+			@orgAddMemberForm(d)
+		}
+		@OrgMembersList(d)
+		<p class="m-0 text-[12px] leading-[1.5] text-console-ink-50">Role changes save as soon as you pick one. Owners manage everything, including other owners. Admins manage members and admins. An organization always keeps at least one owner.</p>
+	}
+}
+
+// orgSeatsMeter is the seats figure and meter in the Members header.
+templ orgSeatsMeter(u CountUsage) {
+	<div class="flex w-[200px] flex-none flex-col gap-1.5 max-console:w-full" data-org-seats>
+		<div class="flex items-baseline gap-2">
+			<span class="flex-1 text-[12.5px] text-console-ink-80">Seats</span>
+			if u.Known {
+				<span class={ "font-console-mono text-[12px]", templ.KV("text-console-ink-95", meterTone(u.Over, u.AtLimit, u.Percent) == ToneBlue), templ.KV("text-console-amber", meterTone(u.Over, u.AtLimit, u.Percent) == ToneAmber), templ.KV("text-console-del", meterTone(u.Over, u.AtLimit, u.Percent) == ToneRed) } data-org-seat-count>{ countFigure(u) }</span>
+			} else {
+				<span class="font-console-mono text-[12px] text-console-ink-50" data-org-seat-count>unavailable</span>
+			}
+		</div>
+		if u.Known && u.Limit != "" {
+			<div class="h-1.5 overflow-hidden rounded-[3px] bg-console-bg-3" role="progressbar" aria-label="Seats used" aria-valuemin="0" aria-valuemax="100" aria-valuenow={ strconv.Itoa(u.Percent) } aria-valuetext={ countFigure(u) }>
+				<span
+					data-tone={ string(meterTone(u.Over, u.AtLimit, u.Percent)) }
+					class="block h-full rounded-[3px] data-[tone=amber]:bg-console-amber data-[tone=blue]:bg-console-blue data-[tone=red]:bg-console-del"
+					{ percentWidth(u.Percent)... }
+				></span>
+			</div>
+		}
+	</div>
+}
+
+// orgAddMemberForm is the add-by-handle form. Its refusals come back through
+// ?err= and render under the handle field.
+templ orgAddMemberForm(d OrgMembersData) {
+	<form
+		method="post"
+		action={ templ.URL(orgMembersAction(d.Org)) }
+		hx-post={ orgMembersAction(d.Org) }
+		class="m-0 flex flex-col gap-2 rounded border border-console-line-strong bg-console-bg-1 px-[18px] py-3.5 max-console:px-3.5"
+		data-org-add-member
+	>
+		<label for="org-add-handle" class="text-[13px] text-console-ink-80">Add a member</label>
+		<div class="flex gap-2 max-console:flex-wrap">
+			<input
+				id="org-add-handle"
+				name="handle"
+				required
+				autocomplete="off"
+				spellcheck="false"
+				placeholder="GitStack handle"
+				class={ setInputClass() + " flex-1 max-console:basis-full", templ.KV("border-console-del/60", d.AddError != "") }
+				if d.AddError != "" {
+					aria-invalid="true"
+					aria-describedby="org-add-error"
+				}
+			/>
+			<select name="role" aria-label="Role" class={ settingsSelectClass() + " h-8" }>
+				<option value="member" selected>member</option>
+				<option value="admin">admin</option>
+				if d.CanManageOwners {
+					<option value="owner">owner</option>
+				}
+			</select>
+			<button type="submit" class={ setBtnClass("primary", false) }>Add member</button>
+		</div>
+		if d.AddError != "" {
+			<span id="org-add-error" class={ settingsFieldErrorClass() } role="alert" data-org-add-error>
+				@settingsAlertIcon()
+				{ d.AddError }
+			</span>
+		}
+	</form>
+}
+
+// OrgMembersFragment is the htmx response to an instant role change: the
+// member list, swapped in place of #org-members, with the changed row
+// marked Saved or carrying its error. The filter field keeps its text
+// across the swap (hx-preserve).
+templ OrgMembersFragment(d OrgMembersData) {
+	@OrgMembersList(d)
+}
+
+// OrgMembersList is the member list panel.
+templ OrgMembersList(d OrgMembersData) {
+	<div id="org-members" class="overflow-hidden rounded border border-console-line-strong bg-console-bg-1" data-org-members>
+		if len(d.Rows) > orgMemberFilterMin {
+			<div class="flex items-center gap-3 px-[18px] py-2.5 max-console:flex-wrap max-console:px-3.5">
+				<span class="font-console-mono text-[11px] text-console-ink-50">{ strconv.Itoa(len(d.Rows)) } members</span>
+				<span class="flex-1"></span>
+				<label class="flex h-8 w-[260px] items-center gap-2 rounded-[3px] border border-console-line-strong bg-console-bg-0 px-2.5 text-console-ink-50 focus-within:border-console-blue/60 max-console:w-full">
+					@icoSearch("size-[13px] flex-none")
+					<input
+						id="org-member-filter"
+						type="search"
+						hx-preserve="true"
+						autocomplete="off"
+						spellcheck="false"
+						aria-label="Filter members"
+						placeholder="Filter members"
+						class="min-w-0 flex-1 border-0 bg-transparent font-console-mono text-[11.5px] text-console-ink-95 outline-none placeholder:text-console-ink-50"
+						data-settings-filter
+						data-settings-filter-list="org-members"
+					/>
+				</label>
+			</div>
+		}
+		for _, m := range d.Rows {
+			@orgMemberRow(d.Org, m)
+		}
+		<p class="m-0 px-[18px] py-6 text-center text-[13.5px] text-console-ink-65" data-settings-filter-empty hidden>No members match.</p>
+	</div>
+}
+
+// orgMemberRow is one member with its remove confirm strip hidden behind it.
+templ orgMemberRow(org string, m OrgSettingsMember) {
+	<div class="border-t border-console-line first:border-t-0" data-member-row={ m.Handle } data-settings-filter-key={ strings.ToLower(m.Handle) } data-settings-confirm-scope>
+		<div class="grid min-h-[54px] grid-cols-[minmax(0,1fr)_150px_190px_90px] items-center gap-3.5 px-[18px] py-2 max-console:grid-cols-[minmax(0,1fr)_auto] max-console:gap-x-3 max-console:gap-y-2 max-console:px-3.5" data-settings-confirm-base>
+			<div class="flex min-w-0 items-center gap-3">
+				@settingsAvatar(m.Handle, m.AvatarURL, false, false)
+				<span class="truncate font-console-mono text-[13px] text-console-ink-95">{ "@" + m.Handle }</span>
+				if m.You {
+					<span class={ setTagClass(ToneGray) }>you</span>
+				}
+			</div>
+			<div class="min-w-0 max-console:col-span-2 max-console:row-start-2">
+				switch {
+					case m.Lock == OrgLockOwner:
+						<span class="inline-flex items-center gap-[7px] font-console-mono text-[12px] text-console-ink-80" data-member-role={ m.Handle }>
+							@icoLock("size-3 flex-none text-console-ink-50")
+							{ m.Role }
+						</span>
+					case m.Lock == OrgLockLastOwner:
+						<select name="role" class={ settingsSelectClass() + " w-full" } aria-label={ "Role for " + m.Handle } disabled data-member-role={ m.Handle }>
+							<option value={ m.Role } selected>{ m.Role }</option>
+						</select>
+					default:
+						<form
+							method="post"
+							action={ templ.URL(orgMemberAction(org, m.Handle, "role")) }
+							hx-post={ orgMemberAction(org, m.Handle, "role") }
+							hx-trigger="change"
+							hx-target="#org-members"
+							hx-swap="outerHTML"
+							class="m-0 flex items-center gap-2"
+							data-role-form
+						>
+							<input type="hidden" name="inline" value="1"/>
+							<select
+								name="role"
+								class={ settingsSelectClass() + " w-full" }
+								aria-label={ "Role for " + m.Handle }
+								data-saved-role={ m.Role }
+								if m.Saved || m.Error != "" {
+									autofocus
+								}
+							>
+								for _, role := range m.RoleOptions {
+									<option value={ role } selected?={ role == m.Role }>{ role }</option>
+								}
+							</select>
+							<noscript>
+								<button type="submit" class={ setBtnClass("neutral", true) }>Update</button>
+							</noscript>
+						</form>
+				}
+			</div>
+			<span class="min-w-0 text-[12px] max-console:col-span-2 max-console:row-start-3 max-console:empty:hidden" aria-live="polite" data-role-status={ m.Handle }>
+				switch {
+					case m.Error != "":
+						<span class={ settingsFieldErrorClass() + " text-[12px]" } role="alert" data-member-error={ m.Handle }>
+							@settingsAlertIcon()
+							{ m.Error }
+						</span>
+					case m.Saved:
+						<span class="inline-flex items-center gap-1.5 text-console-add" data-member-saved={ m.Handle }>
+							@icoCheck("size-3 flex-none")
+							Saved
+						</span>
+					case m.Lock == OrgLockOwner:
+						<span class="text-console-ink-50">Only owners can change owners</span>
+					case m.Lock == OrgLockLastOwner:
+						<span class="text-console-ink-50" data-member-last-owner={ m.Handle }>Only owner. Add another owner first.</span>
+					case m.Joined.Text != "":
+						<span class="text-console-ink-50" title={ m.Joined.Title }>joined { m.Joined.Text }</span>
+				}
+			</span>
+			<span class="flex justify-end max-console:col-start-2 max-console:row-start-1">
+				switch m.Lock {
+					case OrgLockOwner:
+					case OrgLockLastOwner:
+						<button type="button" class={ setBtnClass("danger", true) } disabled aria-label={ "Remove @" + m.Handle } title="An organization must keep at least one owner.">Remove</button>
+					default:
+						<button type="button" class={ setBtnClass("danger", true) } aria-label={ "Remove @" + m.Handle } data-settings-confirm-open data-remove-member={ m.Handle }>Remove</button>
+				}
+			</span>
+		</div>
+		if m.Lock == "" {
+			<div class="flex items-center gap-3.5 bg-console-del/5 px-[18px] py-3.5 max-console:flex-wrap max-console:px-3.5" data-settings-confirm hidden>
+				@settingsAvatar(m.Handle, m.AvatarURL, false, true)
+				<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
+					<span class="text-[13.5px] text-console-ink-95">Remove <span class="font-console-mono">{ "@" + m.Handle }</span> from { org }?</span>
+					<span class="text-[12.5px] text-console-ink-65">They lose their role in this organization right away. You can add them back later.</span>
+				</div>
+				<button type="button" class={ setBtnClass("neutral", true) } data-settings-confirm-cancel>Cancel</button>
+				<form class="m-0" method="post" action={ templ.URL(orgMemberAction(org, m.Handle, "remove")) } hx-post={ orgMemberAction(org, m.Handle, "remove") }>
+					<button type="submit" class={ setBtnClass("danger-solid", true) } data-confirm-remove-member={ m.Handle }>Remove member</button>
+				</form>
+			</div>
+		}
+	</div>
+}
+
+func orgBillingPortalAction(org string) string {
+	return "/" + url.PathEscape(org) + "/-/settings/billing/portal"
+}
+
+func orgMembersAction(org string) string {
+	return "/" + url.PathEscape(org) + "/-/settings/members"
+}
+
+func orgMemberAction(org, handle, verb string) string {
+	return "/" + url.PathEscape(org) + "/-/settings/members/" + url.PathEscape(handle) + "/" + verb
+}

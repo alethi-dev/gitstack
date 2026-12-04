@@ -1,0 +1,16 @@
+package components
+
+// EmptyState is the dashed console empty-state box ("No commits yet.",
+// "No merged reviews yet.", "No reviews yet — …"). The message is passed as
+// children so callers can include inline markup (e.g. a <code> hint).
+// testID stamps data-testid when non-empty.
+templ EmptyState(testID string) {
+	<div
+		class="rounded border border-dashed border-console-line-strong bg-console-bg-1 px-4 py-4 text-console-ink-65 font-sans text-sm"
+		if testID != "" {
+			data-testid={ testID }
+		}
+	>
+		{ children... }
+	</div>
+}

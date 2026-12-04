@@ -1,0 +1,240 @@
+package views
+
+import (
+	"strings"
+
+	"github.com/alethi-dev/gitstack/ui"
+)
+
+// Recovery codes (docs/design/2026-11-01-sign-in.md, "Stack 17 as built"):
+// /login/recovery-code, where a code opens a recovery session, and
+// /settings/recovery-codes, where a new set is shown once, after a passkey
+// signup or from Settings, Sign-in methods, and stored only when the person
+// confirms they saved it. Copy is shell.js's data-copy-text; recovery-codes.js
+// runs Download and the "I saved these codes" box.
+
+// RecoveryCodeData is the code page: the handle typed last time and the
+// refusal it came back with ("" for none).
+type RecoveryCodeData struct {
+	Handle  string
+	ErrCode string
+	ErrMsg  string
+}
+
+// RecoveryCodePage is /login/recovery-code: a handle and a code, which
+// POST to /auth/recovery-code. A good code goes on to the recovery page.
+templ RecoveryCodePage(d RecoveryCodeData) {
+	@authPage("Use a recovery code", "page-console page-login page-recovery-code") {
+		<form class="m-0" method="post" action="/auth/recovery-code" hx-boost="false" data-recovery-code-form>
+			@authHeader("Use a recovery code", 0)
+			@authBody() {
+				if d.ErrMsg != "" {
+					@authNote(ToneRed, templ.Attributes{"data-recovery-code-error": d.ErrCode}) {
+						{ d.ErrMsg }
+					}
+				}
+				<div class="flex flex-col gap-2">
+					<label for="gs-recovery-handle" class={ authLabelClass }>Handle</label>
+					<input
+						id="gs-recovery-handle"
+						name="handle"
+						type="text"
+						required
+						value={ d.Handle }
+						maxlength="64"
+						autocomplete="username"
+						autocapitalize="none"
+						spellcheck="false"
+						class={ authInputClass }
+					/>
+				</div>
+				<div class="flex flex-col gap-2">
+					<label for="gs-recovery-code" class={ authLabelClass }>Recovery code</label>
+					<input
+						id="gs-recovery-code"
+						name="code"
+						type="text"
+						required
+						maxlength="64"
+						autocomplete="one-time-code"
+						autocapitalize="characters"
+						spellcheck="false"
+						placeholder="XXXX-XXXX-XXXX-XXXX"
+						class={ authInputClass }
+					/>
+				</div>
+			}
+			@authFooter() {
+				@authFooterNote() {
+					<a class={ authLinkClass } href="/login">Sign in another way</a>
+				}
+				<button type="submit" class="gs-btn gs-btn-primary" data-recovery-code-continue>Continue</button>
+			}
+		</form>
+	}
+}
+
+// RecoveryCodesData is /settings/recovery-codes.
+type RecoveryCodesData struct {
+	CSRF   string
+	Handle string
+	// Host names the server in the downloaded file.
+	Host string
+	// Codes is a new set to show, held for this browser until Continue
+	// stores it; empty shows the set's status and Generate.
+	Codes []string
+	// Replacing is a new set from Settings over a set the account has,
+	// which keeps working until Continue.
+	Replacing bool
+	// Next is where Continue goes after a signup, "" for Settings.
+	Next string
+	// HasSet, Left and Total describe the current set; Made is when it
+	// was made.
+	HasSet bool
+	Left   int
+	Total  int
+	Made   TimeLabel
+	ErrMsg string
+}
+
+// RecoveryCodesPage shows a new set once, or the current set's status
+// with Generate.
+templ RecoveryCodesPage(d RecoveryCodesData) {
+	@authPageCSRF("Recovery codes", d.CSRF, "page-console page-login page-recovery-codes") {
+		if len(d.Codes) > 0 {
+			@recoveryCodesShow(d)
+		} else {
+			@recoveryCodesStatus(d)
+		}
+		<script src={ ui.AssetURL("recovery-codes.js") } defer></script>
+	}
+}
+
+// recoveryCodesStatus is the set as it stands and the button that makes a
+// new one (htmx, the session's CSRF header).
+templ recoveryCodesStatus(d RecoveryCodesData) {
+	@authHeader("Recovery codes", 0) {
+		@authSub(templ.Attributes{"data-recovery-codes-status": true}) {
+			if !d.HasSet {
+				You have no recovery codes.
+			} else {
+				<span title={ d.Made.Title }>{ itoa(d.Left) } of { itoa(d.Total) } left, made { d.Made.Text }</span>
+			}
+		}
+	}
+	<form class="m-0" hx-post="/settings/recovery-codes" hx-swap="none" data-recovery-codes-generate>
+		@authBody() {
+			if d.ErrMsg != "" {
+				@authNote(ToneRed, templ.Attributes{"data-recovery-codes-error": true}) {
+					{ d.ErrMsg }
+				}
+			}
+			if d.HasSet {
+				@authNote(ToneAmber, templ.Attributes{"data-recovery-codes-replace": true}) {
+					A new set replaces these codes.
+				}
+			}
+		}
+		@authFooter() {
+			@authFooterNote() {
+				<a class={ authLinkClass } href="/settings#sign-in">Back to Settings</a>
+			}
+			<button type="submit" class="gs-btn gs-btn-primary" data-recovery-codes-make>
+				if d.HasSet {
+					Generate new codes
+				} else {
+					Generate codes
+				}
+			</button>
+		}
+	</form>
+}
+
+// recoveryCodesShow is a new set, shown until Continue stores it: the
+// codes, Copy, Download, and Continue behind the "I saved these codes" box.
+// Continue posts through htmx, which carries the session's CSRF header.
+templ recoveryCodesShow(d RecoveryCodesData) {
+	@authHeader("Save your recovery codes", 0) {
+		@authSub(nil) {
+			Each code gets you back in once if you lose your sign-in methods.
+		}
+	}
+	<form class="m-0" hx-post="/settings/recovery-codes/done" hx-swap="none" data-recovery-codes-saved-form>
+		if d.Next != "" {
+			<input type="hidden" name="next" value={ d.Next }/>
+		}
+		@authBody() {
+			if d.ErrMsg != "" {
+				@authNote(ToneRed, templ.Attributes{"data-recovery-codes-error": true}) {
+					{ d.ErrMsg }
+				}
+			}
+			<ol
+				class="ph-no-capture m-0 grid list-none grid-cols-2 gap-x-3 gap-y-2 rounded-[3px] border border-console-line-strong bg-console-bg-0 px-3 py-3.5 max-sm:grid-cols-1"
+				data-recovery-codes
+				data-recovery-codes-file={ recoveryCodesFileName(d.Handle) }
+				data-recovery-codes-title={ recoveryCodesTitle(d.Handle, d.Host) }
+			>
+				for _, c := range d.Codes {
+					<li class="whitespace-nowrap text-center font-console-mono text-[12px] text-console-ink-95" data-recovery-code>{ c }</li>
+				}
+			</ol>
+			<div class="flex flex-wrap items-center gap-2.5">
+				<button type="button" class={ "ph-no-capture " + setBtnClass("neutral", false) + " gap-2" } data-copy-text={ strings.Join(d.Codes, "\n") }>
+					@recoveryCodesCopyIcon()
+					<span data-copy-label>Copy</span>
+				</button>
+				<button type="button" class={ setBtnClass("neutral", false) + " gap-2" } data-recovery-codes-download>
+					@recoveryCodesDownloadIcon()
+					Download
+				</button>
+			</div>
+			if d.Replacing {
+				<p class="m-0 text-[12.5px] text-console-ink-65" data-recovery-codes-old-works>Your current codes keep working until you continue.</p>
+			}
+			<label class="inline-flex cursor-pointer items-center gap-2 text-[12.5px] text-console-ink-80">
+				<input type="checkbox" class="gs-check" name="saved" value="1" required data-recovery-codes-saved/>
+				I saved these codes
+			</label>
+		}
+		@authFooter() {
+			<button type="submit" class="gs-btn gs-btn-primary" disabled data-recovery-codes-continue>Continue</button>
+		}
+	</form>
+}
+
+// recoveryCodesFileName is the downloaded file's name.
+func recoveryCodesFileName(handle string) string {
+	return "gitstack-recovery-codes-" + handle + ".txt"
+}
+
+// recoveryCodesTitle is the downloaded file's first line.
+func recoveryCodesTitle(handle, host string) string {
+	t := "GitStack recovery codes for @" + handle
+	if host != "" {
+		t += " on " + host
+	}
+	return t
+}
+
+templ recoveryCodesCopyIcon() {
+	<svg class="size-3.5 flex-none" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+		<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"></rect>
+		<path d="M10.5 5.5V3.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"></path>
+	</svg>
+}
+
+templ recoveryCodesDownloadIcon() {
+	<svg class="size-3.5 flex-none" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+		<path d="M8 2.5v8M4.75 7.5 8 10.75l3.25-3.25M2.5 13.5h11"></path>
+	</svg>
+}
+
+// RecoveryCodesMark is the recovery codes row's icon in Settings: a short
+// list.
+templ RecoveryCodesMark(cls string) {
+	<svg class={ cls } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+		<rect x="2" y="2.5" width="12" height="11" rx="1.5"></rect>
+		<path d="M4.75 6h2M8.75 6h2.5M4.75 10h2M8.75 10h2.5"></path>
+	</svg>
+}

@@ -1,0 +1,81 @@
+package views
+
+// SettingsCommitFragment is the htmx response to a Commit identity save:
+// the section (swapped in place of #commit-identity) plus its rail entry,
+// out of band.
+templ SettingsCommitFragment(d SettingsCommitData) {
+	@settingsCommitSection(d)
+	@SettingsRailEntry(d.Rail, false, true)
+}
+
+// settingsCommitSection is the Commit identity section: the name and the
+// email (one of the listed choices) the commits GitStack writes for the
+// viewer carry, and the author line they make. settings.js keeps the
+// author line and the email's tag in step as the form changes; Save posts.
+// A changed email needs a recent sign-in, which the server asks for. The
+// form is htmx only: its POST needs the session's CSRF header, which a
+// plain form submit cannot send.
+templ settingsCommitSection(d SettingsCommitData) {
+	@settingsSection("commit-identity") {
+		@settingsSectionHead("commit-identity", "Commit identity") {
+			The author of the commits GitStack writes for you: landed reviews, reverts, and commits made through the API.
+		}
+		@settingsCard() {
+			<form
+				hx-post="/settings/commit-identity"
+				hx-target="#commit-identity"
+				hx-swap="outerHTML"
+				class="m-0"
+				data-settings-commit
+			>
+				<div class={ setRowClass() + " max-console:grid-cols-1" }>
+					<label for="gs-commit-name" class="text-[14px] font-medium text-console-ink-95">Name</label>
+					<div class="w-[460px] min-w-0 max-console:w-full">
+						<input
+							id="gs-commit-name"
+							name="name"
+							type="text"
+							value={ d.Name }
+							maxlength="100"
+							autocomplete="name"
+							placeholder={ d.DefaultName }
+							class={ setInputClass() }
+							data-commit-name
+						/>
+					</div>
+				</div>
+				<div class={ setRowClass() + " max-console:grid-cols-1" }>
+					<label for="gs-commit-email" class="text-[14px] font-medium text-console-ink-95">Email</label>
+					<div class="flex w-[460px] min-w-0 items-center gap-2.5 max-console:w-full">
+						<select id="gs-commit-email" name="email" class={ settingsSelectClass() + " h-8 min-w-0 flex-1" } data-commit-email>
+							for _, c := range d.Choices {
+								<option value={ c.Address } data-kind={ c.Kind } selected?={ c.Address == d.Email }>{ c.Address }</option>
+							}
+						</select>
+						<span class={ setTagClass(ToneGray) } data-commit-kind>{ d.commitKind() }</span>
+					</div>
+				</div>
+				<div class={ setRowClass() + " max-console:grid-cols-1" }>
+					<div class="flex min-w-0 flex-col gap-[3px]">
+						<span class="text-[14px] font-medium text-console-ink-95">Author</span>
+						<code class="truncate font-console-mono text-[12px] text-console-ink-80" data-commit-preview>{ d.commitPreviewName() + " <" + d.Email + ">" }</code>
+					</div>
+					<div class="flex flex-wrap items-center justify-end gap-3 max-console:justify-start">
+						if d.Saved {
+							<span class="font-console-mono text-[11.5px] text-console-add" role="status" data-commit-saved>Saved</span>
+						}
+						<button type="submit" class={ setBtnClass("primary", false) } data-commit-save>Save</button>
+					</div>
+				</div>
+				if d.Error != "" {
+					<div class="border-t border-console-line px-[18px] py-3 max-console:px-3.5">
+						<span class={ settingsFieldErrorClass() } role="alert" data-commit-error>
+							@settingsAlertIcon()
+							{ d.Error }
+						</span>
+					</div>
+				}
+			</form>
+		}
+	}
+}

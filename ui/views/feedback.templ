@@ -1,0 +1,675 @@
+package views
+
+import (
+	"net/url"
+	"strconv"
+	"unicode/utf8"
+)
+
+type FeedbackPanelData struct {
+	// Submitted switches the dialog to its confirmation state, worded for
+	// SubmittedKind and SubmittedPublic.
+	Submitted       bool
+	SubmittedKind   string
+	SubmittedPublic bool
+	Error       string
+	FormKind    string
+	FormTitle   string
+	FormDetails string
+	// FormExtra is the optional second answer (details_extra).
+	FormExtra string
+	// FormVisibility is the bug report's "Who can see it" choice.
+	FormVisibility string
+	// Context is the debug context the report is sent with, listed in the
+	// dialog's "Sent with your report" disclosure.
+	Context FeedbackContext
+}
+
+// FeedbackContext is what a report carries besides what the user typed: the
+// server build, the page the dialog was opened from, the browser, and the gs
+// version the user's devices last reported. Page also rides back to the
+// server in the form (page_url); the server fills the rest itself.
+type FeedbackContext struct {
+	Build     string
+	Page      string
+	Browser   string
+	GSVersion string
+}
+
+// FeedbackBoardData is the public feedback board: public items only, one
+// kind or both, in one sort order.
+type FeedbackBoardData struct {
+	// Kind is the filter: "feature", "bug", or "" for All.
+	Kind string
+	// Sort is "votes" (most votes first) or "new" (newest first).
+	Sort string
+	// All, Features, and Bugs count the public items under each filter.
+	All, Features, Bugs int
+	Items               []FeedbackItem
+	Error               string
+	IsSignedIn          bool
+}
+
+// FeedbackItem is one row on the board.
+type FeedbackItem struct {
+	ID        string
+	Kind      string
+	Title     string
+	Details   string
+	VoteCount int
+	UserVoted bool
+	// Mine marks the viewer's own item: no vote button, and a pointer to
+	// settings, where they manage it.
+	Mine bool
+	// Stage is FeedbackSent, FeedbackAnswered, or FeedbackResolved.
+	Stage       string
+	Response    string
+	Sent        TimeLabel
+	RespondedAt TimeLabel
+}
+
+// FeedbackShell is where the feedback dialog opens: the help and account
+// menus, the Go-to keyword and the settings page all swap the panel into it.
+templ FeedbackShell() {
+	<div id="gs-feedback-shell" aria-live="polite"></div>
+}
+
+templ FeedbackPage(data FeedbackPanelData, csrf string) {
+	@ConsoleShell(ConsoleShellData{Title: "Feedback", CSRF: csrf, BodyClass: "page-console page-feedback"}) {
+		<main class="gs-feedback-page">
+			@FeedbackPanel(data)
+		</main>
+	}
+}
+
+// FeedbackBoardPage is the public feedback board, readable signed in or
+// out: every public feature request and bug report, filterable by kind and
+// sortable by votes or age. Private items never appear here.
+templ FeedbackBoardPage(data FeedbackBoardData, csrf string) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     "Feedback",
+		CSRF:      csrf,
+		BodyClass: "page-console page-feedback-board",
+	}) {
+		@ConsoleMain("flex max-w-[920px] flex-col gap-3.5") {
+			<div class="flex items-end gap-6 border-b border-console-line-strong pb-3 max-console:flex-col max-console:items-stretch max-console:gap-3">
+				<div class="flex min-w-0 flex-1 flex-col gap-1.5">
+					<h1 class="m-0 text-[20px] font-medium leading-tight text-console-ink-95">Feedback</h1>
+					<p class="m-0 text-[13.5px] leading-[1.55] text-console-ink-65">Public feature requests and bug reports. Upvote the ones that matter to you; the GitStack team reads all of it.</p>
+				</div>
+				<div class="flex gap-2">
+					if data.IsSignedIn {
+						<a href="/settings#feedback" hx-boost="false" class={ setBtnClass("neutral", false) }>Your feedback</a>
+						@settingsNewFeedbackButton()
+					} else {
+						<a href={ templ.URL(feedbackSignInURL(data)) } hx-boost="false" class={ setBtnClass("primary", false) }>New feedback</a>
+					}
+				</div>
+			</div>
+			<div class="flex flex-wrap items-center gap-1.5">
+				<nav class="flex flex-wrap gap-1" aria-label="Filter by type">
+					@feedbackBoardFilter(data, "", "All", data.All)
+					@feedbackBoardFilter(data, "feature", "Features", data.Features)
+					@feedbackBoardFilter(data, "bug", "Bugs", data.Bugs)
+				</nav>
+				<form class="m-0 ml-auto flex items-center gap-2" method="get" action="/_feedback/board">
+					if data.Kind != "" {
+						<input type="hidden" name="kind" value={ data.Kind }/>
+					}
+					<label for="gs-feedback-sort" class="font-console-mono text-[11px] text-console-ink-50">Sort</label>
+					<select id="gs-feedback-sort" name="sort" class="h-7 rounded-[3px] border border-console-line-strong bg-console-bg-0 px-2 font-console-mono text-[11px] text-console-ink-95 focus:border-console-blue/60 focus:outline-none" data-submit-on-change>
+						<option value="votes" selected?={ data.Sort != "new" }>Most votes</option>
+						<option value="new" selected?={ data.Sort == "new" }>Newest</option>
+					</select>
+					<noscript><button type="submit" class={ setBtnClass("neutral", true) }>Apply</button></noscript>
+				</form>
+			</div>
+			@FeedbackBoardList(data)
+		}
+	}
+}
+
+// feedbackBoardFilter is one kind filter segment with its count; the sort
+// order carries across.
+templ feedbackBoardFilter(data FeedbackBoardData, kind, label string, count int) {
+	<a
+		href={ templ.URL(feedbackBoardURL(kind, data.Sort)) }
+		class={ "inline-flex h-7 items-center gap-[7px] rounded-[3px] border px-2.5 font-console-mono text-[11px] tracking-[0.04em] no-underline",
+			templ.KV("border-console-blue/40 bg-console-bg-1 text-console-ink-95", data.Kind == kind),
+			templ.KV("border-transparent text-console-ink-65 hover:text-console-ink-95", data.Kind != kind) }
+		if data.Kind == kind {
+			aria-current="true"
+		}
+		data-feedback-filter={ feedbackFilterKey(kind) }
+	>
+		{ label }
+		<span class="text-console-ink-50" data-feedback-filter-count>{ strconv.Itoa(count) }</span>
+	</a>
+}
+
+// feedbackFilterKey names a kind filter for its data-feedback-filter hook;
+// the unfiltered board is "all".
+func feedbackFilterKey(kind string) string {
+	if kind == "" {
+		return "all"
+	}
+	return kind
+}
+
+templ FeedbackModal(data FeedbackPanelData) {
+	<div class="fixed inset-0 z-[120] grid place-items-center bg-black/45 p-5 backdrop-blur-[3px] max-sm:items-end max-sm:p-2.5" data-feedback-backdrop>
+		@FeedbackPanel(data)
+	</div>
+}
+
+// FeedbackPanel is the "Request a feature or report a bug" dialog. On wide
+// screens it is two columns: the form on the left (kind cards, title, the
+// kind's two questions, and who can see it), and the screenshot panel on the
+// right, where an attached or captured image is previewed and opened in the
+// full-screen highlight and redact editor. Narrow screens stack the two.
+// Swapping kind must not move anything: labels and placeholders swap text
+// ([data-feedback-for]), and every kind-specific block that could differ in
+// size shares one grid cell with its counterpart ([data-feedback-slot], the
+// inactive one invisible), so the cell always sizes to the larger. It
+// renders in console tokens only, so it follows the light and dark themes on
+// every page it opens from. Behavior (counters, kind swap, capture, paste,
+// the inline annotator, close) lives in shell.js, keyed off the
+// data-feedback-* hooks.
+templ FeedbackPanel(data FeedbackPanelData) {
+	if data.Submitted {
+		@feedbackSubmitted(data)
+	} else {
+		@feedbackForm(data)
+	}
+}
+
+// feedbackSubmitted is the dialog after a successful submit: what happens to
+// the item now (on the board, or visible only to the author and the team),
+// with the way to the board for a public item and to its tracker in
+// settings. Both are full document loads (hx-boost off): they leave the page
+// the dialog was opened on, and settings' own script starts fresh.
+templ feedbackSubmitted(data FeedbackPanelData) {
+	<section id="gs-feedback-panel" class="flex w-[min(560px,calc(100vw-32px))] flex-col gap-4 rounded-md border border-console-line-strong bg-console-bg-1 px-6 py-[22px] font-sans text-[13px] text-console-ink-95 shadow-[0_20px_50px_rgba(0,0,0,0.5)] max-sm:w-full max-sm:px-4" role="dialog" aria-modal="true" aria-labelledby="gs-feedback-title" data-feedback-submitted>
+		<header class="flex items-start gap-3">
+			<div class="flex min-w-0 flex-1 flex-col gap-1">
+				<p class="m-0 font-console-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-console-ink-50">GitStack feedback</p>
+				<h2 id="gs-feedback-title" class="m-0 text-[18px] font-medium leading-tight text-console-ink-95">{ feedbackSubmittedTitle(data.SubmittedKind) }</h2>
+			</div>
+			@feedbackCloseButton()
+		</header>
+		<div class={ setCalloutClass(ToneBlue) + " items-start" } role="status">
+			<svg class="mt-[3px] size-3.5 flex-none text-console-add" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3.5 8.5 3 3 6-7"></path></svg>
+			if data.SubmittedPublic {
+				<span class="min-w-0 flex-1">It is public, so it is on the feedback board where others can upvote it. Follow its status and our reply under Feedback in settings.</span>
+			} else {
+				<span class="min-w-0 flex-1">It is private, so only you and the GitStack team can see it. Follow its status and our reply under Feedback in settings.</span>
+			}
+		</div>
+		<div class="flex flex-wrap items-center gap-2 border-t border-console-line pt-3">
+			if data.SubmittedPublic {
+				<a href={ templ.URL(feedbackBoardURL(data.SubmittedKind, "")) } hx-boost="false" class={ setBtnClass("neutral", false) + " mr-auto" } data-feedback-board-link>See it on the board</a>
+			} else {
+				<span class="mr-auto"></span>
+			}
+			<button class={ setBtnClass("neutral", false) } type="button" data-feedback-close>Close</button>
+			<a href="/settings#feedback" hx-boost="false" class={ setBtnClass("primary", false) }>Open in settings</a>
+		</div>
+	</section>
+}
+
+// feedbackForm is the dialog's form state.
+templ feedbackForm(data FeedbackPanelData) {
+	<section id="gs-feedback-panel" class="flex max-h-[calc(100dvh-32px)] w-[min(940px,calc(100vw-32px))] flex-col overflow-hidden rounded-md border border-console-line-strong bg-console-bg-1 font-sans text-[13px] text-console-ink-95 shadow-[0_20px_50px_rgba(0,0,0,0.5)] max-sm:w-full max-sm:max-h-[calc(100dvh-20px)]" role="dialog" aria-modal="true" aria-labelledby="gs-feedback-title">
+		<header class="flex items-start gap-3 px-6 pt-[22px] pb-4 max-sm:px-4">
+			<div class="flex min-w-0 flex-1 flex-col gap-1">
+				<p class="m-0 font-console-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-console-ink-50">GitStack feedback</p>
+				<h2 id="gs-feedback-title" class="m-0 text-[18px] font-medium leading-tight text-console-ink-95">Request a feature or report a bug</h2>
+			</div>
+			@feedbackCloseButton()
+		</header>
+		if data.Error != "" {
+			<div class="px-6 pb-4 max-sm:px-4">
+				<div class={ setCalloutClass(ToneRed) + " items-start" } role="alert">
+					@settingsAlertIcon()
+					<span class="min-w-0 flex-1">{ data.Error }</span>
+				</div>
+			</div>
+		}
+		<form
+			id="gs-feedback-form"
+			class="m-0 flex min-h-0 flex-1 flex-col"
+			method="post"
+			action="/_feedback"
+			enctype="multipart/form-data"
+			hx-post="/_feedback"
+			hx-target="#gs-feedback-panel"
+			hx-swap="outerHTML"
+			hx-encoding="multipart/form-data"
+			data-feedback-kind={ feedbackFormKind(data.FormKind) }
+		>
+			<div class="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_380px] overflow-y-auto border-t border-console-line max-console:grid-cols-1">
+				<div class="flex min-w-0 flex-col gap-4 px-6 py-[18px] max-sm:px-4">
+					<div class="grid grid-cols-2 gap-2.5 max-sm:grid-cols-1" role="radiogroup" aria-label="Feedback type">
+						@feedbackKindCard("feature", "Request a feature", "Suggest something new or an improvement. Public, so others can upvote it.", feedbackFormKind(data.FormKind) == "feature")
+						@feedbackKindCard("bug", "Report a bug", "Something is broken or not behaving as expected. You choose who can see it.", feedbackFormKind(data.FormKind) == "bug")
+					</div>
+					<div class="flex flex-col gap-1.5">
+						<div class="flex items-baseline">
+							<label for="gs-feedback-title-input" class="flex-1 text-[13px] text-console-ink-80">Title</label>
+							<span class="font-console-mono text-[11px] text-console-ink-50" data-feedback-count="title" aria-hidden="true">{ feedbackCount(data.FormTitle, 140) }</span>
+						</div>
+						<input id="gs-feedback-title-input" class="h-8 w-full rounded-[3px] border border-console-line-strong bg-console-bg-0 px-2.5 text-[13px] text-console-ink-95 placeholder:text-console-ink-50 focus:border-console-blue/60 focus:outline-none" name="title" value={ data.FormTitle } maxlength="140" required autocomplete="off" placeholder="Short summary" data-feedback-counted="title"/>
+					</div>
+					<div class="flex flex-col gap-1.5">
+						<div class="flex items-baseline">
+							<label for="gs-feedback-details" class="flex-1 text-[13px] text-console-ink-80">
+								@feedbackKindText(data.FormKind, "What are you trying to do?", "What happened?")
+							</label>
+							<span class="font-console-mono text-[11px] text-console-ink-50" data-feedback-count="details" aria-hidden="true">{ feedbackCount(data.FormDetails, 4000) }</span>
+						</div>
+						<textarea id="gs-feedback-details" class={ feedbackTextareaClass() + " min-h-[104px]" } name="details" maxlength="4000" rows="4" placeholder={ feedbackDetailsPlaceholder(data.FormKind) } data-feedback-counted="details" data-placeholder-feature={ feedbackDetailsPlaceholder("feature") } data-placeholder-bug={ feedbackDetailsPlaceholder("bug") }>{ data.FormDetails }</textarea>
+					</div>
+					<div class="flex flex-col gap-1.5">
+						<label for="gs-feedback-extra" class="whitespace-nowrap text-[13px] text-console-ink-80">
+							@feedbackKindText(data.FormKind, "What would make it easier?", "What did you expect?")
+							{ " " }
+							<span class="text-console-ink-50">(optional)</span>
+						</label>
+						<textarea id="gs-feedback-extra" class={ feedbackTextareaClass() + " min-h-16" } name="details_extra" maxlength="4000" rows="2" placeholder={ feedbackExtraPlaceholder(data.FormKind) } data-placeholder-feature={ feedbackExtraPlaceholder("feature") } data-placeholder-bug={ feedbackExtraPlaceholder("bug") }>{ data.FormExtra }</textarea>
+					</div>
+					<div class="grid *:[grid-area:1/1]">
+						<fieldset class={ "m-0 flex flex-col gap-2 border-0 p-0", templ.KV("invisible", feedbackFormKind(data.FormKind) != "bug") } data-feedback-slot="bug">
+							<legend class="mb-2 p-0 text-[13px] text-console-ink-80">Who can see it</legend>
+							<div class="grid grid-cols-2 gap-2.5 max-sm:grid-cols-1">
+								@feedbackChoiceCard("visibility", "public", "Public", "Listed on the feedback board so others can upvote it.", feedbackFormVisibility(data.FormVisibility) == "public")
+								@feedbackChoiceCard("visibility", "private", "Private", "Only you and the GitStack team.", feedbackFormVisibility(data.FormVisibility) == "private")
+							</div>
+						</fieldset>
+						<div class={ setCalloutClass(ToneBlue) + " items-start self-start", templ.KV("invisible", feedbackFormKind(data.FormKind) != "feature") } data-feedback-slot="feature">
+							<svg class="mt-[3px] size-3.5 flex-none text-console-blue" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6"></circle><path d="M2 8h12M8 2c2 2.3 2 9.7 0 12M8 2c-2 2.3-2 9.7 0 12"></path></svg>
+							<span class="min-w-0 flex-1">Feature requests are public. They are listed on the feedback board so others can upvote them.</span>
+						</div>
+					</div>
+					@feedbackSentWith(data.Context)
+				</div>
+				@feedbackShotPanel(data.FormKind)
+			</div>
+			<footer class="flex flex-wrap items-center gap-x-2 gap-y-2.5 border-t border-console-line px-6 py-3 max-sm:px-4">
+				<div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 max-sm:basis-full">
+					// A new tab, so the draft stays put. hx-boost off: the link sits
+					// inside the form, whose hx-target would otherwise swap the
+					// board page into the dialog.
+					<a href="/_feedback/board" target="_blank" rel="noopener" hx-boost="false" class="font-console-mono text-[11.5px] text-console-blue no-underline hover:underline">Browse existing feedback</a>
+				</div>
+				<div class="ml-auto flex gap-2">
+					<button class={ setBtnClass("neutral", false) } type="button" data-feedback-close>Cancel</button>
+					<button class={ setBtnClass("primary", false) } type="submit">Submit</button>
+				</div>
+			</footer>
+		</form>
+	</section>
+}
+
+// feedbackSentWith lists, collapsed, the debug context stored with the
+// report, so the user can see exactly what is attached. The page rides in a
+// hidden field; the server records the rest from the request itself.
+templ feedbackSentWith(c FeedbackContext) {
+	<input type="hidden" name="page_url" value={ c.Page }/>
+	<details class="group/sent min-w-0" data-feedback-context>
+		<summary class="inline-flex cursor-pointer select-none list-none items-center gap-1.5 rounded-[3px] text-[12px] text-console-ink-65 hover:text-console-ink-95 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-console-blue [&::-webkit-details-marker]:hidden">
+			@icoChevronRight("h-3 w-3 shrink-0 transition-transform group-open/sent:rotate-90")
+			Sent with your report
+		</summary>
+		<dl class="m-0 mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 rounded-[3px] border border-console-line bg-console-bg-0 px-3 py-2 font-console-mono text-[11.5px] leading-[1.5]">
+			<dt class="text-console-ink-50">Build</dt>
+			<dd class="m-0 min-w-0 truncate text-console-ink-80" data-feedback-context-build>{ c.Build }</dd>
+			<dt class="text-console-ink-50">Page</dt>
+			<dd class="m-0 min-w-0 truncate text-console-ink-80" title={ c.Page } data-feedback-context-page>{ feedbackContextValue(c.Page, "Unknown") }</dd>
+			<dt class="text-console-ink-50">Browser</dt>
+			<dd class="m-0 min-w-0 truncate text-console-ink-80" data-feedback-context-browser>{ c.Browser }</dd>
+			<dt class="text-console-ink-50">gs</dt>
+			<dd class="m-0 min-w-0 truncate text-console-ink-80" data-feedback-context-gs>{ feedbackContextValue(c.GSVersion, "Not reported") }</dd>
+		</dl>
+	</details>
+}
+
+func feedbackContextValue(v, missing string) string {
+	if v == "" {
+		return missing
+	}
+	return v
+}
+
+// feedbackShotPanel is the dialog's right column: an empty state with Attach
+// image and Capture screenshot, and, once an image is attached, its preview
+// with Highlight and redact (the full-screen editor in shell.js, which
+// flattens the result into the hidden screenshot_data input), Replace, and
+// Remove. There is one file input for the whole panel; Attach image is its
+// label, and Replace reopens it from script.
+templ feedbackShotPanel(kind string) {
+	<aside class="flex min-w-0 flex-col gap-3 border-l border-console-line bg-console-bg-0/50 py-[18px] pr-6 pl-5 max-console:border-t max-console:border-l-0 max-sm:px-4" aria-label="Screenshot" data-feedback-shot>
+		<input type="hidden" name="screenshot_data" data-feedback-screenshot-data/>
+		<input id="gs-feedback-file" class="sr-only" type="file" name="screenshot_file" accept="image/png,image/jpeg,image/webp,image/gif" tabindex="-1" data-feedback-file/>
+		<div class="flex items-baseline gap-3">
+			<span class="flex-1 whitespace-nowrap text-[13px] text-console-ink-80">
+				@feedbackKindText(kind, "Screenshot or sketch", "Screenshot")
+				{ " " }
+				<span class="text-console-ink-50">(optional)</span>
+			</span>
+			<span class="min-w-0 truncate font-console-mono text-[11px] text-console-ink-50" data-feedback-attach-meta></span>
+		</div>
+		<div class="flex h-[220px] flex-col items-center justify-center gap-3 rounded-[3px] border border-dashed border-console-line-strong p-5 text-center" data-feedback-shot-empty>
+			<svg class="size-[22px] flex-none text-console-ink-50" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2" y="3" width="12" height="10" rx="1.5"></rect><circle cx="6" cy="6.5" r="1.2"></circle><path d="m14 10.5-3.5-3.5L4 13"></path></svg>
+			@feedbackKindSlot(kind, "text-[12px] leading-[1.5] text-console-ink-65", "Show where it would go, or drop in a quick mockup. You can paste an image too.", "Show what went wrong. You can paste an image too.")
+			<div class="flex flex-wrap justify-center gap-2">
+				<label for="gs-feedback-file" class={ setBtnClass("neutral", true) } tabindex="0" role="button" data-feedback-attach>Attach image</label>
+				<button class={ setBtnClass("neutral", true) } type="button" data-feedback-capture>Capture screenshot</button>
+			</div>
+			<span class="text-[11.5px] text-console-ink-50">PNG, JPEG, WebP or GIF, up to 2 MB</span>
+		</div>
+		<div class="flex flex-col gap-3" data-feedback-shot-attached hidden>
+			<button type="button" class="flex h-[220px] cursor-zoom-in items-center justify-center overflow-hidden rounded-[3px] border border-console-line-strong bg-console-bg-0 p-0 hover:border-console-blue/45 focus-visible:outline focus-visible:outline-1 focus-visible:outline-console-blue" aria-label="Highlight and redact the attached image" data-feedback-annotate>
+				<img class="block max-h-full max-w-full object-contain" alt="" data-feedback-shot-preview/>
+			</button>
+			<p class="m-0 text-[11.5px] leading-[1.5] text-console-ink-50">
+				<span class="text-console-ink-80 empty:hidden" data-feedback-shot-note></span>
+				Highlight dims the rest; redact blacks it out. Both are flattened in your browser before upload.
+			</p>
+			<div class="flex flex-wrap gap-2">
+				<button class={ setBtnClass("primary", true) } type="button" data-feedback-annotate>Highlight and redact</button>
+				<button class={ setBtnClass("neutral", true) } type="button" data-feedback-replace>Replace</button>
+				<button class={ setBtnClass("danger", true) + " ml-auto" } type="button" data-feedback-remove>Remove</button>
+			</div>
+		</div>
+		<span class="text-[11.5px] text-console-ink-65 empty:hidden" data-feedback-attach-status role="status"></span>
+		<div class="mt-auto">
+			@feedbackKindSlot(kind, "text-[11.5px] leading-[1.5] text-console-ink-65", "Only the GitStack team sees screenshots.", "Only the GitStack team sees screenshots, even on a public report.")
+		</div>
+	</aside>
+}
+
+// feedbackKindSlot renders both kinds' copy in one grid cell, the other
+// kind's invisible, so the block keeps the footprint of the longer text
+// whichever kind is selected. shell.js flips the invisible class.
+templ feedbackKindSlot(kind, class, feature, bug string) {
+	<span class={ "grid *:[grid-area:1/1]", class }>
+		<span class={ templ.KV("invisible", feedbackFormKind(kind) != "feature") } data-feedback-slot="feature">{ feature }</span>
+		<span class={ templ.KV("invisible", feedbackFormKind(kind) != "bug") } data-feedback-slot="bug">{ bug }</span>
+	</span>
+}
+
+// feedbackKindText renders both kinds' wording for one slot, the other kind's
+// hidden; shell.js flips them when the kind radio changes.
+templ feedbackKindText(kind, feature, bug string) {
+	<span data-feedback-for="feature" hidden?={ feedbackFormKind(kind) != "feature" }>{ feature }</span>
+	<span data-feedback-for="bug" hidden?={ feedbackFormKind(kind) != "bug" }>{ bug }</span>
+}
+
+templ feedbackCloseButton() {
+	<button type="button" class="inline-flex rounded-[3px] border-0 bg-transparent p-1 text-console-ink-65 hover:text-console-ink-95" data-feedback-close aria-label="Close feedback">
+		<svg class="size-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="m4 4 8 8M12 4l-8 8"></path></svg>
+	</button>
+}
+
+// feedbackKindCard is one of the two kind radio cards. The checked card takes
+// the blue treatment (pure CSS off :has(:checked)).
+templ feedbackKindCard(value, title, desc string, checked bool) {
+	<label class="flex cursor-pointer flex-col gap-1 rounded border border-console-line-strong bg-console-bg-0 px-3.5 py-3 has-[:checked]:border-console-blue/60 has-[:checked]:bg-console-blue/[0.08] has-[:focus-visible]:outline has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-console-blue">
+		<span class="flex items-center gap-2 text-[13.5px] font-medium text-console-ink-95">
+			<input class="m-0 accent-console-blue" type="radio" name="kind" value={ value } checked?={ checked }/>
+			{ title }
+		</span>
+		<span class="text-[12px] leading-[1.45] text-console-ink-65">{ desc }</span>
+	</label>
+}
+
+// feedbackChoiceCard is the smaller radio card of the "Who can see it" pair.
+templ feedbackChoiceCard(name, value, title, desc string, checked bool) {
+	<label class="flex cursor-pointer flex-col gap-1 rounded border border-console-line-strong bg-console-bg-0 px-3 py-2.5 has-[:checked]:border-console-blue/60 has-[:checked]:bg-console-blue/[0.08] has-[:focus-visible]:outline has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-console-blue">
+		<span class="flex items-center gap-2 text-[13px] font-medium text-console-ink-95">
+			<input class="m-0 accent-console-blue" type="radio" name={ name } value={ value } checked?={ checked }/>
+			{ title }
+		</span>
+		<span class="text-[12px] leading-[1.45] text-console-ink-65">{ desc }</span>
+	</label>
+}
+
+// FeedbackBoardList is the board's item list, also the upvote response (the
+// vote forms carry the filter and sort so the list comes back the same).
+// Each item is its own card.
+templ FeedbackBoardList(data FeedbackBoardData) {
+	<section id="gs-feedback-board" class="flex flex-col gap-2" aria-label="Feedback">
+		if data.Error != "" {
+			<div class={ setCalloutClass(ToneRed) + " items-start" } role="alert">
+				@settingsAlertIcon()
+				<span class="min-w-0 flex-1">{ data.Error }</span>
+			</div>
+		}
+		if len(data.Items) == 0 {
+			@settingsCard() {
+				<p class="m-0 px-[18px] py-9 text-center text-[14px] text-console-ink-65" data-feedback-empty>{ feedbackBoardEmpty(data.Kind) }</p>
+			}
+		}
+		for _, item := range data.Items {
+			@feedbackBoardRow(data, item)
+		}
+	</section>
+}
+
+// feedbackBoardRow is one item's card: the vote box, then the title alone, a
+// one-line excerpt, the team's reply (two lines, with "more" when it runs
+// longer; shell.js decides), and one mono meta line carrying the kind, the
+// date, the status when it is not open, and the viewer's own-item link.
+templ feedbackBoardRow(data FeedbackBoardData, item FeedbackItem) {
+	<article id={ feedbackBoardAnchor(item.ID) } class="flex scroll-mt-4 items-start gap-3.5 rounded border border-console-line-strong bg-console-bg-1 px-4 py-3.5 transition-colors hover:border-console-ink-38 max-console:gap-3 max-console:px-3.5" data-feedback-row={ item.ID }>
+		@feedbackVote(data, item)
+		<div class="flex min-w-0 flex-1 flex-col gap-1">
+			<h2 class="m-0 text-[14.5px] font-medium leading-[1.35] text-console-ink-95 [overflow-wrap:anywhere]">{ item.Title }</h2>
+			if item.Details != "" {
+				<p class="m-0 truncate text-[13px] leading-[1.5] text-console-ink-65">{ item.Details }</p>
+			}
+			if item.Response != "" {
+				<div class="flex flex-col items-start gap-0.5" data-feedback-response>
+					<p class="m-0 line-clamp-2 text-[13px] leading-[1.5] text-console-ink-80 [overflow-wrap:anywhere]" data-feedback-clamp>
+						<span class="font-console-mono text-[11.5px] text-console-blue" title={ feedbackReplyTitle(item) }>GitStack</span>
+						{ " " + item.Response }
+					</p>
+					<button type="button" class="border-0 bg-transparent p-0 font-console-mono text-[11px] text-console-blue hover:underline" aria-expanded="false" data-feedback-more hidden>more</button>
+				</div>
+			}
+			<span class="mt-0.5 font-console-mono text-[11px] text-console-ink-50">
+				if item.Kind == "bug" {
+					<span class="text-console-del/80" data-feedback-kind="bug">bug</span>
+				} else {
+					<span data-feedback-kind="feature">feature</span>
+				}
+				{ " · " }
+				<span title={ item.Sent.Title }>{ item.Sent.Text }</span>
+				switch item.Stage {
+					case FeedbackResolved:
+						{ " · " }
+						<span class="text-console-add" data-feedback-status="resolved">resolved</span>
+					case FeedbackAnswered:
+						{ " · " }
+						<span class="text-console-blue" data-feedback-status="answered">answered</span>
+				}
+				if item.Mine {
+					{ " · yours · " }
+					<a href="/settings#feedback" hx-boost="false" class="text-console-blue no-underline hover:underline">manage</a>
+				}
+			</span>
+		</div>
+	</article>
+}
+
+// feedbackReplyTitle is the reply's tooltip: when GitStack answered.
+func feedbackReplyTitle(item FeedbackItem) string {
+	if item.RespondedAt.Title == "" {
+		return "GitStack response"
+	}
+	return "GitStack response, " + item.RespondedAt.Title
+}
+
+// feedbackVote is the row's vote box. Signed-in viewers vote on anyone
+// else's item; a cast vote shows pressed, and pressing it again takes the
+// vote back (the form then posts to /unvote). Their own item shows its count
+// without a button. Signed-out viewers see the count and are sent to sign in.
+templ feedbackVote(data FeedbackBoardData, item FeedbackItem) {
+	if item.Mine {
+		<span class={ feedbackVoteClass(false) + " cursor-default" } aria-label={ feedbackOwnVoteAria(item) }>
+			@icoTriangleUp("size-2.5")
+			{ strconv.Itoa(item.VoteCount) }
+		</span>
+	} else if !data.IsSignedIn {
+		<a href={ templ.URL(feedbackSignInURL(data)) } hx-boost="false" class={ feedbackVoteClass(false) + " cursor-pointer no-underline hover:border-console-blue/45 hover:text-console-blue" } aria-label={ "Sign in to upvote, " + feedbackVotesLabel(item.VoteCount) }>
+			@icoTriangleUp("size-2.5")
+			{ strconv.Itoa(item.VoteCount) }
+		</a>
+	} else {
+		<form
+			class="m-0 flex-none"
+			method="post"
+			action={ templ.URL(feedbackVoteAction(item)) }
+			hx-post={ feedbackVoteAction(item) }
+			hx-target="#gs-feedback-board"
+			hx-swap="outerHTML"
+		>
+			<input type="hidden" name="kind" value={ data.Kind }/>
+			<input type="hidden" name="sort" value={ data.Sort }/>
+			<button
+				type="submit"
+				class={ feedbackVoteClass(item.UserVoted) + " cursor-pointer hover:border-console-blue/45 hover:text-console-blue" }
+				aria-pressed={ boolString(item.UserVoted) }
+				aria-label={ feedbackVoteAria(item) }
+			>
+				@icoTriangleUp("size-2.5")
+				{ strconv.Itoa(item.VoteCount) }
+			</button>
+		</form>
+	}
+}
+
+// feedbackVoteAction is where the vote button posts: a cast vote takes
+// itself back.
+func feedbackVoteAction(item FeedbackItem) string {
+	if item.UserVoted {
+		return "/_feedback/" + item.ID + "/unvote"
+	}
+	return "/_feedback/" + item.ID + "/upvote"
+}
+
+// feedbackVoteClass is the vote box: neutral gray, and a cast vote in blue
+// text and border (no fill). Never selectable; callers add the cursor
+// (pointer on a button or link, default on a bare count).
+func feedbackVoteClass(on bool) string {
+	base := "flex h-11 w-10 flex-none select-none flex-col items-center justify-center gap-0.5 rounded-[3px] border bg-console-bg-2 p-0 font-console-mono text-[12px] font-medium "
+	if on {
+		return base + "border-console-blue/60 text-console-blue"
+	}
+	return base + "border-console-line-strong text-console-ink-80"
+}
+
+func feedbackVoteAria(item FeedbackItem) string {
+	if item.UserVoted {
+		return "Remove your upvote, " + feedbackVotesLabel(item.VoteCount)
+	}
+	return "Upvote, " + feedbackVotesLabel(item.VoteCount)
+}
+
+func feedbackOwnVoteAria(item FeedbackItem) string {
+	noun := "request"
+	if item.Kind == "bug" {
+		noun = "report"
+	}
+	return "Your " + noun + ", " + feedbackVotesLabel(item.VoteCount)
+}
+
+// feedbackSignInURL sends a signed-out visitor to sign in and back to the
+// board as they were viewing it.
+func feedbackSignInURL(data FeedbackBoardData) string {
+	return "/login?next=" + url.QueryEscape(feedbackBoardURL(data.Kind, data.Sort))
+}
+
+func feedbackBoardEmpty(kind string) string {
+	switch kind {
+	case "feature":
+		return "No public feature requests yet."
+	case "bug":
+		return "No public bug reports yet."
+	default:
+		return "No public feedback yet."
+	}
+}
+
+func feedbackBoardURL(kind, sort string) string {
+	q := url.Values{}
+	if kind == "feature" || kind == "bug" {
+		q.Set("kind", kind)
+	}
+	if sort == "new" {
+		q.Set("sort", "new")
+	}
+	if len(q) == 0 {
+		return "/_feedback/board"
+	}
+	return "/_feedback/board?" + q.Encode()
+}
+
+// feedbackBoardAnchor is the fragment id of an item's board row, so settings
+// can link straight to it.
+func feedbackBoardAnchor(id string) string {
+	return "feedback-" + id
+}
+
+func feedbackSubmittedTitle(kind string) string {
+	if kind == "bug" {
+		return "Thanks, your bug report is in"
+	}
+	return "Thanks, your feature request is in"
+}
+
+func feedbackFormKind(kind string) string {
+	if kind == "bug" {
+		return "bug"
+	}
+	return "feature"
+}
+
+
+
+
+
+func feedbackDetailsPlaceholder(kind string) string {
+	if feedbackFormKind(kind) == "bug" {
+		return "What you did, what you saw, and where you were in the product"
+	}
+	return "The job you are trying to get done, and what gets in the way"
+}
+
+func feedbackExtraPlaceholder(kind string) string {
+	if feedbackFormKind(kind) == "bug" {
+		return "What should have happened instead"
+	}
+	return "A button, a filter, a shortcut, whatever you picture"
+}
+
+// feedbackFormVisibility is the "Who can see it" choice to render checked.
+// Bug reports start public, so others who hit the same problem can find and
+// upvote it; the author picks Private for anything sensitive.
+func feedbackFormVisibility(v string) string {
+	if v == "private" {
+		return "private"
+	}
+	return "public"
+}
+
+func feedbackTextareaClass() string {
+	return "w-full resize-y rounded-[3px] border border-console-line-strong bg-console-bg-0 p-2.5 text-[13px] leading-[1.5] text-console-ink-95 placeholder:text-console-ink-50 focus:border-console-blue/60 focus:outline-none"
+}
+
+// feedbackCount is a field's "used / max" counter, in characters (runes),
+// matching how the browser counts toward maxlength.
+func feedbackCount(value string, max int) string {
+	return strconv.Itoa(utf8.RuneCountInString(value)) + " / " + strconv.Itoa(max)
+}
+
