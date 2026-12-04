@@ -54,6 +54,8 @@ export function blockedText(
       return approval?.summary || "needs an owner's LGTM";
     case "policy_invalid":
       return approval?.summary || "the landing policy is invalid";
+    case "policy_blocked":
+      return approval?.summary || "blocked by the landing policy";
     case "checks_failed": {
       const n = checks?.failing ?? 0;
       if (n > 0) return `${n} ${n === 1 ? "check" : "checks"} failing`;

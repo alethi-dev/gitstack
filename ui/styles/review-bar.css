@@ -571,6 +571,34 @@
   .page-review .rv-pop .rv-person .handle {
     white-space: nowrap;
   }
+  /* What the repo's policy.star blocks the land on, and its warnings,
+     under the approvals, in line with the gate names. */
+  .page-review .rv-policy-warns {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .page-review .rv-policy-line {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    align-items: start;
+    column-gap: 8px;
+    padding: 4px 12px;
+    color: var(--color-console-ink-80);
+    font-size: 11.5px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+  .page-review .rv-policy-line > .rv-i {
+    justify-self: center;
+    margin-top: 2px;
+  }
+  .page-review .rv-policy-line.is-block > .rv-i {
+    color: var(--color-console-del);
+  }
+  .page-review .rv-policy-line.is-warn > .rv-i {
+    color: var(--color-console-amber);
+  }
 
   /* ── Open-thread jump: "p ‹ Thread 1 of 3 open › n" ─────────────────────── */
   .page-review .rv-threads {

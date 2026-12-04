@@ -766,11 +766,11 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
   const self = () => landTargets().find((t) => t.review_id === props.reviewId);
 
   // plainLand: the land is allowed with every gate met. can_land also holds
-  // when a repo owner's bypass skips missing LGTMs or the linked issue the
-  // policy needs; the bar never offers that as the plain Land (see bypass
-  // below).
+  // when a repo owner's bypass skips missing LGTMs, a policy.star block or
+  // the linked issue the policy needs; the bar never offers that as the
+  // plain Land (see bypass below).
   const plainLand = () =>
-    caps().can_land && gates().approvals.tone !== "wait" && !agg()?.issue_required;
+    caps().can_land && gates().approvals.tone === "ok" && !agg()?.issue_required;
 
   // The next step, the one action the bar offers: anyone who can land a
   // review whose gates are all met gets Land. Otherwise only the author
@@ -857,7 +857,10 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
     const code = c.land_blocked_by;
     if (g.stack.tone === "bad" || (code && !CHECK_CODES.has(code))) return null;
     const skips: string[] = [];
-    if (g.approvals.tone === "wait") {
+    if (g.approvals.tone === "bad") {
+      if (!c.can_bypass_approvals) return null;
+      skips.push("Skips the policy block");
+    } else if (g.approvals.tone === "wait") {
       if (!c.can_bypass_approvals) return null;
       skips.push(approvalSkip());
     }

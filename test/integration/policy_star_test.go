@@ -76,8 +76,9 @@ func starAgent(t *testing.T, repo, clone, user string) func(args ...string) stri
 type starAggregate struct {
 	PolicyWarnings []string `json:"policy_warnings"`
 	Approval       *struct {
-		Approved bool   `json:"approved"`
-		Summary  string `json:"summary"`
+		Approved      bool   `json:"approved"`
+		Summary       string `json:"summary"`
+		PolicyBlocked bool   `json:"policy_blocked"`
 	} `json:"approval"`
 	Checks *struct {
 		Required []struct {
@@ -160,6 +161,10 @@ func TestPolicyStarBlocksQueriesWithoutMigration(t *testing.T) {
 	}
 	if stack := mustGSAs(t, "bob", clone, "--plain", "stack"); !strings.Contains(stack, "Schema queries changed without a migration") {
 		t.Errorf("gs stack does not show the block:\n%s", stack)
+	}
+	if agg := getStarAggregate(t, repo, "R1"); agg.Approval == nil || !agg.Approval.PolicyBlocked ||
+		agg.Approval.Summary != "Schema queries changed without a migration" {
+		t.Errorf("review page approval = %+v; want policy_blocked with the block's message", agg.Approval)
 	}
 
 	commitNewFileAs(t, "bob", clone, "db/migrations/0001_users.sql", "CREATE TABLE users (id int);\n", "users migration")

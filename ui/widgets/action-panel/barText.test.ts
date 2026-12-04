@@ -60,6 +60,14 @@ describe("blockedText", () => {
     expect(blockedText("reviewers_pending")).toBe("waiting on requested reviewers");
     expect(blockedText("owners_approval_required")).toBe("needs an owner's LGTM");
     expect(blockedText("policy_invalid")).toBe("the landing policy is invalid");
+    expect(blockedText("policy_blocked")).toBe("blocked by the landing policy");
+    expect(
+      blockedText(
+        "policy_blocked",
+        undefined,
+        approval("Schema queries changed without a migration"),
+      ),
+    ).toBe("Schema queries changed without a migration");
     expect(
       blockedText(
         "policy_unavailable",

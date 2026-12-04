@@ -478,4 +478,56 @@ describe("reviewStatus, a pull request's CI approval", () => {
     const st = reviewStatus(pr, caps({ ci_approval: { by: "tester", tip, patchset: 1 } }), "R24");
     expect(st.checks.note).toBe("CI approved by tester on patch 1 (3f9c2a1).");
   });
+
+  it("a policy.star block reads as blocked, with the block's message", () => {
+    const blocked = agg({
+      stack_approved: { R22: true, R23: true, R24: false },
+      approval: approval(1, 1, {
+        approved: false,
+        policy_blocked: true,
+        summary: "Schema queries changed without a migration",
+      }),
+    });
+    const s = reviewStatus(
+      blocked,
+      caps({ can_land: false, land_blocked_by: "policy_blocked" }),
+      "R24",
+    );
+    expect(tones(s)).toEqual(["approvals:bad", "checks:ok", "stack:ok"]);
+    expect([s.headline, s.headTone, s.chip]).toEqual(["Blocked by policy", "bad", "blocked"]);
+    expect(s.approvals.detail).toBe("Blocked");
+    expect(s.approvals.blocked).toBe("Schema queries changed without a migration");
+  });
+
+  it("a policy.star block below this review names the review", () => {
+    const s = reviewStatus(
+      agg({ stack_approved: { R22: true, R23: false, R24: true } }),
+      caps({
+        can_land: false,
+        land_blocked_by: "policy_blocked",
+        land_approval: {
+          review_id: "R23",
+          lgtms: 0,
+          lgtms_needed: 0,
+          waiting_on: [],
+          owner_lgtm_needed: false,
+          summary: "this review's policy.star fails: boom",
+        },
+      }),
+      "R24",
+    );
+    expect(s.approvals.tone).toBe("bad");
+    expect(s.headline).toBe("Blocked by policy on R23");
+    expect(s.approvals.blocked).toBe("this review's policy.star fails: boom");
+  });
+
+  it("carries policy.star warnings while the review is open", () => {
+    const warned = { policy_warnings: ["touches the auth code", "big diff"] };
+    const open = reviewStatus(agg(warned), caps(), "R24");
+    expect(open.warnings).toEqual(["touches the auth code", "big diff"]);
+    // They never block.
+    expect([open.headline, open.headTone]).toEqual(["Ready", "ok"]);
+    expect(reviewStatus(agg(), caps(), "R24").warnings).toEqual([]);
+    expect(reviewStatus(agg({ ...warned, status: "landed" }), caps(), "R24").warnings).toEqual([]);
+  });
 });

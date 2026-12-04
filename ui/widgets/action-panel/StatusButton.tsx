@@ -1,6 +1,7 @@
 // The review bar's status button: three tiles (approvals, checks, stack)
 // and a headline naming the next thing, with a popover that reads each gate
-// out: the people and their LGTMs, the required checks (and a lane's CLA
+// out: the people and their LGTMs, what the repo's policy.star blocks the
+// land on or warns about, the required checks (and a lane's CLA
 // check under them) and, apart, the optional ones, and the stack. The
 // button stays neutral; only the tiles carry color (status.ts decides
 // them). The popover is toggled by the
@@ -10,7 +11,7 @@ import { For, Show, createSignal } from "solid-js";
 import type { CheckRow } from "../shared/api-types";
 import type { SignalPerson } from "./people";
 import type { Status, Tile, Tone } from "./status";
-import { CaretIcon, ExternalIcon, GateIcon, NoneIcon } from "./icons";
+import { CaretIcon, CrossIcon, ExternalIcon, GateIcon, NoneIcon, WarnIcon } from "./icons";
 
 export interface PersonAction {
   label: string;
@@ -167,7 +168,9 @@ export function StatusButton(props: {
               <StatusTile tile={{ gate: "approvals", tone: s().approvals.tone }} />
             </span>
             <span>Approvals</span>
-            <span class={`n ${toneClass(s().approvals.tone === "wait" ? "wait" : "quiet")}`}>
+            <span
+              class={`n ${toneClass(s().approvals.tone === "ok" ? "quiet" : s().approvals.tone)}`}
+            >
               {s().approvals.detail}
             </span>
           </div>
@@ -197,6 +200,24 @@ export function StatusButton(props: {
             );
           }}
         </For>
+        <Show when={s().approvals.blocked}>
+          <div class="rv-policy-line is-block" data-testid="policy-blocked">
+            <CrossIcon />
+            <span>{s().approvals.blocked}</span>
+          </div>
+        </Show>
+        <Show when={s().warnings.length > 0}>
+          <ul class="rv-policy-warns" aria-label="Policy warnings" data-testid="policy-warnings">
+            <For each={s().warnings}>
+              {(w) => (
+                <li class="rv-policy-line is-warn">
+                  <WarnIcon />
+                  <span>{w}</span>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
         <div class="rv-pop-hr" role="separator" />
         <div
           class="rv-gate"
