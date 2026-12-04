@@ -16,6 +16,8 @@ along with every package it is built from:
 - `internal/gs`
 - `internal/log`
 - `internal/manifest`
+- `internal/pathglob`
+- `internal/policyscript`
 - `internal/protocol`
 - `internal/redact`
 - `internal/releasetrust`

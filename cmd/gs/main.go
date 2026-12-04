@@ -542,6 +542,7 @@ func newCommand() *cli.Command {
 			syncCommand(),
 			submitCommand(),
 			claCommand(),
+			policyCommand(),
 			vouchCommand(),
 			issueCommand(),
 			laneCommand(),
