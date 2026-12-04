@@ -24,14 +24,18 @@ type SiteNavProps struct {
 // on every page; only the active one is drawn as a chip, so moving between
 // pages never reshuffles the bar. ScrollTo names a homepage section the
 // link scrolls to in place when it is already on the homepage (site.js).
+// Console marks a console page, which loads in full rather than through a
+// boosted fetch.
 type siteSection struct {
 	Key, Label, Href, ScrollTo string
+	Console                    bool
 }
 
-// siteSections follow the Docs split control in the bar, and all three
+// siteSections follow the Docs split control in the bar, and all of them
 // make the phone menu.
 var siteSections = []siteSection{
 	{Key: "blog", Label: "Blog", Href: "/blog"},
+	{Key: "source", Label: "Source", Href: siteSourceURL, Console: true},
 	{Key: "pricing", Label: "Pricing", Href: "/#pricing", ScrollTo: "pricing"},
 }
 
@@ -45,7 +49,7 @@ func siteNavActive(active string) string {
 
 // SiteNav is the site's sticky top bar, the console's bar in shape and on
 // every site page alike: the brand, the sections (Docs with its menu, Blog,
-// Pricing), the search trigger in the middle, then the page's tools, the
+// Source, Pricing), the search trigger in the middle, then the page's tools, the
 // theme toggle, the session button (Sign in, or Console for a signed-in
 // viewer, see WithSiteHandle) and, on phones, the menu that holds the
 // sections.
@@ -65,6 +69,9 @@ templ SiteNav(p SiteNavProps) {
 						class={ siteSectionClass(sec.Key == siteNavActive(p.Active), "px-2.5") }
 						if sec.ScrollTo != "" {
 							data-site-scroll-to={ sec.ScrollTo }
+						}
+						if sec.Console {
+							hx-boost="false"
 						}
 					>{ sec.Label }</a>
 				}
@@ -243,30 +250,33 @@ templ siteNavMenu(p SiteNavProps) {
 			</svg>
 		</button>
 		<div class={ navPopoverClass("right-0 w-[240px]") } role="menu" hidden data-site-menu>
-			@siteNavMenuItem(DocsHomeHref(), "Docs", "", p.Active == "docs")
+			@siteNavMenuItem(siteSection{Href: DocsHomeHref(), Label: "Docs"}, p.Active == "docs")
 			for _, sec := range siteSections {
-				@siteNavMenuItem(sec.Href, sec.Label, sec.ScrollTo, sec.Key == p.Active)
+				@siteNavMenuItem(sec, sec.Key == p.Active)
 			}
 			@siteMenuRule()
-			@siteNavMenuItem("/changelog", "Changelog", "", p.Active == "changelog")
+			@siteNavMenuItem(siteSection{Href: "/changelog", Label: "Changelog"}, p.Active == "changelog")
 		</div>
 	</div>
 }
 
 // siteNavMenuItem is one row of the phone menu; the current section is
 // marked aria-current.
-templ siteNavMenuItem(href, label, scrollTo string, current bool) {
+templ siteNavMenuItem(sec siteSection, current bool) {
 	<a
 		role="menuitem"
-		href={ templ.SafeURL(siteHomeHref(ctx, href)) }
+		href={ templ.SafeURL(siteHomeHref(ctx, sec.Href)) }
 		class={ navMenuItemClass("h-[34px] text-[13px] aria-[current=page]:bg-console-bg-3 aria-[current=page]:text-console-ink-95") }
 		if current {
 			aria-current="page"
 		}
-		if scrollTo != "" {
-			data-site-scroll-to={ scrollTo }
+		if sec.ScrollTo != "" {
+			data-site-scroll-to={ sec.ScrollTo }
 		}
-	>{ label }</a>
+		if sec.Console {
+			hx-boost="false"
+		}
+	>{ sec.Label }</a>
 }
 
 // SiteThemeToggle is the site's light/dark switch (theme.js). It shows the

@@ -144,6 +144,11 @@ func TestSiteNav_Session(t *testing.T) {
 	doc.AssertText(`[data-site-session][href="/dev"][hx-boost="false"]`, "Console")
 	doc.AssertText(`.site-nav-section.is-active`, "Blog")
 	doc.AssertText(`[data-site-menu] a[aria-current="page"]`, "Blog")
+	// Source is GitStack's repo, a console page, so it loads in full.
+	doc.Assert(
+		`.site-nav-section[href="https://gitstack.sh/alethi-dev/gitstack"][hx-boost="false"]`,
+		`[data-site-menu] a[href="https://gitstack.sh/alethi-dev/gitstack"][hx-boost="false"]`,
+	)
 	// Links between site pages stay boosted.
 	doc.AssertNone(
 		`a.site-brand[hx-boost]`,
@@ -294,7 +299,7 @@ func TestSiteHead_ThemeColor(t *testing.T) {
 	}
 }
 
-// The bar is the same on every page: Docs, Blog, Pricing in that order,
+// The bar is the same on every page: Docs, Blog, Source, Pricing in that order,
 // the Docs menu holding the key pages and the changelog, the search
 // trigger, and no Changelog section of its own. The changelog highlights
 // Docs; the homepage highlights nothing.
@@ -311,8 +316,8 @@ func TestSiteNav_Sections(t *testing.T) {
 	for _, a := range doc.All(`nav[aria-label="Site"] .site-nav-section`) {
 		got = append(got, a.Text())
 	}
-	if strings.Join(got, ",") != "Docs,Blog,Pricing" {
-		t.Errorf("sections = %v; want Docs, Blog, Pricing", got)
+	if strings.Join(got, ",") != "Docs,Blog,Source,Pricing" {
+		t.Errorf("sections = %v; want Docs, Blog, Source, Pricing", got)
 	}
 	doc.Assert(
 		`a.site-nav-section[href="/#pricing"][data-site-scroll-to="pricing"]`,
