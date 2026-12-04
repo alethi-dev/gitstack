@@ -226,11 +226,15 @@ func changedFilesOf(ctx context.Context, bare string, checked map[string]bool, r
 
 // policyChangesOf reads what each review in revs that checked holds (the
 // reviews checked for policy-file edits) changes for policy.star: all of
-// them when the base has a script, else only those that change an
-// owner-controlled file (checked true), which may be policy.star and run
-// their own version. Memoized per patchset in reviewpolicy. A review whose
-// change can't be read is left out, which the approval policy reads as
-// policy_unavailable; ok is false then. nil when nothing needs reading.
+// them when the base has a script, else only those that change
+// policy.star itself, which run their own version. Without a script a
+// review that changes an owner-controlled file (checked true) is asked
+// first whether policy.star is among them (one diff, memoized per
+// patchset), and one that changes only the others gets the zero change,
+// TouchesScript false, with no facts read. Memoized per patchset in
+// reviewpolicy. A review whose change can't be read is left out, which
+// the approval policy reads as policy_unavailable; ok is false then. nil
+// when nothing needs reading.
 func policyChangesOf(ctx context.Context, bare string, script bool, checked map[string]bool, revs []*store.Review) (map[string]gitserver.PolicyChange, bool) {
 	var out map[string]gitserver.PolicyChange
 	ok := true
@@ -241,6 +245,15 @@ func policyChangesOf(ctx context.Context, bare string, script bool, checked map[
 		}
 		if _, done := out[r.ReviewID]; done {
 			continue
+		}
+		if !script {
+			if t, err := reviewpolicy.ReviewTouchesPath(ctx, bare, r, policyscript.Path); err == nil && !t {
+				if out == nil {
+					out = map[string]gitserver.PolicyChange{}
+				}
+				out[r.ReviewID] = gitserver.PolicyChange{}
+				continue
+			}
 		}
 		pc, err := policyChange(ctx, bare, r)
 		if err != nil {

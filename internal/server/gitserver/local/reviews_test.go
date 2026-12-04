@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alethi-dev/gitstack/internal/gittest"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
 	"github.com/alethi-dev/gitstack/internal/server/review/diffmap"
@@ -525,5 +526,32 @@ func TestPathRulesListChangedFiles(t *testing.T) {
 	pc, err := s.PolicyChange(ctx, fixtureRepo, snap.Siblings[1].Review)
 	if err != nil || len(pc.Files) != 1 || pc.Files[0].Path != "lib.txt" || len(pc.Commits) == 0 || pc.TouchesScript {
 		t.Errorf("PolicyChange(R2) = %+v, %v", pc, err)
+	}
+}
+
+// Without a policy.star at the base, a review that changes another
+// owner-controlled file gets no change facts read: only one that changes
+// policy.star runs its own version (the self-check).
+func TestPolicyChangesOfSkipsReviewsThatKeepPolicyStar(t *testing.T) {
+	bare := t.TempDir()
+	git(t, bare, "init", "--bare", "-q")
+	shas := gittest.WriteCommits(t, bare,
+		gittest.Commit{Ref: "refs/heads/main", Message: "base", Files: map[string]string{reviewpolicy.PolicyPath: "[approvals]\nmin_lgtms = 1\n"}},
+		gittest.Commit{Ref: "refs/heads/toml", Parent: ":1", Message: "toml", Files: map[string]string{reviewpolicy.PolicyPath: "[approvals]\nmin_lgtms = 2\n"}},
+		gittest.Commit{Ref: "refs/heads/star", Parent: ":1", Message: "star", Files: map[string]string{policyscript.Path: "def review(r):\n    return []\n"}},
+	)
+	rev := func(id, tip string) *store.Review {
+		return &store.Review{ReviewID: id, BaseBranch: "main", Patchsets: []store.Patchset{{Num: 1, BaseSHA: shas[0], TipSHA: tip}}}
+	}
+	got, ok := policyChangesOf(context.Background(), bare, false, map[string]bool{"R1": true, "R2": true},
+		[]*store.Review{rev("R1", shas[1]), rev("R2", shas[2])})
+	if !ok {
+		t.Fatal("a change could not be read")
+	}
+	if pc, has := got["R1"]; !has || !reflect.DeepEqual(pc, gitserver.PolicyChange{}) {
+		t.Errorf("R1, changing policy.toml only: %+v (has %v); want the zero change, nothing read", pc, has)
+	}
+	if pc := got["R2"]; !pc.TouchesScript || len(pc.Files) != 1 || string(pc.NewScript) != "def review(r):\n    return []\n" {
+		t.Errorf("R2, adding policy.star: %+v; want its facts and new script", pc)
 	}
 }

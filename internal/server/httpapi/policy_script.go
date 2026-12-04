@@ -50,14 +50,20 @@ func landChange(f reviewpolicy.File, lr gitserver.LandingReview) func() (reviewp
 }
 
 // reviewChange reads rev's change facts through the git side for
-// ScriptFuncs. Without a script in force it first asks touches (the
-// review's TouchesConfig, which the approval policy asks anyway) and
-// reads nothing for a review that changes no owner-controlled file.
+// ScriptFuncs. Without a script in force only a review that changes
+// policy.star needs them (the self-check): it first asks touches (the
+// review's TouchesConfig, which the approval policy asks anyway), then
+// whether policy.star is among the files it changes (one diff, memoized
+// per patchset), and reads nothing for a review that keeps it.
 func (s *Server) reviewChange(ctx context.Context, rec *registry.Repo, f reviewpolicy.File, rev *store.Review, touches func() (bool, error)) func() (reviewpolicy.ReviewChange, error) {
 	return func() (reviewpolicy.ReviewChange, error) {
 		if !f.HasScript() {
 			t, err := touches()
 			if err == nil && !t {
+				return reviewpolicy.ReviewChange{}, nil
+			}
+			files, err := s.reviewWrites.ChangedFiles(ctx, repoID(rec), *rev)
+			if err == nil && !slices.Contains(files, policyscript.Path) {
 				return reviewpolicy.ReviewChange{}, nil
 			}
 		}

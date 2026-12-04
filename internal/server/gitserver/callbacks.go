@@ -261,10 +261,9 @@ type LandingReview struct {
 	ChangedFilesErr error
 	// PolicyChange is what the review changes, for the base's policy.star,
 	// read only when Config has one (policyscript.Path), or when the
-	// review changes an owner-controlled file (TouchesConfig, or a failed
-	// check), which may be policy.star itself and must pass its own new
-	// version (the self-check); PolicyChangeErr is why it could not be
-	// read.
+	// review changes policy.star itself (or the check failed), which must
+	// pass its own new version (the self-check); otherwise it is zero,
+	// TouchesScript false. PolicyChangeErr is why it could not be read.
 	PolicyChange    PolicyChange
 	PolicyChangeErr error
 	// AuthorEmails are the author emails of the commits in the review's
