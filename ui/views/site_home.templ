@@ -675,7 +675,7 @@ templ homeTerm(lines []homeTermLine, offset int, label, branch string) {
 templ homeProblem(rs []HomeReview) {
 	@homeStage("problem", "stack", "Pull requests were built for code written by hand.", homeText("Your agent writes 2,000 lines in an afternoon. Your reviewer reads the first 200 and approves the rest."), nil, nil) {
 		@homeProblemFigure(rs)
-		<p class="pf-cap">With GitStack, your agent splits the branch into small reviews, and each one gets read.</p>
+		<p class="pf-cap">With GitStack, your agent splits one branch into small reviews that land in order, and each one gets read. GitHub's stacked pull requests need a branch for every review.</p>
 	}
 }
 
@@ -936,7 +936,7 @@ templ homeRules() {
 // ── Edit mid-stack ──────────────────────────────────────────────────────
 
 templ homeMidLede() {
-	Amend the review with the comment. Reviews above it rebase, and keep their approvals if only their base moved.
+	Amend the review with the comment, and one push updates every review above it. On GitHub, the fix is force-pushed into the branch of every pull request above it.
 }
 
 // homeMidStack types out a fix to R2 while the rail beside it acts out each

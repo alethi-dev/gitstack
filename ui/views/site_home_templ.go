@@ -2894,7 +2894,7 @@ func homeProblem(rs []HomeReview) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 204, " <p class=\"pf-cap\">With GitStack, your agent splits the branch into small reviews, and each one gets read.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 204, " <p class=\"pf-cap\">With GitStack, your agent splits one branch into small reviews that land in order, and each one gets read. GitHub's stacked pull requests need a branch for every review.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -3880,7 +3880,7 @@ func homeMidLede() templ.Component {
 			templ_7745c5c3_Var175 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 261, "Amend the review with the comment. Reviews above it rebase, and keep their approvals if only their base moved.")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 261, "Amend the review with the comment, and one push updates every review above it. On GitHub, the fix is force-pushed into the branch of every pull request above it.")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
