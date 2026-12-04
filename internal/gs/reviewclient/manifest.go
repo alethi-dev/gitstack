@@ -56,6 +56,13 @@ type ReviewSummary struct {
 	Approval *Approval `json:"approval"`
 }
 
+// Need is one thing a review lacks. Block: a policy.star block, which no
+// LGTM clears.
+type Need struct {
+	Text  string `json:"text"`
+	Block bool   `json:"block,omitempty"`
+}
+
 // Approval is the server's approval-policy verdict on a review, as
 // automerge would see it (no owner bypass), and whether the caller may land
 // past it.
@@ -88,6 +95,9 @@ type Approval struct {
 	// Warnings are the repo's policy.star warn() messages for the review;
 	// they never block.
 	Warnings []string `json:"warnings"`
+	// Needs is Summary's pieces, its policy.star blocks marked; nil from
+	// a server too old to send them.
+	Needs []Need `json:"needs"`
 }
 
 type BranchManifest struct {

@@ -1,6 +1,10 @@
 package stack
 
-import "github.com/alethi-dev/gitstack/internal/gs/reviewclient"
+import (
+	"slices"
+
+	"github.com/alethi-dev/gitstack/internal/gs/reviewclient"
+)
 
 // signalCount is a per-review count (LGTMs, open threads) that may be unknown
 // because the server did not report it. Zero and unknown are different facts:
@@ -87,12 +91,32 @@ func approvalNote(a *reviewclient.Approval) string {
 	if a.UnknownPusher {
 		return a.Summary
 	}
+	// Listed one per line under the row: the row says what kind.
+	if needs := policyNeeds(a); needs != nil {
+		if slices.ContainsFunc(needs, func(n reviewclient.Need) bool { return n.Block }) {
+			return "blocked by policy"
+		}
+		return "not approved"
+	}
 	// Judged by the server's words, not its counts: a policy.star review
 	// can need one LGTM and still more ("needs an LGTM (humans)").
 	if a.Summary == plainLGTMNeeded {
 		return ""
 	}
 	return a.Summary
+}
+
+// policyNeeds is what an unapproved review lacks, for a line each under its
+// row: only when it lacks more than one thing or a policy.star block stops
+// it, which one note can't say; nil otherwise.
+func policyNeeds(a *reviewclient.Approval) []reviewclient.Need {
+	if a == nil || a.Approved {
+		return nil
+	}
+	if len(a.Needs) > 1 || slices.ContainsFunc(a.Needs, func(n reviewclient.Need) bool { return n.Block }) {
+		return a.Needs
+	}
+	return nil
 }
 
 // ownerLands reports whether the caller can land a review no one else can
