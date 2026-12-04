@@ -81,8 +81,8 @@ templ navHelpMenu(signedIn bool) {
 	</details>
 }
 
-// navHelpLinks are the docs and feedback rows the help and account menus
-// share.
+// navHelpLinks are the docs, feedback and source rows the help and account
+// menus share.
 templ navHelpLinks(signedIn bool) {
 	// hx-boost="false": /docs is a site page with its own head
 	// (views.SiteLayout), so it loads in full; a boosted fetch would only be
@@ -112,6 +112,14 @@ templ navHelpLinks(signedIn bool) {
 	<a class={ navMenuRowClass() } href="/_feedback/board" data-nav-item>
 		@icoBulb("h-4 w-4 shrink-0 text-console-ink-65")
 		<span class="flex-1">Feedback board</span>
+	</a>
+	// The running build's source, which the AGPL has the server offer.
+	// hx-boost="false": it leaves the app for GitHub, which a boosted XHR
+	// fetch can't follow.
+	<a class={ navMenuRowClass() } href={ templ.SafeURL(SourceHref()) } hx-boost="false" data-nav-item>
+		@icoBraces("h-4 w-4 shrink-0 text-console-ink-65")
+		<span class="flex-1">Source code</span>
+		@icoExternal("h-[13px] w-[13px] shrink-0 text-console-ink-50")
 	</a>
 }
 
