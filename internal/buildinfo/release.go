@@ -14,7 +14,7 @@ package buildinfo
 // minor behind it. Neither ever names the release being cut, so a new gs
 // never refuses hosted, which already runs that release or later.
 const (
-	Release = "0.20.1"
+	Release = "0.21.0"
 	// MinClient is the oldest gs this server serves. The server's floor
 	// is the higher of it and GITSTACK_MIN_CLIENT_VERSION.
 	MinClient = "0.18.0"
