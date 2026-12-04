@@ -22,6 +22,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/landing"
 	"github.com/alethi-dev/gitstack/internal/server/review/ops"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
@@ -124,8 +125,10 @@ func (s *Server) autorevertStartGate(ctx context.Context, rec *registry.Repo, pl
 // watcher built (its tip is the one it recorded, so a push to the branch in
 // between refuses), and every review landing is one the auto-revert actor
 // wrote and pushed, with its one initial patchset. The land is written to
-// the admin audit log.
-func (s *Server) autorevertPlanGate(ctx context.Context, rec *registry.Repo, plan gitserver.LandPlan) *landing.LandErr {
+// the admin audit log. With a policy.star on the base, held is set to the
+// red's required checks, which the land records (Verdict.Checks), so the
+// watcher can tell when its own revert goes red.
+func (s *Server) autorevertPlanGate(ctx context.Context, rec *registry.Repo, plan gitserver.LandPlan, held *[]string) *landing.LandErr {
 	if s.autorevert == nil {
 		return &landing.LandErr{Status: 409, Code: "autorevert_off", Msg: "auto-revert is not configured"}
 	}
@@ -150,6 +153,11 @@ func (s *Server) autorevertPlanGate(ctx context.Context, rec *registry.Repo, pla
 		last := plan.Reviews[n-1].Review
 		if ps := last.Patchsets; len(ps) == 0 || ps[len(ps)-1].TipSHA != tip {
 			return &landing.LandErr{Status: 409, Code: "autorevert_moved", Msg: "the revert review moved since the server built it"}
+		}
+	}
+	if f, err := reviewpolicy.FileFromConfig(plan.Config, rec); err == nil && f.HasScript() {
+		if required, err := s.autorevert.RevertChecks(ctx, rec.Namespace, rec.Name, plan.Branch); err == nil {
+			*held = required
 		}
 	}
 	s.RecordAuditAs(ctx, refs.AutorevertULID, "autorevert.land", "review", plan.TargetReviewID,

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/autorevert"
 	"github.com/alethi-dev/gitstack/internal/server/config"
 	"github.com/alethi-dev/gitstack/internal/server/db/dbtest"
@@ -83,7 +84,7 @@ func TestAutorevertLandGate(t *testing.T) {
 	}
 	now := time.Now()
 	if _, err := st.Create(ctx, autorevert.Red{Namespace: "tester", Name: "demo", TopSHA: "red1", State: autorevert.StateReverting,
-		RevertBranch: "autorevert-r1", Data: autorevert.Data{BaseBranch: "main", RevertTip: "tip1"}}, now); err != nil {
+		RevertBranch: "autorevert-r1", Data: autorevert.Data{BaseBranch: "main", RevertTip: "tip1", Required: []string{"build"}}}, now); err != nil {
 		t.Fatal(err)
 	}
 	if v := verdict(plan(gitserver.LandStarting, "tip1", refs.AutorevertULID)); !v.Allow {
@@ -91,8 +92,15 @@ func TestAutorevertLandGate(t *testing.T) {
 	}
 	// Approvals (min_lgtms = 2, no owner bypass) and the required check are
 	// skipped for the watcher's own revert.
-	if v := verdict(plan(gitserver.LandPlanned, "tip1", refs.AutorevertULID)); !v.Allow {
-		t.Fatalf("the watcher's revert was refused: %+v", v)
+	if v := verdict(plan(gitserver.LandPlanned, "tip1", refs.AutorevertULID)); !v.Allow || v.Checks != nil {
+		t.Fatalf("the watcher's revert was refused, or records checks under policy.toml: %+v", v)
+	}
+	// Under a policy.star the revert land records the red's required
+	// checks, so the watcher sees the revert itself go red.
+	star := plan(gitserver.LandPlanned, "tip1", refs.AutorevertULID)
+	star.Config = gitserver.ConfigFiles{policyscript.Path: []byte("def review(r):\n    return [check(\"build\")]\n")}
+	if v := verdict(star); !v.Allow || strings.Join(v.Checks, ",") != "build" {
+		t.Fatalf("the watcher's revert under a policy.star: %+v; want allowed, held to build", v)
 	}
 	// A push to the branch since the watcher built it stops the land.
 	if v := verdict(plan(gitserver.LandPlanned, "tip2", refs.AutorevertULID)); v.Allow || v.Code != "autorevert_moved" {

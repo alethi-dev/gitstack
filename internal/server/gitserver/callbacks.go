@@ -65,6 +65,12 @@ type Verdict struct {
 	Message string
 	Status  int
 	Details map[string]any
+	// Checks, on an allowed land's LandPlanned verdict, are the required
+	// checks the app held the land to when the base has a policy.star (the
+	// union of check(...) over the landing reviews). The land records them
+	// on each landed review (store.Review.LandedChecks) for the auto-revert
+	// watcher. Nil records nothing.
+	Checks []string
 }
 
 // PushAuthorization describes a push awaiting a decision.

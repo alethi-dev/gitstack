@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -426,6 +427,21 @@ func (w *Watcher) RevertInProgress(ctx context.Context, ns, name, branch string)
 	return r.Data.RevertTip, true, nil
 }
 
+// RevertChecks are the required checks of the red reverting through branch
+// right now (Data.Required), nil when none is. Under a policy.star the
+// land gate records them on the watcher's revert land, which no script
+// judges, so the watcher still sees that revert go red.
+func (w *Watcher) RevertChecks(ctx context.Context, ns, name, branch string) ([]string, error) {
+	if w == nil {
+		return nil, nil
+	}
+	r, found, err := w.d.Store.ByRevertBranch(ctx, ns, name, branch)
+	if err != nil || !found || r.State != StateReverting {
+		return nil, err
+	}
+	return r.Data.Required, nil
+}
+
 func (w *Watcher) stepRepo(ctx context.Context, rec *registry.Repo) {
 	reds, err := w.d.Store.ListOpenForRepo(ctx, rec.Namespace, rec.Name)
 	if err != nil {
@@ -439,14 +455,15 @@ func (w *Watcher) stepRepo(ctx context.Context, rec *registry.Repo) {
 	}
 }
 
-// policy is the landing policy on the repo's default branch. An unreadable
-// checks.toml in force counts as an invalid policy.
+// policy is the landing policy on the repo's default branch, its
+// policy.star included. An unreadable checks.toml in force counts as an
+// invalid policy.
 func (w *Watcher) policy(ctx context.Context, rec *registry.Repo) (reviewpolicy.File, error) {
 	files, err := w.d.Git.ReadConfig(ctx, rec.RepoID(), "refs/heads/"+rec.BaseBranch(), reviewpolicy.ConfigPaths)
 	if err != nil {
 		return reviewpolicy.File{}, err
 	}
-	f, err := reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], files[checkpolicy.ConfigPath], rec)
+	f, err := reviewpolicy.FileFromConfig(files, rec)
 	var checksErr *reviewpolicy.ChecksConfigError
 	if errors.As(err, &checksErr) {
 		f.Invalid, err = checksErr, nil
@@ -591,6 +608,10 @@ func (w *Watcher) judgeRows(ctx context.Context, rec *registry.Repo, p checkpoli
 // consider opens a red when sha is the top of a land, still on its base
 // branch, whose required checks failed. A commit some red already judged
 // (its own top, or one its search looked at) never opens another.
+//
+// The required checks are the policy's [checks], or with a policy.star
+// on the base the ones the land gate held the land to (Land.Checks): a
+// script's checks are per review, so only the land knows its union.
 func (w *Watcher) consider(ctx context.Context, rec *registry.Repo, sha string) error {
 	if claimed, err := w.d.Store.Claimed(ctx, rec.Namespace, rec.Name, sha); err != nil || claimed {
 		return err
@@ -602,16 +623,30 @@ func (w *Watcher) consider(ctx context.Context, rec *registry.Repo, sha string) 
 	if err != nil {
 		return err
 	}
-	if pol.Invalid != nil || !pol.Checks.Enabled || len(pol.Checks.Required) == 0 {
+	if pol.Invalid != nil {
 		return nil
 	}
-	j, err := w.judge(ctx, rec, pol.Checks, sha)
+	required := pol.Checks
+	var land *Land
+	if pol.HasScript() {
+		if land, err = w.scriptLand(ctx, rec, sha); err != nil || land == nil {
+			return err
+		}
+		required = pol.ScriptChecks(land.Checks())
+	}
+	if !required.Enabled || len(required.Required) == 0 {
+		return nil
+	}
+	j, err := w.judge(ctx, rec, required, sha)
 	if err != nil || j.Verdict != VerdictRed {
 		return err
 	}
-	land, err := landOf(ctx, w.d.Git, rec, sha)
-	if err != nil || land.Top != sha || len(land.Reviews) == 0 {
-		return err
+	if land == nil {
+		l, err := landOf(ctx, w.d.Git, rec, sha)
+		if err != nil || l.Top != sha || len(l.Reviews) == 0 {
+			return err
+		}
+		land = &l
 	}
 	if ok, err := onBranch(ctx, w.d.Git, rec, land.BaseBranch, sha); err != nil || !ok {
 		return err
@@ -619,12 +654,12 @@ func (w *Watcher) consider(ctx context.Context, rec *registry.Repo, sha string) 
 	now := w.d.Now()
 	red := Red{Namespace: rec.Namespace, Name: rec.Name, TopSHA: sha, State: StateRetrying, Data: Data{
 		LandID: land.ID, BaseBranch: land.BaseBranch, BaseSHA: land.Base, ReviewIDs: land.ReviewIDs(),
-		Required: append([]string(nil), pol.Checks.Required...), Failing: j.Failing, AskedAt: now,
+		Required: append([]string(nil), required.Required...), Failing: j.Failing, AskedAt: now,
 	}}
 	if land.Revert {
 		// A revert whose CI only failed in setup was never tested: that is
 		// no red to report.
-		js, err := w.judgeSetup(ctx, rec, pol.Checks, sha)
+		js, err := w.judgeSetup(ctx, rec, required, sha)
 		if err != nil {
 			// Steps unreadable for now: decide on a later trigger.
 			return err
@@ -644,11 +679,30 @@ func (w *Watcher) consider(ctx context.Context, rec *registry.Repo, sha string) 
 	}
 	if land.Revert {
 		log.InfoContext(ctx, "autorevert: a revert went red", "repo", rec.QualifiedName(), "top", sha)
-		w.notifyReviews(ctx, rec, w.revertRedAudience(ctx, rec, land), notifyBody(red, ReasonRevertRed, false))
+		w.notifyReviews(ctx, rec, w.revertRedAudience(ctx, rec, *land), notifyBody(red, ReasonRevertRed, false))
 		return nil
 	}
 	log.InfoContext(ctx, "autorevert: land went red", "repo", rec.QualifiedName(), "top", sha, "checks", names(j.Failing))
 	return nil
+}
+
+// scriptLand is, under a policy.star, the land whose top is sha when a
+// check on sha failed, nil when none did or sha tops no land. The checks
+// are read first, so a passing or running commit (most of them, review
+// tips included) costs no read of the land.
+func (w *Watcher) scriptLand(ctx context.Context, rec *registry.Repo, sha string) (*Land, error) {
+	by, err := w.d.Checks.ChecksForCommits(ctx, rec.Namespace, rec.Name, []string{sha})
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(by[sha], func(c checks.Check) bool { return Classify(c) == Fail }) {
+		return nil, nil
+	}
+	land, err := landOf(ctx, w.d.Git, rec, sha)
+	if err != nil || land.Top != sha || len(land.Reviews) == 0 {
+		return nil, err
+	}
+	return &land, nil
 }
 
 // revertRedAudience is who hears that a revert land went red: its own
@@ -668,14 +722,21 @@ func (w *Watcher) step(ctx context.Context, rec *registry.Repo, red Red) error {
 	if err != nil {
 		return err
 	}
+	// Under a policy.star the red's own list stands (the land's, recorded
+	// when it opened): checks are gone only when the script's land asked
+	// for none, or [checks] enabled = false turned them off.
+	required := pol.Checks
+	if pol.HasScript() {
+		required = pol.ScriptChecks(red.Data.Required)
+	}
 	switch {
 	case pol.Invalid != nil:
 		return w.giveUp(ctx, rec, red, nil, ReasonPolicyBroken)
-	case !pol.Checks.Enabled || len(pol.Checks.Required) == 0:
+	case !required.Enabled || len(required.Required) == 0:
 		return w.giveUp(ctx, rec, red, nil, ReasonPolicyGone)
 	}
 	if len(red.Data.Required) == 0 {
-		red.Data.Required = pol.Checks.Required
+		red.Data.Required = required.Required
 	}
 	for i := 0; i < 3*MaxSearch && red.State.Open(); i++ {
 		next, moved, err := w.stepOnce(ctx, rec, pol, red)

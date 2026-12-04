@@ -123,7 +123,7 @@ func (st *Stacks) Land(ctx context.Context, req gitserver.LandRequest) (_ gitser
 		SkipChecks:     req.SkipChecks,
 	}
 	sctx, end = tracing.Start(ctx, "land.approve_start")
-	serr := st.approve(sctx, starting)
+	_, serr := st.approve(sctx, starting)
 	end()
 	if serr != nil {
 		return gitserver.LandResult{}, serr
@@ -251,11 +251,12 @@ func (st *Stacks) Land(ctx context.Context, req gitserver.LandRequest) (_ gitser
 			return gitserver.LandResult{}, internalErr("land_facts", err)
 		}
 		sctx, end = tracing.Start(ctx, "land.approve")
-		serr = st.approve(sctx, planned)
+		verdict, serr := st.approve(sctx, planned)
 		end()
 		if serr != nil {
 			return gitserver.LandResult{}, serr
 		}
+		plan.Checks = verdict.Checks
 
 		commitOpts, landerAs, err := st.commitAuthor(ctx, req.LanderULID)
 		if err != nil {
@@ -376,20 +377,21 @@ func (st *Stacks) Land(ctx context.Context, req gitserver.LandRequest) (_ gitser
 	}
 }
 
-// approve asks the app whether the land may go on. The callback fails
-// closed: an error refuses the land.
-func (st *Stacks) approve(ctx context.Context, plan gitserver.LandPlan) *gitserver.StackError {
+// approve asks the app whether the land may go on, and returns its
+// verdict when it may. The callback fails closed: an error refuses the
+// land.
+func (st *Stacks) approve(ctx context.Context, plan gitserver.LandPlan) (gitserver.Verdict, *gitserver.StackError) {
 	if st.cb == nil {
-		return internalErr("approve_land", errors.New("no app callbacks"))
+		return gitserver.Verdict{}, internalErr("approve_land", errors.New("no app callbacks"))
 	}
 	v, err := st.cb.ApproveLand(ctx, plan)
 	if err != nil {
-		return internalErr("approve_land", err)
+		return gitserver.Verdict{}, internalErr("approve_land", err)
 	}
 	if v.Allow {
-		return nil
+		return v, nil
 	}
-	return &gitserver.StackError{Status: v.Status, Code: v.Code, Message: v.Message, Details: v.Details}
+	return gitserver.Verdict{}, &gitserver.StackError{Status: v.Status, Code: v.Code, Message: v.Message, Details: v.Details}
 }
 
 // landFacts is the LandPlanned view of plan: the landing reviews with what

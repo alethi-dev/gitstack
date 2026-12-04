@@ -68,6 +68,11 @@ type Plan struct {
 	// lane's squash (KeepAuthors) and every rebase land keep their
 	// commits' authors instead. The committer stays the server's.
 	Authors map[string]Author
+	// Checks are the required checks the app's land gate held the land to
+	// under a policy.star (gitserver.Verdict.Checks). Each landed review
+	// records them as LandedChecks. The caller sets it after the gate; nil
+	// records nothing.
+	Checks []string
 }
 
 // Author is a squash land's git author.
@@ -544,6 +549,7 @@ type Journal struct {
 	NewMain      string       `json:"new_main"`
 	LandedBy     string       `json:"landed_by,omitempty"`
 	Uppers       []string     `json:"uppers,omitempty"` // open reviews above the landed batch; each landed review records them as UppersAtLand
+	Checks       []string     `json:"checks,omitempty"` // Plan.Checks; each landed review records them as LandedChecks
 	Records      []journalRec `json:"records"`
 
 	// MirrorPush records that the land pushes NewMain to the base branch's
@@ -663,7 +669,7 @@ func BuildJournal(jULID string, plan *Plan, newMain string, landed []LandedRec, 
 		baseBranch = plan.Landing[0].BaseBranch
 	}
 	j := &Journal{ULID: jULID, BaseBranch: baseBranch, BaseSnapshot: plan.BaseSnapshot, NewMain: newMain,
-		LandedBy: plan.LandedBy}
+		LandedBy: plan.LandedBy, Checks: plan.Checks}
 	for _, u := range plan.Uppers {
 		j.Uppers = append(j.Uppers, u.ReviewID)
 	}
@@ -804,6 +810,7 @@ func applyRecord(cur *store.Review, j *Journal, rec journalRec, now string) {
 		}
 		cur.LandID = j.ULID
 		cur.UppersAtLand = append([]string(nil), j.Uppers...)
+		cur.LandedChecks = append([]string(nil), j.Checks...)
 	case "restacked":
 		cur.PositionInStack = rec.Position
 		cur.NeedsRebase = false

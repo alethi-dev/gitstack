@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -54,6 +55,21 @@ func (l Land) ReviewIDs() []string {
 		ids[i] = r.ReviewID
 	}
 	return ids
+}
+
+// Checks are the required checks the land gate held the land to under a
+// policy.star (store.Review.LandedChecks), the union over its reviews,
+// which each record alike.
+func (l Land) Checks() []string {
+	var out []string
+	for _, r := range l.Reviews {
+		for _, name := range r.LandedChecks {
+			if !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
 }
 
 // isRevert reports whether rev is a revert review: one the watcher authored,
