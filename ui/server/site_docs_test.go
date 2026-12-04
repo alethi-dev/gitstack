@@ -66,7 +66,8 @@ func TestDocsPage(t *testing.T) {
 	doc.AssertText(".rd-article .rd-card-end .rd-chip", "Reference")
 	doc.AssertText(".rd-article .rd-date", "Jul 17, 2026")
 	doc.AssertText(".rd-next .rd-card-end", "reference")
-	doc.AssertNone(`[data-widget="site-minimap"]`, `.site-footer`)
+	doc.AssertNone(`[data-widget="site-minimap"]`)
+	doc.Assert(`.rd-page + footer.site-footer`)
 
 	var graph struct {
 		Graph []map[string]any `json:"@graph"`
@@ -255,6 +256,7 @@ func TestBlogPages(t *testing.T) {
 	// getting-started link only, since Older / Newer lead on to other posts.
 	doc.Assert(
 		`.rd-main > .rd-article + aside.rd-signup + aside.rd-end + .rd-pn`,
+		`.rd-page + footer.site-footer`,
 		`.rd-end a.rd-end-cta[href="/docs/getting-started"]`,
 	)
 	doc.AssertNone(`.rd-end-next`)

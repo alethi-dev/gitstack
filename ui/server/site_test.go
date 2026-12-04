@@ -245,7 +245,7 @@ func TestLegalPages(t *testing.T) {
 			`link[rel="canonical"][href="https://gitstack.sh`+path+`"]`,
 			`meta[name="robots"][content="index, follow"]`,
 			`[data-site-session][href="/login?next=`+url.QueryEscape(path)+`"]`,
-			`.legal-foot a[href="/dmca"]`,
+			`.site-footer a[href="/dmca"]`,
 			`[data-widget="site-search"]`,
 		)
 		doc.AssertNone(`.site-nav-section.is-active`)

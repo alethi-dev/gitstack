@@ -237,6 +237,7 @@ templ SiteNotFound(d SiteNotFoundData) {
 				<a href={ templ.URL(DocsHomeHref()) }>Back to the docs <span aria-hidden="true">→</span></a>
 			}
 		</main>
+		@SiteFooter()
 		@siteIslands(d.Islands)
 		<script src={ ui.AssetURL("site-docs.js") } defer></script>
 	}

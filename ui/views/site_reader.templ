@@ -30,7 +30,8 @@ type readerFrame struct {
 	Slide templ.Component
 }
 
-// siteReaderFrame renders the frame around its children, the center column.
+// siteReaderFrame renders the frame around its children, the center column,
+// with the site footer under it.
 templ siteReaderFrame(f readerFrame) {
 	<div class="rd-page" data-site-reader?={ f.Slide != nil }>
 		if f.Slide != nil {
@@ -67,7 +68,7 @@ templ siteReaderFrame(f readerFrame) {
 				}
 			</div>
 		</div>
-	</div>
+	</div>	@SiteFooter()
 }
 
 // siteCrumbs is the crumb header: parent segments as links, then the page.

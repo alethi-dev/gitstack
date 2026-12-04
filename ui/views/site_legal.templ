@@ -25,7 +25,7 @@ var LegalPages = []LegalPageData{
 }
 
 // LegalPage renders one legal page: the site nav over a single reading
-// column, and the legal footer. is mounts the search the bar opens.
+// column, then the site footer. is mounts the search the bar opens.
 templ LegalPage(p LegalPageData, is SiteIslands) {
 	@SiteLayout(SiteSEO{
 		Title:       p.Title + " | GitStack",
@@ -38,11 +38,8 @@ templ LegalPage(p LegalPageData, is SiteIslands) {
 			<article class="legal-doc">
 				@p.Body
 			</article>
-			<div class="legal-foot">
-				<span>&copy; 2026 Alethi LLC. All rights reserved.</span>
-				<span><a href="/terms">Terms</a>&nbsp;&nbsp;&middot;&nbsp;&nbsp;<a href="/privacy">Privacy</a>&nbsp;&nbsp;&middot;&nbsp;&nbsp;<a href="/dmca">DMCA</a></span>
-			</div>
 		</main>
+		@SiteFooter()
 		@SiteSearch(is)
 	}
 }
