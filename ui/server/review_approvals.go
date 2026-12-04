@@ -9,7 +9,6 @@ import (
 	"sync"
 
 	"github.com/alethi-dev/gitstack/internal/log"
-	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
@@ -37,7 +36,7 @@ func factsApproval(rec *registry.Repo, facts *repoFacts, lgtm map[string]map[str
 	scripts scriptsOf, rv *store.Review, caller *reviewpolicy.Approver) reviewpolicy.ApprovalStatus {
 	touches := facts != nil && facts.TouchesPolicy[rv.ReviewID]
 	fns := scripts.of(rv)
-	st, _ := reviewpolicy.EvaluateApprovals(facts.landingPolicy(), reviewpolicy.ApprovalInput{
+	st, _ := reviewpolicy.EvaluateApprovals(facts.landingPolicy(), fns.Into(reviewpolicy.ApprovalInput{
 		Repo: rec, Review: rv, LGTMs: lgtm[rv.ReviewID], ResolveUser: resolve, OrgMembers: orgMembers,
 		PRAuthors:     prAuthors[rv.ReviewID],
 		TouchesPolicy: func() (bool, error) { return touches, nil },
@@ -47,26 +46,18 @@ func factsApproval(rec *registry.Repo, facts *repoFacts, lgtm map[string]map[str
 			}
 			return nil, errChangedFilesUnknown
 		},
-		Script:    fns.script,
-		NewScript: fns.newScript,
-	}, caller)
+	}), caller)
 	return st
 }
 
 var errChangedFilesUnknown = errors.New("changed files not listed")
 
-// reviewScript is one review's policy.star funcs (reviewpolicy.ScriptFuncs).
-type reviewScript struct {
-	script    func() (policyscript.Result, error)
-	newScript func() (policyscript.Result, bool, error)
-}
-
 // scriptsOf gives a review's policy.star funcs; a nil one gives none.
-type scriptsOf func(rv *store.Review) reviewScript
+type scriptsOf func(rv *store.Review) reviewpolicy.ScriptFns
 
-func (f scriptsOf) of(rv *store.Review) reviewScript {
+func (f scriptsOf) of(rv *store.Review) reviewpolicy.ScriptFns {
 	if f == nil {
-		return reviewScript{}
+		return reviewpolicy.ScriptFns{}
 	}
 	return f(rv)
 }
@@ -80,9 +71,9 @@ func (f scriptsOf) of(rv *store.Review) reviewScript {
 // ctx bounds the runs: the request's, never a shorter-lived one.
 func factsScripts(ctx context.Context, facts *repoFacts, resolve func(string) (string, string, bool), prAuthors map[string][]string) scriptsOf {
 	var mu sync.Mutex
-	memo := map[string]reviewScript{}
+	memo := map[string]reviewpolicy.ScriptFns{}
 	f := facts.landingPolicy()
-	return func(rv *store.Review) reviewScript {
+	return func(rv *store.Review) reviewpolicy.ScriptFns {
 		mu.Lock()
 		defer mu.Unlock()
 		if fns, ok := memo[rv.ReviewID]; ok {
@@ -98,8 +89,7 @@ func factsScripts(ctx context.Context, facts *repoFacts, resolve func(string) (s
 				return reviewpolicy.ReviewChange{Change: pc.Change, TouchesScript: pc.TouchesScript, NewScript: pc.NewScript}, nil
 			}
 		}
-		var fns reviewScript
-		fns.script, fns.newScript = reviewpolicy.ScriptFuncs(ctx, f, rv, change, func() []string { return prAuthors[rv.ReviewID] }, resolve)
+		fns := reviewpolicy.ScriptFuncs(ctx, f, rv, change, func() []string { return prAuthors[rv.ReviewID] }, resolve)
 		memo[rv.ReviewID] = fns
 		return fns
 	}
@@ -122,7 +112,7 @@ func batchChecksPolicy(facts *repoFacts, scripts scriptsOf, batch []*store.Revie
 	}
 	var required []string
 	for _, rv := range batch {
-		fn := scripts.of(rv).script
+		fn := scripts.of(rv).Script
 		if fn == nil {
 			continue
 		}

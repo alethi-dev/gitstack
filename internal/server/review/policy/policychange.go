@@ -75,6 +75,19 @@ func ReviewPolicyChange(ctx context.Context, bare string, rev *store.Review) (Re
 	return rc.clone(), nil
 }
 
+// Paths lists the paths rc's slice changes, each once, both sides of a
+// rename.
+func (rc ReviewChange) Paths() []string {
+	var out []string
+	for _, f := range rc.Files {
+		out = append(out, f.Path)
+		if f.OldPath != "" && f.OldPath != f.Path {
+			out = append(out, f.OldPath)
+		}
+	}
+	return out
+}
+
 // clone copies rc deeply, so a memoized change can't be changed through a
 // copy handed out.
 func (rc ReviewChange) clone() ReviewChange {

@@ -449,18 +449,16 @@ func approvalLandErr(ctx context.Context, repoRec *registry.Repo, rev *store.Rev
 		return &landing.LandErr{Status: 500, Code: "pr_author_lookup", Msg: err.Error(),
 			Details: map[string]any{"review_id": rev.ReviewID}}
 	}
-	script, newScript := reviewpolicy.ScriptFuncs(ctx, ap.File, rev, landChange(ap.File, facts), func() []string { return prAuthors }, ap.Resolve)
+	fns := reviewpolicy.ScriptFuncs(ctx, ap.File, rev, landChange(ap.File, facts), func() []string { return prAuthors }, ap.Resolve)
 	if ap.Scripts != nil {
-		ap.Scripts[rev.ReviewID] = script
+		ap.Scripts[rev.ReviewID] = fns.Script
 	}
-	st, err := reviewpolicy.EvaluateApprovals(ap.File, reviewpolicy.ApprovalInput{
+	st, err := reviewpolicy.EvaluateApprovals(ap.File, fns.Into(reviewpolicy.ApprovalInput{
 		Repo: repoRec, Review: rev, LGTMs: facts.Signals.LGTMs, ResolveUser: ap.Resolve, OrgMembers: ap.OrgMembers,
 		TouchesPolicy: func() (bool, error) { return facts.TouchesConfig, facts.TouchesConfigErr },
 		ChangedFiles:  func() ([]string, error) { return facts.ChangedFiles, facts.ChangedFilesErr },
 		PRAuthors:     prAuthors,
-		Script:        script,
-		NewScript:     newScript,
-	}, approver)
+	}), approver)
 	if err != nil {
 		return &landing.LandErr{Status: 500, Code: "owners_file_check", Msg: err.Error(),
 			Details: map[string]any{"review_id": rev.ReviewID}}

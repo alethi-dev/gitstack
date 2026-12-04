@@ -120,11 +120,13 @@ func judgeScript(st ApprovalStatus, in ApprovalInput, res policyscript.Result, a
 	}
 	if cla := SignedPath(res); cla != "" && !st.PolicyFileChange {
 		// The agreement file is owner-controlled, as the cla key's is.
-		files, err := []string(nil), errNoChangedFiles
-		if in.ChangedFiles != nil {
-			files, err = in.ChangedFiles()
+		// Whether the review changes it is read from the change facts the
+		// script ran on, so every surface agrees with the land gate.
+		paths, err := []string(nil), errNoChangedFiles
+		if in.ScriptPaths != nil {
+			paths, err = in.ScriptPaths()
 		}
-		st.PolicyFileChange = err != nil || slices.Contains(files, cla)
+		st.PolicyFileChange = err != nil || slices.Contains(paths, cla)
 	}
 	st.Lane = in.Review != nil && refs.IsLaneKey(in.Review.BranchName)
 	unmet := st.Unmet

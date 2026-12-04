@@ -24,7 +24,7 @@ func funcsInput(t *testing.T, f File, change func() (ReviewChange, error), reads
 		}
 	}
 	in := ApprovalInput{Repo: approvalsRepo, Review: rev, LGTMs: state, ResolveUser: resolveTest}
-	in.Script, in.NewScript = ScriptFuncs(context.Background(), f, rev, counted, nil, resolveTest)
+	in = ScriptFuncs(context.Background(), f, rev, counted, nil, resolveTest).Into(in)
 	return in
 }
 
@@ -53,6 +53,35 @@ func TestScriptFuncs(t *testing.T) {
 			t.Errorf("second Script() = %v after %d reads; want the memoized result after 1", err, reads)
 		}
 	})
+	// The signed() file is owner-controlled; whether the review changes it
+	// comes from the change facts the script ran on, never from a changed
+	// files list the surface may not have read (the land plan lists none
+	// beside a script; the review page reads an unlisted one as unknown).
+	for _, tt := range []struct {
+		name    string
+		file    policyscript.File
+		listing func() ([]string, error)
+		code    string
+	}{
+		{name: "editing the signed() file at the land gate", file: policyscript.File{Path: "CLA.md", Status: policyscript.StatusModified},
+			listing: func() ([]string, error) { return nil, nil }, code: CodeOwnersApproval},
+		{name: "renaming the signed() file away", file: policyscript.File{Path: "OLD.md", OldPath: "CLA.md", Status: policyscript.StatusRenamed},
+			listing: func() ([]string, error) { return nil, nil }, code: CodeOwnersApproval},
+		{name: "another file on the review page", file: policyscript.File{Path: "main.go", Status: policyscript.StatusModified},
+			listing: func() ([]string, error) { return nil, errors.New("changed files not listed") }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := fileWith(t, "", scriptOf(`lgtms(1), signed("CLA.md")`))
+			in := funcsInput(t, f, func() (ReviewChange, error) {
+				return ReviewChange{Change: policyscript.Change{Files: []policyscript.File{tt.file}}}, nil
+			}, new(int), lgtms("w1"))
+			in.ChangedFiles = tt.listing
+			st, err := EvaluateApprovals(f, in, writer)
+			if err != nil || st.Code != tt.code || st.OwnerLGTMNeeded != (tt.code != "") {
+				t.Fatalf("status = %+v, %v; want code %q", st, err, tt.code)
+			}
+		})
+	}
 	t.Run("a read error is policy_unavailable", func(t *testing.T) {
 		f := fileWith(t, "", scriptOf("lgtms(1)"))
 		reads := 0

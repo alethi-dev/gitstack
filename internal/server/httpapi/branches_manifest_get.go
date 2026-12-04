@@ -242,14 +242,13 @@ func (s *Server) orgApprovers(ctx context.Context, repoRec *registry.Repo) []str
 type reviewScripts map[string]reviewScript
 
 type reviewScript struct {
-	touches   func() (bool, error)
-	script    func() (policyscript.Result, error)
-	newScript func() (policyscript.Result, bool, error)
+	touches func() (bool, error)
+	reviewpolicy.ScriptFns
 }
 
 // result is rev's script result, for scriptChecksPolicies.
 func (rs reviewScripts) result(rev *store.Review) (policyscript.Result, error) {
-	if fn := rs[rev.ReviewID].script; fn != nil {
+	if fn := rs[rev.ReviewID].Script; fn != nil {
 		return fn()
 	}
 	return policyscript.Result{}, errors.New(policyscript.Path + " not run")
@@ -265,7 +264,7 @@ func (s *Server) reviewsScripts(ctx context.Context, repoRec *registry.Repo, pol
 			continue
 		}
 		rs := reviewScript{touches: s.onceTouches(ctx, repoRec, rev)}
-		rs.script, rs.newScript = s.reviewScriptFuncs(ctx, repoRec, policyFile, rev, func() []string { return prAuthors.Of(ctx, rev) }, rs.touches)
+		rs.ScriptFns = s.reviewScriptFuncs(ctx, repoRec, policyFile, rev, func() []string { return prAuthors.Of(ctx, rev) }, rs.touches)
 		out[rev.ReviewID] = rs
 	}
 	return out
@@ -283,14 +282,12 @@ func (s *Server) apiApprovalFor(ctx context.Context, repoRec *registry.Repo, pol
 	if touches == nil {
 		touches = s.onceTouches(ctx, repoRec, rev)
 	}
-	st, err := reviewpolicy.EvaluateApprovals(policyFile, reviewpolicy.ApprovalInput{
+	st, err := reviewpolicy.EvaluateApprovals(policyFile, rs.Into(reviewpolicy.ApprovalInput{
 		Repo: repoRec, Review: rev, LGTMs: lgtms, ResolveUser: reviewpolicy.UserResolver(ctx, s.users), OrgMembers: orgMembers,
 		TouchesPolicy: touches,
 		ChangedFiles:  func() ([]string, error) { return s.reviewWrites.ChangedFiles(ctx, repoID(repoRec), *rev) },
 		PRAuthors:     prAuthors,
-		Script:        rs.script,
-		NewScript:     rs.newScript,
-	}, nil)
+	}), nil)
 	if err != nil {
 		log.WarnContext(ctx, "review approval", "review_id", rev.ReviewID, "err", err)
 		return nil

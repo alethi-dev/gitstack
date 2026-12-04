@@ -59,27 +59,45 @@ func (f File) HasScript() bool { return f.Script != nil && f.Invalid == nil }
 // policy_unavailable (try again), never as a broken script.
 var ErrChangeUnavailable = errors.New("can't read what the review changes")
 
-// ScriptFuncs are the ApprovalInput.Script and NewScript of rev under f,
-// the one way every surface runs a review's policy.star. change reads the
-// review's change facts (the git side's PolicyChange); it is called at
-// most once, and only when a func is. A caller passes nil when it knows
+// ScriptFns are one review's policy.star funcs for its ApprovalInput
+// (ScriptFuncs). The zero value runs nothing.
+type ScriptFns struct {
+	Script    func() (policyscript.Result, error)
+	NewScript func() (policyscript.Result, bool, error)
+	// Paths lists the paths the review's change facts say its slice
+	// changes, both sides of a rename: what the script judged, for the
+	// owner rule on its signed() file (ApprovalInput.ScriptPaths).
+	Paths func() ([]string, error)
+}
+
+// Into sets in's Script, NewScript and ScriptPaths to fns.
+func (fns ScriptFns) Into(in ApprovalInput) ApprovalInput {
+	in.Script, in.NewScript, in.ScriptPaths = fns.Script, fns.NewScript, fns.Paths
+	return in
+}
+
+// ScriptFuncs are the ApprovalInput.Script, NewScript and ScriptPaths of
+// rev under f, the one way every surface runs a review's policy.star.
+// change reads the review's change facts (the git side's PolicyChange);
+// it is called at most once, and only when a func is. A caller passes nil when it knows
 // the facts are not needed: f has no script and the review changes no
 // owner-controlled file, so it can't change policy.star. A read error is
 // returned wrapped in ErrChangeUnavailable.
 //
-// script runs f's policy.star on the review (ScriptRequirements on
+// Script runs f's policy.star on the review (ScriptRequirements on
 // ScriptInput), once: a second call returns the first result, so a caller
 // can read RequiredChecks and SignedPath after EvaluateApprovals ran it.
-// It is nil when f has no script in force (HasScript). newScript runs the
+// It is nil when f has no script in force (HasScript). NewScript runs the
 // review's own policy.star on the same input when the review changes it
 // (decision 10): has is false when it does not, or deletes the file.
 // prAuthors gives the accounts of a PR-synced review's author
 // (PRAuthors), asked only when a script runs; nil gives none.
 func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (ReviewChange, error), prAuthors func() []string,
-	resolve func(entry string) (ulid, handle string, ok bool)) (script func() (policyscript.Result, error), newScript func() (policyscript.Result, bool, error)) {
+	resolve func(entry string) (ulid, handle string, ok bool)) ScriptFns {
 	if change == nil && !f.HasScript() {
-		return nil, nil
+		return ScriptFns{}
 	}
+	var fns ScriptFns
 	// The change is read once; the script's input (which resolves the
 	// authors' accounts) is built only when a script runs, so a review
 	// that changes no policy.star under no script costs no user reads.
@@ -121,7 +139,7 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 			res  policyscript.Result
 			err  error
 		)
-		script = func() (policyscript.Result, error) {
+		fns.Script = func() (policyscript.Result, error) {
 			once.Do(func() {
 				var rc ReviewChange
 				if rc, err = read(); err == nil {
@@ -131,8 +149,15 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 			return res, err
 		}
 	}
+	fns.Paths = func() ([]string, error) {
+		rc, err := read()
+		if err != nil {
+			return nil, err
+		}
+		return rc.Paths(), nil
+	}
 	if change != nil {
-		newScript = func() (policyscript.Result, bool, error) {
+		fns.NewScript = func() (policyscript.Result, bool, error) {
 			rc, err := read()
 			if err != nil {
 				return policyscript.Result{}, true, err
@@ -147,7 +172,7 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 			return res, true, err
 		}
 	}
-	return script, newScript
+	return fns
 }
 
 // ScriptInput is the Input policy.star sees for rev, but for Description:

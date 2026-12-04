@@ -89,6 +89,12 @@ type ApprovalInput struct {
 	// once, when the caller does not bypass. Nil means the review does not
 	// change it.
 	NewScript func() (result policyscript.Result, has bool, err error)
+	// ScriptPaths lists the paths the review's change facts (the ones
+	// Script ran on) say it changes, both sides of a rename: the judge
+	// reads whether the review changes its signed() file from them, never
+	// from ChangedFiles, which a surface lists only for policy.toml's path
+	// rules. Nil, like an error, counts as changing it.
+	ScriptPaths func() ([]string, error)
 }
 
 // ApprovalStatus is the approval policy's verdict on one review for one

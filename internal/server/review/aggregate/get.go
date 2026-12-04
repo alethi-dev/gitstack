@@ -232,7 +232,7 @@ func GetReview(
 	deps.touches = snap.TouchesConfig
 	deps.changedFiles = snap.ChangedFiles
 	deps.policyChanges = snap.PolicyChanges
-	deps.scripts = map[string]reviewScript{}
+	deps.scripts = map[string]reviewpolicy.ScriptFns{}
 	deps.landedBase = snap.LandedBase
 	rec, hasRepo := effectiveReviewRepoRecord(deps, rev)
 	if hasRepo {

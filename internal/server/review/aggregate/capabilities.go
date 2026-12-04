@@ -7,7 +7,6 @@ import (
 	"sort"
 
 	"github.com/alethi-dev/gitstack/internal/manifest"
-	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -301,14 +300,12 @@ func computeCapabilities(
 			// TouchesPolicy never errors here (a failed diff reads as "does
 			// not touch"), so neither does the evaluation.
 			fns := scriptFuncsOf(ctx, deps, policyFile, r)
-			st, _ := reviewpolicy.EvaluateApprovals(policyFile, reviewpolicy.ApprovalInput{
+			st, _ := reviewpolicy.EvaluateApprovals(policyFile, fns.Into(reviewpolicy.ApprovalInput{
 				Repo: rec, Review: r, LGTMs: state, ResolveUser: resolve, OrgMembers: orgMembers,
 				TouchesPolicy: func() (bool, error) { return touchesOrAssume(deps, r), nil },
 				ChangedFiles:  func() ([]string, error) { return changedFilesOf(deps, r) },
 				PRAuthors:     deps.prAuthorsOf(r),
-				Script:        fns.script,
-				NewScript:     fns.newScript,
-			}, approver)
+			}), approver)
 			return st
 		}
 	}
@@ -676,22 +673,14 @@ func reviewPolicyFile(deps Deps, rec *registry.Repo) reviewpolicy.File {
 // badges and the stack rail mean by approved.
 func reviewApproval(ctx context.Context, deps Deps, rec *registry.Repo, file reviewpolicy.File, r *store.Review, state map[string]projection.LGTM) reviewpolicy.ApprovalStatus {
 	fns := scriptFuncsOf(ctx, deps, file, r)
-	st, _ := reviewpolicy.EvaluateApprovals(file, reviewpolicy.ApprovalInput{
+	st, _ := reviewpolicy.EvaluateApprovals(file, fns.Into(reviewpolicy.ApprovalInput{
 		Repo: rec, Review: r, LGTMs: state, ResolveUser: reviewpolicy.UserResolver(ctx, deps.Users),
 		OrgMembers:    deps.orgMembers(ctx, rec),
 		TouchesPolicy: func() (bool, error) { return touchesOrAssume(deps, r), nil },
 		ChangedFiles:  func() ([]string, error) { return changedFilesOf(deps, r) },
 		PRAuthors:     deps.prAuthorsOf(r),
-		Script:        fns.script,
-		NewScript:     fns.newScript,
-	}, nil)
+	}), nil)
 	return st
-}
-
-// reviewScript is one review's policy.star funcs (reviewpolicy.ScriptFuncs).
-type reviewScript struct {
-	script    func() (policyscript.Result, error)
-	newScript func() (policyscript.Result, bool, error)
 }
 
 // scriptFuncsOf is r's policy.star funcs under file, its change facts from
@@ -701,9 +690,9 @@ type reviewScript struct {
 // reads it; a review it has none for reads as policy_unavailable, so the
 // page shows it blocked rather than approved on a guess (the land gate
 // reads them again and fails closed on its own).
-func scriptFuncsOf(ctx context.Context, deps Deps, file reviewpolicy.File, r *store.Review) reviewScript {
+func scriptFuncsOf(ctx context.Context, deps Deps, file reviewpolicy.File, r *store.Review) reviewpolicy.ScriptFns {
 	if r == nil {
-		return reviewScript{}
+		return reviewpolicy.ScriptFns{}
 	}
 	if fns, ok := deps.scripts[r.ReviewID]; ok {
 		return fns
@@ -718,8 +707,7 @@ func scriptFuncsOf(ctx context.Context, deps Deps, file reviewpolicy.File, r *st
 			return reviewpolicy.ReviewChange{Change: pc.Change, TouchesScript: pc.TouchesScript, NewScript: pc.NewScript}, nil
 		}
 	}
-	var fns reviewScript
-	fns.script, fns.newScript = reviewpolicy.ScriptFuncs(ctx, file, r, change, func() []string { return deps.prAuthorsOf(r) }, reviewpolicy.UserResolver(ctx, deps.Users))
+	fns := reviewpolicy.ScriptFuncs(ctx, file, r, change, func() []string { return deps.prAuthorsOf(r) }, reviewpolicy.UserResolver(ctx, deps.Users))
 	if deps.scripts != nil {
 		deps.scripts[r.ReviewID] = fns
 	}
@@ -745,7 +733,7 @@ func stackScriptChecks(ctx context.Context, deps Deps, file reviewpolicy.File, o
 			out[r.ReviewID] = slices.Clone(r.LandedChecks)
 			continue
 		}
-		if fn := scriptFuncsOf(ctx, deps, file, r).script; fn != nil {
+		if fn := scriptFuncsOf(ctx, deps, file, r).Script; fn != nil {
 			if res, err := fn(); err == nil {
 				for _, name := range reviewpolicy.RequiredChecks(res) {
 					if !slices.Contains(union, name) {

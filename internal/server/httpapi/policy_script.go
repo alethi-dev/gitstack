@@ -72,7 +72,7 @@ func (s *Server) reviewChange(ctx context.Context, rec *registry.Repo, f reviewp
 // reviewScriptFuncs are rev's ApprovalInput.Script and NewScript, its
 // change facts read through the git side (reviewChange).
 func (s *Server) reviewScriptFuncs(ctx context.Context, rec *registry.Repo, f reviewpolicy.File, rev *store.Review, prAuthors func() []string,
-	touches func() (bool, error)) (func() (policyscript.Result, error), func() (policyscript.Result, bool, error)) {
+	touches func() (bool, error)) reviewpolicy.ScriptFns {
 	return reviewpolicy.ScriptFuncs(ctx, f, rev, s.reviewChange(ctx, rec, f, rev, touches), prAuthors, reviewpolicy.UserResolver(ctx, s.users))
 }
 

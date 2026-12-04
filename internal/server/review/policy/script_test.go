@@ -121,7 +121,7 @@ func TestEvaluateApprovalsScript(t *testing.T) {
 			rev := &store.Review{ReviewID: "R1", AuthorULID: "author", BaseBranch: "main", BranchName: "fix", ReviewerULIDs: tt.requested}
 			in := judgeInput(f, rev, tt.lgtms)
 			in.OrgMembers, in.TouchesPolicy = tt.org, touches(tt.touches)
-			in.ChangedFiles = func() ([]string, error) { return tt.files, nil }
+			in.ScriptPaths = func() ([]string, error) { return tt.files, nil }
 			st, err := EvaluateApprovals(f, in, writer)
 			if err != nil {
 				t.Fatal(err)
@@ -256,7 +256,7 @@ func TestEvaluateApprovalsScriptErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := fileWith(t, tt.toml, tt.script)
 			in := judgeInput(f, rev, nil)
-			in.ChangedFiles = func() ([]string, error) { return []string{"main.go"}, nil }
+			in.ScriptPaths = func() ([]string, error) { return []string{"main.go"}, nil }
 			if tt.run != nil {
 				in.Script = tt.run(f, rev)
 			}
