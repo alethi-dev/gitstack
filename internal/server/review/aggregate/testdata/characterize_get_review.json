@@ -280,7 +280,12 @@
       "waiting_on": [],
       "owner_lgtm_needed": false,
       "summary": "needs an LGTM",
-      "unmeetable": true
+      "unmeetable": true,
+      "needs": [
+        {
+          "text": "needs an LGTM"
+        }
+      ]
     },
     "stack_approved": {
       "R1": false,
@@ -449,7 +454,12 @@
         "lgtms_needed": 1,
         "waiting_on": [],
         "owner_lgtm_needed": false,
-        "summary": "needs an LGTM"
+        "summary": "needs an LGTM",
+        "needs": [
+          {
+            "text": "needs an LGTM"
+          }
+        ]
       },
       "land_review_count": 0,
       "can_bypass_approvals": false,
@@ -507,7 +517,12 @@
       "waiting_on": [],
       "owner_lgtm_needed": false,
       "summary": "needs an LGTM",
-      "unmeetable": true
+      "unmeetable": true,
+      "needs": [
+        {
+          "text": "needs an LGTM"
+        }
+      ]
     },
     "stack_approved": {
       "R1": false,
@@ -647,7 +662,12 @@
         "lgtms_needed": 1,
         "waiting_on": [],
         "owner_lgtm_needed": false,
-        "summary": "needs an LGTM"
+        "summary": "needs an LGTM",
+        "needs": [
+          {
+            "text": "needs an LGTM"
+          }
+        ]
       },
       "land_review_count": 0,
       "can_bypass_approvals": false,
@@ -687,7 +707,12 @@
       "waiting_on": [],
       "owner_lgtm_needed": false,
       "summary": "needs an LGTM",
-      "unmeetable": true
+      "unmeetable": true,
+      "needs": [
+        {
+          "text": "needs an LGTM"
+        }
+      ]
     },
     "stack_approved": {
       "R1": false,
@@ -863,7 +888,12 @@
       "waiting_on": [],
       "owner_lgtm_needed": false,
       "summary": "needs an LGTM",
-      "unmeetable": true
+      "unmeetable": true,
+      "needs": [
+        {
+          "text": "needs an LGTM"
+        }
+      ]
     },
     "stack_approved": {
       "R1": false,
@@ -968,7 +998,12 @@
         "lgtms_needed": 1,
         "waiting_on": [],
         "owner_lgtm_needed": false,
-        "summary": "needs an LGTM"
+        "summary": "needs an LGTM",
+        "needs": [
+          {
+            "text": "needs an LGTM"
+          }
+        ]
       },
       "land_review_count": 0,
       "can_bypass_approvals": false,
@@ -1046,7 +1081,12 @@
       "waiting_on": [],
       "owner_lgtm_needed": false,
       "summary": "needs an LGTM",
-      "unmeetable": true
+      "unmeetable": true,
+      "needs": [
+        {
+          "text": "needs an LGTM"
+        }
+      ]
     },
     "stack_approved": {
       "R1": false,
@@ -1174,7 +1214,12 @@
       "lgtms_needed": 1,
       "waiting_on": [],
       "owner_lgtm_needed": false,
-      "summary": "needs an LGTM"
+      "summary": "needs an LGTM",
+      "needs": [
+        {
+          "text": "needs an LGTM"
+        }
+      ]
     },
     "stack_approved": {
       "R3": false

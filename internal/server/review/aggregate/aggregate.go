@@ -5,6 +5,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/automerge"
 	"github.com/alethi-dev/gitstack/internal/server/review/diffmap"
 	"github.com/alethi-dev/gitstack/internal/server/review/ops"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 )
 
 // Aggregate is the wire shape returned by GET /reviews/{id} and by every
@@ -138,6 +139,9 @@ type Approval struct {
 	// PolicyBlocked: the repo's policy.star blocks the review (block(), or
 	// the review's own policy.star failing on it); Summary says why.
 	PolicyBlocked bool `json:"policy_blocked,omitempty"`
+	// Needs is Summary's pieces, its policy.star blocks marked, for a
+	// surface that lists each on its own line.
+	Needs []reviewpolicy.Need `json:"needs,omitempty"`
 }
 
 // StackThread is a thread-root comment on a sibling review of the same

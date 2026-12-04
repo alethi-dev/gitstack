@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
@@ -94,6 +95,9 @@ type apiApproval struct {
 	// Warnings are the repo's policy.star warn() messages for the review;
 	// they never block.
 	Warnings []string `json:"warnings,omitempty"`
+	// Needs is Summary's pieces, its policy.star blocks marked, so gs
+	// stack can put each on its own line.
+	Needs []reviewpolicy.Need `json:"needs,omitempty"`
 }
 
 // apiPatchset mirrors store.Patchset with PushedByULID replaced by

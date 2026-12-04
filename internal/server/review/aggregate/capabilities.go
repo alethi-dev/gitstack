@@ -201,6 +201,8 @@ type LandApproval struct {
 	// UnknownPusher: it is a pull request's review GitStack can't tell who
 	// pushed to, so no LGTM counts on it (policy.UnknownPusher).
 	UnknownPusher bool `json:"unknown_pusher,omitempty"`
+	// Needs is Summary's pieces, its policy.star blocks marked.
+	Needs []reviewpolicy.Need `json:"needs,omitempty"`
 }
 
 func landApprovalOf(reviewID string, st *reviewpolicy.ApprovalStatus) *LandApproval {
@@ -212,7 +214,8 @@ func landApprovalOf(reviewID string, st *reviewpolicy.ApprovalStatus) *LandAppro
 		waiting = []string{}
 	}
 	return &LandApproval{ReviewID: reviewID, LGTMs: st.LGTMs, LGTMsNeeded: st.Needed,
-		WaitingOn: waiting, OwnerLGTMNeeded: st.OwnerLGTMNeeded, Summary: st.Summary(), UnknownPusher: st.UnknownPusher}
+		WaitingOn: waiting, OwnerLGTMNeeded: st.OwnerLGTMNeeded, Summary: st.Summary(), UnknownPusher: st.UnknownPusher,
+		Needs: st.Needs()}
 }
 
 // hasActiveLGTM returns true if any reviewer in state other than excludeULID
