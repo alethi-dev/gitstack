@@ -120,6 +120,19 @@ func TestRoot_AnonymousHomepage(t *testing.T) {
 			t.Errorf("comparison row %q = %q; want %q", row, got, want)
 		}
 	}
+	// The questions say GitStack is open source and can be self-hosted.
+	var questions []string
+	for _, q := range doc.All(`#pricing .hm-faq-item summary`) {
+		questions = append(questions, q.Text())
+	}
+	for _, want := range []string{"Is GitStack open source?", "Can I self-host it?", "Are public repos free?", "Why does hosting cost money?"} {
+		if !slices.Contains(questions, want) {
+			t.Errorf("FAQ has no %q: %q", want, questions)
+		}
+	}
+	if text := doc.One(`#pricing`).Text(); strings.Contains(text, "closed source") || strings.Contains(text, "self-hosted build") {
+		t.Errorf("pricing still says GitStack is closed: %q", text)
+	}
 	doc.Assert(`#pricing a[href="/signup"][data-ph-capture-attribute-cta="signup_pricing"]`, `#pricing details.hm-faq-item[data-home-faq] > .hm-faq-wrap p`)
 }
 

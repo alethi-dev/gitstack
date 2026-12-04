@@ -1169,8 +1169,8 @@ templ homePricing(p HomePricing) {
 		<div class="hm-sec-inner">
 			<div class="hm-stage is-offer">
 				<div class="hm-stage-copy">
-					<h2 class="hm-h2 hm-rv" style="--d: 0ms">Free for open source.</h2>
-					<p class="hm-lede hm-rv" style="--d: 80ms">Every feature is included, and you pay only for the people on your private repos.</p>
+					<h2 class="hm-h2 hm-rv" style="--d: 0ms">Free to run yourself, and free for open source.</h2>
+					<p class="hm-lede hm-rv" style="--d: 80ms">On gitstack.sh every feature is included, and you pay only for the people on your private repos.</p>
 				</div>
 				<div class="hm-free-cta">
 					<a class={ siteButtonClass(true, false, "hm-free-btn") } href={ templ.SafeURL(siteSignupHref(ctx)) } hx-boost="false" data-ph-capture-attribute-cta="signup_pricing">Start free</a>
@@ -1222,10 +1222,16 @@ templ homePricing(p HomePricing) {
 					<div class="hm-faq-group">
 						<h3 class="hm-faq-label">Questions from GitHub users</h3>
 						@homeFAQItem("What is GitStack?") {
-							GitStack is source control built for agents: a code host like GitHub, built around stacked changes. You or your agent work on one branch as usual and split it into small reviews that each do one thing. Reviewers, people or agents, read each review on its own, and the reviews land in order from the bottom of the stack up.
+							GitStack is source control built for agents: a code host like GitHub, built around stacked changes, that you can run yourself or use at gitstack.sh. You or your agent work on one branch as usual and split it into small reviews that each do one thing, and the reviews land in order from the bottom of the stack up.
+						}
+						@homeFAQItem("Is GitStack open source?") {
+							GitStack is open source. The server is AGPL-3.0 and the <code>gs</code> CLI is Apache-2.0, and the code is at <a href={ templ.SafeURL(siteSourceURL) } hx-boost="false">gitstack.sh/alethi-dev/gitstack</a>, where GitStack's own stacks are reviewed and landed.
+						}
+						@homeFAQItem("Can I self-host it?") {
+							You can run the server on your own machine with Docker Compose, and self-hosting is free. The <a href="/docs/self-hosting">self-hosting guide</a> covers the install, HTTPS, sign-in, backups and upgrades.
 						}
 						@homeFAQItem("Does GitStack store a copy of my code?") {
-							Yes, GitStack is a code host, so it stores a full copy of your repo the way GitHub does. When you link a GitHub repo, the copy on GitStack becomes the main one and GitHub keeps a mirror of it in sync.
+							Yes, GitStack is a code host, so it stores a full copy of your repo the way GitHub does, on gitstack.sh or on the server you run. When you link a GitHub repo, the copy on GitStack becomes the main one and GitHub keeps a mirror of it in sync.
 						}
 						@homeFAQItem("How is a review different than a pull request?") {
 							A pull request covers every commit on a branch, so the reviewer has to read all of it at once. A GitStack review covers one small slice of a branch, and a branch holds a stack of them that reviewers read and approve one at a time. When you fix a lower review, GitStack rebases the reviews above it, and they keep their approvals if only their base moved.
@@ -1237,7 +1243,7 @@ templ homePricing(p HomePricing) {
 							Teammates who haven't switched can still open pull requests on GitHub, and GitStack shows those as reviews. Your comments, merges and closes post back to GitHub under your account.
 						}
 						@homeFAQItem("Does my CI keep working?") {
-							Your CI runs on GitHub as it does today, and GitStack syncs the check results back in.
+							Your CI runs on GitHub as it does today, and GitStack syncs the check results back in. GitStack can also start <a href="/docs/ci-with-buildkite">Buildkite</a> builds, or <a href="/docs/ci-with-any-builder">any builder through a signed webhook</a>, without GitHub Actions.
 						}
 						@homeFAQItem("Do I need to learn a new tool?") {
 							GitStack adds one CLI, <code>gs</code>, whose commands mirror Git's, such as <code>gs add</code>, <code>gs commit</code> and <code>gs push</code>. You can also review, comment and land from the browser, and a coding agent learns <code>gs</code> from a skill you install once.
@@ -1245,16 +1251,13 @@ templ homePricing(p HomePricing) {
 						@homeFAQItem("What if I stop using it?") {
 							Your repo is an ordinary Git repo. If you leave, you can clone it with stock Git and push it anywhere, and you keep every branch and commit. Reviews and comment threads are kept on GitStack's server, and the API returns every one of them. Every plan, including Free, can export at any time.
 						}
-						@homeFAQItem("Can I self-host it?") {
-							GitStack doesn't offer a self-hosted build today, and the <code>gs</code> CLI is closed source.
-						}
 					</div>
 					<div class="hm-faq-group">
 						<h3 class="hm-faq-label">Questions about pricing</h3>
 						@homeFAQItem("Is any feature paid?") {
 							Every plan includes stacking, review, automerge, two-way GitHub sync and agent skills. Paid plans raise the number of people who can work in your private repos.
 						}
-						@homeFAQItem("Is open source free?") {
+						@homeFAQItem("Are public repos free?") {
 							Public repos are free on every plan, and anyone can review and contribute to them without taking a seat. Fair-use limits on storage and traffic still apply.
 						}
 						@homeFAQItem("Does the free plan expire?") {
@@ -1270,8 +1273,8 @@ templ homePricing(p HomePricing) {
 						@homeFAQItem("What does fair use mean?") {
 							Repos, storage and traffic have ceilings that keep one account from slowing GitStack down for everyone else, and the <a href="/docs/limits">limits page</a> lists them. If you need more, email <a href="mailto:dev@alethi.dev">dev@alethi.dev</a> and we can raise them.
 						}
-						@homeFAQItem("Why does GitStack cost money?") {
-							A solo developer builds GitStack, so it can't fund a large free tier with revenue from big customers the way large companies do, and paid plans cover the cost of running it. In return, all of the work goes into making GitStack better to use, and GitStack doesn't sell your data or use it for anything except running the service.
+						@homeFAQItem("Why does hosting cost money?") {
+							Self-hosting is free. A solo developer builds GitStack and runs gitstack.sh, so paid plans pay for the servers, backups and upgrades there. GitStack doesn't sell your data or use it for anything except running the service.
 						}
 						@homeFAQItem("What if I need more than Pro?") {
 							Enterprise has unlimited members, storage sized to your team, priority support and invoicing. Email <a href="mailto:dev@alethi.dev">dev@alethi.dev</a> to set it up.
