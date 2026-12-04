@@ -374,22 +374,23 @@ var homeParallelReviews = []struct{ ID, Title, Found string }{
 	{"R1", "billing: subscription model", ""},
 }
 
-// homeNoCloneScript is the Work without a clone terminal, from a real run
-// of these commands against a sandbox server.
+// homeNoCloneScript is the Work without a clone terminal: an agent's
+// three steps, each command's output from a real run against a sandbox
+// server, trimmed to the line that matters (gs repo get also lists the
+// files, gs repo commit also prints the commit and the review's URL).
 var homeNoCloneScript = []homeTermLine{
-	homeOut(seg("c", "# a fresh cloud sandbox: no clone, GS_TOKEN set")),
+	homeOut(seg("c", "# 1. find where Prorate is defined and used")),
 	{Cmd: "gs repo refs acme/billing-service Prorate"},
 	homeOut(seg("g", "def"), seg("", " internal/billing/proration.go:6: func Prorate(cents int64, ...)")),
-	homeOut(seg("b", "use"), seg("", " internal/billing/invoice.go:6:   return Prorate(diff, ...)")),
+	homeOut(seg("", "use internal/billing/invoice.go:6:   return Prorate(diff, ...)")),
 	homeOut(seg("", " ")),
+	homeOut(seg("c", "# 2. download just that folder")),
 	{Cmd: "gs repo get acme/billing-service main internal/billing --into work"},
-	homeOut(seg("o", "internal/billing/invoice.go")),
-	homeOut(seg("o", "internal/billing/proration.go")),
 	homeOut(seg("o", "2 files from acme/billing-service at main (5887913) in work")),
 	homeOut(seg("", " ")),
-	homeOut(seg("c", "# the agent edits the two files")),
-	{Cmd: `gs repo commit acme/billing-service --from work -b rounding -m "billing: round days down" --review`},
-	homeOut(seg("o", "committed 75b2cf6 on rounding (new branch): 2 files")),
+	homeOut(seg("c", "# 3. edit the files, then commit them as a review")),
+	{Cmd: `gs repo commit acme/billing-service --from work \`},
+	homeOut(seg("", `    --branch rounding -m "round days down" --review`)),
 	homeOut(seg("g", "opened R12 patchset 1")),
 }
 

@@ -4333,7 +4333,7 @@ func homeNoCloneLede() templ.Component {
 			templ_7745c5c3_Var189 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 283, "Each agent reads, searches and commits over the API, so it starts work with a token instead of a checkout.")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 283, "Agents can read, review and change a stack without a full clone. They can fetch only the files they need, which saves time and tokens.")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
