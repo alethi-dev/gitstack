@@ -70,6 +70,13 @@ type Deps struct {
 	// changedFiles is the snapshot's ChangedFiles: each review's changed
 	// files, for the landing policy's path rules.
 	changedFiles map[string][]string
+	// policyChanges is the snapshot's PolicyChanges: what each review
+	// changes, for policy.star.
+	policyChanges map[string]gitserver.PolicyChange
+	// scripts memoizes each review's policy.star funcs (scriptFuncsOf), so
+	// the capabilities, the approval verdicts and the required checks run
+	// the script once per review. Nil outside GetReview: nothing is kept.
+	scripts map[string]reviewScript
 	// landedBase is the snapshot's LandedBase: where a rebase land's
 	// commits start, "" when unknown.
 	landedBase string

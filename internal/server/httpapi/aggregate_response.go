@@ -132,15 +132,20 @@ func (s *Server) liveReviewAggregate(
 	decorated := *agg
 	decorated.Capabilities = agg.Capabilities
 	agg = &decorated
-	policy, err := s.loadChecksPolicy(ctx, rec)
+	policyFile, err := s.loadPolicyFile(ctx, rec)
 	if err != nil {
 		return nil, "", checkpolicy.Result{}, &liveStateError{"checks_state", err}
 	}
+	// With a policy.star, the checks a land through the review needs: the
+	// check(...) names of it and the open reviews below it.
+	policy := aggChecksPolicy(policyFile, agg, agg.ReviewID)
 	checkResult, err := s.decorateCheckCapability(ctx, rec, policy, agg)
 	if err != nil {
 		return nil, "", checkpolicy.Result{}, &liveStateError{"checks_state", err}
 	}
-	targetResults, err := s.decorateLandTargetChecks(ctx, rec, policy, agg)
+	targetResults, err := s.decorateLandTargetChecks(ctx, rec, func(id string) checkpolicy.Policy {
+		return aggChecksPolicy(policyFile, agg, id)
+	}, agg)
 	if err != nil {
 		return nil, "", checkpolicy.Result{}, &liveStateError{"checks_state", err}
 	}

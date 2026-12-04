@@ -172,6 +172,9 @@ type dashboardRepoState struct {
 	// Users is the users the evaluation names, read for every repo at once
 	// (loadDashboardUsers); nil reads each alone.
 	Users *dashboardUsers
+	// Scripts runs each review's policy.star (factsScripts); nil runs
+	// none.
+	Scripts scriptsOf
 	// GitHubPRs is the viewer's GitHub activity on the repo's imported PRs,
 	// by review id; nil when their PR queue mode does not need it
 	// (dashboard_queue_github.go).
@@ -224,7 +227,7 @@ func evaluateDashboardRepo(viewer *users.User, st dashboardRepoState, handleOf f
 		requested := false
 		var latestAt time.Time
 		for i, rv := range reviews {
-			approvals[i] = factsApproval(rec, st.Facts, st.LGTM, st.ResolveUser, st.OrgMembers, st.PRAuthors, rv, nil)
+			approvals[i] = factsApproval(rec, st.Facts, st.LGTM, st.ResolveUser, st.OrgMembers, st.PRAuthors, st.Scripts, rv, nil)
 			approved[i] = approvals[i].Approved()
 			if approved[i] {
 				nApproved++
@@ -260,12 +263,12 @@ func evaluateDashboardRepo(viewer *users.User, st dashboardRepoState, handleOf f
 		landable := 0
 		for _, rv := range reviews {
 			if rv.NeedsRebase || !reviewpolicy.CanLandReview(rec, rv, viewer.ULID, viewer.IsAdmin, canWrite) ||
-				!factsApproval(rec, st.Facts, st.LGTM, st.ResolveUser, st.OrgMembers, st.PRAuthors, rv, approver).Approved() {
+				!factsApproval(rec, st.Facts, st.LGTM, st.ResolveUser, st.OrgMembers, st.PRAuthors, st.Scripts, rv, approver).Approved() {
 				break
 			}
 			landable++
 		}
-		gateOK := landable > 0 && dashboardChecksAllowLand(st, reviews[landable-1])
+		gateOK := landable > 0 && dashboardChecksAllowLand(st, reviews[:landable])
 
 		// Reviewer-side reasons, one per review of someone else's.
 		needsYou := false
@@ -303,7 +306,7 @@ func evaluateDashboardRepo(viewer *users.User, st dashboardRepoState, handleOf f
 			switch {
 			case gateOK:
 				detail := approvedLabel
-				if dashboardTopChecksPassed(st, reviews[landable-1]) {
+				if dashboardTopChecksPassed(st, reviews[:landable]) {
 					detail += " · checks passed"
 				}
 				// The boundary review's Land button lands the whole
@@ -330,7 +333,7 @@ func evaluateDashboardRepo(viewer *users.User, st dashboardRepoState, handleOf f
 		// either way.
 		allApproved := nApproved == len(reviews)
 		ready := !needsRebase && ((mine && gateOK && landable == len(reviews)) ||
-			(allApproved && dashboardChecksAllowLand(st, reviews[top])))
+			(allApproved && dashboardChecksAllowLand(st, reviews[:top+1])))
 		status := stackStatusReview
 		switch {
 		case needsYou:
@@ -519,25 +522,29 @@ func hasNonAuthorLGTM(state map[string]projection.LGTM, authors []string) bool {
 }
 
 // dashboardChecksAllowLand mirrors the land handler's CI gate
-// (checksAllowLand): a disabled policy passes; an enabled one needs its
-// required checks green on the exact batch-boundary tip.
-func dashboardChecksAllowLand(st dashboardRepoState, boundary *store.Review) bool {
-	if !st.Facts.Policy.Enabled {
+// (checksAllowLand) on a land of batch, a stack's bottom-up prefix: a
+// disabled policy passes; an enabled one needs its required checks (with a
+// policy.star, the batch's check(...) names, batchChecksPolicy) green on
+// the exact batch-boundary tip, the batch's top.
+func dashboardChecksAllowLand(st dashboardRepoState, batch []*store.Review) bool {
+	policy := batchChecksPolicy(st.Facts, st.Scripts, batch)
+	if !policy.Enabled {
 		return true
 	}
 	if !st.ChecksWired {
 		return false
 	}
-	return checkpolicy.Evaluate(st.Facts.Policy, st.Checks[reviewTip(boundary)]).State == checkpolicy.StateSuccess
+	return checkpolicy.Evaluate(policy, st.Checks[reviewTip(batch[len(batch)-1])]).State == checkpolicy.StateSuccess
 }
 
-// dashboardTopChecksPassed reports whether the boundary tip has green checks
-// to point at: the required ones when a policy is on, else any reported.
-func dashboardTopChecksPassed(st dashboardRepoState, boundary *store.Review) bool {
-	if st.Facts.Policy.Enabled {
-		return dashboardChecksAllowLand(st, boundary)
+// dashboardTopChecksPassed reports whether the boundary tip of batch has
+// green checks to point at: the required ones when a policy is on, else
+// any reported.
+func dashboardTopChecksPassed(st dashboardRepoState, batch []*store.Review) bool {
+	if batchChecksPolicy(st.Facts, st.Scripts, batch).Enabled {
+		return dashboardChecksAllowLand(st, batch)
 	}
-	return checks.RollUp(st.Checks[reviewTip(boundary)]) == checks.StateSuccess
+	return checks.RollUp(st.Checks[reviewTip(batch[len(batch)-1])]) == checks.StateSuccess
 }
 
 // dashboardStackTitle names a stack: the first line of its description, else
@@ -747,6 +754,9 @@ func (s *Server) loadDashboardStates(ctx context.Context, viewer *users.User, re
 				st.OrgMembers = orgMembers[rec.Namespace]
 				st.PRAuthors = readPRAuthors(gctx, prAuthors.WithReviews(s.reviewLoader(rec.RepoID())), facts)
 			}
+			// The request's ctx, not gctx: the scripts run after the
+			// group is done, which cancels gctx.
+			st.Scripts = factsScripts(ctx, facts, people.resolve, st.PRAuthors)
 			st.GitHubPRs = s.githubPRActivity(gctx, viewer, &rec, facts)
 			mu.Lock()
 			out[rec.QualifiedName()] = st

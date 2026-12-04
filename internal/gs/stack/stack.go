@@ -64,6 +64,8 @@ type stackRowJSON struct {
 	CI         reviewclient.LaneCIState `json:"ci,omitempty"`
 	CIApproval *reviewclient.CIApproval `json:"ci_approval,omitempty"`
 	Head       bool                     `json:"head"`
+	// PolicyWarnings are the repo's policy.star warn() messages.
+	PolicyWarnings []string `json:"policy_warnings,omitempty"`
 }
 
 // jsonCount renders a count as a number when the server reported it and as
@@ -86,7 +88,7 @@ func emit(rd *render.Renderer, v view) error {
 				ID: r.ID, Title: r.Title, State: r.Tag, Patch: r.Patch,
 				LGTMCount: jsonCount(r.LGTMCount), OpenThreads: jsonCount(r.OpenThreads),
 				Head: r.ID == v.HeadReviewID, ChecksState: r.ChecksState, Approval: r.Approval,
-				CI: r.LaneCI, CIApproval: r.CIApproval,
+				CI: r.LaneCI, CIApproval: r.CIApproval, PolicyWarnings: r.PolicyWarnings,
 			})
 		}
 		return json.NewEncoder(rd.Out()).Encode(out)
@@ -367,6 +369,9 @@ func Run(ctx context.Context, cfg *config.Config, repo, workdir string, rd *rend
 			ID: mrow.ReviewID, Title: rev.Title, Tag: tag,
 			Patch: patch, LGTMCount: lgtmCount, OpenThreads: open, ChecksState: rev.ChecksState,
 			Approval: approvalNote(rev.Approval), OwnerLand: ownerLands(rev.Approval),
+		}
+		if rev.Status == "open" && rev.Approval != nil {
+			row.PolicyWarnings = rev.Approval.Warnings
 		}
 		v.Reviews = append(v.Reviews, row)
 		if lm != nil {

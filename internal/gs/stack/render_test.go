@@ -39,6 +39,30 @@ func TestRenderHappyPathThreeReviews(t *testing.T) {
 	}
 }
 
+// A policy.star warn() shows as a warning line under its review's row.
+func TestRenderPolicyWarnings(t *testing.T) {
+	v := view{
+		Branch:       "add-auth",
+		HeadReviewID: "R2",
+		Reviews: []reviewRow{
+			{ID: "R2", Title: "login endpoint", Tag: "review", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0),
+				PolicyWarnings: []string{"adds a TODO", "big diff"}},
+			{ID: "R1", Title: "user model", Tag: "ready", Patch: 1, LGTMCount: fetched(1), OpenThreads: fetched(0)},
+		},
+	}
+	got := renderStack(plain(), v)
+	want := strings.Join([]string{
+		"> R2  review  login endpoint  ps1",
+		"    warning: adds a TODO",
+		"    warning: big diff",
+		"  R1  ready   user model      ps1  LGTM 1",
+		"",
+	}, "\n")
+	if got != want {
+		t.Fatalf("render mismatch.\n--- got ---\n%q\n--- want ---\n%q", got, want)
+	}
+}
+
 func TestRenderDescriptionPrecedesStack(t *testing.T) {
 	v := view{
 		Branch:      "add-auth",

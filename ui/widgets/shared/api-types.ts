@@ -399,6 +399,9 @@ export interface AggregateReview {
   // holds. The stack rail marks a row LGTM when both say so.
   stack_approved?: Record<string, boolean>;
   stack_lgtms?: Record<string, number>;
+  // The repo's policy.star warn() messages for this open review; they never
+  // block. Omitted when there are none.
+  policy_warnings?: string[];
   // The CI on the tip Land is gated on (the latest patchset), from the same
   // live read that gates can_land: the required-check verdict with one row
   // per required check, and the other checks reported on that tip. The

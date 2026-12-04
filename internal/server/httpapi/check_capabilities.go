@@ -28,36 +28,52 @@ import (
 func strPtr(s string) *string { return &s }
 
 // loadChecksPolicy is the required-checks policy in force on rec's base
-// branch: policy.toml's [checks] table, else checks.toml.
+// branch: policy.toml's [checks] table, else checks.toml. With a
+// policy.star it names no required checks (they are per review; see
+// aggChecksPolicy).
 func (s *Server) loadChecksPolicy(ctx context.Context, rec *registry.Repo) (checkpolicy.Policy, error) {
-	if rec == nil {
-		return reviewpolicy.DefaultFile().Checks, nil
-	}
-	files, err := s.settings.ReadConfig(ctx, repoID(rec), "refs/heads/"+rec.BaseBranch(), reviewpolicy.ConfigPaths)
-	if err != nil {
-		return checkpolicy.Policy{}, fmt.Errorf("read landing policy: %w", err)
-	}
-	f, err := reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], files[checkpolicy.ConfigPath], rec)
+	f, err := s.loadPolicyFile(ctx, rec)
 	if err != nil {
 		return checkpolicy.Policy{}, err
 	}
 	return f.Checks, nil
 }
 
-// reviewsChecksStates is the required-check verdict on each of revs' tips
-// under policy (loadChecksPolicy; callers load it once per request), the
-// checks on all the tips read in one query.
-func (s *Server) reviewsChecksStates(ctx context.Context, rec *registry.Repo, policy checkpolicy.Policy, revs []*store.Review) ([]checkpolicy.Result, error) {
-	out := make([]checkpolicy.Result, len(revs))
-	if !policy.Enabled {
-		for i := range out {
-			out[i] = checkpolicy.Result{State: checkpolicy.StateDisabled}
-		}
-		return out, nil
+// loadPolicyFile is the landing policy in force on rec's base branch, its
+// policy.star included; an invalid checks.toml in force is an error.
+func (s *Server) loadPolicyFile(ctx context.Context, rec *registry.Repo) (reviewpolicy.File, error) {
+	if rec == nil {
+		return reviewpolicy.DefaultFile(), nil
 	}
+	files, err := s.settings.ReadConfig(ctx, repoID(rec), "refs/heads/"+rec.BaseBranch(), reviewpolicy.ConfigPaths)
+	if err != nil {
+		return reviewpolicy.File{}, fmt.Errorf("read landing policy: %w", err)
+	}
+	return reviewpolicy.FileFromConfig(files, rec)
+}
+
+// aggChecksPolicy is the required-checks policy for a land through review
+// reviewID of agg's stack: f.Checks, or with a policy.star the check(...)
+// names the aggregate collected for it (Aggregate.ScriptChecks).
+func aggChecksPolicy(f reviewpolicy.File, agg *aggregate.Aggregate, reviewID string) checkpolicy.Policy {
+	if !f.HasScript() || agg == nil {
+		return f.Checks
+	}
+	return f.ScriptChecks(agg.ScriptChecks[reviewID])
+}
+
+// reviewsChecksStates is the required-check verdict on each of revs' tips
+// under its policy in policies (one per review: the repo's [checks], or
+// with a policy.star the union scriptChecksPolicies builds), the checks on
+// all the tips read in one query.
+func (s *Server) reviewsChecksStates(ctx context.Context, rec *registry.Repo, policies []checkpolicy.Policy, revs []*store.Review) ([]checkpolicy.Result, error) {
+	out := make([]checkpolicy.Result, len(revs))
 	tips := make([]string, len(revs))
 	var want []string
 	for i, rev := range revs {
+		if !policies[i].Enabled {
+			continue
+		}
 		if rev != nil && len(rev.Patchsets) > 0 {
 			tips[i] = rev.Patchsets[len(rev.Patchsets)-1].TipSHA
 			want = append(want, tips[i])
@@ -71,11 +87,14 @@ func (s *Server) reviewsChecksStates(ctx context.Context, rec *registry.Repo, po
 		}
 	}
 	for i, tip := range tips {
-		if tip == "" || s.checks == nil {
+		switch {
+		case !policies[i].Enabled:
+			out[i] = checkpolicy.Result{State: checkpolicy.StateDisabled}
+		case tip == "" || s.checks == nil:
 			out[i] = checkpolicy.Result{State: checkpolicy.StateMissing}
-			continue
+		default:
+			out[i] = checkpolicy.Evaluate(policies[i], byCommit[tip])
 		}
-		out[i] = checkpolicy.Evaluate(policy, byCommit[tip])
 	}
 	return out, nil
 }
@@ -144,9 +163,11 @@ func (s *Server) decorateCheckCapability(ctx context.Context, rec *registry.Repo
 // decorateLandTargetChecks gates each of the aggregate's land targets (the
 // stack prefixes the review bar's Land menu offers) on the required checks
 // for that target's tip, as decorateCheckCapability does for the review
-// itself. Tips come from the branch manifest. It returns the per-target
-// results in target order so the response ETag can cover them.
-func (s *Server) decorateLandTargetChecks(ctx context.Context, rec *registry.Repo, policy checkpolicy.Policy, agg *aggregate.Aggregate) ([]checkpolicy.Result, error) {
+// itself, each target under its own policy (policyFor: with a policy.star,
+// what landing through it needs). Tips come from the branch manifest. It
+// returns the per-target results in target order so the response ETag can
+// cover them.
+func (s *Server) decorateLandTargetChecks(ctx context.Context, rec *registry.Repo, policyFor func(reviewID string) checkpolicy.Policy, agg *aggregate.Aggregate) ([]checkpolicy.Result, error) {
 	if agg == nil || len(agg.Capabilities.LandTargets) == 0 {
 		return nil, nil
 	}
@@ -156,7 +177,7 @@ func (s *Server) decorateLandTargetChecks(ctx context.Context, rec *registry.Rep
 			return s.checks.ChecksForCommits(ctx, rec.Namespace, rec.Name, shas)
 		}
 	}
-	byID, ordered, err := aggregate.LandTargetCheckResults(agg, policy, checksFor)
+	byID, ordered, err := aggregate.LandTargetCheckResults(agg, policyFor, checksFor)
 	if err != nil {
 		return nil, err
 	}

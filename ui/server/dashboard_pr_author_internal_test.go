@@ -140,7 +140,7 @@ func TestReadPRAuthorsFollowsAbsorbs(t *testing.T) {
 	if _, stacks := evaluateDashboardRepo(alice, st, qhandle, queueNow); len(stacks) != 1 || stacks[0].Approved != 0 {
 		t.Errorf("stack = %+v; want R2 unapproved: carol's code is in it", stacks)
 	}
-	if status := factsApproval(rec, st.Facts, st.LGTM, nil, nil, st.PRAuthors, r2, nil); status.Approved() {
+	if status := factsApproval(rec, st.Facts, st.LGTM, nil, nil, st.PRAuthors, nil, r2, nil); status.Approved() {
 		t.Errorf("repo home approval = %+v; want R2 unapproved", status)
 	}
 }
