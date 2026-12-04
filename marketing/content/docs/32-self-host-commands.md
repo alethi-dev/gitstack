@@ -5,7 +5,6 @@ section: self-host
 slug: self-host-commands
 date: 2026-11-15
 tags: [self-hosting, reference, cli, gsadmin]
-draft: true
 ---
 
 # Server commands

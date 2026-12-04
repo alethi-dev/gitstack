@@ -5,7 +5,6 @@ section: self-host
 slug: self-host-locally
 date: 2026-11-15
 tags: [self-hosting, quickstart, docker]
-draft: true
 ---
 
 # Run GitStack on your machine

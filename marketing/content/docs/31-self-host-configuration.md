@@ -5,7 +5,6 @@ section: self-host
 slug: self-host-configuration
 date: 2026-11-15
 tags: [self-hosting, reference, configuration]
-draft: true
 ---
 
 # Server configuration

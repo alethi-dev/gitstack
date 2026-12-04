@@ -5,7 +5,6 @@ section: self-host
 slug: self-host-https
 date: 2026-11-15
 tags: [self-hosting, https, proxy]
-draft: true
 ---
 
 # HTTPS and proxies

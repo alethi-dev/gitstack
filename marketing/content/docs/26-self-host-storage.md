@@ -5,7 +5,6 @@ section: self-host
 slug: self-host-storage
 date: 2026-11-15
 tags: [self-hosting, storage, operations]
-draft: true
 ---
 
 # Storage

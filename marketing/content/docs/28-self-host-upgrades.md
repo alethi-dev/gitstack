@@ -5,7 +5,6 @@ section: self-host
 slug: self-host-upgrades
 date: 2026-11-15
 tags: [self-hosting, upgrades, releases]
-draft: true
 ---
 
 # Upgrades

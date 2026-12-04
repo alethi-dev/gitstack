@@ -5,7 +5,6 @@ section: self-host
 slug: self-host-github
 date: 2026-11-15
 tags: [self-hosting, github, mirroring]
-draft: true
 ---
 
 # Connect GitHub

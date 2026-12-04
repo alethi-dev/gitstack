@@ -5,7 +5,6 @@ section: self-host
 slug: self-host-sign-in
 date: 2026-11-15
 tags: [self-hosting, sign-in, admin]
-draft: true
 ---
 
 # Claim the server and sign in

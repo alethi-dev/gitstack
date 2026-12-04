@@ -5,7 +5,6 @@ section: self-host
 slug: self-host-from-source
 date: 2026-11-15
 tags: [self-hosting, build]
-draft: true
 ---
 
 # Build from source

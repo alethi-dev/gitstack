@@ -5,7 +5,6 @@ section: self-host
 slug: self-host-backups
 date: 2026-11-15
 tags: [self-hosting, backups, operations]
-draft: true
 ---
 
 # Backups and restore

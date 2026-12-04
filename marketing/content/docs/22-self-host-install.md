@@ -5,7 +5,6 @@ section: self-host
 slug: self-host-install
 date: 2026-11-15
 tags: [self-hosting, install, docker]
-draft: true
 ---
 
 # Install on a server
