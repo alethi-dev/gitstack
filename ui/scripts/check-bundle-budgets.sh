@@ -49,8 +49,9 @@ BUDGETS=(
   # approved lane tip whose checks failed (17,678B with it). 18176: the
   # review header's status chip, stamped from the bar's status (18,011B
   # with it). 18432: the chip's state words, stamped on the header and the
-  # sticky strip (18,189B with them).
-  "widgets/action-panel/index.ts:18432:action-panel"
+  # sticky strip (18,189B with them). 18944: the landing policy's block
+  # and warning rows in the status popover (18,656B with them).
+  "widgets/action-panel/index.ts:18944:action-panel"
   # The action panel's confirm steps (Land, Abandon, Merge PR, Close PR),
   # loaded on the first click that opens one: 1756B when split out; 2708B
   # with the Revert step's "Revert up to" picker; 2836B with Request
