@@ -7,7 +7,7 @@
   <a href="https://gitstack.sh/demo?tour=onboarding">Demo</a> &nbsp;·&nbsp;
   <a href="https://gitstack.sh/docs/getting-started">Docs</a> &nbsp;·&nbsp;
   <a href="https://gitstack.sh/changelog">Changelog</a> &nbsp;·&nbsp;
-  <a href="https://gitstack.sh/#updates">Email updates</a>
+  <a href="https://gitstack.sh/blog/the-rest-of-us">Email updates</a>
 </p>
 
 GitStack is source control built for agents. It's an open-source git server with code review, plus a CLI, `gs`, that agents use to build each feature as a stack of small reviews, and the rules you write decide which of those reviews land.
@@ -33,7 +33,7 @@ R2's code changed, so it needs a new approval, while R3 and R4 only moved and ke
 - [Take the tour](https://gitstack.sh/demo?tour=onboarding) of a demo repo in your browser, without an account.
 - [Sign up](https://gitstack.sh/signup) on the hosted server at gitstack.sh, then [install `gs`](#install-gs).
 - [Run your own server](#run-your-own-server) on your machine with Docker Compose.
-- [Get an email](https://gitstack.sh/#updates) when we ship a release or publish a post.
+- Get an email when we ship a release or publish a post: sign up at the end of [the launch essay](https://gitstack.sh/blog/the-rest-of-us).
 
 GitStack's own changes are reviewed and landed as stacks at [gitstack.sh/alethi-dev/gitstack](https://gitstack.sh/alethi-dev/gitstack), and [github.com/alethi-dev/gitstack](https://github.com/alethi-dev/gitstack) is a mirror of it. For the reasoning behind the project, read [The AI labs are rebuilding source control. What about the rest of us?](https://gitstack.sh/blog/the-rest-of-us)
 
@@ -405,7 +405,7 @@ Before your first change lands, you agree to the Contributor License Agreement i
 
 ## Email updates
 
-To hear about new releases and posts, [sign up for email updates](https://gitstack.sh/#updates). The blog also has an [RSS feed](https://gitstack.sh/blog/rss.xml).
+To hear about new releases and posts, sign up in the box at the end of [the launch essay](https://gitstack.sh/blog/the-rest-of-us). The blog also has an [RSS feed](https://gitstack.sh/blog/rss.xml).
 
 ## License
 
