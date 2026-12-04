@@ -142,7 +142,9 @@ func TestLandScriptOfScriptError(t *testing.T) {
 	if err != nil || !f.HasScript() {
 		t.Fatalf("script file: %v", err)
 	}
-	broken := func() (policyscript.Result, error) { return policyscript.Result{}, &policyscript.Error{Pos: "2:5", Msg: "boom"} }
+	broken := func() (policyscript.Result, error) {
+		return policyscript.Result{}, &policyscript.Error{Pos: "2:5", Msg: "boom"}
+	}
 	build := func() (policyscript.Result, error) {
 		return policyscript.Result{Requirements: []policyscript.Requirement{{Kind: policyscript.KindCheck, Name: "build"}}}, nil
 	}
