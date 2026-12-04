@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/redact"
 	"github.com/alethi-dev/gitstack/internal/server/githubapp"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -78,7 +79,13 @@ func (s *Server) repoSettingsGitHub(ctx context.Context, rec *registry.Repo, pol
 		}
 		g.Rules = append(g.Rules, views.RepoSettingsGitHubRule{Source: r.Source, Summary: r.Summary(), Effect: effect})
 	}
-	if checks := bp.RequiredChecks(); len(checks) > 0 && policy != nil {
+	if policy != nil && policy.Script != nil {
+		// The script's check(...) names depend on the review, so the
+		// section points at it rather than compare or offer a [checks]
+		// table, which would be invalid beside it.
+		g.ScriptFileURL = repoBlobURL(rec.Namespace, rec.Name, rec.BaseBranch(), policyscript.Path)
+		g.ChecksFromScript = len(bp.RequiredChecks()) > 0
+	} else if checks := bp.RequiredChecks(); len(checks) > 0 && policy != nil {
 		g.ChecksToml, g.ChecksCovered = checksTomlFor(*policy, checks)
 		g.PolicyExists = policy.PolicyExists
 		g.ChecksFile = policy.ChecksSource
