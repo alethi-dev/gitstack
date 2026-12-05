@@ -1,6 +1,7 @@
 package views
 
 import (
+	"net/url"
 	"strconv"
 
 	"github.com/alethi-dev/gitstack/ui"
@@ -83,9 +84,9 @@ templ HomePage(d HomePageData) {
 }
 
 // homeTopLinks is all the homepage shows above the hero, with no bar or
-// frame: Docs and Blog on the left, the source links and the theme toggle
-// on the right, both on the hero's column. The full bar (SiteNav, Reveal)
-// slides in once the hero scrolls away.
+// frame: Docs and Blog on the left, the source links, the theme toggle and
+// Sign in (Console when signed in) on the right, both on the hero's column.
+// The full bar (SiteNav, Reveal) slides in once the hero scrolls away.
 templ homeTopLinks() {
 	<div class="hm-toplinks">
 		<div class="hm-toplinks-side">
@@ -95,8 +96,20 @@ templ homeTopLinks() {
 		<div class="hm-toplinks-side">
 			@SiteSourceLinks()
 			@SiteThemeToggle("home")
+			@homeSessionLink()
 		</div>
 	</div>
+}
+
+// homeSessionLink is the bar's session button (siteSessionButton) as a top
+// link: Sign in, or Console for a signed-in viewer. Both are console pages,
+// loaded in full.
+templ homeSessionLink() {
+	if handle := siteHandleFrom(ctx); handle != "" {
+		<a href={ templ.SafeURL("/" + url.PathEscape(handle)) } class="hm-toplink" hx-boost="false" data-home-session>Console</a>
+	} else {
+		<a href={ templ.SafeURL(LoginHref(ctx)) } class="hm-toplink" hx-boost="false" data-home-session>Sign in</a>
+	}
 }
 
 // homeText renders s as a text node, for a section lede with no markup.
