@@ -62,8 +62,8 @@ func (q *Queries) GetCheckResult(ctx context.Context, arg GetCheckResultParams) 
 		&i.IntegrationID,
 		&i.CommitSHA,
 		&i.Outcome,
-		&i.LabelsJson,
-		&i.FindingsJson,
+		&i.LabelsJSON,
+		&i.FindingsJSON,
 		&i.Summary,
 		&i.URL,
 		&i.ExternalID,
@@ -98,8 +98,8 @@ func (q *Queries) ListCheckResultsForRequests(ctx context.Context, requestIds Te
 			&i.IntegrationID,
 			&i.CommitSHA,
 			&i.Outcome,
-			&i.LabelsJson,
-			&i.FindingsJson,
+			&i.LabelsJSON,
+			&i.FindingsJSON,
 			&i.Summary,
 			&i.URL,
 			&i.ExternalID,
@@ -184,8 +184,8 @@ type UpsertCheckResultParams struct {
 	IntegrationID string
 	CommitSHA     string
 	Outcome       string
-	LabelsJson    string
-	FindingsJson  string
+	LabelsJSON    string
+	FindingsJSON  string
 	Summary       string
 	URL           string
 	ExternalID    string
@@ -206,8 +206,8 @@ func (q *Queries) UpsertCheckResult(ctx context.Context, arg UpsertCheckResultPa
 		arg.IntegrationID,
 		arg.CommitSHA,
 		arg.Outcome,
-		arg.LabelsJson,
-		arg.FindingsJson,
+		arg.LabelsJSON,
+		arg.FindingsJSON,
 		arg.Summary,
 		arg.URL,
 		arg.ExternalID,

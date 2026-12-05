@@ -100,12 +100,12 @@ type CheckRequest struct {
 	IntegrationID  string
 	Target         string
 	Ref            string
-	BeforeSha      string
+	BeforeSHA      string
 	SHA            string
 	BaseSHA        string
 	ReviewID       string
 	Stack          string
-	ChecksJson     string
+	ChecksJSON     string
 	Deadline       time.Time
 	Delivery       string
 	State          string
@@ -132,8 +132,8 @@ type CheckResult struct {
 	IntegrationID string
 	CommitSHA     string
 	Outcome       string
-	LabelsJson    string
-	FindingsJson  string
+	LabelsJSON    string
+	FindingsJSON  string
 	Summary       string
 	URL           string
 	ExternalID    string
