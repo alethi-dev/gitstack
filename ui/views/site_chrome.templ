@@ -88,7 +88,7 @@ templ SiteNav(p SiteNavProps) {
 			<span class="flex items-center gap-1 max-console:hidden">
 				@SiteSourceLinks()
 			</span>
-			@SiteThemeToggle()
+			@SiteThemeToggle("nav")
 			@siteSessionButton()
 			@siteNavMenu(p)
 		</div>
@@ -314,7 +314,17 @@ func siteIconLinkClass(extra string) string {
 // SiteThemeToggle is the site's light/dark switch (theme.js). It shows the
 // icon of the theme a click switches to, sun while dark and moon while
 // light, like the console's toggle, and its label names that theme.
-templ SiteThemeToggle() {
+//
+// The icon is one drawing that morphs between the two (site.css): the
+// sun's disc grows into the moon's, a second circle slides in to cut the
+// crescent, and the rays turn away. The crescent is outlined by two strokes,
+// each masked by the other's disc: the big circle's outside the cutter, the
+// cutter's inside the big circle (grown by half a stroke, so the two meet
+// cleanly at the tips). The cutter's stroke takes its mask from a wrapping
+// group, since a mask on the moving circle itself would move with it. id
+// names the instance (a page can carry two toggles), which keeps the mask
+// ids and the icon's view-transition-name unique.
+templ SiteThemeToggle(id string) {
 	<button
 		type="button"
 		class="site-theme-toggle flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-console-ink-65 hover:bg-console-bg-2 hover:text-console-ink-95 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-console-blue"
@@ -323,12 +333,19 @@ templ SiteThemeToggle() {
 		aria-label={ siteThemeToggleLabel(ctx) }
 		title={ siteThemeToggleLabel(ctx) }
 	>
-		<svg class="site-theme-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-			<circle cx="12" cy="12" r="4"></circle>
-			<path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-		</svg>
-		<svg class="site-theme-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-			<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+		<svg class={ "site-theme-icon", "site-theme-icon-" + id } width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+			<mask id={ "site-theme-" + id + "-outside-cut" }>
+				<rect width="24" height="24" fill="white" stroke="none"></rect>
+				<circle class="site-theme-cut" cx="16.85" cy="7.15" r="7" fill="black" stroke="none"></circle>
+			</mask>
+			<mask id={ "site-theme-" + id + "-inside-disc" }>
+				<circle class="site-theme-disc-mask" cx="12" cy="12" r="5" fill="white" stroke="none"></circle>
+			</mask>
+			<circle class="site-theme-disc" cx="12" cy="12" r="4" mask={ "url(#site-theme-" + id + "-outside-cut)" }></circle>
+			<g mask={ "url(#site-theme-" + id + "-inside-disc)" }>
+				<circle class="site-theme-cut" cx="16.85" cy="7.15" r="7"></circle>
+			</g>
+			<path class="site-theme-rays" d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
 		</svg>
 	</button>
 }

@@ -164,13 +164,69 @@
    * SiteNav (site_chrome.templ) is drawn with the console's utilities, as
    * the console's own bar is; only the state its markup can't express
    * lives here. */
-  /* The theme toggle shows the theme a click switches to. */
-  .site-theme-moon,
-  [data-theme="light"] .site-theme-sun {
+  /* The theme toggle shows the theme a click switches to: the sun while
+   * dark, the moon while light, morphing between them (SiteThemeToggle).
+   * Toward the moon the rays leave first and the disc grows as the cutter
+   * slides in; back toward the sun the cutter leaves and the disc shrinks
+   * before the rays return. Geometry and transform-origin are in the
+   * icon's 24-unit viewBox. */
+  .site-theme-disc {
+    r: 4px;
+    transition: r 420ms cubic-bezier(0.3, 0.7, 0.2, 1);
+  }
+  [data-theme="light"] .site-theme-disc {
+    r: 9px;
+    transition-delay: 60ms;
+  }
+  .site-theme-disc-mask {
+    r: 5px;
+    transition: r 420ms cubic-bezier(0.3, 0.7, 0.2, 1);
+  }
+  [data-theme="light"] .site-theme-disc-mask {
+    r: 10px;
+    transition-delay: 60ms;
+  }
+  .site-theme-cut {
+    transform: translate(8px, -8px);
+    transition: transform 420ms cubic-bezier(0.3, 0.7, 0.2, 1);
+  }
+  [data-theme="light"] .site-theme-cut {
+    transform: none;
+    transition-delay: 60ms;
+  }
+  .site-theme-rays {
+    transform-origin: 12px 12px;
+    transition:
+      transform 360ms cubic-bezier(0.3, 0.7, 0.2, 1) 160ms,
+      opacity 240ms ease 160ms;
+  }
+  [data-theme="light"] .site-theme-rays {
+    transform: rotate(-90deg) scale(0.5);
+    opacity: 0;
+    transition-delay: 0ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .site-theme-icon * {
+      transition: none !important;
+    }
+  }
+  /* theme.js cross-fades a theme switch as one page snapshot, which would
+   * fade a still picture of the old icon over the morph. Each toggle's icon
+   * gets a snapshot of its own instead, the old one hidden and the new one
+   * live, so the morph plays as drawn. */
+  .site-theme-icon-nav {
+    view-transition-name: site-theme-nav;
+  }
+  .site-theme-icon-home {
+    view-transition-name: site-theme-home;
+  }
+  ::view-transition-old(site-theme-nav),
+  ::view-transition-old(site-theme-home) {
     display: none;
   }
-  [data-theme="light"] .site-theme-moon {
-    display: block;
+  ::view-transition-new(site-theme-nav),
+  ::view-transition-new(site-theme-home) {
+    animation: none;
   }
   /* The phone menu button swaps to a close icon while its menu is open. */
   .site-menu-close-icon,

@@ -315,7 +315,7 @@ func TestSiteCSSServed(t *testing.T) {
 	}
 	_, hs, _ := testutil.NewTestServer(t)
 	css := getCSS(t, hs.URL+ui.AssetURL("site.css"))
-	for _, want := range []string{".site-prose", ".site-theme-moon", ".legal-doc", "url(" + ui.FontURL("InterTight-SemiBold.woff2") + ")"} {
+	for _, want := range []string{".site-prose", ".site-theme-cut", ".legal-doc", "url(" + ui.FontURL("InterTight-SemiBold.woff2") + ")"} {
 		if !strings.Contains(css, want) {
 			t.Errorf("site.css missing %q", want)
 		}
