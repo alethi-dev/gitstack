@@ -39,5 +39,8 @@
     "vite": "^7.3.7",
     "vite-plugin-solid": "^2.11.14",
     "vitest": "^4.1.11"
+  },
+  "overrides": {
+    "dompurify": "^3.5.0"
   }
 }
