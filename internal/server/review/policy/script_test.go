@@ -174,6 +174,10 @@ func TestScriptNeeds(t *testing.T) {
 	if got := invalid.Needs(); !reflect.DeepEqual(got, []Need{{Text: "the landing policy is invalid"}}) {
 		t.Fatalf("invalid Needs = %+v", got)
 	}
+	failed := ApprovalStatus{Code: CodePolicyInvalid, ScriptFailed: true, Invalid: `.gitstack/policy.star:15:35: key "Ticket" not in dict`}
+	if got := failed.Needs(); !reflect.DeepEqual(got, []Need{{Text: `the landing policy fails: .gitstack/policy.star:15:35: key "Ticket" not in dict`}}) {
+		t.Fatalf("failed script Needs = %+v", got)
+	}
 }
 
 func TestScriptUnmeetableCountsUncountedLGTMs(t *testing.T) {

@@ -216,6 +216,10 @@ func (s ApprovalStatus) MoreLGTMs() int {
 // owner's LGTM". Empty when approved.
 func (s ApprovalStatus) Missing() []string {
 	if s.Code == CodePolicyInvalid {
+		if s.ScriptFailed && s.Invalid != "" {
+			// Where the script fails: the one thing to fix.
+			return []string{"the landing policy fails: " + s.Invalid}
+		}
 		return []string{"the landing policy is invalid"}
 	}
 	if s.Code == CodePolicyUnavailable {

@@ -342,7 +342,13 @@ func approvalSubmitErr(err error) error {
 		if apiErr.requiredAction != "" {
 			action = apiErr.requiredAction
 		}
-		next = "next: " + action + "   (owners can land while it is invalid)"
+		// A broken policy.toml lets owners land under the defaults; a
+		// failing policy.star lets through only the land that fixes it.
+		why := "owners can land while it is invalid"
+		if strings.Contains(action, ".gitstack/policy.star") {
+			why = "nothing else lands until then"
+		}
+		next = "next: " + action + "   (" + why + ")"
 	case "policy_blocked":
 		// The message is the policy.star block() or the review's own
 		// policy.star failing; the server says what to change.

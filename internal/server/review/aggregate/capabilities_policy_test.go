@@ -326,7 +326,7 @@ func TestCapabilitiesScriptErrorNeedsTheFix(t *testing.T) {
 
 	caps := computeCapabilities(context.Background(), deps, r1, nil, nil, nil, nil, siblings, owner)
 	if caps.CanLand || caps.LandBlockedBy == nil || *caps.LandBlockedBy != "policy_invalid" ||
-		caps.LandApproval == nil || caps.LandApproval.Summary != "the landing policy is invalid" {
+		caps.LandApproval == nil || caps.LandApproval.Summary != "the landing policy fails: .gitstack/policy.star:2:14: review has no .nope field or method" {
 		t.Fatalf("R1 alone: can_land %v blocked %v approval %+v; want policy_invalid", caps.CanLand, caps.LandBlockedBy, caps.LandApproval)
 	}
 	if !caps.CanBypassApprovals {
