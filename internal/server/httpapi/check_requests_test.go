@@ -94,3 +94,32 @@ func TestCheckRequestsDeliverCancelAndExpire(t *testing.T) {
 		t.Fatalf("results after the deadline = %+v", res)
 	}
 }
+
+// A Buildkite build a check request started reports, through the
+// builder's webhook, as the request's result.
+func TestBuildkiteBuildAnswersItsRequest(t *testing.T) {
+	t.Parallel()
+	c := newCITestServer(t)
+	c.srv.WithCIRequests(cirequests.NewStore(c.db, c.db))
+	connected := c.connect(t)
+	id := connected["id"].(string)
+	c.fake.SetWebhook(c.ts.URL+"/hooks/buildkite/"+id, connected["webhook_secret"].(string))
+	ctx := context.Background()
+	rec, _ := c.srv.repos.Get(ctx, "tester", "demo")
+	r, err := c.srv.RequestChecks(ctx, rec, id, connect.Target{Kind: connect.TargetBatch, SHA: testSHA, Stack: "dana/x"},
+		[]connect.CheckSpec{{Name: "api"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.srv.deliverCIRequests(ctx)
+	if err := c.fake.SetState(ctx, "acme", "api", 1, "failed"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.fake.LastDeliveryErr(); err != nil {
+		t.Fatal(err)
+	}
+	res, ok, err := c.srv.checkResults().Result(ctx, r.ID, "api")
+	if err != nil || !ok || res.Outcome != checks.OutcomeFail || res.IntegrationID != id {
+		t.Fatalf("result = %+v %v %v", res, ok, err)
+	}
+}

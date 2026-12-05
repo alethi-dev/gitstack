@@ -405,9 +405,26 @@ func (s *Server) recordCheck(ctx context.Context, rec registry.Repo, in integrat
 }
 
 // recordCheckSummary is recordCheck with the builder's one-line summary.
+// An update a connector tied to a check request (u.Request, from a
+// Buildkite build GitStack started with one) is also that request's
+// result.
 func (s *Server) recordCheckSummary(ctx context.Context, rec registry.Repo, in integrations.Integration, u connect.CheckUpdate, summary string) {
+	s.recordCheckResult(ctx, rec, in, u, summary, s.connectorResult(ctx, rec, in, u, summary))
+}
+
+// recordCheckResult is recordCheckSummary with res, when not nil, the
+// result of a check request the update answers, recorded before anyone
+// hears the checks changed.
+func (s *Server) recordCheckResult(ctx context.Context, rec registry.Repo, in integrations.Integration, u connect.CheckUpdate, summary string, res *checks.Result) {
 	if s.checkWrites == nil {
 		return
+	}
+	if res != nil {
+		if store := s.checkResults(); store != nil {
+			if err := store.RecordResult(ctx, *res); err != nil {
+				log.WarnContext(ctx, "record check result", "repo", rec.QualifiedName(), "request", res.RequestID, "err", err)
+			}
+		}
 	}
 	if err := s.checkWrites.Upsert(ctx, checks.Check{
 		RepoID: rec.ID, CommitSHA: u.CommitSHA, Integration: in.ID, Kind: in.Kind, CheckName: u.CheckName,
