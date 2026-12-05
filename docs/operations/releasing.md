@@ -24,7 +24,7 @@ three steps:
 gh workflow run release -f version=0.10.2
 ```
 
-The `release` workflow (`.github/workflows/release.yml`) runs seven jobs,
+The `release` workflow (`.github/workflows/release.yml`) runs eight jobs,
 each with only the permissions and secrets it needs:
 
 1. `hosted` validates the input (plain semver, no `v` prefix, dispatched
@@ -90,6 +90,10 @@ each with only the permissions and secrets it needs:
    `alethi-dev/scoop-bucket`. It runs after `sign`, so they never name a
    draft. If it fails, the release is public and brew and Scoop still
    offer the previous version; rerun the job.
+8. `announce` posts the release to the community Discord (see
+   "Discord announcements"). If it fails, the release is public and
+   complete; rerun the job, or post the rest by hand if some messages
+   went out.
 
 Users install via `brew install alethi-dev/tap/gs` or
 `curl -fsSL https://gitstack.sh/install.sh | sh` (the script is served by the
@@ -162,6 +166,7 @@ branch rule is `main`, so a review branch's workflow cannot read them:
 The three PATs may be one fine-grained token with Contents: read and write
 on those three repos.
 | `MINISIGN_SECRET_KEY` | `sign` | the minisign secret key file, without a password |
+| `DISCORD_RELEASE_WEBHOOK_URL` | `announce` | the webhook of the community Discord's #announcements channel |
 
 Cosign signing is keyless via the `publish` and `image` jobs' OIDC
 tokens. The image is pushed with the `image` job's own `GITHUB_TOKEN`. Package
@@ -265,14 +270,74 @@ and a `GITSTACK_VERSION` pinned to a release only the old key signed no
 longer installs. List both keys for an overlap if pinned installs must
 keep working.
 
+## Discord announcements
+
+`cmd/announce` posts the changelog to the community Discord's
+#announcements channel through a webhook, so people can read each entry
+there in full:
+
+- After a release, the `announce` job posts a "gs X.Y.Z is out. Update
+  with `gs update`." header, linked to `/changelog#gs-X.Y.Z`, and the
+  entries whose `gs_version` is X.Y.Z. A release with no entries posts
+  the header alone, linked to its GitHub release.
+- After a deploy of gitstack.sh succeeds, the deploy workflow's last step
+  posts a "New on gitstack.sh" header and the entries with `surface: web` that are in
+  `changelog/` at the deployed commit but not at the one production ran
+  before (`cmd/proddeploy` passes both as step outputs). Entries with
+  `surface: both` wait for their gs release, so nothing is posted twice.
+  A deploy with no new web entry, a rollback included, posts nothing.
+
+Each entry is a card: its title, linked to its /changelog entry, over its
+whole body. Highlights come first and quiet entries last. The body's
+images show on the card (up to four, as a gallery), a video becomes a
+link to the entry, where it plays, and site links are made absolute. A
+body longer than Discord's 4096 characters is cut at a paragraph and
+links to the rest. The cards are packed in order into as few messages as
+Discord takes (10 embeds and 6000 characters each), posted one after
+another. No message can mention anyone. `ConvertBody` in
+`cmd/announce/body.go` says what it converts; `go test ./cmd/announce`
+fails when a changelog body uses markup it does not handle, such as raw
+HTML or footnotes.
+
+The webhook URL is the `DISCORD_RELEASE_WEBHOOK_URL` secret of the
+`release` and `gitstack / production` environments. Without it the post
+fails the job, even when there is nothing to post. A failed post never
+undoes the release or the deploy, but it does turn the run red, so
+`mage deploy` reports a failure after a deploy that went through: read
+which step failed before rolling anything back.
+
+Preview the messages without posting them, from a checkout (a JSON
+array, one element per message):
+
+```sh
+go run ./cmd/announce release -version 0.20.0 -dry-run
+go run ./cmd/announce deploy -from <production's previous commit> -to <deployed commit> -dry-run
+```
+
+`release` reads the changelog compiled in, so check out the released
+commit; `deploy` reads both commits from git. To see it in Discord, put a
+private channel's webhook URL in a variable of your choosing and name it
+with `-webhook-env`:
+
+```sh
+PREVIEW_WEBHOOK="$(cat ~/.config/gitstack/discord-preview.url)" \
+  go run ./cmd/announce release -version 0.20.0 -webhook-env PREVIEW_WEBHOOK
+```
+
+The same command without `-webhook-env`, and the real URL in
+`DISCORD_RELEASE_WEBHOOK_URL`, posts by hand after a failed job. When a
+job fails partway, the log says which messages went out; rerunning the
+job posts those again.
+
 ## Dry run
 
 A dry run runs every job from any branch without the `release`
 environment and publishes nothing. The checks (`hosted`, `check`,
 `pubkey`, `keys`, the existing tag) report but do not stop the run, `tag`
 only says what it would tag, `image` builds both platforms and pushes and
-signs nothing, `publish` builds a GoReleaser snapshot, and `sign`
-signs that snapshot's checksums with a key it makes for the run. Pass the
+signs nothing, `publish` builds a GoReleaser snapshot, `sign`
+signs that snapshot's checksums with a key it makes for the run, and
+`announce` prints the Discord messages instead of posting them. Pass the
 source's `Release` as the version, since `compat` and `compose` refuse
 any other:
 

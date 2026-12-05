@@ -69,6 +69,7 @@ jobs:
           cache: true
           cache-dependency-path: go.sum
       - name: Deploy
+        id: deploy
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
@@ -79,3 +80,16 @@ jobs:
         # and runs its check-config with the service's variables; the
         # values stay inside proddeploy and never reach this log.
         run: go run ./cmd/proddeploy -sha="$SHA" -rollback="$ROLLBACK" -skip-config-check="$SKIP_CONFIG_CHECK"
+      # Posts the web changelog entries this deploy put on the site to the
+      # community Discord's #announcements (cmd/announce). It runs only
+      # after a deploy that succeeded, so a failed post leaves production
+      # as it is: the run goes red, and the entries can be posted by hand
+      # with the commands in docs/operations/releasing.md. Nothing new (a
+      # rollback, a deploy with no web entry) posts nothing. A missing
+      # webhook secret fails it on every deploy.
+      - name: Announce on Discord
+        env:
+          DISCORD_RELEASE_WEBHOOK_URL: ${{ secrets.DISCORD_RELEASE_WEBHOOK_URL }}
+          PREVIOUS: ${{ steps.deploy.outputs.previous }}
+          DEPLOYED: ${{ steps.deploy.outputs.deployed }}
+        run: go run ./cmd/announce deploy -from="$PREVIOUS" -to="$DEPLOYED"

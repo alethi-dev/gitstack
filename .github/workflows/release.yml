@@ -27,11 +27,15 @@ on:
   #            with the environment's PATs
   #   sign     minisign signs the checksums with the environment's key,
   #            checks out no code, and publishes the draft
+  #   installers  points Homebrew and Scoop at the published release
+  #   announce posts the release's changelog entries to the community
+  #            Discord with the environment's webhook (cmd/announce)
   #
   # dry_run runs every job from any branch without the release environment
   # and publishes nothing: the checks report but do not stop the run, tag
-  # only looks, publish builds a GoReleaser snapshot, and sign signs that
-  # snapshot's checksums with a key made for the run
+  # only looks, publish builds a GoReleaser snapshot, sign signs that
+  # snapshot's checksums with a key made for the run, and announce prints
+  # the Discord messages instead of posting them
   # (docs/operations/releasing.md, "Dry run").
   workflow_dispatch:
     inputs:
@@ -558,3 +562,33 @@ jobs:
             "Brew formula update for gitstack version v${VERSION}"
           push "${SCOOP_BUCKET_GITHUB_TOKEN}" alethi-dev/scoop-bucket scoop/gs.json \
             "Scoop update for gitstack version v${VERSION}"
+
+  # Posts the release to the community Discord's #announcements: the
+  # changelog entries whose gs_version is this release, in full, under a
+  # header that links it (cmd/announce). It runs once installers has
+  # pointed brew and Scoop at the release, so the post never gets ahead of
+  # them. Its own job, so a failed post leaves the release public and
+  # complete: re-run this job, or post the rest by hand when its log says
+  # some messages went out. A dry run prints the messages instead.
+  announce:
+    needs: installers
+    runs-on: ubuntu-24.04
+    environment: ${{ !inputs.dry_run && 'release' || '' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      # The changelog compiled into announce is this commit's, the one
+      # released.
+      - name: Post to Discord
+        env:
+          DISCORD_RELEASE_WEBHOOK_URL: ${{ secrets.DISCORD_RELEASE_WEBHOOK_URL }}
+        run: go run ./cmd/announce release -version "${VERSION}" -dry-run="${DRY_RUN}"
