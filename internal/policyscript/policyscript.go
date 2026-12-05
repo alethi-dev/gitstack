@@ -377,6 +377,9 @@ type Finding struct {
 	Dismissed       bool    `json:"dismissed,omitempty"`
 	DismissedBy     *Author `json:"dismissed_by,omitempty"`
 	DismissedReason string  `json:"dismissed_reason,omitempty"`
+	// DismissedAs is the dismissal's preset: "false_positive",
+	// "accepted_risk" or "fixed_elsewhere".
+	DismissedAs string `json:"dismissed_as,omitempty"`
 }
 
 // PushInput is what push(p) reads: one ref update other than a review.

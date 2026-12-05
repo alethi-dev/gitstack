@@ -264,6 +264,7 @@ type FindingDismissal struct {
 	Patchset        int64
 	CreatedAt       string
 	LineFingerprint string
+	DismissedAs     string
 }
 
 type GhCheck struct {

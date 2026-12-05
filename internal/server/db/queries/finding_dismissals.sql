@@ -1,14 +1,14 @@
 -- name: UpsertFindingDismissal :exec
 -- Dismisses a finding's key on a review for one builder's check, with the
 -- fingerprint of the flagged line; a second dismissal replaces who, why,
--- when and the fingerprint.
+-- when, its preset and the fingerprint.
 INSERT INTO finding_dismissals (repo_id, review_id, integration_id, check_name, finding_key, dismissed_by, agent,
-                                reason, patchset, line_fingerprint, created_at)
+                                reason, dismissed_as, patchset, line_fingerprint, created_at)
 VALUES (sqlc.arg(repo_id), sqlc.arg(review_id), sqlc.arg(integration_id), sqlc.arg(check_name), sqlc.arg(finding_key),
-        sqlc.arg(dismissed_by), sqlc.arg(agent), sqlc.arg(reason), sqlc.arg(patchset), sqlc.arg(line_fingerprint),
+        sqlc.arg(dismissed_by), sqlc.arg(agent), sqlc.arg(reason), sqlc.arg(dismissed_as), sqlc.arg(patchset), sqlc.arg(line_fingerprint),
         sqlc.arg(created_at))
 ON CONFLICT (repo_id, review_id, integration_id, check_name, finding_key) DO UPDATE SET
-    dismissed_by = excluded.dismissed_by, agent = excluded.agent, reason = excluded.reason,
+    dismissed_by = excluded.dismissed_by, agent = excluded.agent, reason = excluded.reason, dismissed_as = excluded.dismissed_as,
     patchset = excluded.patchset, line_fingerprint = excluded.line_fingerprint, created_at = excluded.created_at;
 
 -- name: DeleteFindingDismissal :execrows

@@ -30,8 +30,21 @@ import (
 // MaxReason caps a dismissal's reason, in bytes.
 const MaxReason = 300
 
-// ErrNoReason: a dismissal needs a reason.
-var ErrNoReason = errors.New("findings: a dismissal needs a reason")
+// What a dismissal says the finding is (Dismissal.As): the preset the
+// dismisser picks; the reason is optional text beside it.
+const (
+	FalsePositive  = "false_positive"
+	AcceptedRisk   = "accepted_risk"
+	FixedElsewhere = "fixed_elsewhere"
+)
+
+// ValidAs reports whether as is a dismissal preset.
+func ValidAs(as string) bool {
+	return as == FalsePositive || as == AcceptedRisk || as == FixedElsewhere
+}
+
+// ErrNoPreset: a dismissal names its preset.
+var ErrNoPreset = errors.New("findings: a dismissal is a false_positive, an accepted_risk or fixed_elsewhere")
 
 // Key names one finding of one builder's check on one review.
 type Key struct {
@@ -49,7 +62,11 @@ type Dismissal struct {
 	// By is the ULID of whoever dismissed it.
 	By string
 	// Agent: they dismissed it with an agent token.
-	Agent    bool
+	Agent bool
+	// As is the dismissal's preset (FalsePositive, AcceptedRisk or
+	// FixedElsewhere).
+	As string
+	// Reason is optional text beside it.
 	Reason   string
 	Patchset int
 	// LineFingerprint is Fingerprint of the flagged line when it was
@@ -103,21 +120,22 @@ func (s *Store) WithClock(now func() time.Time) *Store {
 	return s
 }
 
-// Dismiss records d, its reason cleaned like a script's text and capped at
+// Dismiss records d with its preset (ErrNoPreset without a valid one),
+// its optional reason cleaned like a script's text and capped at
 // MaxReason bytes; At is now. A second dismissal of the same key replaces
 // the first.
 func (s *Store) Dismiss(ctx context.Context, d Dismissal) (Dismissal, error) {
 	d.Reason = strings.TrimSpace(policyscript.TextBytes(strings.TrimSpace(d.Reason), MaxReason))
-	if d.Reason == "" || d.RepoID == "" || d.ReviewID == "" || d.IntegrationID == "" || d.Check == "" || d.Finding == "" || d.By == "" {
-		if d.Reason == "" {
-			return d, ErrNoReason
-		}
+	if !ValidAs(d.As) {
+		return d, ErrNoPreset
+	}
+	if d.RepoID == "" || d.ReviewID == "" || d.IntegrationID == "" || d.Check == "" || d.Finding == "" || d.By == "" {
 		return d, errors.New("findings: a dismissal needs a repo, review, builder, check, key and author")
 	}
 	d.At = s.now().UTC()
 	return d, s.qw.UpsertFindingDismissal(ctx, db.UpsertFindingDismissalParams{
 		RepoID: d.RepoID, ReviewID: d.ReviewID, IntegrationID: d.IntegrationID, CheckName: d.Check, FindingKey: d.Finding,
-		DismissedBy: d.By, Agent: d.Agent, Reason: d.Reason, Patchset: int64(d.Patchset), LineFingerprint: d.LineFingerprint,
+		DismissedBy: d.By, Agent: d.Agent, Reason: d.Reason, DismissedAs: d.As, Patchset: int64(d.Patchset), LineFingerprint: d.LineFingerprint,
 		CreatedAt: checks.Stamp(d.At),
 	})
 }
@@ -140,7 +158,7 @@ func (s *Store) ForReview(ctx context.Context, repoID, reviewID string) ([]Dismi
 	for _, r := range rows {
 		at, _ := time.Parse(time.RFC3339Nano, r.CreatedAt)
 		out = append(out, Dismissal{Key: Key{RepoID: r.RepoID, ReviewID: r.ReviewID, IntegrationID: r.IntegrationID, Check: r.CheckName,
-			Finding: r.FindingKey}, By: r.DismissedBy, Agent: r.Agent, Reason: r.Reason, Patchset: int(r.Patchset),
+			Finding: r.FindingKey}, By: r.DismissedBy, Agent: r.Agent, As: r.DismissedAs, Reason: r.Reason, Patchset: int(r.Patchset),
 			LineFingerprint: r.LineFingerprint, At: at})
 	}
 	return out, nil
@@ -168,7 +186,7 @@ func (idx Index) Of(integrationID, check, key string) (Dismissal, bool) {
 // review(r) reads them: each one whose dismissal in idx still applies
 // (Dismissal.Applies, reading the flagged line's current text through
 // lines) with Dismissed, DismissedBy (handleOf of the dismisser's ULID,
-// and whether with an agent token) and DismissedReason.
+// and whether with an agent token), DismissedAs and DismissedReason.
 func Fill(fs []checks.Finding, idx Index, integrationID, check string, handleOf func(ulid string) string, lines LineReader) []policyscript.Finding {
 	if len(fs) == 0 {
 		return nil
@@ -181,7 +199,7 @@ func Fill(fs []checks.Finding, idx Index, integrationID, check string, handleOf 
 			if handleOf != nil {
 				handle = handleOf(d.By)
 			}
-			pf.Dismissed, pf.DismissedBy, pf.DismissedReason = true, &policyscript.Author{Handle: handle, Agent: d.Agent}, d.Reason
+			pf.Dismissed, pf.DismissedBy, pf.DismissedAs, pf.DismissedReason = true, &policyscript.Author{Handle: handle, Agent: d.Agent}, d.As, d.Reason
 		}
 		out = append(out, pf)
 	}

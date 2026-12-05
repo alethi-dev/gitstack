@@ -24,14 +24,15 @@ import (
 
 // Finding dismissals (docs/design/2026-12-05-policy-star-checks.md,
 // decision 13): any writer dismisses a finding a builder reported on an
-// open review, with a reason; it applies to (review, builder, check, key)
+// open review, as a false_positive, an accepted_risk or fixed_elsewhere
+// with an optional reason; it applies to (review, builder, check, key)
 // while the review is open and the flagged line's text is what it was at
 // the tip the finding was dismissed on (findings.Fingerprint). Dismissing
 // needs the finding in one of the review's results, and its line in the
 // review's tip (409 otherwise).
 //
 //	GET  /api/v1/repos/{ns}/{name}/reviews/{review_id}/findings/dismissals
-//	POST /api/v1/repos/{ns}/{name}/reviews/{review_id}/findings/dismiss    {"builder": "triage-bot", "check": "security", "key": "...", "reason": "..."}
+//	POST /api/v1/repos/{ns}/{name}/reviews/{review_id}/findings/dismiss    {"builder": "triage-bot", "check": "security", "key": "...", "as": "false_positive", "reason": "..."}
 //	POST /api/v1/repos/{ns}/{name}/reviews/{review_id}/findings/undismiss  {"builder": "triage-bot", "check": "security", "key": "..."}
 //
 // Nothing re-runs the review's policy.star on a dismissal yet: the
@@ -54,6 +55,7 @@ type dismissalView struct {
 	Key      string `json:"key"`
 	By       string `json:"by"`
 	Agent    bool   `json:"agent,omitempty"`
+	As       string `json:"as"`
 	Reason   string `json:"reason"`
 	Patchset int    `json:"patchset"`
 	At       string `json:"at"`
@@ -73,8 +75,8 @@ func (s *Server) handleOf(r *http.Request) func(ulid string) string {
 }
 
 func (s *Server) dismissalView(r *http.Request, d findings.Dismissal, builder string) dismissalView {
-	return dismissalView{Builder: builder, Check: d.Check, Key: d.Finding, By: s.handleOf(r)(d.By), Agent: d.Agent, Reason: d.Reason,
-		Patchset: d.Patchset, At: d.At.UTC().Format(time.RFC3339)}
+	return dismissalView{Builder: builder, Check: d.Check, Key: d.Finding, By: s.handleOf(r)(d.By), Agent: d.Agent, As: d.As,
+		Reason: d.Reason, Patchset: d.Patchset, At: d.At.UTC().Format(time.RFC3339)}
 }
 
 // findingReview is the review the request names, or false once it has
@@ -135,6 +137,7 @@ type dismissBody struct {
 	Builder string `json:"builder"`
 	Check   string `json:"check"`
 	Key     string `json:"key"`
+	As      string `json:"as"`
 	Reason  string `json:"reason"`
 }
 
@@ -143,7 +146,7 @@ func (s *Server) dismissKey(w http.ResponseWriter, r *http.Request, rec *registr
 	var req dismissBody
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil ||
 		req.Builder == "" || strings.TrimSpace(req.Check) == "" || strings.TrimSpace(req.Key) == "" {
-		writeErr(w, 400, "bad_request", `body must be {"builder": "...", "check": "...", "key": "...", "reason": "..."}`)
+		writeErr(w, 400, "bad_request", `body must be {"builder": "...", "check": "...", "key": "...", "as": "false_positive|accepted_risk|fixed_elsewhere", "reason": "..."}`)
 		return findings.Key{}, req, false
 	}
 	if rv.Status != store.StatusOpen {
@@ -173,6 +176,10 @@ func (s *Server) handleFindingDismiss(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !findings.ValidAs(req.As) {
+		writeErrDetails(w, 422, "invalid_preset", "a dismissal is a false_positive, an accepted_risk or fixed_elsewhere", map[string]any{"field": "as"})
+		return
+	}
 	if len(req.Reason) > findings.MaxReason {
 		writeErrDetails(w, 422, "invalid_reason", "a reason is at most 300 bytes", map[string]any{"field": "reason"})
 		return
@@ -199,18 +206,14 @@ func (s *Server) handleFindingDismiss(w http.ResponseWriter, r *http.Request) {
 		}
 		fingerprint = findings.Fingerprint(f.Path, text)
 	}
-	d, err := s.dismissals.Dismiss(r.Context(), findings.Dismissal{Key: k, By: u.ULID, Agent: AgentToken(r.Context()), Reason: req.Reason,
-		Patchset: patchset, LineFingerprint: fingerprint})
-	if errors.Is(err, findings.ErrNoReason) {
-		writeErrDetails(w, 422, "invalid_reason", "a dismissal needs a reason", map[string]any{"field": "reason"})
-		return
-	}
+	d, err := s.dismissals.Dismiss(r.Context(), findings.Dismissal{Key: k, By: u.ULID, Agent: AgentToken(r.Context()), As: req.As,
+		Reason: req.Reason, Patchset: patchset, LineFingerprint: fingerprint})
 	if err != nil {
 		writeInternalErr(r.Context(), w, "dismiss", err)
 		return
 	}
 	s.RecordAuditAs(r.Context(), u.ULID, "finding.dismiss", "review", rv.ReviewID, map[string]any{"repo": rec.QualifiedName(),
-		"builder": req.Builder, "check": k.Check, "key": k.Finding, "agent": d.Agent, "patchset": patchset})
+		"builder": req.Builder, "check": k.Check, "key": k.Finding, "as": d.As, "agent": d.Agent, "patchset": patchset})
 	writeJSON(w, 200, map[string]any{"review_id": rv.ReviewID, "dismissal": s.dismissalView(r, d, req.Builder)})
 }
 

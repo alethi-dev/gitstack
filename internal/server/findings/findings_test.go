@@ -35,10 +35,13 @@ func TestDismissFillAndUndismiss(t *testing.T) {
 	s := findings.NewStore(sqlDB, sqlDB).WithClock(func() time.Time { return now })
 	k := findings.Key{RepoID: repoID, ReviewID: "R7", IntegrationID: "01BOT", Check: "security", Finding: "sqli:db/q.go:9f2c"}
 
-	if _, err := s.Dismiss(ctx, findings.Dismissal{Key: k, By: "01DANA", Reason: "  "}); !errors.Is(err, findings.ErrNoReason) {
-		t.Fatalf("no reason = %v", err)
+	for _, as := range []string{"", "wontfix"} {
+		if _, err := s.Dismiss(ctx, findings.Dismissal{Key: k, By: "01DANA", As: as, Reason: "r"}); !errors.Is(err, findings.ErrNoPreset) {
+			t.Fatalf("preset %q = %v", as, err)
+		}
 	}
-	d, err := s.Dismiss(ctx, findings.Dismissal{Key: k, By: "01DANA", Agent: true, Reason: "Input is an enum\n" + strings.Repeat("x", 400), Patchset: 2})
+	d, err := s.Dismiss(ctx, findings.Dismissal{Key: k, By: "01DANA", Agent: true, As: findings.FalsePositive,
+		Reason: "Input is an enum\n" + strings.Repeat("x", 400), Patchset: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +49,7 @@ func TestDismissFillAndUndismiss(t *testing.T) {
 		t.Fatalf("reason = %q", d.Reason)
 	}
 	ds, err := s.ForReview(ctx, repoID, "R7")
-	if err != nil || len(ds) != 1 || ds[0].By != "01DANA" || !ds[0].Agent || ds[0].Patchset != 2 || !ds[0].At.Equal(now) {
+	if err != nil || len(ds) != 1 || ds[0].By != "01DANA" || !ds[0].Agent || ds[0].As != findings.FalsePositive || ds[0].Patchset != 2 || !ds[0].At.Equal(now) {
 		t.Fatalf("for review = %+v %v", ds, err)
 	}
 	if other, _ := s.ForReview(ctx, repoID, "R8"); len(other) != 0 {
@@ -56,7 +59,8 @@ func TestDismissFillAndUndismiss(t *testing.T) {
 	// A dismissal of a flagged line remembers the line's text.
 	lineKey := k
 	lineKey.Finding = "xss:web/a.go:1"
-	if _, err := s.Dismiss(ctx, findings.Dismissal{Key: lineKey, By: "01DANA", Reason: "Escaped upstream", Patchset: 2,
+	// The reason is optional.
+	if _, err := s.Dismiss(ctx, findings.Dismissal{Key: lineKey, By: "01DANA", As: findings.FixedElsewhere, Patchset: 2,
 		LineFingerprint: findings.Fingerprint("web/a.go", "\tw.Write(body)\r")}); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +76,8 @@ func TestDismissFillAndUndismiss(t *testing.T) {
 	same := func(path string, line int) (string, bool) { return "\tw.Write(body)", path == "web/a.go" && line == 12 }
 	got := findings.Fill(fs, idx, "01BOT", "security", handle, same)
 	if !got[0].Dismissed || got[0].DismissedBy.Handle != "dana" || !got[0].DismissedBy.Agent || got[0].DismissedReason != d.Reason ||
-		got[1].Dismissed || !got[2].Dismissed {
+		got[0].DismissedAs != findings.FalsePositive || got[1].Dismissed || !got[2].Dismissed || got[2].DismissedAs != findings.FixedElsewhere ||
+		got[2].DismissedReason != "" {
 		t.Fatalf("filled = %+v", got)
 	}
 	if got := findings.Fill(fs, idx, "01BOT", "lint", handle, same); got[0].Dismissed {

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/server/checks"
@@ -54,7 +55,7 @@ func TestFindingDismissalsAPI(t *testing.T) {
 	report(tip, 3)
 
 	const path = "/api/v1/repos/tester/demo/reviews/"
-	body := map[string]any{"builder": "triage-bot", "check": "security", "key": "sqli:db/q.go", "reason": "Input is an enum"}
+	body := map[string]any{"builder": "triage-bot", "check": "security", "key": "sqli:db/q.go", "as": "false_positive", "reason": "Input is an enum"}
 	// A reader cannot dismiss; a writer needs a reason, a builder and a
 	// finding that exist, and an open review.
 	if status, _ := c.do(t, "POST", "dev2-token", path+"R1/findings/dismiss", body); status != 403 {
@@ -66,9 +67,11 @@ func TestFindingDismissalsAPI(t *testing.T) {
 		status int
 		code   string
 	}{
-		{"R1", map[string]any{"builder": "triage-bot", "check": "security", "key": "sqli:db/q.go", "reason": " "}, 422, "invalid_reason"},
-		{"R1", map[string]any{"builder": "nobody", "check": "security", "key": "k", "reason": "r"}, 404, "unknown_builder"},
-		{"R1", map[string]any{"builder": "triage-bot", "check": "security", "key": "nope", "reason": "r"}, 404, "unknown_finding"},
+		{"R1", map[string]any{"builder": "triage-bot", "check": "security", "key": "sqli:db/q.go", "reason": "r"}, 422, "invalid_preset"},
+		{"R1", map[string]any{"builder": "triage-bot", "check": "security", "key": "sqli:db/q.go", "as": "wontfix"}, 422, "invalid_preset"},
+		{"R1", map[string]any{"builder": "triage-bot", "check": "security", "key": "sqli:db/q.go", "as": "accepted_risk", "reason": strings.Repeat("x", 301)}, 422, "invalid_reason"},
+		{"R1", map[string]any{"builder": "nobody", "check": "security", "key": "k", "as": "accepted_risk"}, 404, "unknown_builder"},
+		{"R1", map[string]any{"builder": "triage-bot", "check": "security", "key": "nope", "as": "accepted_risk"}, 404, "unknown_finding"},
 		{"R2", body, 409, "review_closed"},
 		{"R9", body, 404, "unknown_review_id"},
 		{"R1", map[string]any{"builder": "triage-bot", "check": "security"}, 400, "bad_request"},
@@ -81,11 +84,12 @@ func TestFindingDismissalsAPI(t *testing.T) {
 
 	status, got := c.do(t, "POST", "test-token", path+"R1/findings/dismiss", body)
 	d, _ := got["dismissal"].(map[string]any)
-	if status != 200 || d["by"] != "tester" || d["patchset"] != float64(1) || d["reason"] != "Input is an enum" || d["builder"] != "triage-bot" {
+	if status != 200 || d["by"] != "tester" || d["patchset"] != float64(1) || d["reason"] != "Input is an enum" || d["builder"] != "triage-bot" ||
+		d["as"] != "false_positive" {
 		t.Fatalf("dismiss = %d %v", status, got)
 	}
 	if status, got := c.do(t, "POST", "test-token", path+"R1/findings/dismiss",
-		map[string]any{"builder": "triage-bot", "check": "security", "key": "deps", "reason": "Pinned on purpose"}); status != 200 {
+		map[string]any{"builder": "triage-bot", "check": "security", "key": "deps", "as": "accepted_risk"}); status != 200 {
 		t.Fatalf("dismiss with no line = %d %v", status, got)
 	}
 	status, got = c.do(t, "GET", "dev2-token", path+"R1/findings/dismissals", nil)
