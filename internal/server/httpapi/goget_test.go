@@ -133,3 +133,46 @@ func TestGoGetLeavesOtherRequestsToTheRoutes(t *testing.T) {
 		}
 	}
 }
+
+// A lookup of a repo that exists is counted, with who asked and which
+// package; a lookup of a path no repo has is not.
+func TestGoGetCountsLookupsOfRepos(t *testing.T) {
+	t.Parallel()
+	srv := newGoGetServer(t)
+	rec := captureAnalytics(t, srv)
+	goGetRequest(t, srv, http.MethodGet, "/alice/pub/cmd/tool?go-get=1", "GoCommand/1 (+https://go.dev/cmd/go)")
+	goGetRequest(t, srv, http.MethodGet, "/alice/priv?go-get=1", "")
+	goGetRequest(t, srv, http.MethodGet, "/alice/nope?go-get=1", "GoCommand/1 (+https://go.dev/cmd/go)")
+	got := rec.flush(t)
+	if len(got) != 2 {
+		t.Fatalf("captured %d events; want 2: %+v", len(got), got)
+	}
+	want := []map[string]any{
+		{"repo": "alice/pub", "visibility": "public", "package": "cmd/tool", "client": "go"},
+		{"repo": "alice/priv", "visibility": "private", "package": "", "client": "other"},
+	}
+	for i, e := range got {
+		if e.name != "go_import_resolved" || e.distinctID != healthDistinctID {
+			t.Errorf("event %d = %s for %s; want go_import_resolved for %s", i, e.name, e.distinctID, healthDistinctID)
+		}
+		for k, v := range want[i] {
+			if e.props[k] != v {
+				t.Errorf("event %d %s = %v; want %v", i, k, e.props[k], v)
+			}
+		}
+	}
+}
+
+func TestGoClient(t *testing.T) {
+	for ua, want := range map[string]string{
+		"GoCommand/1 (+https://go.dev/cmd/go)":            "go",
+		"GoModuleMirror/1.0 (+https://proxy.golang.org)":  "mirror",
+		"Go-http-client/1.1":                              "other",
+		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)": "other",
+		"": "other",
+	} {
+		if got := goClient(ua); got != want {
+			t.Errorf("goClient(%q) = %q; want %q", ua, got, want)
+		}
+	}
+}

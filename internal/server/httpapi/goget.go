@@ -32,7 +32,7 @@ func (s *Server) goGet(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		ns, name, _, ok := goImportPath(r.URL.Path)
+		ns, name, pkg, ok := goImportPath(r.URL.Path)
 		if !ok {
 			next.ServeHTTP(w, r)
 			return
@@ -45,6 +45,7 @@ func (s *Server) goGet(next http.Handler) http.Handler {
 			Source: prefix + " " + home + " " + home + "/tree/HEAD{/dir} " + home + "/blob/HEAD{/dir}/{file}#L{line}",
 			Home:   home,
 		})
+		s.captureGoImport(r, ns, name, pkg)
 	})
 }
 
@@ -85,3 +86,46 @@ var goGetPage = template.Must(template.New("go-get").Parse(`<!DOCTYPE html>
 <meta name="go-source" content="{{.Source}}">
 </head><body><a href="{{.Home}}">{{.Home}}</a></body></html>
 `))
+
+// captureGoImport records a go-get lookup of a repo that exists, as
+// go_import_resolved. Its client says who asked: the module mirror
+// (proxy.golang.org, which then caches the version, so later installs
+// through it never reach this server), the go command itself (GOPROXY=direct
+// or GOPRIVATE), or something else. Lookups of paths no repo has are
+// crawlers and typos, and are not counted.
+func (s *Server) captureGoImport(r *http.Request, ns, name, pkg string) {
+	if !s.analytics.Enabled() {
+		return
+	}
+	repo, ok := s.repos.Get(r.Context(), ns, name)
+	if !ok {
+		return
+	}
+	distinct := healthDistinctID
+	if u := ctxUser(r); u != nil && u.ULID != "" {
+		distinct = u.ULID
+	}
+	props := map[string]any{
+		"repo":       ns + "/" + name,
+		"visibility": string(repo.Visibility),
+		"package":    pkg,
+		"client":     goClient(r.UserAgent()),
+	}
+	if distinct == healthDistinctID {
+		props["$process_person_profile"] = false
+	}
+	s.analytics.Capture(distinct, "go_import_resolved", props)
+}
+
+// goClient names the kind of client from its User-Agent. The go command
+// sends "GoCommand/1 (+https://go.dev/cmd/go)" (cmd/go/internal/web).
+func goClient(ua string) string {
+	switch {
+	case strings.Contains(ua, "GoModuleMirror"):
+		return "mirror"
+	case strings.HasPrefix(ua, "GoCommand/"):
+		return "go"
+	default:
+		return "other"
+	}
+}
