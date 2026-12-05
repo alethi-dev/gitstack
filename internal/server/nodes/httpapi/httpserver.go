@@ -38,6 +38,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/email"
 	"github.com/alethi-dev/gitstack/internal/server/errcount"
 	"github.com/alethi-dev/gitstack/internal/server/feedback"
+	"github.com/alethi-dev/gitstack/internal/server/findings"
 	"github.com/alethi-dev/gitstack/internal/server/gitcallbacks"
 	"github.com/alethi-dev/gitstack/internal/server/githubapp"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
@@ -519,6 +520,7 @@ func run(ctx context.Context) (Output, error) {
 	srv.WithChecks(checkStore)
 	srv.WithIntegrations(intStore)
 	srv.WithCIRequests(cirequests.NewStore(dbn.Read, dbn.DB))
+	srv.WithFindingDismissals(findings.NewStore(dbn.Read, dbn.DB))
 	srv.WithGitHubMaterializer(ghIn.PullRequests, ghIn.PRCallbacks)
 	srv.WithWebhookQueue(ghIn.WebhookQueue)
 	srv.StartWebhookWorker(ctx)
