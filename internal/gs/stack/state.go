@@ -68,12 +68,12 @@ func deriveTag(s signals) string {
 	}
 	if s.Approval != nil {
 		if s.Approval.Approved {
-			return "ready"
+			return "approved"
 		}
 		return "review"
 	}
 	if s.LGTMs.Value() >= 1 {
-		return "ready"
+		return "approved"
 	}
 	return "review"
 }

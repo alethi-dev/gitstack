@@ -54,6 +54,9 @@ type ReviewSummary struct {
 	// Approval is the repo's approval policy verdict, sent with the signals
 	// by servers that have .gitstack/policy.toml support; nil otherwise.
 	Approval *Approval `json:"approval"`
+	// Ready: the open review is at or below its stack's ready line. nil
+	// from a server too old to have ready lines.
+	Ready *bool `json:"ready"`
 }
 
 // Need is one thing a review lacks. Block: a policy.star block, which no
@@ -125,6 +128,10 @@ type BranchManifest struct {
 	// IssueBypass: the caller may land the stack without the issue anyway,
 	// as a repo owner under owners_bypass or a site admin.
 	IssueBypass bool `json:"issue_bypass"`
+	// ReadyThrough is the stack's top ready review, "" when nothing is
+	// ready; nil from a server too old to have ready lines, where gs
+	// stack marks no review draft.
+	ReadyThrough *string `json:"ready_through"`
 }
 
 // BranchReviews lists every review on branch in any status (open, landed,
@@ -216,6 +223,26 @@ func checkPatchsets(reviewID string, patchsets []Patchset) error {
 func SetBranchDescription(ctx context.Context, c *Client, repo, branch, description string) error {
 	body := map[string]any{"description": description}
 	return c.Do(ctx, "POST", "/repos/"+repo+"/branches/"+url.PathEscape(lane.Key(ctx, branch))+"/description", body, nil)
+}
+
+// ReadyLine is the answer to SetReadyLine: the stack's line after the
+// move and before it ("" for none), and the reviews the move made ready
+// or took out of ready, bottom first.
+type ReadyLine struct {
+	Branch        string   `json:"branch"`
+	ReadyThrough  string   `json:"ready_through"`
+	ReadyBefore   string   `json:"ready_before"`
+	NewlyReady    []string `json:"newly_ready"`
+	NoLongerReady []string `json:"no_longer_ready"`
+}
+
+// SetReadyLine moves the ready line of reviewID's stack: ready marks
+// reviewID and every review below it ready (gs stack ready); !ready
+// leaves only the reviews below it ready (gs stack draft).
+func SetReadyLine(ctx context.Context, c *Client, repo, reviewID string, ready bool) (ReadyLine, error) {
+	var out ReadyLine
+	err := c.Do(ctx, "POST", "/repos/"+repo+"/reviews/"+url.PathEscape(reviewID)+"/ready", map[string]any{"ready": ready}, &out)
+	return out, err
 }
 
 // SetAutomerge turns the automerge flag on or off for the stack reviewID

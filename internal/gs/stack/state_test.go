@@ -17,7 +17,7 @@ func TestDeriveTag(t *testing.T) {
 		{name: "wip:unpushed", serverStatus: "open", hasLocalPending: true, want: "wip"},
 		{name: "wip:unresolved threads", serverStatus: "open", openThreads: fetched(1), lgtms: fetched(0), want: "wip"},
 		{name: "review:clean+threshold not met", serverStatus: "open", openThreads: fetched(0), lgtms: fetched(0), want: "review"},
-		{name: "ready:1 lgtm", serverStatus: "open", openThreads: fetched(0), lgtms: fetched(1), want: "ready"},
+		{name: "ready:1 lgtm", serverStatus: "open", openThreads: fetched(0), lgtms: fetched(1), want: "approved"},
 
 		// Failed fetches must not be read as zero. The bug this pins: a
 		// review with LGTMs whose lgtm fetch 500s used to render [wip].

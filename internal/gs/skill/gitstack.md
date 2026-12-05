@@ -271,6 +271,16 @@ All of these keep server + manifest consistent. Verify with `gs stack` after.
 
 `gs bisect <args>` passes through to `git bisect` (`start <bad> <good>`, `good`, `bad`, `skip`, `run <cmd>`, `log`). It starts only from a clean tree with no gs operation paused. While it runs, HEAD sits on commits the bisect picks, so gs write verbs and navigation refuse with `bisect in progress`. `gs bisect reset` ends it and returns to the branch it started on.
 
+### Ready for review (`gs stack ready` / `gs stack draft`)
+
+Each stack has a ready line: the reviews at or below it are ready, the ones above it are drafts. A new review starts as a draft, above the line. Only ready reviews ask their requested reviewers to look, show on other people's dashboards, and run their checks; anyone may still comment on or LGTM a draft, and you see your own stack whole.
+
+- `gs stack ready [R<n>]` marks R<n> and every review below it ready (default: the top of the current stack). Run it when the stack, or its lower part, is worth a reviewer's time.
+- `gs stack draft R<n>` makes R<n> and every review above it drafts again; the reviews below it stay ready. `gs stack draft` on the bottom review leaves nothing ready.
+- `gs submit R<n>` raises the line to R<n> if it is lower, even when the land is refused (it prints `R<n> and the reviews below it are now ready for review`). A lane's `gs submit` marks its whole stack ready.
+- The line stays with the reviews: a push to a ready review keeps it ready, and a restack keeps what was ready. When the line's review is abandoned or folded, the line drops to the review below it.
+- `gs stack` tags each review above the line `draft`; `--json` keeps the review's state and adds `ready` per review and the stack's `ready_through`.
+
 ## Landing
 
 Reviews land bottom-up. Pick a batch whose **top boundary is green** — build/tests pass at that review's tip; reviews inside the batch needn't pass individually:
@@ -398,7 +408,7 @@ gs review ci R12                                           # tests run in CI, no
 | Command | Shows |
 |---|---|
 | `gs status` | working tree, where HEAD sits in the stack, recovery banner |
-| `gs stack` (or bare `gs`) | the stack top-to-bottom: `[wip]/[review]/[ready]`, patchsets, LGTMs, open threads, a `lands into <base>` line when the stack targets a branch other than the default, and a `next:` hint |
+| `gs stack` (or bare `gs`) | the stack top-to-bottom: `wip`/`review`/`approved` (can land), `draft` above the ready line, patchsets, LGTMs, open threads, a `lands into <base>` line when the stack targets a branch other than the default, and a `next:` hint |
 | `gs stack --commits` | commit-centric view; the `c<n>` numbering used in ranges |
 | `gs review list` | flat review list — all open reviews by default; `--mine`, `--reviewing`, `--all` (incl. merged/abandoned), `--status open\|merged\|abandoned`, `--branch` |
 | `gs branch` | local branches with review state; `-r` remote-tracking branches, `-a` both |

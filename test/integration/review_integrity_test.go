@@ -55,8 +55,9 @@ func TestPusherLGTMDoesNotCount(t *testing.T) {
 	lgtmAs(t, carolToken, repo, "R1")
 
 	// The row stays in review (the one LGTM it needs goes unsaid), where a
-	// counted LGTM would make it ready.
-	if stack := mustGSAs(t, "bob", clone, "stack"); !strings.Contains(stack, "R1  review") || strings.Contains(stack, "ready") {
+	// counted LGTM would make it approved.
+	mustGSAs(t, "bob", clone, "stack", "ready") // a draft would hide the state
+	if stack := mustGSAs(t, "bob", clone, "stack"); !strings.Contains(stack, "R1  review") || strings.Contains(stack, "approved") {
 		t.Errorf("gs stack counts the pusher's LGTM:\n%s", stack)
 	}
 	out := mustSubmitFailAs(t, "bob", clone, "R1", "--squash")

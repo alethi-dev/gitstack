@@ -278,6 +278,9 @@ func apiError(status int, raw []byte) error {
 				// refusal lists.
 				Patchset int                   `json:"patchset"`
 				Files    []reviewclient.CIFile `json:"files"`
+				// ReadyRaised: the land request moved the stack's ready
+				// line up to this review before the refusal.
+				ReadyRaised string `json:"ready_raised"`
 			} `json:"details"`
 		} `json:"error"`
 	}
@@ -304,6 +307,7 @@ func apiError(status int, raw []byte) error {
 		apiErr.tipSHA = envelope.Error.Details.TipSHA
 		apiErr.patchset = envelope.Error.Details.Patchset
 		apiErr.ciFiles = envelope.Error.Details.Files
+		apiErr.readyRaised = envelope.Error.Details.ReadyRaised
 		switch {
 		case code == reviewclient.CodeReviewStorageUnavailable:
 			msg = reviewclient.ReviewStorageUnavailableMsg
@@ -337,6 +341,9 @@ func apiError(status int, raw []byte) error {
 type apiResponseError struct {
 	status                  int
 	code, message, reviewID string
+	// readyRaised is the review a refused land request moved the stack's
+	// ready line up to, "" when it did not move it.
+	readyRaised string
 	testedBoundaryReviewID  string
 	// mirrorStale (with the two SHAs) is a checks_missing enrichment: the
 	// GitHub mirror never received the branch tip, so CI cannot report.

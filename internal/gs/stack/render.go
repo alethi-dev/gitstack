@@ -10,9 +10,13 @@ import (
 )
 
 type reviewRow struct {
-	ID          string
-	Title       string
-	Tag         string // wip|review|ready|unknown|merged|abandoned (stale future)
+	ID    string
+	Title string
+	Tag   string // wip|review|approved|unknown|merged|abandoned (stale future)
+	// Ready says whether the open review is at or below the stack's ready
+	// line; nil when the server has no ready lines. A review above the
+	// line shows as draft, in place of its Tag (shownTag).
+	Ready       *bool
 	Patch       int
 	LGTMCount   signalCount
 	OpenThreads signalCount
@@ -35,6 +39,15 @@ type reviewRow struct {
 	// newest approval; both unset on any other row.
 	LaneCI     reviewclient.LaneCIState
 	CIApproval *reviewclient.CIApproval
+}
+
+// shownTag is the state word the row shows: draft for a review above the
+// stack's ready line, which is how gs stack draws the line, else its Tag.
+func (r reviewRow) shownTag() string {
+	if r.Ready != nil && !*r.Ready {
+		return "draft"
+	}
+	return r.Tag
 }
 
 // signalsUnknown reports whether either per-review signal is missing, so the
@@ -67,10 +80,13 @@ type view struct {
 	// for the next push to turn it on.
 	Automerge        *bool
 	AutomergePending bool
-	Warnings         []string // one line per review with a missing signal
-	NextHint         string
-	NoReviews        bool
-	BranchMissing    bool
+	// ReadyThrough is the stack's top ready review, "" when nothing is
+	// ready; nil when the server has no ready lines.
+	ReadyThrough  *string
+	Warnings      []string // one line per review with a missing signal
+	NextHint      string
+	NoReviews     bool
+	BranchMissing bool
 }
 
 // renderStack is the compact, single-line stack view: a bold `>` marks where
@@ -117,7 +133,7 @@ func renderStack(rd *render.Renderer, v view) string {
 		markers = append(markers, marker)
 		cells := []string{
 			rd.ID(r.ID),
-			rd.State(r.Tag),
+			rd.State(r.shownTag()),
 			render.SafeLine(r.Title),
 			rd.Dim(patchLabel(r)),
 			metricLabel(rd, r),
@@ -273,7 +289,7 @@ const (
 	commitsPrefixSHA   = 18 // "  " + gutter + " " + %-4s commit num + " " + 7-char SHA + "  "
 	commitsPrefixNoSHA = 9  // same prefix without the SHA column
 	commitsBracketCost = 6  // "  " + 2-column bracket art + "  "
-	commitsTagCost     = 10 // "  " + "[review]", the widest state tag
+	commitsTagCost     = 12 // "  " + "[approved]", the widest state tag
 	commitsTitleGap    = 2  // gap between the tag and the review title
 )
 
@@ -417,9 +433,9 @@ func renderCommits(r *render.Renderer, width int, reviews []reviewRow, commits [
 		} else {
 			rv := revByID[rid]
 			tag := ""
-			if rv.Tag != "" {
+			if t := rv.shownTag(); t != "" {
 				// Color only the state word; the brackets stay neutral.
-				tag = "[" + r.State(rv.Tag) + "]"
+				tag = "[" + r.State(t) + "]"
 			}
 			title := ""
 			if layout.showTitle && rv.Title != "" {

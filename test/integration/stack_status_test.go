@@ -65,6 +65,7 @@ func TestStackFlagsWipBeforePushReviewAfter(t *testing.T) {
 	t.Parallel()
 	_, clone := newRepoAndCloneWith(t, oneLGTMPolicy)
 	build3ReviewStack(t, clone)
+	mustGS(t, clone, "stack", "ready") // drafts would hide the state
 
 	// Mid-stack amend → R1, R2, R3 all diverge from server.
 	mustGS(t, clone, "checkout", "R1")
@@ -96,7 +97,7 @@ func TestStackFlagsWipBeforePushReviewAfter(t *testing.T) {
 }
 
 // TestStackReflectsLGTMAndThreadCounts pins the signals end to end: an LGTM
-// makes a review read ready with its LGTM count, an open thread makes one read
+// makes a review read approved with its LGTM count, an open thread makes one read
 // wip with its thread count, and an untouched review stays review with neither.
 // Before #225 the CLI asked two routes that were never served, discarded the
 // 404s, and rendered every review as if it had zero of both.
@@ -104,6 +105,7 @@ func TestStackReflectsLGTMAndThreadCounts(t *testing.T) {
 	t.Parallel()
 	repo, clone := newRepoAndCloneWith(t, oneLGTMPolicy)
 	build3ReviewStack(t, clone)
+	mustGS(t, clone, "stack", "ready") // drafts would hide the state
 
 	lgtmAs(t, bobToken, repo, "R1")
 	submitComment(t, bobToken, repo, "R2", "needs another look", map[string]any{"kind": "review"})
@@ -111,8 +113,8 @@ func TestStackReflectsLGTMAndThreadCounts(t *testing.T) {
 	out := mustGS(t, clone, "stack")
 
 	r1 := lineWithID(out, "R1")
-	if !hasField(r1, "ready") || !strings.Contains(r1, "LGTM 1") {
-		t.Errorf("R1 should read ready with its LGTM count; got %q\nfull:\n%s", r1, out)
+	if !hasField(r1, "approved") || !strings.Contains(r1, "LGTM 1") {
+		t.Errorf("R1 should read approved with its LGTM count; got %q\nfull:\n%s", r1, out)
 	}
 	r2 := lineWithID(out, "R2")
 	if !hasField(r2, "wip") || !strings.Contains(r2, "1 thread") {
@@ -126,7 +128,7 @@ func TestStackReflectsLGTMAndThreadCounts(t *testing.T) {
 		t.Errorf("a healthy server should produce no unknown markers:\n%s", out)
 	}
 	if !strings.Contains(out, "next: gs submit R1") {
-		t.Errorf("a ready bottom review should be the next hint; got:\n%s", out)
+		t.Errorf("an approved bottom review should be the next hint; got:\n%s", out)
 	}
 }
 
@@ -158,8 +160,8 @@ func TestStackJSONReportsCounts(t *testing.T) {
 	for _, r := range got.Reviews {
 		if r.ID == "R1" {
 			r1 = r.LGTMCount
-			if r.State != "ready" {
-				t.Errorf("R1 state = %q; want ready", r.State)
+			if r.State != "approved" {
+				t.Errorf("R1 state = %q; want approved", r.State)
 			}
 			if r.OpenThreads == nil || *r.OpenThreads != 0 {
 				t.Errorf("R1 open_threads = %v; want a reported 0", r.OpenThreads)
@@ -168,6 +170,56 @@ func TestStackJSONReportsCounts(t *testing.T) {
 	}
 	if r1 == nil || *r1 != 1 {
 		t.Errorf("R1 lgtm = %v; want 1", r1)
+	}
+}
+
+// TestStackReadyLine drives the ready line from the CLI: a new stack is all
+// drafts, gs stack ready R2 marks R1 and R2 ready, gs stack draft R1 makes
+// every review a draft again, and --json reports the line.
+func TestStackReadyLine(t *testing.T) {
+	t.Parallel()
+	_, clone := newRepoAndClone(t)
+	build3ReviewStack(t, clone)
+	drafts := func(out string) (ids []string) {
+		for _, id := range []string{"R1", "R2", "R3"} {
+			if hasField(lineWithID(out, id), "draft") {
+				ids = append(ids, id)
+			}
+		}
+		return ids
+	}
+	if got := drafts(mustGS(t, clone, "stack")); !slices.Equal(got, []string{"R1", "R2", "R3"}) {
+		t.Errorf("new stack drafts = %v; want all three", got)
+	}
+	if out := mustGS(t, clone, "stack", "ready", "R2"); !strings.Contains(out, "ready through R2: R1, R2 now ready for review") {
+		t.Errorf("gs stack ready R2 printed %q", out)
+	}
+	if got := drafts(mustGS(t, clone, "--plain", "stack")); !slices.Equal(got, []string{"R3"}) {
+		t.Errorf("after ready R2, drafts = %v; want R3", got)
+	}
+	var js struct {
+		ReadyThrough *string `json:"ready_through"`
+		Reviews      []struct {
+			ID    string `json:"id"`
+			Ready *bool  `json:"ready"`
+		} `json:"reviews"`
+	}
+	if err := json.Unmarshal([]byte(mustGS(t, clone, "--json", "stack")), &js); err != nil {
+		t.Fatal(err)
+	}
+	if js.ReadyThrough == nil || *js.ReadyThrough != "R2" {
+		t.Errorf("ready_through = %v; want R2", js.ReadyThrough)
+	}
+	for _, r := range js.Reviews {
+		if r.Ready == nil || *r.Ready != (r.ID != "R3") {
+			t.Errorf("%s ready = %v", r.ID, r.Ready)
+		}
+	}
+	if out := mustGS(t, clone, "stack", "draft", "R1"); !strings.Contains(out, "nothing in the stack is ready: R1, R2 back to draft") {
+		t.Errorf("gs stack draft R1 printed %q", out)
+	}
+	if got := drafts(mustGS(t, clone, "stack")); len(got) != 3 {
+		t.Errorf("after draft R1, drafts = %v; want all three", got)
 	}
 }
 

@@ -34,7 +34,7 @@ var testCommits = []CommitInfo{
 var testReviews = []reviewRow{
 	{ID: "R3", Title: "login UI", Tag: "wip"},
 	{ID: "R2", Title: "login endpoint", Tag: "review"},
-	{ID: "R1", Title: "user model + hashing", Tag: "ready"},
+	{ID: "R1", Title: "user model + hashing", Tag: "approved"},
 }
 
 // rowSHA returns the 7-char SHA prefix for a CommitInfo.
@@ -88,7 +88,7 @@ func TestRenderCommitsWidth120(t *testing.T) {
 		"",
 		withSHABracket(" ", "c2", rowSHA(testCommits[1]), sp(tr(testCommits[1].Subject, cap), pad), "──", "R2  [review]  "+tr("login endpoint", 30)),
 		"",
-		withSHABracket(" ", "c1", rowSHA(testCommits[0]), sp(tr(testCommits[0].Subject, cap), pad), "──", "R1  [ready]  "+tr("user model + hashing", 30)),
+		withSHABracket(" ", "c1", rowSHA(testCommits[0]), sp(tr(testCommits[0].Subject, cap), pad), "──", "R1  [approved]  "+tr("user model + hashing", 30)),
 		"",
 		baseRow(35), // labelCol = 18 + 30 + 6
 		"",
@@ -101,10 +101,10 @@ func TestRenderCommitsWidth120(t *testing.T) {
 
 func TestRenderCommitsWidth80(t *testing.T) {
 	got := renderCommits(plain(), 80, testReviews, testCommits, "main", "a1b2c3d", "")
-	// layout at width 80, idWidth 2: subjectMax=30, titleMax=12. Actual longest
-	// subject is exactly 30, so pad to 30.
-	cap := 30
-	pad := 30
+	// layout at width 80, idWidth 2: subjectMax=28, titleMax=12. The longest
+	// subject is 30, so subjects truncate and pad to 28.
+	cap := 28
+	pad := 28
 	titleMax := 12
 	lines := []string{
 		"",
@@ -117,9 +117,9 @@ func TestRenderCommitsWidth80(t *testing.T) {
 		"",
 		withSHABracket(" ", "c2", rowSHA(testCommits[1]), sp(tr(testCommits[1].Subject, cap), pad), "──", "R2  [review]  "+tr("login endpoint", titleMax)),
 		"",
-		withSHABracket(" ", "c1", rowSHA(testCommits[0]), sp(tr(testCommits[0].Subject, cap), pad), "──", "R1  [ready]  "+tr("user model + hashing", titleMax)),
+		withSHABracket(" ", "c1", rowSHA(testCommits[0]), sp(tr(testCommits[0].Subject, cap), pad), "──", "R1  [approved]  "+tr("user model + hashing", titleMax)),
 		"",
-		baseRow(35), // labelCol = 18 + 30 + 6
+		baseRow(33), // labelCol = 18 + 28 + 6
 		"",
 	}
 	want := strings.Join(lines, "\n")
@@ -130,9 +130,9 @@ func TestRenderCommitsWidth80(t *testing.T) {
 
 func TestRenderCommitsWidth60(t *testing.T) {
 	got := renderCommits(plain(), 60, testReviews, testCommits, "main", "a1b2c3d", "")
-	// layout at width 60, idWidth 2: subjectMax=24, no room for review titles
+	// layout at width 60, idWidth 2: subjectMax=22, no room for review titles
 	// (showTitle=false), so labels carry only the ID and state tag.
-	sub := 24
+	sub := 22
 	lines := []string{
 		"",
 		withSHABracket(" ", "c7", rowSHA(testCommits[6]), sp(tr(testCommits[6].Subject, sub), sub), "┐", "uncovered"),
@@ -144,9 +144,9 @@ func TestRenderCommitsWidth60(t *testing.T) {
 		"",
 		withSHABracket(" ", "c2", rowSHA(testCommits[1]), sp(tr(testCommits[1].Subject, sub), sub), "──", "R2  [review]"),
 		"",
-		withSHABracket(" ", "c1", rowSHA(testCommits[0]), sp(tr(testCommits[0].Subject, sub), sub), "──", "R1  [ready]"),
+		withSHABracket(" ", "c1", rowSHA(testCommits[0]), sp(tr(testCommits[0].Subject, sub), sub), "──", "R1  [approved]"),
 		"",
-		baseRow(29), // labelCol = 18 + 24 + 6
+		baseRow(27), // labelCol = 18 + 22 + 6
 		"",
 	}
 	want := strings.Join(lines, "\n")
@@ -158,8 +158,8 @@ func TestRenderCommitsWidth60(t *testing.T) {
 func TestRenderCommitsWidth45(t *testing.T) {
 	got := renderCommits(plain(), 45, testReviews, testCommits, "main", "a1b2c3d", "")
 	// layout at width 45, idWidth 2: the SHA column is dropped but bracket art
-	// and ID+tag labels survive; subjectMax=18.
-	sub := 18
+	// and ID+tag labels survive; subjectMax=16.
+	sub := 16
 	lines := []string{
 		"",
 		withBracketNoSHA(" ", "c7", sp(tr(testCommits[6].Subject, sub), sub), "┐", "uncovered"),
@@ -171,9 +171,9 @@ func TestRenderCommitsWidth45(t *testing.T) {
 		"",
 		withBracketNoSHA(" ", "c2", sp(tr(testCommits[1].Subject, sub), sub), "──", "R2  [review]"),
 		"",
-		withBracketNoSHA(" ", "c1", sp(tr(testCommits[0].Subject, sub), sub), "──", "R1  [ready]"),
+		withBracketNoSHA(" ", "c1", sp(tr(testCommits[0].Subject, sub), sub), "──", "R1  [approved]"),
 		"",
-		baseRow(14), // labelCol = 9 + 18 + 6
+		baseRow(12), // labelCol = 9 + 16 + 6
 		"",
 	}
 	want := strings.Join(lines, "\n")
@@ -324,14 +324,14 @@ func TestComputeCommitsLayout(t *testing.T) {
 		{0, 2, 50, 30, true, true, true},
 		{0, 6, 50, 30, true, true, true},
 		{120, 2, 50, 30, true, true, true},
-		{120, 6, 50, 28, true, true, true}, // "R10000": the title absorbs the extra digits
-		{100, 2, 50, 12, true, true, true},
-		{100, 6, 46, 12, true, true, true}, // title at its floor: the subject shrinks instead
-		{80, 2, 30, 12, true, true, true},
-		{60, 2, 24, 0, true, false, true},
-		{60, 5, 21, 0, true, false, true},
-		{55, 2, 28, 0, false, false, true},
-		{45, 2, 18, 0, false, false, true},
+		{120, 6, 50, 26, true, true, true}, // "R10000": the title absorbs the extra digits
+		{100, 2, 48, 12, true, true, true},
+		{100, 6, 44, 12, true, true, true}, // title at its floor: the subject shrinks instead
+		{80, 2, 28, 12, true, true, true},
+		{60, 2, 22, 0, true, false, true},
+		{60, 5, 28, 0, false, false, true}, // "R1000": the SHA goes first
+		{55, 2, 26, 0, false, false, true},
+		{45, 2, 16, 0, false, false, true},
 		{30, 2, 21, 0, false, false, false},
 		{8, 2, 10, 0, false, false, false},
 	}
