@@ -64,7 +64,14 @@ type ReadyLineResult struct {
 	// NewlyReady are the reviews the move made ready, bottom first: their
 	// requested reviewers have just been asked to look.
 	NewlyReady []ReviewRecord
+	// NoLongerReady are the ids of the reviews a move down (gs stack
+	// draft) took out of ready, bottom first. A check planner cancels
+	// their checks and requests the batch checks on the new line's tip.
+	NoLongerReady []string
 }
+
+// Lowered reports whether the move took reviews out of ready.
+func (r ReadyLineResult) Lowered() bool { return len(r.NoLongerReady) > 0 }
 
 // ReadyStack is one branch's open stack and its ready line, for a reader
 // that acts only on ready reviews (the check planner).

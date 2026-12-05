@@ -49,7 +49,7 @@ func (s *Server) Snapshot(ctx context.Context, req gitserver.SnapshotRequest) (g
 		if err != nil {
 			return gitserver.ReviewSnapshot{}, fmt.Errorf("load_review: %w", err)
 		}
-		etag, err := reviewETag(ctx, h, bare, req.ReviewID, rev.BranchName, req.BaseBranch, version)
+		etag, readyLine, err := reviewETag(ctx, h, bare, req.ReviewID, rev.BranchName, req.BaseBranch, version)
 		if err != nil {
 			return gitserver.ReviewSnapshot{}, fmt.Errorf("etag: %w", err)
 		}
@@ -91,9 +91,7 @@ func (s *Server) Snapshot(ctx context.Context, req gitserver.SnapshotRequest) (g
 			return snap, fmt.Errorf("siblings: %w", siblingsErr)
 		}
 		snap.Siblings = reviewRecords(siblings)
-		if snap.ReadyThrough, err = snapshotReadyThrough(ctx, h, rev.BranchName, snap.Manifest, siblings); err != nil {
-			return snap, fmt.Errorf("ready_line: %w", err)
-		}
+		snap.ReadyThrough = snapshotReadyThrough(readyLine, snap.Manifest, siblings)
 		// The other siblings' projections, from one read of their ops.
 		var others []projection.ReviewAuthor
 		for _, sib := range siblings {
@@ -341,7 +339,10 @@ func gitOut(ctx context.Context, bare string, args ...string) (string, error) {
 // there decides every land capability; the caller's access, which lives
 // outside git, is folded in by the app). The result is quoted, as an ETag
 // is on the wire.
-func reviewETag(ctx context.Context, h *store.Handle, bare, reviewID, branch, baseBranch, version string) (string, error) {
+//
+// It also returns the stack's stored ready line, which it hashes, so the
+// snapshot resolves the line without reading it again.
+func reviewETag(ctx context.Context, h *store.Handle, bare, reviewID, branch, baseBranch, version string) (etag, readyLine string, err error) {
 	var stack []string
 	for _, id := range branchManifestReviewIDs(ctx, bare, branch) {
 		if id != reviewID {
@@ -350,11 +351,11 @@ func reviewETag(ctx context.Context, h *store.Handle, bare, reviewID, branch, ba
 	}
 	opVersions, err := h.OpVersions(ctx, append([]string{reviewID}, stack...))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	metaVersions, err := h.ReviewVersions(ctx, stack)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	sum := sha256.New()
@@ -377,7 +378,7 @@ func reviewETag(ctx context.Context, h *store.Handle, bare, reviewID, branch, ba
 			if err == nil {
 				manifestBlob = sha
 			} else if !errors.Is(err, refs.ErrNoSuchRef) {
-				return "", err
+				return "", "", err
 			}
 		}
 	}
@@ -387,12 +388,11 @@ func reviewETag(ctx context.Context, h *store.Handle, bare, reviewID, branch, ba
 
 	// The ready line lives beside the records, and moving it changes
 	// which reviews of the stack the page shows as ready.
-	line, err := readyLineOf(ctx, h, branch)
-	if err != nil {
-		return "", err
+	if readyLine, err = readyLineOf(ctx, h, branch); err != nil {
+		return "", "", err
 	}
 	sum.Write([]byte("ready:"))
-	sum.Write([]byte(line))
+	sum.Write([]byte(readyLine))
 	sum.Write([]byte("\n"))
 
 	// A missing .gitstack directory or an unborn base branch is simply "".
@@ -403,13 +403,13 @@ func reviewETag(ctx context.Context, h *store.Handle, bare, reviewID, branch, ba
 	sum.Write([]byte("policy:"))
 	sum.Write([]byte(policyTree))
 
-	return `"` + hex.EncodeToString(sum.Sum(nil)[:16]) + `"`, nil
+	return `"` + hex.EncodeToString(sum.Sum(nil)[:16]) + `"`, readyLine, nil
 }
 
-// snapshotReadyThrough is the branch's ready line resolved against its open
+// snapshotReadyThrough is line, the branch's ready line, resolved against its open
 // reviews (siblings) in the order of m, its manifest; with no manifest,
 // in their recorded positions.
-func snapshotReadyThrough(ctx context.Context, rd store.Reader, branch string, m *manifest.Manifest, siblings []store.Record) (string, error) {
+func snapshotReadyThrough(line string, m *manifest.Manifest, siblings []store.Record) string {
 	open := map[string]store.Review{}
 	for _, r := range siblings {
 		open[r.Review.ReviewID] = *r.Review
@@ -427,7 +427,7 @@ func snapshotReadyThrough(ctx context.Context, rd store.Reader, branch string, m
 		}
 		slices.SortStableFunc(ordered, func(a, b store.Review) int { return a.PositionInStack - b.PositionInStack })
 	}
-	return readyThroughOf(ctx, rd, branch, ordered)
+	return resolveReadyLine(line, ordered)
 }
 
 // writeOpVersion hashes a review's op-log version one line at a time under

@@ -46,6 +46,9 @@ type RepoAdmin interface {
 	// BranchDescriptionsOf returns each repo's Reader.BranchDescriptions,
 	// in the order asked, in one read for them all.
 	BranchDescriptionsOf(ctx context.Context, repos []Repo) ([]map[string]*BranchDescription, error)
+	// ReadyLinesOf returns each repo's Reader.ReadyLines, in the order
+	// asked, in one read for them all.
+	ReadyLinesOf(ctx context.Context, repos []Repo) ([]map[string]string, error)
 	// ReviewSummariesOf returns, for each repo, Reader.ReviewSummaries of
 	// the review ids at the same index, in one read for them all.
 	ReviewSummariesOf(ctx context.Context, repos []Repo, reviewIDs [][]string) ([]map[string]Summary, error)

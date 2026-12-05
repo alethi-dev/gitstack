@@ -395,7 +395,19 @@ func (s *Server) SetReadyLine(ctx context.Context, req gitserver.ReadyLineReques
 		return gitserver.ReadyLineResult{}, err
 	}
 	res.NewlyReady = newlyReady(stack, res.Before, res.ReadyThrough)
+	res.NoLongerReady = noLongerReady(stack, res.Before, res.ReadyThrough)
 	return res, nil
+}
+
+// noLongerReady are the ids of the reviews of stack (bottom first) a move
+// of its ready line from before to after took out of ready.
+func noLongerReady(stack []*store.Review, before, after string) []string {
+	order := store.ReviewIDs(stack)
+	lo, hi := store.ReadyCount(order, after), store.ReadyCount(order, before)
+	if lo >= hi {
+		return nil
+	}
+	return order[lo:hi]
 }
 
 // newlyReady are the reviews of stack (bottom first) a move of its ready

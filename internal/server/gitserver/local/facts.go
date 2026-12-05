@@ -81,10 +81,11 @@ func (s *Server) RepoFacts(ctx context.Context, reqs []gitserver.RepoFactsReques
 type factsRecords struct {
 	open  []store.Record
 	descs map[string]*store.BranchDescription
+	ready map[string]string
 }
 
-// prefetchFacts reads, in one query each, the open records and the stack
-// descriptions of every repo whose facts will be computed: each repo whose
+// prefetchFacts reads, in one query each, the open records, the stack
+// descriptions and the ready lines of every repo whose facts will be computed: each repo whose
 // records version is not the one in its caller's fingerprint (or that has
 // no fingerprint). Facts computed only because the git refs moved read
 // their own. It is all nil when the versions are unknown or the reads
@@ -123,8 +124,13 @@ func (s *Server) prefetchFacts(ctx context.Context, reqs []gitserver.RepoFactsRe
 		log.DebugContext(ctx, "facts: read each repo's own descriptions", "err", err)
 		return out
 	}
+	ready, err := admin.ReadyLinesOf(ctx, srs)
+	if err != nil || len(ready) != len(srs) {
+		log.DebugContext(ctx, "facts: read each repo's own ready lines", "err", err)
+		return out
+	}
 	for j, i := range idx {
-		out[i] = &factsRecords{open: open[j], descs: descs[j]}
+		out[i] = &factsRecords{open: open[j], descs: descs[j], ready: ready[j]}
 	}
 	return out
 }
@@ -323,11 +329,16 @@ func computeFacts(ctx context.Context, h *store.Handle, bare, baseBranch string,
 	// The ready lines, for the dashboards that show other people only
 	// the reviews ready for them. Only a branch with open reviews has any
 	// to show.
-	sctx, endStep = tracing.Start(ctx, "facts.ready_lines")
-	readyLines, err := h.ReadyLines(sctx)
-	endStep()
-	if err != nil {
-		return fmt.Errorf("ready lines: %w", err)
+	var readyLines map[string]string
+	if pre != nil {
+		readyLines = pre.ready
+	} else {
+		sctx, endStep = tracing.Start(ctx, "facts.ready_lines")
+		readyLines, err = h.ReadyLines(sctx)
+		endStep()
+		if err != nil {
+			return fmt.Errorf("ready lines: %w", err)
+		}
 	}
 	for branch, id := range readyLines {
 		if l, ok := lines[branch]; ok {

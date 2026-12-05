@@ -263,8 +263,18 @@ func (s *Server) Stack(ctx context.Context, repo gitserver.RepoID, branch string
 // "" (nothing ready) otherwise.
 func readyThroughOf(ctx context.Context, rd store.Reader, branch string, revs []store.Review) (string, error) {
 	line, err := readyLineOf(ctx, rd, branch)
-	if err != nil || line == "" {
+	if err != nil {
 		return "", err
+	}
+	return resolveReadyLine(line, revs), nil
+}
+
+// resolveReadyLine is line, a stack's stored ready line, resolved against
+// revs, the stack's reviews in order: line when it names one of the open
+// ones, else "".
+func resolveReadyLine(line string, revs []store.Review) string {
+	if line == "" {
+		return ""
 	}
 	var open []string
 	for _, r := range revs {
@@ -272,7 +282,7 @@ func readyThroughOf(ctx context.Context, rd store.Reader, branch string, revs []
 			open = append(open, r.ReviewID)
 		}
 	}
-	return store.ReadyThrough(open, line), nil
+	return store.ReadyThrough(open, line)
 }
 
 // readyLineOf is branch's stored ready line; "" for a branch no stack key
