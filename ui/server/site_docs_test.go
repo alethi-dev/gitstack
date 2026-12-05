@@ -2,11 +2,13 @@ package server_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/marketing"
 	"github.com/alethi-dev/gitstack/ui"
 	"github.com/alethi-dev/gitstack/ui/htmltest"
 	"github.com/alethi-dev/gitstack/ui/server/testutil"
@@ -61,7 +63,7 @@ func TestDocsPage(t *testing.T) {
 		`script[src^="/static/site-docs.js?v="]`,
 	)
 	doc.AssertText(".rd-crumb .rd-crumb-leaf", "Reviews")
-	doc.AssertText(".rd-side-l .rd-card-head .rd-card-end", "34 pages")
+	doc.AssertText(".rd-side-l .rd-card-head .rd-card-end", fmt.Sprintf("%d pages", len(marketing.Docs())))
 	doc.AssertText(".rd-article .rd-file", "14-reviews.md")
 	doc.AssertText(".rd-article .rd-card-end .rd-chip", "Reference")
 	doc.AssertText(".rd-article .rd-date", "Jul 17, 2026")
