@@ -62,14 +62,22 @@ templ stackRibbonSegs(segs []reviewRibbonSeg) {
 // two never disagree (headerChip.ts). Every state's icon is in the markup
 // and CSS shows the one data-state picks.
 templ reviewChip(data ReviewPageData, testid string) {
+	@statusChip(data.ReviewID, reviewChipState(data), reviewChipLabel(data), reviewChipAria(data), testid)
+}
+
+// statusChip is the status chip itself: state picks the icon, label is
+// the word beside it and aria the chip's accessible name. The review header
+// draws it for the viewed review (reviewChip), the stack overview for each
+// of the stack's reviews (stackOverviewRow).
+templ statusChip(reviewID, state, label, aria, testid string) {
 	<span
 		class="c__rv-chip"
 		if testid != "" {
 			data-testid={ testid }
 		}
-		data-review-chip={ data.ReviewID }
-		data-state={ reviewChipState(data) }
-		aria-label={ reviewChipAria(data) }
+		data-review-chip={ reviewID }
+		data-state={ state }
+		aria-label={ aria }
 		role="img"
 	>
 		<span class="c__rv-chip-ico" data-for="ready">
@@ -99,7 +107,7 @@ templ reviewChip(data ReviewPageData, testid string) {
 		<span class="c__rv-chip-ico" data-for="neutral">
 			@icoCircleDashed("")
 		</span>
-		<span class="word" data-chip-word aria-hidden="true">{ reviewChipLabel(data) }</span>
+		<span class="word" data-chip-word aria-hidden="true">{ label }</span>
 	</span>
 }
 
@@ -160,34 +168,6 @@ templ reviewDescription(data ReviewPageData) {
 		</div>
 		if data.DescriptionClamp {
 			<label for="rv-desc-more" class="c__rv-desc-more">
-				<span class="more">more</span>
-				<span class="less">less</span>
-			</label>
-		}
-	</div>
-}
-
-// reviewStackDescription is the stack's description (issue #104) at the
-// top of the rail's Stack section, above the reviews: its first line as a
-// heading when it has one (StackDescriptionHeadHTML), then the rest,
-// clamped behind a CSS-only more/less toggle (no script) when long.
-templ reviewStackDescription(data ReviewPageData) {
-	<div class="c__rv-sdesc" data-testid="review-stack-description">
-		if data.StackDescriptionHeadHTML != "" {
-			<div class="c__rv-sdesc-head" { userContentAttrs()... }>
-				@templ.Raw(data.StackDescriptionHeadHTML)
-			</div>
-		}
-		if data.StackDescriptionClamp {
-			<input type="checkbox" id="rv-sdesc-more" class="c__rv-desc-toggle" aria-label="Show the whole stack description" hx-preserve/>
-		}
-		if data.StackDescriptionHTML != "" {
-			<div class="c__rv-desc-body c__rp-md" { userContentAttrs()... }>
-				@templ.Raw(data.StackDescriptionHTML)
-			</div>
-		}
-		if data.StackDescriptionClamp {
-			<label for="rv-sdesc-more" class="c__rv-desc-more">
 				<span class="more">more</span>
 				<span class="less">less</span>
 			</label>

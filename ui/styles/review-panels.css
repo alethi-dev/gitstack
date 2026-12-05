@@ -979,32 +979,58 @@
   .page-review .c__rv-desc-body > :last-child {
     margin-bottom: 0;
   }
-  /* The stack's description, at the top of the rail's Stack section: its
-     first line as a heading, then the rest. */
-  .page-review .c__rv-sdesc {
-    position: relative;
-    margin: 2px 16px 10px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--color-console-line);
+  /* The stack overview's row, at the top of the rail's Stack section: a
+     document mark, "Overview" and the stack's headline. Current (blue
+     tint) on the overview itself. */
+  .page-review .c__rv-ov {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    column-gap: 8px;
+    margin: 2px 8px 4px;
+    padding: 7px 4px 8px;
+    border-radius: 3px;
+    color: var(--color-console-ink-80);
   }
-  .page-review .c__rv-sdesc-head {
-    margin-bottom: 3px;
-    color: var(--color-console-ink-95);
+  .page-review .c__rv-ov:hover {
+    background: var(--color-console-bg-2);
+  }
+  .page-review .c__rv-ov-ico {
+    justify-self: center;
+    width: 13px;
+    height: 13px;
+    margin-top: 1px;
+    color: var(--color-console-ink-50);
+  }
+  .page-review .c__rv-ov .k {
+    color: var(--color-console-ink-65);
+    font-family: var(--font-console-mono);
+    font-size: 10.5px;
+    font-weight: 600;
+  }
+  .page-review .c__rv-ov .t {
+    grid-column: 2;
+    margin-top: 2px;
+    color: var(--color-console-ink-80);
     font-family: var(--font-sans);
     font-size: 12.5px;
-    font-weight: 600;
-    line-height: 1.4;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
   }
-  .page-review .c__rv-sdesc-head > * {
+  .page-review .c__rv-ov .t > * {
     margin: 0;
     font: inherit;
   }
-  .page-review .c__rv-sdesc .c__rv-desc-body {
-    color: var(--color-console-ink-65);
-    font-size: 12.5px;
-    line-height: 1.5;
+  .page-review .c__rv-ov.is-current {
+    background: var(--color-console-blue-bg);
   }
-  /* Clamp (both descriptions): the CSS-only checkbox toggle (visually
+  .page-review .c__rv-ov.is-current .c__rv-ov-ico,
+  .page-review .c__rv-ov.is-current .k {
+    color: var(--color-console-blue);
+  }
+  .page-review .c__rv-ov.is-current .t {
+    color: var(--color-console-ink-95);
+  }
+  /* Clamp: the CSS-only checkbox toggle (visually
      hidden but focusable) caps the body at three lines with a fade until
      "more" is pressed. */
   .page-review .c__rv-desc-toggle {
@@ -1048,9 +1074,6 @@
     overflow: hidden;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
-  }
-  .page-review .c__rv-sdesc .c__rv-desc-toggle:not(:checked) ~ .c__rv-desc-body {
-    max-height: calc(12.5px * 1.5 * 3);
   }
   .page-review .c__rv-desc-more {
     display: inline-block;

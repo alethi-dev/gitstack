@@ -58,63 +58,7 @@ templ Review(data ReviewPageData) {
 				<div class="c__rv-rail-body">
 					<details id="rv-rail-stack" class="c__rv-rail-section" open data-rail-section="stack">
 						<summary class="c__rv-rail-head">Stack</summary>
-							if data.StackDescriptionHTML != "" {
-								@reviewStackDescription(data)
-							}
-							if len(data.StackRows) > 0 {
-								// The stack reads as one connected line from the base branch
-								// (a small square node at the top) up through each review.
-								<nav class="c__rv-stack" aria-label="Stack reviews" data-tour="demo-stack-nav">
-									<div class="c__rv-stack-base" data-testid="review-stack-base">
-										<span class="node" aria-hidden="true"></span>
-										<span class="name">{ reviewStackBaseLabel(data) }</span>
-										<span class="dim">base</span>
-									</div>
-									for _, row := range data.StackRows {
-										<a
-											class={ reviewStackItemClass(data, row) }
-											href={ templ.URL(reviewStackHref(data, row)) }
-											data-review-id={ row.ReviewID }
-											if row.ReviewID == data.ReviewID {
-												aria-current="page"
-											}
-										>
-											<span class="node" aria-hidden="true"></span>
-											<span class="line">
-												<span class="id">{ row.ReviewID }</span>
-												<span class="status">{ row.Status }</span>
-												if row.Approved {
-													<span class="lgtm" data-testid="review-stack-lgtm">LGTM</span>
-												}
-												if row.DiffSummary.Files > 0 {
-													<span class="size" title={ reviewStackSizeTitle(row) }>
-														@reviewDeltaSpans(reviewStackSizeLines(row))
-													</span>
-												}
-											</span>
-											if row.Title != "" {
-												<span class="title">{ row.Title }</span>
-											}
-										</a>
-									}
-									if data.Uncovered.CommitCount > 0 {
-										<a
-											class={ reviewUncoveredStackItemClass(data) }
-											href={ templ.URL(reviewUncoveredHref(data)) }
-											data-testid="review-stack-uncovered"
-										>
-											<span class="node" aria-hidden="true"></span>
-											<span class="line">
-												<span class="id">Uncovered</span>
-												<span class="status">{ pluralCommits(data.Uncovered.CommitCount) }</span>
-											</span>
-											<span class="title">{ uncoveredSummary(data.Uncovered) }</span>
-										</a>
-									}
-								</nav>
-							} else {
-								<p class="c__rv-empty">No branch manifest for this stack yet.</p>
-							}
+							@reviewRailStack(data, false)
 						</details>
 						<details id="rv-rail-files" class="c__rv-rail-section" open data-rail-section="files">
 							@reviewRailFiles(data)
@@ -319,6 +263,81 @@ templ reviewDeltaSpans(sum ReviewLineSummary) {
 	}
 	if sum.Removed > 0 {
 		<span class="del">-{ itoa(sum.Removed) }</span>
+	}
+}
+
+// reviewRailStack is the rail's Stack section content: the stack overview's
+// row (current on the overview itself), then the stack as one connected
+// line from the base branch up through each review. A lane has no
+// overview page, so it has no row.
+templ reviewRailStack(data ReviewPageData, overview bool) {
+	if !IsLane(data.BranchName) && data.BranchName != "" {
+		<a
+			class={ "c__rv-ov", templ.KV("is-current", overview) }
+			href={ templ.URL(reviewBranchHref(data)) }
+			data-testid="review-stack-overview"
+			if overview {
+				aria-current="page"
+			}
+		>
+			@icoFile("c__rv-ov-ico")
+			<span class="k">Overview</span>
+			if data.StackHeadline != "" {
+				<span class="t">{ data.StackHeadline }</span>
+			}
+		</a>
+	}
+	if len(data.StackRows) > 0 {
+		<nav class="c__rv-stack" aria-label="Stack reviews" data-tour="demo-stack-nav">
+			<div class="c__rv-stack-base" data-testid="review-stack-base">
+				<span class="node" aria-hidden="true"></span>
+				<span class="name">{ reviewStackBaseLabel(data) }</span>
+				<span class="dim">base</span>
+			</div>
+			for _, row := range data.StackRows {
+				<a
+					class={ reviewStackItemClass(data, row) }
+					href={ templ.URL(reviewStackHref(data, row)) }
+					data-review-id={ row.ReviewID }
+					if row.ReviewID == data.ReviewID {
+						aria-current="page"
+					}
+				>
+					<span class="node" aria-hidden="true"></span>
+					<span class="line">
+						<span class="id">{ row.ReviewID }</span>
+						<span class="status">{ row.Status }</span>
+						if row.Approved {
+							<span class="lgtm" data-testid="review-stack-lgtm">LGTM</span>
+						}
+						if row.DiffSummary.Files > 0 {
+							<span class="size" title={ reviewStackSizeTitle(row) }>
+								@reviewDeltaSpans(reviewStackSizeLines(row))
+							</span>
+						}
+					</span>
+					if row.Title != "" {
+						<span class="title">{ row.Title }</span>
+					}
+				</a>
+			}
+			if data.Uncovered.CommitCount > 0 {
+				<a
+					class={ reviewUncoveredStackItemClass(data) }
+					href={ templ.URL(reviewUncoveredHref(data)) }
+					data-testid="review-stack-uncovered"
+				>
+					<span class="node" aria-hidden="true"></span>
+					<span class="line">
+						<span class="id">Uncovered</span>
+						<span class="status">{ pluralCommits(data.Uncovered.CommitCount) }</span>
+					</span>
+					<span class="title">{ uncoveredSummary(data.Uncovered) }</span>
+				</a>
+			}
+		</nav>
+	} else {
+		<p class="c__rv-empty">No branch manifest for this stack yet.</p>
 	}
 }
 

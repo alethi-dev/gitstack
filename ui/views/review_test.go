@@ -155,41 +155,38 @@ func TestReviewPageBrowseRevOnClosedReview(t *testing.T) {
 	header.AssertText(`a[href="/joel/gitstack/tree/3fff9bf4fbb0fc1078a31a811b7e7c6c6fb6d5e2/"][data-testid="review-browse-files"]`, "Browse files")
 }
 
-// TestReviewPageRendersStackDescription pins the stack-level description
-// (issue #104) at the top of the rail's Stack section, above the reviews,
-// its heading line when it has one, and its absence when unset. The
-// more/less toggle only renders when the handler asks to clamp.
-func TestReviewPageRendersStackDescription(t *testing.T) {
+// TestReviewPageRendersStackOverviewRow pins the Overview row at the top
+// of the rail's Stack section, above the reviews: a link to the stack
+// overview named by the stack description's heading as plain text, and
+// none on a lane, which has no stack page.
+func TestReviewPageRendersStackOverviewRow(t *testing.T) {
 	data := views.ReviewPageData{
-		Repo:                     "joel/gitstack",
-		ReviewID:                 "R5",
-		PatchsetNum:              1,
-		Status:                   "open",
-		BranchName:               "feat/foo",
-		StackSize:                4,
-		StackRows:                []views.OpenReviewRow{{ReviewID: "R5", Status: "open"}},
-		StackDescriptionHeadHTML: "<p>Auth</p>",
-		StackDescriptionHTML:     "<p>Auth <strong>end to end</strong></p>",
+		Namespace:     "joel",
+		Name:          "gitstack",
+		Repo:          "joel/gitstack",
+		ReviewID:      "R5",
+		PatchsetNum:   1,
+		Status:        "open",
+		BranchName:    "feat/foo",
+		StackSize:     4,
+		StackRows:     []views.OpenReviewRow{{ReviewID: "R5", Status: "open"}},
+		StackHeadline: "Auth end to end",
 	}
 	doc := renderReviewPage(t, data)
-	doc.AssertNone(`[data-testid="review-header"] [data-testid="review-stack-description"]`)
-	desc := doc.One(`#rv-rail-stack > [data-testid="review-stack-description"]:first-of-type`)
-	// The description sits above the review list.
-	doc.Assert(`#rv-rail-stack > [data-testid="review-stack-description"] + nav.c__rv-stack`)
-	desc.AssertText(`.c__rv-sdesc-head`, "Auth")
-	// The handler already sanitized the HTML, so it renders as markup.
-	desc.AssertText(`.c__rv-desc-body p > strong`, "end to end")
-	// The CSS-only more toggle is a checkbox wired to its label by id.
-	doc.AssertNone(`#rv-sdesc-more`, `label[for="rv-sdesc-more"]`)
+	ov := doc.One(`#rv-rail-stack > a.c__rv-ov[data-testid="review-stack-overview"]:first-of-type`)
+	if href := ov.Attr("href"); href != "/joel/gitstack/branches/feat%2Ffoo" {
+		t.Errorf("overview href = %q", href)
+	}
+	ov.AssertText(`.k`, "Overview")
+	ov.AssertText(`.t`, "Auth end to end")
+	ov.AssertNone(`a`)
+	doc.Assert(`#rv-rail-stack > a.c__rv-ov + nav.c__rv-stack`)
+	if ov.Attr("aria-current") != "" {
+		t.Errorf("review page marks the overview row current")
+	}
 
-	data.StackDescriptionClamp = true
-	data.StackDescriptionHeadHTML = ""
-	desc = renderReviewPage(t, data).One(`[data-testid="review-stack-description"]`)
-	desc.Assert(`input[type="checkbox"]#rv-sdesc-more[hx-preserve]`, `label[for="rv-sdesc-more"]`)
-	desc.AssertNone(`.c__rv-sdesc-head`)
-
-	data.StackDescriptionHTML = ""
-	renderReviewPage(t, data).AssertNone(`[data-testid="review-stack-description"]`)
+	data.StackHeadline = ""
+	renderReviewPage(t, data).One(`[data-testid="review-stack-overview"]`).AssertNone(`.t`)
 }
 
 // TestReviewPageRendersRailMaximizeControl pins the rail maximize button
