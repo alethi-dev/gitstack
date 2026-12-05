@@ -55,12 +55,24 @@ func Lexer(filename string) chroma.Lexer {
 		return l.(lexerMemoEntry).lexer
 	}
 	l := lexers.Match(filename)
+	if l == nil {
+		if name, ok := extraFilenames[base]; ok {
+			l = lexers.Get(name)
+		}
+	}
 	if lexerMemoCount.Load() < lexerMemoMax {
 		if _, loaded := lexerMemo.LoadOrStore(base, lexerMemoEntry{l}); !loaded {
 			lexerMemoCount.Add(1)
 		}
 	}
 	return l
+}
+
+// extraFilenames are file names no Chroma lexer claims, keyed to the lexer
+// that reads them. Chroma's Python lexer already takes Starlark's *.star,
+// *.bzl, BUILD, BUILD.bazel, WORKSPACE and MODULE.bazel.
+var extraFilenames = map[string]string{
+	"Tiltfile": "python",
 }
 
 // lexerMemoEntry wraps a possibly nil lexer for the sync.Map.

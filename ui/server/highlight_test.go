@@ -149,3 +149,23 @@ func TestHighlightDotfileDoesNotGuessLanguage(t *testing.T) {
 		t.Errorf("dotfile text was not rendered as escaped plain text: %q", html)
 	}
 }
+
+// Starlark files (the landing policy, Bazel and Tilt files) render through
+// Python's tree-sitter grammar in the code view.
+func TestHighlightStarlarkFiles(t *testing.T) {
+	t.Parallel()
+	c := server.NewHighlightCache(8)
+	src := "def review(r):\n    return [lgtms(1), check(\"build\")]\n"
+	for _, file := range []string{".gitstack/policy.star", "pkg/BUILD.bazel", "Tiltfile"} {
+		got, lang, err := c.Highlight("star-"+file, file, []byte(src))
+		if err != nil {
+			t.Fatalf("%s: highlight: %v", file, err)
+		}
+		if lang != "Python" {
+			t.Errorf("%s: lang = %q, want Python", file, lang)
+		}
+		if !strings.Contains(got, `<span class="ts-keyword">def</span>`) || !strings.Contains(got, `<span class="ts-function">review</span>`) {
+			t.Errorf("%s: expected tree-sitter token spans, got: %s", file, got)
+		}
+	}
+}

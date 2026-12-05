@@ -21,3 +21,32 @@ func TestLexerNamesTemplAndGsx(t *testing.T) {
 		}
 	}
 }
+
+// Starlark files read as Python, which has a tree-sitter grammar and a block
+// query, so the code view, diffs and scope bar all highlight them. The
+// policy file sits under a dot directory; only a dotfile base name is
+// refused.
+func TestLexerNamesStarlarkFiles(t *testing.T) {
+	for _, file := range []string{
+		".gitstack/policy.star",
+		"tools/defs.star",
+		"build/rules.bzl",
+		"BUILD",
+		"pkg/BUILD.bazel",
+		"WORKSPACE",
+		"MODULE.bazel",
+		"Tiltfile",
+		"deploy/Tiltfile",
+	} {
+		l := Lexer(file)
+		if l == nil {
+			t.Fatalf("Lexer(%q) = nil", file)
+		}
+		if got := l.Config().Name; got != "Python" {
+			t.Errorf("Lexer(%q) = %q, want Python", file, got)
+		}
+		if lang, ok := Language(file); !ok || lang != "Python" {
+			t.Errorf("Language(%q) = %q, %v; want Python, true", file, lang, ok)
+		}
+	}
+}

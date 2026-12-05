@@ -476,6 +476,21 @@ func TestRenderFencedCodeUsesTreeSitter(t *testing.T) {
 	}
 }
 
+// Starlark fences (policy.star, Bazel) read as Python through its
+// tree-sitter grammar, whichever name the fence uses.
+func TestRenderFencedStarlarkUsesTreeSitter(t *testing.T) {
+	for _, lang := range []string{"starlark", "star", "bzl", "python"} {
+		body := "```" + lang + "\ndef review(r):\n    return [lgtms(1)]\n```\n"
+		out, err := Render("star-"+lang, body)
+		if err != nil {
+			t.Fatalf("%s: render: %v", lang, err)
+		}
+		if !strings.Contains(out, `<span class="ts-keyword">def</span>`) || !strings.Contains(out, `<span class="ts-function">review</span>`) {
+			t.Errorf("%s fence not tree-sitter highlighted: %s", lang, out)
+		}
+	}
+}
+
 func TestRenderFencedCodeFallsBackToChroma(t *testing.T) {
 	// cobol has no bundled tree-sitter grammar, so this exercises the Chroma
 	// fallback path. The leading spaces are deliberate: Chroma's COBOL lexer is
