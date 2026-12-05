@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 )
@@ -56,44 +55,39 @@ func (r reader) ReadyLines(ctx context.Context) (map[string]string, error) {
 }
 
 // SetReadyLine implements store.Writer. A write that changes the line
-// bumps the records version: the dashboard's facts cache is keyed by it,
-// and the facts say which reviews are ready.
+// bumps the records version, in the same statement: the dashboard's facts
+// cache is keyed by it, and the facts say which reviews are ready. Nothing
+// waits on its answer, so it goes out with the unit's next statement or
+// its commit, and a land that raises the line pays no round trip for it.
 func (w *writer) SetReadyLine(ctx context.Context, branch, id, byULID string) error {
 	if err := refs.ValidStackKey(branch); err != nil {
 		return err
 	}
-	w.lock()
-	var (
-		tag pgconn.CommandTag
-		err error
-	)
+	wrap := func(err error) error { return fmt.Errorf("reviewdb: set ready line of %s: %w", branch, err) }
+	const bump = `UPDATE review_repos SET records_version = records_version + 1
+		 WHERE repo_id = $1 AND EXISTS (SELECT 1 FROM changed)`
 	if id == "" {
-		tag, err = w.q.Exec(ctx,
-			`DELETE FROM stack_ready_lines WHERE repo_id = $1 AND branch = $2`, w.repo, branch)
-	} else {
-		var num int32
-		if num, err = reviewNum(id); err != nil {
-			return err
-		}
-		var by *string
-		if byULID != "" {
-			by = &byULID
-		}
-		tag, err = w.q.Exec(ctx,
-			`INSERT INTO stack_ready_lines (repo_id, branch, num, updated_at, updated_by)
-			 VALUES ($1, $2, $3, $4, $5)
-			 ON CONFLICT (repo_id, branch) DO UPDATE
-			   SET num = EXCLUDED.num, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by
-			   WHERE stack_ready_lines.num <> EXCLUDED.num`,
-			w.repo, branch, num, time.Now().UTC(), by)
+		w.lock()
+		w.later(`WITH changed AS (DELETE FROM stack_ready_lines WHERE repo_id = $1 AND branch = $2 RETURNING 1) `+bump,
+			wrap, w.repo, branch)
+		return nil
 	}
+	num, err := reviewNum(id)
 	if err != nil {
-		return fmt.Errorf("reviewdb: set ready line of %s: %w", branch, err)
+		return err
 	}
-	if tag.RowsAffected() > 0 {
-		if _, err := w.nextVersion(ctx); err != nil {
-			return err
-		}
+	var by *string
+	if byULID != "" {
+		by = &byULID
 	}
+	w.lock()
+	w.later(`WITH changed AS (
+		   INSERT INTO stack_ready_lines (repo_id, branch, num, updated_at, updated_by)
+		   VALUES ($1, $2, $3, $4, $5)
+		   ON CONFLICT (repo_id, branch) DO UPDATE
+		     SET num = EXCLUDED.num, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by
+		     WHERE stack_ready_lines.num <> EXCLUDED.num
+		   RETURNING 1) `+bump,
+		wrap, w.repo, branch, num, time.Now().UTC(), by)
 	return nil
 }

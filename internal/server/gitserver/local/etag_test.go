@@ -103,6 +103,7 @@ func reviewETagOf(record, ops string, siblings []sibling, manifest, policy strin
 		fmt.Fprintf(sum, "stack-meta:%s %s\n", s.id, s.record)
 	}
 	fmt.Fprintf(sum, "manifest:%s\n", manifest)
+	fmt.Fprintf(sum, "ready:%s\n", "") // the fixture's stack has no ready line
 	fmt.Fprintf(sum, "policy:%s", policy)
 	return `"` + hex.EncodeToString(sum.Sum(nil)[:16]) + `"`
 }

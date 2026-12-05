@@ -44,7 +44,21 @@ import (
 // it moves here, leased on the tip just fetched. GitHub moving in between
 // refuses that lease, and the land starts over from the fetch, up to
 // landMirrorAttempts times.
-func (st *Stacks) Land(ctx context.Context, req gitserver.LandRequest) (_ gitserver.LandResult, err error) {
+func (st *Stacks) Land(ctx context.Context, req gitserver.LandRequest) (out gitserver.LandResult, err error) {
+	// A land request marks what it lands ready, whether or not it lands
+	// now (a missing approval, checks still running): the result, or the
+	// refusal's details, say when it moved the line.
+	readyRaised := ""
+	defer func() {
+		if readyRaised == "" {
+			return
+		}
+		out.ReadyRaised = readyRaised
+		var serr *gitserver.StackError
+		if errors.As(err, &serr) {
+			serr.Details = mergeDetails(serr.Details, map[string]any{"ready_raised": readyRaised})
+		}
+	}()
 	bare, err := st.srv.path(req.Repo)
 	if err != nil {
 		return gitserver.LandResult{}, err
@@ -151,6 +165,9 @@ func (st *Stacks) Land(ctx context.Context, req gitserver.LandRequest) (_ gitser
 	// commit refuses if a record changed since. A failed read is the plan's
 	// to report, below.
 	open, hasManifest, openErr := store.OpenStackRecords(ctx, h, bare, repoQual, req.Branch)
+	if openErr == nil {
+		readyRaised = raiseReadyLine(ctx, h, req.Branch, store.Reviews(open), targetID, req.LanderULID)
+	}
 	var moveEvents []string
 	if mv := advanceLandedBranchOf(ctx, bare, req.Branch, store.Reviews(open)); openErr == nil && mv != nil {
 		if id := st.publishMoves(ctx, h, req.Repo, gitserver.CauseRepair, req.LanderULID, []gitserver.BranchMove{*mv}); id != "" {
@@ -841,4 +858,29 @@ func squashAuthors(plan *landing.Plan, landed []landing.LandedRec, landerAs stri
 		}
 	}
 	return out
+}
+
+// raiseReadyLine raises branch's ready line to target, the top of a land
+// request, when it sits below it in stack (the open stack, bottom first):
+// asking to land a review asks for it to be reviewed. It returns target
+// when the line moved, "" otherwise. The line is read outside a unit of
+// work, which the repo lock the land holds makes safe (every move of a
+// line takes it), so a land that leaves the line alone costs one round
+// trip. Best effort: a land never fails on the line, which a failed
+// write leaves where it was (logged).
+func raiseReadyLine(ctx context.Context, h *store.Handle, branch string, stack []*store.Review, target, landerULID string) string {
+	line, err := h.ReadyLine(ctx, branch)
+	if err == nil && !store.RaisesReadyLine(store.ReviewIDs(stack), line, target) {
+		return ""
+	}
+	if err == nil {
+		err = store.Apply(ctx, h, func(w store.Writer) error {
+			return w.SetReadyLine(ctx, branch, target, landerULID)
+		})
+	}
+	if err != nil {
+		log.WarnContext(ctx, "land: raise the ready line", "branch", branch, "target", target, "err", err)
+		return ""
+	}
+	return target
 }

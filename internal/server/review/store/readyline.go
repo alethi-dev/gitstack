@@ -39,6 +39,19 @@ func ReadyThrough(order []string, line string) string {
 	return line
 }
 
+// ReadyFlags says, for each review of stack (a stack's open reviews,
+// bottom first), whether it is ready under the line line. A review synced
+// from a GitHub pull request is always ready: GitHub's draft state, not
+// GitStack's line, says whether its author wants it read.
+func ReadyFlags(stack []*Review, line string) []bool {
+	n := ReadyCount(ReviewIDs(stack), line)
+	out := make([]bool, len(stack))
+	for i, r := range stack {
+		out[i] = i < n || r.Origin == "github-pr"
+	}
+	return out
+}
+
 // ReadyReviews reads branch's open stack, in manifest order (OpenStack),
 // and how many of its reviews, from the bottom, are ready: stack[:ready].
 // It is the read a check planner starts from.
@@ -94,26 +107,13 @@ func MarkDraftIn(ctx context.Context, w Writer, branch string, order []string, r
 	return ReadyThrough(order, old), line, nil
 }
 
-// RaiseReadyLineIn moves branch's line up to target when it sits below
-// it in order, through w: a land request through target marks it and
-// everything under it ready, and never lowers a line above it. raised
-// reports whether the line moved.
-func RaiseReadyLineIn(ctx context.Context, w Writer, branch string, order []string, target, byULID string) (raised bool, err error) {
+// RaisesReadyLine reports whether a land request through target moves
+// the line line up: when target is in order (a stack, bottom first) and
+// the line sits below it. Asking to land a review marks it and everything
+// under it ready, and never lowers a line above it.
+func RaisesReadyLine(order []string, line, target string) bool {
 	want := ReadyCount(order, target)
-	if want == 0 {
-		return false, nil
-	}
-	cur, err := w.ReadyLine(ctx, branch)
-	if err != nil {
-		return false, err
-	}
-	if ReadyCount(order, cur) >= want {
-		return false, nil
-	}
-	if err := w.SetReadyLine(ctx, branch, target, byULID); err != nil {
-		return false, err
-	}
-	return true, nil
+	return want > 0 && ReadyCount(order, line) < want
 }
 
 // ClearReadyLine removes branch's line through h, as a unit of work of its

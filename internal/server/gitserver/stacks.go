@@ -361,6 +361,10 @@ type LandResult struct {
 	// BranchKept is why it did not when asked to, "" otherwise.
 	BranchDeleted bool
 	BranchKept    string
+	// ReadyRaised is the review the land request raised the stack's
+	// ready line to (the land's top), "" when the line was there or
+	// above already.
+	ReadyRaised string
 }
 
 // LandedReview is one review a land merged and the commit it became.

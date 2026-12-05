@@ -80,6 +80,9 @@ func (s *Server) BranchManifest(ctx context.Context, req gitserver.BranchManifes
 		if canon == nil {
 			return out, nil // whole stack landed
 		}
+		if out.ReadyThrough, err = readyThroughOf(ctx, h, branch, out.Reviews); err != nil {
+			return gitserver.BranchManifest{}, &gitserver.StepError{Step: "ready_line", Err: err}
+		}
 		// A manifest pushed by a client that drops the base field (an older gs)
 		// still lands into the base its reviews carry: hand that base back,
 		// when it is one a manifest could carry (a valid branch name other than

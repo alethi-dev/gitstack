@@ -247,6 +247,64 @@ func (s *Server) Stack(ctx context.Context, repo gitserver.RepoID, branch string
 		if err != nil {
 			return gitserver.StackView{}, err
 		}
+		revs := make([]store.Review, len(out.Reviews))
+		for i, r := range out.Reviews {
+			revs[i] = r.Review
+		}
+		if out.ReadyThrough, err = readyThroughOf(ctx, h, branch, revs); err != nil {
+			return gitserver.StackView{}, err
+		}
+		return out, nil
+	})
+}
+
+// readyThroughOf is branch's ready line resolved against revs, the stack's
+// reviews in manifest order: the line's review when it is open among them,
+// "" (nothing ready) otherwise.
+func readyThroughOf(ctx context.Context, rd store.Reader, branch string, revs []store.Review) (string, error) {
+	line, err := readyLineOf(ctx, rd, branch)
+	if err != nil || line == "" {
+		return "", err
+	}
+	var open []string
+	for _, r := range revs {
+		if r.Status == store.StatusOpen {
+			open = append(open, r.ReviewID)
+		}
+	}
+	return store.ReadyThrough(open, line), nil
+}
+
+// readyLineOf is branch's stored ready line; "" for a branch no stack key
+// names (a record from before stack keys), which has none.
+func readyLineOf(ctx context.Context, rd store.Reader, branch string) (string, error) {
+	if refs.ValidStackKey(branch) != nil {
+		return "", nil
+	}
+	return rd.ReadyLine(ctx, branch)
+}
+
+// ReadyReviews implements gitserver.ReviewReads.
+func (s *Server) ReadyReviews(ctx context.Context, repo gitserver.RepoID, branch string) (gitserver.ReadyStack, error) {
+	ctx, endSpan := tracing.Start(ctx, "gitserver.ReadyReviews", attribute.String("repo", repo.String()))
+	defer endSpan()
+	if err := refs.ValidStackKey(branch); err != nil {
+		return gitserver.ReadyStack{}, &gitserver.Refusal{Code: "bad_request", Message: err.Error()}
+	}
+	return readBare(ctx, s, repo, func(bare string) (gitserver.ReadyStack, error) {
+		h, err := store.Open(ctx, store.Repo{ID: repo.ID, Bare: bare})
+		if err != nil {
+			return gitserver.ReadyStack{}, err
+		}
+		defer h.Close()
+		stack, ready, err := store.ReadyReviews(ctx, h, bare, repo.String(), branch)
+		if err != nil {
+			return gitserver.ReadyStack{}, err
+		}
+		out := gitserver.ReadyStack{Branch: branch, Ready: ready, Reviews: make([]store.Review, len(stack))}
+		for i, r := range stack {
+			out.Reviews[i] = *r
+		}
 		return out, nil
 	})
 }

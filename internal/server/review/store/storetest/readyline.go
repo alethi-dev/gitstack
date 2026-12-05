@@ -149,8 +149,8 @@ func testReadyLineFollowsLeavingReview(t *testing.T, f Fixture) {
 	}
 }
 
-// testReadyLineHelpers pins MarkReadyIn, MarkDraftIn and RaiseReadyLineIn
-// over a stack order.
+// testReadyLineHelpers pins MarkReadyIn and MarkDraftIn over a stack
+// order.
 func testReadyLineHelpers(t *testing.T, f Fixture) {
 	order := []string{"R1", "R2", "R3"}
 	step := func(fn func(ctx context.Context, w store.Writer) error) {
@@ -168,22 +168,9 @@ func testReadyLineHelpers(t *testing.T, f Fixture) {
 		t.Errorf("after ready R2: line = %q", got)
 	}
 	step(func(ctx context.Context, w store.Writer) error {
-		raised, err := store.RaiseReadyLineIn(ctx, w, "feat", order, "R1", authorA)
-		if raised {
-			t.Error("a land through R1 lowered the line from R2")
-		}
+		_, err := store.MarkReadyIn(ctx, w, "feat", order, "R3", authorA)
 		return err
 	})
-	step(func(ctx context.Context, w store.Writer) error {
-		raised, err := store.RaiseReadyLineIn(ctx, w, "feat", order, "R3", authorA)
-		if !raised {
-			t.Error("a land through R3 did not raise the line from R2")
-		}
-		return err
-	})
-	if got := readyLine(t, f.Handle, "feat"); got != "R3" {
-		t.Errorf("after the land through R3: line = %q", got)
-	}
 	step(func(ctx context.Context, w store.Writer) error {
 		old, line, err := store.MarkDraftIn(ctx, w, "feat", order, "R2", authorA)
 		if old != "R3" || line != "R1" {

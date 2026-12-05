@@ -35,6 +35,69 @@ type Reviews interface {
 	// stack's description, under the repo lock. ErrBranchNotFound when the
 	// repo has no such branch.
 	SetDescription(ctx context.Context, repo RepoID, branch, text, actorULID string) error
+	// SetReadyLine moves the ready line of the stack req.ReviewID is in,
+	// under the repo lock (docs/design/2026-12-05-policy-star-checks.md,
+	// The ready line): Ready marks the review and every review below it
+	// ready, and !Ready leaves only the reviews below it ready.
+	// ErrReviewNotFound when the review does not exist, a *Refusal
+	// (not_open) when it is not open in its stack.
+	SetReadyLine(ctx context.Context, req ReadyLineRequest) (ReadyLineResult, error)
+}
+
+// ReadyLineRequest moves a stack's ready line to ReviewID: through it
+// (Ready), or to just below it (!Ready), as ActorULID.
+type ReadyLineRequest struct {
+	Repo      RepoID
+	ReviewID  string
+	Ready     bool
+	ActorULID string
+}
+
+// ReadyLineResult is where a SetReadyLine left the line.
+type ReadyLineResult struct {
+	// Branch is the stack's branch (its stack key).
+	Branch string
+	// Before and ReadyThrough are the top ready review before and after
+	// the move, "" for none.
+	Before       string
+	ReadyThrough string
+	// NewlyReady are the reviews the move made ready, bottom first: their
+	// requested reviewers have just been asked to look.
+	NewlyReady []ReviewRecord
+}
+
+// ReadyStack is one branch's open stack and its ready line, for a reader
+// that acts only on ready reviews (the check planner).
+type ReadyStack struct {
+	Branch string
+	// Reviews is the open stack, bottom first, in manifest order.
+	Reviews []store.Review
+	// Ready counts the reviews from the bottom that are ready:
+	// Reviews[:Ready].
+	Ready int
+}
+
+// ReadyThrough is the top ready review's id, "" when nothing is ready.
+func (s ReadyStack) ReadyThrough() string {
+	if s.Ready == 0 {
+		return ""
+	}
+	return s.Reviews[s.Ready-1].ReviewID
+}
+
+// ReadyReviews are the stack's ready reviews, bottom first.
+func (s ReadyStack) ReadyReviews() []store.Review {
+	return s.Reviews[:s.Ready]
+}
+
+// IsReady reports whether reviewID is one of the stack's ready reviews.
+func (s ReadyStack) IsReady(reviewID string) bool {
+	for _, r := range s.ReadyReviews() {
+		if r.ReviewID == reviewID {
+			return true
+		}
+	}
+	return false
 }
 
 // ReviewReads is the read half of Reviews. Reads that depend on the repo's
@@ -113,6 +176,10 @@ type ReviewReads interface {
 	// Manifest is branch's stored manifest, parsed and validated; nil when
 	// the branch has none.
 	Manifest(ctx context.Context, repo RepoID, branch string) (*manifest.Manifest, error)
+	// ReadyReviews is branch's open stack and how much of it is ready.
+	// Only ready reviews have checks started, notify their requested
+	// reviewers and show on other people's dashboards.
+	ReadyReviews(ctx context.Context, repo RepoID, branch string) (ReadyStack, error)
 	// ReviewForCommit finds the landed review a commit reached its base
 	// branch through: the review whose landed commit it is, else the one
 	// whose landed range holds it (a commit a rebase land carried in, or
@@ -157,6 +224,9 @@ type BranchManifest struct {
 	Manifest *manifest.Manifest
 	// Reviews are the records of the manifest's rows, in order.
 	Reviews []store.Review
+	// ReadyThrough is the top ready review of the open stack, "" when
+	// nothing is ready: the open Reviews up to it are ready.
+	ReadyThrough string
 	// Config is the default branch's landing policy files, read when
 	// Manifest is set.
 	Config ConfigFiles
@@ -205,6 +275,10 @@ type ReviewSnapshot struct {
 	// Siblings are the branch's open reviews, the review itself
 	// included when open.
 	Siblings []ReviewRecord
+	// ReadyThrough is the top ready review of the branch's open stack,
+	// in Manifest order, "" when nothing is ready. It is part of the
+	// ETag.
+	ReadyThrough string
 	// SiblingProjections are the other siblings' projections: their
 	// LGTMs gate the stack's land, and their threads feed the page's
 	// stack-wide comment rail.
@@ -254,6 +328,9 @@ type StackView struct {
 	Manifest       *manifest.Manifest
 	Reviews        []ReviewRecord
 	Uncovered      *Segment
+	// ReadyThrough is the top ready review of the open Reviews, "" when
+	// nothing is ready.
+	ReadyThrough string
 }
 
 // Segment is a run of commits on a branch that no review covers yet.
@@ -311,6 +388,10 @@ type StackSummary struct {
 	Description string
 	// Stacked is true when the branch's manifest lists reviews.
 	Stacked bool
+	// ReadyLine is the review id the branch's ready line names, "" when
+	// it has none. It is not resolved against the stack: the app orders
+	// the open reviews itself (store.ReadyCount).
+	ReadyLine string
 	// Uncovered is the branch's commits above its manifest's top review,
 	// nil when there are none. Its Subject is the tip's.
 	Uncovered *Segment

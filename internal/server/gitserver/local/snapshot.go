@@ -91,6 +91,9 @@ func (s *Server) Snapshot(ctx context.Context, req gitserver.SnapshotRequest) (g
 			return snap, fmt.Errorf("siblings: %w", siblingsErr)
 		}
 		snap.Siblings = reviewRecords(siblings)
+		if snap.ReadyThrough, err = snapshotReadyThrough(ctx, h, rev.BranchName, snap.Manifest, siblings); err != nil {
+			return snap, fmt.Errorf("ready_line: %w", err)
+		}
 		// The other siblings' projections, from one read of their ops.
 		var others []projection.ReviewAuthor
 		for _, sib := range siblings {
@@ -382,6 +385,16 @@ func reviewETag(ctx context.Context, h *store.Handle, bare, reviewID, branch, ba
 	sum.Write([]byte(manifestBlob))
 	sum.Write([]byte("\n"))
 
+	// The ready line lives beside the records, and moving it changes
+	// which reviews of the stack the page shows as ready.
+	line, err := readyLineOf(ctx, h, branch)
+	if err != nil {
+		return "", err
+	}
+	sum.Write([]byte("ready:"))
+	sum.Write([]byte(line))
+	sum.Write([]byte("\n"))
+
 	// A missing .gitstack directory or an unborn base branch is simply "".
 	policyTree := ""
 	if baseBranch != "" {
@@ -391,6 +404,30 @@ func reviewETag(ctx context.Context, h *store.Handle, bare, reviewID, branch, ba
 	sum.Write([]byte(policyTree))
 
 	return `"` + hex.EncodeToString(sum.Sum(nil)[:16]) + `"`, nil
+}
+
+// snapshotReadyThrough is the branch's ready line resolved against its open
+// reviews (siblings) in the order of m, its manifest; with no manifest,
+// in their recorded positions.
+func snapshotReadyThrough(ctx context.Context, rd store.Reader, branch string, m *manifest.Manifest, siblings []store.Record) (string, error) {
+	open := map[string]store.Review{}
+	for _, r := range siblings {
+		open[r.Review.ReviewID] = *r.Review
+	}
+	var ordered []store.Review
+	if m != nil {
+		for _, row := range m.Reviews {
+			if r, ok := open[row.ReviewID]; ok {
+				ordered = append(ordered, r)
+			}
+		}
+	} else {
+		for _, r := range siblings {
+			ordered = append(ordered, *r.Review)
+		}
+		slices.SortStableFunc(ordered, func(a, b store.Review) int { return a.PositionInStack - b.PositionInStack })
+	}
+	return readyThroughOf(ctx, rd, branch, ordered)
 }
 
 // writeOpVersion hashes a review's op-log version one line at a time under

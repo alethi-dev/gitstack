@@ -320,6 +320,20 @@ func computeFacts(ctx context.Context, h *store.Handle, bare, baseBranch string,
 	for branch, d := range descs {
 		line(branch).Description = d.Description
 	}
+	// The ready lines, for the dashboards that show other people only
+	// the reviews ready for them. Only a branch with open reviews has any
+	// to show.
+	sctx, endStep = tracing.Start(ctx, "facts.ready_lines")
+	readyLines, err := h.ReadyLines(sctx)
+	endStep()
+	if err != nil {
+		return fmt.Errorf("ready lines: %w", err)
+	}
+	for branch, id := range readyLines {
+		if l, ok := lines[branch]; ok {
+			l.ReadyLine = id
+		}
+	}
 	for _, l := range lines {
 		facts.Stacks = append(facts.Stacks, *l)
 	}
