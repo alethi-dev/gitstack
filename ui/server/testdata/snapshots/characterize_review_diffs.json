@@ -16,8 +16,7 @@
       },
       "HasManifest": false,
       "Description": "",
-      "DescriptionHTML": "",
-      "CanEditDescription": false
+      "DescriptionHTML": ""
     }
   },
   "branch_stack/feat": {
@@ -100,8 +99,7 @@
       },
       "HasManifest": true,
       "Description": "Greeter farewell, then **fill** big.",
-      "DescriptionHTML": "\u003cp\u003eGreeter farewell, then \u003cstrong\u003efill\u003c/strong\u003e big.\u003c/p\u003e\n",
-      "CanEditDescription": false
+      "DescriptionHTML": "\u003cp\u003eGreeter farewell, then \u003cstrong\u003efill\u003c/strong\u003e big.\u003c/p\u003e\n"
     }
   },
   "branch_stack/missing": {
@@ -121,8 +119,7 @@
       },
       "HasManifest": false,
       "Description": "",
-      "DescriptionHTML": "",
-      "CanEditDescription": false
+      "DescriptionHTML": ""
     }
   },
   "branch_stack/rec": {
@@ -174,8 +171,7 @@
       },
       "HasManifest": true,
       "Description": "",
-      "DescriptionHTML": "",
-      "CanEditDescription": false
+      "DescriptionHTML": ""
     }
   },
   "branch_stack/solo2": {
@@ -227,8 +223,7 @@
       },
       "HasManifest": true,
       "Description": "",
-      "DescriptionHTML": "",
-      "CanEditDescription": false
+      "DescriptionHTML": ""
     }
   },
   "r1-ps1-default": {

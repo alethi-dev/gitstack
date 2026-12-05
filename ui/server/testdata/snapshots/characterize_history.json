@@ -46,8 +46,7 @@
     },
     "HasManifest": true,
     "Description": "Top file, landed already.",
-    "DescriptionHTML": "\u003cp\u003eTop file, landed already.\u003c/p\u003e\n",
-    "CanEditDescription": false
+    "DescriptionHTML": "\u003cp\u003eTop file, landed already.\u003c/p\u003e\n"
   },
   "branch_stack/missing": {
     "BranchName": "missing",
@@ -64,8 +63,7 @@
     },
     "HasManifest": false,
     "Description": "",
-    "DescriptionHTML": "",
-    "CanEditDescription": false
+    "DescriptionHTML": ""
   },
   "branch_stack/solo": {
     "BranchName": "solo",
@@ -114,8 +112,7 @@
     },
     "HasManifest": true,
     "Description": "",
-    "DescriptionHTML": "",
-    "CanEditDescription": false
+    "DescriptionHTML": ""
   },
   "branch_stack/stack": {
     "BranchName": "stack",
@@ -195,8 +192,7 @@
     },
     "HasManifest": true,
     "Description": "Shout line two, then add the lib.\n\nThe second paragraph is detail.",
-    "DescriptionHTML": "\u003cp\u003eShout line two, then add the lib.\u003c/p\u003e\n\u003cp\u003eThe second paragraph is detail.\u003c/p\u003e\n",
-    "CanEditDescription": false
+    "DescriptionHTML": "\u003cp\u003eShout line two, then add the lib.\u003c/p\u003e\n\u003cp\u003eThe second paragraph is detail.\u003c/p\u003e\n"
   },
   "commit_landed/c1": null,
   "commit_landed/c4": {
