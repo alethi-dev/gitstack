@@ -527,6 +527,7 @@ func run(ctx context.Context) (Output, error) {
 	srv.WithCIConnectors(ciConnectors(cfg.Config, srv))
 	srv.StartCIPoll(ctx)
 	srv.StartCIDelivery(ctx)
+	srv.StartCheckDeadlines(ctx)
 	srv.StartIssueCloses(ctx)
 	srv.StartIssueEmail(ctx, dbn.DB)
 	srv.StartHealthEmit(ctx)
