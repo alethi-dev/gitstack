@@ -494,7 +494,9 @@ export function ReviewPane(props: { reviews: HomeReview[]; top?: Node; beatMs?: 
             <span style={{ "margin-left": "auto", color: "var(--c-add)" }}>
               +{review().adds}
               {review().dels > 0 && (
-                <span style={{ color: "#ef6f6c", "margin-left": "4px" }}>-{review().dels}</span>
+                <span style={{ color: "var(--c-del)", "margin-left": "4px" }}>
+                  -{review().dels}
+                </span>
               )}
             </span>
           </div>
@@ -698,7 +700,9 @@ export function ReviewPane(props: { reviews: HomeReview[]; top?: Node; beatMs?: 
               <span style={{ "font-size": "11px" }}>
                 <span style={{ color: "var(--c-add)" }}>+{review().adds}</span>
                 {review().dels > 0 && (
-                  <span style={{ color: "#ef6f6c", "margin-left": "6px" }}>-{review().dels}</span>
+                  <span style={{ color: "var(--c-del)", "margin-left": "6px" }}>
+                    -{review().dels}
+                  </span>
                 )}
               </span>
             </button>

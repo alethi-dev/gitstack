@@ -17,7 +17,8 @@
 //   - The live demo loads into an iframe once it nears the viewport, behind
 //     a shield that keeps wheel and touch scrolling on this page. Its tour
 //     plays by itself while the frame is on screen, with a chapter strip
-//     under it, and stops when the visitor takes the demo over.
+//     under it, and stops when the visitor takes the demo over. A theme
+//     switch on this page switches the frame's too.
 //   - The pricing comparison <details> animates open and closed; the
 //     install field copies its command.
 //
@@ -553,6 +554,25 @@
     btn.querySelector(".word").textContent = resting ? "Play" : "Pause";
     btn.setAttribute("aria-label", resting ? "Play" : "Pause");
   }
+
+  // The demo frame is a console page on this origin, themed from the
+  // gs_theme cookie when it loads. A theme switch here (theme.js) writes
+  // the cookie and this page's data-theme; copying the attribute into the
+  // frame switches a demo already loaded as well. On other pages, after a
+  // boosted visit, there is no frame and this does nothing.
+  new MutationObserver(function () {
+    var iframe = document.querySelector("[data-home-demo-frame] iframe");
+    var theme = document.documentElement.getAttribute("data-theme");
+    var doc = null;
+    try {
+      doc = iframe && iframe.contentDocument;
+    } catch (err) {
+      return;
+    }
+    if (doc && doc.documentElement && theme) {
+      doc.documentElement.setAttribute("data-theme", theme);
+    }
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
   // A hidden tab pauses the tour; showing it again resumes it, if the frame
   // is still on screen.
