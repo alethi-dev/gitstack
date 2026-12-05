@@ -3491,6 +3491,24 @@ the dashboard's two `RepoFacts` batches checked every repo again (24
 against 32). `TestARequestsPrimeChecksManyReposInOneRead` (`repocache`)
 pins one round trip for a request's reads of three current caches.
 
+## The ready line's queries (2026-12-05)
+
+The ready line (docs/design/2026-12-05-policy-star-checks.md, The ready
+line) is a row per stack in `stack_ready_lines`, and three core flows
+read or write it. Each rise is the line's own query; none is a repeat.
+
+| Step | Was | Now | Why |
+|---|---|---|---|
+| Review read (first, steady, warm), review pages | n, m | n+1, m+1 | the review's stack's line, which says whether it is ready (`ReadyLine`) |
+| Repo home (cold) | 17, 10 | 18, 11 | the repo's lines, one read for every stack listed (`ReadyLines`) |
+| Land | 29, 25 | 31, 27 | the land request raises the line to what it lands: the line's read and its write |
+
+The warm repo home still measures 15, 8, its old budget. The dashboard and the queue count read every repo's
+lines in the batch they already make (`ReadyLinesOf`), so pages over
+many repos pay one query, not one a repo. The entity cache does not hold
+the line: it moves with every `gs stack ready`, and a stale line would
+show a draft on someone else's dashboard.
+
 ## Rerunning the baseline
 
 Run with `posthog-cli api call execute-sql` (outside the agent

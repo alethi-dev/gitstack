@@ -13,7 +13,8 @@ import (
 
 // TestReviewsReadyMovesTheLine drives POST .../reviews/{id}/ready over a
 // two-review stack and reads the line back from the branch manifest:
-// nothing ready at first, ready R1 then R2, draft R2 then R1.
+// nothing ready at first, ready R1 then R2, draft R2 then R1, then the
+// undo that puts both back and notifies no one.
 func TestReviewsReadyMovesTheLine(t *testing.T) {
 	t.Parallel()
 	ts, srv := newTestServer(t)
@@ -38,10 +39,11 @@ func TestReviewsReadyMovesTheLine(t *testing.T) {
 	must(t, newGitCmd(bare, "update-ref", "refs/gitstack/branches/feat/manifest", strings.TrimSpace(string(blobOut))))
 	storetest.RecordManifest(t, bare, "feat")
 	tips := []string{c1, c2}
+	reviewers := [][]string{nil, {"tester"}}
 	for i, id := range []string{"R1", "R2"} {
 		seedReview(t, srv.cfg.RepoRoot, "tester", "demo", &store.Review{
 			ReviewID: id, Repo: "tester/demo", BranchName: "feat", BaseBranch: "main",
-			PositionInStack: i + 1, AuthorULID: "01HPABCDEFGHJKMNPQRSTVWXYZ",
+			PositionInStack: i + 1, AuthorULID: "01HPABCDEFGHJKMNPQRSTVWXYZ", ReviewerULIDs: reviewers[i],
 			Title: id, Status: store.StatusOpen,
 			CreatedAt: "2026-05-17T10:00:00Z", DefaultMergeKind: store.MergeKindSquash,
 			Patchsets: []store.Patchset{{Num: 1, Kind: "initial", BaseSHA: baseSHA, TipSHA: tips[i]}},
@@ -89,11 +91,33 @@ func TestReviewsReadyMovesTheLine(t *testing.T) {
 		return out
 	}
 
+	// notified flattens a move's notified field: "R2:a,b R3:c".
+	notified := func(out map[string]any) string {
+		t.Helper()
+		list, ok := out["notified"].([]any)
+		if !ok {
+			t.Fatalf("no notified list in %v", out)
+		}
+		var parts []string
+		for _, n := range list {
+			m, _ := n.(map[string]any)
+			var who []string
+			rs, _ := m["reviewers"].([]any)
+			for _, h := range rs {
+				who = append(who, h.(string))
+			}
+			parts = append(parts, m["review_id"].(string)+":"+strings.Join(who, ","))
+		}
+		return strings.Join(parts, " ")
+	}
+
 	if through, ready := readLine(); through != "" || ready["R1"] || ready["R2"] {
 		t.Fatalf("new stack: ready_through %q, ready %v; want nothing ready", through, ready)
 	}
 	if out := move("R1", true); out["ready_through"] != "R1" || out["ready_before"] != "" {
 		t.Errorf("ready R1 = %v", out)
+	} else if got := notified(out); got != "R1:" {
+		t.Errorf("ready R1 notified = %q, want R1 with no reviewers", got)
 	}
 	if through, ready := readLine(); through != "R1" || !ready["R1"] || ready["R2"] {
 		t.Errorf("after ready R1: %q %v", through, ready)
@@ -101,6 +125,9 @@ func TestReviewsReadyMovesTheLine(t *testing.T) {
 	out := move("R2", true)
 	if newly, _ := out["newly_ready"].([]any); len(newly) != 1 || newly[0] != "R2" {
 		t.Errorf("ready R2 newly_ready = %v, want [R2]", out["newly_ready"])
+	}
+	if got := notified(out); got != "R2:tester" {
+		t.Errorf("ready R2 notified = %q, want R2:tester", got)
 	}
 	if out := move("R2", false); out["ready_through"] != "R1" {
 		t.Errorf("draft R2 = %v, want ready_through R1", out)
@@ -112,6 +139,15 @@ func TestReviewsReadyMovesTheLine(t *testing.T) {
 	}
 	if through, _ := readLine(); through != "" {
 		t.Errorf("after draft R1: ready_through %q", through)
+	}
+	// Putting the line back at once undoes the draft: R1 and R2 were ready
+	// moments ago, so no one hears of them again.
+	out = move("R2", true)
+	if restored, _ := out["restored"].([]any); len(restored) != 2 || restored[0] != "R1" || restored[1] != "R2" {
+		t.Errorf("undo restored = %v, want [R1 R2]", out["restored"])
+	}
+	if got := notified(out); got != "" {
+		t.Errorf("undo notified = %q, want no one", got)
 	}
 
 	res := authedPost(t, ts.URL+"/api/v1/repos/tester/demo/reviews/R9/ready", `{"ready":true}`)

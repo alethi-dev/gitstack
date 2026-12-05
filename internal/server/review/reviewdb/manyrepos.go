@@ -98,7 +98,7 @@ func (db *DB) readyLines(ctx context.Context, keys []string) (map[string]map[str
 	ctx, cancel := context.WithTimeout(ctx, db.queryTimeout)
 	defer cancel()
 	rows, err := db.pool.Query(ctx,
-		`SELECT repo_id, branch, num FROM stack_ready_lines WHERE repo_id = ANY($1)`, keys)
+		`SELECT repo_id, branch, num FROM stack_ready_lines WHERE repo_id = ANY($1) AND num IS NOT NULL`, keys)
 	if err != nil {
 		return nil, transient(fmt.Errorf("reviewdb: ready lines: %w", err))
 	}

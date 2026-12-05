@@ -150,7 +150,7 @@ func testReadyLineFollowsLeavingReview(t *testing.T, f Fixture) {
 }
 
 // testReadyLineHelpers pins MarkReadyIn and MarkDraftIn over a stack
-// order.
+// order, and a move back up right after a draft reading as its undo.
 func testReadyLineHelpers(t *testing.T, f Fixture) {
 	order := []string{"R1", "R2", "R3"}
 	step := func(fn func(ctx context.Context, w store.Writer) error) {
@@ -158,9 +158,9 @@ func testReadyLineHelpers(t *testing.T, f Fixture) {
 		apply(t, f.Handle, fn)
 	}
 	step(func(ctx context.Context, w store.Writer) error {
-		old, err := store.MarkReadyIn(ctx, w, "feat", order, "R2", authorA)
-		if old != "" {
-			t.Errorf("MarkReadyIn old = %q, want none", old)
+		old, undone, err := store.MarkReadyIn(ctx, w, "feat", order, "R2", authorA)
+		if old != "" || undone != "" {
+			t.Errorf("MarkReadyIn old, undone = %q, %q, want none", old, undone)
 		}
 		return err
 	})
@@ -168,7 +168,7 @@ func testReadyLineHelpers(t *testing.T, f Fixture) {
 		t.Errorf("after ready R2: line = %q", got)
 	}
 	step(func(ctx context.Context, w store.Writer) error {
-		_, err := store.MarkReadyIn(ctx, w, "feat", order, "R3", authorA)
+		_, _, err := store.MarkReadyIn(ctx, w, "feat", order, "R3", authorA)
 		return err
 	})
 	step(func(ctx context.Context, w store.Writer) error {
@@ -178,6 +178,25 @@ func testReadyLineHelpers(t *testing.T, f Fixture) {
 		}
 		return err
 	})
+	// Moving it back up at once undoes the draft: it says R3 was the line
+	// the draft took away. Doing so again is a plain move.
+	step(func(ctx context.Context, w store.Writer) error {
+		_, undone, err := store.MarkReadyIn(ctx, w, "feat", order, "R3", authorA)
+		if undone != "R3" {
+			t.Errorf("ready R3 after draft R2: undone = %q, want R3", undone)
+		}
+		return err
+	})
+	step(func(ctx context.Context, w store.Writer) error {
+		_, line, err := store.MarkDraftIn(ctx, w, "feat", order, "R2", authorA)
+		if line != "R1" {
+			t.Errorf("draft R2 again: line = %q", line)
+		}
+		return err
+	})
+	if from, _, err := f.Handle.ReadyLineLowered(context.Background(), "feat"); err != nil || from != "R3" {
+		t.Errorf("ReadyLineLowered = %q, %v; want R3", from, err)
+	}
 	step(func(ctx context.Context, w store.Writer) error {
 		_, line, err := store.MarkDraftIn(ctx, w, "feat", order, "R1", authorA)
 		if line != "" {
@@ -187,5 +206,20 @@ func testReadyLineHelpers(t *testing.T, f Fixture) {
 	})
 	if got := readyLine(t, f.Handle, "feat"); got != "" {
 		t.Errorf("after draft R1: line = %q, want none", got)
+	}
+	if lines, err := f.Handle.ReadyLines(context.Background()); err != nil || len(lines) != 0 {
+		t.Errorf("ReadyLines with nothing ready = %v, %v; want none", lines, err)
+	}
+	// Drafts in a row (R2, then R1) are undone together: the note keeps
+	// R3, the highest line either took away.
+	step(func(ctx context.Context, w store.Writer) error {
+		_, undone, err := store.MarkReadyIn(ctx, w, "feat", order, "R1", authorA)
+		if undone != "R3" {
+			t.Errorf("ready R1 after drafts R2, R1: undone = %q, want R3", undone)
+		}
+		return err
+	})
+	if from, _, err := f.Handle.ReadyLineLowered(context.Background(), "feat"); err != nil || from != "" {
+		t.Errorf("ReadyLineLowered after a move up = %q, %v; want none", from, err)
 	}
 }

@@ -463,6 +463,22 @@ func (w lazyWriter) ReadyLine(ctx context.Context, branch string) (string, error
 	return rw.ReadyLine(ctx, branch)
 }
 
+func (w lazyWriter) ReadyLineLowered(ctx context.Context, branch string) (string, time.Time, error) {
+	rw, err := w.records.writer()
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	return rw.ReadyLineLowered(ctx, branch)
+}
+
+func (w lazyWriter) NoteReadyLineLowered(ctx context.Context, branch, from string) error {
+	rw, err := w.records.writer()
+	if err != nil {
+		return err
+	}
+	return rw.NoteReadyLineLowered(ctx, branch, from)
+}
+
 func (w lazyWriter) ReadyLines(ctx context.Context) (map[string]string, error) {
 	rw, err := w.records.writer()
 	if err != nil {

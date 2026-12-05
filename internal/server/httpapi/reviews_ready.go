@@ -1,9 +1,11 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/go-chi/chi/v5"
 
@@ -11,6 +13,8 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo"
+	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
 // handleReviewsReady serves POST .../reviews/{review_id}/ready, which moves
@@ -21,9 +25,13 @@ import (
 // stack may move its line (requireWriteOrOwnLane), agent tokens included.
 //
 // The answer is the line after the move, ready_through ("" when nothing is
-// ready), the line before it, ready_before, and newly_ready, the reviews
-// the move made ready, bottom first. Those reviews now show on other
-// people's dashboards, and their requested reviewers' queues.
+// ready), the line before it, ready_before, newly_ready and
+// no_longer_ready, the reviews the move made ready or took out of ready,
+// bottom first, restored, the newly ready reviews a draft took out of
+// ready within store.ReadyUndoWindow (an undo, which notifies no one
+// again), and notified, each other newly ready review with its requested
+// reviewers' handles. Newly ready reviews now show on other people's
+// dashboards, and their requested reviewers' queues.
 func (s *Server) handleReviewsReady(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Ready *bool `json:"ready"`
@@ -63,19 +71,48 @@ func (s *Server) handleReviewsReady(w http.ResponseWriter, r *http.Request) {
 	for _, rec := range res.NewlyReady {
 		newly = append(newly, rec.Review.ReviewID)
 	}
-	lowered := res.NoLongerReady
-	if lowered == nil {
-		lowered = []string{}
+	orNone := func(ids []string) []string {
+		if ids == nil {
+			return []string{}
+		}
+		return ids
 	}
 	body := map[string]any{
 		"branch":          res.Branch,
 		"ready_through":   res.ReadyThrough,
 		"ready_before":    res.Before,
 		"newly_ready":     newly,
-		"no_longer_ready": lowered,
+		"no_longer_ready": orNone(res.NoLongerReady),
+		"restored":        orNone(res.Restored),
+		"notified":        s.readyNotified(r.Context(), res),
 	}
 	s.publishReviewEventOnBranch(repoRec.RepoID(), res.Branch, reviewID, EventReadyLine, body)
 	writeJSON(w, 200, body)
+}
+
+// readyNotified is the notified field of a line move's answer: each newly
+// ready review the move did not restore, with the handles of its
+// requested reviewers, whose queues it now shows in. A restored review
+// was in those queues moments ago, so putting it back notifies no one.
+func (s *Server) readyNotified(ctx context.Context, res gitserver.ReadyLineResult) []map[string]any {
+	var revs []*store.Review
+	for _, rec := range res.NewlyReady {
+		if !slices.Contains(res.Restored, rec.Review.ReviewID) {
+			revs = append(revs, &rec.Review)
+		}
+	}
+	ids := s.identitiesFor(ctx, revs...)
+	out := make([]map[string]any, 0, len(revs))
+	for _, rev := range revs {
+		handles := []string{}
+		for _, id := range aggregate.ResolveReviewers(ctx, ids.deps, rev.ReviewerULIDs) {
+			if id.Handle != "" {
+				handles = append(handles, id.Handle)
+			}
+		}
+		out = append(out, map[string]any{"review_id": rev.ReviewID, "reviewers": handles})
+	}
+	return out
 }
 
 // EventReadyLine is the live event a move of a stack's ready line

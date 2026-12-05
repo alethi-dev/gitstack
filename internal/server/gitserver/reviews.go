@@ -68,6 +68,11 @@ type ReadyLineResult struct {
 	// draft) took out of ready, bottom first. A check planner cancels
 	// their checks and requests the batch checks on the new line's tip.
 	NoLongerReady []string
+	// Restored are the ids of the NewlyReady reviews a move down took out
+	// of ready within store.ReadyUndoWindow: the move undoes it, and
+	// notifies none of their reviewers again. The rest of NewlyReady
+	// notify.
+	Restored []string
 }
 
 // Lowered reports whether the move took reviews out of ready.

@@ -382,10 +382,11 @@ func (s *Server) SetReadyLine(ctx context.Context, req gitserver.ReadyLineReques
 		return gitserver.ReadyLineResult{}, &gitserver.Refusal{Code: "not_open", Message: req.ReviewID + " is not open in the stack on " + branch}
 	}
 	res := gitserver.ReadyLineResult{Branch: branch}
+	undone := ""
 	if err := store.Apply(ctx, h, func(w store.Writer) error {
 		var err error
 		if req.Ready {
-			res.Before, err = store.MarkReadyIn(ctx, w, branch, order, req.ReviewID, req.ActorULID)
+			res.Before, undone, err = store.MarkReadyIn(ctx, w, branch, order, req.ReviewID, req.ActorULID)
 			res.ReadyThrough = req.ReviewID
 		} else {
 			res.Before, res.ReadyThrough, err = store.MarkDraftIn(ctx, w, branch, order, req.ReviewID, req.ActorULID)
@@ -396,6 +397,12 @@ func (s *Server) SetReadyLine(ctx context.Context, req gitserver.ReadyLineReques
 	}
 	res.NewlyReady = newlyReady(stack, res.Before, res.ReadyThrough)
 	res.NoLongerReady = noLongerReady(stack, res.Before, res.ReadyThrough)
+	// An undo puts back the reviews a draft took out of ready moments ago.
+	for i, r := range res.NewlyReady {
+		if i+store.ReadyCount(order, res.Before) < store.ReadyCount(order, undone) {
+			res.Restored = append(res.Restored, r.Review.ReviewID)
+		}
+	}
 	return res, nil
 }
 
