@@ -16,9 +16,9 @@ var docPages = []string{
 	"../../marketing/content/docs/17-policy-star.md",
 }
 
-// pythonBlock is a fenced python block: its highlighted line, if any
-// (```python {4}), and its text.
-var pythonBlock = regexp.MustCompile("(?s)```python(?: \\{(\\d+)[^}]*\\})?\n(.*?)```")
+// policyBlock is a fenced starlark (or python) block: its highlighted
+// line, if any (```starlark {4}), and its text.
+var policyBlock = regexp.MustCompile("(?s)```(?:starlark|python)(?: \\{(\\d+)[^}]*\\})?\n(.*?)```")
 
 // Every example in the docs that defines review(r) compiles and runs, on a
 // review that takes each recipe's branches and on one that takes none, so
@@ -32,7 +32,7 @@ func TestDocsExamplesRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for i, m := range pythonBlock.FindAllSubmatch(b, -1) {
+		for i, m := range policyBlock.FindAllSubmatch(b, -1) {
 			src := m[2]
 			if !strings.Contains(string(src), "def review(") {
 				continue
