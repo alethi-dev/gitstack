@@ -69,10 +69,13 @@ gs commit -m "policy: landing rules as code" --review -t "policy: move the landi
 Two things to know before you push:
 
 - `policy.star` replaces some keys of `policy.toml`: `min_lgtms`, path
-  rules, `require_requested_reviewers`, `cla` and `[checks] required`.
-  Remove them from `policy.toml` in the same review. A policy that sets
-  one in both places is invalid and refuses lands, so no rule is silently
-  ignored. See [Moving from policy.toml](#moving-from-policytoml).
+  rules, `require_requested_reviewers`, `cla` and `[checks] required`,
+  and `checks.toml` with them. Remove them in the same review. A policy
+  that sets one in both places is invalid, so no rule is silently
+  ignored: until it's fixed, only a repo owner can land. See
+  [Moving from policy.toml](#moving-from-policytoml).
+- The script replaces `min_lgtms` outright. A policy with no `lgtms()`
+  needs no LGTMs.
 - `policy.star` is owner-controlled, like `policy.toml`. A review that
   changes it needs an LGTM from a repo owner other than its author.
 
@@ -82,15 +85,20 @@ Two things to know before you push:
 review of your current stack, so you see what each one would need before
 anyone else does. It needs no server:
 
+With the first policy above plus the
+[migration](#keep-migrations-append-only) and
+[TODO](#warn-about-todos) recipes, a two-review stack prints each
+requirement in the order the script returned it:
+
 ```text
 $ gs policy check
 R41  schema: add the repos.tagline column
-  needs  check("build-and-test")
   needs  lgtms(1)
+  needs  check("build-and-test")
   blocks Migration changed: db/migrations/00012_repos.sql (Migrations are append-only: add a new one instead.)
 R42  repos: show the tagline
-  needs  check("build-and-test")
   needs  lgtms(1)
+  needs  check("build-and-test")
   warns  TODO added: ui/repo_header.go
 ```
 
@@ -164,8 +172,10 @@ def review(r):
     return reqs
 ```
 
-Until it's met, the review reads `auth: needs an LGTM (security) or needs
-1 more LGTM (1 of 2)`.
+With one LGTM from outside security, the review reads `auth: needs an
+LGTM (security) or needs 1 more LGTM (1 of 2)`. A group member's LGTM
+counts only if they can approve the review (a writer, an owner or an org
+member), the same as anyone's.
 
 ### Checks only where they matter
 
@@ -336,13 +346,15 @@ detail. Write them for that layout:
 - **Detail**: what to do about it, or why the rule exists. Leave it out
   when the message says it all.
 
-`gs stack`, `gs policy check` and refusals print all three on one line:
+`gs policy check` prints all three on one line:
 `Migration changed: db/migrations/00012_repos.sql (Migrations are
-append-only: add a new one instead.)`.
+append-only: add a new one instead.)`. `gs stack` and a refused
+`gs submit` print the message and path.
 
 `lgtms()` and the other requirements word themselves: `needs an LGTM`,
-`needs an owner's LGTM`, `needs 1 more LGTM (1 of 2, billing)`. A `reason`
-adds the why in brackets.
+`needs an owner's LGTM`, `needs 1 more LGTM (1 of 2, billing)`. A
+`reason` takes the place of the group names in brackets, and leads an
+`any_of()` or `all_of()`: `auth: needs ... or needs ...`.
 
 ## When the script breaks
 
@@ -372,13 +384,15 @@ R43  billing: retry failed charges
 To fix it, a repo owner lands a review that changes `policy.star`; that
 land goes through under the default rules. A review that changes
 `policy.star` is also checked against its own new version, and is blocked
-when that fails, so a broken script can't land by accident. Run
-`gs policy check` before pushing one.
+when that fails, so a writer can't land a broken script by accident. A
+repo owner's land bypasses that check, as it bypasses the script's LGTMs
+and blocks, so run `gs policy check` before landing one.
 
 Common causes:
 
 - Reading a key a dict doesn't have: `c.trailers["Ticket"]`. Use
-  `c.trailers.get("Ticket")`.
+  `c.trailers.get("Ticket")`. Trailer keys match as written, so
+  `ticket:` in a commit is not `"Ticket"`.
 - Top-level `if` or `for`: Starlark allows them only inside a function.
   Put them in `review(r)` or a helper.
 - Calling `diff()` on a file from `r.stack_files`. Only `r.files` has
@@ -394,7 +408,7 @@ equivalent:
 | `policy.toml` | `policy.star` |
 | --- | --- |
 | `min_lgtms = 2` | `lgtms(2)` |
-| `[[approvals.rules]]` with `paths = ["billing/**"]`, `min_lgtms = 1`, `owners = true` | `if r.touches("billing/**"): reqs.append(lgtms(1, by = OWNERS, reason = "billing"))` |
+| `[[approvals.rules]]` with `paths = ["billing/**"]`, `owner_lgtm = true` | `if r.touches("billing/**"): reqs.append(lgtms(1, by = OWNERS, reason = "billing"))` |
 | `require_requested_reviewers = true` | `reviewers()` |
 | `cla = "CLA.md"` | `if r.is_lane: reqs.append(signed("CLA.md"))` |
 | `[checks] required = ["build", "lint"]` | `check("build")`, `check("lint")` |

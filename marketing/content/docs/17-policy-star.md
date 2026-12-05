@@ -91,6 +91,7 @@ it, with `set()` added:
 | `author_email` | string | The commit's author email, as written in the commit. |
 | `trailers` | dict | Trailer key to a list of values: `c.trailers.get("Ticket")`. |
 
+Trailer keys match as written: a commit's `ticket:` is not `"Ticket"`.
 Commit authors, emails and trailers are text anyone can write. Use them for
 bookkeeping, never to decide who approved.
 
@@ -129,7 +130,7 @@ checked, so `lgtms(1)` and `lgtms(2)` together need two.
 | `any_of(req, ..., reason = "")` | Any one of the nested requirements is met. |
 | `all_of(req, ..., reason = "")` | All of the nested requirements are met. |
 | `check(name, reason = "")` | The check passes on the commit being landed. |
-| `signed(path, reason = "")` | In a lane, its owner agreed to the file at `path` on the base branch, and authored its commits. Always met outside a lane. |
+| `signed(path, reason = "")` | In a lane, its owner agreed to the file at `path` on the base branch, and every commit is authored with the lane owner's or a writer's email. Always met outside a lane. |
 | `block(message, path = "", detail = "")` | Never: the review can't land. |
 | `warn(message, path = "", detail = "")` | Always. It shows on the review page and in `gs stack`. |
 
@@ -143,7 +144,9 @@ checked, so `lgtms(1)` and `lgtms(2)` together need two.
   such as `"buildkite:deploy"`, pins it to one kind of service. A land
   needs every check any review in it asks for, judged on the land's top
   commit, whether or not the repo runs CI on GitStack. `[checks] enabled`
-  in `policy.toml`, when set, still turns the checks gate on or off.
+  in `policy.toml`, when set, still turns the checks gate on or off. A
+  skipped run counts as passing, and a run from a fork never meets a
+  check.
 - `signed()` can name only one file across a review's result.
 - For `block()` and `warn()`, `message` names the problem in a few words
   ("Migration changed"), `path` is the file it's about, and `detail` says
@@ -158,7 +161,7 @@ checked, so `lgtms(1)` and `lgtms(2)` together need two.
 | `OWNERS` | The repo's owner and owner collaborators. |
 | `HUMANS` | An LGTM given with a person's token. |
 | `AGENTS` | An LGTM given with an agent token (`gs login --agent`). |
-| `group("alice", "bob", name = "security")` | Those handles. A handle with no account matches no one. |
+| `group("alice", "bob", name = "security")` | Those handles, among the people who can approve the review: a member who is a reader counts for no one. A handle with no account matches no one. |
 
 `name` labels a group in messages; without it, its handles do. A group is
 not a list: combine groups with `by = [...]`.
@@ -169,8 +172,10 @@ approves the author's review.
 
 ## How unmet requirements read
 
-Each unmet requirement is worded from its kind, its `reason`, and the
-names of its groups other than `WRITERS`:
+Each unmet requirement is worded from its kind and the names of its
+groups other than `WRITERS`, in brackets. A `reason` takes the place of
+the group names, and on `any_of()` and `all_of()` it leads the line
+instead:
 
 | Requirement | Reads |
 | --- | --- |
@@ -191,7 +196,7 @@ The verdict's code is the first unmet requirement's, in this order:
 | Code | From |
 | --- | --- |
 | `policy_blocked` | A `block()`, or a review whose own `policy.star` fails (see [Failures](#failures)). |
-| `owners_approval_required` | An `lgtms()` with `OWNERS` in `by`. |
+| `owners_approval_required` | An `lgtms()` with `OWNERS` in `by`, or a review that changes `policy.star`, `policy.toml`, `checks.toml` or the `signed()` file, which always needs an owner's LGTM. |
 | `no_lgtm` | Any other `lgtms()`, `any_of()` or `all_of()`. |
 | `reviewers_pending` | `reviewers()`. |
 
@@ -206,8 +211,8 @@ GitStack cleans what a script returns before showing it anywhere:
 - Control characters and text-direction controls become `�`; line breaks
   and tabs become spaces.
 - Each message, path, detail, reason and error is cut at 300 characters.
-- A review lists at most 20 needs and 20 warnings, then a count of the
-  rest.
+- A review lists at most 20 needs and 20 warnings: past that, 19 of them
+  and a line counting the rest.
 - A result of more than 1,000 requirements, nested ones included, fails
   the script.
 
@@ -252,8 +257,16 @@ A review whose change can't be read is `policy_unavailable`.
 ## Owner bypass
 
 With `owners_bypass = true` in `policy.toml` (the default), a repo owner
-may land without meeting the script's requirements. Their warnings still
-show. The bypass never skips a failing script, and automerge never uses it.
+may land without meeting the script's `lgtms()`, `reviewers()` and
+`block()` requirements, or the self-check of a review that changes
+`policy.star`. A site admin may too, even with `owners_bypass = false`.
+
+- `check()` and `signed()` still gate the land. An owner skips required
+  checks only by asking to, with `gs submit --skip-checks`.
+- The script's warnings still show.
+- The bypass never gets past a script that fails, except an owner's land
+  of its fix (see [Failures](#failures)).
+- Automerge never uses it.
 
 ## gs policy check
 
