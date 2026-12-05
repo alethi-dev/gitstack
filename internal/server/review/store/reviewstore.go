@@ -317,6 +317,7 @@ func mutateRecord(ctx context.Context, w Writer, reviewID string, mutate func(*R
 		if err != nil {
 			return nil, "", err
 		}
+		was := r.Status
 		if err := mutate(r); err != nil {
 			return nil, "", err
 		}
@@ -328,6 +329,14 @@ func mutateRecord(ctx context.Context, w Writer, reviewID string, mutate func(*R
 				continue
 			}
 			return nil, "", err
+		}
+		// Every verb that takes a review out of a stack (abandon, fold,
+		// a closed PR, a dropped lane) closes its record here, so this is
+		// the one place the ready line learns its review left.
+		if was == StatusOpen && r.Status != StatusOpen {
+			if err := readyLineLeaves(ctx, w, r); err != nil {
+				return nil, "", err
+			}
 		}
 		return r, version, nil
 	}

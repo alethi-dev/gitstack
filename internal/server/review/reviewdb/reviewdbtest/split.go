@@ -455,6 +455,22 @@ func (w lazyWriter) BranchDescriptions(ctx context.Context) (map[string]*store.B
 	return rw.BranchDescriptions(ctx)
 }
 
+func (w lazyWriter) ReadyLine(ctx context.Context, branch string) (string, error) {
+	rw, err := w.records.writer()
+	if err != nil {
+		return "", err
+	}
+	return rw.ReadyLine(ctx, branch)
+}
+
+func (w lazyWriter) ReadyLines(ctx context.Context) (map[string]string, error) {
+	rw, err := w.records.writer()
+	if err != nil {
+		return nil, err
+	}
+	return rw.ReadyLines(ctx)
+}
+
 func (w lazyWriter) LandJournals(ctx context.Context) ([]string, error) {
 	rw, err := w.records.writer()
 	if err != nil {
@@ -538,6 +554,14 @@ func (w lazyWriter) DeleteBranchDescription(ctx context.Context, branch string) 
 		return err
 	}
 	return rw.DeleteBranchDescription(ctx, branch)
+}
+
+func (w lazyWriter) SetReadyLine(ctx context.Context, branch, reviewID, byULID string) error {
+	rw, err := w.records.writer()
+	if err != nil {
+		return err
+	}
+	return rw.SetReadyLine(ctx, branch, reviewID, byULID)
 }
 
 func (w lazyWriter) AllocateReviewID(ctx context.Context) (int, error) {
