@@ -180,6 +180,7 @@ func (s *Server) landThroughEngine(w http.ResponseWriter, r *http.Request, a lan
 		DeleteBranch:    deleteBranch,
 		ExpectedTips:    a.expectedTips,
 	})
+	s.publishReadyRaised(repoRec, branch, res, err)
 	if err != nil {
 		// The CI integrations build the tip first; a GitHub dispatch or a
 		// lane's CI push, when one is due too, answers the land.
@@ -314,7 +315,7 @@ func mirrorPushStatus(ctx context.Context, ticket *githubapp.PushTicket) map[str
 // {landed:[{review_id,landed_commit_sha}], new_base_sha,
 //
 //	restacked:[{review_id,new_patchset,new_tip}],
-//	needs_rebase:[{review_id,conflicting_files,onto}]}.
+//	needs_rebase:[{review_id,conflicting_files,onto}], ready_raised}.
 func landResponse(res gitserver.LandResult) map[string]any {
 	ls := make([]map[string]any, 0, len(res.Landed))
 	for _, l := range res.Landed {
@@ -328,7 +329,14 @@ func landResponse(res gitserver.LandResult) map[string]any {
 	for _, f := range res.NeedsRebase {
 		nr = append(nr, map[string]any{"review_id": f.ReviewID, "conflicting_files": f.Files, "onto": f.OntoSHA})
 	}
-	return map[string]any{"landed": ls, "new_base_sha": res.NewBaseSHA, "restacked": rs, "needs_rebase": nr}
+	out := map[string]any{"landed": ls, "new_base_sha": res.NewBaseSHA, "restacked": rs, "needs_rebase": nr}
+	// ready_raised: the request moved the stack's ready line up to the
+	// review named, as every land request does when the line is lower.
+	// Sent only then; a refused land says it in its details.
+	if res.ReadyRaised != "" {
+		out["ready_raised"] = res.ReadyRaised
+	}
+	return out
 }
 
 // writeStackErr writes a stack operation's refusal in the canonical

@@ -406,6 +406,8 @@ func (s *Server) registerReviewRoutes(r chi.Router) {
 		r.With(s.requireWriteOrOwnLane(reviewStack)).Post("/rebase", s.handleReviewsRebase)
 		r.With(s.requireWriteOrOwnLane(reviewStack)).Post("/split", s.handleReviewsSplit)
 		r.With(s.requireWriteOrOwnLane(reviewStack)).Post("/retitle", s.handleReviewsRetitle)
+		// The stack's ready line: whoever may push to the stack moves it.
+		r.With(s.requireWriteOrOwnLane(reviewStack)).Post("/ready", s.handleReviewsReady)
 		r.With(s.requirePerm(authz.PermWrite)).Post("/reviewers", s.handleReviewsAddReviewer)
 		r.With(s.requirePerm(authz.PermAdmin)).Delete("/reviewers/{reviewer_ulid}", s.handleReviewsRemoveReviewer)
 		r.With(s.requirePerm(authz.PermWrite)).Post("/pr/comment", s.handlePRComment)

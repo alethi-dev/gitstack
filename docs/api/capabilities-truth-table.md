@@ -146,6 +146,21 @@ rule).
 | !open  | —            | —                              | —         | false             |
 | —      | —            | —                                | yes       | false             |
 
+## can_set_ready
+
+Source: `reviews_ready.go` (`handleReviewsReady`, POST
+`.../reviews/{id}/ready`, behind `requireWriteOrOwnLane`). A review synced
+from a pull request is always ready, so it has no line to move.
+
+| status | in the stack's manifest | caller write | caller's own lane | PR-synced | can_set_ready |
+|--------|-------------------------|--------------|-------------------|-----------|---------------|
+| open   | yes                     | yes          | —                 | no        | true          |
+| open   | yes                     | no           | yes               | no        | true          |
+| open   | yes                     | no           | no                | no        | false         |
+| open   | no                      | —            | —                 | —         | false         |
+| !open  | —                       | —            | —                 | —         | false         |
+| —      | —                       | —            | —                 | yes       | false         |
+
 ## can_revert
 
 Source: `reviews_revert.go` (`handleReviewsRevert`, POST

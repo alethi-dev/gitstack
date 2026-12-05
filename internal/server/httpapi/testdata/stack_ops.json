@@ -137,6 +137,8 @@
           ],
           "position_in_stack": 1,
           "re_review_requests": [],
+          "ready": false,
+          "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
           "reviewers": [],
@@ -279,6 +281,8 @@
           ],
           "position_in_stack": 1,
           "re_review_requests": [],
+          "ready": false,
+          "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
           "reviewers": [],
@@ -474,6 +478,8 @@
           ],
           "position_in_stack": 2,
           "re_review_requests": [],
+          "ready": false,
+          "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R2",
           "reviewers": [],
@@ -732,14 +738,29 @@
     ]
   },
   "land/bad_base": {
-    "events": null,
+    "events": [
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
     "exchanges": [
       {
         "body": {
           "error": {
             "code": "bad_base",
             "details": {
-              "base_branch": "feat"
+              "base_branch": "feat",
+              "ready_raised": "R1"
             },
             "message": "cannot land feat into itself; retarget the stack with gs review rebase --stack --onto \u003cbranch\u003e"
           }
@@ -750,7 +771,21 @@
     ]
   },
   "land/behind_base_conflict": {
-    "events": null,
+    "events": [
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
     "exchanges": [
       {
         "body": {
@@ -760,6 +795,7 @@
               "conflicting_files": [
                 "shared.txt"
               ],
+              "ready_raised": "R1",
               "required_action": "rebase locally and gs push",
               "review_id": "R1"
             },
@@ -773,6 +809,19 @@
   },
   "land/behind_base_kinds": {
     "events": [
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
       {
         "name": "review.landed",
         "payload": {
@@ -791,6 +840,9 @@
         "body": {
           "error": {
             "code": "merge_kind_removed",
+            "details": {
+              "ready_raised": "R1"
+            },
             "message": "GitStack no longer lands with a merge commit: history on every base branch is linear. Use --squash (the default) or --rebase"
           }
         },
@@ -826,7 +878,21 @@
     ]
   },
   "land/checks_mirror_stale": {
-    "events": null,
+    "events": [
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
     "exchanges": [
       {
         "body": {
@@ -841,6 +907,7 @@
               "mirror_push": "none",
               "mirror_sha": "",
               "mirror_stale": true,
+              "ready_raised": "R1",
               "required_action": "run gs repo resync-github so GitHub receives the commits, then wait for checks",
               "review_id": "R1"
             },
@@ -853,13 +920,28 @@
     ]
   },
   "land/checks_missing_no_ingest": {
-    "events": null,
+    "events": [
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
     "exchanges": [
       {
         "body": {
           "error": {
             "code": "checks_missing",
             "details": {
+              "ready_raised": "R1",
               "required_action": "configure check ingestion and wait for the exact review tip",
               "review_id": "R1"
             },
@@ -873,6 +955,32 @@
   },
   "land/checks_states": {
     "events": [
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
       {
         "name": "review.landed",
         "payload": {
@@ -923,6 +1031,7 @@
               "checks": [
                 "build"
               ],
+              "ready_raised": "R1",
               "required_action": "fix the failing checks, or use --skip-checks as an owner",
               "review_id": "R1"
             },
@@ -940,6 +1049,7 @@
               "checks": [
                 "build"
               ],
+              "ready_raised": "R2",
               "required_action": "wait for required checks to finish",
               "review_id": "R2"
             },
@@ -1009,6 +1119,19 @@
   "land/mirrored": {
     "events": [
       {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
+      {
         "name": "review.landed",
         "payload": {
           "landed_commit_sha": "\u003csha1\u003e",
@@ -1052,6 +1175,7 @@
           ],
           "needs_rebase": [],
           "new_base_sha": "\u003csha1\u003e",
+          "ready_raised": "R1",
           "restacked": [
             {
               "new_patchset": 2,
@@ -1066,7 +1190,21 @@
     ]
   },
   "land/no_lgtm": {
-    "events": null,
+    "events": [
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R3"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R3",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
     "exchanges": [
       {
         "body": {
@@ -1076,6 +1214,7 @@
               "lgtms": 0,
               "lgtms_needed": 1,
               "owner_lgtm_needed": false,
+              "ready_raised": "R3",
               "required_action": "ask a writer or owner to lgtm",
               "review_id": "R1"
             },
@@ -1088,7 +1227,21 @@
     ]
   },
   "land/no_lgtm_upper": {
-    "events": null,
+    "events": [
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R3"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R3",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
     "exchanges": [
       {
         "body": {
@@ -1098,6 +1251,7 @@
               "lgtms": 0,
               "lgtms_needed": 1,
               "owner_lgtm_needed": false,
+              "ready_raised": "R3",
               "required_action": "ask a writer or owner to lgtm",
               "review_id": "R2"
             },
@@ -1129,6 +1283,19 @@
   },
   "land/owner_mid_stack": {
     "events": [
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
       {
         "name": "review.landed",
         "payload": {
@@ -1184,6 +1351,7 @@
           ],
           "needs_rebase": [],
           "new_base_sha": "\u003csha2\u003e",
+          "ready_raised": "R2",
           "restacked": [
             {
               "new_patchset": 2,
@@ -1198,7 +1366,21 @@
     ]
   },
   "land/owners_approval_required": {
-    "events": null,
+    "events": [
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
     "exchanges": [
       {
         "body": {
@@ -1208,6 +1390,7 @@
               "lgtms": 0,
               "lgtms_needed": 0,
               "owner_lgtm_needed": true,
+              "ready_raised": "R1",
               "required_action": "ask a repo owner to lgtm",
               "review_id": "R1"
             },
@@ -1221,6 +1404,19 @@
   },
   "land/policy_invalid": {
     "events": [
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
       {
         "name": "review.landed",
         "payload": {
@@ -1244,6 +1440,7 @@
               "lgtms_needed": 0,
               "owner_lgtm_needed": false,
               "policy_error": ".gitstack/policy.toml: unknown key bogus",
+              "ready_raised": "R1",
               "required_action": "ask a repo owner to land a fix to .gitstack/policy.toml",
               "review_id": "R1"
             },
@@ -1272,13 +1469,28 @@
     ]
   },
   "land/refusals": {
-    "events": null,
+    "events": [
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
     "exchanges": [
       {
         "body": {
           "error": {
             "code": "needs_rebase",
             "details": {
+              "ready_raised": "R2",
               "review_id": "R1"
             },
             "message": "a landing review needs rebase"
@@ -1350,7 +1562,21 @@
     ]
   },
   "land/reviewers_pending": {
-    "events": null,
+    "events": [
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
     "exchanges": [
       {
         "body": {
@@ -1360,6 +1586,7 @@
               "lgtms": 0,
               "lgtms_needed": 0,
               "owner_lgtm_needed": false,
+              "ready_raised": "R1",
               "required_action": "ask alice to lgtm, or remove them as reviewers",
               "review_id": "R1",
               "waiting_on": [
@@ -1376,6 +1603,19 @@
   },
   "land/stack_whole": {
     "events": [
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R3"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R3",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
       {
         "name": "review.landed",
         "payload": {
@@ -1433,6 +1673,7 @@
           ],
           "needs_rebase": [],
           "new_base_sha": "\u003csha3\u003e",
+          "ready_raised": "R3",
           "restacked": []
         },
         "request": "POST reviews/land_stack {\"branch\":\"feat\"}",
@@ -1442,6 +1683,19 @@
   },
   "land/upper_conflict": {
     "events": [
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
       {
         "name": "review.landed",
         "payload": {
@@ -1491,6 +1745,7 @@
             }
           ],
           "new_base_sha": "\u003csha1\u003e",
+          "ready_raised": "R1",
           "restacked": []
         },
         "request": "POST reviews/R1/land {}",
@@ -1500,6 +1755,19 @@
   },
   "land/writer_approved": {
     "events": [
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R2"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R2",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      },
       {
         "name": "review.landed",
         "payload": {
@@ -1541,6 +1809,7 @@
           ],
           "needs_rebase": [],
           "new_base_sha": "\u003csha2\u003e",
+          "ready_raised": "R2",
           "restacked": []
         },
         "request": "POST reviews/R2/land {\"message\":\"ship it\"}",
@@ -1549,13 +1818,28 @@
     ]
   },
   "land/writer_not_author": {
-    "events": null,
+    "events": [
+      {
+        "name": "stack.ready_line",
+        "payload": {
+          "branch": "feat",
+          "raised_by_land": true,
+          "ready_through": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
+      }
+    ],
     "exchanges": [
       {
         "body": {
           "error": {
             "code": "forbidden",
             "details": {
+              "ready_raised": "R1",
               "review_id": "R1"
             },
             "message": "writers may only land their own reviews"

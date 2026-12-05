@@ -13,6 +13,7 @@
           }
         ]
       },
+      "ready_through": "",
       "reviews": [
         {
           "author": {
@@ -47,6 +48,7 @@
             }
           ],
           "position_in_stack": 1,
+          "ready": false,
           "repo": "acme/site",
           "review_id": "R6",
           "reviewers": [],
@@ -104,6 +106,7 @@
           }
         ]
       },
+      "ready_through": "",
       "reviews": [
         {
           "approval": {
@@ -154,6 +157,7 @@
             }
           ],
           "position_in_stack": 1,
+          "ready": false,
           "repo": "acme/site",
           "review_id": "R3",
           "reviewers": [
@@ -188,6 +192,7 @@
           }
         ]
       },
+      "ready_through": "",
       "reviews": [
         {
           "author": {
@@ -241,6 +246,7 @@
             }
           ],
           "position_in_stack": 1,
+          "ready": false,
           "repo": "acme/site",
           "review_id": "R1",
           "reviewers": [],
@@ -280,6 +286,7 @@
             }
           ],
           "position_in_stack": 2,
+          "ready": false,
           "repo": "acme/site",
           "review_id": "R2",
           "reviewers": [],
@@ -307,6 +314,7 @@
           }
         ]
       },
+      "ready_through": "",
       "reviews": [
         {
           "approval": {
@@ -377,6 +385,7 @@
             }
           ],
           "position_in_stack": 1,
+          "ready": false,
           "repo": "acme/site",
           "review_id": "R1",
           "reviewers": [],
@@ -432,6 +441,7 @@
             }
           ],
           "position_in_stack": 2,
+          "ready": false,
           "repo": "acme/site",
           "review_id": "R2",
           "reviewers": [],

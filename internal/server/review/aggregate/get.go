@@ -313,6 +313,11 @@ func GetReview(
 		OrgApprovers:     deps.orgApprovers,
 		PolicyWarnings:   policyWarnings,
 		ScriptChecks:     scriptChecks,
+		ReadyThrough:     snap.ReadyThrough,
+	}
+	if rev.Status == store.StatusOpen {
+		resp.StackReady = stackReady(rev, siblings, branchManifest, snap.ReadyThrough)
+		resp.Ready = resp.StackReady[rev.ReviewID]
 	}
 	if resp.Reviewers == nil {
 		resp.Reviewers = []Identity{}

@@ -13,6 +13,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/projection"
+	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
@@ -83,6 +84,12 @@ type Capabilities struct {
 	// SQLite-backed and threaded separately so it stays out of the
 	// git-ETag-keyed aggregate cache.
 	CanSetAutomerge bool `json:"can_set_automerge"`
+	// CanSetReady: the caller may move the stack's ready line at this
+	// review (POST .../reviews/{id}/ready): it is open in its stack, and
+	// the caller may push to the stack (a writer, or the contributor
+	// whose lane it is). A review synced from a pull request is always
+	// ready, so it has no line to move.
+	CanSetReady bool `json:"can_set_ready,omitempty"`
 	// CanRevert reports whether the caller may open a revert stack for this
 	// landed review (POST .../revert): write access, and a squash or merge
 	// land, or a rebase land whose range on the base is known (recorded,
@@ -428,6 +435,7 @@ func computeCapabilities(
 	}
 
 	c.Reorderable = canWrite && statusOpen && branchManifest != nil && len(branchManifest.Reviews) >= 2
+	c.CanSetReady = statusOpen && inStack && rev.Origin == "" && (canWrite || ownsLane(callerUser, rec, hasRepo, rev.BranchName))
 
 	for _, cm := range comments {
 		if canRead && cm.Author == caller.ULID {
@@ -599,6 +607,41 @@ func stackMembers(rev *store.Review, siblings []*store.Review, m *manifest.Manif
 		}
 	}
 	return members, rows[rev.ReviewID]
+}
+
+// ownsLane reports whether caller may push to branch as the contributor
+// whose lane it is.
+func ownsLane(caller *users.User, rec *registry.Repo, hasRepo bool, branch string) bool {
+	if !hasRepo || !authz.CanLanePush(caller, rec) {
+		return false
+	}
+	st, err := refs.ParseStackKey(branch)
+	return err == nil && st.IsLane() && st.Lane == caller.ULID
+}
+
+// stackReady says, for each open review of rev's stack, whether it is at
+// or below the stack's ready line, readyThrough, in the order of m, the
+// branch manifest (the order the git side resolved the line in), else in
+// their recorded positions.
+func stackReady(rev *store.Review, siblings []*store.Review, m *manifest.Manifest, readyThrough string) map[string]bool {
+	open := stackOpenReviews(rev, siblings)
+	if m != nil {
+		byID := make(map[string]*store.Review, len(open))
+		for _, r := range open {
+			byID[r.ReviewID] = r
+		}
+		open = open[:0:0]
+		for _, row := range m.Reviews {
+			if r, ok := byID[row.ReviewID]; ok {
+				open = append(open, r)
+			}
+		}
+	}
+	out := make(map[string]bool, len(open))
+	for i, ready := range store.ReadyFlags(open, readyThrough) {
+		out[open[i].ReviewID] = ready
+	}
+	return out
 }
 
 func stackOpenReviews(rev *store.Review, siblings []*store.Review) []*store.Review {

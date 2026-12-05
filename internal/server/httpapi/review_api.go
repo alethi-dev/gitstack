@@ -43,6 +43,11 @@ type apiReview struct {
 	// missing as starting. Sent wherever checks_state is.
 	ChecksStartedAt  string `json:"checks_started_at,omitempty"`
 	ChecksStartedTip string `json:"checks_started_tip,omitempty"`
+	// Ready says whether an open review is at or below its stack's ready
+	// line (store.ReadyFlags). A pointer, sent only by the reads that know
+	// the stack's line (the branch manifest), so a missing field is not a
+	// review that is not ready.
+	Ready *bool `json:"ready,omitempty"`
 	// LGTMCount and OpenThreads are the stack view's signals. They are
 	// pointers and omitted rather than zeroed when absent: a caller that did
 	// not ask for them, or a review whose projection failed, must be
