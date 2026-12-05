@@ -80,6 +80,16 @@ type ActionsRunner interface {
 	DispatchWorkflow(ctx context.Context, link registry.GitHubLink, workflow, ref string) error
 }
 
+// WorkflowInputsDispatcher starts a workflow with inputs: a builder's
+// check request (docs/design/2026-12-05-policy-star-checks.md) passes
+// request, checks, target and review. The github-mode and local providers
+// implement it.
+type WorkflowInputsDispatcher interface {
+	// DispatchWorkflowInputs is DispatchWorkflow with the
+	// workflow_dispatch inputs.
+	DispatchWorkflowInputs(ctx context.Context, link registry.GitHubLink, workflow, ref string, inputs map[string]string) error
+}
+
 // ErrRunInProgress is a workflow run GitHub won't re-run yet because it,
 // or an earlier re-run of it, is still going.
 var ErrRunInProgress = errors.New("the workflow run is still in progress")
@@ -266,7 +276,15 @@ func (p *gitHubProvider) RerunActionsRun(ctx context.Context, link registry.GitH
 }
 
 func (p *gitHubProvider) DispatchWorkflow(ctx context.Context, link registry.GitHubLink, workflow, ref string) error {
-	payload, err := json.Marshal(map[string]string{"ref": ref})
+	return p.DispatchWorkflowInputs(ctx, link, workflow, ref, nil)
+}
+
+func (p *gitHubProvider) DispatchWorkflowInputs(ctx context.Context, link registry.GitHubLink, workflow, ref string, inputs map[string]string) error {
+	body := map[string]any{"ref": ref}
+	if len(inputs) > 0 {
+		body["inputs"] = inputs
+	}
+	payload, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
@@ -327,6 +345,10 @@ type ActionsRun struct {
 	HeadBranch string `json:"head_branch"`
 	HeadSHA    string `json:"head_sha"`
 	HTMLURL    string `json:"html_url"`
+	// DisplayTitle is the run's name as its workflow's run-name set it: a
+	// builder's workflow names the check request it answers
+	// ("gitstack <request>").
+	DisplayTitle string `json:"display_title"`
 	// CheckSuiteID is the check suite the run's jobs report in.
 	CheckSuiteID int64 `json:"check_suite_id"`
 	// HeadRepository is the repository the run's commit came from: another
@@ -788,7 +810,14 @@ func (p *localProvider) CancelActionsRun(_ context.Context, link registry.GitHub
 	return err
 }
 
-func (p *localProvider) DispatchWorkflow(_ context.Context, link registry.GitHubLink, workflow, ref string) error {
+func (p *localProvider) DispatchWorkflow(ctx context.Context, link registry.GitHubLink, workflow, ref string) error {
+	return p.DispatchWorkflowInputs(ctx, link, workflow, ref, nil)
+}
+
+// DispatchWorkflowInputs logs the dispatch to "dispatches" as
+// DispatchWorkflow does, and a dispatch with inputs also to
+// "dispatch-inputs", one JSON object per line ({workflow, ref, inputs}).
+func (p *localProvider) DispatchWorkflowInputs(_ context.Context, link registry.GitHubLink, workflow, ref string, inputs map[string]string) error {
 	if p.actionsForbidden(link) {
 		return ErrActionsForbidden
 	}
@@ -801,6 +830,21 @@ func (p *localProvider) DispatchWorkflow(_ context.Context, link registry.GitHub
 		return err
 	}
 	defer f.Close()
-	_, err = fmt.Fprintf(f, "%s %s\n", workflow, ref)
+	if _, err := fmt.Fprintf(f, "%s %s\n", workflow, ref); err != nil {
+		return err
+	}
+	if len(inputs) == 0 {
+		return nil
+	}
+	line, err := json.Marshal(map[string]any{"workflow": workflow, "ref": ref, "inputs": inputs})
+	if err != nil {
+		return err
+	}
+	g, err := os.OpenFile(filepath.Join(dir, "dispatch-inputs"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer g.Close()
+	_, err = g.Write(append(line, '\n'))
 	return err
 }

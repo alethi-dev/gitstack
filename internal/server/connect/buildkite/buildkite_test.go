@@ -596,3 +596,73 @@ func TestFailedInSetup(t *testing.T) {
 		t.Fatalf("another integration's build = %v, want a refusal", err)
 	}
 }
+
+// A check request builds once, carries the request in its environment and
+// meta-data, and every result of the build names it, each step's check
+// answering the listed check its key is; the cancel stops that build.
+func TestRequestChecks(t *testing.T) {
+	ctx := context.Background()
+	fake := fakebuildkite.New(fakebuildkite.Options{Token: token, Scopes: []string{"read_builds", "write_builds"},
+		Pipelines: []string{"acme/api"}, Steps: []string{"lint", "test"}})
+	ts := httptest.NewServer(fake.API())
+	t.Cleanup(ts.Close)
+	ci := buildkite.CI{BaseURL: ts.URL, Client: ts.Client()}
+	in := integration()
+	req := connect.CheckRequest{ID: "01REQUEST", Delivery: "01DELIVERY", Branch: "dana/tagline",
+		Target: connect.Target{Kind: connect.TargetReview, Review: "R12", Base: strings.Repeat("a", 40), SHA: sha, Stack: "dana/tagline"},
+		Checks: []connect.CheckSpec{{Name: "lint"}, {Name: "test"}}}
+	run, err := ci.RequestChecks(ctx, in, req)
+	if err != nil || run.Existing || run.ExternalID != "1" {
+		t.Fatalf("RequestChecks = %+v, %v", run, err)
+	}
+	if again, err := ci.RequestChecks(ctx, in, req); err != nil || !again.Existing || again.ExternalID != "1" {
+		t.Fatalf("second RequestChecks = %+v, %v; want the existing build", again, err)
+	}
+	b := fake.Builds()
+	if len(b) != 1 {
+		t.Fatalf("builds = %+v", b)
+	}
+	env := b[0].Env
+	if env["GITSTACK_REQUEST"] != "01REQUEST" || env["GITSTACK_CHECKS"] != `["lint","test"]` || env["GITSTACK_TARGET"] != "review" ||
+		env["GITSTACK_REVIEW"] != "R12" || env["GITSTACK_EVENT"] != "checks" || env["GITSTACK_DELIVERY"] != "01DELIVERY" ||
+		env["GITSTACK_REPO"] != "acme/site" || b[0].MetaData[buildkite.MetaRequest] != "01REQUEST" || b[0].Branch != "dana/tagline" {
+		t.Fatalf("build = %+v", b[0])
+	}
+	ups, err := ci.Poll(ctx, in, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, u := range ups {
+		if u.Request != "01REQUEST" {
+			t.Errorf("update %s names request %q", u.CheckName, u.Request)
+		}
+		got[u.CheckName] = u.RequestCheck
+	}
+	if got["api"] != "api" || got["api/lint"] != "lint" || got["api/test"] != "test" {
+		t.Fatalf("requested checks = %v", got)
+	}
+	// A plain build answers no request.
+	plain, err := ci.Request(ctx, in, connect.Tip{SHA: sha, Branch: "main", Event: "main", Ref: "refs/heads/main"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ups, _ = ci.Poll(ctx, in, plain)
+	for _, u := range ups {
+		if u.Request != "" || u.RequestCheck != "" {
+			t.Errorf("a plain build's update names a request: %+v", u)
+		}
+	}
+	// The cancel finds the request's build by its meta-data.
+	if err := ci.CancelChecks(ctx, in, req, connect.Run{}); err != nil {
+		t.Fatal(err)
+	}
+	ups, _ = ci.Poll(ctx, in, run)
+	if ups[0].Outcome != checks.OutcomeCancelled {
+		t.Fatalf("after the cancel: %+v", ups[0])
+	}
+	// Cancelling again stops nothing and is no error.
+	if err := ci.CancelChecks(ctx, in, req, run); err != nil {
+		t.Fatalf("second cancel = %v", err)
+	}
+}

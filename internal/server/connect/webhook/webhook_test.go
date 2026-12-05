@@ -112,6 +112,61 @@ func TestRequestSignsAndPosts(t *testing.T) {
 	}
 }
 
+// A check request posts the envelope of the design doc, signed; its
+// cancel is the same envelope with the event "cancel" and its own
+// delivery id, and still goes nowhere GitStack never calls.
+func TestRequestChecksSignsAndPosts(t *testing.T) {
+	var raw map[string]any
+	var header http.Header
+	var body []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ = io.ReadAll(r.Body)
+		header = r.Header.Clone()
+		raw = map[string]any{}
+		_ = json.Unmarshal(body, &raw)
+		w.WriteHeader(204)
+	}))
+	t.Cleanup(srv.Close)
+	now := time.Unix(1795300000, 0)
+	ci := CI{PublicURL: "https://gitstack.test/", AllowPrivate: true, AllowLoopback: true, Now: func() time.Time { return now }}
+	sha, base := strings.Repeat("c", 40), strings.Repeat("a", 40)
+	req := connect.CheckRequest{ID: "01REQUEST", Delivery: "01DELIVERY",
+		Target:   connect.Target{Kind: connect.TargetReview, Review: "R12", Base: base, SHA: sha, Stack: "dana/tagline"},
+		Checks:   []connect.CheckSpec{{Name: "triage", Labels: []string{"docs-only"}}, {Name: "lint"}},
+		Deadline: time.Date(2026, 12, 5, 13, 0, 0, 0, time.UTC)}
+	run, err := ci.RequestChecks(context.Background(), integration(srv.URL+"/hook"), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"checks":[{"labels":["docs-only"],"name":"triage"},{"labels":[],"name":"lint"}],` +
+		`"clone_url":"https://gitstack.test/acme/site.git","deadline":"2026-12-05T13:00:00Z","delivery":"01DELIVERY",` +
+		`"event":"checks","repo":"acme/site","request":"01REQUEST",` +
+		`"target":{"base":"` + base + `","kind":"review","review":"R12","sha":"` + sha + `","stack":"dana/tagline"}}`
+	if got, _ := json.Marshal(raw); string(got) != want {
+		t.Fatalf("envelope =\n%s\nwant\n%s", got, want)
+	}
+	if run.ExternalID != "01REQUEST" || run.CommitSHA != sha {
+		t.Fatalf("run = %+v", run)
+	}
+	if header.Get("X-GitStack-Event") != "checks" || header.Get("X-GitStack-Delivery") != "01DELIVERY" ||
+		header.Get("X-GitStack-Signature") != Sign(body, "whsec", now) {
+		t.Fatalf("headers = %v", header)
+	}
+	req.Delivery = "01CANCEL"
+	if err := ci.CancelChecks(context.Background(), integration(srv.URL+"/hook"), req, run); err != nil {
+		t.Fatal(err)
+	}
+	if raw["event"] != "cancel" || raw["request"] != "01REQUEST" || raw["delivery"] != "01CANCEL" || header.Get("X-GitStack-Event") != "cancel" {
+		t.Fatalf("cancel = %v", raw)
+	}
+	// The same SSRF rules: a loopback receiver is refused without the
+	// operator's allowance.
+	https := strings.Replace(srv.URL, "http://127.0.0.1", "https://localhost", 1)
+	if _, err := (CI{AllowPrivate: true}).RequestChecks(context.Background(), integration(https+"/x"), req); !errors.Is(err, ErrRefusedAddress) {
+		t.Fatalf("a loopback name = %v, want refused", err)
+	}
+}
+
 func TestRequestFailures(t *testing.T) {
 	status := 500
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

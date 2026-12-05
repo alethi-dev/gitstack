@@ -110,3 +110,95 @@ func TestCancelStopsTheWorkflowRun(t *testing.T) {
 		t.Fatal("a provider with no Actions cancelled")
 	}
 }
+
+// checksRunner dispatches with inputs, lists runs and cancels them.
+type checksRunner struct {
+	githubapp.ActionsRunner
+	dispatched []map[string]string
+	refs       []string
+	runs       []githubapp.ActionsRun
+	cancelled  []int64
+}
+
+func (f *checksRunner) DispatchWorkflowInputs(_ context.Context, _ registry.GitHubLink, workflow, ref string, inputs map[string]string) error {
+	f.refs = append(f.refs, workflow+" "+ref)
+	f.dispatched = append(f.dispatched, inputs)
+	return nil
+}
+
+func (f *checksRunner) ListActionsRuns(context.Context, registry.GitHubLink, string) ([]githubapp.ActionsRun, error) {
+	return f.runs, nil
+}
+
+func (f *checksRunner) CancelActionsRun(_ context.Context, _ registry.GitHubLink, runID int64) error {
+	f.cancelled = append(f.cancelled, runID)
+	return nil
+}
+
+const testRequest = "01JEXAMPLEREQUEST000000000"
+
+func TestRequestChecksDispatchesWithInputs(t *testing.T) {
+	ctx := context.Background()
+	runner := &checksRunner{}
+	ci := CI{Actions: func() githubapp.ActionsRunner { return runner }, Starts: memStarts{}}
+	in := Integration(registry.Repo{Namespace: "acme", Name: "site"}, "ci.yml")
+	req := connect.CheckRequest{ID: testRequest, Branch: "dana/tagline",
+		Target: connect.Target{Kind: connect.TargetReview, Review: "R12", SHA: "abc"},
+		Checks: []connect.CheckSpec{{Name: "lint"}, {Name: "triage", Labels: []string{"docs-only"}}}}
+	if _, err := ci.RequestChecks(ctx, in, req); err != nil {
+		t.Fatal(err)
+	}
+	if run, err := ci.RequestChecks(ctx, in, req); err != nil || !run.Existing {
+		t.Fatalf("second RequestChecks = %+v, %v; want the existing run", run, err)
+	}
+	want := map[string]string{"request": testRequest, "checks": `["lint","triage"]`, "target": "review", "review": "R12"}
+	if len(runner.dispatched) != 1 || runner.refs[0] != "ci.yml dana/tagline" {
+		t.Fatalf("dispatches = %v %v", runner.refs, runner.dispatched)
+	}
+	for k, v := range want {
+		if runner.dispatched[0][k] != v {
+			t.Errorf("input %s = %q, want %q", k, runner.dispatched[0][k], v)
+		}
+	}
+
+	// Cancel stops only the unfinished runs named for the request.
+	runner.runs = []githubapp.ActionsRun{
+		{ID: 1, DisplayTitle: RunName(testRequest), Status: "in_progress"},
+		{ID: 2, DisplayTitle: RunName(testRequest), Status: "completed"},
+		{ID: 3, DisplayTitle: "CI", Status: "in_progress"},
+		{ID: 4, DisplayTitle: RunName("01JOTHERREQUEST00000000000"), Status: "queued"},
+	}
+	if err := ci.CancelChecks(ctx, in, req, connect.Run{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(runner.cancelled) != 1 || runner.cancelled[0] != 1 {
+		t.Fatalf("cancelled = %v", runner.cancelled)
+	}
+}
+
+func TestRequestOfRunName(t *testing.T) {
+	for name, want := range map[string]string{
+		"gitstack " + testRequest:            testRequest,
+		"gitstack " + testRequest + " x":     "",
+		"gitstack 01jlowercase0000000000000": "",
+		"CI":                                 "",
+		testRequest:                          "",
+	} {
+		got, ok := RequestOfRunName(name)
+		if got != want || ok != (want != "") {
+			t.Errorf("RequestOfRunName(%q) = %q, %v", name, got, ok)
+		}
+	}
+}
+
+func TestValidateWorkflow(t *testing.T) {
+	v, err := CI{}.Validate(context.Background(), map[string]string{SettingWorkflow: " .github/workflows/ci.yml "}, nil)
+	if err != nil || v.Settings[SettingWorkflow] != "ci.yml" || v.RemoteID != "ci.yml" {
+		t.Fatalf("Validate = %+v, %v", v, err)
+	}
+	for _, bad := range []string{"", "ci", "a/b.yml", "ci.json", "c i.yml"} {
+		if _, err := (CI{}).Validate(context.Background(), map[string]string{SettingWorkflow: bad}, nil); err == nil {
+			t.Errorf("Validate(%q) accepted", bad)
+		}
+	}
+}

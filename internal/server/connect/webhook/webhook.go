@@ -9,6 +9,9 @@
 //     "<t>.<body>"> with the integration's signing secret. Any 2xx is
 //     delivered; anything else is tried again by the request queue, with
 //     the same delivery id, so the builder can dedupe.
+//   - Check requests: a builder's request for named checks is a POST of
+//     ChecksDelivery (event "checks", and "cancel" to stop it), signed the
+//     same way (docs/design/2026-12-05-policy-star-checks.md).
 //   - In: the builder reports results to the checks API with the
 //     integration's token (httpapi's POST .../commits/{sha}/checks).
 //   - No poll: a check requested but never reported reads as missing.
@@ -68,6 +71,23 @@ type Delivery struct {
 	// Cancel is the delivery whose build a cancel asks the builder to
 	// stop; empty on any other delivery.
 	Cancel string `json:"cancel,omitempty"`
+}
+
+// ChecksDelivery is the JSON body of a check request, and of its cancel
+// (event "cancel"): docs/design/2026-12-05-policy-star-checks.md, Request
+// and result. The builder reports each listed check to the checks API with
+// the integration's token, naming request.
+type ChecksDelivery struct {
+	// Delivery is this send's id, the same on every attempt; Request is
+	// the request's, the same on its cancel.
+	Delivery string              `json:"delivery"`
+	Request  string              `json:"request"`
+	Event    string              `json:"event"`
+	Repo     string              `json:"repo"`
+	Target   connect.Target      `json:"target"`
+	Checks   []connect.CheckSpec `json:"checks"`
+	CloneURL string              `json:"clone_url"`
+	Deadline string              `json:"deadline"`
 }
 
 // CI is the webhook connector.
@@ -169,6 +189,40 @@ func (c CI) Cancel(ctx context.Context, in connect.Integration, run connect.Run)
 	return connect.Run{CommitSHA: run.CommitSHA, ExternalID: run.ExternalID, CheckName: run.CheckName, Outcome: run.Outcome}, nil
 }
 
+// RequestChecks sends req as one signed ChecksDelivery. The delivery id is
+// the same on every attempt, so a builder that got it before can tell.
+func (c CI) RequestChecks(ctx context.Context, in connect.Integration, req connect.CheckRequest) (connect.Run, error) {
+	d := c.checksDelivery(in, req, connect.EventChecks)
+	if err := c.post(ctx, in, d.Event, d.Delivery, d); err != nil {
+		return connect.Run{}, err
+	}
+	return connect.Run{CommitSHA: req.Target.SHA, ExternalID: req.ID, Ref: req.Target.Ref}, nil
+}
+
+// CancelChecks sends req's envelope again with the event "cancel" and the
+// cancel's own delivery id. GitStack cannot see whether the builder was
+// still going: it reports what happened through the checks API.
+func (c CI) CancelChecks(ctx context.Context, in connect.Integration, req connect.CheckRequest, _ connect.Run) error {
+	d := c.checksDelivery(in, req, connect.EventCancel)
+	return c.post(ctx, in, d.Event, d.Delivery, d)
+}
+
+func (c CI) checksDelivery(in connect.Integration, req connect.CheckRequest, event string) ChecksDelivery {
+	cs := make([]connect.CheckSpec, 0, len(req.Checks))
+	for _, ch := range req.Checks {
+		if ch.Labels == nil {
+			ch.Labels = []string{}
+		}
+		cs = append(cs, ch)
+	}
+	d := ChecksDelivery{Delivery: req.Delivery, Request: req.ID, Event: event, Repo: in.Repo.QualifiedName(),
+		Target: req.Target, Checks: cs, CloneURL: strings.TrimRight(c.PublicURL, "/") + "/" + in.Repo.QualifiedName() + ".git"}
+	if !req.Deadline.IsZero() {
+		d.Deadline = req.Deadline.UTC().Format(time.RFC3339)
+	}
+	return d
+}
+
 func (c CI) delivery(in connect.Integration, tip connect.Tip) Delivery {
 	event := tip.Event
 	if event == "" {
@@ -211,14 +265,19 @@ func (c CI) sender() Sender {
 }
 
 func (c CI) send(ctx context.Context, in connect.Integration, d Delivery) error {
-	body, err := json.Marshal(d)
+	return c.post(ctx, in, d.Event, d.Delivery, d)
+}
+
+// post sends body, as JSON, signed.
+func (c CI) post(ctx context.Context, in connect.Integration, event, delivery string, body any) error {
+	raw, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
 	// The body is never read: what a builder answers says nothing GitStack
 	// uses, and an endless body must not hold the delivery.
 	res, err := c.sender().Post(ctx, Post{URL: in.Settings[SettingURL], Secret: in.Secrets[connect.WebhookSecret],
-		Event: d.Event, Delivery: d.Delivery, Body: body, Timeout: Timeout})
+		Event: event, Delivery: delivery, Body: raw, Timeout: Timeout})
 	if err != nil {
 		return err
 	}

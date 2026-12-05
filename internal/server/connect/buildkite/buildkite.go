@@ -52,6 +52,9 @@ const (
 	// events apart (a main build and a tag build of the same commit).
 	MetaEvent = "gitstack_event"
 	MetaRef   = "gitstack_ref"
+	// MetaRequest is the check request a build answers
+	// (connect.CheckRequest.ID), on the builds RequestChecks makes.
+	MetaRequest = "gitstack_request"
 )
 
 // eventOf is tip's event, review when unset.
@@ -286,6 +289,10 @@ func (b build) stepUpdate(pipeline string, j job) (connect.CheckUpdate, bool) {
 	}
 	u := connect.CheckUpdate{CommitSHA: b.Commit, CheckName: pipeline + "/" + j.StepKey, Outcome: JobOutcome(j.State, j.SoftFailed),
 		URL: j.WebURL, ExternalID: strconv.FormatInt(b.Number, 10), StartedAt: j.StartedAt, CompletedAt: j.FinishedAt}
+	// A request's checks are its pipeline's step keys.
+	if u.Request = b.MetaData[MetaRequest]; u.Request != "" {
+		u.RequestCheck = j.StepKey
+	}
 	if u.URL == "" {
 		u.URL = b.WebURL
 	}
@@ -383,9 +390,15 @@ func (b build) run(pipeline string) connect.Run {
 }
 
 func (b build) update(pipeline string) connect.CheckUpdate {
-	return connect.CheckUpdate{CommitSHA: b.Commit, CheckName: pipeline, Outcome: Outcome(b.State, b.Blocked),
+	u := connect.CheckUpdate{CommitSHA: b.Commit, CheckName: pipeline, Outcome: Outcome(b.State, b.Blocked),
 		URL: b.WebURL, ExternalID: strconv.FormatInt(b.Number, 10), StartedAt: b.StartedAt, CompletedAt: b.FinishedAt,
 		UpdatedAt: b.latest()}
+	// The build as a whole answers a listed check named after the
+	// pipeline, if the request lists one.
+	if u.Request = b.MetaData[MetaRequest]; u.Request != "" {
+		u.RequestCheck = pipeline
+	}
+	return u
 }
 
 // Request finds the build GitStack made of tip.SHA for this integration,
@@ -436,6 +449,112 @@ func (c CI) Request(ctx context.Context, in connect.Integration, tip connect.Tip
 		created.Commit = tip.SHA
 	}
 	return created.run(pipeline), nil
+}
+
+// RequestChecks finds the build GitStack made for req, or creates one of
+// req.Target.SHA. The build carries the request in its environment
+// (GITSTACK_REQUEST, GITSTACK_CHECKS as a JSON list of names,
+// GITSTACK_TARGET, GITSTACK_REVIEW, GITSTACK_BASE, beside the variables
+// every build gets) and its meta-data, so its results name the request
+// (CheckUpdate.Request) and a retry finds it rather than building twice.
+// Each listed check is the step whose key is its name.
+func (c CI) RequestChecks(ctx context.Context, in connect.Integration, req connect.CheckRequest) (connect.Run, error) {
+	org, pipeline, token := in.Settings[SettingOrganization], in.Settings[SettingPipeline], in.Secrets[SecretAPIToken]
+	if org == "" || pipeline == "" || token == "" {
+		return connect.Run{}, &connect.Error{Message: "the Buildkite integration is missing its pipeline or API token", Broken: true}
+	}
+	if b, ok, err := c.requestBuild(ctx, in, req); err != nil {
+		return connect.Run{}, err
+	} else if ok && !unfinished(b.State) {
+		r := b.run(pipeline)
+		r.Existing = true
+		return r, nil
+	}
+	names, err := json.Marshal(req.CheckNames())
+	if err != nil {
+		return connect.Run{}, err
+	}
+	t := req.Target
+	branch := req.Branch
+	if branch == "" {
+		branch = strings.TrimPrefix(strings.TrimPrefix(t.Ref, "refs/heads/"), "refs/tags/")
+	}
+	body := map[string]any{
+		"commit":  t.SHA,
+		"branch":  branch,
+		"message": checksMessage(req),
+		"env": map[string]string{
+			"GITSTACK_REPO":     in.Repo.QualifiedName(),
+			"GITSTACK_REVIEW":   t.Review,
+			"GITSTACK_STACK":    t.Stack,
+			"GITSTACK_EVENT":    connect.EventChecks,
+			"GITSTACK_REF":      t.Ref,
+			"GITSTACK_DELIVERY": req.Delivery,
+			"GITSTACK_REQUEST":  req.ID,
+			"GITSTACK_CHECKS":   string(names),
+			"GITSTACK_TARGET":   t.Kind,
+			"GITSTACK_BASE":     t.Base,
+		},
+		"meta_data": map[string]string{MetaIntegration: in.ID, MetaReview: t.Review, MetaEvent: connect.EventChecks,
+			MetaRef: t.Ref, MetaRequest: req.ID},
+		"ignore_pipeline_branch_filters": true,
+	}
+	var created build
+	if err := c.call(ctx, token, http.MethodPost, pipelinePath(org, pipeline)+"/builds", nil, body, &created); err != nil {
+		return connect.Run{}, err
+	}
+	if created.Commit == "" {
+		created.Commit = t.SHA
+	}
+	return created.run(pipeline), nil
+}
+
+// requestBuild is the newest build this integration made for req, false
+// when there is none.
+func (c CI) requestBuild(ctx context.Context, in connect.Integration, req connect.CheckRequest) (build, bool, error) {
+	org, pipeline, token := in.Settings[SettingOrganization], in.Settings[SettingPipeline], in.Secrets[SecretAPIToken]
+	var found []build
+	q := url.Values{"commit": {req.Target.SHA}, "meta_data[" + MetaRequest + "]": {req.ID}, "per_page": {"20"}}
+	if err := c.call(ctx, token, http.MethodGet, pipelinePath(org, pipeline)+"/builds", q, nil, &found); err != nil {
+		return build{}, false, err
+	}
+	for _, b := range found {
+		if b.ownedBy(in.ID) && b.MetaData[MetaRequest] == req.ID {
+			return b, true, nil
+		}
+	}
+	return build{}, false, nil
+}
+
+// CancelChecks cancels the build req started: run's, or the one found by
+// the request's meta-data when run has none. A build that finished, or
+// none at all, is nothing to stop.
+func (c CI) CancelChecks(ctx context.Context, in connect.Integration, req connect.CheckRequest, run connect.Run) error {
+	if run.ExternalID == "" {
+		b, ok, err := c.requestBuild(ctx, in, req)
+		if err != nil || !ok {
+			return err
+		}
+		run = b.run(in.Settings[SettingPipeline])
+	}
+	if _, err := c.Cancel(ctx, in, run); err != nil && !errors.Is(err, connect.ErrNotRunning) {
+		return err
+	}
+	return nil
+}
+
+// checksMessage is a check request's build title in Buildkite.
+func checksMessage(req connect.CheckRequest) string {
+	t := req.Target
+	switch {
+	case t.Kind == connect.TargetReview && req.Title != "":
+		return req.Title + " (" + t.Review + ")"
+	case t.Kind == connect.TargetReview:
+		return "GitStack " + t.Review
+	case t.Kind == connect.TargetPush:
+		return "push to " + strings.TrimPrefix(strings.TrimPrefix(t.Ref, "refs/heads/"), "refs/tags/")
+	}
+	return "GitStack checks"
 }
 
 // buildMessage is the build's title in Buildkite: the review's title and
