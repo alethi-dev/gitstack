@@ -182,6 +182,7 @@ func findingValue(f Finding) *object {
 		"dismissed":        starlark.Bool(f.Dismissed),
 		"dismissed_by":     by,
 		"dismissed_reason": starlark.String(f.DismissedReason),
+		"dismissed_as":     starlark.String(f.DismissedAs),
 	})
 }
 
