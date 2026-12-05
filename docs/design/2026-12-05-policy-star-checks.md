@@ -344,6 +344,37 @@ on the ref and runs nothing; auto-revert never fires on it.
 - **`gs policy check`** runs `always(r)`, `review(r)` (checks read as
   `state = "none"`) and, with `--push <ref>`, `push(p)`.
 
+## UI
+
+Mocks: https://claude.ai/artifact/GzZtCL7uYFXxPbiHD5t2hn (2026-12-05).
+Joel's choices:
+
+- **Draft rows, not a divider.** Reviews above the line show as dashed
+  rows tagged "Draft", in the web stack view and the review page's stack
+  rail; there is no separate rule. The web lists the base first, so its
+  controls say "Ready through here", never "below".
+- **"Ready" keeps one meaning.** The land-ready status that `gs stack`
+  shows as `ready` is renamed `approved`, and the status bar's "Ready"
+  headline becomes "Approved", so "ready" only ever means the ready line.
+  Draft reviews are tagged `draft` in `gs stack`.
+- **Findings sit under their line**, like a review comment: severity,
+  message, and a detail that opens.
+- **"Policy broken" is words in neutral ink** with its own icon, in the
+  ref bar, the dashboard and the commit's checks list, never red or green.
+
+Gaps the mocks found, and what they get:
+
+- A builder's name can't be edited, since `policy.star` refers to it;
+  renaming is deleting and adding.
+- A starting policy that asks for checks warns when the repo has no
+  builder, since it could never be met.
+- A check that errored or timed out has Rerun, which sends that check's
+  request again.
+- A dismissed finding can be restored by any writer.
+- Dismiss is refused when the finding is no longer in the latest report.
+- Moving the line down (`gs stack draft`) lets the planner cancel what no
+  target wants and request batch checks on the new tip.
+
 ## Build order
 
 On top of the current stack, landing as one batch:
