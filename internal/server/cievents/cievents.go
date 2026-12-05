@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/cirequests"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
@@ -149,7 +150,9 @@ func (q *Queue) Enqueue(ctx context.Context, rec registry.Repo, r cirequests.Req
 	}
 	queued := false
 	for _, in := range ints {
-		if in.Job != integrations.JobCI || in.Status != integrations.StatusActive || in.ID == skip {
+		// A GitHub builder is asked only for checks (a check request);
+		// GitHub Actions builds these events through the mirror.
+		if in.Job != integrations.JobCI || in.Status != integrations.StatusActive || in.ID == skip || in.Kind == checks.KindGitHub {
 			continue
 		}
 		r.RepoID, r.IntegrationID = rec.ID, in.ID

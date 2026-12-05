@@ -777,10 +777,11 @@ func (s *Server) DisconnectCI(ctx context.Context, actor *users.User, rec *regis
 }
 
 // defaultTokenSpec is the token a new integration of kind gets: fetch,
-// and for a webhook integration, which reports through the checks API,
+// and for a webhook integration, which reports through the checks API, or
+// a GitHub builder, whose workflow reports labels and findings there,
 // checks too.
 func defaultTokenSpec(kind string) integrations.TokenSpec {
-	if kind == kindWebhook {
+	if kind == kindWebhook || kind == checks.KindGitHub {
 		return integrations.TokenSpec{Scopes: []string{integrations.ScopeFetch, integrations.ScopeChecks}}
 	}
 	return integrations.TokenSpec{Scopes: []string{integrations.ScopeFetch}}
