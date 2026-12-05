@@ -663,10 +663,11 @@ func New(cfg *config.Config, token string, usrs users.Store, rps registry.Store,
 	// csrf (a refused form post gets the page too). compressResponses wraps
 	// it from outside: browserErrors must see a JSON error before it is
 	// gzipped, and its HTML page is compressed like any other.
-	// refuseOffHostPaths runs last, just before routing, so its 404 is the
+	// refuseOffHostPaths runs just before routing, so its 404 is the
 	// router's own page with everything that page needs (the viewer, the
-	// theme, the CSP nonce).
-	r.Use(clientip.StripOriginSecret, clientip.Watch, requestid.Middleware, privateCacheDefault, s.telemetryMW, routeHeader, s.requestLog, s.recoverer, s.auth, compressResponses, s.browserErrors, s.csrf, theme.Middleware, cspnonce.Middleware, securityHeadersWith(s.formActionOrigins), s.refuseOffHostPaths)
+	// theme, the CSP nonce). goGet runs last: it answers the go command's
+	// ?go-get=1 lookups ahead of every route (goget.go).
+	r.Use(clientip.StripOriginSecret, clientip.Watch, requestid.Middleware, privateCacheDefault, s.telemetryMW, routeHeader, s.requestLog, s.recoverer, s.auth, compressResponses, s.browserErrors, s.csrf, theme.Middleware, cspnonce.Middleware, securityHeadersWith(s.formActionOrigins), s.refuseOffHostPaths, s.goGet)
 	s.router = r
 	s.registerRoutes(r)
 	s.watchRenames()
