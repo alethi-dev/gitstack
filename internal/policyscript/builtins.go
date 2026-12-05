@@ -16,7 +16,7 @@ var predeclared = func() starlark.StringDict {
 		"reviewers": starlark.NewBuiltin("reviewers", reviewersBuiltin),
 		"any_of":    starlark.NewBuiltin("any_of", nestBuiltin(KindAnyOf)),
 		"all_of":    starlark.NewBuiltin("all_of", nestBuiltin(KindAllOf)),
-		"check":     starlark.NewBuiltin("check", namedBuiltin(KindCheck, "name")),
+		"check":     starlark.NewBuiltin("check", checkBuiltin),
 		"signed":    starlark.NewBuiltin("signed", namedBuiltin(KindSigned, "path")),
 		"block":     starlark.NewBuiltin("block", messageBuiltin(KindBlock)),
 		"warn":      starlark.NewBuiltin("warn", messageBuiltin(KindWarn)),
@@ -135,7 +135,81 @@ func nestBuiltin(kind Kind) func(*starlark.Thread, *starlark.Builtin, starlark.T
 	}
 }
 
-// namedBuiltin makes check(name) or signed(path).
+// checkBuiltin makes check(name, by = "", per = "batch", labels = [],
+// on_fail = "", reason = ""). The default per is kept as "", so a plain
+// check(name) is the requirement it was before checks had a scope.
+func checkBuiltin(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	var (
+		name, by, per, onFail, reason string
+		labels                        starlark.Value = starlark.None
+	)
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "name", &name, "by?", &by, "per?", &per,
+		"labels?", &labels, "on_fail?", &onFail, "reason?", &reason); err != nil {
+		return nil, err
+	}
+	if name == "" {
+		return nil, errorf(b, "name is empty")
+	}
+	switch per {
+	case "", PerBatch:
+		per = ""
+	case PerReview:
+	default:
+		return nil, errorf(b, "per is %q, want %q or %q", per, PerBatch, PerReview)
+	}
+	ls, err := labelsArg(b, labels)
+	if err != nil {
+		return nil, err
+	}
+	// Only a per-review check's result is readable (r.checks), so only
+	// its labels can mean anything to the script.
+	if len(ls) > 0 && per != PerReview {
+		return nil, errorf(b, "labels need per = %q", PerReview)
+	}
+	switch onFail {
+	case "", OnFailRevert:
+	default:
+		return nil, errorf(b, "on_fail is %q, want %q or none", onFail, OnFailRevert)
+	}
+	return &requirementValue{Requirement{Kind: KindCheck, Name: name, Reason: reason, Builder: by, Per: per, Labels: ls, OnFail: onFail}}, nil
+}
+
+// labelsArg reads check's labels: a list or tuple of strings, each within
+// MaxCheckLabelBytes and at most MaxCheckLabels of them. They go out in
+// every request to the check's builder.
+func labelsArg(b *starlark.Builtin, v starlark.Value) ([]string, error) {
+	if v == starlark.None {
+		return nil, nil
+	}
+	var seq starlark.Indexable
+	switch v := v.(type) {
+	case *starlark.List:
+		seq = v
+	case starlark.Tuple:
+		seq = v
+	default:
+		return nil, errorf(b, "labels is %s, want a list of strings", v.Type())
+	}
+	if seq.Len() > MaxCheckLabels {
+		return nil, errorf(b, "labels has %d entries, over the limit of %d", seq.Len(), MaxCheckLabels)
+	}
+	var out []string
+	for i := range seq.Len() {
+		s, ok := starlark.AsString(seq.Index(i))
+		switch {
+		case !ok:
+			return nil, errorf(b, "labels[%d] is %s, want a string", i, seq.Index(i).Type())
+		case s == "":
+			return nil, errorf(b, "labels[%d] is empty", i)
+		case len(s) > MaxCheckLabelBytes:
+			return nil, errorf(b, "labels[%d] is %d bytes, over the limit of %d", i, len(s), MaxCheckLabelBytes)
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// namedBuiltin makes signed(path).
 func namedBuiltin(kind Kind, param string) func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []starlark.Tuple) (starlark.Value, error) {
 	return func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		var name, reason string

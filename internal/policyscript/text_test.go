@@ -56,6 +56,22 @@ func TestRunTidiesResult(t *testing.T) {
 	}
 }
 
+// A check's builder and labels reach the builder's request and every
+// surface that lists the check, so they are tidied as messages are.
+func TestRunTidiesCheckWords(t *testing.T) {
+	src := []byte(`def review(r):
+    return [check("triage", by = "bot\x1b[0m", per = "review", labels = ["docs\x1b]0;x\x07", "a\u202eb"])]
+`)
+	res, err := Run(context.Background(), src, Input{ID: "R1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := res.Requirements[0]
+	if c.Builder != "bot\uFFFD[0m" || len(c.Labels) != 2 || c.Labels[0] != "docs\uFFFD]0;x\uFFFD" || c.Labels[1] != "a\uFFFDb" {
+		t.Errorf("check = %+v", c)
+	}
+}
+
 func TestRunTidiesErrors(t *testing.T) {
 	for _, tt := range []struct{ name, src, want string }{
 		{"fail()", "def review(r):\n    fail(\"\\x1b]0;pwned\\x07\" + \"y\" * 1000)\n", "\uFFFD]0;pwned\uFFFDyyy"},

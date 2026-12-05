@@ -53,7 +53,11 @@ func (r ran) size() int {
 func requirementsSize(rs []Requirement) int {
 	n := 0
 	for _, q := range rs {
-		n += 160 + len(q.Kind) + len(q.Reason) + len(q.Name) + len(q.Message) + len(q.Path) + len(q.Detail)
+		n += 160 + len(q.Kind) + len(q.Reason) + len(q.Name) + len(q.Message) + len(q.Path) + len(q.Detail) +
+			len(q.Builder) + len(q.Per) + len(q.OnFail)
+		for _, l := range q.Labels {
+			n += 16 + len(l)
+		}
 		for _, g := range q.By {
 			n += 64 + len(g.Builtin) + len(g.Name)
 			for _, h := range g.Handles {

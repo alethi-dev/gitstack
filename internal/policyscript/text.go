@@ -32,7 +32,8 @@ const (
 	// requirement's groups counted.
 	MaxResultHandles = 10_000
 	// MaxResultTextBytes caps the bytes of one result's words: messages,
-	// paths, details, reasons, names and handles together.
+	// paths, details, reasons, names, builders, labels and handles
+	// together.
 	MaxResultTextBytes = 256 << 10
 )
 
@@ -50,7 +51,11 @@ func bound(reqs []Requirement) *Error {
 	walk = func(rs []Requirement) {
 		for _, r := range rs {
 			n++
-			text += len(r.Reason) + len(r.Name) + len(r.Message) + len(r.Path) + len(r.Detail)
+			text += len(r.Reason) + len(r.Name) + len(r.Message) + len(r.Path) + len(r.Detail) +
+				len(r.Builder) + len(r.Per) + len(r.OnFail)
+			for _, l := range r.Labels {
+				text += len(l)
+			}
 			for _, g := range r.By {
 				text += len(g.Name)
 				handles += len(g.Handles)
@@ -169,6 +174,10 @@ func tidyRequirements(rs []Requirement) {
 		r := &rs[i]
 		r.Reason, r.Name, r.Message = Text(r.Reason), Text(r.Name), Text(r.Message)
 		r.Path, r.Detail = Text(r.Path), Text(r.Detail)
+		r.Builder = Text(r.Builder)
+		for j, l := range r.Labels {
+			r.Labels[j] = Text(l)
+		}
 		for j := range r.By {
 			g := &r.By[j]
 			g.Name = Text(g.Name)

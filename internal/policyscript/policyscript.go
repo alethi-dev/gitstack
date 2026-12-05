@@ -209,12 +209,14 @@ type Requirement struct {
 	// builder.
 	Builder string `json:"builder,omitempty"`
 	// Per is check's per=: PerBatch (the default, run once on the ready
-	// line's tip) or PerReview (run on each review's own range).
+	// line's tip) or PerReview (run on each review's own range). The
+	// default is kept as "", so compare against PerReview.
 	Per string `json:"per,omitempty"`
 	// Labels are check's labels=, the labels a per-review check may
 	// report; any other is dropped.
 	Labels []string `json:"labels,omitempty"`
-	// OnFail is check's on_fail= in push(p): "revert" on the base branch.
+	// OnFail is check's on_fail= in push(p): OnFailRevert on the base
+	// branch.
 	OnFail string `json:"on_fail,omitempty"`
 	// Always: always(r) returned it, so no check result can reach it.
 	Always bool `json:"always,omitempty"`
@@ -224,6 +226,17 @@ type Requirement struct {
 const (
 	PerBatch  = "batch"
 	PerReview = "review"
+)
+
+// OnFailRevert is check's on_fail= that reverts the base branch when the
+// check fails there (Requirement.OnFail).
+const OnFailRevert = "revert"
+
+// Bounds on check()'s labels, which go out in every request to the
+// check's builder.
+const (
+	MaxCheckLabels     = 20
+	MaxCheckLabelBytes = 40
 )
 
 // Label is the requirement's label in messages: its reason, else the
@@ -265,7 +278,25 @@ func (r Requirement) String() string {
 		for _, c := range r.Children {
 			args = append(args, c.String())
 		}
-	case KindCheck, KindSigned:
+	case KindCheck:
+		args = append(args, strconv.Quote(r.Name))
+		if r.Builder != "" {
+			args = append(args, "by = "+strconv.Quote(r.Builder))
+		}
+		if r.Per == PerReview {
+			args = append(args, "per = "+strconv.Quote(r.Per))
+		}
+		if len(r.Labels) > 0 {
+			ls := make([]string, len(r.Labels))
+			for i, l := range r.Labels {
+				ls[i] = strconv.Quote(l)
+			}
+			args = append(args, "labels = ["+strings.Join(ls, ", ")+"]")
+		}
+		if r.OnFail != "" {
+			args = append(args, "on_fail = "+strconv.Quote(r.OnFail))
+		}
+	case KindSigned:
 		args = append(args, strconv.Quote(r.Name))
 	case KindBlock, KindWarn:
 		args = append(args, strconv.Quote(r.Message))
@@ -387,6 +418,10 @@ func cloneReqs(rs []Requirement) []Requirement {
 				out[i].By[j] = g
 				out[i].By[j].Handles = append([]string(nil), g.Handles...)
 			}
+		}
+		out[i].Labels = nil
+		if len(r.Labels) > 0 {
+			out[i].Labels = append([]string(nil), r.Labels...)
 		}
 		out[i].Children = cloneReqs(r.Children)
 	}
