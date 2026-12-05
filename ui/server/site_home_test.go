@@ -42,6 +42,7 @@ func TestRoot_AnonymousHomepage(t *testing.T) {
 		`[data-home] > .hm-toplinks a[data-site-source="gitstack"]`,
 		`[data-home] > .hm-toplinks a[data-site-source="github"]`,
 		`[data-home] > .hm-toplinks [data-theme-toggle]`,
+		`[data-home] > .hm-toplinks a.hm-toplink[data-home-session][href="/login"][hx-boost="false"]`,
 		`a.site-brand[href="/"]:not([hx-boost])`,
 		`[data-site-session][href="/login"]`,
 		`[data-widget="home-review"] .hm-rp .hm-stack-item.is-current[aria-current="true"]`,
@@ -170,6 +171,7 @@ func TestRoot_SignedInRedirects(t *testing.T) {
 		doc := htmltest.Parse(t, body)
 		doc.Assert(`[data-home]`, `link[rel="canonical"][href="https://gitstack.sh/"]`)
 		doc.AssertText(`[data-site-session][href="/alice"]`, "Console")
+		doc.AssertText(`.hm-toplinks [data-home-session][href="/alice"]`, "Console")
 
 		resp, _ = siteGet(t, base+path, "")
 		if resp.StatusCode != http.StatusOK {
