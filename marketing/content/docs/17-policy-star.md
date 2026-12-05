@@ -189,7 +189,10 @@ instead:
 | `block("Migration changed", path = "db/m/0001.sql")` | `Migration changed: db/m/0001.sql` |
 
 `all_of()` joins its unmet parts with ` and `. A refusal lists every unmet
-requirement, joined by `; `.
+requirement, joined by `; `, except a plain `lgtms(n)` (no `by`, no
+`reason`) that another unmet LGTM need covers: one for at least `n` LGTMs
+from a narrower group, or an owner's LGTM when `n` is 1. Any LGTM that
+meets that need meets the plain one, so only the narrower one is listed.
 
 The verdict's code is the first unmet requirement's, in this order:
 

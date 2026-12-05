@@ -138,7 +138,9 @@ def review(r):
 ```
 
 An agent's LGTM still counts toward `lgtms(1)`, so a person and an agent
-together meet both. To require two people, write `lgtms(2, by = HUMANS)`.
+together meet both. While neither is met, the review lists only "needs an
+LGTM (agent change)": a person's LGTM meets both. To require two people,
+write `lgtms(2, by = HUMANS)`.
 
 ### Owners for sensitive paths
 
