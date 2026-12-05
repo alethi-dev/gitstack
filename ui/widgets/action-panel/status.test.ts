@@ -526,6 +526,34 @@ describe("reviewStatus, a pull request's CI approval", () => {
     ]);
   });
 
+  it("an invalid landing policy reads as blocked, with where it fails", () => {
+    const why = 'the landing policy fails: .gitstack/policy.star:15:35: key "Ticket" not in dict';
+    const s = reviewStatus(
+      agg({
+        stack_approved: { R22: true, R23: true, R24: false },
+        approval: approval(0, 0, { approved: false, summary: why, needs: [{ text: why }] }),
+      }),
+      caps({
+        can_land: false,
+        land_blocked_by: "policy_invalid",
+        land_approval: {
+          review_id: "R24",
+          lgtms: 0,
+          lgtms_needed: 0,
+          waiting_on: [],
+          owner_lgtm_needed: false,
+          summary: why,
+          needs: [{ text: why }],
+        },
+      }),
+      "R24",
+    );
+    expect(s.approvals.tone).toBe("bad");
+    expect([s.headline, s.headTone, s.chip]).toEqual(["Policy invalid", "bad", "blocked"]);
+    expect(s.approvals.detail).toBe("Invalid");
+    expect(s.approvals.needs).toEqual([{ text: why, block: true }]);
+  });
+
   it("lists each need of a blocked review, blocks marked", () => {
     const needs = [
       { text: "Key material committed: deploy.pem", block: true },

@@ -183,6 +183,18 @@ function approvalsOf(
   const count = needed > 0 ? `${Math.min(own?.lgtms ?? 0, needed)} of ${needed}` : "";
   // The repo's policy.star blocks this review, or the review below it that
   // blocks the land: no LGTM clears that, only a change to the review.
+  // The landing policy itself is broken (a policy.toml that does not
+  // parse, a policy.star that fails): no LGTM clears it, only a fix to it.
+  if (caps.land_blocked_by === "policy_invalid") {
+    return {
+      hidden: false,
+      tone: "bad",
+      count,
+      next: "Policy invalid",
+      detail: "Invalid",
+      needs: needsOf(caps.land_approval ?? own, true).map((n) => ({ ...n, block: true })),
+    };
+  }
   const blockedBelow = caps.land_blocked_by === "policy_blocked" ? caps.land_approval : null;
   if (own?.policy_blocked || blockedBelow) {
     const on =
