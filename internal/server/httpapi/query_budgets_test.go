@@ -142,7 +142,7 @@ func newQueryCountFixture(t *testing.T, wiring lookupWiring) *queryCountFixture 
 	}
 	bare := registeredBare(t, srv, "acme", "app")
 	base := commitFile(t, bare, "", "base.txt", "base\n")
-	base = commitGitstackFile(t, bare, base, "policy.toml", "[approvals]\nmin_lgtms = 1\n")
+	base = commitGitstackFile(t, bare, base, "policy.star", star("lgtms(1)"))
 	mustUpdateRef(t, bare, "refs/heads/main", base)
 	tip := commitFile(t, bare, base, "change.txt", "change\n")
 	r := openReviewWithPatchsetTree(t, bare, "R1", "feat", 1, base, tip)
@@ -268,11 +268,14 @@ var coreFlows = []budgetStep{
 	{"review page", http.MethodGet, "/acme/app/reviews/R1", aliceSession, 15, 10, nil, nil},
 	{"review page, admin", http.MethodGet, "/acme/app/reviews/R1", adminSession, 19, 12, nil, adminPageRepeatsUncached},
 	// The repo home's +1 is the repo's ready lines, one read for every
-	// stack it lists.
-	{"repo home", http.MethodGet, "/acme/app", aliceSession, 18, 11, nil, nil},
+	// stack it lists. Another +1 without the entity cache, since the gate
+	// keys of policy.toml retired (2026-12-05): its one-LGTM rule is a
+	// policy.star now, whose input names the review's people, read in one
+	// query.
+	{"repo home", http.MethodGet, "/acme/app", aliceSession, 19, 11, nil, nil},
 	{"review read, warm", http.MethodGet, "/api/v1/repos/acme/app/reviews/R1", aliceToken, 12, 7, nil, nil},
 	{"review page, warm", http.MethodGet, "/acme/app/reviews/R1", aliceSession, 15, 8, nil, nil},
-	{"repo home, warm", http.MethodGet, "/acme/app", aliceSession, 15, 8, nil, nil},
+	{"repo home, warm", http.MethodGet, "/acme/app", aliceSession, 16, 8, nil, nil},
 	// +7: the write lease taken and given back, the pack's upload record,
 	// and the ref commit (begin and fence, the refs' current values, the
 	// writes, commit). +2 from 2026-12-05: the land request raises the

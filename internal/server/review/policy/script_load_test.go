@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/policyscript"
-	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
@@ -27,11 +26,7 @@ func fileWith(t *testing.T, toml, script string) File {
 	if toml != "" {
 		bodies[PolicyPath] = []byte(toml)
 	}
-	f, err := FileFromConfig(bodies, unlinkedRepo)
-	if err != nil {
-		t.Fatalf("FileFromConfig: %v", err)
-	}
-	return f
+	return FileFromConfig(bodies, unlinkedRepo)
 }
 
 func TestFileFromConfigScript(t *testing.T) {
@@ -50,22 +45,12 @@ func TestFileFromConfigScript(t *testing.T) {
 		{name: "top-level runtime error names its place", script: "X = 1 // 0\ndef review(r):\n    return []\n", invalid: []string{policyscript.Path + ":1:", "division by zero"}},
 		{name: "no review function", script: "X = 1\n", invalid: []string{"review(r) is not defined"}},
 		{name: "min_lgtms beside it", toml: "[approvals]\nmin_lgtms = 1\n", script: good,
-			invalid: []string{PolicyPath + ": approvals.min_lgtms is set beside " + policyscript.Path, "move it into policy.star"}},
-		{name: "path rules beside it", toml: "[[approvals.rules]]\npaths = [\"src/**\"]\nmin_lgtms = 2\n", script: good,
-			invalid: []string{"approvals.rules is set beside", "move it into policy.star"}},
-		{name: "require_requested_reviewers beside it", toml: "[approvals]\nrequire_requested_reviewers = false\n", script: good,
-			invalid: []string{"approvals.require_requested_reviewers is set beside"}},
-		{name: "cla beside it", toml: "cla = \"CLA.md\"\n", script: good, invalid: []string{"cla is set beside"}},
-		{name: "required checks beside it", toml: "[checks]\nrequired = [\"build\"]\n", script: good, invalid: []string{"checks.required is set beside"}},
-		{name: "every conflict named", toml: "cla = \"CLA.md\"\n[approvals]\nmin_lgtms = 1\nrequire_requested_reviewers = true\n", script: good,
-			invalid: []string{"approvals.min_lgtms, approvals.require_requested_reviewers, cla are set beside", "move them into policy.star"}},
+			invalid: []string{PolicyPath + ": approvals.min_lgtms is retired; write lgtms(n) in " + policyscript.Path}},
 		{name: "checks.toml beside it", checks: "required = [\"build\"]\n", script: good,
-			invalid: []string{checkpolicy.ConfigPath + ": exists beside " + policyscript.Path, "check(...)"}},
+			invalid: []string{ChecksTomlPath + " is retired", "check()"}},
 		{name: "an invalid policy.toml is reported first", toml: "[approvals]\nmin_lgtm = 1\n", script: "def broken(\n",
 			invalid: []string{"unknown key approvals.min_lgtm"}},
-		{name: "non-rule settings stay", script: good, toml: `[approvals]
-owners_bypass = false
-[checks]
+		{name: "non-rule settings stay", script: good, toml: `[checks]
 enabled = true
 dispatch = "ci.yml"
 [prune]
@@ -89,12 +74,9 @@ require = ["issues"]
 				bodies[PolicyPath] = []byte(tt.toml)
 			}
 			if tt.checks != "" {
-				bodies[checkpolicy.ConfigPath] = []byte(tt.checks)
+				bodies[ChecksTomlPath] = []byte(tt.checks)
 			}
-			f, err := FileFromConfig(bodies, unlinkedRepo)
-			if err != nil {
-				t.Fatalf("FileFromConfig: %v", err)
-			}
+			f := FileFromConfig(bodies, unlinkedRepo)
 			if string(f.Script) != tt.script {
 				t.Errorf("Script = %q, want the policy.star body", f.Script)
 			}
@@ -112,20 +94,19 @@ require = ["issues"]
 					t.Errorf("Invalid = %q, want it to contain %q", f.Invalid, want)
 				}
 			}
-			if f.OnRed != OnRedNotify || f.Approvals != DefaultApprovals() {
+			if f.OnRed != OnRedNotify || f.RequireFixes {
 				t.Errorf("an invalid policy keeps rules: %+v", f)
 			}
 		})
 	}
 
 	// The non-rule settings beside a script are read as they are without one.
-	f := fileWith(t, "[approvals]\nowners_bypass = false\n[checks]\nenabled = true\n[prune]\nkeep = [\"release/*\"]\n[landing]\non_red = \"notify\"\n", good)
-	if f.Invalid != nil || f.Approvals.OwnersBypass || !f.Checks.Enabled || !f.PruneKeeps("release/1") || !f.HasLanding || f.ChecksSource != PolicyPath {
+	f := fileWith(t, "[checks]\nenabled = true\n[prune]\nkeep = [\"release/*\"]\n[landing]\non_red = \"notify\"\n", good)
+	if f.Invalid != nil || f.ChecksEnabledKey() == nil || !f.PruneKeeps("release/1") || !f.HasLanding {
 		t.Fatalf("settings beside policy.star = %+v", f)
 	}
-	// Without the script, the same TOML rules are fine, and FileFromBodies
-	// reads no script.
-	if f, _ := FileFromBodies([]byte("[approvals]\nmin_lgtms = 1\n"), nil, unlinkedRepo); f.Invalid != nil || f.Script != nil || f.Approvals.MinLGTMs != 1 {
+	// FileFromBodies reads no script.
+	if f := FileFromBodies([]byte("[landing]\non_red = \"notify\"\n"), nil, unlinkedRepo); f.Invalid != nil || f.Script != nil {
 		t.Fatalf("FileFromBodies = %+v", f)
 	}
 }

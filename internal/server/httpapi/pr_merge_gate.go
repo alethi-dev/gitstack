@@ -19,8 +19,8 @@ import (
 // prMergeGate holds merging the pull request pr mirrors (POST .../pr/merge)
 // to the landing policy a native land of its review meets, since the merge
 // lands the change on the repo's GitHub copy and GitStack reads it back:
-// the approval rule (min_lgtms with its path rules, the owner LGTM for an
-// owner-controlled file, require_requested_reviewers, the owner bypass),
+// the approval rule (what the policy.star asks, the owner LGTM for an
+// owner-controlled file, the owner bypass),
 // the CLA, and the required checks on the review's latest tip. Its
 // refusals carry the native land's codes. skipChecks is the owner's
 // logged override of the checks, as on a land. It leaves out [issues]
@@ -63,11 +63,7 @@ func (s *Server) prMergeGate(ctx context.Context, rec *registry.Repo, caller *us
 	if err != nil {
 		return "", &landing.LandErr{Status: 500, Code: "landing_policy", Msg: "read landing policy: " + err.Error()}
 	}
-	policyFile, err := reviewpolicy.FileFromConfig(files, rec)
-	var checksErr *reviewpolicy.ChecksConfigError
-	if err != nil && !(skipChecks && errors.As(err, &checksErr)) {
-		return "", &landing.LandErr{Status: 500, Code: "landing_policy", Msg: err.Error()}
-	}
+	policyFile := reviewpolicy.FileFromConfig(files, rec)
 
 	// What the land plan reads for a landing review, read here the way
 	// the review bar reads it.
@@ -75,9 +71,6 @@ func (s *Server) prMergeGate(ctx context.Context, rec *registry.Repo, caller *us
 	lgtms, err := s.reviewWrites.LGTMs(ctx, repo, rev.ReviewID)
 	facts.Signals, facts.SignalsErr = gitserver.ReviewSignals{LGTMs: lgtms}, err
 	facts.TouchesConfig, facts.TouchesConfigErr = s.reviewWrites.TouchesConfig(ctx, repo, rev)
-	if reviewpolicy.NeedsChangedFiles(files[reviewpolicy.PolicyPath]) {
-		facts.ChangedFiles, facts.ChangedFilesErr = s.reviewWrites.ChangedFiles(ctx, repo, rev)
-	}
 	// As the land plan reads it (gitserver.LandingReview.PolicyChange).
 	if policyFile.HasScript() || facts.TouchesConfig || facts.TouchesConfigErr != nil {
 		facts.PolicyChange, facts.PolicyChangeErr = s.reviewWrites.PolicyChange(ctx, repo, rev)

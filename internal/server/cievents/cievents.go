@@ -23,7 +23,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
-	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 )
 
@@ -105,11 +104,7 @@ func (q *Queue) pushBuilds(ctx context.Context, rec registry.Repo, e gitserver.B
 		log.WarnContext(ctx, "ci: read the landing policy", "repo", rec.QualifiedName(), "err", err)
 		return
 	}
-	f, err := reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], files[checkpolicy.ConfigPath], &rec)
-	if err != nil {
-		log.WarnContext(ctx, "ci: read the landing policy", "repo", rec.QualifiedName(), "err", err)
-		return
-	}
+	f := reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], files[reviewpolicy.ChecksTomlPath], &rec)
 	skip := Integration(e.ActorULID)
 	for _, b := range branches {
 		if f.CIBuildsBranch(b.name) {

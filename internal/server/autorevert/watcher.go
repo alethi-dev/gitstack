@@ -456,19 +456,13 @@ func (w *Watcher) stepRepo(ctx context.Context, rec *registry.Repo) {
 }
 
 // policy is the landing policy on the repo's default branch, its
-// policy.star included. An unreadable checks.toml in force counts as an
-// invalid policy.
+// policy.star included.
 func (w *Watcher) policy(ctx context.Context, rec *registry.Repo) (reviewpolicy.File, error) {
 	files, err := w.d.Git.ReadConfig(ctx, rec.RepoID(), "refs/heads/"+rec.BaseBranch(), reviewpolicy.ConfigPaths)
 	if err != nil {
 		return reviewpolicy.File{}, err
 	}
-	f, err := reviewpolicy.FileFromConfig(files, rec)
-	var checksErr *reviewpolicy.ChecksConfigError
-	if errors.As(err, &checksErr) {
-		f.Invalid, err = checksErr, nil
-	}
-	return f, err
+	return reviewpolicy.FileFromConfig(files, rec), nil
 }
 
 func (w *Watcher) judge(ctx context.Context, rec *registry.Repo, p checkpolicy.Policy, sha string) (Judgement, error) {
@@ -609,9 +603,9 @@ func (w *Watcher) judgeRows(ctx context.Context, rec *registry.Repo, p checkpoli
 // branch, whose required checks failed. A commit some red already judged
 // (its own top, or one its search looked at) never opens another.
 //
-// The required checks are the policy's [checks], or with a policy.star
-// on the base the ones the land gate held the land to (Land.Checks): a
-// script's checks are per review, so only the land knows its union.
+// The required checks are the ones the land gate held the land to under
+// the base's policy.star (Land.Checks): a script's checks are per review,
+// so only the land knows its union. Without a script there are none.
 func (w *Watcher) consider(ctx context.Context, rec *registry.Repo, sha string) error {
 	if claimed, err := w.d.Store.Claimed(ctx, rec.Namespace, rec.Name, sha); err != nil || claimed {
 		return err

@@ -17,7 +17,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
-	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/reviewfixture"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
@@ -519,8 +518,7 @@ func TestReviewsListSignalsScriptChecksBelowThePage(t *testing.T) {
 		t.Fatal(err)
 	}
 	gittest.WriteCommits(t, fx.Bare, gittest.Commit{Ref: "refs/heads/main", Parent: fx.Commits["main"], Message: "policy.star",
-		Files: map[string]string{reviewpolicy.PolicyPath: "", // min_lgtms beside a policy.star is invalid
-			policyscript.Path: "def review(r):\n    return [check(\"lint\")] if r.id == \"R1\" else []\n"}})
+		Files: map[string]string{policyscript.Path: "def review(r):\n    return [check(\"lint\")] if r.id == \"R1\" else []\n"}})
 	states := map[string]any{}
 	cursor := ""
 	for range 10 {

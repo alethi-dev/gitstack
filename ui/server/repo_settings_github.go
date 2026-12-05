@@ -86,46 +86,22 @@ func (s *Server) repoSettingsGitHub(ctx context.Context, rec *registry.Repo, pol
 		g.ScriptFileURL = repoBlobURL(rec.Namespace, rec.Name, rec.BaseBranch(), policyscript.Path)
 		g.ChecksFromScript = len(bp.RequiredChecks()) > 0
 	} else if checks := bp.RequiredChecks(); len(checks) > 0 && policy != nil {
-		g.ChecksToml, g.ChecksCovered = checksTomlFor(*policy, checks)
-		g.PolicyExists = policy.PolicyExists
-		g.ChecksFile = policy.ChecksSource
+		g.ChecksScript = checksScript(checks)
 	}
 	return g
 }
 
-// checksTomlFor compares the checks GitHub requires with what the landing
-// policy already requires. covered when GitStack requires them all;
-// otherwise toml is a policy.toml [checks] table requiring the union.
-func checksTomlFor(policy reviewpolicy.File, githubChecks []string) (toml string, covered bool) {
-	var required []string
-	if policy.Checks.Enabled {
-		required = append(required, policy.Checks.Required...)
-	}
-	missing := false
-	for _, c := range githubChecks {
-		if !slices.Contains(required, c) {
-			required = append(required, c)
-			missing = true
-		}
-	}
-	if !missing {
-		return "", true
-	}
-	slices.Sort(required)
-	return renderChecksToml(required), false
-}
-
-// renderChecksToml is a .gitstack/policy.toml [checks] table requiring
-// checks.
-func renderChecksToml(checks []string) string {
+// checksScript is a .gitstack/policy.star requiring checks, sorted.
+func checksScript(checks []string) string {
+	checks = slices.Sorted(slices.Values(checks))
 	var b strings.Builder
-	b.WriteString("# Checks GitStack requires to pass before it lands a review.\n")
-	b.WriteString("# Names match the CI check runs GitHub reports.\n")
-	b.WriteString("[checks]\nenabled = true\nrequired = [\n")
+	b.WriteString("# What a review needs before GitStack lands it. Each check names\n")
+	b.WriteString("# a CI check run GitHub reports.\n")
+	b.WriteString("def review(r):\n    return [\n")
 	for _, c := range checks {
-		b.WriteString("  " + strconv.Quote(c) + ",\n")
+		b.WriteString("        check(" + strconv.Quote(c) + "),\n")
 	}
-	b.WriteString("]\n")
+	b.WriteString("    ]\n")
 	return b.String()
 }
 

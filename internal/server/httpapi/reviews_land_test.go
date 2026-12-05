@@ -23,7 +23,7 @@ func TestReviewsLandRequiresLGTMForWriter(t *testing.T) {
 	// could not resolve.) The default landing policy needs no LGTM, so the
 	// base pins min_lgtms = 1.
 	base := commitFile(t, bare, "", "m.txt", "m\n")
-	base = commitGitstackFile(t, bare, base, "policy.toml", "[approvals]\nmin_lgtms = 1\n")
+	base = commitGitstackFile(t, bare, base, "policy.star", star("lgtms(1)"))
 	mustUpdateRef(t, bare, "refs/heads/main", base)
 	tip := commitFile(t, bare, base, "a.txt", "a\n")
 	r := openReviewWithPatchsetTree(t, bare, "R1", "feat", 1, base, tip)

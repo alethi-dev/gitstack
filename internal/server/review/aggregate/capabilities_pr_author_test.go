@@ -39,7 +39,8 @@ func prPolicyDeps(t *testing.T, policy string) (Deps, *store.Review) {
 // The review page judges an ejected PR as the land gate does: the PR
 // author's LGTM is not an approval, and they are not offered the LGTM.
 func TestCapabilitiesPRAuthorLGTMDoesNotCount(t *testing.T) {
-	deps, rev := prPolicyDeps(t, "[approvals]\nmin_lgtms = 1\nowners_bypass = false\n")
+	deps, rev := prPolicyDeps(t, starOf("lgtms(1)"))
+	deps = ownersBypassOff(deps, rev)
 	owner := CallerUser{ULID: "U_AUTHOR"}
 
 	caps := computeCapabilities(context.Background(), deps, rev, nil, nil, activeLGTMs("U_REVIEWER"), nil, nil, owner)
@@ -125,8 +126,8 @@ func TestGetReviewPRAuthorLinkedLaterChangesVerdict(t *testing.T) {
 		}
 		return strings.TrimSpace(string(out))
 	}
-	policy := git("[approvals]\nmin_lgtms = 1\n", "hash-object", "-w", "--stdin")
-	sub := git("100644 blob "+policy+"\tpolicy.toml\n", "mktree")
+	policy := git(oneLGTMScript, "hash-object", "-w", "--stdin")
+	sub := git("100644 blob "+policy+"\tpolicy.star\n", "mktree")
 	mainTip := git("", "commit-tree", git("040000 tree "+sub+"\t.gitstack\n", "mktree"), "-m", "main")
 	git("", "update-ref", "refs/heads/main", mainTip)
 

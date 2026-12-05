@@ -20,7 +20,7 @@ import (
 )
 
 // dispatchPolicy requires the ci check and has GitStack start ci.yml.
-const dispatchPolicy = "[checks]\nrequired = [\"ci\"]\ndispatch = \"ci.yml\"\n"
+var dispatchPolicy = both("[checks]\ndispatch = \"ci.yml\"\n", star(`check("ci")`))
 
 type dispatchLandFixture struct {
 	ts      *httptest.Server
@@ -41,7 +41,7 @@ func seedDispatchLand(t *testing.T, policy string) dispatchLandFixture {
 	mustCreateRepo(t, srv, "tester", "demo")
 	bare := registeredBare(t, srv, "tester", "demo")
 	base := commitFile(t, bare, "", "m.txt", "m\n")
-	policyBase := commitFile(t, bare, base, ".gitstack/policy.toml", policy)
+	policyBase := commitPolicy(t, bare, base, policy)
 	mustUpdateRef(t, bare, "refs/heads/main", policyBase)
 	tip := commitFile(t, bare, policyBase, "a.txt", "a\n")
 	r := openReviewWithPatchsetTree(t, bare, "R1", "feat", 1, policyBase, tip)
@@ -142,7 +142,7 @@ func TestLandMissingChecksWithoutDispatch(t *testing.T) {
 		setup func(t *testing.T, f dispatchLandFixture)
 		pol   string
 	}{
-		{name: "no dispatch", pol: "[checks]\nrequired = [\"ci\"]\n"},
+		{name: "no dispatch", pol: star(`check("ci")`)},
 		{name: "GitHub behind", pol: dispatchPolicy, setup: func(t *testing.T, f dispatchLandFixture) {
 			setGitHubFeat(t, f.srv, "0000000000000000000000000000000000000001")
 		}},
@@ -151,7 +151,7 @@ func TestLandMissingChecksWithoutDispatch(t *testing.T) {
 			mustUpdateRef(t, f.bare, "refs/heads/feat", head)
 			setGitHubFeat(t, f.srv, head)
 		}},
-		{name: "some checks reported", pol: "[checks]\nrequired = [\"ci\", \"lint\"]\ndispatch = \"ci.yml\"\n", setup: func(t *testing.T, f dispatchLandFixture) {
+		{name: "some checks reported", pol: both("[checks]\ndispatch = \"ci.yml\"\n", star(`check("ci"), check("lint")`)), setup: func(t *testing.T, f dispatchLandFixture) {
 			seedCheck(t, f.gh, "tester", "demo", f.tip, "success", "2026-10-18T01:00:00Z")
 		}},
 	} {
@@ -288,7 +288,7 @@ func TestLandCancelledPushRunIsNotAFailure(t *testing.T) {
 // with nothing running, a land starts them again.
 func TestLandStartsChecksOverCancelledRuns(t *testing.T) {
 	t.Parallel()
-	both := "[checks]\nrequired = [\"ci\", \"lint\"]\ndispatch = \"ci.yml\"\n"
+	both := both("[checks]\ndispatch = \"ci.yml\"\n", star(`check("ci"), check("lint")`))
 	for _, tt := range []struct {
 		name  string
 		setup func(t *testing.T, f dispatchLandFixture)
@@ -335,7 +335,7 @@ func TestLandStartsChecksOverCancelledRuns(t *testing.T) {
 // and starts nothing: the running run may yet report the other.
 func TestLandCancelledBesideRunningWaits(t *testing.T) {
 	t.Parallel()
-	f := seedDispatchLand(t, "[checks]\nrequired = [\"ci\", \"lint\"]\ndispatch = \"ci.yml\"\n")
+	f := seedDispatchLand(t, both("[checks]\ndispatch = \"ci.yml\"\n", star(`check("ci"), check("lint")`)))
 	upsertCIRun(t, f, "ci", 10, "completed", "cancelled", "2026-10-18T10:00:06Z")
 	upsertCIRun(t, f, "lint", 21, "queued", "", "2026-10-18T10:00:07Z")
 	if status, e := postLand(t, f, `{}`); status != 409 || e.Code != "checks_pending" {

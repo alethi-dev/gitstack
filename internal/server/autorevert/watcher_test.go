@@ -30,7 +30,8 @@ type world struct {
 	tip      string
 	branches map[string]string // other branches' tips
 	reviews  []store.Review
-	policy   string
+	// policy is the base's policy.toml.
+	policy string
 	// script, when set, is the base's policy.star; landChecks are what
 	// each land() records as LandedChecks, as the land gate does under one.
 	script     string
@@ -82,6 +83,15 @@ type world struct {
 	now           time.Time
 }
 
+// checksScript is a policy.star that holds every review to names.
+func checksScript(names ...string) string {
+	var reqs []string
+	for _, n := range names {
+		reqs = append(reqs, "check(\""+n+"\")")
+	}
+	return "def review(r):\n    return [" + strings.Join(reqs, ", ") + "]\n"
+}
+
 func newWorld(t *testing.T) *world {
 	return &world{
 		t:        t,
@@ -89,14 +99,16 @@ func newWorld(t *testing.T) *world {
 		parents:  map[string]string{"c0": ""},
 		tip:      "c0",
 		branches: map[string]string{},
-		policy:   "[checks]\nenabled = true\nrequired = [\"build\"]\n",
-		checks:   map[string][]githubinbound.Check{},
-		history:  map[string][]githubinbound.Check{},
-		runOf:    map[int64]int64{},
-		steps:    map[int64][]Step{},
-		touches:  map[string][]string{},
-		comments: map[string][]string{},
-		now:      time.Date(2026, 10, 17, 12, 0, 0, 0, time.UTC),
+		// Every land is held to build, as a policy.star asks.
+		script:     checksScript("build"),
+		landChecks: []string{"build"},
+		checks:     map[string][]githubinbound.Check{},
+		history:    map[string][]githubinbound.Check{},
+		runOf:      map[int64]int64{},
+		steps:      map[int64][]Step{},
+		touches:    map[string][]string{},
+		comments:   map[string][]string{},
+		now:        time.Date(2026, 10, 17, 12, 0, 0, 0, time.UTC),
 	}
 }
 
@@ -168,7 +180,7 @@ func (w *world) landRebase(title string, n int, recordBase bool) string {
 	r := store.Review{
 		ReviewID: fmt.Sprintf("R%d", len(w.reviews)+1), BranchName: "feat-" + w.tip, AuthorULID: "01AUTHOR", Title: title,
 		Status: store.StatusLanded, LandID: "L" + w.tip, LandedCommitSHA: w.tip, LandedMergeKind: store.MergeKindRebase,
-		PositionInStack: 1, Patchsets: []store.Patchset{{Num: 1, TipSHA: own[n-1], CommitSHAs: own}},
+		PositionInStack: 1, LandedChecks: w.landChecks, Patchsets: []store.Patchset{{Num: 1, TipSHA: own[n-1], CommitSHAs: own}},
 	}
 	if recordBase {
 		r.LandedBaseSHA = base
@@ -467,6 +479,7 @@ func (w *world) LandRevert(_ context.Context, _ *registry.Repo, branch string) (
 		w.parents[sha] = w.tip
 		w.tip = sha
 		r.Status, r.LandID, r.LandedCommitSHA, r.LandedMergeKind = store.StatusLanded, "L"+branch, sha, store.MergeKindSquash
+		r.LandedChecks = w.landChecks
 		res.Landed = append(res.Landed, gitserver.LandedReview{ReviewID: r.ReviewID, SHA: sha})
 	}
 	delete(w.branches, branch)
@@ -610,7 +623,7 @@ func TestWatcherRevertsRedLandWithGreenParent(t *testing.T) {
 
 func TestWatcherWaitsForRunsToFinishBeforeReRunning(t *testing.T) {
 	w := newWorld(t)
-	w.policy = "[checks]\nenabled = true\nrequired = [\"build\", \"test\"]\n"
+	w.script, w.landChecks = checksScript("build", "test"), []string{"build", "test"}
 	wa, st := w.watcher()
 	w.land("good")
 	c2 := w.land("bad")
@@ -666,7 +679,7 @@ func TestWatcherFlakeStays(t *testing.T) {
 // failure confirms the red. It must never read as a flake.
 func TestWatcherLateOriginalFailureIsNotAFlake(t *testing.T) {
 	w := newWorld(t)
-	w.policy = "[checks]\nenabled = true\nrequired = [\"build\", \"test\"]\n"
+	w.script, w.landChecks = checksScript("build", "test"), []string{"build", "test"}
 	wa, st := w.watcher()
 	c1 := w.land("good")
 	w.report(c1, "build", "success")
@@ -949,7 +962,7 @@ func TestWatcherPolicyChangeEndsOpenReds(t *testing.T) {
 		name, policy, reason string
 	}{
 		{"required checks turned off", "[checks]\nenabled = false\n", ReasonPolicyGone},
-		{"policy made invalid", "[checks]\nenabled = true\nrequired = [\"build\"]\n[landing]\non_red = \"later\"\n", ReasonPolicyBroken},
+		{"policy made invalid", "[landing]\non_red = \"later\"\n", ReasonPolicyBroken},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			w := newWorld(t)
@@ -984,7 +997,7 @@ func TestWatcherPolicyChangeEndsOpenReds(t *testing.T) {
 	c2 := w.land("bad")
 	w.report(c2, "build", "failure")
 	w.on(wa, c2)
-	w.policy = "[checks]\nenabled = true\nrequired = [\"build\", \"new-check\"]\n"
+	w.script = checksScript("build", "new-check")
 	w.report(c2, "build", "success")
 	w.on(wa, c2)
 	if got := w.red(t, st, c2); got.State != StatePassed || strings.Join(got.Data.Required, ",") != "build" {
@@ -1196,7 +1209,7 @@ func TestWatcherConflictAloneWithNothingAfterNotifies(t *testing.T) {
 func TestWatcherNoRequiredChecksDoesNothing(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t)
-	w.policy = "[approvals]\nmin_lgtms = 0\n"
+	w.script, w.landChecks = "", nil
 	w.rec.GitHubLink = registry.GitHubLink{Owner: "acme", Repo: "site", InstallationID: 1, MirrorEnabled: true}
 	wa, st := w.watcher()
 	c1 := w.land("anything")
@@ -1546,7 +1559,7 @@ func TestWatcherTransientRerunErrorRetries(t *testing.T) {
 // as they failed stay the ones a result is told apart from.
 func TestWatcherRecordsEachWorkflowRunAsked(t *testing.T) {
 	w := newWorld(t)
-	w.policy = "[checks]\nenabled = true\nrequired = [\"build\", \"lint\"]\n"
+	w.script, w.landChecks = checksScript("build", "lint"), []string{"build", "lint"}
 	wa, st := w.watcher()
 	c1 := w.land("good")
 	w.report(c1, "build", "success")
@@ -1747,7 +1760,7 @@ func TestWatcherLandChangingSetupFilesIsReverted(t *testing.T) {
 // reverts when it fails again.
 func TestWatcherSetupStuckWaitsForTheOtherChecks(t *testing.T) {
 	w := newWorld(t)
-	w.policy = "[checks]\nenabled = true\nrequired = [\"build\", \"lint\"]\n"
+	w.script, w.landChecks = checksScript("build", "lint"), []string{"build", "lint"}
 	wa, st := w.watcher()
 	c1 := w.land("good")
 	w.report(c1, "build", "success")
@@ -1953,7 +1966,7 @@ func TestWatcherTestFailureStillReverts(t *testing.T) {
 // reverted once the real failure fails again.
 func TestWatcherMixedSetupAndTestFailureIsRed(t *testing.T) {
 	w := newWorld(t)
-	w.policy = "[checks]\nenabled = true\nrequired = [\"build\", \"lint\"]\n"
+	w.script, w.landChecks = checksScript("build", "lint"), []string{"build", "lint"}
 	wa, st := w.watcher()
 	c1 := w.land("good")
 	w.report(c1, "build", "success")
@@ -2157,7 +2170,7 @@ func TestWatcherSetupFilesReading(t *testing.T) {
 // failure to report when setup keeps failing on another.
 func TestWatcherSetupGiveUpNamesOnlyStandingFailures(t *testing.T) {
 	w := newWorld(t)
-	w.policy = "[checks]\nenabled = true\nrequired = [\"build\", \"lint\"]\n"
+	w.script, w.landChecks = checksScript("build", "lint"), []string{"build", "lint"}
 	wa, st := w.watcher()
 	c1 := w.land("good")
 	w.report(c1, "build", "success")

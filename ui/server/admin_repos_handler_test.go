@@ -310,7 +310,7 @@ func TestAdminRepoDetailPolicyCIAndStorage(t *testing.T) {
 	_, adminCookie := seedFeedbackAdmin(t, opts)
 
 	doc := htmltest.Parse(t, adminGetHTML(t, hs.URL+"/admin/repos/acme/api", adminCookie))
-	doc.AssertText(`[data-admin-repo-fact="policy"] [data-admin-row-sub]`, "0 LGTMs, no checks")
+	doc.AssertText(`[data-admin-repo-fact="policy"] [data-admin-row-sub]`, "Defaults")
 	doc.AssertText(`[data-admin-repo-fact="ci"] [data-admin-row-sub]`, "Buildkite broken")
 	doc.AssertText(`[data-admin-repo-fact="storage"] [data-admin-row-sub]`, "checked 2m ago, no full check yet")
 	doc.Assert(

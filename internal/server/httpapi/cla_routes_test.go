@@ -11,10 +11,10 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 )
 
-// claOf reads GET .../cla as tok's user.
+// claOf reads GET .../cla for R3's land as tok's user.
 func (d laneDiscussion) claOf(t *testing.T, tok string) CLA {
 	t.Helper()
-	res := doAuthGET(t, d.ts, "/api/v1/repos/acme/site/cla", tok)
+	res := doAuthGET(t, d.ts, "/api/v1/repos/acme/site/cla?review=R3", tok)
 	defer res.Body.Close()
 	var out CLA
 	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
@@ -23,11 +23,12 @@ func (d laneDiscussion) claOf(t *testing.T, tok string) CLA {
 	return out
 }
 
-// setCLA commits policy.toml naming CLA.md, with body, onto main.
+// setCLA commits a policy.star that asks every review to sign CLA.md, with
+// body, onto main.
 func (d laneDiscussion) setCLA(t *testing.T, body string) {
 	t.Helper()
 	gittest.WriteCommits(t, d.fx.Bare, gittest.Commit{Ref: "refs/heads/main", Parent: "refs/heads/main", Message: "cla",
-		Files: map[string]string{".gitstack/policy.toml": "cla = \"CLA.md\"\n", "CLA.md": body}})
+		Files: map[string]string{".gitstack/policy.star": star(`signed("CLA.md")`), "CLA.md": body}})
 }
 
 // A repo's CLA through the API: anyone reads it, a signed-in user agrees
@@ -48,9 +49,9 @@ func TestCLAAgreeAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := d.claOf(t, eveToken); got.Path != "" {
-		t.Fatalf("no cla key: GET = %+v", got)
+		t.Fatalf("no policy.star: GET = %+v", got)
 	}
-	if status, code := d.post(t, "/cla/agree", `{}`, eveToken); status != http.StatusConflict || code != "no_cla" {
+	if status, code := d.post(t, "/cla/agree", `{"review":"R3"}`, eveToken); status != http.StatusConflict || code != "no_cla" {
 		t.Fatalf("agree with no CLA = %d %s; want 409 no_cla", status, code)
 	}
 
@@ -98,10 +99,10 @@ func TestCLAAgreeAPI(t *testing.T) {
 	if caps := d.view(t, "R3", aliceToken).Capabilities; caps.CanLand || caps.LandBlockedBy != "cla_required" {
 		t.Fatalf("a maintainer's land of R3 before eve agreed = %+v; want blocked by cla_required", caps)
 	}
-	if status, code := d.post(t, "/cla/agree", `{"blob":"0000000000000000000000000000000000000000"}`, eveToken); status != http.StatusConflict || code != "cla_changed" {
+	if status, code := d.post(t, "/cla/agree", `{"review":"R3","blob":"0000000000000000000000000000000000000000"}`, eveToken); status != http.StatusConflict || code != "cla_changed" {
 		t.Fatalf("agree to an old blob = %d %s; want 409 cla_changed", status, code)
 	}
-	if status, code := d.post(t, "/cla/agree", `{"blob":"`+before.Blob+`"}`, eveToken); status != http.StatusOK {
+	if status, code := d.post(t, "/cla/agree", `{"review":"R3","blob":"`+before.Blob+`"}`, eveToken); status != http.StatusOK {
 		t.Fatalf("agree = %d %s", status, code)
 	}
 	if got := d.claOf(t, eveToken); !got.Agreed {

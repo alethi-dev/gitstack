@@ -155,7 +155,7 @@ func (s *Server) autorevertPlanGate(ctx context.Context, rec *registry.Repo, pla
 			return &landing.LandErr{Status: 409, Code: "autorevert_moved", Msg: "the revert review moved since the server built it"}
 		}
 	}
-	if f, err := reviewpolicy.FileFromConfig(plan.Config, rec); err == nil && f.HasScript() {
+	if f := reviewpolicy.FileFromConfig(plan.Config, rec); f.HasScript() {
 		if required, err := s.autorevert.RevertChecks(ctx, rec.Namespace, rec.Name, plan.Branch); err == nil {
 			*held = required
 		}

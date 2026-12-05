@@ -99,13 +99,13 @@ func TestNavQueue_CapsRows(t *testing.T) {
 	base, sid, opts := dashboardFixture(t, 0, 10)
 	// Ten stale stacks by someone else in acme, which alice owns repos in:
 	// two "Unreviewed" items each, one row per stack. Each repo pins
-	// min_lgtms = 1, since the default policy needs no LGTM and so never
+	// lgtms(1) in policy.star, since the default policy needs no LGTM and so never
 	// nudges an owner.
 	for i := range 10 {
 		bare := repotest.Path(opts.RepoRoot, "acme", fmt.Sprintf("org%02d", i))
 		fixtures.SeedBranchStackWithUncoveredTip(t, bare)
 		storetest.MarkReady(t, bare, "stack", "R2") // out for review
-		commitOnMain(t, bare, map[string]string{".gitstack/policy.toml": "[approvals]\nmin_lgtms = 1\n"})
+		commitOnMain(t, bare, map[string]string{".gitstack/policy.star": "def review(r):\n    return [lgtms(1)]\n"})
 	}
 	_, body := navGet(t, base+"/-/nav/queue", sid)
 	if n := strings.Count(body, `href="/acme/`); n != 8 {
@@ -159,7 +159,7 @@ func TestNavQueue_BadgeCountsStacks(t *testing.T) {
 	bare := repotest.Path(opts.RepoRoot, "acme", "org00")
 	fixtures.SeedBranchStackWithUncoveredTip(t, bare)
 	storetest.MarkReady(t, bare, "stack", "R2") // out for review
-	commitOnMain(t, bare, map[string]string{".gitstack/policy.toml": "[approvals]\nmin_lgtms = 1\n"})
+	commitOnMain(t, bare, map[string]string{".gitstack/policy.star": "def review(r):\n    return [lgtms(1)]\n"})
 
 	_, badge := navGet(t, base+"/-/nav/queue/count", sid)
 	if !strings.Contains(badge, `data-nav-queue-count="1"`) {

@@ -7,47 +7,64 @@ import (
 	"time"
 
 	"github.com/alethi-dev/gitstack/internal/policyscript"
-	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 )
 
 // .gitstack/policy.star (docs/design/2026-12-03-policy-star.md) beside
-// policy.toml: the rules it replaces, and its compile check. Running it is
-// in script_run.go, judging its result in script_judge.go.
+// policy.toml: the policy.toml keys it retired, and its compile check.
+// Running it is in script_run.go, judging its result in script_judge.go.
 
-// scriptConflicts refuses the policy.toml rules a policy.star replaces
-// (decision 7): with the script, [approvals] keeps only owners_bypass, and
-// min_lgtms, [[approvals.rules]], require_requested_reviewers, cla,
-// [checks] required and checks.toml move into the script. Keeping one
-// would leave a rule no one judges, so it makes the policy invalid instead.
-func scriptConflicts(cfg policyConfig, checksToml bool) error {
-	var keys []string
+// retiredKey is a policy.toml key whose rule moved into policy.star, and
+// what to write there instead.
+type retiredKey struct{ key, instead string }
+
+// retiredKeys refuses the gate keys policy.star replaced
+// (docs/design/2026-12-05-policy-star-checks.md, decision 15): every
+// [approvals] key, cla and [checks] required. Keeping one would leave a
+// rule no one judges, so it makes the policy invalid, naming each key and
+// what to write in policy.star instead.
+func retiredKeys(cfg policyConfig) error {
+	var keys []retiredKey
 	if a := cfg.Approvals; a != nil {
+		n := len(keys)
 		if a.MinLGTMs != nil {
-			keys = append(keys, "approvals.min_lgtms")
+			keys = append(keys, retiredKey{"approvals.min_lgtms", "lgtms(n)"})
 		}
 		if len(a.Rules) > 0 {
-			keys = append(keys, "approvals.rules")
+			keys = append(keys, retiredKey{"approvals.rules", "if r.touches(...)"})
+			for _, rule := range a.Rules {
+				if _, ok := rule["owner_lgtm"]; ok {
+					keys = append(keys, retiredKey{"approvals.rules.owner_lgtm", "lgtms(1, by = OWNERS)"})
+					break
+				}
+			}
 		}
 		if a.RequireRequestedReviewers != nil {
-			keys = append(keys, "approvals.require_requested_reviewers")
+			keys = append(keys, retiredKey{"approvals.require_requested_reviewers", "reviewers()"})
+		}
+		if a.OwnersBypass != nil {
+			keys = append(keys, retiredKey{"approvals.owners_bypass", "OWNERS_BYPASS = False"})
+		}
+		if len(keys) == n {
+			keys = append(keys, retiredKey{"[approvals]", "lgtms(n)"})
 		}
 	}
 	if cfg.CLA != nil {
-		keys = append(keys, "cla")
+		keys = append(keys, retiredKey{"cla", "signed(path)"})
 	}
-	if cfg.Checks != nil && cfg.Checks.Required != nil {
-		keys = append(keys, "checks.required")
+	if c := cfg.Checks; c != nil && c.Required != nil {
+		keys = append(keys, retiredKey{"checks.required", "check(name)"})
 	}
-	if len(keys) > 0 {
-		n := len(keys)
-		return fmt.Errorf("%s: %s %s set beside %s, which replaces %s; move %s into policy.star",
-			PolicyPath, strings.Join(keys, ", "), plural(n, "is", "are"), policyscript.Path, plural(n, "it", "them"), plural(n, "it", "them"))
+	switch len(keys) {
+	case 0:
+		return nil
+	case 1:
+		return fmt.Errorf("%s: %s is retired; write %s in %s", PolicyPath, keys[0].key, keys[0].instead, policyscript.Path)
 	}
-	if checksToml {
-		return fmt.Errorf("%s: exists beside %s, which replaces it; move its required checks into policy.star as check(...) and delete it",
-			checkpolicy.ConfigPath, policyscript.Path)
+	list := make([]string, len(keys))
+	for i, k := range keys {
+		list[i] = k.key + " as " + k.instead
 	}
-	return nil
+	return fmt.Errorf("%s: these keys are retired; write them in %s: %s", PolicyPath, policyscript.Path, strings.Join(list, ", "))
 }
 
 // compileScript reports whether src compiles, as a *policyscript.Error

@@ -229,13 +229,6 @@ var Cards = []Card{
 		Width: 920,
 	},
 	{
-		Group: "Console", Name: "Switch rows",
-		Doc:    "Policy toggles: switch rows with help text and a save button.",
-		Source: "ui/views/repo_settings_policy.templ repoPolicyForm",
-		Page:   pageRepoSet, Select: "section#policy",
-		Width: 920,
-	},
-	{
 		Group: "Console", Name: "Danger zone",
 		Doc:    "The destructive section: red heading, tinted row, filled danger button.",
 		Source: "ui/views/repo_settings.templ repoDangerSection",

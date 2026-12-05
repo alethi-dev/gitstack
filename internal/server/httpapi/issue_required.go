@@ -3,15 +3,14 @@ package httpapi
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
-	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/review/landing"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
@@ -21,8 +20,8 @@ import (
 // stack lands only once it names an issue (gs review create --fixes I12 or
 // gs stack fixes add I12, kept in issue_links). Off by default. The owner
 // bypass that lets an owner land past the approval rules covers it too
-// (reviewpolicy.Bypasses: a repo owner under [approvals] owners_bypass, a
-// site admin always), so the land gate, the review bar and gs stack agree
+// (reviewpolicy.Bypasses: a repo owner unless the policy.star sets
+// OWNERS_BYPASS = False, a site admin always), so the land gate, the review bar and gs stack agree
 // on who may land a stack that names no issue. Automerge never bypasses.
 
 // CodeIssueRequired refuses a land of a stack that names no issue.
@@ -40,12 +39,13 @@ func (s *Server) stackNamesIssue(ctx context.Context, rec *registry.Repo, branch
 
 // issueRequiredErr is the land gate's issue rule: nil when the policy does
 // not ask, the stack on branch names an issue, or lander may land past the
-// policy (reviewpolicy.Bypasses; nil for automerge, which never does).
-func (s *Server) issueRequiredErr(ctx context.Context, rec *registry.Repo, file reviewpolicy.File, lander *users.User, branch, targetID string) *landing.LandErr {
+// policy (reviewpolicy.Bypasses, with script a landing review's policy.star
+// run; nil lander for automerge, which never does).
+func (s *Server) issueRequiredErr(ctx context.Context, rec *registry.Repo, file reviewpolicy.File, script func() (policyscript.Result, error), lander *users.User, branch, targetID string) *landing.LandErr {
 	if !file.RequireFixes {
 		return nil
 	}
-	if lander != nil && reviewpolicy.Bypasses(file, rec, &reviewpolicy.Approver{ULID: lander.ULID, IsAdmin: lander.IsAdmin}) {
+	if lander != nil && reviewpolicy.Bypasses(file, rec, &reviewpolicy.Approver{ULID: lander.ULID, IsAdmin: lander.IsAdmin}, script) {
 		return nil
 	}
 	ok, err := s.stackNamesIssue(ctx, rec, branch)
@@ -77,10 +77,7 @@ func (s *Server) decorateIssueRequired(ctx context.Context, rec *registry.Repo, 
 	if err != nil {
 		return err
 	}
-	f, err := reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], files[checkpolicy.ConfigPath], rec)
-	if err != nil && !errors.As(err, new(*reviewpolicy.ChecksConfigError)) {
-		return err
-	}
+	f := reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], files[reviewpolicy.ChecksTomlPath], rec)
 	if !f.RequireFixes {
 		return nil
 	}

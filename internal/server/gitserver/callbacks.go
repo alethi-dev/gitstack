@@ -232,12 +232,12 @@ type LandPlan struct {
 	CIRequestedErr error
 	// ExpectedTips is LandRequest.ExpectedTips, set at LandPlanned.
 	ExpectedTips map[string]string
-	// CLABlob is the blob the base's policy.toml cla key names, at the
-	// base the land builds on, for the CLA gate on a lane's land; "" when
-	// policy.toml names no CLA or the file is absent (CLABlobErr says why
-	// it could not be read). A policy.star's signed() path is known only
-	// once the app runs the script, so the app reads that blob itself
-	// (StatBlob at BaseSHA).
+	// CLABlob is the blob of the agreement policy.star's signed() names,
+	// at the base the land builds on, for the CLA gate on a lane's land;
+	// "" when the land needs no CLA or the file is absent (CLABlobErr says
+	// why it could not be read). The path is known only once the app runs
+	// the script, so the app reads the blob itself (StatBlob at BaseSHA)
+	// and fills these in; the git side leaves them empty.
 	CLABlob    string
 	CLABlobErr error
 }
@@ -253,12 +253,6 @@ type LandingReview struct {
 	// owner's LGTM.
 	TouchesConfig    bool
 	TouchesConfigErr error
-	// ChangedFiles are the files the review's latest patchset changes,
-	// listed only when Config's policy.toml has path rules; ChangedFilesErr
-	// is why they could not be, which holds the review to the strictest
-	// rule.
-	ChangedFiles    []string
-	ChangedFilesErr error
 	// PolicyChange is what the review changes, for the base's policy.star,
 	// read only when Config has one (policyscript.Path), or when the
 	// review changes policy.star itself (or the check failed), which must

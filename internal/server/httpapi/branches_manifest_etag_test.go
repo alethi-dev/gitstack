@@ -49,7 +49,7 @@ type manifestETagFixture struct {
 
 func newManifestETagFixture(t *testing.T) *manifestETagFixture {
 	t.Helper()
-	f := &manifestETagFixture{approvalFixture: newApprovalFixture(t, "[approvals]\nmin_lgtms = 1\n")}
+	f := &manifestETagFixture{approvalFixture: newApprovalFixture(t, star("lgtms(1)"))}
 	f.manifestURL = f.url + "/api/v1/repos/alice/demo/branches/feat/manifest?signals=1"
 	f.addReview(t)
 	f.addReview(t)

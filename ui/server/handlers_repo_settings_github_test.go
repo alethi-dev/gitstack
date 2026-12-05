@@ -69,16 +69,15 @@ func TestRepoSettingsGitHubSectionWarnsOnBlockingRules(t *testing.T) {
 		`data-github-rule="bypassed"`,
 		`data-github-rule="some"`,
 		`data-github-fix`,
-		`data-github-checks-toml`,
-		"  &#34;build&#34;,\n  &#34;lint&#34;,",
-		"[checks]\nenabled = true",
+		`data-github-checks-script-snippet`,
+		"check(&#34;build&#34;),\n        check(&#34;lint&#34;),",
 		"Pushes to GitHub failing",
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("settings page missing %q", want)
 		}
 	}
-	if text := htmltest.Parse(t, html).Text(); !strings.Contains(text, "commit this as .gitstack/policy.toml") {
+	if text := htmltest.Parse(t, html).Text(); !strings.Contains(text, "commit this as .gitstack/policy.star") {
 		t.Errorf("settings page does not say where to commit the policy: %q", text)
 	}
 }
@@ -141,7 +140,7 @@ func TestRepoSettingsGitHubSectionBesideScript(t *testing.T) {
 			t.Errorf("settings page missing %q", want)
 		}
 	}
-	for _, gone := range []string{`data-github-checks-toml`, `data-github-checks-covered`, "[checks]\nenabled = true"} {
+	for _, gone := range []string{`data-github-checks-script-snippet`, "[checks]\nenabled = true"} {
 		if strings.Contains(html, gone) {
 			t.Errorf("settings page beside a script shows %q", gone)
 		}

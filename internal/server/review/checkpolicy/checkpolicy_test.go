@@ -101,41 +101,19 @@ func TestEvaluateNewestRunAndNoResult(t *testing.T) {
 	}
 }
 
-func TestConfigPolicy(t *testing.T) {
-	yes, no := true, false
-	for _, tt := range []struct {
-		name    string
-		cfg     Config
-		linked  bool
-		enabled bool
-		req     []string
-	}{
-		{"linked without required", Config{}, true, false, nil},
-		{"unlinked without required", Config{}, false, false, nil},
-		{"linked with required", Config{Required: []string{"test", "build", " build ", ""}}, true, true, []string{"build", "test"}},
-		{"unlinked with required, no enabled key", Config{Required: []string{"build"}}, false, false, []string{"build"}},
-		{"explicit enable without required", Config{Enabled: &yes}, false, true, nil},
-		{"explicit disable", Config{Enabled: &no, Required: []string{"build"}}, true, false, []string{"build"}},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			p := tt.cfg.Policy(tt.linked)
-			if p.Enabled != tt.enabled || strings.Join(p.Required, ",") != strings.Join(tt.req, ",") {
-				t.Fatalf("Policy = %+v; want enabled=%v required=%v", p, tt.enabled, tt.req)
-			}
-		})
+// NewPolicy trims, dedups and sorts the required names; enabled with none
+// fails closed.
+func TestNewPolicy(t *testing.T) {
+	p := NewPolicy(true, []string{"test", "build", " build ", ""}, "ci.yml")
+	if !p.Enabled || strings.Join(p.Required, ",") != "build,test" || p.Dispatch != "ci.yml" {
+		t.Fatalf("NewPolicy = %+v; want enabled build,test dispatch ci.yml", p)
 	}
-	p := Config{Enabled: &yes}.Policy(false)
+	if p := NewPolicy(false, []string{"build"}, ""); p.Enabled || strings.Join(p.Required, ",") != "build" {
+		t.Fatalf("NewPolicy disabled = %+v", p)
+	}
+	p = NewPolicy(true, nil, "")
 	if got := Evaluate(p, githubinbound.Neutral([]githubinbound.Check{{CheckName: "build", Status: "completed", Conclusion: "success"}})); got.State != StateMissing {
-		t.Fatalf("explicitly enabled policy without required names evaluated as %+v, want missing", got)
-	}
-}
-
-func TestParseInvalidConfigFails(t *testing.T) {
-	if _, err := Parse([]byte("enabled = definitely\n")); err == nil {
-		t.Fatal("Parse invalid config succeeded; want error")
-	}
-	if _, err := Parse([]byte("dispatch = \".github/workflows/ci.yml\"\n")); err == nil {
-		t.Fatal("Parse with a dispatch path succeeded; want error")
+		t.Fatalf("enabled policy without required names evaluated as %+v, want missing", got)
 	}
 }
 
@@ -149,13 +127,6 @@ func TestDispatch(t *testing.T) {
 		if err := ValidateDispatch(bad); err == nil {
 			t.Errorf("ValidateDispatch(%q) = nil; want an error", bad)
 		}
-	}
-	cfg, err := Parse([]byte("required = [\"build\"]\ndispatch = \"ci.yml\"\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if p := cfg.Policy(true); p.Dispatch != "ci.yml" || !p.Enabled {
-		t.Fatalf("Policy = %+v; want dispatch ci.yml, enabled", p)
 	}
 }
 

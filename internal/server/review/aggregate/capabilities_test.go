@@ -9,7 +9,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
-	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/projection"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
@@ -1138,7 +1137,8 @@ func TestComputeCapabilitiesNilCaller(t *testing.T) {
 	}
 }
 
-// A repo owner may land past missing LGTMs (owners_bypass) and past
+// A repo owner may land past missing LGTMs (unless policy.star sets
+// OWNERS_BYPASS = False) and past
 // required checks; the bar needs to know so it can offer that apart from
 // the plain Land.
 func TestComputeCapabilitiesOwnerBypass(t *testing.T) {
@@ -1152,16 +1152,16 @@ func TestComputeCapabilitiesOwnerBypass(t *testing.T) {
 		bypass         bool
 		approvals, ckx bool
 	}{
-		{"owner, owners_bypass on", owner, true, true, true},
-		{"owner, owners_bypass off", owner, false, false, true},
-		{"site admin, owners_bypass off", admin, false, true, true},
+		{"owner, OWNERS_BYPASS unset", owner, true, true, true},
+		{"owner, OWNERS_BYPASS = False", owner, false, false, true},
+		{"site admin, OWNERS_BYPASS = False", admin, false, true, true},
 		{"writer", writer, true, false, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			deps := depsWithWritableRepo(t, writer.ULID)
-			file := reviewpolicy.DefaultFile()
-			file.Approvals.OwnersBypass = c.bypass
-			deps.landingPolicy = &file
+			deps := requireOneLGTM(depsWithWritableRepo(t, writer.ULID))
+			if !c.bypass {
+				deps = ownersBypassOff(deps, rev)
+			}
 			got := computeCapabilities(context.Background(), deps, rev, nil, nil, nil, nil, nil, c.caller)
 			if got.CanBypassApprovals != c.approvals || got.CanSkipChecks != c.ckx {
 				t.Errorf("CanBypassApprovals %v CanSkipChecks %v; want %v %v", got.CanBypassApprovals, got.CanSkipChecks, c.approvals, c.ckx)

@@ -48,7 +48,7 @@ func BuildMany(t testing.TB, root, name string, n int) ManyRepo {
 	commits := []gittest.Commit{{When: at, Ident: ident, Message: "initial",
 		Files: map[string]string{
 			"README.md":             "hello\n",
-			".gitstack/policy.toml": "[approvals]\nmin_lgtms = 1\n",
+			".gitstack/policy.star": "def review(r):\n    return [lgtms(1)]\n",
 		}}}
 	// Landed on main: marks 2..n+1, main at the last.
 	for i := 1; i <= n; i++ {

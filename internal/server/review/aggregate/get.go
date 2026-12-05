@@ -230,7 +230,6 @@ func GetReview(
 	// the snapshot; the capabilities and the approval verdicts below share
 	// them.
 	deps.touches = snap.TouchesConfig
-	deps.changedFiles = snap.ChangedFiles
 	deps.policyChanges = snap.PolicyChanges
 	deps.scripts = map[string]reviewpolicy.ScriptFns{}
 	deps.landedBase = snap.LandedBase
@@ -393,15 +392,13 @@ func snapshotErr(err error) error {
 // the files the snapshot read. When they could not be read (a git failure,
 // not a bad file, which FileFromConfig reports in File.Invalid) it is
 // reviewpolicy.UnavailableFile, so the page shows the land blocked
-// (policy_unavailable) instead of guessing the default rules. An invalid
-// checks.toml leaves the approval rules usable.
+// (policy_unavailable) instead of guessing the default rules.
 func landingPolicyFromSnapshot(snap gitserver.ReviewSnapshot, rec *registry.Repo) reviewpolicy.File {
 	if snap.ConfigErr != nil {
 		log.Warn("review capabilities: landing policy unreadable", "repo", rec.QualifiedName(), "err", snap.ConfigErr)
 		return reviewpolicy.UnavailableFile(snap.ConfigErr)
 	}
-	f, _ := reviewpolicy.FileFromConfig(snap.Config, rec)
-	return f
+	return reviewpolicy.FileFromConfig(snap.Config, rec)
 }
 
 // siblingStackThreads converts a sibling review's projection into slim

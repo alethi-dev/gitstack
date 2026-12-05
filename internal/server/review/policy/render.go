@@ -4,21 +4,22 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-
-	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 )
 
 // renderHeader opens every policy.toml the server writes. ASCII only: it
 // lands in the repo and in review diffs.
-const renderHeader = `# Landing policy: what a review needs before it lands.
-# Changes land through a review a repo owner approves.
+const renderHeader = `# Landing settings. What a review needs before it lands is in
+# .gitstack/policy.star. Changes land through a review a repo owner approves.
 `
 
-// Kept is the part of policy.toml the settings form does not edit, which
-// Render writes back as it was read.
+// Kept is what a rewrite of policy.toml keeps, which Render writes back as
+// it was read.
 type Kept struct {
-	// CLA is the top-level cla key; "" leaves it out.
-	CLA string
+	// ChecksEnabled is the [checks] enabled key, nil to leave it out
+	// (File.ChecksEnabledKey).
+	ChecksEnabled *bool
+	// Dispatch is [checks] dispatch; "" leaves it out.
+	Dispatch string
 	// PruneKeep are the [prune] keep globs; none writes no [prune] table.
 	PruneKeep []string
 	// GitHubManaged are the [mirror] github_managed globs.
@@ -33,85 +34,30 @@ type Kept struct {
 	// RequireFixes is [issues] require_fixes; false writes no [issues]
 	// table.
 	RequireFixes bool
-	// BesideScript: the repo has a .gitstack/policy.star, which replaces
-	// min_lgtms, [[approvals.rules]], require_requested_reviewers, cla and
-	// [checks] required (scriptConflicts). Render then writes [approvals]
-	// with owners_bypass alone, no rules and no cla key, and a [checks]
-	// table with only ChecksEnabled and dispatch, so the file stays valid
-	// beside the script.
-	BesideScript bool
-	// ChecksEnabled is the [checks] enabled key written beside a script,
-	// nil to leave it out (File.ChecksEnabledKey).
-	ChecksEnabled *bool
 }
 
-// Render writes a policy.toml holding kept's cla key when it is set, then a,
-// every key explicit, followed by
-// one [[approvals.rules]] table per rule in order; when checks is
-// not nil, a [checks] table with enabled set explicitly, required
-// trimmed, deduplicated, and sorted, and dispatch when it is set; then the
-// tables kept says to keep: [prune] when it has keep globs, [mirror] when it
-// has github_managed globs or pull_requests, [landing] when on_red is
-// set, and [vouch] when it is set. The result always parses strictly (parsePolicy) back to the same
-// rules. Beside a script (Kept.BesideScript) it leaves out what the script
-// replaces.
-func Render(a Approvals, rules []ApprovalRule, checks *checkpolicy.Policy, kept Kept) []byte {
-	if kept.BesideScript {
-		return renderBesideScript(a, checks, kept)
-	}
+// Render writes a policy.toml holding what kept has: [checks] with its
+// enabled key and dispatch, [prune] when it has keep globs, [mirror] when
+// it has github_managed globs or pull_requests, [landing] when on_red is
+// set, [vouch] when it is set and [issues] when require_fixes is. The
+// result always parses strictly (parsePolicy) back to the same settings.
+func Render(kept Kept) []byte {
 	var b strings.Builder
 	b.WriteString(renderHeader)
-	if kept.CLA != "" {
-		// A top-level key, so it comes before the first table.
-		b.WriteString("\ncla = " + tomlString(kept.CLA) + "\n")
-	}
-	if checks != nil {
-		c := NormalizeChecks(*checks)
-		b.WriteString("\n[checks]\n")
-		b.WriteString("enabled = " + strconv.FormatBool(c.Enabled) + "\n")
-		b.WriteString("required = " + tomlArray(c.Required) + "\n")
-		if c.Dispatch != "" {
-			b.WriteString("dispatch = " + tomlString(c.Dispatch) + "\n")
-		}
-	}
-	b.WriteString("\n[approvals]\n")
-	fmt.Fprintf(&b, "min_lgtms = %d\n", a.MinLGTMs)
-	b.WriteString("require_requested_reviewers = " + strconv.FormatBool(a.RequireRequestedReviewers) + "\n")
-	b.WriteString("owners_bypass = " + strconv.FormatBool(a.OwnersBypass) + "\n")
-	for _, r := range rules {
-		b.WriteString("\n[[approvals.rules]]\n")
-		b.WriteString("paths = " + tomlArray(r.Paths) + "\n")
-		fmt.Fprintf(&b, "min_lgtms = %d\n", r.MinLGTMs)
-		if r.OwnerLGTM {
-			b.WriteString("owner_lgtm = true\n")
-		}
-	}
-	renderKept(&b, kept)
-	return []byte(b.String())
-}
-
-// renderBesideScript is Render for a repo with a policy.star: [checks]
-// with only its enabled key (when kept sets one) and dispatch, and
-// [approvals] with owners_bypass alone.
-func renderBesideScript(a Approvals, checks *checkpolicy.Policy, kept Kept) []byte {
-	var b strings.Builder
-	b.WriteString(renderHeader)
-	if checks != nil && (kept.ChecksEnabled != nil || checks.Dispatch != "") {
+	if kept.ChecksEnabled != nil || kept.Dispatch != "" {
 		b.WriteString("\n[checks]\n")
 		if kept.ChecksEnabled != nil {
 			b.WriteString("enabled = " + strconv.FormatBool(*kept.ChecksEnabled) + "\n")
 		}
-		if checks.Dispatch != "" {
-			b.WriteString("dispatch = " + tomlString(checks.Dispatch) + "\n")
+		if kept.Dispatch != "" {
+			b.WriteString("dispatch = " + tomlString(kept.Dispatch) + "\n")
 		}
 	}
-	b.WriteString("\n[approvals]\n")
-	b.WriteString("owners_bypass = " + strconv.FormatBool(a.OwnersBypass) + "\n")
 	renderKept(&b, kept)
 	return []byte(b.String())
 }
 
-// renderKept writes the tables the form does not edit: [prune], [mirror],
+// renderKept writes the tables besides [checks]: [prune], [mirror],
 // [landing], [vouch] and [issues], each only when kept has it.
 func renderKept(b *strings.Builder, kept Kept) {
 	if len(kept.PruneKeep) > 0 {
@@ -162,13 +108,6 @@ func tomlArray(ss []string) string {
 	}
 	b.WriteByte(']')
 	return b.String()
-}
-
-// NormalizeChecks trims, deduplicates, and sorts p's required names, the
-// same way a [checks] table is read.
-func NormalizeChecks(p checkpolicy.Policy) checkpolicy.Policy {
-	enabled := p.Enabled
-	return checkpolicy.Config{Enabled: &enabled, Required: p.Required, Dispatch: p.Dispatch}.Policy(false)
 }
 
 // tomlString quotes s as a TOML basic string.

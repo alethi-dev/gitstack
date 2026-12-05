@@ -299,12 +299,6 @@ type ReviewSnapshot struct {
 	// whether its change edits a .gitstack file that needs an owner's
 	// LGTM. A failed check reads true, so display fails toward blocked.
 	TouchesConfig map[string]bool
-	// ChangedFiles lists, for the review and each open sibling, the files
-	// its latest patchset changes against its base. Read only when the
-	// base branch's policy.toml has path rules ([[approvals.rules]]); a
-	// review whose files could not be listed is missing, and the approval
-	// policy then holds it to the strictest rule.
-	ChangedFiles map[string][]string
 	// PolicyChanges are, for the review and each open sibling, what its
 	// latest patchset changes for policy.star (ReviewReads.PolicyChange),
 	// without its Diffs (PolicyChange.WithoutDiffs).
@@ -379,8 +373,6 @@ type RepoFacts struct {
 	Stacks []StackSummary
 	// TouchesConfig is as in ReviewSnapshot, for every open review.
 	TouchesConfig map[string]bool
-	// ChangedFiles is as in ReviewSnapshot, for every open review.
-	ChangedFiles map[string][]string
 	// PolicyChanges is as in ReviewSnapshot, for every open review.
 	PolicyChanges map[string]PolicyChange
 	// Config and ConfigErr are as in ReviewSnapshot; read only when the

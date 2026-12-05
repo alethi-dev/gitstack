@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 
@@ -118,8 +117,7 @@ func (s *Server) landStartGate(ctx context.Context, rec *registry.Repo, lander *
 
 // landPlanGate is the gate on the built plan, before the new base exists:
 // no pull request's review (prLandErr), then the landing policy read from
-// the default branch (an invalid checks.toml fails the land closed, except
-// one that skips the check gate: its approvals still apply), who may land
+// the default branch, who may land
 // and each review's approvals (with a policy.star, its result for the
 // review), the CLA, then the required checks on the batch boundary: with
 // a policy.star, the check(...) names every landing review asks for,
@@ -134,11 +132,7 @@ func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *u
 	if lerr := staleTipErr(plan.ExpectedTips, plan.Reviews); lerr != nil {
 		return lerr
 	}
-	policyFile, err := reviewpolicy.FileFromConfig(plan.Config, rec)
-	var checksErr *reviewpolicy.ChecksConfigError
-	if err != nil && !(plan.SkipChecks && errors.As(err, &checksErr)) {
-		return &landing.LandErr{Status: 500, Code: "landing_policy", Msg: err.Error()}
-	}
+	policyFile := reviewpolicy.FileFromConfig(plan.Config, rec)
 	lp := landingView(plan)
 	ap := landApprovals{File: policyFile, Resolve: reviewpolicy.UserResolver(ctx, s.users), OrgMembers: s.orgApprovers(ctx, rec),
 		PRAuthors: reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(rec))), Facts: map[string]gitserver.LandingReview{},
@@ -167,18 +161,17 @@ func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *u
 	if policyFile.HasScript() && ls.Checks.Enabled {
 		*held = ls.Checks.Required
 	}
-	claFile := policyFile
-	if policyFile.HasScript() {
-		claFile.CLA = ls.CLA
-		plan.CLABlob, plan.CLABlobErr = "", nil
-		if ls.CLA != "" {
-			plan.CLABlob, plan.CLABlobErr = s.claBlobAt(ctx, rec, plan.BaseSHA, ls.CLA)
-		}
+	if ls.CLA != "" {
+		plan.CLABlob, plan.CLABlobErr = s.claBlobAt(ctx, rec, plan.BaseSHA, ls.CLA)
 	}
-	if lerr := s.claLandErr(ctx, rec, claFile, plan); lerr != nil {
+	if lerr := s.claLandErr(ctx, rec, ls.CLA, plan); lerr != nil {
 		return lerr
 	}
-	if lerr := s.issueRequiredErr(ctx, rec, policyFile, lander, plan.Branch, plan.TargetReviewID); lerr != nil {
+	var script func() (policyscript.Result, error)
+	if len(plan.Reviews) > 0 {
+		script = ap.Scripts[plan.Reviews[0].Review.ReviewID]
+	}
+	if lerr := s.issueRequiredErr(ctx, rec, policyFile, script, lander, plan.Branch, plan.TargetReviewID); lerr != nil {
 		return lerr
 	}
 	if plan.SkipChecks {

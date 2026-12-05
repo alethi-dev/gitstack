@@ -57,7 +57,7 @@ func newOrgApprovalFixture(t *testing.T, policyBody string) *orgApprovalFixture 
 	f.bare = registeredBare(t, srv, "acme", "app")
 	f.base = commitFile(t, f.bare, "", "base.txt", "base\n")
 	if policyBody != "" {
-		f.base = commitGitstackFile(t, f.bare, f.base, "policy.toml", policyBody)
+		f.base = commitPolicy(t, f.bare, f.base, policyBody)
 	}
 	mustUpdateRef(t, f.bare, "refs/heads/main", f.base)
 	return f
@@ -71,7 +71,7 @@ func (f *orgApprovalFixture) review(t *testing.T, author users.User, touchPolicy
 	id := "R" + string(rune('0'+f.reviewSeq))
 	tip := commitFile(t, f.bare, f.base, "change"+id+".txt", id+"\n")
 	if touchPolicy {
-		tip = commitGitstackFile(t, f.bare, f.base, "policy.toml", "[approvals]\nmin_lgtms = 1\nowners_bypass = true\n")
+		tip = commitGitstackFile(t, f.bare, f.base, "policy.star", star("lgtms(2)"))
 	}
 	r := openReviewWithPatchsetTree(t, f.bare, id, "feat-"+id, 1, f.base, tip)
 	r.Repo = "acme/app"
@@ -113,7 +113,7 @@ func (f *orgApprovalFixture) land(t *testing.T, id, token string) (int, landRefu
 // do not.
 func TestLandApprovalPolicyOrgMemberLGTMCounts(t *testing.T) {
 	t.Parallel()
-	f := newOrgApprovalFixture(t, "[approvals]\nmin_lgtms = 1\n")
+	f := newOrgApprovalFixture(t, star("lgtms(1)"))
 	id := f.review(t, f.bob, false)
 	for _, who := range []users.User{f.bob, f.zed, f.dana} {
 		seedLGTM(t, f.bare, id, who.ULID)
@@ -131,7 +131,7 @@ func TestLandApprovalPolicyOrgMemberLGTMCounts(t *testing.T) {
 // they must.
 func TestLandApprovalPolicyOrgRequestedMember(t *testing.T) {
 	t.Parallel()
-	f := newOrgApprovalFixture(t, "[approvals]\nmin_lgtms = 1\nrequire_requested_reviewers = true\n")
+	f := newOrgApprovalFixture(t, star("lgtms(1), reviewers()"))
 	id := f.review(t, f.bob, false, "eve", "zed", "dana")
 	seedLGTM(t, f.bare, id, f.alice.ULID)
 	status, ref := f.land(t, id, bobToken)
@@ -149,7 +149,7 @@ func TestLandApprovalPolicyOrgRequestedMember(t *testing.T) {
 // land past the policy. The repo's recorded owner does both.
 func TestLandApprovalPolicyOrgRolesAreNotOwners(t *testing.T) {
 	t.Parallel()
-	f := newOrgApprovalFixture(t, "[approvals]\nmin_lgtms = 1\n")
+	f := newOrgApprovalFixture(t, star("lgtms(1)"))
 	id := f.review(t, f.bob, true)
 	seedLGTM(t, f.bare, id, f.eve.ULID)
 	status, ref := f.land(t, id, bobToken)
@@ -171,11 +171,12 @@ func TestLandApprovalPolicyOrgRolesAreNotOwners(t *testing.T) {
 // alice/demo, so his LGTM there does not count.
 func TestLandApprovalPolicyPersonalRepoIgnoresOrgMembers(t *testing.T) {
 	t.Parallel()
+	needsOwnersBypass(t)
 	f := newOrgApprovalFixture(t, "")
 	mustCreateRepo(t, f.srv, "alice", "demo")
 	bare := registeredBare(t, f.srv, "alice", "demo")
 	base := commitFile(t, bare, "", "base.txt", "base\n")
-	base = commitGitstackFile(t, bare, base, "policy.toml", "[approvals]\nmin_lgtms = 1\nowners_bypass = false\n")
+	base = commitGitstackFile(t, bare, base, "policy.star", starStrict("lgtms(1)"))
 	mustUpdateRef(t, bare, "refs/heads/main", base)
 	f.bare, f.base = bare, base
 	id := f.approvalFixture.review(t, f.alice)

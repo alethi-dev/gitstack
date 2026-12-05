@@ -1,11 +1,14 @@
 package policy
 
 import (
+	"context"
 	"errors"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/projection"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
@@ -48,18 +51,48 @@ func lgtms(reviewers ...string) map[string]projection.LGTM {
 
 func touches(v bool) func() (bool, error) { return func() (bool, error) { return v, nil } }
 
+// scripted is in with its Script running f's policy.star for real on in's
+// review. off sets the result's OWNERS_BYPASS to False, as the engine
+// reads it from the script.
+func scripted(f File, in ApprovalInput, off bool) ApprovalInput {
+	in.Script = func() (policyscript.Result, error) {
+		resolve := in.ResolveUser
+		if resolve == nil {
+			resolve = resolveTest
+		}
+		res, err := ScriptRequirements(context.Background(), f, ScriptInput(in.Review, policyscript.Change{}, in.PRAuthors, resolve))
+		if off {
+			res.OwnersBypass = new(bool)
+		}
+		return res, err
+	}
+	return in
+}
+
+// minFile is a policy.star asking for lgtms(n) (and reviewers() when
+// waits), on a repo with no policy.toml.
+func minFile(t *testing.T, n int, waits bool) File {
+	t.Helper()
+	reqs := "lgtms(" + strconv.Itoa(n) + ")"
+	if waits {
+		reqs += ", reviewers()"
+	}
+	f := fileWith(t, "", scriptOf(reqs))
+	if f.Invalid != nil {
+		t.Fatalf("script invalid: %v", f.Invalid)
+	}
+	return f
+}
+
 func TestEvaluateApprovals(t *testing.T) {
 	writer := &Approver{ULID: "author"}
 	owner := &Approver{ULID: "owner"}
 	admin := &Approver{ULID: "someone", IsAdmin: true}
 	def := DefaultFile()
-	withApprovals := func(a Approvals) File { f := DefaultFile(); f.Approvals = a; f.HasApprovals = true; return f }
-	one := withApprovals(Approvals{MinLGTMs: 1, OwnersBypass: true})
-	two := withApprovals(Approvals{MinLGTMs: 2, OwnersBypass: true})
-	strict := withApprovals(Approvals{MinLGTMs: 1, RequireRequestedReviewers: true, OwnersBypass: false})
-	zero := withApprovals(Approvals{MinLGTMs: 0, OwnersBypass: true})
+	one, two, zero := minFile(t, 1, false), minFile(t, 2, false), minFile(t, 0, false)
+	strict := minFile(t, 1, true)
 	invalid := DefaultFile()
-	invalid.Invalid = errors.New(".gitstack/policy.toml: unknown key approvals.min_lgtm")
+	invalid.Invalid = errors.New(".gitstack/policy.toml: unknown key landing.on_rd")
 
 	for _, tt := range []struct {
 		name      string
@@ -67,6 +100,7 @@ func TestEvaluateApprovals(t *testing.T) {
 		lgtms     map[string]projection.LGTM
 		requested []string
 		touches   bool
+		off       bool
 		caller    *Approver
 		code      string
 		bypassed  bool
@@ -74,7 +108,8 @@ func TestEvaluateApprovals(t *testing.T) {
 		waiting   []string
 		ownerNeed bool
 	}{
-		// No file: no LGTM needed, owners bypass, policy files still need an owner.
+		// No policy.star: no LGTM needed, owners bypass, policy files
+		// still need an owner.
 		{name: "default: writer lands own review", file: def, caller: writer},
 		{name: "default: automerge lands with no LGTM", file: def, caller: nil},
 		{name: "default: LGTMs still counted", file: def, lgtms: lgtms("w1", "rd"), caller: writer, have: 1},
@@ -82,7 +117,7 @@ func TestEvaluateApprovals(t *testing.T) {
 		{name: "default: policy change needs owner LGTM", file: def, lgtms: lgtms("w1"), touches: true, caller: writer, have: 1, code: CodeOwnersApproval, ownerNeed: true},
 		{name: "default: policy change with owner LGTM", file: def, lgtms: lgtms("boss"), touches: true, caller: writer, have: 1},
 
-		// min_lgtms = 1: the rule before the default dropped to 0.
+		// lgtms(1).
 		{name: "one: writer, no LGTM", file: one, caller: writer, code: CodeNoLGTM},
 		{name: "one: writer, one LGTM", file: one, lgtms: lgtms("w1"), caller: writer, have: 1},
 		{name: "one: author LGTM does not count", file: one, lgtms: lgtms("author"), caller: writer, code: CodeNoLGTM},
@@ -96,29 +131,29 @@ func TestEvaluateApprovals(t *testing.T) {
 		{name: "one: automerge has no bypass", file: one, caller: nil, code: CodeNoLGTM},
 		{name: "one: automerge with LGTM", file: one, lgtms: lgtms("owner"), caller: nil, have: 1},
 
-		// min_lgtms = 2.
+		// lgtms(2).
 		{name: "two: one LGTM", file: two, lgtms: lgtms("w1"), caller: writer, have: 1, code: CodeNoLGTM},
 		{name: "two: two LGTMs", file: two, lgtms: lgtms("w1", "boss"), caller: writer, have: 2},
 		{name: "two: automerge one LGTM", file: two, lgtms: lgtms("w1"), caller: nil, have: 1, code: CodeNoLGTM},
 		{name: "two: owner still bypasses", file: two, caller: owner, bypassed: true},
 
-		// min_lgtms = 0.
+		// lgtms(0).
 		{name: "zero: writer lands own review", file: zero, caller: writer},
 		{name: "zero: policy change still needs owner", file: zero, touches: true, caller: writer, code: CodeOwnersApproval, ownerNeed: true},
 
-		// require_requested_reviewers, owners_bypass = false.
-		{name: "strict: waiting on requested writer by handle", file: strict, lgtms: lgtms("w1"), requested: []string{"dev2"}, caller: writer, have: 1, code: CodeReviewersPending, waiting: []string{"dev2"}},
-		{name: "strict: requested writer by ULID approved", file: strict, lgtms: lgtms("w2"), requested: []string{"w2"}, caller: writer, have: 1},
-		{name: "strict: handle case-insensitive", file: strict, lgtms: lgtms("w2"), requested: []string{"DEV2"}, caller: writer, have: 1},
-		{name: "strict: reader, unknown, author, dupes skipped", file: strict, lgtms: lgtms("w1"), requested: []string{"reader", "ghost", "author", "w1", "dev1"}, caller: writer, have: 1},
-		{name: "strict: withdrawn requested LGTM waits", file: strict, lgtms: lgtms("w1", "-w2"), requested: []string{"w2", "w3"}, caller: writer, have: 1, code: CodeReviewersPending, waiting: []string{"dev2", "dev3"}},
-		{name: "strict: no LGTM and waiting reports both", file: strict, requested: []string{"w2"}, caller: writer, code: CodeNoLGTM, waiting: []string{"dev2"}},
-		{name: "strict: owner needs an LGTM", file: strict, caller: owner, code: CodeNoLGTM},
-		{name: "strict: owner with LGTM", file: strict, lgtms: lgtms("w1"), caller: owner, have: 1},
-		{name: "strict: owner's own policy change needs another owner", file: strict, lgtms: lgtms("w1"), touches: true, caller: owner, have: 1, code: CodeOwnersApproval, ownerNeed: true},
-		{name: "strict: owner's LGTM on own review does not count as owner LGTM", file: withApprovals(Approvals{MinLGTMs: 0}), lgtms: lgtms("owner"), touches: true, caller: owner, code: CodeOwnersApproval, ownerNeed: true},
-		{name: "strict: site admin keeps bypass", file: strict, caller: admin, bypassed: true},
-		{name: "strict: automerge waits on requested", file: strict, lgtms: lgtms("w1"), requested: []string{"w3"}, caller: nil, have: 1, code: CodeReviewersPending, waiting: []string{"dev3"}},
+		// reviewers(), OWNERS_BYPASS = False.
+		{name: "strict: waiting on requested writer by handle", file: strict, off: true, lgtms: lgtms("w1"), requested: []string{"dev2"}, caller: writer, have: 1, code: CodeReviewersPending, waiting: []string{"dev2"}},
+		{name: "strict: requested writer by ULID approved", file: strict, off: true, lgtms: lgtms("w2"), requested: []string{"w2"}, caller: writer, have: 1},
+		{name: "strict: handle case-insensitive", file: strict, off: true, lgtms: lgtms("w2"), requested: []string{"DEV2"}, caller: writer, have: 1},
+		{name: "strict: reader, unknown, author, dupes skipped", file: strict, off: true, lgtms: lgtms("w1"), requested: []string{"reader", "ghost", "author", "w1", "dev1"}, caller: writer, have: 1},
+		{name: "strict: withdrawn requested LGTM waits", file: strict, off: true, lgtms: lgtms("w1", "-w2"), requested: []string{"w2", "w3"}, caller: writer, have: 1, code: CodeReviewersPending, waiting: []string{"dev2", "dev3"}},
+		{name: "strict: no LGTM and waiting reports both", file: strict, off: true, requested: []string{"w2"}, caller: writer, code: CodeNoLGTM, waiting: []string{"dev2"}},
+		{name: "strict: owner needs an LGTM", file: strict, off: true, caller: owner, code: CodeNoLGTM},
+		{name: "strict: owner with LGTM", file: strict, off: true, lgtms: lgtms("w1"), caller: owner, have: 1},
+		{name: "strict: owner's own policy change needs another owner", file: strict, off: true, lgtms: lgtms("w1"), touches: true, caller: owner, have: 1, code: CodeOwnersApproval, ownerNeed: true},
+		{name: "strict: owner's LGTM on own review does not count as owner LGTM", file: zero, off: true, lgtms: lgtms("owner"), touches: true, caller: owner, code: CodeOwnersApproval, ownerNeed: true},
+		{name: "strict: site admin keeps bypass", file: strict, off: true, caller: admin, bypassed: true},
+		{name: "strict: automerge waits on requested", file: strict, off: true, lgtms: lgtms("w1"), requested: []string{"w3"}, caller: nil, have: 1, code: CodeReviewersPending, waiting: []string{"dev3"}},
 
 		// Invalid file.
 		{name: "invalid: writer refused", file: invalid, lgtms: lgtms("w1", "w2"), caller: writer, code: CodePolicyInvalid},
@@ -133,7 +168,7 @@ func TestEvaluateApprovals(t *testing.T) {
 			}
 			rev := &store.Review{ReviewID: "R1", AuthorULID: author, ReviewerULIDs: tt.requested}
 			in := ApprovalInput{Repo: approvalsRepo, Review: rev, LGTMs: tt.lgtms, ResolveUser: resolveTest, TouchesPolicy: touches(tt.touches)}
-			got, err := EvaluateApprovals(tt.file, in, tt.caller)
+			got, err := EvaluateApprovals(tt.file, scripted(tt.file, in, tt.off), tt.caller)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -154,7 +189,7 @@ func TestEvaluateApprovals(t *testing.T) {
 // can't be approved as the repo stands.
 func TestEvaluateApprovalsUnmeetable(t *testing.T) {
 	solo := &registry.Repo{OwnerULID: "owner", WriteCollabs: []string{"w1"}, ReadCollabs: []string{"rd"}}
-	withMin := func(n int) File { f := DefaultFile(); f.Approvals.MinLGTMs = n; f.HasApprovals = true; return f }
+	withMin := func(n int) File { return minFile(t, n, false) }
 	for _, tt := range []struct {
 		name    string
 		repo    *registry.Repo
@@ -175,7 +210,7 @@ func TestEvaluateApprovalsUnmeetable(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			in := ApprovalInput{Repo: tt.repo, Review: &store.Review{AuthorULID: tt.author}, LGTMs: tt.lgtms, TouchesPolicy: touches(tt.touches)}
-			st, err := EvaluateApprovals(tt.file, in, nil)
+			st, err := EvaluateApprovals(tt.file, scripted(tt.file, in, false), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -203,34 +238,53 @@ func TestEvaluateApprovalsSkipsTouchesWhenBypassed(t *testing.T) {
 }
 
 // Bypasses is the evaluator's bypass rule on its own, for the surfaces that
-// tell a viewer they may land past an unmet policy.
+// tell a viewer they may land past an unmet policy. Without a policy.star
+// owners bypass; with one, the script's OWNERS_BYPASS decides (unset is
+// true), and a script that fails or was not run lets no owner past.
 func TestBypasses(t *testing.T) {
-	off := DefaultFile()
-	off.Approvals.OwnersBypass = false
-	invalid := off
+	script := fileWith(t, "", scriptOf("lgtms(1)"))
+	invalid := DefaultFile()
 	invalid.Invalid = errors.New("bad toml")
 	unavailable := UnavailableFile(errors.New("git failed"))
 	owner, collab, writer := &Approver{ULID: "owner"}, &Approver{ULID: "boss"}, &Approver{ULID: "author"}
 	admin := &Approver{ULID: "someone", IsAdmin: true}
+	result := func(bypass *bool, err error) func() (policyscript.Result, error) {
+		return func() (policyscript.Result, error) { return policyscript.Result{OwnersBypass: bypass}, err }
+	}
+	yes, no := true, false
 	for _, tt := range []struct {
 		name   string
 		f      File
+		script func() (policyscript.Result, error)
 		caller *Approver
 		want   bool
 	}{
-		{"owner, default", DefaultFile(), owner, true},
-		{"owner collaborator, default", DefaultFile(), collab, true},
-		{"writer", DefaultFile(), writer, false},
-		{"automerge", DefaultFile(), nil, false},
-		{"owner, bypass off", off, owner, false},
-		{"admin, bypass off", off, admin, true},
-		{"owner, invalid policy", invalid, owner, true},
-		{"owner, unreadable policy", unavailable, owner, false},
-		{"admin, unreadable policy", unavailable, admin, false},
+		{"owner, default", DefaultFile(), nil, owner, true},
+		{"owner collaborator, default", DefaultFile(), nil, collab, true},
+		{"writer", DefaultFile(), nil, writer, false},
+		{"automerge", DefaultFile(), nil, nil, false},
+		{"owner, invalid policy", invalid, nil, owner, true},
+		{"owner, unreadable policy", unavailable, nil, owner, false},
+		{"admin, unreadable policy", unavailable, nil, admin, false},
+		{"owner, script sets none", script, result(nil, nil), owner, true},
+		{"owner, OWNERS_BYPASS = True", script, result(&yes, nil), owner, true},
+		{"owner, OWNERS_BYPASS = False", script, result(&no, nil), owner, false},
+		{"admin, OWNERS_BYPASS = False", script, result(&no, nil), admin, true},
+		{"writer, OWNERS_BYPASS = True", script, result(&yes, nil), writer, false},
+		{"owner, script fails", script, result(nil, errors.New("boom")), owner, false},
+		{"owner, script not run", script, nil, owner, false},
 	} {
-		if got := Bypasses(tt.f, approvalsRepo, tt.caller); got != tt.want {
+		if got := Bypasses(tt.f, approvalsRepo, tt.caller, tt.script); got != tt.want {
 			t.Errorf("%s: Bypasses = %v; want %v", tt.name, got, tt.want)
 		}
+	}
+}
+
+// OwnersBypass reads OWNERS_BYPASS off a script's result: unset is true.
+func TestOwnersBypass(t *testing.T) {
+	yes, no := true, false
+	if !OwnersBypass(policyscript.Result{}) || !OwnersBypass(policyscript.Result{OwnersBypass: &yes}) || OwnersBypass(policyscript.Result{OwnersBypass: &no}) {
+		t.Fatal("OwnersBypass: want nil and true to bypass, false not")
 	}
 }
 
@@ -242,16 +296,6 @@ func TestApprovalStatusText(t *testing.T) {
 		message string
 		action  string
 	}{
-		{"default no LGTM", ApprovalStatus{Code: CodeNoLGTM, Needed: 1},
-			"needs an LGTM", "no active LGTM from a writer or owner", "ask a writer or owner to lgtm"},
-		{"one of two", ApprovalStatus{Code: CodeNoLGTM, LGTMs: 1, Needed: 2},
-			"needs 1 more LGTM (1 of 2)", "needs 1 more LGTM from a writer or owner (has 1 of 2)", "ask a writer or owner to lgtm"},
-		{"none of three and waiting", ApprovalStatus{Code: CodeNoLGTM, Needed: 3, Waiting: []string{"dev2"}},
-			"needs 3 more LGTMs (0 of 3); waiting on dev2", "needs 3 more LGTMs from a writer or owner (has 0 of 3); waiting on dev2", "ask a writer or owner to lgtm"},
-		{"waiting", ApprovalStatus{Code: CodeReviewersPending, LGTMs: 1, Needed: 1, Waiting: []string{"dev2", "dev3"}},
-			"waiting on dev2, dev3", "waiting on requested reviewers: dev2, dev3", "ask dev2, dev3 to lgtm, or remove them as reviewers"},
-		{"waiting and owner", ApprovalStatus{Code: CodeReviewersPending, LGTMs: 1, Needed: 1, Waiting: []string{"dev2"}, OwnerLGTMNeeded: true},
-			"waiting on dev2; needs an owner's LGTM", "waiting on requested reviewers: dev2; needs an owner's LGTM", "ask dev2 to lgtm, or remove them as reviewers"},
 		{"owner", ApprovalStatus{Code: CodeOwnersApproval, LGTMs: 1, Needed: 1, OwnerLGTMNeeded: true},
 			"needs an owner's LGTM", "changes to owner-controlled .gitstack policy require an owner LGTM", "ask a repo owner to lgtm"},
 		{"owner, lane", ApprovalStatus{Code: CodeOwnersApproval, LGTMs: 1, Needed: 1, OwnerLGTMNeeded: true, PolicyFileChange: true, Lane: true},
@@ -285,7 +329,7 @@ func TestApprovalStatusText(t *testing.T) {
 
 func TestEvaluateApprovalsUnavailablePolicyBlocksEveryone(t *testing.T) {
 	f := UnavailableFile(errors.New("git: not a repository"))
-	if !f.Checks.Enabled {
+	if !f.Checks.Enabled || !f.ScriptChecks(nil).Enabled {
 		t.Fatal("an unreadable policy must leave checks failing closed")
 	}
 	in := ApprovalInput{Repo: approvalsRepo, Review: &store.Review{AuthorULID: "author"}, LGTMs: lgtms("w1", "w2")}
@@ -297,143 +341,8 @@ func TestEvaluateApprovalsUnavailablePolicyBlocksEveryone(t *testing.T) {
 	}
 }
 
-// The [[approvals.rules]] cases: each changed file takes the last rule
-// matching it (else the top level), the review needs the most any file
-// needs, and an owner when any file's rule says so.
-func TestEvaluateApprovalsPathRules(t *testing.T) {
-	writer := &Approver{ULID: "author"}
-	owner := &Approver{ULID: "owner"}
-	f := DefaultFile()
-	f.HasApprovals = true
-	f.Approvals = Approvals{MinLGTMs: 1, OwnersBypass: true}
-	f.ApprovalRules = []ApprovalRule{
-		{Paths: []string{"docs/**", "CHANGELOG.md"}, MinLGTMs: 0},
-		{Paths: []string{"internal/server/review/**"}, MinLGTMs: 2, OwnerLGTM: true},
-		// Later rules win: the review engine's tests need only one.
-		{Paths: []string{"internal/server/review/**/*_test.go"}, MinLGTMs: 1},
-		{Paths: []string{"ops/**"}, MinLGTMs: 3},
-	}
-	files := func(fs ...string) func() ([]string, error) { return func() ([]string, error) { return fs, nil } }
-	failed := func() ([]string, error) { return nil, errors.New("git diff: boom") }
-
-	for _, tt := range []struct {
-		name      string
-		files     func() ([]string, error)
-		lgtms     map[string]projection.LGTM
-		touches   bool
-		caller    *Approver
-		code      string
-		needed    int
-		rule      string
-		ownerNeed bool
-		ownerRule string
-		unknown   bool
-		bypassed  bool
-		summary   string
-	}{
-		{name: "docs only lands with no LGTM", files: files("docs/a.md", "docs/x/b.md", "CHANGELOG.md"), caller: writer, needed: 0, rule: "docs/**"},
-		{name: "unmatched file takes the default", files: files("main.go"), caller: writer, code: CodeNoLGTM, needed: 1, summary: "needs an LGTM"},
-		{name: "docs plus code takes the max", files: files("docs/a.md", "main.go"), caller: writer, code: CodeNoLGTM, needed: 1, summary: "needs an LGTM"},
-		{name: "no changed files takes the default", files: files(), caller: writer, code: CodeNoLGTM, needed: 1},
-		{name: "guarded path needs two and an owner", files: files("docs/a.md", "internal/server/review/policy/approvals.go"), lgtms: lgtms("w1"), caller: writer,
-			code: CodeNoLGTM, needed: 2, rule: "internal/server/review/**", ownerNeed: true, ownerRule: "internal/server/review/**",
-			summary: "needs 1 more LGTM (1 of 2, internal/server/review/**); needs an owner's LGTM (internal/server/review/**)"},
-		{name: "two writers still need an owner", files: files("internal/server/review/store/a.go"), lgtms: lgtms("w1", "w2"), caller: writer,
-			code: CodeOwnersApproval, needed: 2, rule: "internal/server/review/**", ownerNeed: true, ownerRule: "internal/server/review/**",
-			summary: "needs an owner's LGTM (internal/server/review/**)"},
-		{name: "owner LGTM counts toward the two", files: files("internal/server/review/store/a.go"), lgtms: lgtms("w1", "boss"), caller: writer,
-			needed: 2, rule: "internal/server/review/**"},
-		{name: "last match wins", files: files("internal/server/review/store/a_test.go"), caller: writer,
-			code: CodeNoLGTM, needed: 1, rule: "internal/server/review/**/*_test.go", summary: "needs an LGTM (internal/server/review/**/*_test.go)"},
-		{name: "max across files names the deciding rule", files: files("internal/server/review/store/a_test.go", "ops/deploy.sh", "main.go"), lgtms: lgtms("w1"), caller: writer,
-			code: CodeNoLGTM, needed: 3, rule: "ops/**", summary: "needs 2 more LGTMs (1 of 3, ops/**)"},
-		{name: "rename out of a guarded dir is guarded", files: files("internal/server/review/old.go", "pkg/new.go"), lgtms: lgtms("w1", "boss"), caller: writer,
-			needed: 2, rule: "internal/server/review/**"},
-		{name: "diff failure applies the strictest rule", files: failed, lgtms: lgtms("w1"), caller: writer,
-			code: CodeNoLGTM, needed: 3, ownerNeed: true, unknown: true,
-			summary: "needs 2 more LGTMs (1 of 3, changed files unknown); needs an owner's LGTM (changed files unknown)"},
-		{name: "no file lister is unknown too", files: nil, lgtms: lgtms("w1", "w2", "boss"), caller: writer, needed: 3, unknown: true},
-		{name: "policy file change keeps its own owner reason", files: files(".gitstack/policy.toml", "internal/server/review/a.go"), lgtms: lgtms("w1", "w2"), touches: true, caller: writer,
-			code: CodeOwnersApproval, needed: 2, rule: "internal/server/review/**", ownerNeed: true, summary: "needs an owner's LGTM"},
-		{name: "owner bypasses rules", files: files("ops/x"), caller: owner, needed: 3, rule: "ops/**", bypassed: true},
-		{name: "automerge has no bypass", files: files("ops/x"), lgtms: lgtms("w1", "w2"), caller: nil, code: CodeNoLGTM, needed: 3, rule: "ops/**"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			author := "author"
-			if tt.caller != nil && tt.caller.ULID == "owner" {
-				author = "owner"
-			}
-			in := ApprovalInput{Repo: approvalsRepo, Review: &store.Review{ReviewID: "R1", AuthorULID: author}, LGTMs: tt.lgtms,
-				ResolveUser: resolveTest, TouchesPolicy: touches(tt.touches), ChangedFiles: tt.files}
-			got, err := EvaluateApprovals(f, in, tt.caller)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got.Code != tt.code || got.Needed != tt.needed || got.Rule != tt.rule || got.OwnerLGTMNeeded != tt.ownerNeed ||
-				got.OwnerRule != tt.ownerRule || got.FilesUnknown != tt.unknown || got.Bypassed != tt.bypassed {
-				t.Fatalf("status = %+v; want code %q needed %d rule %q ownerNeed %v ownerRule %q unknown %v bypassed %v",
-					got, tt.code, tt.needed, tt.rule, tt.ownerNeed, tt.ownerRule, tt.unknown, tt.bypassed)
-			}
-			if tt.summary != "" && got.Summary() != tt.summary {
-				t.Fatalf("Summary = %q; want %q", got.Summary(), tt.summary)
-			}
-		})
-	}
-}
-
-// Rules only matter for a valid policy: an invalid one held to the
-// defaults for an owner never lists files, and a policy without rules
-// never asks for them.
-func TestEvaluateApprovalsListsFilesOnlyForRules(t *testing.T) {
-	called := false
-	in := ApprovalInput{Repo: approvalsRepo, Review: &store.Review{AuthorULID: "author"}, LGTMs: lgtms("w1"),
-		ChangedFiles: func() ([]string, error) { called = true; return nil, errors.New("boom") }}
-	one := DefaultFile()
-	one.Approvals = Approvals{MinLGTMs: 1}
-	if st, _ := EvaluateApprovals(one, in, nil); !st.Approved() || called || st.FilesUnknown {
-		t.Fatalf("no rules: %+v, called %v", st, called)
-	}
-	invalid := DefaultFile()
-	invalid.Invalid = errors.New("bad")
-	invalid.ApprovalRules = []ApprovalRule{{Paths: []string{"**"}, MinLGTMs: 5}}
-	if st, _ := EvaluateApprovals(invalid, in, &Approver{ULID: "owner"}); !st.Bypassed || called || st.Needed != 0 {
-		t.Fatalf("invalid, owner: %+v, called %v", st, called)
-	}
-}
-
-func TestApprovalStatusRuleText(t *testing.T) {
-	for _, tt := range []struct {
-		name             string
-		st               ApprovalStatus
-		summary, message string
-	}{
-		{"rule, none of one", ApprovalStatus{Code: CodeNoLGTM, Needed: 1, Rule: "src/**"},
-			"needs an LGTM (src/**)", "no active LGTM from a writer or owner (src/**)"},
-		{"rule, one of two", ApprovalStatus{Code: CodeNoLGTM, LGTMs: 1, Needed: 2, Rule: "src/**"},
-			"needs 1 more LGTM (1 of 2, src/**)", "needs 1 more LGTM from a writer or owner (has 1 of 2, src/**)"},
-		{"owner rule", ApprovalStatus{Code: CodeOwnersApproval, LGTMs: 2, Needed: 2, OwnerLGTMNeeded: true, OwnerRule: "src/**"},
-			"needs an owner's LGTM (src/**)", "changes to src/** require an owner LGTM"},
-		{"policy file", ApprovalStatus{Code: CodeOwnersApproval, LGTMs: 1, Needed: 1, OwnerLGTMNeeded: true, PolicyFileChange: true, FilesUnknown: true},
-			"needs an owner's LGTM", "changes to owner-controlled .gitstack policy require an owner LGTM"},
-		{"unknown files, owner", ApprovalStatus{Code: CodeOwnersApproval, LGTMs: 3, Needed: 3, OwnerLGTMNeeded: true, FilesUnknown: true},
-			"needs an owner's LGTM (changed files unknown)", "can't list the review's changed files, so the strictest path rule applies and it requires an owner LGTM"},
-		{"unknown files, lgtms", ApprovalStatus{Code: CodeNoLGTM, Needed: 3, FilesUnknown: true},
-			"needs 3 more LGTMs (0 of 3, changed files unknown)", "needs 3 more LGTMs from a writer or owner (has 0 of 3, changed files unknown)"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.st.Summary(); got != tt.summary {
-				t.Errorf("Summary = %q; want %q", got, tt.summary)
-			}
-			if got := tt.st.Message(); got != tt.message {
-				t.Errorf("Message = %q; want %q", got, tt.message)
-			}
-		})
-	}
-	d := ApprovalStatus{Code: CodeOwnersApproval, Needed: 2, Rule: "a/**", OwnerRule: "b/**", FilesUnknown: false}.Details()
-	if d["lgtm_rule"] != "a/**" || d["owner_lgtm_rule"] != "b/**" || d["changed_files_unknown"] != nil {
-		t.Fatalf("Details = %v", d)
-	}
-	if d := (ApprovalStatus{FilesUnknown: true}).Details(); d["changed_files_unknown"] != true {
+func TestApprovalStatusRuleDetail(t *testing.T) {
+	if d := (ApprovalStatus{Code: CodeOwnersApproval, Needed: 2, Rule: "a/**"}).Details(); d["lgtm_rule"] != "a/**" {
 		t.Fatalf("Details = %v", d)
 	}
 }

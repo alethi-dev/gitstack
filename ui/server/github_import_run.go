@@ -357,11 +357,11 @@ func importBlockingFor(owner, repo, branch string, rules []githubapp.ProtectionR
 		})
 	}
 	b.Fix = append(b.Fix, views.ImportFixStep{
-		Before: "Then require the same status checks in the [checks] table of ", Mono: ".gitstack/policy.toml",
+		Before: "Then require the same status checks with check(...) in ", Mono: ".gitstack/policy.star",
 		After: ", so GitStack enforces them before it lands.",
 	})
 	if len(checks) > 0 {
-		b.ChecksToml = renderChecksToml(checks)
+		b.ChecksScript = checksScript(checks)
 	}
 	return b
 }

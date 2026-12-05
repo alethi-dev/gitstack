@@ -38,10 +38,7 @@ func (s *Server) addListSignals(r *http.Request, repoRec *registry.Repo, page []
 	if err != nil {
 		return fmt.Errorf("read landing policy: %w", err)
 	}
-	policyFile, err := reviewpolicy.FileFromConfig(files, repoRec)
-	if err != nil {
-		return err
-	}
+	policyFile := reviewpolicy.FileFromConfig(files, repoRec)
 
 	openRevs := make([]*store.Review, len(open))
 	for k, i := range open {
@@ -84,7 +81,7 @@ func (s *Server) addListSignals(r *http.Request, repoRec *registry.Repo, page []
 		log.WarnContext(ctx, "review list signals", "repo", repoRec.QualifiedName(), "err", err)
 		return nil
 	}
-	bypass := callerBypasses(r, repoRec, policyFile)
+	caller := callerApprover(r)
 	orgMembers := s.orgApprovers(ctx, repoRec)
 	blocked := s.blockedSet(ctx, repoRec)
 	for _, i := range open {
@@ -98,7 +95,7 @@ func (s *Server) addListSignals(r *http.Request, repoRec *registry.Repo, page []
 		}
 		threads := sig.OpenThreads
 		rows[i].OpenThreads = &threads
-		rows[i].Approval = s.apiApprovalFor(ctx, repoRec, policyFile, orgMembers, bypass, rv, sig.LGTMs, prs, scripts[rv.ReviewID])
+		rows[i].Approval = s.apiApprovalFor(ctx, repoRec, policyFile, orgMembers, caller, rv, sig.LGTMs, prs, scripts[rv.ReviewID])
 	}
 	return nil
 }

@@ -217,14 +217,15 @@ func (s *Server) claEmails(ctx context.Context, rec *registry.Repo, owner string
 	}, nil
 }
 
-// claLandErr runs the CLA gate on a planned land.
-func (s *Server) claLandErr(ctx context.Context, rec *registry.Repo, file reviewpolicy.File, plan gitserver.LandPlan) *landing.LandErr {
+// claLandErr runs the CLA gate on a planned land of a batch whose
+// policy.star asks for the agreement at cla (signed(); "" for none).
+func (s *Server) claLandErr(ctx context.Context, rec *registry.Repo, cla string, plan gitserver.LandPlan) *landing.LandErr {
 	st, err := refs.ParseStackKey(plan.Branch)
-	if file.CLA == "" || err != nil {
+	if cla == "" || err != nil {
 		return nil
 	}
 	if !st.IsLane() {
-		return s.claPRLandErr(ctx, rec, file, plan)
+		return s.claPRLandErr(ctx, rec, cla, plan)
 	}
 	who, err := s.claEmails(ctx, rec, st.Lane)
 	if err != nil {
@@ -233,7 +234,7 @@ func (s *Server) claLandErr(ctx context.Context, rec *registry.Repo, file review
 			Details: map[string]any{"review_id": plan.TargetReviewID}}
 	}
 	return claGate{
-		Path: file.CLA, Blob: plan.CLABlob, BlobErr: plan.CLABlobErr,
+		Path: cla, Blob: plan.CLABlob, BlobErr: plan.CLABlobErr,
 		Owner: st.Lane, OwnerHandle: s.resolveIdentity(ctx, st.Lane).Handle, TargetID: plan.TargetReviewID, Reviews: plan.Reviews,
 		Owns: who.owns, Writer: who.writer, OwnerEmails: who.shownTo(plan.LanderULID, st.Lane),
 		Agreed: func(user, blob string) (bool, error) {

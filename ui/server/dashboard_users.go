@@ -11,8 +11,8 @@ import (
 )
 
 // dashboardUsers is the users a dashboard evaluation names (the open
-// reviews' authors and requested reviewers, their LGTM givers and the
-// lanes' owners), read in one query for every repo it shows. A user it
+// reviews' authors, pushers and requested reviewers, their LGTM givers
+// and the lanes' owners), read in one query for every repo it shows. A user it
 // did not read is read alone, as before.
 type dashboardUsers struct {
 	ctx context.Context
@@ -40,6 +40,12 @@ func (s *Server) loadDashboardUsers(ctx context.Context, facts []*repoFacts, lgt
 			for _, rv := range stack.Reviews {
 				ulids = append(ulids, rv.AuthorULID)
 				ulids = append(ulids, rv.ReviewerULIDs...)
+				// Its pushers, whom a policy.star's input names.
+				for _, ps := range rv.Patchsets {
+					if ps.PushedByULID != "" {
+						ulids = append(ulids, ps.PushedByULID)
+					}
+				}
 				if i < len(lgtms) {
 					for reviewer := range lgtms[i][rv.ReviewID] {
 						ulids = append(ulids, reviewer)

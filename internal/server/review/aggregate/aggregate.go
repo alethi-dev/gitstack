@@ -61,7 +61,7 @@ type Aggregate struct {
 	// whether it meets the approval policy the same way, and StackLGTMs how
 	// many LGTMs from writers or owners other than its author it holds. The
 	// stack rail marks a row LGTM when it is approved with at least one: a
-	// policy that needs none (min_lgtms = 0) approves a review nobody has
+	// policy that needs none (the default) approves a review nobody has
 	// looked at, and the rail must not claim an LGTM it does not have.
 	StackApproved map[string]bool `json:"stack_approved,omitempty"`
 	// OrgApprovers is reviewpolicy.OrgApprovers for the review's repo as
@@ -105,7 +105,7 @@ type Aggregate struct {
 	// IssueRequired: the landing policy's [issues] require_fixes needs the
 	// stack to name an issue and it names none, judged the same for every
 	// viewer (no owner bypass), as Approval is. The HTTP layer adds it for
-	// an open review. A caller whom owners_bypass lets land anyway keeps
+	// an open review. A caller whom the owner bypass lets land anyway keeps
 	// CanLand; everyone else's land is blocked issue_required.
 	IssueRequired bool `json:"issue_required,omitempty"`
 	// Additions, Deletions and ChangedFiles size the latest patchset's
@@ -129,7 +129,7 @@ type Stack struct {
 }
 
 // Approval is one review's approval-policy verdict: approved or not, its
-// LGTMs from writers or owners against min_lgtms, the requested reviewers
+// LGTMs from writers or owners against what it needs, the requested reviewers
 // still to approve, whether it needs an owner's LGTM, and a summary of what
 // is missing ("" when approved).
 type Approval struct {

@@ -11,16 +11,14 @@ import (
 
 	toml "github.com/pelletier/go-toml/v2"
 
-	"github.com/alethi-dev/gitstack/internal/pathglob"
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/repos/gitfile"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 )
 
-// PolicyPath is the repo's owner-controlled landing policy: a [checks]
-// table (the same keys as .gitstack/checks.toml), an [approvals] table, a
-// [prune] table naming branches `gs repo prune` never deletes, a
+// PolicyPath is the repo's owner-controlled landing settings that are
+// not rules: a [checks] table (enabled and dispatch), a [prune] table naming branches `gs repo prune` never deletes, a
 // [mirror] table naming branches GitHub owns and saying what the GitHub App
 // does with pull requests opened on the mirror, a [landing] table saying
 // what the server does when a land turns a base branch red, a [vouch]
@@ -31,32 +29,10 @@ import (
 // the one already landed, never the one in the review being landed.
 const PolicyPath = ".gitstack/policy.toml"
 
-// MaxMinLGTMs bounds approvals.min_lgtms.
-const MaxMinLGTMs = 10
-
-// Approvals is the [approvals] table of .gitstack/policy.toml.
-type Approvals struct {
-	// MinLGTMs is how many active LGTMs a review needs from writers or
-	// owners other than its author. 0 lets a writer land their own review
-	// with no LGTM.
-	MinLGTMs int
-	// RequireRequestedReviewers: every requested reviewer who can approve
-	// (a writer or owner other than the author) must have an active LGTM.
-	RequireRequestedReviewers bool
-	// OwnersBypass lets a repo owner land without meeting the rest of the
-	// policy. Site admins keep the bypass even when it is off.
-	OwnersBypass bool
-}
-
-// ApprovalRule is one [[approvals.rules]] entry: a changed file matching
-// one of Paths (pathglob syntax; the last matching rule wins) needs
-// MinLGTMs LGTMs instead of the top-level min_lgtms, and an owner's LGTM
-// when OwnerLGTM is set.
-type ApprovalRule struct {
-	Paths     []string
-	MinLGTMs  int
-	OwnerLGTM bool
-}
+// ChecksTomlPath is the retired required-checks file. It is read only to
+// refuse it: a branch that has one has an invalid policy until its checks
+// move into policy.star's check() and the file is deleted.
+const ChecksTomlPath = ".gitstack/checks.toml"
 
 // OnRed is what the server does when a land turns a base branch's required
 // checks red: the [landing] table's on_red key.
@@ -89,48 +65,24 @@ const (
 // does not build. It is refused by name, so a repo that sets it learns why.
 const onRedTestFirst = "test_first"
 
-// DefaultApprovals is the approval rule of a repo with no [approvals]
-// table: no LGTM is needed, so a writer can land their own review, and
-// owners bypass. A review that changes an owner-controlled file still needs
-// an owner's LGTM (owners_approval_required), whatever this says.
-func DefaultApprovals() Approvals {
-	return Approvals{MinLGTMs: 0, OwnersBypass: true}
-}
-
 // File is the landing policy in force for a repo, read from its base
-// branch: .gitstack/policy.toml, with .gitstack/checks.toml as the
-// fallback for required checks, and .gitstack/policy.star when the repo
-// writes its rules as code (docs/design/2026-12-03-policy-star.md).
+// branch: .gitstack/policy.star, which decides approvals, required checks
+// and the CLA (docs/design/2026-12-05-policy-star-checks.md), and
+// .gitstack/policy.toml, which keeps the settings that are not rules.
+// Without a policy.star the defaults apply: no LGTM, no required check,
+// and owners may land past the policy.
 type File struct {
 	// Script is the base branch's .gitstack/policy.star, nil when it has
-	// none. With a script, the approval rules come from it
-	// (ScriptRequirements, EvaluateApprovals) and policy.toml may not set
-	// them (scriptConflicts). A script that does not compile makes the
-	// file Invalid.
+	// none. A script that does not compile makes the file Invalid.
 	Script []byte
-	// Checks is the required-checks policy.
+	// Checks is the required-checks policy without a script: no required
+	// check, so off, except for an unreadable policy (UnavailableFile),
+	// whose checks fail closed. Dispatch is the [checks] dispatch. With a
+	// script the required checks are its check() requirements
+	// (ScriptChecks).
 	Checks checkpolicy.Policy
-	// ChecksSource names the file Checks came from: PolicyPath,
-	// checkpolicy.ConfigPath, or "" when neither configures checks.
-	ChecksSource string
-	// ChecksTomlIgnored: policy.toml has a [checks] table setting at least
-	// one key and checks.toml exists too, so checks.toml is not read. An
-	// empty [checks] table counts as absent.
-	ChecksTomlIgnored bool
-	// ChecksTomlExists: the branch has a .gitstack/checks.toml, whether or
-	// not it is read.
-	ChecksTomlExists bool
-	// Approvals is the approval policy; DefaultApprovals when policy.toml
-	// has no [approvals] table or is invalid.
-	Approvals Approvals
 	// PolicyExists: the base branch has a policy.toml.
 	PolicyExists bool
-	// HasApprovals: policy.toml has a valid [approvals] table.
-	HasApprovals bool
-	// ApprovalRules are the [[approvals.rules]] entries in file order; nil
-	// when there are none or policy.toml is invalid. They live beside
-	// Approvals, not in it, so Approvals stays comparable.
-	ApprovalRules []ApprovalRule
 	// PruneKeep are the [prune] table's keep globs (path.Match syntax):
 	// branches `gs repo prune` never deletes. Nil when policy.toml has no
 	// [prune] table or is invalid.
@@ -164,10 +116,6 @@ type File struct {
 	// that names no issue (no issue_links row) is refused issue_required.
 	// False when policy.toml has no [issues] table or is invalid.
 	RequireFixes bool
-	// CLA is the cla key: the repo-relative path of the contributor agreement a
-	// lane's contributor must agree to before their stack lands; "" when the
-	// repo asks for none. The file it names is owner-controlled.
-	CLA string
 	// Vouch is the [vouch] table: who may file issues and push lanes.
 	// It is read on its own, so a mistake elsewhere in policy.toml (which
 	// drops every other rule) never opens the gate. Meaningful only with
@@ -185,12 +133,12 @@ type File struct {
 	// checksEnabled is the [checks] enabled key in force, nil when unset:
 	// ScriptChecks keeps an explicit choice.
 	checksEnabled *bool
-	// Invalid is why policy.toml could not be used (a TOML error, an
-	// unknown key, an out-of-range value); nil when it is fine or absent.
-	// An invalid file blocks every land but a repo owner's, whose lands
-	// proceed under the defaults so the fix can land. Checks then fall
-	// back to checks.toml. A policy.star that does not compile is Invalid
-	// too (ScriptInvalid), and holds owners to the fix path as well.
+	// Invalid is why the policy could not be used (a TOML error, an
+	// unknown or retired key, an out-of-range value, a checks.toml); nil
+	// when it is fine or absent. An invalid file blocks every land but a
+	// repo owner's, whose lands proceed under the defaults so the fix can
+	// land. A policy.star that does not compile is Invalid too
+	// (ScriptInvalid), and holds owners to the fix path as well.
 	Invalid error
 	// Unavailable is why the policy could not be read at all (a git read
 	// failure, not a bad file); nil when it was read. A display surface that
@@ -213,19 +161,37 @@ func UnavailableFile(err error) File {
 
 // DefaultFile is the policy of a repo with neither file.
 func DefaultFile() File {
-	return File{Approvals: DefaultApprovals(), OnRed: OnRedRevert, PullRequests: PullRequestsImport}
+	return File{OnRed: OnRedRevert, PullRequests: PullRequestsImport}
 }
 
 type policyConfig struct {
-	CLA       *string             `toml:"cla"`
-	Checks    *checkpolicy.Config `toml:"checks"`
-	Approvals *approvalsConfig    `toml:"approvals"`
-	Prune     *pruneConfig        `toml:"prune"`
-	Mirror    *mirrorConfig       `toml:"mirror"`
-	Landing   *landingConfig      `toml:"landing"`
-	CI        *ciConfig           `toml:"ci"`
-	Vouch     *vouchConfig        `toml:"vouch"`
-	Issues    *issuesConfig       `toml:"issues"`
+	Checks  *checksConfig  `toml:"checks"`
+	Prune   *pruneConfig   `toml:"prune"`
+	Mirror  *mirrorConfig  `toml:"mirror"`
+	Landing *landingConfig `toml:"landing"`
+	CI      *ciConfig      `toml:"ci"`
+	Vouch   *vouchConfig   `toml:"vouch"`
+	Issues  *issuesConfig  `toml:"issues"`
+	// The retired gate keys, decoded only to name them (retiredKeys).
+	CLA       any               `toml:"cla"`
+	Approvals *retiredApprovals `toml:"approvals"`
+}
+
+// checksConfig is the [checks] table. Required is retired: the required
+// checks are policy.star's check() requirements.
+type checksConfig struct {
+	Enabled  *bool  `toml:"enabled"`
+	Dispatch string `toml:"dispatch"`
+	Required any    `toml:"required"`
+}
+
+// retiredApprovals is the retired [approvals] table, every key of which
+// moved into policy.star.
+type retiredApprovals struct {
+	MinLGTMs                  any              `toml:"min_lgtms"`
+	Rules                     []map[string]any `toml:"rules"`
+	RequireRequestedReviewers any              `toml:"require_requested_reviewers"`
+	OwnersBypass              any              `toml:"owners_bypass"`
 }
 
 // issuesConfig is the [issues] table: what a land needs of the issues its
@@ -254,35 +220,10 @@ type pruneConfig struct {
 	Keep []string `toml:"keep"`
 }
 
-type approvalsConfig struct {
-	MinLGTMs                  *int64       `toml:"min_lgtms"`
-	RequireRequestedReviewers *bool        `toml:"require_requested_reviewers"`
-	OwnersBypass              *bool        `toml:"owners_bypass"`
-	Rules                     []ruleConfig `toml:"rules"`
-}
-
-type ruleConfig struct {
-	Paths     []string `toml:"paths"`
-	MinLGTMs  *int64   `toml:"min_lgtms"`
-	OwnerLGTM *bool    `toml:"owner_lgtm"`
-}
-
-// ChecksConfigError is an invalid .gitstack/checks.toml in force (no
-// policy.toml [checks] table supersedes it). LoadFile returns it together
-// with the rest of the policy, so a land that skips the check gate (an
-// owner's --skip-checks) can still apply the approval rules, as it could
-// before policy.toml existed. Every other caller treats it as an error.
-type ChecksConfigError struct{ Err error }
-
-func (e *ChecksConfigError) Error() string { return e.Err.Error() }
-func (e *ChecksConfigError) Unwrap() error { return e.Err }
-
 // LoadFile reads the landing policy from rec's base branch in one git
-// process. A missing file is not an error. An invalid policy.toml is
-// reported in File.Invalid, not as an error, so callers can still apply the
-// owner escape hatch; an unreadable repo is an error, and so is an invalid
-// checks.toml in force (a *ChecksConfigError, returned with the rest of the
-// policy filled in), as it always was.
+// process. A missing file is not an error. An invalid policy is reported
+// in File.Invalid, not as an error, so callers can still apply the owner
+// escape hatch; only an unreadable repo is an error.
 func LoadFile(ctx context.Context, bare string, rec *registry.Repo) (File, error) {
 	if rec == nil {
 		return DefaultFile(), nil
@@ -292,7 +233,7 @@ func LoadFile(ctx context.Context, bare string, rec *registry.Repo) (File, error
 
 // LoadFileAt is LoadFile for the policy files at rev (a commit or a full
 // ref name) rather than rec's base branch, e.g. a pending settings
-// proposal's tip. rec still decides whether checks default on (checkpolicy.HasCI).
+// proposal's tip.
 func LoadFileAt(ctx context.Context, bare string, rec *registry.Repo, rev string) (File, error) {
 	if rec == nil || bare == "" {
 		return DefaultFile(), nil
@@ -301,7 +242,7 @@ func LoadFileAt(ctx context.Context, bare string, rec *registry.Repo, rev string
 	if err != nil {
 		return File{}, err
 	}
-	return FileFromConfig(configMap(bodies), rec)
+	return FileFromConfig(configMap(bodies), rec), nil
 }
 
 // MaxConfigBytes caps each of the landing policy's files; over it, the
@@ -311,8 +252,9 @@ const MaxConfigBytes = policyscript.MaxScriptBytes
 
 // ConfigPaths are the files the landing policy is read from, for a caller
 // that reads them itself and hands the bodies to FileFromConfig: in this
-// order, policy.toml, checks.toml and policy.star.
-var ConfigPaths = []string{PolicyPath, checkpolicy.ConfigPath, policyscript.Path}
+// order, policy.toml, the retired checks.toml (read only to refuse it) and
+// policy.star.
+var ConfigPaths = []string{PolicyPath, ChecksTomlPath, policyscript.Path}
 
 // configMap keys bodies, read in ConfigPaths order, by path.
 func configMap(bodies [][]byte) map[string][]byte {
@@ -326,37 +268,32 @@ func configMap(bodies [][]byte) map[string][]byte {
 }
 
 // FileFromBodies is FileFromConfig for the bodies of policy.toml and
-// checks.toml alone, with no policy.star: what a caller that does not
-// judge the script (yet) reads.
-func FileFromBodies(policyBody, checksBody []byte, rec *registry.Repo) (File, error) {
-	return FileFromConfig(map[string][]byte{PolicyPath: policyBody, checkpolicy.ConfigPath: checksBody}, rec)
+// checks.toml alone, with no policy.star: what a caller that reads only
+// the settings policy.toml keeps reads.
+func FileFromBodies(policyBody, checksBody []byte, rec *registry.Repo) File {
+	return FileFromConfig(map[string][]byte{PolicyPath: policyBody, ChecksTomlPath: checksBody}, rec)
 }
 
 // FileFromConfig is the landing policy from the bodies of the ConfigPaths
-// files keyed by path (an absent or nil entry is an absent file), with
-// LoadFileAt's errors: an invalid checks.toml in force is a
-// *ChecksConfigError returned with the rest of the policy. rec decides
-// whether checks default on (checkpolicy.HasCI); nil is the default policy.
+// files keyed by path (an absent or nil entry is an absent file); nil rec
+// is the default policy.
 //
-// A policy.star that does not compile (ScriptInvalid), or a policy.toml
-// or checks.toml that sets a rule beside it (scriptConflicts), makes the
-// file Invalid; EvaluateApprovals holds a script that does not compile to
-// the rule of one that fails on a review. A compile the evaluator could
-// not run makes the file Unavailable.
-func FileFromConfig(bodies map[string][]byte, rec *registry.Repo) (File, error) {
+// A policy.toml with a retired gate key (retiredKeys), a checks.toml, or a
+// policy.star that does not compile (ScriptInvalid) makes the file
+// Invalid; EvaluateApprovals holds a script that does not compile to the
+// rule of one that fails on a review. A compile the evaluator could not
+// run makes the file Unavailable.
+func FileFromConfig(bodies map[string][]byte, rec *registry.Repo) File {
 	f := DefaultFile()
 	if rec == nil {
-		return f, nil
+		return f
 	}
-	policyBody, checksBody, script := bodies[PolicyPath], bodies[checkpolicy.ConfigPath], bodies[policyscript.Path]
+	policyBody, checksBody, script := bodies[PolicyPath], bodies[ChecksTomlPath], bodies[policyscript.Path]
 	f.Script = script
-	f.ChecksTomlExists = checksBody != nil
 	f.defaultBranch = rec.BaseBranch()
-	hasCI := checkpolicy.HasCI(rec)
 	var (
-		checksCfg *checkpolicy.Config
-		cfg       policyConfig
-		perr      error
+		cfg  policyConfig
+		perr error
 	)
 	// A config file over MaxConfigBytes is refused whole: a read cuts one
 	// that is far over (gitfile.MaxBody), and a cut TOML file could parse
@@ -377,16 +314,16 @@ func FileFromConfig(bodies map[string][]byte, rec *registry.Repo) (File, error) 
 			perr = checkManagedDefault(cfg, rec.BaseBranch())
 		}
 	}
+	if checksBody != nil {
+		perr = joinErr(perr, errChecksToml)
+	}
 	if perr == nil && script != nil {
-		perr = scriptConflicts(cfg, checksBody != nil)
-		if perr == nil {
-			perr = compileScript(script)
-			if errors.Is(perr, policyscript.ErrUnavailable) {
-				// The evaluator could not run, which says nothing of the
-				// script: no one can tell what the policy asks, so the
-				// verdict is policy_unavailable (try again).
-				f.Unavailable, perr = perr, nil
-			}
+		perr = compileScript(script)
+		if errors.Is(perr, policyscript.ErrUnavailable) {
+			// The evaluator could not run, which says nothing of the
+			// script: no one can tell what the policy asks, so the
+			// verdict is policy_unavailable (try again).
+			f.Unavailable, perr = perr, nil
 		}
 	}
 	if perr != nil {
@@ -398,11 +335,6 @@ func FileFromConfig(bodies map[string][]byte, rec *registry.Repo) (File, error) 
 		f.GitHubManagedGlobs = lenientGitHubManaged(policyBody)
 	}
 	if policyBody != nil && perr == nil {
-		if cfg.Approvals != nil {
-			f.Approvals = cfg.Approvals.resolve()
-			f.HasApprovals = true
-			f.ApprovalRules = cfg.Approvals.rules()
-		}
 		if cfg.Prune != nil {
 			f.PruneKeep = cfg.Prune.Keep
 		}
@@ -416,9 +348,6 @@ func FileFromConfig(bodies map[string][]byte, rec *registry.Repo) (File, error) 
 				f.HasPullRequests = true
 			}
 		}
-		if cfg.CLA != nil {
-			f.CLA = *cfg.CLA
-		}
 		if cfg.Issues != nil && cfg.Issues.RequireFixes != nil {
 			f.RequireFixes = *cfg.Issues.RequireFixes
 		}
@@ -426,53 +355,53 @@ func FileFromConfig(bodies map[string][]byte, rec *registry.Repo) (File, error) 
 			f.OnRed = OnRed(*cfg.Landing.OnRed)
 			f.HasLanding = true
 		}
-		// An empty [checks] table sets nothing, so it counts as absent:
-		// a bare header added while migrating must not silently turn a
-		// linked repo's checks.toml gate off.
-		if cfg.Checks != nil && (cfg.Checks.Enabled != nil || cfg.Checks.Required != nil || cfg.Checks.Dispatch != "") {
-			checksCfg = cfg.Checks
-			f.ChecksSource = PolicyPath
-			f.ChecksTomlIgnored = checksBody != nil
+		if c := cfg.Checks; c != nil {
+			f.Checks.Dispatch = c.Dispatch
+			if c.Enabled != nil {
+				f.checksEnabled = c.Enabled
+			}
 		}
 	}
-	if checksCfg == nil && checksBody != nil {
-		cfg, err := checkpolicy.Parse(checksBody)
-		if err != nil {
-			f.ChecksSource = checkpolicy.ConfigPath
-			return f, &ChecksConfigError{Err: err}
-		}
-		checksCfg = &cfg
-		f.ChecksSource = checkpolicy.ConfigPath
+	return f
+}
+
+// errChecksToml refuses a checks.toml: its required checks are
+// policy.star's check() requirements now.
+var errChecksToml = fmt.Errorf("%s is retired; move its checks into check() in %s and delete the file", ChecksTomlPath, policyscript.Path)
+
+// joinErr is a and b as one error, "a; b"; either may be nil.
+func joinErr(a, b error) error {
+	switch {
+	case a == nil:
+		return b
+	case b == nil:
+		return a
 	}
-	if checksCfg != nil {
-		f.Checks = checksCfg.Policy(hasCI)
-		f.checksEnabled = checksCfg.Enabled
-	}
-	return f, nil
+	return fmt.Errorf("%w; %w", a, b)
 }
 
 // ScriptChecks is the required-checks policy for a land, or a review's
 // display, whose policy.star results ask for required (the union of
-// RequiredChecks over the reviews that land together): f.Checks when f has
-// no script in force (HasScript). With one, required replaces [checks]
-// required, and [checks] enabled and dispatch keep their meaning: an
-// explicit enabled wins, else the checks are enabled when the script asks
-// for any. A check the script asks for is enforced whether or not the repo
-// has CI, as [checks] enabled = true is: the script asked for it by name.
+// RequiredChecks over the reviews that land together). Without a script,
+// or with an unreadable policy, it is f.Checks. [checks] enabled and
+// dispatch keep their meaning: an explicit enabled wins, else the checks
+// are enabled when the script asks for any.
+// A check the script asks for is enforced whether or not the repo has CI:
+// the script asked for it by name.
 func (f File) ScriptChecks(required []string) checkpolicy.Policy {
-	if !f.HasScript() {
+	if f.Unavailable != nil || !f.HasScript() {
 		return f.Checks
 	}
 	enabled := len(required) > 0
 	if f.checksEnabled != nil {
 		enabled = *f.checksEnabled
 	}
-	return checkpolicy.Config{Enabled: &enabled, Required: required, Dispatch: f.Checks.Dispatch}.Policy(false)
+	return checkpolicy.NewPolicy(enabled, required, f.Checks.Dispatch)
 }
 
 // ChecksEnabledKey is the [checks] enabled key the policy sets, nil when it
-// sets none: what the settings form writes back beside a policy.star,
-// where an unset key lets the script's check(...) requirements decide
+// sets none: what a rewrite of policy.toml (Render) writes back, where an
+// unset key lets the script's check(...) requirements decide
 // (ScriptChecks).
 func (f File) ChecksEnabledKey() *bool {
 	if f.checksEnabled == nil {
@@ -483,15 +412,16 @@ func (f File) ChecksEnabledKey() *bool {
 }
 
 // ReadConfigAt reads the landing policy files (ConfigPaths) at rev, in
-// that order, for FileFromBodies or FileFromConfig: a nil body for an absent file or an unborn branch. Its
+// that order, for FileFromBodies or FileFromConfig: a nil body for an
+// absent file or an unborn branch. Its
 // error is the one LoadFileAt reports for an unreadable repo.
 func ReadConfigAt(ctx context.Context, bare, rev string) ([][]byte, error) {
 	return readFilesAt(ctx, bare, rev, ConfigPaths...)
 }
 
 // parsePolicy decodes policy.toml strictly: an unknown key or table is an
-// error rather than a silently ignored rule, because a misspelled
-// min_lgtms would otherwise weaken the policy without anyone noticing.
+// error rather than a silently ignored setting, and so is a retired gate
+// key (retiredKeys), whose rule now belongs in policy.star.
 func parsePolicy(body []byte) (policyConfig, error) {
 	var cfg policyConfig
 	dec := toml.NewDecoder(bytes.NewReader(body))
@@ -499,29 +429,12 @@ func parsePolicy(body []byte) (policyConfig, error) {
 	if err := dec.Decode(&cfg); err != nil {
 		return policyConfig{}, fmt.Errorf("%s: %s", PolicyPath, describeTOMLError(err))
 	}
-	if cfg.CLA != nil {
-		if err := validCLAPath(*cfg.CLA); err != nil {
-			return policyConfig{}, fmt.Errorf("%s: cla: %w", PolicyPath, err)
-		}
+	if err := retiredKeys(cfg); err != nil {
+		return policyConfig{}, err
 	}
 	if c := cfg.Checks; c != nil {
 		if err := checkpolicy.ValidateDispatch(c.Dispatch); err != nil {
 			return policyConfig{}, fmt.Errorf("%s: %w", PolicyPath, err)
-		}
-		if err := checkpolicy.ValidateRequired(c.Required); err != nil {
-			return policyConfig{}, fmt.Errorf("%s: %w", PolicyPath, err)
-		}
-	}
-	if a := cfg.Approvals; a != nil && a.MinLGTMs != nil {
-		if n := *a.MinLGTMs; n < 0 || n > MaxMinLGTMs {
-			return policyConfig{}, fmt.Errorf("%s: approvals.min_lgtms must be between 0 and %d, got %d", PolicyPath, MaxMinLGTMs, n)
-		}
-	}
-	if a := cfg.Approvals; a != nil {
-		for i, r := range a.Rules {
-			if err := r.validate(); err != nil {
-				return policyConfig{}, fmt.Errorf("%s: approvals.rules #%d: %w", PolicyPath, i+1, err)
-			}
 		}
 	}
 	if p := cfg.Prune; p != nil {
@@ -603,7 +516,7 @@ func ManagedChecker(ctx context.Context, bare, defaultBranch string) func(branch
 			read = true
 			var bodies [][]byte
 			if bodies, err = ReadConfigAt(ctx, bare, "refs/heads/"+defaultBranch); err == nil {
-				f, _ = FileFromBodies(bodies[0], bodies[1], &registry.Repo{DefaultBranch: defaultBranch})
+				f = FileFromBodies(bodies[0], bodies[1], &registry.Repo{DefaultBranch: defaultBranch})
 			}
 		}
 		if err != nil {
@@ -682,98 +595,6 @@ func (f File) PruneKeeps(branch string) bool {
 		}
 	}
 	return false
-}
-
-func (a approvalsConfig) resolve() Approvals {
-	out := DefaultApprovals()
-	if a.MinLGTMs != nil {
-		out.MinLGTMs = int(*a.MinLGTMs)
-	}
-	if a.RequireRequestedReviewers != nil {
-		out.RequireRequestedReviewers = *a.RequireRequestedReviewers
-	}
-	if a.OwnersBypass != nil {
-		out.OwnersBypass = *a.OwnersBypass
-	}
-	return out
-}
-
-// validate checks one [[approvals.rules]] entry: paths present and every
-// glob well formed, min_lgtms present and in range.
-func (r ruleConfig) validate() error {
-	if len(r.Paths) == 0 {
-		return errors.New("paths must list at least one glob")
-	}
-	for _, g := range r.Paths {
-		if _, err := pathglob.Compile(g); err != nil {
-			return fmt.Errorf("paths: %w", err)
-		}
-	}
-	if r.MinLGTMs == nil {
-		return errors.New("min_lgtms is required")
-	}
-	if n := *r.MinLGTMs; n < 0 || n > MaxMinLGTMs {
-		return fmt.Errorf("min_lgtms must be between 0 and %d, got %d", MaxMinLGTMs, n)
-	}
-	return nil
-}
-
-// rules is the table's validated [[approvals.rules]], nil when it has none.
-func (a approvalsConfig) rules() []ApprovalRule {
-	if len(a.Rules) == 0 {
-		return nil
-	}
-	out := make([]ApprovalRule, 0, len(a.Rules))
-	for _, r := range a.Rules {
-		out = append(out, ApprovalRule{Paths: r.Paths, MinLGTMs: int(*r.MinLGTMs), OwnerLGTM: r.OwnerLGTM != nil && *r.OwnerLGTM})
-	}
-	return out
-}
-
-// validCLAPath checks the cla key: a file's path inside the repo, relative
-// and clean, so the land reads the same file the owner meant.
-func validCLAPath(p string) error {
-	switch {
-	case p == "":
-		return errors.New("must name a file, e.g. \"CLA.md\"")
-	case strings.HasPrefix(p, "/") || strings.HasSuffix(p, "/") || strings.Contains(p, "\\"):
-		return fmt.Errorf("%q must be a file's path in the repo, like CLA.md or docs/CLA.md", p)
-	case path.Clean(p) != p || p == "." || p == ".." || strings.HasPrefix(p, "../"):
-		return fmt.Errorf("%q must be a clean path inside the repo", p)
-	}
-	return nil
-}
-
-// CLAPath is policyBody's cla key, "" when the file is absent, invalid or
-// names none: what the git side reads the agreement's blob from.
-func CLAPath(policyBody []byte) string {
-	if policyBody == nil {
-		return ""
-	}
-	cfg, err := parsePolicy(policyBody)
-	if err != nil || cfg.CLA == nil {
-		return ""
-	}
-	return *cfg.CLA
-}
-
-// NeedsChangedFiles reports whether the approval policy in policyBody
-// will ask for a review's changed files: it has path rules, or a cla key
-// whose file is owner-controlled.
-func NeedsChangedFiles(policyBody []byte) bool {
-	return HasPathRules(policyBody) || CLAPath(policyBody) != ""
-}
-
-// HasPathRules reports whether policyBody is a valid policy.toml with at
-// least one [[approvals.rules]] entry: whether the approval policy will
-// ask for a review's changed files. The git side checks it before listing
-// them, so a repo without rules pays no extra diff.
-func HasPathRules(policyBody []byte) bool {
-	if policyBody == nil {
-		return false
-	}
-	cfg, err := parsePolicy(policyBody)
-	return err == nil && cfg.Approvals != nil && len(cfg.Approvals.Rules) > 0
 }
 
 // describeTOMLError renders a go-toml error as one readable line: the

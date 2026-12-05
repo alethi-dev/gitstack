@@ -5,11 +5,11 @@
       "manifest": {
         "base": "solo",
         "branch": "based",
-        "branch_tip": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+        "branch_tip": "9115ea7997cb3bc11f4a4ad6702bf98911d76fc3",
         "reviews": [
           {
             "review_id": "R6",
-            "tip_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5"
+            "tip_sha": "9115ea7997cb3bc11f4a4ad6702bf98911d76fc3"
           }
         ]
       },
@@ -28,11 +28,11 @@
           "default_merge_kind": "squash",
           "patchsets": [
             {
-              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
-              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+              "base_sha": "50ade58c3045d48bc469097d9bc489bb8a31170f",
+              "base_tree_sha": "093451735ae3ecdb9cbcbde543b750bf250996a6",
               "branch_push_id": "push-based",
               "commit_shas": [
-                "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5"
+                "9115ea7997cb3bc11f4a4ad6702bf98911d76fc3"
               ],
               "created_at": "2026-05-20T11:00:00Z",
               "kind": "initial",
@@ -43,8 +43,8 @@
                 "name": "",
                 "ulid": "01HX0000000000000000000002"
               },
-              "tip_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
-              "tip_tree_sha": "3451366b7682e61e2b10bf44a15338820beed58a"
+              "tip_sha": "9115ea7997cb3bc11f4a4ad6702bf98911d76fc3",
+              "tip_tree_sha": "6ea3fbd6e25eae2d1e1201fd430b18ac8172f7df"
             }
           ],
           "position_in_stack": 1,
@@ -98,11 +98,11 @@
       "description": "",
       "manifest": {
         "branch": "solo",
-        "branch_tip": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+        "branch_tip": "9115ea7997cb3bc11f4a4ad6702bf98911d76fc3",
         "reviews": [
           {
             "review_id": "R3",
-            "tip_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5"
+            "tip_sha": "9115ea7997cb3bc11f4a4ad6702bf98911d76fc3"
           }
         ]
       },
@@ -137,11 +137,11 @@
           "open_threads": 0,
           "patchsets": [
             {
-              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
-              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
-              "branch_push_id": "push-96bd7b0",
+              "base_sha": "50ade58c3045d48bc469097d9bc489bb8a31170f",
+              "base_tree_sha": "093451735ae3ecdb9cbcbde543b750bf250996a6",
+              "branch_push_id": "push-9115ea7",
               "commit_shas": [
-                "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5"
+                "9115ea7997cb3bc11f4a4ad6702bf98911d76fc3"
               ],
               "created_at": "2026-05-20T10:05:00Z",
               "kind": "initial",
@@ -152,8 +152,8 @@
                 "name": "",
                 "ulid": "01HX0000000000000000000002"
               },
-              "tip_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
-              "tip_tree_sha": "3451366b7682e61e2b10bf44a15338820beed58a"
+              "tip_sha": "9115ea7997cb3bc11f4a4ad6702bf98911d76fc3",
+              "tip_tree_sha": "6ea3fbd6e25eae2d1e1201fd430b18ac8172f7df"
             }
           ],
           "position_in_stack": 1,
@@ -180,15 +180,15 @@
       "description": "Shout line two, then add the lib.\n\nThe second paragraph is detail.",
       "manifest": {
         "branch": "stack",
-        "branch_tip": "934712b6384db402289c53e4ad8bef17414eb83f",
+        "branch_tip": "0ded29df02550c313fa022f525391d9d92a9c883",
         "reviews": [
           {
             "review_id": "R1",
-            "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5"
+            "tip_sha": "804221533aa47b50f03411bd29305d96bb739de4"
           },
           {
             "review_id": "R2",
-            "tip_sha": "934712b6384db402289c53e4ad8bef17414eb83f"
+            "tip_sha": "0ded29df02550c313fa022f525391d9d92a9c883"
           }
         ]
       },
@@ -207,11 +207,11 @@
           "default_merge_kind": "squash",
           "patchsets": [
             {
-              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
-              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
-              "branch_push_id": "push-ad4d745",
+              "base_sha": "50ade58c3045d48bc469097d9bc489bb8a31170f",
+              "base_tree_sha": "093451735ae3ecdb9cbcbde543b750bf250996a6",
+              "branch_push_id": "push-bb0ad0f",
               "commit_shas": [
-                "ad4d7450e9e69dce6fe0ae2c006945b447d690a7"
+                "bb0ad0fe7b2889b8f65ce597994dead5c1d10e88"
               ],
               "created_at": "2026-05-20T10:01:00Z",
               "kind": "initial",
@@ -222,15 +222,15 @@
                 "name": "",
                 "ulid": "01HX0000000000000000000001"
               },
-              "tip_sha": "ad4d7450e9e69dce6fe0ae2c006945b447d690a7",
-              "tip_tree_sha": "566789397e36e0d3a9466d2b24eeedb1d121aa78"
+              "tip_sha": "bb0ad0fe7b2889b8f65ce597994dead5c1d10e88",
+              "tip_tree_sha": "816d5aef7719680299e16aa0850d144902137d8e"
             },
             {
-              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
-              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
-              "branch_push_id": "push-4e2473f",
+              "base_sha": "50ade58c3045d48bc469097d9bc489bb8a31170f",
+              "base_tree_sha": "093451735ae3ecdb9cbcbde543b750bf250996a6",
+              "branch_push_id": "push-8042215",
               "commit_shas": [
-                "4e2473f7926aaf1e88e76bebce30c9deb605fdd5"
+                "804221533aa47b50f03411bd29305d96bb739de4"
               ],
               "created_at": "2026-05-20T10:02:00Z",
               "kind": "force_push",
@@ -241,8 +241,8 @@
                 "name": "",
                 "ulid": "01HX0000000000000000000001"
               },
-              "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
-              "tip_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb"
+              "tip_sha": "804221533aa47b50f03411bd29305d96bb739de4",
+              "tip_tree_sha": "4ef948af3ecabc8f319d04c96de377e30e1d2d50"
             }
           ],
           "position_in_stack": 1,
@@ -266,11 +266,11 @@
           "default_merge_kind": "squash",
           "patchsets": [
             {
-              "base_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
-              "base_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb",
-              "branch_push_id": "push-934712b",
+              "base_sha": "804221533aa47b50f03411bd29305d96bb739de4",
+              "base_tree_sha": "4ef948af3ecabc8f319d04c96de377e30e1d2d50",
+              "branch_push_id": "push-0ded29d",
               "commit_shas": [
-                "934712b6384db402289c53e4ad8bef17414eb83f"
+                "0ded29df02550c313fa022f525391d9d92a9c883"
               ],
               "created_at": "2026-05-20T10:03:00Z",
               "kind": "initial",
@@ -281,8 +281,8 @@
                 "name": "",
                 "ulid": "01HX0000000000000000000001"
               },
-              "tip_sha": "934712b6384db402289c53e4ad8bef17414eb83f",
-              "tip_tree_sha": "df2f8d03c311a2a7ca57cd8c54ec1f55c86ad788"
+              "tip_sha": "0ded29df02550c313fa022f525391d9d92a9c883",
+              "tip_tree_sha": "fb728b7ffeebf5e53e0a45011501a460f43c92aa"
             }
           ],
           "position_in_stack": 2,
@@ -302,15 +302,15 @@
       "description": "Shout line two, then add the lib.\n\nThe second paragraph is detail.",
       "manifest": {
         "branch": "stack",
-        "branch_tip": "934712b6384db402289c53e4ad8bef17414eb83f",
+        "branch_tip": "0ded29df02550c313fa022f525391d9d92a9c883",
         "reviews": [
           {
             "review_id": "R1",
-            "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5"
+            "tip_sha": "804221533aa47b50f03411bd29305d96bb739de4"
           },
           {
             "review_id": "R2",
-            "tip_sha": "934712b6384db402289c53e4ad8bef17414eb83f"
+            "tip_sha": "0ded29df02550c313fa022f525391d9d92a9c883"
           }
         ]
       },
@@ -346,11 +346,11 @@
           "open_threads": 1,
           "patchsets": [
             {
-              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
-              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
-              "branch_push_id": "push-ad4d745",
+              "base_sha": "50ade58c3045d48bc469097d9bc489bb8a31170f",
+              "base_tree_sha": "093451735ae3ecdb9cbcbde543b750bf250996a6",
+              "branch_push_id": "push-bb0ad0f",
               "commit_shas": [
-                "ad4d7450e9e69dce6fe0ae2c006945b447d690a7"
+                "bb0ad0fe7b2889b8f65ce597994dead5c1d10e88"
               ],
               "created_at": "2026-05-20T10:01:00Z",
               "kind": "initial",
@@ -361,15 +361,15 @@
                 "name": "",
                 "ulid": "01HX0000000000000000000001"
               },
-              "tip_sha": "ad4d7450e9e69dce6fe0ae2c006945b447d690a7",
-              "tip_tree_sha": "566789397e36e0d3a9466d2b24eeedb1d121aa78"
+              "tip_sha": "bb0ad0fe7b2889b8f65ce597994dead5c1d10e88",
+              "tip_tree_sha": "816d5aef7719680299e16aa0850d144902137d8e"
             },
             {
-              "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
-              "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
-              "branch_push_id": "push-4e2473f",
+              "base_sha": "50ade58c3045d48bc469097d9bc489bb8a31170f",
+              "base_tree_sha": "093451735ae3ecdb9cbcbde543b750bf250996a6",
+              "branch_push_id": "push-8042215",
               "commit_shas": [
-                "4e2473f7926aaf1e88e76bebce30c9deb605fdd5"
+                "804221533aa47b50f03411bd29305d96bb739de4"
               ],
               "created_at": "2026-05-20T10:02:00Z",
               "kind": "force_push",
@@ -380,8 +380,8 @@
                 "name": "",
                 "ulid": "01HX0000000000000000000001"
               },
-              "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
-              "tip_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb"
+              "tip_sha": "804221533aa47b50f03411bd29305d96bb739de4",
+              "tip_tree_sha": "4ef948af3ecabc8f319d04c96de377e30e1d2d50"
             }
           ],
           "position_in_stack": 1,
@@ -421,11 +421,11 @@
           "open_threads": 1,
           "patchsets": [
             {
-              "base_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
-              "base_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb",
-              "branch_push_id": "push-934712b",
+              "base_sha": "804221533aa47b50f03411bd29305d96bb739de4",
+              "base_tree_sha": "4ef948af3ecabc8f319d04c96de377e30e1d2d50",
+              "branch_push_id": "push-0ded29d",
               "commit_shas": [
-                "934712b6384db402289c53e4ad8bef17414eb83f"
+                "0ded29df02550c313fa022f525391d9d92a9c883"
               ],
               "created_at": "2026-05-20T10:03:00Z",
               "kind": "initial",
@@ -436,8 +436,8 @@
                 "name": "",
                 "ulid": "01HX0000000000000000000001"
               },
-              "tip_sha": "934712b6384db402289c53e4ad8bef17414eb83f",
-              "tip_tree_sha": "df2f8d03c311a2a7ca57cd8c54ec1f55c86ad788"
+              "tip_sha": "0ded29df02550c313fa022f525391d9d92a9c883",
+              "tip_tree_sha": "fb728b7ffeebf5e53e0a45011501a460f43c92aa"
             }
           ],
           "position_in_stack": 2,

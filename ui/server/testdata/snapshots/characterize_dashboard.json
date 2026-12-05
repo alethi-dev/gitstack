@@ -25,14 +25,14 @@
                 {
                   "num": 1,
                   "kind": "initial",
-                  "tip_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
-                  "tip_tree_sha": "3451366b7682e61e2b10bf44a15338820beed58a",
-                  "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
-                  "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+                  "tip_sha": "9115ea7997cb3bc11f4a4ad6702bf98911d76fc3",
+                  "tip_tree_sha": "6ea3fbd6e25eae2d1e1201fd430b18ac8172f7df",
+                  "base_sha": "50ade58c3045d48bc469097d9bc489bb8a31170f",
+                  "base_tree_sha": "093451735ae3ecdb9cbcbde543b750bf250996a6",
                   "commit_shas": [
-                    "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5"
+                    "9115ea7997cb3bc11f4a4ad6702bf98911d76fc3"
                   ],
-                  "branch_push_id": "push-96bd7b0",
+                  "branch_push_id": "push-9115ea7",
                   "created_at": "2026-05-20T10:05:00Z",
                   "pushed_by_ulid": "01HX0000000000000000000002"
                 }
@@ -60,28 +60,28 @@
                 {
                   "num": 1,
                   "kind": "initial",
-                  "tip_sha": "ad4d7450e9e69dce6fe0ae2c006945b447d690a7",
-                  "tip_tree_sha": "566789397e36e0d3a9466d2b24eeedb1d121aa78",
-                  "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
-                  "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+                  "tip_sha": "bb0ad0fe7b2889b8f65ce597994dead5c1d10e88",
+                  "tip_tree_sha": "816d5aef7719680299e16aa0850d144902137d8e",
+                  "base_sha": "50ade58c3045d48bc469097d9bc489bb8a31170f",
+                  "base_tree_sha": "093451735ae3ecdb9cbcbde543b750bf250996a6",
                   "commit_shas": [
-                    "ad4d7450e9e69dce6fe0ae2c006945b447d690a7"
+                    "bb0ad0fe7b2889b8f65ce597994dead5c1d10e88"
                   ],
-                  "branch_push_id": "push-ad4d745",
+                  "branch_push_id": "push-bb0ad0f",
                   "created_at": "2026-05-20T10:01:00Z",
                   "pushed_by_ulid": "01HX0000000000000000000001"
                 },
                 {
                   "num": 2,
                   "kind": "force_push",
-                  "tip_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
-                  "tip_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb",
-                  "base_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
-                  "base_tree_sha": "7039773fc71634a88d4ffa72fa15daa6fdb68c20",
+                  "tip_sha": "804221533aa47b50f03411bd29305d96bb739de4",
+                  "tip_tree_sha": "4ef948af3ecabc8f319d04c96de377e30e1d2d50",
+                  "base_sha": "50ade58c3045d48bc469097d9bc489bb8a31170f",
+                  "base_tree_sha": "093451735ae3ecdb9cbcbde543b750bf250996a6",
                   "commit_shas": [
-                    "4e2473f7926aaf1e88e76bebce30c9deb605fdd5"
+                    "804221533aa47b50f03411bd29305d96bb739de4"
                   ],
-                  "branch_push_id": "push-4e2473f",
+                  "branch_push_id": "push-8042215",
                   "created_at": "2026-05-20T10:02:00Z",
                   "pushed_by_ulid": "01HX0000000000000000000001"
                 }
@@ -102,14 +102,14 @@
                 {
                   "num": 1,
                   "kind": "initial",
-                  "tip_sha": "934712b6384db402289c53e4ad8bef17414eb83f",
-                  "tip_tree_sha": "df2f8d03c311a2a7ca57cd8c54ec1f55c86ad788",
-                  "base_sha": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
-                  "base_tree_sha": "6dc79e29db36ae790d9b78a2b08b9225720fa4fb",
+                  "tip_sha": "0ded29df02550c313fa022f525391d9d92a9c883",
+                  "tip_tree_sha": "fb728b7ffeebf5e53e0a45011501a460f43c92aa",
+                  "base_sha": "804221533aa47b50f03411bd29305d96bb739de4",
+                  "base_tree_sha": "4ef948af3ecabc8f319d04c96de377e30e1d2d50",
                   "commit_shas": [
-                    "934712b6384db402289c53e4ad8bef17414eb83f"
+                    "0ded29df02550c313fa022f525391d9d92a9c883"
                   ],
-                  "branch_push_id": "push-934712b",
+                  "branch_push_id": "push-0ded29d",
                   "created_at": "2026-05-20T10:03:00Z",
                   "pushed_by_ulid": "01HX0000000000000000000001"
                 }
@@ -123,9 +123,9 @@
         "landed-top": {
           "Segment": {
             "BranchName": "landed-top",
-            "BaseSHA": "3f65b7411701929b0a5be525453a603c36f7ff26",
-            "TipSHA": "593dd6afadf7375adeb0252acb8b01350e66ac66",
-            "ShortSHA": "593dd6a",
+            "BaseSHA": "13af62dc836a60ac7d42f9b60f238e40bd2403d0",
+            "TipSHA": "41ef19a81b29c201e6db1b62f4b287032b21a7c5",
+            "ShortSHA": "41ef19a",
             "CommitCount": 1,
             "LatestSubject": "",
             "LatestCommitBy": ""
@@ -136,9 +136,9 @@
         "stack": {
           "Segment": {
             "BranchName": "stack",
-            "BaseSHA": "934712b6384db402289c53e4ad8bef17414eb83f",
-            "TipSHA": "82eb2ba020278c60b00b7df51546f7918e4a288c",
-            "ShortSHA": "82eb2ba",
+            "BaseSHA": "0ded29df02550c313fa022f525391d9d92a9c883",
+            "TipSHA": "c4eef77eef773ce2541b6de5a181558b760464c6",
+            "ShortSHA": "c4eef77",
             "CommitCount": 1,
             "LatestSubject": "",
             "LatestCommitBy": ""
@@ -153,23 +153,13 @@
         "Dispatch": ""
       },
       "Landing": {
-        "Script": null,
+        "Script": "ZGVmIHJldmlldyhyKToKICAgIHJldHVybiBbbGd0bXMoMSldCg==",
         "Checks": {
           "Enabled": false,
           "Required": null,
           "Dispatch": ""
         },
-        "ChecksSource": "",
-        "ChecksTomlIgnored": false,
-        "ChecksTomlExists": false,
-        "Approvals": {
-          "MinLGTMs": 1,
-          "RequireRequestedReviewers": false,
-          "OwnersBypass": true
-        },
-        "PolicyExists": true,
-        "HasApprovals": true,
-        "ApprovalRules": null,
+        "PolicyExists": false,
         "PruneKeep": null,
         "GitHubManagedGlobs": null,
         "CIBranches": null,
@@ -179,7 +169,6 @@
         "OnRed": "revert",
         "HasLanding": false,
         "RequireFixes": false,
-        "CLA": "",
         "Vouch": {
           "Require": null,
           "RequireSet": false,
@@ -197,8 +186,99 @@
         "R2": false,
         "R3": false
       },
-      "ChangedFiles": null,
-      "PolicyChanges": null
+      "PolicyChanges": {
+        "R1": {
+          "files": [
+            {
+              "path": "app.txt",
+              "status": "modified",
+              "added": 1,
+              "removed": 1,
+              "size": 24
+            }
+          ],
+          "stack_files": [
+            {
+              "path": "app.txt",
+              "status": "modified",
+              "added": 1,
+              "removed": 1,
+              "size": 24
+            }
+          ],
+          "commits": [
+            {
+              "sha": "804221533aa47b50f03411bd29305d96bb739de4",
+              "subject": "app: shout line two",
+              "message": "app: shout line two",
+              "author_email": "fixture@example.com"
+            }
+          ]
+        },
+        "R2": {
+          "files": [
+            {
+              "path": "lib.txt",
+              "status": "added",
+              "added": 1,
+              "removed": 0,
+              "size": 4
+            }
+          ],
+          "stack_files": [
+            {
+              "path": "app.txt",
+              "status": "modified",
+              "added": 1,
+              "removed": 1,
+              "size": 24
+            },
+            {
+              "path": "lib.txt",
+              "status": "added",
+              "added": 1,
+              "removed": 0,
+              "size": 4
+            }
+          ],
+          "commits": [
+            {
+              "sha": "0ded29df02550c313fa022f525391d9d92a9c883",
+              "subject": "lib: add",
+              "message": "lib: add",
+              "author_email": "fixture@example.com"
+            }
+          ]
+        },
+        "R3": {
+          "files": [
+            {
+              "path": "solo.txt",
+              "status": "added",
+              "added": 1,
+              "removed": 0,
+              "size": 5
+            }
+          ],
+          "stack_files": [
+            {
+              "path": "solo.txt",
+              "status": "added",
+              "added": 1,
+              "removed": 0,
+              "size": 5
+            }
+          ],
+          "commits": [
+            {
+              "sha": "9115ea7997cb3bc11f4a4ad6702bf98911d76fc3",
+              "subject": "solo: add",
+              "message": "solo: add",
+              "author_email": "fixture@example.com"
+            }
+          ]
+        }
+      }
     }
   },
   "lgtm": {
@@ -233,7 +313,7 @@
             "Status": "open",
             "LatestPatchset": 1,
             "LatestKind": "initial",
-            "TipSHA": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+            "TipSHA": "9115ea7997cb3bc11f4a4ad6702bf98911d76fc3",
             "UpdatedAt": "2026-05-20T10:05:00Z",
             "DiffSummary": {
               "Added": 0,
@@ -272,7 +352,7 @@
             "Status": "open",
             "LatestPatchset": 2,
             "LatestKind": "force_push",
-            "TipSHA": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+            "TipSHA": "804221533aa47b50f03411bd29305d96bb739de4",
             "UpdatedAt": "2026-05-20T10:02:00Z",
             "DiffSummary": {
               "Added": 0,
@@ -304,7 +384,7 @@
             "Status": "open",
             "LatestPatchset": 1,
             "LatestKind": "initial",
-            "TipSHA": "934712b6384db402289c53e4ad8bef17414eb83f",
+            "TipSHA": "0ded29df02550c313fa022f525391d9d92a9c883",
             "UpdatedAt": "2026-05-20T10:03:00Z",
             "DiffSummary": {
               "Added": 0,
@@ -492,20 +572,18 @@
       "LGTMs": 1,
       "Needed": 1,
       "Rule": "",
-      "FilesUnknown": false,
       "Waiting": null,
       "OwnerLGTMNeeded": false,
       "PolicyFileChange": false,
       "Lane": false,
-      "OwnerRule": "",
       "Invalid": "",
       "InvalidErr": null,
       "ScriptFailed": false,
       "Unmeetable": false,
       "UnknownPusher": false,
       "OwnersBypass": true,
-      "Script": false,
-      "Unmet": null,
+      "Script": true,
+      "Unmet": [],
       "Warnings": null,
       "WarnNeeds": null
     },
@@ -515,20 +593,32 @@
       "LGTMs": 0,
       "Needed": 1,
       "Rule": "",
-      "FilesUnknown": false,
       "Waiting": null,
       "OwnerLGTMNeeded": false,
       "PolicyFileChange": false,
       "Lane": false,
-      "OwnerRule": "",
       "Invalid": "",
       "InvalidErr": null,
       "ScriptFailed": false,
       "Unmeetable": false,
       "UnknownPusher": false,
       "OwnersBypass": true,
-      "Script": false,
-      "Unmet": null,
+      "Script": true,
+      "Unmet": [
+        {
+          "Code": "no_lgtm",
+          "Requirement": {
+            "kind": "lgtms",
+            "n": 1,
+            "by": [
+              {
+                "builtin": "writers"
+              }
+            ]
+          },
+          "Phrase": "needs an LGTM"
+        }
+      ],
       "Warnings": null,
       "WarnNeeds": null
     },
@@ -538,20 +628,32 @@
       "LGTMs": 0,
       "Needed": 1,
       "Rule": "",
-      "FilesUnknown": false,
       "Waiting": null,
       "OwnerLGTMNeeded": false,
       "PolicyFileChange": false,
       "Lane": false,
-      "OwnerRule": "",
       "Invalid": "",
       "InvalidErr": null,
       "ScriptFailed": false,
       "Unmeetable": false,
       "UnknownPusher": false,
       "OwnersBypass": true,
-      "Script": false,
-      "Unmet": null,
+      "Script": true,
+      "Unmet": [
+        {
+          "Code": "no_lgtm",
+          "Requirement": {
+            "kind": "lgtms",
+            "n": 1,
+            "by": [
+              {
+                "builtin": "writers"
+              }
+            ]
+          },
+          "Phrase": "needs an LGTM"
+        }
+      ],
       "Warnings": null,
       "WarnNeeds": null
     }

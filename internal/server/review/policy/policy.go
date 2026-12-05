@@ -12,7 +12,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
-	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/review/projection"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
@@ -141,11 +140,11 @@ func isOwnerULID(rec *registry.Repo, ulid string) bool {
 }
 
 // OwnerControlledPaths are the files only a repo owner may change: a
-// review touching any of them needs an owner LGTM to land. Required-check
-// and approval policy must not be weakenable by a writer. policy.star is
-// here, outside the script, because the rule that protects the rules
-// can't live in the rules.
-var OwnerControlledPaths = []string{checkpolicy.ConfigPath, PolicyPath, policyscript.Path}
+// review touching any of them needs an owner LGTM to land. The landing
+// policy must not be weakenable by a writer. policy.star is here, outside
+// the script, because the rule that protects the rules can't live in the
+// rules.
+var OwnerControlledPaths = []string{PolicyPath, policyscript.Path}
 
 // LegacyOwnersPath is where repo grants used to live. GitStack no longer
 // reads it: grants are repo_grants rows (registry). The land and policy
@@ -308,8 +307,8 @@ func latestSlice(ctx context.Context, bare string, rev *store.Review) (base, tip
 // ReviewChangedFiles lists the files the review's latest patchset changes
 // against its base: the review's own slice, not the whole stack. A rename
 // lists both paths, so moving a file out of a guarded directory still
-// counts as changing it there. The path rules of the approval policy are
-// matched against it. Memoized per patchset, like ReviewTouchesOwnersFile.
+// counts as changing it there. Memoized per patchset, like
+// ReviewTouchesOwnersFile.
 func ReviewChangedFiles(ctx context.Context, bare string, rev *store.Review) ([]string, error) {
 	base, tip, memoable, err := latestSlice(ctx, bare, rev)
 	if err != nil || tip == "" {

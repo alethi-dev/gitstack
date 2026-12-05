@@ -81,7 +81,7 @@ func batchStack(t *testing.T, n int) *charRepo {
 	gh := githubinbound.NewSQLiteStore(c.db)
 	c.srv.ghInbound = gh
 	c.srv.checks = ghCheckReader{gh}
-	c.charStack(t, c.bob.ULID, n, "[checks]\nrequired = [\"build\"]\n")
+	c.charStack(t, c.bob.ULID, n, star(`check("build")`))
 	people := batchUsers(t, c, "person", 3*n)
 	for i := range n {
 		c.mutate(t, fmt.Sprintf("R%d", i+1), func(r *store.Review) {

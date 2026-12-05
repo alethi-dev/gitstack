@@ -9,7 +9,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/alethi-dev/gitstack/internal/pathglob"
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -66,12 +65,6 @@ type ApprovalInput struct {
 	// file (ReviewTouchesOwnersFile). It is called at most once, and only
 	// when the answer matters. Nil means it does not touch one.
 	TouchesPolicy func() (bool, error)
-	// ChangedFiles lists the files the review's own slice changes
-	// (ReviewChangedFiles). It is called at most once, and only when the
-	// policy has path rules. Nil, like an error, applies the strictest
-	// rule: the files are unknown, so the review is held to the most any
-	// rule asks.
-	ChangedFiles func() ([]string, error)
 	// PRAuthors are the accounts linked to the GitHub user who wrote the
 	// pull request Review mirrors or was ejected from (PRAuthors.Lookup).
 	// They count as its author with Review.AuthorULID (ReviewAuthors), so
@@ -93,9 +86,8 @@ type ApprovalInput struct {
 	NewScript func() (result policyscript.Result, has bool, err error)
 	// ScriptPaths lists the paths the review's change facts (the ones
 	// Script ran on) say it changes, both sides of a rename: the judge
-	// reads whether the review changes its signed() file from them, never
-	// from ChangedFiles, which a surface lists only for policy.toml's path
-	// rules. Nil, like an error, counts as changing it.
+	// reads whether the review changes its signed() file from them. Nil,
+	// like an error, counts as changing it.
 	ScriptPaths func() ([]string, error)
 	// ScriptFix: the land the review is judged for changes
 	// policyscript.Path (some review of its batch does), so it may be the
@@ -110,35 +102,27 @@ type ApprovalInput struct {
 // caller.
 type ApprovalStatus struct {
 	// Code is the first unmet rule, "" when the review is approved:
-	// policy_blocked (the self-check), then no_lgtm, then
-	// reviewers_pending, then owners_approval_required. Under a
-	// policy.star (Script) the order is policy_blocked,
-	// owners_approval_required, no_lgtm, reviewers_pending.
-	// policy_invalid and policy_unavailable stand alone.
+	// policy_blocked, then owners_approval_required, then (under a
+	// policy.star) no_lgtm, then reviewers_pending. policy_invalid and
+	// policy_unavailable stand alone.
 	Code string
 	// Bypassed: the caller is an owner (or site admin) whom the policy
 	// lets land without approval.
 	Bypassed bool
 	// LGTMs counts active LGTMs from writers (org members among them) or
-	// owners other than the author; Needed is the policy's min_lgtms for this review: the most
-	// any of its changed files asks for under the path rules. Under a
-	// policy.star they are the counts of the first unmet lgtms
-	// requirement (a no_lgtm one first), else all counted LGTMs and the
-	// largest top-level lgtms(n).
+	// owners other than the author. Under a policy.star LGTMs and Needed
+	// are the counts of the first unmet lgtms requirement (a no_lgtm one
+	// first), else all counted LGTMs and the largest top-level lgtms(n);
+	// without one Needed is 0.
 	LGTMs, Needed int
-	// Rule names the path rule that set Needed by its first glob; "" when
-	// the top-level min_lgtms did. Under a policy.star it is the label of
-	// the no_lgtm requirement that set Needed.
+	// Rule is the label of the no_lgtm requirement that set Needed.
 	Rule string
-	// FilesUnknown: the policy has path rules but the review's changed
-	// files could not be listed, so the strictest rule applies.
-	FilesUnknown bool
 	// Waiting are the handles of requested reviewers who can approve and
-	// have not, when the policy requires them.
+	// have not, when the policy.star asks for reviewers().
 	Waiting []string
-	// OwnerLGTMNeeded: the review changes an owner-controlled file, or a
-	// file whose path rule sets owner_lgtm, and no owner other than the
-	// author has approved it.
+	// OwnerLGTMNeeded: the review changes an owner-controlled file, or
+	// its policy.star asks for an owner's LGTM, and no owner other than
+	// the author has approved it.
 	OwnerLGTMNeeded bool
 	// PolicyFileChange: the owner LGTM is needed because the review
 	// changes an owner-controlled file.
@@ -146,9 +130,6 @@ type ApprovalStatus struct {
 	// Lane: the review is in a contributor's lane, where .github is
 	// owner-controlled too (LaneOwnerControlledDir).
 	Lane bool
-	// OwnerRule names the path rule (owner_lgtm = true) that needs the
-	// owner LGTM by its first glob, when it is needed for that rule alone.
-	OwnerRule string
 	// Invalid is the policy file's error, for policy_invalid.
 	Invalid string
 	// InvalidErr is the policy.star failure behind Invalid, when that is
@@ -167,8 +148,9 @@ type ApprovalStatus struct {
 	// UnknownPusher: GitStack can't tell who pushed some of the review's
 	// pull request content (UnknownPusher), so no LGTM counts on it.
 	UnknownPusher bool
-	// OwnersBypass: the policy lets a repo owner land past it
-	// (owners_bypass); with it off, only a site admin can.
+	// OwnersBypass: the policy lets a repo owner land past it (no
+	// policy.star, or one that leaves OWNERS_BYPASS on); with it off,
+	// only a site admin can.
 	OwnersBypass bool
 	// Script: the verdict judged the File's policy.star.
 	Script bool
@@ -293,19 +275,8 @@ func (s ApprovalStatus) needs() []Need {
 		}
 		return out
 	}
-	if n := s.MoreLGTMs(); n > 0 {
-		label := s.ruleLabel(s.Rule)
-		if s.LGTMs == 0 && s.Needed == 1 {
-			out = append(out, Need{Text: "needs an LGTM" + parens(label)})
-		} else {
-			out = append(out, Need{Text: fmt.Sprintf("needs %d more %s (%d of %d%s)", n, plural(n, "LGTM", "LGTMs"), s.LGTMs, s.Needed, commaLabel(label))})
-		}
-	}
-	if len(s.Waiting) > 0 {
-		out = append(out, Need{Text: "waiting on " + strings.Join(s.Waiting, ", ")})
-	}
 	if s.OwnerLGTMNeeded {
-		out = append(out, Need{Text: "needs an owner's LGTM" + parens(s.ownerLabel())})
+		out = append(out, Need{Text: "needs an owner's LGTM"})
 	}
 	return out
 }
@@ -316,33 +287,12 @@ func (s ApprovalStatus) lacksApproval() bool {
 	if s.Script {
 		return slices.ContainsFunc(s.Unmet, func(u UnmetRequirement) bool { return u.Code != CodePolicyBlocked })
 	}
-	return s.MoreLGTMs() > 0 || len(s.Waiting) > 0 || s.OwnerLGTMNeeded
+	return s.OwnerLGTMNeeded
 }
 
 // unknownPusherPhrase is what a review with an unknown pull request pusher
 // (UnknownPusher) lacks.
 const unknownPusherPhrase = "no LGTM counts: GitStack can't tell who pushed to its pull request"
-
-// ruleLabel is what a requirement is put down to: the deciding rule's
-// glob, else "changed files unknown" when the strictest rule applied.
-func (s ApprovalStatus) ruleLabel(rule string) string {
-	if rule != "" {
-		return rule
-	}
-	if s.FilesUnknown {
-		return "changed files unknown"
-	}
-	return ""
-}
-
-// ownerLabel is ruleLabel for the owner LGTM; "" when an owner-controlled
-// file is what needs it.
-func (s ApprovalStatus) ownerLabel() string {
-	if s.PolicyFileChange {
-		return ""
-	}
-	return s.ruleLabel(s.OwnerRule)
-}
 
 func parens(label string) string {
 	if label == "" {
@@ -464,28 +414,11 @@ func (s ApprovalStatus) Message() string {
 		}
 		return strings.Join(append([]string{lead}, rest[1:]...), "; ")
 	}
-	switch s.Code {
-	case CodeNoLGTM:
-		label := s.ruleLabel(s.Rule)
-		lead = "no active LGTM from a writer or owner" + parens(label)
-		if !(s.LGTMs == 0 && s.Needed == 1) {
-			n := s.MoreLGTMs()
-			lead = fmt.Sprintf("needs %d more %s from a writer or owner (has %d of %d%s)", n, plural(n, "LGTM", "LGTMs"), s.LGTMs, s.Needed, commaLabel(label))
-		}
-		rest = rest[1:]
-	case CodeReviewersPending:
-		lead = "waiting on requested reviewers: " + strings.Join(s.Waiting, ", ")
-		rest = rest[1:]
-	case CodeOwnersApproval:
-		switch {
-		case s.OwnerRule != "":
-			lead = "changes to " + s.OwnerRule + " require an owner LGTM"
-		case s.FilesUnknown && !s.PolicyFileChange:
-			lead = "can't list the review's changed files, so the strictest path rule applies and it requires an owner LGTM"
-		case s.Lane:
+	if s.Code == CodeOwnersApproval {
+		// Without a policy.star the owner LGTM is the one rule.
+		lead = "changes to owner-controlled .gitstack policy require an owner LGTM"
+		if s.Lane {
 			lead = "changes to owner-controlled .gitstack policy or .github from a contributor's lane require an owner LGTM"
-		default:
-			lead = "changes to owner-controlled .gitstack policy require an owner LGTM"
 		}
 		rest = rest[:len(rest)-1]
 	}
@@ -541,12 +474,6 @@ func (s ApprovalStatus) Details() map[string]any {
 	if s.Rule != "" {
 		d["lgtm_rule"] = s.Rule
 	}
-	if s.OwnerRule != "" {
-		d["owner_lgtm_rule"] = s.OwnerRule
-	}
-	if s.FilesUnknown {
-		d["changed_files_unknown"] = true
-	}
 	for _, u := range s.Unmet {
 		if u.Requirement != nil {
 			d["requirement"] = policyscript.Text(u.Requirement.String())
@@ -560,8 +487,14 @@ func (s ApprovalStatus) Details() map[string]any {
 }
 
 // EvaluateApprovals applies f's approval policy to one review for caller
-// (nil for automerge). A repo owner or site admin bypasses the policy when
-// owners_bypass is on (the default); a site admin always does, as the
+// (nil for automerge). Without a policy.star the defaults apply: no LGTM
+// is needed, only the hard-coded owner LGTM on a review that changes an
+// owner-controlled file. A File with a policy.star is judged on the
+// script's result (in.Script, judgeScript), with the hard-coded owner
+// rule on top.
+//
+// A repo owner or site admin bypasses the policy (Bypasses) unless the
+// script sets OWNERS_BYPASS = False; a site admin always does, as the
 // operator's way out of a repo that locked itself out. An invalid policy
 // file refuses everyone but owners and site admins, who are held to the
 // default rules so they can land the fix; a policy.star that does not
@@ -569,24 +502,19 @@ func (s ApprovalStatus) Details() map[string]any {
 // fails on the review (below). A policy that could not be read
 // (File.Unavailable) blocks everyone with policy_unavailable.
 //
-// A File with a policy.star is judged on the script's result (in.Script)
-// instead of the policy.toml knobs (judgeScript), with the hard-coded
-// owner rule on top and the same bypasses. The script runs under the
-// bypass too: its warnings show, and the land's checks and CLA come from
-// its result. A script that fails on the review is policy_invalid for
-// everyone, the bypass included, except a repo owner or site admin whose
-// land changes policy.star (in.ScriptFix, the fix path, never from a
-// lane or a pull request's review), who is held to the default rules; a
-// canceled run is policy_unavailable. A review whose own new policy.star
-// fails on it (in.NewScript) is policy_blocked, with or without a script
-// at the base.
+// The script runs under the bypass too: its warnings show, and the land's
+// checks and CLA come from its result. A script that fails on the review
+// is policy_invalid for everyone, the bypass included, except a repo
+// owner or site admin whose land changes policy.star (in.ScriptFix, the
+// fix path, never from a lane or a pull request's review), who is held to
+// the default rules; a canceled run is policy_unavailable. A review whose
+// own new policy.star fails on it (in.NewScript) is policy_blocked, with
+// or without a script at the base.
 func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStatus, error) {
 	if f.Unavailable != nil {
 		return ApprovalStatus{Code: CodePolicyUnavailable}, nil
 	}
-	p, rules := f.Approvals, f.ApprovalRules
 	callerIsOwner := caller != nil && IsRepoOwner(in.Repo, caller.ULID, caller.IsAdmin)
-	bypass := Bypasses(f, in.Repo, caller)
 	if f.Invalid != nil {
 		switch {
 		case f.ScriptInvalid() && (!callerIsOwner || !in.ScriptFix || ContributorReview(in.Review)):
@@ -596,14 +524,15 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 		case !callerIsOwner:
 			return ApprovalStatus{Code: CodePolicyInvalid, Invalid: f.Invalid.Error()}, nil
 		}
-		p, rules = DefaultApprovals(), nil
 	}
-	script := f.Script != nil && f.Invalid == nil
+	script := f.HasScript()
+	ownersBypass := true
 	var res policyscript.Result
 	if script {
 		var err error
 		switch res, err = in.runScript(); {
 		case err == nil:
+			ownersBypass = OwnersBypass(res)
 		case isCanceled(err) || errors.Is(err, errNoScriptResult) || errors.Is(err, ErrChangeUnavailable) || errors.Is(err, policyscript.ErrUnavailable):
 			return ApprovalStatus{Code: CodePolicyUnavailable}, nil
 		case !callerIsOwner || !in.ScriptFix || ContributorReview(in.Review):
@@ -611,15 +540,11 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 		default:
 			// The fix path, as under an invalid file: the owner is held
 			// to the defaults, which let them land the fix.
-			script, p = false, DefaultApprovals()
-			bypass = true
+			script = false
 		}
 	}
-	if script {
-		rules = nil
-	}
-	req := pathRequirement(p, rules, in.ChangedFiles)
-	st := ApprovalStatus{Needed: req.needed, Rule: req.rule, FilesUnknown: req.unknown, OwnersBypass: p.OwnersBypass}
+	bypass := callerIsOwner && (ownersBypass || caller.IsAdmin)
+	st := ApprovalStatus{OwnersBypass: ownersBypass}
 	authors := ReviewAuthors(in.Review, in.PRAuthors)
 	// With a pusher GitStack can't name, any approver may be it: no LGTM
 	// counts, so no requested reviewer is waited on, and no one is left
@@ -649,9 +574,6 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 	if script {
 		return judgeScript(st, in, res, authors)
 	}
-	if p.RequireRequestedReviewers && in.Review != nil && !st.UnknownPusher {
-		st.Waiting = waitingReviewers(in, authors)
-	}
 	if in.TouchesPolicy != nil {
 		touches, err := in.TouchesPolicy()
 		if err != nil {
@@ -659,40 +581,25 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 		}
 		st.PolicyFileChange = touches
 	}
-	if f.CLA != "" && !st.PolicyFileChange {
-		// The CLA file is owner-controlled too, so a writer's LGTM cannot
-		// let a lane rewrite what its contributor agrees to. Files that
-		// could not be listed count as a change.
-		files, err := []string(nil), errNoChangedFiles
-		if in.ChangedFiles != nil {
-			files, err = in.ChangedFiles()
-		}
-		st.PolicyFileChange = err != nil || slices.Contains(files, f.CLA)
-	}
 	st.Lane = in.Review != nil && refs.IsLaneKey(in.Review.BranchName)
-	if (st.PolicyFileChange || req.owner) && (st.UnknownPusher || !HasActiveOwnerLGTM(in.LGTMs, in.Repo, authors)) {
+	if st.PolicyFileChange && (st.UnknownPusher || !HasActiveOwnerLGTM(in.LGTMs, in.Repo, authors)) {
 		st.OwnerLGTMNeeded = true
-		if !st.PolicyFileChange {
-			st.OwnerRule = req.ownerRule
-		}
-	}
-	if st.UnknownPusher {
-		st.Unmeetable = st.LGTMs < st.Needed || st.OwnerLGTMNeeded
-	} else {
-		st.Unmeetable = (st.LGTMs < st.Needed && st.LGTMs+availableApprovers(in, authors) < st.Needed) ||
-			(st.OwnerLGTMNeeded && !hasOtherOwner(in.Repo, authors))
+		st.Unmeetable = st.UnknownPusher || !hasOtherOwner(in.Repo, authors)
 	}
 	switch {
 	case len(st.Unmet) > 0:
 		st.Code = CodePolicyBlocked
-	case st.LGTMs < st.Needed:
-		st.Code = CodeNoLGTM
-	case len(st.Waiting) > 0:
-		st.Code = CodeReviewersPending
 	case st.OwnerLGTMNeeded:
 		st.Code = CodeOwnersApproval
 	}
 	return st, nil
+}
+
+// OwnersBypass reports whether a policy.star whose run gave res lets a
+// repo owner land past it: its OWNERS_BYPASS, on when the script sets
+// none. It is a top-level constant, so every review's run gives the same.
+func OwnersBypass(res policyscript.Result) bool {
+	return res.OwnersBypass == nil || *res.OwnersBypass
 }
 
 // ContributorReview reports whether rev is a contributor's change: in a
@@ -704,111 +611,25 @@ func ContributorReview(rev *store.Review) bool {
 }
 
 // Bypasses reports whether f lets caller land past its approval rules: a
-// repo owner when owners_bypass is on (as it is under an invalid policy,
-// which holds owners to the defaults), a site admin always. Never when the
-// policy could not be read, nor for a nil caller (automerge).
-func Bypasses(f File, rec *registry.Repo, caller *Approver) bool {
+// site admin always, a repo owner unless f's policy.star sets
+// OWNERS_BYPASS = False (an invalid policy holds owners to the defaults,
+// which let them). Never when the policy could not be read, nor for a nil
+// caller (automerge). script is a review's policy.star run under f
+// (ApprovalInput.Script; any review's run gives the same OWNERS_BYPASS),
+// called only for an owner who is not a site admin under a script in
+// force; nil there, or a run that fails, is no bypass.
+func Bypasses(f File, rec *registry.Repo, caller *Approver, script func() (policyscript.Result, error)) bool {
 	if f.Unavailable != nil || caller == nil || !IsRepoOwner(rec, caller.ULID, caller.IsAdmin) {
 		return false
 	}
-	p := f.Approvals
-	if f.Invalid != nil {
-		p = DefaultApprovals()
+	if caller.IsAdmin || !f.HasScript() {
+		return true
 	}
-	return p.OwnersBypass || caller.IsAdmin
-}
-
-// requirement is what the approval policy asks of one review once its
-// path rules are applied to the review's changed files.
-type requirement struct {
-	// needed is the LGTMs needed; rule names the rule that set it ("" for
-	// the top-level min_lgtms).
-	needed int
-	rule   string
-	// owner: a matched rule (or, with unknown files, any rule) needs an
-	// owner's LGTM; ownerRule names the first such rule matched.
-	owner     bool
-	ownerRule string
-	// unknown: the changed files could not be listed, so the strictest
-	// rule applied.
-	unknown bool
-}
-
-// pathRequirement applies rules to the review's changed files. Each file
-// takes the last rule with a glob matching it, or the top-level min_lgtms
-// when none does; the review needs the most any file needs, and an owner's
-// LGTM when any file's rule asks for one. A review with no changed files
-// takes the top level. When the files can't be listed, the review is held
-// to the strictest rule: the largest min_lgtms anywhere in the policy, and
-// an owner's LGTM if any rule asks for one.
-func pathRequirement(p Approvals, rules []ApprovalRule, changedFiles func() ([]string, error)) requirement {
-	req := requirement{needed: p.MinLGTMs}
-	if len(rules) == 0 {
-		return req
+	if script == nil {
+		return false
 	}
-	var files []string
-	err := errNoChangedFiles
-	if changedFiles != nil {
-		files, err = changedFiles()
-	}
-	if err != nil {
-		req.unknown = true
-		for _, r := range rules {
-			req.needed = max(req.needed, r.MinLGTMs)
-			req.owner = req.owner || r.OwnerLGTM
-		}
-		return req
-	}
-	if len(files) == 0 {
-		return req
-	}
-	globs := compileRules(rules)
-	req.needed = -1
-	for _, file := range files {
-		i := lastMatch(globs, file)
-		n, rule := p.MinLGTMs, ""
-		if i >= 0 {
-			n, rule = rules[i].MinLGTMs, rules[i].Paths[0]
-			if rules[i].OwnerLGTM && !req.owner {
-				req.owner, req.ownerRule = true, rule
-			}
-		}
-		// A tie goes to a rule over the top level, so the verdict can name
-		// it; among rules, to the first file's.
-		if n > req.needed || (n == req.needed && req.rule == "" && rule != "") {
-			req.needed, req.rule = n, rule
-		}
-	}
-	return req
-}
-
-var errNoChangedFiles = errors.New("changed files not provided")
-
-// compileRules compiles each rule's globs. They were validated when the
-// file was parsed; one that does not compile matches nothing.
-func compileRules(rules []ApprovalRule) [][]pathglob.Glob {
-	out := make([][]pathglob.Glob, len(rules))
-	for i, r := range rules {
-		for _, p := range r.Paths {
-			if g, err := pathglob.Compile(p); err == nil {
-				out[i] = append(out[i], g)
-			}
-		}
-	}
-	return out
-}
-
-// lastMatch is the index of the last rule with a glob matching file, -1
-// when none does.
-func lastMatch(globs [][]pathglob.Glob, file string) int {
-	for i := len(globs) - 1; i >= 0; i-- {
-		for _, g := range globs[i] {
-			if g.Match(file) {
-				return i
-			}
-		}
-	}
-	return -1
+	res, err := script()
+	return err == nil && OwnersBypass(res)
 }
 
 // counts reports whether the policy counts ulid's LGTM on in.Repo: a
@@ -816,6 +637,8 @@ func lastMatch(globs [][]pathglob.Glob, file string) int {
 func (in ApprovalInput) counts(ulid string) bool {
 	return isWriterOrOwnerULID(in.Repo, ulid) || (ulid != "" && containsULID(in.OrgMembers, ulid))
 }
+
+var errNoChangedFiles = errors.New("changed files not provided")
 
 // waitingReviewers lists the requested reviewers who can approve (a
 // writer, org member, or owner other than the authors) and have no active
@@ -842,19 +665,6 @@ func waitingReviewers(in ApprovalInput, authors []string) []string {
 		waiting = append(waiting, handle)
 	}
 	return waiting
-}
-
-// availableApprovers counts the writers, org members and owners other than
-// the authors who have not given the review an active LGTM: who could still
-// add one.
-func availableApprovers(in ApprovalInput, authors []string) int {
-	n := 0
-	for _, ulid := range Approvers(in.Repo, in.OrgMembers) {
-		if !containsULID(authors, ulid) && in.LGTMs[ulid].Status != "active" {
-			n++
-		}
-	}
-	return n
 }
 
 // hasOtherOwner reports whether the repo has an owner other than the

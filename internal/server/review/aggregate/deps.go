@@ -67,9 +67,6 @@ type Deps struct {
 	// touches is the snapshot's TouchesConfig: which reviews change an
 	// owner-controlled .gitstack file.
 	touches map[string]bool
-	// changedFiles is the snapshot's ChangedFiles: each review's changed
-	// files, for the landing policy's path rules.
-	changedFiles map[string][]string
 	// policyChanges is the snapshot's PolicyChanges: what each review
 	// changes, for policy.star.
 	policyChanges map[string]gitserver.PolicyChange
@@ -158,6 +155,20 @@ func (d Deps) UserByULID(ctx context.Context, ulid string) (*users.User, bool) {
 		return nil, false
 	}
 	return d.Users.ByULID(ctx, ulid)
+}
+
+// resolveUser is reviewpolicy.UserResolver answering a ULID from the
+// users WithUsers read (UserByULID), so the approval policy and a
+// policy.star's input resolve the review's people without reading them
+// again.
+func (d Deps) resolveUser(ctx context.Context) func(string) (string, string, bool) {
+	fallback := reviewpolicy.UserResolver(ctx, d.Users)
+	return func(entry string) (string, string, bool) {
+		if u, ok := d.users[entry]; ok && u != nil {
+			return u.ULID, u.Handle, true
+		}
+		return fallback(entry)
+	}
 }
 
 // prAuthorsOf is the accounts linked to r's PR author, as GetReview read

@@ -3,15 +3,49 @@ package proposal
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
+	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	trustdown "github.com/alethi-dev/gitstack/internal/vouch"
 )
 
-var wren = &users.User{ULID: bobULID, Handle: "wren"}
+var (
+	requester = &users.User{ULID: aliceULID, Handle: "alice"}
+	wren      = &users.User{ULID: bobULID, Handle: "wren"}
+)
+
+// seedBareFiles builds a bare repo whose main holds one commit with files
+// (path to body) beside a README.
+func seedBareFiles(t *testing.T, files map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	bare := repotest.Path(dir, "alice", "site")
+	work := filepath.Join(dir, "work")
+	mustRun(t, "", "git", "init", "--bare", bare)
+	mustRun(t, "", "git", "init", work)
+	mustRun(t, work, "git", "config", "user.email", "test@example.com")
+	mustRun(t, work, "git", "config", "user.name", "Test")
+	files["README.md"] = "hi\n"
+	for path, body := range files {
+		if err := os.MkdirAll(filepath.Join(work, filepath.Dir(path)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(work, path), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mustRun(t, work, "git", "add", "-f", path)
+	}
+	mustRun(t, work, "git", "commit", "-m", "seed")
+	mustRun(t, work, "git", "push", bare, "HEAD:refs/heads/main")
+	mustRun(t, bare, "git", "symbolic-ref", "HEAD", "refs/heads/main")
+	storeOnCore(t, bare)
+	return bare
+}
 
 func listAt(t *testing.T, bare, branch, path string) string {
 	t.Helper()
@@ -139,7 +173,7 @@ func TestProposeVouchEditNamedList(t *testing.T) {
 func TestProposeVouchOn(t *testing.T) {
 	ctx := context.Background()
 	bare := seedBareFiles(t, map[string]string{
-		reviewpolicy.PolicyPath: "[approvals]\nmin_lgtms = 1\n\n[landing]\non_red = \"notify\"\n",
+		reviewpolicy.PolicyPath: "[checks]\nenabled = true\ndispatch = \"ci.yml\"\n\n[landing]\non_red = \"notify\"\n",
 		"VOUCHED.td":            "gitstack:carol\n",
 	})
 	git, rec := gitFor(bare), fixtureRepo()
@@ -153,9 +187,9 @@ func TestProposeVouchOn(t *testing.T) {
 		t.Fatalf("branch = %s; want the writer's vouch branch", res.Branch)
 	}
 	body := gitOut(t, bare, "cat-file", "-p", "refs/heads/"+res.Branch+":"+reviewpolicy.PolicyPath)
-	f, err := reviewpolicy.FileFromBodies([]byte(body), nil, rec)
-	if err != nil || f.Invalid != nil || f.Approvals.MinLGTMs != 1 || f.OnRed != reviewpolicy.OnRedNotify {
-		t.Fatalf("policy lost its rules:\n%s\n%v %v", body, err, f.Invalid)
+	f := reviewpolicy.FileFromBodies([]byte(body), nil, rec)
+	if f.Invalid != nil || f.ChecksEnabledKey() == nil || f.Checks.Dispatch != "ci.yml" || f.OnRed != reviewpolicy.OnRedNotify {
+		t.Fatalf("policy lost its settings:\n%s\n%v", body, f.Invalid)
 	}
 	if !f.HasVouch || f.VouchInvalid != nil || !f.Vouch.Requires(reviewpolicy.VouchLanes) || f.Vouch.Requires(reviewpolicy.VouchIssues) || f.Vouch.Request != "#1" {
 		t.Fatalf("vouch = %+v (%v)", f.Vouch, f.VouchInvalid)

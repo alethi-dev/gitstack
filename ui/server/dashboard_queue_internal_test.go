@@ -15,7 +15,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
-	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/projection"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
@@ -65,18 +64,17 @@ func qrepo() *registry.Repo {
 	return &registry.Repo{ID: repotest.ID("alice", "site"), Namespace: "alice", Name: "site", OwnerULID: qAlice, WriteCollabs: []string{qBob}}
 }
 
-// qstate is rec's dashboard state under min_lgtms = 1, so an unreviewed
-// review is not approved: the default policy needs no LGTM at all.
+// qstate is rec's dashboard state under a policy.star asking for
+// lgtms(1), so an unreviewed review is not approved: the default policy
+// needs no LGTM at all.
 func qstate(rec *registry.Repo, stacks ...stackFacts) dashboardRepoState {
-	landing := reviewpolicy.DefaultFile()
-	landing.Approvals.MinLGTMs, landing.HasApprovals = 1, true
-	return dashboardRepoState{
+	return withPolicy(dashboardRepoState{
 		Rec:         rec,
-		Facts:       &repoFacts{Stacks: stacks, Landing: &landing},
+		Facts:       &repoFacts{Stacks: stacks},
 		LGTM:        map[string]map[string]projection.LGTM{},
 		Checks:      map[string][]checks.Check{},
 		ChecksWired: true,
-	}
+	}, "lgtms(1)", false)
 }
 
 func qsuccess(name string) githubinbound.Check {
@@ -109,7 +107,10 @@ func TestEvaluateDashboardRepoQueueReasons(t *testing.T) {
 	t.Parallel()
 	alice := &users.User{ULID: qAlice, Handle: "alice"}
 	bob := &users.User{ULID: qBob, Handle: "bob"}
-	enabled := checkpolicy.Policy{Enabled: true, Required: []string{"build"}}
+	// requireBuild is qstate's policy.star asking for the build check too.
+	requireBuild := func(st dashboardRepoState) dashboardRepoState {
+		return withPolicy(st, `lgtms(1), check("build")`, false)
+	}
 
 	for _, tt := range []struct {
 		name       string
@@ -173,7 +174,7 @@ func TestEvaluateDashboardRepoQueueReasons(t *testing.T) {
 			viewer: alice,
 			state: func() dashboardRepoState {
 				st := qstate(qrepo(), stackFacts{Branch: "feat", Description: "billing: seats", Reviews: []*store.Review{qreview("R1", "feat", 1, qAlice)}})
-				st.Facts.Policy = enabled
+				st = requireBuild(st)
 				st.Checks["R1-tip-1"] = githubinbound.Neutral([]githubinbound.Check{qsuccess("build")})
 				return st
 			},
@@ -185,7 +186,7 @@ func TestEvaluateDashboardRepoQueueReasons(t *testing.T) {
 			viewer: alice,
 			state: func() dashboardRepoState {
 				st := qstate(qrepo(), stackFacts{Branch: "feat", Reviews: []*store.Review{qreview("R1", "feat", 1, qAlice)}})
-				st.Facts.Policy = enabled
+				st = requireBuild(st)
 				return st
 			},
 			wantQueue:  nil,
@@ -196,7 +197,7 @@ func TestEvaluateDashboardRepoQueueReasons(t *testing.T) {
 			viewer: alice,
 			state: func() dashboardRepoState {
 				st := qstate(qrepo(), stackFacts{Branch: "feat", Reviews: []*store.Review{qreview("R1", "feat", 1, qAlice)}})
-				st.Facts.Policy = enabled
+				st = requireBuild(st)
 				st.ChecksWired = false
 				st.Checks["R1-tip-1"] = githubinbound.Neutral([]githubinbound.Check{qsuccess("build")})
 				return st
@@ -211,7 +212,7 @@ func TestEvaluateDashboardRepoQueueReasons(t *testing.T) {
 				st := qstate(qrepo(), stackFacts{Branch: "feat", Reviews: []*store.Review{
 					qreview("R1", "feat", 1, qAlice), qreview("R2", "feat", 2, qAlice),
 				}})
-				st.Facts.Policy = enabled
+				st = requireBuild(st)
 				st.Checks["R2-tip-1"] = githubinbound.Neutral([]githubinbound.Check{qfailure("build")})
 				return st
 			},
@@ -225,7 +226,7 @@ func TestEvaluateDashboardRepoQueueReasons(t *testing.T) {
 				st := qstate(qrepo(), stackFacts{Branch: "feat", Reviews: []*store.Review{
 					qreview("R1", "feat", 1, qAlice), qreview("R2", "feat", 2, qAlice), qreview("R3", "feat", 3, qAlice),
 				}})
-				st.Facts.Policy = enabled
+				st = requireBuild(st)
 				st.Checks["R1-tip-1"] = githubinbound.Neutral([]githubinbound.Check{qfailure("build")})
 				st.Checks["R2-tip-1"] = githubinbound.Neutral([]githubinbound.Check{qfailure("build")})
 				st.Checks["R3-tip-1"] = githubinbound.Neutral([]githubinbound.Check{qsuccess("build")})
@@ -253,7 +254,7 @@ func TestEvaluateDashboardRepoQueueReasons(t *testing.T) {
 			viewer: alice,
 			state: func() dashboardRepoState {
 				st := qstate(qrepo(), stackFacts{Branch: "feat", Reviews: []*store.Review{qreview("R1", "feat", 1, qAlice)}})
-				st.Facts.Policy = enabled
+				st = requireBuild(st)
 				st.Checks["R1-tip-1"] = githubinbound.Neutral([]githubinbound.Check{qpending("build")})
 				return st
 			},
@@ -325,7 +326,7 @@ func TestEvaluateDashboardRepoQueueReasons(t *testing.T) {
 			viewer: alice,
 			state: func() dashboardRepoState {
 				st := qstate(qrepo(), stackFacts{Branch: "feat", Reviews: []*store.Review{qreview("R1", "feat", 1, qAlice)}})
-				st.Facts.Policy = enabled
+				st = requireBuild(st)
 				st.Facts.Uncovered = map[string]uncoveredFacts{
 					"feat": {Segment: views.UncoveredCommitSegment{BranchName: "feat", CommitCount: 1}, AuthorULID: qAlice},
 				}
@@ -425,7 +426,7 @@ func TestEvaluateDashboardRepoQueueReasons(t *testing.T) {
 			state: func() dashboardRepoState {
 				old := qreview("R8", "bobs", 1, qBob, qps("R8", 1, store.PatchsetKindInitial, 50*time.Hour))
 				st := qstate(qrepo(), stackFacts{Branch: "bobs", Reviews: []*store.Review{old}})
-				st.Facts.Landing = nil // the default policy: min_lgtms = 0
+				st.Facts.Landing = nil // the default policy: no LGTM needed
 				return st
 			},
 			wantQueue:  nil,

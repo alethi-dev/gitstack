@@ -53,7 +53,8 @@ func (f *approvalFixture) linkGitHub(t *testing.T, u *users.User, login string) 
 // does not meet min_lgtms; another writer's does.
 func TestLandApprovalPolicyPRAuthorLGTMDoesNotCount(t *testing.T) {
 	t.Parallel()
-	f := newApprovalFixture(t, "[approvals]\nmin_lgtms = 1\nowners_bypass = false\n")
+	needsOwnersBypass(t)
+	f := newApprovalFixture(t, starStrict("lgtms(1)"))
 	f.linkGitHub(t, &f.bob, "Bob-GH")
 	id := f.prReview(t, "bob-gh")
 	seedLGTM(t, f.bare, id, f.bob.ULID)
@@ -71,7 +72,7 @@ func TestLandApprovalPolicyPRAuthorLGTMDoesNotCount(t *testing.T) {
 // never linked GitHub, so her LGTM counts on a PR whose author is "eve".
 func TestLandApprovalPolicyPRAuthorNeedsGitHubLink(t *testing.T) {
 	t.Parallel()
-	f := newApprovalFixture(t, "[approvals]\nmin_lgtms = 1\nowners_bypass = false\n")
+	f := newApprovalFixture(t, starStrict("lgtms(1)"))
 	id := f.prReview(t, "eve")
 	seedLGTM(t, f.bare, id, f.eve.ULID)
 	if status, ref := f.land(t, id, aliceToken); status != http.StatusOK {
@@ -82,7 +83,7 @@ func TestLandApprovalPolicyPRAuthorNeedsGitHubLink(t *testing.T) {
 // Automerge (no owner bypass) holds the same rule.
 func TestAutomergeLandPolicyPRAuthorLGTMDoesNotCount(t *testing.T) {
 	t.Parallel()
-	f := newApprovalFixture(t, "[approvals]\nmin_lgtms = 1\nowners_bypass = false\n")
+	f := newApprovalFixture(t, starStrict("lgtms(1)"))
 	f.linkGitHub(t, &f.bob, "bob-gh")
 	id := f.prReview(t, "bob-gh")
 	seedLGTM(t, f.bare, id, f.bob.ULID)
@@ -158,7 +159,7 @@ type prAuthorSignals struct {
 // as the land gate does: the PR author's own LGTM is in neither.
 func TestReviewSignalsPRAuthorLGTMDoesNotCount(t *testing.T) {
 	t.Parallel()
-	f := newApprovalFixture(t, "[approvals]\nmin_lgtms = 1\nowners_bypass = false\n")
+	f := newApprovalFixture(t, starStrict("lgtms(1)"))
 	f.linkGitHub(t, &f.bob, "bob-gh")
 	id := f.prReview(t, "Bob-GH")
 	f.writeManifest(t, id)
@@ -221,7 +222,7 @@ func lgtmNonMember(t *testing.T, f *approvalFixture, id, reviewer string) (found
 // why.
 func TestReviewSignalsUnknownPusherCountsNoLGTM(t *testing.T) {
 	t.Parallel()
-	f := newApprovalFixture(t, "[approvals]\nmin_lgtms = 1\nowners_bypass = false\n")
+	f := newApprovalFixture(t, starStrict("lgtms(1)"))
 	id := f.prReview(t, "bob-gh")
 	f.writeManifest(t, id)
 	if err := store.Mutate(context.Background(), storetest.MustOpen(t, f.bare), id, func(rec *store.Review) error {

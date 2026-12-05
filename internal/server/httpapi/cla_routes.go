@@ -24,7 +24,8 @@ import (
 // policy.toml's cla key names on a base branch, its blob there, and
 // whether the caller agreed to that blob.
 type CLA struct {
-	// Path is the cla key; "" when the repo asks for no CLA.
+	// Path is the file the policy.star's signed() names; "" when it asks for
+	// no CLA.
 	Path string `json:"cla"`
 	Base string `json:"base"`
 	// Blob is the file's blob on Base; "" when the branch lacks the file.
@@ -87,20 +88,20 @@ func (s *Server) CLAState(ctx context.Context, rec *registry.Repo, base, callerU
 }
 
 // claPath is the agreement file a land of review reviewID into base needs:
-// policy.toml's cla key, or, when base has a policy.star in force, the
-// signed() path the script returns for the review (reviewpolicy.SignedPath,
-// as the land gate reads it from the landing reviews). "" for none, and
-// for no review (or one on another base) under a script. A script that
-// fails on the review asks for none here: its land is refused anyway.
+// the signed() path base's policy.star returns for the review
+// (reviewpolicy.SignedPath, as the land gate reads it from the landing
+// reviews). "" for none: without a script in force, and for no review (or
+// one on another base). A script that fails on the review asks for none
+// here: its land is refused anyway.
 func (s *Server) claPath(ctx context.Context, rec *registry.Repo, base, ref, reviewID string) (string, error) {
 	files, err := s.settings.ReadConfig(ctx, repoID(rec), ref, reviewpolicy.ConfigPaths)
 	if err != nil {
 		return "", err
 	}
 	if files[policyscript.Path] == nil {
-		return reviewpolicy.CLAPath(files[reviewpolicy.PolicyPath]), nil
+		return "", nil
 	}
-	f, _ := reviewpolicy.FileFromConfig(files, rec)
+	f := reviewpolicy.FileFromConfig(files, rec)
 	if !f.HasScript() || reviewID == "" {
 		return "", nil
 	}

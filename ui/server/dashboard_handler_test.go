@@ -483,7 +483,7 @@ func TestDashboard_ReviewsFragment(t *testing.T) {
 		bare := repotest.Path(opts.RepoRoot, "acme", fmt.Sprintf("org%02d", i))
 		fixtures.SeedBranchStackWithUncoveredTip(t, bare)
 		storetest.MarkReady(t, bare, "stack", "R2") // out for review
-		commitOnMain(t, bare, map[string]string{".gitstack/policy.toml": "[approvals]\nmin_lgtms = 1\n"})
+		commitOnMain(t, bare, map[string]string{".gitstack/policy.star": "def review(r):\n    return [lgtms(1)]\n"})
 	}
 	_, html := dashboardGet(t, base+"/alice?view=reviews", sid, nil)
 	for _, want := range []string{`data-org-membership-role>owner</span> · 4 repos</span>`, `data-dashboard-reviews-range>1-4 of 4</span>`, `bg-console-blue text-console-bg-0">4</span>`} {
@@ -547,7 +547,7 @@ func TestDashboard_StackCardsAcrossRepos(t *testing.T) {
 		bare := testutil.RepoPath(t, opts, repo[0], repo[1])
 		fixtures.SeedBranchStackWithUncoveredTip(t, bare)
 		storetest.MarkReady(t, bare, "stack", "R2") // out for review
-		commitOnMain(t, bare, map[string]string{".gitstack/policy.toml": "[approvals]\nmin_lgtms = 1\n"})
+		commitOnMain(t, bare, map[string]string{".gitstack/policy.star": "def review(r):\n    return [lgtms(1)]\n"})
 	}
 	charlieID, _ := ulid.New()
 	if err := opts.Users.Add(context.Background(), users.User{ULID: charlieID, Handle: "charlie", CreatedAt: "2026-05-22T00:00:00Z"}); err != nil {

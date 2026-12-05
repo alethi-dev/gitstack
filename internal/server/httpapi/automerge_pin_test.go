@@ -26,7 +26,7 @@ func seedPinnedStack(t *testing.T, srv *Server, withManifest bool) (bare string,
 	mustCreateRepo(t, srv, "tester", "demo")
 	bare = registeredBare(t, srv, "tester", "demo")
 	base := commitFile(t, bare, "", "m.txt", "m\n")
-	base = commitGitstackFile(t, bare, base, "policy.toml", "[approvals]\nmin_lgtms = 1\n")
+	base = commitGitstackFile(t, bare, base, "policy.star", star("lgtms(1)"))
 	mustUpdateRef(t, bare, "refs/heads/main", base)
 	seedLandableStack(t, bare, base, 2)
 	coverBranch(t, bare, "R2")

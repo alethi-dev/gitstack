@@ -14,7 +14,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	gsrepo "github.com/alethi-dev/gitstack/internal/server/repos/repo"
-	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 )
 
@@ -198,8 +197,7 @@ func (s *Server) mirrorPolicy(ctx context.Context, rec *registry.Repo) (reviewpo
 	if err != nil {
 		return reviewpolicy.File{}, fmt.Errorf("read landing policy: %w", err)
 	}
-	f, _ := reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], files[checkpolicy.ConfigPath], rec)
-	return f, nil
+	return reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], files[reviewpolicy.ChecksTomlPath], rec), nil
 }
 
 // pullBranch pulls one branch from GitHub into the bare repo: fast-forward

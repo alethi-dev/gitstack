@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
@@ -15,11 +16,26 @@ import (
 	"github.com/alethi-dev/gitstack/ui/views"
 )
 
-// withPolicy sets the approval policy the facts were read under.
-func withPolicy(st dashboardRepoState, a reviewpolicy.Approvals) dashboardRepoState {
-	f := reviewpolicy.DefaultFile()
-	f.Approvals, f.HasApprovals = a, true
+// withPolicy sets the facts' landing policy to a policy.star whose
+// review(r) returns reqs, run on an empty change for each review. off
+// makes its result read OWNERS_BYPASS = False, as the engine reads it.
+func withPolicy(st dashboardRepoState, reqs string, off bool) dashboardRepoState {
+	f := reviewpolicy.FileFromConfig(map[string][]byte{policyscript.Path: []byte("def review(r):\n    return [" + reqs + "]\n")}, st.Rec)
 	st.Facts.Landing = &f
+	resolve, prAuthors := st.ResolveUser, st.PRAuthors
+	st.Scripts = func(rv *store.Review) reviewpolicy.ScriptFns {
+		change := func() (reviewpolicy.ReviewChange, error) { return reviewpolicy.ReviewChange{}, nil }
+		fns := reviewpolicy.ScriptFuncs(context.Background(), f, rv, change, func() []string { return prAuthors[rv.ReviewID] }, resolve)
+		if off {
+			inner := fns.Script
+			fns.Script = func() (policyscript.Result, error) {
+				res, err := inner()
+				res.OwnersBypass = new(bool)
+				return res, err
+			}
+		}
+		return fns
+	}
 	return st
 }
 
@@ -45,18 +61,18 @@ func TestEvaluateDashboardRepoFollowsApprovalPolicy(t *testing.T) {
 		t.Fatalf("no file = %+v; want ready and approved", stacks)
 	}
 
-	// min_lgtms = 1: one LGTM makes bob's stack ready.
+	// lgtms(1): one LGTM makes bob's stack ready.
 	_, stacks = evaluateDashboardRepo(bob, bobStack(), qhandle, queueNow)
 	if len(stacks) != 1 || !stacks[0].Ready || stacks[0].Approved != 1 || stacks[0].Approval != "" {
-		t.Fatalf("min_lgtms 1 = %+v; want ready and approved", stacks)
+		t.Fatalf("lgtms(1) = %+v; want ready and approved", stacks)
 	}
 
-	// min_lgtms = 2: one LGTM is not enough, and the stack says why.
-	two := withPolicy(bobStack(), reviewpolicy.Approvals{MinLGTMs: 2, OwnersBypass: true})
+	// lgtms(2): one LGTM is not enough, and the stack says why.
+	two := withPolicy(bobStack(), "lgtms(2)", false)
 	items, stacks := evaluateDashboardRepo(bob, two, qhandle, queueNow)
 	v := stacks[0]
 	if v.Ready || v.Approved != 0 || v.Approval != "R1: needs 1 more LGTM (1 of 2)" || v.ApprovalShort != "Needs 1 more LGTM" {
-		t.Fatalf("min_lgtms 2 = %+v; want blocked with the reason", v)
+		t.Fatalf("lgtms(2) = %+v; want blocked with the reason", v)
 	}
 	for _, it := range items {
 		if it.Reason == reasonLand {
@@ -72,14 +88,14 @@ func TestEvaluateDashboardRepoFollowsApprovalPolicy(t *testing.T) {
 
 	// The owner still lands under the default bypass...
 	own := withPolicy(qstate(qrepo(), stackFacts{Branch: "mine", Reviews: []*store.Review{qreview("R2", "mine", 1, qAlice)}}),
-		reviewpolicy.Approvals{MinLGTMs: 1, OwnersBypass: true})
+		"lgtms(1)", false)
 	items, _ = evaluateDashboardRepo(alice, own, qhandle, queueNow)
 	if len(items) != 1 || items[0].Reason != reasonLand {
 		t.Fatalf("owner with bypass queue = %v; want a land card", renderQueue(items))
 	}
-	// ...but not with owners_bypass = false.
+	// ...but not with OWNERS_BYPASS = False.
 	strict := withPolicy(qstate(qrepo(), stackFacts{Branch: "mine", Reviews: []*store.Review{qreview("R2", "mine", 1, qAlice)}}),
-		reviewpolicy.Approvals{MinLGTMs: 1})
+		"lgtms(1)", true)
 	items, stacks = evaluateDashboardRepo(alice, strict, qhandle, queueNow)
 	if len(items) != 0 || stacks[0].Ready {
 		t.Fatalf("owner without bypass = %v %+v; want nothing to land", renderQueue(items), stacks[0])
@@ -94,7 +110,7 @@ func TestEvaluateDashboardRepoFollowsApprovalPolicy(t *testing.T) {
 		}
 		return "", "", false
 	}
-	req = withPolicy(req, reviewpolicy.Approvals{MinLGTMs: 1, RequireRequestedReviewers: true, OwnersBypass: true})
+	req = withPolicy(req, "lgtms(1), reviewers()", false)
 	_, stacks = evaluateDashboardRepo(carol, req, qhandle, queueNow)
 	if stacks[0].Ready || stacks[0].ApprovalShort != "Waiting on alice" {
 		t.Fatalf("requested reviewer pending = %+v; want waiting on alice", stacks[0])
@@ -102,15 +118,16 @@ func TestEvaluateDashboardRepoFollowsApprovalPolicy(t *testing.T) {
 }
 
 // The owner's own policy change needs an owner's LGTM no one else can give,
-// but owners_bypass lets them land it: their stack reads ready once checks
+// but the owner bypass lets them land it: their stack reads ready once checks
 // pass, and until then waits on checks, never on the LGTM. A writer viewing
 // it still sees what it needs.
 func TestEvaluateDashboardRepoOwnerBypassesOwnerLGTM(t *testing.T) {
 	t.Parallel()
 	alice := &users.User{ULID: qAlice, Handle: "alice"}
 	bob := &users.User{ULID: qBob, Handle: "bob"}
-	st := withPolicy(qstate(qrepo(), stackFacts{Branch: "policy", Reviews: []*store.Review{qreview("R4", "policy", 1, qAlice)}}),
-		reviewpolicy.Approvals{OwnersBypass: true})
+	st := qstate(qrepo(), stackFacts{Branch: "policy", Reviews: []*store.Review{qreview("R4", "policy", 1, qAlice)}})
+	def := reviewpolicy.DefaultFile()
+	st.Facts.Landing = &def
 	st.Facts.TouchesPolicy = map[string]bool{"R4": true}
 	st.Facts.Policy = checkpolicy.Policy{Enabled: true, Required: []string{"build"}}
 
@@ -154,7 +171,7 @@ func TestEvaluateDashboardRepoOwnerBypassesOwnerLGTM(t *testing.T) {
 func TestRepoFactsFromFailsTowardBlocked(t *testing.T) {
 	t.Parallel()
 	rv := qreview("R1", "feat", 1, qBob)
-	facts := repoFactsFrom(context.Background(), gitserver.RepoFacts{
+	facts := repoFactsFrom(gitserver.RepoFacts{
 		OpenReviews:   []gitserver.ReviewRecord{{Review: *rv}},
 		ConfigErr:     errors.New("read landing policy: boom"),
 		TouchesConfig: map[string]bool{"R1": true},
@@ -175,17 +192,20 @@ func TestRepoFactsFromFailsTowardBlocked(t *testing.T) {
 	}
 }
 
-// The plain "needs an LGTM" is left to the LGTM icon, but one a path rule
-// asks for names the rule, so the note shows it.
-func TestApprovalNotePathRule(t *testing.T) {
+// The plain "needs an LGTM" is left to the LGTM icon, but one a labeled
+// lgtms requirement asks for names the label, so the note shows it.
+func TestApprovalNoteLabeledRequirement(t *testing.T) {
 	t.Parallel()
-	plain := reviewpolicy.ApprovalStatus{Code: reviewpolicy.CodeNoLGTM, Needed: 1}
+	unmet := func(phrase string) []reviewpolicy.UnmetRequirement {
+		return []reviewpolicy.UnmetRequirement{{Code: reviewpolicy.CodeNoLGTM, Phrase: phrase}}
+	}
+	plain := reviewpolicy.ApprovalStatus{Code: reviewpolicy.CodeNoLGTM, Needed: 1, Script: true, Unmet: unmet("needs an LGTM")}
 	if got := approvalNote(plain); got != "" {
 		t.Fatalf("plain note = %q; want none", got)
 	}
-	ruled := reviewpolicy.ApprovalStatus{Code: reviewpolicy.CodeNoLGTM, Needed: 1, Rule: "src/**"}
-	if got := approvalNote(ruled); got != "needs an LGTM (src/**)" {
-		t.Fatalf("path rule note = %q", got)
+	labeled := reviewpolicy.ApprovalStatus{Code: reviewpolicy.CodeNoLGTM, Needed: 1, Rule: "src", Script: true, Unmet: unmet("needs an LGTM (src)")}
+	if got := approvalNote(labeled); got != "needs an LGTM (src)" {
+		t.Fatalf("labeled note = %q", got)
 	}
 }
 
@@ -207,8 +227,7 @@ func TestApprovalNoteUnknownPusher(t *testing.T) {
 func TestEvaluateDashboardRepoCountsOrgMembers(t *testing.T) {
 	t.Parallel()
 	bob := &users.User{ULID: qBob, Handle: "bob"}
-	st := withPolicy(qstate(qrepo(), stackFacts{Branch: "feat", Reviews: []*store.Review{qreview("R1", "feat", 1, qBob)}}),
-		reviewpolicy.Approvals{MinLGTMs: 1, OwnersBypass: true})
+	st := qstate(qrepo(), stackFacts{Branch: "feat", Reviews: []*store.Review{qreview("R1", "feat", 1, qBob)}})
 	st.LGTM["R1"] = map[string]projection.LGTM{qCarol: qactive(1)}
 	if _, stacks := evaluateDashboardRepo(bob, st, qhandle, queueNow); stacks[0].Ready || stacks[0].Approved != 0 {
 		t.Fatalf("no org members = %+v; want carol's LGTM not counted", stacks[0])

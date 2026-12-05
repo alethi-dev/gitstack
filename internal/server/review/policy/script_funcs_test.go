@@ -54,28 +54,21 @@ func TestScriptFuncs(t *testing.T) {
 		}
 	})
 	// The signed() file is owner-controlled; whether the review changes it
-	// comes from the change facts the script ran on, never from a changed
-	// files list the surface may not have read (the land plan lists none
-	// beside a script; the review page reads an unlisted one as unknown).
+	// comes from the change facts the script ran on.
 	for _, tt := range []struct {
-		name    string
-		file    policyscript.File
-		listing func() ([]string, error)
-		code    string
+		name string
+		file policyscript.File
+		code string
 	}{
-		{name: "editing the signed() file at the land gate", file: policyscript.File{Path: "CLA.md", Status: policyscript.StatusModified},
-			listing: func() ([]string, error) { return nil, nil }, code: CodeOwnersApproval},
-		{name: "renaming the signed() file away", file: policyscript.File{Path: "OLD.md", OldPath: "CLA.md", Status: policyscript.StatusRenamed},
-			listing: func() ([]string, error) { return nil, nil }, code: CodeOwnersApproval},
-		{name: "another file on the review page", file: policyscript.File{Path: "main.go", Status: policyscript.StatusModified},
-			listing: func() ([]string, error) { return nil, errors.New("changed files not listed") }},
+		{name: "editing the signed() file", file: policyscript.File{Path: "CLA.md", Status: policyscript.StatusModified}, code: CodeOwnersApproval},
+		{name: "renaming the signed() file away", file: policyscript.File{Path: "OLD.md", OldPath: "CLA.md", Status: policyscript.StatusRenamed}, code: CodeOwnersApproval},
+		{name: "another file", file: policyscript.File{Path: "main.go", Status: policyscript.StatusModified}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := fileWith(t, "", scriptOf(`lgtms(1), signed("CLA.md")`))
 			in := funcsInput(t, f, func() (ReviewChange, error) {
 				return ReviewChange{Change: policyscript.Change{Files: []policyscript.File{tt.file}}}, nil
 			}, new(int), lgtms("w1"))
-			in.ChangedFiles = tt.listing
 			st, err := EvaluateApprovals(f, in, writer)
 			if err != nil || st.Code != tt.code || st.OwnerLGTMNeeded != (tt.code != "") {
 				t.Fatalf("status = %+v, %v; want code %q", st, err, tt.code)
@@ -146,7 +139,7 @@ func TestScriptChecks(t *testing.T) {
 		enabled    bool
 		dispatch   string
 	}{
-		{name: "no script keeps [checks]", toml: "[checks]\nrequired = [\"a\"]\nenabled = true\n", required: []string{"x"}, want: []string{"a"}, enabled: true},
+		{name: "no script asks for none", toml: "[checks]\ndispatch = \"ci.yml\"\n", dispatch: "ci.yml"},
 		{name: "script asks for none", script: true},
 		{name: "script asks for some", script: true, required: []string{"b", "a", "b"}, want: []string{"a", "b"}, enabled: true},
 		{name: "enabled = false wins", toml: "[checks]\nenabled = false\n", script: true, required: []string{"a"}, want: []string{"a"}},
@@ -161,11 +154,15 @@ func TestScriptChecks(t *testing.T) {
 			if tt.script {
 				bodies[policyscript.Path] = []byte(scriptOf(""))
 			}
-			f, err := FileFromConfig(bodies, unlinkedRepo)
-			if err != nil || f.Invalid != nil {
-				t.Fatalf("FileFromConfig: %v, %v", err, f.Invalid)
+			f := FileFromConfig(bodies, unlinkedRepo)
+			if f.Invalid != nil {
+				t.Fatalf("FileFromConfig: %v", f.Invalid)
 			}
-			p := f.ScriptChecks(tt.required)
+			required := tt.required
+			if !tt.script {
+				required = nil
+			}
+			p := f.ScriptChecks(required)
 			if p.Enabled != tt.enabled || !reflect.DeepEqual(p.Required, tt.want) || p.Dispatch != tt.dispatch {
 				t.Errorf("ScriptChecks(%v) = %+v; want enabled %v, required %v, dispatch %q", tt.required, p, tt.enabled, tt.want, tt.dispatch)
 			}

@@ -3438,6 +3438,17 @@ Two of the rises could come down later, each a change of its own:
   the writes. It does not depend on the fence's answer, so it could go
   in the first batch with the fence, one fewer for every push and land.
 
+**The repo home's rise (2026-12-05).** The fixture's one-LGTM rule was
+`min_lgtms = 1` in `policy.toml` until the gate keys of that file
+retired. It is a `policy.star` now, and a script's input names the
+review's author and pushers (`r.author`, `r.authors`), which the old
+rule never read. The review read and page answer them from the users
+the request already read (`aggregate.Deps.resolveUser`), so they keep
+their budgets; the repo home reads them in one query
+(`loadDashboardUsers`, which now names the pushers too), +1 memo only:
+17 to 18, and 15 to 16 warm. The entity cache serves that read, so the
+counts with it are unchanged.
+
 ### Pages over many repos
 
 The dashboard and the top bar's queue count read every repo the viewer

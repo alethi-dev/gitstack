@@ -76,7 +76,11 @@ func depsWithPolicy(t *testing.T, policyBody string) Deps {
 	}
 	root := "100644 blob " + git("hi\n", "hash-object", "-w", "--stdin") + "\tREADME.md\n"
 	if policyBody != "" {
-		sub := git("100644 blob "+git(policyBody, "hash-object", "-w", "--stdin")+"\tpolicy.toml\n", "mktree")
+		name := "policy.toml"
+		if strings.Contains(policyBody, "def review") {
+			name = "policy.star"
+		}
+		sub := git("100644 blob "+git(policyBody, "hash-object", "-w", "--stdin")+"\t"+name+"\n", "mktree")
 		root += "040000 tree " + sub + "\t.gitstack\n"
 	}
 	git("", "update-ref", "refs/heads/main", git("", "commit-tree", git(root, "mktree"), "-m", "main"))
@@ -96,8 +100,11 @@ func depsWithPolicy(t *testing.T, policyBody string) Deps {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Deps{RepoRoot: dir, Users: policyUsers{byULID: us}, Repos: &stubRepos{rec: rec}, repo: rec, landingPolicy: &f}
+	return withEmptyChanges(Deps{RepoRoot: dir, Users: policyUsers{byULID: us}, Repos: &stubRepos{rec: rec}, repo: rec, landingPolicy: &f})
 }
+
+// starOf is a policy.star whose review(r) returns reqs.
+func starOf(reqs string) string { return "def review(r):\n    return [" + reqs + "]\n" }
 
 func policyReview(author string, reviewers ...string) *store.Review {
 	return &store.Review{ReviewID: "R1", Repo: capabilityTestRepo, Status: store.StatusOpen,
@@ -119,6 +126,7 @@ func TestCapabilitiesFollowApprovalPolicy(t *testing.T) {
 	for _, tt := range []struct {
 		name     string
 		policy   string
+		off      bool
 		rev      *store.Review
 		lgtms    map[string]projection.LGTM
 		caller   CallerUser
@@ -128,26 +136,29 @@ func TestCapabilitiesFollowApprovalPolicy(t *testing.T) {
 		{name: "no file, one LGTM lands", rev: policyReview("U_WRITER"), lgtms: activeLGTMs("U_REVIEWER"), caller: writer},
 		{name: "no file, owner lands unapproved", rev: policyReview("U_AUTHOR"), caller: owner},
 		{name: "no file, no LGTM lands", rev: policyReview("U_WRITER"), caller: writer},
-		{name: "min_lgtms 1, no LGTM", policy: "[approvals]\nmin_lgtms = 1\n", rev: policyReview("U_WRITER"), caller: writer, blocked: "no_lgtm",
+		{name: "lgtms(1), no LGTM", policy: starOf("lgtms(1)"), rev: policyReview("U_WRITER"), caller: writer, blocked: "no_lgtm",
 			approval: &LandApproval{ReviewID: "R1", LGTMsNeeded: 1, WaitingOn: []string{}, Summary: "needs an LGTM"}},
-		{name: "min_lgtms 2, one LGTM", policy: "[approvals]\nmin_lgtms = 2\n", rev: policyReview("U_WRITER"),
+		{name: "lgtms(2), one LGTM", policy: starOf("lgtms(2)"), rev: policyReview("U_WRITER"),
 			lgtms: activeLGTMs("U_REVIEWER"), caller: writer, blocked: "no_lgtm",
 			approval: &LandApproval{ReviewID: "R1", LGTMs: 1, LGTMsNeeded: 2, WaitingOn: []string{}, Summary: "needs 1 more LGTM (1 of 2)"}},
-		{name: "min_lgtms 2, two LGTMs", policy: "[approvals]\nmin_lgtms = 2\n", rev: policyReview("U_WRITER"),
+		{name: "lgtms(2), two LGTMs", policy: starOf("lgtms(2)"), rev: policyReview("U_WRITER"),
 			lgtms: activeLGTMs("U_REVIEWER", "U_DEV2"), caller: writer},
-		{name: "owners_bypass off, owner needs an LGTM", policy: "[approvals]\nmin_lgtms = 1\nowners_bypass = false\n",
+		{name: "OWNERS_BYPASS = False, owner needs an LGTM", policy: starOf("lgtms(1)"), off: true,
 			rev: policyReview("U_AUTHOR"), caller: owner, blocked: "no_lgtm",
 			approval: &LandApproval{ReviewID: "R1", LGTMsNeeded: 1, WaitingOn: []string{}, Summary: "needs an LGTM"}},
-		{name: "requested reviewer by handle", policy: "[approvals]\nrequire_requested_reviewers = true\n",
+		{name: "requested reviewer by handle", policy: starOf("reviewers()"),
 			rev: policyReview("U_WRITER", "dev2"), lgtms: activeLGTMs("U_REVIEWER"), caller: writer, blocked: "reviewers_pending",
 			approval: &LandApproval{ReviewID: "R1", LGTMs: 1, WaitingOn: []string{"dev2"}, Summary: "waiting on dev2"}},
-		{name: "invalid policy blocks a writer", policy: "[approvals]\nmin_lgtms = 99\n", rev: policyReview("U_WRITER"),
+		{name: "invalid policy blocks a writer", policy: "[approvals]\nmin_lgtms = 1\n", rev: policyReview("U_WRITER"),
 			lgtms: activeLGTMs("U_REVIEWER"), caller: writer, blocked: "policy_invalid",
 			approval: &LandApproval{ReviewID: "R1", WaitingOn: []string{}, Summary: "the landing policy is invalid"}},
-		{name: "invalid policy, owner lands", policy: "[approvals]\nmin_lgtms = 99\n", rev: policyReview("U_AUTHOR"), caller: owner},
+		{name: "invalid policy, owner lands", policy: "[approvals]\nmin_lgtms = 1\n", rev: policyReview("U_AUTHOR"), caller: owner},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			deps := depsWithPolicy(t, tt.policy)
+			if tt.off {
+				deps = ownersBypassOff(deps, tt.rev)
+			}
 			caps := computeCapabilities(context.Background(), deps, tt.rev, nil, nil, tt.lgtms, nil, nil, tt.caller)
 			if tt.approval != nil && tt.approval.Summary != "" && tt.approval.Needs == nil {
 				// Each case misses one thing: Needs is the summary, named
@@ -175,11 +186,11 @@ func TestCapabilitiesFollowApprovalPolicy(t *testing.T) {
 }
 
 // A pull request's merge is offered by the approval rule a land of its
-// review meets: a writer waits on min_lgtms, an LGTM from another writer
-// meets it, and an owner may merge past it (owners_bypass), never by the
-// "land anyway" native bypass flag.
+// review meets: a writer waits on lgtms(1), an LGTM from another writer
+// meets it, and an owner may merge past it (the owner bypass), never by
+// the "land anyway" native bypass flag.
 func TestCanMergePRFollowsApprovalPolicy(t *testing.T) {
-	deps := depsWithPolicy(t, "[approvals]\nmin_lgtms = 1\n")
+	deps := depsWithPolicy(t, starOf("lgtms(1)"))
 	pr := policyReview("U_BOT")
 	pr.Origin, pr.OriginRef, pr.BranchName = "github-pr", "12", "gh-pr/12"
 	writer, owner := CallerUser{ULID: "U_WRITER"}, CallerUser{ULID: "U_AUTHOR"}
@@ -197,9 +208,9 @@ func TestCanMergePRFollowsApprovalPolicy(t *testing.T) {
 
 // The page's approval verdict is the policy's, with no owner bypass: an
 // owner's own unapproved review is not approved, and one LGTM under
-// min_lgtms = 2 is not enough.
+// lgtms(2) is not enough.
 func TestReviewApprovalIsCallerIndependent(t *testing.T) {
-	deps := depsWithPolicy(t, "[approvals]\nmin_lgtms = 2\n")
+	deps := depsWithPolicy(t, starOf("lgtms(2)"))
 	rec, _ := deps.Repos.Get(context.Background(), "tester", "demo")
 	file := reviewPolicyFile(deps, rec)
 	if st := reviewApproval(context.Background(), deps, rec, file, policyReview("U_WRITER"), activeLGTMs("U_REVIEWER")); st.Approved() || st.Summary() != "needs 1 more LGTM (1 of 2)" {
@@ -208,8 +219,7 @@ func TestReviewApprovalIsCallerIndependent(t *testing.T) {
 	if st := reviewApproval(context.Background(), deps, rec, file, policyReview("U_WRITER"), activeLGTMs("U_REVIEWER", "U_DEV2")); !st.Approved() {
 		t.Fatalf("two LGTMs = %+v; want approved", st)
 	}
-	one := reviewpolicy.DefaultFile()
-	one.Approvals.MinLGTMs = 1
+	one := *requireOneLGTM(deps).landingPolicy
 	if st := reviewApproval(context.Background(), deps, rec, one, policyReview("U_AUTHOR"), nil); st.Approved() {
 		t.Fatal("owner's own unapproved review reads approved; the badge must not apply the owner bypass")
 	}
@@ -268,6 +278,7 @@ func TestCapabilitiesFailTowardBlocked(t *testing.T) {
 	// so whether it brings a broken one is unknown: policy_unavailable.
 	deps = depsWithPolicy(t, "")
 	deps.touches = map[string]bool{"R1": true}
+	deps.policyChanges = nil
 	caps = computeCapabilities(context.Background(), deps, rev, nil, nil, activeLGTMs("U_REVIEWER"), nil, nil, writer)
 	if caps.LandBlockedBy == nil || *caps.LandBlockedBy != "policy_unavailable" {
 		t.Fatalf("unread policy.star change: blocked %v; want policy_unavailable", caps.LandBlockedBy)
@@ -278,7 +289,7 @@ func TestCapabilitiesFailTowardBlocked(t *testing.T) {
 // org's members: the page's verdict, the land capability and the
 // aggregate cache key all see it. A disabled member is never counted.
 func TestReviewApprovalCountsOrgMembers(t *testing.T) {
-	deps := depsWithPolicy(t, "[approvals]\nmin_lgtms = 1\n")
+	deps := depsWithPolicy(t, starOf("lgtms(1)"))
 	us := deps.Users.(policyUsers).byULID
 	us["U_ORG"] = &users.User{ULID: "U_ORG", Handle: "orgdev"}
 	us["U_GONE"] = &users.User{ULID: "U_GONE", Handle: "gone", Disabled: true}
@@ -312,14 +323,15 @@ func TestReviewApprovalCountsOrgMembers(t *testing.T) {
 }
 
 // A policy.star that fails on a review blocks its land for an owner too,
-// bypass and all, and the land capability says why; a land that changes
-// policy.star is the fix, which the owner may land under the defaults.
+// bypass and all (with no result there is no OWNERS_BYPASS to read), and
+// the land capability says why; a land that changes policy.star is the
+// fix, which the owner may land under the defaults.
 func TestCapabilitiesScriptErrorNeedsTheFix(t *testing.T) {
 	owner := CallerUser{ULID: "U_AUTHOR"}
 	deps := depsWithPolicy(t, "")
-	f, err := reviewpolicy.FileFromConfig(map[string][]byte{policyscript.Path: []byte("def review(r):\n    return [r.nope]\n")}, deps.repo)
-	if err != nil || !f.HasScript() {
-		t.Fatalf("script file: %v", err)
+	f := reviewpolicy.FileFromConfig(map[string][]byte{policyscript.Path: []byte("def review(r):\n    return [r.nope]\n")}, deps.repo)
+	if !f.HasScript() {
+		t.Fatal("script file not read")
 	}
 	deps.landingPolicy = &f
 	deps.policyChanges = map[string]gitserver.PolicyChange{"R1": {}, "R2": {TouchesScript: true}}
@@ -333,8 +345,8 @@ func TestCapabilitiesScriptErrorNeedsTheFix(t *testing.T) {
 		caps.LandApproval == nil || caps.LandApproval.Summary != "the landing policy fails: .gitstack/policy.star:2:14: review has no .nope field or method" {
 		t.Fatalf("R1 alone: can_land %v blocked %v approval %+v; want policy_invalid", caps.CanLand, caps.LandBlockedBy, caps.LandApproval)
 	}
-	if !caps.CanBypassApprovals {
-		t.Error("can_bypass_approvals off; the owner bypass still stands for a working script")
+	if caps.CanBypassApprovals {
+		t.Error("can_bypass_approvals on; a failing script lets no owner past")
 	}
 	targets := map[string]LandTarget{}
 	for _, lt := range caps.LandTargets {

@@ -129,14 +129,19 @@ func TestReviewAuthors(t *testing.T) {
 // are not waited on as a requested reviewer, they cannot give the owner
 // LGTM, and they are not counted as someone who could still approve.
 func TestEvaluateApprovalsPRAuthor(t *testing.T) {
-	withApprovals := func(a Approvals) File { f := DefaultFile(); f.Approvals = a; f.HasApprovals = true; return f }
-	one := withApprovals(Approvals{MinLGTMs: 1, OwnersBypass: false})
-	strict := withApprovals(Approvals{MinLGTMs: 0, RequireRequestedReviewers: true, OwnersBypass: false})
+	oneFile, strictFile := minFile(t, 1, false), minFile(t, 0, true)
+	// eval runs the policy's script on in when it has one.
+	eval := func(f File, in ApprovalInput) (ApprovalStatus, error) {
+		if f.HasScript() {
+			in = scripted(f, in, true)
+		}
+		return EvaluateApprovals(f, in, nil)
+	}
 	pr := &store.Review{ReviewID: "R1", AuthorULID: "bot", OriginAuthor: "octo"}
 
 	t.Run("PR author's LGTM does not count", func(t *testing.T) {
 		in := ApprovalInput{Repo: approvalsRepo, Review: pr, LGTMs: lgtms("w1"), PRAuthors: []string{"w1"}}
-		st, err := EvaluateApprovals(one, in, nil)
+		st, err := eval(oneFile, in)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -145,13 +150,13 @@ func TestEvaluateApprovalsPRAuthor(t *testing.T) {
 		}
 		// Without the PR author's accounts the LGTM counts, as it did before.
 		in.PRAuthors = nil
-		if st, _ := EvaluateApprovals(one, in, nil); !st.Approved() || st.LGTMs != 1 {
+		if st, _ := eval(oneFile, in); !st.Approved() || st.LGTMs != 1 {
 			t.Errorf("no PR author accounts: code %q, lgtms %d; want approved with 1", st.Code, st.LGTMs)
 		}
 	})
 
 	t.Run("another writer's LGTM still counts", func(t *testing.T) {
-		st, _ := EvaluateApprovals(one, ApprovalInput{Repo: approvalsRepo, Review: pr, LGTMs: lgtms("w1", "w2"), PRAuthors: []string{"w1"}}, nil)
+		st, _ := eval(oneFile, ApprovalInput{Repo: approvalsRepo, Review: pr, LGTMs: lgtms("w1", "w2"), PRAuthors: []string{"w1"}})
 		if !st.Approved() || st.LGTMs != 1 {
 			t.Errorf("code %q, lgtms %d; want approved with 1", st.Code, st.LGTMs)
 		}
@@ -160,7 +165,7 @@ func TestEvaluateApprovalsPRAuthor(t *testing.T) {
 	t.Run("PR author is not waited on", func(t *testing.T) {
 		rev := *pr
 		rev.ReviewerULIDs = []string{"w1", "w2"}
-		st, _ := EvaluateApprovals(strict, ApprovalInput{Repo: approvalsRepo, Review: &rev, ResolveUser: resolveTest, PRAuthors: []string{"w1"}}, nil)
+		st, _ := eval(strictFile, ApprovalInput{Repo: approvalsRepo, Review: &rev, ResolveUser: resolveTest, PRAuthors: []string{"w1"}})
 		if !reflect.DeepEqual(st.Waiting, []string{"dev2"}) {
 			t.Errorf("waiting = %v; want [dev2]", st.Waiting)
 		}
@@ -168,7 +173,7 @@ func TestEvaluateApprovalsPRAuthor(t *testing.T) {
 
 	t.Run("PR author cannot give the owner LGTM", func(t *testing.T) {
 		in := ApprovalInput{Repo: approvalsRepo, Review: pr, LGTMs: lgtms("owner"), TouchesPolicy: touches(true), PRAuthors: []string{"owner"}}
-		st, _ := EvaluateApprovals(DefaultFile(), in, nil)
+		st, _ := eval(DefaultFile(), in)
 		if st.Code != CodeOwnersApproval || !st.OwnerLGTMNeeded || st.Unmeetable {
 			t.Errorf("code %q, owner needed %v, unmeetable %v; want owners_approval_required, boss can still approve", st.Code, st.OwnerLGTMNeeded, st.Unmeetable)
 		}
@@ -176,11 +181,11 @@ func TestEvaluateApprovalsPRAuthor(t *testing.T) {
 
 	t.Run("unmeetable when only the PR author could approve", func(t *testing.T) {
 		solo := &registry.Repo{OwnerULID: "owner", WriteCollabs: []string{"w1"}}
-		st, _ := EvaluateApprovals(withApprovals(Approvals{MinLGTMs: 2}), ApprovalInput{Repo: solo, Review: pr, PRAuthors: []string{"w1"}}, nil)
+		st, _ := eval(minFile(t, 2, false), ApprovalInput{Repo: solo, Review: pr, PRAuthors: []string{"w1"}})
 		if !st.Unmeetable {
 			t.Error("unmeetable = false; want true: only the owner is left to approve and 2 are needed")
 		}
-		st, _ = EvaluateApprovals(DefaultFile(), ApprovalInput{Repo: solo, Review: pr, TouchesPolicy: touches(true), PRAuthors: []string{"owner"}}, nil)
+		st, _ = eval(DefaultFile(), ApprovalInput{Repo: solo, Review: pr, TouchesPolicy: touches(true), PRAuthors: []string{"owner"}})
 		if !st.Unmeetable {
 			t.Error("owner LGTM: unmeetable = false; want true: the only owner wrote the PR")
 		}

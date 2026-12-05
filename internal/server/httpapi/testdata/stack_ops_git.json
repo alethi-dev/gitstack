@@ -1,11 +1,11 @@
 {
   "land/behind_base_conflict": 12,
-  "land/checks_missing_no_ingest": 14,
-  "land/no_lgtm": 16,
-  "land/no_lgtm_upper": 16,
+  "land/checks_missing_no_ingest": 19,
+  "land/no_lgtm": 35,
+  "land/no_lgtm_upper": 35,
   "land/owner_mid_stack": 54,
   "land/owners_approval_required": 14,
   "land/stack_whole": 30,
   "land/upper_conflict": 19,
-  "land/writer_approved": 26
+  "land/writer_approved": 38
 }

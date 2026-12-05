@@ -1,7 +1,6 @@
 package checkpolicy
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/server/checks"
@@ -64,14 +63,5 @@ func TestParseName(t *testing.T) {
 		if k, n := checks.ParseName(in); k != want[0] || n != want[1] {
 			t.Errorf("ParseName(%q) = %q, %q; want %q, %q", in, k, n, want[0], want[1])
 		}
-	}
-}
-
-func TestParseRejectsPinnedNameWithoutCheck(t *testing.T) {
-	if _, err := Parse([]byte(`required = ["buildkite:"]`)); err == nil || !strings.Contains(err.Error(), "names no check") {
-		t.Fatalf("Parse = %v, want a names-no-check error", err)
-	}
-	if _, err := Parse([]byte(`required = ["buildkite:deploy", "test"]`)); err != nil {
-		t.Fatalf("Parse pinned = %v", err)
 	}
 }

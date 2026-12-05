@@ -435,8 +435,8 @@ func validateLandPolicy(ctx context.Context, repoRec *registry.Repo, plan *landi
 
 // automergeLandPolicy permits landing any review in the stack (the actor is the
 // system, not a user) but still requires real human approval under the repo's
-// approval policy: min_lgtms, requested reviewers when required, and an owner
-// LGTM for any review touching an owner-controlled .gitstack file. It is
+// approval policy: what its policy.star asks, and an owner LGTM for any
+// review touching an owner-controlled .gitstack file. It is
 // validateLandPolicy's approval rule WITHOUT its caller-identity restrictions
 // and WITHOUT the owner bypass (a nil approver), so automerge can never land
 // unapproved work, and an invalid policy file stops it.
@@ -480,7 +480,6 @@ func approvalLandErr(ctx context.Context, repoRec *registry.Repo, rev *store.Rev
 	st, err := reviewpolicy.EvaluateApprovals(ap.File, fns.Into(reviewpolicy.ApprovalInput{
 		Repo: repoRec, Review: rev, LGTMs: facts.Signals.LGTMs, ResolveUser: ap.Resolve, OrgMembers: ap.OrgMembers,
 		TouchesPolicy: func() (bool, error) { return facts.TouchesConfig, facts.TouchesConfigErr },
-		ChangedFiles:  func() ([]string, error) { return facts.ChangedFiles, facts.ChangedFilesErr },
 		PRAuthors:     prAuthors,
 		ScriptFix:     ap.ScriptFix,
 	}), approver)

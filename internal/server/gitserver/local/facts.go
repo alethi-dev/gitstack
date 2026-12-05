@@ -358,13 +358,10 @@ func computeFacts(ctx context.Context, h *store.Handle, bare, baseBranch string,
 }
 
 // loadLandingFacts reads the landing policy files, which open reviews
-// change an owner-controlled file, when the policy has path rules, each
-// open review's changed files, and what they change for policy.star
-// (policyChangesOf). Every failure fails toward "blocked":
-// an unreadable policy is reported in ConfigErr, a failed diff counts as
-// touching a policy file (an owner's LGTM needed), and a review whose
-// files can't be listed is held to the strictest path rule. Either marks the facts
-// Partial, so the caller does not cache them and the next view retries.
+// change an owner-controlled file, and what they change for policy.star
+// (policyChangesOf). Every failure fails toward "blocked": an unreadable
+// policy is reported in ConfigErr, and a failed diff counts as touching a
+// policy file (an owner's LGTM needed). Either marks the facts Partial, so the caller does not cache them and the next view retries.
 func loadLandingFacts(ctx context.Context, bare, baseBranch string, open []store.Record, baseTip func(branch string) string, facts *gitserver.RepoFacts) {
 	sctx, endStep := tracing.Start(ctx, "facts.config")
 	facts.Config, facts.ConfigErr = readConfig(sctx, bare, baseBranch)
@@ -387,15 +384,6 @@ func loadLandingFacts(ctx context.Context, bare, baseBranch string, open []store
 		facts.TouchesConfig[r.Review.ReviewID] = touches
 	}
 	endStep()
-	if facts.ConfigErr == nil && reviewpolicy.NeedsChangedFiles(facts.Config[reviewpolicy.PolicyPath]) {
-		sctx, endStep = tracing.Start(ctx, "facts.changed_files")
-		files, ok := changedFilesOfReviews(sctx, bare, recordReviews(open), func(*store.Review) bool { return true })
-		endStep()
-		facts.ChangedFiles = files
-		if !ok {
-			facts.Partial = true
-		}
-	}
 	if facts.ConfigErr == nil {
 		sctx, endStep = tracing.Start(ctx, "facts.policy_changes")
 		changes, ok := policyChangesOf(sctx, bare, facts.Config[policyscript.Path] != nil, facts.TouchesConfig, recordReviews(open), baseTip)

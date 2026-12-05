@@ -1216,9 +1216,10 @@
               "owner_lgtm_needed": false,
               "ready_raised": "R3",
               "required_action": "ask a writer or owner to lgtm",
+              "requirement": "lgtms(1)",
               "review_id": "R1"
             },
-            "message": "no active LGTM from a writer or owner"
+            "message": "needs an LGTM"
           }
         },
         "request": "POST reviews/R3/land {}",
@@ -1253,9 +1254,10 @@
               "owner_lgtm_needed": false,
               "ready_raised": "R3",
               "required_action": "ask a writer or owner to lgtm",
+              "requirement": "lgtms(1)",
               "review_id": "R2"
             },
-            "message": "no active LGTM from a writer or owner"
+            "message": "needs an LGTM"
           }
         },
         "request": "POST reviews/R3/land {}",
@@ -1588,6 +1590,7 @@
               "owner_lgtm_needed": false,
               "ready_raised": "R1",
               "required_action": "ask alice to lgtm, or remove them as reviewers",
+              "requirement": "reviewers()",
               "review_id": "R1",
               "waiting_on": [
                 "alice"

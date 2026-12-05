@@ -180,9 +180,6 @@ func (s *Server) Snapshot(ctx context.Context, req gitserver.SnapshotRequest) (g
 				}
 				snap.TouchesConfig[r.ReviewID] = touches
 			}
-			if snap.ConfigErr == nil && reviewpolicy.NeedsChangedFiles(snap.Config[reviewpolicy.PolicyPath]) {
-				snap.ChangedFiles = changedFilesOf(ctx, bare, snap.TouchesConfig, append([]*store.Review{policyRev}, recordReviews(siblings)...))
-			}
 			if snap.ConfigErr == nil {
 				snap.PolicyChanges, _ = policyChangesOf(ctx, bare, snap.Config[policyscript.Path] != nil, snap.TouchesConfig,
 					append([]*store.Review{policyRev}, recordReviews(siblings)...), newBaseTips(bare).tip)
@@ -190,39 +187,6 @@ func (s *Server) Snapshot(ctx context.Context, req gitserver.SnapshotRequest) (g
 		}
 		return snap, nil
 	})
-}
-
-// changedFilesOf lists the changed files of each review in want, for the
-// landing policy's path rules. A review whose files can't be listed is
-// left out, which the approval policy reads as unknown (the strictest
-// rule); ok is false then.
-func changedFilesOfReviews(ctx context.Context, bare string, revs []*store.Review, want func(*store.Review) bool) (map[string][]string, bool) {
-	out := map[string][]string{}
-	ok := true
-	for _, r := range revs {
-		if _, done := out[r.ReviewID]; done || !want(r) {
-			continue
-		}
-		files, err := reviewpolicy.ReviewChangedFiles(ctx, bare, r)
-		if err != nil {
-			log.Warn("review approvals: changed files unknown; holding it to the strictest path rule",
-				"review", r.ReviewID, "err", err)
-			ok = false
-			continue
-		}
-		out[r.ReviewID] = files
-	}
-	return out, ok
-}
-
-// changedFilesOf is changedFilesOfReviews for the reviews the snapshot
-// checked for policy-file edits.
-func changedFilesOf(ctx context.Context, bare string, checked map[string]bool, revs []*store.Review) map[string][]string {
-	out, _ := changedFilesOfReviews(ctx, bare, revs, func(r *store.Review) bool {
-		_, ok := checked[r.ReviewID]
-		return ok
-	})
-	return out
 }
 
 // policyChangesOf reads what each review in revs that checked holds (the

@@ -51,9 +51,9 @@ func TestPolicyFileLGTMRequiresOwner(t *testing.T) {
 	mustAddRepoWriter(t, srv, "alice", "demo", bob.ULID)
 	bare := registeredBare(t, srv, "alice", "demo")
 
-	base := commitPolicyFile(t, bare, "", "[approvals]\nmin_lgtms = 0\n")
+	base := commitPolicyFile(t, bare, "", "[landing]\non_red = \"notify\"\n")
 	mustUpdateRef(t, bare, "refs/heads/main", base)
-	tip := commitPolicyFile(t, bare, base, "[approvals]\nmin_lgtms = 1\n")
+	tip := commitGitstackFile(t, bare, base, "policy.star", star("lgtms(1)"))
 	r := openReviewWithPatchsetTree(t, bare, "R1", "feat", 1, base, tip)
 	r.Repo = "alice/demo"
 	r.AuthorULID = alice.ULID
@@ -79,9 +79,9 @@ func TestPolicyFileLandRequiresOwnerLGTM(t *testing.T) {
 	mustAddRepoWriter(t, srv, "alice", "demo", eve.ULID)
 	bare := registeredBare(t, srv, "alice", "demo")
 
-	base := commitPolicyFile(t, bare, "", "[approvals]\nmin_lgtms = 0\n")
+	base := commitPolicyFile(t, bare, "", "[landing]\non_red = \"notify\"\n")
 	mustUpdateRef(t, bare, "refs/heads/main", base)
-	tip := commitPolicyFile(t, bare, base, "[approvals]\nmin_lgtms = 1\n")
+	tip := commitGitstackFile(t, bare, base, "policy.star", star("lgtms(1)"))
 	r := openReviewWithPatchsetTree(t, bare, "R1", "feat", 1, base, tip)
 	r.Repo = "alice/demo"
 	r.AuthorULID = bob.ULID

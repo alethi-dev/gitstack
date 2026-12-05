@@ -146,7 +146,7 @@ func printPullReport(r *render.Renderer, ns, name string, rep *pullReport) {
 			line = r.Warn("skipped: the default branch is never overwritten") + " (GitHub has " + gh + ", GitStack has " + local + "); to undo a change there, land a revert"
 		case "held-owner-files":
 			held = true
-			line = r.Warn("held: GitHub's commits change .gitstack/policy.toml or checks.toml, which need a repo owner") + " (GitHub has " + gh + ", GitStack has " + local + ")"
+			line = r.Warn("held: GitHub's commits change .gitstack/policy.toml or policy.star, which need a repo owner") + " (GitHub has " + gh + ", GitStack has " + local + ")"
 		case "kept-open-reviews":
 			line = r.Warn("skipped: it has open reviews, which sit on GitStack's version") + " (GitHub has " + gh + "); land or abandon them first"
 		default:

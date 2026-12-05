@@ -26,7 +26,7 @@ func lgtmStackFixture(t *testing.T) *approvalFixture {
 		id := "R" + strconv.Itoa(i+1)
 		var tip string
 		if id == "R5" {
-			tip = commitGitstackFile(t, f.bare, parent, "policy.toml", "[approvals]\nmin_lgtms = 1\n")
+			tip = commitGitstackFile(t, f.bare, parent, "policy.star", star("lgtms(1)"))
 		} else {
 			tip = commitFile(t, f.bare, parent, id+".txt", id+"\n")
 		}
