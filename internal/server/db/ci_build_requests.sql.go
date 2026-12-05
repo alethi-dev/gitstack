@@ -12,9 +12,13 @@ import (
 
 const cIRequestSentForCommit = `-- name: CIRequestSentForCommit :one
 SELECT EXISTS (
-    SELECT 1 FROM ci_build_requests
-    WHERE integration_id = $1 AND sha = $2
-      AND (state = 'done' OR attempt > 0)
+    SELECT 1 FROM ci_build_requests b
+    WHERE b.integration_id = $1::text AND b.sha = $2::text
+      AND (b.state = 'done' OR b.attempt > 0)
+    UNION ALL
+    SELECT 1 FROM check_requests c
+    WHERE c.integration_id = $1::text AND c.sha = $2::text
+      AND (c.state = 'sent' OR c.attempt > 0)
 ) AS sent
 `
 
@@ -23,8 +27,9 @@ type CIRequestSentForCommitParams struct {
 	SHA           string
 }
 
-// Whether the integration was sent (or was being sent) a build request for
-// the commit: a delivered request, or one tried at least once.
+// Whether the integration was sent (or was being sent) a build request or
+// a check request for the commit: a delivered request, or one tried at
+// least once.
 func (q *Queries) CIRequestSentForCommit(ctx context.Context, arg CIRequestSentForCommitParams) (bool, error) {
 	row := q.db.QueryRowContext(ctx, cIRequestSentForCommit, arg.IntegrationID, arg.SHA)
 	var sent bool

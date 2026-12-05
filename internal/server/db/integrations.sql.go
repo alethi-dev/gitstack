@@ -38,7 +38,7 @@ func (q *Queries) DeleteIntegrationTokens(ctx context.Context, arg DeleteIntegra
 }
 
 const getIntegration = `-- name: GetIntegration :one
-SELECT id, repo_id, connection_id, kind, job, remote_id, settings_json, secrets_sealed, status, status_detail, last_event_at, created_by, created_at, updated_at, secret_by FROM integrations WHERE id = $1
+SELECT id, repo_id, connection_id, kind, job, remote_id, settings_json, secrets_sealed, status, status_detail, last_event_at, created_by, created_at, updated_at, secret_by, name, timeout_seconds FROM integrations WHERE id = $1
 `
 
 func (q *Queries) GetIntegration(ctx context.Context, id string) (Integration, error) {
@@ -60,6 +60,8 @@ func (q *Queries) GetIntegration(ctx context.Context, id string) (Integration, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SecretBy,
+		&i.Name,
+		&i.TimeoutSeconds,
 	)
 	return i, err
 }
@@ -131,21 +133,24 @@ func (q *Queries) GetRepoNameByID(ctx context.Context, id string) (GetRepoNameBy
 
 const insertIntegration = `-- name: InsertIntegration :exec
 INSERT INTO integrations (id, repo_id, connection_id, kind, job, remote_id, settings_json,
-                          secrets_sealed, status, status_detail, created_by, secret_by, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active', '', $9, $9, $10, $10)
+                          secrets_sealed, status, status_detail, created_by, secret_by, created_at, updated_at,
+                          name, timeout_seconds)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active', '', $9, $9, $10, $10, $11, $12)
 `
 
 type InsertIntegrationParams struct {
-	ID            string
-	RepoID        string
-	ConnectionID  string
-	Kind          string
-	Job           string
-	RemoteID      string
-	SettingsJSON  string
-	SecretsSealed []byte
-	CreatedBy     string
-	CreatedAt     string
+	ID             string
+	RepoID         string
+	ConnectionID   string
+	Kind           string
+	Job            string
+	RemoteID       string
+	SettingsJSON   string
+	SecretsSealed  []byte
+	CreatedBy      string
+	CreatedAt      string
+	Name           string
+	TimeoutSeconds int64
 }
 
 func (q *Queries) InsertIntegration(ctx context.Context, arg InsertIntegrationParams) error {
@@ -160,6 +165,8 @@ func (q *Queries) InsertIntegration(ctx context.Context, arg InsertIntegrationPa
 		arg.SecretsSealed,
 		arg.CreatedBy,
 		arg.CreatedAt,
+		arg.Name,
+		arg.TimeoutSeconds,
 	)
 	return err
 }
@@ -232,7 +239,7 @@ func (q *Queries) ListIntegrationTokens(ctx context.Context, integrationID strin
 }
 
 const listIntegrationsByKind = `-- name: ListIntegrationsByKind :many
-SELECT id, repo_id, connection_id, kind, job, remote_id, settings_json, secrets_sealed, status, status_detail, last_event_at, created_by, created_at, updated_at, secret_by FROM integrations WHERE kind = $1 ORDER BY id ASC
+SELECT id, repo_id, connection_id, kind, job, remote_id, settings_json, secrets_sealed, status, status_detail, last_event_at, created_by, created_at, updated_at, secret_by, name, timeout_seconds FROM integrations WHERE kind = $1 ORDER BY id ASC
 `
 
 // Every integration of one connector kind, for the poll of open runs.
@@ -261,6 +268,8 @@ func (q *Queries) ListIntegrationsByKind(ctx context.Context, kind string) ([]In
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.SecretBy,
+			&i.Name,
+			&i.TimeoutSeconds,
 		); err != nil {
 			return nil, err
 		}
@@ -276,7 +285,7 @@ func (q *Queries) ListIntegrationsByKind(ctx context.Context, kind string) ([]In
 }
 
 const listRepoIntegrations = `-- name: ListRepoIntegrations :many
-SELECT id, repo_id, connection_id, kind, job, remote_id, settings_json, secrets_sealed, status, status_detail, last_event_at, created_by, created_at, updated_at, secret_by FROM integrations WHERE repo_id = $1 ORDER BY created_at ASC, id ASC
+SELECT id, repo_id, connection_id, kind, job, remote_id, settings_json, secrets_sealed, status, status_detail, last_event_at, created_by, created_at, updated_at, secret_by, name, timeout_seconds FROM integrations WHERE repo_id = $1 ORDER BY created_at ASC, id ASC
 `
 
 func (q *Queries) ListRepoIntegrations(ctx context.Context, repoID string) ([]Integration, error) {
@@ -304,6 +313,8 @@ func (q *Queries) ListRepoIntegrations(ctx context.Context, repoID string) ([]In
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.SecretBy,
+			&i.Name,
+			&i.TimeoutSeconds,
 		); err != nil {
 			return nil, err
 		}
@@ -343,6 +354,59 @@ UPDATE repos SET ci_integrations = (
 func (q *Queries) RecountRepoCIIntegrations(ctx context.Context, repoID string) error {
 	_, err := q.db.ExecContext(ctx, recountRepoCIIntegrations, repoID)
 	return err
+}
+
+const setIntegrationBuilder = `-- name: SetIntegrationBuilder :execrows
+UPDATE integrations SET name = $1, timeout_seconds = $2, updated_at = $3
+WHERE id = $4
+`
+
+type SetIntegrationBuilderParams struct {
+	Name           string
+	TimeoutSeconds int64
+	UpdatedAt      string
+	ID             string
+}
+
+// A builder's name and timeout, which its repo's owners edit.
+func (q *Queries) SetIntegrationBuilder(ctx context.Context, arg SetIntegrationBuilderParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setIntegrationBuilder,
+		arg.Name,
+		arg.TimeoutSeconds,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setIntegrationConfig = `-- name: SetIntegrationConfig :execrows
+UPDATE integrations SET settings_json = $1, remote_id = $2, updated_at = $3
+WHERE id = $4
+`
+
+type SetIntegrationConfigParams struct {
+	SettingsJSON string
+	RemoteID     string
+	UpdatedAt    string
+	ID           string
+}
+
+// A builder's settings and the remote id they point at, as its connector
+// validated them again.
+func (q *Queries) SetIntegrationConfig(ctx context.Context, arg SetIntegrationConfigParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setIntegrationConfig,
+		arg.SettingsJSON,
+		arg.RemoteID,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const setIntegrationSecrets = `-- name: SetIntegrationSecrets :exec

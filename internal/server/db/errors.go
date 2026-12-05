@@ -15,6 +15,13 @@ func IsUniqueViolation(err error) bool {
 	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
+// IsUniqueViolationOf reports whether err is a unique violation of the
+// index or constraint named constraint.
+func IsUniqueViolationOf(err error, constraint string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == constraint
+}
+
 // IsUndefinedTable reports whether err is Postgres naming a table that
 // does not exist (SQLSTATE 42P01): a database no server has migrated yet.
 func IsUndefinedTable(err error) bool {
