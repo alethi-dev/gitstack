@@ -273,6 +273,15 @@
   [data-theme="light"] .gs-theme-icon-moon {
     display: inline-flex;
   }
+  /* A theme or palette switch (theme.js) cross-fades the page as one
+   * snapshot. The browser's default fade is 250ms and linear-feeling, too
+   * quick for the whole page changing color; this one eases in and out
+   * over about the length of the toggle icon's morph. */
+  :root[data-appearance-switch]::view-transition-old(root),
+  :root[data-appearance-switch]::view-transition-new(root) {
+    animation-duration: 450ms;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
   /* Google's G (GoogleMark): one color on dark, Google's four on light. */
   [data-theme="dark"] .gs-google-g-color,
   [data-theme="light"] .gs-google-g-mono {

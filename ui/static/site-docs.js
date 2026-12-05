@@ -77,9 +77,16 @@
   function toggleFocus(on) {
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (document.startViewTransition && !reduce) {
-      document.startViewTransition(function () {
-        setFocus(on);
-      });
+      // data-site-focus-switch scopes site-docs.css's "no page cross-fade"
+      // to this transition, so a theme switch keeps its fade.
+      root.setAttribute("data-site-focus-switch", "");
+      document
+        .startViewTransition(function () {
+          setFocus(on);
+        })
+        .finished.finally(function () {
+          root.removeAttribute("data-site-focus-switch");
+        });
       return;
     }
     setFocus(on);

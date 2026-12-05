@@ -23,7 +23,8 @@
  * view-transition-name, only ever on the visible one, so a toggle
  * (site-docs.js toggleFocus) morphs the bar's button into the fixed one and
  * back. The page itself is not cross-faded: its own transitions (the bar
- * sliding, the column widening) run live underneath. */
+ * sliding, the column widening) run live underneath. Scoped to the toggle's
+ * transition (data-site-focus-switch), so a theme switch keeps its fade. */
 .sd-focus-btn {
   view-transition-name: sd-focus-toggle;
 }
@@ -37,8 +38,8 @@
   animation-duration: 400ms;
   animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-::view-transition-old(root),
-::view-transition-new(root) {
+:root[data-site-focus-switch]::view-transition-old(root),
+:root[data-site-focus-switch]::view-transition-new(root) {
   animation: none;
 }
 

@@ -168,10 +168,26 @@
       return;
     }
     axis.next = next;
-    // A rapid second switch skips this transition, which rejects its ready
-    // promise; apply still runs, so the rejection is expected noise.
-    document.startViewTransition(apply).ready.catch(function () {});
+    // data-appearance-switch names the running transition as an appearance
+    // switch, so base.css gives it its slower fade and no other view
+    // transition (the docs' Focus toggle) takes it. Only the latest switch
+    // clears it: a rapid second switch skips the first, which finishes
+    // while the second still runs.
+    el.setAttribute("data-appearance-switch", "");
+    var transition = document.startViewTransition(apply);
+    gsAppearanceSwitch = transition;
+    // A skipped transition rejects its ready promise; apply still runs, so
+    // the rejection is expected noise.
+    transition.ready.catch(function () {});
+    transition.finished.finally(function () {
+      if (gsAppearanceSwitch === transition) {
+        gsAppearanceSwitch = null;
+        el.removeAttribute("data-appearance-switch");
+      }
+    });
   }
+  // gsAppearanceSwitch is the running appearance switch's view transition.
+  var gsAppearanceSwitch = null;
 
   // Pictures follow the theme from the first render, and again whenever an
   // htmx swap (a boosted navigation, a code-browse pane, a history restore)
