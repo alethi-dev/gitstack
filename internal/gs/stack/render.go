@@ -41,13 +41,27 @@ type reviewRow struct {
 	CIApproval *reviewclient.CIApproval
 }
 
+// aboveLine reports whether the row is above the stack's ready line.
+func (r reviewRow) aboveLine() bool { return r.Ready != nil && !*r.Ready }
+
 // shownTag is the state word the row shows: draft for a review above the
-// stack's ready line, which is how gs stack draws the line, else its Tag.
+// stack's ready line, else its Tag.
 func (r reviewRow) shownTag() string {
-	if r.Ready != nil && !*r.Ready {
+	if r.aboveLine() {
 		return "draft"
 	}
 	return r.Tag
+}
+
+// readyDivider is the dashed line gs stack draws between the drafts above
+// the ready line and the ready reviews below it, as wide as the widest
+// row of lines.
+func readyDivider(rd *render.Renderer, lines []string) string {
+	w := 0
+	for _, ln := range lines {
+		w = max(w, render.VisibleWidth(ln))
+	}
+	return "  " + rd.Dim(strings.Repeat("╌", w)) + "\n"
 }
 
 // signalsUnknown reports whether either per-review signal is missing, so the
@@ -145,7 +159,11 @@ func renderStack(rd *render.Renderer, v view) string {
 		}
 		tb.Row(cells...)
 	}
-	for i, ln := range tb.Lines() {
+	lines := tb.Lines()
+	for i, ln := range lines {
+		if i > 0 && v.Reviews[i-1].aboveLine() && !v.Reviews[i].aboveLine() {
+			sb.WriteString(readyDivider(rd, lines))
+		}
 		sb.WriteString(markers[i])
 		sb.WriteString(ln)
 		sb.WriteByte('\n')

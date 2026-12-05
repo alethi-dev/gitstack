@@ -18,7 +18,7 @@ func stripANSI(s string) string { return ansiRE.ReplaceAllString(s, "") }
 // testCommits is a canonical 7-commit fixture:
 //
 //	c7, c6 → uncovered
-//	c5, c4, c3 → R3 (wip, "login UI")
+//	c5, c4, c3 → R3 (draft, "login UI")
 //	c2 → R2 (review, "login endpoint")
 //	c1 → R1 (ready, "user model + hashing")
 var testCommits = []CommitInfo{
@@ -32,7 +32,7 @@ var testCommits = []CommitInfo{
 }
 
 var testReviews = []reviewRow{
-	{ID: "R3", Title: "login UI", Tag: "wip"},
+	{ID: "R3", Title: "login UI", Tag: "draft"},
 	{ID: "R2", Title: "login endpoint", Tag: "review"},
 	{ID: "R1", Title: "user model + hashing", Tag: "approved"},
 }
@@ -83,7 +83,7 @@ func TestRenderCommitsWidth120(t *testing.T) {
 		withSHABracket(" ", "c6", rowSHA(testCommits[5]), sp(tr(testCommits[5].Subject, cap), pad), "┘", ""),
 		"",
 		withSHABracket(" ", "c5", rowSHA(testCommits[4]), sp(tr(testCommits[4].Subject, cap), pad), "┐", ""),
-		withSHABracket(" ", "c4", rowSHA(testCommits[3]), sp(tr(testCommits[3].Subject, cap), pad), "├─", "R3  [wip]  "+tr("login UI", 30)),
+		withSHABracket(" ", "c4", rowSHA(testCommits[3]), sp(tr(testCommits[3].Subject, cap), pad), "├─", "R3  [draft]  "+tr("login UI", 30)),
 		withSHABracket(" ", "c3", rowSHA(testCommits[2]), sp(tr(testCommits[2].Subject, cap), pad), "┘", ""),
 		"",
 		withSHABracket(" ", "c2", rowSHA(testCommits[1]), sp(tr(testCommits[1].Subject, cap), pad), "──", "R2  [review]  "+tr("login endpoint", 30)),
@@ -112,7 +112,7 @@ func TestRenderCommitsWidth80(t *testing.T) {
 		withSHABracket(" ", "c6", rowSHA(testCommits[5]), sp(tr(testCommits[5].Subject, cap), pad), "┘", ""),
 		"",
 		withSHABracket(" ", "c5", rowSHA(testCommits[4]), sp(tr(testCommits[4].Subject, cap), pad), "┐", ""),
-		withSHABracket(" ", "c4", rowSHA(testCommits[3]), sp(tr(testCommits[3].Subject, cap), pad), "├─", "R3  [wip]  "+tr("login UI", titleMax)),
+		withSHABracket(" ", "c4", rowSHA(testCommits[3]), sp(tr(testCommits[3].Subject, cap), pad), "├─", "R3  [draft]  "+tr("login UI", titleMax)),
 		withSHABracket(" ", "c3", rowSHA(testCommits[2]), sp(tr(testCommits[2].Subject, cap), pad), "┘", ""),
 		"",
 		withSHABracket(" ", "c2", rowSHA(testCommits[1]), sp(tr(testCommits[1].Subject, cap), pad), "──", "R2  [review]  "+tr("login endpoint", titleMax)),
@@ -139,7 +139,7 @@ func TestRenderCommitsWidth60(t *testing.T) {
 		withSHABracket(" ", "c6", rowSHA(testCommits[5]), sp(tr(testCommits[5].Subject, sub), sub), "┘", ""),
 		"",
 		withSHABracket(" ", "c5", rowSHA(testCommits[4]), sp(tr(testCommits[4].Subject, sub), sub), "┐", ""),
-		withSHABracket(" ", "c4", rowSHA(testCommits[3]), sp(tr(testCommits[3].Subject, sub), sub), "├─", "R3  [wip]"),
+		withSHABracket(" ", "c4", rowSHA(testCommits[3]), sp(tr(testCommits[3].Subject, sub), sub), "├─", "R3  [draft]"),
 		withSHABracket(" ", "c3", rowSHA(testCommits[2]), sp(tr(testCommits[2].Subject, sub), sub), "┘", ""),
 		"",
 		withSHABracket(" ", "c2", rowSHA(testCommits[1]), sp(tr(testCommits[1].Subject, sub), sub), "──", "R2  [review]"),
@@ -166,7 +166,7 @@ func TestRenderCommitsWidth45(t *testing.T) {
 		withBracketNoSHA(" ", "c6", sp(tr(testCommits[5].Subject, sub), sub), "┘", ""),
 		"",
 		withBracketNoSHA(" ", "c5", sp(tr(testCommits[4].Subject, sub), sub), "┐", ""),
-		withBracketNoSHA(" ", "c4", sp(tr(testCommits[3].Subject, sub), sub), "├─", "R3  [wip]"),
+		withBracketNoSHA(" ", "c4", sp(tr(testCommits[3].Subject, sub), sub), "├─", "R3  [draft]"),
 		withBracketNoSHA(" ", "c3", sp(tr(testCommits[2].Subject, sub), sub), "┘", ""),
 		"",
 		withBracketNoSHA(" ", "c2", sp(tr(testCommits[1].Subject, sub), sub), "──", "R2  [review]"),
@@ -192,13 +192,13 @@ func TestRenderCommitsRunLen4(t *testing.T) {
 		{Num: 3, SHA: "ccccccc3333333333333333333333333333", Subject: "C", ReviewID: "R1"},
 		{Num: 4, SHA: "ddddddd4444444444444444444444444444", Subject: "D", ReviewID: "R1"},
 	}
-	reviews := []reviewRow{{ID: "R1", Title: "all four", Tag: "wip"}}
+	reviews := []reviewRow{{ID: "R1", Title: "all four", Tag: "draft"}}
 	got := renderCommits(plain(), 120, reviews, commits, "main", "abcdef0", "")
 	// Display order top→bottom is c4, c3, c2, c1.
 	// runLen == 4: c4=┐, c3=├─ (chip), c2=│ , c1=┘.
 	mustContain := []string{
 		"c4   ddddddd  D  ┐",
-		"c3   ccccccc  C  ├─  R1  [wip]  all four",
+		"c3   ccccccc  C  ├─  R1  [draft]  all four",
 		"c2   bbbbbbb  B  │ ",
 		"c1   aaaaaaa  A  ┘",
 	}

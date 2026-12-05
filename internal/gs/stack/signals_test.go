@@ -268,7 +268,7 @@ func TestNextHintSkipsUnknownCandidate(t *testing.T) {
 // Local pending state is computed without the server, so it still produces a
 // hint even when every signal fetch failed.
 func TestNextHintStillPushesWhenPendingAndUnknown(t *testing.T) {
-	rows := []reviewRow{{ID: "R1", Tag: "wip", LGTMCount: unknownCount, OpenThreads: unknownCount}}
+	rows := []reviewRow{{ID: "R1", Tag: "draft", LGTMCount: unknownCount, OpenThreads: unknownCount}}
 	if got := computeNextHint(rows, true, false); got != "gs push" {
 		t.Fatalf("next hint = %q; want gs push", got)
 	}

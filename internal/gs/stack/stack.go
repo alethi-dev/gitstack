@@ -476,7 +476,7 @@ func RunCommits(ctx context.Context, cfg *config.Config, repo, workdir string, r
 			patch, _ := lastPatch(rev)
 			// The commits view is about commit coverage and deliberately does
 			// not spend a request per review on signals, so it labels rows
-			// with the coarse server status only. Deriving wip/approved here
+			// with the coarse server status only. Deriving draft/approved here
 			// would be claiming counts it never fetched.
 			tag := openStateTag(rev.Status)
 			rows = append(rows, reviewRow{

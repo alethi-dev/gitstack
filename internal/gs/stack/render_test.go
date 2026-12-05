@@ -21,7 +21,7 @@ func TestRenderHappyPathThreeReviews(t *testing.T) {
 		BaseSHA:      "a1b2c3d",
 		HeadReviewID: "R3",
 		Reviews: []reviewRow{
-			{ID: "R3", Title: "login UI", Tag: "wip", Patch: 2, LGTMCount: fetched(0), OpenThreads: fetched(1)},
+			{ID: "R3", Title: "login UI", Tag: "draft", Patch: 2, LGTMCount: fetched(0), OpenThreads: fetched(1)},
 			{ID: "R2", Title: "login endpoint", Tag: "review", Patch: 2, LGTMCount: fetched(1), OpenThreads: fetched(0)},
 			{ID: "R1", Title: "user model + hashing", Tag: "approved", Patch: 1, LGTMCount: fetched(2), OpenThreads: fetched(0)},
 		},
@@ -29,7 +29,7 @@ func TestRenderHappyPathThreeReviews(t *testing.T) {
 	}
 	got := renderStack(plain(), v)
 	want := strings.Join([]string{
-		"> R3  wip       login UI              ps2  1 thread",
+		"> R3  draft     login UI              ps2  1 thread",
 		"  R2  review    login endpoint        ps2  LGTM 1",
 		"  R1  approved  user model + hashing  ps1  LGTM 2",
 		"next: gs submit R1",
@@ -476,8 +476,9 @@ func TestRenderEscapesServerFields(t *testing.T) {
 }
 
 // TestRenderDraftAboveReadyLine pins how gs stack draws the ready line: the
-// reviews above it show draft in place of their state, the ones at or
-// below it show their state, and JSON keeps the state with a ready flag.
+// reviews above it show draft in place of their state, a dashed line
+// parts them from the ones at or below it, which show their state, and
+// JSON keeps the state with a ready flag.
 func TestRenderDraftAboveReadyLine(t *testing.T) {
 	yes, no := true, false
 	line := "R1"
@@ -493,6 +494,7 @@ func TestRenderDraftAboveReadyLine(t *testing.T) {
 	got := renderStack(plain(), v)
 	want := strings.Join([]string{
 		"> R2  draft   login endpoint  ps1  LGTM 1",
+		"  " + strings.Repeat("╌", 39),
 		"  R1  review  user model      ps1",
 		"",
 	}, "\n")

@@ -39,7 +39,7 @@ type signals struct {
 }
 
 // unknownTag is the state of a review whose signals are unknown. It is
-// deliberately not one of the confident tags: labelling a review [wip] on the
+// deliberately not one of the confident tags: labelling a review [draft] on the
 // strength of a count that never arrived is how the stack view ends up lying
 // about state it never learned.
 const unknownTag = "unknown"
@@ -58,10 +58,10 @@ func deriveTag(s signals) string {
 		return "abandoned"
 	}
 	if s.HasLocalPending {
-		return "wip"
+		return "draft"
 	}
 	if !s.OpenThreads.Unknown() && s.OpenThreads.Value() > 0 {
-		return "wip"
+		return "draft"
 	}
 	if s.OpenThreads.Unknown() || s.LGTMs.Unknown() {
 		return unknownTag
@@ -128,7 +128,7 @@ func ownerLands(a *reviewclient.Approval) bool {
 
 // openStateTag is the coarse tag for views that deliberately do not fetch the
 // per-review signals. It reports only what the server status already says: an
-// open review is in review. Callers must not use it where wip/ready matters.
+// open review is in review. Callers must not use it where draft/approved matters.
 func openStateTag(serverStatus string) string {
 	switch serverStatus {
 	case "landed":

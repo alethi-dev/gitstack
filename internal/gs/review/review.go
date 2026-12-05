@@ -343,8 +343,8 @@ type apiResponseError struct {
 	code, message, reviewID string
 	// readyRaised is the review a refused land request moved the stack's
 	// ready line up to, "" when it did not move it.
-	readyRaised string
-	testedBoundaryReviewID  string
+	readyRaised            string
+	testedBoundaryReviewID string
 	// mirrorStale (with the two SHAs) is a checks_missing enrichment: the
 	// GitHub mirror never received the branch tip, so CI cannot report.
 	mirrorStale         bool
