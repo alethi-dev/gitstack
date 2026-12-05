@@ -226,14 +226,28 @@ func SetBranchDescription(ctx context.Context, c *Client, repo, branch, descript
 }
 
 // ReadyLine is the answer to SetReadyLine: the stack's line after the
-// move and before it ("" for none), and the reviews the move made ready
-// or took out of ready, bottom first.
+// move and before it ("" for none), the reviews the move made ready or
+// took out of ready, bottom first, and whom it notified.
 type ReadyLine struct {
 	Branch        string   `json:"branch"`
 	ReadyThrough  string   `json:"ready_through"`
 	ReadyBefore   string   `json:"ready_before"`
 	NewlyReady    []string `json:"newly_ready"`
 	NoLongerReady []string `json:"no_longer_ready"`
+	// Restored are the newly ready reviews that a move down took out of
+	// ready moments before: putting them back undoes it, and notifies no
+	// one again.
+	Restored []string `json:"restored"`
+	// Notified are the newly ready reviews that are not Restored, each
+	// with the handles of the requested reviewers it notified.
+	Notified []NotifiedReview `json:"notified"`
+}
+
+// NotifiedReview is a review a move made ready, and the requested
+// reviewers it notified.
+type NotifiedReview struct {
+	ReviewID  string   `json:"review_id"`
+	Reviewers []string `json:"reviewers"`
 }
 
 // SetReadyLine moves the ready line of reviewID's stack: ready marks

@@ -277,9 +277,10 @@ Each stack has a ready line: the reviews at or below it are ready, the ones abov
 
 - `gs stack ready [R<n>]` marks R<n> and every review below it ready (default: the top of the current stack). Run it when the stack, or its lower part, is worth a reviewer's time.
 - `gs stack draft R<n>` makes R<n> and every review above it drafts again; the reviews below it stay ready. `gs stack draft` on the bottom review leaves nothing ready.
+- Both print one line (`R12 to R14 ready; 2 reviewers notified`); `-v` adds a line per review naming whom it notified. Putting reviews back to ready moments after a `gs stack draft` notifies no one again.
 - `gs submit R<n>` raises the line to R<n> if it is lower, even when the land is refused (it prints `R<n> and the reviews below it are now ready for review`). A lane's `gs submit` marks its whole stack ready.
 - The line stays with the reviews: a push to a ready review keeps it ready, and a restack keeps what was ready. When the line's review is abandoned or folded, the line drops to the review below it.
-- `gs stack` tags each review above the line `draft`; `--json` keeps the review's state and adds `ready` per review and the stack's `ready_through`.
+- `gs stack` tags each review above the line `draft` and draws a dashed line under the drafts; `--json` keeps the review's state and adds `ready` per review and the stack's `ready_through`.
 
 ## Landing
 
@@ -408,7 +409,7 @@ gs review ci R12                                           # tests run in CI, no
 | Command | Shows |
 |---|---|
 | `gs status` | working tree, where HEAD sits in the stack, recovery banner |
-| `gs stack` (or bare `gs`) | the stack top-to-bottom: `wip`/`review`/`approved` (can land), `draft` above the ready line, patchsets, LGTMs, open threads, a `lands into <base>` line when the stack targets a branch other than the default, and a `next:` hint |
+| `gs stack` (or bare `gs`) | the stack top-to-bottom: `draft` (above the ready line, or with unpushed work or open threads), `review`, `approved` (can land), a dashed line between the drafts and the ready reviews, patchsets, LGTMs, open threads, a `lands into <base>` line when the stack targets a branch other than the default, and a `next:` hint |
 | `gs stack --commits` | commit-centric view; the `c<n>` numbering used in ranges |
 | `gs review list` | flat review list — all open reviews by default; `--mine`, `--reviewing`, `--all` (incl. merged/abandoned), `--status open\|merged\|abandoned`, `--branch` |
 | `gs branch` | local branches with review state; `-r` remote-tracking branches, `-a` both |

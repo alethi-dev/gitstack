@@ -59,8 +59,8 @@ func TestStackCommitsDetachedShowsWholeStack(t *testing.T) {
 }
 
 // TestStackFlagsWipBeforePushReviewAfter verifies the per-review pending
-// detection: after an amend, intermediates flip to [wip]; after a push, they
-// flip back to [review].
+// detection: after an amend, intermediates flip to [draft]; after a push,
+// they flip back to [review].
 func TestStackFlagsWipBeforePushReviewAfter(t *testing.T) {
 	t.Parallel()
 	_, clone := newRepoAndCloneWith(t, oneLGTMPolicy)
@@ -75,11 +75,11 @@ func TestStackFlagsWipBeforePushReviewAfter(t *testing.T) {
 
 	preOut := mustGS(t, clone, "stack")
 	for _, id := range []string{"R1", "R2", "R3"} {
-		// Each row's state column must show wip (not review) for the
+		// Each row's state column must show draft (not review) for the
 		// diverged review.
 		line := lineWithID(preOut, id)
-		if !hasField(line, "wip") {
-			t.Errorf("expected wip state on %s before push; got line: %q", id, line)
+		if !hasField(line, "draft") {
+			t.Errorf("expected draft state on %s before push; got line: %q", id, line)
 		}
 	}
 
@@ -90,7 +90,7 @@ func TestStackFlagsWipBeforePushReviewAfter(t *testing.T) {
 	postOut := mustGS(t, clone, "stack")
 	for _, id := range []string{"R1", "R2", "R3"} {
 		line := lineWithID(postOut, id)
-		if hasField(line, "wip") || !hasField(line, "review") {
+		if hasField(line, "draft") || !hasField(line, "review") {
 			t.Errorf("expected review state on %s after push; got line: %q", id, line)
 		}
 	}
@@ -98,7 +98,7 @@ func TestStackFlagsWipBeforePushReviewAfter(t *testing.T) {
 
 // TestStackReflectsLGTMAndThreadCounts pins the signals end to end: an LGTM
 // makes a review read approved with its LGTM count, an open thread makes one read
-// wip with its thread count, and an untouched review stays review with neither.
+// draft with its thread count, and an untouched review stays review with neither.
 // Before #225 the CLI asked two routes that were never served, discarded the
 // 404s, and rendered every review as if it had zero of both.
 func TestStackReflectsLGTMAndThreadCounts(t *testing.T) {
@@ -117,8 +117,8 @@ func TestStackReflectsLGTMAndThreadCounts(t *testing.T) {
 		t.Errorf("R1 should read approved with its LGTM count; got %q\nfull:\n%s", r1, out)
 	}
 	r2 := lineWithID(out, "R2")
-	if !hasField(r2, "wip") || !strings.Contains(r2, "1 thread") {
-		t.Errorf("R2 should read wip with its open thread; got %q\nfull:\n%s", r2, out)
+	if !hasField(r2, "draft") || !strings.Contains(r2, "1 thread") {
+		t.Errorf("R2 should read draft with its open thread; got %q\nfull:\n%s", r2, out)
 	}
 	r3 := lineWithID(out, "R3")
 	if !hasField(r3, "review") {
@@ -191,11 +191,15 @@ func TestStackReadyLine(t *testing.T) {
 	if got := drafts(mustGS(t, clone, "stack")); !slices.Equal(got, []string{"R1", "R2", "R3"}) {
 		t.Errorf("new stack drafts = %v; want all three", got)
 	}
-	if out := mustGS(t, clone, "stack", "ready", "R2"); !strings.Contains(out, "ready through R2: R1, R2 now ready for review") {
+	if out := mustGS(t, clone, "stack", "ready", "R2"); !strings.Contains(out, "R1 to R2 ready; no reviewers notified") {
 		t.Errorf("gs stack ready R2 printed %q", out)
 	}
-	if got := drafts(mustGS(t, clone, "--plain", "stack")); !slices.Equal(got, []string{"R3"}) {
+	plain := mustGS(t, clone, "--plain", "stack")
+	if got := drafts(plain); !slices.Equal(got, []string{"R3"}) {
 		t.Errorf("after ready R2, drafts = %v; want R3", got)
+	}
+	if r3, r2 := strings.Index(plain, "R3"), strings.Index(plain, "R2"); r3 < 0 || r2 < r3 || !strings.Contains(plain[r3:r2], "╌╌╌") {
+		t.Errorf("no dashed line between the draft R3 and the ready R2:\n%s", plain)
 	}
 	var js struct {
 		ReadyThrough *string `json:"ready_through"`
@@ -215,7 +219,7 @@ func TestStackReadyLine(t *testing.T) {
 			t.Errorf("%s ready = %v", r.ID, r.Ready)
 		}
 	}
-	if out := mustGS(t, clone, "stack", "draft", "R1"); !strings.Contains(out, "nothing in the stack is ready: R1, R2 back to draft") {
+	if out := mustGS(t, clone, "stack", "draft", "R1"); !strings.Contains(out, "R1 to R2 back to draft") {
 		t.Errorf("gs stack draft R1 printed %q", out)
 	}
 	if got := drafts(mustGS(t, clone, "stack")); len(got) != 3 {
