@@ -1,11 +1,9 @@
 // The review bar's status button: three tiles (approvals, checks, stack)
 // and a headline naming the next thing, with a popover that reads each gate
-// out: the people and their LGTMs, the required checks (and a lane's CLA
-// check under them) and, apart, the optional ones, and the stack. The
-// button stays neutral; only the tiles carry color (status.ts decides
-// them). The popover is toggled by the
-// review-layout popover controller, never by Solid, so a live re-render
-// never stomps its open state.
+// out (LandGates). The button stays neutral; only the tiles carry color
+// (status.ts decides them). The popover is toggled by the review-layout
+// popover controller, never by Solid, so a live re-render never stomps its
+// open state.
 import { For, Show, createSignal } from "solid-js";
 import type { CheckRow } from "../shared/api-types";
 import type { SignalPerson } from "./people";
@@ -119,8 +117,6 @@ export function StatusButton(props: {
   busy: boolean;
 }) {
   const s = () => props.status;
-  // A group's rows show only while something in it is not passing.
-  const settled = (rows: CheckRow[]) => rows.every((r) => r.state === "passing");
   return (
     <div class="rv-st-wrap">
       <button
@@ -150,123 +146,145 @@ export function StatusButton(props: {
         data-testid="status-popover"
         hidden
       >
-        <Show
-          when={!s().approvals.hidden}
-          fallback={
-            <div class="rv-gate is-none" data-testid="gate-approvals">
-              <span class="rv-gate-ico">
-                <NoneIcon />
-              </span>
-              <span>No approvals necessary</span>
-              <span class="n" />
-            </div>
-          }
-        >
-          <div class="rv-gate" data-testid="gate-approvals">
-            <span class="rv-gate-ico">
-              <StatusTile tile={{ gate: "approvals", tone: s().approvals.tone }} />
-            </span>
-            <span>Approvals</span>
-            <span class={`n ${toneClass(s().approvals.tone === "wait" ? "wait" : "quiet")}`}>
-              {s().approvals.detail}
-            </span>
-          </div>
-        </Show>
-        <For each={props.people}>
-          {(p) => {
-            const act = () => props.personAction(p);
-            return (
-              <div class="rv-person" classList={{ "has-act": act() !== null }} data-state={p.state}>
-                <PersonAvatar initial={p.initial} avatarUrl={p.avatarUrl} />
-                <span class="handle">{p.label}</span>
-                <span class="state">{p.stateLabel}</span>
-                <Show when={act()}>
-                  {(a) => (
-                    <button
-                      type="button"
-                      class="gs-btn gs-btn-sm gs-btn-secondary"
-                      data-action={a().action}
-                      disabled={props.busy}
-                      onClick={() => a().run()}
-                    >
-                      {a().label}
-                    </button>
-                  )}
-                </Show>
-              </div>
-            );
-          }}
-        </For>
-        <div class="rv-pop-hr" role="separator" />
-        <div
-          class="rv-gate"
-          classList={{ "has-act": !!props.checksAction }}
-          data-testid="gate-checks"
-        >
-          <span class="rv-gate-ico">
-            <StatusTile tile={{ gate: "checks", tone: s().checks.tone, mix: s().checks.mix }} />
-          </span>
-          <span>Required checks</span>
-          <span
-            class={`n ${toneClass(s().checks.waiting ? "wait" : s().checks.tone === "ok" ? "quiet" : s().checks.tone)}`}
-          >
-            {s().checks.summary}
-          </span>
-          <Show when={props.checksAction}>
-            {(a) => (
-              <button
-                type="button"
-                class="gs-btn gs-btn-sm gs-btn-secondary"
-                data-action={a().action}
-                disabled={props.busy}
-                onClick={() => a().run()}
-              >
-                {a().label}
-              </button>
-            )}
-          </Show>
-        </div>
-        <Show when={!settled(s().checks.required)}>
-          <CheckRows rows={s().checks.required} missingWord={s().checks.missingWord} />
-        </Show>
-        {/* The CLA reads as a required check, though no CI run reports it. */}
-        <Show when={s().claCheck}>{(c) => <CheckRows rows={[c()]} />}</Show>
-        {/* A contributor's lane or a pull request: who approved its CI on which patch, or that it runs with the repo's secrets. */}
-        <Show when={s().checks.note}>
-          <p class="rv-pop-note rv-ci-note" data-testid="ci-approval-note">
-            {s().checks.note}
-          </p>
-        </Show>
-        <div class="rv-gate is-quiet" data-testid="gate-optional">
-          <span class="rv-gate-ico">
-            <span
-              class={`rv-dot ${s().checks.optionalTone === "quiet" ? "is-muted" : toneClass(s().checks.optionalTone)}`}
-              aria-hidden="true"
-            />
-          </span>
-          <span>Optional checks</span>
-          <span
-            class={`n ${toneClass(s().checks.optionalTone === "ok" ? "quiet" : s().checks.optionalTone)}`}
-          >
-            {s().checks.optionalSummary}
-          </span>
-        </div>
-        <Show when={!settled(s().checks.optional)}>
-          <CheckRows rows={s().checks.optional} />
-        </Show>
-        <Show when={!s().stack.hidden}>
-          <div class="rv-pop-hr" role="separator" />
-          <div class="rv-gate" data-testid="gate-stack">
-            <span class="rv-gate-ico">
-              <StatusTile tile={{ gate: "stack", tone: s().stack.tone }} />
-            </span>
-            <span>Stack</span>
-            <span class={`n ${toneClass(s().stack.tone === "ok" ? "quiet" : s().stack.tone)}`}>
-              {s().stack.summary}
-            </span>
-          </div>
-        </Show>
+        <LandGates {...props} />
       </div>
     </div>
+  );
+}
+
+// LandGates reads each land gate out: the people and their LGTMs, the
+// required checks (and a lane's CLA check under them) and, apart, the
+// optional ones, and the stack. The review bar's status popover holds it,
+// and so does the stack overview's card for each review, which passes no
+// actions.
+export function LandGates(props: {
+  status: Status;
+  people: SignalPerson[];
+  personAction: (p: SignalPerson) => PersonAction | null;
+  checksAction?: PersonAction | null;
+  busy: boolean;
+}) {
+  const s = () => props.status;
+  // A group's rows show only while something in it is not passing.
+  const settled = (rows: CheckRow[]) => rows.every((r) => r.state === "passing");
+  return (
+    <>
+      <Show
+        when={!s().approvals.hidden}
+        fallback={
+          <div class="rv-gate is-none" data-testid="gate-approvals">
+            <span class="rv-gate-ico">
+              <NoneIcon />
+            </span>
+            <span>No approvals necessary</span>
+            <span class="n" />
+          </div>
+        }
+      >
+        <div class="rv-gate" data-testid="gate-approvals">
+          <span class="rv-gate-ico">
+            <StatusTile tile={{ gate: "approvals", tone: s().approvals.tone }} />
+          </span>
+          <span>Approvals</span>
+          <span class={`n ${toneClass(s().approvals.tone === "wait" ? "wait" : "quiet")}`}>
+            {s().approvals.detail}
+          </span>
+        </div>
+      </Show>
+      <For each={props.people}>
+        {(p) => {
+          const act = () => props.personAction(p);
+          return (
+            <div class="rv-person" classList={{ "has-act": act() !== null }} data-state={p.state}>
+              <PersonAvatar initial={p.initial} avatarUrl={p.avatarUrl} />
+              <span class="handle">{p.label}</span>
+              <span class="state">{p.stateLabel}</span>
+              <Show when={act()}>
+                {(a) => (
+                  <button
+                    type="button"
+                    class="gs-btn gs-btn-sm gs-btn-secondary"
+                    data-action={a().action}
+                    disabled={props.busy}
+                    onClick={() => a().run()}
+                  >
+                    {a().label}
+                  </button>
+                )}
+              </Show>
+            </div>
+          );
+        }}
+      </For>
+      <div class="rv-pop-hr" role="separator" />
+      <div
+        class="rv-gate"
+        classList={{ "has-act": !!props.checksAction }}
+        data-testid="gate-checks"
+      >
+        <span class="rv-gate-ico">
+          <StatusTile tile={{ gate: "checks", tone: s().checks.tone, mix: s().checks.mix }} />
+        </span>
+        <span>Required checks</span>
+        <span
+          class={`n ${toneClass(s().checks.waiting ? "wait" : s().checks.tone === "ok" ? "quiet" : s().checks.tone)}`}
+        >
+          {s().checks.summary}
+        </span>
+        <Show when={props.checksAction}>
+          {(a) => (
+            <button
+              type="button"
+              class="gs-btn gs-btn-sm gs-btn-secondary"
+              data-action={a().action}
+              disabled={props.busy}
+              onClick={() => a().run()}
+            >
+              {a().label}
+            </button>
+          )}
+        </Show>
+      </div>
+      <Show when={!settled(s().checks.required)}>
+        <CheckRows rows={s().checks.required} missingWord={s().checks.missingWord} />
+      </Show>
+      {/* The CLA reads as a required check, though no CI run reports it. */}
+      <Show when={s().claCheck}>{(c) => <CheckRows rows={[c()]} />}</Show>
+      {/* A contributor's lane or a pull request: who approved its CI on which patch, or that it runs with the repo's secrets. */}
+      <Show when={s().checks.note}>
+        <p class="rv-pop-note rv-ci-note" data-testid="ci-approval-note">
+          {s().checks.note}
+        </p>
+      </Show>
+      <div class="rv-gate is-quiet" data-testid="gate-optional">
+        <span class="rv-gate-ico">
+          <span
+            class={`rv-dot ${s().checks.optionalTone === "quiet" ? "is-muted" : toneClass(s().checks.optionalTone)}`}
+            aria-hidden="true"
+          />
+        </span>
+        <span>Optional checks</span>
+        <span
+          class={`n ${toneClass(s().checks.optionalTone === "ok" ? "quiet" : s().checks.optionalTone)}`}
+        >
+          {s().checks.optionalSummary}
+        </span>
+      </div>
+      <Show when={!settled(s().checks.optional)}>
+        <CheckRows rows={s().checks.optional} />
+      </Show>
+      <Show when={!s().stack.hidden}>
+        <div class="rv-pop-hr" role="separator" />
+        <div class="rv-gate" data-testid="gate-stack">
+          <span class="rv-gate-ico">
+            <StatusTile tile={{ gate: "stack", tone: s().stack.tone }} />
+          </span>
+          <span>Stack</span>
+          <span class={`n ${toneClass(s().stack.tone === "ok" ? "quiet" : s().stack.tone)}`}>
+            {s().stack.summary}
+          </span>
+        </div>
+      </Show>
+    </>
   );
 }
