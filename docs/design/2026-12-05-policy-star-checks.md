@@ -100,15 +100,15 @@ def push(p):
    per-review checks as `r.checks[name]`. Findings show on the diff.
 10. **`always(r)` is a floor no check can reach.** A second function whose
     `r` has no `checks`. The requirements are `always(r)` plus
-    `review(r)`; `review` can add but never remove. They show as "Always
-    required" and are never provisional.
+    `review(r)`; `review` can add but never remove. They are tagged
+    "always" and are never provisional.
 11. **A check no longer asked for is cancelled.** When a re-run of the
     script drops a running check, and no other review still needs it,
     GitStack cancels the run and the check leaves the review.
 12. **Provisional verdicts are tracked by the engine.** If `review(r)`
     read a check that hasn't finished, the verdict is provisional: the bar
-    reads "Checking: triage", and the popover leads with that and lists
-    the current needs. A land that meets the current needs still goes
+    reads "Waiting on triage", and the popover leads with that and lists
+    the current needs under "Needs now". A land that meets the current needs still goes
     through.
 13. **Findings have their own dismiss action.** Any writer can dismiss a
     finding, with a reason. The script sees who dismissed it (handle, and
@@ -141,8 +141,8 @@ def push(p):
     keys or pays for model calls.
 19. **Settings: templates, then the file.** With no `policy.star`, the
     settings page offers starting policies, each landed as a review. With
-    one, it shows the script read-only with an Edit link, beside the
-    builders.
+    one, it shows the script read-only with a link to the file in the
+    code browser, beside the builders. There is no web editor.
 
 ## Checks
 
@@ -285,7 +285,7 @@ jobs:
 - Same input as `review(r)`, without `r.checks`; reading it is a script
   error ("r.checks is not available in always(r)").
 - Its requirements are added to `review(r)`'s and marked `always`. The
-  popover lists them under "Always required".
+  popover lists them with the other needs, each tagged "always".
 - The owner bypass applies by kind, wherever a requirement came from: it
   skips `lgtms()`, `reviewers()` and `block()`, and `check()` and
   `signed()` still gate.
@@ -335,12 +335,14 @@ on the ref and runs nothing; auto-revert never fires on it.
   marked.
 - **`gs stack`** draws the ready line; `gs stack ready` and
   `gs stack draft` move it.
-- **Review page**: "Checking: triage" while provisional; "Always
-  required" in the popover; findings on the diff with Dismiss;
+- **Review page**: "Waiting on triage" while provisional; needs from
+  `always(r)` tagged "always" in the popover; findings on the diff with Dismiss;
   advisory checks from a review's own `policy.star` labeled as such.
 - **Settings**: builders (name, kind, URL or workflow, secret, token,
   timeout); starting policies when there is no script; the script,
   read-only, when there is one.
+- **`gs checks <rev>`** shows a commit's checks and results, with
+  `--wait`, for `push(p)` checks where there is no review.
 - **`gs policy check`** runs `always(r)`, `review(r)` (checks read as
   `state = "none"`) and, with `--push <ref>`, `push(p)`.
 
@@ -361,6 +363,88 @@ Joel's choices:
   message, and a detail that opens.
 - **"Policy broken" is words in neutral ink** with its own icon, in the
   ref bar, the dashboard and the commit's checks list, never red or green.
+
+Every other choice in the mocks, decided 2026-12-05:
+
+**Ready line.** Moved from a button that shows on hover on each row, and
+from the status popover. A ready review's button reads "Back to draft".
+"Draft" replaces gs's `wip` tag everywhere. Moving the line down happens
+at once with an undo toast, and cancels go out only once the toast is
+gone; undoing within that window notifies no one again. A draft review's
+node in the stack rail is dashed.
+
+**Status popover.**
+- A failing advisory check (from the review's own `policy.star`) is amber,
+  so red always means it blocks.
+- Errored or timed-out checks read "2 checks errored" in the headline and
+  the bar chip. Each has Rerun, and the group has "Rerun all".
+- A `by` naming no builder reads "Policy broken", with an "Add builder"
+  link for owners.
+- Provisional reads "Waiting on triage", with the current needs under
+  "Needs now".
+- Needs from `always(r)` sit with the other needs, tagged "always".
+- At most 5 findings, blocking ones first, then a link to the rest in the
+  diff.
+- A draft review collapses its unstarted checks to a count ("3 checks
+  start when ready").
+
+**Findings.**
+- Severities are high, medium and low (red, amber, grey); builders map
+  their own levels onto them.
+- A dismissal carries over by key, and reopens when the flagged line's
+  code changed since (a fingerprint of the line is stored with it).
+- Dismiss is visible on a collapsed finding. Findings that block start
+  expanded; the rest are one line.
+- A finding outside the diff goes in a list at the head of its file, or
+  under a "not in diff" heading for a file the review doesn't change.
+- The row names the check; its builder is in the detail.
+- A dismissed finding is dimmed, its severity struck through, with who
+  dismissed it and why. Restore is a button in its expanded row.
+
+**Dismiss.** Inline in the finding's row, with no dialog. A preset reason
+is required (false positive, accepted risk, fixed elsewhere), with
+optional text; the script reads the preset as `f.dismissed_as`. Any
+writer can dismiss, with any token; the script decides whose dismissals
+count.
+
+**Builders settings.**
+- Its own nav item, replacing "CI checks". The kind is a segmented
+  control (GitHub Actions, Buildkite, webhook).
+- Default timeouts per kind: 60 minutes for GitHub Actions, 90 for
+  Buildkite, 20 for webhook; at most 24 hours.
+- A webhook builder has a signing secret and a token, both shown once,
+  and "Send test" once saved.
+- Statuses: ok, no deliveries, last delivery failed (with the error), and
+  token expired.
+- The list shows which checks use each builder. Removing one that main's
+  `policy.star` uses asks first, naming those checks.
+- The empty state warns that checks have nothing to run only when
+  `policy.star` calls `check()`.
+
+**Policy settings.**
+- Starting policies: Solo (checks only), Team (one LGTM plus checks),
+  Agents (a person's LGTM on agent changes) and Open source (two LGTMs,
+  and the CLA in lanes). Each opens as a review.
+- They use a check name from the repo's first builder, or a commented
+  placeholder when there is none, and write `OWNERS_BYPASS = True` with a
+  one-line comment.
+- The script is shown as code only, with no generated summary.
+
+**Policy broken.** Repo owners also get a banner on the repo home until
+it is fixed. The open list gives the error, the failing line, that
+nothing ran and nothing reverts, a link to the file, and the review that
+landed the broken script. Its icon is a file with an x; in a terminal it
+is bold neutral text.
+
+**CLI.**
+- `gs stack` keeps a dashed divider between draft and ready reviews, and
+  tags each draft row.
+- `gs stack ready` and `gs stack draft` print one summary line; `-v`
+  lists each review, check and person.
+- `gs push` prints every review's verdict, in the web's words in
+  lowercase, and returns at once; `--wait` waits for provisional verdicts
+  to settle.
+- `gs checks <rev>` is new: a commit's checks and results, with `--wait`.
 
 Gaps the mocks found, and what they get:
 
