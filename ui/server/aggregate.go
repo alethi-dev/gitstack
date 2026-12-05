@@ -141,6 +141,8 @@ func loadBranchStack(ctx context.Context, reviews gitserver.ReviewReads, diffs g
 		baseSHA = manifestRow.TipSHA
 	}
 	out.BaseBranch = sv.BaseBranch
+	out.ReadyThrough = sv.ReadyThrough
+	markReadyRows(out.Reviews, sv.ReadyThrough)
 	// StackSize is the count of reviews actually resolved from the manifest,
 	// matching the React ordered.length used for the "R<n>/<size>" badge.
 	for i := range out.Reviews {
@@ -148,6 +150,22 @@ func loadBranchStack(ctx context.Context, reviews gitserver.ReviewReads, diffs g
 	}
 	out.Uncovered = uncoveredSegmentView(branch, sv.Uncovered)
 	return out, sv, nil
+}
+
+// markReadyRows sets Ready on the open rows of a stack (rows, in manifest
+// order) at or below its ready line, readyThrough.
+func markReadyRows(rows []views.OpenReviewRow, readyThrough string) {
+	var open []*store.Review
+	var at []int
+	for i, r := range rows {
+		if r.Status == store.StatusOpen {
+			open = append(open, &store.Review{ReviewID: r.ReviewID, Origin: r.Origin})
+			at = append(at, i)
+		}
+	}
+	for j, ready := range store.ReadyFlags(open, readyThrough) {
+		rows[at[j]].Ready = ready
+	}
 }
 
 // uncoveredSegmentView is the page's form of a branch's uncovered segment

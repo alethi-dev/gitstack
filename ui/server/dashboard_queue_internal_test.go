@@ -667,3 +667,41 @@ func TestDashboardStackChips(t *testing.T) {
 		t.Errorf("repo without stacks = %+v", quiet)
 	}
 }
+
+// TestEvaluateDashboardRepoReadyOnly pins the ready line on the dashboard:
+// someone else's stack shows only its ready reviews, so a requested
+// reviewer's card waits until the review is ready, and the author sees
+// their own stack whole.
+func TestEvaluateDashboardRepoReadyOnly(t *testing.T) {
+	t.Parallel()
+	alice := &users.User{ULID: qAlice, Handle: "alice"}
+	bob := &users.User{ULID: qBob, Handle: "bob"}
+	state := func(line string) dashboardRepoState {
+		r1 := qreview("R5", "bobs", 1, qBob)
+		r1.ReviewerULIDs = []string{qAlice}
+		r2 := qreview("R6", "bobs", 2, qBob)
+		r2.ReviewerULIDs = []string{qAlice}
+		st := qstate(qrepo(), stackFacts{Branch: "bobs", Reviews: []*store.Review{r1, r2}, ReadyLine: line})
+		st.ReadyOnly = true
+		return st
+	}
+
+	if items, stacks := evaluateDashboardRepo(alice, state(""), qhandle, queueNow); len(items) != 0 || len(stacks) != 0 {
+		t.Errorf("nothing ready: alice sees %q and %d stacks; want nothing", renderQueue(items), len(stacks))
+	}
+	items, stacks := evaluateDashboardRepo(alice, state("R5"), qhandle, queueNow)
+	if got := renderQueue(items); len(got) != 1 || !strings.HasPrefix(got[0], "requested|title R5|") {
+		t.Errorf("R5 ready: alice's queue = %q; want R5 requested", got)
+	}
+	if len(stacks) != 1 {
+		t.Errorf("R5 ready: alice sees %d stacks; want 1", len(stacks))
+	}
+	if _, stacks := evaluateDashboardRepo(bob, state(""), qhandle, queueNow); len(stacks) != 1 {
+		t.Errorf("bob's own stack with nothing ready: %d stacks; want 1", len(stacks))
+	}
+	whole := state("")
+	whole.ReadyOnly = false
+	if items, _ := evaluateDashboardRepo(alice, whole, qhandle, queueNow); len(items) == 0 {
+		t.Error("ReadyOnly off: alice's queue is empty; want the stack whole")
+	}
+}

@@ -113,17 +113,18 @@ func TestReviewPagesQueryCount(t *testing.T) {
 	large := newReviewPagesEnv(t, "many", 30)
 	// The most queries each page may make, which is what each makes cold.
 	// The dashboard reads the facts (the records version, the open records,
-	// the descriptions) for its repo list and again for its queue, and the
-	// signals of the open reviews in one query; warm, the facts are three
-	// version checks. The review page reads its record, the ETag's op and
-	// record versions, the branch's open records (twice), its own ops, the
-	// siblings' ops in one query and the stack's description. History reads
+	// the descriptions, the ready lines) for its repo list and again for
+	// its queue, and the signals of the open reviews in one query; warm,
+	// the facts are three version checks. The review page reads its
+	// record, the ETag's op and record versions and the stack's ready
+	// line, the branch's open records (twice), its own ops, the siblings'
+	// ops in one query and the stack's description. History reads
 	// the landed records (twice with a filter) and their signals; the stacks
 	// list the version, the records and the signals; the repo home the
 	// records (twice), the version and the signals.
 	max := map[string]int{
-		"dashboard":           8,
-		"review page":         8,
+		"dashboard":           9,
+		"review page":         9,
 		"history approved-by": 3,
 		"history approvers":   2,
 		"stacks list":         4,

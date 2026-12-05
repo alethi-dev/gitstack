@@ -31,6 +31,7 @@
         "NoiseFiles": null,
         "Origin": "",
         "OriginRef": "",
+        "Ready": false,
         "Approved": false,
         "NeedsLGTM": false
       }
@@ -47,7 +48,8 @@
     "HasManifest": true,
     "Description": "Top file, landed already.",
     "DescriptionHTML": "\u003cp\u003eTop file, landed already.\u003c/p\u003e\n",
-    "CanEditDescription": false
+    "CanEditDescription": false,
+    "ReadyThrough": ""
   },
   "branch_stack/missing": {
     "BranchName": "missing",
@@ -65,7 +67,8 @@
     "HasManifest": false,
     "Description": "",
     "DescriptionHTML": "",
-    "CanEditDescription": false
+    "CanEditDescription": false,
+    "ReadyThrough": ""
   },
   "branch_stack/solo": {
     "BranchName": "solo",
@@ -99,6 +102,7 @@
         "NoiseFiles": null,
         "Origin": "",
         "OriginRef": "",
+        "Ready": false,
         "Approved": false,
         "NeedsLGTM": false
       }
@@ -115,7 +119,8 @@
     "HasManifest": true,
     "Description": "",
     "DescriptionHTML": "",
-    "CanEditDescription": false
+    "CanEditDescription": false,
+    "ReadyThrough": ""
   },
   "branch_stack/stack": {
     "BranchName": "stack",
@@ -149,6 +154,7 @@
         "NoiseFiles": null,
         "Origin": "",
         "OriginRef": "",
+        "Ready": false,
         "Approved": false,
         "NeedsLGTM": false
       },
@@ -180,6 +186,7 @@
         "NoiseFiles": null,
         "Origin": "",
         "OriginRef": "",
+        "Ready": false,
         "Approved": false,
         "NeedsLGTM": false
       }
@@ -196,7 +203,8 @@
     "HasManifest": true,
     "Description": "Shout line two, then add the lib.\n\nThe second paragraph is detail.",
     "DescriptionHTML": "\u003cp\u003eShout line two, then add the lib.\u003c/p\u003e\n\u003cp\u003eThe second paragraph is detail.\u003c/p\u003e\n",
-    "CanEditDescription": false
+    "CanEditDescription": false,
+    "ReadyThrough": ""
   },
   "commit_landed/c1": null,
   "commit_landed/c4": {

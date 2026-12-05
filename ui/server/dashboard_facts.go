@@ -133,6 +133,15 @@ type stackFacts struct {
 	// Description is the first line of the stack description, "" when unset.
 	Description string
 	Reviews     []*store.Review
+	// ReadyLine is the review id the stack's ready line names, "" when it
+	// has none; Ready flags each of Reviews, bottom first, as at or below
+	// it (store.ReadyFlags).
+	ReadyLine string
+}
+
+// ready flags each of the stack's reviews as ready (store.ReadyFlags).
+func (sf stackFacts) ready() []bool {
+	return store.ReadyFlags(sf.Reviews, sf.ReadyLine)
 }
 
 // uncoveredFacts is a branch's uncovered segment plus who owns the branch.
@@ -261,14 +270,17 @@ func repoFactsFrom(ctx context.Context, rf gitserver.RepoFacts, rec *registry.Re
 		byBranch[rv.BranchName] = append(byBranch[rv.BranchName], rv)
 	}
 	descs := map[string]string{}
+	readyLines := map[string]string{}
 	for _, l := range rf.Stacks {
 		descs[l.Branch] = l.Description
+		readyLines[l.Branch] = l.ReadyLine
 	}
 	for branch, reviews := range byBranch {
 		sort.Slice(reviews, func(i, j int) bool { return reviews[i].PositionInStack < reviews[j].PositionInStack })
 		facts.Stacks = append(facts.Stacks, stackFacts{
 			Branch: branch, Reviews: reviews,
 			Description: strings.TrimSpace(firstLineOf(descs[branch])),
+			ReadyLine:   readyLines[branch],
 		})
 	}
 	sort.Slice(facts.Stacks, func(i, j int) bool { return facts.Stacks[i].Branch < facts.Stacks[j].Branch })

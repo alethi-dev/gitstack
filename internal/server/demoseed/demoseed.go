@@ -179,6 +179,9 @@ func Reseed(ctx context.Context, d Deps) error {
 // content and reviews, the conversations, and (with a DB) the GitHub side.
 func seedRepo(ctx context.Context, d Deps, spec *repoSpec) error {
 	if rec, ok := d.Repos.Get(ctx, Namespace, spec.Name); ok {
+		if err := healReadyLines(ctx, d, spec, rec.RepoID()); err != nil {
+			return err
+		}
 		return healPullRequest(ctx, d, spec, rec.RepoID())
 	}
 	rec, err := ensureRepo(ctx, d, spec)
@@ -201,6 +204,11 @@ func seedRepo(ctx context.Context, d Deps, spec *repoSpec) error {
 			tip := res.Commits[plan.commits[si][ri]]
 			if err := converse(ctx, d.Reviews, repoID, id, tip, st.Author, rv); err != nil {
 				return fmt.Errorf("%s conversation: %w", id, err)
+			}
+		}
+		if st.Landed == nil && len(st.Reviews) > 0 {
+			if err := markStackReady(ctx, d, repoID, res.ReviewIDs[si][len(st.Reviews)-1], st.Author); err != nil {
+				return err
 			}
 		}
 	}
@@ -227,6 +235,40 @@ func seedRepo(ctx context.Context, d Deps, spec *repoSpec) error {
 	if spec.PR {
 		if err := seedPullRequest(ctx, d, gh, spec, repoID, res.Commits[plan.mainTip], res.Commits[plan.prCommit]); err != nil {
 			return fmt.Errorf("seed pull request: %w", err)
+		}
+	}
+	return nil
+}
+
+// markStackReady puts a demo stack's ready line at top, its top review.
+// Every open demo stack is out for review, so a visitor's dashboard lists
+// it as other people's work, which only ready reviews are.
+func markStackReady(ctx context.Context, d Deps, repo gitserver.RepoID, top string, author person) error {
+	if _, err := d.Reviews.SetReadyLine(ctx, gitserver.ReadyLineRequest{
+		Repo: repo, ReviewID: top, Ready: true, ActorULID: author.ULID,
+	}); err != nil {
+		return fmt.Errorf("%s ready: %w", top, err)
+	}
+	return nil
+}
+
+// healReadyLines marks ready the open stacks of a repo seeded before
+// stacks had ready lines, so its demo dashboard does not empty out after
+// a deploy; a stack with anything ready is left as it is.
+func healReadyLines(ctx context.Context, d Deps, spec *repoSpec, repo gitserver.RepoID) error {
+	for _, st := range spec.Stacks {
+		if st.Landed != nil {
+			continue
+		}
+		rs, err := d.Reviews.ReadyReviews(ctx, repo, st.Branch)
+		if err != nil {
+			return fmt.Errorf("%s ready line: %w", st.Branch, err)
+		}
+		if rs.Ready > 0 || len(rs.Reviews) == 0 {
+			continue
+		}
+		if err := markStackReady(ctx, d, repo, rs.Reviews[len(rs.Reviews)-1].ReviewID, st.Author); err != nil {
+			return err
 		}
 	}
 	return nil

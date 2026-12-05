@@ -49,6 +49,7 @@ func seedRequestedReview(t *testing.T, opts uiserver.Options) {
 	if _, err := storetest.SaveReview(context.Background(), bare, rv, ""); err != nil {
 		t.Fatalf("SaveReview: %v", err)
 	}
+	storetest.MarkReady(t, bare, "feature-login", "R9") // out for review
 }
 
 func TestNavQueue_PopoverGroupsItemsAndRefreshesBadge(t *testing.T) {
@@ -103,6 +104,7 @@ func TestNavQueue_CapsRows(t *testing.T) {
 	for i := range 10 {
 		bare := repotest.Path(opts.RepoRoot, "acme", fmt.Sprintf("org%02d", i))
 		fixtures.SeedBranchStackWithUncoveredTip(t, bare)
+		storetest.MarkReady(t, bare, "stack", "R2") // out for review
 		commitOnMain(t, bare, map[string]string{".gitstack/policy.toml": "[approvals]\nmin_lgtms = 1\n"})
 	}
 	_, body := navGet(t, base+"/-/nav/queue", sid)
@@ -156,6 +158,7 @@ func TestNavQueue_BadgeCountsStacks(t *testing.T) {
 	base, sid, opts := dashboardFixture(t, 0, 1)
 	bare := repotest.Path(opts.RepoRoot, "acme", "org00")
 	fixtures.SeedBranchStackWithUncoveredTip(t, bare)
+	storetest.MarkReady(t, bare, "stack", "R2") // out for review
 	commitOnMain(t, bare, map[string]string{".gitstack/policy.toml": "[approvals]\nmin_lgtms = 1\n"})
 
 	_, badge := navGet(t, base+"/-/nav/queue/count", sid)

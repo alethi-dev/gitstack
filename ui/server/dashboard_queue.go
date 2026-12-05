@@ -175,6 +175,13 @@ type dashboardRepoState struct {
 	// Scripts runs each review's policy.star (factsScripts); nil runs
 	// none.
 	Scripts scriptsOf
+	// ReadyOnly shows the viewer only the ready reviews of other people's
+	// stacks (docs/design/2026-12-05-policy-star-checks.md, The ready
+	// line): the dashboard and the queue, whose cards are how requested
+	// reviewers learn of a review, so a review notifies them when it
+	// becomes ready. The viewer's own stacks show whole, as do pages
+	// about one repo's stacks.
+	ReadyOnly bool
 	// GitHubPRs is the viewer's GitHub activity on the repo's imported PRs,
 	// by review id; nil when their PR queue mode does not need it
 	// (dashboard_queue_github.go).
@@ -211,6 +218,9 @@ func evaluateDashboardRepo(viewer *users.User, st dashboardRepoState, handleOf f
 	handled := map[string]bool{}
 	for _, stack := range st.Facts.Stacks {
 		reviews := stack.Reviews
+		if st.ReadyOnly && !(signedIn && len(reviews) > 0 && reviews[0].AuthorULID == viewer.ULID) {
+			reviews = readyPrefix(stack)
+		}
 		if len(reviews) == 0 {
 			continue
 		}
@@ -395,6 +405,21 @@ func evaluateDashboardRepo(viewer *users.User, st dashboardRepoState, handleOf f
 		return a.At.After(b.At)
 	})
 	return items, stacks
+}
+
+// readyPrefix is the stack's ready reviews, bottom first. They are a
+// prefix of the stack, as the line is, except that a review synced from a
+// pull request is ready on its own (store.ReadyFlags), and the prefix
+// stops at the first review that is not ready.
+func readyPrefix(stack stackFacts) []*store.Review {
+	n := 0
+	for _, ready := range stack.ready() {
+		if !ready {
+			break
+		}
+		n++
+	}
+	return stack.Reviews[:n]
 }
 
 // reviewerQueueItem decides whether someone else's review needs the viewer:
@@ -842,6 +867,7 @@ func (s *Server) evaluateDashboard(ctx context.Context, viewer *users.User, recs
 			continue
 		}
 		ev.Users = st.Users
+		st.ReadyOnly = true
 		items, stacks := evaluateDashboardRepo(viewer, st, s.stateHandles(ctx, st), now)
 		ev.Queue = append(ev.Queue, items...)
 		if len(stacks) > 0 {

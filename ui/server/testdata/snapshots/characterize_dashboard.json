@@ -38,7 +38,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "ReadyLine": ""
         },
         {
           "Branch": "stack",
@@ -114,7 +115,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "ReadyLine": ""
         }
       ],
       "Uncovered": {
@@ -248,6 +250,7 @@
             "NoiseFiles": null,
             "Origin": "",
             "OriginRef": "",
+            "Ready": false,
             "Approved": false,
             "NeedsLGTM": false
           }
@@ -286,6 +289,7 @@
             "NoiseFiles": null,
             "Origin": "",
             "OriginRef": "",
+            "Ready": false,
             "Approved": false,
             "NeedsLGTM": false
           },
@@ -317,6 +321,7 @@
             "NoiseFiles": null,
             "Origin": "",
             "OriginRef": "",
+            "Ready": false,
             "Approved": false,
             "NeedsLGTM": false
           }
@@ -494,13 +499,15 @@
       "Lane": false,
       "OwnerRule": "",
       "Invalid": "",
+      "InvalidErr": null,
       "ScriptFailed": false,
       "Unmeetable": false,
       "UnknownPusher": false,
       "OwnersBypass": true,
       "Script": false,
       "Unmet": null,
-      "Warnings": null
+      "Warnings": null,
+      "WarnNeeds": null
     },
     "R2": {
       "Code": "no_lgtm",
@@ -515,13 +522,15 @@
       "Lane": false,
       "OwnerRule": "",
       "Invalid": "",
+      "InvalidErr": null,
       "ScriptFailed": false,
       "Unmeetable": false,
       "UnknownPusher": false,
       "OwnersBypass": true,
       "Script": false,
       "Unmet": null,
-      "Warnings": null
+      "Warnings": null,
+      "WarnNeeds": null
     },
     "R3": {
       "Code": "no_lgtm",
@@ -536,13 +545,15 @@
       "Lane": false,
       "OwnerRule": "",
       "Invalid": "",
+      "InvalidErr": null,
       "ScriptFailed": false,
       "Unmeetable": false,
       "UnknownPusher": false,
       "OwnersBypass": true,
       "Script": false,
       "Unmet": null,
-      "Warnings": null
+      "Warnings": null,
+      "WarnNeeds": null
     }
   },
   "stacks/anonymous": [

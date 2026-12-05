@@ -23,6 +23,9 @@ type OpenReviewRow struct {
 	NoiseFiles []ReviewNoiseFile
 	Origin     string // "" native, "github-pr" PR-synced
 	OriginRef  string // PR number when Origin == "github-pr"
+	// Ready is set by the branch stack page for an open review at or below
+	// its stack's ready line; other pages leave it false.
+	Ready bool
 	// Approved is set by the review page's stack rail when the review meets
 	// the approval policy and someone other than the author holds an active
 	// LGTM; other pages leave it false.
