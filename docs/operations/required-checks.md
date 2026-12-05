@@ -4,36 +4,26 @@ GitStack gates landing on checks reported for the exact commit at the top of
 the batch being landed. Failing, running, and not-yet-reported checks all block
 landing. Results for older patchsets do not count.
 
-Required checks are configured in the `[checks]` table of
-`.gitstack/policy.toml` on the default branch, the repository's landing policy
-(see [landing-policy.md](landing-policy.md), which also covers approvals).
-`.gitstack/checks.toml` with the same keys at the top level still works: it
-applies whenever `policy.toml` has no `[checks]` table, or only an empty one.
-When both define checks, `policy.toml` wins and the repo settings page says
-`checks.toml` is ignored.
+The required checks are the `check(name)` requirements `.gitstack/policy.star`
+on the default branch returns for each review (see
+[landing-policy.md](landing-policy.md), which also covers approvals): a land
+needs the union of the names its batch's reviews ask for. Without a
+`policy.star` no checks are required. The `[checks]` table of
+`.gitstack/policy.toml` keeps two keys, `enabled` and `dispatch`; its old
+`required` key, and `.gitstack/checks.toml`, are retired and make the policy
+invalid.
 
-Repositories with an enabled GitHub mirror use this gate by default once the
-policy names required checks. A mirrored repository with no required checks
-configured has nothing to enforce, so the gate stays off and landing is not
-blocked. Repos without a mirror keep the historical behavior unless they opt
-in:
-
-```toml
-# .gitstack/policy.toml
-[checks]
-enabled = true
-required = ["Build", "Test"]
+```python
+# .gitstack/policy.star
+def review(r):
+    return [check("Build"), check("Test")]
 ```
 
-Both files are owner-controlled: a review that changes either needs an owner's
+A check the script names is enforced whether or not the repo has CI or a
+mirror. `[checks] enabled = false` turns the gate off even when the script
+names checks; unset, the gate is on when some review asks for one. Both
+files are owner-controlled: a review that changes either needs an owner's
 LGTM.
-
-`required` must contain every check name that protects landing. On a mirrored
-repository, listing required checks is enough; the `enabled` key is optional.
-An explicit `enabled = true` with no required names fails closed until the
-names are added; a repository owner can use the emergency override while
-bootstrapping such a policy. Set `enabled = false` to opt out explicitly even
-when required names are listed.
 
 Check names are exact. When a workflow adds, removes, or renames a required
 check, update the policy in coordination with the workflow change. Otherwise the

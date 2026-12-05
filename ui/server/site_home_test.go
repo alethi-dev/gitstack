@@ -91,8 +91,8 @@ func TestRoot_AnonymousHomepage(t *testing.T) {
 	if got := doc.One(`#open .hm-lic-row`).Text(); !strings.Contains(got, "AGPL-3.0") || !strings.Contains(got, "Apache-2.0") {
 		t.Errorf("open source licenses = %q", got)
 	}
-	// The landing rules section's stack says what its path rule holds.
-	doc.AssertText(`#rules [data-ln="18"]`, "R2 review migrations: plans needs an owner's LGTM (migrations/**)")
+	// The landing rules section's stack says what its owner rule holds.
+	doc.AssertText(`#rules [data-ln="13"]`, "R2 review migrations: plans needs an owner's LGTM (migrations)")
 	// The server renders the final frame of every animation: the terminals
 	// carry their whole transcript, the mid-stack rail its last step.
 	doc.AssertText(`#midstack [data-ln="7"] [data-ln-text]`, "gs top")

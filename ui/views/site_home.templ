@@ -918,7 +918,7 @@ templ homeSyncCell(tag, label string, twin bool, delay int) {
 // ── Landing rules ───────────────────────────────────────────────────────
 
 templ homeRulesLede() {
-	Rules in <code>.gitstack/policy.toml</code> set the approvals each path needs and the checks that must pass on the exact commits being landed. A migration can wait for an owner while a docs fix lands on its checks alone.
+	Rules in <code>.gitstack/policy.star</code> set the approvals each path needs and the checks that must pass on the exact commits being landed. A migration can wait for an owner while a docs fix lands on its checks alone.
 }
 
 // homeRules shows a landing policy beside the stack it governs: a path
@@ -927,7 +927,7 @@ templ homeRulesLede() {
 templ homeRules() {
 	@homeStage("rules", "head", "You decide what lands.", homeRulesLede(), nil, nil) {
 		<div class="hm-rules-terms hm-rv" style="--d: 160ms">
-			@homeTerm(homeRulesPolicy, 0, "billing-service", ".gitstack/policy.toml")
+			@homeTerm(homeRulesPolicy, 0, "billing-service", ".gitstack/policy.star")
 			@homeTerm(homeRulesStack, len(homeRulesPolicy), "billing-service", "add-plans")
 		</div>
 	}

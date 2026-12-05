@@ -163,34 +163,29 @@ type homeTermLine struct {
 func homeOut(segs ...homeTermSeg) homeTermLine { return homeTermLine{Segs: segs} }
 func seg(c, t string) homeTermSeg              { return homeTermSeg{c, t} }
 
-// homeRulesPolicy is the landing rules section's policy.toml, in the keys
-// the server reads (docs/operations/landing-policy.md).
+// homeRulesPolicy is the landing rules section's policy.star, in the
+// builtins the server reads (docs/operations/landing-policy.md).
 var homeRulesPolicy = []homeTermLine{
-	homeOut(seg("b", "[checks]")),
-	homeOut(seg("", "required = "), seg("g", `["build-and-test", "lint"]`)),
+	homeOut(seg("b", "def"), seg("", " review(r):")),
+	homeOut(seg("", "    reqs = [check("), seg("g", `"build-and-test"`), seg("", "), check("), seg("g", `"lint"`), seg("", ")]")),
 	homeOut(seg("", " ")),
-	homeOut(seg("b", "[approvals]")),
-	homeOut(seg("", "min_lgtms = 1")),
+	homeOut(seg("c", "    # migrations and auth wait for an owner")),
+	homeOut(seg("b", "    if"), seg("", " r.touches("), seg("g", `"migrations/**"`), seg("", ", "), seg("g", `"internal/auth/**"`), seg("", "):")),
+	homeOut(seg("b", "        return"), seg("", " reqs + [lgtms(1, by = OWNERS, reason = "), seg("g", `"migrations"`), seg("", ")]")),
 	homeOut(seg("", " ")),
-	homeOut(seg("c", "# migrations and auth wait for an owner")),
-	homeOut(seg("b", "[[approvals.rules]]")),
-	homeOut(seg("", "paths = "), seg("g", `["migrations/**", "internal/auth/**"]`)),
-	homeOut(seg("", "min_lgtms = 1")),
-	homeOut(seg("", "owner_lgtm = true")),
-	homeOut(seg("", " ")),
-	homeOut(seg("c", "# docs land once the checks pass")),
-	homeOut(seg("b", "[[approvals.rules]]")),
-	homeOut(seg("", "paths = "), seg("g", `["docs/**"]`)),
-	homeOut(seg("", "min_lgtms = 0")),
+	homeOut(seg("c", "    # docs land once the checks pass")),
+	homeOut(seg("b", "    if"), seg("", " all([f.path.startswith("), seg("g", `"docs/"`), seg("", ") "), seg("b", "for"), seg("", " f "), seg("b", "in"), seg("", " r.files]):")),
+	homeOut(seg("b", "        return"), seg("", " reqs")),
+	homeOut(seg("b", "    return"), seg("", " reqs + [lgtms(1)]")),
 }
 
 // homeRulesStack is the stack under that policy, as gs stack prints it: a
-// review the path rule holds names the rule by its first glob, in the
-// column where an approved review shows its LGTMs.
+// review the owner rule holds names its reason, in the column where an
+// approved review shows its LGTMs.
 var homeRulesStack = []homeTermLine{
 	{Cmd: "gs stack"},
 	homeOut(seg("b", ">"), seg("", " R3  "), seg("g", "ready "), seg("", "  docs: plans guide")),
-	homeOut(seg("", "  R2  "), seg("o", "review"), seg("", "  migrations: plans    "), seg("a nw", "needs an owner's LGTM (migrations/**)")),
+	homeOut(seg("", "  R2  "), seg("o", "review"), seg("", "  migrations: plans    "), seg("a nw", "needs an owner's LGTM (migrations)")),
 	homeOut(seg("", "  R1  "), seg("g", "ready "), seg("", "  billing: plan model  "), seg("g nw", "LGTM 1")),
 	homeOut(seg("", " ")),
 	homeOut(seg("c", "# an owner approves R2, then")),
