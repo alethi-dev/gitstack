@@ -91,9 +91,7 @@ templ RepoHome(data RepoHomeData) {
 							}
 						</div>
 					</div>
-					if data.Tagline != "" {
-						<p class="col-span-2 m-0 -mt-3 text-[14px] leading-normal text-console-ink-65 max-console:col-span-1 max-console:-mt-2" data-repo-tagline>{ data.Tagline }</p>
-					}
+					@repoMetaLine(data)
 
 					if data.ReadmeBranch != "" {
 						@repoRefBar(data)
@@ -103,20 +101,26 @@ templ RepoHome(data RepoHomeData) {
 						if data.ReadmeBranch == "" {
 							@repoEmptyPanel(data)
 						} else {
-							<section class="overflow-hidden border border-console-line-strong rounded-lg bg-console-bg-1" data-testid="repo-readme">
-								<div class="flex items-center gap-2 px-[18px] py-3 border-b border-console-line">
-									@icoFile("w-3.5 h-3.5 shrink-0 text-console-ink-50")
-									if data.Readme.Found {
-										<a class="readme-file min-w-0 overflow-hidden text-console-ink-95 font-console-mono text-[13px] text-ellipsis whitespace-nowrap hover:text-console-blue" href={ templ.URL(data.Readme.URL) } data-readme-file>{ data.Readme.Path }</a>
-									} else {
-										<span class="text-console-ink-95 font-console-mono text-[13px]">README.md</span>
-									}
-									<span class="ml-auto shrink-0 text-console-ink-50 font-console-mono text-[11px]">on { data.ReadmeBranch }</span>
-									if data.Readme.Found {
-										<span class="right shrink-0 text-console-ink-50 font-console-mono text-[11px]" data-readme-size>{ formatSize(data.Readme.Size) }</span>
-									}
-								</div>
-								if data.Readme.Found && !data.Readme.Binary && !data.Readme.TooLarge {
+							<section id={ RepoReadmeAnchor } class="scroll-mt-8 overflow-hidden border border-console-line-strong rounded-lg bg-console-bg-1 max-console:scroll-mt-6" data-testid="repo-readme">
+								if len(data.Licenses) > 0 {
+									@repoDocSwitchHeader(data)
+								} else {
+									<div class="flex items-center gap-2 px-[18px] py-3 border-b border-console-line">
+										@icoFile("w-3.5 h-3.5 shrink-0 text-console-ink-50")
+										if data.Readme.Found {
+											<a class="readme-file min-w-0 overflow-hidden text-console-ink-95 font-console-mono text-[13px] text-ellipsis whitespace-nowrap hover:text-console-blue" href={ templ.URL(data.Readme.URL) } data-readme-file>{ data.Readme.Path }</a>
+										} else {
+											<span class="text-console-ink-95 font-console-mono text-[13px]">README.md</span>
+										}
+										<span class="ml-auto shrink-0 text-console-ink-50 font-console-mono text-[11px]">on { data.ReadmeBranch }</span>
+										if data.Readme.Found {
+											<span class="right shrink-0 text-console-ink-50 font-console-mono text-[11px]" data-readme-size>{ formatSize(data.Readme.Size) }</span>
+										}
+									</div>
+								}
+								if data.License != nil {
+									@repoPanelLicense(data)
+								} else if data.Readme.Found && !data.Readme.Binary && !data.Readme.TooLarge {
 									<article class="c__rp-md w-[min(100%,110ch)] mx-auto px-10 pt-7 pb-10 text-console-ink-80 font-sans text-[14.5px] leading-[1.65] max-console:px-5 max-console:pt-[22px] max-console:pb-7" { userContentAttrs()... }>
 										@templ.Raw(data.Readme.HTML)
 									</article>

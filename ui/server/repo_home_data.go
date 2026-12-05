@@ -24,10 +24,12 @@ import (
 
 var errUnknownRepoBranch = errors.New("unknown repo branch")
 
-// git reads the repo's refs, commits and README; rv is the review state
-// (stack lines, uncovered commits, stack descriptions, approvals). head is
-// the branch HEAD names (headBranch), from the same read of the refs.
-func loadRepoHomeData(ctx context.Context, git gitserver.Reads, repo gitserver.RepoID, visibility, csrf, requestedBranch, defaultBranch string, agg *views.OpenReviewsByBranch, rv repoHomeReviews) (data views.RepoHomeData, head string, err error) {
+// git reads the repo's refs, commits, README and license files; rv is the
+// review state (stack lines, uncovered commits, stack descriptions,
+// approvals). doc is the license file the README panel shows instead of
+// the README ("" or an unknown name shows the README). head is the branch
+// HEAD names (headBranch), from the same read of the refs.
+func loadRepoHomeData(ctx context.Context, git gitserver.Reads, repo gitserver.RepoID, visibility, csrf, requestedBranch, doc, defaultBranch string, agg *views.OpenReviewsByBranch, rv repoHomeReviews) (data views.RepoHomeData, head string, err error) {
 	ns, name := repo.Namespace, repo.Name
 	st, err := loadRepoHomeBranchState(ctx, git, repo, requestedBranch, defaultBranch, agg, rv)
 	if err != nil {
@@ -60,10 +62,20 @@ func loadRepoHomeData(ctx context.Context, git gitserver.Reads, repo gitserver.R
 
 	if primaryBranch != "" {
 		rctx, endSpan := tracing.Start(ctx, "repohome.readme")
-		if ct, err := openCodeTree(rctx, git, repo, primaryBranch); err == nil {
-			data.Readme = loadReadme(rctx, ct, ns, name, nil)
+		ct, err := openCodeTree(rctx, git, repo, primaryBranch)
+		var root []TreeEntry
+		if err == nil {
+			if tree, err := ct.list(rctx, "", false); err == nil {
+				root = tree.Entries
+				data.Readme = loadReadme(rctx, ct, ns, name, root)
+			}
 		}
 		endSpan()
+		if root != nil {
+			lctx, endSpan := tracing.Start(ctx, "repohome.license")
+			loadRepoHomeLicenses(lctx, ct, &data, root, requestedBranch, doc)
+			endSpan()
+		}
 		for _, row := range st.rows {
 			if row.Name == primaryBranch {
 				data.PrimaryCommit = row.LatestCommit

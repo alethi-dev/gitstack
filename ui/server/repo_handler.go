@@ -57,7 +57,7 @@ func (s *Server) handleRepoHome(w http.ResponseWriter, r *http.Request) {
 	}
 	reqSpan.SetAttributes(attribute.Int("repohome.open_reviews", totalOpenReviews(agg)))
 	requestedBranch := strings.TrimSpace(r.URL.Query().Get("branch"))
-	data, head, err := loadRepoHomeData(ctx, s.opts.Git, rec.RepoID(), string(rec.Visibility), csrf, requestedBranch, rec.BaseBranch(), agg,
+	data, head, err := loadRepoHomeData(ctx, s.opts.Git, rec.RepoID(), string(rec.Visibility), csrf, requestedBranch, r.URL.Query().Get("doc"), rec.BaseBranch(), agg,
 		s.loadRepoHomeReviews(ctx, rec, agg))
 	data.Archived = rec.Archived()
 	if err != nil {

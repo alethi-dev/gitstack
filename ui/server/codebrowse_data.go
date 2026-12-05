@@ -164,7 +164,15 @@ func LoadBlobMarkdown(ctx context.Context, git gitserver.Reads, repo gitserver.R
 
 // readBlob reads the blob at path into memory, up to maxBlobBytes.
 func (t *codeTree) readBlob(ctx context.Context, path string) (data []byte, blobSHA, mode string, err error) {
-	info, rd, err := t.git.OpenBlob(ctx, t.blobRequest(path))
+	return t.readBlobMax(ctx, path, maxBlobBytes)
+}
+
+// readBlobMax reads the blob at path into memory, refusing one larger
+// than maxBytes with ErrBlobTooLarge before reading it.
+func (t *codeTree) readBlobMax(ctx context.Context, path string, maxBytes int64) (data []byte, blobSHA, mode string, err error) {
+	req := t.blobRequest(path)
+	req.MaxBytes = maxBytes
+	info, rd, err := t.git.OpenBlob(ctx, req)
 	if err != nil {
 		return nil, "", "", err
 	}

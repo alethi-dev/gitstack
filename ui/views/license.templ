@@ -1,0 +1,204 @@
+package views
+
+import "github.com/alethi-dev/gitstack/internal/licenseinfo"
+
+// RepoReadmeAnchor is the id of the repo home's README panel. The links
+// that switch its document end with it, so the panel stays in view.
+const RepoReadmeAnchor = "repo-readme"
+
+// repoMetaLine is the line under the repo's name: its tagline, then its
+// license files. Without a license file it is the tagline alone, as it
+// always was; without either it is nothing.
+templ repoMetaLine(data RepoHomeData) {
+	if len(data.Licenses) == 0 {
+		if data.Tagline != "" {
+			<p class="col-span-2 m-0 -mt-3 text-[14px] leading-normal text-console-ink-65 max-console:col-span-1 max-console:-mt-2" data-repo-tagline>{ data.Tagline }</p>
+		}
+	} else {
+		<div class="col-span-2 -mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[14px] leading-normal text-console-ink-65 max-console:col-span-1 max-console:-mt-2" data-repo-tagline>
+			if data.Tagline != "" {
+				<span data-repo-tagline-text>{ data.Tagline }</span>
+			}
+			@repoLicenseLinks(data.Licenses)
+		</div>
+	}
+}
+
+// repoLicenseLinks is the meta line's license: the scale mark and the
+// license's id, or with several licenses one mark and their ids, comma
+// separated. Each id selects its license in the README panel.
+templ repoLicenseLinks(licenses []RepoLicense) {
+	if len(licenses) == 1 {
+		<a class={ repoLicenseLinkClass() + " gap-1.5" } href={ templ.URL(licenses[0].URL) } data-repo-license={ licenses[0].Path }>
+			@icoScale("relative -top-[0.5px] h-[13px] w-[13px] shrink-0 self-center")
+			<span>{ licenses[0].Label() }</span>
+		</a>
+	} else {
+		<span class="inline-flex items-center whitespace-nowrap">
+			<span class="mr-1.5 inline-flex text-console-ink-50">
+				@icoScale("relative -top-[0.5px] h-[13px] w-[13px] shrink-0")
+			</span>
+			for i, l := range licenses {
+				if i > 0 {
+					<span class="mr-[7px] font-console-mono text-[12px] text-console-ink-38">,</span>
+				}
+				<a class={ repoLicenseLinkClass() } href={ templ.URL(l.URL) } data-repo-license={ l.Path }>{ l.Label() }</a>
+			}
+		</span>
+	}
+}
+
+// repoLicenseLinkClass styles a license link in the meta line.
+func repoLicenseLinkClass() string {
+	return "inline-flex items-center whitespace-nowrap font-console-mono text-[12px] leading-[18px] text-console-ink-50 no-underline hover:text-console-blue hover:no-underline"
+}
+
+// repoDocSwitchHeader is the README panel's header when the repo has a
+// license file: a switch between the README and each license, then the
+// branch and the shown document's size.
+templ repoDocSwitchHeader(data RepoHomeData) {
+	<div class="flex flex-wrap items-center gap-x-2.5 gap-y-2 py-2 pr-3 pl-3.5 border-b border-console-line">
+		<nav class={ blobViewSwitchClass() + " min-w-0 max-w-full flex-wrap" } aria-label="Repository documents" data-repo-docs>
+			<a
+				class={ docTabClass(data.License == nil) }
+				href={ templ.URL(data.ReadmeDocURL) }
+				data-repo-doc="readme"
+				if data.License == nil {
+					aria-current="page"
+				}
+			>
+				if data.Readme.Found {
+					{ data.Readme.Path }
+				} else {
+					README.md
+				}
+			</a>
+			for _, l := range data.Licenses {
+				<a
+					class={ docTabClass(l.Selected) }
+					href={ templ.URL(l.URL) }
+					data-repo-doc={ l.Path }
+					if l.Selected {
+						aria-current="page"
+					}
+				>{ l.Label() }</a>
+			}
+		</nav>
+		<span class="ml-auto inline-flex shrink-0 items-center gap-2 font-console-mono text-[11px] text-console-ink-50">
+			<span>on { data.ReadmeBranch }</span>
+			if data.License != nil {
+				if data.License.Size > 0 {
+					<span data-readme-size>{ formatSize(data.License.Size) }</span>
+				}
+			} else if data.Readme.Found {
+				<span data-readme-size>{ formatSize(data.Readme.Size) }</span>
+			}
+		</span>
+	</div>
+}
+
+// docTabClass is a segment of the README panel's document switch.
+func docTabClass(active bool) string {
+	if active {
+		return "c__blob-tab c__blob-tab--active whitespace-nowrap"
+	}
+	return "c__blob-tab whitespace-nowrap"
+}
+
+// repoPanelLicense is the README panel's body with a license selected.
+templ repoPanelLicense(data RepoHomeData) {
+	if data.License.Binary {
+		@repoPanelNote(data.License.Path + " exists on " + data.ReadmeBranch + ", but it is binary.")
+	} else if data.License.TooLarge {
+		@repoPanelNote(data.License.Path + " exists on " + data.ReadmeBranch + ", but it is too large to render inline.")
+	} else if data.License.Doc.Path == "" {
+		@repoPanelNote(data.License.Path + " could not be read on " + data.ReadmeBranch + ".")
+	} else {
+		@LicenseDocument(data.License.Doc)
+	}
+}
+
+templ repoPanelNote(text string) {
+	<p class="c__rp-empty m-0 px-8 pt-[30px] pb-9 text-console-ink-50 font-console-mono text-xs max-console:px-5 max-console:pt-[22px] max-console:pb-7">{ text }</p>
+}
+
+// LicenseDocument is a license file read as a document: the summary of
+// what its license permits, requires and excludes (when the license is
+// known), then its text reflowed to the page. The repo home's README
+// panel and the code browser's license preview both show it.
+templ LicenseDocument(doc LicenseDoc) {
+	<div data-license-doc={ doc.Path }>
+		if doc.HasRules {
+			@licenseSummary(doc)
+		}
+		if doc.MarkdownHTML != "" {
+			<article class="c__rp-md w-[min(100%,110ch)] mx-auto px-10 pt-7 pb-10 text-console-ink-80 font-sans text-[14.5px] leading-[1.65] max-console:px-5 max-console:pt-[22px] max-console:pb-7" { userContentAttrs()... } data-license-text>
+				@templ.Raw(doc.MarkdownHTML)
+			</article>
+		} else {
+			<div class="mx-auto w-[min(100%,76ch)] px-10 pt-[30px] pb-11 font-sans text-[14.5px] leading-[1.65] text-console-ink-80 max-console:px-5 max-console:pt-[22px] max-console:pb-7" data-license-text>
+				for _, b := range doc.Blocks {
+					switch b.Kind {
+						case licenseinfo.Centered:
+							<div class="mb-3">
+								for i, line := range b.Lines {
+									<p class={ "m-0 mb-0.5 text-center text-console-ink-95", templ.KV("text-[20px] font-semibold", b.Title && i == 0) }>{ line }</p>
+								}
+							</div>
+						case licenseinfo.Caption:
+							<p class="mx-0 mt-[26px] mb-3.5 font-console-mono text-[11.5px] tracking-[0.08em] text-console-ink-50">{ b.Text }</p>
+						case licenseinfo.Section:
+							<p class="mx-0 mt-[22px] mb-3.5 font-semibold text-console-ink-95">{ b.Text }</p>
+						default:
+							<p class="m-0 mb-3.5">{ b.Text }</p>
+					}
+				}
+			</div>
+		}
+	</div>
+}
+
+// licenseSummary is the license's name and id over three columns: what
+// it permits, requires and excludes. The file is named when the repo has
+// more than one license file.
+templ licenseSummary(doc LicenseDoc) {
+	<div class="mx-auto w-[min(100%,76ch)] border-b border-console-line px-10 pt-[30px] pb-[26px] text-[14.5px] max-console:px-5 max-console:pt-[22px]" data-license-summary>
+		<div class="flex flex-wrap items-center gap-2.5">
+			<h2 class="m-0 font-sans text-[20px] leading-[1.3] font-semibold text-console-ink-95">{ doc.Rules.Name }</h2>
+			<span class="inline-block rounded-[3px] border border-console-line-strong px-1.5 font-console-mono text-[11px] leading-[18px] text-console-ink-65" data-license-spdx>{ doc.ID }</span>
+			if doc.ShowFile {
+				<span class="ml-auto font-console-mono text-[11.5px] text-console-ink-50">{ doc.Path }</span>
+			}
+		</div>
+		<div class="mt-[22px] grid grid-cols-3 gap-6 max-console:grid-cols-1 max-console:gap-[18px]">
+			@licenseRuleColumn("Permits", doc.Rules.Permits, "permits")
+			@licenseRuleColumn("Requires", doc.Rules.Requires, "requires")
+			@licenseRuleColumn("Excludes", doc.Rules.Excludes, "excludes")
+		</div>
+	</div>
+}
+
+// licenseRuleColumn is one column of the summary; kind picks its mark.
+templ licenseRuleColumn(title string, items []string, kind string) {
+	<div data-license-rules={ kind }>
+		<h3 class="m-0 mb-[9px] font-console-mono text-[11px] font-normal tracking-[0.12em] text-console-ink-50 uppercase">{ title }</h3>
+		<ul class="m-0 grid list-none gap-1.5 p-0">
+			for _, item := range items {
+				<li class="flex items-center gap-2 text-[13px] leading-[1.4] text-console-ink-80">
+					switch kind {
+						case "permits":
+							@icoCheck("h-3 w-3 shrink-0 text-console-add")
+						case "requires":
+							@icoInfo("h-3 w-3 shrink-0 text-console-blue")
+						default:
+							@icoX("h-3 w-3 shrink-0 text-console-del")
+					}
+					{ item }
+				</li>
+			}
+			if len(items) == 0 {
+				<li class="text-[13px] leading-[1.4] text-console-ink-50">None</li>
+			}
+		</ul>
+	</div>
+}

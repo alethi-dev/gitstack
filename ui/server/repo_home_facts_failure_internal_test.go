@@ -35,11 +35,11 @@ func TestRepoHomeDegradesWhenFactsFail(t *testing.T) {
 		reviews:  s.reviews(), repo: repotest.RepoID(ns, name),
 	}
 	for _, branch := range []string{"", "stack", "landed-top", "solo"} {
-		want, _, err := loadRepoHomeData(ctx, s.opts.Git, repotest.RepoID(ns, name), "private", "csrf", branch, "main", agg, readable)
+		want, _, err := loadRepoHomeData(ctx, s.opts.Git, repotest.RepoID(ns, name), "private", "csrf", branch, "", "main", agg, readable)
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, _, err := loadRepoHomeData(ctx, s.opts.Git, repotest.RepoID(ns, name), "private", "csrf", branch, "main", agg, failed)
+		got, _, err := loadRepoHomeData(ctx, s.opts.Git, repotest.RepoID(ns, name), "private", "csrf", branch, "", "main", agg, failed)
 		if err != nil {
 			t.Fatalf("branch %q: facts failure failed the page: %v", branch, err)
 		}

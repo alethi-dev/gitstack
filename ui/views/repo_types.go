@@ -1,5 +1,7 @@
 package views
 
+import "github.com/alethi-dev/gitstack/internal/licenseinfo"
+
 // OpenReviewRow is the templ-ready projection of one open review on the
 // repo home page. Mirrors the fields the deleted React OpenReviewsByBranch
 // row consumed.
@@ -99,6 +101,16 @@ type RepoHomeData struct {
 	Tagline       string
 	ReadmeBranch  string
 	PrimaryBranch string
+	// Licenses are the license files at the root of ReadmeBranch (at most
+	// licenseinfo.MaxFiles), shown in the meta line and the README panel's
+	// switch; none leaves both as they are without a license.
+	Licenses []RepoLicense
+	// ReadmeDocURL is the repo home with the README selected in the
+	// panel's switch (the shown branch kept).
+	ReadmeDocURL string
+	// License is the license file the panel shows instead of the README
+	// (?doc=<path>); nil shows the README.
+	License *RepoHomeLicense
 	// PrimaryCommit is the latest commit on the selected branch. Rendered in
 	// the branch context bar above the README so switching branches is visible
 	// even when the README content is identical across branches.
@@ -268,6 +280,56 @@ type RepoHomeReadme struct {
 	Found    bool
 	Binary   bool
 	TooLarge bool
+}
+
+// RepoLicense is one license file at the repo root.
+type RepoLicense struct {
+	// Path is the file's name (it sits at the root).
+	Path string
+	// ID is its SPDX id, "" when the text matched no known license.
+	ID string
+	// URL is the repo home with this license selected in the panel.
+	URL string
+	// Selected marks the license the panel shows.
+	Selected bool
+}
+
+// Label is how the license reads in the meta line and the switch: its
+// SPDX id, or the file name when it is unrecognized.
+func (l RepoLicense) Label() string {
+	if l.ID != "" {
+		return l.ID
+	}
+	return l.Path
+}
+
+// RepoHomeLicense is the license file shown in the README panel.
+type RepoHomeLicense struct {
+	Path     string
+	Size     int64
+	Binary   bool
+	TooLarge bool
+	Doc      LicenseDoc
+}
+
+// LicenseDoc is a license file read as a document: a summary of its
+// rules when the license is known, then its text.
+type LicenseDoc struct {
+	Path string
+	// ID is the SPDX id, "" when unrecognized.
+	ID string
+	// Rules is the license's summary; HasRules is false for an
+	// unrecognized license or one the rules table does not cover, which
+	// shows just the text.
+	Rules    licenseinfo.Rules
+	HasRules bool
+	// ShowFile names the file in the summary, for a repo with more than
+	// one license file.
+	ShowFile bool
+	// Blocks is the reflowed plain text; MarkdownHTML replaces it for a
+	// markdown license file (LICENSE.md), rendered like a README.
+	Blocks       []licenseinfo.Block
+	MarkdownHTML string
 }
 
 type RepoHomeCommit struct {

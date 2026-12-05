@@ -31,7 +31,7 @@ func TestRepoHomeStepSpansHoldTheirGitReads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := loadRepoHomeData(ctx, s.opts.Git, repotest.RepoID(ns, name), "private", "csrf", "", "main", agg,
+	if _, _, err := loadRepoHomeData(ctx, s.opts.Git, repotest.RepoID(ns, name), "private", "csrf", "", "", "main", agg,
 		s.loadRepoHomeReviews(ctx, &fx.Rec, agg)); err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestRepoHomeStepSpansHoldTheirGitReads(t *testing.T) {
 	for _, sp := range rec.Ended() {
 		byName[sp.Name()] = append(byName[sp.Name()], sp)
 	}
-	for _, step := range []string{"repohome.facts", "repohome.approvals", "repohome.refs", "repohome.branch_tips", "repohome.reviewable", "repohome.readme"} {
+	for _, step := range []string{"repohome.facts", "repohome.approvals", "repohome.refs", "repohome.branch_tips", "repohome.reviewable", "repohome.readme", "repohome.license"} {
 		spans := byName[step]
 		if len(spans) != 1 {
 			t.Errorf("%d %s spans, want 1", len(spans), step)

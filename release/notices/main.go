@@ -194,7 +194,9 @@ func read(name, kind, dir string) (entry, error) {
 	}
 	var licenses []string
 	for _, f := range files {
-		if f.IsDir() || !licenseFile.MatchString(f.Name()) {
+		// A Go source file can carry a license-like name (licensecheck's
+		// license.go); it is code, not a notice.
+		if f.IsDir() || !licenseFile.MatchString(f.Name()) || strings.HasSuffix(f.Name(), ".go") {
 			continue
 		}
 		raw, err := os.ReadFile(filepath.Join(dir, f.Name()))
