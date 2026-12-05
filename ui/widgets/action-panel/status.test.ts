@@ -496,7 +496,10 @@ describe("reviewStatus, a pull request's CI approval", () => {
     expect(tones(s)).toEqual(["approvals:bad", "checks:ok", "stack:ok"]);
     expect([s.headline, s.headTone, s.chip]).toEqual(["Blocked by policy", "bad", "blocked"]);
     expect(s.approvals.detail).toBe("Blocked");
-    expect(s.approvals.blocked).toBe("Schema queries changed without a migration");
+    // An older server sends no needs: the summary is the one block.
+    expect(s.approvals.needs).toEqual([
+      { text: "Schema queries changed without a migration", block: true },
+    ]);
   });
 
   it("a policy.star block below this review names the review", () => {
@@ -518,13 +521,59 @@ describe("reviewStatus, a pull request's CI approval", () => {
     );
     expect(s.approvals.tone).toBe("bad");
     expect(s.headline).toBe("Blocked by policy on R23");
-    expect(s.approvals.blocked).toBe("this review's policy.star fails: boom");
+    expect(s.approvals.needs).toEqual([
+      { text: "this review's policy.star fails: boom", block: true },
+    ]);
+  });
+
+  it("lists each need of a blocked review, blocks marked", () => {
+    const needs = [
+      { text: "Key material committed: deploy.pem", block: true },
+      { text: "needs an LGTM" },
+    ];
+    const s = reviewStatus(
+      agg({
+        stack_approved: { R22: true, R23: true, R24: false },
+        approval: approval(0, 1, {
+          approved: false,
+          policy_blocked: true,
+          summary: "Key material committed: deploy.pem; needs an LGTM",
+          needs,
+        }),
+      }),
+      caps({ can_land: false, land_blocked_by: "policy_blocked" }),
+      "R24",
+    );
+    expect(s.approvals.needs).toEqual(needs);
+  });
+
+  it("lists the needs of an unapproved review only when there is more than one", () => {
+    const two = [{ text: "needs an LGTM" }, { text: "needs an LGTM (agent change)" }];
+    const st = (needs: { text: string }[]) =>
+      reviewStatus(
+        agg({
+          stack_approved: { R22: true, R23: true, R24: false },
+          approval: approval(0, 1, {
+            approved: false,
+            summary: needs.map((n) => n.text).join("; "),
+            needs,
+          }),
+        }),
+        caps({ can_land: false, land_blocked_by: "no_lgtm" }),
+        "R24",
+      );
+    const both = st(two);
+    expect([both.approvals.tone, both.approvals.detail]).toEqual(["wait", "0 of 1"]);
+    expect(both.approvals.needs).toEqual(two);
+    // One need: the count already says it.
+    expect(st([{ text: "needs an LGTM" }]).approvals.needs).toEqual([]);
   });
 
   it("carries policy.star warnings while the review is open", () => {
     const warned = { policy_warnings: ["touches the auth code", "big diff"] };
     const open = reviewStatus(agg(warned), caps(), "R24");
     expect(open.warnings).toEqual(["touches the auth code", "big diff"]);
+    expect(open.label).toMatch(/, 2 policy warnings$/);
     // They never block.
     expect([open.headline, open.headTone]).toEqual(["Ready", "ok"]);
     expect(reviewStatus(agg(), caps(), "R24").warnings).toEqual([]);

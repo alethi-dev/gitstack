@@ -149,7 +149,46 @@ describe("StatusButton, the landing policy's block and warnings", () => {
   });
 
   it("shows no warnings list without warnings", () => {
-    expect(show({}).querySelector('[data-testid="policy-warnings"]')).toBeNull();
+    const pop = show({});
+    expect(pop.querySelector('[data-testid="policy-warnings"]')).toBeNull();
+    expect(pop.querySelector('[data-testid="status-warn-count"]')).toBeNull();
+  });
+
+  it("counts the warnings on the bar, beside the headline", () => {
+    const pop = show({ policy_warnings: ["touches the auth code", "big diff"] });
+    const count = pop.querySelector(
+      '[data-testid="status-trigger"] [data-testid="status-warn-count"]',
+    );
+    expect(count?.textContent).toBe("2");
+    expect(pop.querySelector('[data-testid="status-trigger"]')?.getAttribute("aria-label")).toMatch(
+      /2 policy warnings$/,
+    );
+  });
+
+  it("lists every need of a blocked review on its own line, blocks first", () => {
+    const pop = show(
+      {
+        approval: {
+          approved: false,
+          lgtms: 0,
+          lgtms_needed: 1,
+          waiting_on: [],
+          owner_lgtm_needed: false,
+          summary: "Key material committed: deploy.pem; needs an LGTM (agent change)",
+          policy_blocked: true,
+          needs: [
+            { text: "Key material committed: deploy.pem", block: true },
+            { text: "needs an LGTM (agent change)" },
+          ],
+        },
+      },
+      { can_land: false, land_blocked_by: "policy_blocked" },
+    );
+    const rows = [...pop.querySelectorAll('[data-testid="policy-needs"] li')];
+    expect(rows.map((r) => [r.textContent, r.classList.contains("is-block")])).toEqual([
+      ["Key material committed: deploy.pem", true],
+      ["needs an LGTM (agent change)", false],
+    ]);
   });
 
   it("says what blocks the land", () => {
