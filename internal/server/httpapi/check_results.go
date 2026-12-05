@@ -271,8 +271,9 @@ const maxReviewRequests = 200
 // ReviewCheckResults is what review(r) reads as r.checks for review
 // reviewID of rec at tip sha: for each check a per-review request on sha
 // listed, the newest such request's result (findings.ScriptResult), its
-// findings' dismissals filled in. A check no request on sha lists is
-// absent (policyscript.CheckNone to the caller).
+// findings' dismissals filled in (a dismissal applies while the flagged
+// line's text at sha is unchanged: LineReader). A check no request on sha
+// lists is absent (policyscript.CheckNone to the caller).
 func (s *Server) ReviewCheckResults(ctx context.Context, rec *registry.Repo, reviewID, sha string, handleOf func(ulid string) string) (map[string]policyscript.CheckResult, error) {
 	out := map[string]policyscript.CheckResult{}
 	if s.ciRequests == nil || s.checkResults() == nil || rec == nil {
@@ -306,6 +307,7 @@ func (s *Server) ReviewCheckResults(ctx context.Context, rec *registry.Repo, rev
 		return nil, err
 	}
 	var idx findings.Index
+	lines := s.LineReader(ctx, rec, sha)
 	if s.dismissals != nil {
 		ds, err := s.dismissals.ForReview(ctx, rec.ID, reviewID)
 		if err != nil {
@@ -321,7 +323,7 @@ func (s *Server) ReviewCheckResults(ctx context.Context, rec *registry.Repo, rev
 				res, found = x, true
 			}
 		}
-		out[name] = findings.ScriptResult(r, name, res, found, idx, handleOf)
+		out[name] = findings.ScriptResult(r, name, res, found, idx, handleOf, lines)
 	}
 	return out, nil
 }

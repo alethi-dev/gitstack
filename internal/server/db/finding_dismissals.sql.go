@@ -38,7 +38,7 @@ func (q *Queries) DeleteFindingDismissal(ctx context.Context, arg DeleteFindingD
 }
 
 const listReviewFindingDismissals = `-- name: ListReviewFindingDismissals :many
-SELECT repo_id, review_id, integration_id, check_name, finding_key, dismissed_by, agent, reason, patchset, created_at FROM finding_dismissals WHERE repo_id = $1 AND review_id = $2
+SELECT repo_id, review_id, integration_id, check_name, finding_key, dismissed_by, agent, reason, patchset, created_at, line_fingerprint FROM finding_dismissals WHERE repo_id = $1 AND review_id = $2
 ORDER BY integration_id ASC, check_name ASC, finding_key ASC
 `
 
@@ -67,6 +67,7 @@ func (q *Queries) ListReviewFindingDismissals(ctx context.Context, arg ListRevie
 			&i.Reason,
 			&i.Patchset,
 			&i.CreatedAt,
+			&i.LineFingerprint,
 		); err != nil {
 			return nil, err
 		}
@@ -83,29 +84,32 @@ func (q *Queries) ListReviewFindingDismissals(ctx context.Context, arg ListRevie
 
 const upsertFindingDismissal = `-- name: UpsertFindingDismissal :exec
 INSERT INTO finding_dismissals (repo_id, review_id, integration_id, check_name, finding_key, dismissed_by, agent,
-                                reason, patchset, created_at)
+                                reason, patchset, line_fingerprint, created_at)
 VALUES ($1, $2, $3, $4, $5,
-        $6, $7, $8, $9, $10)
+        $6, $7, $8, $9, $10,
+        $11)
 ON CONFLICT (repo_id, review_id, integration_id, check_name, finding_key) DO UPDATE SET
     dismissed_by = excluded.dismissed_by, agent = excluded.agent, reason = excluded.reason,
-    patchset = excluded.patchset, created_at = excluded.created_at
+    patchset = excluded.patchset, line_fingerprint = excluded.line_fingerprint, created_at = excluded.created_at
 `
 
 type UpsertFindingDismissalParams struct {
-	RepoID        string
-	ReviewID      string
-	IntegrationID string
-	CheckName     string
-	FindingKey    string
-	DismissedBy   string
-	Agent         bool
-	Reason        string
-	Patchset      int64
-	CreatedAt     string
+	RepoID          string
+	ReviewID        string
+	IntegrationID   string
+	CheckName       string
+	FindingKey      string
+	DismissedBy     string
+	Agent           bool
+	Reason          string
+	Patchset        int64
+	LineFingerprint string
+	CreatedAt       string
 }
 
-// Dismisses a finding's key on a review for one builder's check; a second
-// dismissal replaces who, why and when.
+// Dismisses a finding's key on a review for one builder's check, with the
+// fingerprint of the flagged line; a second dismissal replaces who, why,
+// when and the fingerprint.
 func (q *Queries) UpsertFindingDismissal(ctx context.Context, arg UpsertFindingDismissalParams) error {
 	_, err := q.db.ExecContext(ctx, upsertFindingDismissal,
 		arg.RepoID,
@@ -117,6 +121,7 @@ func (q *Queries) UpsertFindingDismissal(ctx context.Context, arg UpsertFindingD
 		arg.Agent,
 		arg.Reason,
 		arg.Patchset,
+		arg.LineFingerprint,
 		arg.CreatedAt,
 	)
 	return err

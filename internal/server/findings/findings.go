@@ -5,14 +5,18 @@
 //
 // A dismissal is keyed by (repo, review, builder, check, finding key) and
 // records who dismissed it, whether with an agent token, why, on which
-// patchset and when. It applies while the review is open: a builder keeps
-// the key while the flagged code is unchanged, so a dismissed finding
-// stays dismissed across pushes that leave it alone.
+// patchset and when, and a fingerprint of the flagged line (Fingerprint:
+// its path and its text at that patchset's tip). It applies while the
+// review is open and the flagged line's text is unchanged: a push that
+// changes the code on the line opens the finding again, even when the
+// builder keeps its key.
 package findings
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"time"
@@ -48,7 +52,38 @@ type Dismissal struct {
 	Agent    bool
 	Reason   string
 	Patchset int
-	At       time.Time
+	// LineFingerprint is Fingerprint of the flagged line when it was
+	// dismissed; "" for a finding with no line, whose dismissal applies
+	// whatever the code.
+	LineFingerprint string
+	At              time.Time
+}
+
+// Fingerprint is the fingerprint of the line at path whose text is
+// lineText, without its line ending.
+func Fingerprint(path, lineText string) string {
+	sum := sha256.Sum256([]byte(path + "\x00" + strings.TrimRight(lineText, "\r\n")))
+	return hex.EncodeToString(sum[:])
+}
+
+// LineReader answers the current text of line (1-based) of the file at
+// path, false when there is no such line (or the caller cannot read it).
+// It reads the commit the findings are judged at: the review's tip.
+type LineReader func(path string, line int) (string, bool)
+
+// Applies reports whether d still applies to finding f: it has no line
+// fingerprint, or the text of f's line that lines reads has the same one.
+// With no reader (nil), a dismissal of a line never applies: nothing says
+// the code is unchanged.
+func (d Dismissal) Applies(f checks.Finding, lines LineReader) bool {
+	if d.LineFingerprint == "" {
+		return true
+	}
+	if lines == nil || f.Path == "" || f.Line <= 0 {
+		return false
+	}
+	text, ok := lines(f.Path, f.Line)
+	return ok && Fingerprint(f.Path, text) == d.LineFingerprint
 }
 
 // Store keeps dismissals.
@@ -82,7 +117,8 @@ func (s *Store) Dismiss(ctx context.Context, d Dismissal) (Dismissal, error) {
 	d.At = s.now().UTC()
 	return d, s.qw.UpsertFindingDismissal(ctx, db.UpsertFindingDismissalParams{
 		RepoID: d.RepoID, ReviewID: d.ReviewID, IntegrationID: d.IntegrationID, CheckName: d.Check, FindingKey: d.Finding,
-		DismissedBy: d.By, Agent: d.Agent, Reason: d.Reason, Patchset: int64(d.Patchset), CreatedAt: checks.Stamp(d.At),
+		DismissedBy: d.By, Agent: d.Agent, Reason: d.Reason, Patchset: int64(d.Patchset), LineFingerprint: d.LineFingerprint,
+		CreatedAt: checks.Stamp(d.At),
 	})
 }
 
@@ -104,7 +140,8 @@ func (s *Store) ForReview(ctx context.Context, repoID, reviewID string) ([]Dismi
 	for _, r := range rows {
 		at, _ := time.Parse(time.RFC3339Nano, r.CreatedAt)
 		out = append(out, Dismissal{Key: Key{RepoID: r.RepoID, ReviewID: r.ReviewID, IntegrationID: r.IntegrationID, Check: r.CheckName,
-			Finding: r.FindingKey}, By: r.DismissedBy, Agent: r.Agent, Reason: r.Reason, Patchset: int(r.Patchset), At: at})
+			Finding: r.FindingKey}, By: r.DismissedBy, Agent: r.Agent, Reason: r.Reason, Patchset: int(r.Patchset),
+			LineFingerprint: r.LineFingerprint, At: at})
 	}
 	return out, nil
 }
@@ -128,17 +165,18 @@ func (idx Index) Of(integrationID, check, key string) (Dismissal, bool) {
 }
 
 // Fill is fs, the findings builder integrationID reported for check, as
-// review(r) reads them: each dismissed one with Dismissed, DismissedBy
-// (handleOf of the dismisser's ULID, and whether with an agent token) and
-// DismissedReason from idx.
-func Fill(fs []checks.Finding, idx Index, integrationID, check string, handleOf func(ulid string) string) []policyscript.Finding {
+// review(r) reads them: each one whose dismissal in idx still applies
+// (Dismissal.Applies, reading the flagged line's current text through
+// lines) with Dismissed, DismissedBy (handleOf of the dismisser's ULID,
+// and whether with an agent token) and DismissedReason.
+func Fill(fs []checks.Finding, idx Index, integrationID, check string, handleOf func(ulid string) string, lines LineReader) []policyscript.Finding {
 	if len(fs) == 0 {
 		return nil
 	}
 	out := make([]policyscript.Finding, 0, len(fs))
 	for _, f := range fs {
 		pf := policyscript.Finding{Key: f.Key, Severity: f.Severity, Path: f.Path, Line: f.Line, Message: f.Message, Detail: f.Detail}
-		if d, ok := idx.Of(integrationID, check, f.Key); ok {
+		if d, ok := idx.Of(integrationID, check, f.Key); ok && d.Applies(f, lines) {
 			handle := ""
 			if handleOf != nil {
 				handle = handleOf(d.By)
@@ -152,10 +190,11 @@ func Fill(fs []checks.Finding, idx Index, integrationID, check string, handleOf 
 
 // ScriptResult is check request r's result for check, as review(r) reads
 // it in r.checks: res is the builder's newest report (found false when it
-// has sent none), its findings filled from idx. A cancelled request is
+// has sent none), its findings filled from idx and lines (Fill). A
+// cancelled request is
 // cancelled; one not yet delivered or not yet reported on is requested,
 // until its deadline makes it an error.
-func ScriptResult(r cirequests.CheckRequest, check string, res checks.Result, found bool, idx Index, handleOf func(ulid string) string) policyscript.CheckResult {
+func ScriptResult(r cirequests.CheckRequest, check string, res checks.Result, found bool, idx Index, handleOf func(ulid string) string, lines LineReader) policyscript.CheckResult {
 	switch {
 	case r.Cancelled():
 		return policyscript.CheckResult{State: policyscript.CheckCancelled}
@@ -165,7 +204,7 @@ func ScriptResult(r cirequests.CheckRequest, check string, res checks.Result, fo
 		return policyscript.CheckResult{State: policyscript.CheckRequested}
 	}
 	out := policyscript.CheckResult{Labels: res.Labels, Summary: res.Summary, URL: res.URL,
-		Findings: Fill(res.Findings, idx, r.IntegrationID, check, handleOf)}
+		Findings: Fill(res.Findings, idx, r.IntegrationID, check, handleOf, lines)}
 	switch res.Outcome {
 	case checks.OutcomeRunning, "":
 		out.State = policyscript.CheckRunning

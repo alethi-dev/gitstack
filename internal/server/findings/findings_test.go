@@ -53,37 +53,65 @@ func TestDismissFillAndUndismiss(t *testing.T) {
 		t.Fatalf("another review's = %+v", other)
 	}
 
+	// A dismissal of a flagged line remembers the line's text.
+	lineKey := k
+	lineKey.Finding = "xss:web/a.go:1"
+	if _, err := s.Dismiss(ctx, findings.Dismissal{Key: lineKey, By: "01DANA", Reason: "Escaped upstream", Patchset: 2,
+		LineFingerprint: findings.Fingerprint("web/a.go", "\tw.Write(body)\r")}); err != nil {
+		t.Fatal(err)
+	}
+	ds, _ = s.ForReview(ctx, repoID, "R7")
+	if len(ds) != 2 || ds[1].LineFingerprint != findings.Fingerprint("web/a.go", "\tw.Write(body)") {
+		t.Fatalf("dismissals = %+v", ds)
+	}
+
 	idx := findings.NewIndex(ds)
-	fs := []checks.Finding{{Key: "sqli:db/q.go:9f2c", Severity: "high", Message: "Query from input"}, {Key: "other", Severity: "low", Message: "m"}}
+	fs := []checks.Finding{{Key: "sqli:db/q.go:9f2c", Severity: "high", Message: "Query from input"}, {Key: "other", Severity: "low", Message: "m"},
+		{Key: "xss:web/a.go:1", Severity: "medium", Path: "web/a.go", Line: 12, Message: "Unescaped write"}}
 	handle := func(ulid string) string { return map[string]string{"01DANA": "dana"}[ulid] }
-	got := findings.Fill(fs, idx, "01BOT", "security", handle)
-	if !got[0].Dismissed || got[0].DismissedBy.Handle != "dana" || !got[0].DismissedBy.Agent || got[0].DismissedReason != d.Reason || got[1].Dismissed {
+	same := func(path string, line int) (string, bool) { return "\tw.Write(body)", path == "web/a.go" && line == 12 }
+	got := findings.Fill(fs, idx, "01BOT", "security", handle, same)
+	if !got[0].Dismissed || got[0].DismissedBy.Handle != "dana" || !got[0].DismissedBy.Agent || got[0].DismissedReason != d.Reason ||
+		got[1].Dismissed || !got[2].Dismissed {
 		t.Fatalf("filled = %+v", got)
 	}
-	if got := findings.Fill(fs, idx, "01BOT", "lint", handle); got[0].Dismissed {
+	if got := findings.Fill(fs, idx, "01BOT", "lint", handle, same); got[0].Dismissed {
 		t.Fatal("a dismissal of one check applied to another")
+	}
+	// The code on the flagged line changed, the line is gone, or nothing
+	// can read it: the finding is open again. A dismissal with no line
+	// applies whatever the code.
+	changed := func(string, int) (string, bool) { return "\tw.Write(html.EscapeString(body))", true }
+	gone := func(string, int) (string, bool) { return "", false }
+	for name, lines := range map[string]findings.LineReader{"changed": changed, "gone": gone, "unread": nil} {
+		if got := findings.Fill(fs, idx, "01BOT", "security", handle, lines); got[2].Dismissed || !got[0].Dismissed {
+			t.Errorf("%s: filled = %+v", name, got)
+		}
 	}
 
 	// What the script reads for a request's result.
 	req := cirequests.CheckRequest{ID: "01REQ", IntegrationID: "01BOT"}
-	if r := findings.ScriptResult(req, "security", checks.Result{}, false, idx, handle); r.State != policyscript.CheckRequested {
+	if r := findings.ScriptResult(req, "security", checks.Result{}, false, idx, handle, nil); r.State != policyscript.CheckRequested {
 		t.Fatalf("no result = %+v", r)
 	}
 	res := checks.Result{Outcome: checks.OutcomeFail, Labels: []string{}, Findings: fs, Summary: "1 high"}
-	if r := findings.ScriptResult(req, "security", res, true, idx, handle); r.State != policyscript.CheckDone || r.Outcome != "fail" ||
+	if r := findings.ScriptResult(req, "security", res, true, idx, handle, changed); r.Findings[2].Dismissed {
+		t.Fatalf("a changed line stayed dismissed = %+v", r)
+	}
+	if r := findings.ScriptResult(req, "security", res, true, idx, handle, nil); r.State != policyscript.CheckDone || r.Outcome != "fail" ||
 		!r.Findings[0].Dismissed || r.Labels != nil {
 		t.Fatalf("done = %+v", r)
 	}
 	res.Outcome = checks.OutcomeError
-	if r := findings.ScriptResult(req, "security", res, true, idx, handle); r.State != policyscript.CheckError {
+	if r := findings.ScriptResult(req, "security", res, true, idx, handle, nil); r.State != policyscript.CheckError {
 		t.Fatalf("error = %+v", r)
 	}
 	req.ExpiredAt = now
-	if r := findings.ScriptResult(req, "security", checks.Result{}, false, idx, handle); r.State != policyscript.CheckError {
+	if r := findings.ScriptResult(req, "security", checks.Result{}, false, idx, handle, nil); r.State != policyscript.CheckError {
 		t.Fatalf("expired with no result = %+v", r)
 	}
 	req.State = cirequests.StateCancelled
-	if r := findings.ScriptResult(req, "security", res, true, idx, handle); r.State != policyscript.CheckCancelled {
+	if r := findings.ScriptResult(req, "security", res, true, idx, handle, nil); r.State != policyscript.CheckCancelled {
 		t.Fatalf("cancelled = %+v", r)
 	}
 

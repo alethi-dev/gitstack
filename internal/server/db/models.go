@@ -253,16 +253,17 @@ type FeedbackVote struct {
 }
 
 type FindingDismissal struct {
-	RepoID        string
-	ReviewID      string
-	IntegrationID string
-	CheckName     string
-	FindingKey    string
-	DismissedBy   string
-	Agent         bool
-	Reason        string
-	Patchset      int64
-	CreatedAt     string
+	RepoID          string
+	ReviewID        string
+	IntegrationID   string
+	CheckName       string
+	FindingKey      string
+	DismissedBy     string
+	Agent           bool
+	Reason          string
+	Patchset        int64
+	CreatedAt       string
+	LineFingerprint string
 }
 
 type GhCheck struct {

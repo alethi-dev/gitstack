@@ -1,15 +1,19 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/alethi-dev/gitstack/internal/reviewid"
+	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/findings"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
@@ -21,7 +25,10 @@ import (
 // Finding dismissals (docs/design/2026-12-05-policy-star-checks.md,
 // decision 13): any writer dismisses a finding a builder reported on an
 // open review, with a reason; it applies to (review, builder, check, key)
-// while the review is open.
+// while the review is open and the flagged line's text is what it was at
+// the tip the finding was dismissed on (findings.Fingerprint). Dismissing
+// needs the finding in one of the review's results, and its line in the
+// review's tip (409 otherwise).
 //
 //	GET  /api/v1/repos/{ns}/{name}/reviews/{review_id}/findings/dismissals
 //	POST /api/v1/repos/{ns}/{name}/reviews/{review_id}/findings/dismiss    {"builder": "triage-bot", "check": "security", "key": "...", "reason": "..."}
@@ -170,11 +177,30 @@ func (s *Server) handleFindingDismiss(w http.ResponseWriter, r *http.Request) {
 		writeErrDetails(w, 422, "invalid_reason", "a reason is at most 300 bytes", map[string]any{"field": "reason"})
 		return
 	}
-	patchset := 0
+	patchset, tip := 0, ""
 	if n := len(rv.Patchsets); n > 0 {
-		patchset = rv.Patchsets[n-1].Num
+		patchset, tip = rv.Patchsets[n-1].Num, rv.Patchsets[n-1].TipSHA
 	}
-	d, err := s.dismissals.Dismiss(r.Context(), findings.Dismissal{Key: k, By: u.ULID, Agent: AgentToken(r.Context()), Reason: req.Reason, Patchset: patchset})
+	f, found, err := s.reviewFinding(r.Context(), rec, rv.ReviewID, k.IntegrationID, k.Check, k.Finding)
+	if err != nil {
+		writeInternalErr(r.Context(), w, "finding_read", err)
+		return
+	}
+	if !found {
+		writeErr(w, 404, "unknown_finding", "no result of "+req.Builder+" on this review reports finding "+k.Finding+" of "+k.Check)
+		return
+	}
+	fingerprint := ""
+	if f.Path != "" && f.Line > 0 {
+		text, ok := s.LineReader(r.Context(), rec, tip)(f.Path, f.Line)
+		if !ok {
+			writeErr(w, 409, "line_missing", "the review's tip has no line "+strconv.Itoa(f.Line)+" in "+f.Path)
+			return
+		}
+		fingerprint = findings.Fingerprint(f.Path, text)
+	}
+	d, err := s.dismissals.Dismiss(r.Context(), findings.Dismissal{Key: k, By: u.ULID, Agent: AgentToken(r.Context()), Reason: req.Reason,
+		Patchset: patchset, LineFingerprint: fingerprint})
 	if errors.Is(err, findings.ErrNoReason) {
 		writeErrDetails(w, 422, "invalid_reason", "a dismissal needs a reason", map[string]any{"field": "reason"})
 		return
@@ -210,4 +236,78 @@ func (s *Server) handleFindingUndismiss(w http.ResponseWriter, r *http.Request) 
 	s.RecordAuditAs(r.Context(), u.ULID, "finding.undismiss", "review", rv.ReviewID, map[string]any{"repo": rec.QualifiedName(),
 		"builder": req.Builder, "check": k.Check, "key": k.Finding, "agent": AgentToken(r.Context())})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// maxLineReadBytes caps the file LineReader reads a line from; a larger
+// file's lines read as missing, so a dismissal on one reopens.
+const maxLineReadBytes = 8 << 20
+
+// LineReader reads lines of files at commit sha of rec, each file once,
+// for findings.Dismissal.Applies: a dismissed finding stays dismissed only
+// while its flagged line's text is unchanged.
+func (s *Server) LineReader(ctx context.Context, rec *registry.Repo, sha string) findings.LineReader {
+	files := map[string][]string{}
+	return func(path string, line int) (string, bool) {
+		lines, ok := files[path]
+		if !ok {
+			lines = s.fileLines(ctx, rec, sha, path)
+			files[path] = lines
+		}
+		if line <= 0 || line > len(lines) {
+			return "", false
+		}
+		return lines[line-1], true
+	}
+}
+
+// fileLines is the lines of path at sha, nil when it cannot be read.
+func (s *Server) fileLines(ctx context.Context, rec *registry.Repo, sha, path string) []string {
+	if s.git == nil || rec == nil {
+		return nil
+	}
+	_, rc, err := s.git.OpenBlob(ctx, gitserver.BlobRequest{Repo: repoID(rec), Commit: sha, Path: path, MaxBytes: maxLineReadBytes})
+	if err != nil {
+		return nil
+	}
+	defer rc.Close()
+	body, err := io.ReadAll(io.LimitReader(rc, maxLineReadBytes))
+	if err != nil {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(string(body), "\n"), "\n")
+}
+
+// reviewFinding is finding key of builder integrationID's check as the
+// newest result of a check request for review reviewID reports it.
+func (s *Server) reviewFinding(ctx context.Context, rec *registry.Repo, reviewID, integrationID, check, key string) (checks.Finding, bool, error) {
+	if s.ciRequests == nil || s.checkResults() == nil {
+		return checks.Finding{}, false, nil
+	}
+	reqs, err := s.ciRequests.CheckRequestsForReview(ctx, rec.ID, reviewID, maxReviewRequests)
+	if err != nil {
+		return checks.Finding{}, false, err
+	}
+	var ids []string
+	for _, r := range reqs {
+		if _, ok := r.Check(check); ok && r.IntegrationID == integrationID {
+			ids = append(ids, r.ID)
+		}
+	}
+	results, err := s.checkResults().ResultsForRequests(ctx, ids)
+	if err != nil {
+		return checks.Finding{}, false, err
+	}
+	for _, id := range ids { // newest first
+		for _, res := range results[id] {
+			if res.CheckName != check {
+				continue
+			}
+			for _, f := range res.Findings {
+				if f.Key == key {
+					return f, true, nil
+				}
+			}
+		}
+	}
+	return checks.Finding{}, false, nil
 }
