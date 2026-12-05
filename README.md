@@ -47,6 +47,7 @@ GitStack's own changes are reviewed and landed as stacks at [gitstack.sh/alethi-
 - [Development](#development): build, test, and change GitStack
 - [Contributing](#contributing): lanes, pull requests on the mirror, and the CLA
 - [Further reading](#further-reading)
+- [Community](#community): the Discord
 - [Email updates](#email-updates)
 - [License](#license)
 
@@ -402,6 +403,10 @@ Before your first change lands, you agree to the Contributor License Agreement i
 - **[docs/api/](docs/api/)** has the API error codes, the capabilities table, and endpoint references.
 - **[ui/README.md](ui/README.md)** and **[marketing/README.md](marketing/README.md)** cover the frontend and the site.
 - **[SECURITY.md](SECURITY.md)** says how to report a vulnerability.
+
+## Community
+
+Ask questions, share ideas, and show what you built in the [GitStack Discord](https://discord.gg/gWTw4H7raW). Report security problems by email, as [SECURITY.md](SECURITY.md) says, not in Discord.
 
 ## Email updates
 

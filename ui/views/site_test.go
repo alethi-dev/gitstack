@@ -144,11 +144,13 @@ func TestSiteNav_Session(t *testing.T) {
 	doc.AssertText(`[data-site-session][href="/dev"][hx-boost="false"]`, "Console")
 	doc.AssertText(`.site-nav-section.is-active`, "Blog")
 	doc.AssertText(`[data-site-menu] a[aria-current="page"]`, "Blog")
-	// The source links leave the site (a console page and GitHub), so they
-	// load in full; with no star count known the GitHub link shows none.
+	// The source links leave the site (a console page, GitHub and Discord),
+	// so they load in full; with no star count known the GitHub link shows
+	// none.
 	doc.Assert(
 		`a[data-site-source="gitstack"][href="https://gitstack.sh/alethi-dev/gitstack"][hx-boost="false"]`,
 		`a[data-site-source="github"][href="https://github.com/alethi-dev/gitstack"][hx-boost="false"]`,
+		`a[data-site-source="discord"][href="`+views.DiscordInviteURL+`"][hx-boost="false"][aria-label="GitStack on Discord"]`,
 	)
 	doc.AssertNone(`a[data-site-source="github"] [data-github-stars]`)
 	starred := render(views.WithSiteSourceStars(context.Background(), 1234))
@@ -209,6 +211,7 @@ func TestSiteFooter_Links(t *testing.T) {
 		"Changelog /changelog",
 		"Blog /blog",
 		"Source code https://gitstack.sh/alethi-dev/gitstack",
+		"Discord " + views.DiscordInviteURL,
 		"Sign in /login",
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
@@ -216,6 +219,7 @@ func TestSiteFooter_Links(t *testing.T) {
 	}
 	doc.Assert(
 		`.site-footer a[href="https://gitstack.sh/alethi-dev/gitstack"][hx-boost="false"]`,
+		`.site-footer a[href="`+views.DiscordInviteURL+`"][hx-boost="false"]`,
 		`.site-footer a[href="/login"][hx-boost="false"]`,
 		`.site-footer a[href="/terms"]`,
 		`.site-footer a[href="/privacy"]`,
