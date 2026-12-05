@@ -73,7 +73,7 @@ func TestGitHubMirrorRemoval(t *testing.T) {
 	}
 
 	// An open review made from a pull request refuses.
-	r := newARRepo(t, srv, secret, "rm-pr", "[checks]\nrequired = [\"build\"]\n")
+	r := newARRepo(t, srv, secret, "rm-pr", starOf(`check("build")`))
 	base := strings.TrimSpace(mustRun(t, r.clone, "git", "rev-parse", "HEAD"))
 	head := buildGitHubSidePRHead(t, filepath.Join(srv.ghRoot, "octo", r.name+".git"), r.clone, base, 5)
 	postWebhook(t, srv, secret, "pull_request", prEventBody("opened", prPayload{
@@ -92,10 +92,12 @@ func TestGitHubMirrorRemoval(t *testing.T) {
 		t.Fatalf("removal with an open pull request review = %d %s", status, body)
 	}
 
-	// Abandoned, nothing blocks: removed, naming the GitHub-only check.
+	// Abandoned, nothing blocks: removed. The GitHub-only checks come from
+	// the checks recent lands were held to, and nothing has landed here
+	// (httpapi's TestPolicyStarLandedChecksSurfaces covers them).
 	apiPostTo(t, srv, srv.token, "/repos/prsync/"+r.name+"/reviews/"+prReview+"/abandon", map[string]any{}, nil)
 	status, body = apiRawTo(t, srv, http.MethodDelete, srv.token, "/repos/prsync/"+r.name+"/mirror/github")
-	if m := decodeRemoval(t, body); status != 200 || !m.Removed || strings.Join(m.GitHubOnlyChecks, ",") != "build" {
+	if m := decodeRemoval(t, body); status != 200 || !m.Removed || len(m.GitHubOnlyChecks) != 0 {
 		t.Fatalf("removal = %d %s", status, body)
 	}
 	if out, _ := runGSHome(srv.home, r.clone, "repo", "mirror-status"); strings.Contains(out, "github.com/octo/"+r.name) {

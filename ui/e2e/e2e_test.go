@@ -521,7 +521,7 @@ func buildBareWithCommits(t *testing.T, barePath string) (base, tip string) {
 	// The default landing policy needs no LGTM, so the review would read as
 	// approved before anyone LGTMs; the action-panel spec's LGTM round trip
 	// pins the one-LGTM rule.
-	writeFile(t, work, ".gitstack/policy.toml", "[approvals]\nmin_lgtms = 1\n")
+	writeFile(t, work, ".gitstack/policy.star", "def review(r):\n    return [lgtms(1)]\n")
 	// Issue templates, for the issues spec's template tabs.
 	writeFile(t, work, ".gitstack/issue_templates/bug_report.md",
 		"---\nname: Bug report\nabout: Something is broken\ntitle: \"Bug: \"\nlabels: bug, triage\n---\n**Steps**\n1.\n\n**Expected**\n\n**Actual**\n")

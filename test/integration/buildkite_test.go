@@ -21,7 +21,7 @@ import (
 // requires buildkite:ci, and a land asks Buildkite to build its tip.
 
 // buildkitePolicy requires the stand-in's sandbox/ci pipeline.
-var buildkitePolicy = map[string]string{".gitstack/policy.toml": "[checks]\nrequired = [\"buildkite:ci\"]\n"}
+var buildkitePolicy = map[string]string{".gitstack/policy.star": starOf(`check("buildkite:ci")`)}
 
 type connectedBuildkite struct {
 	ID            string `json:"id"`

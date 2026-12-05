@@ -179,8 +179,8 @@ createRoot(document.getElementById("root")!).render(<App />);
   return <h1>Acme</h1>;
 }
 `,
-	".gitstack/policy.toml": `[approvals]
-min_lgtms = 1
+	".gitstack/policy.star": `def review(r):
+    return [lgtms(1)]
 `,
 }
 

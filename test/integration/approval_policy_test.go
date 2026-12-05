@@ -8,13 +8,13 @@ import (
 )
 
 // TestSubmitUnderMinLGTMsSaysWhatIsMissing drives the issue #296
-// acceptance path through the gs CLI: with min_lgtms = 2 in
-// .gitstack/policy.toml, a writer's submit with one LGTM is refused, and
+// acceptance path through the gs CLI: with lgtms(2) in
+// .gitstack/policy.star, a writer's submit with one LGTM is refused, and
 // both gs submit and gs stack say what is missing. A second LGTM lands it.
 func TestSubmitUnderMinLGTMsSaysWhatIsMissing(t *testing.T) {
 	t.Parallel()
 	repo, clone := newRepoAndCloneWith(t, map[string]string{
-		".gitstack/policy.toml": "[approvals]\nmin_lgtms = 2\n",
+		".gitstack/policy.star": starOf("lgtms(2)"),
 	})
 	setRemoteForUser(t, clone, repo, "bob")
 	configureGitUser(t, clone, "bob")
@@ -28,7 +28,7 @@ func TestSubmitUnderMinLGTMsSaysWhatIsMissing(t *testing.T) {
 
 	out := mustSubmitFailAs(t, "bob", clone, "R1", "--squash")
 	// The refused land still marks R1 ready, so its reviewers hear of it.
-	for _, want := range []string{"R1: needs 1 more LGTM from a writer or owner (has 1 of 2)", "no_lgtm", "next: ask a writer or owner to run gs review approve R1",
+	for _, want := range []string{"R1: needs 1 more LGTM (1 of 2)", "no_lgtm", "next: ask a writer or owner to run gs review approve R1",
 		"R1 and the reviews below it are now ready for review"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("gs submit output lacks %q:\n%s", want, out)

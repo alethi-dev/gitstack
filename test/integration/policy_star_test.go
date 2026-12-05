@@ -389,8 +389,8 @@ func TestPolicyStarMemoryBomb(t *testing.T) {
 }
 
 // TestPolicyStarBesideTOMLRules: policy.star beside a policy.toml that
-// still sets min_lgtms is an invalid policy, so nothing is silently
-// ignored.
+// still sets the retired min_lgtms is an invalid policy, so nothing is
+// silently ignored, and the refusal names the policy.star spelling.
 func TestPolicyStarBesideTOMLRules(t *testing.T) {
 	t.Parallel()
 	repo, clone := newRepoAndCloneWith(t, map[string]string{
@@ -406,7 +406,7 @@ func TestPolicyStarBesideTOMLRules(t *testing.T) {
 	lgtmAs(t, aliceToken, repo, "R1")
 
 	out := mustSubmitFailAs(t, "bob", clone, "R1", "--squash")
-	if !strings.Contains(out, "(policy_invalid)") || !strings.Contains(out, "min_lgtms") {
+	if !strings.Contains(out, "(policy_invalid)") || !strings.Contains(out, "min_lgtms") || !strings.Contains(out, "lgtms(n)") {
 		t.Errorf("gs submit output:\n%s", out)
 	}
 }

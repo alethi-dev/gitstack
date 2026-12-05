@@ -11,7 +11,7 @@ import (
 
 func buildSingleReviewBranchAs(t *testing.T, user, branch, title string) (string, string) {
 	t.Helper()
-	// Both callers test the LGTM gate, so main pins min_lgtms = 1.
+	// Both callers test the LGTM gate, so main pins lgtms(1).
 	repo, clone := newRepoAndCloneWith(t, oneLGTMPolicy)
 	setRemoteForUser(t, clone, repo, user)
 	configureGitUser(t, clone, user)

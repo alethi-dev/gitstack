@@ -10,7 +10,7 @@ import (
 // TestRequireFixesOwnerBypass drives [issues] require_fixes through the
 // real CLI and server: a writer's stack that names no issue is refused
 // issue_required, and gs stack and the review bar's capabilities say so;
-// the repo's owner, under owners_bypass (the default), may land it anyway,
+// the repo's owner, under the owner bypass (the default), may land it anyway,
 // and gs stack, the review bar and the land agree.
 func TestRequireFixesOwnerBypass(t *testing.T) {
 	t.Parallel()

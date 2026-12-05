@@ -62,8 +62,16 @@ func newARRepo(t *testing.T, srv *prSyncServer, secret, name, policy string) *ar
 	mustRun(t, r.clone, "git", "config", "user.email", "prsync@gitstack.test")
 	mustRun(t, r.clone, "git", "config", "user.name", "prsync")
 	writeFile(t, r.clone, "README.md", "# "+name+"\n")
-	writeFile(t, r.clone, ".gitstack/policy.toml", policy)
-	mustRun(t, r.clone, "git", "add", "README.md", ".gitstack/policy.toml")
+	// policy is policy.toml's body, then from "def review(" on policy.star's.
+	toml, script := policy, ""
+	if i := strings.Index(policy, "def review("); i >= 0 {
+		toml, script = policy[:i], policy[i:]
+	}
+	writeFile(t, r.clone, ".gitstack/policy.toml", toml)
+	if script != "" {
+		writeFile(t, r.clone, ".gitstack/policy.star", script)
+	}
+	mustRun(t, r.clone, "git", "add", "README.md", ".gitstack")
 	mustRun(t, r.clone, "git", "commit", "-q", "-m", "base commit")
 	pushBaseBranch(t, srv, r.clone)
 	base := strings.TrimSpace(mustRun(t, r.clone, "git", "rev-parse", "HEAD"))
@@ -222,7 +230,7 @@ func (r *arRepo) stays(tip string) {
 func TestAutorevert(t *testing.T) {
 	const secret = "autorevert-secret"
 	srv := bootPRSyncServer(t, secret)
-	const checks = "[checks]\nenabled = true\nrequired = [\"build\"]\n"
+	checks := starOf(`check("build")`)
 
 	t.Run("green land stays, red land with green parent is reverted, red revert is not", func(t *testing.T) {
 		r := newARRepo(t, srv, secret, "ar-revert", checks)
@@ -323,7 +331,7 @@ func TestAutorevert(t *testing.T) {
 	})
 
 	t.Run("on_red = notify only notifies", func(t *testing.T) {
-		r := newARRepo(t, srv, secret, "ar-notify", checks+"\n[landing]\non_red = \"notify\"\n")
+		r := newARRepo(t, srv, secret, "ar-notify", "[landing]\non_red = \"notify\"\n"+checks)
 		_, good := r.land("good.txt", "autorevert: good change")
 		r.report(good, "success")
 		bad, badSHA := r.land("bad.txt", "autorevert: breaks main")
