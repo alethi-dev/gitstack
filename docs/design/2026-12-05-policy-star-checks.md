@@ -1,0 +1,391 @@
+# What runs, as code: checks, builders and the ready line in `policy.star`
+
+Status: agreed with Joel 2026-12-05 (grill session), not built. It
+extends [Landing policy as code](2026-12-03-policy-star.md) and changes
+four of its decisions (see [Changes to the 2026-12-03
+design](#changes-to-the-2026-12-03-design)). Both land together, as one
+stack.
+
+Today `policy.star` says which checks a review **needs**, but three other
+files decide what **runs**: `[checks] dispatch` and `[ci]` in
+`policy.toml` say when to start CI, and `ci.yml` says which jobs exist
+and has triggers of its own. Check names are matched across files by
+hand. Agents can push, and LGTM, but they can't take part in deciding
+what a review needs.
+
+This design makes `policy.star` the one place that decides what runs and
+what gates, for reviews and for every other ref update. The script names
+each check and who runs it. GitStack asks that builder for exactly those
+checks, on the commit the script chose, when the review is ready. A check
+can carry data back (labels and findings), so an agent's review becomes
+one more check the script can read. A floor the script declares
+separately, `always(r)`, can't be touched by anything an agent reports.
+
+```python
+OWNERS_BYPASS = False
+
+# Applies whatever any check reports: r has no checks here.
+def always(r):
+    reqs = [check("lint")]
+    if r.touches("internal/auth/**", "**/migrations/**"):
+        reqs.append(lgtms(1, by = HUMANS, reason = "auth or schema"))
+    return reqs
+
+def review(r):
+    reqs = [check("triage", by = "triage-bot", per = "review", labels = ["docs-only"])]
+    t = r.checks["triage"]
+    if t.state == "done" and "docs-only" in t.labels:
+        return reqs                    # lint and the floor still apply
+    reqs.append(lgtms(1))
+    reqs.append(check("build-and-test"))
+    for f in t.findings:
+        if f.severity == "high" and not f.dismissed:
+            reqs.append(block(f.message, path = f.path, detail = f.detail))
+    return reqs
+
+# Main after a land, tags, release branches.
+def push(p):
+    if p.kind == "base":
+        return [check("build-and-test", on_fail = "revert"), check("e2e")]
+    if p.kind == "tag":
+        return [check("release")]
+    return []
+```
+
+## Decisions
+
+1. **Everything that runs is a check.** CI jobs and agent reviews are the
+   same thing: a named check the script asks for, a builder runs, and
+   that reports an outcome, optionally with labels and findings. One
+   request path, one results table, one kind of row in the UI.
+2. **The script owns reviews and pushes.** `review(r)` covers reviews.
+   `push(p)` covers every other ref update: the base branch after a land,
+   tags, other branches. `[ci]`, `[checks] dispatch` and the triggers in
+   `ci.yml` go away. `ci.yml` (or a Buildkite pipeline) keeps only *how*
+   each check runs.
+3. **The script runs when a ref moves.** A background job evaluates every
+   affected review after each push, through the existing cache, and
+   `gs push` prints each review's verdict. A read still computes the
+   verdict on a cache miss (after a restart). LGTMs never re-run the
+   script; a check result or a dismissal it can read does, once.
+4. **The ready line.** Each stack has a line: reviews below it are ready.
+   Only ready reviews have checks started, notify reviewers and show on
+   other people's dashboards. The script still runs above the line, so
+   the pusher gets the verdict. **Nothing is ready by default**, for
+   people and agents alike: `gs stack ready R13` moves the line, and
+   `gs submit` moves it up to what it lands.
+5. **The script declares a check's scope.** `check("build-and-test")`
+   runs once, on the tip at the ready line (the would-be batch boundary),
+   and counts for every review below it. `check("triage", per = "review")`
+   runs once per ready review, on its own range (base..tip). A rebase
+   reruns boundary checks once, not once per review.
+6. **Builders are named in repo settings.** An owner adds a builder with
+   a short name (`gha`, `buildkite`, `triage-bot`), which holds its URL,
+   secret and token. The script refers to it: `check("triage", by =
+   "triage-bot")`. A repo with exactly one builder can leave out `by`. A
+   result counts only from the builder the script named.
+7. **One request per builder per target.** GitStack sends each builder
+   one request per commit (boundary checks) or per review range
+   (per-review checks), listing every check wanted from it. GitHub
+   Actions gets one `workflow_dispatch` with the list as an input.
+8. **Only requested results gate.** A result counts only if it answers a
+   request GitStack sent: same builder, commit and check name, from the
+   run that request started. Runs started any other way (a workflow's own
+   trigger, a manual run, the mirror) show as information and never meet
+   a requirement.
+9. **Results carry labels and findings, and the script reads them.** A
+   result has an outcome, labels, findings, a summary and a URL. The
+   script declares a check's labels where it asks for it, the list goes
+   out in the request, and any other label is dropped. `review(r)` reads
+   per-review checks as `r.checks[name]`. Findings show on the diff.
+10. **`always(r)` is a floor no check can reach.** A second function whose
+    `r` has no `checks`. The requirements are `always(r)` plus
+    `review(r)`; `review` can add but never remove. They show as "Always
+    required" and are never provisional.
+11. **A check no longer asked for is cancelled.** When a re-run of the
+    script drops a running check, and no other review still needs it,
+    GitStack cancels the run and the check leaves the review.
+12. **Provisional verdicts are tracked by the engine.** If `review(r)`
+    read a check that hasn't finished, the verdict is provisional: the bar
+    reads "Checking: triage", and the popover leads with that and lists
+    the current needs. A land that meets the current needs still goes
+    through.
+13. **Findings have their own dismiss action.** Any writer can dismiss a
+    finding, with a reason. The script sees who dismissed it (handle, and
+    person or agent) and decides whether that counts. A dismissal applies
+    to the finding's key for as long as the review is open, so the same
+    finding reported on a later push comes back dismissed.
+14. **`push(p)` returns only checks.** It never refuses a push: who may
+    push which refs stays with permissions and `gs tag`.
+15. **Anything that gates or runs is in `policy.star`.** The gate keys of
+    `policy.toml` are retired, with no migration: nobody uses them yet.
+    `OWNERS_BYPASS` becomes a top-level constant, and `[landing] on_red`
+    becomes `check(..., on_fail = "revert")` in `push(p)`. `policy.toml`
+    keeps tables that neither gate nor run (`[prune]`, `[mirror]`,
+    `[issues]`, `[vouch]`). A repo without `policy.star` gets the
+    defaults: no LGTM, no checks, owners may land.
+16. **A failing script fails closed and never reverts.** A review whose
+    `review(r)` fails starts no checks and can't land, as today. When
+    `push(p)` fails on the base branch, nothing runs, the branch shows
+    "policy broken" instead of red or green, and auto-revert does not
+    fire.
+17. **A review that changes `policy.star` runs its new script's extra
+    checks, as advisory, for writers only.** Once ready, the checks its
+    own script asks for that the base script doesn't are requested and
+    shown as "from this review's policy.star". They never gate. A
+    contributor's lane gets none: builders cost money, and no owner has
+    looked at the script yet.
+18. **GitStack ships the contract, plus a reference agent.** Agent checks
+    run on the generic webhook builder. An open-source reference agent
+    implements it with a prompt from the repo. GitStack never holds model
+    keys or pays for model calls.
+19. **Settings: templates, then the file.** With no `policy.star`, the
+    settings page offers starting policies, each landed as a review. With
+    one, it shows the script read-only with an Edit link, beside the
+    builders.
+
+## Checks
+
+### Asking for one
+
+```python
+check(name,
+      by = "",            # a builder from settings; optional with exactly one
+      per = "batch",      # or "review"
+      labels = [],        # the labels this check may report (per = "review")
+      on_fail = "",       # push(p) only: "revert" on the base branch
+      reason = "")        # shown on an unmet check, as on lgtms()
+```
+
+A check returned by `review(r)` or `always(r)` both requires and requests
+it. A `by` naming no builder makes the requirement unmeetable, shown as
+"no builder named triage-bot". `labels` on a batch check is an error,
+since only per-review checks are readable.
+
+### What the script reads
+
+`r.checks[name]` exists for every per-review check the review's last
+evaluation asked for, and reads as `state = "none"` until requested:
+
+| Field | Meaning |
+| --- | --- |
+| `state` | `none`, `requested`, `running`, `done`, `error` (the builder broke or timed out), `cancelled` |
+| `outcome` | `pass`, `fail` or `skipped` once `done`; empty before |
+| `labels` | Declared labels the builder reported |
+| `findings` | Each with `key`, `severity` (`high`, `medium`, `low`), `path`, `line`, `message`, `detail`, `dismissed`, `dismissed_by` (`.handle`, `.agent`), `dismissed_reason` |
+| `summary`, `url` | One line, and a link to the full run |
+
+Batch checks are not readable. Their result belongs to the ready line's
+tip, not to the review, so a review's requirements depending on one would
+change as the line moves.
+
+The result of each readable check, and its dismissals, are part of the
+script's input. A new result re-runs the script once, through the cache,
+and the review's verdict follows.
+
+### Which commit, and when
+
+- **Per-review checks** are requested when the review becomes ready, and
+  again on each push that changes the review's diff. A push that leaves
+  the diff unchanged (a rebase) keeps the result, by the rule LGTMs
+  follow today.
+- **Batch checks** are the union of every ready review's batch checks,
+  requested on the ready line's tip. Moving the line up requests them on
+  the new tip; the old tip's results still count for a land up to there.
+  A land below the line requests them on its own top tip. A result counts
+  only for the commit it ran on, as today.
+- **`push(p)` checks** run on the pushed sha. Auto-revert reads the base
+  branch's `push(p)` checks with `on_fail = "revert"`.
+- After each evaluation, GitStack compares what is wanted with what is
+  requested: it sends what is missing and cancels what no target wants.
+
+### Request and result
+
+A builder gets one request per target:
+
+```json
+{
+  "delivery": "01J...",
+  "request": "01J...",
+  "event": "checks",
+  "repo": "acme/api",
+  "target": {"kind": "review", "review": "R12", "base": "a1b2...", "sha": "c3d4...", "stack": "dana/tagline"},
+  "checks": [{"name": "triage", "labels": ["docs-only"]}],
+  "clone_url": "https://...",
+  "deadline": "2026-12-05T13:00:00Z"
+}
+```
+
+`target.kind` is `batch`, `review` or `push` (with `ref` and `before`). A
+cancel is the same envelope with `"event": "cancel"`. Delivery reuses the
+`ci_requests` rows, signatures, SSRF rules and retries of the webhook
+connector (docs/design/2026-10-03-connectors.md).
+
+Results go to the existing checks API with the builder's token, one per
+check, and may be updated (running, then done) through `external_id`:
+
+```json
+{
+  "request": "01J...",
+  "name": "triage",
+  "outcome": "pass",
+  "labels": ["docs-only"],
+  "findings": [{"key": "sqli:db/query.go:9f2c", "severity": "high", "path": "db/query.go",
+                "line": 42, "message": "Query built from user input", "detail": "..."}],
+  "summary": "Docs only; one finding",
+  "url": "https://...",
+  "external_id": "run-881"
+}
+```
+
+**GitHub Actions.** The builder names a workflow. GitStack dispatches it
+with inputs `request`, `checks` (a JSON list), `target` and `review`. The
+workflow echoes `request` in its `run-name`, which is how GitStack ties a
+run to its request, and each job runs only if listed:
+
+```yaml
+on:
+  workflow_dispatch:
+    inputs: {request: {}, checks: {}, target: {}, review: {}}
+run-name: gitstack ${{ inputs.request }}
+jobs:
+  lint:
+    if: contains(fromJSON(inputs.checks), 'lint')
+```
+
+**Buildkite** gets the same fields as build environment variables
+(`GITSTACK_REQUEST`, `GITSTACK_CHECKS`, ...).
+
+### Timeouts and limits
+
+- Each builder has a timeout in settings (default 60 minutes, at most 24
+  hours). A listed check that hasn't reported by then is `error`.
+- A result may be updated at most 20 times. A check has at most 20
+  declared labels of up to 40 bytes. A result carries at most 100
+  findings, with a 300-byte message and a 4 KiB detail; findings and
+  summaries are cleaned like a script's text.
+- A request lists at most 100 checks.
+
+## The ready line
+
+- The line is a prefix of the stack, stored with the stack on the server.
+  `gs stack ready R13` marks R13 and everything below ready;
+  `gs stack draft R12` moves the line below R12. `gs submit R13` moves it
+  to R13 if it is lower. Anyone who can push to the stack can move it,
+  agent tokens included.
+- New reviews start above the line. Changing a ready review keeps it
+  ready and requests its checks for the new push.
+- Ready turns on: check requests, reviewer notifications (requested
+  reviewers are notified when their review becomes ready), and other
+  people's dashboards. LGTMs and comments are allowed on any review.
+- `gs stack` and the web stack view draw the line.
+
+## `always(r)`
+
+- Same input as `review(r)`, without `r.checks`; reading it is a script
+  error ("r.checks is not available in always(r)").
+- Its requirements are added to `review(r)`'s and marked `always`. The
+  popover lists them under "Always required".
+- The owner bypass applies by kind, wherever a requirement came from: it
+  skips `lgtms()`, `reviewers()` and `block()`, and `check()` and
+  `signed()` still gate.
+- `push(p)` has no floor: it reads no checks.
+
+## `push(p)`
+
+| Field | Meaning |
+| --- | --- |
+| `p.ref`, `p.kind` | The ref, and `base`, `branch` or `tag` |
+| `p.before`, `p.sha` | Old and new commit |
+| `p.commits`, `p.files` | As on `r`, for the update; `f.diff()` capped as on reviews |
+| `p.pusher` | Handle and `agent`, or the land's reviews for a land |
+
+It returns only `check()`s. A `push(p)` that fails shows "policy broken"
+on the ref and runs nothing; auto-revert never fires on it.
+
+## Findings
+
+- Each finding shows on its line in the diff, from its builder, with
+  severity and detail. Findings don't open threads.
+- Dismiss takes a reason and records who, when and on which push. It
+  applies to `(review, builder, check, key)` while the review is open. A
+  good key changes when the flagged code does (rule, path and a
+  fingerprint of the code); the reference agent's keys do.
+- A dismissal re-runs the script, which reads `f.dismissed` and
+  `f.dismissed_by` and decides whether it counts.
+
+## Changes to the 2026-12-03 design
+
+- **Decision 3** ("the script never sees LGTMs or check results"): it
+  still never sees LGTMs or batch check results. It reads the per-review
+  checks it asked for, and their dismissals, which are part of its input.
+- **Decision 7**: the TOML rule sections are retired now, not kept beside
+  the script, and so are `[checks]`, `[ci]` and `[landing]`. A repo
+  without `policy.star` gets the defaults.
+- **Decision 8**: `owners_bypass` moves into the script as
+  `OWNERS_BYPASS`. The owner's LGTM on `policy.star` and `policy.toml`
+  changes, the site-admin bypass, vouch and lane CI approval stay
+  hard-coded.
+- **Decision 11**: batch checks still gate on the batch's top tip; they
+  are now also requested there, at the ready line.
+
+## Surfaces
+
+- **`gs push`** prints each pushed review's verdict, provisional ones
+  marked.
+- **`gs stack`** draws the ready line; `gs stack ready` and
+  `gs stack draft` move it.
+- **Review page**: "Checking: triage" while provisional; "Always
+  required" in the popover; findings on the diff with Dismiss;
+  advisory checks from a review's own `policy.star` labeled as such.
+- **Settings**: builders (name, kind, URL or workflow, secret, token,
+  timeout); starting policies when there is no script; the script,
+  read-only, when there is one.
+- **`gs policy check`** runs `always(r)`, `review(r)` (checks read as
+  `state = "none"`) and, with `--push <ref>`, `push(p)`.
+
+## Build order
+
+On top of the current stack, landing as one batch:
+
+1. This design doc.
+2. Retire the TOML gate keys, `checks.toml` and the TOML judge; defaults
+   without a script; `OWNERS_BYPASS`.
+3. Builders: store, settings UI, and the GitHub Actions, Buildkite and
+   webhook kinds behind one interface (today's dispatch code moves here).
+4. Requests: request ids and check lists on `ci_requests`, the new
+   webhook envelope, GitHub `workflow_dispatch` inputs, cancel, and only
+   requested results gating.
+5. `check()` gains `by`, `per`, `labels` and `on_fail`; the judge pins
+   results to their builder.
+6. Evaluation on push, and `gs push` printing verdicts.
+7. The ready line: storage, `gs stack ready/draft`, `gs submit`,
+   notifications and dashboards.
+8. The planner: wanted versus requested per target, requests and
+   cancels, batch checks at the ready line.
+9. Readable results: `r.checks`, labels and findings ingest with their
+   limits, carry-over on unchanged diffs, provisional verdicts and their
+   UI.
+10. Findings on the diff, Dismiss, and carry-over by key.
+11. `always(r)`.
+12. `push(p)`, `on_fail = "revert"`, auto-revert on `push(p)` checks,
+    "policy broken".
+13. Advisory checks from a review's own `policy.star`.
+14. Settings: starting policies and the read-only script view.
+15. The reference agent.
+16. Docs: the guide, the `policy.star` reference and the configuration
+    page.
+
+## Open
+
+- Where the reference agent lives: a GitHub Action in its own repo is
+  easiest to adopt (`uses:`), a directory in this repo easiest to keep in
+  step with the contract.
+
+## Later
+
+- A per-repo cap on evaluation slots (one repo can hold all four).
+  Deferred 2026-12-05 until it shows up in production; evaluating on
+  every push makes it likelier.
+- Org-wide `always` floors that apply to every repo of an org.
+- `r.read(path)`, if a rule needs a small file's contents.
