@@ -686,6 +686,18 @@ describe("needRow", () => {
     ).toMatchObject({ kind: "block", name: "3 more approvals needed" });
   });
 
+  it("tells apart rows that differ only by a number in the path", () => {
+    const a = needRow(
+      { text: "x", name: "Migration edited", key: "db/migrations/0001.sql", block: true },
+      "need",
+    );
+    const b = needRow(
+      { text: "x", name: "Migration edited", key: "db/migrations/0002.sql", block: true },
+      "need",
+    );
+    expect(a.id).not.toBe(b.id);
+  });
+
   it("keeps a row's id when only its counts change", () => {
     const before = needRow(
       { text: "needs 2 more LGTMs (1 of 3)", name: "Needs 2 more LGTMs", key: "1 of 3" },

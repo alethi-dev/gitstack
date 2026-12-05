@@ -699,7 +699,7 @@ export function needRow(n: PolicyNeed, kind: "need" | "warn"): StatusRow {
   return {
     // Counts left out, so an open row stays open when one more LGTM
     // turns "2 more LGTMs (1 of 3)" into "1 more LGTM (2 of 3)".
-    id: `${k}:${stableId(name)}:${stableId(fullKey)}`,
+    id: `${k}:${stableId(name)}:${fullKey.replace(/\b\d+ of \d+\b/, "# of #")}`,
     kind: k,
     name,
     key,
