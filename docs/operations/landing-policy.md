@@ -55,7 +55,10 @@ what the review needs before it lands. GitStack then judges those
 requirements against the LGTMs and check results it holds. The script never
 sees LGTMs or checks, so its result depends only on the change and its
 authors and is cached: a new LGTM or a page view only re-judges. The design
-is `docs/design/2026-12-03-policy-star.md`; the engine is
+is `docs/design/2026-12-03-policy-star.md`; the public guide and reference
+are `marketing/content/docs/10-writing-a-landing-policy.md` and
+`17-policy-star.md` (keep them in step: `TestDocsExamplesRun` runs their
+examples); the engine is
 `internal/policyscript`, the judge `internal/server/review/policy/script_*.go`.
 
 ```python
