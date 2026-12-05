@@ -140,6 +140,27 @@ func resultKey(srcKey [32]byte, in Input) (key [32]byte, ok bool) {
 	return key, true
 }
 
+// pushKey is resultKey for push(p)'s input, in its own domain so a push
+// never finds a review's result.
+func pushKey(srcKey [32]byte, in PushInput) (key [32]byte, ok bool) {
+	h := sha256.New()
+	h.Write(srcKey[:])
+	h.Write([]byte("push\x00"))
+	if k := in.Key; k != "" {
+		in.Change = Change{}
+		h.Write([]byte("change:"))
+		h.Write([]byte(k))
+		h.Write([]byte{0})
+	}
+	b, err := json.Marshal(in)
+	if err != nil {
+		return key, false
+	}
+	h.Write(b)
+	copy(key[:], h.Sum(nil))
+	return key, true
+}
+
 // memo is a concurrency-safe map bounded by entries (max) and by the
 // bytes its values hold (maxBytes, as size counts them), cleared
 // wholesale when either is full.

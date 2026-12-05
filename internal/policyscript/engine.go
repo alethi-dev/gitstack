@@ -35,10 +35,10 @@ var fileOptions = &syntax.FileOptions{Set: true}
 // safe for concurrent use.
 type Program struct {
 	// review and always are nil when the script leaves them out; it
-	// defines one of them at least.
-	review, always *starlark.Function
-	ownersBypass   *bool
-	prints         []string
+	// defines one of them at least. push is nil when it has none.
+	review, always, push *starlark.Function
+	ownersBypass         *bool
+	prints               []string
 }
 
 // bypassName is the top-level constant that turns the owner bypass on or
@@ -46,8 +46,8 @@ type Program struct {
 const bypassName = "OWNERS_BYPASS"
 
 // Compile parses src, runs its top-level code and checks that it defines
-// review(r) or always(r), each taking one parameter, and that
-// OWNERS_BYPASS, when set, is a bool.
+// review(r) or always(r), that each of those and push(p) takes one
+// parameter, and that OWNERS_BYPASS, when set, is a bool.
 func Compile(src []byte) (*Program, error) {
 	if len(src) > MaxScriptBytes {
 		return nil, scriptTooLarge()
@@ -71,6 +71,9 @@ func Compile(src []byte) (*Program, error) {
 		return nil, err
 	}
 	if p.always, err = function(globals, "always", "r"); err != nil {
+		return nil, err
+	}
+	if p.push, err = function(globals, "push", "p"); err != nil {
 		return nil, err
 	}
 	if p.review == nil && p.always == nil {
@@ -189,6 +192,80 @@ func (p *Program) Run(ctx context.Context, in Input) (Result, error) {
 		res.OwnersBypass = new(*p.ownersBypass)
 	}
 	return res, nil
+}
+
+// RunPush calls push(p) with in. A script without push(p) asks for
+// nothing, and its Result is empty. The Result carries what the script
+// printed even when RunPush fails.
+func (p *Program) RunPush(ctx context.Context, in PushInput) (Result, error) {
+	if p.push == nil {
+		return Result{}, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return Result{Prints: append([]string(nil), p.prints...)}, canceled(err)
+	}
+	thread, st := newThread(p.prints)
+	stop := context.AfterFunc(ctx, func() {
+		st.canceled.Store(true)
+		thread.Cancel("canceled")
+	})
+	defer stop()
+	v, err := starlark.Call(thread, p.push, starlark.Tuple{newPush(in)}, nil)
+	res := Result{Prints: st.prints.lines}
+	if err != nil {
+		if st.canceled.Load() && ctx.Err() != nil {
+			return res, canceled(ctx.Err())
+		}
+		return res, toError(err, st.exhausted)
+	}
+	reqs, err := pushRequirements(p.push, v)
+	if err != nil {
+		return res, err
+	}
+	if e := bound("push(p)", reqs, nil); e != nil {
+		e.Pos = posString(p.push.Position())
+		return res, e
+	}
+	res.Requirements = reqs
+	return res, nil
+}
+
+// pushRequirements checks push(p)'s return value: a list or tuple of
+// check()s, or None. A push only runs checks; who may push is for
+// permissions, so nothing else means anything here.
+func pushRequirements(fn *starlark.Function, v starlark.Value) ([]Requirement, error) {
+	if v == starlark.None {
+		return nil, nil
+	}
+	bad := func(msg string) error {
+		return &Error{Pos: posString(fn.Position()), Msg: msg}
+	}
+	var items []starlark.Value
+	switch v := v.(type) {
+	case *starlark.List:
+		for i := range v.Len() {
+			items = append(items, v.Index(i))
+		}
+	case starlark.Tuple:
+		items = v
+	default:
+		return nil, bad(fmt.Sprintf("push(p) must return a list of checks or None, got %s", v.Type()))
+	}
+	out := make([]Requirement, 0, len(items))
+	for i, it := range items {
+		rv, ok := it.(*requirementValue)
+		if !ok {
+			return nil, bad(fmt.Sprintf("push(p) returned %s at index %d, want a check", it.Type(), i))
+		}
+		switch {
+		case rv.req.Kind != KindCheck:
+			return nil, bad(fmt.Sprintf("push(p) returned %s at index %d; push(p) returns only checks", rv.req.Kind, i))
+		case rv.req.Per == PerReview:
+			return nil, bad(fmt.Sprintf("push(p) returned %s at index %d; a push has no review, so its checks can't be per = %q", rv.req.String(), i, PerReview))
+		}
+		out = append(out, rv.req)
+	}
+	return cloneReqs(out), nil
 }
 
 // call calls fn (named name, "review(r)") with arg on thread and checks

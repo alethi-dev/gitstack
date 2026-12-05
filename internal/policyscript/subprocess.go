@@ -86,13 +86,35 @@ type Subprocess struct {
 	Budget time.Duration
 }
 
+var _ PushEvaluator = (*Subprocess)(nil)
+
 // Evaluate implements Evaluator.
 func (s *Subprocess) Evaluate(ctx context.Context, src []byte, ins []Input) (Evaluation, error) {
+	return s.evaluate(ctx, src, false, frames(ins))
+}
+
+// EvaluatePush implements PushEvaluator: push(p) on each of ins, with the
+// limits Evaluate has.
+func (s *Subprocess) EvaluatePush(ctx context.Context, src []byte, ins []PushInput) (Evaluation, error) {
+	return s.evaluate(ctx, src, true, frames(ins))
+}
+
+// frames are ins as the values written to a child, one frame each.
+func frames[T any](ins []T) []any {
+	out := make([]any, len(ins))
+	for i := range ins {
+		out[i] = ins[i]
+	}
+	return out
+}
+
+// evaluate runs src on ins, Input frames or, when push, PushInput frames.
+func (s *Subprocess) evaluate(ctx context.Context, src []byte, push bool, ins []any) (Evaluation, error) {
 	var ev Evaluation
 	deadline := time.Now().Add(s.budget())
 	done := 0
 	for first := true; first || done < len(ins); first = false {
-		r, err := s.spawn(ctx, src, ins[done:], deadline)
+		r, err := s.spawn(ctx, src, push, ins[done:], deadline)
 		if err != nil {
 			return Evaluation{}, err
 		}
@@ -160,9 +182,10 @@ func (s *Subprocess) timeout() time.Duration {
 	return DefaultTimeout
 }
 
-// spawn runs one child on src and ins. err is ctx's (the run was
-// canceled) or ErrUnavailable's (the child could not start).
-func (s *Subprocess) spawn(ctx context.Context, src []byte, ins []Input, deadline time.Time) (spawnResult, error) {
+// spawn runs one child on src and ins (PushInput frames when push). err
+// is ctx's (the run was canceled) or ErrUnavailable's (the child could
+// not start).
+func (s *Subprocess) spawn(ctx context.Context, src []byte, push bool, ins []any, deadline time.Time) (spawnResult, error) {
 	var r spawnResult
 	if !time.Now().Before(deadline) {
 		r.overBudget = true
@@ -212,7 +235,7 @@ func (s *Subprocess) spawn(ctx context.Context, src []byte, ins []Input, deadlin
 		// A write error means the child stopped reading: it exited, and
 		// its exit says why.
 		w := bufio.NewWriter(stdin)
-		err := writeFrame(w, evalRequest{Script: src, Inputs: len(ins)})
+		err := writeFrame(w, evalRequest{Script: src, Inputs: len(ins), Push: push})
 		for i := 0; err == nil && i < len(ins); i++ {
 			err = writeFrame(w, ins[i])
 		}
@@ -335,13 +358,15 @@ func (h *headWriter) String() string {
 // length and a gob value. Gob, not JSON, since JSON would replace the
 // invalid UTF-8 a diff line or commit message may hold, and the script
 // must see the bytes the in-process run sees. The server writes an
-// evalRequest and then Inputs Input frames; the child answers an
-// evalFrame for the compile (Err set when it failed, and then nothing
-// more), then one per input.
+// evalRequest and then Inputs Input frames (PushInput frames when Push);
+// the child answers an evalFrame for the compile (Err set when it failed,
+// and then nothing more), then one per input.
 
 type evalRequest struct {
 	Script []byte
 	Inputs int
+	// Push: the inputs are ref updates for push(p).
+	Push bool
 }
 
 type evalFrame struct {

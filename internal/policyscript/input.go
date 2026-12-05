@@ -96,11 +96,11 @@ func reviewAttrs(in Input) starlark.StringDict {
 	}
 	files := make([]starlark.Value, len(in.Files))
 	for i, f := range in.Files {
-		files[i] = fileValue(f, true, overCap, in.Diffs)
+		files[i] = fileValue(f, "review", true, overCap, in.Diffs)
 	}
 	stackFiles := make([]starlark.Value, len(in.StackFiles))
 	for i, f := range in.StackFiles {
-		stackFiles[i] = fileValue(f, false, false, nil)
+		stackFiles[i] = fileValue(f, "review", false, false, nil)
 	}
 	return starlark.StringDict{
 		"id":            starlark.String(in.ID),
@@ -120,6 +120,31 @@ func reviewAttrs(in Input) starlark.StringDict {
 		"deletes":       globHelper("deletes", in.Files, deleted, globs),
 		"stack_touches": globHelper("stack_touches", in.StackFiles, touched, globs),
 	}
+}
+
+// newPush builds p: the ref update, who pushed it, and its commits and
+// files with their diffs, capped as a review's are.
+func newPush(in PushInput) *object {
+	overCap := in.DiffOverCap || diffBytes(in.Diffs) > MaxDiffBytes
+	commits := make([]starlark.Value, len(in.Commits))
+	for i, c := range in.Commits {
+		commits[i] = commitValue(c)
+	}
+	files := make([]starlark.Value, len(in.Files))
+	for i, f := range in.Files {
+		files[i] = fileValue(f, "push", true, overCap, in.Diffs)
+	}
+	p := newObject("push", starlark.StringDict{
+		"ref":     starlark.String(in.Ref),
+		"kind":    starlark.String(in.Kind),
+		"before":  starlark.String(in.Before),
+		"sha":     starlark.String(in.SHA),
+		"pusher":  authorValue(in.Pusher),
+		"commits": starlark.NewList(commits),
+		"files":   starlark.NewList(files),
+	})
+	p.Freeze()
+	return p
 }
 
 // diffBytes is the size of diffs as MaxDiffBytes counts it.
@@ -162,10 +187,11 @@ func commitValue(c Commit) *object {
 	})
 }
 
-// fileValue builds a file. inSlice: f is in r.files, so diff() may read
-// its lines from diffs, unless overCap. diff() builds its result once and
-// charges a step per line for it.
-func fileValue(f File, inSlice, overCap bool, diffs map[string]Diff) *object {
+// fileValue builds a file of a change, of what ("review" or "push").
+// inSlice: f is in r.files or p.files, so diff() may read its lines from
+// diffs, unless overCap. diff() builds its result once and charges a step
+// per line for it.
+func fileValue(f File, what string, inSlice, overCap bool, diffs map[string]Diff) *object {
 	var built *object
 	diff := starlark.NewBuiltin("diff", func(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 0); err != nil {
@@ -175,7 +201,7 @@ func fileValue(f File, inSlice, overCap bool, diffs map[string]Diff) *object {
 			return nil, errors.New("diff() is only available on r.files")
 		}
 		if overCap {
-			return nil, errors.New("the review's diff is over the 1 MiB policy.star cap")
+			return nil, fmt.Errorf("the %s's diff is over the 1 MiB policy.star cap", what)
 		}
 		if built == nil {
 			d := diffs[f.Path]

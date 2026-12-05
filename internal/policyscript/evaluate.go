@@ -61,6 +61,15 @@ type Evaluator interface {
 // evaluator is the installed Evaluator; nil evaluates in this process.
 var evaluator atomic.Pointer[Evaluator]
 
+// PushEvaluator is an Evaluator that also runs push(p) on ref updates
+// (EvaluatePush, as Evaluate runs a review's functions). Under an
+// installed Evaluator that is not one, RunAllPush fails with
+// ErrUnavailable rather than run the script in this process.
+type PushEvaluator interface {
+	Evaluator
+	EvaluatePush(ctx context.Context, src []byte, ins []PushInput) (Evaluation, error)
+}
+
 // UseEvaluator installs e for every Run, RunAll and Check of the process;
 // nil goes back to evaluating in this process, which is right for the gs
 // CLI (it runs the user's own script) and unit tests. A server installs a
@@ -97,13 +106,56 @@ func Run(ctx context.Context, src []byte, in Input) (Result, error) {
 // Subprocess evaluator: what a surface judging many reviews of one repo
 // calls to pay for one process start, not one per review.
 func RunAll(ctx context.Context, src []byte, ins []Input) []Outcome {
+	return runAll(ctx, src, ins, reviewJob)
+}
+
+// RunPush compiles src and runs its push(p) on in, memoized and evaluated
+// as Run is. A script without push(p) gives an empty Result.
+func RunPush(ctx context.Context, src []byte, in PushInput) (Result, error) {
+	out := RunAllPush(ctx, src, []PushInput{in})[0]
+	return out.Result, out.Err
+}
+
+// RunAllPush is RunPush on each of ins under one script, those not
+// memoized evaluated together as RunAll's are.
+func RunAllPush(ctx context.Context, src []byte, ins []PushInput) []Outcome {
+	return runAll(ctx, src, ins, pushJob)
+}
+
+// job is what runs one kind of input, a review's Input or a PushInput:
+// how its result is keyed, run in this process and sent to an Evaluator.
+type job[T any] struct {
+	// fn names the function the input runs, for the result limits.
+	fn     string
+	key    func(srcKey [32]byte, in T) ([32]byte, bool)
+	local  func(p *Program, ctx context.Context, in T) (Result, error)
+	remote func(e Evaluator, ctx context.Context, src []byte, ins []T) (Evaluation, error)
+}
+
+var (
+	reviewJob = job[Input]{fn: "review(r)", key: resultKey, local: (*Program).Run, remote: Evaluator.Evaluate}
+	pushJob   = job[PushInput]{fn: "push(p)", key: pushKey, local: (*Program).RunPush, remote: evaluatePush}
+)
+
+// evaluatePush sends ins to e when it runs push(p), and fails with
+// ErrUnavailable when it doesn't: a server's script must never fall back
+// to running in its own memory.
+func evaluatePush(e Evaluator, ctx context.Context, src []byte, ins []PushInput) (Evaluation, error) {
+	pe, ok := e.(PushEvaluator)
+	if !ok {
+		return Evaluation{}, fmt.Errorf("%w: the installed evaluator does not run push(p)", ErrUnavailable)
+	}
+	return pe.EvaluatePush(ctx, src, ins)
+}
+
+func runAll[T any](ctx context.Context, src []byte, ins []T, j job[T]) []Outcome {
 	srcKey := sha256.Sum256(src)
 	outs := make([]Outcome, len(ins))
 	keys := make([][32]byte, len(ins))
 	keyed := make([]bool, len(ins))
 	var miss []int
 	for i, in := range ins {
-		keys[i], keyed[i] = resultKey(srcKey, in)
+		keys[i], keyed[i] = j.key(srcKey, in)
 		if keyed[i] {
 			if r, ok := results.get(keys[i]); ok {
 				outs[i] = Outcome{Result: r.res.clone(), Err: copyErr(r.err)}
@@ -121,13 +173,13 @@ func RunAll(ctx context.Context, src []byte, ins []Input) []Outcome {
 		}
 		return outs
 	}
-	missed := make([]Input, len(miss))
+	missed := make([]T, len(miss))
 	for k, i := range miss {
 		missed[k] = ins[i]
 	}
-	got := evaluate(ctx, src, srcKey, missed)
+	got := evaluate(ctx, src, srcKey, missed, j)
 	for k, i := range miss {
-		outs[i] = tidy(got[k], src, "review(r)")
+		outs[i] = tidy(got[k], src, j.fn)
 		got[k] = outs[i]
 		if keyed[i] && memoizable(got[k].Err) {
 			results.put(keys[i], ran{res: got[k].Result.clone(), err: got[k].Err})
@@ -175,7 +227,7 @@ func Check(ctx context.Context, src []byte) error {
 // slot: in this process, or through the installed Evaluator. A compile
 // error is every input's error, and an Evaluator's compile result is
 // memoized for Check and the next run.
-func evaluate(ctx context.Context, src []byte, srcKey [32]byte, ins []Input) []Outcome {
+func evaluate[T any](ctx context.Context, src []byte, srcKey [32]byte, ins []T, j job[T]) []Outcome {
 	outs := make([]Outcome, len(ins))
 	all := func(err error) []Outcome {
 		for i := range outs {
@@ -203,11 +255,11 @@ func evaluate(ctx context.Context, src []byte, srcKey [32]byte, ins []Input) []O
 			return all(err)
 		}
 		for i, in := range ins {
-			outs[i].Result, outs[i].Err = p.Run(ctx, in)
+			outs[i].Result, outs[i].Err = j.local(p, ctx, in)
 		}
 		return outs
 	}
-	ev, err := e.Evaluate(ctx, src, ins)
+	ev, err := j.remote(e, ctx, src, ins)
 	if err != nil {
 		return all(err)
 	}
@@ -218,7 +270,7 @@ func evaluate(ctx context.Context, src []byte, srcKey [32]byte, ins []Input) []O
 		return all(compileErr)
 	}
 	if len(ev.Outcomes) != len(ins) {
-		return all(&Error{Msg: fmt.Sprintf("the evaluator returned %d results for %d reviews", len(ev.Outcomes), len(ins))})
+		return all(&Error{Msg: fmt.Sprintf("the evaluator returned %d results for %d inputs", len(ev.Outcomes), len(ins))})
 	}
 	return ev.Outcomes
 }
