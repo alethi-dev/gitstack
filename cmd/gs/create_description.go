@@ -11,6 +11,7 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/alethi-dev/gitstack/internal/gs/config"
+	"github.com/alethi-dev/gitstack/internal/gs/render"
 	"github.com/alethi-dev/gitstack/internal/gs/reviewclient"
 )
 
@@ -78,7 +79,7 @@ func applyCreateDescription(ctx context.Context, cfg *config.Config, repo, branc
 		err = reviewclient.SetBranchDescription(ctx, client, repo, branch, text)
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "warning: the review was created, but setting the stack description failed: %v\n  next: gs stack describe -m \"...\"\n", err)
+		fmt.Fprintf(os.Stderr, "warning: the review was created, but setting the stack description failed: %s\n  next: gs stack describe -m \"...\"\n", render.Safe(err.Error()))
 		return descriptionFailed
 	}
 	fmt.Printf("set stack description for %s\n", branch)

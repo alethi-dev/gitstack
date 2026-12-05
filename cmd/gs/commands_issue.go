@@ -376,11 +376,11 @@ func issueOpenAction(ctx context.Context, c *cli.Command) error {
 	if cfg, err := loadServerConfig(ctx); err != nil {
 		return err
 	} else if err := serverurl.CheckPage(cfg.Server, d.Issue.URL); err != nil {
-		fmt.Fprintf(os.Stderr, "gs did not open it: %v\n", err)
+		fmt.Fprintf(os.Stderr, "gs did not open it: %s\n", render.Safe(err.Error()))
 		return nil
 	}
 	if err := gsui.OpenBrowser(ctx, d.Issue.URL); err != nil {
-		fmt.Fprintf(os.Stderr, "could not open a browser (%v); the URL is above\n", err)
+		fmt.Fprintf(os.Stderr, "could not open a browser (%s); the URL is above\n", render.Safe(err.Error()))
 	}
 	return nil
 }

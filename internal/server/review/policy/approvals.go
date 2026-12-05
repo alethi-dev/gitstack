@@ -213,8 +213,23 @@ func (s ApprovalStatus) MoreLGTMs() int {
 
 // Missing lists what the review still needs, one short phrase each, in
 // code order: "needs 1 more LGTM (1 of 2)", "waiting on dev2", "needs an
-// owner's LGTM". Empty when approved.
-func (s ApprovalStatus) Missing() []string {
+// owner's LGTM". At most maxListed lines; empty when approved.
+func (s ApprovalStatus) Missing() []string { return listed(s.missing(), "") }
+
+// maxListed caps the needs and the warnings a review lists, so a script
+// that returns a thousand blocks can't fill its page and every response
+// about it; the last line counts the rest.
+const maxListed = 20
+
+// listed is out cut to maxListed lines, the last "and N more<what>".
+func listed(out []string, what string) []string {
+	if len(out) <= maxListed {
+		return out
+	}
+	return append(out[:maxListed-1:maxListed-1], fmt.Sprintf("and %d more%s", len(out)-maxListed+1, what))
+}
+
+func (s ApprovalStatus) missing() []string {
 	if s.Code == CodePolicyInvalid {
 		if s.ScriptFailed && s.Invalid != "" {
 			// Where the script fails: the one thing to fix.
@@ -325,7 +340,8 @@ type Need struct {
 }
 
 // Needs is Missing with its blocks marked, so a surface can list each on
-// its own line. Missing puts the blocks first.
+// its own line. Missing puts the blocks first; when it cuts the list, its
+// "and N more" line is a block if a block is among the rest.
 func (s ApprovalStatus) Needs() []Need {
 	missing := s.Missing()
 	if len(missing) == 0 {
@@ -463,7 +479,7 @@ func (s ApprovalStatus) Details() map[string]any {
 	}
 	for _, u := range s.Unmet {
 		if u.Requirement != nil {
-			d["requirement"] = u.Requirement.String()
+			d["requirement"] = policyscript.Text(u.Requirement.String())
 			break
 		}
 	}

@@ -3,6 +3,7 @@ package policy
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -177,6 +178,48 @@ func TestScriptNeeds(t *testing.T) {
 	failed := ApprovalStatus{Code: CodePolicyInvalid, ScriptFailed: true, Invalid: `.gitstack/policy.star:15:35: key "Ticket" not in dict`}
 	if got := failed.Needs(); !reflect.DeepEqual(got, []Need{{Text: `the landing policy fails: .gitstack/policy.star:15:35: key "Ticket" not in dict`}}) {
 		t.Fatalf("failed script Needs = %+v", got)
+	}
+}
+
+// A script that returns hundreds of blocks or warnings lists 20 of each;
+// the last line counts the rest, and is a block if a block is among them.
+func TestScriptListsAtMostTwenty(t *testing.T) {
+	unmet := func(blocks, lgtms int) []UnmetRequirement {
+		var out []UnmetRequirement
+		for i := range blocks {
+			out = append(out, UnmetRequirement{Code: CodePolicyBlocked, Phrase: fmt.Sprintf("block %d", i)})
+		}
+		for i := range lgtms {
+			out = append(out, UnmetRequirement{Code: CodeNoLGTM, Phrase: fmt.Sprintf("lgtm %d", i)})
+		}
+		return out
+	}
+	for _, tt := range []struct {
+		name          string
+		blocks, lgtms int
+		last          Need
+	}{
+		{"blocks past the cap", 25, 2, Need{"and 8 more", true}},
+		{"only LGTM needs past the cap", 19, 5, Need{"and 5 more", false}},
+		{"20 fit", 18, 2, Need{"lgtm 1", false}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			st := ApprovalStatus{Code: CodePolicyBlocked, Script: true, Unmet: unmet(tt.blocks, tt.lgtms)}
+			got := st.Needs()
+			if len(got) != maxListed || got[maxListed-1] != tt.last {
+				t.Fatalf("Needs = %d lines ending %+v; want %d ending %+v", len(got), got[len(got)-1], maxListed, tt.last)
+			}
+			if got[0] != (Need{"block 0", true}) {
+				t.Fatalf("first need = %+v", got[0])
+			}
+		})
+	}
+	var res policyscript.Result
+	for i := range 30 {
+		res.Requirements = append(res.Requirements, policyscript.Requirement{Kind: policyscript.KindWarn, Message: fmt.Sprintf("w%d", i)})
+	}
+	if w := warnings(res); len(w) != maxListed || w[maxListed-1] != "and 11 more warnings" {
+		t.Fatalf("warnings = %q", w)
 	}
 }
 

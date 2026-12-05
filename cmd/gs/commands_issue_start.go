@@ -152,6 +152,6 @@ func withStartedIssues(wd, branch string, fixes []string) []string {
 // them.
 func forgetStartedIssues(wd, branch string) {
 	if err := pendingfixes.Clear(wd, branch); err != nil {
-		fmt.Fprintf(os.Stderr, "warning: could not clear the issues recorded for %s: %v\n", branch, err)
+		fmt.Fprintf(os.Stderr, "warning: could not clear the issues recorded for %s: %s\n", branch, render.Safe(err.Error()))
 	}
 }

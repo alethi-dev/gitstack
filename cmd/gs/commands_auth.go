@@ -10,6 +10,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/gs/authcmd"
 	"github.com/alethi-dev/gitstack/internal/gs/config"
 	"github.com/alethi-dev/gitstack/internal/gs/login"
+	"github.com/alethi-dev/gitstack/internal/gs/render"
 )
 
 func loginCommand() *cli.Command {
@@ -61,7 +62,7 @@ func loginCommand() *cli.Command {
 			// Inside a clone of this server, the repo keeps the profile
 			// that just signed in, whatever the default becomes.
 			if pinned, err := config.PinToServer(wd, target.Name); err != nil {
-				fmt.Fprintf(os.Stderr, "gs: could not pin this repository to profile %s: %v\n", target.Name, err)
+				fmt.Fprintf(os.Stderr, "gs: could not pin this repository to profile %s: %s\n", target.Name, render.Safe(err.Error()))
 			} else if pinned {
 				fmt.Fprintf(os.Stdout, "this repository now uses profile %s\n", target.Name)
 			}

@@ -14,6 +14,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/gs/config"
 	"github.com/alethi-dev/gitstack/internal/gs/push"
 	"github.com/alethi-dev/gitstack/internal/gs/rangeparse"
+	"github.com/alethi-dev/gitstack/internal/gs/render"
 	"github.com/alethi-dev/gitstack/internal/gs/repostate"
 	"github.com/alethi-dev/gitstack/internal/gs/repoutil"
 	"github.com/alethi-dev/gitstack/internal/gs/review"
@@ -351,7 +352,7 @@ func prepareStackBase(ctx context.Context, wd, branch, flagBase string, m *manif
 	}
 	if base == trunkBranch {
 		if err := stackbase.ClearPending(wd, branch); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: could not clear the pending stack base for %s: %v\n", branch, err)
+			fmt.Fprintf(os.Stderr, "warning: could not clear the pending stack base for %s: %s\n", branch, render.Safe(err.Error()))
 		}
 		return "", nil
 	}

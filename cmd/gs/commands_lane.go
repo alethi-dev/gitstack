@@ -13,6 +13,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/gs/checkout"
 	"github.com/alethi-dev/gitstack/internal/gs/lane"
 	"github.com/alethi-dev/gitstack/internal/gs/push"
+	"github.com/alethi-dev/gitstack/internal/gs/render"
 	"github.com/alethi-dev/gitstack/internal/gs/repoutil"
 	"github.com/alethi-dev/gitstack/internal/gs/reviewclient"
 	"github.com/alethi-dev/gitstack/internal/manifest"
@@ -93,7 +94,7 @@ func checkoutLane(ctx context.Context, wd, arg string) error {
 		return err
 	}
 	if err := lane.FetchLease(ctx, wd, "origin", t); err != nil {
-		fmt.Fprintf(os.Stderr, "gs: could not read the lane's manifest: %v\n", err)
+		fmt.Fprintf(os.Stderr, "gs: could not read the lane's manifest: %s\n", render.Safe(err.Error()))
 	}
 	fmt.Fprintf(os.Stdout, "checked out @%s/%s as %s; your pushes to it are recorded as yours\n", handle, branch, branch)
 	return nil

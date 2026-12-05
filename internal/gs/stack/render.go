@@ -154,7 +154,7 @@ func renderStack(rd *render.Renderer, v view) string {
 	// only place a warning is guaranteed to be seen.
 	if len(v.Warnings) > 0 {
 		for _, w := range v.Warnings {
-			sb.WriteString(rd.Warn("! " + w))
+			sb.WriteString(rd.Warn("! " + render.SafeLine(w)))
 			sb.WriteByte('\n')
 		}
 		sb.WriteString(rd.Dim("  unknown counts are never zero; retry, or check that your server supports stack signals"))

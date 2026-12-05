@@ -73,7 +73,7 @@ func (in ApprovalInput) runScript() (policyscript.Result, error) {
 	return res, err
 }
 
-// warnings are res's warn() messages in order.
+// warnings are res's warn() messages in order, listed.
 func warnings(res policyscript.Result) []string {
 	var out []string
 	for _, r := range res.Requirements {
@@ -81,7 +81,7 @@ func warnings(res policyscript.Result) []string {
 			out = append(out, r.Message)
 		}
 	}
-	return out
+	return listed(out, " warnings")
 }
 
 // selfCheck is the unmet requirement of a review whose own policy.star

@@ -80,7 +80,7 @@ func upgradeCredentialHelper() {
 	quiet := argsRequestMachineOutput() || !term.IsTerminal(int(os.Stderr.Fd()))
 	switch {
 	case err != nil:
-		fmt.Fprintf(os.Stderr, "warning: could not update the gs git credential helper: %v\n", err)
+		fmt.Fprintf(os.Stderr, "warning: could not update the gs git credential helper: %s\n", render.Safe(err.Error()))
 	case changed && !quiet:
 		fmt.Fprintln(os.Stderr, "gs: updated the git credential helper; it now answers git only for the server of the profile it signs in with")
 	}
@@ -762,7 +762,7 @@ func maybeHydrateManifest(ctx context.Context, wd string) error {
 	if err := syncop.EnsureHydrated(ctx, cfg, repo, wd, os.Stderr); err != nil {
 		// The command still runs on what is on disk; say why the stack is
 		// missing from it.
-		fmt.Fprintf(os.Stderr, "gs: could not read this branch's stack: %v\n", err)
+		fmt.Fprintf(os.Stderr, "gs: could not read this branch's stack: %s\n", render.Safe(err.Error()))
 	}
 	return nil
 }

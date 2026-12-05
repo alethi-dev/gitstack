@@ -426,7 +426,7 @@ func cloneAction(ctx context.Context, c *cli.Command) error {
 	// profile that signs in there.
 	if wd := clone.WorkdirForArgs(args...); wd != "" {
 		if name, pinned, err := config.PinClone(wd); err != nil {
-			fmt.Fprintf(os.Stderr, "gs: %v\n", err)
+			fmt.Fprintf(os.Stderr, "gs: %s\n", render.Safe(err.Error()))
 		} else if pinned {
 			fmt.Fprintf(os.Stdout, "pinned the clone to profile %s\n", name)
 		}
@@ -436,7 +436,7 @@ func cloneAction(ctx context.Context, c *cli.Command) error {
 			// A caller without write on a public repo is a lane
 			// contributor: their stacks go to their own lane.
 			if contributor, err := ensureContributorClone(ctx, reviewclient.New(cfg), wd, repoName); err != nil {
-				fmt.Fprintf(os.Stderr, "gs: could not read your permission on %s (%v); if you cannot write it, run gs submit later to set up your lane\n", repoName, err)
+				fmt.Fprintf(os.Stderr, "gs: could not read your permission on %s (%s); if you cannot write it, run gs submit later to set up your lane\n", repoName, render.Safe(err.Error()))
 			} else if contributor {
 				fmt.Fprintf(os.Stdout, "you can't write %s, so your stacks go to your own lane; gs submit sends them for review\n", repoName)
 			}

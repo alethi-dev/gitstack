@@ -47,7 +47,7 @@ func Status(w io.Writer, asJSON bool) error {
 	meRaw, err := getMe(context.Background(), cfg)
 	if err != nil {
 		if !asJSON {
-			fmt.Fprintf(w, "Profile: %s\nServer: %s\nToken: present, but /api/v1/me failed: %v\n", describeProfile(prof), cfg.Server, err)
+			fmt.Fprintf(w, "Profile: %s\nServer: %s\nToken: present, but /api/v1/me failed: %s\n", describeProfile(prof), cfg.Server, render.Safe(err.Error()))
 		}
 		e := &clierr.Error{Code: clierr.Code(err), Msg: "/api/v1/me failed: " + err.Error(), Reported: !asJSON}
 		if e.Code == clierr.CodeTokenRejected {
