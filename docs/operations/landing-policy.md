@@ -232,8 +232,36 @@ and exits past the cap, and a single huge allocation that the runtime zeroes
 in one step (`[None] * 1000000000`) is stopped by the time limit instead. At
 most 4 evaluations run at once per server process; results are memoized by
 script and input, so a page view of a judged review starts nothing, and a
-page that judges many reviews of one repo runs them in one process. `gs
-policy check` runs the script in its own process: it is your own file.
+page that judges many reviews of one repo runs them in one process.
+
+What a script can make the server hold is bounded before any of it is
+read or decoded:
+
+- **The file.** Config reads (`gitfile.ReadAt`) stream `git cat-file` and
+  stop at a body over 1 MiB, keeping its first MiB and a byte so the
+  caller sees it is over; a few MiB of pack can carry a file of GiBs, and
+  anyone who can push a review chooses its tip. A `policy.star`,
+  `policy.toml` or `checks.toml` over 256 KiB makes the policy invalid
+  (`MaxConfigBytes`), and a script over it is a compile error that never
+  reaches a child (`policyscript.MaxScriptBytes`).
+- **The result.** The child checks a result before encoding it: 1,000
+  requirements, 1,000 handles per `group()`, 10,000 handles and 256 KiB
+  of words per result, and a 1 MiB frame. Many small strings cost far
+  more decoded than encoded, so the bound is the child's, with `tidy`
+  checking again in the server. A memo entry may take a sixteenth of its
+  memo at most, and its size counts every word, nested ones included.
+- **The slot.** One `Evaluate` call has a 10-second budget
+  (`DefaultBudget`) across every child it starts, so one repo's script
+  holds one of the 4 slots that long at most; inputs it doesn't reach fail
+  with `ErrUnavailable` (never memoized, judged `policy_unavailable`) and
+  run on the next request. A compile waits 30 seconds at most for a slot
+  (`compileWait`), then reads as unavailable.
+- **The child's lifetime.** On Linux the child gets `Pdeathsig: SIGKILL`,
+  so a crashed server leaves no evaluation running.
+
+`gs policy check` runs the script the same way, in a child of the gs
+binary (`gs __policy-eval`, before any of gs's own start-up): a
+`policy.star` in a clone may be someone else's.
 
 **The self-check.** A review that changes `policy.star` also runs its own
 version of the file against itself, even when the base has none yet. If that
