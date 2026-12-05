@@ -1,34 +1,9 @@
 # Landing policy (docs/operations/landing-policy.md), read from main by
-# internal/server/review/policy.
+# internal/server/review/policy. The required checks, the CLA and approvals
+# come from .gitstack/policy.star; this file keeps what the script does not
+# decide.
 
-# A contributor's lane lands only once its owner agreed to this file.
-cla = "CLA.md"
-
-# Required checks. Names must match the GitHub check-run names produced by
-# .github/workflows/ci.yml (one check per job). `lint` also covers the UI
-# format, typecheck and unit tests, which used to be a separate `ui-checks` job.
-#
-# Enforced on the BATCH BOUNDARY only, not on every review tip: checksAllowLand
-# (internal/server/httpapi/reviews_land.go) evaluates just the top review of the
-# landing plan, whose tip contains the whole bottom-up prefix being landed.
-# Mid-stack tips are not branch heads, so CI never runs on them and "checks
-# missing" is their normal state; it does not block `gs submit --stack`. A bare
-# `gs submit` of a mid-stack review alone does 409, by design; the CLI then names
-# the tested boundary to land through.
-#
-# vulncheck (live advisory DB, and scheduled rather than per-push) and e2e
-# (slower, browser) are intentionally left non-blocking.
 [checks]
 enabled = true
-required = [
-  "build-and-test",
-  "integration",
-  "lint",
-]
 # GitStack starts ci.yml on a review branch whose tip these checks never ran on.
 dispatch = "ci.yml"
-
-# Solo-maintained repo: reviews land without an LGTM. Raise min_lgtms when
-# another writer joins.
-[approvals]
-min_lgtms = 0
