@@ -245,7 +245,7 @@ func GetReview(
 	var approval *Approval
 	var stackApproved map[string]bool
 	var stackLGTMCounts map[string]int
-	var policyWarnings []string
+	var policyWarnings []reviewpolicy.Need
 	var scriptChecks map[string][]string
 	if hasRepo {
 		stackApproved = map[string]bool{}
@@ -268,7 +268,7 @@ func GetReview(
 					WaitingOn: waiting, OwnerLGTMNeeded: st.OwnerLGTMNeeded, Summary: st.Summary(),
 					Unmeetable: st.Unmeetable, UnknownPusher: st.UnknownPusher,
 					PolicyBlocked: st.Code == reviewpolicy.CodePolicyBlocked, Needs: st.Needs()}
-				policyWarnings = st.Warnings
+				policyWarnings = st.WarnNeeds
 			}
 		}
 	}

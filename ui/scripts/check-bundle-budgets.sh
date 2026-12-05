@@ -50,8 +50,11 @@ BUDGETS=(
   # review header's status chip, stamped from the bar's status (18,011B
   # with it). 18432: the chip's state words, stamped on the header and the
   # sticky strip (18,189B with them). 18944: the landing policy's block
-  # and warning rows in the status popover (18,656B with them).
-  "widgets/action-panel/index.ts:18944:action-panel"
+  # and warning rows in the status popover (18,656B with them). 21632:
+  # the status popover as a verdict and rows that open in place (detail,
+  # the policy.star line, the people under an LGTM need), the checks' row,
+  # the fine line's gate list and the scroll fades (21,536B with them).
+  "widgets/action-panel/index.ts:21632:action-panel"
   # The action panel's confirm steps (Land, Abandon, Merge PR, Close PR),
   # loaded on the first click that opens one: 1756B when split out; 2708B
   # with the Revert step's "Revert up to" picker; 2836B with Request

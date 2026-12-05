@@ -283,7 +283,8 @@
       "unmeetable": true,
       "needs": [
         {
-          "text": "needs an LGTM"
+          "text": "needs an LGTM",
+          "name": "Needs an LGTM"
         }
       ]
     },
@@ -457,7 +458,8 @@
         "summary": "needs an LGTM",
         "needs": [
           {
-            "text": "needs an LGTM"
+            "text": "needs an LGTM",
+            "name": "Needs an LGTM"
           }
         ]
       },
@@ -520,7 +522,8 @@
       "unmeetable": true,
       "needs": [
         {
-          "text": "needs an LGTM"
+          "text": "needs an LGTM",
+          "name": "Needs an LGTM"
         }
       ]
     },
@@ -665,7 +668,8 @@
         "summary": "needs an LGTM",
         "needs": [
           {
-            "text": "needs an LGTM"
+            "text": "needs an LGTM",
+            "name": "Needs an LGTM"
           }
         ]
       },
@@ -710,7 +714,8 @@
       "unmeetable": true,
       "needs": [
         {
-          "text": "needs an LGTM"
+          "text": "needs an LGTM",
+          "name": "Needs an LGTM"
         }
       ]
     },
@@ -891,7 +896,8 @@
       "unmeetable": true,
       "needs": [
         {
-          "text": "needs an LGTM"
+          "text": "needs an LGTM",
+          "name": "Needs an LGTM"
         }
       ]
     },
@@ -1001,7 +1007,8 @@
         "summary": "needs an LGTM",
         "needs": [
           {
-            "text": "needs an LGTM"
+            "text": "needs an LGTM",
+            "name": "Needs an LGTM"
           }
         ]
       },
@@ -1084,7 +1091,8 @@
       "unmeetable": true,
       "needs": [
         {
-          "text": "needs an LGTM"
+          "text": "needs an LGTM",
+          "name": "Needs an LGTM"
         }
       ]
     },
@@ -1217,7 +1225,8 @@
       "summary": "needs an LGTM",
       "needs": [
         {
-          "text": "needs an LGTM"
+          "text": "needs an LGTM",
+          "name": "Needs an LGTM"
         }
       ]
     },

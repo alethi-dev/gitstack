@@ -142,11 +142,30 @@ export interface LandApproval {
   needs?: PolicyNeed[];
 }
 
-// PolicyNeed is one thing a review lacks. block: a policy.star block, which
-// no LGTM clears.
+// PolicyNeed is one thing a review lacks (policy.Need), or one policy.star
+// warning. text is the whole of it on one line; name and key are the same
+// split short: a few words naming it ("Migration edited") and what it is
+// about (a path, a place in policy.star, "1 of 2"). detail and source say
+// more. An older server, or a policy.toml, sends text alone. block: a
+// policy.star block, which no LGTM clears.
 export interface PolicyNeed {
   text: string;
+  name?: string;
+  key?: string;
+  detail?: string;
+  source?: PolicySource;
   block?: boolean;
+}
+
+// PolicySource is the policy.star line a script error points at (policy.Source).
+// base: the base branch's file, the policy reviews are judged by, not the
+// review's own.
+export interface PolicySource {
+  path: string;
+  line: number;
+  col: number;
+  text: string;
+  base?: boolean;
 }
 
 export interface Capabilities {
@@ -414,9 +433,9 @@ export interface AggregateReview {
   // holds. The stack rail marks a row LGTM when both say so.
   stack_approved?: Record<string, boolean>;
   stack_lgtms?: Record<string, number>;
-  // The repo's policy.star warn() messages for this open review; they never
-  // block. Omitted when there are none.
-  policy_warnings?: string[];
+  // The repo's policy.star warn() messages for this open review, split as
+  // needs are; they never block. Omitted when there are none.
+  policy_warnings?: PolicyNeed[];
   // The CI on the tip Land is gated on (the latest patchset), from the same
   // live read that gates can_land: the required-check verdict with one row
   // per required check, and the other checks reported on that tip. The

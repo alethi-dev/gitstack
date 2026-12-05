@@ -7534,6 +7534,7 @@
             "lgtms_needed": 0,
             "needs": [
               {
+                "name": "Needs an owner's LGTM",
                 "text": "needs an owner's LGTM"
               }
             ],

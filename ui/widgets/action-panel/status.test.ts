@@ -6,7 +6,7 @@ import type {
   ReviewApproval,
   ReviewChecks,
 } from "../shared/api-types";
-import { reviewStatus } from "./status";
+import { middleEllipsis, needRow, reviewStatus } from "./status";
 
 const pass = (name: string): CheckRow => ({ name, state: "passing" });
 const run = (name: string): CheckRow => ({ name, state: "running" });
@@ -575,9 +575,8 @@ describe("reviewStatus, a pull request's CI approval", () => {
     expect(s.approvals.needs).toEqual(needs);
   });
 
-  it("lists the needs of an unapproved review only when there is more than one", () => {
-    const two = [{ text: "needs an LGTM" }, { text: "needs an LGTM (agent change)" }];
-    const st = (needs: { text: string }[]) =>
+  it("lists every need of an unapproved review as a row, one need too", () => {
+    const st = (needs: { text: string; name?: string; key?: string }[]) =>
       reviewStatus(
         agg({
           stack_approved: { R22: true, R23: true, R24: false },
@@ -590,21 +589,171 @@ describe("reviewStatus, a pull request's CI approval", () => {
         caps({ can_land: false, land_blocked_by: "no_lgtm" }),
         "R24",
       );
-    const both = st(two);
-    expect([both.approvals.tone, both.approvals.detail]).toEqual(["wait", "0 of 1"]);
-    expect(both.approvals.needs).toEqual(two);
-    // One need: the count already says it.
-    expect(st([{ text: "needs an LGTM" }]).approvals.needs).toEqual([]);
+    const one = st([
+      { text: "needs an LGTM (agent change)", name: "Needs an LGTM", key: "agent change" },
+    ]);
+    expect([one.approvals.tone, one.approvals.detail]).toEqual(["wait", "0 of 1"]);
+    expect(one.rows.map((r) => [r.kind, r.name, r.key])).toEqual([
+      ["need", "Needs an LGTM", "agent change"],
+    ]);
+    // An older server sends no needs: what approvals lack is the one row.
+    const bare = st([]);
+    expect(bare.rows.map((r) => [r.name, r.key])).toEqual([["1 more LGTM", "0 of 1"]]);
   });
 
-  it("carries policy.star warnings while the review is open", () => {
-    const warned = { policy_warnings: ["touches the auth code", "big diff"] };
+  it("opens a name too long for its line to itself whole", () => {
+    const text = "Queries changed with no new migration in this stack: check the schema has them";
+    expect(needRow({ text, name: text }, "warn").detail).toBe(text);
+    expect(
+      needRow({ text: "TODO added in key.go", name: "TODO added in key.go" }, "warn").detail,
+    ).toBe("");
+  });
+
+  it("carries policy.star warnings while the review is open, as rows", () => {
+    const warned = {
+      policy_warnings: [
+        { text: "TODO added: cmd/x.go", name: "TODO added", key: "cmd/x.go" },
+        { text: "big diff" },
+      ],
+    };
     const open = reviewStatus(agg(warned), caps(), "R24");
-    expect(open.warnings).toEqual(["touches the auth code", "big diff"]);
+    expect(open.warnings).toEqual(warned.policy_warnings);
     expect(open.label).toMatch(/, 2 policy warnings$/);
+    expect(open.warnRows.map((r) => [r.kind, r.name, r.key])).toEqual([
+      ["warn", "TODO added", "cmd/x.go"],
+      ["warn", "Big diff", ""],
+    ]);
     // They never block.
-    expect([open.headline, open.headTone]).toEqual(["Ready", "ok"]);
+    expect([open.headline, open.headTone, open.verdict]).toEqual(["Ready", "ok", "Ready to land"]);
+    expect(open.rows).toEqual([]);
     expect(reviewStatus(agg(), caps(), "R24").warnings).toEqual([]);
     expect(reviewStatus(agg({ ...warned, status: "landed" }), caps(), "R24").warnings).toEqual([]);
+  });
+});
+
+describe("needRow", () => {
+  it("names a need by its name and key, else its text with a capital", () => {
+    expect(
+      needRow({ text: "x", name: "Migration edited", key: "a.sql", block: true }, "need"),
+    ).toMatchObject({ kind: "block", name: "Migration edited", key: "a.sql", detail: "" });
+    expect(needRow({ text: "needs an owner's LGTM" }, "need")).toMatchObject({
+      kind: "need",
+      name: "Needs an owner's LGTM",
+      key: "",
+      detail: "",
+    });
+  });
+
+  it("opens to a long text-only need whole, since its one line cuts it", () => {
+    const text = "the review touches the billing code and the auth code at once, split it";
+    const r = needRow({ text, block: true }, "need");
+    expect(r.name).toBe("The review touches the billing code and the auth code at once, split it");
+    expect(r.detail).toBe(r.name);
+  });
+
+  it("cuts a path key in the middle so its file name stays", () => {
+    const r = needRow(
+      {
+        text: "Migrations are append-only: internal/server/db/migrations/00001_init.sql",
+        name: "Migration edited",
+        key: "internal/server/db/migrations/00001_init.sql",
+        block: true,
+      },
+      "need",
+    );
+    expect(r.key).toBe("internal/…/00001_init.sql");
+    expect(r.fullKey).toBe("internal/server/db/migrations/00001_init.sql");
+    // Words are never cut: CSS ends them if it must.
+    expect(
+      needRow({ text: "x", name: "Waiting on reviewers", key: "dev2, dev3" }, "need").key,
+    ).toBe("dev2, dev3");
+  });
+
+  it("reads the server's N more line as a bare count", () => {
+    expect(needRow({ text: "and 8 more", name: "8 more", block: true }, "need")).toMatchObject({
+      kind: "more",
+      name: "8 more",
+    });
+    expect(needRow({ text: "and 3 more" }, "need")).toMatchObject({ kind: "more", name: "3 more" });
+  });
+
+  it("carries a script error's source line", () => {
+    const source = { path: ".gitstack/policy.star", line: 15, col: 28, text: "x", base: true };
+    const r = needRow(
+      {
+        text: "the landing policy fails: …",
+        name: "Landing policy broken",
+        key: ".gitstack/policy.star:15:28",
+        detail: 'key "Ticket" not in dict',
+        source,
+        block: true,
+      },
+      "need",
+    );
+    expect(r.source).toEqual(source);
+    expect(r.detail).toBe('key "Ticket" not in dict');
+    expect([r.key, r.fullKey]).toEqual(["…/policy.star:15:28", ".gitstack/policy.star:15:28"]);
+  });
+});
+
+describe("middleEllipsis", () => {
+  it("keeps the first folder and the file, else the file, else the end", () => {
+    const p = "internal/server/db/migrations/00001_init.sql";
+    expect(middleEllipsis(p, 60)).toBe(p);
+    expect(middleEllipsis(p, 25)).toBe("internal/…/00001_init.sql");
+    expect(middleEllipsis(p, 20)).toBe("…/00001_init.sql");
+    expect(middleEllipsis(p, 10)).toBe("…_init.sql");
+  });
+});
+
+describe("reviewStatus, the popover's rows", () => {
+  it("leads with the stack's blocker, then blocks, then LGTM needs", () => {
+    const s = reviewStatus(
+      agg({
+        stack_approved: { R22: true, R23: true, R24: false },
+        approval: approval(0, 1, {
+          approved: false,
+          policy_blocked: true,
+          summary: "s",
+          needs: [
+            {
+              text: "Key material committed: deploy.pem",
+              name: "Key material committed",
+              key: "deploy.pem",
+              block: true,
+            },
+            { text: "needs an LGTM", name: "Needs an LGTM", key: "0 of 1" },
+          ],
+        }),
+      }),
+      caps({ can_land: false, land_blocked_by: "needs_rebase" }),
+      "R24",
+    );
+    expect(s.rows.map((r) => [r.kind, r.name, r.key])).toEqual([
+      ["block", "Needs rebase", "R22 to R24"],
+      ["block", "Key material committed", "deploy.pem"],
+      ["need", "Needs an LGTM", "0 of 1"],
+    ]);
+  });
+
+  it("gives failing, running or unreported required checks one row", () => {
+    const row = (c: ReviewChecks) => reviewStatus(agg({ checks: c }), caps(), "R24").checksRow;
+    expect(row(checks("failure", [fail("lint"), pass("build")]))).toEqual({
+      name: "Check failed",
+      key: "lint",
+      tone: "bad",
+    });
+    expect(row(checks("failure", [run("e2e"), fail("lint"), fail("test")]))).toEqual({
+      name: "2 checks failed",
+      key: "lint, test, e2e",
+      tone: "bad",
+    });
+    expect(row(checks("pending", [run("build"), pass("lint")]))).toEqual({
+      name: "Check running",
+      key: "build",
+      tone: "wait",
+    });
+    expect(row(checks("success", [pass("build")]))).toBeNull();
+    expect(row(checks("disabled", []))).toBeNull();
   });
 });

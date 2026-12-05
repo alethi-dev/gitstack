@@ -113,6 +113,7 @@
             "lgtms_needed": 1,
             "needs": [
               {
+                "name": "Needs an LGTM",
                 "text": "needs an LGTM"
               }
             ],
@@ -315,6 +316,7 @@
             "lgtms_needed": 1,
             "needs": [
               {
+                "name": "Needs an LGTM",
                 "text": "needs an LGTM"
               }
             ],
@@ -389,6 +391,7 @@
             "lgtms_needed": 1,
             "needs": [
               {
+                "name": "Needs an LGTM",
                 "text": "needs an LGTM"
               }
             ],

@@ -127,7 +127,7 @@ func RunAll(ctx context.Context, src []byte, ins []Input) []Outcome {
 	}
 	got := evaluate(ctx, src, srcKey, missed)
 	for k, i := range miss {
-		outs[i] = tidy(got[k])
+		outs[i] = tidy(got[k], src)
 		got[k] = outs[i]
 		if keyed[i] && memoizable(got[k].Err) {
 			results.put(keys[i], ran{res: got[k].Result.clone(), err: got[k].Err})
@@ -145,7 +145,7 @@ func Check(ctx context.Context, src []byte) error {
 	e := currentEvaluator()
 	if e == nil {
 		if c, ok := programs.get(key); ok {
-			return tidyErr(c.err)
+			return tidyErr(c.err, src)
 		}
 	} else if c, ok := checked.get(key); ok {
 		return copyErr(c.err)
@@ -157,13 +157,13 @@ func Check(ctx context.Context, src []byte) error {
 	defer release()
 	if e == nil {
 		_, err := program(src, key)
-		return tidyErr(err)
+		return tidyErr(err, src)
 	}
 	ev, err := e.Evaluate(ctx, src, nil)
 	if err != nil {
 		return err
 	}
-	compileErr := tidyErr(ev.Compile)
+	compileErr := tidyErr(ev.Compile, src)
 	checked.put(key, compileCheck{err: compileErr, size: 256 + errLen(compileErr)})
 	return copyErr(compileErr)
 }

@@ -12,6 +12,7 @@ import type {
   LandApproval,
   LandTarget,
   PolicyNeed,
+  PolicySource,
 } from "../shared/api-types";
 import { laneCIOf, laneCINote } from "./laneCI";
 
@@ -70,9 +71,39 @@ export interface Status {
   stack: StackState;
   // warnings: the repo's policy.star warn() messages for this open review;
   // they never block.
-  warnings: string[];
+  warnings: PolicyNeed[];
   // Accessible name: every gate in words.
   label: string;
+  // The popover: its verdict line, a row for each thing the land waits on
+  // (the stack's blocker, then what approvals lack, blocks first), the
+  // required checks' row while they are not all passing, and the
+  // warnings' rows.
+  verdict: string;
+  rows: StatusRow[];
+  checksRow: ChecksRow | null;
+  warnRows: StatusRow[];
+}
+
+// StatusRow is one line of the status popover: a short name and what it is
+// about (key), shown with a path cut in the middle so its file name stays;
+// fullKey is the whole key. Opening it shows detail and source. "more" is
+// the server's "8 more" line at the end of a cut list.
+export interface StatusRow {
+  id: string;
+  kind: "block" | "need" | "warn" | "more";
+  name: string;
+  key: string;
+  fullKey: string;
+  detail: string;
+  source: PolicySource | null;
+}
+
+// ChecksRow is the required checks' line while they are not all passing:
+// what they are doing ("Check failed", "Waiting on maintainer") and which.
+export interface ChecksRow {
+  name: string;
+  key: string;
+  tone: "bad" | "wait" | "muted";
 }
 
 export interface ApprovalsState {
@@ -127,6 +158,8 @@ export interface ChecksState {
 export interface StackState {
   hidden: boolean;
   tone: Tone;
+  // The reviews the land takes ("R22 to R24").
+  span?: string;
   // The popover's stack line ("R22 to R24, up to date").
   summary: string;
   next: string;
@@ -233,7 +266,7 @@ function approvalsOf(
     count,
     next,
     detail: short ? count : next,
-    needs: needs.length > 1 ? needs : [],
+    needs: needs.length > 0 ? needs : [{ text: next, name: next, key: count }],
   };
 }
 
@@ -429,13 +462,25 @@ function stackOf(
   const span = stack.length > 1 ? `${stack[0]} to ${stack[stack.length - 1]}` : reviewId;
   const why = stackBlocker(caps.land_blocked_by);
   if (why)
-    return { hidden: false, tone: "bad", summary: `${span}, ${why.toLowerCase()}`, next: why };
+    return {
+      hidden: false,
+      tone: "bad",
+      span,
+      summary: `${span}, ${why.toLowerCase()}`,
+      next: why,
+    };
   // The stack names no issue the landing policy needs, but the viewer's
   // owner bypass lands it anyway: waiting, not blocked, so the bar can
   // offer that land as "land anyway".
   if (agg?.issue_required) {
     const need = STACK_BLOCKERS.issue_required;
-    return { hidden: false, tone: "wait", summary: `${span}, ${need.toLowerCase()}`, next: need };
+    return {
+      hidden: false,
+      tone: "wait",
+      span,
+      summary: `${span}, ${need.toLowerCase()}`,
+      next: need,
+    };
   }
   return { hidden: false, tone: "ok", summary: `${span}, up to date`, next: "" };
 }
@@ -578,6 +623,21 @@ export function reviewStatus(
     gone: "abandoned",
   };
   const warnings = status === "open" ? (agg?.policy_warnings ?? []) : [];
+  const rows: StatusRow[] = [];
+  if (status === "open" && stack.tone !== "ok") {
+    rows.push({
+      id: "stack",
+      kind: stack.tone === "bad" ? "block" : "need",
+      name: stack.next,
+      key: stack.span ?? "",
+      fullKey: stack.span ?? "",
+      detail: "",
+      source: null,
+    });
+  }
+  if (status === "open" && approvals.tone !== "ok") {
+    rows.push(...approvals.needs.map((n) => needRow(n, "need")));
+  }
   const warned =
     warnings.length > 0 ? `, ${plural(warnings.length, "policy warning", "policy warnings")}` : "";
   const label = [
@@ -598,7 +658,99 @@ export function reviewStatus(
     stack,
     warnings,
     label: `${headline}: ${label}${warned}`,
+    verdict: headline === "Ready" ? "Ready to land" : headline,
+    rows: uniqueIds(rows),
+    checksRow: status === "open" ? checksRowOf(checks, claCheck) : null,
+    warnRows: uniqueIds(warnings.map((w) => needRow(w, "warn"))),
   };
+}
+
+const MORE = /^(?:and )?\d+ more\b/i;
+
+// needRow is a need's or a warning's popover row. A need with text alone
+// (an older server, a policy.toml) is named by its text; when that is too
+// long for one line, opening the row shows it whole.
+export function needRow(n: PolicyNeed, kind: "need" | "warn"): StatusRow {
+  let name = n.name || upperFirst(n.text);
+  let detail = n.detail ?? "";
+  // A name too long for its one line opens to itself whole.
+  if (name.length > 44 && !detail) detail = name;
+  const fullKey = n.key ?? "";
+  let k: StatusRow["kind"] = kind === "warn" ? "warn" : n.block ? "block" : "need";
+  if (k !== "warn" && MORE.test(name) && !fullKey && !n.detail) {
+    k = "more";
+    name = name.replace(/^and /i, "");
+    detail = "";
+  }
+  const key = isPathKey(fullKey) ? middleEllipsis(fullKey, keyRoom(name)) : fullKey;
+  return {
+    id: `${k}:${name}:${fullKey}`,
+    kind: k,
+    name,
+    key,
+    fullKey,
+    detail,
+    source: n.source ?? null,
+  };
+}
+
+function uniqueIds(rows: StatusRow[]): StatusRow[] {
+  const seen = new Map<string, number>();
+  return rows.map((r) => {
+    const n = seen.get(r.id) ?? 0;
+    seen.set(r.id, n + 1);
+    return n === 0 ? r : { ...r, id: `${r.id}#${n}` };
+  });
+}
+
+function upperFirst(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// isPathKey: the key is a path (a file, or a place in one), not words.
+function isPathKey(k: string): boolean {
+  return /^[^\s,]+$/.test(k) && (k.includes("/") || /\.[A-Za-z]\w*(?::\d+)*$/.test(k));
+}
+
+// keyRoom is how many key characters fit beside name on a popover row:
+// about 290px, a name's character about 6.6px and a key's 6.9px.
+function keyRoom(name: string): number {
+  return Math.max(12, Math.floor((290 - name.length * 6.6) / 6.9));
+}
+
+// middleEllipsis cuts path to at most max characters from the middle, so
+// its file name stays: "internal/…/00001_init.sql", else
+// "…/00001_init.sql", else its end.
+export function middleEllipsis(path: string, max: number): string {
+  if (path.length <= max) return path;
+  const parts = path.split("/");
+  const last = parts[parts.length - 1];
+  const head = `${parts[0]}/…/${last}`;
+  if (parts.length > 2 && head.length <= max) return head;
+  if (parts.length > 1 && last.length + 2 <= max) return `…/${last}`;
+  return "…" + path.slice(path.length - max + 1);
+}
+
+// checksRowOf is the required checks' row while they are not all passing,
+// null when they are (or none are asked). A lane's CLA counts among them.
+function checksRowOf(cs: ChecksState, cla: CheckRow | null): ChecksRow | null {
+  if (cs.tone === "ok") return null;
+  const rank = { failing: 0, running: 1, missing: 2, passing: 3 };
+  const rows = [...cs.required, ...(cla ? [cla] : [])]
+    .filter((r) => r.state !== "passing")
+    .sort((a, b) => rank[a.state] - rank[b.state]);
+  const n = (st: CheckRow["state"]) => rows.filter((r) => r.state === st).length;
+  const word = (k: number, one: string, many: string) => (k === 1 ? one : `${k} ${many}`);
+  let name: string;
+  if (cs.tone === "idle" || cs.syncing || cs.waiting) name = cs.summary;
+  else if (n("failing") > 0) name = word(n("failing"), "Check failed", "checks failed");
+  else if (n("running") > 0) name = word(n("running"), "Check running", "checks running");
+  else {
+    const w = cs.missingWord ?? "not reported";
+    name = word(n("missing"), `Check ${w}`, `checks ${w}`);
+  }
+  const tone = cs.tone === "bad" ? "bad" : cs.tone === "wait" || cs.waiting ? "wait" : "muted";
+  return { name, key: rows.map((r) => r.name).join(", "), tone };
 }
 
 // needsOf is what a verdict lacks, one need each: the server's needs, else

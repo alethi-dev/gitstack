@@ -44,6 +44,9 @@ type UnmetRequirement struct {
 	// ApprovalStatus.LGTMs and Needed; counted says they are set.
 	have, need int
 	counted    bool
+	// named is its Name, Key, Detail and Source as a Need, when the
+	// Phrase alone can't say them (a block's path, where a script fails).
+	named Need
 	// unmeetable: no one but the authors could meet it.
 	unmeetable bool
 }
@@ -73,24 +76,53 @@ func (in ApprovalInput) runScript() (policyscript.Result, error) {
 	return res, err
 }
 
-// warnings are res's warn() messages in order, listed.
-func warnings(res policyscript.Result) []string {
-	var out []string
+// warnings are res's warn() messages in order, listed, as text and as
+// needs.
+func warnings(res policyscript.Result) ([]string, []Need) {
+	var ns []Need
 	for _, r := range res.Requirements {
 		if r.Kind == policyscript.KindWarn {
-			out = append(out, r.Message)
+			ns = append(ns, messageNeed(r))
 		}
 	}
-	return listed(out, " warnings")
+	ns = listed(ns, " warnings")
+	if len(ns) == 0 {
+		return nil, nil
+	}
+	texts := make([]string, len(ns))
+	for i, n := range ns {
+		texts[i] = n.Text
+	}
+	return texts, ns
+}
+
+// messageNeed is a block's or warn's need: its message names it, its
+// path is what it is about.
+func messageNeed(r policyscript.Requirement) Need {
+	n := Need{Text: r.Message, Name: upperFirst(r.Message), Key: r.Path, Detail: r.Detail}
+	if r.Path != "" {
+		n.Text += ": " + r.Path
+	}
+	return n
+}
+
+// asNeed is u as a Need.
+func (u UnmetRequirement) asNeed() Need {
+	n := u.named
+	n.Text, n.Block = u.Phrase, u.Code == CodePolicyBlocked
+	return n
 }
 
 // selfCheck is the unmet requirement of a review whose own policy.star
 // fails on itself (decision 10).
 func selfCheck(err error) UnmetRequirement {
+	n := Need{Name: "Policy script fails"}
+	scriptPlace(&n, err, false)
 	return UnmetRequirement{
 		Code:   CodePolicyBlocked,
 		Phrase: "this review's policy.star fails: " + err.Error(),
 		action: "fix the review's " + policyscript.Path,
+		named:  n,
 	}
 }
 
@@ -110,7 +142,7 @@ type scriptJudge struct {
 // script's result res.
 func judgeScript(st ApprovalStatus, in ApprovalInput, res policyscript.Result, authors []string) (ApprovalStatus, error) {
 	st.Script = true
-	st.Warnings = warnings(res)
+	st.Warnings, st.WarnNeeds = warnings(res)
 	if in.TouchesPolicy != nil {
 		touches, err := in.TouchesPolicy()
 		if err != nil {
@@ -223,7 +255,8 @@ func (j *scriptJudge) judge(r policyscript.Requirement) (UnmetRequirement, bool)
 	case policyscript.KindAnyOf, policyscript.KindAllOf:
 		return j.nested(r)
 	case policyscript.KindBlock:
-		return UnmetRequirement{Phrase: r.Message}, false
+		n := messageNeed(r)
+		return UnmetRequirement{Phrase: n.Text, named: n}, false
 	case policyscript.KindCheck, policyscript.KindSigned, policyscript.KindWarn:
 		return UnmetRequirement{}, true
 	}

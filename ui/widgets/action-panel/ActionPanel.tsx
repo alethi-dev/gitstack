@@ -26,6 +26,7 @@ import type {
   CIFile,
   Identity,
   LandTarget,
+  PolicySource,
 } from "../shared/api-types";
 import {
   landLabel,
@@ -67,7 +68,7 @@ import {
 } from "./mutations";
 import { PublishAllIndicator } from "./publishAllIndicator";
 import { defaultLandMergeKind, defaultLandMessage, type LandMergeKind } from "./landDefaults";
-import { abandonRedirectURL, reviewPageURL } from "./redirects";
+import { abandonRedirectURL, repoPageURL, reviewPageURL } from "./redirects";
 import { actionErrorMessage, reconnectURL, staleTipMessage } from "./errors";
 import type { Mutation, Store } from "../shared/store";
 import { aggregate, prComments } from "../shared/resources";
@@ -359,6 +360,17 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
     return null;
   };
   const baseBranch = () => props.initialAggregate?.base_branch?.trim() || "base";
+  // The code browser's page for a policy.star line a script error points
+  // at: the base branch's file for the policy reviews are judged by, else
+  // the file at this review's latest patch.
+  const sourceURL = (src: PolicySource): string | null => {
+    const a = agg();
+    const tip = [...(a?.patchsets ?? [])].sort((x, y) => y.num - x.num)[0]?.tip_sha;
+    const rev = src.base ? a?.base_branch?.trim() : tip;
+    if (!rev) return null;
+    const path = src.path.split("/").map(encodeURIComponent).join("/");
+    return `${repoPageURL(props.repo)}/blob/${encodeURIComponent(rev)}/${path}#L${src.line}`;
+  };
 
   // The Land menu (the caret half of the split button) lists every prefix the
   // viewer could land, top of the stack first. Picking another review lands
@@ -1509,6 +1521,7 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
         people={people()}
         personAction={personAction}
         checksAction={checksAction()}
+        sourceURL={sourceURL}
         busy={busy() !== null}
       />
       <PublishAllIndicator

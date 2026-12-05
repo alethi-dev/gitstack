@@ -1,7 +1,9 @@
 package policyscript
 
 import (
+	"bytes"
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -54,9 +56,9 @@ func unsafeTextRune(r rune) bool {
 // tidy is o with Text applied to every word of its result and error, and a
 // result over MaxRequirements turned into the script's error. Every
 // outcome passes through it, whichever evaluator made it, before it is
-// memoized or judged.
-func tidy(o Outcome) Outcome {
-	o.Err = tidyErr(o.Err)
+// memoized or judged; src is the script, for the error's Line.
+func tidy(o Outcome, src []byte) Outcome {
+	o.Err = tidyErr(o.Err, src)
 	if n := countRequirements(o.Result.Requirements); n > MaxRequirements {
 		return Outcome{
 			Result: Result{Prints: o.Result.Prints},
@@ -67,21 +69,54 @@ func tidy(o Outcome) Outcome {
 	return o
 }
 
-// tidyErr is err with Text applied to an *Error's place and message.
-func tidyErr(err error) error {
+// tidyErr is err with Text applied to an *Error's place and message, and
+// its Line read from src.
+func tidyErr(err error, src []byte) error {
 	e, ok := err.(*Error)
 	if !ok || e == nil {
 		return err
 	}
 	c := *e
 	c.Pos, c.Msg = Text(e.Pos), Text(e.Msg)
+	if line, _, ok := e.Place(); ok {
+		c.Line = Text(sourceLine(src, line))
+	}
 	return &c
+}
+
+// Place is the line and column Pos names, from 1; ok is false when the
+// error has no place in the file.
+func (e *Error) Place() (line, col int, ok bool) {
+	l, c, found := strings.Cut(e.Pos, ":")
+	if !found {
+		return 0, 0, false
+	}
+	line, err1 := strconv.Atoi(l)
+	col, err2 := strconv.Atoi(c)
+	if err1 != nil || err2 != nil || line < 1 {
+		return 0, 0, false
+	}
+	return line, col, true
+}
+
+// sourceLine is line n of src, from 1, without its line break; "" past
+// the end.
+func sourceLine(src []byte, n int) string {
+	for i := 1; len(src) > 0; i++ {
+		l, rest, _ := bytes.Cut(src, []byte("\n"))
+		if i == n {
+			return strings.TrimRight(string(l), "\r")
+		}
+		src = rest
+	}
+	return ""
 }
 
 func tidyRequirements(rs []Requirement) {
 	for i := range rs {
 		r := &rs[i]
 		r.Reason, r.Name, r.Message = Text(r.Reason), Text(r.Name), Text(r.Message)
+		r.Path, r.Detail = Text(r.Path), Text(r.Detail)
 		for j := range r.By {
 			g := &r.By[j]
 			g.Name = Text(g.Name)

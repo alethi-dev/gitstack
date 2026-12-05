@@ -193,8 +193,12 @@ type Requirement struct {
 	Reason string `json:"reason,omitempty"`
 	// Name is check's check name, or signed's file path.
 	Name string `json:"name,omitempty"`
-	// Message is block's or warn's message.
+	// Message is block's or warn's message: the problem in a few words.
 	Message string `json:"message,omitempty"`
+	// Path is block's or warn's path=, the file the message is about.
+	Path string `json:"path,omitempty"`
+	// Detail is block's or warn's detail=, the rest of what it says.
+	Detail string `json:"detail,omitempty"`
 	// Children are any_of's or all_of's nested requirements.
 	Children []Requirement `json:"children,omitempty"`
 }
@@ -242,6 +246,12 @@ func (r Requirement) String() string {
 		args = append(args, strconv.Quote(r.Name))
 	case KindBlock, KindWarn:
 		args = append(args, strconv.Quote(r.Message))
+		if r.Path != "" {
+			args = append(args, "path = "+strconv.Quote(r.Path))
+		}
+		if r.Detail != "" {
+			args = append(args, "detail = "+strconv.Quote(r.Detail))
+		}
 	}
 	if r.Reason != "" {
 		args = append(args, "reason = "+strconv.Quote(r.Reason))
@@ -295,6 +305,8 @@ type Error struct {
 	// file.
 	Pos string
 	Msg string
+	// Line is the text of the line Pos names, "" when there is none.
+	Line string
 	// err is the context's error when the run was canceled.
 	err error
 }

@@ -148,11 +148,15 @@ func TestCapabilitiesFollowApprovalPolicy(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			deps := depsWithPolicy(t, tt.policy)
-			if tt.approval != nil && tt.approval.Summary != "" && tt.approval.Needs == nil {
-				// Each case misses one thing: Needs is the summary.
-				tt.approval.Needs = []reviewpolicy.Need{{Text: tt.approval.Summary}}
-			}
 			caps := computeCapabilities(context.Background(), deps, tt.rev, nil, nil, tt.lgtms, nil, nil, tt.caller)
+			if tt.approval != nil && tt.approval.Summary != "" && tt.approval.Needs == nil {
+				// Each case misses one thing: Needs is the summary, named
+				// as the policy package names it (its own tests check how).
+				if caps.LandApproval == nil || len(caps.LandApproval.Needs) != 1 || caps.LandApproval.Needs[0].Text != tt.approval.Summary {
+					t.Fatalf("land_approval = %+v; want one need, %q", caps.LandApproval, tt.approval.Summary)
+				}
+				tt.approval.Needs = caps.LandApproval.Needs
+			}
 			got := ""
 			if caps.LandBlockedBy != nil {
 				got = *caps.LandBlockedBy
