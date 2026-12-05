@@ -1,9 +1,9 @@
 package views
 
-// BranchStack is the branch-view aggregate consumed by branch.templ. Reviews
-// are ordered bottom-up (position 1 first, HEAD last), mirroring the deleted
-// React BranchStackView. HasManifest is false when the branch has no manifest
-// ref yet (newly pushed, no `gs review create`).
+// BranchStack is a branch's stack read from its manifest: the stack
+// overview's rows when no review in it is open. Reviews are ordered
+// bottom-up (position 1 first, HEAD last). HasManifest is false when the
+// branch has no manifest ref yet (newly pushed, no `gs review create`).
 type BranchStack struct {
 	BranchName  string
 	BaseBranch  string
@@ -13,9 +13,7 @@ type BranchStack struct {
 	// Description is the stack-level description for this branch's review
 	// stack (issue #104): raw markdown plus its sanitized rendering. It is
 	// branch-scoped server state, independent of any single review, so
-	// split/fold/reorder never lose it. CanEditDescription gates the edit
-	// affordance to viewers with write access.
-	Description        string
-	DescriptionHTML    string
-	CanEditDescription bool
+	// split/fold/reorder never lose it.
+	Description     string
+	DescriptionHTML string
 }

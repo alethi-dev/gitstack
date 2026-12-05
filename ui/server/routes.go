@@ -246,7 +246,7 @@ func RegisterRoutes(r chi.Router, opts Options) error {
 		r.Post("/{ns}/{name}/branches/{branch}/description", s.handleBranchDescriptionUpdate)
 		r.Post("/{ns}/{name}/reviews/from-branches", s.handleBranchDeltaReviewCreate)
 		r.Get("/{ns}/{name}/reviews/from-branches/preview", s.handleBranchDeltaPreview)
-		r.Get("/{ns}/{name}/branches/{branch}", s.page(s.frameAncestorsSelf(s.handleBranchView)))
+		r.Get("/{ns}/{name}/branches/{branch}", s.page(s.frameAncestorsSelf(s.handleStackOverview)))
 		// History: landed reviews and commits of a branch. The old merged-reviews
 		// list redirects to the Reviews tab. Static "merged" beats the {reviewId}
 		// param (chi matches static segments first regardless of order).
