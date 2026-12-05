@@ -90,13 +90,14 @@ func reviewDescriptionNeedsClamp(text string) bool {
 	return strings.TrimSpace(rest) != "" || len(first) > reviewDescriptionFirstChars
 }
 
-// stackDescriptionView is the stack's description as the review page's
-// rail shows it: its first line as a heading when it reads as one, then
-// the rest, rendered and sanitized, and whether the rest clamps.
+// stackDescriptionView is the stack's description split for display: its
+// first line as a heading when it reads as one (HeadHTML), then the rest
+// (HTML), both rendered and sanitized. The review page's
+// rail names its Overview row with the heading; the overview page titles
+// itself with it and shows the rest under the title.
 type stackDescriptionView struct {
 	HeadHTML string
 	HTML     string
-	Clamp    bool
 }
 
 // stackDescriptionHeadMax is the longest first line the rail sets as the
@@ -127,8 +128,7 @@ func stackDescriptionHeadline(raw string) (head, rest string) {
 }
 
 // loadStackDescriptionView reads and renders the branch's stack
-// description for the review page's rail (see stackDescriptionView); the
-// zero view when it has none.
+// description (see stackDescriptionView); the zero view when it has none.
 func loadStackDescriptionView(
 	ctx context.Context, reviews gitserver.ReviewReads, repo gitserver.RepoID, branch string,
 ) (stackDescriptionView, error) {
@@ -136,9 +136,15 @@ func loadStackDescriptionView(
 	if err != nil || raw == "" {
 		return stackDescriptionView{}, err
 	}
+	return splitStackDescription(repo, branch, raw, html)
+}
+
+// splitStackDescription splits a stack description already rendered whole
+// (html) into its heading and the rest (see stackDescriptionHeadline).
+func splitStackDescription(repo gitserver.RepoID, branch, raw, html string) (stackDescriptionView, error) {
 	head, rest := stackDescriptionHeadline(raw)
 	if head == "" {
-		return stackDescriptionView{HTML: html, Clamp: railDescriptionNeedsClamp(raw)}, nil
+		return stackDescriptionView{HTML: html}, nil
 	}
 	key := "stack:" + repo.Namespace + "/" + repo.Name + "/" + branch
 	headHTML, err := markdown.Render(key+":head", head)
@@ -149,15 +155,5 @@ func loadStackDescriptionView(
 	if err != nil {
 		return stackDescriptionView{}, fmt.Errorf("render stack description: %w", err)
 	}
-	return stackDescriptionView{HeadHTML: headHTML, HTML: restHTML, Clamp: railDescriptionNeedsClamp(rest)}, nil
-}
-
-// railDescriptionClampChars is the text length past which the rail's
-// narrow column (about 40 characters a line) clamps the description at its
-// three lines.
-const railDescriptionClampChars = 130
-
-func railDescriptionNeedsClamp(text string) bool {
-	text = strings.TrimSpace(text)
-	return len(text) > railDescriptionClampChars || strings.Count(text, "\n")+1 > stackDescriptionClampLines
+	return stackDescriptionView{HeadHTML: headHTML, HTML: restHTML}, nil
 }

@@ -533,7 +533,3 @@ func relativeAgo(rfc3339 string) string {
 	}
 	return label + " ago"
 }
-
-// stackDescriptionClampLines is the number of lines past which the rail
-// clamps the stack description behind a "more" toggle.
-const stackDescriptionClampLines = 3

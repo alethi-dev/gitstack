@@ -76,16 +76,10 @@ type ReviewPageData struct {
 	// OfferStackDescription adds an optional stack description to the
 	// uncovered page's create form, for a stack that has none yet.
 	OfferStackDescription bool
-	// StackDescriptionHeadHTML and StackDescriptionHTML are the sanitized
-	// rendering of the branch's stack-level description (issue #104), shown
-	// at the top of the rail's Stack section: its first line as a heading
-	// when it reads as one ("" otherwise), and the rest. Both "" when
-	// unset.
-	StackDescriptionHeadHTML string
-	StackDescriptionHTML     string
-	// StackDescriptionClamp is true when the rest is long enough to clamp
-	// behind a "more" toggle.
-	StackDescriptionClamp bool
+	// StackHeadline is the first line of the branch's stack description,
+	// as plain text, when it reads as a heading: the rail's Overview row
+	// names the stack with it. "" otherwise.
+	StackHeadline string
 	// DescriptionHTML is the review's own description: the bodies of the
 	// viewed patchset's commits, oldest first, without their git trailers,
 	// rendered and sanitized like a comment; "" when no commit has a body.
