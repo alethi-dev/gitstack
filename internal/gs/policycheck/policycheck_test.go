@@ -325,3 +325,153 @@ func TestBaseInputLanes(t *testing.T) {
 		t.Fatalf("someone's lane: %+v", in)
 	}
 }
+
+// always(r)'s lines are marked, and a review whose verdict read a check
+// is provisional: locally every check reads as none.
+func TestCheckAlwaysAndProvisional(t *testing.T) {
+	wd := stackRepo(t)
+	writePolicy(t, wd, `
+def always(r):
+    return [check("lint")]
+
+def review(r):
+    reqs = [check("triage", by = "bot", per = "review", labels = ["docs-only"])]
+    if r.id == "R1":
+        return reqs
+    t = r.checks["triage"]
+    if t.state == "done" and "docs-only" in t.labels:
+        return reqs
+    return reqs + [lgtms(1)]
+`)
+	out, err := check(t, wd, Options{}, false)
+	if err != nil {
+		t.Fatalf("Run: %v\n%s", err, out)
+	}
+	want := `R1  add the users query
+  needs  check("lint")  (always)
+  needs  check("triage", by = "bot", per = "review", labels = ["docs-only"])
+R2  add the users migration
+  needs  check("lint")  (always)
+  needs  check("triage", by = "bot", per = "review", labels = ["docs-only"])
+  needs  lgtms(1)
+  provisional: waits on triage
+(uncovered)  wip notes
+  needs  check("lint")  (always)
+  needs  check("triage", by = "bot", per = "review", labels = ["docs-only"])
+  needs  lgtms(1)
+  provisional: waits on triage
+`
+	if out != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", out, want)
+	}
+	out, err = check(t, wd, Options{}, true)
+	if err != nil {
+		t.Fatalf("--json: %v\n%s", err, out)
+	}
+	var doc struct {
+		Reviews []struct {
+			Requirements []struct {
+				Name   string `json:"name"`
+				Always bool   `json:"always"`
+				Per    string `json:"per"`
+			} `json:"requirements"`
+			Pending []string `json:"pending"`
+		} `json:"reviews"`
+	}
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	r1, r2 := doc.Reviews[0], doc.Reviews[1]
+	if !r1.Requirements[0].Always || r1.Requirements[1].Always || r1.Requirements[1].Per != "review" || r1.Pending == nil || len(r1.Pending) != 0 {
+		t.Fatalf("R1: %+v", r1)
+	}
+	if strings.Join(r2.Pending, ",") != "triage" {
+		t.Fatalf("R2 pending: %+v", r2)
+	}
+}
+
+const pushPolicy = `
+def review(r):
+    return []
+
+def push(p):
+    print("%s %s by %s: %s" % (p.kind, p.ref, p.pusher.handle, ",".join([f.path for f in p.files])))
+    if p.kind == "base":
+        return [check("build-and-test", on_fail = "revert"), check("e2e")]
+    if p.kind == "tag":
+        return [check("release")]
+    return []
+`
+
+func TestCheckPush(t *testing.T) {
+	wd := stackRepo(t)
+	writePolicy(t, wd, pushPolicy)
+	start := git(t, wd, "rev-parse", "origin/main")
+	r1 := git(t, wd, "rev-parse", "feat~3")
+	r2 := git(t, wd, "rev-parse", "feat~1")
+	// main moves to R1 locally: pushing it updates the base branch by R1.
+	git(t, wd, "update-ref", "refs/heads/main", r1)
+	git(t, wd, "tag", "-a", "-m", "v1", "v1", r2)
+	for _, tt := range []struct {
+		ref, want string
+	}{
+		{"main", "refs/heads/main  base  " + start[:12] + ".." + r1[:12] + "\n" +
+			"  print  base refs/heads/main by alice: db/queries/users.sql\n" +
+			"  runs   check(\"build-and-test\", on_fail = \"revert\")\n" +
+			"  runs   check(\"e2e\")\n"},
+		{"refs/heads/main", "refs/heads/main  base  " + start[:12] + ".." + r1[:12] + "\n" +
+			"  print  base refs/heads/main by alice: db/queries/users.sql\n" +
+			"  runs   check(\"build-and-test\", on_fail = \"revert\")\n" +
+			"  runs   check(\"e2e\")\n"},
+		// feat has no remote counterpart: it is new, and its change is
+		// what it adds over the default branch.
+		{"feat", "refs/heads/feat  branch  " + git(t, wd, "rev-parse", "feat")[:12] + "\n" +
+			"  print  branch refs/heads/feat by alice: README.md,db/migrations/001.sql,db/queries/users.sql,notes.txt\n" +
+			"  runs   nothing\n"},
+		{"v1", "refs/tags/v1  tag  " + r2[:12] + "\n" +
+			"  print  tag refs/tags/v1 by alice: README.md,db/migrations/001.sql,db/queries/users.sql\n" +
+			"  runs   check(\"release\")\n"},
+	} {
+		t.Run(tt.ref, func(t *testing.T) {
+			out, err := check(t, wd, Options{Handle: "alice", Push: tt.ref}, false)
+			if err != nil {
+				t.Fatalf("Run: %v\n%s", err, out)
+			}
+			if out != tt.want {
+				t.Fatalf("got:\n%s\nwant:\n%s", out, tt.want)
+			}
+		})
+	}
+	out, err := check(t, wd, Options{Push: "main"}, true)
+	if err != nil {
+		t.Fatalf("--json: %v\n%s", err, out)
+	}
+	var doc reportJSON
+	if err := json.Unmarshal([]byte(out), &doc); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if p := doc.Push; !doc.Policy || doc.Reviews == nil || p == nil || p.Ref != "refs/heads/main" || p.Kind != "base" || p.Before != start || p.SHA != r1 ||
+		len(p.Checks) != 2 || p.Checks[0].OnFail != "revert" || p.Checks[0].Text != `check("build-and-test", on_fail = "revert")` || len(p.Prints) != 1 {
+		t.Fatalf("--json: %s", out)
+	}
+	if _, err := check(t, wd, Options{Push: "nope"}, false); err == nil || err.Error() != "no local branch or tag named nope" {
+		t.Errorf("missing ref: %v", err)
+	}
+}
+
+func TestCheckPushErrors(t *testing.T) {
+	wd := stackRepo(t)
+	writePolicy(t, wd, "def review(r):\n    return []\n")
+	out, err := check(t, wd, Options{Push: "feat"}, false)
+	if err != nil || !strings.HasSuffix(out, "  runs   nothing\n") {
+		t.Fatalf("no push(p): %v\n%s", err, out)
+	}
+	writePolicy(t, wd, "def review(r):\n    return []\n\ndef push(p):\n    return [lgtms(1)]\n")
+	out, err = check(t, wd, Options{Push: "feat"}, false)
+	if !errors.Is(err, ErrFailed) {
+		t.Fatalf("err = %v, want ErrFailed\n%s", err, out)
+	}
+	if !strings.Contains(out, "  error  .gitstack/policy.star:4:1: push(p) returned lgtms at index 0; push(p) returns only checks\n         def push(p):\n") {
+		t.Fatalf("got:\n%s", out)
+	}
+}
