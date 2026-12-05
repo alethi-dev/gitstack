@@ -6,8 +6,7 @@
  * palette, so both themes follow the app's. The figures (the stack card,
  * the mid-stack rail, the terminals, pricing) are drawn as app panels in
  * the page's theme (.hm-app). The hero's review page and the live demo's
- * frame are screenshots of the app (.hm-console) and stay dark in both
- * themes.
+ * frame are replicas of the app (.hm-console), in the page's theme too.
  *
  * Motion model: every animated block carries data-anim="static|armed|play"
  * (home.js). "static" is the server-rendered, no-JS and reduced-motion
@@ -691,33 +690,10 @@
    * ===================================================================== */
 
   /* ---------- console palette ----------
-     The dark values of ui/styles/theme.css's --color-console-* tokens,
-     pinned here rather than read from them: those tokens turn light under
-     [data-theme="light"], and the replicas stay dark in both themes, like
-     screenshots of the app. */
-  .hm-console {
-    --c-bg0: #0e1116;
-    --c-bg1: #161a21;
-    --c-bg2: #1d222b;
-    --c-ink95: #e8eaed;
-    --c-ink80: #c8ccd2;
-    --c-ink65: #9ba1ac;
-    --c-ink50: #7a8090;
-    --c-ink38: #5a606e;
-    --c-ink22: #3a4050;
-    --c-line: rgba(255, 255, 255, 0.06);
-    --c-line-strong: rgba(255, 255, 255, 0.1);
-    --c-blue: #5aa0ff;
-    --c-blue-bg: rgba(90, 160, 255, 0.1);
-    --c-add: #6ad28d;
-    --c-del: #ef6f6c;
-    --c-amber: #f5b95a;
-    --c-landed: #9d7cf0;
-    color: var(--c-ink80);
-    font-family: "IBM Plex Sans", system-ui, sans-serif;
-  }
-  /* The figures drawn as app panels: the same variables, read from the
-     console tokens, so they follow the page's theme. */
+     The replicas (.hm-console) and the figures drawn as app panels
+     (.hm-app) read the --color-console-* tokens (ui/styles/theme.css), so
+     they follow the page's theme like the app itself. */
+  .hm-console,
   .hm-app {
     --c-bg0: var(--color-console-bg-0);
     --c-bg1: var(--color-console-bg-1);
@@ -1659,7 +1635,7 @@
     width: 1224px;
     overflow: hidden;
     text-align: left;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid color-mix(in srgb, var(--c-ink95) 12%, transparent);
     border-bottom: 0;
     border-radius: 6px 6px 0 0;
     background: var(--c-bg0);
@@ -1830,9 +1806,9 @@
     height: 26px;
     margin-top: 2px;
     padding: 0 10px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    border: 1px solid color-mix(in srgb, var(--c-ink95) 16%, transparent);
     border-radius: 4px;
-    background: #2b313c;
+    background: color-mix(in srgb, var(--c-ink95) 10%, var(--c-bg1));
     color: var(--c-ink95);
     font-size: 12px;
     white-space: nowrap;
@@ -1953,7 +1929,7 @@
     width: 18px;
     height: 18px;
     border-radius: 50%;
-    background: #2b3a55;
+    background: color-mix(in srgb, var(--c-blue) 30%, var(--c-bg2));
     color: var(--c-ink80);
     font-size: 10px;
     display: inline-flex;
@@ -2012,7 +1988,7 @@
       color 320ms ease;
   }
   .hm-rp-textbtn {
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid color-mix(in srgb, var(--c-ink95) 12%, transparent);
     background: transparent;
     color: var(--c-ink80);
     padding: 5px 10px;
@@ -2025,7 +2001,7 @@
   .hm-rp-file {
     margin: 0 28px;
     border: 1px solid var(--c-line-strong);
-    background: #11151b;
+    background: color-mix(in srgb, var(--c-bg0) 50%, var(--c-bg1));
   }
   .hm-rp-filehead {
     display: flex;
@@ -2034,7 +2010,7 @@
     width: 100%;
     padding: 10px 14px;
     border: 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid color-mix(in srgb, var(--c-ink95) 8%, transparent);
     background: var(--c-bg1);
     font-size: 12.5px;
     text-align: left;
@@ -2049,7 +2025,7 @@
   }
   .hm-rp-code {
     min-height: 390px;
-    background: #11151b;
+    background: color-mix(in srgb, var(--c-bg0) 50%, var(--c-bg1));
   }
   .hm-rp-bar {
     margin-top: auto;
@@ -2127,7 +2103,7 @@
     align-items: center;
     justify-content: center;
     padding: 0;
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid color-mix(in srgb, var(--c-ink95) 12%, transparent);
     background: transparent;
     color: var(--c-ink65);
     font-size: 15px;
@@ -2218,7 +2194,7 @@
   .hm-code .cc {
     padding: 0 12px;
     white-space: pre;
-    color: #c9d1d9;
+    color: var(--c-ink80);
     overflow: hidden;
   }
   .hm-code .cc[data-kind="add"] {
@@ -2228,7 +2204,7 @@
     background: rgba(239, 111, 108, 0.08);
   }
   .hm-code .cc[data-kind="empty"] {
-    background: rgba(255, 255, 255, 0.015);
+    background: color-mix(in srgb, var(--c-ink95) 1.5%, transparent);
   }
   .hm-rp-hunk-hidden {
     margin-left: 6px;
@@ -3459,8 +3435,9 @@
   }
 
   /* The demo diffs' syntax colors: the tree-sitter classes the review page
-     uses (internal/syntax/treesitter), in its github-dark values, pinned
-     like the rest of the replica so they stay dark in the light theme. */
+     uses (internal/syntax/treesitter), in its github-dark values, and the
+     github-light ones the site's code blocks use (site.css) in the light
+     theme. */
   .hm-code .ts-keyword,
   .hm-code .ts-operator {
     color: #ff7b72;
@@ -3494,6 +3471,36 @@
   .hm-code .ts-variable,
   .hm-code .ts-punctuation {
     color: #c9d1d9;
+  }
+  [data-theme="light"] .hm-code .ts-keyword,
+  [data-theme="light"] .hm-code .ts-operator {
+    color: #cf222e;
+  }
+  [data-theme="light"] .hm-code .ts-string {
+    color: #0a3069;
+  }
+  [data-theme="light"] .hm-code .ts-comment {
+    color: #6e7781;
+  }
+  [data-theme="light"] .hm-code .ts-type {
+    color: #953800;
+  }
+  [data-theme="light"] .hm-code .ts-property,
+  [data-theme="light"] .hm-code .ts-tag {
+    color: #116329;
+  }
+  [data-theme="light"] .hm-code .ts-function,
+  [data-theme="light"] .hm-code .ts-attribute {
+    color: #8250df;
+  }
+  [data-theme="light"] .hm-code .ts-number,
+  [data-theme="light"] .hm-code .ts-constant,
+  [data-theme="light"] .hm-code .ts-variable-parameter {
+    color: #0550ae;
+  }
+  [data-theme="light"] .hm-code .ts-variable,
+  [data-theme="light"] .hm-code .ts-punctuation {
+    color: var(--c-ink80);
   }
 
   /* "Compare features" is a <details>, so the table opens without
