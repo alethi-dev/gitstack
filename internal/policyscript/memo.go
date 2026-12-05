@@ -45,6 +45,9 @@ func (r ran) size() int {
 	for _, p := range r.res.Prints {
 		n += 16 + len(p)
 	}
+	for _, p := range r.res.Pending {
+		n += 16 + len(p)
+	}
 	return n + requirementsSize(r.res.Requirements)
 }
 

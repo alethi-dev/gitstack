@@ -84,7 +84,7 @@ func (p *Program) Run(ctx context.Context, in Input) (Result, error) {
 		thread.Cancel("canceled")
 	})
 	defer stop()
-	r := newReview(in)
+	r, checks := newReview(in, thread)
 	r.Freeze()
 	v, err := starlark.Call(thread, p.review, starlark.Tuple{r}, nil)
 	res := Result{Prints: st.prints.lines}
@@ -98,11 +98,14 @@ func (p *Program) Run(ctx context.Context, in Input) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	if e := bound(reqs); e != nil {
+	// A failed run reports no pending checks: there is no verdict to be
+	// provisional, and what it read may be over the limits.
+	pending := checks.pendingNames()
+	if e := bound("review(r)", reqs, pending); e != nil {
 		e.Pos = posString(p.review.Position())
 		return res, e
 	}
-	res.Requirements = reqs
+	res.Requirements, res.Pending = reqs, pending
 	return res, nil
 }
 

@@ -43,10 +43,15 @@ func scriptTooLarge() *Error {
 	return &Error{Msg: fmt.Sprintf("the file is over the limit of %d KiB", MaxScriptBytes>>10)}
 }
 
-// bound is the script's error when res is over the result limits, nil
-// when it is within them.
-func bound(reqs []Requirement) *Error {
+// bound is the script's error when a result of fn ("review(r)") with reqs
+// and pending is over the result limits, nil when it is within them.
+// pending is bounded as requirements are: a readable check is one the
+// script asked for.
+func bound(fn string, reqs []Requirement, pending []string) *Error {
 	var n, handles, text int
+	for _, p := range pending {
+		text += len(p)
+	}
 	var walk func([]Requirement)
 	walk = func(rs []Requirement) {
 		for _, r := range rs {
@@ -69,11 +74,13 @@ func bound(reqs []Requirement) *Error {
 	walk(reqs)
 	switch {
 	case n > MaxRequirements:
-		return &Error{Msg: fmt.Sprintf("review(r) returned %d requirements, over the limit of %d", n, MaxRequirements)}
+		return &Error{Msg: fmt.Sprintf("%s returned %d requirements, over the limit of %d", fn, n, MaxRequirements)}
+	case len(pending) > MaxRequirements:
+		return &Error{Msg: fmt.Sprintf("%s read %d unfinished checks, over the limit of %d", fn, len(pending), MaxRequirements)}
 	case handles > MaxResultHandles:
-		return &Error{Msg: fmt.Sprintf("review(r) returned %d group handles, over the limit of %d", handles, MaxResultHandles)}
+		return &Error{Msg: fmt.Sprintf("%s returned %d group handles, over the limit of %d", fn, handles, MaxResultHandles)}
 	case text > MaxResultTextBytes:
-		return &Error{Msg: fmt.Sprintf("review(r) returned %d KiB of text, over the limit of %d KiB", text>>10, MaxResultTextBytes>>10)}
+		return &Error{Msg: fmt.Sprintf("%s returned %d KiB of text, over the limit of %d KiB", fn, text>>10, MaxResultTextBytes>>10)}
 	}
 	return nil
 }
@@ -114,15 +121,18 @@ func unsafeTextRune(r rune) bool {
 }
 
 // tidy is o with Text applied to every word of its result and error, and a
-// result over the limits (bound) turned into the script's error. Every
+// result of fn over the limits (bound) turned into the script's error. Every
 // outcome passes through it, whichever evaluator made it, before it is
 // memoized or judged; src is the script, for the error's Line.
-func tidy(o Outcome, src []byte) Outcome {
+func tidy(o Outcome, src []byte, fn string) Outcome {
 	o.Err = tidyErr(o.Err, src)
-	if e := bound(o.Result.Requirements); e != nil {
+	if e := bound(fn, o.Result.Requirements, o.Result.Pending); e != nil {
 		return Outcome{Result: Result{Prints: o.Result.Prints}, Err: e}
 	}
 	tidyRequirements(o.Result.Requirements)
+	for i, p := range o.Result.Pending {
+		o.Result.Pending[i] = Text(p)
+	}
 	return o
 }
 

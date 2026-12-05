@@ -67,8 +67,17 @@ func (o *object) String() string {
 	return b.String()
 }
 
-// newReview builds r.
-func newReview(in Input) *object {
+// newReview builds r, its r.checks reading in.Checks and charging t for
+// what it builds.
+func newReview(in Input, t *starlark.Thread) (*object, *checksValue) {
+	attrs := reviewAttrs(in)
+	checks := newChecks(in.Checks, t)
+	attrs["checks"] = checks
+	return newObject("review", attrs), checks
+}
+
+// reviewAttrs are r's fields and helpers, r.checks left out.
+func reviewAttrs(in Input) starlark.StringDict {
 	overCap := in.DiffOverCap || diffBytes(in.Diffs) > MaxDiffBytes
 	globs := map[string][]string{} // checked and split once per run
 	authors := make([]starlark.Value, len(in.Authors))
@@ -87,7 +96,7 @@ func newReview(in Input) *object {
 	for i, f := range in.StackFiles {
 		stackFiles[i] = fileValue(f, false, false, nil)
 	}
-	return newObject("review", starlark.StringDict{
+	return starlark.StringDict{
 		"id":            starlark.String(in.ID),
 		"title":         starlark.String(in.Title),
 		"description":   starlark.String(in.Description),
@@ -104,7 +113,7 @@ func newReview(in Input) *object {
 		"adds":          globHelper("adds", in.Files, added, globs),
 		"deletes":       globHelper("deletes", in.Files, deleted, globs),
 		"stack_touches": globHelper("stack_touches", in.StackFiles, touched, globs),
-	})
+	}
 }
 
 // diffBytes is the size of diffs as MaxDiffBytes counts it.

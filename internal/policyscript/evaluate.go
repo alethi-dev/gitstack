@@ -127,7 +127,7 @@ func RunAll(ctx context.Context, src []byte, ins []Input) []Outcome {
 	}
 	got := evaluate(ctx, src, srcKey, missed)
 	for k, i := range miss {
-		outs[i] = tidy(got[k], src)
+		outs[i] = tidy(got[k], src, "review(r)")
 		got[k] = outs[i]
 		if keyed[i] && memoizable(got[k].Err) {
 			results.put(keys[i], ran{res: got[k].Result.clone(), err: got[k].Err})

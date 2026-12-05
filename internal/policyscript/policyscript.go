@@ -397,7 +397,7 @@ const (
 // clone copies r deeply, so a memoized Result can't be changed through a
 // copy handed out.
 func (r Result) clone() Result {
-	out := Result{Prints: append([]string(nil), r.Prints...)}
+	out := Result{Prints: append([]string(nil), r.Prints...), Pending: append([]string(nil), r.Pending...)}
 	out.Requirements = cloneReqs(r.Requirements)
 	return out
 }
