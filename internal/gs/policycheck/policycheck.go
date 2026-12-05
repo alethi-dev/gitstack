@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
 	"github.com/alethi-dev/gitstack/internal/gs/gsstate"
@@ -41,9 +42,16 @@ const EvalArg = "__policy-eval"
 
 // UseChildProcess sends this process's policy.star evaluations to a
 // child of the gs binary at exe.
+// Each review keeps the server's time limit, but the whole stack shares
+// no budget: policyscript.DefaultBudget protects a shared server's slots,
+// and gs judges one stack for the person who asked.
 func UseChildProcess(exe string) {
-	policyscript.UseEvaluator(&policyscript.Subprocess{Path: exe, Args: []string{EvalArg}})
+	policyscript.UseEvaluator(&policyscript.Subprocess{Path: exe, Args: []string{EvalArg}, Budget: localBudget})
 }
+
+// localBudget bounds one gs policy check: far more than a stack of sound
+// reviews takes, and the user can stop it sooner.
+const localBudget = 30 * time.Minute
 
 // Options configure one check.
 type Options struct {

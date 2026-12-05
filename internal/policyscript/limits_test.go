@@ -131,3 +131,25 @@ func TestSubprocessBudget(t *testing.T) {
 		t.Errorf("Evaluate past its budget = %v", err)
 	}
 }
+
+// Empty prints count against the print cap too: a flood of them is cut,
+// so a result stays small enough to memoize.
+func TestEmptyPrintsAreCapped(t *testing.T) {
+	p, err := Compile([]byte("X = [print(\"\") for i in range(450000)]\ndef review(r):\n    return []\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := p.Run(context.Background(), Input{ID: "R1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(res.Prints); n > maxPrintBytes/printLineCost+1 {
+		t.Errorf("kept %d print lines", n)
+	}
+	if got := res.Prints[len(res.Prints)-1]; got != "(print output truncated)" {
+		t.Errorf("last line = %q", got)
+	}
+	if n := (ran{res: res}).size(); n > resultMemoMaxBytes/16 {
+		t.Errorf("result size %d is over what the memo keeps", n)
+	}
+}

@@ -164,7 +164,9 @@ func newThread(prior []string) (*starlark.Thread, *threadState) {
 	return t, st
 }
 
-// printer keeps print output up to maxPrintBytes.
+// printer keeps print output up to maxPrintBytes, each line counted with
+// what holding it costs (printLineCost), so a flood of empty prints is
+// bounded as a flood of long ones is.
 type printer struct {
 	lines     []string
 	bytes     int
@@ -175,14 +177,19 @@ func (p *printer) add(msg string) {
 	if p.truncated {
 		return
 	}
-	if p.bytes+len(msg) > maxPrintBytes {
+	n := printLineCost + len(msg)
+	if p.bytes+n > maxPrintBytes {
 		p.truncated = true
 		p.lines = append(p.lines, "(print output truncated)")
 		return
 	}
-	p.bytes += len(msg)
+	p.bytes += n
 	p.lines = append(p.lines, msg)
 }
+
+// printLineCost is what one kept line costs beyond its bytes: a string
+// header, in the child and in every decoded result.
+const printLineCost = 16
 
 // charge adds n steps of a builtin's own work to the thread's count; the
 // interpreter stops the run when the count passes the budget.
