@@ -201,6 +201,7 @@ func judgeScript(st ApprovalStatus, in ApprovalInput, res policyscript.Result, a
 		}
 		unmet = append(unmet, u)
 	}
+	unmet = dropImplied(unmet)
 	slices.SortStableFunc(unmet, func(a, b UnmetRequirement) int { return codeRank[a.Code] - codeRank[b.Code] })
 	st.Unmet = unmet
 	if j.waited {
@@ -225,6 +226,50 @@ func judgeScript(st ApprovalStatus, in ApprovalInput, res policyscript.Result, a
 		st.Code = unmet[0].Code
 	}
 	return st, nil
+}
+
+// dropImplied leaves out an unmet lgtms(n) from anyone, without a reason,
+// that another unmet LGTM need already covers: one asking for at least n
+// LGTMs from narrower groups, or the built-in owner LGTM when n is 1. Any
+// LGTM that counts for the narrower need counts for anyone's too, so
+// listing both reads as two LGTMs owed when one would do. Of two equal
+// needs from anyone, the first stays.
+func dropImplied(unmet []UnmetRequirement) []UnmetRequirement {
+	implies := func(v, u *UnmetRequirement) bool {
+		if v.Requirement == nil {
+			return v.Code == CodeOwnersApproval && u.need <= 1
+		}
+		return v.Requirement.Kind == policyscript.KindLGTMs && v.need >= u.need
+	}
+	out := make([]UnmetRequirement, 0, len(unmet))
+	for i := range unmet {
+		u := &unmet[i]
+		drop := false
+		if r := u.Requirement; r != nil && r.Kind == policyscript.KindLGTMs && r.Reason == "" && byAnyone(r.By) {
+			for j := range unmet {
+				v := &unmet[j]
+				if j == i || !implies(v, u) {
+					continue
+				}
+				// Two needs from anyone that cover each other: keep the first.
+				if v.Requirement != nil && byAnyone(v.Requirement.By) && v.need == u.need && j > i {
+					continue
+				}
+				drop = true
+				break
+			}
+		}
+		if !drop {
+			out = append(out, *u)
+		}
+	}
+	return out
+}
+
+// byAnyone reports whether by admits every approver: no groups, or only
+// WRITERS.
+func byAnyone(by []policyscript.Group) bool {
+	return !slices.ContainsFunc(by, func(g policyscript.Group) bool { return g.Builtin != policyscript.GroupWriters })
 }
 
 // ownersGroup reports whether by includes OWNERS.

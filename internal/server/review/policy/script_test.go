@@ -152,10 +152,17 @@ func TestScriptNeeds(t *testing.T) {
 		want []Need
 	}{
 		{"approved", "", nil},
-		{"two blocks and two LGTM needs", `lgtms(1), block("one"), lgtms(1, by = HUMANS, reason = "agent change"), block("two")`,
-			[]Need{{Text: "one", Name: "One", Block: true}, {Text: "two", Name: "Two", Block: true}, {Text: "needs an LGTM", Name: "Needs an LGTM"}, {Text: "needs an LGTM (agent change)", Name: "Needs an LGTM", Key: "agent change"}}},
-		{"LGTM needs only", `lgtms(1), lgtms(1, by = OWNERS)`,
-			[]Need{{Text: "needs an owner's LGTM", Name: "Needs an owner's LGTM"}, {Text: "needs an LGTM", Name: "Needs an LGTM"}}},
+		// A person's LGTM meets lgtms(1) too, so the plain need is left out.
+		{"two blocks and an LGTM need another covers", `lgtms(1), block("one"), lgtms(1, by = HUMANS, reason = "agent change"), block("two")`,
+			[]Need{{Text: "one", Name: "One", Block: true}, {Text: "two", Name: "Two", Block: true}, {Text: "needs an LGTM (agent change)", Name: "Needs an LGTM", Key: "agent change"}}},
+		{"an owner's LGTM covers anyone's", `lgtms(1), lgtms(1, by = OWNERS)`,
+			[]Need{{Text: "needs an owner's LGTM", Name: "Needs an owner's LGTM"}}},
+		{"two from anyone is more than one from a person", `lgtms(2), lgtms(1, by = HUMANS, reason = "agent change")`,
+			[]Need{{Text: "needs 2 more LGTMs (0 of 2)", Name: "Needs 2 more LGTMs", Key: "0 of 2"}, {Text: "needs an LGTM (agent change)", Name: "Needs an LGTM", Key: "agent change"}}},
+		{"a need with a reason stays", `lgtms(1, reason = "release"), lgtms(1, by = HUMANS)`,
+			[]Need{{Text: "needs an LGTM (release)", Name: "Needs an LGTM", Key: "release"}, {Text: "needs an LGTM (humans)", Name: "Needs an LGTM", Key: "humans"}}},
+		{"the same need twice reads once", `lgtms(1), lgtms(1)`,
+			[]Need{{Text: "needs an LGTM", Name: "Needs an LGTM"}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := fileWith(t, "", scriptOf(tt.reqs))
