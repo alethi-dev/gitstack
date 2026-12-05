@@ -198,6 +198,13 @@ func (s *Server) handleBlobPage(w http.ResponseWriter, r *http.Request) {
 			markdownHTML = rendered
 		}
 	}
+	// A license file at the root previews as its license's summary and
+	// text, markdown or not.
+	var license *views.LicenseDoc
+	if isRootLicensePath(blob.Path) && len(blob.body) > 0 {
+		doc := licenseDoc(blob.Path, identifyLicense(blob.BlobSHA, blob.body).ID, blob.body, markdownHTML)
+		license = &doc
+	}
 	isSVG := isInlineSVGPath(blob.Path)
 	rawURL := "/api/v1/repos/" + ns + "/" + name + "/blob/" + url.PathEscape(rev) + "/" + escapePath(blob.Path) + "?raw=1"
 	if isSVG {
@@ -212,7 +219,11 @@ func (s *Server) handleBlobPage(w http.ResponseWriter, r *http.Request) {
 	if isSVG {
 		lang = "SVG"
 	}
-	preview := markdownHTML != "" && r.URL.Query().Get("view") != "source"
+	// chroma names no language for a license's plain text.
+	if license != nil && lang == "" {
+		lang = "text"
+	}
+	preview := (markdownHTML != "" || license != nil) && r.URL.Query().Get("view") != "source"
 	svgRendered := isSVG && r.URL.Query().Get("view") != "source"
 	// The scope bar only rides over highlighted source, never over a
 	// rendered markdown or SVG view.
@@ -253,6 +264,7 @@ func (s *Server) handleBlobPage(w http.ResponseWriter, r *http.Request) {
 		SVGRendered:  svgRendered,
 		ContentHTML:  blob.ContentHTML,
 		MarkdownHTML: markdownHTML,
+		License:      license,
 		Preview:      preview,
 		RawURL:       rawURL,
 		Scopes:       scopes,

@@ -53,6 +53,10 @@ templ BlobPage(data BlobPageData) {
 							}
 							<a class="gs-btn gs-btn-secondary" href={ templ.URL(data.RawURL) } hx-boost="false" data-blob-raw>View raw</a>
 						</div>
+					} else if data.Preview && data.License != nil {
+						<div data-blob-license>
+							@LicenseDocument(*data.License)
+						</div>
 					} else if data.Preview {
 						// userContentAttrs: rendered markdown can link anywhere on the
 						// site, so its links do full navigations (and pages outside the code
@@ -76,33 +80,18 @@ templ BlobPage(data BlobPageData) {
 }
 
 // blobTools is a file page's header facts and actions: language, lines,
-// and size (the last change has its own bar), the markdown or SVG
-// view switch, then Raw and copy. A path missing on this revision gets a
+// and size (the last change has its own bar), the license, markdown or
+// SVG view switch, then Raw and copy. A path missing on this revision gets a
 // note instead.
 templ blobTools(data BlobPageData) {
 	if data.Missing {
 		<span class="font-console-mono text-[11.5px] whitespace-nowrap text-console-del" data-blob-missing>not on { data.Rev }</span>
 	} else {
 		<span class="font-console-mono text-[11.5px] whitespace-nowrap text-console-ink-50 max-console:hidden">{ blobFacts(data) }</span>
-		if data.MarkdownHTML != "" {
-			<nav class={ blobViewSwitchClass() } aria-label="markdown view">
-				<a
-					class={ blobPreviewTabClass(data) }
-					href={ templ.URL(blobPreviewHref(data)) }
-					data-blob-view="preview"
-					if data.Preview {
-						aria-current="page"
-					}
-				>Preview</a>
-				<a
-					class={ blobSourceTabClass(data) }
-					href={ templ.URL(blobSourceHref(data)) }
-					data-blob-view="source"
-					if !data.Preview {
-						aria-current="page"
-					}
-				>Source</a>
-			</nav>
+		if data.License != nil {
+			@blobPreviewSwitch(data, "license view")
+		} else if data.MarkdownHTML != "" {
+			@blobPreviewSwitch(data, "markdown view")
 		}
 		if data.SVG {
 			<nav class={ blobViewSwitchClass() } aria-label="svg view">
@@ -134,6 +123,29 @@ templ blobTools(data BlobPageData) {
 			}
 		</div>
 	}
+}
+
+// blobPreviewSwitch is the Preview / Source switch of a file that
+// previews (markdown, a license); label names it for assistive tech.
+templ blobPreviewSwitch(data BlobPageData, label string) {
+	<nav class={ blobViewSwitchClass() } aria-label={ label }>
+		<a
+			class={ blobPreviewTabClass(data) }
+			href={ templ.URL(blobPreviewHref(data)) }
+			data-blob-view="preview"
+			if data.Preview {
+				aria-current="page"
+			}
+		>Preview</a>
+		<a
+			class={ blobSourceTabClass(data) }
+			href={ templ.URL(blobSourceHref(data)) }
+			data-blob-view="source"
+			if !data.Preview {
+				aria-current="page"
+			}
+		>Source</a>
+	</nav>
 }
 
 // blobRail is the context rail beside a source file: a tab strip (Outline

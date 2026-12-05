@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"strings"
 
 	lru "github.com/hashicorp/golang-lru/v2"
 
@@ -96,6 +97,12 @@ func rootLicenseID(ctx context.Context, ct *codeTree, path, sha string) string {
 		return ""
 	}
 	return identifyLicense(blobSHA, body).ID
+}
+
+// isRootLicensePath reports whether path is a license file at the repo
+// root, the files the code browser previews as a license.
+func isRootLicensePath(path string) bool {
+	return path != "" && !strings.Contains(path, "/") && licenseinfo.IsCandidate(path)
 }
 
 // licenseDoc reads a license file's text as a document: the rules

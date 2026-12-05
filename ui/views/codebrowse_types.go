@@ -122,7 +122,10 @@ type BlobPageData struct {
 	// ContentHTML is the chroma-rendered markup, emitted via templ.Raw.
 	ContentHTML  string
 	MarkdownHTML string
-	Preview      bool
+	// License is set for a license file at the repo root, which previews
+	// as its license's summary and text (LicenseDocument) instead.
+	License *LicenseDoc
+	Preview bool
 	// RawURL points at the ?raw=1 endpoint for this blob.
 	RawURL string
 	// Scopes is the source view's enclosing-scope ranges for the pinned

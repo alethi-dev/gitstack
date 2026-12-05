@@ -255,3 +255,46 @@ func TestRepoHomeWithoutLicenseIsUnchanged(t *testing.T) {
 	doc.AssertNone(`[data-repo-license]`, `nav[data-repo-docs]`, `[data-license-doc]`)
 	doc.Assert(`a[data-readme-file]`)
 }
+
+// A license file at the root previews as its license in the code browser,
+// with a Preview / Source switch; other files are as they were.
+func TestBlobPagePreviewsRootLicense(t *testing.T) {
+	t.Parallel()
+	f := newLicenseFixture(t)
+	f.add("pay", map[string]string{
+		"README.md":      "# pay\n",
+		"LICENSE":        readRepoFile(t, "LICENSE-APACHE"),
+		"notes.txt":      "notes\n",
+		"LICENSE-CUSTOM": customLicense,
+		"LICENSING.md":   "how we license\n",
+		"docs/LICENSE":   readRepoFile(t, "LICENSE-APACHE"),
+	}, "")
+
+	doc := f.get("/alice/pay/blob/main/LICENSE")
+	sw := doc.One(`nav[aria-label="license view"]`)
+	sw.AssertText(`a[data-blob-view="preview"][href="/alice/pay/blob/main/LICENSE"][aria-current="page"]`, "Preview")
+	sw.AssertText(`a[data-blob-view="source"][href="/alice/pay/blob/main/LICENSE?view=source"]:not([aria-current])`, "Source")
+	lic := doc.One(`[data-blob-license]`)
+	lic.AssertText(`[data-license-summary] h2`, "Apache License 2.0")
+	lic.Assert(`[data-license-text]`)
+	doc.AssertNone(`[data-blob-source]`, `[data-cb-rail]`, `nav[aria-label="markdown view"]`)
+
+	doc = f.get("/alice/pay/blob/main/LICENSE?view=source")
+	doc.Assert(`[data-blob-source]`, `a[data-blob-view="source"][aria-current="page"]`)
+	doc.AssertNone(`[data-blob-license]`)
+	if !strings.Contains(doc.Text(), "text · 202 lines · 11.1 KB") {
+		t.Errorf("facts missing \"text · 202 lines · 11.1 KB\"")
+	}
+
+	// Unrecognized: the text with no summary.
+	doc = f.get("/alice/pay/blob/main/LICENSE-CUSTOM")
+	doc.Assert(`nav[aria-label="license view"]`, `[data-blob-license] [data-license-text]`)
+	doc.AssertNone(`[data-license-summary]`)
+
+	for _, p := range []string{"notes.txt", "LICENSING.md", "docs/LICENSE"} {
+		doc = f.get("/alice/pay/blob/main/" + p)
+		doc.AssertNone(`nav[aria-label="license view"]`, `[data-blob-license]`)
+	}
+	doc = f.get("/alice/pay/blob/main/README.md")
+	doc.Assert(`nav[aria-label="markdown view"]`)
+}
