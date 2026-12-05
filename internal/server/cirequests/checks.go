@@ -337,3 +337,23 @@ func (s *Store) CheckRequestsPastDeadline(ctx context.Context, max int) ([]Check
 func (s *Store) MarkCheckRequestExpired(ctx context.Context, id string) error {
 	return s.qw.MarkCheckRequestExpired(ctx, db.MarkCheckRequestExpiredParams{ID: id, Now: validTime(s.now().UTC())})
 }
+
+// Delivery is a CI integration's newest tried delivery (a build request or
+// a check request).
+type Delivery struct {
+	// Failed: it was not sent, and its last try answered Error.
+	Failed bool
+	Error  string
+	At     time.Time
+}
+
+// LastDelivery is integrationID's newest tried delivery; false when it was
+// never sent one.
+func (s *Store) LastDelivery(ctx context.Context, integrationID string) (Delivery, bool, error) {
+	rows, err := s.q.LastCIDelivery(ctx, integrationID)
+	if err != nil || len(rows) == 0 {
+		return Delivery{}, false, err
+	}
+	r := rows[0]
+	return Delivery{Failed: r.State != StateSent && r.LastError != "", Error: r.LastError, At: r.UpdatedAt}, true, nil
+}

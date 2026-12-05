@@ -213,3 +213,29 @@ func TestRemoteNameIsTheHost(t *testing.T) {
 		}
 	}
 }
+
+func TestTestDeliverySignsAndAnswersTheStatus(t *testing.T) {
+	var header http.Header
+	var body []byte
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ = io.ReadAll(r.Body)
+		header = r.Header.Clone()
+		w.WriteHeader(418)
+	}))
+	t.Cleanup(srv.Close)
+	now := time.Unix(1795300000, 0)
+	ci := CI{PublicURL: "https://gitstack.test/", AllowPrivate: true, AllowLoopback: true, Now: func() time.Time { return now }}
+	status, err := ci.Test(context.Background(), integration(srv.URL+"/hook"), "01TEST")
+	if err != nil || status != 418 {
+		t.Fatalf("test = %d %v", status, err)
+	}
+	if string(body) != `{"delivery":"01TEST","event":"test","repo":"acme/site","clone_url":"https://gitstack.test/acme/site.git"}` {
+		t.Fatalf("body = %s", body)
+	}
+	if header.Get("X-GitStack-Event") != "test" || header.Get("X-GitStack-Signature") != Sign(body, "whsec", now) {
+		t.Fatalf("headers = %v", header)
+	}
+	if _, err := (CI{PublicURL: "https://gitstack.test/"}).Test(context.Background(), integration(srv.URL+"/hook"), "01TEST"); err == nil {
+		t.Fatal("a loopback URL was not refused")
+	}
+}

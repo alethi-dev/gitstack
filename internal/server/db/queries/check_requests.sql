@@ -113,3 +113,15 @@ ORDER BY deadline LIMIT sqlc.arg(max_rows);
 
 -- name: MarkCheckRequestExpired :exec
 UPDATE check_requests SET expired_at = sqlc.arg(now), updated_at = sqlc.arg(now) WHERE id = sqlc.arg(id);
+
+-- name: LastCIDelivery :many
+-- A CI integration's newest tried delivery, build request or check
+-- request: whether it was sent, its last error and when.
+SELECT d.state, d.last_error, d.updated_at FROM (
+    SELECT b.state, b.last_error, b.updated_at FROM ci_build_requests b
+    WHERE b.integration_id = sqlc.arg(integration_id)::text AND b.attempt > 0
+    UNION ALL
+    SELECT c.state, c.last_error, c.updated_at FROM check_requests c
+    WHERE c.integration_id = sqlc.arg(integration_id)::text AND c.attempt > 0
+) d
+ORDER BY d.updated_at DESC LIMIT 1;

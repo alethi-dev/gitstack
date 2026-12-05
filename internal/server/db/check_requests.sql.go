@@ -427,6 +427,48 @@ func (q *Queries) InsertCheckRequest(ctx context.Context, arg InsertCheckRequest
 	return i, err
 }
 
+const lastCIDelivery = `-- name: LastCIDelivery :many
+SELECT d.state, d.last_error, d.updated_at FROM (
+    SELECT b.state, b.last_error, b.updated_at FROM ci_build_requests b
+    WHERE b.integration_id = $1::text AND b.attempt > 0
+    UNION ALL
+    SELECT c.state, c.last_error, c.updated_at FROM check_requests c
+    WHERE c.integration_id = $1::text AND c.attempt > 0
+) d
+ORDER BY d.updated_at DESC LIMIT 1
+`
+
+type LastCIDeliveryRow struct {
+	State     string
+	LastError string
+	UpdatedAt time.Time
+}
+
+// A CI integration's newest tried delivery, build request or check
+// request: whether it was sent, its last error and when.
+func (q *Queries) LastCIDelivery(ctx context.Context, integrationID string) ([]LastCIDeliveryRow, error) {
+	rows, err := q.db.QueryContext(ctx, lastCIDelivery, integrationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LastCIDeliveryRow{}
+	for rows.Next() {
+		var i LastCIDeliveryRow
+		if err := rows.Scan(&i.State, &i.LastError, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCheckRequestsForCommit = `-- name: ListCheckRequestsForCommit :many
 SELECT id, repo_id, integration_id, target, ref, before_sha, sha, base_sha, review_id, stack, checks_json, deadline, delivery, state, attempt, next_at, expires_at, last_error, external_id, url, cancel_state, cancel_delivery, cancel_attempt, cancel_next_at, cancel_error, expired_at, created_at, updated_at FROM check_requests WHERE integration_id = $1 AND sha = $2
 ORDER BY created_at DESC, id DESC LIMIT 100
