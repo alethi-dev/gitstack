@@ -1,0 +1,264 @@
+package views
+
+import "github.com/alethi-dev/gitstack/ui/components"
+
+// StackOverview renders /:ns/:name/branches/:branch: the stack's
+// description and every review in it, in the review page's shell. The rail
+// is the review page's, with the Overview row current; the header reads
+// like a review's, "Stack" where the review's id sits; each review row
+// carries the status chip its own page shows, and hovering the chip opens
+// the review bar's land gates for that review (the stack-overview island).
+templ StackOverview(data StackOverviewData) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     stackOverviewTitle(data),
+		CSRF:      data.CSRFToken,
+		BodyClass: "page-console page-review page-stack-overview",
+		Namespace: data.Namespace,
+		Repo:      data.Name,
+		Fixed:     true,
+	}) {
+		@ReviewStylesheet()
+		@components.ModulePreloads(data.ModulePreloads)
+		<main class="c__rv c__so" data-review-css-gate data-testid="stack-overview">
+			<details class="c__rv-rail" role="navigation" aria-label="Stack navigation" open>
+				<summary class="c__rv-rail-panel-head">
+					<span class="label">Navigate</span>
+					<span class="meta">{ pluralReviews(len(data.Reviews)) }</span>
+				</summary>
+				<div class="c__rv-rail-body">
+					<details id="rv-rail-stack" class="c__rv-rail-section" open data-rail-section="stack">
+						<summary class="c__rv-rail-head">Stack</summary>
+						@reviewRailStack(stackOverviewRail(data), true)
+					</details>
+				</div>
+			</details>
+			<section class="c__rv-main">
+				<div class="c__rv-inner">
+					<header class="c__rv-header" data-testid="stack-overview-header">
+						@stackOverviewRibbon(data)
+						<div class="c__rv-head c__so-head">
+							<h1>
+								<span class="c__rv-tid">Stack</span>
+								if data.HeadlineHTML != "" {
+									<span class="c__so-title" { userContentAttrs()... }>
+										@templ.Raw(data.HeadlineHTML)
+									</span>
+								} else {
+									<span class="c__so-title">{ StackLabel(ctx, data.BranchName) }</span>
+								}
+							</h1>
+							if data.CanEditDescription {
+								<button type="button" class="gs-btn gs-btn-sm gs-btn-secondary c__rv-browse" data-toggle-section-form data-testid="stack-description-edit">
+									@icoPencil("")
+									<span class="label">
+										if data.Description != "" {
+											Edit
+										} else {
+											Describe
+										}
+									</span>
+								</button>
+							}
+							@stackOverviewMeta(data)
+							if data.DescriptionHTML != "" {
+								<div class="c__rv-desc" data-testid="stack-description">
+									<div class="c__rv-desc-body c__rp-md" { userContentAttrs()... }>
+										@templ.Raw(data.DescriptionHTML)
+									</div>
+								</div>
+							}
+							if data.CanEditDescription {
+								@stackOverviewDescriptionForm(data)
+							}
+						</div>
+					</header>
+					if !data.HasManifest {
+						<section class="c__rv-section c__so-section">
+							@components.EmptyState("") {
+								No reviews yet. Run <code class="rounded bg-console-bg-2 px-1.5 py-0.5 font-console-mono text-[12px] text-console-ink-80">gs review create</code> to carve a review out of this branch.
+							}
+						</section>
+					} else {
+						@stackOverviewReviews(data)
+					}
+				</div>
+				if data.Next != "" {
+					<footer class="c__rv-bar c__so-bar" aria-label="Stack actions" data-testid="stack-overview-bar">
+						<div class="rv-bar-row">
+							<span class="rv-bar-grow"></span>
+							<div class="rv-bar-actions">
+								<a class="rv-primary c__so-next" href={ templ.URL(stackOverviewReviewHref(data, data.Next)) } data-testid="stack-overview-next">
+									{ data.NextLabel }
+									@icoArrowRight("rv-i")
+								</a>
+							</div>
+						</div>
+					</footer>
+				}
+			</section>
+			if len(data.StackOverviewProps.Reviews) > 0 {
+				@components.WidgetMount("stack-overview", "so-1", data.StackOverviewSrc, data.StackOverviewProps)
+			}
+		</main>
+		if data.BootstrapSrc != "" {
+			<script type="module" src={ data.BootstrapSrc }></script>
+		}
+	}
+}
+
+// stackOverviewRibbon is the header's first row, as on a review: the stack's
+// name, one segment per review, and how many are open, with no review
+// current.
+templ stackOverviewRibbon(data StackOverviewData) {
+	{{ rail := stackOverviewRail(data) }}
+	<div class="c__rv-rib" data-testid="stack-overview-ribbon">
+		<span class="c__rv-rib-stack" title={ data.BranchName }>
+			@icoLayers("c__rv-rib-ico")
+			<span class="name">{ StackLabel(ctx, data.BranchName) }</span>
+		</span>
+		if segs := reviewRibbonSegs(rail); len(segs) > 0 {
+			<div class="c__rv-rib-fit" { reviewRibbonSegsStyle(len(segs))... }>
+				<span class="c__rv-rib-spacer" aria-hidden="true"></span>
+				@stackRibbonSegs(segs)
+			</div>
+		}
+		if data.HasManifest {
+			<span class="c__rv-pos">{ stackOverviewCountLabel(data) }</span>
+		}
+	</div>
+}
+
+// stackOverviewMeta is the row under the title: who started the stack and
+// when it was last pushed, where it lands, and its size.
+templ stackOverviewMeta(data StackOverviewData) {
+	<div class="c__rv-meta" data-testid="stack-overview-meta">
+		if data.AuthorHandle != "" {
+			<span class="c__rv-person">
+				@reviewAvatar(data.AuthorHandle, data.AuthorAvatarURL)
+				<span class="handle">{ data.AuthorHandle }</span>
+				if data.PushedAge != "" {
+					<span class="age">{ data.PushedAge }</span>
+				}
+			</span>
+		}
+		<span class="c__so-branch">
+			<b>{ StackLabel(ctx, data.BranchName) }</b>
+			if data.BaseBranch != "" {
+				into { data.BaseBranch }
+			}
+		</span>
+		if data.FileCount > 0 {
+			<span class="c__rv-size">
+				<span>{ pluralFiles(data.FileCount) }</span>
+				if reviewHasLines(data.Delta) {
+					<span class="delta">
+						@reviewDeltaSpans(data.Delta)
+					</span>
+				}
+			</span>
+		}
+	</div>
+}
+
+// stackOverviewDescriptionForm edits the stack description in place: a plain
+// htmx post that redirects back here; an empty one clears it.
+templ stackOverviewDescriptionForm(data StackOverviewData) {
+	<form
+		hidden
+		class="c__so-form"
+		method="post"
+		action={ templ.URL(branchDescriptionURL(data.Namespace, data.Name, data.BranchName)) }
+		hx-post={ branchDescriptionURL(data.Namespace, data.Name, data.BranchName) }
+		hx-swap="none"
+		data-testid="stack-description-form"
+	>
+		<textarea
+			name="description"
+			rows="8"
+			aria-label="Stack description"
+			placeholder="What does this stack do as a whole, and how does it land? (Markdown)"
+		>{ data.Description }</textarea>
+		<div class="c__so-form-row">
+			<button type="submit" class="gs-btn gs-btn-sm gs-btn-primary">Save</button>
+			<button type="button" class="gs-btn gs-btn-sm gs-btn-secondary" data-toggle-section-form>Cancel</button>
+		</div>
+	</form>
+}
+
+// stackOverviewReviews is the box listing the stack's reviews, bottom first,
+// then any commits no review covers yet.
+templ stackOverviewReviews(data StackOverviewData) {
+	<section class="c__rv-section c__so-section" aria-label="Reviews">
+		<div class="review-comments c__so-box">
+			<header class="review-comments-head">
+				<h3>Reviews</h3>
+				<span class="review-comments-counts">{ stackOverviewCountLabel(data) }</span>
+			</header>
+			<ol class="c__so-list" data-testid="stack-overview-reviews">
+				for _, r := range data.Reviews {
+					@stackOverviewRow(data, r)
+				}
+				if data.Uncovered.CommitCount > 0 {
+					<li class="c__so-item is-uncovered" data-testid="stack-overview-uncovered">
+						<a class="c__so-link" href={ templ.URL(uncoveredURL(data.Namespace, data.Name, data.Uncovered.BranchName)) }>
+							<span class="node" aria-hidden="true"></span>
+							<span class="line">
+								<span class="id">Uncovered</span>
+								<span class="sz">{ pluralCommits(data.Uncovered.CommitCount) }</span>
+							</span>
+							<span class="t">{ uncoveredSummary(data.Uncovered) }</span>
+						</a>
+					</li>
+				}
+			</ol>
+		</div>
+	</section>
+}
+
+// stackOverviewRow is one review: a link to it (id, size, open threads,
+// title, the first paragraph of its description) and, beside the link, its
+// status chip. The chip is a button so keyboard users reach the land gates
+// card it opens on hover or focus; the island fills the card.
+templ stackOverviewRow(data StackOverviewData, r StackOverviewReview) {
+	<li class={ "c__so-item", templ.KV("is-landed", r.Row.Status == "landed"), templ.KV("is-abandoned", r.Row.Status == "abandoned") } data-review-id={ r.Row.ReviewID } data-testid="stack-overview-row">
+		<a class="c__so-link" href={ templ.URL(stackOverviewReviewHref(data, r.Row.ReviewID)) }>
+			<span class="node" aria-hidden="true"></span>
+			<span class="line">
+				<span class="id">{ r.Row.ReviewID }</span>
+				if r.Row.DiffSummary.Files > 0 {
+					<span class="sz" title={ reviewStackSizeTitle(r.Row) }>
+						@reviewDeltaSpans(reviewStackSizeLines(r.Row))
+					</span>
+				}
+				if r.OpenThreads > 0 {
+					<span class="th" title={ reviewOpenThreadsLabel(r.OpenThreads) }>
+						@icoMessage("")
+						{ itoa(r.OpenThreads) }
+					</span>
+				}
+			</span>
+			<span class="t">{ titleOrUntitled(r.Row.Title) }</span>
+			if r.Summary != "" && r.Row.Status == "open" {
+				<span class="s">{ r.Summary }</span>
+			}
+		</a>
+		<span class="c__so-status">
+			if r.Patchset > 0 {
+				<button type="button" class="c__so-chipbtn" aria-describedby={ stackOverviewCardID(r.Row.ReviewID) } data-testid="stack-overview-chip">
+					@statusChip(r.Row.ReviewID, r.Chip, stackOverviewChipLabel(r), r.Row.ReviewID+", "+stackOverviewChipLabel(r), "")
+				</button>
+				<div id={ stackOverviewCardID(r.Row.ReviewID) } class="rv-pop rv-gates c__so-card" role="tooltip" data-so-card={ r.Row.ReviewID } data-testid="stack-overview-card"></div>
+			} else {
+				@statusChip(r.Row.ReviewID, r.Chip, stackOverviewChipLabel(r), r.Row.ReviewID+", "+stackOverviewChipLabel(r), "")
+			}
+		</span>
+	</li>
+}
+
+// stackOverviewRail is the rail's data: the review page's, with the stack's
+// headline naming the Overview row.
+func stackOverviewRail(data StackOverviewData) ReviewPageData {
+	rail := data.railData()
+	rail.StackHeadline = data.Headline
+	return rail
+}
