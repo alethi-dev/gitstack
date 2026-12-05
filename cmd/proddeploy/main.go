@@ -255,6 +255,13 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	}
 	logf("deployed %s", f.Target)
 	summary(getenv, fmt.Sprintf("Deployed %s (%s)", f.Target, d.Reason))
+	// For the step after, which announces the changelog entries this
+	// deploy put on the site (cmd/announce deploy): the commit production
+	// ran before, when this clone has it, and the one it runs now.
+	if f.ProdInRepo {
+		output(getenv, "previous", f.Prod)
+	}
+	output(getenv, "deployed", f.Target)
 	return 0
 }
 
@@ -415,6 +422,20 @@ func summary(getenv func(string) string, line string) {
 	}
 	defer f.Close()
 	fmt.Fprintln(f, line)
+}
+
+// output sets one of the step's outputs, when it has an output file.
+func output(getenv func(string) string, key, value string) {
+	path := getenv("GITHUB_OUTPUT")
+	if path == "" {
+		return
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	fmt.Fprintf(f, "%s=%s\n", key, value)
 }
 
 func orUnknown(sha string) string {

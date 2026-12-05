@@ -19,14 +19,20 @@ type runResult struct {
 	code    int
 	out     string
 	summary string
+	// outputs is what run wrote to GITHUB_OUTPUT.
+	outputs string
 }
 
 func runWith(t *testing.T, env map[string]string, args ...string) runResult {
 	t.Helper()
 	summaryPath := filepath.Join(t.TempDir(), "summary.md")
+	outputPath := filepath.Join(t.TempDir(), "output")
 	getenv := func(k string) string {
-		if k == "GITHUB_STEP_SUMMARY" {
+		switch k {
+		case "GITHUB_STEP_SUMMARY":
 			return summaryPath
+		case "GITHUB_OUTPUT":
+			return outputPath
 		}
 		return env[k]
 	}
@@ -78,8 +84,9 @@ func runWith(t *testing.T, env map[string]string, args ...string) runResult {
 	var out bytes.Buffer
 	code := run(append(args, "-poll=1ms", "-timeout=5s"), getenv, &out)
 	summary, _ := os.ReadFile(summaryPath)
+	outputs, _ := os.ReadFile(outputPath)
 	t.Logf("exit %d\n%s", code, out.String())
-	return runResult{code, out.String(), string(summary)}
+	return runResult{code, out.String(), string(summary), string(outputs)}
 }
 
 // fakeCheck stands in for CheckTargetConfig: it records what it was
@@ -177,6 +184,9 @@ func TestRun(t *testing.T) {
 		if len(fake.deployed) != 1 || fake.deployed[0] != h.c3 {
 			t.Fatalf("deployed %v, want [%s]", fake.deployed, h.c3)
 		}
+		if want := "previous=" + h.c2 + "\ndeployed=" + h.c3 + "\n"; r.outputs != want {
+			t.Fatalf("step outputs %q, want %q", r.outputs, want)
+		}
 		if targets := check.checkedTargets(); len(targets) != 1 || targets[0] != h.c3 || check.vars["GITSTACK_SECRET_KEY"] != "the-production-secret" {
 			t.Fatalf("checked %v with %d variables", targets, len(check.vars))
 		}
@@ -190,6 +200,9 @@ func TestRun(t *testing.T) {
 		r := runWith(t, env, "-sha="+h.c2, dir)
 		if r.code != 1 || !strings.Contains(r.out, "::error::refusing to deploy") || !strings.Contains(r.out, "not newer") {
 			t.Fatalf("got %+v", r)
+		}
+		if r.outputs != "" {
+			t.Fatalf("a refused deploy set step outputs %q", r.outputs)
 		}
 		if len(fake.deployed) != 1 {
 			t.Fatalf("deployed %v", fake.deployed)
