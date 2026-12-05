@@ -30,16 +30,16 @@ def review(r):
         # A landed migration has already run somewhere; change the schema
         # with a new one.
         if f.status != "added" and (is_migration(f.path) or is_migration(f.old_path)):
-            reqs.append(block("Migrations are append-only: add a new one instead of changing " + (f.old_path or f.path)))
+            reqs.append(block("Migration changed", path = f.old_path or f.path, detail = "Migrations are append-only: add a new one instead."))
 
         # sqlc counts comment offsets in bytes, so multibyte text in a
         # query file breaks its generated code.
         if is_query(f.path) and not all([ascii_only(l) for l in f.diff().added_lines]):
-            reqs.append(block("Keep " + f.path + " ASCII-only: sqlc miscounts multibyte text"))
+            reqs.append(block("Query file not ASCII", path = f.path, detail = "sqlc counts comment offsets in bytes, so multibyte text breaks its generated code."))
 
     if r.touches("internal/server/db/queries/*.sql"):
         new_migration = [f for f in r.files + r.stack_files if f.status == "added" and is_migration(f.path)]
         if not new_migration:
-            reqs.append(warn("Queries changed with no new migration in this stack: check the schema already has what they need"))
+            reqs.append(warn("Queries changed, no new migration", detail = "No migration in this stack: check the schema already has what the queries need."))
 
     return reqs

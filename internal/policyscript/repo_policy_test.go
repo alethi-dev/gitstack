@@ -28,11 +28,11 @@ func TestRepoPolicyStar(t *testing.T) {
 		{"an agent's change asks no LGTM yet", Input{Agent: true}, nil},
 		{"a new migration", Input{Change: Change{Files: []File{{Path: migration, Status: StatusAdded}}}}, nil},
 		{"an edited migration", Input{Change: Change{Files: []File{{Path: "internal/server/review/reviewdb/migrations/00007_pushed_by_agent.sql", Status: StatusModified}}}},
-			[]string{`block("Migrations are append-only: add a new one instead of changing internal/server/review/reviewdb/migrations/00007_pushed_by_agent.sql")`}},
+			[]string{`block("Migration changed", path = "internal/server/review/reviewdb/migrations/00007_pushed_by_agent.sql", detail = "Migrations are append-only: add a new one instead.")`}},
 		{"a renamed migration", Input{Change: Change{Files: []File{{Path: "internal/storage/refstore/migrations/0003_b.sql", OldPath: "internal/storage/refstore/migrations/0003_a.sql", Status: StatusRenamed}}}},
-			[]string{`block("Migrations are append-only: add a new one instead of changing internal/storage/refstore/migrations/0003_a.sql")`}},
+			[]string{`block("Migration changed", path = "internal/storage/refstore/migrations/0003_a.sql", detail = "Migrations are append-only: add a new one instead.")`}},
 		{"a deleted migration", Input{Change: Change{Files: []File{{Path: migration, Status: StatusDeleted}}}},
-			[]string{`block("Migrations are append-only: add a new one instead of changing ` + migration + `")`}},
+			[]string{`block("Migration changed", path = "` + migration + `", detail = "Migrations are append-only: add a new one instead.")`}},
 		{"a query beside a new migration", Input{Change: Change{
 			Files: []File{{Path: queries, Status: StatusModified}, {Path: migration, Status: StatusAdded}},
 			Diffs: map[string]Diff{queries: {Added: []string{"-- name: ListRepos :many"}}}}}, nil},
@@ -43,11 +43,11 @@ func TestRepoPolicyStar(t *testing.T) {
 		{"a query with no migration", Input{Change: Change{
 			Files: []File{{Path: queries, Status: StatusModified}},
 			Diffs: map[string]Diff{queries: {Added: []string{"SELECT 1;"}}}}},
-			[]string{`warn("Queries changed with no new migration in this stack: check the schema already has what they need")`}},
+			[]string{`warn("Queries changed, no new migration", detail = "No migration in this stack: check the schema already has what the queries need.")`}},
 		{"a query comment with multibyte text", Input{Change: Change{
 			Files: []File{{Path: queries, Status: StatusModified}, {Path: migration, Status: StatusAdded}},
 			Diffs: map[string]Diff{queries: {Added: []string{"-- the repo’s rows"}}}}},
-			[]string{`block("Keep ` + queries + ` ASCII-only: sqlc miscounts multibyte text")`}},
+			[]string{`block("Query file not ASCII", path = "` + queries + `", detail = "sqlc counts comment offsets in bytes, so multibyte text breaks its generated code.")`}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			p, err := Compile(src)
