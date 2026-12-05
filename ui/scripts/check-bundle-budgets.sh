@@ -49,7 +49,9 @@ BUDGETS=(
   # approved lane tip whose checks failed (17,678B with it). 18176: the
   # review header's status chip, stamped from the bar's status (18,011B
   # with it). 18432: the chip's state words, stamped on the header and the
-  # sticky strip (18,189B with them).
+  # sticky strip (18,189B with them). 12,450B once the land gates model and
+  # popover moved to the land-gates chunk below, shared with the stack
+  # overview's status cards.
   "widgets/action-panel/index.ts:18432:action-panel"
   # The action panel's confirm steps (Land, Abandon, Merge PR, Close PR),
   # loaded on the first click that opens one: 1756B when split out; 2708B
@@ -58,6 +60,9 @@ BUDGETS=(
   "widgets/action-panel/confirms.tsx:2944:ap-confirms"
   "widgets/live-patchsets/index.ts:4096:live-patchsets"
   "widgets/review-signals/index.ts:4096:review-signals"
+  # The stack overview's status cards: 735B when it landed, the gates
+  # themselves living in the land-gates chunk.
+  "widgets/stack-overview/index.ts:2048:stack-overview"
   # The public site's islands: the site search (2.9KB as a modal, 5.2KB as
   # the console-style popup with filter chips, grouped rows and key hints),
   # its lazy MiniSearch chunk loaded on first open, and the blog minimap.
@@ -82,6 +87,9 @@ BUDGETS=(
 # types. The move made the whole bundle 99B smaller; the bytes left the
 # action-panel, diff-viewer and site-search chunks.
 SHARED_BUDGET=10752
+# The land-gates chunk (vite.config.ts manualChunks): the review bar's status
+# model and its gates popover, 6,810B when it split out of action-panel.
+LAND_GATES_BUDGET=7680
 
 if [ ! -f "$MANIFEST" ]; then
   echo "check-bundle-budgets: $MANIFEST not found; run 'bun run build' in ui/ first" >&2
@@ -133,18 +141,24 @@ for spec in "${BUDGETS[@]}"; do
   check_chunk "$DIST_DIR/$file" "$budget" "$name"
 done
 
-shared_files=$(jq -r '
-  .. | objects | select(.file? != null) | .file
-  | select(test("^chunks/shared-.*\\.js$"))
-' "$MANIFEST" | sort -u)
-if [ -z "$shared_files" ]; then
-  printf '  [FAIL] %-18s no shared chunk in manifest\n' "shared"
-  fail=1
-else
+# check_named_chunk budgets a manualChunks chunk, which has no source key:
+# by its file name.
+check_named_chunk() {
+  local name="$1" budget="$2" files
+  files=$(jq -r --arg re "^chunks/$name-.*\\.js$" '
+    .. | objects | select(.file? != null) | .file | select(test($re))
+  ' "$MANIFEST" | sort -u)
+  if [ -z "$files" ]; then
+    printf '  [FAIL] %-18s no %s chunk in manifest\n' "$name" "$name"
+    fail=1
+    return 0
+  fi
   while IFS= read -r f; do
-    check_chunk "$DIST_DIR/$f" "$SHARED_BUDGET" "shared"
-  done <<<"$shared_files"
-fi
+    check_chunk "$DIST_DIR/$f" "$budget" "$name"
+  done <<<"$files"
+}
+check_named_chunk shared "$SHARED_BUDGET"
+check_named_chunk land-gates "$LAND_GATES_BUDGET"
 
 if [ "$fail" -ne 0 ]; then
   echo "check-bundle-budgets: one or more chunks are missing or over budget" >&2
