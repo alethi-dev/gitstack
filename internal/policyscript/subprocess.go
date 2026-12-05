@@ -239,7 +239,7 @@ func (s *Subprocess) spawn(ctx context.Context, src []byte, ins []Input, deadlin
 				break
 			}
 		} else {
-			r.outcomes = append(r.outcomes, Outcome{Result: f.Result, Err: f.Err.error()})
+			r.outcomes = append(r.outcomes, f.outcome())
 		}
 		if len(r.outcomes) == len(ins) {
 			break
@@ -347,6 +347,31 @@ type evalRequest struct {
 type evalFrame struct {
 	Result Result
 	Err    *wireError
+	// Bypass carries Result.OwnersBypass: gob sends no zero value, so a
+	// pointer to false would arrive as nil. 0 is unset, 1 false, 2 true.
+	Bypass uint8
+}
+
+// frameOf is a run's outcome as a frame.
+func frameOf(res Result, err error) evalFrame {
+	f := evalFrame{Result: res, Err: wireOf(err)}
+	if b := res.OwnersBypass; b != nil {
+		f.Bypass = 1
+		if *b {
+			f.Bypass = 2
+		}
+	}
+	return f
+}
+
+// outcome is the frame's run outcome.
+func (f evalFrame) outcome() Outcome {
+	res := f.Result
+	res.OwnersBypass = nil
+	if f.Bypass != 0 {
+		res.OwnersBypass = new(f.Bypass == 2)
+	}
+	return Outcome{Result: res, Err: f.Err.error()}
 }
 
 // wireError is an *Error on the wire.

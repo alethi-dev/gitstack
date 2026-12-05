@@ -53,7 +53,7 @@ func evalMain(stdin io.Reader, stdout io.Writer, limit uint64) int {
 			return 1
 		}
 		res, err := p.Run(context.Background(), input)
-		if err := writeOutcome(out, evalFrame{Result: res, Err: wireOf(err)}); err != nil {
+		if err := writeOutcome(out, frameOf(res, err)); err != nil {
 			return exitOf(err)
 		}
 	}

@@ -1,7 +1,10 @@
 // Package policyscript runs a repo's landing policy script,
-// .gitstack/policy.star (docs/design/2026-12-03-policy-star.md). The
-// script is Starlark and defines review(r): given what a review changes
-// and who wrote it, it returns what the review needs before it can land.
+// .gitstack/policy.star (docs/design/2026-12-03-policy-star.md,
+// docs/design/2026-12-05-policy-star-checks.md). The script is Starlark
+// and defines review(r): given what a review changes, who wrote it and
+// what its per-review checks reported, it returns what the review needs
+// before it can land. always(r) adds a floor no check result can reach,
+// and push(p) names the checks a ref update outside a review runs.
 //
 // The package is pure: it reads no repo, runs no git and knows nothing of
 // users or LGTMs. The git side builds the Change, app code fills in the
@@ -315,7 +318,8 @@ func (r Requirement) String() string {
 
 // Result is what one run of review(r) returned.
 type Result struct {
-	// Requirements is review(r)'s return value, in order; empty for None.
+	// Requirements are always(r)'s, then review(r)'s, each in order;
+	// empty for None. For push(p), its checks.
 	Requirements []Requirement `json:"requirements,omitempty"`
 	// Prints is what the script printed, top-level code first.
 	Prints []string `json:"prints,omitempty"`
@@ -399,6 +403,9 @@ const (
 func (r Result) clone() Result {
 	out := Result{Prints: append([]string(nil), r.Prints...), Pending: append([]string(nil), r.Pending...)}
 	out.Requirements = cloneReqs(r.Requirements)
+	if r.OwnersBypass != nil {
+		out.OwnersBypass = new(*r.OwnersBypass)
+	}
 	return out
 }
 

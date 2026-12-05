@@ -34,17 +34,25 @@ var fileOptions = &syntax.FileOptions{Set: true}
 // Program is a compiled policy script with its top-level code run. It is
 // safe for concurrent use.
 type Program struct {
-	review *starlark.Function
-	prints []string
+	// review and always are nil when the script leaves them out; it
+	// defines one of them at least.
+	review, always *starlark.Function
+	ownersBypass   *bool
+	prints         []string
 }
 
+// bypassName is the top-level constant that turns the owner bypass on or
+// off (Result.OwnersBypass).
+const bypassName = "OWNERS_BYPASS"
+
 // Compile parses src, runs its top-level code and checks that it defines
-// review(r).
+// review(r) or always(r), each taking one parameter, and that
+// OWNERS_BYPASS, when set, is a bool.
 func Compile(src []byte) (*Program, error) {
 	if len(src) > MaxScriptBytes {
 		return nil, scriptTooLarge()
 	}
-	_, prog, err := starlark.SourceProgramOptions(fileOptions, Path, src, predeclared.Has)
+	file, prog, err := starlark.SourceProgramOptions(fileOptions, Path, src, predeclared.Has)
 	if err != nil {
 		return nil, toError(err, false)
 	}
@@ -58,22 +66,74 @@ func Compile(src []byte) (*Program, error) {
 		return nil, toError(err, st.exhausted)
 	}
 	globals.Freeze()
-	v, ok := globals["review"]
-	if !ok {
+	p := &Program{prints: st.prints.lines}
+	if p.review, err = function(globals, "review", "r"); err != nil {
+		return nil, err
+	}
+	if p.always, err = function(globals, "always", "r"); err != nil {
+		return nil, err
+	}
+	if p.review == nil && p.always == nil {
 		return nil, &Error{Msg: "review(r) is not defined"}
+	}
+	if v, ok := globals[bypassName]; ok {
+		b, ok := v.(starlark.Bool)
+		if !ok {
+			return nil, &Error{Pos: assignPos(file, bypassName), Msg: fmt.Sprintf("%s must be True or False, got %s", bypassName, v.Type())}
+		}
+		p.ownersBypass = new(bool(b))
+	}
+	return p, nil
+}
+
+// function is the global name as a function of one parameter, param;
+// nil when the script does not define it.
+func function(globals starlark.StringDict, name, param string) (*starlark.Function, error) {
+	v, ok := globals[name]
+	if !ok {
+		return nil, nil
 	}
 	fn, ok := v.(*starlark.Function)
 	if !ok {
-		return nil, &Error{Msg: fmt.Sprintf("review must be a function, got %s", v.Type())}
+		return nil, &Error{Msg: fmt.Sprintf("%s must be a function, got %s", name, v.Type())}
 	}
 	if fn.NumParams() != 1 || fn.HasVarargs() || fn.HasKwargs() {
-		return nil, &Error{Pos: posString(fn.Position()), Msg: "review must take one parameter, review(r)"}
+		return nil, &Error{Pos: posString(fn.Position()), Msg: fmt.Sprintf("%s must take one parameter, %s(%s)", name, name, param)}
 	}
-	return &Program{review: fn, prints: st.prints.lines}, nil
+	return fn, nil
 }
 
-// Run calls review(r) with in. The Result carries what the script
-// printed even when Run fails.
+// assignPos is where the top-level assignment to name is, "" when there
+// is none.
+func assignPos(f *syntax.File, name string) string {
+	for _, stmt := range f.Stmts {
+		a, ok := stmt.(*syntax.AssignStmt)
+		if !ok {
+			continue
+		}
+		if id, ok := a.LHS.(*syntax.Ident); ok && id.Name == name {
+			return posString(id.NamePos)
+		}
+	}
+	return ""
+}
+
+// label names the functions a review's run calls, for the result limits'
+// errors.
+func (p *Program) label() string {
+	switch {
+	case p.always == nil:
+		return "review(r)"
+	case p.review == nil:
+		return "always(r)"
+	}
+	return "always(r) and review(r)"
+}
+
+// Run calls always(r) and review(r) with in, those the script defines,
+// on one step budget. always(r)'s requirements come first, marked
+// Always; its r has no checks, so nothing a check reports can reach
+// them. The Result carries what the script printed even when Run fails.
 func (p *Program) Run(ctx context.Context, in Input) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{Prints: append([]string(nil), p.prints...)}, canceled(err)
@@ -84,35 +144,72 @@ func (p *Program) Run(ctx context.Context, in Input) (Result, error) {
 		thread.Cancel("canceled")
 	})
 	defer stop()
-	r, checks := newReview(in, thread)
-	r.Freeze()
-	v, err := starlark.Call(thread, p.review, starlark.Tuple{r}, nil)
-	res := Result{Prints: st.prints.lines}
-	if err != nil {
-		if st.canceled.Load() && ctx.Err() != nil {
-			return res, canceled(ctx.Err())
+	var reqs []Requirement
+	if p.always != nil {
+		r := newObject("review", reviewAttrs(in))
+		r.unavailable = map[string]string{"checks": "r.checks is not available in always(r)"}
+		r.Freeze()
+		got, err := p.call(ctx, thread, st, p.always, "always(r)", r)
+		if err != nil {
+			return Result{Prints: st.prints.lines}, err
 		}
-		return res, toError(err, st.exhausted)
+		for i := range got {
+			got[i].Always = true
+		}
+		reqs = got
 	}
-	reqs, err := p.requirements(v)
-	if err != nil {
-		return res, err
+	var checks *checksValue
+	if p.review != nil {
+		var r *object
+		r, checks = newReview(in, thread)
+		r.Freeze()
+		got, err := p.call(ctx, thread, st, p.review, "review(r)", r)
+		if err != nil {
+			return Result{Prints: st.prints.lines}, err
+		}
+		reqs = append(reqs, got...)
 	}
+	res := Result{Prints: st.prints.lines}
 	// A failed run reports no pending checks: there is no verdict to be
 	// provisional, and what it read may be over the limits.
 	pending := checks.pendingNames()
-	if e := bound("review(r)", reqs, pending); e != nil {
-		e.Pos = posString(p.review.Position())
+	if e := bound(p.label(), reqs, pending); e != nil {
+		fn := p.review
+		if fn == nil {
+			fn = p.always
+		}
+		e.Pos = posString(fn.Position())
 		return res, e
 	}
-	res.Requirements, res.Pending = reqs, pending
+	if len(reqs) > 0 {
+		res.Requirements = reqs
+	}
+	res.Pending = pending
+	if p.ownersBypass != nil {
+		res.OwnersBypass = new(*p.ownersBypass)
+	}
 	return res, nil
 }
 
-// requirements checks review(r)'s return value.
-func (p *Program) requirements(v starlark.Value) ([]Requirement, error) {
+// call calls fn (named name, "review(r)") with arg on thread and checks
+// what it returned. Every failure is an *Error.
+func (p *Program) call(ctx context.Context, thread *starlark.Thread, st *threadState, fn *starlark.Function, name string, arg starlark.Value) ([]Requirement, error) {
+	v, err := starlark.Call(thread, fn, starlark.Tuple{arg}, nil)
+	if err != nil {
+		if st.canceled.Load() && ctx.Err() != nil {
+			return nil, canceled(ctx.Err())
+		}
+		return nil, toError(err, st.exhausted)
+	}
+	return requirements(fn, name, v)
+}
+
+// requirements checks the return value of fn, named name: a list or tuple
+// of requirements, or None. on_fail belongs to push(p), the only place a
+// check can revert anything.
+func requirements(fn *starlark.Function, name string, v starlark.Value) ([]Requirement, error) {
 	bad := func(msg string) error {
-		return &Error{Pos: posString(p.review.Position()), Msg: msg}
+		return &Error{Pos: posString(fn.Position()), Msg: msg}
 	}
 	if v == starlark.None {
 		return nil, nil
@@ -126,13 +223,16 @@ func (p *Program) requirements(v starlark.Value) ([]Requirement, error) {
 	case starlark.Tuple:
 		items = v
 	default:
-		return nil, bad(fmt.Sprintf("review(r) must return a list of requirements or None, got %s", v.Type()))
+		return nil, bad(fmt.Sprintf("%s must return a list of requirements or None, got %s", name, v.Type()))
 	}
 	out := make([]Requirement, 0, len(items))
 	for i, it := range items {
 		rv, ok := it.(*requirementValue)
 		if !ok {
-			return nil, bad(fmt.Sprintf("review(r) returned %s at index %d, want a requirement", it.Type(), i))
+			return nil, bad(fmt.Sprintf("%s returned %s at index %d, want a requirement", name, it.Type(), i))
+		}
+		if rv.req.OnFail != "" {
+			return nil, bad(fmt.Sprintf("%s returned %s at index %d; on_fail is only for checks push(p) returns", name, rv.req.String(), i))
 		}
 		out = append(out, rv.req)
 	}

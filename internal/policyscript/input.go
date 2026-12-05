@@ -18,6 +18,9 @@ type object struct {
 	typ   string
 	attrs starlark.StringDict
 	names []string
+	// unavailable are fields this record leaves out on purpose, each with
+	// the error reading it gives: always(r)'s r has no checks.
+	unavailable map[string]string
 }
 
 var _ starlark.HasAttrs = (*object)(nil)
@@ -39,6 +42,9 @@ func (o *object) Freeze() {
 }
 
 func (o *object) Attr(name string) (starlark.Value, error) {
+	if msg, ok := o.unavailable[name]; ok {
+		return nil, errors.New(msg)
+	}
 	return o.attrs[name], nil // nil, nil: no such attribute
 }
 
