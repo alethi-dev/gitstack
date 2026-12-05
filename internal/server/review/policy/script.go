@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
@@ -53,7 +54,18 @@ func scriptConflicts(cfg policyConfig, checksToml bool) error {
 // naming the place in the file (policyscript.Check: memoized, and in a
 // capped child process on a server, since compiling runs the script's
 // top-level code). An error wrapping policyscript.ErrUnavailable is the
-// evaluator's own failure, not the script's.
+// evaluator's own failure, not the script's, and so is a wait for an
+// evaluation slot that outlasts compileWait.
 func compileScript(src []byte) error {
-	return policyscript.Check(context.Background(), src)
+	ctx, cancel := context.WithTimeout(context.Background(), compileWait)
+	defer cancel()
+	err := policyscript.Check(ctx, src)
+	if err != nil && ctx.Err() != nil {
+		return fmt.Errorf("%w: %v", policyscript.ErrUnavailable, err)
+	}
+	return err
 }
+
+// compileWait bounds compileScript, waiting for a slot included: a few
+// evaluations' budgets (policyscript.DefaultBudget).
+const compileWait = 30 * time.Second

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 
 	"github.com/urfave/cli/v3"
@@ -45,6 +46,11 @@ func policyCheckAction(ctx context.Context, c *cli.Command) error {
 	if cfg, err := loadConfig(ctx); err == nil {
 		handle = cfg.Handle
 	}
+	exe, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("find the gs binary to run policy.star in: %w", err)
+	}
+	policycheck.UseChildProcess(exe)
 	err = policycheck.Run(ctx, newRenderer(c, os.Stdout), policycheck.Options{
 		Workdir: wd,
 		Agent:   c.Bool("agent"),

@@ -46,12 +46,21 @@ const MemoryLimit = 1 << 30
 // stops it.
 const exitOutOfMemory = 3
 
+// DefaultBudget bounds one Evaluate call, every child it starts counted,
+// so one repo's script holds an evaluation slot (MaxConcurrent) for that
+// long at most. It leaves a compile and a full Timeout for the first
+// input, so every call makes progress; inputs it leaves unrun fail with
+// ErrUnavailable, which is never memoized, and run on the next call.
+const DefaultBudget = 10 * time.Second
+
 // Frame bounds: one input (a 1 MiB diff and a large stack's file lists
 // fit easily) and one outcome. A script that returns or prints more than
-// maxOutcomeBytes gets an error in place of its result.
+// maxOutcomeBytes gets an error in place of its result; the result limits
+// (MaxResultTextBytes, MaxResultHandles) and the print cap keep a sound
+// result well under it.
 const (
 	maxInputBytes   = 256 << 20
-	maxOutcomeBytes = 8 << 20
+	maxOutcomeBytes = 1 << 20
 	maxStderrBytes  = 8 << 10
 )
 
@@ -73,16 +82,29 @@ type Subprocess struct {
 	Env []string
 	// Timeout bounds each stage (DefaultTimeout when 0).
 	Timeout time.Duration
+	// Budget bounds one Evaluate call (DefaultBudget when 0).
+	Budget time.Duration
 }
 
 // Evaluate implements Evaluator.
 func (s *Subprocess) Evaluate(ctx context.Context, src []byte, ins []Input) (Evaluation, error) {
 	var ev Evaluation
+	deadline := time.Now().Add(s.budget())
 	done := 0
 	for first := true; first || done < len(ins); first = false {
-		r, err := s.spawn(ctx, src, ins[done:])
+		r, err := s.spawn(ctx, src, ins[done:], deadline)
 		if err != nil {
 			return Evaluation{}, err
+		}
+		if r.overBudget {
+			if first && !r.compiled {
+				return Evaluation{}, fmt.Errorf("%w: the policy script's evaluation ran past its budget (%s)", ErrUnavailable, s.budget())
+			}
+			ev.Outcomes = append(ev.Outcomes, r.outcomes...)
+			for len(ev.Outcomes) < len(ins) {
+				ev.Outcomes = append(ev.Outcomes, Outcome{Err: fmt.Errorf("%w: the policy script's evaluation ran past its budget (%s); it runs again on the next request", ErrUnavailable, s.budget())})
+			}
+			return ev, nil
 		}
 		if first && (r.compileErr != nil || !r.compiled) {
 			ev.Compile = r.compileErr
@@ -119,6 +141,16 @@ type spawnResult struct {
 	outcomes   []Outcome
 	// failure is why the child stopped before answering every input.
 	failure *Error
+	// overBudget: the child was stopped at the Evaluate call's deadline,
+	// not for anything the input it was running did.
+	overBudget bool
+}
+
+func (s *Subprocess) budget() time.Duration {
+	if s.Budget > 0 {
+		return s.Budget
+	}
+	return DefaultBudget
 }
 
 func (s *Subprocess) timeout() time.Duration {
@@ -130,9 +162,14 @@ func (s *Subprocess) timeout() time.Duration {
 
 // spawn runs one child on src and ins. err is ctx's (the run was
 // canceled) or ErrUnavailable's (the child could not start).
-func (s *Subprocess) spawn(ctx context.Context, src []byte, ins []Input) (spawnResult, error) {
+func (s *Subprocess) spawn(ctx context.Context, src []byte, ins []Input, deadline time.Time) (spawnResult, error) {
 	var r spawnResult
+	if !time.Now().Before(deadline) {
+		r.overBudget = true
+		return r, nil
+	}
 	cmd := exec.Command(s.Path, s.Args...) //nolint:gosec // the server's own binary
+	cmd.SysProcAttr = childProcAttr()
 	cmd.Env = s.Env
 	if cmd.Env == nil {
 		cmd.Env = []string{}
@@ -151,13 +188,23 @@ func (s *Subprocess) spawn(ctx context.Context, src []byte, ins []Input) (spawnR
 	if err := cmd.Start(); err != nil {
 		return r, fmt.Errorf("%w: start %s: %v", ErrUnavailable, s.Path, err)
 	}
-	var timedOut, wasCanceled, killedGarbled atomic.Bool
+	var timedOut, overBudget, wasCanceled, killedGarbled atomic.Bool
 	kill := func(flag *atomic.Bool) {
 		flag.Store(true)
 		_ = cmd.Process.Kill()
 	}
 	timeout := s.timeout()
-	timer := time.AfterFunc(timeout, func() { kill(&timedOut) })
+	// stage is how long the next stage may take: Timeout, or what is left
+	// of the call's budget when that is less. A kill at the budget is the
+	// call's, not the input's.
+	stage := func() (time.Duration, *atomic.Bool) {
+		if left := time.Until(deadline); left < timeout {
+			return max(left, 0), &overBudget
+		}
+		return timeout, &timedOut
+	}
+	d, flag := stage()
+	timer := time.AfterFunc(d, func() { kill(flag) })
 	stopCtx := context.AfterFunc(ctx, func() { kill(&wasCanceled) })
 
 	var wg sync.WaitGroup
@@ -182,7 +229,9 @@ func (s *Subprocess) spawn(ctx context.Context, src []byte, ins []Input) (spawnR
 		if readErr = readFrame(br, &f, maxOutcomeBytes); readErr != nil {
 			break
 		}
-		timer.Reset(timeout)
+		timer.Stop()
+		d, flag := stage()
+		timer = time.AfterFunc(d, func() { kill(flag) })
 		if !r.compiled {
 			r.compiled = true
 			if f.Err != nil {
@@ -211,6 +260,8 @@ func (s *Subprocess) spawn(ctx context.Context, src []byte, ins []Input) (spawnR
 	switch {
 	case wasCanceled.Load() && ctx.Err() != nil:
 		return r, canceled(ctx.Err())
+	case overBudget.Load():
+		r.overBudget = true
 	case timedOut.Load():
 		r.failure = &Error{Msg: fmt.Sprintf("the script ran past its time limit (%s)", timeout)}
 	case killedGarbled.Load():

@@ -201,6 +201,7 @@ def review(r):
   needs  lgtms(1)
 R2  add the users migration
   error  .gitstack/policy.star:4:24: review has no .sizee field or method
+         return [check(r.sizee)]
 (uncovered)  wip notes
   needs  lgtms(1)
 `

@@ -41,6 +41,9 @@ type Program struct {
 // Compile parses src, runs its top-level code and checks that it defines
 // review(r).
 func Compile(src []byte) (*Program, error) {
+	if len(src) > MaxScriptBytes {
+		return nil, scriptTooLarge()
+	}
 	_, prog, err := starlark.SourceProgramOptions(fileOptions, Path, src, predeclared.Has)
 	if err != nil {
 		return nil, toError(err, false)
@@ -94,6 +97,10 @@ func (p *Program) Run(ctx context.Context, in Input) (Result, error) {
 	reqs, err := p.requirements(v)
 	if err != nil {
 		return res, err
+	}
+	if e := bound(reqs); e != nil {
+		e.Pos = posString(p.review.Position())
+		return res, e
 	}
 	res.Requirements = reqs
 	return res, nil

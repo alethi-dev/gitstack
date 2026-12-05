@@ -91,6 +91,11 @@ func ReviewPolicyChangeAt(ctx context.Context, bare string, rev *store.Review, b
 			return ReviewChange{}, fmt.Errorf("read %s for %s: %w", policyscript.Path, rev.ReviewID, err)
 		}
 		rc.NewScript = bodies[0]
+		// Over the cap it only has to read as over it (the self-check's
+		// error), so the memo keeps no more than that.
+		if len(rc.NewScript) > policyscript.MaxScriptBytes {
+			rc.NewScript = rc.NewScript[: policyscript.MaxScriptBytes+1 : policyscript.MaxScriptBytes+1]
+		}
 	}
 	changeMemo.put(memoKey, rc)
 	return rc.clone(), nil

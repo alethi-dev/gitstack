@@ -753,15 +753,18 @@ func TestMemoBounded(t *testing.T) {
 	}
 	// Bounded by bytes too: an entry that would pass maxBytes clears the
 	// rest, and a replace counts only its new size.
-	b := newMemo(100, 10, func(v int) int { return v })
-	b.put([32]byte{1}, 4)
-	b.put([32]byte{2}, 4)
-	b.put([32]byte{2}, 5)
-	if _, ok := b.get([32]byte{1}); !ok || b.bytes != 9 {
+	// (Each entry stays within a sixteenth of the bound, which put needs.)
+	b := newMemo(100, 160, func(v int) int { return v })
+	b.put([32]byte{1}, 8)
+	b.put([32]byte{2}, 8)
+	b.put([32]byte{2}, 10)
+	if _, ok := b.get([32]byte{1}); !ok || b.bytes != 18 {
 		t.Fatalf("cleared under the byte bound: %d bytes", b.bytes)
 	}
-	b.put([32]byte{3}, 2)
-	if _, ok := b.get([32]byte{1}); ok || b.bytes != 2 {
+	for k := byte(3); k < 20; k++ {
+		b.put([32]byte{k}, 10)
+	}
+	if _, ok := b.get([32]byte{1}); ok || b.bytes > 160 {
 		t.Errorf("not cleared over the byte bound: %d bytes", b.bytes)
 	}
 }
