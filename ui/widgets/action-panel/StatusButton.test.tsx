@@ -281,13 +281,15 @@ describe("StatusButton, the landing policy's rows", () => {
     expect(pop.querySelector(".rv-sp-code")?.textContent).toBe('fail("boom")');
   });
 
-  it("reads the server's N more line as a bare row", () => {
+  it("reads the server's N more line as a bare row, a block when blocks are among the rest", () => {
     const more: PolicyNeed = { text: "and 8 more", name: "8 more", block: true };
-    const pop = show(blocked([key, more]), blockedCaps);
-    const li = rows(pop)[1];
-    expect(li.classList.contains("is-more")).toBe(true);
-    expect(line(li)).toEqual(["8 more", ""]);
-    expect(li.querySelector("button")).toBeNull();
+    const pop = show(blocked([key, more, { text: "and 3 more" }]), blockedCaps);
+    const [, blocks, rest] = rows(pop);
+    expect(blocks.getAttribute("data-testid")).toBe("policy-blocked");
+    expect(line(blocks)).toEqual(["8 more", ""]);
+    expect(blocks.querySelector("button")).toBeNull();
+    expect(rest.classList.contains("is-more")).toBe(true);
+    expect(line(rest)).toEqual(["3 more", ""]);
   });
 
   it("puts the people who can LGTM under the LGTM need, once", () => {

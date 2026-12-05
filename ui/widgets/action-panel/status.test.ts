@@ -669,12 +669,33 @@ describe("needRow", () => {
     ).toBe("dev2, dev3");
   });
 
-  it("reads the server's N more line as a bare count", () => {
+  it("reads the server's N more line as a bare count, a block when a block is among the rest", () => {
     expect(needRow({ text: "and 8 more", name: "8 more", block: true }, "need")).toMatchObject({
-      kind: "more",
+      kind: "block",
       name: "8 more",
     });
     expect(needRow({ text: "and 3 more" }, "need")).toMatchObject({ kind: "more", name: "3 more" });
+  });
+
+  it("keeps a script's own block that reads like a count", () => {
+    expect(
+      needRow(
+        { text: "3 more approvals needed", name: "3 more approvals needed", block: true },
+        "need",
+      ),
+    ).toMatchObject({ kind: "block", name: "3 more approvals needed" });
+  });
+
+  it("keeps a row's id when only its counts change", () => {
+    const before = needRow(
+      { text: "needs 2 more LGTMs (1 of 3)", name: "Needs 2 more LGTMs", key: "1 of 3" },
+      "need",
+    );
+    const after = needRow(
+      { text: "needs 1 more LGTM (2 of 3)", name: "Needs 1 more LGTM", key: "2 of 3" },
+      "need",
+    );
+    expect(after.id).toBe(before.id);
   });
 
   it("carries a script error's source line", () => {

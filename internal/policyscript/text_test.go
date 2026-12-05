@@ -134,3 +134,26 @@ func TestErrorCarriesItsLine(t *testing.T) {
 		t.Fatalf("Check = %v", err)
 	}
 }
+
+// rawCompileEvaluator answers every script with a compile error no one has
+// tidied, as a child process's Compile does.
+type rawCompileEvaluator struct{}
+
+func (rawCompileEvaluator) Evaluate(context.Context, []byte, []Input) (Evaluation, error) {
+	return Evaluation{Compile: &Error{Pos: "1:1", Msg: "\x1b[2J" + strings.Repeat("y", 1000)}}, nil
+}
+
+// A compile error a run cached is the one Check serves later, so it is
+// cached tidied.
+func TestCheckServesTheTidiedCachedError(t *testing.T) {
+	useEvaluator(t, rawCompileEvaluator{})
+	src := []byte("fail(\"x\")\n")
+	if _, err := Run(context.Background(), src, Input{ID: "R1"}); err == nil {
+		t.Fatal("Run = nil")
+	}
+	err := Check(context.Background(), src)
+	var e *Error
+	if !errors.As(err, &e) || strings.ContainsRune(e.Msg, 0x1b) || utf8.RuneCountInString(e.Msg) > MaxTextRunes || e.Line != `fail("x")` {
+		t.Fatalf("Check = %q (Line %q); want it tidied, with its line", err, e.Line)
+	}
+}

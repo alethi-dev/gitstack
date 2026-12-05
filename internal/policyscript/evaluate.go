@@ -205,9 +205,11 @@ func evaluate(ctx context.Context, src []byte, srcKey [32]byte, ins []Input) []O
 	if err != nil {
 		return all(err)
 	}
-	checked.put(srcKey, compileCheck{err: ev.Compile, size: 256 + errLen(ev.Compile)})
-	if ev.Compile != nil {
-		return all(ev.Compile)
+	// Check serves this entry as it is, so it holds the tidied error.
+	compileErr := tidyErr(ev.Compile, src)
+	checked.put(srcKey, compileCheck{err: compileErr, size: 256 + errLen(compileErr)})
+	if compileErr != nil {
+		return all(compileErr)
 	}
 	if len(ev.Outcomes) != len(ins) {
 		return all(&Error{Msg: fmt.Sprintf("the evaluator returned %d results for %d reviews", len(ev.Outcomes), len(ins))})

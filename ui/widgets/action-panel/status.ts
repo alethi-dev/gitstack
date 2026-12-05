@@ -240,7 +240,7 @@ function approvalsOf(
       count,
       next: `Blocked by policy${on}`,
       detail: "Blocked",
-      needs: needsOf(own?.policy_blocked ? own : blockedBelow, true),
+      needs: own?.policy_blocked ? needsOf(own, true) : belowNeeds(blockedBelow, reviewId),
     };
   }
   // The land takes this review and every open review below it, so their
@@ -266,7 +266,17 @@ function approvalsOf(
     count,
     next,
     detail: short ? count : next,
-    needs: needs.length > 0 ? needs : [{ text: next, name: next, key: count }],
+    // Only a review below still needs something: name what, and which.
+    needs:
+      needs.length > 0
+        ? needs
+        : [
+            {
+              text: next,
+              name: approvalNext(agg, blocking),
+              key: blocking && blocking.review_id !== reviewId ? blocking.review_id : count,
+            },
+          ],
   };
 }
 
@@ -665,7 +675,9 @@ export function reviewStatus(
   };
 }
 
-const MORE = /^(?:and )?\d+ more\b/i;
+// MORE is the line the server ends a cut list with ("and 8 more"), by
+// its text, which a script's own block can't take: its text is its message.
+const MORE = /^and \d+ more( warnings)?$/;
 
 // needRow is a need's or a warning's popover row. A need with text alone
 // (an older server, a policy.toml) is named by its text; when that is too
@@ -677,14 +689,17 @@ export function needRow(n: PolicyNeed, kind: "need" | "warn"): StatusRow {
   if (name.length > 44 && !detail) detail = name;
   const fullKey = n.key ?? "";
   let k: StatusRow["kind"] = kind === "warn" ? "warn" : n.block ? "block" : "need";
-  if (k !== "warn" && MORE.test(name) && !fullKey && !n.detail) {
+  // The server's "N more" keeps its block when a block is among the rest.
+  if (k === "need" && MORE.test(n.text) && !fullKey && !n.detail) {
     k = "more";
-    name = name.replace(/^and /i, "");
+    name = n.name || n.text.replace(/^and /, "");
     detail = "";
   }
   const key = isPathKey(fullKey) ? middleEllipsis(fullKey, keyRoom(name)) : fullKey;
   return {
-    id: `${k}:${name}:${fullKey}`,
+    // Counts left out, so an open row stays open when one more LGTM
+    // turns "2 more LGTMs (1 of 3)" into "1 more LGTM (2 of 3)".
+    id: `${k}:${stableId(name)}:${stableId(fullKey)}`,
     kind: k,
     name,
     key,
@@ -692,6 +707,20 @@ export function needRow(n: PolicyNeed, kind: "need" | "warn"): StatusRow {
     detail,
     source: n.source ?? null,
   };
+}
+
+function stableId(s: string): string {
+  return s.replace(/\d+/g, "#").replace(/\bLGTMs\b/g, "LGTM");
+}
+
+// belowNeeds are what a review below lacks, as this page lists them: its
+// own policy.star's source is that review's file, not this one's.
+function belowNeeds(a: LandApproval | null | undefined, reviewId: string): PolicyNeed[] {
+  const needs = needsOf(a, true);
+  if (!a || a.review_id === reviewId) return needs;
+  return needs.map((n) =>
+    n.source && !n.source.base ? { ...n, source: { ...n.source, review: a.review_id } } : n,
+  );
 }
 
 function uniqueIds(rows: StatusRow[]): StatusRow[] {

@@ -362,8 +362,13 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
   const baseBranch = () => props.initialAggregate?.base_branch?.trim() || "base";
   // The code browser's page for a policy.star line a script error points
   // at: the base branch's file for the policy reviews are judged by, else
-  // the file at this review's latest patch.
+  // the file at this review's latest patch, or another review's page when
+  // the file is that review's.
   const sourceURL = (src: PolicySource): string | null => {
+    // Another review's own policy.star: its page, where that file is.
+    if (src.review && src.review !== props.reviewId) {
+      return `${repoPageURL(props.repo)}/reviews/${encodeURIComponent(src.review)}`;
+    }
     const a = agg();
     const tip = [...(a?.patchsets ?? [])].sort((x, y) => y.num - x.num)[0]?.tip_sha;
     const rev = src.base ? a?.base_branch?.trim() : tip;

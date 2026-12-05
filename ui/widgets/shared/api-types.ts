@@ -166,6 +166,9 @@ export interface PolicySource {
   col: number;
   text: string;
   base?: boolean;
+  // review: the review whose own policy.star this is, when it is not the
+  // one on the page (set by the page, never sent).
+  review?: string;
 }
 
 export interface Capabilities {
