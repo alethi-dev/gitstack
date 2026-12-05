@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alethi-dev/gitstack/internal/server/config"
 	"github.com/alethi-dev/gitstack/internal/server/db/dbtest"
@@ -166,13 +167,61 @@ func TestGoGetCountsLookupsOfRepos(t *testing.T) {
 func TestGoClient(t *testing.T) {
 	for ua, want := range map[string]string{
 		"GoCommand/1 (+https://go.dev/cmd/go)":            "go",
-		"GoModuleMirror/1.0 (+https://proxy.golang.org)":  "mirror",
+		"GoModuleMirror/1.0 (+https://proxy.golang.org)":  "other",
 		"Go-http-client/1.1":                              "other",
 		"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)": "other",
 		"": "other",
 	} {
 		if got := goClient(ua); got != want {
 			t.Errorf("goClient(%q) = %q; want %q", ua, got, want)
+		}
+	}
+}
+
+// The module mirror's fetch of a repo it may read is counted once per
+// visit: its ls-remote and fetch both ask for the refs. Other clients, a
+// push's ref advertisement and a private repo the mirror cannot read are
+// not counted.
+func TestGoMirrorFetchCountedOncePerVisit(t *testing.T) {
+	t.Parallel()
+	srv := newGoGetServer(t)
+	rec := captureAnalytics(t, srv)
+	const mirror = "GoModuleMirror/1.0 (+https://proxy.golang.org)"
+	for _, tc := range []struct{ target, ua string }{
+		{"/alice/pub.git/info/refs?service=git-upload-pack", mirror},
+		{"/alice/pub.git/info/refs?service=git-upload-pack", mirror},
+		{"/alice/pub.git/info/refs?service=git-upload-pack", "git/2.47.0"},
+		{"/alice/pub.git/info/refs?service=git-receive-pack", mirror},
+		{"/alice/priv.git/info/refs?service=git-upload-pack", mirror},
+	} {
+		goGetRequest(t, srv, http.MethodGet, tc.target, tc.ua)
+	}
+	got := rec.flush(t)
+	if len(got) != 1 {
+		t.Fatalf("captured %d events; want 1: %+v", len(got), got)
+	}
+	e := got[0]
+	if e.name != "go_mirror_fetch" || e.distinctID != healthDistinctID || e.props["repo"] != "alice/pub" || e.props["visibility"] != "public" {
+		t.Errorf("event = %+v; want go_mirror_fetch of alice/pub (public) for %s", e, healthDistinctID)
+	}
+}
+
+func TestVisitWindow(t *testing.T) {
+	var v visitWindow
+	t0 := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	for _, step := range []struct {
+		key  string
+		at   time.Duration
+		want bool
+	}{
+		{"a", 0, true},
+		{"a", 2 * time.Second, false},
+		{"b", 3 * time.Second, true},
+		{"a", goMirrorWindow + time.Second, true},
+		{"a", goMirrorWindow + 5*time.Second, false},
+	} {
+		if got := v.first(step.key, t0.Add(step.at)); got != step.want {
+			t.Errorf("first(%s, +%s) = %v; want %v", step.key, step.at, got, step.want)
 		}
 	}
 }

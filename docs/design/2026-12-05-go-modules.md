@@ -1,6 +1,6 @@
 # Go modules: go install from a GitStack path
 
-Status: built (2026-12-05), not deployed.
+Status: deployed (2026-12-05).
 
 ## The problem
 
@@ -46,26 +46,30 @@ auth still guards the code.
 
 ## Usage tracking
 
-`go_import_resolved` (PostHog) is captured for each lookup of a repo that
+Two PostHog events, both under the server's shared distinct id with
+`$process_person_profile: false` unless a signed-in user made the request.
+
+`go_import_resolved` is captured for each `?go-get=1` lookup of a repo that
 exists, with `repo`, `visibility`, `package` (the path below the repo) and
-`client`:
+`client`: `go` for the go command (User-Agent
+`GoCommand/1 (+https://go.dev/cmd/go)`, cmd/go/internal/web), else
+`other`. Lookups of paths no repo has (crawlers, typos) are not counted.
 
-- `go`: the go command, User-Agent `GoCommand/1 (+https://go.dev/cmd/go)`
-  (cmd/go/internal/web). Users on `GOPROXY=direct` or `GOPRIVATE`.
-- `mirror`: a User-Agent containing `GoModuleMirror`. Unconfirmed: check it
-  against the first real lookups after the deploy, since the mirror may
-  send the go command's own User-Agent.
-- `other`.
-
-Lookups of paths no repo has (crawlers, typos) are not counted. The
-distinct id is the signed-in user when there is one, else the server's
-shared id with `$process_person_profile: false`.
+The module mirror runs the go command, so its lookups also arrive as `go`
+(seen in prod 2026-12-05, from Google addresses). Its git requests carry
+their own User-Agent, `GoModuleMirror/1.0 (+https://proxy.golang.org)`, so
+`go_mirror_fetch` (`repo`, `visibility`) is captured when the mirror asks
+for a repo's refs for a fetch (`info/refs?service=git-upload-pack`, after
+the read check). The mirror's ls-remote and fetch each ask, within a
+second or two, so a server counts one event per repo per minute.
 
 What this cannot see: `proxy.golang.org` fetches a version once and serves
 every later install from its cache, and it publishes no download counts.
-The event shows that a module is in use and which packages are fetched,
-not how many installs there are. If that number matters later, pkg.go.dev's
-"Imported by" count and deps.dev's dependents are the only outside sources.
+`go_mirror_fetch` follows demand through the mirror (a new version asked
+for, a refresh of `@latest`), and `go_import_resolved` with `client = go`
+minus the mirror's share shows direct use; neither counts installs. If that
+number matters later, pkg.go.dev's "Imported by" count and deps.dev's
+dependents are the only outside sources.
 
 ## Tests
 
@@ -77,8 +81,8 @@ not how many installs there are. If that number matters later, pkg.go.dev's
   a port, so the go command and git reach the server as an HTTP proxy for
   the `gitstack.test` host, with `GOINSECURE` allowing plain http.
 
-## After deploy
+## Checked after deploy
 
-- `curl https://proxy.golang.org/gitstack.sh/alethi-dev/gitstack/@v/list`
-  lists tags, which shows Cloudflare lets the mirror through.
-- The first `go_import_resolved` events show the mirror's real User-Agent.
+`proxy.golang.org` reaches gitstack.sh through Cloudflare: its `@v/list`
+for `gitstack.sh/alethi-dev/gitstack` gave `v0.21.0`, fetched from
+`https://gitstack.sh/alethi-dev/gitstack.git`.

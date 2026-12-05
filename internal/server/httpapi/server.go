@@ -298,6 +298,10 @@ type Server struct {
 	// WithAnalytics; error capture rides the slog wrapper, not this field.
 	analytics *analytics.Client
 
+	// goMirrorVisits counts the Go module mirror's fetches once per repo
+	// per visit (withGoMirrorFetch).
+	goMirrorVisits visitWindow
+
 	// tel is the OpenTelemetry client (traces, HTTP metrics, log bridge).
 	// Nil-safe: the zero value no-ops. Set by the serve graft node via
 	// WithTelemetry.
