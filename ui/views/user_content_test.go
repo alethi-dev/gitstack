@@ -20,7 +20,7 @@ const probe = `<p><a href="/acme/web/raw-probe">probe</a></p>`
 func TestUserContentOptsOutOfHtmx(t *testing.T) {
 	t.Parallel()
 	readme := RepoHomeReadme{Path: "README.md", URL: "/acme/web/blob/main/README.md", HTML: probe, Found: true}
-	review := ReviewPageData{DescriptionHTML: probe, StackDescriptionHeadHTML: probe, StackDescriptionHTML: probe}
+	review := ReviewPageData{DescriptionHTML: probe}
 	cases := []struct {
 		name  string
 		c     templ.Component
@@ -33,9 +33,10 @@ func TestUserContentOptsOutOfHtmx(t *testing.T) {
 			Namespace: "acme", Name: "web", Issue: IssueRow{Ref: "#1", Title: "t", State: "open"},
 			BodyHTML: probe, Comments: []IssueCommentRow{{Author: "eve", BodyHTML: probe}},
 		}), 2},
-		{"branch stack description", branchStackDescription("acme", "web", "feature", &BranchStack{BranchName: "feature", DescriptionHTML: probe}), 1},
+		{"stack overview description", StackOverview(StackOverviewData{
+			Namespace: "acme", Name: "web", BranchName: "feature", HeadlineHTML: probe, DescriptionHTML: probe,
+		}), 2},
 		{"review description", reviewDescription(review), 1},
-		{"review stack description", reviewStackDescription(review), 2},
 		{"CLA text", reviewCLANotices(ReviewCLA{Path: "CLA.md", URL: "/acme/web/blob/main/CLA.md", CanAgree: true, Mine: true, HTML: probe}), 1},
 	}
 	for _, tc := range cases {

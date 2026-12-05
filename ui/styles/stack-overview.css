@@ -1,0 +1,296 @@
+/* The stack overview (views.StackOverview): the review page's shell with
+ * the stack's description in the header and its reviews in a box like the
+ * review's comments box. Each row is the rail's stack row at full width,
+ * with the review's status chip at the right; hovering or focusing the chip
+ * shows the review bar's land gates for that review (the stack-overview
+ * island fills the card). */
+@layer components {
+  /* No status chip leads the title, so the title takes the first column. */
+  .page-review .c__so-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .page-review .c__so-title > * {
+    display: inline;
+    margin: 0;
+    font: inherit;
+  }
+  .page-review .c__so-head > .c__rv-desc .c__rv-desc-body {
+    max-width: 820px;
+  }
+  .page-review .c__so-branch {
+    color: var(--color-console-ink-65);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+  }
+  .page-review .c__so-branch b {
+    color: var(--color-console-ink-95);
+    font-weight: 400;
+  }
+
+  /* The description's edit form, under the description. */
+  .page-review .c__so-form {
+    grid-column: 1 / -1;
+    max-width: 820px;
+    margin-top: 14px;
+  }
+  .page-review .c__so-form textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 4px;
+    background: var(--color-console-bg-0);
+    color: var(--color-console-ink-80);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .page-review .c__so-form textarea:focus {
+    border-color: color-mix(in srgb, var(--color-console-blue) 60%, transparent);
+    outline: none;
+  }
+  .page-review .c__so-form-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .page-review .c__so-section {
+    margin-top: 22px;
+  }
+  /* The box lets a row's card hang past its edge. */
+  .page-review .c__so-box {
+    overflow: visible;
+  }
+  .page-review .c__so-list {
+    margin: 0;
+    padding: 6px 0;
+    list-style: none;
+  }
+
+  /* A row: the link (node, id, size, threads, title, summary) and the
+     status beside it. The node sits on one line running through the rows,
+     as in the rail. */
+  .page-review .c__so-item {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    align-items: start;
+    padding-right: 16px;
+  }
+  .page-review .c__so-item:hover,
+  .page-review .c__so-item:focus-within {
+    background: var(--color-console-bg-2);
+  }
+  .page-review .c__so-item::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 27.5px;
+    width: 1px;
+    background: var(--color-console-ink-22);
+  }
+  .page-review .c__so-item:first-child::before {
+    top: 20px;
+  }
+  .page-review .c__so-item:last-child::before {
+    bottom: calc(100% - 20px);
+  }
+  .page-review .c__so-item:only-child::before {
+    display: none;
+  }
+  .page-review .c__so-link {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    column-gap: 10px;
+    min-width: 0;
+    padding: 10px 0 11px 14px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .page-review .c__so-link .node {
+    position: relative;
+    z-index: 1;
+    grid-row: 1 / span 3;
+    justify-self: center;
+    box-sizing: border-box;
+    width: 9px;
+    height: 9px;
+    margin-top: 5px;
+    border: 1.5px solid var(--color-console-ink-38);
+    border-radius: 50%;
+    background: var(--color-console-bg-1);
+  }
+  .page-review .c__so-link .line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    color: var(--color-console-ink-65);
+    font-family: var(--font-console-mono);
+    font-size: 11.5px;
+    line-height: 1.6;
+    white-space: nowrap;
+  }
+  .page-review .c__so-link .id {
+    font-weight: 600;
+  }
+  .page-review .c__so-link .sz .add {
+    color: var(--color-console-add);
+  }
+  .page-review .c__so-link .sz .mod {
+    color: var(--color-console-amber);
+  }
+  .page-review .c__so-link .sz .del {
+    color: var(--color-console-del);
+  }
+  .page-review .c__so-link .th {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--color-console-amber);
+  }
+  .page-review .c__so-link .th svg {
+    width: 13px;
+    height: 13px;
+  }
+  .page-review .c__so-link .t {
+    grid-column: 2;
+    color: var(--color-console-ink-95);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+  .page-review .c__so-link:hover .t {
+    color: var(--color-console-blue);
+  }
+  .page-review .c__so-link .s {
+    grid-column: 2;
+    display: block;
+    max-width: 820px;
+    margin-top: 3px;
+    overflow: hidden;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  /* The summary is the description's first paragraph: two lines of it. */
+  .page-review .c__so-link .s > * {
+    display: -webkit-box;
+    margin: 0;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .page-review .c__so-link .s :is(ul, ol) {
+    padding-left: 18px;
+  }
+  .page-review .c__so-item.is-landed .node {
+    border-color: var(--color-console-landed);
+    background: var(--color-console-landed);
+  }
+  .page-review .c__so-item.is-landed .t,
+  .page-review .c__so-item.is-abandoned .t {
+    color: var(--color-console-ink-65);
+  }
+  .page-review .c__so-item.is-abandoned .t {
+    text-decoration: line-through;
+  }
+  .page-review .c__so-item.is-uncovered .node {
+    border-style: dashed;
+    border-color: var(--color-console-amber);
+  }
+  .page-review .c__so-item.is-uncovered .id {
+    color: var(--color-console-amber);
+  }
+
+  /* The status: the review's chip, the size of the bar's status words. A
+     fixed width right-aligns every chip and keeps the card clear of the
+     column. */
+  .page-review .c__so-status {
+    position: relative;
+    display: flex;
+    justify-content: flex-end;
+    width: 128px;
+    padding-top: 9px;
+  }
+  .page-review .c__so-status .c__rv-chip {
+    height: 22px;
+    margin: 0;
+    padding: 0 8px 0 6px;
+    font-size: 12px;
+  }
+  .page-review .c__so-status .c__rv-chip-ico svg {
+    width: 13px;
+    height: 13px;
+  }
+  .page-review .c__so-chipbtn {
+    display: inline-flex;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    cursor: default;
+  }
+  .page-review .c__so-chipbtn:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 2px;
+  }
+  /* The card opens to the chip's left, its foot level with the chip's, so
+     it covers the row's text and never another row's chip. It shows after a
+     short hover (so sweeping the pointer down the list opens nothing) and
+     at once on focus, and stays while the pointer is on it. Empty until the
+     island fills it. */
+  .page-review .c__so-card {
+    top: auto;
+    right: calc(100% + 10px);
+    bottom: -12px;
+    max-height: none;
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity 100ms,
+      visibility 100ms;
+  }
+  .page-review .c__so-card:empty {
+    display: none;
+  }
+  .page-review .c__so-status:has(.c__so-chipbtn:hover) .c__so-card,
+  .page-review .c__so-card:hover {
+    visibility: visible;
+    opacity: 1;
+    transition-delay: 250ms;
+  }
+  .page-review .c__so-status:has(.c__so-chipbtn:focus-visible) .c__so-card {
+    visibility: visible;
+    opacity: 1;
+  }
+  .page-review .c__so-item:has(.c__so-card:hover),
+  .page-review .c__so-item:has(.c__so-chipbtn:hover) {
+    z-index: 5;
+  }
+
+  /* The bar holds the one action: open the review that needs looking at. */
+  .page-review .c__so-next {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-decoration: none;
+  }
+  .page-review .c__so-next svg {
+    width: 13px;
+    height: 13px;
+  }
+
+  @media (max-width: 720px) {
+    .page-review .c__so-status {
+      width: auto;
+    }
+    .page-review .c__so-card {
+      display: none;
+    }
+  }
+}

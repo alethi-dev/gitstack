@@ -15,6 +15,7 @@
 @import "./review-bar.css";
 @import "./diff.css";
 @import "./comments.css";
+@import "./stack-overview.css";
 
 /* Lifts app.css's gate over the review region (base.css) once these rules
  * apply, so a boosted navigation shows the region styled, not bare. */
