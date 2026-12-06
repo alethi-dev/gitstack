@@ -519,6 +519,8 @@ func (s *Server) newWebhookReceiver() *githubinbound.Receiver {
 	// A GitHub Actions check run is a fork's when its workflow run's head
 	// repository is not the repo; anything that can't be asked is a fork's.
 	recv.WithActionsProvenance(s.actionsSuiteFromFork)
+	// A run a GitHub builder's check request started answers that request.
+	recv.WithActionsCheck(s.recordActionsResult)
 	// A CI status change can make an automerge stack eligible; re-evaluate the
 	// repo's enabled branches off the processing path. It also changes what
 	// the stacks page and the commit's review pages show, so they hear it.

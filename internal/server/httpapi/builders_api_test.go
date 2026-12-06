@@ -1,0 +1,133 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/alethi-dev/gitstack/internal/server/connect/webhook"
+	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+)
+
+// linkGitHub links tester/demo to a GitHub repo through an installation.
+func linkGitHub(t *testing.T, c ciTestServer) {
+	t.Helper()
+	if err := c.srv.repos.(interface {
+		SetGitHubLink(ctx context.Context, ns, name string, link registry.GitHubLink) error
+	}).SetGitHubLink(context.Background(), "tester", "demo", registry.GitHubLink{Owner: "acme", Repo: "demo", RepoID: 77, InstallationID: 9}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBuildersAPI(t *testing.T) {
+	t.Parallel()
+	c := newCITestServer(t)
+	c.srv.ciConnectors["webhook"] = webhook.CI{PublicURL: "https://gitstack.test", AllowPrivate: true, AllowLoopback: true}
+	const base = "/api/v1/repos/tester/demo/builders"
+
+	// Only an owner manages builders.
+	if status, _ := c.do(t, "GET", "dev2-token", base, nil); status != 403 {
+		t.Fatalf("reader list = %d, want 403", status)
+	}
+	if status, _ := c.do(t, "POST", "dev2-token", base, map[string]any{"name": "x", "kind": "webhook"}); status != 403 {
+		t.Fatalf("reader create = %d, want 403", status)
+	}
+	// Names, timeouts and settings are checked before anything is stored.
+	for _, tc := range []struct {
+		body map[string]any
+		code string
+	}{
+		{map[string]any{"name": "Bad Name", "kind": "webhook", "settings": map[string]string{"url": "https://ci.example.com/x"}}, "invalid_name"},
+		{map[string]any{"name": "hook", "kind": "webhook", "timeout_minutes": 2000, "settings": map[string]string{"url": "https://ci.example.com/x"}}, "invalid_timeout"},
+		{map[string]any{"name": "hook", "kind": "webhook", "timeout_minutes": 0, "settings": map[string]string{"url": "https://ci.example.com/x"}}, "invalid_timeout"},
+		{map[string]any{"name": "hook", "kind": "webhook", "settings": map[string]string{"url": "ftp://ci.example.com/x"}}, "invalid_settings"},
+		{map[string]any{"name": "hook", "kind": "circleci"}, "unknown_kind"},
+		{map[string]any{"name": "gha", "kind": "github", "settings": map[string]string{"workflow": "ci.yml"}}, "no_github_link"},
+	} {
+		status, got := c.do(t, "POST", "test-token", base, tc.body)
+		if errObj, _ := got["error"].(map[string]any); status/100 != 4 || errObj["code"] != tc.code {
+			t.Errorf("create %v = %d %v, want %s", tc.body, status, got, tc.code)
+		}
+	}
+
+	// A webhook builder: its secret and token are shown once.
+	status, got := c.do(t, "POST", "test-token", base, map[string]any{"name": "triage-bot", "kind": "webhook", "timeout_minutes": 30,
+		"settings": map[string]string{"url": "https://ci.example.com/hook"}})
+	if status != 201 {
+		t.Fatalf("create = %d %v", status, got)
+	}
+	b := got["builder"].(map[string]any)
+	if b["name"] != "triage-bot" || b["kind"] != "webhook" || b["timeout_minutes"] != float64(30) || got["webhook_secret"] == "" ||
+		!strings.HasPrefix(got["token"].(string), "gsi_") || b["webhook_url"] != nil {
+		t.Fatalf("created = %v", got)
+	}
+	if scopes := b["token_scopes"].([]any); len(scopes) != 2 || scopes[1] != "checks" {
+		t.Fatalf("token scopes = %v", scopes)
+	}
+	// A Buildkite builder gets its own webhook URL; a second builder of
+	// the same name is refused.
+	status, got = c.do(t, "POST", "test-token", base, map[string]any{"name": "bk", "kind": "buildkite",
+		"settings": map[string]string{"organization": "acme", "pipeline": "api", "api_token": "bkua_test"}})
+	if status != 201 || !strings.HasPrefix(got["builder"].(map[string]any)["webhook_url"].(string), "https://gitstack.test/hooks/buildkite/") ||
+		got["builder"].(map[string]any)["timeout_minutes"] != float64(60) {
+		t.Fatalf("buildkite create = %d %v", status, got)
+	}
+	if status, got := c.do(t, "POST", "test-token", base, map[string]any{"name": "bk", "kind": "webhook",
+		"settings": map[string]string{"url": "https://ci.example.com/other"}}); status != 409 || got["error"].(map[string]any)["code"] != "name_taken" {
+		t.Fatalf("duplicate name = %d %v", status, got)
+	}
+	// A GitHub builder needs the repo's GitHub link, and names a workflow.
+	linkGitHub(t, c)
+	status, got = c.do(t, "POST", "test-token", base, map[string]any{"name": "gha", "kind": "github",
+		"settings": map[string]string{"workflow": ".github/workflows/ci.yml"}})
+	if status != 201 || got["webhook_secret"] != nil || got["builder"].(map[string]any)["settings"].(map[string]any)["workflow"] != "ci.yml" {
+		t.Fatalf("github create = %d %v", status, got)
+	}
+
+	status, list := c.do(t, "GET", "test-token", base, nil)
+	items, _ := list["builders"].([]any)
+	if status != 200 || len(items) != 3 {
+		t.Fatalf("list = %d %v", status, list)
+	}
+	if raw, _ := json.Marshal(list); strings.Contains(string(raw), "bkua_test") || strings.Contains(string(raw), "webhook_secret") {
+		t.Fatalf("the list shows a secret: %s", raw)
+	}
+
+	// Rename and retime; the old name is gone.
+	status, got = c.do(t, "PATCH", "test-token", base+"/triage-bot", map[string]any{"name": "triage", "timeout_minutes": 90})
+	if status != 200 || got["builder"].(map[string]any)["name"] != "triage" || got["builder"].(map[string]any)["timeout_minutes"] != float64(90) {
+		t.Fatalf("update = %d %v", status, got)
+	}
+	if status, _ := c.do(t, "PATCH", "test-token", base+"/triage-bot", map[string]any{"timeout_minutes": 10}); status != 404 {
+		t.Fatalf("update by the old name = %d, want 404", status)
+	}
+	if status, got := c.do(t, "PATCH", "test-token", base+"/triage", map[string]any{"name": "bk"}); status != 409 {
+		t.Fatalf("rename onto a taken name = %d %v", status, got)
+	}
+	if status, got := c.do(t, "PATCH", "test-token", base+"/triage", map[string]any{"kind": "buildkite"}); status != 400 {
+		t.Fatalf("a kind change = %d %v", status, got)
+	}
+	// New settings are validated again; a secret left out stays.
+	status, got = c.do(t, "PATCH", "test-token", base+"/bk", map[string]any{"settings": map[string]string{"organization": "acme", "pipeline": "api"}})
+	if status != 200 {
+		t.Fatalf("settings update keeping the token = %d %v", status, got)
+	}
+	if status, got := c.do(t, "PATCH", "test-token", base+"/triage", map[string]any{"settings": map[string]string{"url": "ftp://x"}}); status != 422 {
+		t.Fatalf("bad settings update = %d %v", status, got)
+	}
+	status, got = c.do(t, "PATCH", "test-token", base+"/triage", map[string]any{"settings": map[string]string{"url": "https://ci2.example.com/hook"}})
+	if status != 200 || got["builder"].(map[string]any)["remote"] != "https://ci2.example.com/hook" {
+		t.Fatalf("settings update = %d %v", status, got)
+	}
+
+	if status, _ := c.do(t, "DELETE", "test-token", base+"/triage", nil); status != 204 {
+		t.Fatalf("delete = %d", status)
+	}
+	if status, _ := c.do(t, "DELETE", "test-token", base+"/triage", nil); status != 404 {
+		t.Fatalf("second delete = %d, want 404", status)
+	}
+	if rec, _ := c.srv.repos.Get(context.Background(), "tester", "demo"); rec.CIIntegrations != 2 {
+		t.Fatalf("CIIntegrations = %d, want 2", rec.CIIntegrations)
+	}
+}

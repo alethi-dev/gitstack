@@ -41,6 +41,7 @@ type Receiver struct {
 	onApplied     func(ns, name string)
 	prRedirect    func(ctx context.Context, ns, name string, pr PullRequest) bool
 	actionsFork   func(ctx context.Context, ns, name, sha string, suiteID int64) bool
+	actionsCheck  func(ctx context.Context, ns, name string, ck Check)
 	orgMember     func(ctx context.Context, ev OrgMemberEvent) error
 	repoMoved     func(ctx context.Context, ns, name, owner, repo string) error
 }
@@ -73,6 +74,15 @@ func (r *Receiver) WithOrgMembership(fn func(ctx context.Context, ev OrgMemberEv
 // registered, every Actions run is a fork's.
 func (r *Receiver) WithActionsProvenance(fn func(ctx context.Context, ns, name, sha string, suiteID int64) bool) *Receiver {
 	r.actionsFork = fn
+	return r
+}
+
+// WithActionsCheck registers the callback a GitHub Actions check run is
+// handed to once stored, before WithCheckActivity's: the HTTP wiring ties
+// a run a GitHub builder's check request started to that request.
+// Nil-safe.
+func (r *Receiver) WithActionsCheck(fn func(ctx context.Context, ns, name string, ck Check)) *Receiver {
+	r.actionsCheck = fn
 	return r
 }
 
@@ -584,6 +594,9 @@ func (r *Receiver) applyCheck(ctx context.Context, repoID, inst int64, ck Check)
 		return 500, err
 	}
 	r.applied(ns, name)
+	if ck.ActionsSuiteID != 0 && r.actionsCheck != nil {
+		r.actionsCheck(ctx, ns, name, ck)
+	}
 	if r.checkActivity != nil {
 		r.checkActivity(ctx, ns, name, ck.CommitSHA)
 	}

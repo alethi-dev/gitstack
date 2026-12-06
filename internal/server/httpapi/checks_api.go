@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -33,6 +34,19 @@ import (
 // A webhook integration's check counts only on a commit GitStack sent it
 // a build request for (409 otherwise), so a builder reports on the builds
 // GitStack asked for and nothing else gates a land.
+//
+// A report that names a check request (docs/design/2026-12-05-policy-star-checks.md,
+// Request and result) answers it, and may carry labels and findings:
+//
+//	{"request": "01J...", "name": "triage", "outcome": "pass", "labels": ["docs-only"],
+//	 "findings": [{"key": "...", "severity": "high", "path": "db/query.go", "line": 42, "message": "...", "detail": "..."}]}
+//
+// The request must be the token's builder's, on this commit, and list the
+// check (404, 409 otherwise); labels the request did not declare are
+// dropped, text is cleaned, and over the limits is 422 (or 429 past 20
+// updates of one result). Past the request's deadline the report is kept
+// as a check but answers nothing ("answered": false). outcome may also be
+// error there: the builder broke.
 
 // Limits on a reported check.
 const (
@@ -49,13 +63,16 @@ func (s *Server) registerChecksAPIRoutes(r chi.Router) {
 func (s *Server) handleChecksAPI(w http.ResponseWriter, r *http.Request) {
 	sha := chi.URLParam(r, "sha")
 	var req struct {
-		Name       string `json:"name"`
-		Outcome    string `json:"outcome"`
-		URL        string `json:"url"`
-		ExternalID string `json:"external_id"`
-		Summary    string `json:"summary"`
+		Name       string            `json:"name"`
+		Outcome    string            `json:"outcome"`
+		URL        string            `json:"url"`
+		ExternalID string            `json:"external_id"`
+		Summary    string            `json:"summary"`
+		Request    string            `json:"request"`
+		Labels     []string          `json:"labels"`
+		Findings   []reportedFinding `json:"findings"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxResultBodyBytes)).Decode(&req); err != nil {
 		writeErr(w, 400, "bad_request", `body must be {"name": "...", "outcome": "pass|fail|running|cancelled|skipped", ...}`)
 		return
 	}
@@ -63,9 +80,13 @@ func (s *Server) handleChecksAPI(w http.ResponseWriter, r *http.Request) {
 	switch outcome := checks.Outcome(req.Outcome); {
 	case name == "" || utf8.RuneCountInString(name) > maxCheckName || strings.ContainsAny(name, "\n\r"):
 		writeErr(w, 422, "invalid_check", "name must be one line of at most 100 characters")
+	case outcome == checks.OutcomeError && req.Request == "":
+		writeErr(w, 422, "invalid_check", "outcome error answers a check request")
 	case outcome != checks.OutcomeRunning && outcome != checks.OutcomePass && outcome != checks.OutcomeFail &&
-		outcome != checks.OutcomeCancelled && outcome != checks.OutcomeSkipped:
+		outcome != checks.OutcomeCancelled && outcome != checks.OutcomeSkipped && outcome != checks.OutcomeError:
 		writeErr(w, 422, "invalid_check", "outcome must be running, pass, fail, cancelled or skipped")
+	case req.Request == "" && (req.Labels != nil || req.Findings != nil):
+		writeErr(w, 422, "invalid_check", "labels and findings answer a check request: name it in request")
 	case req.URL != "" && !webURL(req.URL):
 		writeErr(w, 422, "invalid_check", "url must be an http or https URL")
 	case utf8.RuneCountInString(req.Summary) > maxCheckSummary || len(req.ExternalID) > 200:
@@ -84,8 +105,35 @@ func (s *Server) handleChecksAPI(w http.ResponseWriter, r *http.Request) {
 		// tells a missing commit (404) from one never asked about (409)
 		// runs only when that read says no. Any other integration's
 		// check reads git once.
-		sent := false
-		if in.Kind == kindWebhook && s.ciRequests != nil {
+		u := connect.CheckUpdate{CommitSHA: sha, CheckName: name, Outcome: outcome, URL: req.URL, ExternalID: req.ExternalID,
+			UpdatedAt: checks.Stamp(time.Now())}
+		if outcome == checks.OutcomeRunning {
+			u.StartedAt = u.UpdatedAt
+		} else {
+			u.CompletedAt = u.UpdatedAt
+		}
+		summary := strings.TrimSpace(req.Summary)
+		// A report naming a check request is on a commit GitStack asked
+		// about, so it needs neither the sent read nor the git read.
+		var res *checks.Result
+		if req.Request != "" {
+			if res, err = s.apiResult(r.Context(), *rec, in, req.Request, u, summary, req.Labels, req.Findings); err != nil {
+				var refusal *resultRefusal
+				if errors.As(err, &refusal) {
+					writeErr(w, refusal.Status, refusal.Code, refusal.Msg)
+				} else {
+					writeInternalErr(r.Context(), w, "checks_api", err)
+				}
+				return
+			}
+		}
+		if u.Outcome == checks.OutcomeError {
+			// The checks table knows no error: there it is a failure, and
+			// the result keeps the error.
+			u.Outcome = checks.OutcomeFail
+		}
+		sent := req.Request != ""
+		if !sent && in.Kind == kindWebhook && s.ciRequests != nil {
 			if sent, err = s.ciRequests.Sent(r.Context(), in.ID, sha); err != nil {
 				writeInternalErr(r.Context(), w, "checks_api", err)
 				return
@@ -105,19 +153,16 @@ func (s *Server) handleChecksAPI(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		u := connect.CheckUpdate{CommitSHA: sha, CheckName: name, Outcome: outcome, URL: req.URL, ExternalID: req.ExternalID,
-			UpdatedAt: checks.Stamp(time.Now())}
-		if outcome == checks.OutcomeRunning {
-			u.StartedAt = u.UpdatedAt
-		} else {
-			u.CompletedAt = u.UpdatedAt
-		}
-		s.recordCheckSummary(r.Context(), *rec, in, u, strings.TrimSpace(req.Summary))
+		s.recordCheckResult(r.Context(), *rec, in, u, summary, res)
 		if err := s.integrations.NoteEvent(r.Context(), in.ID); err != nil {
 			writeInternalErr(r.Context(), w, "integration_event", err)
 			return
 		}
-		writeJSON(w, 201, map[string]any{"sha": sha, "name": name, "outcome": outcome, "kind": in.Kind, "integration": in.ID})
+		body := map[string]any{"sha": sha, "name": name, "outcome": outcome, "kind": in.Kind, "integration": in.ID}
+		if req.Request != "" {
+			body["request"], body["answered"] = req.Request, res != nil
+		}
+		writeJSON(w, 201, body)
 	}
 }
 

@@ -71,8 +71,10 @@ func (s *Server) StartCIDelivery(ctx context.Context) {
 	})
 }
 
-// deliverCIRequests sends every due request it can claim.
+// deliverCIRequests sends every due build request it can claim, then
+// every due check request and cancel (deliverCheckRequests).
 func (s *Server) deliverCIRequests(ctx context.Context) {
+	defer s.deliverCheckRequests(ctx)
 	for {
 		batch, err := s.ciRequests.Claim(ctx, ciDeliverBatch)
 		if err != nil {

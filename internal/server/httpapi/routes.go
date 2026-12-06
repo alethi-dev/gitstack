@@ -307,6 +307,7 @@ func (s *Server) registerRepoRoutes(r chi.Router) {
 		s.registerVouchRoutes(r)
 		s.registerIssueRoutes(r)
 		s.registerIntegrationRoutes(r)
+		s.registerBuilderRoutes(r)
 		s.registerTagRoutes(r)
 		s.registerIntegrationCommentRoutes(r)
 		s.registerChecksAPIRoutes(r)
