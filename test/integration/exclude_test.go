@@ -28,7 +28,7 @@ func TestFirstUseWritesInfoExcludeAndLeavesTreeClean(t *testing.T) {
 	}
 	// The ignore rule landed in the machine-local exclude file.
 	body, err := os.ReadFile(filepath.Join(clone, ".git", "info", "exclude"))
-	if err != nil || !strings.Contains(string(body), "/.gitstack/*\n!/.gitstack/*.toml\n!/.gitstack/issue_templates/\n") {
+	if err != nil || !strings.Contains(string(body), "/.gitstack/*\n!/.gitstack/*.toml\n!/.gitstack/issue_templates/\n!/.gitstack/policy.star\n") {
 		t.Fatalf("info/exclude missing the .gitstack rules (err=%v):\n%s", err, body)
 	}
 	// The tree is fully clean — to gs AND to plain git (the .gitstack/
@@ -96,7 +96,7 @@ func TestRepoConfigStagesThroughGSAdd(t *testing.T) {
 	}
 
 	body, err := os.ReadFile(filepath.Join(clone, ".git", "info", "exclude"))
-	if err != nil || string(body) != "/.gitstack/*\n!/.gitstack/*.toml\n!/.gitstack/issue_templates/\n" {
+	if err != nil || string(body) != "/.gitstack/*\n!/.gitstack/*.toml\n!/.gitstack/issue_templates/\n!/.gitstack/policy.star\n" {
 		t.Fatalf("legacy exclude not migrated (err=%v):\n%s", err, body)
 	}
 	if out := mustGitIn(t, clone, "status", "--porcelain"); strings.TrimSpace(out) != "" {

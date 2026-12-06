@@ -165,15 +165,17 @@ gs auth prune             # remove it
 ## The .gitstack/ directory
 
 Every clone has a `.gitstack/` directory at its root holding gs's per-repo
-bookkeeping. gs creates it on first use and adds three lines to the repo's
+bookkeeping. gs creates it on first use and adds four lines to the repo's
 machine-local ignore file, `.git/info/exclude`: `/.gitstack/*`,
-`!/.gitstack/*.toml` and `!/.gitstack/issue_templates/`. The bookkeeping never shows up in `git status`, never
+`!/.gitstack/*.toml`, `!/.gitstack/issue_templates/` and
+`!/.gitstack/policy.star`. The bookkeeping never shows up in `git status`, never
 lands in a commit, and is never imposed on anyone else who clones the repo.
 The exclude lines are written once and shared across every worktree of the
 clone.
 
-The same directory holds the repo's committed config: `policy.toml` and
-`checks.toml`. The `*.toml` exception keeps those visible,
+The same directory holds the repo's committed config: `policy.toml`,
+`checks.toml` and `policy.star`. The `*.toml` and `policy.star` exceptions
+keep those visible,
 so you change them like any other file: edit, `gs add .gitstack/policy.toml`,
 commit, and land the review. `gs add` stages config files even in clones
 that ignore the whole directory.

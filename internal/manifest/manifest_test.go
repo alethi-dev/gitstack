@@ -286,7 +286,7 @@ func TestSaveWritesInfoExcludeNotGitignore(t *testing.T) {
 	}
 	exclude := filepath.Join(wd, ".git", "info", "exclude")
 	body, err := os.ReadFile(exclude)
-	if err != nil || !strings.HasSuffix(string(body), "/.gitstack/*\n!/.gitstack/*.toml\n!/.gitstack/issue_templates/\n") {
+	if err != nil || !strings.HasSuffix(string(body), "/.gitstack/*\n!/.gitstack/*.toml\n!/.gitstack/issue_templates/\n!/.gitstack/policy.star\n") {
 		t.Fatalf("info/exclude missing the .gitstack rules (err=%v):\n%s", err, body)
 	}
 	// Idempotent.
@@ -410,7 +410,7 @@ func TestEnsureStateExcludedMigratesLegacyDirLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := os.ReadFile(exclude)
-	want := "# keep me\n/.gitstack/*\n!/.gitstack/*.toml\n!/.gitstack/issue_templates/\n/.worktrees/\n"
+	want := "# keep me\n/.gitstack/*\n!/.gitstack/*.toml\n!/.gitstack/issue_templates/\n!/.gitstack/policy.star\n/.worktrees/\n"
 	if string(body) != want {
 		t.Errorf("exclude = %q; want %q", body, want)
 	}
@@ -433,7 +433,7 @@ func TestEnsureStateExcludedRepairsNegationOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := os.ReadFile(exclude)
-	if !strings.HasSuffix(string(body), "/.gitstack/*\n!/.gitstack/*.toml\n!/.gitstack/issue_templates/\n") {
+	if !strings.HasSuffix(string(body), "/.gitstack/*\n!/.gitstack/*.toml\n!/.gitstack/issue_templates/\n!/.gitstack/policy.star\n") {
 		t.Errorf("negation must follow the wildcard: %q", body)
 	}
 }
@@ -448,12 +448,12 @@ func TestStateExcludeKeepsConfigVisible(t *testing.T) {
 	ignored := func(p string) bool {
 		return exec.Command("git", "-C", wd, "check-ignore", "-q", "--no-index", p).Run() == nil
 	}
-	for _, p := range []string{".gitstack/branch-reviews.json", ".gitstack/last-branch", ".gitstack/push-rejected/1.json"} {
+	for _, p := range []string{".gitstack/branch-reviews.json", ".gitstack/last-branch", ".gitstack/push-rejected/1.json", ".gitstack/policy.star.bak", ".gitstack/sub/policy.star"} {
 		if !ignored(p) {
 			t.Errorf("%s should be ignored", p)
 		}
 	}
-	for _, p := range []string{".gitstack/policy.toml", ".gitstack/checks.toml", ".gitstack/owners.toml", ".gitstack/issue_templates/bug.md"} {
+	for _, p := range []string{".gitstack/policy.toml", ".gitstack/checks.toml", ".gitstack/owners.toml", ".gitstack/policy.star", ".gitstack/issue_templates/bug.md"} {
 		if ignored(p) {
 			t.Errorf("%s must not be ignored", p)
 		}
@@ -461,7 +461,8 @@ func TestStateExcludeKeepsConfigVisible(t *testing.T) {
 }
 
 // TestEnsureStateExcludedAddsTemplatesLine covers clones whose exclude has
-// only the first two rules: gs appends the templates line once.
+// only the first two rules: gs appends the templates and policy.star lines
+// once.
 func TestEnsureStateExcludedAddsTemplatesLine(t *testing.T) {
 	wd := gitRepoDir(t)
 	exclude := filepath.Join(wd, ".git", "info", "exclude")
@@ -473,7 +474,7 @@ func TestEnsureStateExcludedAddsTemplatesLine(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if body, _ := os.ReadFile(exclude); string(body) != "/.gitstack/*\n!/.gitstack/*.toml\n!/.gitstack/issue_templates/\n" {
+	if body, _ := os.ReadFile(exclude); string(body) != "/.gitstack/*\n!/.gitstack/*.toml\n!/.gitstack/issue_templates/\n!/.gitstack/policy.star\n" {
 		t.Errorf("exclude = %q", body)
 	}
 }
@@ -493,6 +494,10 @@ func TestIsConfigPath(t *testing.T) {
 		".gitstack/issue_templates/bug.txt":    false,
 		".gitstack/issue_templates/sub/bug.md": false,
 		".gitstack/issue_templatesx/bug.md":    false,
+		".gitstack/policy.star":                true,
+		".gitstack/sub/policy.star":            false,
+		".gitstack/policy.starx":               false,
+		"policy.star":                          false,
 	} {
 		if got := IsConfigPath(p); got != want {
 			t.Errorf("IsConfigPath(%q) = %v; want %v", p, got, want)

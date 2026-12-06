@@ -152,7 +152,7 @@ func refuseBookkeeping(resolve func(string) (string, bool), paths []string) erro
 }
 
 func refusal(p string) error {
-	return fmt.Errorf("%s is gs's own bookkeeping (.gitstack/branch-reviews.json and the files beside it); gs never stages, deletes or moves it. Only the .toml config files and issue_templates/ in .gitstack/ are committed", p)
+	return fmt.Errorf("%s is gs's own bookkeeping (.gitstack/branch-reviews.json and the files beside it); gs never stages, deletes or moves it. Only the .toml config files, policy.star and issue_templates/ in .gitstack/ are committed", p)
 }
 
 // isBookkeeping reports whether the repo-relative path p is a file gs keeps
