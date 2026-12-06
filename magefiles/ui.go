@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 
 	"github.com/alethi-dev/gitstack/magefiles/cmd"
@@ -46,8 +47,14 @@ func ui(ctx context.Context) error {
 	}
 }
 
-// uiTest runs the UI Go handler tests plus vitest.
+// uiTest runs the UI Go handler tests plus vitest, capped as `mage test`
+// is (testProcs): at most procs packages and parallel tests at once, and
+// as many vitest workers.
 func uiTest(ctx context.Context, root string) error {
+	procs, err := testProcs()
+	if err != nil {
+		return err
+	}
 	if err := templGenerate(ctx, root); err != nil {
 		return err
 	}
@@ -56,14 +63,21 @@ func uiTest(ctx context.Context, root string) error {
 		return err
 	}
 	defer cleanup()
-	if err := cmd.Run(ctx, cmd.WithDir(root), cmd.WithEnv(env...), cmd.WithCMD("go", "test", "./ui/...")); err != nil {
+	n := strconv.Itoa(procs)
+	if err := cmd.Run(ctx, cmd.WithDir(root), cmd.WithEnv(env...),
+		cmd.WithCMD("go", "test", "-p", n, "-parallel", n, "./ui/...")); err != nil {
 		return err
 	}
-	return cmd.Run(ctx, cmd.WithDir(filepath.Join(root, "ui")), cmd.WithCMD("bun", "run", "test"))
+	return cmd.Run(ctx, cmd.WithDir(filepath.Join(root, "ui")), cmd.WithCMD("bun", "run", "test", "--maxWorkers="+n))
 }
 
-// uiE2E runs the browser end-to-end tests (build-tagged; needs built assets).
+// uiE2E runs the browser end-to-end tests (build-tagged; needs built
+// assets), with the same cap as `mage test` (testProcs).
 func uiE2E(ctx context.Context, root string) error {
+	procs, err := testProcs()
+	if err != nil {
+		return err
+	}
 	if err := templGenerate(ctx, root); err != nil {
 		return err
 	}
@@ -75,7 +89,9 @@ func uiE2E(ctx context.Context, root string) error {
 		return err
 	}
 	defer cleanup()
-	return cmd.Run(ctx, cmd.WithDir(root), cmd.WithEnv(env...), cmd.WithCMD("go", "test", "-tags", "e2e", "./ui/e2e/..."))
+	n := strconv.Itoa(procs)
+	return cmd.Run(ctx, cmd.WithDir(root), cmd.WithEnv(env...),
+		cmd.WithCMD("go", "test", "-tags", "e2e", "-p", n, "-parallel", n, "./ui/e2e/..."))
 }
 
 // uiDev runs the parallel watch loop: templ --watch + vite dev server +

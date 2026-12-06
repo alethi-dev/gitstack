@@ -86,8 +86,8 @@ var groups = []group{
 		{"vite", "", "build the product JS/CSS bundle"},
 		{"bundle-check", "", "check bundle-size budgets"},
 		{"dev", "", "watch loop: templ + vite + tailwind + air (Ctrl-C to stop)"},
-		{"test", "", "UI Go handler tests + vitest"},
-		{"e2e", "", "browser end-to-end tests"},
+		{"test", "", "UI Go handler tests + vitest, capped at half the CPUs like `mage test`"},
+		{"e2e", "", "browser end-to-end tests, capped at half the CPUs like `mage test`"},
 	}},
 	{"design", "Design-system export for claude.ai/design (ui/designkit).", []sub{
 		{"kit", "[dir]", "render the real templ components into static previews + CSS + fonts (default dev/design-kit)"},
