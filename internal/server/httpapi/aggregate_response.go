@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -105,14 +106,30 @@ func stackTips(agg *aggregate.Aggregate) []string {
 	return out
 }
 
-// stackPolicies are the checks policies of agg's review and each of its
-// land targets.
-func stackPolicies(f reviewpolicy.File, agg *aggregate.Aggregate) []checkpolicy.Policy {
-	out := []checkpolicy.Policy{aggChecksPolicy(f, agg, agg.ReviewID)}
+// stackPolicies are the checks policies of agg's review, own, and each of
+// its land targets.
+func stackPolicies(f reviewpolicy.File, agg *aggregate.Aggregate, own checkpolicy.Policy) []checkpolicy.Policy {
+	out := []checkpolicy.Policy{own}
 	for _, t := range agg.Capabilities.LandTargets {
 		out = append(out, aggChecksPolicy(f, agg, t.ReviewID))
 	}
 	return out
+}
+
+// carryReviewLand is a landed review's checks policy p (the checks its
+// land was held to) as its page judges it, on its own reviewed tip: when
+// the land was checked on other commits too, each check carries the
+// land's result from them (carryLand). A lower review of a batch reads
+// its batch checks from the land's top tip, where they ran.
+func (s *Server) carryReviewLand(ctx context.Context, rec *registry.Repo, agg *aggregate.Aggregate, p checkpolicy.Policy) (checkpolicy.Policy, error) {
+	if !p.Requested() || len(agg.Patchsets) == 0 {
+		return p, nil
+	}
+	r, err := s.reviews.Review(ctx, repoID(rec), agg.ReviewID)
+	if err != nil {
+		return checkpolicy.Policy{}, fmt.Errorf("read landed review: %w", err)
+	}
+	return s.carryLand(ctx, rec, r.Review, agg.Patchsets[len(agg.Patchsets)-1].TipSHA, p)
 }
 
 // decorateVerdict sets an open review's verdict from its approval and its
@@ -200,9 +217,14 @@ func (s *Server) liveReviewAggregate(
 	// With a policy.star, the checks a land through the review needs: the
 	// check(...) names of it and the open reviews below it.
 	policy := aggChecksPolicy(policyFile, agg, agg.ReviewID)
+	if agg.Status == store.StatusLanded {
+		if policy, err = s.carryReviewLand(ctx, rec, agg, policy); err != nil {
+			return nil, "", checkpolicy.Result{}, &liveStateError{"checks_state", err}
+		}
+	}
 	// One read of the builders' requests and results on the stack's tips,
 	// when a policy.star's checks gate the review or a land target.
-	br, err := s.requestedFor(ctx, rec, stackTips(agg), stackPolicies(policyFile, agg)...)
+	br, err := s.requestedFor(ctx, rec, stackTips(agg), stackPolicies(policyFile, agg, policy)...)
 	if err != nil {
 		return nil, "", checkpolicy.Result{}, &liveStateError{"checks_state", err}
 	}

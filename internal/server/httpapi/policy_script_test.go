@@ -9,6 +9,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
@@ -85,6 +86,15 @@ func (f fakeLands) ListReviews(_ context.Context, _ gitserver.RepoID, filter sto
 		out = append(out, gitserver.ReviewRecord{Review: r})
 	}
 	return out, nil
+}
+
+func (f fakeLands) Review(_ context.Context, _ gitserver.RepoID, id string) (gitserver.ReviewRecord, error) {
+	for _, r := range f.landed {
+		if r.ReviewID == id {
+			return gitserver.ReviewRecord{Review: r}, nil
+		}
+	}
+	return gitserver.ReviewRecord{}, gitserver.ErrReviewNotFound
 }
 
 func (f fakeLands) ReviewForCommit(_ context.Context, _ gitserver.RepoID, sha string) (gitserver.CommitReview, error) {
@@ -172,19 +182,51 @@ func TestCommitChecksPolicyCarriesTheLand(t *testing.T) {
 	script := gitserver.ConfigFiles{policyscript.Path: []byte("def review(r):\n    return [check(\"build\")]\n")}
 	s := &Server{settings: fakeConfig{files: script}, reviews: lands}
 	for _, tt := range []struct {
-		sha, review string
-		carried     []string
+		sha, review   string
+		carried, from []string
 	}{
-		{sha: "sq2", review: "R2", carried: []string{"t2", "t2old"}},
-		{sha: "sq1", review: "R1", carried: []string{"t2", "t1"}},
+		{sha: "sq2", review: "R2", carried: []string{"t2", "t2old"}, from: []string{"R2", "R2"}},
+		{sha: "sq1", review: "R1", carried: []string{"t2", "t1"}, from: []string{"R2", "R1"}},
 		{sha: "t3", carried: nil},
 		{sha: "t5", carried: nil},
-		{sha: "t4", review: "R4", carried: []string{"t5"}},
+		{sha: "t4", review: "R4", carried: []string{"t5"}, from: []string{"R5"}},
 	} {
 		p, err := s.commitChecksPolicy(ctx, rec, tt.sha)
-		if err != nil || len(p.Specs) != 1 || !p.Specs[0].Landed || p.Specs[0].Review != tt.review || !slices.Equal(p.Specs[0].Carried, tt.carried) {
-			t.Errorf("commit %s: %+v %v; want build carried from %v of %q", tt.sha, p.Specs, err, tt.carried, tt.review)
+		if err != nil || len(p.Specs) != 1 || !p.Specs[0].Landed || p.Specs[0].Review != tt.review ||
+			!slices.Equal(p.Specs[0].Carried, tt.carried) || !slices.Equal(p.Specs[0].CarriedReviews, tt.from) {
+			t.Errorf("commit %s: %+v %v; want build carried from %v of %v (%q)", tt.sha, p.Specs, err, tt.carried, tt.from, tt.review)
 		}
+	}
+
+	// A landed review's page judges it on its own reviewed tip: a lower
+	// review of a batch carries the batch's top tip, the top review of a
+	// land carries nothing (or only its own earlier tips with the same
+	// diff), and an open review's policy is left alone.
+	f := reviewpolicy.FileFromConfig(script, rec)
+	agg := func(id string, tips ...string) *aggregate.Aggregate {
+		a := &aggregate.Aggregate{ReviewID: id, Status: store.StatusLanded}
+		for _, tip := range tips {
+			a.Patchsets = append(a.Patchsets, aggregate.Patchset{TipSHA: tip})
+		}
+		return a
+	}
+	for _, tt := range []struct {
+		agg           *aggregate.Aggregate
+		carried, from []string
+	}{
+		{agg: agg("R4", "t4"), carried: []string{"t5"}, from: []string{"R5"}},
+		{agg: agg("R1", "t1"), carried: []string{"t2"}, from: []string{"R2"}},
+		{agg: agg("R2", "t2old", "t2"), carried: []string{"t2old"}, from: []string{"R2"}},
+		{agg: agg("R5", "t5")},
+		{agg: agg("R3", "t3")},
+	} {
+		p, err := s.carryReviewLand(ctx, rec, tt.agg, f.LandedChecks([]string{"build"}))
+		if err != nil || len(p.Specs) != 1 || !slices.Equal(p.Specs[0].Carried, tt.carried) || !slices.Equal(p.Specs[0].CarriedReviews, tt.from) {
+			t.Errorf("review %s: %+v %v; want build carried from %v of %v", tt.agg.ReviewID, p.Specs, err, tt.carried, tt.from)
+		}
+	}
+	if p, err := s.carryReviewLand(ctx, rec, agg("R1", "t1"), f.LandedChecks(nil)); err != nil || p.Requested() {
+		t.Errorf("no landed checks: %+v %v; want nothing to carry", p, err)
 	}
 }
 

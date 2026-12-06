@@ -552,6 +552,15 @@ On top of the current stack, landing as one batch:
   commit itself. push(p)'s checks on the commit stay its own requested
   rows, and auto-revert reads only those. A fast-forward land's commit is
   the reviewed tip and carries nothing.
+- A landed review's page judges its checks on its own reviewed tip, so a
+  lower review of a batch read its batch checks as missing: they ran on
+  the land's top tip alone. Its page now carries them from there the
+  same way (2026-12-06): each row names `carried_from` and
+  `carried_review`, and the checks popover lists such rows under their
+  check as "ran on R12 tip 1a2b3c4" even when all pass. Only a landed
+  review's display reads it; the land gate and auto-revert do not. An
+  open lower review's batch checks still read missing on its own tip,
+  since that is what a land through it alone needs.
 
 ## Later
 

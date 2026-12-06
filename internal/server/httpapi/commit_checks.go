@@ -236,7 +236,7 @@ func policyBrokenView(e pushpolicy.Evaluation, current bool) policyBrokenJSON {
 // landed review's own commit but not the commit the land was checked on
 // (a squash or rebase land made it, or it is a lower review's in a
 // batch), each check carries the land's result from the reviewed commits
-// (landCarried), marked as such; a fast-forward land's top commit is the
+// (carryLand); a fast-forward land's top commit is the
 // checked tip itself and carries nothing.
 func (s *Server) commitChecksPolicy(ctx context.Context, rec *registry.Repo, sha string) (checkpolicy.Policy, error) {
 	f, err := s.loadPolicyFile(ctx, rec)
@@ -252,33 +252,56 @@ func (s *Server) commitChecksPolicy(ctx context.Context, rec *registry.Repo, sha
 	}
 	rev := cr.Record.Review
 	p := f.LandedChecks(rev.LandedChecks)
-	if !cr.Exact || !p.Requested() {
+	if !cr.Exact {
 		return p, nil
 	}
-	carried, err := s.landCarried(ctx, rec, rev)
+	return s.carryLand(ctx, rec, rev, sha, p)
+}
+
+// carryLand is p, the checks rev's land was held to (File.LandedChecks),
+// judged on commit judged: each check carries the land's result from the
+// reviewed commits the land was checked on other than judged
+// (landCarried), marked with the commit and the review it ran on. That is
+// a squash or rebase land's own commit, or a lower review's reviewed tip
+// in a batch, whose batch checks ran on the land's top tip alone. p is
+// returned as it is when judged is the only commit the land was checked
+// on, or p asks for no requested result.
+func (s *Server) carryLand(ctx context.Context, rec *registry.Repo, rev store.Review, judged string, p checkpolicy.Policy) (checkpolicy.Policy, error) {
+	if !p.Requested() {
+		return p, nil
+	}
+	tips, reviews, err := s.landCarried(ctx, rec, rev)
 	if err != nil {
 		return checkpolicy.Policy{}, err
 	}
-	if carried = slices.DeleteFunc(carried, func(c string) bool { return c == sha }); len(carried) == 0 {
+	var carried, from []string
+	for i, sha := range tips {
+		if sha != judged {
+			carried, from = append(carried, sha), append(from, reviews[i])
+		}
+	}
+	if len(carried) == 0 {
 		return p, nil
 	}
+	p.Specs = slices.Clone(p.Specs)
 	for i := range p.Specs {
-		p.Specs[i].Review, p.Specs[i].Carried = rev.ReviewID, carried
+		p.Specs[i].Review, p.Specs[i].Carried, p.Specs[i].CarriedReviews = rev.ReviewID, carried, from
 	}
 	return p, nil
 }
 
 // landCarried are the reviewed commits rev's land was checked on, in the
-// order a landed check reads them (checkpolicy.Spec.Carried): the land's
-// top tip, where its batch checks ran (the reviewed tip of the highest
-// review it landed), then rev's own reviewed tip and the earlier tips
-// whose diff it kept, where its per-review checks ran.
-func (s *Server) landCarried(ctx context.Context, rec *registry.Repo, rev store.Review) ([]string, error) {
+// order a landed check reads them (checkpolicy.Spec.Carried), and the
+// review each is a tip of: the land's top tip, where its batch checks ran
+// (the reviewed tip of the highest review it landed), then rev's own
+// reviewed tip and the earlier tips whose diff it kept, where its
+// per-review checks ran.
+func (s *Server) landCarried(ctx context.Context, rec *registry.Repo, rev store.Review) (tips, reviews []string, err error) {
 	top := rev
 	if rev.LandID != "" {
 		recs, err := s.reviews.ListReviews(ctx, repoID(rec), store.Filter{Repo: rec.QualifiedName(), Branch: rev.BranchName, Status: store.StatusLanded})
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, r := range recs {
 			if r.Review.LandID == rev.LandID && r.Review.PositionInStack > top.PositionInStack {
@@ -286,20 +309,19 @@ func (s *Server) landCarried(ctx context.Context, rec *registry.Repo, rev store.
 			}
 		}
 	}
-	var out []string
-	add := func(shas ...string) {
+	add := func(review string, shas ...string) {
 		for _, sha := range shas {
-			if sha != "" && !slices.Contains(out, sha) {
-				out = append(out, sha)
+			if sha != "" && !slices.Contains(tips, sha) {
+				tips, reviews = append(tips, sha), append(reviews, review)
 			}
 		}
 	}
-	add(reviewedTip(top))
+	add(top.ReviewID, reviewedTip(top))
 	if own := reviewedTip(rev); own != "" {
-		add(own)
-		add(store.SameDiffTips(&rev, own)...)
+		add(rev.ReviewID, own)
+		add(rev.ReviewID, store.SameDiffTips(&rev, own)...)
 	}
-	return out, nil
+	return tips, reviews, nil
 }
 
 // reviewedTip is rev's latest patchset tip, the commit it was reviewed

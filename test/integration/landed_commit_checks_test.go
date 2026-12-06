@@ -9,6 +9,21 @@ import (
 	"time"
 )
 
+// landedReviewChecks is the part of a review aggregate these tests read:
+// its required checks.
+type landedReviewChecks struct {
+	Status string `json:"status"`
+	Checks struct {
+		State    string `json:"state"`
+		Required []struct {
+			Name          string `json:"name"`
+			State         string `json:"state"`
+			CarriedFrom   string `json:"carried_from"`
+			CarriedReview string `json:"carried_review"`
+		} `json:"required"`
+	} `json:"checks"`
+}
+
 // landedCommitChecks is what the commit checks API answers that these
 // tests read.
 type landedCommitChecks struct {
@@ -75,7 +90,9 @@ func moveMainPastChecks(t *testing.T, repo, file string) {
 // was checked on, named as carried_from, for the top review's commit and
 // the one below it alike. A push(p) check on the landed commit stays its
 // own requested row, and its failure changes nothing carried. A
-// fast-forward land's commit is the checked tip and carries nothing.
+// fast-forward land's commit is the checked tip and carries nothing. On
+// the review pages, the lower review of the batch carries the batch check
+// from R2's tip, where it ran, and R2 reads its own.
 func TestLandedCommitCarriesTheReviewedTipsChecks(t *testing.T) {
 	for _, tt := range []struct {
 		name, kind string
@@ -146,6 +163,16 @@ func TestLandedCommitCarriesTheReviewedTipsChecks(t *testing.T) {
 				}
 				if got.Required[0].CarriedFrom != want {
 					t.Fatalf("checks on %s carried from %q; want %q", sha, got.Required[0].CarriedFrom, want)
+				}
+			}
+
+			for _, want := range []struct{ id, from, review string }{{"R1", r2, "R2"}, {"R2", "", ""}} {
+				var got landedReviewChecks
+				apiGet(t, aliceToken, repoBase(repo)+"/reviews/"+want.id, nil, &got)
+				c := got.Checks
+				if got.Status != "landed" || c.State != "success" || len(c.Required) != 1 || c.Required[0].Name != "test" || c.Required[0].State != "passing" ||
+					c.Required[0].CarriedFrom != want.from || c.Required[0].CarriedReview != want.review {
+					t.Fatalf("%s's checks = %+v; want test passing, carried from %q of %q", want.id, got, want.from, want.review)
 				}
 			}
 
