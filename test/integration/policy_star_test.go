@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -429,12 +428,12 @@ func commitRequiredChecks(t *testing.T, repo, sha string) []string {
 }
 
 // TestPolicyStarRedMainIsReverted: under a policy.star the auto-revert
-// watcher judges a land by the checks the land gate held it to, which the
-// land records. A land whose Buildkite main build fails is retried, then
+// watcher judges a land by its push(p) checks with on_fail = "revert". A
+// land whose Buildkite push build fails is asked for again, then
 // reverted; the commit checks API shows the land's checks on its commit
 // and on the watcher's revert, and the landed review's page lists them.
 func TestPolicyStarRedMainIsReverted(t *testing.T) {
-	repo, clone := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.star": "def review(r):\n    return [check(\"buildkite:ci\")]\n"})
+	repo, clone := newRepoAndCloneWith(t, pushRevertStar("ci"))
 	connectBuildkite(t, repo)
 
 	land := func(file, review string) string {
@@ -446,10 +445,7 @@ func TestPolicyStarRedMainIsReverted(t *testing.T) {
 		reviewCreate(t, clone, "HEAD~1..HEAD", "add "+file)
 		mustGS(t, clone, "push")
 		status, r := landAPI(t, repo, review)
-		if status != 409 || r.Error.Code != "checks_started" {
-			t.Fatalf("land %s = %d %+v", review, status, r)
-		}
-		setBuild(t, startedBuild(t, r), "passed")
+		reviewBuildPasses(t, clone, review, status, r)
 		if status, r := landAPI(t, repo, review); status != 200 {
 			t.Fatalf("land %s after the build = %d %+v\n%s", review, status, r, serverProcess.tail())
 		}
@@ -458,7 +454,7 @@ func TestPolicyStarRedMainIsReverted(t *testing.T) {
 	}
 
 	good := land("good.txt", "R1")
-	setBuild(t, strconv.FormatInt(waitForBuild(t, good, "main").Number, 10), "passed")
+	setBuild(t, pushBuild(t, good, 1), "passed")
 	if got := commitRequiredChecks(t, repo, good); !slices.Equal(got, []string{"buildkite:ci"}) {
 		t.Errorf("R1's landed commit requires %v; want the land's buildkite:ci", got)
 	}
@@ -466,19 +462,8 @@ func TestPolicyStarRedMainIsReverted(t *testing.T) {
 		t.Errorf("landed R1's page: checks %+v; want buildkite:ci required", agg.Checks)
 	}
 	bad := land("bad.txt", "R2")
-	mainBuild := strconv.FormatInt(waitForBuild(t, bad, "main").Number, 10)
-	setBuild(t, mainBuild, "failed")
-
-	waitForCondition(t, 30*time.Second, "the failed job retried", func() bool {
-		jobs, _ := fakeBuild(t, mainBuild)["jobs"].([]any)
-		for _, j := range jobs {
-			if m, _ := j.(map[string]any); m["retried"] == true {
-				return true
-			}
-		}
-		return false
-	})
-	setBuild(t, mainBuild, "failed")
+	setBuild(t, pushBuild(t, bad, 1), "failed")
+	setBuild(t, pushBuild(t, bad, 2), "failed")
 	waitForCondition(t, 45*time.Second, "the revert landed", func() bool {
 		tip := strings.TrimSpace(mustGitIn(t, clone, "ls-remote", "origin", "refs/heads/main"))
 		return tip != "" && !strings.HasPrefix(tip, bad)
@@ -487,7 +472,7 @@ func TestPolicyStarRedMainIsReverted(t *testing.T) {
 	if subject := strings.TrimSpace(mustGitIn(t, clone, "log", "-1", "--format=%s", "origin/main")); !strings.HasPrefix(subject, "Revert") {
 		t.Fatalf("main's new tip is %q; want the revert", subject)
 	}
-	if got := commitRequiredChecks(t, repo, revParse(t, clone, "origin/main")); !slices.Equal(got, []string{"buildkite:ci"}) {
-		t.Errorf("the revert requires %v; want the red's buildkite:ci", got)
+	if got := commitRequiredChecks(t, repo, revParse(t, clone, "origin/main")); !slices.Equal(got, []string{"ci"}) {
+		t.Errorf("the revert requires %v; want the red's ci", got)
 	}
 }

@@ -3,6 +3,7 @@
 package integration_test
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
@@ -50,6 +51,10 @@ type arRepo struct {
 	ghBare string
 	repoID int64
 	n      int
+	// hook is the repo's one builder (a webhook builder) and hookToken its
+	// token: push(p)'s checks go to it, and its reports through the checks
+	// API are the only results a red reads.
+	hook, hookToken string
 }
 
 func newARRepo(t *testing.T, srv *prSyncServer, secret, name, policy string) *arRepo {
@@ -85,7 +90,59 @@ func newARRepo(t *testing.T, srv *prSyncServer, secret, name, policy string) *ar
 	setGitHubLink(t, srv, ns, name, registry.GitHubLink{
 		Owner: ghOwner, Repo: name, RepoID: r.repoID, InstallationID: 1, MirrorEnabled: true,
 	})
+	var created struct {
+		Builder struct {
+			ID string `json:"id"`
+		} `json:"builder"`
+		Token string `json:"token"`
+	}
+	apiPostTo(t, srv, srv.token, "/repos/"+ns+"/"+name+"/builders", map[string]any{"name": "hook", "kind": "webhook",
+		"settings": map[string]string{"url": "https://ci.example.com/" + name}}, &created)
+	r.hook, r.hookToken = created.Builder.ID, created.Token
 	return r
+}
+
+// arRequested is one row of the commit checks API's requested list.
+type arRequested struct {
+	Name    string `json:"name"`
+	Request string `json:"request"`
+	Target  string `json:"target"`
+	State   string `json:"state"`
+}
+
+// requests are the push(p) requests for build on sha, newest first.
+func (r *arRepo) requests(sha string) []arRequested {
+	r.t.Helper()
+	var got struct {
+		Requested []arRequested `json:"requested"`
+	}
+	apiGetTo(r.t, r.srv, r.srv.token, "/repos/prsync/"+r.name+"/commits/"+sha+"/checks", &got)
+	var out []arRequested
+	seen := map[string]bool{}
+	for _, c := range got.Requested {
+		if c.Name == "build" && c.Target == "push" && !seen[c.Request] {
+			seen[c.Request] = true
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// waitRequests waits until sha has n push requests for build: the land's
+// own, then one per time the watcher asked again.
+func (r *arRepo) waitRequests(sha string, n int) {
+	r.t.Helper()
+	waitForCondition(r.t, 30*time.Second, fmt.Sprintf("%d build requests on %s", n, sha[:8]), func() bool { return len(r.requests(sha)) >= n })
+}
+
+// answer reports outcome for build on sha as the hook builder, answering
+// sha's newest push request.
+func (r *arRepo) answer(sha, outcome string) {
+	r.t.Helper()
+	r.waitRequests(sha, 1)
+	req := r.requests(sha)[0].Request
+	apiAt(r.t, r.srv.apiURL, http.MethodPost, r.hookToken, "/repos/prsync/"+r.name+"/commits/"+sha+"/checks",
+		map[string]any{"request": req, "name": "build", "outcome": outcome, "url": "https://ci.example/run/" + sha[:8]}, nil)
 }
 
 func (r *arRepo) gs(args ...string) string {
@@ -178,19 +235,6 @@ func (r *arRepo) comments(reviewID string) string {
 	return out
 }
 
-// reportStatus records a commit status (the older statuses API another CI
-// uses) for sha: no GitHub Actions job, so nothing can re-run it.
-func (r *arRepo) reportStatus(sha, state string) {
-	r.t.Helper()
-	body := mustJSON(map[string]any{
-		"id": arCheckID.Add(1), "sha": sha, "context": "build", "state": state,
-		"target_url": "https://ci.example/status/" + sha[:8], "updated_at": time.Now().UTC().Format(time.RFC3339),
-		"repository":   map[string]any{"id": r.repoID},
-		"installation": map[string]any{"id": 1},
-	})
-	postWebhook(r.t, r.srv, r.secret, "status", body, http.StatusOK)
-}
-
 // actionsDir is the local GitHub provider's stand-in for the repo's
 // Actions: its re-run log, and the files that make a check third-party or
 // the installation lack the permission.
@@ -200,11 +244,6 @@ func (r *arRepo) actionsDir() string { return filepath.Join(r.srv.ghRoot, "octo"
 func (r *arRepo) reruns() []string {
 	b, _ := os.ReadFile(filepath.Join(r.actionsDir(), "reruns"))
 	return strings.Fields(strings.ReplaceAll(string(b), " ", ":"))
-}
-
-func (r *arRepo) waitReruns(n int) {
-	r.t.Helper()
-	waitForCondition(r.t, 20*time.Second, "Actions re-run asked", func() bool { return len(r.reruns()) >= n })
 }
 
 // stays checks for a few seconds that main does not move from tip.
@@ -220,15 +259,14 @@ func (r *arRepo) stays(tip string) {
 }
 
 // TestAutorevert drives the post-land watcher end to end on mirrored repos
-// whose CI is a fake checks source and whose GitHub Actions is the local
-// provider's stand-in: a green land stays; a land that turns main red,
-// with a green commit before it, has its failed jobs re-run once and is
-// then reverted by the server, which lands the revert itself; a red that
-// passes on the re-run stays; a failing push(p) check without on_fail =
-// "revert" only reports; a revert that goes red is never reverted; a red
-// that can't be re-run (no Actions permission, or a check from another
-// CI) only comments; and a base branch whose push(p) is broken never
-// reverts.
+// whose push(p) asks the repo's webhook builder for build with on_fail =
+// "revert", and whose builder reports through the checks API. A green
+// land stays; a land that turns main red, with a green commit before it,
+// has build asked for again once (a new request) and is then reverted by
+// the server, which lands the revert itself; a red that passes when asked
+// again stays; a revert that goes red is never reverted; and a failing
+// push(p) check without on_fail, a broken push(p), or a failing run no
+// request asked for (the GitHub mirror's) never reverts.
 func TestAutorevert(t *testing.T) {
 	const secret = "autorevert-secret"
 	srv := bootPRSyncServer(t, secret)
@@ -237,21 +275,18 @@ func TestAutorevert(t *testing.T) {
 	t.Run("green land stays, red land with green parent is reverted, red revert is not", func(t *testing.T) {
 		r := newARRepo(t, srv, secret, "ar-revert", checks)
 		_, good := r.land("good.txt", "autorevert: good change")
-		r.report(good, "success")
+		r.answer(good, "pass")
 		bad, badSHA := r.land("bad.txt", "autorevert: breaks main")
 
-		// main goes red: the watcher re-runs the failed jobs once.
-		r.report(badSHA, "failure")
-		r.waitReruns(1)
-		if got := r.reruns(); len(got) != 1 || !strings.HasSuffix(got[0], ":failed") {
-			t.Fatalf("reruns = %v; want one rerun-failed-jobs", got)
-		}
+		// main goes red: the watcher asks for build again, once.
+		r.answer(badSHA, "fail")
+		r.waitRequests(badSHA, 2)
 		if tip := r.mainTip(); tip != badSHA {
 			t.Fatalf("main moved before the failure was confirmed: %s", tip)
 		}
 
-		// The re-run fails too, and the commit before it passed: revert.
-		r.report(badSHA, "failure")
+		// It fails again, and the commit before it passed: revert.
+		r.answer(badSHA, "fail")
 		waitForCondition(t, 30*time.Second, "revert landed", func() bool { return r.mainTip() != badSHA })
 		revertSHA := r.mainTip()
 		mustRunHome(t, srv.home, r.clone, "git", "fetch", "-q", "origin")
@@ -272,33 +307,33 @@ func TestAutorevert(t *testing.T) {
 			t.Fatalf("the revert branch outlived its land:\n%s", heads)
 		}
 
-		// The revert itself goes red: tell people, never revert or re-run it.
+		// The revert itself goes red: tell people, never revert or ask again.
 		var revertReview string
 		if m := regexp.MustCompile(`(R\d+)[^\n]*Revert: autorevert: breaks main`).FindStringSubmatch(r.gs("review", "list", "--all")); m != nil {
 			revertReview = m[1]
 		} else {
 			t.Fatalf("no revert review listed:\n%s", r.gs("review", "list", "--all"))
 		}
-		r.report(revertSHA, "failure")
+		r.answer(revertSHA, "fail")
 		waitForCondition(t, 20*time.Second, "red revert reported", func() bool {
 			return strings.Contains(r.comments(revertReview), "Nothing was reverted")
 		})
 		if tip := r.mainTip(); tip != revertSHA {
 			t.Fatalf("a red revert was reverted: main is %s", tip)
 		}
-		if got := r.reruns(); len(got) != 1 {
-			t.Fatalf("a red revert was re-run: %v", got)
+		if got := r.requests(revertSHA); len(got) != 1 {
+			t.Fatalf("a red revert was asked for again: %+v", got)
 		}
 	})
 
 	t.Run("a red rebase land is reverted as one commit", func(t *testing.T) {
 		r := newARRepo(t, srv, secret, "ar-rebase", checks)
 		_, good := r.land("good.txt", "autorevert: good change")
-		r.report(good, "success")
+		r.answer(good, "pass")
 		bad, badSHA := r.landRebase("autorevert: breaks main in two commits", "bad1.txt", "bad2.txt")
-		r.report(badSHA, "failure")
-		r.waitReruns(1)
-		r.report(badSHA, "failure")
+		r.answer(badSHA, "fail")
+		r.waitRequests(badSHA, 2)
+		r.answer(badSHA, "fail")
 		waitForCondition(t, 30*time.Second, "revert landed", func() bool { return r.mainTip() != badSHA })
 		revertSHA := r.mainTip()
 		mustRunHome(t, srv.home, r.clone, "git", "fetch", "-q", "origin")
@@ -318,14 +353,14 @@ func TestAutorevert(t *testing.T) {
 		})
 	})
 
-	t.Run("a flake that passes on the re-run stays", func(t *testing.T) {
+	t.Run("a flake that passes when asked again stays", func(t *testing.T) {
 		r := newARRepo(t, srv, secret, "ar-flake", checks)
 		_, good := r.land("good.txt", "autorevert: good change")
-		r.report(good, "success")
+		r.answer(good, "pass")
 		flaky, flakySHA := r.land("flaky.txt", "autorevert: flaky test")
-		r.report(flakySHA, "failure")
-		r.waitReruns(1)
-		r.report(flakySHA, "success")
+		r.answer(flakySHA, "fail")
+		r.waitRequests(flakySHA, 2)
+		r.answer(flakySHA, "pass")
 		r.stays(flakySHA)
 		if c := r.comments(flaky); strings.Contains(c, "auto-revert") || strings.Contains(c, "Reverted") {
 			t.Fatalf("a flake was reported:\n%s", c)
@@ -336,12 +371,12 @@ func TestAutorevert(t *testing.T) {
 		plain := starOf(`check("build")`) + "\ndef push(p):\n    return [check(\"build\")]\n"
 		r := newARRepo(t, srv, secret, "ar-plain", plain)
 		_, good := r.land("good.txt", "autorevert: good change")
-		r.report(good, "success")
+		r.answer(good, "pass")
 		bad, badSHA := r.land("bad.txt", "autorevert: breaks main")
-		r.report(badSHA, "failure")
+		r.answer(badSHA, "fail")
 		r.stays(badSHA)
-		if got := r.reruns(); len(got) != 0 {
-			t.Fatalf("a check without on_fail = revert was re-run: %v", got)
+		if got := r.requests(badSHA); len(got) != 1 {
+			t.Fatalf("a check without on_fail = revert was asked for again: %+v", got)
 		}
 		if c := r.comments(bad); strings.Contains(c, "auto-revert") || strings.Contains(c, "Nothing was reverted") {
 			t.Fatalf("a check without on_fail = revert was reported as a red:\n%s", c)
@@ -356,43 +391,26 @@ func TestAutorevert(t *testing.T) {
 		_, badSHA := r.land("bad.txt", "autorevert: breaks main")
 		r.report(badSHA, "failure")
 		r.stays(badSHA)
-		if got := r.reruns(); len(got) != 0 {
-			t.Fatalf("a land under a broken push(p) was re-run: %v", got)
+		if got := r.requests(badSHA); len(got) != 0 {
+			t.Fatalf("a broken push(p) requested %+v", got)
 		}
 	})
 
-	t.Run("without the Actions permission it only comments", func(t *testing.T) {
-		r := newARRepo(t, srv, secret, "ar-noperm", checks)
+	t.Run("a failing run no request asked for never reverts", func(t *testing.T) {
+		r := newARRepo(t, srv, secret, "ar-unrequested", checks)
 		_, good := r.land("good.txt", "autorevert: good change")
-		r.report(good, "success")
-		if err := os.MkdirAll(r.actionsDir(), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(r.actionsDir(), "forbidden"), nil, 0o644); err != nil {
-			t.Fatal(err)
-		}
+		r.answer(good, "pass")
 		bad, badSHA := r.land("bad.txt", "autorevert: breaks main")
+		// The GitHub mirror reports build failing on the land (a workflow's
+		// own push trigger), twice; the requested build still runs.
 		r.report(badSHA, "failure")
-		waitForCondition(t, 20*time.Second, "author told", func() bool {
-			c := r.comments(bad)
-			return strings.Contains(c, "could not be run again") && strings.Contains(c, "Actions read and write permission")
-		})
+		r.report(badSHA, "failure")
 		r.stays(badSHA)
-		if got := r.reruns(); len(got) != 0 {
-			t.Fatalf("re-ran without the permission: %v", got)
+		if got := r.requests(badSHA); len(got) != 1 || len(r.reruns()) != 0 {
+			t.Fatalf("an unrequested run was acted on: requests %+v, reruns %v", got, r.reruns())
 		}
-	})
-
-	t.Run("a check from another CI only comments", func(t *testing.T) {
-		r := newARRepo(t, srv, secret, "ar-status", checks)
-		_, good := r.land("good.txt", "autorevert: good change")
-		r.report(good, "success")
-		bad, badSHA := r.land("bad.txt", "autorevert: breaks main")
-		r.reportStatus(badSHA, "failure")
-		waitForCondition(t, 20*time.Second, "author told", func() bool {
-			c := r.comments(bad)
-			return strings.Contains(c, "could not be run again") && strings.Contains(c, "is a commit status")
-		})
-		r.stays(badSHA)
+		if c := r.comments(bad); strings.Contains(c, "auto-revert") || strings.Contains(c, "Nothing was reverted") {
+			t.Fatalf("an unrequested run was reported as a red:\n%s", c)
+		}
 	})
 }

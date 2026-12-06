@@ -3,16 +3,64 @@
 package integration_test
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
 
-// A land that turns a Buildkite main build red: the watcher retries the
-// failed job once, and when the retry fails too, reverts the land.
+// pushRevertStar is a policy.star whose push(p) asks the repo's one
+// builder for check on main with on_fail = "revert"; reviews are held to
+// buildkite:ci.
+func pushRevertStar(check string) map[string]string {
+	return map[string]string{".gitstack/policy.star": starOf(`check("buildkite:ci")`) +
+		"\ndef push(p):\n    if p.kind == \"base\":\n        return [check(\"" + check + "\", on_fail = \"revert\")]\n    return []\n"}
+}
+
+// pushBuild waits until the stand-in has n builds of sha that push(p)
+// requested on main (the land's own, then one per time auto-revert asked
+// again) and answers the newest one's number.
+func pushBuild(t *testing.T, sha string, n int) string {
+	t.Helper()
+	deadline := time.Now().Add(45 * time.Second)
+	for {
+		var nums []int64
+		for _, b := range listBuilds(t, sha) {
+			if b.MetaData["gitstack_request"] != "" && b.MetaData["gitstack_ref"] == "refs/heads/main" {
+				nums = append(nums, b.Number)
+			}
+		}
+		if len(nums) >= n {
+			return strconv.FormatInt(slices.Max(nums), 10)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d push builds of %s, want %d\n%s", len(nums), sha, n, serverProcess.tail())
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+}
+
+// reviewBuildPasses passes the build of review's tip (the clone's HEAD)
+// after a land the checks refused: the build the land started
+// (checks_started), or the one the ready line already asked for
+// (checks_pending).
+func reviewBuildPasses(t *testing.T, clone, review string, status int, r landRefusal) {
+	t.Helper()
+	switch {
+	case status == 409 && r.Error.Code == "checks_started":
+		setBuild(t, startedBuild(t, r), "passed")
+	case status == 409 && r.Error.Code == "checks_pending":
+		setBuild(t, newestBuild(t, revParse(t, clone, "HEAD")), "passed")
+	default:
+		t.Fatalf("land %s = %d %+v", review, status, r)
+	}
+}
+
+// A land that turns its push(p) build red: the watcher asks for the check
+// again once (a new build), and when that fails too, reverts the land.
 func TestBuildkiteRedMainIsRetriedThenReverted(t *testing.T) {
-	repo, clone := newRepoAndCloneWith(t, buildkitePolicy)
+	repo, clone := newRepoAndCloneWith(t, pushRevertStar("ci"))
 	connectBuildkite(t, repo)
 
 	land := func(file, review string) string {
@@ -24,10 +72,7 @@ func TestBuildkiteRedMainIsRetriedThenReverted(t *testing.T) {
 		reviewCreate(t, clone, "HEAD~1..HEAD", "add "+file)
 		mustGS(t, clone, "push")
 		status, r := landAPI(t, repo, review)
-		if status != 409 || r.Error.Code != "checks_started" {
-			t.Fatalf("land %s = %d %+v", review, status, r)
-		}
-		setBuild(t, startedBuild(t, r), "passed")
+		reviewBuildPasses(t, clone, review, status, r)
 		if status, r := landAPI(t, repo, review); status != 200 {
 			t.Fatalf("land %s after the build = %d %+v\n%s", review, status, r, serverProcess.tail())
 		}
@@ -36,27 +81,18 @@ func TestBuildkiteRedMainIsRetriedThenReverted(t *testing.T) {
 	}
 
 	good := land("good.txt", "R1")
-	setBuild(t, strconv.FormatInt(waitForBuild(t, good, "main").Number, 10), "passed")
+	setBuild(t, pushBuild(t, good, 1), "passed")
 	bad := land("bad.txt", "R2")
-	mainBuild := strconv.FormatInt(waitForBuild(t, bad, "main").Number, 10)
-	setBuild(t, mainBuild, "failed")
+	setBuild(t, pushBuild(t, bad, 1), "failed")
 
-	// The watcher retries the failed job in the same build.
-	waitForCondition(t, 30*time.Second, "the failed job retried", func() bool {
-		jobs, _ := fakeBuild(t, mainBuild)["jobs"].([]any)
-		for _, j := range jobs {
-			if m, _ := j.(map[string]any); m["retried"] == true {
-				return true
-			}
-		}
-		return false
-	})
+	// The watcher asks for ci again: a second build of the land.
+	again := pushBuild(t, bad, 2)
 	if tip := strings.TrimSpace(mustGitIn(t, clone, "ls-remote", "origin", "refs/heads/main")); !strings.HasPrefix(tip, bad) {
 		t.Fatalf("main moved before the failure was confirmed: %s", tip)
 	}
 
-	// The retry fails too, and the land before it passed: revert.
-	setBuild(t, mainBuild, "failed")
+	// That fails too, and the land before it passed: revert.
+	setBuild(t, again, "failed")
 	waitForCondition(t, 45*time.Second, "the revert landed", func() bool {
 		tip := strings.TrimSpace(mustGitIn(t, clone, "ls-remote", "origin", "refs/heads/main"))
 		return tip != "" && !strings.HasPrefix(tip, bad)

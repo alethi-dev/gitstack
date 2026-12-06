@@ -81,6 +81,10 @@ type CheckRun struct {
 	Completed string `json:"completed,omitempty"`
 	// SHA is the commit the run tested.
 	SHA string `json:"sha,omitempty"`
+	// Request is the check request the run answers (every run a red
+	// judges answers one: RequestedRows); a re-run asks it again through a
+	// new request.
+	Request string `json:"request,omitempty"`
 }
 
 // GitHub reports whether the run is one GitHub reported.
@@ -91,6 +95,9 @@ func (r CheckRun) GitHub() bool {
 // sameRun reports whether r and o are the same run: the same GitHub check
 // run, or the same run on another service, finished at the same time.
 func (r CheckRun) sameRun(o CheckRun) bool {
+	if r.Request != "" || o.Request != "" {
+		return r.Request == o.Request && r.Completed == o.Completed
+	}
 	if r.GitHubID > 0 || o.GitHubID > 0 {
 		return r.GitHubID == o.GitHubID
 	}
@@ -104,7 +111,7 @@ const statusPrefix = "status:"
 // runOf is c, a checks row, as the CheckRun of required name.
 func runOf(name string, c checks.Check) CheckRun {
 	run := CheckRun{Name: name, Result: Classify(c), URL: c.URL, Integration: c.Integration, ExternalID: c.ExternalID,
-		CheckName: c.CheckName, Completed: c.CompletedAt, Kind: c.Kind, SHA: c.CommitSHA}
+		CheckName: c.CheckName, Completed: c.CompletedAt, Kind: c.Kind, SHA: c.CommitSHA, Request: c.RequestID}
 	if c.Integration == checks.GitHubIntegration {
 		run.Kind = "check_run"
 		if strings.HasPrefix(c.ExternalID, statusPrefix) {

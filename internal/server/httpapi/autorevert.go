@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -240,17 +241,74 @@ const reasonNoActionsWrite = "the GitHub App does not have the Actions read and 
 func (a autorevertRerunner) Rerun(ctx context.Context, rec *registry.Repo, runs []autorevert.CheckRun, failedOnly bool, skip []int64) ([]int64, error) {
 	var github []autorevert.CheckRun
 	var others []autorevert.CheckRun
+	var requested []autorevert.CheckRun
 	for _, r := range runs {
+		if r.Request != "" {
+			requested = append(requested, r)
+			continue
+		}
 		if r.GitHub() {
 			github = append(github, r)
 		} else {
 			others = append(others, r)
 		}
 	}
+	if err := a.rerequest(ctx, rec, requested); err != nil {
+		return nil, err
+	}
 	if err := a.rerunConnectors(ctx, rec, others, failedOnly); err != nil || len(github) == 0 {
 		return nil, err
 	}
 	return a.rerunGitHub(ctx, rec, github, failedOnly, skip)
+}
+
+// rerequest asks again for the checks of runs that answer check requests
+// (every run a red judges): one new request per original, to the same
+// builder, for the same target, listing the runs' checks. The new request
+// is the run the watcher then judges; nothing outside the request flow is
+// re-run.
+func (a autorevertRerunner) rerequest(ctx context.Context, rec *registry.Repo, runs []autorevert.CheckRun) error {
+	byReq := map[string][]string{}
+	var order []string
+	for _, r := range runs {
+		name := r.CheckName
+		if name == "" {
+			name = r.Name
+		}
+		if _, ok := byReq[r.Request]; !ok {
+			order = append(order, r.Request)
+		}
+		if !slices.Contains(byReq[r.Request], name) {
+			byReq[r.Request] = append(byReq[r.Request], name)
+		}
+	}
+	for _, id := range order {
+		orig, ok, err := a.s.ciRequests.GetCheckRequest(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !ok || orig.RepoID != rec.ID {
+			return &autorevert.RerunError{Reason: "the check request to run again is gone."}
+		}
+		var specs []connect.CheckSpec
+		for _, name := range byReq[id] {
+			spec, listed := orig.Check(name)
+			if !listed {
+				return &autorevert.RerunError{Reason: fmt.Sprintf("`%s` is not a check its request listed.", name)}
+			}
+			specs = append(specs, spec)
+		}
+		target := connect.Target{Kind: orig.Target, Ref: orig.Ref, Before: orig.Before, SHA: orig.SHA, Base: orig.Base,
+			Review: orig.ReviewID, Stack: orig.Stack}
+		if _, err := a.s.RequestChecks(ctx, rec, orig.IntegrationID, target, specs); err != nil {
+			var bad *ErrCheckRequest
+			if errors.As(err, &bad) {
+				return &autorevert.RerunError{Reason: fmt.Sprintf("GitStack could not ask for `%s` again: %s.", strings.Join(byReq[id], "`, `"), strings.TrimSuffix(bad.Msg, "."))}
+			}
+			return fmt.Errorf("ask for %s again: %w", strings.Join(byReq[id], ", "), err)
+		}
+	}
+	return nil
 }
 
 // rerunConnectors re-runs runs of integrations other than GitHub, each

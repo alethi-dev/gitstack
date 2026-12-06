@@ -9,6 +9,8 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/policyscript"
+	"github.com/alethi-dev/gitstack/internal/server/autorevert"
+	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/connect"
 	"github.com/alethi-dev/gitstack/internal/server/gitcallbacks"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
@@ -371,7 +373,8 @@ func pushBuilder(builders []integrations.Integration, by string) (integrations.I
 
 // cancelOlderPushes cancels what older updates of e's ref still run: each
 // open push request of the ref on another commit, other than keep, whose
-// listed checks have not all reported. Best effort.
+// listed checks have not all reported, unless auto-revert waits on that
+// commit (Watcher.KeepsBuild). Best effort.
 func (s *Server) cancelOlderPushes(ctx context.Context, rec *registry.Repo, e pushpolicy.Evaluation, keep []string) {
 	if s.ciRequests == nil {
 		return
@@ -382,8 +385,19 @@ func (s *Server) cancelOlderPushes(ctx context.Context, rec *registry.Repo, e pu
 		return
 	}
 	var ids []string
+	kept := map[string]bool{}
 	for _, r := range open {
-		if r.SHA != e.Commit && !slices.Contains(keep, r.ID) {
+		if r.SHA == e.Commit || slices.Contains(keep, r.ID) {
+			continue
+		}
+		// Never a run auto-revert waits on: the commit it asks again, the
+		// base its search builds, its revert's tip.
+		k, seen := kept[r.SHA]
+		if !seen {
+			k = s.autorevert.KeepsBuild(ctx, rec, r.SHA)
+			kept[r.SHA] = k
+		}
+		if !k {
 			ids = append(ids, r.ID)
 		}
 	}
@@ -434,4 +448,70 @@ func (a autorevertPush) BaseBroken(ctx context.Context, repoID, ref string) (boo
 		return false, nil
 	}
 	return a.s.pushPolicy.BaseBroken(ctx, repoID, ref)
+}
+
+// RequestedRows reads, per commit, its base evaluation's checks with
+// on_fail = "revert" from their own requests' results only
+// (autorevert.RequestedRows): the builder each request went to is the only
+// one whose report counts. A commit with no finished base evaluation, or
+// one asking for no revert check, has no rows.
+func (a autorevertPush) RequestedRows(ctx context.Context, rec *registry.Repo, shas []string) (map[string][]checks.Check, error) {
+	out := map[string][]checks.Check{}
+	if a.s.pushPolicy == nil || a.s.ciRequests == nil || a.s.checkResults() == nil {
+		return out, nil
+	}
+	ref := "refs/heads/" + rec.BaseBranch()
+	var kinds map[string]string
+	for _, sha := range shas {
+		evals, err := a.s.pushPolicy.ForCommit(ctx, rec.ID, sha)
+		if err != nil {
+			return nil, err
+		}
+		builders := map[string]string{}
+		for _, e := range evals {
+			if e.Ref != ref || (e.State != pushpolicy.StateDone && e.State != pushpolicy.StateBroken) {
+				continue
+			}
+			for _, c := range e.Checks {
+				if c.OnFail == policyscript.OnFailRevert && c.BuilderID != "" {
+					builders[c.Name] = c.BuilderID
+				}
+			}
+			break // the newest evaluation of the commit decides
+		}
+		if len(builders) == 0 {
+			continue
+		}
+		reqs, err := a.s.ciRequests.CheckRequestsForRepoCommit(ctx, rec.ID, sha)
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]string, 0, len(reqs))
+		for _, r := range reqs {
+			if r.Target == connect.TargetPush && r.Ref == ref {
+				ids = append(ids, r.ID)
+			}
+		}
+		if len(ids) == 0 {
+			continue
+		}
+		results, err := a.s.checkResults().ResultsForRequests(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		if kinds == nil {
+			kinds = map[string]string{}
+			if a.s.integrations != nil {
+				ins, err := a.s.integrations.Builders(ctx, rec.ID)
+				if err != nil {
+					return nil, err
+				}
+				for _, in := range ins {
+					kinds[in.ID] = in.Kind
+				}
+			}
+		}
+		out[sha] = autorevert.RequestedRows(sha, ref, builders, kinds, reqs, results)
+	}
+	return out, nil
 }

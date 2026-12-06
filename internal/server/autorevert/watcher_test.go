@@ -38,6 +38,9 @@ type world struct {
 	pushBroken  map[string]bool
 	unevaluated map[string]bool
 	baseBroken  bool
+	// unrequested are the runs ("<sha> <check>") no push(p) request asked
+	// for: reported, but never what RequestedRows answers.
+	unrequested map[string]bool
 	checks      map[string][]githubinbound.Check
 	nextID      int64
 
@@ -96,6 +99,7 @@ func newWorld(t *testing.T) *world {
 		landChecks:  []string{"build"},
 		pushBroken:  map[string]bool{},
 		unevaluated: map[string]bool{},
+		unrequested: map[string]bool{},
 		checks:      map[string][]githubinbound.Check{},
 		history:     map[string][]githubinbound.Check{},
 		runOf:       map[int64]int64{},
@@ -310,6 +314,22 @@ func (w *world) RevertChecks(_ context.Context, _, ref, sha string) ([]string, b
 		}
 	}
 	return nil, false, false, nil
+}
+
+// RequestedRows implements PushChecks: the reported rows of each commit,
+// as if each answered its push(p) request, but for the unrequested ones.
+func (w *world) RequestedRows(_ context.Context, _ *registry.Repo, shas []string) (map[string][]checks.Check, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	out := map[string][]checks.Check{}
+	for _, s := range shas {
+		for _, c := range neutral(w.checks[s]) {
+			if !w.unrequested[s+" "+c.CheckName] {
+				out[s] = append(out[s], c)
+			}
+		}
+	}
+	return out, nil
 }
 
 // BaseBroken implements PushChecks.
@@ -755,6 +775,28 @@ func TestWatcherPlainPushCheckOnlyReports(t *testing.T) {
 	w.on(wa, c2)
 	if _, found, _ := st.Get(context.Background(), "acme", "site", c2); found || len(w.reruns) != 0 || len(w.comments) != 0 {
 		t.Fatalf("a check without on_fail = revert opened a red: reruns %v, comments %v", w.reruns, w.comments)
+	}
+}
+
+// A failing run of a revert check that no push(p) request asked for (a
+// workflow's own push trigger, a manual run, the GitHub mirror) never
+// opens a red; the requested run failing does.
+func TestWatcherUnrequestedRunNeverReverts(t *testing.T) {
+	w := newWorld(t)
+	wa, st := w.watcher()
+	c1 := w.land("good")
+	w.report(c1, "build", "success")
+	c2 := w.land("bad")
+	w.unrequested[c2+" build"] = true
+	w.report(c2, "build", "failure")
+	w.on(wa, c2)
+	if _, found, _ := st.Get(context.Background(), "acme", "site", c2); found || len(w.reruns) != 0 {
+		t.Fatalf("an unrequested failing run opened a red: reruns %v", w.reruns)
+	}
+	delete(w.unrequested, c2+" build")
+	w.on(wa, c2)
+	if got := w.red(t, st, c2); got.State != StateRetrying {
+		t.Fatalf("state %s; want retrying once the requested run failed", got.State)
 	}
 }
 

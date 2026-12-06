@@ -260,8 +260,8 @@ func waitCommitChecks(ctx context.Context, fetch func(context.Context) (*commitC
 }
 
 // printCommitChecks prints res: each requested check (state, name,
-// builder, summary, URL), then any reported check none requested, then
-// any policy broken ref, in bold neutral text.
+// builder, summary, URL), then, as information only, any reported run no
+// request asked for, then any policy broken ref, in bold neutral text.
 func printCommitChecks(r *render.Renderer, res *commitChecksResponse) {
 	out := r.Out()
 	fmt.Fprintf(out, "checks on %s\n", shortSHA(res.SHA))
@@ -288,12 +288,15 @@ func printCommitChecks(r *render.Renderer, res *commitChecksResponse) {
 		}
 		fmt.Fprintln(out, line)
 	}
+	// Runs no request asked for (a workflow's own trigger, a manual run)
+	// show as information only: uncolored, marked, and never what --wait
+	// or a revert reads.
 	for _, c := range append(append([]commitCheckRow(nil), res.Required...), res.Optional...) {
 		if seen[c.Name] {
 			continue
 		}
 		seen[c.Name] = true
-		line := "  " + checkWord(r, c.State, width) + " " + render.SafeLine(c.Name)
+		line := "  " + r.Dim(c.State+strings.Repeat(" ", max(0, width-len(c.State)))) + " " + render.SafeLine(c.Name) + " " + r.Dim("(not requested)")
 		if c.Summary != "" {
 			line += "  " + render.SafeLine(c.Summary)
 		}

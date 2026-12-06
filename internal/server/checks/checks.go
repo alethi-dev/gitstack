@@ -107,6 +107,10 @@ type Check struct {
 	// answers for a required check (checkpolicy.Matches). A connector's
 	// checks, which GitStack asked for, never are.
 	FromFork bool
+	// RequestID is the check request the row answers, set only by a reader
+	// that builds rows from a request's own results (the auto-revert
+	// watcher's); "" on every row the checks table holds.
+	RequestID string `json:",omitempty"`
 }
 
 // StampLayout is the layout of the times a connector writes to a row's

@@ -123,6 +123,11 @@ type PushChecks interface {
 	RevertChecks(ctx context.Context, repoID, ref, sha string) (names []string, broken, found bool, err error)
 	// BaseBroken reports whether ref's newest evaluated update failed.
 	BaseBroken(ctx context.Context, repoID, ref string) (bool, error)
+	// RequestedRows are, per commit of shas, the rows of its base
+	// branch's push(p) checks with on_fail = "revert", each read only
+	// from the results of its own requests (RequestedRows, the function).
+	// A commit with no such checks has none.
+	RequestedRows(ctx context.Context, rec *registry.Repo, shas []string) (map[string][]checks.Check, error)
 }
 
 // Deps is what a Watcher works with.
@@ -468,12 +473,24 @@ func (w *Watcher) stepRepo(ctx context.Context, rec *registry.Repo) {
 	}
 }
 
+// judge is the verdict of p's checks on sha, from requested results only
+// (rows).
 func (w *Watcher) judge(ctx context.Context, rec *registry.Repo, p checkpolicy.Policy, sha string) (Judgement, error) {
-	by, err := w.d.Checks.ChecksForCommits(ctx, rec.Namespace, rec.Name, []string{sha})
+	by, err := w.rows(ctx, rec, []string{sha})
 	if err != nil {
 		return Judgement{}, err
 	}
 	return w.judgeRows(ctx, rec, p, sha, by[sha]), nil
+}
+
+// rows are what a red judges each of shas by: the results that answer the
+// base branch's push(p) requests (PushChecks.RequestedRows), never every
+// reported run of the same name. Without PushChecks nothing opens a red.
+func (w *Watcher) rows(ctx context.Context, rec *registry.Repo, shas []string) (map[string][]checks.Check, error) {
+	if w.d.Push == nil {
+		return map[string][]checks.Check{}, nil
+	}
+	return w.d.Push.RequestedRows(ctx, rec, shas)
 }
 
 // judgeSetup is judge, with each failed check that failed only in setup
@@ -672,9 +689,10 @@ func (w *Watcher) consider(ctx context.Context, rec *registry.Repo, sha string) 
 }
 
 // failedLand is the land whose top is sha when a check on sha failed, nil
-// when none did or sha tops no land. The checks are read first, so a
-// passing or running commit (most of them, review tips included) costs no
-// read of the land or its push(p) evaluation.
+// when none did or sha tops no land. The checks table is read first, as a
+// cheap filter only, so a passing or running commit (most of them, review
+// tips included) costs no read of the land or its push(p) evaluation; the
+// verdict itself reads requested results (judge).
 func (w *Watcher) failedLand(ctx context.Context, rec *registry.Repo, sha string) (*Land, error) {
 	by, err := w.d.Checks.ChecksForCommits(ctx, rec.Namespace, rec.Name, []string{sha})
 	if err != nil {
@@ -1072,7 +1090,7 @@ func (w *Watcher) healed(ctx context.Context, rec *registry.Repo, red Red) (bool
 			return false, nil
 		}
 	}
-	by, err := w.d.Checks.ChecksForCommits(ctx, rec.Namespace, rec.Name, newer)
+	by, err := w.rows(ctx, rec, newer)
 	if err != nil {
 		return false, err
 	}

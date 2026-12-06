@@ -33,7 +33,7 @@ func TestPrintCommitChecks(t *testing.T) {
   failing build by hook on_fail=revert  2 tests failed  https://ci/1
   running e2e by hook
   passing lint by hook
-  failing gha/test  https://gh/2
+  failing gha/test (not requested)  https://gh/2
 policy broken on main
   .gitstack/policy.star:5:29: unknown binary op
   .gitstack/policy.star:5 return x + None
@@ -49,13 +49,17 @@ policy broken on main
 
 	// In color, "policy broken" is bold and neither red nor green.
 	buf.Reset()
-	r := render.New(&buf, render.Options{})
+	r := render.New(&buf, render.Options{ForceColor: true})
 	if r.Bold("x") == "x" {
 		t.Skip("the renderer prints no color here")
 	}
 	printCommitChecks(r, res)
 	if !strings.Contains(buf.String(), r.Bold("policy broken")) || strings.Contains(buf.String(), r.Bad("policy broken")) {
 		t.Fatalf("policy broken is not bold neutral:\n%q", buf.String())
+	}
+	// An unrequested run is information: never colored as a failure.
+	if strings.Contains(buf.String(), r.Bad("failing")+" gha/test") || !strings.Contains(buf.String(), r.Dim("failing")+" gha/test") {
+		t.Fatalf("an unrequested run is colored as a verdict:\n%q", buf.String())
 	}
 }
 
