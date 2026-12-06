@@ -16,6 +16,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/jobs"
 	"github.com/alethi-dev/gitstack/internal/server/policyevals"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/review/landing"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
@@ -165,9 +166,13 @@ func (s *Server) planStack(ctx context.Context, rec *registry.Repo, branch strin
 		prAuthors := reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(rec)))
 		scripts := s.reviewsScripts(ctx, rec, f, prAuthors, revs)
 		scripts.prime(ctx, f, revs)
-		for _, rev := range revs {
+		for i, rev := range revs {
 			res, err := scripts.result(rev)
-			plan.Reviews = append(plan.Reviews, planReview(rev, res, err))
+			pr := planReview(rev, res, err)
+			if i < max(plan.Ready, plan.Held) && !pr.Failed {
+				pr.Advisory = advisoryRequirements(s.AdvisoryChecks(ctx, rec, rev))
+			}
+			plan.Reviews = append(plan.Reviews, pr)
 		}
 	} else {
 		for _, rev := range revs {
@@ -209,6 +214,20 @@ func planReview(rev *store.Review, res policyscript.Result, err error) checkplan
 	}
 	if err == nil {
 		out.Checks = checkplan.CheckRequirements(res.Requirements)
+	}
+	return out
+}
+
+// advisoryRequirements are specs, a review's advisory checks
+// (AdvisoryChecks), as the check() requirements the planner asks for.
+func advisoryRequirements(specs []checkpolicy.Spec) []policyscript.Requirement {
+	var out []policyscript.Requirement
+	for _, sp := range specs {
+		r := policyscript.Requirement{Kind: policyscript.KindCheck, Name: sp.Name, Builder: sp.Builder, Labels: sp.Labels}
+		if sp.PerReview() {
+			r.Per = policyscript.PerReview
+		}
+		out = append(out, r)
 	}
 	return out
 }

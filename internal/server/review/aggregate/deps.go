@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver/local"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
@@ -50,6 +51,16 @@ type Deps struct {
 	// repos (reviewpolicy.OrgApprovers). Nil counts no org member.
 	OrgMembersOf func(ctx context.Context, orgHandle string) []registry.OrgMember
 
+	// ReviewChecks reads what a review's per-review checks reported at its
+	// tip, for policy.star's r.checks (httpapi's ReviewCheckResults); nil,
+	// or a nil func returned for a repo with no builder, reads none.
+	ReviewChecks func(ctx context.Context, rec *registry.Repo, rev *store.Review) reviewpolicy.CheckReader
+	// ChecksVersion is a stamp of the per-review check requests, results
+	// and dismissals of the reviews named: a cached aggregate whose
+	// scripts read r.checks is served again only while it holds. Nil
+	// serves such an aggregate until the git state moves.
+	ChecksVersion func(ctx context.Context, rec *registry.Repo, reviewIDs []string) (string, error)
+
 	// repo is the review's repo as GetReview resolved it from the request,
 	// which the capabilities and the landing policy are computed for. The
 	// name stored in a review record never picks the repo: after a rename
@@ -82,6 +93,14 @@ type Deps struct {
 	// (reviewpolicy.PRAuthors), as GetReview read them once. Nil outside
 	// GetReview: no review has PR authors then.
 	prAuthors map[string][]string
+	// checksRead is set once a review's policy.star read r.checks (its
+	// input held results, or its result is provisional): the aggregate
+	// then depends on check results, which no git state covers. Nil
+	// outside GetReview.
+	checksRead *bool
+	// checkResults keeps, by review id, the per-review check results its
+	// policy.star read, for the findings the aggregate lists.
+	checkResults map[string]map[string]policyscript.CheckResult
 	// users is the users GetReview read in one query (WithUsers), by
 	// ULID, nil for a ULID it read and found no user for. A ULID not in it
 	// is read alone.

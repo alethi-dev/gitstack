@@ -79,7 +79,8 @@ func (s *Server) reviewChange(ctx context.Context, rec *registry.Repo, f reviewp
 // change facts read through the git side (reviewChange).
 func (s *Server) reviewScriptFuncs(ctx context.Context, rec *registry.Repo, f reviewpolicy.File, rev *store.Review, prAuthors func() []string,
 	touches func() (bool, error)) reviewpolicy.ScriptFns {
-	return reviewpolicy.ScriptFuncs(ctx, f, rev, s.reviewChange(ctx, rec, f, rev, touches), prAuthors, reviewpolicy.UserResolver(ctx, s.users))
+	return reviewpolicy.ScriptFuncs(ctx, f, rev, s.reviewChange(ctx, rec, f, rev, touches), prAuthors, reviewpolicy.UserResolver(ctx, s.users),
+		s.ScriptCheckReader(ctx, rec, rev))
 }
 
 // onceTouches memoizes rev's TouchesConfig read through the git side, for
@@ -100,9 +101,9 @@ func (s *Server) onceTouches(ctx context.Context, rec *registry.Repo, rev *store
 }
 
 // scriptChecksPolicies is the required-checks policy each of revs is
-// shown with: f.Checks without a script in force, else f.ScriptChecks of
-// the union of RequiredChecks over the review and the open reviews of
-// revs below it on its branch, which is what landing through it needs,
+// shown with: f.Checks without a script in force, else f.ScriptSpecs of
+// the union of CheckSpecs over the review and the open reviews of revs
+// below it on its branch, which is what landing through it needs,
 // and for a landed review the checks its land was held to (LandedChecks).
 // result is a review's script result; one that fails adds nothing (its
 // approval already shows the failure).
@@ -114,13 +115,14 @@ func scriptChecksPolicies(f reviewpolicy.File, revs []*store.Review, result func
 		}
 		return out
 	}
-	own := make([][]string, len(revs))
+	own := make([][]checkpolicy.Spec, len(revs))
+	ran := make([]bool, len(revs))
 	for i, rev := range revs {
 		if rev == nil || rev.Status != store.StatusOpen || result == nil {
 			continue
 		}
 		if res, err := result(rev); err == nil {
-			own[i] = reviewpolicy.RequiredChecks(res)
+			own[i], ran[i] = reviewpolicy.CheckSpecs(res, rev), true
 		}
 	}
 	for i, rev := range revs {
@@ -128,19 +130,15 @@ func scriptChecksPolicies(f reviewpolicy.File, revs []*store.Review, result func
 			out[i] = f.ScriptChecks(rev.LandedChecks)
 			continue
 		}
-		var required []string
+		var specs []checkpolicy.Spec
 		for j, other := range revs {
-			if rev == nil || other == nil || own[j] == nil || other.BranchName != rev.BranchName ||
+			if rev == nil || other == nil || !ran[j] || other.BranchName != rev.BranchName ||
 				(j != i && other.PositionInStack >= rev.PositionInStack) {
 				continue
 			}
-			for _, name := range own[j] {
-				if !slices.Contains(required, name) {
-					required = append(required, name)
-				}
-			}
+			specs = append(specs, own[j]...)
 		}
-		out[i] = f.ScriptChecks(required)
+		out[i] = f.ScriptSpecs(specs)
 	}
 	return out
 }
@@ -199,7 +197,7 @@ func landScriptOf(f reviewpolicy.File, ap landApprovals, plan gitserver.LandPlan
 	if !f.HasScript() {
 		return landScript{Checks: f.ScriptChecks(nil)}, nil
 	}
-	var required []string
+	var specs []checkpolicy.Spec
 	cla := ""
 	for _, lr := range plan.Reviews {
 		id := lr.Review.ReviewID
@@ -225,11 +223,7 @@ func landScriptOf(f reviewpolicy.File, ap landApprovals, plan gitserver.LandPlan
 			}
 			continue
 		}
-		for _, name := range reviewpolicy.RequiredChecks(res) {
-			if !slices.Contains(required, name) {
-				required = append(required, name)
-			}
-		}
+		specs = append(specs, reviewpolicy.CheckSpecs(res, &lr.Review)...)
 		switch path := reviewpolicy.SignedPath(res); {
 		case path == "" || path == cla:
 		case cla == "":
@@ -240,7 +234,7 @@ func landScriptOf(f reviewpolicy.File, ap landApprovals, plan gitserver.LandPlan
 				Details: map[string]any{"review_id": id, "required_action": "ask a repo owner to land a fix to " + policyscript.Path}}
 		}
 	}
-	return landScript{Checks: f.ScriptChecks(required), CLA: cla}, nil
+	return landScript{Checks: f.ScriptSpecs(specs), CLA: cla}, nil
 }
 
 // claBlobAt is the blob of path at commit, "" when commit has no such

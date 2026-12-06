@@ -4,16 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/manifest"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/render/markdown"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/projection"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
@@ -108,7 +111,13 @@ func GetReview(
 	}
 	snap, err := reviews.Snapshot(ctx, req)
 	if hit && errors.Is(err, gitserver.ErrNotModified) {
-		return cached.agg, cached.etag, nil
+		if checksCurrent(ctx, deps, rec, cached) {
+			return cached.agg, cached.etag, nil
+		}
+		// The git state holds, but a check result the scripts read moved:
+		// build it again.
+		req.IfNoneMatch = ""
+		snap, err = reviews.Snapshot(ctx, req)
 	}
 	if err != nil {
 		return nil, "", snapshotErr(err)
@@ -232,6 +241,9 @@ func GetReview(
 	deps.touches = snap.TouchesConfig
 	deps.policyChanges = snap.PolicyChanges
 	deps.scripts = map[string]reviewpolicy.ScriptFns{}
+	checksRead := false
+	deps.checksRead = &checksRead
+	deps.checkResults = map[string]map[string]policyscript.CheckResult{}
 	deps.landedBase = snap.LandedBase
 	rec, hasRepo := effectiveReviewRepoRecord(deps, rev)
 	if hasRepo {
@@ -246,11 +258,26 @@ func GetReview(
 	var stackLGTMCounts map[string]int
 	var policyWarnings []reviewpolicy.Need
 	var scriptChecks map[string][]string
+	var scriptSpecs map[string][]checkpolicy.Spec
+	var pending map[string][]string
+	var openIDs []string
 	if hasRepo {
 		stackApproved = map[string]bool{}
 		stackLGTMCounts = map[string]int{}
 		open := stackOpenReviews(rev, siblings)
-		scriptChecks = stackScriptChecks(ctx, deps, *deps.landingPolicy, open)
+		scriptChecks, scriptSpecs, pending = stackScriptChecks(ctx, deps, *deps.landingPolicy, open)
+		if advisoryShown(rec, rev) && stackReady(rev, siblings, branchManifest, snap.ReadyThrough)[rev.ReviewID] {
+			// A ready review that changes policy.star shows its own
+			// script's extra checks, which never gate (decision 17).
+			if adv := scriptFuncsOf(ctx, deps, *deps.landingPolicy, rev).Advisory(rev); len(adv) > 0 {
+				scriptSpecs[rev.ReviewID] = append(slices.Clone(scriptSpecs[rev.ReviewID]), adv...)
+			}
+		}
+		for _, r := range open {
+			if r.Status == store.StatusOpen {
+				openIDs = append(openIDs, r.ReviewID)
+			}
+		}
 		for _, r := range open {
 			if r.Status != store.StatusOpen {
 				continue
@@ -266,7 +293,7 @@ func GetReview(
 				approval = &Approval{Approved: st.Approved(), LGTMs: st.LGTMs, LGTMsNeeded: st.Needed,
 					WaitingOn: waiting, OwnerLGTMNeeded: st.OwnerLGTMNeeded, Summary: st.Summary(),
 					Unmeetable: st.Unmeetable, UnknownPusher: st.UnknownPusher,
-					PolicyBlocked: st.Code == reviewpolicy.CodePolicyBlocked, Needs: st.Needs()}
+					PolicyBlocked: st.Code == reviewpolicy.CodePolicyBlocked, Needs: st.Needs(), Pending: pending[r.ReviewID]}
 				policyWarnings = st.WarnNeeds
 			}
 		}
@@ -312,11 +339,13 @@ func GetReview(
 		OrgApprovers:     deps.orgApprovers,
 		PolicyWarnings:   policyWarnings,
 		ScriptChecks:     scriptChecks,
+		ScriptSpecs:      scriptSpecs,
 		ReadyThrough:     snap.ReadyThrough,
 	}
 	if rev.Status == store.StatusOpen {
 		resp.StackReady = stackReady(rev, siblings, branchManifest, snap.ReadyThrough)
 		resp.Ready = resp.StackReady[rev.ReviewID]
+		resp.Findings = listFindings(deps.checkResults[rev.ReviewID], approval)
 	}
 	if resp.Reviewers == nil {
 		resp.Reviewers = []Identity{}
@@ -327,10 +356,36 @@ func GetReview(
 	}
 	// A stack with a PR author is not cached: the PR author's accounts live
 	// outside git, so no snapshot ETag covers them.
+	checksKey := ""
+	if checksRead {
+		// The scripts read check results, which no git state covers: the
+		// cached copy holds only while they do, and the ETag moves with
+		// them.
+		if deps.ChecksVersion == nil {
+			checksKey = "unversioned"
+		} else if v, err := deps.ChecksVersion(ctx, rec, openIDs); err == nil {
+			checksKey = "checks:" + v
+		} else {
+			log.WarnContext(ctx, "review aggregate: read the checks version", "review", reviewID, "err", err)
+			return resp, reviewETag(snap.ETag, shownPatchset(rev, viewPS), filter, etagAccess+"|uncached"), nil
+		}
+		etag = reviewETag(snap.ETag, shownPatchset(rev, viewPS), filter, etagAccess+"|"+checksKey)
+	}
 	if len(deps.prAuthors) == 0 {
-		putCachedReviewAggregate(cacheKey, resp, snap.ETag, etag)
+		putCachedReviewAggregate(cacheKey, resp, snap.ETag, etag, checksKey, openIDs)
 	}
 	return resp, etag, nil
+}
+
+// checksCurrent reports whether cached, which the git state still
+// matches, may be served: its scripts read no check result, or the check
+// results they read are as they were (Deps.ChecksVersion).
+func checksCurrent(ctx context.Context, deps Deps, rec *registry.Repo, cached reviewAggregateCacheEntry) bool {
+	if cached.checksKey == "" || deps.ChecksVersion == nil {
+		return true
+	}
+	v, err := deps.ChecksVersion(ctx, rec, cached.checkReviews)
+	return err == nil && "checks:"+v == cached.checksKey
 }
 
 // snapshotUsers is the ULIDs an aggregate of rev resolves to identities,

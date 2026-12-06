@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -338,6 +339,26 @@ func (f File) ScriptChecks(required []string) checkpolicy.Policy {
 		return f.Checks
 	}
 	return checkpolicy.NewPolicy(len(required) > 0, required)
+}
+
+// ScriptSpecs is ScriptChecks for a land, or a review's display, whose
+// policy.star results ask for specs (CheckSpecs over the reviews that
+// land together, and any advisory checks): its required names are the
+// specs' that gate, and with a script in force it carries the specs, so
+// only requested results from each spec's builder gate
+// (checkpolicy.EvaluateRequested). Advisory specs alone enable nothing.
+func (f File) ScriptSpecs(specs []checkpolicy.Spec) checkpolicy.Policy {
+	var names []string
+	for _, s := range specs {
+		if !s.Advisory && !slices.Contains(names, s.Name) {
+			names = append(names, s.Name)
+		}
+	}
+	p := f.ScriptChecks(names)
+	if f.Unavailable == nil && f.HasScript() && len(specs) > 0 {
+		p.Specs = slices.Clone(specs)
+	}
+	return p
 }
 
 // ReadConfigAt reads the landing policy files (ConfigPaths) at rev, in

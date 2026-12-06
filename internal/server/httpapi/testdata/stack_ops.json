@@ -899,6 +899,9 @@
           "error": {
             "code": "checks_missing",
             "details": {
+              "broken": [
+                "build"
+              ],
               "checks": [
                 "build"
               ],
@@ -911,7 +914,7 @@
               "required_action": "run gs repo resync-github so GitHub receives the commits, then wait for checks",
               "review_id": "R1"
             },
-            "message": "required checks have not reported for this review tip"
+            "message": "policy broken: no builder"
           }
         },
         "request": "POST reviews/R1/land {}",
@@ -1026,16 +1029,19 @@
       {
         "body": {
           "error": {
-            "code": "checks_failed",
+            "code": "checks_missing",
             "details": {
+              "broken": [
+                "build"
+              ],
               "checks": [
                 "build"
               ],
               "ready_raised": "R1",
-              "required_action": "fix the failing checks, or use --skip-checks as an owner",
+              "required_action": "add a builder in the repo's settings to run .gitstack/policy.star's checks",
               "review_id": "R1"
             },
-            "message": "required checks are failing"
+            "message": "policy broken: no builder"
           }
         },
         "request": "POST reviews/R1/land {}",
@@ -1044,16 +1050,19 @@
       {
         "body": {
           "error": {
-            "code": "checks_pending",
+            "code": "checks_missing",
             "details": {
+              "broken": [
+                "build"
+              ],
               "checks": [
                 "build"
               ],
               "ready_raised": "R2",
-              "required_action": "wait for required checks to finish",
+              "required_action": "add a builder in the repo's settings to run .gitstack/policy.star's checks",
               "review_id": "R2"
             },
-            "message": "required checks are still running"
+            "message": "policy broken: no builder"
           }
         },
         "request": "POST reviews/R2/land {}",
@@ -1064,14 +1073,16 @@
           "error": {
             "code": "checks_missing",
             "details": {
+              "broken": [
+                "build"
+              ],
               "checks": [
                 "build"
               ],
-              "required_action": "wait for CI to report checks for the exact review tip",
-              "review_id": "R1",
-              "tested_boundary_review_id": "R3"
+              "required_action": "add a builder in the repo's settings to run .gitstack/policy.star's checks",
+              "review_id": "R1"
             },
-            "message": "required checks have not reported for this review tip"
+            "message": "policy broken: no builder"
           }
         },
         "request": "POST reviews/R1/land {}",

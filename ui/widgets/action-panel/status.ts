@@ -764,7 +764,7 @@ export function middleEllipsis(path: string, max: number): string {
 // null when they are (or none are asked). A lane's CLA counts among them.
 function checksRowOf(cs: ChecksState, cla: CheckRow | null): ChecksRow | null {
   if (cs.tone === "ok") return null;
-  const rank = { failing: 0, running: 1, missing: 2, passing: 3 };
+  const rank = { failing: 0, errored: 0, running: 1, missing: 2, passing: 3 };
   const rows = [...cs.required, ...(cla ? [cla] : [])]
     .filter((r) => r.state !== "passing")
     .sort((a, b) => rank[a.state] - rank[b.state]);

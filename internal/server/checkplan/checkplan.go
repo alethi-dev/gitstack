@@ -19,6 +19,11 @@
 //     request still counts for a land up to there, so it is kept. A land
 //     below the line asks on its own top tip (Land).
 //
+// A ready review whose own policy.star asks for checks the base's does
+// not (decision 17, Review.Advisory) gets them asked for besides, on its
+// own tip (a batch one) or range (a per-review one). They never gate, and
+// are asked once per review, tip and check like any other.
+//
 // Each builder gets one request per target, listing every check wanted
 // from it there. A check's builder is its by=, or the repo's only builder
 // when it names none; otherwise it is asked of no one (the judge shows
@@ -49,6 +54,12 @@ type Review struct {
 	// Checks are the review's check requirements, always(r)'s and
 	// review(r)'s, as its evaluation returned them (CheckRequirements).
 	Checks []policyscript.Requirement
+	// Advisory are the check requirements the review's own policy.star
+	// asks for that the base's does not (decision 17), set by the caller
+	// only for a review whose author writes the repo. A batch one runs on
+	// the review's own tip, since it reads the review's change rather
+	// than the line's; a per-review one on its range, like any other.
+	Advisory []policyscript.Requirement
 	// Failed: the review's script failed or could not run. It asks for
 	// nothing new, and nothing it may want is cancelled.
 	Failed bool
@@ -178,7 +189,13 @@ func (w wants) wantsAny(builder string, names []string) bool {
 // checksOf adds rev's checks of scope per (PerReview, or the batch
 // default) to w, each to its builder.
 func checksOf(w *wants, rev Review, perReview bool, builders []Builder) {
-	for _, c := range CheckRequirements(rev.Checks) {
+	checksIn(w, rev.Checks, perReview, builders)
+}
+
+// checksIn adds the check requirements of reqs of scope per to w, each to
+// its builder.
+func checksIn(w *wants, reqs []policyscript.Requirement, perReview bool, builders []Builder) {
+	for _, c := range CheckRequirements(reqs) {
 		if (c.Per == policyscript.PerReview) != perReview {
 			continue
 		}
@@ -197,11 +214,38 @@ func batchWants(revs []Review, builders []Builder) wants {
 	return w
 }
 
-// reviewWants is rev's per-review checks.
+// reviewWants is rev's per-review checks, its advisory ones included.
 func reviewWants(rev Review, builders []Builder) wants {
 	var w wants
 	checksOf(&w, rev, true, builders)
+	checksIn(&w, rev.Advisory, true, builders)
 	return w
+}
+
+// advisoryWants is rev's advisory batch checks, asked on its own tip.
+func advisoryWants(rev Review, builders []Builder) wants {
+	var w wants
+	checksIn(&w, rev.Advisory, false, builders)
+	return w
+}
+
+// merge is sends with more added: a send to a builder and target sends
+// already has takes the checks it lacks, so each builder still gets one
+// request per target.
+func merge(sends, more []Send) []Send {
+	for _, m := range more {
+		i := slices.IndexFunc(sends, func(s Send) bool { return s.Builder == m.Builder && s.Target == m.Target })
+		if i < 0 {
+			sends = append(sends, m)
+			continue
+		}
+		for _, c := range m.Checks {
+			if !slices.ContainsFunc(sends[i].Checks, func(x connect.CheckSpec) bool { return x.Name == c.Name }) {
+				sends[i].Checks = append(sends[i].Checks, c)
+			}
+		}
+	}
+	return sends
 }
 
 // sendsFor are the requests that ask w of each builder on target, less
@@ -259,8 +303,8 @@ func matching(reqs []Request, keep func(Request) bool) []Request {
 }
 
 // Compute is the plan for st: the batch checks of the ready reviews on
-// the line's tip and each ready review's per-review checks on its range,
-// less what is asked already, and the cancel of every unfinished request
+// the line's tip, each ready review's per-review checks on its range and
+// its advisory ones on its own tip or range, less what is asked already, and the cancel of every unfinished request
 // no target wants.
 func Compute(st Stack) Plan {
 	ready := min(max(st.Ready, 0), len(st.Reviews))
@@ -277,6 +321,12 @@ func Compute(st Stack) Plan {
 				return r.Builder == b && r.Target == connect.TargetReview && r.Review == rev.ID && sameDiff(rev, r.SHA)
 			})
 		})...)
+		own := connect.Target{Kind: connect.TargetBatch, SHA: rev.Tip, Stack: st.Name}
+		plan.Sends = merge(plan.Sends, sendsFor(advisoryWants(rev, st.Builders), own, func(b string) []Request {
+			return matching(st.Requested, func(r Request) bool {
+				return r.Builder == b && r.Target == connect.TargetBatch && r.SHA == rev.Tip
+			})
+		}))
 	}
 	kept := st.Reviews[:held]
 	for _, r := range st.Requested {
@@ -296,7 +346,7 @@ func sameDiff(rev Review, sha string) bool {
 // wanted reports whether a target of kept (the ready reviews, and those a
 // move down can still give back) wants any check r lists of r's builder:
 // for a batch request, the union of the batch checks up to the kept
-// review whose tip it is on; for a per-review one, its review's
+// review whose tip it is on, or that review's advisory ones; for a per-review one, its review's
 // per-review checks while the request is on the review's diff. A review
 // whose script failed may want anything.
 func wanted(r Request, kept []Review, builders []Builder) bool {
@@ -305,6 +355,9 @@ func wanted(r Request, kept []Review, builders []Builder) bool {
 		for i, rev := range kept {
 			if rev.Tip != r.SHA {
 				continue
+			}
+			if !rev.Failed && advisoryWants(rev, builders).wantsAny(r.Builder, r.Checks) {
+				return true
 			}
 			if slices.ContainsFunc(kept[:i+1], func(x Review) bool { return x.Failed }) {
 				return true

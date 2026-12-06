@@ -162,12 +162,15 @@ func (c *Capabilities) ApplyLandTargetCI(m *manifest.Manifest, mirrored bool, re
 // checksFor loads the reported checks for a set of commits; it is only
 // called for the targets whose policy is enabled, and may be nil when no
 // check source is configured (every enabled target then reads as missing).
+// requested is the repo's builders and their requests on the targets'
+// tips, which a policy.star's checks gate on (checkpolicy.EvaluateFor).
 // It returns the results keyed by target review id, for
 // ApplyLandTargetChecks, and in target order, for response ETags.
 func LandTargetCheckResults(
 	agg *Aggregate,
 	policyFor func(reviewID string) checkpolicy.Policy,
 	checksFor func(shas []string) (map[string][]checks.Check, error),
+	requested checks.BuilderRequests,
 ) (map[string]checkpolicy.Result, []checkpolicy.Result, error) {
 	if agg == nil || len(agg.Capabilities.LandTargets) == 0 {
 		return nil, nil, nil
@@ -202,10 +205,10 @@ func LandTargetCheckResults(
 		policy := policyFor(t.ReviewID)
 		switch {
 		case !policy.Enabled:
-		case tip == "" || checksFor == nil:
+		case tip == "" || (checksFor == nil && !policy.Requested()):
 			res = checkpolicy.Result{State: checkpolicy.StateMissing}
 		default:
-			res = checkpolicy.Evaluate(policy, byCommit[tip])
+			res = checkpolicy.EvaluateFor(policy, byCommit[tip], requested, tip)
 		}
 		byID[t.ReviewID] = res
 		ordered = append(ordered, res)

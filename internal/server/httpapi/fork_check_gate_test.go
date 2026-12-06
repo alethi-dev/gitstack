@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/review/landing"
@@ -29,8 +30,10 @@ func checkRunEvent(id, sha, headBranch string) []byte {
 // request against the mirror gets GitHub to run the fork's own workflow on
 // that commit, with a job named after the required check that passes. The
 // run reaches GitStack as a check run on the lane's tip, and it does not
-// satisfy the check: the land still answers checks_missing. The repo's
-// own run on its CI branch does, and the land goes through.
+// satisfy the check: the land still answers checks_missing. Under a
+// policy.star no reported run does, the repo's own on its CI branch
+// included; the builder's result on a request GitStack sent does, and the
+// land goes through.
 func TestForkCheckRunDoesNotSatisfyRequiredCheck(t *testing.T) {
 	t.Parallel()
 	l := newLaneCITest(t, nil, false)
@@ -53,8 +56,15 @@ func TestForkCheckRunDoesNotSatisfyRequiredCheck(t *testing.T) {
 		t.Fatalf("own check_run = %d %v", status, err)
 	}
 	status, out = l.do(t, "POST", "test-token", "/api/v1/repos/tester/demo/reviews/R1/land", map[string]any{})
+	if status != 409 || outErrCode(out) != "checks_missing" {
+		t.Fatalf("land with only reported passes = %d %v; want 409 checks_missing", status, out)
+	}
+
+	wireRequested(l.srv, l.db)
+	requestedResult(t, l.srv, "tester", "demo", l.c1, "build", checks.OutcomePass)
+	status, out = l.do(t, "POST", "test-token", "/api/v1/repos/tester/demo/reviews/R1/land", map[string]any{})
 	if status != 200 {
-		t.Fatalf("land with the repo's own pass = %d %v; want it landed", status, out)
+		t.Fatalf("land with the builder's requested pass = %d %v; want it landed", status, out)
 	}
 	if rev, _, _ := storetest.LoadReview(ctx, l.bare, "R1"); rev.Status != store.StatusLanded {
 		t.Fatalf("R1 = %s; want landed", rev.Status)

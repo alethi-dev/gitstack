@@ -12,9 +12,9 @@ import (
 
 // pushRevertStar is a policy.star whose push(p) asks the repo's one
 // builder for check on main with on_fail = "revert"; reviews are held to
-// buildkite:ci.
+// ci, from the repo's only builder.
 func pushRevertStar(check string) map[string]string {
-	return map[string]string{".gitstack/policy.star": starOf(`check("buildkite:ci")`) +
+	return map[string]string{".gitstack/policy.star": starOf(`check("ci")`) +
 		"\ndef push(p):\n    if p.kind == \"base\":\n        return [check(\"" + check + "\", on_fail = \"revert\")]\n    return []\n"}
 }
 

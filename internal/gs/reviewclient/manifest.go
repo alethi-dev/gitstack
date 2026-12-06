@@ -57,6 +57,13 @@ type ReviewSummary struct {
 	// Ready: the open review is at or below its stack's ready line. nil
 	// from a server too old to have ready lines.
 	Ready *bool `json:"ready"`
+	// Verdict is the open review's status in the web's words ("Approved",
+	// "Waiting on triage", "Needs an LGTM"), sent with the signals; ""
+	// from a server too old to send it. Provisional: it waits on checks
+	// the policy.star read before they finished, so it may still change
+	// by itself.
+	Verdict     string `json:"verdict"`
+	Provisional bool   `json:"provisional"`
 }
 
 // Need is one thing a review lacks. Block: a policy.star block, which no

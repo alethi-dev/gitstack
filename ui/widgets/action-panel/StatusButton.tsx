@@ -42,6 +42,7 @@ export function StatusTile(props: { tile: Tile }) {
 const DOT: Record<CheckRow["state"], string> = {
   passing: "ok",
   failing: "bad",
+  errored: "bad",
   running: "wait",
   missing: "muted",
 };
@@ -49,6 +50,7 @@ const DOT: Record<CheckRow["state"], string> = {
 const STATE_WORD: Record<CheckRow["state"], string> = {
   passing: "passing",
   failing: "failing",
+  errored: "errored",
   running: "running",
   missing: "not reported",
 };

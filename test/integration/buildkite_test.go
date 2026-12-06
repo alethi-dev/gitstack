@@ -18,10 +18,10 @@ import (
 // The Buildkite connector end to end, against the server's own stand-in for
 // Buildkite (GITSTACK_BUILDKITE_MODE=local, served under
 // fakebuildkite.Path): a repo owner connects a pipeline, the landing policy
-// requires buildkite:ci, and a land asks Buildkite to build its tip.
+// requires ci (from the repo's only builder), and a land asks Buildkite to build its tip.
 
 // buildkitePolicy requires the stand-in's sandbox/ci pipeline.
-var buildkitePolicy = map[string]string{".gitstack/policy.star": starOf(`check("buildkite:ci")`)}
+var buildkitePolicy = map[string]string{".gitstack/policy.star": starOf(`check("ci")`)}
 
 type connectedBuildkite struct {
 	ID            string `json:"id"`
@@ -219,7 +219,7 @@ func TestBuildkiteFailedBuildRefusesTheLand(t *testing.T) {
 	if status != 409 || r.Error.Code != "checks_failed" {
 		t.Fatalf("land after a failed build = %d %+v, want checks_failed", status, r)
 	}
-	if checks, _ := r.Error.Details["checks"].([]any); len(checks) != 1 || checks[0] != "buildkite:ci" {
+	if checks, _ := r.Error.Details["checks"].([]any); len(checks) != 1 || checks[0] != "ci" {
 		t.Fatalf("failing checks = %v", r.Error.Details["checks"])
 	}
 }

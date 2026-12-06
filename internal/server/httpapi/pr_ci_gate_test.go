@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/policyscript"
+	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/cirequests"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
@@ -144,9 +145,9 @@ func TestPRCIApprovalOnAnActionsOnlyRepoMeetsRequiredChecks(t *testing.T) {
 // The same path through Merge PR (S5's prMergeGate), as a writer who is
 // not an owner merges it, so neither the owner bypass nor a skip applies:
 // with the policy's LGTM given, the merge is refused checks_missing until
-// a writer approves CI and the repo's own run on gitstack/ci/R1 passes at
-// the approved tip. The fork's run on that commit alone still refuses it,
-// and GitHub is asked to merge only once, at the judged tip.
+// the builder's result on a request GitStack sent passes at the approved
+// tip. Reported runs (the fork's, the repo's own on gitstack/ci/R1) still
+// refuse it, and GitHub is asked to merge only once, at the judged tip.
 func TestPRMergeAfterCIApprovalOnAnActionsOnlyRepo(t *testing.T) {
 	t.Parallel()
 	l := newPRCITest(t, nil, true)
@@ -221,8 +222,15 @@ func TestPRMergeAfterCIApprovalOnAnActionsOnlyRepo(t *testing.T) {
 	if status, err := recv.Process(ctx, "check_run", checkRunEvent("2", l.c1, "gitstack/ci/R1")); err != nil || status != 200 {
 		t.Fatalf("own check_run = %d %v", status, err)
 	}
+	// Under a policy.star no reported run meets the check, the repo's own
+	// included; the builder's result on a request GitStack sent does.
+	if got := merge(); got != "409 checks_missing" {
+		t.Fatalf("merge with only reported passes = %q; want 409 checks_missing", got)
+	}
+	wireRequested(l.srv, l.db)
+	requestedResult(t, l.srv, "tester", "demo", l.c1, "build", checks.OutcomePass)
 	if got := merge(); got != "200 " {
-		t.Fatalf("merge with the repo's own pass = %q; want 200", got)
+		t.Fatalf("merge with the builder's requested pass = %q; want 200", got)
 	}
 	if wb.lastMergeMethod != "squash" || wb.lastHeadSHA != l.c1 {
 		t.Fatalf("GitHub merge = %q at %q; want squash at the approved tip %s", wb.lastMergeMethod, wb.lastHeadSHA, l.c1)

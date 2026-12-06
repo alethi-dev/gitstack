@@ -212,7 +212,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"ops\":[{\"op\":\"comment_created\",\"comment_id\":\"\u003culid1\u003e\",\"body\":\"root\",\"anchor\":{\"kind\":\"change\"}}]}",
         "status": 200
@@ -400,7 +401,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST comments/\u003culid1\u003e/edit?review_id=R1 {\"body\":\"edited\"}",
         "status": 200
@@ -727,7 +729,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"ops\":[{\"op\":\"comment_created\",\"comment_id\":\"\u003culid1\u003e\",\"body\":\"root\",\"anchor\":{\"kind\":\"change\"}}]}",
         "status": 200
@@ -975,7 +978,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST comments/\u003culid1\u003e/edit?review_id=R1 {\"body\":\"edited once\"}",
         "status": 200
@@ -1132,7 +1136,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST comments/\u003culid1\u003e/delete?review_id=R1 ",
         "status": 200
@@ -2218,7 +2223,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"verdict\":\"lgtm\"}",
         "status": 200
@@ -2412,7 +2418,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST lgtms/request_re_review {\"review_id\":\"R1\",\"addressee\":\"\u003culid2\u003e\",\"message\":\"look again\"}",
         "status": 200
@@ -2697,7 +2704,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST lgtms/request_re_review {\"review_id\":\"R1\"}",
         "status": 200
@@ -2966,7 +2974,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"verdict\":\"lgtm\"}",
         "status": 200
@@ -3322,7 +3331,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"verdict\":\"lgtm\"}",
         "status": 200
@@ -3494,7 +3504,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST lgtms/withdraw {\"repo\":\"alice/demo\",\"review_id\":\"R1\"}",
         "status": 200
@@ -3815,7 +3826,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"verdict\":\"lgtm\"}",
         "status": 200
@@ -3987,7 +3999,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST lgtms/withdraw {\"review_id\":\"R1\"}",
         "status": 200
@@ -5035,7 +5048,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"ops\":[{\"op\":\"comment_created\",\"op_id\":\"\u003culid2\u003e\",\"body\":\"once\",\"anchor\":{\"kind\":\"change\"},\"client_kind\":\"agent\",\"tool_name\":\"claude-code\"}]}",
         "status": 200
@@ -5252,7 +5266,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"ops\":[{\"op\":\"comment_created\",\"op_id\":\"\u003culid2\u003e\",\"body\":\"once\",\"anchor\":{\"kind\":\"change\"},\"client_kind\":\"agent\",\"tool_name\":\"claude-code\"}]}",
         "status": 200
@@ -5523,7 +5538,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"ops\":[{\"op\":\"comment_created\",\"op_id\":\"\u003culid2\u003e\",\"body\":\"a\",\"anchor\":{\"kind\":\"change\"}},{\"op\":\"comment_created\",\"op_id\":\"\u003culid2\u003e\",\"body\":\"b\",\"anchor\":{\"kind\":\"change\"}}]}",
         "status": 200
@@ -5853,7 +5869,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"ops\":[{\"op\":\"comment_created\",\"comment_id\":\"\u003culid1\u003e\",\"body\":\"first\",\"anchor\":{\"kind\":\"change\"}}]}",
         "status": 200
@@ -6127,7 +6144,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"ops\":[],\"verdict\":\"lgtm\"}",
         "status": 200
@@ -6539,7 +6557,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"ops\":[{\"op\":\"comment_created\",\"comment_id\":\"\u003culid1\u003e\",\"body\":\"thread one\",\"anchor\":{\"kind\":\"change\"}}]}",
         "status": 200
@@ -6754,7 +6773,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"ops\":[{\"op\":\"comment_created\",\"comment_id\":\"\u003culid4\u003e\",\"body\":\"thread two\",\"anchor\":{\"kind\":\"change\"}}]}",
         "status": 200
@@ -7004,7 +7024,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"view_patchset\":1,\"verdict\":\"lgtm\",\"resolves\":[\"\u003culid1\u003e\"],\"ops\":[{\"op\":\"comment_created\",\"parent_id\":\"\u003culid1\u003e\",\"body\":\"reply\",\"anchor\":{\"kind\":\"change\"}},{\"op\":\"thread_unresolved\",\"thread_id\":\"\u003culid4\u003e\"},{\"op\":\"thread_resolved\",\"thread_id\":\"\u003culid4\u003e\"},{\"op\":\"lgtm_given\",\"patchset\":1},{\"op\":\"lgtm_withdrawn\"}]}",
         "status": 200
@@ -7232,7 +7253,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"ops\":[{\"op\":\"comment_edited\",\"comment_id\":\"\u003culid1\u003e\",\"body\":\"thread one, edited\"},{\"op\":\"comment_deleted\",\"comment_id\":\"\u003culid4\u003e\"}]}",
         "status": 200
@@ -7421,7 +7443,8 @@
           ],
           "status": "open",
           "title": "review R2",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R2/submit {\"ops\":[{\"op\":\"request_re_review\",\"addressee\":\"\u003culid16\u003e\"}]}",
         "status": 200
@@ -7855,7 +7878,8 @@
           "stack_size": 1,
           "status": "open",
           "title": "R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Needs an owner's LGTM"
         },
         "request": "POST reviews/R1/submit {\"ops\":[{\"op\":\"comment_created\",\"comment_id\":\"\u003culid1\u003e\",\"body\":\"comment only\",\"anchor\":{\"kind\":\"change\"}}]}",
         "status": 200
@@ -8033,7 +8057,8 @@
           "stack_size": 1,
           "status": "open",
           "title": "R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"verdict\":\"lgtm\"}",
         "status": 200
@@ -8529,7 +8554,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"ops\":[{\"op\":\"comment_created\",\"comment_id\":\"\u003culid1\u003e\",\"body\":\"root\",\"anchor\":{\"kind\":\"change\"}}]}",
         "status": 200
@@ -8739,7 +8765,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST threads/\u003culid1\u003e/reply?review_id=R1 {\"body\":\"anchored\",\"anchor\":{\"kind\":\"change\"}}",
         "status": 200
@@ -8952,7 +8979,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST threads/\u003culid1\u003e/resolve?review_id=R1 ",
         "status": 200
@@ -9162,7 +9190,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST threads/\u003culid1\u003e/unresolve?review_id=R1 ",
         "status": 200
@@ -9408,7 +9437,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST threads/\u003culid1\u003e/reply?review_id=R1 {\"body\":\"me too\"}",
         "status": 200
@@ -9838,7 +9868,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"ops\":[{\"op\":\"comment_created\",\"comment_id\":\"\u003culid1\u003e\",\"body\":\"root\",\"anchor\":{\"kind\":\"change\"}}]}",
         "status": 200
@@ -10048,7 +10079,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST threads/\u003culid1\u003e/reply?review_id=R1 {\"body\":\"on it\"}",
         "status": 200
@@ -10371,7 +10403,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"ops\":[{\"op\":\"comment_created\",\"comment_id\":\"\u003culid1\u003e\",\"body\":\"root\",\"anchor\":{\"kind\":\"change\"}}]}",
         "status": 200
@@ -10581,7 +10614,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"ops\":[{\"op\":\"comment_created\",\"comment_id\":\"\u003culid4\u003e\",\"parent_id\":\"\u003culid1\u003e\",\"body\":\"child\",\"anchor\":{\"kind\":\"change\"}}]}",
         "status": 200
@@ -10934,7 +10968,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST reviews/R1/submit {\"ops\":[{\"op\":\"comment_created\",\"comment_id\":\"\u003culid1\u003e\",\"body\":\"root\",\"anchor\":{\"kind\":\"change\"}}]}",
         "status": 200
@@ -11115,7 +11150,8 @@
           "stack_size": 2,
           "status": "open",
           "title": "review R1",
-          "updated_at": "\u003ctime\u003e"
+          "updated_at": "\u003ctime\u003e",
+          "verdict": "Approved"
         },
         "request": "POST threads/\u003culid1\u003e/resolve?review_id=R1 ",
         "status": 200

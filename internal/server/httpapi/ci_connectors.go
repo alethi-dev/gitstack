@@ -586,6 +586,7 @@ func (s *Server) retryFailed(ctx context.Context, rec *registry.Repo, in integra
 		if r.CheckName == "" {
 			r.CheckName = c.CheckName
 		}
+		s.rerunResults(ctx, rec, in, sha, c.ExternalID, r.UpdatedAt)
 		s.recordCheck(ctx, *rec, in, connect.CheckUpdate{CommitSHA: r.CommitSHA, CheckName: r.CheckName, Outcome: checks.OutcomeRunning,
 			URL: r.URL, ExternalID: r.ExternalID, StartedAt: r.StartedAt, UpdatedAt: r.UpdatedAt})
 		if run.CheckName == "" {
@@ -593,6 +594,55 @@ func (s *Server) retryFailed(ctx context.Context, rec *registry.Repo, in integra
 		}
 	}
 	return run, len(asked) > 0, nil
+}
+
+// rerunResults marks running again the results of in's requests on sha
+// that run externalID gave and that failed, errored or were cancelled:
+// a retry of a failed job answers the same request, so the gate waits on
+// it as it waits on the reported check. Best effort.
+func (s *Server) rerunResults(ctx context.Context, rec *registry.Repo, in integrations.Integration, sha, externalID, at string) {
+	br, results := s.builderRequests(), s.checkResults()
+	if br == nil || results == nil || externalID == "" {
+		return
+	}
+	reqs, err := br.BuilderRequests(ctx, rec.Namespace, rec.Name, []string{sha})
+	if err != nil {
+		log.WarnContext(ctx, "CI retry: read requests", "repo", rec.QualifiedName(), "err", err)
+		return
+	}
+	var ids []string
+	for _, q := range reqs.Requests {
+		if q.IntegrationID == in.ID && !q.Cancelled {
+			ids = append(ids, q.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	by, err := results.ResultsForRequests(ctx, ids)
+	if err != nil {
+		log.WarnContext(ctx, "CI retry: read results", "repo", rec.QualifiedName(), "err", err)
+		return
+	}
+	if at == "" {
+		at = time.Now().UTC().Format(checks.StampLayout)
+	}
+	for _, id := range ids {
+		for _, res := range by[id] {
+			switch res.Outcome {
+			case checks.OutcomeFail, checks.OutcomeError, checks.OutcomeCancelled:
+			default:
+				continue
+			}
+			if res.ExternalID != externalID {
+				continue
+			}
+			res.Outcome, res.CompletedAt, res.UpdatedAt = checks.OutcomeRunning, "", at
+			if err := results.RecordResult(ctx, res); err != nil {
+				log.WarnContext(ctx, "CI retry: record result", "repo", rec.QualifiedName(), "request", id, "err", err)
+			}
+		}
+	}
 }
 
 // ConnectedCI is a CI integration just connected: what its owner pastes

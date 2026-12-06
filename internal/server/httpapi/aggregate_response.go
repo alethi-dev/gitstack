@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	gsrepo "github.com/alethi-dev/gitstack/internal/server/repos/repo"
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
 // depsForRequest builds a aggregate.Deps from the live server state.
@@ -19,6 +22,8 @@ func (s *Server) depsForRequest() aggregate.Deps {
 		Users:            s.users,
 		Reviews:          s.reviews,
 		IntegrationLabel: s.integrationLabel,
+		ReviewChecks:     s.ScriptCheckReader,
+		ChecksVersion:    s.reviewChecksVersion,
 	}
 	if s.orgMembers != nil {
 		deps.OrgMembershipsFor = s.orgMembers.MembershipsFor
@@ -85,6 +90,63 @@ func writeAggregateResponseAs(w http.ResponseWriter, r *http.Request, s *Server,
 	writeJSON(w, status, agg)
 }
 
+// stackTips are the tips of agg's review and its stack, which its checks
+// and land targets gate on.
+func stackTips(agg *aggregate.Aggregate) []string {
+	var out []string
+	if ps := agg.Patchsets; len(ps) > 0 {
+		out = append(out, ps[len(ps)-1].TipSHA)
+	}
+	if agg.Manifest != nil {
+		for _, row := range agg.Manifest.Reviews {
+			out = append(out, row.TipSHA)
+		}
+	}
+	return out
+}
+
+// stackPolicies are the checks policies of agg's review and each of its
+// land targets.
+func stackPolicies(f reviewpolicy.File, agg *aggregate.Aggregate) []checkpolicy.Policy {
+	out := []checkpolicy.Policy{aggChecksPolicy(f, agg, agg.ReviewID)}
+	for _, t := range agg.Capabilities.LandTargets {
+		out = append(out, aggChecksPolicy(f, agg, t.ReviewID))
+	}
+	return out
+}
+
+// decorateVerdict sets an open review's verdict from its approval and its
+// live checks, names each finding's builder from the check rows, and
+// offers an owner "Add builder" when the policy names a builder the repo
+// lacks.
+func decorateVerdict(agg *aggregate.Aggregate, checks checkpolicy.Result, v viewer) {
+	if agg.Checks != nil {
+		agg.Checks.CanAddBuilder = agg.Checks.PolicyBroken && v.canAdmin
+	}
+	if f := agg.Findings; f != nil && agg.Checks != nil {
+		// A copy: the aggregate's findings may be the cached value's.
+		top := slices.Clone(f.Top)
+		for i := range top {
+			for _, row := range agg.Checks.Required {
+				if row.Builder != "" && (row.Name == top[i].Check || strings.HasPrefix(row.Name, top[i].Check+" (")) &&
+					(row.Review == "" || row.Review == agg.ReviewID) {
+					top[i].Builder = row.Builder
+					break
+				}
+			}
+		}
+		agg.Findings = &aggregate.Findings{Top: top, Total: f.Total}
+	}
+	if agg.Status != store.StatusOpen || agg.Approval == nil {
+		return
+	}
+	a := agg.Approval
+	agg.Verdict, agg.Provisional = aggregate.Verdict(aggregate.VerdictInput{
+		Approved: a.Approved, PolicyBlocked: a.PolicyBlocked, Needs: a.Needs, Summary: a.Summary,
+		Pending: a.Pending, Checks: checks,
+	})
+}
+
 // liveStateError is a failure reading the live check or CI state
 // LiveReviewAggregate layers onto the aggregate; code is the API error code
 // it answers with.
@@ -139,13 +201,19 @@ func (s *Server) liveReviewAggregate(
 	// With a policy.star, the checks a land through the review needs: the
 	// check(...) names of it and the open reviews below it.
 	policy := aggChecksPolicy(policyFile, agg, agg.ReviewID)
-	checkResult, err := s.decorateCheckCapability(ctx, rec, policy, agg)
+	// One read of the builders' requests and results on the stack's tips,
+	// when a policy.star's checks gate the review or a land target.
+	br, err := s.requestedFor(ctx, rec, stackTips(agg), stackPolicies(policyFile, agg)...)
+	if err != nil {
+		return nil, "", checkpolicy.Result{}, &liveStateError{"checks_state", err}
+	}
+	checkResult, err := s.decorateCheckCapability(ctx, rec, policy, agg, br)
 	if err != nil {
 		return nil, "", checkpolicy.Result{}, &liveStateError{"checks_state", err}
 	}
 	targetResults, err := s.decorateLandTargetChecks(ctx, rec, func(id string) checkpolicy.Policy {
 		return aggChecksPolicy(policyFile, agg, id)
-	}, agg)
+	}, agg, br)
 	if err != nil {
 		return nil, "", checkpolicy.Result{}, &liveStateError{"checks_state", err}
 	}
@@ -160,6 +228,7 @@ func (s *Server) liveReviewAggregate(
 	agg.Stack = s.reviewStack(ctx, rec, agg.ReviewID, agg.BranchName, agg.BaseBranch)
 	var key strings.Builder
 	v := s.viewerOf(ctx, rec, callerULID)
+	decorateVerdict(agg, checkResult, v)
 	if err := s.decorateModeration(ctx, rec, agg, v, &key); err != nil {
 		return nil, "", checkpolicy.Result{}, &liveStateError{"moderation", err}
 	}

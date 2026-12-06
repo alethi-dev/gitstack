@@ -50,6 +50,8 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/internal/server/settings"
 	"github.com/alethi-dev/gitstack/internal/server/usageping"
 	"github.com/alethi-dev/gitstack/ui/ogcard"
@@ -241,6 +243,12 @@ type Options struct {
 	ReviewAggregate func(
 		ctx context.Context, ns, name, reviewID, viewPatchset, filter, callerULID string,
 	) (*aggregate.Aggregate, string, checkpolicy.Result, error)
+
+	// ScriptChecks reads a review's per-review check results for
+	// policy.star's r.checks, so the dashboards judge each review on the
+	// same input the land gate does. Wired from
+	// httpapi.Server.ScriptCheckReader. Optional: nil reads none.
+	ScriptChecks func(ctx context.Context, rec *registry.Repo, rev *store.Review) reviewpolicy.CheckReader
 
 	// AgreeCLA records userULID agreeing to rec's CLA as base has it for
 	// review reviewID's land, blob being the file they read: the review

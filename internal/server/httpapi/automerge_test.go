@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/alethi-dev/gitstack/internal/storage/repocache/repocachetest"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -60,6 +61,8 @@ func newAutomergeServer(t *testing.T) (*httptest.Server, *Server, githubinbound.
 	ghStore := githubinbound.NewSQLiteStore(sqlDB)
 	s.WithGitHubInbound(ghStore, nil, nil, "secret")
 	s.WithChecks(ghCheckReader{ghStore})
+	wireRequested(s, sqlDB)
+	requestedByGH.Store(ghStore, s)
 	amStore := automerge.NewStore(sqlDB)
 	s.WithAutomerge(amStore)
 	ts := httptest.NewServer(s.Handler())
@@ -69,6 +72,9 @@ func newAutomergeServer(t *testing.T) (*httptest.Server, *Server, githubinbound.
 
 // seedCheck upserts a single check for sha with a monotonically-late updated_at
 // so a later call can overwrite an earlier one (the upsert keeps the newest).
+// On a newAutomergeServer's store it is also the result of a request GitStack
+// sent to the repo's builder (requestedResult), which a policy.star check
+// gates on.
 func seedCheck(t *testing.T, gh githubinbound.Store, ns, name, sha, conclusion, updatedAt string) {
 	t.Helper()
 	if err := gh.UpsertCheck(context.Background(), githubinbound.Check{
@@ -77,7 +83,13 @@ func seedCheck(t *testing.T, gh githubinbound.Store, ns, name, sha, conclusion, 
 	}); err != nil {
 		t.Fatalf("seed check: %v", err)
 	}
+	if srv, ok := requestedByGH.Load(gh); ok {
+		requestedResult(t, srv.(*Server), ns, name, sha, "ci", outcomeOf(conclusion))
+	}
 }
+
+// requestedByGH is each newAutomergeServer's server, by its GitHub store.
+var requestedByGH sync.Map
 
 func requireChecksForRepo(t *testing.T, srv *Server, ns, name string) {
 	t.Helper()

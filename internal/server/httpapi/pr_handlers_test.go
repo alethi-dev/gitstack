@@ -130,6 +130,7 @@ func newPRWriteBackServer(t *testing.T, prov githubinbound.WriteBackProvider) (*
 	if err != nil {
 		t.Fatal(err)
 	}
+	serverDBs.Store(srv, sqlDB)
 	srv.WithAdminDB(sqlDB) // share the DB so plan owner-resolution sees users/orgs
 
 	store := githubinbound.NewSQLiteStore(sqlDB)

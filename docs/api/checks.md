@@ -12,6 +12,8 @@ on-push workflows run on it.
 ```
 POST /api/v1/repos/{ns}/{name}/reviews/{id}/checks/run
 POST /api/v1/repos/{ns}/{name}/reviews/{id}/checks/cancel
+POST /api/v1/repos/{ns}/{name}/reviews/{id}/checks/rerun
+POST /api/v1/repos/{ns}/{name}/reviews/{id}/checks/{check}/rerun
 ```
 
 ## Where clients read checks
@@ -164,6 +166,51 @@ branch is deleted even when no run had
 started yet, and the tip runs again only on a new approval. There
 `can_cancel_checks` holds only while the tip's checks may still run (one
 is running, or a required one has not reported).
+
+## Rerun a check
+
+Under a `policy.star`, a check counts only through a result that answers a
+request GitStack sent, from the builder its `check()` names (`by =`, or
+the repo's only builder), on the commit it gates and under its name. A
+batch check gates on the land's top tip, a per-review check on its
+review's tip. A run started any other way (a workflow's own trigger, a
+manual run, the mirror, a fork) shows among `optional` and gates nothing.
+
+`POST .../reviews/{id}/checks/{check}/rerun` sends one check's request to
+its builder again, on the same target with the same labels: a check of
+the review that errored, failed, or stopped without a verdict. With no
+check, `POST .../reviews/{id}/checks/rerun` sends every check that
+errored. Anyone who may push to the stack may rerun.
+
+```jsonc
+{ "review_id": "R12", "reruns": [ { "check": "triage", "builder": "triage-bot", "request": "01JREQ..." } ] }
+```
+
+| code             | status | when |
+|------------------|--------|------|
+| `not_rerunnable` | 409    | Nothing matches: the check has no finished run on the review's tip, or none errored. |
+| `check_request`  | 409    | The builder refused the request (it is broken or gone). |
+| `not_open`       | 409    | The review is not open. |
+
+On `GET .../reviews/{id}`, `checks` also carries, under a `policy.star`:
+
+- each `required` row's `builder`, `review` (a per-review check's
+  review), `always`, and `reason` when no builder can run it ("no
+  builder named triage-bot");
+- `errored`, the count of required checks that errored or timed out, and
+  rows with `state` `errored`;
+- `policy_broken` when a check names a builder the repo lacks, and
+  `can_add_builder` when the caller owns the repo;
+- `advisory`, the checks a review's own new `policy.star` asks for and the
+  base's does not, requested once it is ready and never gating.
+
+The aggregate also carries `verdict` (the status bar's words: "Approved",
+"Waiting on triage", "Needs an LGTM", "Policy broken", "2 checks
+errored"), `provisional` and `approval.pending` (the checks the script
+read before they finished), and `findings`: the review's per-review
+checks' findings on its tip, at most five, blocking ones first, with
+`total`. The branch manifest's rows carry `verdict` and `provisional` with
+`signals=1`, which `gs push` prints.
 
 ## Approving CI for a contributor's lane
 

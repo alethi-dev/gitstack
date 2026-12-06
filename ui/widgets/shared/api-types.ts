@@ -156,6 +156,8 @@ export interface PolicyNeed {
   detail?: string;
   source?: PolicySource;
   block?: boolean;
+  // always: always(r) asked for it, so no check result can reach it.
+  always?: boolean;
 }
 
 // PolicySource is the policy.star line a script error points at (policy.Source).
@@ -365,6 +367,10 @@ export interface ReviewApproval {
   policy_blocked?: boolean;
   // needs: summary's pieces, its policy.star blocks marked.
   needs?: PolicyNeed[];
+  // pending: the per-review checks policy.star read before they finished;
+  // the verdict is provisional ("Waiting on triage") and needs are what it
+  // needs now.
+  pending?: string[];
 }
 
 // ReviewChecks is aggregate.Checks. state is the required-check verdict:
@@ -378,18 +384,58 @@ export interface ReviewChecks {
   // reads "missing"; show the run as starting.
   started_at?: string;
   started_tip?: string;
+  // advisory: checks the review's own new policy.star asks for and the
+  // base's does not; they never gate, so a failing one is amber.
+  advisory?: CheckRow[];
+  // errored: how many required checks errored or timed out.
+  errored?: number;
+  // policy_broken: a required check names a builder the repo lacks (its
+  // row's reason says which); can_add_builder: the viewer owns the repo.
+  policy_broken?: boolean;
+  can_add_builder?: boolean;
 }
 
 // CheckRow is one check by name; "missing" is a required check that has not
 // reported on the tip.
 export interface CheckRow {
   name: string;
-  state: "passing" | "failing" | "running" | "missing";
+  state: "passing" | "failing" | "running" | "missing" | "errored";
   url?: string;
   // detail: why a check that is not a CI run fails (the CLA check).
   detail?: string;
   // summary: the builder's one line about the result. Plain text.
   summary?: string;
+  // Under a policy.star: the builder the check is pinned to, the review a
+  // per-review check gates, whether always(r) asked for it, whether it is
+  // advisory, and why no builder can run it ("no builder named triage-bot").
+  builder?: string;
+  review?: string;
+  always?: boolean;
+  advisory?: boolean;
+  reason?: string;
+}
+
+// ReviewFindings is aggregate.Findings: the review's per-review checks'
+// findings on its tip, at most 5 in top (blocking first), and the total.
+export interface ReviewFindings {
+  top: ReviewFinding[];
+  total: number;
+}
+
+export interface ReviewFinding {
+  check: string;
+  builder?: string;
+  key: string;
+  severity: "high" | "medium" | "low";
+  path?: string;
+  line?: number;
+  message: string;
+  detail?: string;
+  blocking?: boolean;
+  dismissed?: boolean;
+  dismissed_by?: string;
+  dismissed_as?: "false_positive" | "accepted_risk" | "fixed_elsewhere";
+  dismissed_reason?: string;
 }
 
 export interface AggregateReview {
@@ -457,6 +503,13 @@ export interface AggregateReview {
   // per required check, and the other checks reported on that tip. The
   // review bar counts only required. Absent before the server layers it on.
   checks?: ReviewChecks | null;
+  // verdict: an open review's status in the status bar's words
+  // ("Approved", "Waiting on triage", "Needs an LGTM", "Policy broken",
+  // "2 checks errored"); provisional: it waits on checks policy.star read
+  // before they finished.
+  verdict?: string;
+  provisional?: boolean;
+  findings?: ReviewFindings;
   // Origin marks a PR-synced review ("github-pr"); origin_ref carries the PR
   // number. Both omitted (absent) on native reviews.
   origin?: string;

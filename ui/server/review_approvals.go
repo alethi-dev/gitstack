@@ -3,13 +3,13 @@ package server
 import (
 	"context"
 	"errors"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/policyscript"
+	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
@@ -69,7 +69,7 @@ func (f scriptsOf) of(rv *store.Review) reviewpolicy.ScriptFns {
 // memoized. ctx bounds the runs: the request's, never a shorter-lived
 // one.
 func factsScripts(ctx context.Context, facts *repoFacts, resolve func(string) (string, string, bool), prAuthors map[string][]string,
-	full func(*store.Review) (policyscript.Change, error)) scriptsOf {
+	full func(*store.Review) (policyscript.Change, error), checks func(*store.Review) reviewpolicy.CheckReader) scriptsOf {
 	var mu sync.Mutex
 	memo := map[string]reviewpolicy.ScriptFns{}
 	f := facts.landingPolicy()
@@ -93,7 +93,11 @@ func factsScripts(ctx context.Context, facts *repoFacts, resolve func(string) (s
 				return rc, nil
 			}
 		}
-		fns := reviewpolicy.ScriptFuncs(ctx, f, rv, change, func() []string { return prAuthors[rv.ReviewID] }, resolve)
+		var cr reviewpolicy.CheckReader
+		if checks != nil {
+			cr = checks(rv)
+		}
+		fns := reviewpolicy.ScriptFuncs(ctx, f, rv, change, func() []string { return prAuthors[rv.ReviewID] }, resolve, cr)
 		memo[rv.ReviewID] = fns
 		return fns
 	}
@@ -121,6 +125,15 @@ func primeFactsScripts(ctx context.Context, facts *repoFacts, scripts scriptsOf)
 
 var errPolicyChangeUnknown = errors.New("policy.star change facts not read")
 
+// scriptChecks is rec's reader of each review's r.checks (the ScriptChecks
+// option), nil without one.
+func (s *Server) scriptChecks(ctx context.Context, rec *registry.Repo) func(*store.Review) reviewpolicy.CheckReader {
+	if s.opts.ScriptChecks == nil || rec == nil {
+		return nil
+	}
+	return func(rv *store.Review) reviewpolicy.CheckReader { return s.opts.ScriptChecks(ctx, rec, rv) }
+}
+
 // fullPolicyChange reads a review of repo's whole change facts through
 // the git side (memoized there), for factsScripts.
 func (s *Server) fullPolicyChange(ctx context.Context, repo gitserver.RepoID) func(*store.Review) (policyscript.Change, error) {
@@ -133,7 +146,7 @@ func (s *Server) fullPolicyChange(ctx context.Context, repo gitserver.RepoID) fu
 
 // batchChecksPolicy is the required-checks policy a land of batch (a
 // stack's bottom-up prefix) is gated on: the facts' [checks], or with a
-// policy.star the union of the batch's check(...) names, as the land gate
+// policy.star the union of the batch's check(...) specs, as the land gate
 // takes it. A review whose script fails adds nothing; its approval shows
 // the failure.
 func batchChecksPolicy(facts *repoFacts, scripts scriptsOf, batch []*store.Review) checkpolicy.Policy {
@@ -144,21 +157,50 @@ func batchChecksPolicy(facts *repoFacts, scripts scriptsOf, batch []*store.Revie
 		}
 		return facts.Policy
 	}
-	var required []string
+	var specs []checkpolicy.Spec
 	for _, rv := range batch {
 		fn := scripts.of(rv).Script
 		if fn == nil {
 			continue
 		}
 		if res, err := fn(); err == nil {
-			for _, name := range reviewpolicy.RequiredChecks(res) {
-				if !slices.Contains(required, name) {
-					required = append(required, name)
-				}
-			}
+			specs = append(specs, reviewpolicy.CheckSpecs(res, rv)...)
 		}
 	}
-	return f.ScriptChecks(required)
+	return f.ScriptSpecs(specs)
+}
+
+// factsRequested reads rec's builders and their requests on the tips of
+// facts' stacks, once and only when asked, for the gate on a
+// policy.star's checks; nil when the repo has no builder, or no store
+// keeps requests.
+func (s *Server) factsRequested(ctx context.Context, rec *registry.Repo, facts *repoFacts) func() (checks.BuilderRequests, error) {
+	type reader interface {
+		BuilderRequests(ctx context.Context, ns, name string, shas []string) (checks.BuilderRequests, error)
+	}
+	st, ok := s.opts.Checks.(reader)
+	if !ok || rec == nil || rec.CIIntegrations == 0 || facts == nil {
+		return nil
+	}
+	var (
+		once sync.Once
+		br   checks.BuilderRequests
+		err  error
+	)
+	return func() (checks.BuilderRequests, error) {
+		once.Do(func() {
+			var tips []string
+			for _, stack := range facts.Stacks {
+				for _, rv := range stack.Reviews {
+					if tip := reviewTip(rv); tip != "" {
+						tips = append(tips, tip)
+					}
+				}
+			}
+			br, err = st.BuilderRequests(ctx, rec.Namespace, rec.Name, tips)
+		})
+		return br, err
+	}
 }
 
 // readPRAuthors reads, by review id, the accounts linked to the GitHub
@@ -268,7 +310,7 @@ func (s *Server) repoHomeApprovals(ctx context.Context, rec *registry.Repo, fact
 	resolve := s.loadDashboardUsers(ctx, []*repoFacts{facts}, []map[string]map[string]projection.LGTM{states}).resolve
 	orgMembers := s.orgApprovers(ctx, rec)
 	prAuthors := readPRAuthors(ctx, reviewpolicy.NewPRAuthors(s.opts.Users).WithReviews(s.reviewLoader(rec.RepoID())), facts)
-	scripts := factsScripts(ctx, facts, resolve, prAuthors, s.fullPolicyChange(ctx, rec.RepoID()))
+	scripts := factsScripts(ctx, facts, resolve, prAuthors, s.fullPolicyChange(ctx, rec.RepoID()), s.scriptChecks(ctx, rec))
 	primeFactsScripts(ctx, facts, scripts)
 	out := make(map[string]reviewpolicy.ApprovalStatus, len(ids))
 	for _, stack := range facts.Stacks {

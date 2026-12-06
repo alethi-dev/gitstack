@@ -162,6 +162,60 @@ func (r *arRepo) ghRef(ref string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// submitPassing lands reviewID with gs submit (and args) while it answers
+// the builder's request for build on the review's tip with a pass: under
+// policy.star only a requested result meets check("build"), so the land
+// waits on it, whether the ready line or the land asked.
+func (r *arRepo) submitPassing(reviewID string, args ...string) string {
+	r.t.Helper()
+	tip := reviewTip(r.t, r.clone, reviewID)
+	type res struct {
+		out string
+		err error
+	}
+	done := make(chan res, 1)
+	go func() {
+		out, err := runGSHome(r.srv.home, r.clone, append([]string{"submit", reviewID}, args...)...)
+		done <- res{out, err}
+	}()
+	// Answer every request for build on the tip, the ready line's and the
+	// land's, as each comes.
+	answered := map[string]bool{}
+	deadline := time.After(2 * time.Minute)
+	tick := time.NewTicker(300 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case got := <-done:
+			if got.err != nil {
+				r.t.Fatalf("gs submit %s: %v\n%s", reviewID, got.err, got.out)
+			}
+			if len(answered) == 0 {
+				r.t.Fatalf("gs submit %s landed with no build request answered", reviewID)
+			}
+			return got.out
+		case <-deadline:
+			var dbg, rv map[string]any
+			apiGetTo(r.t, r.srv, r.srv.token, "/repos/prsync/"+r.name+"/commits/"+tip+"/checks", &dbg)
+			apiGetTo(r.t, r.srv, r.srv.token, "/repos/prsync/"+r.name+"/reviews/"+reviewID, &rv)
+			r.t.Fatalf("gs submit %s did not finish; answered %v\ncommit checks %v\nreview checks %v, capabilities %v", reviewID, answered, dbg, rv["checks"], rv["capabilities"])
+		case <-tick.C:
+			var got struct {
+				Requested []arRequested `json:"requested"`
+			}
+			apiGetTo(r.t, r.srv, r.srv.token, "/repos/prsync/"+r.name+"/commits/"+tip+"/checks", &got)
+			for _, c := range got.Requested {
+				if c.Name != "build" || c.Target == "push" || answered[c.Request] {
+					continue
+				}
+				answered[c.Request] = true
+				apiAt(r.t, r.srv.apiURL, http.MethodPost, r.hookToken, "/repos/prsync/"+r.name+"/commits/"+tip+"/checks",
+					map[string]any{"request": c.Request, "name": "build", "outcome": "pass"}, nil)
+			}
+		}
+	}
+}
+
 // mainTip is GitStack's main.
 func (r *arRepo) mainTip() string {
 	out := mustRunHome(r.t, r.srv.home, r.clone, "git", "ls-remote", "origin", "refs/heads/main")
@@ -194,8 +248,7 @@ func (r *arRepo) land(file, title string) (reviewID, landed string) {
 		r.t.Fatalf("gs commit --review printed no review id")
 	}
 	reviewID = m[1]
-	r.report(reviewTip(r.t, r.clone, reviewID), "success")
-	if out := r.gs("submit", reviewID); !strings.Contains(out, "submitted "+reviewID) {
+	if out := r.submitPassing(reviewID); !strings.Contains(out, "submitted "+reviewID) {
 		r.t.Fatalf("gs submit %s:\n%s", reviewID, out)
 	}
 	landed = r.mainTip()
@@ -221,8 +274,7 @@ func (r *arRepo) landRebase(title string, files ...string) (reviewID, landed str
 		r.t.Fatalf("gs review create printed no review id")
 	}
 	reviewID = m[1]
-	r.report(reviewTip(r.t, r.clone, reviewID), "success")
-	if out := r.gs("submit", reviewID, "--rebase"); !strings.Contains(out, "submitted "+reviewID) {
+	if out := r.submitPassing(reviewID, "--rebase"); !strings.Contains(out, "submitted "+reviewID) {
 		r.t.Fatalf("gs submit %s --rebase:\n%s", reviewID, out)
 	}
 	landed = r.mainTip()

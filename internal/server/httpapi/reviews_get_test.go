@@ -125,6 +125,7 @@ func TestAggregateReviewETagTracksChecksWithoutMutatingCache(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	requestedResult(t, srv, "tester", "demo", tip, "build", outcomeOf(""))
 	pending := authedGet(t, ts.URL+"/api/v1/repos/tester/demo/reviews/R1")
 	if pending.StatusCode != http.StatusOK {
 		t.Fatalf("pending status = %d", pending.StatusCode)
@@ -138,6 +139,7 @@ func TestAggregateReviewETagTracksChecksWithoutMutatingCache(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	requestedResult(t, srv, "tester", "demo", tip, "build", outcomeOf("success"))
 	success := authedGetWithETag(t, ts.URL+"/api/v1/repos/tester/demo/reviews/R1", pendingETag)
 	if success.StatusCode != http.StatusOK {
 		t.Fatalf("success transition status = %d; want 200", success.StatusCode)

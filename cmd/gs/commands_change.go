@@ -80,6 +80,7 @@ func pushCommand() *cli.Command {
 		Flags: []cli.Flag{
 			&cli.BoolFlag{Name: "force", Usage: "force-with-lease the branch (rarely needed)"},
 			&cli.BoolFlag{Name: "manifest-only", Usage: "push only the manifest ref (plumbing)", Hidden: true},
+			&cli.BoolFlag{Name: "wait", Usage: "wait for provisional verdicts to settle (at most 10 minutes)"},
 			allowDirtyFlag(),
 			// Tags go through gs tag; these only say so.
 			&cli.BoolFlag{Name: "tags", Hidden: true},
@@ -683,9 +684,25 @@ func pushAction(ctx context.Context, c *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	printPushResult(newRenderer(c, os.Stdout), res, c.Bool("manifest-only"))
+	out := newRenderer(c, os.Stdout)
+	printPushResult(out, res, c.Bool("manifest-only"))
 	if cerr == nil && repo != "" {
-		applyPendingAutomerge(ctx, reviewclient.New(cfg), wd, repo)
+		client := reviewclient.New(cfg)
+		applyPendingAutomerge(ctx, client, wd, repo)
+		if !c.Bool("manifest-only") && !res.NoManifest {
+			// Each review's verdict, in the web's words; the push does not
+			// wait for checks unless asked to.
+			fetch := func(ctx context.Context) ([]reviewclient.ReviewSummary, error) {
+				bm, err := reviewclient.FetchBranchWithSignals(ctx, client, repo, res.Branch)
+				if err != nil {
+					return nil, err
+				}
+				return bm.Reviews, nil
+			}
+			if err := reportVerdicts(ctx, out, out.Out(), fetch, c.Bool("wait")); err != nil {
+				return err
+			}
+		}
 	}
 	return emitJSON(doc, pushResultJSON(res))
 }

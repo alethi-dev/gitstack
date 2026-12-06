@@ -24,7 +24,7 @@ func funcsInput(t *testing.T, f File, change func() (ReviewChange, error), reads
 		}
 	}
 	in := ApprovalInput{Repo: approvalsRepo, Review: rev, LGTMs: state, ResolveUser: resolveTest}
-	in = ScriptFuncs(context.Background(), f, rev, counted, nil, resolveTest).Into(in)
+	in = ScriptFuncs(context.Background(), f, rev, counted, nil, resolveTest, nil).Into(in)
 	return in
 }
 
@@ -183,7 +183,7 @@ func TestScriptFuncsReadsTheFullChangeOnAMiss(t *testing.T) {
 		change := func() (ReviewChange, error) {
 			return ReviewChange{Change: light, Full: func() (policyscript.Change, error) { fulls++; return whole, fullErr }}, nil
 		}
-		fns := ScriptFuncs(context.Background(), f, rev, change, nil, resolveTest)
+		fns := ScriptFuncs(context.Background(), f, rev, change, nil, resolveTest, nil)
 		res, err := fns.Script()
 		if again, err2 := fns.Script(); !reflect.DeepEqual(again, res) || !errors.Is(err2, err) {
 			t.Errorf("second call = %v, %v; want the first", again, err2)
@@ -250,7 +250,7 @@ func TestPrimeScripts(t *testing.T) {
 			// A review whose change can't be read is left to its Script.
 			change = func() (ReviewChange, error) { return ReviewChange{}, errors.New("git down") }
 		}
-		fns = append(fns, ScriptFuncs(context.Background(), f, rev, change, nil, resolveTest))
+		fns = append(fns, ScriptFuncs(context.Background(), f, rev, change, nil, resolveTest, nil))
 	}
 	PrimeScripts(context.Background(), f, fns)
 	if c.calls != compiles+1 || c.inputs != 2 || fulls != 2 {

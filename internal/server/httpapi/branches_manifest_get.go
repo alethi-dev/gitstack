@@ -16,6 +16,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo"
+	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/projection"
@@ -145,6 +146,15 @@ func (s *Server) handleBranchesManifestGet(w http.ResponseWriter, r *http.Reques
 			}
 			reviews[i].OpenThreads = &sig.OpenThreads
 			reviews[i].Approval = s.apiApprovalFor(r.Context(), repoRec, policyFile, orgMembers, caller, rev, sig.LGTMs, prs, scripts[rev.ReviewID])
+			if a := reviews[i].Approval; a != nil {
+				if res, err := scripts.result(rev); err == nil {
+					a.Pending = res.Pending
+				}
+				reviews[i].Verdict, reviews[i].Provisional = aggregate.Verdict(aggregate.VerdictInput{
+					Approved: a.Approved, PolicyBlocked: a.BlockedBy == reviewpolicy.CodePolicyBlocked,
+					Needs: a.Needs, Summary: a.Summary, Pending: a.Pending, Checks: state,
+				})
+			}
 		}
 	}
 	resp := map[string]any{
@@ -331,7 +341,7 @@ func (s *Server) reviewsScripts(ctx context.Context, repoRec *registry.Repo, pol
 		}
 		rs := reviewScript{touches: s.onceTouches(ctx, repoRec, rev), resolve: resolve}
 		rs.ScriptFns = reviewpolicy.ScriptFuncs(ctx, policyFile, rev, s.reviewChange(ctx, repoRec, policyFile, rev, rs.touches),
-			func() []string { return prAuthors.Of(ctx, rev) }, resolve)
+			func() []string { return prAuthors.Of(ctx, rev) }, resolve, s.ScriptCheckReader(ctx, repoRec, rev))
 		out[rev.ReviewID] = rs
 	}
 	return out

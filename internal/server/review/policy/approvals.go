@@ -316,7 +316,8 @@ func (s ApprovalStatus) Summary() string { return strings.Join(s.Missing(), "; "
 // surface that lists it short: a few words naming it ("Needs an LGTM",
 // "Migration edited") and what it is about, scannable (a path, a place in
 // policy.star, a group, "1 of 2"). Detail and Source say more when asked.
-// Block: it is a policy.star block, which no LGTM clears.
+// Block: it is a policy.star block, which no LGTM clears. Always: the
+// script's always(r) asked for it, a floor no check result can reach.
 type Need struct {
 	Text   string  `json:"text"`
 	Name   string  `json:"name,omitempty"`
@@ -324,6 +325,7 @@ type Need struct {
 	Detail string  `json:"detail,omitempty"`
 	Source *Source `json:"source,omitempty"`
 	Block  bool    `json:"block,omitempty"`
+	Always bool    `json:"always,omitempty"`
 }
 
 // Source is the line of a policy.star a failure points at.

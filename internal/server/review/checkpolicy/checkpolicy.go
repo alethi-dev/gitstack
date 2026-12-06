@@ -14,6 +14,11 @@ import (
 type Policy struct {
 	Enabled  bool
 	Required []string
+	// Specs are a policy.star's check() requirements behind Required,
+	// each pinned to its builder and the commit it gates on. With Specs
+	// only requested results gate (EvaluateRequested); Required stays
+	// their names, for what a land records.
+	Specs []Spec
 }
 type State string
 
@@ -37,6 +42,19 @@ type Result struct {
 	// it. It blocks a land like a missing check, unless a check is still
 	// running (pending: the wait goes on) or one failed.
 	NoResult []string
+	// Errored are the requested checks whose builder broke or did not
+	// report by the request's deadline (EvaluateRequested): they block as
+	// a failure does, and a rerun sends their request again. Failing
+	// leaves them out.
+	Errored []string
+	// Broken are the requested checks no builder can run (a by= naming
+	// none): missing for good until the policy or the builders change.
+	Broken []string
+	// Rows are each requested check's standing, advisory ones included;
+	// nil for a verdict on reported names (Evaluate).
+	Rows []Row
+	// Requested: the verdict is on requested results (EvaluateRequested).
+	Requested bool
 }
 
 // NewPolicy is the Policy enabled or not, with required trimmed,

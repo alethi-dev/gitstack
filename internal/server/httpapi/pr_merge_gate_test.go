@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/alethi-dev/gitstack/internal/gittest"
+	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/githubapp"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
@@ -220,6 +221,7 @@ func TestPRMergeHeldToRequiredChecks(t *testing.T) {
 	t.Parallel()
 	f := newPRCLAFixture(t, star(`check("build")`))
 	f.srv.WithChecks(ghCheckReader{f.gstore})
+	wireRequested(f.srv, dbOf(t, f.srv))
 	prov := f.wb
 	_, wesToken := f.addPRWriter(t, "wes")
 
@@ -249,6 +251,7 @@ func TestPRMergeHeldToRequiredChecks(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	requestedResult(t, f.srv, "root", "site", f.head, "build", checks.OutcomeFail)
 	if got := f.mergeAs(t, wesToken, `{}`); got != "409 checks_failed" {
 		t.Fatalf("merge with a failing check = %q; want 409 checks_failed", got)
 	}
@@ -258,6 +261,7 @@ func TestPRMergeHeldToRequiredChecks(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	requestedResult(t, f.srv, "root", "site", f.head, "build", checks.OutcomePass)
 	if !f.canMergePR(t, wesToken) {
 		t.Fatal("can_merge_pr = false with required checks passing")
 	}

@@ -8,12 +8,12 @@ import (
 	"testing"
 )
 
-// A required step check (buildkite:ci/lint, a keyed step of the sandbox/ci
-// pipeline) gates the land on its own. A failed step refuses the land
+// A required step check (lint, a keyed step of the sandbox/ci pipeline,
+// which a request names by its step key) gates the land on its own. A failed step refuses the land
 // without a retry; gs review ci retries the failed job, and the land goes
 // through once the retry passes.
 func TestBuildkiteStepChecksGateTheLand(t *testing.T) {
-	repo, clone := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.star": starOf(`check("buildkite:ci/lint")`)})
+	repo, clone := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.star": starOf(`check("lint")`)})
 	connectBuildkite(t, repo)
 	mustGitIn(t, clone, "checkout", "-q", "-b", "feat")
 	commitNewFile(t, clone, "a.txt", "a\n", "add a")

@@ -398,6 +398,10 @@ func (s *Server) registerReviewRoutes(r chi.Router) {
 		r.With(s.requireCIApprover).Post("/ci", s.handleReviewsCI)
 		r.With(s.requirePerm(authz.PermWrite)).Post("/checks/run", s.handleReviewsChecksRun)
 		r.With(s.requirePerm(authz.PermWrite)).Post("/checks/cancel", s.handleReviewsChecksCancel)
+		// A policy.star check's request sent again: one check, or every
+		// errored one. Whoever may push to the stack reruns.
+		r.With(s.requireWriteOrOwnLane(reviewStack)).Post("/checks/rerun", s.handleReviewsCheckRerun)
+		r.With(s.requireWriteOrOwnLane(reviewStack)).Post("/checks/{check}/rerun", s.handleReviewsCheckRerun)
 		r.With(s.requirePerm(authz.PermWrite)).Post("/automerge", s.handleReviewsAutomerge)
 		r.With(s.requireWriteOrOwnLane(reviewStack)).Post("/abandon", s.handleReviewsAbandon)
 		r.With(s.requireWriteOrOwnLane(reviewStack)).Post("/abandon_stack", s.handleReviewsAbandonStack)

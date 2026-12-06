@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -392,6 +393,17 @@ type landApprovals struct {
 	// owner may land it past a policy.star that fails on its reviews
 	// (reviewpolicy.ApprovalInput.ScriptFix).
 	ScriptFix bool
+	// Checks reads a review's per-review check results for r.checks
+	// (Server.ScriptCheckReader); nil reads none.
+	Checks func(rev *store.Review) reviewpolicy.CheckReader
+}
+
+// checksOf is rev's r.checks reader under ap, nil when ap reads none.
+func (ap landApprovals) checksOf(rev *store.Review) reviewpolicy.CheckReader {
+	if ap.Checks == nil {
+		return nil
+	}
+	return ap.Checks(rev)
 }
 
 // landFixesScript reports whether a land of reviews changes policy.star:
@@ -463,7 +475,7 @@ func approvalLandErr(ctx context.Context, repoRec *registry.Repo, rev *store.Rev
 		return &landing.LandErr{Status: 500, Code: "pr_author_lookup", Msg: err.Error(),
 			Details: map[string]any{"review_id": rev.ReviewID}}
 	}
-	fns := reviewpolicy.ScriptFuncs(ctx, ap.File, rev, landChange(ap.File, facts), func() []string { return prAuthors }, ap.Resolve)
+	fns := reviewpolicy.ScriptFuncs(ctx, ap.File, rev, landChange(ap.File, facts), func() []string { return prAuthors }, ap.Resolve, ap.checksOf(rev))
 	if ap.Scripts != nil {
 		ap.Scripts[rev.ReviewID] = fns.Script
 	}
@@ -519,13 +531,22 @@ func checksAllowLand(ctx context.Context, reported checks.Reader, policy checkpo
 		}
 	}
 	byCommit, err := reported.ChecksForCommits(ctx, ns, name, checkTips)
+	var br checks.BuilderRequests
+	if err == nil && policy.Requested() {
+		// Under a policy.star only requested results gate, each from the
+		// builder the script names: a batch check on this tip, the batch's
+		// top, a per-review check on its review's tip.
+		if st, ok := reported.(builderRequestReader); ok {
+			br, err = st.BuilderRequests(ctx, ns, name, checkpolicy.RequestedTips(policy, tip))
+		}
+	}
 	if err != nil {
 		// Fail closed: if we can't read check state we don't land, matching
 		// the LGTM-state error handling above.
 		return &landing.LandErr{Status: 500, Code: "checks_state", Msg: err.Error(),
 			Details: map[string]any{"review_id": rev.ReviewID}}
 	}
-	result := checkpolicy.Evaluate(policy, byCommit[tip])
+	result := checkpolicy.EvaluateFor(policy, byCommit[tip], br, tip)
 	details := map[string]any{"review_id": rev.ReviewID}
 	if lane {
 		// A lane is never on the mirror, so its checks run only through
@@ -537,9 +558,19 @@ func checksAllowLand(ctx context.Context, reported checks.Reader, policy checkpo
 	}
 	switch result.State {
 	case checkpolicy.StateFailure:
-		details["checks"] = result.Failing
+		details["checks"] = append(slices.Clone(result.Failing), result.Errored...)
 		details["required_action"] = "fix the failing checks, or use --skip-checks as an owner"
-		return &landing.LandErr{Status: 409, Code: "checks_failed", Msg: "required checks are failing", Details: details}
+		msg := "required checks are failing"
+		if len(result.Errored) > 0 {
+			// A builder broke or ran out of time: no verdict on the code,
+			// and a rerun sends the request again.
+			details["errored"] = result.Errored
+			details["required_action"] = "rerun the checks that errored, fix the failing ones, or use --skip-checks as an owner"
+			if len(result.Failing) == 0 {
+				msg = "required checks errored"
+			}
+		}
+		return &landing.LandErr{Status: 409, Code: "checks_failed", Msg: msg, Details: details}
 	case checkpolicy.StatePending:
 		details["checks"] = result.Pending
 		details["required_action"] = "wait for required checks to finish"
@@ -552,6 +583,16 @@ func checksAllowLand(ctx context.Context, reported checks.Reader, policy checkpo
 			details["no_result"] = result.NoResult
 		}
 		details["required_action"] = "wait for CI to report checks for the exact review tip"
+		if len(result.Broken) > 0 {
+			// No builder can run them: the land waits for good until the
+			// policy or the repo's builders change.
+			details["broken"] = result.Broken
+			details["required_action"] = "add the builder " + policyscript.Path + " names in the repo's settings, or fix " + policyscript.Path
+			if brokenMsg(result) == "policy broken: no builder" {
+				details["required_action"] = "add a builder in the repo's settings to run " + policyscript.Path + "'s checks"
+			}
+			return &landing.LandErr{Status: 409, Code: "checks_missing", Msg: brokenMsg(result), Details: details}
+		}
 		if lane {
 			details["required_action"] = "land it as a writer: the land runs the lane's CI, then lands once it passes"
 		}
@@ -568,7 +609,7 @@ func checksAllowLand(ctx context.Context, reported checks.Reader, policy checkpo
 				continue
 			}
 			upperTip := upper.Patchsets[len(upper.Patchsets)-1].TipSHA
-			if checkpolicy.Evaluate(policy, byCommit[upperTip]).State == checkpolicy.StateSuccess {
+			if !result.Requested && checkpolicy.Evaluate(policy, byCommit[upperTip]).State == checkpolicy.StateSuccess {
 				details["tested_boundary_review_id"] = upper.ReviewID
 				break
 			}
@@ -576,6 +617,21 @@ func checksAllowLand(ctx context.Context, reported checks.Reader, policy checkpo
 		return &landing.LandErr{Status: 409, Code: "checks_missing", Msg: "required checks have not reported for this review tip", Details: details}
 	}
 	return nil
+}
+
+// brokenMsg is the refusal of a land whose policy asks for a check no
+// builder can run: "policy broken: no builder named triage-bot".
+func brokenMsg(result checkpolicy.Result) string {
+	var reasons []string
+	for _, row := range result.Rows {
+		if row.Reason != "" && !row.Advisory && !slices.Contains(reasons, row.Reason) {
+			reasons = append(reasons, row.Reason)
+		}
+	}
+	if len(reasons) == 0 {
+		return "required checks have no builder to run them"
+	}
+	return "policy broken: " + strings.Join(reasons, "; ")
 }
 
 // pendingPushes answers whether a mirror push of a branch is queued or

@@ -75,6 +75,94 @@ func (q *Queries) GetCheckResult(ctx context.Context, arg GetCheckResultParams) 
 	return i, err
 }
 
+const listBuilderRequestsForCommits = `-- name: ListBuilderRequestsForCommits :many
+SELECT i.id AS builder_id, i.name AS builder_name, i.kind AS builder_kind, i.status AS builder_status,
+       COALESCE(q.id, '')::text AS request_id,
+       COALESCE(q.sha, '')::text AS request_sha,
+       COALESCE(q.target, '')::text AS request_target,
+       COALESCE(q.checks_json, '[]')::text AS request_checks_json,
+       (q.id IS NOT NULL AND (q.state = 'cancelled' OR q.cancel_state <> ''))::boolean AS request_cancelled,
+       COALESCE(r.check_name, '')::text AS result_check,
+       COALESCE(r.outcome, '')::text AS result_outcome,
+       COALESCE(r.summary, '')::text AS result_summary,
+       COALESCE(r.url, '')::text AS result_url,
+       COALESCE(r.updated_at, '')::text AS result_updated_at
+FROM integrations i
+JOIN repos rp ON rp.id = i.repo_id
+LEFT JOIN check_requests q ON q.integration_id = i.id
+    AND q.sha = ANY(ARRAY(SELECT json_array_elements_text($1::json)))
+LEFT JOIN check_results r ON r.request_id = q.id
+WHERE rp.namespace = $2 AND rp.name = $3 AND i.job = 'ci'
+ORDER BY i.id ASC, q.created_at DESC, q.id DESC, r.check_name ASC
+`
+
+type ListBuilderRequestsForCommitsParams struct {
+	CommitShas TextList
+	Namespace  string
+	Name       string
+}
+
+type ListBuilderRequestsForCommitsRow struct {
+	BuilderID         string
+	BuilderName       string
+	BuilderKind       string
+	BuilderStatus     string
+	RequestID         string
+	RequestSha        string
+	RequestTarget     string
+	RequestChecksJson string
+	RequestCancelled  bool
+	ResultCheck       string
+	ResultOutcome     string
+	ResultSummary     string
+	ResultUrl         string
+	ResultUpdatedAt   string
+}
+
+// A repo's builders, each with its check requests on any of the commits
+// and the results that answer them: one row per builder, request and
+// result, the request and result columns empty where there is none.
+// Only a result that answers a request gates a policy.star check, and
+// only from the builder the script names, so the gate reads builders,
+// requests and results together in one read. Newest request first.
+func (q *Queries) ListBuilderRequestsForCommits(ctx context.Context, arg ListBuilderRequestsForCommitsParams) ([]ListBuilderRequestsForCommitsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listBuilderRequestsForCommits, arg.CommitShas, arg.Namespace, arg.Name)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBuilderRequestsForCommitsRow{}
+	for rows.Next() {
+		var i ListBuilderRequestsForCommitsRow
+		if err := rows.Scan(
+			&i.BuilderID,
+			&i.BuilderName,
+			&i.BuilderKind,
+			&i.BuilderStatus,
+			&i.RequestID,
+			&i.RequestSha,
+			&i.RequestTarget,
+			&i.RequestChecksJson,
+			&i.RequestCancelled,
+			&i.ResultCheck,
+			&i.ResultOutcome,
+			&i.ResultSummary,
+			&i.ResultUrl,
+			&i.ResultUpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCheckResultsForRequests = `-- name: ListCheckResultsForRequests :many
 SELECT request_id, check_name, repo_id, integration_id, commit_sha, outcome, labels_json, findings_json, summary, url, external_id, updates, started_at, completed_at, updated_at FROM check_results
 WHERE request_id = ANY(ARRAY(SELECT json_array_elements_text($1::json)))
@@ -154,6 +242,45 @@ func (q *Queries) RequestOfCheck(ctx context.Context, arg RequestOfCheckParams) 
 	var request_id string
 	err := row.Scan(&request_id)
 	return request_id, err
+}
+
+const reviewChecksVersion = `-- name: ReviewChecksVersion :one
+SELECT (
+    (SELECT count(*) FROM check_requests q
+     WHERE q.repo_id = $1 AND q.target = 'review'
+       AND q.review_id = ANY(ARRAY(SELECT json_array_elements_text($2::json))))::text
+    || ':' || COALESCE((SELECT max(q.updated_at)::text FROM check_requests q
+     WHERE q.repo_id = $1 AND q.target = 'review'
+       AND q.review_id = ANY(ARRAY(SELECT json_array_elements_text($2::json)))), '')
+    || ':' || (SELECT count(*) FROM check_results r JOIN check_requests q ON q.id = r.request_id
+     WHERE q.repo_id = $1 AND q.target = 'review'
+       AND q.review_id = ANY(ARRAY(SELECT json_array_elements_text($2::json))))::text
+    || ':' || COALESCE((SELECT max(r.updated_at) FROM check_results r JOIN check_requests q ON q.id = r.request_id
+     WHERE q.repo_id = $1 AND q.target = 'review'
+       AND q.review_id = ANY(ARRAY(SELECT json_array_elements_text($2::json)))), '')
+    || ':' || (SELECT count(*) FROM finding_dismissals d
+     WHERE d.repo_id = $1
+       AND d.review_id = ANY(ARRAY(SELECT json_array_elements_text($2::json))))::text
+    || ':' || COALESCE((SELECT max(d.created_at) FROM finding_dismissals d
+     WHERE d.repo_id = $1
+       AND d.review_id = ANY(ARRAY(SELECT json_array_elements_text($2::json)))), '')
+)::text AS version
+`
+
+type ReviewChecksVersionParams struct {
+	RepoID    string
+	ReviewIds TextList
+}
+
+// A stamp of what policy.star reads as r.checks for some reviews: their
+// per-review check requests (a new one, a cancel), the results that
+// answer them, and their findings' dismissals. A cached verdict whose
+// script read r.checks holds while the stamp does.
+func (q *Queries) ReviewChecksVersion(ctx context.Context, arg ReviewChecksVersionParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, reviewChecksVersion, arg.RepoID, arg.ReviewIds)
+	var version string
+	err := row.Scan(&version)
+	return version, err
 }
 
 const upsertCheckResult = `-- name: UpsertCheckResult :exec

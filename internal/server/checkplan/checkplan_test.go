@@ -36,6 +36,13 @@ func specs(names ...string) []connect.CheckSpec {
 	return out
 }
 
+// advised is r with an advisory batch bench (gha) and per-review summary
+// (triage-bot), as a review that changes policy.star asks for them.
+func advised(r Review) Review {
+	r.Advisory = []policyscript.Requirement{batch("bench", "gha"), perReview("summary", "triage-bot")}
+	return r
+}
+
 var (
 	gha    = Builder{ID: "01GHA", Name: "gha"}
 	triage = Builder{ID: "01TRIAGE", Name: "triage-bot"}
@@ -163,6 +170,43 @@ func TestCompute(t *testing.T) {
 				{ID: "q2", Builder: gha.ID, Target: connect.TargetBatch, SHA: "R2-tip", Checks: []string{"lint"}},
 			}},
 			want: Plan{Cancels: []string{"q2"}},
+		},
+		{
+			name: "a ready review's advisory checks are asked on its own tip and range, besides the line's",
+			st:   Stack{Reviews: []Review{advised(r1), r2}, Ready: 2, Builders: builders},
+			want: Plan{Sends: []Send{
+				{Builder: gha.ID, Target: batchTarget("R2-tip"), Checks: specs("lint", "e2e")},
+				{Builder: triage.ID, Target: reviewTarget(r1), Checks: specs("summary")},
+				{Builder: gha.ID, Target: batchTarget("R1-tip"), Checks: specs("bench")},
+				{Builder: triage.ID, Target: reviewTarget(r2), Checks: []connect.CheckSpec{{Name: "triage", Labels: []string{"docs-only"}}}},
+			}},
+		},
+		{
+			name: "an advisory check on the line's tip joins the line's request",
+			st:   Stack{Reviews: []Review{r1, advised(r2)}, Ready: 2, Builders: builders},
+			want: Plan{Sends: []Send{
+				{Builder: gha.ID, Target: batchTarget("R2-tip"), Checks: specs("lint", "e2e", "bench")},
+				{Builder: triage.ID, Target: reviewTarget(r2), Checks: []connect.CheckSpec{{Name: "triage", Labels: []string{"docs-only"}}, {Name: "summary"}}},
+			}},
+		},
+		{
+			name: "an advisory check asked once on a tip is not asked again, and stays",
+			st: Stack{Reviews: []Review{advised(r1), r2}, Ready: 2, Builders: builders, Requested: []Request{
+				{ID: "q1", Builder: gha.ID, Target: connect.TargetBatch, SHA: "R1-tip", Checks: []string{"bench"}},
+				{ID: "q2", Builder: gha.ID, Target: connect.TargetBatch, SHA: "R2-tip", Checks: []string{"lint", "e2e"}},
+				{ID: "q3", Builder: triage.ID, Target: connect.TargetReview, Review: "R2", SHA: "R2-tip", Checks: []string{"triage"}},
+				{ID: "q4", Builder: triage.ID, Target: connect.TargetReview, Review: "R1", SHA: "R1-tip", Checks: []string{"summary"}},
+			}},
+			want: Plan{},
+		},
+		{
+			name: "a draft's advisory checks are cancelled with the rest of what it wanted",
+			st: Stack{Reviews: []Review{r1, advised(r2)}, Ready: 1, Held: 1, Builders: builders, Requested: []Request{
+				{ID: "q1", Builder: gha.ID, Target: connect.TargetBatch, SHA: "R1-tip", Checks: []string{"lint"}},
+				{ID: "q2", Builder: gha.ID, Target: connect.TargetBatch, SHA: "R2-tip", Checks: []string{"bench"}},
+				{ID: "q3", Builder: triage.ID, Target: connect.TargetReview, Review: "R2", SHA: "R2-tip", Checks: []string{"summary"}},
+			}},
+			want: Plan{Cancels: []string{"q2", "q3"}},
 		},
 	}
 	for _, tc := range cases {

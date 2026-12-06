@@ -42,10 +42,16 @@ func (s *Server) loadPolicyFile(ctx context.Context, rec *registry.Repo) (review
 
 // aggChecksPolicy is the required-checks policy for a land through review
 // reviewID of agg's stack: f.Checks, or with a policy.star the check(...)
-// names the aggregate collected for it (Aggregate.ScriptChecks).
+// names the aggregate collected for it (Aggregate.ScriptChecks), and for
+// an open review the specs behind them (Aggregate.ScriptSpecs), so only
+// requested results gate.
 func aggChecksPolicy(f reviewpolicy.File, agg *aggregate.Aggregate, reviewID string) checkpolicy.Policy {
 	if !f.HasScript() || agg == nil {
 		return f.Checks
+	}
+	if specs, ok := agg.ScriptSpecs[reviewID]; ok {
+		// An open review: each check pinned to its builder and commit.
+		return f.ScriptSpecs(specs)
 	}
 	return f.ScriptChecks(agg.ScriptChecks[reviewID])
 }
@@ -74,6 +80,10 @@ func (s *Server) reviewsChecksStates(ctx context.Context, rec *registry.Repo, po
 			return nil, err
 		}
 	}
+	br, err := s.requestedFor(ctx, rec, want, policies...)
+	if err != nil {
+		return nil, err
+	}
 	for i, tip := range tips {
 		switch {
 		case !policies[i].Enabled:
@@ -81,7 +91,7 @@ func (s *Server) reviewsChecksStates(ctx context.Context, rec *registry.Repo, po
 		case tip == "" || s.checks == nil:
 			out[i] = checkpolicy.Result{State: checkpolicy.StateMissing}
 		default:
-			out[i] = checkpolicy.Evaluate(policies[i], byCommit[tip])
+			out[i] = checkpolicy.EvaluateFor(policies[i], byCommit[tip], br, tip)
 		}
 	}
 	return out, nil
@@ -90,7 +100,7 @@ func (s *Server) reviewsChecksStates(ctx context.Context, rec *registry.Repo, po
 // reviewTipChecks is the required-check verdict on a review's tip plus
 // every check reported on it, required or not. It reads the checks even
 // when no check is required, since the review bar lists them.
-func (s *Server) reviewTipChecks(ctx context.Context, rec *registry.Repo, policy checkpolicy.Policy, tip string) (checkpolicy.Result, []checks.Check, error) {
+func (s *Server) reviewTipChecks(ctx context.Context, rec *registry.Repo, policy checkpolicy.Policy, tip string, br checks.BuilderRequests) (checkpolicy.Result, []checks.Check, error) {
 	var reported []checks.Check
 	if tip != "" && s.checks != nil {
 		byCommit, err := s.checks.ChecksForCommits(ctx, rec.Namespace, rec.Name, []string{tip})
@@ -101,11 +111,12 @@ func (s *Server) reviewTipChecks(ctx context.Context, rec *registry.Repo, policy
 	}
 	switch {
 	case !policy.Enabled:
-		return checkpolicy.Result{State: checkpolicy.StateDisabled}, reported, nil
+		// Advisory checks alone still list their rows.
+		return checkpolicy.EvaluateFor(policy, reported, br, tip), reported, nil
 	case tip == "" || s.checks == nil:
 		return checkpolicy.Result{State: checkpolicy.StateMissing}, reported, nil
 	}
-	return checkpolicy.Evaluate(policy, reported), reported, nil
+	return checkpolicy.EvaluateFor(policy, reported, br, tip), reported, nil
 }
 
 // decorateCheckCapability adds live CI state after the git-derived aggregate
@@ -113,7 +124,7 @@ func (s *Server) reviewTipChecks(ctx context.Context, rec *registry.Repo, policy
 // summary the review bar counts from, from the same result. Checks live in
 // the app database rather than review refs, so this belongs at the HTTP composition
 // boundary.
-func (s *Server) decorateCheckCapability(ctx context.Context, rec *registry.Repo, policy checkpolicy.Policy, agg *aggregate.Aggregate) (checkpolicy.Result, error) {
+func (s *Server) decorateCheckCapability(ctx context.Context, rec *registry.Repo, policy checkpolicy.Policy, agg *aggregate.Aggregate, br checks.BuilderRequests) (checkpolicy.Result, error) {
 	if agg == nil {
 		return checkpolicy.Result{State: checkpolicy.StateDisabled}, nil
 	}
@@ -123,7 +134,7 @@ func (s *Server) decorateCheckCapability(ctx context.Context, rec *registry.Repo
 	if ps := agg.Patchsets; len(ps) > 0 {
 		tip = ps[len(ps)-1].TipSHA
 	}
-	result, reported, err := s.reviewTipChecks(ctx, rec, policy, tip)
+	result, reported, err := s.reviewTipChecks(ctx, rec, policy, tip, br)
 	if err != nil {
 		return checkpolicy.Result{}, err
 	}
@@ -155,7 +166,7 @@ func (s *Server) decorateCheckCapability(ctx context.Context, rec *registry.Repo
 // what landing through it needs). Tips come from the branch manifest. It
 // returns the per-target results in target order so the response ETag can
 // cover them.
-func (s *Server) decorateLandTargetChecks(ctx context.Context, rec *registry.Repo, policyFor func(reviewID string) checkpolicy.Policy, agg *aggregate.Aggregate) ([]checkpolicy.Result, error) {
+func (s *Server) decorateLandTargetChecks(ctx context.Context, rec *registry.Repo, policyFor func(reviewID string) checkpolicy.Policy, agg *aggregate.Aggregate, br checks.BuilderRequests) ([]checkpolicy.Result, error) {
 	if agg == nil || len(agg.Capabilities.LandTargets) == 0 {
 		return nil, nil
 	}
@@ -165,7 +176,7 @@ func (s *Server) decorateLandTargetChecks(ctx context.Context, rec *registry.Rep
 			return s.checks.ChecksForCommits(ctx, rec.Namespace, rec.Name, shas)
 		}
 	}
-	byID, ordered, err := aggregate.LandTargetCheckResults(agg, policyFor, checksFor)
+	byID, ordered, err := aggregate.LandTargetCheckResults(agg, policyFor, checksFor, br)
 	if err != nil {
 		return nil, err
 	}
@@ -328,6 +339,8 @@ func reviewResponseETag(base string, result checkpolicy.Result, targets ...check
 			strings.Join(res.Failing, "\x00"),
 			strings.Join(res.Missing, "\x00"),
 			strings.Join(res.NoResult, "\x00"),
+			strings.Join(res.Errored, "\x00"),
+			strings.Join(res.Broken, "\x00"),
 		} {
 			h.Write([]byte(part))
 			h.Write([]byte{0xff})

@@ -70,6 +70,7 @@ func TestReviewPageSeedsAPIAggregate(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
+				requestedResult(t, srv, "tester", "demo", tip, "build", outcomeOf(""))
 			}
 
 			srv.sessions.Put(context.Background(), "sess-tester", sessions.Session{
@@ -146,6 +147,7 @@ func TestReviewPageSeedsAPIAggregate(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
+				requestedResult(t, srv, "tester", "demo", tip, "build", outcomeOf("success"))
 				changed := authedGetWithETag(t, apiURL, props.InitialAggregateEtag)
 				if changed.StatusCode != http.StatusOK {
 					changed.Body.Close()

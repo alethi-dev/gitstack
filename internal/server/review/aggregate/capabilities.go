@@ -11,6 +11,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/projection"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
@@ -762,7 +763,7 @@ func scriptFuncsOf(ctx context.Context, deps Deps, file reviewpolicy.File, r *st
 			return rc, nil
 		}
 	}
-	fns := reviewpolicy.ScriptFuncs(ctx, file, r, change, func() []string { return deps.prAuthorsOf(r) }, deps.resolveUser(ctx))
+	fns := reviewpolicy.ScriptFuncs(ctx, file, r, change, func() []string { return deps.prAuthorsOf(r) }, deps.resolveUser(ctx), deps.reviewChecks(ctx, r))
 	if deps.scripts != nil {
 		deps.scripts[r.ReviewID] = fns
 	}
@@ -787,21 +788,49 @@ func primeStackScripts(ctx context.Context, deps Deps, file reviewpolicy.File, r
 	reviewpolicy.PrimeScripts(ctx, file, fns)
 }
 
-// stackScriptChecks is, with a policy.star in force, the check(...)
-// names a land through each open review of the stack needs: the union of
-// reviewpolicy.RequiredChecks over it and the open reviews below it, by
-// review id. Nil without a script. A review whose script fails adds
-// nothing; its approval shows the failure. A landed review (the page's
-// own, which open always holds) has the checks its land was held to.
-func stackScriptChecks(ctx context.Context, deps Deps, file reviewpolicy.File, open []*store.Review) map[string][]string {
-	if !file.HasScript() {
+// reviewChecks is r's reader of its per-review check results, nil when
+// the deps read none. A read that finds any marks the aggregate as
+// depending on them (checksRead).
+func (d Deps) reviewChecks(ctx context.Context, r *store.Review) reviewpolicy.CheckReader {
+	if d.ReviewChecks == nil || d.repo == nil || r == nil {
 		return nil
 	}
-	out := map[string][]string{}
+	read := d.ReviewChecks(ctx, d.repo, r)
+	if read == nil {
+		return nil
+	}
+	return func() (map[string]policyscript.CheckResult, error) {
+		cs, err := read()
+		if len(cs) > 0 && d.checksRead != nil {
+			*d.checksRead = true
+		}
+		if err == nil && d.checkResults != nil {
+			d.checkResults[r.ReviewID] = cs
+		}
+		return cs, err
+	}
+}
+
+// stackScriptChecks is, with a policy.star in force, the check(...)
+// names a land through each open review of the stack needs, and the
+// specs behind them (reviewpolicy.CheckSpecs: each pinned to its builder,
+// a per-review check to its review's tip): the union over it and the open
+// reviews below it, by review id. Nil without a script. A review whose
+// script fails adds nothing; its approval shows the failure. A landed
+// review (the page's own, which open always holds) has the checks its
+// land was held to, by name. pending is each open review's provisional
+// checks (policyscript.Result.Pending), by review id.
+func stackScriptChecks(ctx context.Context, deps Deps, file reviewpolicy.File, open []*store.Review) (names map[string][]string,
+	specs map[string][]checkpolicy.Spec, pending map[string][]string) {
+	if !file.HasScript() {
+		return nil, nil, nil
+	}
+	names, specs, pending = map[string][]string{}, map[string][]checkpolicy.Spec{}, map[string][]string{}
 	var union []string
+	var unionSpecs []checkpolicy.Spec
 	for _, r := range open {
 		if r.Status == store.StatusLanded {
-			out[r.ReviewID] = slices.Clone(r.LandedChecks)
+			names[r.ReviewID] = slices.Clone(r.LandedChecks)
 			continue
 		}
 		if fn := scriptFuncsOf(ctx, deps, file, r).Script; fn != nil {
@@ -811,11 +840,19 @@ func stackScriptChecks(ctx context.Context, deps Deps, file reviewpolicy.File, o
 						union = append(union, name)
 					}
 				}
+				unionSpecs = append(unionSpecs, reviewpolicy.CheckSpecs(res, r)...)
+				if len(res.Pending) > 0 {
+					pending[r.ReviewID] = res.Pending
+					if deps.checksRead != nil {
+						*deps.checksRead = true
+					}
+				}
 			}
 		}
-		out[r.ReviewID] = slices.Clone(union)
+		names[r.ReviewID] = slices.Clone(union)
+		specs[r.ReviewID] = slices.Clone(unionSpecs)
 	}
-	return out
+	return names, specs, pending
 }
 
 // landedBase is where rev's landed commits start: the recorded base, else

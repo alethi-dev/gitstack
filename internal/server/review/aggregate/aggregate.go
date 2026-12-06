@@ -3,6 +3,7 @@ package aggregate
 import (
 	"github.com/alethi-dev/gitstack/internal/manifest"
 	"github.com/alethi-dev/gitstack/internal/server/automerge"
+	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/review/diffmap"
 	"github.com/alethi-dev/gitstack/internal/server/review/ops"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
@@ -87,6 +88,21 @@ type Aggregate struct {
 	// nil without a script. The HTTP layer gates the review's checks and
 	// its land targets on them. Never sent.
 	ScriptChecks map[string][]string `json:"-"`
+	// ScriptSpecs are the check() requirements behind ScriptChecks, each
+	// pinned to its builder and the commit it gates on
+	// (reviewpolicy.CheckSpecs), by review id: only requested results gate
+	// them. Never sent.
+	ScriptSpecs map[string][]checkpolicy.Spec `json:"-"`
+	// Findings are what the review's per-review checks found on its latest
+	// tip: at most 5, blocking first, and the total. Nil without any.
+	Findings *Findings `json:"findings,omitempty"`
+	// Verdict is an open review's status in the web's words ("Approved",
+	// "Waiting on triage", "Needs an LGTM", "Policy broken", "2 checks
+	// errored"; Verdict), and Provisional says it waits on per-review
+	// checks the policy.star read before they finished. Set with the live
+	// checks.
+	Verdict     string `json:"verdict,omitempty"`
+	Provisional bool   `json:"provisional,omitempty"`
 	// Checks is the CI on the tip Land is gated on, required and optional,
 	// layered on by the HTTP layer from live check state; nil until then.
 	Checks *Checks `json:"checks,omitempty"`
@@ -149,8 +165,13 @@ type Approval struct {
 	// the review's own policy.star failing on it); Summary says why.
 	PolicyBlocked bool `json:"policy_blocked,omitempty"`
 	// Needs is Summary's pieces, its policy.star blocks marked, for a
-	// surface that lists each on its own line.
+	// surface that lists each on its own line. A need always(r) asked for
+	// is marked always.
 	Needs []reviewpolicy.Need `json:"needs,omitempty"`
+	// Pending names the per-review checks policy.star read before they
+	// finished: the verdict is provisional until they do ("Waiting on
+	// triage"), and Needs are what it needs now. Empty when it is final.
+	Pending []string `json:"pending,omitempty"`
 }
 
 // StackThread is a thread-root comment on a sibling review of the same

@@ -66,6 +66,12 @@ type apiReview struct {
 	// whether the caller may land past it. nil when signals were not asked
 	// for or could not be computed.
 	Approval *apiApproval `json:"approval,omitempty"`
+	// Verdict is an open review's status in the web's words ("Approved",
+	// "Waiting on triage", "Needs an LGTM"; aggregate.Verdict), sent with
+	// the approval; gs push prints it in lowercase. Provisional: it waits
+	// on per-review checks its policy.star read before they finished.
+	Verdict     string `json:"verdict,omitempty"`
+	Provisional bool   `json:"provisional,omitempty"`
 }
 
 // apiApproval is the approval policy's verdict on one review: whether it is
@@ -101,6 +107,10 @@ type apiApproval struct {
 	// Needs is Summary's pieces, its policy.star blocks marked, so gs
 	// stack can put each on its own line.
 	Needs []reviewpolicy.Need `json:"needs,omitempty"`
+	// Pending names the per-review checks policy.star read before they
+	// finished: the verdict is provisional, and Needs are what it needs
+	// now.
+	Pending []string `json:"pending,omitempty"`
 }
 
 // apiPatchset mirrors store.Patchset with PushedByULID replaced by

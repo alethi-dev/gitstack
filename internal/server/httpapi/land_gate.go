@@ -15,6 +15,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/landing"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
 // The land gate: the app's answer to gitserver.Callbacks.ApproveLand, asked
@@ -135,6 +136,7 @@ func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *u
 	policyFile := reviewpolicy.FileFromConfig(plan.Config, rec)
 	lp := landingView(plan)
 	ap := landApprovals{File: policyFile, Resolve: reviewpolicy.UserResolver(ctx, s.users), OrgMembers: s.orgApprovers(ctx, rec),
+		Checks:    func(rev *store.Review) reviewpolicy.CheckReader { return s.ScriptCheckReader(ctx, rec, rev) },
 		PRAuthors: reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(rec))), Facts: map[string]gitserver.LandingReview{},
 		Scripts: map[string]func() (policyscript.Result, error){}, ScriptFix: landFixesScript(plan.Reviews)}
 	for _, lr := range plan.Reviews {

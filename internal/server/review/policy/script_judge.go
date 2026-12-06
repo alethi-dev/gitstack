@@ -99,7 +99,7 @@ func warnings(res policyscript.Result) ([]string, []Need) {
 // messageNeed is a block's or warn's need: its message names it, its
 // path is what it is about.
 func messageNeed(r policyscript.Requirement) Need {
-	n := Need{Text: r.Message, Name: upperFirst(r.Message), Key: r.Path, Detail: r.Detail}
+	n := Need{Text: r.Message, Name: upperFirst(r.Message), Key: r.Path, Detail: r.Detail, Always: r.Always}
 	if r.Path != "" {
 		n.Text += ": " + r.Path
 	}
@@ -110,6 +110,7 @@ func messageNeed(r policyscript.Requirement) Need {
 func (u UnmetRequirement) asNeed() Need {
 	n := u.named
 	n.Text, n.Block = u.Phrase, u.Code == CodePolicyBlocked
+	n.Always = u.Requirement != nil && u.Requirement.Always
 	return n
 }
 

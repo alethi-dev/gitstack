@@ -68,7 +68,12 @@ func (s *Server) handleCommitChecks(w http.ResponseWriter, r *http.Request) {
 		writeInternalErr(r.Context(), w, "commit_checks_policy", err)
 		return
 	}
-	result, reported, err := s.reviewTipChecks(r.Context(), rec, policy, sha)
+	br, err := s.requestedFor(r.Context(), rec, []string{sha}, policy)
+	if err != nil {
+		writeInternalErr(r.Context(), w, "checks_state", err)
+		return
+	}
+	result, reported, err := s.reviewTipChecks(r.Context(), rec, policy, sha, br)
 	if err != nil {
 		writeInternalErr(r.Context(), w, "commit_checks", err)
 		return

@@ -11,6 +11,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/db/dbtest"
 
 	"github.com/alethi-dev/gitstack/internal/server/checks"
+	"github.com/alethi-dev/gitstack/internal/server/connect"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -103,6 +104,19 @@ func renderQueue(items []queueItem) []string {
 	return out
 }
 
+// requestedPass gives st the repo's one builder and its passing result
+// for check on tip, a request GitStack sent: under a policy.star only such
+// a result meets a check.
+func requestedPass(st dashboardRepoState, check, tip string) dashboardRepoState {
+	br := checks.BuilderRequests{
+		Builders: []checks.Builder{{ID: "b1", Name: "ci", Kind: "webhook", Active: true}},
+		Requests: []checks.Requested{{ID: "q1", IntegrationID: "b1", SHA: tip, Target: connect.TargetBatch, Checks: []string{check},
+			Results: map[string]checks.Result{check: {RequestID: "q1", CheckName: check, IntegrationID: "b1", CommitSHA: tip, Outcome: checks.OutcomePass}}}},
+	}
+	st.Requested = func() (checks.BuilderRequests, error) { return br, nil }
+	return st
+}
+
 func TestEvaluateDashboardRepoQueueReasons(t *testing.T) {
 	t.Parallel()
 	alice := &users.User{ULID: qAlice, Handle: "alice"}
@@ -176,7 +190,7 @@ func TestEvaluateDashboardRepoQueueReasons(t *testing.T) {
 				st := qstate(qrepo(), stackFacts{Branch: "feat", Description: "billing: seats", Reviews: []*store.Review{qreview("R1", "feat", 1, qAlice)}})
 				st = requireBuild(st)
 				st.Checks["R1-tip-1"] = githubinbound.Neutral([]githubinbound.Check{qsuccess("build")})
-				return st
+				return requestedPass(st, "build", "R1-tip-1")
 			},
 			wantQueue:  []string{"land|billing: seats|0 of 1 approved · checks passed|Land stack|/alice/site/reviews/R1"},
 			wantStatus: []string{"ready"},
@@ -230,7 +244,7 @@ func TestEvaluateDashboardRepoQueueReasons(t *testing.T) {
 				st.Checks["R1-tip-1"] = githubinbound.Neutral([]githubinbound.Check{qfailure("build")})
 				st.Checks["R2-tip-1"] = githubinbound.Neutral([]githubinbound.Check{qfailure("build")})
 				st.Checks["R3-tip-1"] = githubinbound.Neutral([]githubinbound.Check{qsuccess("build")})
-				return st
+				return requestedPass(st, "build", "R3-tip-1")
 			},
 			wantQueue:  []string{"land|title R1|0 of 3 approved · checks passed|Land stack|/alice/site/reviews/R3"},
 			wantStatus: []string{"ready"},

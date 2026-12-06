@@ -28,6 +28,22 @@ type Checks struct {
 	// otherwise.
 	StartedAt  string `json:"started_at,omitempty"`
 	StartedTip string `json:"started_tip,omitempty"`
+	// Advisory are the checks a review's own new policy.star asks for and
+	// the base's does not (decision 17 of
+	// docs/design/2026-12-05-policy-star-checks.md): requested and shown
+	// as "from this review's policy.star", and they never gate, so a
+	// failing one is amber, not red.
+	Advisory []CheckRow `json:"advisory,omitempty"`
+	// Errored counts the required checks whose builder broke or did not
+	// report in time ("2 checks errored"); each has Rerun.
+	Errored int `json:"errored,omitempty"`
+	// PolicyBroken: a required check names a builder the repo does not
+	// have ("no builder named triage-bot", in its row's reason), so it can
+	// never be met. The popover reads "Policy broken".
+	PolicyBroken bool `json:"policy_broken,omitempty"`
+	// CanAddBuilder: the policy is broken and the viewer owns the repo, so
+	// the popover links to its builders settings ("Add builder").
+	CanAddBuilder bool `json:"can_add_builder,omitempty"`
 }
 
 // CheckRow is one check by name: passing, failing, running, or missing (a
@@ -40,6 +56,17 @@ type CheckRow struct {
 	// Summary is the deciding report's one-line summary from its builder
 	// (the checks API's summary), "" for none. Clients show it as text.
 	Summary string `json:"summary,omitempty"`
+	// Under a policy.star (requested checks): Builder is the builder the
+	// check is pinned to; Review the review a per-review check gates
+	// (empty for a batch check, which gates on the land's top tip);
+	// Always marks a check always(r) asked for; Advisory one from the
+	// review's own policy.star; Reason why no builder can run it ("no
+	// builder named triage-bot").
+	Builder  string `json:"builder,omitempty"`
+	Review   string `json:"review,omitempty"`
+	Always   bool   `json:"always,omitempty"`
+	Advisory bool   `json:"advisory,omitempty"`
+	Reason   string `json:"reason,omitempty"`
 }
 
 // Check row states.
@@ -48,6 +75,10 @@ const (
 	CheckFailing = "failing"
 	CheckRunning = "running"
 	CheckMissing = "missing"
+	// CheckErrored: the builder broke, or the check did not report by its
+	// request's deadline. It blocks as a failure does; Rerun sends the
+	// request again.
+	CheckErrored = "errored"
 )
 
 // SummarizeChecks builds the bar's Checks from the required-check verdict
@@ -60,6 +91,9 @@ func SummarizeChecks(policy checkpolicy.Policy, result checkpolicy.Result, repor
 	out := &Checks{State: string(result.State), Required: []CheckRow{}, Optional: []CheckRow{}}
 	if out.State == "" {
 		out.State = string(checkpolicy.StateDisabled)
+	}
+	if result.Requested {
+		return summarizeRequested(out, result, reported)
 	}
 	var required []string
 	if policy.Enabled {
@@ -143,7 +177,73 @@ func checkRow(name string, reported []checks.Check, required bool) CheckRow {
 	return row
 }
 
-var checkRank = map[string]int{CheckFailing: 0, CheckRunning: 1, CheckMissing: 2, CheckPassing: 3}
+// summarizeRequested fills out from a requested verdict (a policy.star's
+// checks): one row per requested check, from its result alone, and the
+// other checks reported on the tip one row a name. A report that is the
+// run of a requested result (the same link) is not listed again; any
+// other run of the name (a workflow's own trigger, a manual run, a fork)
+// is information only.
+func summarizeRequested(out *Checks, result checkpolicy.Result, reported []checks.Check) *Checks {
+	ran := map[string]bool{}
+	for _, r := range result.Rows {
+		row := CheckRow{Name: r.Label, State: requestedState(r.State), URL: r.URL, Summary: r.Summary,
+			Builder: r.BuilderName, Always: r.Always, Advisory: r.Advisory, Reason: r.Reason}
+		if r.PerReview() {
+			row.Review = r.Review
+		}
+		if r.URL != "" {
+			ran[r.URL] = true
+		}
+		switch {
+		case r.Advisory:
+			out.Advisory = append(out.Advisory, row)
+			continue
+		case r.State == checkpolicy.RowErrored:
+			out.Errored++
+		case r.Reason != "":
+			out.PolicyBroken = true
+		}
+		out.Required = append(out.Required, row)
+	}
+	var names []string
+	var rest []checks.Check
+	seen := map[string]bool{}
+	for _, c := range reported {
+		if c.URL != "" && ran[c.URL] {
+			continue
+		}
+		rest = append(rest, c)
+		if !seen[c.CheckName] {
+			seen[c.CheckName] = true
+			names = append(names, c.CheckName)
+		}
+	}
+	for _, name := range names {
+		out.Optional = append(out.Optional, checkRow(name, rest, false))
+	}
+	sortCheckRows(out.Required)
+	sortCheckRows(out.Optional)
+	sortCheckRows(out.Advisory)
+	return out
+}
+
+// requestedState is a requested check's row state: a check requested and
+// not yet reported reads as running.
+func requestedState(s string) string {
+	switch s {
+	case checkpolicy.RowPassing:
+		return CheckPassing
+	case checkpolicy.RowFailing:
+		return CheckFailing
+	case checkpolicy.RowErrored:
+		return CheckErrored
+	case checkpolicy.RowRunning, checkpolicy.RowRequested:
+		return CheckRunning
+	}
+	return CheckMissing
+}
+
+var checkRank = map[string]int{CheckFailing: 0, CheckErrored: 0, CheckRunning: 1, CheckMissing: 2, CheckPassing: 3}
 
 func sortCheckRows(rows []CheckRow) {
 	sort.SliceStable(rows, func(i, j int) bool {
@@ -167,7 +267,10 @@ func (c *Checks) Key() string {
 	b.WriteString(c.StartedAt)
 	b.WriteByte(0)
 	b.WriteString(c.StartedTip)
-	for _, group := range [][]CheckRow{c.Required, c.Optional} {
+	if c.CanAddBuilder {
+		b.WriteString("|add-builder")
+	}
+	for _, group := range [][]CheckRow{c.Required, c.Optional, c.Advisory} {
 		b.WriteByte('|')
 		for _, r := range group {
 			b.WriteString(r.Name)
@@ -175,6 +278,8 @@ func (c *Checks) Key() string {
 			b.WriteString(r.State)
 			b.WriteByte(0)
 			b.WriteString(r.URL)
+			b.WriteByte(0)
+			b.WriteString(r.Reason)
 			b.WriteByte(';')
 		}
 	}

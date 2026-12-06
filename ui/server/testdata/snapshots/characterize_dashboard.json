@@ -150,20 +150,18 @@
       "Policy": {
         "Enabled": false,
         "Required": null,
-        "Dispatch": ""
+        "Specs": null
       },
       "Landing": {
         "Script": "ZGVmIHJldmlldyhyKToKICAgIHJldHVybiBbbGd0bXMoMSldCg==",
         "Checks": {
           "Enabled": false,
           "Required": null,
-          "Dispatch": ""
+          "Specs": null
         },
         "PolicyExists": false,
         "PruneKeep": null,
         "GitHubManagedGlobs": null,
-        "CIBranches": null,
-        "CITags": null,
         "PullRequests": "import",
         "HasPullRequests": false,
         "RequireFixes": false,

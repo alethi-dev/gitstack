@@ -623,6 +623,8 @@ func TestLaneCIApprovalCapabilities(t *testing.T) {
 		Kind: checks.KindGitHub, CheckName: "build", Outcome: checks.OutcomePass, UpdatedAt: time.Now().UTC().Format(checks.StampLayout)}); err != nil {
 		t.Fatal(err)
 	}
+	wireRequested(l.srv, l.db)
+	requestedResult(t, l.srv, "tester", "demo", l.c1, "build", checks.OutcomePass)
 	if c := l.caps(t, "test-token"); c["can_cancel_checks"] != nil || c["can_approve_ci"] != nil {
 		t.Fatalf("writer after the checks passed = %v; want no cancel and no approval to give", c)
 	}
@@ -680,6 +682,10 @@ func TestLaneCIApprovalThenLandLands(t *testing.T) {
 		Kind: checks.KindGitHub, CheckName: "build", Outcome: checks.OutcomePass, UpdatedAt: time.Now().UTC().Format(checks.StampLayout)}); err != nil {
 		t.Fatal(err)
 	}
+	// Under a policy.star the builder's result on a request GitStack sent
+	// is what meets the check.
+	wireRequested(l.srv, l.db)
+	requestedResult(t, l.srv, "tester", "demo", l.c1, "build", checks.OutcomePass)
 	status, out := l.do(t, "POST", "test-token", "/api/v1/repos/tester/demo/reviews/R1/land", map[string]any{})
 	if status != 200 {
 		t.Fatalf("land after the checks passed = %d %v; want it landed", status, out)

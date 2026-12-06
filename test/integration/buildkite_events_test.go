@@ -13,8 +13,8 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/connect/buildkite/fakebuildkite"
 )
 
-// eventsPolicy requires buildkite:ci.
-var eventsPolicy = map[string]string{".gitstack/policy.star": starOf(`check("buildkite:ci")`)}
+// eventsPolicy requires ci.
+var eventsPolicy = map[string]string{".gitstack/policy.star": starOf(`check("ci")`)}
 
 type fakeBuildRow struct {
 	Number   int64             `json:"number"`

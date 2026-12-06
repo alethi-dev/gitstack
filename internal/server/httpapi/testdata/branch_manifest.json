@@ -169,7 +169,8 @@
             }
           ],
           "status": "open",
-          "title": "solo: add"
+          "title": "solo: add",
+          "verdict": "Needs an LGTM"
         }
       ]
     },
@@ -390,7 +391,8 @@
           "review_id": "R1",
           "reviewers": [],
           "status": "open",
-          "title": "app: shout line two"
+          "title": "app: shout line two",
+          "verdict": "Needs an LGTM"
         },
         {
           "approval": {
@@ -446,7 +448,8 @@
           "review_id": "R2",
           "reviewers": [],
           "status": "open",
-          "title": "lib: add"
+          "title": "lib: add",
+          "verdict": "Needs an LGTM"
         }
       ]
     },

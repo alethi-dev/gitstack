@@ -455,11 +455,11 @@ func TestPolicyStarRedMainIsReverted(t *testing.T) {
 
 	good := land("good.txt", "R1")
 	setBuild(t, pushBuild(t, good, 1), "passed")
-	if got := commitRequiredChecks(t, repo, good); !slices.Equal(got, []string{"buildkite:ci"}) {
-		t.Errorf("R1's landed commit requires %v; want the land's buildkite:ci", got)
+	if got := commitRequiredChecks(t, repo, good); !slices.Equal(got, []string{"ci"}) {
+		t.Errorf("R1's landed commit requires %v; want the land's ci", got)
 	}
-	if agg := getStarAggregate(t, repo, "R1"); agg.Checks == nil || len(agg.Checks.Required) != 1 || agg.Checks.Required[0].Name != "buildkite:ci" {
-		t.Errorf("landed R1's page: checks %+v; want buildkite:ci required", agg.Checks)
+	if agg := getStarAggregate(t, repo, "R1"); agg.Checks == nil || len(agg.Checks.Required) != 1 || agg.Checks.Required[0].Name != "ci" {
+		t.Errorf("landed R1's page: checks %+v; want ci required", agg.Checks)
 	}
 	bad := land("bad.txt", "R2")
 	setBuild(t, pushBuild(t, bad, 1), "failed")

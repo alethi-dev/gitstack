@@ -10,6 +10,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/config"
 
 	"github.com/alethi-dev/gitstack/internal/manifest"
+	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/db/dbtest"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
@@ -295,7 +296,7 @@ func TestDecorateCheckCapabilityUsesExactTip(t *testing.T) {
 		Patchsets: []aggregate.Patchset{{Num: 1, TipSHA: tip}}, Manifest: &manifest.Manifest{Reviews: []manifest.ManifestRow{{ReviewID: "R1", TipSHA: tip}}}, Capabilities: aggregate.Capabilities{CanLand: true}}
 	// The policy.star's check("build"), as aggChecksPolicy reads it.
 	policy := checkpolicy.NewPolicy(true, []string{"build"})
-	if _, err := srv.decorateCheckCapability(context.Background(), rec, policy, agg); err != nil {
+	if _, err := srv.decorateCheckCapability(context.Background(), rec, policy, agg, checks.BuilderRequests{}); err != nil {
 		t.Fatal(err)
 	}
 	if agg.Capabilities.CanLand || agg.Capabilities.LandBlockedBy == nil || *agg.Capabilities.LandBlockedBy != "checks_pending" {

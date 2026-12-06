@@ -715,6 +715,7 @@ func run(ctx context.Context) (Output, error) {
 		PolicyBroken:            srv.PushPolicyStore(),
 		CI:                      srv.CIService(),
 		ReviewAggregate:         srv.LiveReviewAggregate,
+		ScriptChecks:            srv.ScriptCheckReader,
 		Moderation:              uiModeration{srv},
 		Vouch:                   uiVouch{srv},
 		ContributedRepos:        contributedRepos(rd.LaneRepos),

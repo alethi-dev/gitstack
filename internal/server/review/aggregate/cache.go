@@ -12,6 +12,11 @@ type reviewAggregateCacheEntry struct {
 	agg     *Aggregate
 	gitETag string
 	etag    string
+	// checksKey is Deps.ChecksVersion of checkReviews when the aggregate's
+	// scripts read r.checks, which no git state covers; "" when they read
+	// none.
+	checksKey    string
+	checkReviews []string
 }
 
 type reviewAggregateCacheStore struct {
@@ -38,7 +43,7 @@ func getCachedReviewAggregate(key string) (reviewAggregateCacheEntry, bool) {
 	return entry, ok
 }
 
-func putCachedReviewAggregate(key string, agg *Aggregate, gitETag, etag string) {
+func putCachedReviewAggregate(key string, agg *Aggregate, gitETag, etag, checksKey string, checkReviews []string) {
 	reviewAggregateCache.mu.Lock()
 	defer reviewAggregateCache.mu.Unlock()
 	if _, ok := reviewAggregateCache.entries[key]; !ok {
@@ -49,6 +54,9 @@ func putCachedReviewAggregate(key string, agg *Aggregate, gitETag, etag string) 
 		agg:     agg,
 		gitETag: gitETag,
 		etag:    etag,
+
+		checksKey:    checksKey,
+		checkReviews: checkReviews,
 	}
 	for len(reviewAggregateCache.entries) > reviewAggregateCacheMaxEntries && len(reviewAggregateCache.order) > 0 {
 		victim := reviewAggregateCache.order[0]

@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/alethi-dev/gitstack/internal/policyscript"
+	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
@@ -89,8 +90,14 @@ func (fns ScriptFns) Into(in ApprovalInput) ApprovalInput {
 // (decision 10): has is false when it does not, or deletes the file.
 // prAuthors gives the accounts of a PR-synced review's author
 // (PRAuthors), asked only when a script runs; nil gives none.
+//
+// checks reads what the review's per-review checks reported, for r.checks
+// (Input.Checks: the results and their dismissals, which the memo keys
+// on, so a new result or a dismissal runs the script once more); it is
+// called at most once, when a script runs, and nil reads none. A read
+// error is returned wrapped in ErrChangeUnavailable, as a change's is.
 func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (ReviewChange, error), prAuthors func() []string,
-	resolve func(entry string) (ulid, handle string, ok bool)) ScriptFns {
+	resolve func(entry string) (ulid, handle string, ok bool), checks CheckReader) ScriptFns {
 	if change == nil && !f.HasScript() {
 		return ScriptFns{}
 	}
@@ -104,6 +111,7 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 		err    error
 		inOnce sync.Once
 		in     policyscript.Input
+		inErr  error
 		// full is the whole change, read once through rc.Full.
 		fullOnce sync.Once
 		full     policyscript.Change
@@ -124,21 +132,34 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 		})
 		return facts.rc, facts.err
 	}
-	input := func(rc ReviewChange) policyscript.Input {
+	input := func(rc ReviewChange) (policyscript.Input, error) {
 		facts.inOnce.Do(func() {
 			var prs []string
 			if prAuthors != nil {
 				prs = prAuthors()
 			}
 			facts.in = ScriptInput(rev, rc.Change, prs, resolve)
+			if checks != nil {
+				cs, err := checks()
+				if err != nil {
+					facts.inErr = fmt.Errorf("%w: reading the review's checks: %v", ErrChangeUnavailable, err)
+					return
+				}
+				if len(cs) > 0 {
+					facts.in.Checks = cs
+				}
+			}
 		})
-		return facts.in
+		return facts.in, facts.inErr
 	}
 	// run runs src on the review: a change handed over without its diffs
 	// (rc.Full) is looked up by its Key first, and read whole only when
 	// the result is not memoized.
 	run := func(src []byte, rc ReviewChange) (policyscript.Result, error) {
-		in := input(rc)
+		in, err := input(rc)
+		if err != nil {
+			return policyscript.Result{}, err
+		}
 		if rc.Full != nil {
 			if res, err, ok := policyscript.Cached(src, in); ok {
 				return res, err
@@ -157,7 +178,10 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 			if err != nil {
 				return policyscript.Input{}, false
 			}
-			in := input(rc)
+			in, err := input(rc)
+			if err != nil {
+				return policyscript.Input{}, false
+			}
 			if _, _, ok := policyscript.Cached(f.Script, in); ok {
 				return policyscript.Input{}, false
 			}
@@ -210,6 +234,10 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 	}
 	return fns
 }
+
+// CheckReader reads a review's per-review check results for r.checks
+// (ScriptFuncs); the httpapi's ReviewCheckResults is one.
+type CheckReader func() (map[string]policyscript.CheckResult, error)
 
 // Batch bounds for PrimeScripts: the inputs one child process gets, by
 // count and by their changes' size (diffs included, policyscript.Change.Size).
@@ -310,6 +338,69 @@ func RequiredChecks(res policyscript.Result) []string {
 		}
 	}
 	return out
+}
+
+// CheckSpecs are the check(...) requirements res asks of rev, each once
+// by name and builder, in the order the script gave them, as the
+// requested-results gate reads them (checkpolicy.Spec): a per-review
+// check gates on rev's latest tip, a batch check on the land's top tip.
+func CheckSpecs(res policyscript.Result, rev *store.Review) []checkpolicy.Spec {
+	var out []checkpolicy.Spec
+	for _, r := range res.Requirements {
+		if r.Kind != policyscript.KindCheck {
+			continue
+		}
+		s := checkpolicy.Spec{Name: r.Name, Builder: r.Builder, Always: r.Always, Labels: r.Labels}
+		if rev != nil {
+			s.Review = rev.ReviewID
+			if r.Per == policyscript.PerReview && len(rev.Patchsets) > 0 {
+				s.Tip = rev.Patchsets[len(rev.Patchsets)-1].TipSHA
+			}
+		}
+		if !slices.ContainsFunc(out, func(o checkpolicy.Spec) bool { return o.Name == s.Name && o.Builder == s.Builder }) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// AdvisorySpecs are the checks own, the result of rev's own new
+// policy.star, asks of rev that base, the base script's result, does not
+// (docs/design/2026-12-05-policy-star-checks.md, decision 17): each as
+// CheckSpecs pins it, marked Advisory. They are requested and shown as
+// "from this review's policy.star", and never gate.
+func AdvisorySpecs(base, own policyscript.Result, rev *store.Review) []checkpolicy.Spec {
+	have := map[string]bool{}
+	for _, s := range CheckSpecs(base, rev) {
+		have[s.Name+"\x00"+s.Builder] = true
+	}
+	var out []checkpolicy.Spec
+	for _, s := range CheckSpecs(own, rev) {
+		if have[s.Name+"\x00"+s.Builder] {
+			continue
+		}
+		s.Advisory, s.Always = true, false
+		out = append(out, s)
+	}
+	return out
+}
+
+// Advisory is rev's advisory checks from fns, its script funcs
+// (AdvisorySpecs): nil when it does not change policy.star, or either
+// script fails.
+func (fns ScriptFns) Advisory(rev *store.Review) []checkpolicy.Spec {
+	if fns.Script == nil || fns.NewScript == nil {
+		return nil
+	}
+	own, has, err := fns.NewScript()
+	if !has || err != nil {
+		return nil
+	}
+	base, err := fns.Script()
+	if err != nil {
+		return nil
+	}
+	return AdvisorySpecs(base, own, rev)
 }
 
 // SignedPath is the agreement file signed(path) asks a lane's contributor

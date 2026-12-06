@@ -25,7 +25,7 @@ func withPolicy(st dashboardRepoState, reqs string, off bool) dashboardRepoState
 	resolve, prAuthors := st.ResolveUser, st.PRAuthors
 	st.Scripts = func(rv *store.Review) reviewpolicy.ScriptFns {
 		change := func() (reviewpolicy.ReviewChange, error) { return reviewpolicy.ReviewChange{}, nil }
-		fns := reviewpolicy.ScriptFuncs(context.Background(), f, rv, change, func() []string { return prAuthors[rv.ReviewID] }, resolve)
+		fns := reviewpolicy.ScriptFuncs(context.Background(), f, rv, change, func() []string { return prAuthors[rv.ReviewID] }, resolve, nil)
 		if off {
 			inner := fns.Script
 			fns.Script = func() (policyscript.Result, error) {

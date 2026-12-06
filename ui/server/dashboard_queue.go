@@ -176,6 +176,10 @@ type dashboardRepoState struct {
 	// Scripts runs each review's policy.star (factsScripts); nil runs
 	// none.
 	Scripts scriptsOf
+	// Requested reads the repo's builders and their requests on the
+	// stacks' tips, once, which a policy.star's checks gate on
+	// (checkpolicy.EvaluateRequested); nil reads none.
+	Requested func() (checks.BuilderRequests, error)
 	// ReadyOnly shows the viewer only the ready reviews of other people's
 	// stacks (docs/design/2026-12-05-policy-star-checks.md, The ready
 	// line): the dashboard and the queue, whose cards are how requested
@@ -581,7 +585,15 @@ func dashboardChecksAllowLand(st dashboardRepoState, batch []*store.Review) bool
 	if !st.ChecksWired {
 		return false
 	}
-	return checkpolicy.Evaluate(policy, st.Checks[reviewTip(batch[len(batch)-1])]).State == checkpolicy.StateSuccess
+	top := reviewTip(batch[len(batch)-1])
+	var br checks.BuilderRequests
+	if policy.Requested() && st.Requested != nil {
+		var err error
+		if br, err = st.Requested(); err != nil {
+			return false
+		}
+	}
+	return checkpolicy.EvaluateFor(policy, st.Checks[top], br, top).State == checkpolicy.StateSuccess
 }
 
 // dashboardTopChecksPassed reports whether the boundary tip of batch has
@@ -803,7 +815,8 @@ func (s *Server) loadDashboardStates(ctx context.Context, viewer *users.User, re
 			}
 			// The request's ctx, not gctx: the scripts run after the
 			// group is done, which cancels gctx.
-			st.Scripts = factsScripts(ctx, facts, people.resolve, st.PRAuthors, s.fullPolicyChange(ctx, rec.RepoID()))
+			st.Scripts = factsScripts(ctx, facts, people.resolve, st.PRAuthors, s.fullPolicyChange(ctx, rec.RepoID()), s.scriptChecks(ctx, &rec))
+			st.Requested = s.factsRequested(ctx, &rec, facts)
 			primeFactsScripts(ctx, facts, st.Scripts)
 			st.GitHubPRs = s.githubPRActivity(gctx, viewer, &rec, facts)
 			mu.Lock()
