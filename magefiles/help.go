@@ -69,6 +69,7 @@ var groups = []group{
 		{"up", "", "start the container on 127.0.0.1:5432, creating it and its volume on first use"},
 		{"down", "[--force]", "stop and remove the container, keeping its volume; refuses while other worktrees' tests or sandboxes are connected unless --force"},
 		{"reset", "[--force]", "remove the container and its volume, then start a fresh one; refuses as down does"},
+		{"compat", "[<sha>] [--run <regex>] [--no-pages] [--keep]", "run an older build's integration and page tests over this tree's migrations, to prove a rollback to it still works; <sha> defaults to the commit production runs, --run replaces the default integration tests, --no-pages skips the page tests, --keep leaves the exported tree in dev/compat/tree"},
 	}},
 	{"minio", "Local S3 (MinIO container gitstack-minio under Colima docker) for the S3 backend's tests.", []sub{
 		{"up", "", "start the container on 127.0.0.1:9000, creating it and its volume on first use"},

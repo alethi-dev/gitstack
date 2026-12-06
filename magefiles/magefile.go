@@ -68,9 +68,11 @@ func Dev() error { return withBoilerplate(dev) }
 //	mage tls status|renew
 func TLS() error { return withBoilerplate(tlsTarget) }
 
-// DB runs the local Postgres container the storage core tests use.
+// DB runs the local Postgres container the storage core tests use, and
+// checks this tree's migrations against an older build.
 //
 //	mage db up|down|reset
+//	mage db compat [<sha>] [--run <regex>] [--no-pages] [--keep]
 func DB() error { return withBoilerplate(dbTarget) }
 
 // Minio runs the local S3 (MinIO) container the S3 backend's tests use.

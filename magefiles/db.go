@@ -37,6 +37,8 @@ func dbTarget(ctx context.Context) error {
 		return helpFor("db")
 	case "up":
 		return dbUp(ctx)
+	case "compat":
+		return dbCompat(ctx, rest)
 	case "down", "reset":
 		force := false
 		for _, a := range rest {
