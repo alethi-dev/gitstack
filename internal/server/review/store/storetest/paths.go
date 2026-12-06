@@ -234,6 +234,21 @@ func SaveReview(ctx context.Context, bare string, r *store.Review, oldVersion st
 	return version, err
 }
 
+// MarkReady puts the ready line of branch's stack at reviewID on the repo
+// at bare, for a fixture whose stack other people's dashboards should
+// list.
+func MarkReady(t testing.TB, bare, branch, reviewID string) {
+	t.Helper()
+	ctx := context.Background()
+	if err := with(ctx, bare, func(h *store.Handle) error {
+		return store.Apply(ctx, h, func(w store.Writer) error {
+			return w.SetReadyLine(ctx, branch, reviewID, "")
+		})
+	}); err != nil {
+		t.Fatalf("storetest: mark %s ready on %s: %v", reviewID, branch, err)
+	}
+}
+
 // Mutate is store.Mutate on the repo at bare.
 func Mutate(ctx context.Context, bare, reviewID string, mutate func(*store.Review) error) error {
 	return with(ctx, bare, func(h *store.Handle) error {

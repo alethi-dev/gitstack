@@ -89,14 +89,16 @@ func landRoundTrips(t *testing.T, n int, target string) []string {
 
 // TestLandRoundTripsPerReview lands a 2-review and a 6-review stack, whole
 // and bottom review only: the 4 more reviews cost 4 more round trips, the
-// save of each one's record, and nothing else grows.
+// save of each one's record, and nothing else grows. Each count includes
+// the two of raising the stack's ready line, which no land here finds
+// set (raiseReadyLine).
 func TestLandRoundTripsPerReview(t *testing.T) {
 	for _, c := range []struct {
 		name, target string
 		small        int
 	}{
-		{"whole stack", "", 15},
-		{"bottom review", "R1", 17},
+		{"whole stack", "", 17},
+		{"bottom review", "R1", 19},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			small := landRoundTrips(t, 2, c.target)
@@ -108,7 +110,8 @@ func TestLandRoundTripsPerReview(t *testing.T) {
 }
 
 // TestManifestRoundTrips reads the manifest of a 2-review and a 6-review
-// stack: the records are one read either way.
+// stack: the records are one read either way. One of the 5 is the stack's
+// ready line.
 func TestManifestRoundTrips(t *testing.T) {
 	count := func(n int) []string {
 		s := newLinearStack(t, n)
@@ -119,8 +122,8 @@ func TestManifestRoundTrips(t *testing.T) {
 		}
 		return queries()
 	}
-	checkRoundTrips(t, "a manifest read of 2 reviews", count(2), 4)
-	checkRoundTrips(t, "a manifest read of 6 reviews", count(6), 4)
+	checkRoundTrips(t, "a manifest read of 2 reviews", count(2), 5)
+	checkRoundTrips(t, "a manifest read of 6 reviews", count(6), 5)
 }
 
 // TestStaleCIRequestsRoundTrips sweeps the CI requests of every review of

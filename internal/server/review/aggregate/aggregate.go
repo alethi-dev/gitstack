@@ -69,6 +69,15 @@ type Aggregate struct {
 	// request; nil when it read none (no repo record). Never sent.
 	OrgApprovers *[]string      `json:"-"`
 	StackLGTMs   map[string]int `json:"stack_lgtms,omitempty"`
+	// Ready says whether this review, while open, is at or below its
+	// stack's ready line (docs/design/2026-12-05-policy-star-checks.md, The
+	// ready line); ReadyThrough is the stack's top ready review, "" when
+	// nothing is ready; StackReady says it for each open review of the
+	// stack, this one included. Only ready reviews notify their requested
+	// reviewers and show on other people's dashboards.
+	Ready        bool            `json:"ready"`
+	ReadyThrough string          `json:"ready_through"`
+	StackReady   map[string]bool `json:"stack_ready,omitempty"`
 	// PolicyWarnings are the repo's policy.star warn() messages for this
 	// review, while it is open; they never block.
 	PolicyWarnings []reviewpolicy.Need `json:"policy_warnings,omitempty"`

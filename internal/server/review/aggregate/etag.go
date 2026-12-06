@@ -15,7 +15,7 @@ import (
 // clients holding a cached aggregate refetch instead of being served a stale copy
 // via 304 — the review's git state is unchanged, so nothing else in the ETag moves.
 // It is a var (not const) only so tests can prove it affects the ETag.
-var etagSchemaVersion = "7"
+var etagSchemaVersion = "8"
 
 // etagBuildSeed combines the explicit schema version with the commit the
 // binary was built from (buildRevision), so a redeploy auto-invalidates cached aggregates even when nobody

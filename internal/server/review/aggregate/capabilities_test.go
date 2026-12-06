@@ -1062,6 +1062,9 @@ func TestComputeCapabilitiesMergeableAndReorder(t *testing.T) {
 	if !got.Reorderable {
 		t.Errorf("Reorderable = false; want true")
 	}
+	if !got.CanSetReady {
+		t.Errorf("CanSetReady = false; want true for a writer on an open review")
+	}
 	// Single-review branch.
 	mOne := &manifest.Manifest{Branch: "feat", Reviews: []manifest.ManifestRow{{ReviewID: "R2"}}}
 	got = computeCapabilities(context.Background(), deps, rev, nil, nil, nil, mOne, nil, author)
@@ -1071,9 +1074,40 @@ func TestComputeCapabilitiesMergeableAndReorder(t *testing.T) {
 	landed := *rev
 	landed.Status = store.StatusLanded
 	got = computeCapabilities(context.Background(), deps, &landed, nil, nil, nil, m, siblings, author)
-	if got.MergeableWithLower != nil || got.MergeableWithUpper != nil || got.Reorderable {
-		t.Errorf("landed merge/reorder capabilities = lower %v upper %v reorder %v; want none",
-			deref(got.MergeableWithLower), deref(got.MergeableWithUpper), got.Reorderable)
+	if got.MergeableWithLower != nil || got.MergeableWithUpper != nil || got.Reorderable || got.CanSetReady {
+		t.Errorf("landed merge/reorder capabilities = lower %v upper %v reorder %v ready %v; want none",
+			deref(got.MergeableWithLower), deref(got.MergeableWithUpper), got.Reorderable, got.CanSetReady)
+	}
+	got = computeCapabilities(context.Background(), deps, rev, nil, nil, nil, m, siblings, CallerUser{ULID: "U_STRANGER"})
+	if got.CanSetReady {
+		t.Error("CanSetReady = true for a caller who cannot push to the stack")
+	}
+}
+
+// stackReady flags the open reviews of the stack at or below its line, in
+// manifest order: after a reorder that puts the line's review on top,
+// every review is under it.
+func TestStackReady(t *testing.T) {
+	rev := &store.Review{ReviewID: "R2", BranchName: "feat", PositionInStack: 2, Status: store.StatusOpen}
+	siblings := []*store.Review{
+		{ReviewID: "R1", BranchName: "feat", PositionInStack: 1, Status: store.StatusOpen},
+		{ReviewID: "R3", BranchName: "feat", PositionInStack: 3, Status: store.StatusOpen},
+	}
+	m := &manifest.Manifest{Branch: "feat", Reviews: []manifest.ManifestRow{
+		{ReviewID: "R1"}, {ReviewID: "R2"}, {ReviewID: "R3"},
+	}}
+	got := stackReady(rev, siblings, m, "R2")
+	if !got["R1"] || !got["R2"] || got["R3"] {
+		t.Errorf("stackReady(R2) = %v; want R1, R2", got)
+	}
+	reordered := &manifest.Manifest{Branch: "feat", Reviews: []manifest.ManifestRow{
+		{ReviewID: "R3"}, {ReviewID: "R1"}, {ReviewID: "R2"},
+	}}
+	if got := stackReady(rev, siblings, reordered, "R2"); !got["R3"] {
+		t.Errorf("stackReady after reorder = %v; want all ready", got)
+	}
+	if got := stackReady(rev, siblings, m, ""); got["R1"] || got["R2"] || got["R3"] {
+		t.Errorf("stackReady with no line = %v; want none", got)
 	}
 }
 

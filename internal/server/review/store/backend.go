@@ -115,6 +115,14 @@ type Reader interface {
 	// branch, in one call.
 	BranchDescriptions(ctx context.Context) (map[string]*BranchDescription, error)
 
+	// ReadyLine returns the review id of branch's ready line, the top
+	// review of the stack that is ready (readyline.go); "" when the
+	// branch has none.
+	ReadyLine(ctx context.Context, branch string) (string, error)
+	// ReadyLines returns every ready line of the repo, branch to review
+	// id, in one call.
+	ReadyLines(ctx context.Context) (map[string]string, error)
+
 	// LandJournals returns the id of every pending land journal.
 	LandJournals(ctx context.Context) ([]string, error)
 	// LandJournal returns the body of the land journal id; ErrNotFound
@@ -163,6 +171,11 @@ type Writer interface {
 	// DeleteBranchDescription removes branch's description; deleting an
 	// absent one is not an error.
 	DeleteBranchDescription(ctx context.Context, branch string) error
+
+	// SetReadyLine puts branch's ready line at reviewID, recording who
+	// moved it (byULID, "" for a move the server made); reviewID ""
+	// removes it, so nothing on the branch is ready.
+	SetReadyLine(ctx context.Context, branch, reviewID, byULID string) error
 
 	// AllocateReviewID hands out the repo's next review number (the n of
 	// R<n>), starting at 1.

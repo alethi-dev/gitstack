@@ -38,5 +38,7 @@ func TestLandRoundTrips(t *testing.T) {
 		LanderULID: catchUpPusher, DefaultBranch: "main"}); err != nil {
 		t.Fatal(err)
 	}
-	checkRoundTrips(t, "a land of R1 under R2 and R3", queries(), 18)
+	// Two of them raise the ready line to R1 (raiseReadyLine): its read,
+	// and the unit that moves it.
+	checkRoundTrips(t, "a land of R1 under R2 and R3", queries(), 20)
 }

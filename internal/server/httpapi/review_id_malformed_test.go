@@ -35,6 +35,7 @@ func TestReviewRoutesMalformedIDIsClientError(t *testing.T) {
 		{"POST", "/rebase", `{"onto":"main"}`, "invalid_review"},
 		{"POST", "/split", `{"at_commit_sha":"0000000000000000000000000000000000000000","new_title":"x"}`, "invalid_review"},
 		{"POST", "/retitle", `{"new_title":"x"}`, "invalid_review"},
+		{"POST", "/ready", `{"ready":true}`, "invalid_review"},
 		{"POST", "/reviewers", `{"reviewer_ulid":"01HV0000000000000000000001"}`, "bad_request"},
 		{"DELETE", "/reviewers/01HV0000000000000000000001", "", "bad_request"},
 		{"POST", "/pr/comment", `{"body":"x"}`, "invalid_review"},

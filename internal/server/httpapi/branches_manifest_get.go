@@ -98,6 +98,7 @@ func (s *Server) handleBranchesManifestGet(w http.ResponseWriter, r *http.Reques
 	for _, rev := range revs {
 		reviews = append(reviews, toAPIReviewWith(r.Context(), rev, ids))
 	}
+	setReadyFlags(reviews, revs, bm.ReadyThrough)
 	policyFile, err := reviewpolicy.FileFromConfig(bm.Config, repoRec)
 	if err != nil {
 		writeInternalErr(r.Context(), w, "checks_state", err)
@@ -152,6 +153,9 @@ func (s *Server) handleBranchesManifestGet(w http.ResponseWriter, r *http.Reques
 		"manifest":    bm.Manifest,
 		"reviews":     reviews,
 		"description": bm.Description,
+		// ready_through is the stack's top ready review, "" when nothing
+		// is ready; gs stack draws its ready line from it.
+		"ready_through": bm.ReadyThrough,
 	}
 	// issues is what the stack's links name, as each reference reads now
 	// (a renamed prefix shows its new spelling); gs stack prints them in
@@ -193,6 +197,22 @@ func (s *Server) handleBranchesManifestGet(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	writeJSONETag(w, r, resp)
+}
+
+// setReadyFlags sets Ready on each open review of reviews (the API form of
+// revs, in stack order) from the stack's ready line, readyThrough.
+func setReadyFlags(reviews []apiReview, revs []*store.Review, readyThrough string) {
+	var open []*store.Review
+	var at []int
+	for i, rev := range revs {
+		if rev.Status == store.StatusOpen {
+			open = append(open, rev)
+			at = append(at, i)
+		}
+	}
+	for j, ready := range store.ReadyFlags(open, readyThrough) {
+		reviews[at[j]].Ready = &ready
+	}
 }
 
 // branchURLParam is the {branch} route param, path-unescaped and held to

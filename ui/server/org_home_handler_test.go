@@ -149,6 +149,7 @@ func TestOrgHome_QueueIsTheOrgsSlice(t *testing.T) {
 	for _, repo := range [][2]string{{"acme", "org00"}, {"alice", "repo00"}} {
 		bare := testutil.RepoPath(t, opts, repo[0], repo[1])
 		fixtures.SeedBranchStackWithUncoveredTip(t, bare)
+		storetest.MarkReady(t, bare, "stack", "R2") // out for review
 		// The default policy needs no LGTM, which never nudges an owner.
 		commitOnMain(t, bare, map[string]string{".gitstack/policy.toml": "[approvals]\nmin_lgtms = 1\n"})
 	}
@@ -191,6 +192,7 @@ func TestOrgHome_AccessByRole(t *testing.T) {
 	}
 	bare := testutil.RepoPath(t, opts, "acme", "org01")
 	fixtures.SeedBranchStackWithUncoveredTip(t, bare)
+	storetest.MarkReady(t, bare, "stack", "R2") // out for review
 	memberID, memberSID := orgHomeUser(t, opts, "mia", registry.OrgRoleMember)
 	_, outsiderSID := orgHomeUser(t, opts, "otto", "")
 
@@ -213,6 +215,7 @@ func TestOrgHome_AccessByRole(t *testing.T) {
 	if _, err := storetest.SaveReview(context.Background(), priv, rv, ""); err != nil {
 		t.Fatalf("SaveReview: %v", err)
 	}
+	storetest.MarkReady(t, priv, "feature", "R40") // out for review
 
 	_, member := dashboardGet(t, base+"/acme?view=reviews", memberSID, nil)
 	for _, want := range []string{`data-org-role="member"`, `data-dashboard-switch`, `data-dashboard-review="acme/org00:feature"`, `>Review R40</a>`, `href="/acme/org00/reviews/R40"`} {

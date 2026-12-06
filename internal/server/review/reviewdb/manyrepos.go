@@ -88,6 +88,40 @@ func (db *DB) branchDescriptions(ctx context.Context, keys []string) (map[string
 	return out, nil
 }
 
+// readyLines reads the ready lines of the repos keys name, by key and then
+// branch, in one query.
+func (db *DB) readyLines(ctx context.Context, keys []string) (map[string]map[string]string, error) {
+	out := make(map[string]map[string]string, len(keys))
+	if len(keys) == 0 {
+		return out, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, db.queryTimeout)
+	defer cancel()
+	rows, err := db.pool.Query(ctx,
+		`SELECT repo_id, branch, num FROM stack_ready_lines WHERE repo_id = ANY($1)`, keys)
+	if err != nil {
+		return nil, transient(fmt.Errorf("reviewdb: ready lines: %w", err))
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			key, branch string
+			num         int32
+		)
+		if err := rows.Scan(&key, &branch, &num); err != nil {
+			return nil, transient(fmt.Errorf("reviewdb: ready lines: %w", err))
+		}
+		if out[key] == nil {
+			out[key] = map[string]string{}
+		}
+		out[key][branch] = reviewID(num)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, transient(fmt.Errorf("reviewdb: ready lines: %w", err))
+	}
+	return out, nil
+}
+
 // reviewSummaries reads the summaries of the reviews keys[i]/nums[i] name,
 // by key and then review id. A review with no summary row is left out; a
 // pair named twice is read once (its LGTM rows would be folded twice).
@@ -159,6 +193,26 @@ func (c *Conn) BranchDescriptionsOf(ctx context.Context, repos []store.Repo) ([]
 		out[i] = byKey[key]
 		if out[i] == nil {
 			out[i] = map[string]*store.BranchDescription{}
+		}
+	}
+	return out, nil
+}
+
+// ReadyLinesOf implements store.RepoAdmin.
+func (c *Conn) ReadyLinesOf(ctx context.Context, repos []store.Repo) ([]map[string]string, error) {
+	keys, db, err := c.keyedMany(repos)
+	if err != nil {
+		return nil, err
+	}
+	byKey, err := db.readyLines(ctx, keys)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]string, len(keys))
+	for i, key := range keys {
+		out[i] = byKey[key]
+		if out[i] == nil {
+			out[i] = map[string]string{}
 		}
 	}
 	return out, nil

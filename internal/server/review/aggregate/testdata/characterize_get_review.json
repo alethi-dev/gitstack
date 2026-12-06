@@ -234,6 +234,7 @@
       "can_comment_pr_inline": false,
       "can_review_pr": false,
       "can_set_automerge": true,
+      "can_set_ready": true,
       "can_revert": false,
       "land_targets": [
         {
@@ -295,6 +296,12 @@
     "stack_lgtms": {
       "R1": 0,
       "R2": 0
+    },
+    "ready": false,
+    "ready_through": "",
+    "stack_ready": {
+      "R1": false,
+      "R2": false
     },
     "additions": 1,
     "deletions": 1,
@@ -535,6 +542,12 @@
       "R1": 0,
       "R2": 0
     },
+    "ready": false,
+    "ready_through": "",
+    "stack_ready": {
+      "R1": false,
+      "R2": false
+    },
     "additions": 1,
     "deletions": 1,
     "changed_files": 1
@@ -727,6 +740,12 @@
       "R1": 0,
       "R2": 0
     },
+    "ready": false,
+    "ready_through": "",
+    "stack_ready": {
+      "R1": false,
+      "R2": false
+    },
     "additions": 1,
     "deletions": 1,
     "changed_files": 1
@@ -908,6 +927,12 @@
     "stack_lgtms": {
       "R1": 0,
       "R2": 0
+    },
+    "ready": false,
+    "ready_through": "",
+    "stack_ready": {
+      "R1": false,
+      "R2": false
     },
     "additions": 1,
     "deletions": 0,
@@ -1104,6 +1129,12 @@
       "R1": 0,
       "R2": 0
     },
+    "ready": false,
+    "ready_through": "",
+    "stack_ready": {
+      "R1": false,
+      "R2": false
+    },
     "additions": 1,
     "deletions": 0,
     "changed_files": 1
@@ -1203,6 +1234,7 @@
       "can_comment_pr_inline": false,
       "can_review_pr": false,
       "can_set_automerge": true,
+      "can_set_ready": true,
       "can_revert": false,
       "land_targets": [
         {
@@ -1235,6 +1267,11 @@
     },
     "stack_lgtms": {
       "R3": 0
+    },
+    "ready": false,
+    "ready_through": "",
+    "stack_ready": {
+      "R3": false
     },
     "additions": 1,
     "deletions": 0,
@@ -1340,6 +1377,8 @@
       "can_resolve_threads": false
     },
     "approval": null,
+    "ready": false,
+    "ready_through": "",
     "additions": 1,
     "deletions": 0,
     "changed_files": 1

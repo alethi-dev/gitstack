@@ -171,6 +171,24 @@ func (h *Handle) BranchDescriptions(ctx context.Context) (map[string]*BranchDesc
 	return r.BranchDescriptions(ctx)
 }
 
+// ReadyLine implements Reader.
+func (h *Handle) ReadyLine(ctx context.Context, branch string) (string, error) {
+	r, err := h.reader()
+	if err != nil {
+		return "", err
+	}
+	return r.ReadyLine(ctx, branch)
+}
+
+// ReadyLines implements Reader.
+func (h *Handle) ReadyLines(ctx context.Context) (map[string]string, error) {
+	r, err := h.reader()
+	if err != nil {
+		return nil, err
+	}
+	return r.ReadyLines(ctx)
+}
+
 // LandJournals implements Reader.
 func (h *Handle) LandJournals(ctx context.Context) ([]string, error) {
 	r, err := h.reader()

@@ -16,4 +16,8 @@ type BranchStack struct {
 	// split/fold/reorder never lose it.
 	Description     string
 	DescriptionHTML string
+	// ReadyThrough is the stack's top ready review, "" when nothing is
+	// ready; each row's Ready says whether it is at or below that line
+	// (docs/design/2026-12-05-policy-star-checks.md, The ready line).
+	ReadyThrough string
 }

@@ -337,7 +337,8 @@ func TestBlockUser(t *testing.T) {
 }
 
 // A lane contributor works their own lane through the API as a writer
-// works a branch (retitle, abandon, carve, describe), and nothing else.
+// works a branch (retitle, abandon, carve, describe, move its ready
+// line), and nothing else.
 func TestLaneOwnerStackAPI(t *testing.T) {
 	t.Parallel()
 	d := newLaneDiscussion(t)
@@ -348,6 +349,8 @@ func TestLaneOwnerStackAPI(t *testing.T) {
 	}{
 		{"retitle own lane", "/reviews/R3/retitle", `{"new_title":"mine"}`, true},
 		{"retitle owner review", "/reviews/R2/retitle", `{"new_title":"theirs"}`, false},
+		{"ready own lane", "/reviews/R3/ready", `{"ready":true}`, true},
+		{"ready an owner review", "/reviews/R2/ready", `{"ready":true}`, false},
 		{"abandon owner review", "/reviews/R1/abandon", `{"reason":"x"}`, false},
 		{"carve on an owner branch", "/reviews", `{"branch":"stack","title":"x"}`, false},
 		{"carve on someone else's lane", "/reviews", `{"branch":"@01HQABCDEFGHJKMNPQRSTVWXYZ/solo","title":"x"}`, false},

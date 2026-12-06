@@ -229,6 +229,10 @@ export interface Capabilities {
   // access, the review's author or a repo owner, open native review). The
   // flag's current value rides on ActionPanelProps.automergeEnabled, not here.
   can_set_automerge: boolean;
+  // can_set_ready: the caller may move the stack's ready line at this
+  // review (POST .../reviews/{id}/ready): open in its stack, native, and
+  // the caller may push to the stack. Absent when false.
+  can_set_ready?: boolean;
   // can_revert: the caller may open a revert stack for this landed review
   // (POST .../revert): write access and a squash or merge land.
   can_revert?: boolean;
@@ -436,6 +440,14 @@ export interface AggregateReview {
   // holds. The stack rail marks a row LGTM when both say so.
   stack_approved?: Record<string, boolean>;
   stack_lgtms?: Record<string, number>;
+  // The ready line: ready says this open review is at or below it,
+  // ready_through names the stack's top ready review ("" when nothing is
+  // ready), and stack_ready says it per open review of the stack. Only
+  // ready reviews notify requested reviewers and show on other people's
+  // dashboards.
+  ready?: boolean;
+  ready_through?: string;
+  stack_ready?: Record<string, boolean>;
   // The repo's policy.star warn() messages for this open review, split as
   // needs are; they never block. Omitted when there are none.
   policy_warnings?: PolicyNeed[];

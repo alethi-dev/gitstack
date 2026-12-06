@@ -335,3 +335,88 @@ func (s *Server) SetDescription(ctx context.Context, repo gitserver.RepoID, bran
 	}
 	return store.SetBranchDescription(ctx, h, branch, text, actorULID)
 }
+
+// SetReadyLine implements gitserver.Reviews. The stack is read after the
+// catch-up, in manifest order, so the line moves over the stack the
+// client last pushed.
+func (s *Server) SetReadyLine(ctx context.Context, req gitserver.ReadyLineRequest) (_ gitserver.ReadyLineResult, err error) {
+	ctx, endSpan := tracing.Start(ctx, "gitserver.SetReadyLine", attribute.String("repo", req.Repo.String()))
+	defer endSpan()
+	bare, err := s.path(req.Repo)
+	if err != nil {
+		return gitserver.ReadyLineResult{}, err
+	}
+	var owed []gitserver.Event
+	defer func() { s.publishOwed(ctx, owed) }()
+	wl, err := lockRepo(ctx, req.Repo, bare)
+	if err != nil {
+		return gitserver.ReadyLineResult{}, err
+	}
+	defer endWrite(ctx, wl, &err)
+	ctx, bare = wl.Context(ctx), wl.Dir()
+	h, err := store.Open(ctx, store.Repo{ID: req.Repo.ID, Bare: bare})
+	if err != nil {
+		return gitserver.ReadyLineResult{}, err
+	}
+	defer h.Close()
+	rev, _, err := h.LoadReview(ctx, req.ReviewID)
+	if errors.Is(err, store.ErrNotFound) {
+		return gitserver.ReadyLineResult{}, gitserver.ErrReviewNotFound
+	}
+	if err != nil {
+		return gitserver.ReadyLineResult{}, err
+	}
+	branch := rev.BranchName
+	if refs.ValidStackKey(branch) != nil {
+		return gitserver.ReadyLineResult{}, &gitserver.Refusal{Code: "not_open", Message: req.ReviewID + " is not in a stack"}
+	}
+	if owed, err = catchUpFirst(ctx, h, req.Repo, bare, "", branch); err != nil {
+		return gitserver.ReadyLineResult{}, catchUpRefusal(err)
+	}
+	stack, _, err := store.OpenStack(ctx, h, bare, req.Repo.String(), branch)
+	if err != nil {
+		return gitserver.ReadyLineResult{}, err
+	}
+	order := store.ReviewIDs(stack)
+	if !slices.Contains(order, req.ReviewID) {
+		return gitserver.ReadyLineResult{}, &gitserver.Refusal{Code: "not_open", Message: req.ReviewID + " is not open in the stack on " + branch}
+	}
+	res := gitserver.ReadyLineResult{Branch: branch}
+	if err := store.Apply(ctx, h, func(w store.Writer) error {
+		var err error
+		if req.Ready {
+			res.Before, err = store.MarkReadyIn(ctx, w, branch, order, req.ReviewID, req.ActorULID)
+			res.ReadyThrough = req.ReviewID
+		} else {
+			res.Before, res.ReadyThrough, err = store.MarkDraftIn(ctx, w, branch, order, req.ReviewID, req.ActorULID)
+		}
+		return err
+	}); err != nil {
+		return gitserver.ReadyLineResult{}, err
+	}
+	res.NewlyReady = newlyReady(stack, res.Before, res.ReadyThrough)
+	res.NoLongerReady = noLongerReady(stack, res.Before, res.ReadyThrough)
+	return res, nil
+}
+
+// noLongerReady are the ids of the reviews of stack (bottom first) a move
+// of its ready line from before to after took out of ready.
+func noLongerReady(stack []*store.Review, before, after string) []string {
+	order := store.ReviewIDs(stack)
+	lo, hi := store.ReadyCount(order, after), store.ReadyCount(order, before)
+	if lo >= hi {
+		return nil
+	}
+	return order[lo:hi]
+}
+
+// newlyReady are the reviews of stack (bottom first) a move of its ready
+// line from before to after made ready.
+func newlyReady(stack []*store.Review, before, after string) []gitserver.ReviewRecord {
+	order := store.ReviewIDs(stack)
+	var out []gitserver.ReviewRecord
+	for _, r := range stack[store.ReadyCount(order, before):max(store.ReadyCount(order, after), store.ReadyCount(order, before))] {
+		out = append(out, gitserver.ReviewRecord{Review: *r})
+	}
+	return out
+}

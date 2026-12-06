@@ -741,6 +741,9 @@ func (s *server) clearDescription(ctx context.Context, req Request, branch strin
 	h, err := store.Open(ctx, s.reviewData(req))
 	if err == nil {
 		err = store.DeleteBranchDescription(ctx, h, branch)
+		if lerr := store.ClearReadyLine(ctx, h, branch); lerr != nil {
+			log.WarnContext(ctx, "clear ready line", "branch", branch, "err", lerr)
+		}
 		h.Close()
 	}
 	if err != nil {
@@ -808,6 +811,9 @@ func (s *server) recordCaughtUp(ctx context.Context, h *store.Handle, req Reques
 	if batch.Manifest.New == zeroSHA {
 		if err := store.DeleteBranchDescription(ctx, h, branch); err != nil {
 			log.WarnContext(ctx, "clear stack description", "branch", branch, "err", err)
+		}
+		if err := store.ClearReadyLine(ctx, h, branch); err != nil {
+			log.WarnContext(ctx, "clear ready line", "branch", branch, "err", err)
 		}
 		if batch.Manifest.Old != zeroSHA {
 			RecordServerManifest(ctx, h, req.RepoPath, branch, batch.Manifest.Old, "")

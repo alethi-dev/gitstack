@@ -254,6 +254,7 @@ func TestDashboard_StackChipsInTable(t *testing.T) {
 	base, sid, opts := dashboardFixture(t, 2, 0)
 	bare := testutil.RepoPath(t, opts, "alice", "repo00")
 	fixtures.SeedBranchStackWithUncoveredTip(t, bare)
+	storetest.MarkReady(t, bare, "stack", "R2") // out for review
 
 	_, html := dashboardGet(t, base+"/alice?view=repos", sid, nil)
 	for _, want := range []string{
@@ -427,6 +428,7 @@ func TestDashboard_ReviewRequested(t *testing.T) {
 			t.Fatalf("SaveReview %s: %v", id, err)
 		}
 	}
+	storetest.MarkReady(t, bare, "feature-login", "R10") // out for review
 
 	// The bare URL opens Repositories; the request shows in the Reviews
 	// tab's count (the queue itself lives in the top bar), and the side
@@ -480,6 +482,7 @@ func TestDashboard_ReviewsFragment(t *testing.T) {
 	for i := range 4 {
 		bare := repotest.Path(opts.RepoRoot, "acme", fmt.Sprintf("org%02d", i))
 		fixtures.SeedBranchStackWithUncoveredTip(t, bare)
+		storetest.MarkReady(t, bare, "stack", "R2") // out for review
 		commitOnMain(t, bare, map[string]string{".gitstack/policy.toml": "[approvals]\nmin_lgtms = 1\n"})
 	}
 	_, html := dashboardGet(t, base+"/alice?view=reviews", sid, nil)
@@ -543,6 +546,7 @@ func TestDashboard_StackCardsAcrossRepos(t *testing.T) {
 	for _, repo := range [][2]string{{"alice", "repo00"}, {"acme", "org00"}} {
 		bare := testutil.RepoPath(t, opts, repo[0], repo[1])
 		fixtures.SeedBranchStackWithUncoveredTip(t, bare)
+		storetest.MarkReady(t, bare, "stack", "R2") // out for review
 		commitOnMain(t, bare, map[string]string{".gitstack/policy.toml": "[approvals]\nmin_lgtms = 1\n"})
 	}
 	charlieID, _ := ulid.New()
@@ -551,6 +555,7 @@ func TestDashboard_StackCardsAcrossRepos(t *testing.T) {
 	}
 	secret := testutil.MustRegisterRepo(t, opts, "charlie", "secret", charlieID)
 	fixtures.SeedBranchStackWithUncoveredTip(t, secret)
+	storetest.MarkReady(t, secret, "stack", "R2") // out for review
 
 	_, html := dashboardGet(t, base+"/alice?view=reviews&filter=open", sid, nil)
 	for _, want := range []string{
