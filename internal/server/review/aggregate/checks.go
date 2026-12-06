@@ -60,10 +60,13 @@ type CheckRow struct {
 	Advisory bool   `json:"advisory,omitempty"`
 	Reason   string `json:"reason,omitempty"`
 	// CarriedFrom is the reviewed commit a landed check's result ran on,
-	// when the row is for a commit the land made from it (a squash or
-	// rebase land's own commit): the result is the land's, not a run on
-	// this commit. "" for a result on the commit itself.
-	CarriedFrom string `json:"carried_from,omitempty"`
+	// when the row is for another commit: one the land made from it (a
+	// squash or rebase land's own commit), or a lower review's tip in a
+	// batch, whose batch checks ran on the land's top tip alone. The
+	// result is the land's, not a run on this commit. "" for a result on the commit itself. CarriedReview
+	// is the review whose reviewed tip CarriedFrom is, "" when unknown.
+	CarriedFrom   string `json:"carried_from,omitempty"`
+	CarriedReview string `json:"carried_review,omitempty"`
 }
 
 // Check row states.
@@ -184,7 +187,7 @@ func summarizeRequested(out *Checks, result checkpolicy.Result, reported []check
 	ran := map[string]bool{}
 	for _, r := range result.Rows {
 		row := CheckRow{Name: r.Label, State: requestedState(r.State), URL: r.URL, Summary: r.Summary,
-			Builder: r.BuilderName, Always: r.Always, Advisory: r.Advisory, Reason: r.Reason, CarriedFrom: r.CarriedFrom}
+			Builder: r.BuilderName, Always: r.Always, Advisory: r.Advisory, Reason: r.Reason, CarriedFrom: r.CarriedFrom, CarriedReview: r.CarriedReview}
 		if r.PerReview() {
 			row.Review = r.Review
 		}
@@ -273,6 +276,8 @@ func (c *Checks) Key() string {
 			b.WriteString(r.URL)
 			b.WriteByte(0)
 			b.WriteString(r.Reason)
+			b.WriteByte(0)
+			b.WriteString(r.CarriedFrom)
 			b.WriteByte(';')
 		}
 	}

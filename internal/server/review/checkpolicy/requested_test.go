@@ -257,7 +257,7 @@ func TestLandedSpecsCarryTheReviewedTip(t *testing.T) {
 		r.Results["build"] = checks.Result{CheckName: "build", Outcome: o, URL: "https://ci/" + id}
 		return r
 	}
-	spec := Spec{Name: "build", Landed: true, Review: "R1", Carried: []string{"top", "own"}}
+	spec := Spec{Name: "build", Landed: true, Review: "R1", Carried: []string{"top", "own"}, CarriedReviews: []string{"R2", "R1"}}
 	for _, tt := range []struct {
 		name     string
 		spec     Spec
@@ -265,16 +265,17 @@ func TestLandedSpecsCarryTheReviewedTip(t *testing.T) {
 		state    State
 		from     string
 		url      string
+		review   string
 	}{
 		{name: "the batch result on the land's top tip", spec: spec,
 			requests: []checks.Requested{req("q1", "top", connect.TargetBatch, "", checks.OutcomePass)},
-			state:    StateSuccess, from: "top", url: "https://ci/q1"},
+			state:    StateSuccess, from: "top", url: "https://ci/q1", review: "R2"},
 		{name: "a failing batch result is carried as failing", spec: spec,
 			requests: []checks.Requested{req("q1", "top", connect.TargetBatch, "", checks.OutcomeFail)},
-			state:    StateFailure, from: "top", url: "https://ci/q1"},
+			state:    StateFailure, from: "top", url: "https://ci/q1", review: "R2"},
 		{name: "its own per-review result on its reviewed tip", spec: spec,
 			requests: []checks.Requested{req("q2", "own", connect.TargetReview, "R1", checks.OutcomePass)},
-			state:    StateSuccess, from: "own", url: "https://ci/q2"},
+			state:    StateSuccess, from: "own", url: "https://ci/q2", review: "R1"},
 		{name: "another review's per-review result on the top tip", spec: spec,
 			requests: []checks.Requested{req("q3", "top", connect.TargetReview, "R2", checks.OutcomePass)},
 			state:    StateMissing},
@@ -283,7 +284,7 @@ func TestLandedSpecsCarryTheReviewedTip(t *testing.T) {
 			state:    StateMissing},
 		{name: "a push(p) request on the commit beside the top tip's", spec: spec,
 			requests: []checks.Requested{req("q4", "c1", connect.TargetPush, "", checks.OutcomeFail), req("q1", "top", connect.TargetBatch, "", checks.OutcomePass)},
-			state:    StateSuccess, from: "top", url: "https://ci/q1"},
+			state:    StateSuccess, from: "top", url: "https://ci/q1", review: "R2"},
 		{name: "a request on the commit itself comes first", spec: spec,
 			requests: []checks.Requested{req("q5", "c1", connect.TargetBatch, "", checks.OutcomeFail), req("q1", "top", connect.TargetBatch, "", checks.OutcomePass)},
 			state:    StateFailure, url: "https://ci/q5"},
@@ -294,8 +295,9 @@ func TestLandedSpecsCarryTheReviewedTip(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			p := Policy{Enabled: true, Required: []string{"build"}, Specs: []Spec{tt.spec}}
 			got := EvaluateFor(p, nil, checks.BuilderRequests{Builders: []checks.Builder{gha}, Requests: tt.requests}, "c1")
-			if got.State != tt.state || len(got.Rows) != 1 || got.Rows[0].CarriedFrom != tt.from || got.Rows[0].URL != tt.url {
-				t.Fatalf("EvaluateFor = %+v; want %s carried from %q (%s)", got, tt.state, tt.from, tt.url)
+			if got.State != tt.state || len(got.Rows) != 1 || got.Rows[0].CarriedFrom != tt.from || got.Rows[0].URL != tt.url ||
+				got.Rows[0].CarriedReview != tt.review {
+				t.Fatalf("EvaluateFor = %+v; want %s carried from %q of %q (%s)", got, tt.state, tt.from, tt.review, tt.url)
 			}
 		})
 	}

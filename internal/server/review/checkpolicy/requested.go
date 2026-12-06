@@ -55,6 +55,10 @@ type Spec struct {
 	// Review, and the row names the commit it ran on (Row.CarriedFrom).
 	// A push(p) request never answers it.
 	Carried []string
+	// CarriedReviews are the reviews whose reviewed tips Carried lists,
+	// in the same order: the land's top review for its top tip, Review
+	// for its own tips.
+	CarriedReviews []string
 }
 
 // PerReview reports whether s gates on its review's own tip.
@@ -96,8 +100,9 @@ type Row struct {
 	RequestID string
 	// CarriedFrom is the reviewed commit a Landed spec's result ran on
 	// when it is not the commit the row judges (Spec.Carried), "" when the
-	// result is the commit's own.
-	CarriedFrom string
+	// result is the commit's own. CarriedReview is the review whose
+	// reviewed tip it is (Spec.CarriedReviews), "" when unknown.
+	CarriedFrom, CarriedReview string
 }
 
 // Rerunnable reports whether a rerun of r may send its request again: it
@@ -195,7 +200,7 @@ func landedRow(row Row, br checks.BuilderRequests, top string) Row {
 			return got
 		}
 	}
-	for _, sha := range row.Carried {
+	for i, sha := range row.Carried {
 		if sha == "" || sha == top {
 			continue
 		}
@@ -204,6 +209,9 @@ func landedRow(row Row, br checks.BuilderRequests, top string) Row {
 		})
 		if ok {
 			got.CarriedFrom = sha
+			if i < len(row.CarriedReviews) {
+				got.CarriedReview = row.CarriedReviews[i]
+			}
 			return got
 		}
 	}
