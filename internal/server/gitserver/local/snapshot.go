@@ -184,7 +184,7 @@ func (s *Server) Snapshot(ctx context.Context, req gitserver.SnapshotRequest) (g
 			}
 			if snap.ConfigErr == nil {
 				snap.PolicyChanges, _ = policyChangesOf(ctx, bare, snap.Config[policyscript.Path] != nil, snap.TouchesConfig,
-					append([]*store.Review{policyRev}, recordReviews(siblings)...))
+					append([]*store.Review{policyRev}, recordReviews(siblings)...), newBaseTips(bare).tip)
 			}
 		}
 		return snap, nil
@@ -226,12 +226,19 @@ func changedFilesOf(ctx context.Context, bare string, checked map[string]bool, r
 
 // policyChangesOf reads what each review in revs that checked holds (the
 // reviews checked for policy-file edits) changes for policy.star: all of
-// them when the base has a script, else only those that change an
-// owner-controlled file (checked true), which may be policy.star and run
-// their own version. Memoized per patchset in reviewpolicy. A review whose
-// change can't be read is left out, which the approval policy reads as
-// policy_unavailable; ok is false then. nil when nothing needs reading.
-func policyChangesOf(ctx context.Context, bare string, script bool, checked map[string]bool, revs []*store.Review) (map[string]gitserver.PolicyChange, bool) {
+// them when the base has a script, else only those that change
+// policy.star itself, which run their own version. Without a script a
+// review that changes an owner-controlled file (checked true) is asked
+// first whether policy.star is among them (one diff, memoized per
+// patchset), and one that changes only the others gets the zero change,
+// TouchesScript false, with no facts read. Memoized per patchset and
+// base branch tip (baseTip, read in process) in reviewpolicy. Each change
+// is carried without its Diffs (gitserver.PolicyChange.WithoutDiffs). A
+// review whose change can't be read is left out, which the approval
+// policy reads as policy_unavailable; ok is false then. nil when nothing
+// needs reading.
+func policyChangesOf(ctx context.Context, bare string, script bool, checked map[string]bool, revs []*store.Review,
+	baseTip func(branch string) string) (map[string]gitserver.PolicyChange, bool) {
 	var out map[string]gitserver.PolicyChange
 	ok := true
 	for _, r := range revs {
@@ -242,7 +249,16 @@ func policyChangesOf(ctx context.Context, bare string, script bool, checked map[
 		if _, done := out[r.ReviewID]; done {
 			continue
 		}
-		pc, err := policyChange(ctx, bare, r)
+		if !script {
+			if t, err := reviewpolicy.ReviewTouchesPath(ctx, bare, r, policyscript.Path); err == nil && !t {
+				if out == nil {
+					out = map[string]gitserver.PolicyChange{}
+				}
+				out[r.ReviewID] = gitserver.PolicyChange{}
+				continue
+			}
+		}
+		pc, err := policyChange(ctx, bare, r, baseTip(r.BaseBranch))
 		if err != nil {
 			log.Warn("review approvals: policy.star change unknown", "review", r.ReviewID, "err", err)
 			ok = false
@@ -251,7 +267,7 @@ func policyChangesOf(ctx context.Context, bare string, script bool, checked map[
 		if out == nil {
 			out = map[string]gitserver.PolicyChange{}
 		}
-		out[r.ReviewID] = pc
+		out[r.ReviewID] = pc.WithoutDiffs()
 	}
 	return out, ok
 }

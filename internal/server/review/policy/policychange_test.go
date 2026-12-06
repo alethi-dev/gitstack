@@ -138,26 +138,56 @@ func TestReviewPolicyChangeMemo(t *testing.T) {
 	}
 }
 
-// A patchset with no recorded base is read every time, never memoized.
-func TestReviewPolicyChangeUnrecordedBaseNotMemoized(t *testing.T) {
+// A patchset with no recorded base is memoized by the range it resolves
+// to (from the merge base with its base branch), which names the change
+// as a recorded base would: both read the same Key.
+func TestReviewPolicyChangeUnrecordedBaseMemoizedByRange(t *testing.T) {
 	bare := initBare(t)
 	ids := gittest.WriteCommits(t, bare,
 		gittest.Commit{Ref: "refs/heads/main", Message: "root", Files: map[string]string{"README": "hi\n"}},
 		gittest.Commit{Parent: ":1", Message: "tip", Files: map[string]string{"a.txt": "a\n"}},
 	)
 	rev := &store.Review{ReviewID: "R1", BaseBranch: "main", Patchsets: []store.Patchset{{Num: 1, TipSHA: ids[1]}}}
+	got, err := ReviewPolicyChange(context.Background(), bare, rev)
+	if err != nil || len(got.Files) != 1 || got.Files[0].Path != "a.txt" || got.Key == "" {
+		t.Fatalf("change = %+v, %v", got, err)
+	}
 	changeMemo.mu.Lock()
 	before := len(changeMemo.m)
 	changeMemo.mu.Unlock()
-	got, err := ReviewPolicyChange(context.Background(), bare, rev)
-	if err != nil || len(got.Files) != 1 || got.Files[0].Path != "a.txt" {
-		t.Fatalf("change = %+v, %v", got, err)
+	recorded := &store.Review{ReviewID: "R1", BaseBranch: "main", Patchsets: []store.Patchset{{Num: 1, BaseSHA: ids[0], TipSHA: ids[1]}}}
+	again, err := ReviewPolicyChange(context.Background(), bare, recorded)
+	if err != nil || !reflect.DeepEqual(again, got) {
+		t.Fatalf("recorded base = %+v, %v; want %+v", again, err, got)
 	}
 	changeMemo.mu.Lock()
 	after := len(changeMemo.m)
 	changeMemo.mu.Unlock()
 	if after != before {
-		t.Errorf("memo grew from %d to %d entries", before, after)
+		t.Errorf("memo grew from %d to %d entries; want a hit", before, after)
+	}
+}
+
+// With the base branch's tip given, the stack base is memoized by the
+// review's tip and it: a second read runs no git.
+func TestReviewPolicyChangeAtMemoizesTheStackBase(t *testing.T) {
+	bare := initBare(t)
+	ids := gittest.WriteCommits(t, bare,
+		gittest.Commit{Ref: "refs/heads/main", Message: "root", Files: map[string]string{"README": "hi\n"}},
+		gittest.Commit{Parent: ":1", Message: "tip", Files: map[string]string{"a.txt": "a\n"}},
+	)
+	rev := &store.Review{ReviewID: "R1", BaseBranch: "main", Patchsets: []store.Patchset{{Num: 1, BaseSHA: ids[0], TipSHA: ids[1]}}}
+	first, err := ReviewPolicyChangeAt(context.Background(), bare, rev, ids[0])
+	if err != nil || first.Key == "" {
+		t.Fatalf("change = %+v, %v", first, err)
+	}
+	count := gittest.CountGit(t, bare)
+	again, err := ReviewPolicyChangeAt(context.Background(), bare, rev, ids[0])
+	if err != nil || !reflect.DeepEqual(again, first) {
+		t.Fatalf("again = %+v, %v; want %+v", again, err, first)
+	}
+	if ran := count(); len(ran) != 0 {
+		t.Errorf("a memoized change ran git: %q", ran)
 	}
 }
 

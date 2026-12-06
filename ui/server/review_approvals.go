@@ -31,13 +31,15 @@ import (
 // prAuthors are the accounts of a PR-synced review's GitHub author
 // (readPRAuthors), whose LGTM does not.
 // scripts runs a review's policy.star (factsScripts); nil runs none, so a
-// repo with a script reads every review as policy_unavailable.
+// repo with a script reads every review as policy_unavailable. scriptFix:
+// the land rv is judged in changes policy.star
+// (reviewpolicy.ApprovalInput.ScriptFix).
 func factsApproval(rec *registry.Repo, facts *repoFacts, lgtm map[string]map[string]projection.LGTM,
 	resolve func(string) (string, string, bool), orgMembers []string, prAuthors map[string][]string,
-	scripts scriptsOf, rv *store.Review, caller *reviewpolicy.Approver) reviewpolicy.ApprovalStatus {
+	scripts scriptsOf, rv *store.Review, caller *reviewpolicy.Approver, scriptFix bool) reviewpolicy.ApprovalStatus {
 	touches := facts != nil && facts.TouchesPolicy[rv.ReviewID]
 	fns := scripts.of(rv)
-	st, _ := reviewpolicy.EvaluateApprovals(facts.landingPolicy(), reviewpolicy.ApprovalInput{
+	st, _ := reviewpolicy.EvaluateApprovals(facts.landingPolicy(), fns.Into(reviewpolicy.ApprovalInput{
 		Repo: rec, Review: rv, LGTMs: lgtm[rv.ReviewID], ResolveUser: resolve, OrgMembers: orgMembers,
 		PRAuthors:     prAuthors[rv.ReviewID],
 		TouchesPolicy: func() (bool, error) { return touches, nil },
@@ -47,26 +49,19 @@ func factsApproval(rec *registry.Repo, facts *repoFacts, lgtm map[string]map[str
 			}
 			return nil, errChangedFilesUnknown
 		},
-		Script:    fns.script,
-		NewScript: fns.newScript,
-	}, caller)
+		ScriptFix: scriptFix,
+	}), caller)
 	return st
 }
 
 var errChangedFilesUnknown = errors.New("changed files not listed")
 
-// reviewScript is one review's policy.star funcs (reviewpolicy.ScriptFuncs).
-type reviewScript struct {
-	script    func() (policyscript.Result, error)
-	newScript func() (policyscript.Result, bool, error)
-}
-
 // scriptsOf gives a review's policy.star funcs; a nil one gives none.
-type scriptsOf func(rv *store.Review) reviewScript
+type scriptsOf func(rv *store.Review) reviewpolicy.ScriptFns
 
-func (f scriptsOf) of(rv *store.Review) reviewScript {
+func (f scriptsOf) of(rv *store.Review) reviewpolicy.ScriptFns {
 	if f == nil {
-		return reviewScript{}
+		return reviewpolicy.ScriptFns{}
 	}
 	return f(rv)
 }
@@ -76,13 +71,17 @@ func (f scriptsOf) of(rv *store.Review) reviewScript {
 // facts taken from the facts (PolicyChanges). The facts hold them for
 // every open review when the base has a script, and otherwise for those
 // that change an owner-controlled file (TouchesPolicy), which may be
-// policy.star itself; a review they lack reads as policy_unavailable.
-// ctx bounds the runs: the request's, never a shorter-lived one.
-func factsScripts(ctx context.Context, facts *repoFacts, resolve func(string) (string, string, bool), prAuthors map[string][]string) scriptsOf {
+// policy.star itself; a review they lack reads as policy_unavailable. The
+// facts hold each change without its diffs: full reads the whole one
+// (fullPolicyChange), asked only for a script whose result is not
+// memoized. ctx bounds the runs: the request's, never a shorter-lived
+// one.
+func factsScripts(ctx context.Context, facts *repoFacts, resolve func(string) (string, string, bool), prAuthors map[string][]string,
+	full func(*store.Review) (policyscript.Change, error)) scriptsOf {
 	var mu sync.Mutex
-	memo := map[string]reviewScript{}
+	memo := map[string]reviewpolicy.ScriptFns{}
 	f := facts.landingPolicy()
-	return func(rv *store.Review) reviewScript {
+	return func(rv *store.Review) reviewpolicy.ScriptFns {
 		mu.Lock()
 		defer mu.Unlock()
 		if fns, ok := memo[rv.ReviewID]; ok {
@@ -95,17 +94,30 @@ func factsScripts(ctx context.Context, facts *repoFacts, resolve func(string) (s
 				if !ok {
 					return reviewpolicy.ReviewChange{}, errPolicyChangeUnknown
 				}
-				return reviewpolicy.ReviewChange{Change: pc.Change, TouchesScript: pc.TouchesScript, NewScript: pc.NewScript}, nil
+				rc := reviewpolicy.ReviewChange{Change: pc.Change, TouchesScript: pc.TouchesScript, NewScript: pc.NewScript}
+				if full != nil {
+					rc.Full = func() (policyscript.Change, error) { return full(rv) }
+				}
+				return rc, nil
 			}
 		}
-		var fns reviewScript
-		fns.script, fns.newScript = reviewpolicy.ScriptFuncs(ctx, f, rv, change, func() []string { return prAuthors[rv.ReviewID] }, resolve)
+		fns := reviewpolicy.ScriptFuncs(ctx, f, rv, change, func() []string { return prAuthors[rv.ReviewID] }, resolve)
 		memo[rv.ReviewID] = fns
 		return fns
 	}
 }
 
 var errPolicyChangeUnknown = errors.New("policy.star change facts not read")
+
+// fullPolicyChange reads a review of repo's whole change facts through
+// the git side (memoized there), for factsScripts.
+func (s *Server) fullPolicyChange(ctx context.Context, repo gitserver.RepoID) func(*store.Review) (policyscript.Change, error) {
+	reviews := s.reviews()
+	return func(rv *store.Review) (policyscript.Change, error) {
+		pc, err := reviews.PolicyChange(ctx, repo, *rv)
+		return pc.Change, err
+	}
+}
 
 // batchChecksPolicy is the required-checks policy a land of batch (a
 // stack's bottom-up prefix) is gated on: the facts' [checks], or with a
@@ -122,7 +134,7 @@ func batchChecksPolicy(facts *repoFacts, scripts scriptsOf, batch []*store.Revie
 	}
 	var required []string
 	for _, rv := range batch {
-		fn := scripts.of(rv).script
+		fn := scripts.of(rv).Script
 		if fn == nil {
 			continue
 		}
@@ -242,11 +254,11 @@ func (s *Server) repoHomeApprovals(ctx context.Context, rec *registry.Repo, fact
 	resolve := reviewpolicy.UserResolver(ctx, s.opts.Users)
 	orgMembers := s.orgApprovers(ctx, rec)
 	prAuthors := readPRAuthors(ctx, reviewpolicy.NewPRAuthors(s.opts.Users).WithReviews(s.reviewLoader(rec.RepoID())), facts)
-	scripts := factsScripts(ctx, facts, resolve, prAuthors)
+	scripts := factsScripts(ctx, facts, resolve, prAuthors, s.fullPolicyChange(ctx, rec.RepoID()))
 	out := make(map[string]reviewpolicy.ApprovalStatus, len(ids))
 	for _, stack := range facts.Stacks {
 		for _, rv := range stack.Reviews {
-			out[rv.ReviewID] = factsApproval(rec, facts, states, resolve, orgMembers, prAuthors, scripts, rv, nil)
+			out[rv.ReviewID] = factsApproval(rec, facts, states, resolve, orgMembers, prAuthors, scripts, rv, nil, false)
 		}
 	}
 	return out

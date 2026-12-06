@@ -13,8 +13,14 @@ import (
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 )
 
-// del marks a path a commit deletes.
-const del = "\x00delete"
+// del marks a path a commit deletes; a body starting with symlink or
+// gitlink writes a symlink to the rest, or a submodule at the commit id
+// that follows.
+const (
+	del     = "\x00delete"
+	symlink = "\x00symlink:"
+	gitlink = "\x00gitlink:"
+)
 
 func initBare(t *testing.T) string {
 	t.Helper()
@@ -39,8 +45,16 @@ func commit(t *testing.T, bare, parent, msg string, files map[string]string) str
 	}
 	fmt.Fprintf(&in, "commit refs/heads/fixture\nmark :1\nauthor A <a@example.com> 1700000000 +0000\ncommitter A <a@example.com> 1700000000 +0000\ndata %d\n%s", len(msg), msg)
 	for p, body := range files {
-		if body == del {
+		switch {
+		case body == del:
 			fmt.Fprintf(&in, "D %s\n", quote(p))
+			continue
+		case strings.HasPrefix(body, symlink):
+			target := strings.TrimPrefix(body, symlink)
+			fmt.Fprintf(&in, "M 120000 inline %s\ndata %d\n%s\n", quote(p), len(target), target)
+			continue
+		case strings.HasPrefix(body, gitlink):
+			fmt.Fprintf(&in, "M 160000 %s %s\n", strings.TrimPrefix(body, gitlink), quote(p))
 			continue
 		}
 		fmt.Fprintf(&in, "M 100644 inline %s\ndata %d\n%s\n", quote(p), len(body), body)
@@ -183,6 +197,53 @@ func TestBuildDiffCap(t *testing.T) {
 	huge := commit(t, bare, base, "huge line", map[string]string{"one.txt": strings.Repeat("z", policyscript.MaxDiffBytes+10) + "\n"})
 	if c, err = Build(ctx, bare, base, huge, ""); err != nil || !c.DiffOverCap || c.Diffs != nil {
 		t.Errorf("huge line: DiffOverCap = %v, %v", c.DiffOverCap, err)
+	}
+}
+
+// A typechange (file to symlink, symlink to file, submodule to file) is
+// one raw and numstat record but two patches, a deletion then a creation;
+// a submodule move is one patch of "Subproject commit" lines.
+func TestBuildTypechanges(t *testing.T) {
+	bare := initBare(t)
+	ctx := context.Background()
+	sub1, sub2 := strings.Repeat("1", 40), strings.Repeat("2", 40)
+	base := commit(t, bare, "", "base", map[string]string{
+		"a.txt":   "a body\n",
+		"b.link":  symlink + "target-b",
+		"mod":     gitlink + sub1,
+		"subfile": gitlink + sub1,
+		"z.txt":   "z\n",
+	})
+	tip := commit(t, bare, base, "tip", map[string]string{
+		"a.txt":   symlink + "a-target",
+		"b.link":  "now a file\n",
+		"mod":     gitlink + sub2,
+		"subfile": "was a submodule\n",
+		"z.txt":   "z2\n",
+	})
+	c, err := Build(ctx, bare, base, tip, "")
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	want := []policyscript.File{
+		{Path: "a.txt", Status: "modified", Added: 1, Removed: 1, Size: 8},
+		{Path: "b.link", Status: "modified", Added: 1, Removed: 1, Size: 11},
+		{Path: "mod", Status: "modified", Added: 1, Removed: 1},
+		{Path: "subfile", Status: "modified", Added: 1, Removed: 1, Size: 16},
+		{Path: "z.txt", Status: "modified", Added: 1, Removed: 1, Size: 3},
+	}
+	if !reflect.DeepEqual(c.Files, want) {
+		t.Errorf("Files =\n%+v\nwant\n%+v", c.Files, want)
+	}
+	wantDiffs := map[string]policyscript.Diff{
+		"a.txt":   {Added: []string{"a-target"}, Removed: []string{"a body"}},
+		"b.link":  {Added: []string{"now a file"}, Removed: []string{"target-b"}},
+		"mod":     {Added: []string{"Subproject commit " + sub2}, Removed: []string{"Subproject commit " + sub1}},
+		"subfile": {Added: []string{"was a submodule"}, Removed: []string{"Subproject commit " + sub1}},
+		"z.txt":   {Added: []string{"z2"}, Removed: []string{"z"}},
+	}
+	if !reflect.DeepEqual(c.Diffs, wantDiffs) {
+		t.Errorf("Diffs =\n%q\nwant\n%q", c.Diffs, wantDiffs)
 	}
 }
 

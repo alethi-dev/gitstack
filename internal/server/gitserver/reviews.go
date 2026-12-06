@@ -81,6 +81,11 @@ type ReviewReads interface {
 	// or approved (store.OpActivity). A review with no ops maps to
 	// nothing.
 	ReviewActivity(ctx context.Context, repo RepoID, reviewIDs []string) (map[string]store.OpActivity, error)
+	// PolicyChange reads what rev's latest patchset changes, for the
+	// base's policy.star: its files, diffs and commits against its base,
+	// and the files from its base branch to its tip. Memoized by patchset
+	// and base branch tip.
+	PolicyChange(ctx context.Context, repo RepoID, rev store.Review) (PolicyChange, error)
 	// Approvals returns every LGTM given on many reviews of one repo,
 	// withdrawn or not, for rebuilding the contribution chart. A review
 	// with none maps to nothing.
@@ -215,7 +220,8 @@ type ReviewSnapshot struct {
 	// policy then holds it to the strictest rule.
 	ChangedFiles map[string][]string
 	// PolicyChanges are, for the review and each open sibling, what its
-	// latest patchset changes for policy.star (ReviewChecks.PolicyChange).
+	// latest patchset changes for policy.star (ReviewReads.PolicyChange),
+	// without its Diffs (PolicyChange.WithoutDiffs).
 	// Read only when the base branch has a policy.star, or for a review
 	// that changes an owner-controlled file (TouchesConfig), which may be
 	// policy.star itself and must run its own version (the self-check). A

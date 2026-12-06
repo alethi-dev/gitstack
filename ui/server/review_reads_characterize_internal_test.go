@@ -33,7 +33,7 @@ func characterizeServer(t *testing.T) (*Server, reviewfixture.Repo, string) {
 	// Every test builds the same repo under the same name; start each from
 	// cold caches so its git cost is its own.
 	repoFactsCache.mu.Lock()
-	repoFactsCache.entries, repoFactsCache.order = map[gitserver.RepoID]repoFactsEntry{}, nil
+	repoFactsCache.entries, repoFactsCache.order, repoFactsCache.bytes = map[gitserver.RepoID]repoFactsEntry{}, nil, 0
 	repoFactsCache.mu.Unlock()
 	navReviewIndexCache.mu.Lock()
 	navReviewIndexCache.entries, navReviewIndexCache.order = map[string]fingerprintEntry[[]navReviewEntry]{}, nil

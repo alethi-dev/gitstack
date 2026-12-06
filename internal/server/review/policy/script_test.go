@@ -121,7 +121,7 @@ func TestEvaluateApprovalsScript(t *testing.T) {
 			rev := &store.Review{ReviewID: "R1", AuthorULID: "author", BaseBranch: "main", BranchName: "fix", ReviewerULIDs: tt.requested}
 			in := judgeInput(f, rev, tt.lgtms)
 			in.OrgMembers, in.TouchesPolicy = tt.org, touches(tt.touches)
-			in.ChangedFiles = func() ([]string, error) { return tt.files, nil }
+			in.ScriptPaths = func() ([]string, error) { return tt.files, nil }
 			st, err := EvaluateApprovals(f, in, writer)
 			if err != nil {
 				t.Fatal(err)
@@ -218,7 +218,6 @@ func TestEvaluateApprovalsScriptBypass(t *testing.T) {
 
 func TestEvaluateApprovalsScriptErrors(t *testing.T) {
 	writer, owner := &Approver{ULID: "author"}, &Approver{ULID: "owner"}
-	rev := &store.Review{ReviewID: "R1", AuthorULID: "author"}
 	bypassOff := "[approvals]\nowners_bypass = false\n"
 	broken := "def review(r):\n    return [lgtms(r.nope)]\n"
 	canceledCtx, cancel := context.WithCancel(context.Background())
@@ -229,13 +228,24 @@ func TestEvaluateApprovalsScriptErrors(t *testing.T) {
 		script   string
 		run      func(File, *store.Review) func() (policyscript.Result, error)
 		caller   *Approver
+		fix      bool
+		branch   string
+		origin   string
 		code     string
 		invalid  string
 		bypassed bool
 	}{
 		{name: "runtime error refuses a writer", script: broken, caller: writer, code: CodePolicyInvalid, invalid: policyscript.Path + ":2:"},
+		{name: "runtime error refuses a writer whose land fixes it", script: broken, caller: writer, fix: true, code: CodePolicyInvalid, invalid: policyscript.Path + ":2:"},
 		{name: "runtime error refuses automerge", script: broken, caller: nil, code: CodePolicyInvalid, invalid: "has no .nope field"},
-		{name: "runtime error: the owner lands under the defaults", toml: bypassOff, script: broken, caller: owner, bypassed: true},
+		{name: "runtime error refuses automerge landing a fix", script: broken, caller: nil, fix: true, code: CodePolicyInvalid, invalid: "has no .nope field"},
+		{name: "runtime error: the owner bypass does not skip it", script: broken, caller: owner, code: CodePolicyInvalid, invalid: "has no .nope field"},
+		{name: "runtime error: the owner's land that does not fix it", toml: bypassOff, script: broken, caller: owner, code: CodePolicyInvalid, invalid: "has no .nope field"},
+		{name: "runtime error: a site admin's land that does not fix it", script: broken, caller: &Approver{ULID: "someone", IsAdmin: true}, code: CodePolicyInvalid, invalid: "has no .nope field"},
+		{name: "runtime error: the owner lands the fix under the defaults", toml: bypassOff, script: broken, caller: owner, fix: true, bypassed: true},
+		{name: "runtime error: a site admin lands the fix", script: broken, caller: &Approver{ULID: "someone", IsAdmin: true}, fix: true, bypassed: true},
+		{name: "runtime error: no fix through a lane", script: broken, caller: owner, fix: true, branch: "@01CONTRIB/fix", code: CodePolicyInvalid, invalid: "has no .nope field"},
+		{name: "runtime error: no fix through a pull request's review", script: broken, caller: owner, fix: true, origin: prOrigin, code: CodePolicyInvalid, invalid: "has no .nope field"},
 		{name: "two agreements are invalid", script: scriptOf(`signed("A.md"), signed("B.md")`), caller: writer, code: CodePolicyInvalid, invalid: `signed("A.md") and signed("B.md")`},
 		{name: "the same agreement twice is fine", script: scriptOf(`signed("A.md"), signed("A.md")`), caller: writer},
 		{name: "a canceled run is unavailable", script: scriptOf("lgtms(1)"), caller: writer, code: CodePolicyUnavailable,
@@ -255,14 +265,19 @@ func TestEvaluateApprovalsScriptErrors(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := fileWith(t, tt.toml, tt.script)
+			rev := &store.Review{ReviewID: "R1", AuthorULID: "author", BranchName: tt.branch, Origin: tt.origin}
 			in := judgeInput(f, rev, nil)
-			in.ChangedFiles = func() ([]string, error) { return []string{"main.go"}, nil }
+			in.ScriptPaths = func() ([]string, error) { return []string{"main.go"}, nil }
+			in.ScriptFix = tt.fix
 			if tt.run != nil {
 				in.Script = tt.run(f, rev)
 			}
 			st, err := EvaluateApprovals(f, in, tt.caller)
 			if err != nil || st.Code != tt.code || st.Bypassed != tt.bypassed || !strings.Contains(st.Invalid, tt.invalid) {
 				t.Fatalf("status = %+v, %v; want code %q bypassed %v invalid %q", st, err, tt.code, tt.bypassed, tt.invalid)
+			}
+			if tt.code == CodePolicyInvalid && tt.script == broken && (!st.ScriptFailed || !strings.Contains(st.Message(), "only a repo owner's land that changes "+policyscript.Path)) {
+				t.Fatalf("ScriptFailed = %v, message %q", st.ScriptFailed, st.Message())
 			}
 		})
 	}

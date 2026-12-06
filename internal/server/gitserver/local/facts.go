@@ -326,7 +326,7 @@ func computeFacts(ctx context.Context, h *store.Handle, bare, baseBranch string,
 	sort.Slice(facts.Stacks, func(i, j int) bool { return facts.Stacks[i].Branch < facts.Stacks[j].Branch })
 	if len(open) > 0 {
 		lctx, endLanding := tracing.Start(ctx, "facts.landing", attribute.Int("open_reviews", len(open)))
-		loadLandingFacts(lctx, bare, baseBranch, open, facts)
+		loadLandingFacts(lctx, bare, baseBranch, open, func(branch string) string { return snap.heads[branch] }, facts)
 		endLanding()
 	}
 	return nil
@@ -340,7 +340,7 @@ func computeFacts(ctx context.Context, h *store.Handle, bare, baseBranch string,
 // touching a policy file (an owner's LGTM needed), and a review whose
 // files can't be listed is held to the strictest path rule. Either marks the facts
 // Partial, so the caller does not cache them and the next view retries.
-func loadLandingFacts(ctx context.Context, bare, baseBranch string, open []store.Record, facts *gitserver.RepoFacts) {
+func loadLandingFacts(ctx context.Context, bare, baseBranch string, open []store.Record, baseTip func(branch string) string, facts *gitserver.RepoFacts) {
 	sctx, endStep := tracing.Start(ctx, "facts.config")
 	facts.Config, facts.ConfigErr = readConfig(sctx, bare, baseBranch)
 	endStep()
@@ -373,7 +373,7 @@ func loadLandingFacts(ctx context.Context, bare, baseBranch string, open []store
 	}
 	if facts.ConfigErr == nil {
 		sctx, endStep = tracing.Start(ctx, "facts.policy_changes")
-		changes, ok := policyChangesOf(sctx, bare, facts.Config[policyscript.Path] != nil, facts.TouchesConfig, recordReviews(open))
+		changes, ok := policyChangesOf(sctx, bare, facts.Config[policyscript.Path] != nil, facts.TouchesConfig, recordReviews(open), baseTip)
 		endStep()
 		facts.PolicyChanges = changes
 		if !ok {

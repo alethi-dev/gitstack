@@ -27,9 +27,13 @@ import (
 // stale entry is replaced. This mirrors the tip-keyed op chain cache behind
 // Signals on git.
 
-// repoFactsCacheMaxEntries bounds the facts cache. One entry per repo; the
-// oldest-inserted entry is evicted first.
-const repoFactsCacheMaxEntries = 2048
+// repoFactsCacheMaxEntries and repoFactsCacheMaxBytes bound the facts
+// cache, by entries (one per repo) and by the bytes they hold (estimated,
+// repoFacts.size); the oldest-inserted entry is evicted first.
+const (
+	repoFactsCacheMaxEntries = 2048
+	repoFactsCacheMaxBytes   = 64 << 20
+)
 
 // dashboardRepoParallelism caps concurrent per-repo reads so a viewer with
 // many repos doesn't fork an unbounded number of git processes at once.
@@ -73,6 +77,26 @@ type repoFacts struct {
 	// lines are the git side's per-branch lines the facts were built
 	// from, for the repo home's segments and stack descriptions.
 	lines []gitserver.StackSummary
+}
+
+// size estimates the bytes f holds, for the cache's bound: a flat cost
+// per review and branch, and the change facts, the part that grows with
+// what the reviews change.
+func (f *repoFacts) size() int {
+	n := 1024
+	for _, st := range f.Stacks {
+		n += 256 + 1024*len(st.Reviews)
+	}
+	n += 256 * (len(f.lines) + len(f.Uncovered) + len(f.TouchesPolicy))
+	for _, files := range f.ChangedFiles {
+		for _, p := range files {
+			n += 16 + len(p)
+		}
+	}
+	for _, pc := range f.PolicyChanges {
+		n += pc.Size() + len(pc.NewScript)
+	}
+	return n
 }
 
 // landingPolicy is the landing policy the facts were read under.
@@ -129,12 +153,15 @@ type repoFactsEntry struct {
 	// branch, mirror link): a change re-reads the repo.
 	extras string
 	facts  *repoFacts
+	// size is facts.size(), counted against repoFactsCacheMaxBytes.
+	size int
 }
 
 type repoFactsCacheStore struct {
 	mu      sync.Mutex
 	entries map[gitserver.RepoID]repoFactsEntry
 	order   []gitserver.RepoID
+	bytes   int
 }
 
 var repoFactsCache = &repoFactsCacheStore{entries: map[gitserver.RepoID]repoFactsEntry{}}
@@ -149,13 +176,17 @@ func (c *repoFactsCacheStore) get(repo gitserver.RepoID) (repoFactsEntry, bool) 
 func (c *repoFactsCacheStore) put(repo gitserver.RepoID, e repoFactsEntry) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if _, ok := c.entries[repo]; !ok {
+	if old, ok := c.entries[repo]; ok {
+		c.bytes -= old.size
+	} else {
 		c.order = append(c.order, repo)
 	}
 	c.entries[repo] = e
-	for len(c.entries) > repoFactsCacheMaxEntries && len(c.order) > 0 {
+	c.bytes += e.size
+	for (len(c.entries) > repoFactsCacheMaxEntries || c.bytes > repoFactsCacheMaxBytes) && len(c.order) > 0 {
 		victim := c.order[0]
 		c.order = c.order[1:]
+		c.bytes -= c.entries[victim].size
 		delete(c.entries, victim)
 	}
 }
@@ -200,7 +231,7 @@ func (s *Server) loadRepoFactsBatch(ctx context.Context, recs []registry.Repo) (
 		default:
 			facts := repoFactsFrom(ctx, rf, rec)
 			if !facts.landingDegraded {
-				repoFactsCache.put(reqs[i].Repo, repoFactsEntry{fingerprint: rf.Fingerprint, extras: repoFactsExtras(rec), facts: facts})
+				repoFactsCache.put(reqs[i].Repo, repoFactsEntry{fingerprint: rf.Fingerprint, extras: repoFactsExtras(rec), facts: facts, size: facts.size()})
 			}
 			out[i] = facts
 		}

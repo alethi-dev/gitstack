@@ -227,7 +227,7 @@ func evaluateDashboardRepo(viewer *users.User, st dashboardRepoState, handleOf f
 		requested := false
 		var latestAt time.Time
 		for i, rv := range reviews {
-			approvals[i] = factsApproval(rec, st.Facts, st.LGTM, st.ResolveUser, st.OrgMembers, st.PRAuthors, st.Scripts, rv, nil)
+			approvals[i] = factsApproval(rec, st.Facts, st.LGTM, st.ResolveUser, st.OrgMembers, st.PRAuthors, st.Scripts, rv, nil, false)
 			approved[i] = approvals[i].Approved()
 			if approved[i] {
 				nApproved++
@@ -259,14 +259,32 @@ func evaluateDashboardRepo(viewer *users.User, st dashboardRepoState, handleOf f
 		// the land policy would accept (role rule, the approval policy for
 		// this viewer, which an owner may bypass, no pending rebase), then
 		// the required-check policy on that prefix's top tip, the batch
-		// boundary a land would check.
+		// boundary a land would check. A prefix that changes policy.star
+		// lands past a policy.star failing on its reviews when the viewer
+		// is an owner (the fix, ScriptFix), so a prefix that fails without
+		// it may land once a longer one carries the fix.
 		landable := 0
-		for _, rv := range reviews {
-			if rv.NeedsRebase || !reviewpolicy.CanLandReview(rec, rv, viewer.ULID, viewer.IsAdmin, canWrite) ||
-				!factsApproval(rec, st.Facts, st.LGTM, st.ResolveUser, st.OrgMembers, st.PRAuthors, st.Scripts, rv, approver).Approved() {
+		okPlain, okFix, fix := true, true, false
+		for i, rv := range reviews {
+			ok := !rv.NeedsRebase && reviewpolicy.CanLandReview(rec, rv, viewer.ULID, viewer.IsAdmin, canWrite)
+			plain, withFix := false, false
+			if ok {
+				st0 := factsApproval(rec, st.Facts, st.LGTM, st.ResolveUser, st.OrgMembers, st.PRAuthors, st.Scripts, rv, approver, false)
+				plain, withFix = st0.Approved(), st0.Approved()
+				if !plain && st0.ScriptFailed {
+					withFix = factsApproval(rec, st.Facts, st.LGTM, st.ResolveUser, st.OrgMembers, st.PRAuthors, st.Scripts, rv, approver, true).Approved()
+				}
+			}
+			okPlain, okFix = okPlain && plain, okFix && withFix
+			if pc, has := st.Facts.policyChange(rv.ReviewID); has && pc.TouchesScript {
+				fix = true
+			}
+			if (fix && okFix) || (!fix && okPlain) {
+				landable = i + 1
+			}
+			if !okFix {
 				break
 			}
-			landable++
 		}
 		gateOK := landable > 0 && dashboardChecksAllowLand(st, reviews[:landable])
 
@@ -756,7 +774,7 @@ func (s *Server) loadDashboardStates(ctx context.Context, viewer *users.User, re
 			}
 			// The request's ctx, not gctx: the scripts run after the
 			// group is done, which cancels gctx.
-			st.Scripts = factsScripts(ctx, facts, people.resolve, st.PRAuthors)
+			st.Scripts = factsScripts(ctx, facts, people.resolve, st.PRAuthors, s.fullPolicyChange(ctx, rec.RepoID()))
 			st.GitHubPRs = s.githubPRActivity(gctx, viewer, &rec, facts)
 			mu.Lock()
 			out[rec.QualifiedName()] = st

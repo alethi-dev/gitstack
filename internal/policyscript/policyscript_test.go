@@ -673,8 +673,8 @@ func TestDeterministic(t *testing.T) {
 }
 
 func resetMemos() {
-	programs = newMemo[compiled](programMemoMax)
-	results = newMemo[ran](resultMemoMax)
+	programs = newMemo(programMemoMax, programMemoMaxBytes, func(c compiled) int { return c.size })
+	results = newMemo(resultMemoMax, resultMemoMaxBytes, ran.size)
 }
 
 func TestRunMemo(t *testing.T) {
@@ -736,7 +736,7 @@ func TestRunMemo(t *testing.T) {
 }
 
 func TestMemoBounded(t *testing.T) {
-	m := newMemo[int](2)
+	m := newMemo(2, 1<<20, func(int) int { return 1 })
 	m.put([32]byte{1}, 1)
 	m.put([32]byte{2}, 2)
 	m.put([32]byte{2}, 22) // a replace doesn't clear
@@ -749,6 +749,19 @@ func TestMemoBounded(t *testing.T) {
 	}
 	if v, ok := m.get([32]byte{3}); !ok || v != 3 {
 		t.Error("new entry missing")
+	}
+	// Bounded by bytes too: an entry that would pass maxBytes clears the
+	// rest, and a replace counts only its new size.
+	b := newMemo(100, 10, func(v int) int { return v })
+	b.put([32]byte{1}, 4)
+	b.put([32]byte{2}, 4)
+	b.put([32]byte{2}, 5)
+	if _, ok := b.get([32]byte{1}); !ok || b.bytes != 9 {
+		t.Fatalf("cleared under the byte bound: %d bytes", b.bytes)
+	}
+	b.put([32]byte{3}, 2)
+	if _, ok := b.get([32]byte{1}); ok || b.bytes != 2 {
+		t.Errorf("not cleared over the byte bound: %d bytes", b.bytes)
 	}
 }
 
@@ -906,5 +919,75 @@ func TestResultsDontShareProgramState(t *testing.T) {
 	}
 	if got := again.Requirements[1].Children[1].By[0].Handles[0]; got != "alice" {
 		t.Errorf("a result's change reached the program: handle %q", got)
+	}
+}
+
+// A change with a Key keys its result on the Key in place of its content:
+// the same Key finds the result with the diffs left out (Cached), another
+// Key or another non-change field misses, and a change with no Key is
+// keyed on its content.
+func TestRunMemoByChangeKey(t *testing.T) {
+	resetMemos()
+	src := []byte("def review(r):\n    return [warn(l) for f in r.files for l in f.diff().added_lines]\n")
+	full := Input{ID: "R1", Change: Change{Key: "k1", Files: []File{{Path: "a", Status: StatusAdded}},
+		Diffs: map[string]Diff{"a": {Added: []string{"hello"}}}}}
+	light := full
+	light.Diffs = nil
+	if _, _, ok := Cached(src, light); ok {
+		t.Fatal("Cached hit before any run")
+	}
+	res, err := Run(context.Background(), src, full)
+	if err != nil || len(res.Requirements) != 1 || res.Requirements[0].Message != "hello" {
+		t.Fatalf("Run = %v, %v", res, err)
+	}
+	if got, err, ok := Cached(src, light); !ok || err != nil || !reflect.DeepEqual(got, res) {
+		t.Fatalf("Cached by key without the diffs = %v, %v, %v; want %v", got, err, ok, res)
+	}
+	other := light
+	other.Key = "k2"
+	if _, _, ok := Cached(src, other); ok {
+		t.Error("another key hit")
+	}
+	retitled := light
+	retitled.Title = "new title"
+	if _, _, ok := Cached(src, retitled); ok {
+		t.Error("another title hit")
+	}
+	unkeyed := light
+	unkeyed.Key = ""
+	if _, _, ok := Cached(src, unkeyed); ok {
+		t.Error("Cached hit with no key")
+	}
+	if res, err := Run(context.Background(), src, Input{ID: "R1", Change: Change{Files: full.Files}}); err != nil || len(res.Requirements) != 0 {
+		t.Errorf("unkeyed run without diffs = %v, %v; want its own result", res, err)
+	}
+}
+
+// BenchmarkRunMemoHit is a memoized run on a review with a 1 MiB diff:
+// what a page view costs once the script has judged the review.
+func BenchmarkRunMemoHit(b *testing.B) {
+	for _, keyed := range []bool{false, true} {
+		b.Run(fmt.Sprint("keyed=", keyed), func(b *testing.B) {
+			resetMemos()
+			src := []byte("def review(r):\n    return []\n")
+			lines := make([]string, 1024)
+			for i := range lines {
+				lines[i] = strings.Repeat("x", 1023)
+			}
+			in := Input{ID: "R1", Change: Change{Files: []File{{Path: "big", Status: StatusAdded}}, Diffs: map[string]Diff{"big": {Added: lines}}}}
+			if keyed {
+				in.Key = "k"
+			}
+			if _, err := Run(context.Background(), src, in); err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				if _, err := Run(context.Background(), src, in); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

@@ -455,11 +455,19 @@ func (st *Stacks) landFacts(ctx context.Context, req gitserver.LandRequest, h *s
 		if pathRules {
 			lr.ChangedFiles, lr.ChangedFilesErr = reviewpolicy.ReviewChangedFiles(ctx, bare, rev)
 		}
-		// A review that changes an owner-controlled file may change
-		// policy.star, and then runs its own version on itself, whether or
-		// not the base has one.
-		if script || lr.TouchesConfig || lr.TouchesConfigErr != nil {
-			lr.PolicyChange, lr.PolicyChangeErr = policyChange(ctx, bare, rev)
+		// A review that changes policy.star runs its own version on
+		// itself, whether or not the base has one. Without a script in
+		// force only such a review needs its change facts, and only one
+		// that changes an owner-controlled file can be one: its
+		// policy.star entry is compared first, so the rest (policy.toml,
+		// .github in a lane) cost no diff.
+		needChange := script
+		if !script && (lr.TouchesConfig || lr.TouchesConfigErr != nil) {
+			touched, err := touchesScript(ctx, r, bare, rev)
+			needChange = touched || err != nil
+		}
+		if needChange {
+			lr.PolicyChange, lr.PolicyChangeErr = policyChange(ctx, bare, rev, refTip(r, "refs/heads/"+rev.BaseBranch))
 		}
 		// With a policy.star the CLA a land needs comes from its signed(),
 		// which only the app can run, so a lane's commit authors are read
@@ -655,26 +663,12 @@ func entryAt(r *gogit.Repository, sha, path string) (*object.TreeEntry, bool, er
 // besides the .github directory (reviewpolicy.LaneOwnerControlledFiles of
 // the base's policy).
 func touchesOwnerControlled(ctx context.Context, r *gogit.Repository, bare string, rev *store.Review, laneFiles []string) (bool, error) {
-	if rev == nil || len(rev.Patchsets) == 0 {
-		return false, nil
+	base, tip, ok, err := sliceRange(r, rev)
+	if err != nil || tip == "" {
+		return false, err
 	}
-	ps := rev.Patchsets[len(rev.Patchsets)-1]
-	if ps.TipSHA == "" {
-		return false, nil
-	}
-	base := ps.BaseSHA
-	if base == "" {
-		if rev.BaseBranch == "" {
-			return false, nil
-		}
-		mb, ok, err := soleMergeBase(r, ps.TipSHA, "refs/heads/"+rev.BaseBranch)
-		if err != nil {
-			return false, fmt.Errorf("resolve review base for %s: %w", rev.ReviewID, err)
-		}
-		if !ok {
-			return reviewpolicy.ReviewTouchesOwnersFile(ctx, bare, rev)
-		}
-		base = mb
+	if !ok {
+		return reviewpolicy.ReviewTouchesOwnersFile(ctx, bare, rev)
 	}
 	paths := reviewpolicy.OwnerControlledPaths
 	lane := refs.IsLaneKey(rev.BranchName)
@@ -682,21 +676,8 @@ func touchesOwnerControlled(ctx context.Context, r *gogit.Repository, bare strin
 		// In a lane the trust list is owner-controlled too.
 		paths = append(slices.Clone(paths), laneFiles...)
 	}
-	for _, path := range paths {
-		before, hadBefore, err := entryAt(r, base, path)
-		if err != nil {
-			return false, fmt.Errorf("diff owners path for %s: %w", rev.ReviewID, err)
-		}
-		after, hasAfter, err := entryAt(r, ps.TipSHA, path)
-		if err != nil {
-			return false, fmt.Errorf("diff owners path for %s: %w", rev.ReviewID, err)
-		}
-		if hadBefore != hasAfter {
-			return true, nil
-		}
-		if hadBefore && (before.Hash != after.Hash || before.Mode != after.Mode) {
-			return true, nil
-		}
+	if changed, err := pathsChanged(r, rev, base, tip, paths); err != nil || changed {
+		return changed, err
 	}
 	if !lane {
 		return false, nil
@@ -709,7 +690,7 @@ func touchesOwnerControlled(ctx context.Context, r *gogit.Repository, bare strin
 	if err != nil {
 		return false, fmt.Errorf("diff %s for %s: %w", dir, rev.ReviewID, err)
 	}
-	after, err := treeEntryAt(r, ps.TipSHA, dir)
+	after, err := treeEntryAt(r, tip, dir)
 	if err != nil {
 		return false, fmt.Errorf("diff %s for %s: %w", dir, rev.ReviewID, err)
 	}
@@ -717,6 +698,67 @@ func touchesOwnerControlled(ctx context.Context, r *gogit.Repository, bare strin
 		return true, nil
 	}
 	return before != nil && (before.Hash != after.Hash || before.Mode != after.Mode), nil
+}
+
+// sliceRange is rev's latest patchset as a base..tip range, read in
+// process: its recorded base, else the merge base of its tip with the
+// review's base branch. tip is "" (and err nil) when there is nothing to
+// diff; ok is false when the history has more than one merge base, where
+// the caller asks git, as the policy package does.
+func sliceRange(r *gogit.Repository, rev *store.Review) (base, tip string, ok bool, err error) {
+	if rev == nil || len(rev.Patchsets) == 0 {
+		return "", "", true, nil
+	}
+	ps := rev.Patchsets[len(rev.Patchsets)-1]
+	if ps.TipSHA == "" {
+		return "", "", true, nil
+	}
+	if ps.BaseSHA != "" {
+		return ps.BaseSHA, ps.TipSHA, true, nil
+	}
+	if rev.BaseBranch == "" {
+		return "", "", true, nil
+	}
+	mb, ok, err := soleMergeBase(r, ps.TipSHA, "refs/heads/"+rev.BaseBranch)
+	if err != nil {
+		return "", "", false, fmt.Errorf("resolve review base for %s: %w", rev.ReviewID, err)
+	}
+	return mb, ps.TipSHA, ok, nil
+}
+
+// pathsChanged reports whether any of paths differs between base's and
+// tip's trees: added, deleted, or a new blob or mode. `git diff
+// --name-status base tip -- <paths>` lists a path exactly then.
+func pathsChanged(r *gogit.Repository, rev *store.Review, base, tip string, paths []string) (bool, error) {
+	for _, path := range paths {
+		before, hadBefore, err := entryAt(r, base, path)
+		if err != nil {
+			return false, fmt.Errorf("diff %s for %s: %w", path, rev.ReviewID, err)
+		}
+		after, hasAfter, err := entryAt(r, tip, path)
+		if err != nil {
+			return false, fmt.Errorf("diff %s for %s: %w", path, rev.ReviewID, err)
+		}
+		if hadBefore != hasAfter || (hadBefore && (before.Hash != after.Hash || before.Mode != after.Mode)) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// touchesScript answers in process whether rev's latest patchset changes
+// policyscript.Path, as touchesOwnerControlled does for its paths: one
+// tree entry compared at each end, where reading the change facts
+// (policyChange) would cost a diff and more.
+func touchesScript(ctx context.Context, r *gogit.Repository, bare string, rev *store.Review) (bool, error) {
+	base, tip, ok, err := sliceRange(r, rev)
+	if err != nil || tip == "" {
+		return false, err
+	}
+	if !ok {
+		return reviewpolicy.ReviewTouchesPath(ctx, bare, rev, policyscript.Path)
+	}
+	return pathsChanged(r, rev, base, tip, []string{policyscript.Path})
 }
 
 // treeEntryAt is the entry at path in commit sha's tree, a directory as

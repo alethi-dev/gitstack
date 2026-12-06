@@ -36,10 +36,11 @@ func Build(ctx context.Context, gitDir, base, tip, stackBase string) (policyscri
 	}
 	var c policyscript.Change
 	var err error
-	if c.Files, err = Files(ctx, gitDir, base, tip); err != nil {
+	var patches []int
+	if c.Files, patches, err = files(ctx, gitDir, base, tip); err != nil {
 		return policyscript.Change{}, err
 	}
-	if c.Diffs, c.DiffOverCap, err = diffs(ctx, gitDir, base, tip, c.Files); err != nil {
+	if c.Diffs, c.DiffOverCap, err = diffs(ctx, gitDir, base, tip, c.Files, patches); err != nil {
 		return policyscript.Change{}, err
 	}
 	if stackBase == "" || stackBase == base {
@@ -61,36 +62,48 @@ var diffFlags = []string{"--no-ext-diff", "--no-textconv", "--no-color", "--no-r
 // Files lists the files base..tip changes, in git's path order, with
 // renames found. Each carries its line counts and its size at tip.
 func Files(ctx context.Context, gitDir, base, tip string) ([]policyscript.File, error) {
+	fs, _, err := files(ctx, gitDir, base, tip)
+	return fs, err
+}
+
+// files is Files, also returning how many patches `git diff -p` prints
+// for each file: two for a typechange (a deletion, then a creation), one
+// otherwise.
+func files(ctx context.Context, gitDir, base, tip string) ([]policyscript.File, []int, error) {
 	args := append([]string{"diff"}, diffFlags...)
 	args = append(args, "--raw", "--numstat", "--no-abbrev", "-z", "--end-of-options", base, tip, "--")
 	out, err := output(ctx, gitDir, nil, args...)
 	if err != nil {
-		return nil, fmt.Errorf("policy facts: diff %s..%s: %w", base, tip, err)
+		return nil, nil, fmt.Errorf("policy facts: diff %s..%s: %w", base, tip, err)
 	}
-	files, blobs, err := parseRawNumstat(out)
+	fs, blobs, patches, err := parseRawNumstat(out)
 	if err != nil {
-		return nil, fmt.Errorf("policy facts: diff %s..%s: %w", base, tip, err)
+		return nil, nil, fmt.Errorf("policy facts: diff %s..%s: %w", base, tip, err)
 	}
 	sizes, err := blobSizes(ctx, gitDir, blobs)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	for i := range files {
+	for i := range fs {
 		if blobs[i] != "" {
-			files[i].Size = sizes[blobs[i]]
+			fs[i].Size = sizes[blobs[i]]
 		}
 	}
-	return files, nil
+	return fs, patches, nil
 }
 
 // parseRawNumstat parses `git diff --raw --numstat -z`: every file's raw
 // record, then every file's numstat record, in the same order. It returns
 // the files and, for each, the blob id at the tip ("" for a deleted file
-// or a submodule, which have no blob there).
-func parseRawNumstat(out []byte) ([]policyscript.File, []string, error) {
+// or a submodule, which have no blob there) and the number of patches
+// `git diff -p` prints for it: a typechange (T: between a file, a symlink
+// and a submodule) is one record here but a deletion patch and a creation
+// patch there.
+func parseRawNumstat(out []byte) ([]policyscript.File, []string, []int, error) {
 	f := gitcmd.SplitZ(out)
 	var files []policyscript.File
 	var blobs []string
+	var patches []int
 	i := 0
 	// A raw record is ":<old mode> <new mode> <old id> <new id> <status>",
 	// then one path, or the old and new paths of a rename or copy. A
@@ -98,7 +111,7 @@ func parseRawNumstat(out []byte) ([]policyscript.File, []string, error) {
 	for i < len(f) && strings.HasPrefix(f[i], ":") {
 		head := strings.Fields(f[i][1:])
 		if len(head) != 5 || head[4] == "" {
-			return nil, nil, fmt.Errorf("raw record %q", f[i])
+			return nil, nil, nil, fmt.Errorf("raw record %q", f[i])
 		}
 		code := head[4][0]
 		paths := 1
@@ -106,7 +119,7 @@ func parseRawNumstat(out []byte) ([]policyscript.File, []string, error) {
 			paths = 2
 		}
 		if i+paths >= len(f) {
-			return nil, nil, fmt.Errorf("raw record %q is missing its path", f[i])
+			return nil, nil, nil, fmt.Errorf("raw record %q is missing its path", f[i])
 		}
 		file := policyscript.File{Path: f[i+paths]}
 		switch code {
@@ -119,7 +132,11 @@ func parseRawNumstat(out []byte) ([]policyscript.File, []string, error) {
 		case 'R':
 			file.Status, file.OldPath = policyscript.StatusRenamed, f[i+1]
 		default:
-			return nil, nil, fmt.Errorf("raw record %q: unknown status", f[i])
+			return nil, nil, nil, fmt.Errorf("raw record %q: unknown status", f[i])
+		}
+		n := 1
+		if code == 'T' {
+			n = 2
 		}
 		blob := head[3]
 		if code == 'D' || head[1] == "160000" {
@@ -127,6 +144,7 @@ func parseRawNumstat(out []byte) ([]policyscript.File, []string, error) {
 		}
 		files = append(files, file)
 		blobs = append(blobs, blob)
+		patches = append(patches, n)
 		i += 1 + paths
 	}
 	var rest []byte
@@ -135,18 +153,18 @@ func parseRawNumstat(out []byte) ([]policyscript.File, []string, error) {
 	}
 	nums, err := gitcmd.ParseNumstatZ(rest)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if len(nums) != len(files) {
-		return nil, nil, fmt.Errorf("%d raw records but %d numstat records", len(files), len(nums))
+		return nil, nil, nil, fmt.Errorf("%d raw records but %d numstat records", len(files), len(nums))
 	}
 	for j, n := range nums {
 		if n.Path != files[j].Path {
-			return nil, nil, fmt.Errorf("numstat record %d is %q, raw record is %q", j, n.Path, files[j].Path)
+			return nil, nil, nil, fmt.Errorf("numstat record %d is %q, raw record is %q", j, n.Path, files[j].Path)
 		}
 		files[j].Added, files[j].Removed, files[j].Binary = n.Added, n.Removed, n.Binary
 	}
-	return files, blobs, nil
+	return files, blobs, patches, nil
 }
 
 // blobSizes reads the size of each blob in ids ("" skipped) with one
@@ -183,12 +201,12 @@ func blobSizes(ctx context.Context, gitDir string, ids []string) (map[string]int
 	return sizes, nil
 }
 
-// diffs reads the added and removed lines of base..tip for files (Files of
-// the same range, so in the same order as the patch), keyed by each file's
-// Path. It stops reading once the lines would pass
+// diffs reads the added and removed lines of base..tip for files (files of
+// the same range, so in the same order as the patch, with patches[i]
+// patches for files[i]), keyed by each file's Path. It stops reading once the lines would pass
 // policyscript.MaxDiffBytes and reports overCap with no diffs. A file with
 // no lines (a binary file, a pure rename) has no entry.
-func diffs(ctx context.Context, gitDir, base, tip string, files []policyscript.File) (_ map[string]policyscript.Diff, overCap bool, err error) {
+func diffs(ctx context.Context, gitDir, base, tip string, files []policyscript.File, patches []int) (_ map[string]policyscript.Diff, overCap bool, err error) {
 	if len(files) == 0 {
 		return nil, false, nil
 	}
@@ -206,7 +224,7 @@ func diffs(ctx context.Context, gitDir, base, tip string, files []policyscript.F
 	if err := cmd.Start(); err != nil {
 		return nil, false, fmt.Errorf("policy facts: diff %s..%s: %w", base, tip, err)
 	}
-	out, overCap, perr := parsePatch(bufio.NewReaderSize(stdout, 64<<10), files)
+	out, overCap, perr := parsePatch(bufio.NewReaderSize(stdout, 64<<10), files, patches)
 	if overCap || perr != nil {
 		cancel() // stop git; what it would still print is not wanted
 		_ = cmd.Wait()
@@ -222,13 +240,16 @@ func diffs(ctx context.Context, gitDir, base, tip string, files []policyscript.F
 }
 
 // parsePatch parses `git diff -U0` output for files, which list the
-// patch's files in order. Each file starts with a "diff --git" line; its
+// patch's files in order, files[i] printed as patches[i] patches (a
+// typechange's deletion and creation join into one Diff). Each patch
+// starts with a "diff --git" line; its
 // hunks start with "@@ -a,b +c,d @@", after which exactly b removed and d
 // added lines follow, so a removed line that reads "--- x" is never taken
 // for a header. A "\ No newline at end of file" marker is skipped.
-func parsePatch(r *bufio.Reader, files []policyscript.File) (_ map[string]policyscript.Diff, overCap bool, err error) {
+func parsePatch(r *bufio.Reader, files []policyscript.File, patches []int) (_ map[string]policyscript.Diff, overCap bool, err error) {
 	out := map[string]policyscript.Diff{}
 	idx := -1
+	left := 0 // patches of files[idx] still to come
 	var d policyscript.Diff
 	flush := func() {
 		if idx >= 0 && (len(d.Added) > 0 || len(d.Removed) > 0) {
@@ -267,10 +288,15 @@ func parsePatch(r *bufio.Reader, files []policyscript.File) (_ map[string]policy
 				return nil, true, nil
 			}
 		case bytes.HasPrefix(line, []byte("diff --git ")):
+			if left > 0 {
+				left--
+				continue
+			}
 			flush()
 			if idx++; idx >= len(files) {
 				return nil, false, fmt.Errorf("patch has more files than the %d listed", len(files))
 			}
+			left = patches[idx] - 1
 		case bytes.HasPrefix(line, []byte("@@ ")):
 			if idx < 0 {
 				return nil, false, fmt.Errorf("hunk before any file: %q", clip(line))
@@ -286,7 +312,7 @@ func parsePatch(r *bufio.Reader, files []policyscript.File) (_ map[string]policy
 		return nil, false, errors.New("patch ends inside a hunk")
 	}
 	flush()
-	if idx+1 != len(files) {
+	if idx+1 != len(files) || left > 0 {
 		return nil, false, fmt.Errorf("patch has %d files, %d listed", idx+1, len(files))
 	}
 	if len(out) == 0 {

@@ -89,6 +89,19 @@ type ApprovalInput struct {
 	// once, when the caller does not bypass. Nil means the review does not
 	// change it.
 	NewScript func() (result policyscript.Result, has bool, err error)
+	// ScriptPaths lists the paths the review's change facts (the ones
+	// Script ran on) say it changes, both sides of a rename: the judge
+	// reads whether the review changes its signed() file from them, never
+	// from ChangedFiles, which a surface lists only for policy.toml's path
+	// rules. Nil, like an error, counts as changing it.
+	ScriptPaths func() ([]string, error)
+	// ScriptFix: the land the review is judged for changes
+	// policyscript.Path (some review of its batch does), so it may be the
+	// fix to a policy.star that fails on the review. Only then may a repo
+	// owner or site admin land past that failure, under the default
+	// rules; never through a contributor's lane or a pull request's
+	// review, whose own signed() the failing script would have named.
+	ScriptFix bool
 }
 
 // ApprovalStatus is the approval policy's verdict on one review for one
@@ -136,6 +149,10 @@ type ApprovalStatus struct {
 	OwnerRule string
 	// Invalid is the policy file's error, for policy_invalid.
 	Invalid string
+	// ScriptFailed: the policy_invalid is policy.star failing on this
+	// review, which only a repo owner's land that fixes it gets past
+	// (ApprovalInput.ScriptFix).
+	ScriptFailed bool
 	// Unmeetable: no one but the author could give what the review still
 	// lacks (no other owner for its owner LGTM, or too few other writers,
 	// org members and owners left for its LGTMs), so it can't be approved as the repo
@@ -306,6 +323,9 @@ func (s ApprovalStatus) Message() string {
 	case "":
 		return ""
 	case CodePolicyInvalid:
+		if s.ScriptFailed {
+			return s.Invalid + "; until it is fixed only a repo owner's land that changes " + policyscript.Path + " can land it"
+		}
 		return s.Invalid + "; only a repo owner can land until it is fixed"
 	case CodePolicyUnavailable:
 		return "can't read the landing policy, try again"
@@ -430,11 +450,15 @@ func (s ApprovalStatus) Details() map[string]any {
 //
 // A File with a policy.star is judged on the script's result (in.Script)
 // instead of the policy.toml knobs (judgeScript), with the hard-coded
-// owner rule on top and the same bypasses. A script that fails on the
-// review is an invalid policy (policy_invalid, owners held to the
-// defaults); a canceled run is policy_unavailable. A review whose own new
-// policy.star fails on it (in.NewScript) is policy_blocked, with or
-// without a script at the base.
+// owner rule on top and the same bypasses. The script runs under the
+// bypass too: its warnings show, and the land's checks and CLA come from
+// its result. A script that fails on the review is policy_invalid for
+// everyone, the bypass included, except a repo owner or site admin whose
+// land changes policy.star (in.ScriptFix, the fix path, never from a
+// lane or a pull request's review), who is held to the default rules; a
+// canceled run is policy_unavailable. A review whose own new policy.star
+// fails on it (in.NewScript) is policy_blocked, with or without a script
+// at the base.
 func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStatus, error) {
 	if f.Unavailable != nil {
 		return ApprovalStatus{Code: CodePolicyUnavailable}, nil
@@ -450,19 +474,19 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 	}
 	script := f.Script != nil && f.Invalid == nil
 	var res policyscript.Result
-	if script && !bypass {
+	if script {
 		var err error
 		switch res, err = in.runScript(); {
 		case err == nil:
 		case isCanceled(err) || errors.Is(err, errNoScriptResult) || errors.Is(err, ErrChangeUnavailable):
 			return ApprovalStatus{Code: CodePolicyUnavailable}, nil
-		case !callerIsOwner:
-			return ApprovalStatus{Code: CodePolicyInvalid, Invalid: err.Error()}, nil
+		case !callerIsOwner || !in.ScriptFix || ContributorReview(in.Review):
+			return ApprovalStatus{Code: CodePolicyInvalid, Invalid: err.Error(), ScriptFailed: true}, nil
 		default:
-			// As under an invalid file: the owner is held to the defaults,
-			// which let them land the fix.
+			// The fix path, as under an invalid file: the owner is held
+			// to the defaults, which let them land the fix.
 			script, p = false, DefaultApprovals()
-			bypass = p.OwnersBypass || caller.IsAdmin
+			bypass = true
 		}
 	}
 	if script {
@@ -482,11 +506,9 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 	}
 	if bypass {
 		st.Bypassed = true
-		if script && in.Script != nil {
+		if script {
 			// The bypass skips the judgement, not the script's warnings.
-			if res, err := in.Script(); err == nil {
-				st.Warnings = warnings(res)
-			}
+			st.Warnings = warnings(res)
 		}
 		return st, nil
 	}
@@ -545,6 +567,14 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 		st.Code = CodeOwnersApproval
 	}
 	return st, nil
+}
+
+// ContributorReview reports whether rev is a contributor's change: in a
+// lane, or imported from a GitHub pull request (ejected since or not).
+// Its land is held to the CLA its policy.star names, so a failing script
+// is never landed past on it.
+func ContributorReview(rev *store.Review) bool {
+	return rev != nil && (refs.IsLaneKey(rev.BranchName) || rev.Origin == prOrigin || rev.OriginAuthorID != 0 || rev.OriginAuthor != "")
 }
 
 // Bypasses reports whether f lets caller land past its approval rules: a

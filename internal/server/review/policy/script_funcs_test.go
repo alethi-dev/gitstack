@@ -24,7 +24,7 @@ func funcsInput(t *testing.T, f File, change func() (ReviewChange, error), reads
 		}
 	}
 	in := ApprovalInput{Repo: approvalsRepo, Review: rev, LGTMs: state, ResolveUser: resolveTest}
-	in.Script, in.NewScript = ScriptFuncs(context.Background(), f, rev, counted, nil, resolveTest)
+	in = ScriptFuncs(context.Background(), f, rev, counted, nil, resolveTest).Into(in)
 	return in
 }
 
@@ -53,6 +53,35 @@ func TestScriptFuncs(t *testing.T) {
 			t.Errorf("second Script() = %v after %d reads; want the memoized result after 1", err, reads)
 		}
 	})
+	// The signed() file is owner-controlled; whether the review changes it
+	// comes from the change facts the script ran on, never from a changed
+	// files list the surface may not have read (the land plan lists none
+	// beside a script; the review page reads an unlisted one as unknown).
+	for _, tt := range []struct {
+		name    string
+		file    policyscript.File
+		listing func() ([]string, error)
+		code    string
+	}{
+		{name: "editing the signed() file at the land gate", file: policyscript.File{Path: "CLA.md", Status: policyscript.StatusModified},
+			listing: func() ([]string, error) { return nil, nil }, code: CodeOwnersApproval},
+		{name: "renaming the signed() file away", file: policyscript.File{Path: "OLD.md", OldPath: "CLA.md", Status: policyscript.StatusRenamed},
+			listing: func() ([]string, error) { return nil, nil }, code: CodeOwnersApproval},
+		{name: "another file on the review page", file: policyscript.File{Path: "main.go", Status: policyscript.StatusModified},
+			listing: func() ([]string, error) { return nil, errors.New("changed files not listed") }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := fileWith(t, "", scriptOf(`lgtms(1), signed("CLA.md")`))
+			in := funcsInput(t, f, func() (ReviewChange, error) {
+				return ReviewChange{Change: policyscript.Change{Files: []policyscript.File{tt.file}}}, nil
+			}, new(int), lgtms("w1"))
+			in.ChangedFiles = tt.listing
+			st, err := EvaluateApprovals(f, in, writer)
+			if err != nil || st.Code != tt.code || st.OwnerLGTMNeeded != (tt.code != "") {
+				t.Fatalf("status = %+v, %v; want code %q", st, err, tt.code)
+			}
+		})
+	}
 	t.Run("a read error is policy_unavailable", func(t *testing.T) {
 		f := fileWith(t, "", scriptOf("lgtms(1)"))
 		reads := 0
@@ -141,5 +170,44 @@ func TestScriptChecks(t *testing.T) {
 				t.Errorf("ScriptChecks(%v) = %+v; want enabled %v, required %v, dispatch %q", tt.required, p, tt.enabled, tt.want, tt.dispatch)
 			}
 		})
+	}
+}
+
+// A change handed over without its diffs (Full set) runs the script on
+// the whole change, read once, only when the result is not memoized by the
+// change's Key; a memoized result costs no read, and a failed read is
+// policy_unavailable, never a broken script.
+func TestScriptFuncsReadsTheFullChangeOnAMiss(t *testing.T) {
+	f := File{Script: []byte("def review(r):\n    return [warn(l) for f in r.files for l in f.diff().added_lines]\n")}
+	rev := &store.Review{ReviewID: "R1", AuthorULID: "author", BaseBranch: "main", BranchName: "feat"}
+	key := "full-change-" + t.Name()
+	light := policyscript.Change{Key: key, Files: []policyscript.File{{Path: "a", Status: policyscript.StatusAdded}}}
+	whole := light
+	whole.Diffs = map[string]policyscript.Diff{"a": {Added: []string{"hello"}}}
+	fulls := 0
+	var fullErr error
+	run := func() (policyscript.Result, error) {
+		change := func() (ReviewChange, error) {
+			return ReviewChange{Change: light, Full: func() (policyscript.Change, error) { fulls++; return whole, fullErr }}, nil
+		}
+		fns := ScriptFuncs(context.Background(), f, rev, change, nil, resolveTest)
+		res, err := fns.Script()
+		if again, err2 := fns.Script(); !reflect.DeepEqual(again, res) || !errors.Is(err2, err) {
+			t.Errorf("second call = %v, %v; want the first", again, err2)
+		}
+		return res, err
+	}
+	fullErr = errors.New("git gone")
+	if _, err := run(); !errors.Is(err, ErrChangeUnavailable) || fulls != 1 {
+		t.Fatalf("failed full read: err %v after %d reads; want ErrChangeUnavailable after 1", err, fulls)
+	}
+	fullErr, fulls = nil, 0
+	res, err := run()
+	if err != nil || len(res.Requirements) != 1 || res.Requirements[0].Message != "hello" || fulls != 1 {
+		t.Fatalf("miss = %v, %v after %d reads; want the warning from the diff after 1", res, err, fulls)
+	}
+	fulls = 0
+	if again, err := run(); err != nil || !reflect.DeepEqual(again, res) || fulls != 0 {
+		t.Errorf("hit = %v, %v after %d reads; want the memoized result after none", again, err, fulls)
 	}
 }

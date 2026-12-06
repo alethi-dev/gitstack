@@ -186,15 +186,19 @@ The work splits along the app / git-side boundary (AGENTS.md):
   It knows nothing of repos, users or LGTMs.
 - **The change facts** (`policyscript.Change`: files with stats and
   diffs, stack files, commits) are read by the git side, memoized per
-  patchset like `ReviewChangedFiles`, and reach app code through a
-  `gitserver` operation, as `ChangedFiles` does. The land path carries
+  patchset and base branch tip, and reach app code through a
+  `gitserver` operation, as `ChangedFiles` does. Each change carries a
+  `Key` naming it (from its commits). The dashboard facts and the review
+  snapshot carry changes without their diffs; the app reads a whole
+  change only when a script's result on it is not memoized. The land path carries
   them in `gitserver.LandingReview`, read only when the base has a
   `policy.star`. The builder lives in a package the CLI can also use on a
   local clone.
 - **App code** assembles the `Input` (review record, author handles,
   agent flags, lane) and runs the script. Results are memoized by a hash
-  of the script source and the `Input`, so a page view or a new LGTM
-  doesn't re-run Starlark. Starlark has a step budget but no memory cap,
+  of the script source and the `Input`, with the change's `Key` in place
+  of its content, so a page view or a new LGTM doesn't re-run Starlark
+  or hash a diff. Starlark has a step budget but no memory cap,
   so a process runs at most 4 scripts at once (`MaxConcurrentScripts`).
 - **The judge** lives in `internal/server/review/policy`: given the
   requirements, the LGTMs (with `client_kind`), the repo grants and the

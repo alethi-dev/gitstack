@@ -89,6 +89,14 @@ type Change struct {
 	// DiffOverCap: the slice's diff is over MaxDiffBytes, so Diffs is not
 	// filled and f.diff() is an error.
 	DiffOverCap bool `json:"diff_over_cap,omitempty"`
+	// Key is the change's identity, set by the builder from what fixes
+	// every other field (the repository and the commits of the range and
+	// the stack base): two changes with one Key are equal. Run keys its
+	// result on it in place of the change's content, so a memoized result
+	// is found without hashing the diffs, and a caller holding the change
+	// without its Diffs can look one up (Cached). The script never sees
+	// it. "" keys the result on the content.
+	Key string `json:"-"`
 }
 
 // Input is everything review(r) sees.
@@ -300,3 +308,32 @@ func (e *Error) Error() string {
 // errors.Is(err, context.Canceled) tells a canceled run from a broken
 // script.
 func (e *Error) Unwrap() error { return e.err }
+
+// Size estimates the bytes c holds, for a cache's bound.
+func (c Change) Size() int {
+	n := len(c.Key)
+	for _, fs := range [][]File{c.Files, c.StackFiles} {
+		for _, f := range fs {
+			n += 64 + len(f.Path) + len(f.OldPath)
+		}
+	}
+	for _, cm := range c.Commits {
+		n += 64 + len(cm.SHA) + len(cm.Subject) + len(cm.Message) + len(cm.AuthorEmail)
+		for k, vs := range cm.Trailers {
+			n += len(k)
+			for _, v := range vs {
+				n += 16 + len(v)
+			}
+		}
+	}
+	for k, d := range c.Diffs {
+		n += len(k)
+		for _, l := range d.Added {
+			n += 16 + len(l)
+		}
+		for _, l := range d.Removed {
+			n += 16 + len(l)
+		}
+	}
+	return n
+}

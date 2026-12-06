@@ -118,7 +118,7 @@ func (s *Server) claPath(ctx context.Context, rec *registry.Repo, base, ref, rev
 	prAuthors := func() []string {
 		return reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(rec))).Of(ctx, rev)
 	}
-	script, _ := s.reviewScriptFuncs(ctx, rec, f, rev, prAuthors, s.onceTouches(ctx, rec, rev))
+	script := s.reviewScriptFuncs(ctx, rec, f, rev, prAuthors, s.onceTouches(ctx, rec, rev)).Script
 	res, err := script()
 	switch {
 	case errors.Is(err, reviewpolicy.ErrChangeUnavailable) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):

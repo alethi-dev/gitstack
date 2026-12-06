@@ -3,6 +3,8 @@ package policy
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"slices"
 	"sync"
@@ -23,38 +25,59 @@ type ReviewChange struct {
 	// NewScript is the review's own policy.star, its body at the tip,
 	// when TouchesScript and the file is there; nil otherwise.
 	NewScript []byte
+	// Full, when set, reads the whole change: Change was handed over
+	// without its Diffs (gitserver.PolicyChange.WithoutDiffs), and a
+	// script run whose result is not memoized by Change.Key needs them.
+	Full func() (policyscript.Change, error)
 }
 
-// ReviewPolicyChange reads what the review's latest patchset changes for
-// its policy.star: the slice of latestSlice, and the stack from the merge
-// base of its tip with its base branch. A review with nothing to diff has
-// an empty change. A patchset that records its base is memoized by its
-// range and stack base. The result is the caller's own.
+// ReviewPolicyChange is ReviewPolicyChangeAt with the base branch's tip
+// left to git.
 func ReviewPolicyChange(ctx context.Context, bare string, rev *store.Review) (ReviewChange, error) {
-	base, tip, memoable, err := latestSlice(ctx, bare, rev)
-	if err != nil || tip == "" {
-		return ReviewChange{}, err
+	return ReviewPolicyChangeAt(ctx, bare, rev, "")
+}
+
+// ReviewPolicyChangeAt reads what the review's latest patchset changes
+// for its policy.star: the slice from its recorded base (else from its
+// stack base) to its tip, and the stack from the stack base, the merge
+// base of its tip with its base branch. baseTip is the base branch's tip
+// as the caller read it (in process, say), "" to have git resolve the
+// ref; with it the stack base is memoized by the tip and baseTip, so a
+// review whose patchset and base branch have not moved runs no git. A
+// review with nothing to diff has an empty change. The change is
+// memoized by its range and stack base, which its Key names. The result
+// is the caller's own.
+func ReviewPolicyChangeAt(ctx context.Context, bare string, rev *store.Review, baseTip string) (ReviewChange, error) {
+	if bare == "" || rev == nil || len(rev.Patchsets) == 0 {
+		return ReviewChange{}, nil
+	}
+	ps := rev.Patchsets[len(rev.Patchsets)-1]
+	tip, base := ps.TipSHA, ps.BaseSHA
+	if tip == "" || (base == "" && rev.BaseBranch == "") {
+		return ReviewChange{}, nil
 	}
 	stackBase := ""
 	if rev.BaseBranch != "" {
-		// As in latestSlice: the base branch is a bare name from the
-		// review record, read only as a ref.
-		stackBase, err = gitOut(ctx, bare, "merge-base", "--end-of-options", tip, "refs/heads/"+rev.BaseBranch)
-		if err != nil {
-			return ReviewChange{}, fmt.Errorf("resolve stack base for %s: %w", rev.ReviewID, err)
+		var err error
+		if stackBase, err = stackBaseOf(ctx, bare, rev, baseTip); err != nil {
+			return ReviewChange{}, err
 		}
 	}
-	memoKey := ""
-	if memoable {
-		memoKey = bare + "\x00" + base + "\x00" + tip + "\x00" + stackBase
-		if rc, ok := changeMemo.get(memoKey); ok {
-			return rc.clone(), nil
-		}
+	if base == "" {
+		// latestSlice's base: the merge base with the base branch.
+		base = stackBase
+	}
+	memoKey := bare + "\x00" + base + "\x00" + tip + "\x00" + stackBase
+	if rc, ok := changeMemo.get(memoKey); ok {
+		return rc.clone(), nil
 	}
 	c, err := policygit.Build(ctx, bare, base, tip, stackBase)
 	if err != nil {
 		return ReviewChange{}, fmt.Errorf("policy facts for %s: %w", rev.ReviewID, err)
 	}
+	// Commit ids fix everything Build reads, so they name the change.
+	key := sha256.Sum256([]byte("policychange/1\x00" + memoKey))
+	c.Key = hex.EncodeToString(key[:])
 	rc := ReviewChange{Change: c}
 	for _, f := range c.Files {
 		if f.Path == policyscript.Path || f.OldPath == policyscript.Path {
@@ -69,10 +92,73 @@ func ReviewPolicyChange(ctx context.Context, bare string, rev *store.Review) (Re
 		}
 		rc.NewScript = bodies[0]
 	}
-	if memoKey != "" {
-		changeMemo.put(memoKey, rc)
-	}
+	changeMemo.put(memoKey, rc)
 	return rc.clone(), nil
+}
+
+// stackBaseOf is the merge base of rev's latest tip with its base branch:
+// with baseTip ("" to have git resolve the branch), memoized by both.
+func stackBaseOf(ctx context.Context, bare string, rev *store.Review, baseTip string) (string, error) {
+	tip := rev.Patchsets[len(rev.Patchsets)-1].TipSHA
+	// As in latestSlice: the base branch is a bare name from the review
+	// record, read only as a ref.
+	against := "refs/heads/" + rev.BaseBranch
+	memoKey := ""
+	if baseTip != "" {
+		against = baseTip
+		memoKey = bare + "\x00" + tip + "\x00" + baseTip
+		if mb, ok := stackBaseMemo.get(memoKey); ok {
+			return mb, nil
+		}
+	}
+	mb, err := gitOut(ctx, bare, "merge-base", "--end-of-options", tip, against)
+	if err != nil {
+		return "", fmt.Errorf("resolve stack base for %s: %w", rev.ReviewID, err)
+	}
+	if memoKey != "" {
+		stackBaseMemo.put(memoKey, mb)
+	}
+	return mb, nil
+}
+
+// stackBaseMemoMax bounds the stack base memo; it is cleared wholesale
+// when full, which only costs a merge-base per review on the next read.
+const stackBaseMemoMax = 8192
+
+var stackBaseMemo = &stringMemo{m: map[string]string{}}
+
+type stringMemo struct {
+	mu sync.Mutex
+	m  map[string]string
+}
+
+func (s *stringMemo) get(key string) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.m[key]
+	return v, ok
+}
+
+func (s *stringMemo) put(key, v string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.m) >= stackBaseMemoMax {
+		s.m = map[string]string{}
+	}
+	s.m[key] = v
+}
+
+// Paths lists the paths rc's slice changes, each once, both sides of a
+// rename.
+func (rc ReviewChange) Paths() []string {
+	var out []string
+	for _, f := range rc.Files {
+		out = append(out, f.Path)
+		if f.OldPath != "" && f.OldPath != f.Path {
+			out = append(out, f.OldPath)
+		}
+	}
+	return out
 }
 
 // clone copies rc deeply, so a memoized change can't be changed through a
@@ -104,33 +190,7 @@ func (rc ReviewChange) clone() ReviewChange {
 }
 
 // size estimates the bytes rc holds, for the memo's bound.
-func (rc ReviewChange) size() int {
-	n := len(rc.NewScript)
-	for _, fs := range [][]policyscript.File{rc.Files, rc.StackFiles} {
-		for _, f := range fs {
-			n += 64 + len(f.Path) + len(f.OldPath)
-		}
-	}
-	for _, c := range rc.Commits {
-		n += 64 + len(c.SHA) + len(c.Subject) + len(c.Message) + len(c.AuthorEmail)
-		for k, vs := range c.Trailers {
-			n += len(k)
-			for _, v := range vs {
-				n += 16 + len(v)
-			}
-		}
-	}
-	for k, d := range rc.Diffs {
-		n += len(k)
-		for _, l := range d.Added {
-			n += 16 + len(l)
-		}
-		for _, l := range d.Removed {
-			n += 16 + len(l)
-		}
-	}
-	return n
-}
+func (rc ReviewChange) size() int { return len(rc.NewScript) + rc.Size() }
 
 // changeMemoMaxBytes bounds the policy change memo by the bytes it holds
 // (ReviewChange.size). One review's diffs alone can be a MiB, so a count

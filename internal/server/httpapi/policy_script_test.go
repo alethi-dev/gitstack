@@ -130,3 +130,53 @@ func TestPolicyStarLandedChecksSurfaces(t *testing.T) {
 		t.Errorf("mirror removal under policy.toml: %+v %v; want ci", m, err)
 	}
 }
+
+// TestLandScriptOfScriptError: a review whose policy.star fails refuses
+// the land with policy_invalid, so its check() and signed() can't drop
+// out of the gates, except a repo owner's land that changes policy.star
+// (the fix), which is gated on the checks of the reviews whose script
+// ran; a fix through a contributor's lane is refused too.
+func TestLandScriptOfScriptError(t *testing.T) {
+	rec := &registry.Repo{Namespace: "acme", Name: "site", DefaultBranch: "main"}
+	f, err := reviewpolicy.FileFromConfig(map[string][]byte{policyscript.Path: []byte("def review(r):\n    return []\n")}, rec)
+	if err != nil || !f.HasScript() {
+		t.Fatalf("script file: %v", err)
+	}
+	broken := func() (policyscript.Result, error) {
+		return policyscript.Result{}, &policyscript.Error{Pos: "2:5", Msg: "boom"}
+	}
+	build := func() (policyscript.Result, error) {
+		return policyscript.Result{Requirements: []policyscript.Requirement{{Kind: policyscript.KindCheck, Name: "build"}}}, nil
+	}
+	plan := func(branch string) gitserver.LandPlan {
+		return gitserver.LandPlan{Reviews: []gitserver.LandingReview{
+			{Review: store.Review{ReviewID: "R1", BranchName: branch}},
+			{Review: store.Review{ReviewID: "R2", BranchName: branch}, PolicyChange: gitserver.PolicyChange{TouchesScript: true}},
+		}}
+	}
+	for _, tt := range []struct {
+		name   string
+		owner  bool
+		fix    bool
+		branch string
+		code   string
+	}{
+		{name: "a writer's land", fix: true, branch: "feat", code: reviewpolicy.CodePolicyInvalid},
+		{name: "an owner's land that does not fix it", owner: true, branch: "feat", code: reviewpolicy.CodePolicyInvalid},
+		{name: "an owner's land of the fix", owner: true, fix: true, branch: "feat"},
+		{name: "an owner's land of a fix through a lane", owner: true, fix: true, branch: "@01CONTRIB/fix", code: reviewpolicy.CodePolicyInvalid},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ap := landApprovals{ScriptFix: tt.fix, Scripts: map[string]func() (policyscript.Result, error){"R1": broken, "R2": build}}
+			ls, lerr := landScriptOf(f, ap, plan(tt.branch), tt.owner)
+			switch {
+			case tt.code != "" && (lerr == nil || lerr.Code != tt.code):
+				t.Fatalf("landScriptOf = %+v, %+v; want %s", ls, lerr, tt.code)
+			case tt.code == "" && lerr != nil:
+				t.Fatalf("landScriptOf refused: %+v", lerr)
+			case tt.code == "" && (!ls.Checks.Enabled || !slices.Equal(ls.Checks.Required, []string{"build"})):
+				t.Fatalf("checks = %+v; want the union of the scripts that ran, build", ls.Checks)
+			}
+		})
+	}
+}

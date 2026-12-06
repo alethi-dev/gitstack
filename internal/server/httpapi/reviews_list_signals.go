@@ -1,8 +1,11 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -45,10 +48,20 @@ func (s *Server) addListSignals(r *http.Request, repoRec *registry.Repo, page []
 		openRevs[k] = page[i]
 	}
 	prAuthors := reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(repoRec)))
-	scripts := s.reviewsScripts(ctx, repoRec, policyFile, prAuthors, openRevs)
-	// With a policy.star, the union over the review and the open reviews
-	// below it on the page (scriptChecksPolicies).
-	states, err := s.reviewsChecksStates(ctx, repoRec, scriptChecksPolicies(policyFile, openRevs, scripts.result), openRevs)
+	// With a policy.star, a row's checks are the union over it and the
+	// open reviews below it on its branch (scriptChecksPolicies), which
+	// the page may not hold: those are read too.
+	revs := openRevs
+	if policyFile.HasScript() {
+		below, err := s.openBelow(ctx, repoRec, openRevs)
+		if err != nil {
+			return err
+		}
+		revs = append(slices.Clone(openRevs), below...)
+	}
+	scripts := s.reviewsScripts(ctx, repoRec, policyFile, prAuthors, revs)
+	policies := scriptChecksPolicies(policyFile, revs, scripts.result)[:len(openRevs)]
+	states, err := s.reviewsChecksStates(ctx, repoRec, policies, openRevs)
 	if err != nil {
 		return err
 	}
@@ -87,4 +100,30 @@ func (s *Server) addListSignals(r *http.Request, repoRec *registry.Repo, page []
 		rows[i].Approval = s.apiApprovalFor(ctx, repoRec, policyFile, orgMembers, bypass, rv, sig.LGTMs, prs, scripts[rv.ReviewID])
 	}
 	return nil
+}
+
+// openBelow lists the open reviews below revs on their branches that revs
+// do not hold, in one read: what a page's checks union needs beyond the
+// page.
+func (s *Server) openBelow(ctx context.Context, repoRec *registry.Repo, revs []*store.Review) ([]*store.Review, error) {
+	top := map[string]int{}
+	held := map[string]bool{}
+	for _, rv := range revs {
+		held[rv.ReviewID] = true
+		if rv.PositionInStack > top[rv.BranchName] {
+			top[rv.BranchName] = rv.PositionInStack
+		}
+	}
+	branches := slices.Sorted(maps.Keys(top))
+	recs, err := s.reviews.ListReviews(ctx, repoID(repoRec), store.Filter{Branches: branches, Status: store.StatusOpen})
+	if err != nil {
+		return nil, fmt.Errorf("list the open reviews below the page's: %w", err)
+	}
+	var out []*store.Review
+	for i := range recs {
+		if rv := &recs[i].Review; !held[rv.ReviewID] && rv.PositionInStack < top[rv.BranchName] {
+			out = append(out, rv)
+		}
+	}
+	return out, nil
 }
