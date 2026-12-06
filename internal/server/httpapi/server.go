@@ -586,6 +586,10 @@ type Server struct {
 	// eventsMaxAge is the longest an event stream stays open
 	// (eventsLifetime); zero is defaultEventsMaxAge. Tests shorten it.
 	eventsMaxAge time.Duration
+	// dashboardRepos lists the repos on a viewer's dashboard, which their
+	// own event stream follows (handleMeEvents); installed by the UI
+	// through WithDashboardRepos, nil until then.
+	dashboardRepos func(ctx context.Context, viewer *users.User) []registry.Repo
 
 	// invites is the user-to-user invite service (#170), wired via
 	// WithInvites. When nil, /invite/{token} bounces to the login page

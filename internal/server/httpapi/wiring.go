@@ -126,6 +126,13 @@ func (s *Server) WithServerErrorPage(fn func(http.ResponseWriter, *http.Request)
 	s.serverErrorPage = fn
 }
 
+// WithDashboardRepos installs the UI's list of the repos on a viewer's
+// dashboard, the repos GET /api/v1/me/events follows. Called through
+// uiserver.Options.InstallDashboardRepos when the UI routes mount.
+func (s *Server) WithDashboardRepos(fn func(ctx context.Context, viewer *users.User) []registry.Repo) {
+	s.dashboardRepos = fn
+}
+
 // WithBrowserErrorPage installs the UI's HTML error page, which
 // browserErrors renders for a browser navigation in place of a JSON error:
 // status is the envelope's HTTP status and code its error.code ("" when the

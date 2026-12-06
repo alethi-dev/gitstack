@@ -55,3 +55,22 @@ func withContributed(all, repos, contributed []registry.Repo) []registry.Repo {
 	}
 	return out
 }
+
+// dashboardWorkRepos are the repos whose stacks the dashboard's Reviews
+// view and queue show: every repo the viewer works in
+// (dashboardQueueRepos) plus the public ones they contribute to.
+func dashboardWorkRepos(all []registry.Repo, viewer *users.User, namespaces []dashboardNamespace, contributed []registry.Repo) []registry.Repo {
+	return withContributed(all, dashboardQueueRepos(all, viewer, namespaces), contributed)
+}
+
+// dashboardStreamRepos is the viewer's dashboardWorkRepos, read as their
+// dashboard reads them: the repos their own event stream follows
+// (Options.InstallDashboardRepos), so a row the Reviews view shows can
+// follow its checks.
+func (s *Server) dashboardStreamRepos(ctx context.Context, viewer *users.User) []registry.Repo {
+	if viewer == nil {
+		return nil
+	}
+	all := s.sortedHydratedRepos(ctx)
+	return dashboardWorkRepos(all, viewer, s.dashboardNamespaces(ctx, viewer), s.contributedRepos(ctx, all, viewer))
+}

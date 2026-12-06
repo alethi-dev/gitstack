@@ -779,6 +779,7 @@ func run(ctx context.Context) (Output, error) {
 		AdminStorageReport:      srv.AdminStorageReport,
 		AdminStorageExplain:     srv.AdminStorageExplain,
 		InstallServerErrorPage:  srv.WithServerErrorPage,
+		InstallDashboardRepos:   srv.WithDashboardRepos,
 		InstallBrowserErrorPage: srv.WithBrowserErrorPage,
 		WarmSite:                true,
 	}); err != nil {

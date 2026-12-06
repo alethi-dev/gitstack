@@ -194,6 +194,9 @@ func (s *Server) registerAccountRoutes(r chi.Router) {
 	r.With(s.requireAuth).Put("/me/issue-email", s.handleMeIssueEmail)
 	// The contribution chart's inferred time zone (time_zone_handler.go).
 	r.With(s.requireAuth).Post("/me/time-zone", s.handleMeTimeZone)
+	// The caller's own event stream, on the repos of their dashboard
+	// (events_me.go), for its live rows.
+	r.With(s.requireAuth).Get("/me/events", s.handleMeEvents)
 
 	// Phase F devices JSON surface. /api/v1/devices is the
 	// caller's own device list; /api/v1/devices/{ulid} is the

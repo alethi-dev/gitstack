@@ -669,6 +669,13 @@ type Options struct {
 	// Wired to httpapi.Server.WithServerErrorPage.
 	InstallServerErrorPage func(func(http.ResponseWriter, *http.Request))
 
+	// InstallDashboardRepos, when set, receives at route registration the
+	// list of the repos whose stacks a viewer's dashboard shows
+	// (Server.dashboardStreamRepos), the repos the viewer's own event
+	// stream follows for the dashboard's live rows. Wired to
+	// httpapi.Server.WithDashboardRepos.
+	InstallDashboardRepos func(func(ctx context.Context, viewer *users.User) []registry.Repo)
+
 	// InstallBrowserErrorPage, when set, receives the UI's HTML error page
 	// at route registration, so the HTTP server can answer a browser
 	// navigation that met a JSON error envelope (a native form post the
