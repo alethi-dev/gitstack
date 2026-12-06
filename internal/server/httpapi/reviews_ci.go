@@ -100,6 +100,15 @@ func (s *Server) handleReviewsCI(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 409, "ci_unavailable", "this repo has no builder, so there are no checks to run")
 		return
 	}
+	// The approval is recorded and the stack planned under the planner's
+	// lock, so a plan the policy-eval job runs meanwhile can't send the
+	// approved tip's checks in between and leave this answer listing none.
+	unlock, err := s.lockPlan(ctx, rec, rev.BranchName)
+	if err != nil {
+		writeInternalErr(ctx, w, "lock_plan", err)
+		return
+	}
+	defer unlock()
 	lane, ok := s.approveLaneCI(w, r, rec, reviewID, req.TipSHA, req.ConfirmCIFiles)
 	if !ok {
 		return
@@ -108,7 +117,7 @@ func (s *Server) handleReviewsCI(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 409, "not_open", "review is not open")
 		return
 	}
-	sent, _, err := s.planStack(ctx, rec, rev.BranchName)
+	sent, _, err := s.planLocked(ctx, rec, rev.BranchName)
 	if err != nil {
 		if lane.fresh {
 			if _, werr := s.laneCI.Cancel(context.WithoutCancel(ctx), rec.ID, reviewID, lane.approval.TipSHA, ctxUser(r).ULID); werr != nil {

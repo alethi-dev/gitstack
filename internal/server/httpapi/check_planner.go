@@ -150,7 +150,7 @@ func (s *Server) EvaluateStack(ctx context.Context, rec *registry.Repo, branch s
 
 // planStack is EvaluateStack, answering also the requests it made.
 func (s *Server) planStack(ctx context.Context, rec *registry.Repo, branch string) ([]cirequests.CheckRequest, time.Time, error) {
-	if rec == nil || rec.Archived() || s.reviewWrites == nil || s.ciRequests == nil || s.integrations == nil {
+	if !s.plansChecks(rec) {
 		return nil, time.Time{}, nil
 	}
 	// The stack is read, its scripts run and the plan sent under one lock,
@@ -160,6 +160,22 @@ func (s *Server) planStack(ctx context.Context, rec *registry.Repo, branch strin
 		return nil, time.Time{}, err
 	}
 	defer unlock()
+	return s.planLocked(ctx, rec, branch)
+}
+
+// plansChecks reports whether this server plans rec's checks: it keeps check
+// requests and builders, and rec is not archived.
+func (s *Server) plansChecks(rec *registry.Repo) bool {
+	return rec != nil && !rec.Archived() && s.reviewWrites != nil && s.ciRequests != nil && s.integrations != nil
+}
+
+// planLocked is planStack for a caller that holds branch's planner lock
+// (lockPlan), so what it wrote before the plan, a lane's CI approval, is
+// what the plan reads.
+func (s *Server) planLocked(ctx context.Context, rec *registry.Repo, branch string) ([]cirequests.CheckRequest, time.Time, error) {
+	if !s.plansChecks(rec) {
+		return nil, time.Time{}, nil
+	}
 	f, err := s.loadPolicyFile(ctx, rec)
 	if err != nil || f.Invalid != nil || f.Unavailable != nil {
 		return nil, time.Time{}, err

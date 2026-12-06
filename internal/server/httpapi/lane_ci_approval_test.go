@@ -496,6 +496,26 @@ func (l laneCITest) planLockWaited(t *testing.T) bool {
 	return n > 0
 }
 
+// An approval waits for a plan of the lane that is under way, then
+// records the approval and plans under the planner's lock, so a plan the
+// policy-eval job starts meanwhile can't send the approved tip's checks
+// first and leave the answer listing none.
+func TestLaneCIApprovalWaitsForAPlanUnderWay(t *testing.T) {
+	t.Parallel()
+	l := newLaneCITest(t, nil, false)
+	l.connect(t)
+	ctx := context.Background()
+	done, unlock := l.underHeldPlan(t, "/api/v1/repos/tester/demo/reviews/R1/ci", `{"tip_sha":"`+l.c1+`"}`)
+	if a, ok, err := l.srv.laneCI.Get(ctx, l.rec.ID, "R1", l.c1); err != nil || ok {
+		t.Fatalf("approval while a plan holds the lane = %+v %v %v; want none yet", a, ok, err)
+	}
+	unlock()
+	a := <-done
+	if names, _ := a.out["checks"].([]any); a.status != 200 || a.out["already_requested"] != false || len(names) != 1 || names[0] != "build" {
+		t.Fatalf("approve = %d %v; want the build check asked for", a.status, a.out)
+	}
+}
+
 // A cancel waits for a plan of the lane that is under way, and withdraws
 // the approval before it cancels anything, so a plan that read the
 // approval before the cancel can't ask the builder for the tip's checks
