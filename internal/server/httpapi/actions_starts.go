@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/server/connect/githubactions"
 	"github.com/alethi-dev/gitstack/internal/server/events"
 	"github.com/alethi-dev/gitstack/internal/server/githubapp"
@@ -17,8 +16,7 @@ import (
 
 // GitHub Actions runs GitStack asks for: the record of the tips a
 // workflow was dispatched on, which keeps one check request from
-// dispatching its workflow twice (githubactions.Starts), and of the CI
-// requests' pushes to the mirror's CI branches (gs review ci), so a review
+// dispatching its workflow twice (githubactions.Starts), so a review
 // reads "started" until GitHub reports a check.
 
 // checksDispatchWindow is how long a dispatch for one repo and tip stands
@@ -75,9 +73,9 @@ func (d dispatchStarts) Claim(ctx context.Context, key string) (bool, error) {
 func (d dispatchStarts) Forget(ctx context.Context, key string) { d.s.checksStarted.Take(ctx, key) }
 
 // checksStartedOn reports when GitStack last started CI on rec's sha within
-// checksDispatchWindow: a dispatch for a check request (githubactions), or a CI request's push to
-// the mirror's CI branch (noteCIPushed). Until GitHub reports a check, the
-// tip reads as missing; this tells "started, not reported yet" apart.
+// checksDispatchWindow: a GitHub Actions dispatch (githubactions). Until
+// GitHub reports a check, the tip reads as missing; this tells "started,
+// not reported yet" apart.
 func (s *Server) checksStartedOn(rec *registry.Repo, sha string) (time.Time, bool) {
 	if rec == nil || sha == "" {
 		return time.Time{}, false
@@ -89,11 +87,6 @@ func (s *Server) checksStartedOn(rec *registry.Repo, sha string) (time.Time, boo
 	ctx := context.Background()
 	if s.checksStarted != nil {
 		at, ok, _ = s.checksStarted.Get(ctx, key)
-	}
-	if s.ciPushed != nil {
-		if pushed, pok, _ := s.ciPushed.Get(ctx, key); pok && (!ok || pushed.After(at)) {
-			at, ok = pushed, true
-		}
 	}
 	return at, ok
 }
@@ -107,15 +100,6 @@ func (s *Server) setChecksStarted(rec *registry.Repo, rv *store.Review, row *api
 	tip := rv.Patchsets[len(rv.Patchsets)-1].TipSHA
 	if at, ok := s.checksStartedOn(rec, tip); ok {
 		row.ChecksStartedAt, row.ChecksStartedTip = at.UTC().Format(time.RFC3339), tip
-	}
-}
-
-// noteCIPushed records that a CI request's push put sha on the mirror's CI
-// branch, where on-push workflows start (checksStartedOn).
-func (s *Server) noteCIPushed(rec *registry.Repo, sha string) {
-	now := time.Now()
-	if err := s.ciPushed.Put(context.Background(), checksDispatchKey(rec, sha), now, now.Add(checksDispatchWindow)); err != nil {
-		log.Warn("record CI request push", "repo", rec.QualifiedName(), "sha", sha, "err", err)
 	}
 }
 

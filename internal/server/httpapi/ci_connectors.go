@@ -13,25 +13,20 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/server/checks"
-	"github.com/alethi-dev/gitstack/internal/server/cirequests"
 	"github.com/alethi-dev/gitstack/internal/server/connect"
-	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/auth"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
 	"github.com/alethi-dev/gitstack/internal/server/jobs"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
-	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
 // CI connectors (docs/design/2026-10-03-connectors.md, CI connectors):
 // the CI services GitStack calls directly, each a connect.CI, each repo's
-// use of one an integration (internal/server/integrations). Core asks them
-// for builds in two places, on a person's request:
-//
-//   - gs review ci (handleReviewsCI);
-//   - automerge, only for a member's own stack: GitStack never starts a
-//     build of an outside contribution (a lane, a pull request) on its own.
+// use of one an integration (internal/server/integrations). A review's
+// checks reach them only as check requests the planner makes
+// (check_planner.go, check_requests.go); the base branch's build after a
+// land is the one build request left (cievents).
 //
 // Results come back to /hooks/{kind}/{integration}, verified by the
 // connector, and the poll reads again the builds still running whose
@@ -131,19 +126,6 @@ func stringsDetail(v any) []string {
 	return nil
 }
 
-// ciBuild is one build a request started or found, as the land and gs
-// review ci responses list it.
-type ciBuild struct {
-	Integration string `json:"integration"`
-	Kind        string `json:"kind"`
-	Name        string `json:"name"`
-	URL         string `json:"url,omitempty"`
-	Existing    bool   `json:"existing"`
-	// Retried: the tip's newest run had failed or been cancelled, and it
-	// was run again (Run checks and gs review ci; a land never retries).
-	Retried bool `json:"retried,omitempty"`
-}
-
 // ciTip is what a build of review reviewID at sha shows on the service.
 func (s *Server) ciTip(ctx context.Context, rec *registry.Repo, reviewID, sha string) connect.Tip {
 	tip := connect.Tip{SHA: sha, ReviewID: reviewID}
@@ -162,121 +144,6 @@ func (s *Server) ciTip(ctx context.Context, rec *registry.Repo, reviewID, sha st
 		tip.AuthorName = u.Handle
 	}
 	return tip
-}
-
-// requestBuilds asks each integration of ids to build tip and records the
-// run each answers as its check on the tip, so the land reads it as
-// pending at once. Each request is a ci_build_requests row delivered inline
-// (requestReviewBuild), so a delivery that fails is tried again by the
-// delivery job. A refusal that breaks the integration marks it broken.
-// With retry, an integration whose newest run of the tip failed or was
-// cancelled runs it again instead (retryFailed). It returns the builds
-// and, for the ones that failed, why.
-//
-// A build is named by the check its run reports; a connector whose run
-// names none (a webhook builder decides its checks) is named by the
-// required checks in wanted it reports, else by its label.
-func (s *Server) requestBuilds(ctx context.Context, rec *registry.Repo, ids []string, tip connect.Tip, retry bool, wanted []string) ([]ciBuild, []string) {
-	var builds []ciBuild
-	var failures []string
-	for _, id := range ids {
-		in, ok, err := s.integrations.Get(ctx, id)
-		if err != nil || !ok || in.RepoID != rec.ID {
-			continue
-		}
-		ci, ok := s.ciConnector(in.Kind)
-		if !ok {
-			continue
-		}
-		if tip.Branch == "" {
-			tip.Branch = rec.BaseBranch()
-		}
-		if retry {
-			if run, done, err := s.retryFailed(ctx, rec, in, ci, tip.SHA); done {
-				if err != nil {
-					failures = append(failures, integrationLabel(ci, in)+": "+err.Error())
-					continue
-				}
-				builds = append(builds, ciBuild{Integration: in.ID, Kind: in.Kind, Name: buildName(ci, connectIntegration(*rec, in), run, wanted), URL: run.URL, Retried: true})
-				continue
-			}
-		}
-		run, err := s.requestReviewBuild(ctx, rec, in, ci, tip)
-		if err != nil {
-			failures = append(failures, integrationLabel(ci, in)+": "+err.Error())
-			continue
-		}
-		builds = append(builds, ciBuild{Integration: in.ID, Kind: in.Kind, Name: buildName(ci, connectIntegration(*rec, in), run, wanted), URL: run.URL, Existing: run.Existing})
-	}
-	return builds, failures
-}
-
-// buildName names a build in a land refusal or gs review ci's answer: the
-// check its run reports, else the names in wanted the integration reports
-// (without their kind), else the connector's label ("Webhook"). It never
-// shows a webhook's URL, which may carry a secret.
-func buildName(ci connect.CI, in connect.Integration, run connect.Run, wanted []string) string {
-	if run.CheckName != "" {
-		return run.CheckName
-	}
-	var names []string
-	for _, w := range wanted {
-		if reports(ci, in, w) {
-			_, name := checks.ParseName(w)
-			names = append(names, name)
-		}
-	}
-	if len(names) > 0 {
-		return strings.Join(names, ", ")
-	}
-	return ci.Label()
-}
-
-// requiredCheckNames is the required checks of a land through rev
-// (reviewChecksPolicy: the base's [checks], or with a policy.star the
-// review's check(...) names), nil when the policy can't be read (names are
-// then the connector's label).
-func (s *Server) requiredCheckNames(ctx context.Context, rec *registry.Repo, rev *store.Review) []string {
-	if s.settings == nil {
-		return nil
-	}
-	p, err := s.reviewChecksPolicy(ctx, rec, rev)
-	if err != nil || !p.Enabled {
-		return nil
-	}
-	return p.Required
-}
-
-// requestReviewBuild asks ci to build a review's tip through the queue: it
-// writes the request's row and delivers it now when this call can claim
-// it. A request already delivered, or held by another server, is asked
-// again directly, which finds the existing build (Request is idempotent).
-func (s *Server) requestReviewBuild(ctx context.Context, rec *registry.Repo, in integrations.Integration, ci connect.CI, tip connect.Tip) (connect.Run, error) {
-	ref := "refs/heads/" + tip.Branch
-	tip.Event, tip.Ref = cirequests.EventReview, ref
-	if s.ciRequests != nil {
-		// Due a lease ahead: this call delivers it now, and the delivery job
-		// only takes it over if this server dies first.
-		r, _, err := s.ciRequests.Enqueue(ctx, cirequests.Request{RepoID: rec.ID, IntegrationID: in.ID, Event: cirequests.EventReview,
-			Ref: ref, SHA: tip.SHA, ReviewID: tip.ReviewID, Stack: tip.Stack, NextAt: time.Now().Add(cirequests.Lease)})
-		if err == nil {
-			if claimed, ok, cerr := s.ciRequests.ClaimOne(ctx, r.ID); cerr == nil && ok {
-				return s.deliverCIRequest(ctx, claimed)
-			}
-			tip.Delivery = r.ID
-		}
-	}
-	run, err := ci.Request(ctx, connectIntegration(*rec, in), tip)
-	if err != nil {
-		s.noteConnectorErr(ctx, in, err)
-		log.WarnContext(ctx, "CI request", "repo", rec.QualifiedName(), "integration", in.ID, "sha", tip.SHA, "err", err)
-		return connect.Run{}, err
-	}
-	if run.CheckName != "" {
-		s.recordCheck(ctx, *rec, in, connect.CheckUpdate{CommitSHA: tip.SHA, CheckName: run.CheckName, Outcome: run.Outcome,
-			URL: run.URL, ExternalID: run.ExternalID, StartedAt: run.StartedAt, CompletedAt: run.CompletedAt, UpdatedAt: run.UpdatedAt})
-	}
-	return run, nil
 }
 
 // noteConnectorErr marks in broken when the service refused its
@@ -333,6 +200,7 @@ func (s *Server) recordCheckResult(ctx context.Context, rec registry.Repo, in in
 				log.WarnContext(ctx, "record check result", "repo", rec.QualifiedName(), "request", res.RequestID, "err", err)
 			} else {
 				s.planAfterResult(ctx, &rec, res.RequestID)
+				s.dropFinishedCheckRef(ctx, &rec, in, res.RequestID)
 			}
 		}
 	}
@@ -512,144 +380,6 @@ func (s *Server) pollCIRuns(ctx context.Context, before time.Time) {
 						s.recordCheck(ctx, *rec, in, u)
 					}
 				}
-			}
-		}
-	}
-}
-
-// requestReviewCI is gs review ci's half for the CI connectors: it asks
-// every CI integration of rec to build review reviewID's latest tip, any
-// tip of the stack (they build what they are asked to, unlike GitHub
-// Actions, which runs on what the mirror pushes). ok=false when rec has
-// none; an error when the review is not open or has no patchset, or, when
-// want is not "" (a lane's approved tip), when its tip is no longer want.
-func (s *Server) requestReviewCI(ctx context.Context, rec *registry.Repo, reviewID, want string) (tip string, builds []ciBuild, failures []string, ok bool, err error) {
-	ints, err := s.repoCIIntegrations(ctx, rec)
-	if err != nil || len(ints) == 0 {
-		return "", nil, nil, false, err
-	}
-	loaded, err := s.reviews.Review(ctx, repoID(rec), reviewID)
-	if err != nil {
-		return "", nil, nil, true, err
-	}
-	rv := loaded.Review
-	if rv.Status != store.StatusOpen || len(rv.Patchsets) == 0 {
-		return "", nil, nil, true, &gitserver.Refusal{Code: "review_not_open", Message: reviewID + " is not open"}
-	}
-	tip = rv.Patchsets[len(rv.Patchsets)-1].TipSHA
-	if want != "" && want != tip {
-		return "", nil, nil, true, &gitserver.Refusal{Code: "tip_moved",
-			Message: reviewID + " has a new patchset since its CI was approved; approve it again"}
-	}
-	ids := make([]string, 0, len(ints))
-	for _, in := range ints {
-		if in.Status == integrations.StatusActive {
-			ids = append(ids, in.ID)
-		}
-	}
-	builds, failures = s.requestBuilds(ctx, rec, ids, s.ciTip(ctx, rec, reviewID, tip), true, s.requiredCheckNames(ctx, rec, &rv))
-	return tip, builds, failures, true, nil
-}
-
-// retryFailed runs in's newest runs of sha again where they failed or were
-// cancelled: their failed jobs only, for Buildkite (a failed step is
-// retried while the others still run), and a new delivery for a webhook
-// builder. Each run (one
-// external id: a Buildkite build and its steps) is asked once, through
-// its build's check when that failed too. done is false when there is
-// nothing to retry, and the caller asks for a build as usual.
-func (s *Server) retryFailed(ctx context.Context, rec *registry.Repo, in integrations.Integration, ci connect.CI, sha string) (run connect.Run, done bool, err error) {
-	if s.checks == nil {
-		return connect.Run{}, false, nil
-	}
-	by, err := s.checks.ChecksForCommits(ctx, rec.Namespace, rec.Name, []string{sha})
-	if err != nil {
-		return connect.Run{}, false, nil
-	}
-	var failed []checks.Check
-	for _, c := range by[sha] {
-		if c.Integration != in.ID {
-			continue
-		}
-		if (c.Outcome == checks.OutcomeFail || c.Outcome == checks.OutcomeCancelled) && c.ExternalID != "" {
-			failed = append(failed, c)
-		}
-	}
-	// The build's check first (the shortest name), so it asks for every
-	// failed step at once.
-	slices.SortFunc(failed, func(a, b checks.Check) int { return len(a.CheckName) - len(b.CheckName) })
-	asked := map[string]bool{}
-	for _, c := range failed {
-		if asked[c.ExternalID] {
-			continue
-		}
-		asked[c.ExternalID] = true
-		r, rerr := ci.Rerun(ctx, connectIntegration(*rec, in), connect.Run{ExternalID: c.ExternalID, CheckName: c.CheckName, CommitSHA: sha, URL: c.URL}, true)
-		if rerr != nil {
-			s.noteConnectorErr(ctx, in, rerr)
-			log.WarnContext(ctx, "CI retry", "repo", rec.QualifiedName(), "integration", in.ID, "run", c.ExternalID, "err", rerr)
-			return connect.Run{}, true, rerr
-		}
-		if r.CommitSHA == "" {
-			r.CommitSHA = sha
-		}
-		if r.CheckName == "" {
-			r.CheckName = c.CheckName
-		}
-		s.rerunResults(ctx, rec, in, sha, c.ExternalID, r.UpdatedAt)
-		s.recordCheck(ctx, *rec, in, connect.CheckUpdate{CommitSHA: r.CommitSHA, CheckName: r.CheckName, Outcome: checks.OutcomeRunning,
-			URL: r.URL, ExternalID: r.ExternalID, StartedAt: r.StartedAt, UpdatedAt: r.UpdatedAt})
-		if run.CheckName == "" {
-			run = r
-		}
-	}
-	return run, len(asked) > 0, nil
-}
-
-// rerunResults marks running again the results of in's requests on sha
-// that run externalID gave and that failed, errored or were cancelled:
-// a retry of a failed job answers the same request, so the gate waits on
-// it as it waits on the reported check. Best effort.
-func (s *Server) rerunResults(ctx context.Context, rec *registry.Repo, in integrations.Integration, sha, externalID, at string) {
-	br, results := s.builderRequests(), s.checkResults()
-	if br == nil || results == nil || externalID == "" {
-		return
-	}
-	reqs, err := br.BuilderRequests(ctx, rec.Namespace, rec.Name, []string{sha})
-	if err != nil {
-		log.WarnContext(ctx, "CI retry: read requests", "repo", rec.QualifiedName(), "err", err)
-		return
-	}
-	var ids []string
-	for _, q := range reqs.Requests {
-		if q.IntegrationID == in.ID && !q.Cancelled {
-			ids = append(ids, q.ID)
-		}
-	}
-	if len(ids) == 0 {
-		return
-	}
-	by, err := results.ResultsForRequests(ctx, ids)
-	if err != nil {
-		log.WarnContext(ctx, "CI retry: read results", "repo", rec.QualifiedName(), "err", err)
-		return
-	}
-	if at == "" {
-		at = time.Now().UTC().Format(checks.StampLayout)
-	}
-	for _, id := range ids {
-		for _, res := range by[id] {
-			switch res.Outcome {
-			case checks.OutcomeFail, checks.OutcomeError, checks.OutcomeCancelled:
-			default:
-				continue
-			}
-			if res.ExternalID != externalID {
-				continue
-			}
-			res.Outcome, res.CompletedAt, res.UpdatedAt = checks.OutcomeRunning, "", at
-			if err := results.RecordResult(ctx, res); err != nil {
-				log.WarnContext(ctx, "CI retry: record result", "repo", rec.QualifiedName(), "request", id, "err", err)
 			}
 		}
 	}

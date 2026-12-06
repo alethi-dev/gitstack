@@ -175,7 +175,7 @@ func TestActionsCheckRunAnswersItsRequest(t *testing.T) {
 	}
 	c.srv.ghAppProvider = stubActions{runs: []githubapp.ActionsRun{
 		{ID: 1, CheckSuiteID: 10, DisplayTitle: "CI"},
-		{ID: 2, CheckSuiteID: 20, DisplayTitle: "gitstack " + req.ID},
+		{ID: 2, CheckSuiteID: 20, DisplayTitle: "gitstack " + req.ID, HeadBranch: githubapp.CheckRequestBranch(req.ID), HeadSHA: main},
 	}}
 	run := func(suite int64, name string) {
 		c.srv.recordActionsResult(ctx, "tester", "demo", githubinbound.Check{Namespace: "tester", Name: "demo", CommitSHA: main,

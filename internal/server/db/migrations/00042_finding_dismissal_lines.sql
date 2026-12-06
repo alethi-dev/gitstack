@@ -14,8 +14,8 @@
 -- it, so it runs safely beside this schema.
 
 -- +goose Up
-ALTER TABLE finding_dismissals ADD COLUMN line_fingerprint text NOT NULL DEFAULT '';
-ALTER TABLE finding_dismissals ADD COLUMN dismissed_as text NOT NULL DEFAULT '';
+ALTER TABLE finding_dismissals ADD COLUMN line_fingerprint text COLLATE "C" NOT NULL DEFAULT '';
+ALTER TABLE finding_dismissals ADD COLUMN dismissed_as text COLLATE "C" NOT NULL DEFAULT '';
 
 -- +goose Down
 ALTER TABLE finding_dismissals DROP COLUMN dismissed_as;

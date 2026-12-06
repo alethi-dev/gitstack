@@ -8,36 +8,32 @@ import (
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
-	"github.com/alethi-dev/gitstack/internal/server/review/cirun"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
 // prMaterialized is the materialize hook's announce: it publishes what a
 // pull request's materialize changed to open pages, asks the author of a
-// newly imported pull request to agree to the repo's CLA, and retires a
-// CI branch the change left behind.
+// newly imported pull request to agree to the repo's CLA, and plans the
+// pull request's checks (planPRChecks).
 func (s *Server) prMaterialized(ctx context.Context, ns, name string, change gitserver.StackChange) {
 	s.publishPRChange(ctx, ns, name, change)
 	s.invitePRToCLA(ctx, ns, name, change)
-	s.sweepPRCI(ctx, ns, name, change)
+	s.planPRChecks(ctx, ns, name, change)
 }
 
-// sweepPRCI retires the CI request of a pull request's review that change
-// re-tipped or closed, as a push or land does a lane's: the approved tip's
-// gitstack/ci/<id> branch is deleted from the mirror once the pull request
-// moves past it, merges or closes. The reconcile sweep backstops it.
-func (s *Server) sweepPRCI(ctx context.Context, ns, name string, change gitserver.StackChange) {
-	if len(change.Patchsets) == 0 && len(change.Reviews) == 0 {
-		return
-	}
-	if s.github == nil || s.mirror == nil {
+// planPRChecks queues an evaluation of the pull request's stack that
+// change re-tipped, opened or closed, so the planner asks for its checks
+// (a pull request from the repo itself, or one a writer approved) and
+// cancels those of a tip it moved past, as a push does a stack's.
+func (s *Server) planPRChecks(ctx context.Context, ns, name string, change gitserver.StackChange) {
+	if (len(change.Patchsets) == 0 && len(change.Reviews) == 0) || change.Branch == "" {
 		return
 	}
 	rec, ok := s.repos.Get(ctx, ns, name)
-	if !ok || rec == nil || !s.ciRunnable(rec) {
+	if !ok || rec == nil {
 		return
 	}
-	cirun.Sweep(ctx, s.github, *rec, s.mirror)
+	s.queuePolicyEval(ctx, rec, change.Branch)
 }
 
 // invitePRToCLA comments on each pull request whose review change created

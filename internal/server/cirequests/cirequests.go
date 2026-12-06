@@ -19,9 +19,6 @@ import (
 
 // Events a request is for.
 const (
-	// EventReview is a review's tip, asked by a land, automerge, Run checks
-	// or gs review ci.
-	EventReview = "review"
 	// EventMain is the base branch's new tip after a land.
 	EventMain = "main"
 	// EventPush is a push to a branch the policy's [ci] branches match.

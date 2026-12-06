@@ -298,6 +298,8 @@ func bootPRSyncServer(t *testing.T, webhookSecret string) *prSyncServer {
 			// Process webhooks synchronously so these end-to-end assertions observe
 			// each delivery's effect immediately (production default is async).
 			"GITSTACK_GH_WEBHOOK_SYNC=true",
+			// pr_fork_checks_test.go's webhook builder listens on this machine.
+			"GITSTACK_CI_WEBHOOK_ALLOW_PRIVATE=true",
 			// No demo repo: seeding is most of a cold boot.
 			"GITSTACK_SEED_DEMO=false",
 		}, storageEnv(dataDir)...), "\n")

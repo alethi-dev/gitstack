@@ -3,6 +3,8 @@
 package integration_test
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -19,14 +21,18 @@ import (
 // until he names --allow-ci-changes and then asks the builder for a build.
 // The flag confirms only the tip whose files gs printed: a push after the
 // refusal is refused as a new patchset, and the next plain run lists the
-// files again. --cancel withdraws the approval.
+// files again. --cancel withdraws the approval, and once approved again
+// the builder's result on the new request gates the land.
 func TestLaneCIApprovalThroughGS(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
-	deliveries := 0
+	var deliveries []plannerDelivery
 	builder := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		var d plannerDelivery
+		_ = json.Unmarshal(b, &d)
 		mu.Lock()
-		deliveries++
+		deliveries = append(deliveries, d)
 		mu.Unlock()
 		w.WriteHeader(http.StatusAccepted)
 	}))
@@ -34,12 +40,21 @@ func TestLaneCIApprovalThroughGS(t *testing.T) {
 	builds := func() int {
 		mu.Lock()
 		defer mu.Unlock()
-		return deliveries
+		n := 0
+		for _, d := range deliveries {
+			if d.Event == "checks" {
+				n++
+			}
+		}
+		return n
 	}
 
 	repo, _ := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.star": starOf(`check("webhook:test")`)})
 	apiCall(t, "PATCH", aliceToken, "/repos/"+repo, map[string]any{"visibility": "public"}, nil)
-	apiPost(t, aliceToken, repoBase(repo)+"/integrations", map[string]any{"kind": "webhook", "settings": map[string]string{"url": builder.URL + "/build"}}, nil)
+	var conn struct {
+		FetchToken string `json:"fetch_token"`
+	}
+	apiPost(t, aliceToken, repoBase(repo)+"/integrations", map[string]any{"kind": "webhook", "settings": map[string]string{"url": builder.URL + "/build"}}, &conn)
 
 	// eve's lane changes the CI it would run.
 	parent := t.TempDir()
@@ -111,7 +126,7 @@ func TestLaneCIApprovalThroughGS(t *testing.T) {
 	}
 
 	out = mustGSAs(t, "bob", bob, "review", "ci", id, "--allow-ci-changes")
-	if !strings.Contains(out, "approved CI for "+id+" at ") || !strings.Contains(out, "webhook:test started") ||
+	if !strings.Contains(out, "approved CI for "+id+" at ") || !strings.Contains(out, "  webhook:test requested\n") ||
 		!strings.Contains(out, "next: gs submit "+id+" once checks pass") {
 		t.Fatalf("gs review ci --allow-ci-changes:\n%s", out)
 	}
@@ -119,7 +134,7 @@ func TestLaneCIApprovalThroughGS(t *testing.T) {
 	if out := mustGSAs(t, "bob", bob, "review", "show", id); !strings.Contains(out, "ci: approved by bob on patchset 2 (") {
 		t.Fatalf("gs review show after the approval:\n%s", out)
 	}
-	if out := mustGSAs(t, "eve", eve, "stack"); !strings.Contains(out, "CI approved by bob") {
+	if out := mustGSAs(t, "eve", eve, "stack"); !strings.Contains(out, "checks pending") || !strings.Contains(out, "next: wait for checks") {
 		t.Fatalf("contributor gs stack after the approval:\n%s", out)
 	}
 
@@ -131,5 +146,33 @@ func TestLaneCIApprovalThroughGS(t *testing.T) {
 	}
 	if out := mustGSAs(t, "bob", bob, "stack"); !strings.Contains(out, "needs CI approval") {
 		t.Fatalf("maintainer gs stack after the cancel:\n%s", out)
+	}
+
+	// Approved again, the builder's pass on the new request is what lets
+	// the lane land.
+	tip := serverReviewTip(t, repo, id)
+	_, _ = runGSAs(t, "bob", bob, "review", "ci", id)
+	mustGSAs(t, "bob", bob, "review", "ci", id, "--allow-ci-changes")
+	waitForCondition(t, 10*time.Second, "the builder asked again", func() bool { return builds() == 2 })
+	mu.Lock()
+	var again plannerDelivery
+	for _, d := range deliveries {
+		if d.Event == "checks" {
+			again = d
+		}
+	}
+	mu.Unlock()
+	if again.Target.SHA != tip {
+		t.Fatalf("the second approval asked for %+v; want the lane's tip %s", again, tip)
+	}
+	if status, r := landAPI(t, repo, id); status != 409 || r.Error.Code != "checks_pending" {
+		t.Fatalf("land before the result = %d %+v; want checks_pending", status, r)
+	}
+	if status, body := apiCallRaw(t, "POST", conn.FetchToken, "/repos/"+repo+"/commits/"+tip+"/checks",
+		map[string]string{"request": again.Request, "name": "webhook:test", "outcome": "pass"}); status != 201 {
+		t.Fatalf("pass = %d %s", status, body)
+	}
+	if status, r := landAPI(t, repo, id); status != 200 {
+		t.Fatalf("land after the builder's pass = %d %+v", status, r)
 	}
 }

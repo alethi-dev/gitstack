@@ -3,15 +3,16 @@
 package integration_test
 
 import (
-	"encoding/json"
 	"net/url"
+	"strings"
 	"testing"
+	"time"
 )
 
 // A required step check (lint, a keyed step of the sandbox/ci pipeline,
 // which a request names by its step key) gates the land on its own. A failed step refuses the land
-// without a retry; gs review ci retries the failed job, and the land goes
-// through once the retry passes.
+// without a retry; Rerun sends the check's request again, and the land
+// goes through once the new build's step passes.
 func TestBuildkiteStepChecksGateTheLand(t *testing.T) {
 	repo, clone := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.star": starOf(`check("lint")`)})
 	connectBuildkite(t, repo)
@@ -35,28 +36,28 @@ func TestBuildkiteStepChecksGateTheLand(t *testing.T) {
 		t.Fatalf("the land retried %d jobs by itself", jobs)
 	}
 
-	// gs review ci retries the failed step.
-	status, out := apiCallRaw(t, "POST", aliceToken, repoBase(repo)+"/reviews/R1/ci", map[string]any{})
-	var ci struct {
-		Builds []struct {
-			Name    string `json:"name"`
-			Retried bool   `json:"retried"`
-		} `json:"builds"`
-	}
-	_ = json.Unmarshal([]byte(out), &ci)
-	if status >= 300 || len(ci.Builds) != 1 || !ci.Builds[0].Retried {
+	// gs review ci asks for nothing new: lint's request has its answer.
+	// Rerun sends lint's request again, a new build of the same commit.
+	if status, out := apiCallRaw(t, "POST", aliceToken, repoBase(repo)+"/reviews/R1/ci", map[string]any{}); status != 200 || !strings.Contains(out, `"already_requested":true`) {
 		t.Fatalf("gs review ci = %d %s", status, out)
 	}
-	if jobs := retriedJobs(t, build); jobs != 1 {
-		t.Fatalf("retried jobs = %d, want lint's", jobs)
+	if status, out := apiCallRaw(t, "POST", aliceToken, repoBase(repo)+"/reviews/R1/checks/lint/rerun", map[string]any{}); status >= 300 {
+		t.Fatalf("rerun lint = %d %s", status, out)
 	}
+	tip := serverReviewTip(t, repo, "R1")
+	rebuilt := build
+	waitForCondition(t, 45*time.Second, "the rerun's build", func() bool {
+		rebuilt = newestBuild(t, tip)
+		return rebuilt != build
+	})
 	if status, r := landAPI(t, repo, "R1"); status != 409 || r.Error.Code != "checks_pending" {
-		t.Fatalf("land while the retry runs = %d %+v", status, r)
+		t.Fatalf("land while the rerun runs = %d %+v", status, r)
 	}
-	setJob("lint", "passed")
-	if status, r := landAPI(t, repo, "R1"); status != 200 {
-		t.Fatalf("land after the retry passed = %d %+v", status, r)
-	}
+	fakeForm(t, "/job", url.Values{"org": {"sandbox"}, "pipeline": {"ci"}, "number": {rebuilt}, "key": {"lint"}, "state": {"passed"}})
+	waitForCondition(t, 30*time.Second, "the rerun's pass gates the land", func() bool {
+		status, _ := landAPI(t, repo, "R1")
+		return status == 200
+	})
 }
 
 // retriedJobs counts the jobs of build that were retried.

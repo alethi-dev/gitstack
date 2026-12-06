@@ -15,8 +15,8 @@ func TestRunCIPrintsRequestAndNextStep(t *testing.T) {
 		already bool
 		want    string
 	}{
-		{"new", false, "CI requested for R4 at abcdef1 (GitHub branch gitstack/ci/R4)"},
-		{"repeat", true, "CI already requested for R4 at abcdef1 (GitHub branch gitstack/ci/R4)"},
+		{"new", false, "CI requested for R4 at abcdef1\n  lint requested\n"},
+		{"repeat", true, "CI already requested for R4 at abcdef1\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mux := http.NewServeMux()
@@ -29,8 +29,12 @@ func TestRunCIPrintsRequestAndNextStep(t *testing.T) {
 				if tc.already {
 					already = "true"
 				}
-				w.Write([]byte(`{"review_id":"R4","tip_sha":"abcdef1234567890000000000000000000000000","ci_branch":"gitstack/ci/R4",` +
-					`"already_requested":` + already + `,"github_mirror":{"state":"ok"}}`))
+				checks := `["lint"]`
+				if tc.already {
+					checks = `[]`
+				}
+				w.Write([]byte(`{"review_id":"R4","tip_sha":"abcdef1234567890000000000000000000000000","branch":"feat",` +
+					`"already_requested":` + already + `,"checks":` + checks + `}`))
 			})
 			cfg, _ := newStub(t, mux)
 			var out bytes.Buffer
@@ -120,30 +124,5 @@ func TestRunSubmitUntestedBoundaryPointsAtReviewCI(t *testing.T) {
 				t.Errorf("error contains an em or en dash: %q", err)
 			}
 		})
-	}
-}
-
-// A repo with only a CI integration (Buildkite) answers with its builds
-// and no GitHub branch.
-func TestRunCIPrintsIntegrationBuilds(t *testing.T) {
-	mux := http.NewServeMux()
-	serveReviewTip(mux, "R4", "abcdef1234567890000000000000000000000000")
-	mux.HandleFunc("/api/v1/repos/demo/reviews/R4/ci", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"review_id":"R4","tip_sha":"abcdef1234567890000000000000000000000000","already_requested":false,` +
-			`"builds":[{"integration":"01X","kind":"buildkite","name":"api","url":"https://buildkite.com/acme/api/builds/7","existing":false}]}`))
-	})
-	cfg, _ := newStub(t, mux)
-	var out bytes.Buffer
-	if err := Run(context.Background(), cfg, Options{RepoName: "demo", CI: true, ReviewID: "R4", Stdout: &out}); err != nil {
-		t.Fatal(err)
-	}
-	got := out.String()
-	for _, want := range []string{"CI requested for R4 at abcdef1\n", "buildkite:api started https://buildkite.com/acme/api/builds/7"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("output %q missing %q", got, want)
-		}
-	}
-	if strings.Contains(got, "GitHub branch") {
-		t.Errorf("output %q names a GitHub branch", got)
 	}
 }

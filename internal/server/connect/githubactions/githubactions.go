@@ -9,13 +9,18 @@
 //
 // A builder of kind github (docs/design/2026-12-05-policy-star-checks.md)
 // is an integrations row naming a workflow file. RequestChecks dispatches
-// that workflow with the inputs request, checks (a JSON list of names),
-// target and review; the workflow echoes the request in its run-name
-// ("gitstack <request>", RunName), which is how a run is tied to the
-// request that started it (RequestOfRunName).
+// that workflow on the request's own branch, gitstack/ci/<request>
+// (githubapp.CheckRequestBranch), which the caller has the mirror hold at
+// the target's commit (or on the default branch itself, for a push of it
+// GitHub holds at that commit: connect.CheckRequest.RunBranch), with the
+// inputs request, checks (a JSON list of names), target and review; the
+// workflow echoes the request in its run-name ("gitstack <request>",
+// RunName), which is how a run is tied to the request that started it
+// (RequestOfRunName).
 package githubactions
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -149,12 +154,17 @@ func (c CI) Request(ctx context.Context, in connect.Integration, tip connect.Tip
 	return connect.Run{CommitSHA: tip.SHA}, nil
 }
 
-// RequestChecks dispatches the integration's workflow on req.Branch, which
-// GitHub's copy of the branch must hold at the target's commit (the caller
-// checks), with the inputs request, checks (a JSON list of names), target
-// and review. A request dispatched before, within the Starts record,
-// starts nothing and reports an existing run. GitHub answers a dispatch
-// with no run id: the run is found later by its run-name.
+// RequestChecks dispatches the integration's workflow on the request's
+// own branch (githubapp.CheckRequestBranch), which GitHub must already
+// hold at the target's commit (the caller pushes it through the mirror
+// and waits for GitHub to have it), or on req.RunBranch when the caller
+// set it, with the inputs request, checks (a JSON list of names), target
+// and review. GitHub runs a dispatch on the branch's head, so only a
+// branch at the target's commit runs exactly the target: a stack's
+// branch holds its top review alone. A request dispatched before, within
+// the Starts record, starts nothing and reports an existing run. GitHub
+// answers a dispatch with no run id: the run is found later by its
+// run-name.
 func (c CI) RequestChecks(ctx context.Context, in connect.Integration, req connect.CheckRequest) (connect.Run, error) {
 	a := c.actions()
 	d, ok := a.(githubapp.WorkflowInputsDispatcher)
@@ -162,8 +172,8 @@ func (c CI) RequestChecks(ctx context.Context, in connect.Integration, req conne
 		return connect.Run{}, &connect.Error{Message: "the GitHub App on this server runs no workflows"}
 	}
 	workflow := in.Settings[SettingWorkflow]
-	if workflow == "" || req.Branch == "" {
-		return connect.Run{}, &connect.Error{Message: "the GitHub builder has no workflow, or the request no branch to run it on"}
+	if workflow == "" || req.ID == "" {
+		return connect.Run{}, &connect.Error{Message: "the GitHub builder has no workflow, or the request no id to run it under"}
 	}
 	key := "request:" + req.ID
 	claimed, err := c.Starts.Claim(ctx, key)
@@ -178,7 +188,7 @@ func (c CI) RequestChecks(ctx context.Context, in connect.Integration, req conne
 		return connect.Run{}, err
 	}
 	inputs := map[string]string{"request": req.ID, "checks": string(names), "target": req.Target.Kind, "review": req.Target.Review}
-	if err := d.DispatchWorkflowInputs(ctx, in.Repo.GitHubLink, workflow, req.Branch, inputs); err != nil {
+	if err := d.DispatchWorkflowInputs(ctx, in.Repo.GitHubLink, workflow, cmp.Or(req.RunBranch, githubapp.CheckRequestBranch(req.ID)), inputs); err != nil {
 		c.Starts.Forget(ctx, key)
 		return connect.Run{}, err
 	}

@@ -8,30 +8,27 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/server/cisetup"
-	"github.com/alethi-dev/gitstack/internal/server/githubapp"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
 	"github.com/alethi-dev/gitstack/internal/server/laneci"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
-	"github.com/alethi-dev/gitstack/internal/server/review/cirun"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
 // Approving CI for a contributor's lane
 // (docs/design/2026-11-24-lane-ci-approval.md). A lane's code reaches the
-// GitHub mirror, whose workflows run with the repo's secrets, and the
-// repo's connected CI services, only when a writer lets it. Before this a
-// land was the one way; now a writer may also approve CI on one tip of a
-// lane review (gs review ci, Approve CI), which runs it as the land would
-// and lands nothing. The approval is recorded (package laneci), covers that
-// tip alone, and a cancel withdraws it. Automerge never approves.
+// repo's builders, which run it with the repo's secrets, only when a
+// writer lets it: by landing it, or by approving CI on one tip of a lane
+// review (gs review ci, Approve CI), which lands nothing. The approval is
+// recorded (package laneci) and covers that tip alone; the planner then
+// asks for the approved reviews' checks as it does a ready review's
+// (approvedReady), and a cancel withdraws it. Automerge never approves.
 
 // laneCIApprovalMsg is the refusal for anyone but a writer.
 const laneCIApprovalMsg = "a maintainer approves CI for a contributor's lane"
@@ -89,7 +86,7 @@ func (s *Server) laneCIFiles(ctx context.Context, rec *registry.Repo, rev *store
 	return out, nil
 }
 
-// laneApproval is the approval a lane's CI request runs under.
+// laneApproval is the approval a lane's check requests run under.
 type laneApproval struct {
 	approval laneci.Approval
 	// fresh: this request recorded it; false for a tip approved before,
@@ -106,13 +103,13 @@ type laneApproval struct {
 // (the route gate let only a writer through). tip is the tip the caller saw
 // and approves: it must be the review's latest, so a patchset pushed after
 // the writer looked is never what runs. With none the answer is
-// tip_required; with another tip it is tip_moved, recording nothing. A tip whose approval stands is asked again
-// as it is, a rerun of the same approved code. Otherwise, when the lane's
-// change touches files CI setup reads, the caller has to say so (confirm),
-// or it answers ci_files_changed with the files. ok false means it
-// answered; a nil approval means the review is neither a lane's nor a pull
-// request's, or is one the normal path refuses (unknown, not open, a repo
-// with no CI to run).
+// tip_required; with another tip it is tip_moved, recording nothing. A
+// tip whose approval stands is answered as it is: the planner already
+// asked for its checks. Otherwise, when the lane's change touches files CI
+// setup reads, the caller has to say so (confirm), or it answers
+// ci_files_changed with the files. ok false means it answered; a nil
+// approval means the review is neither a lane's nor a pull request's, or
+// is one the caller refuses (unknown, not open).
 func (s *Server) approveLaneCI(w http.ResponseWriter, r *http.Request, rec *registry.Repo, reviewID, tip string, confirm bool) (*laneApproval, bool) {
 	ctx := r.Context()
 	loaded, err := s.reviews.Review(ctx, rec.RepoID(), reviewID)
@@ -127,18 +124,6 @@ func (s *Server) approveLaneCI(w http.ResponseWriter, r *http.Request, rec *regi
 	pr := rev.Origin == "github-pr"
 	if (!refs.IsLaneKey(rev.BranchName) && !pr) || rev.Status != store.StatusOpen || len(rev.Patchsets) == 0 {
 		return nil, true
-	}
-	if !s.ciRunnable(rec) {
-		// With no GitHub mirror and no CI service there is nothing to
-		// approve: the normal path answers ci_unavailable.
-		ints, err := s.repoCIIntegrations(ctx, rec)
-		if err != nil {
-			writeInternalErr(r.Context(), w, "ci_integrations", err)
-			return nil, false
-		}
-		if len(ints) == 0 {
-			return nil, true
-		}
 	}
 	ps := rev.Patchsets[len(rev.Patchsets)-1]
 	if tip == "" {
@@ -189,100 +174,6 @@ func (s *Server) approvalJSON(ctx context.Context, a *laneApproval) map[string]a
 	}
 }
 
-// startLaneTipCI starts the GitHub CI of a contributor's lane review, or a
-// pull request's review, at its latest tip, as a writer's land or CI
-// approval does: it records the CI
-// request for it (cirun.StartLand), which queues the push of the tip to the
-// mirror's CI ref (gitstack/ci/<id>). The caller has checked that
-// a writer lets it; tip, when not "", is the tip they let run, and a review
-// that moved past it is refused (tip_moved).
-func (s *Server) startLaneTipCI(ctx context.Context, rec *registry.Repo, reviewID, tip string) (*cirun.Started, error) {
-	started, err := cirun.StartLand(ctx, s.github, *rec, s.mirror, reviewID, tip)
-	if err != nil {
-		return nil, err
-	}
-	go s.withdrawUnpushedApproval(*rec, reviewID, started)
-	return started, nil
-}
-
-// ciPushSettleTimeout bounds how long withdrawUnpushedApproval follows a
-// CI branch push, as cirun's own waiter does: past the mirror's worst case
-// for one push.
-const ciPushSettleTimeout = 15 * time.Minute
-
-// withdrawUnpushedApproval follows the push of started's tip to the
-// mirror's CI branch. When the mirror gives up on it (its last attempt
-// failed) or a deletion took its place, CI never ran on the tip, so the
-// approval of that tip is withdrawn and Approve CI is offered again. It
-// touches only the approval of the tip whose push failed, never a newer
-// one.
-func (s *Server) withdrawUnpushedApproval(rec registry.Repo, reviewID string, started *cirun.Started) {
-	if started == nil || started.Ticket == nil {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), ciPushSettleTimeout)
-	defer cancel()
-	out, done := started.Ticket.Wait(ctx)
-	tip := started.TipSHA
-	failed := out.Err != nil && out.SHA == tip
-	if !done || !failed && out.SHA != githubapp.ZeroSHA {
-		return
-	}
-	a, ok, err := s.laneCI.Get(ctx, rec.ID, reviewID, tip)
-	if err != nil || !ok || !a.Live() {
-		return
-	}
-	if _, err := s.laneCI.Cancel(ctx, rec.ID, reviewID, tip, a.ApprovedBy); err != nil {
-		log.WarnContext(ctx, "lane CI: withdraw the approval of a tip the mirror never pushed", "repo", rec.QualifiedName(), "review", reviewID, "tip", tip, "err", err)
-		return
-	}
-	log.WarnContext(ctx, "lane CI: the mirror never pushed the approved tip; approval withdrawn", "repo", rec.QualifiedName(), "review", reviewID, "tip", tip, "push_err", out.Err)
-}
-
-// rerunLaneRuns re-runs the failed GitHub Actions runs on an approved lane
-// review's CI branch at tip: the newest run of each workflow there, when it
-// finished failed, timed out or cancelled. Pushing the same tip again
-// starts nothing on GitHub, so asking an approved tip's CI again would
-// otherwise do nothing. It answers the runs it re-ran; with no App that
-// can list and re-run runs, none.
-func (s *Server) rerunLaneRuns(ctx context.Context, rec *registry.Repo, reviewID, tip string) ([]int64, error) {
-	lister, runner := s.runLister(), s.workflowRunner()
-	if lister == nil || runner == nil || !rec.GitHubLink.Configured() {
-		return nil, nil
-	}
-	runs, err := lister.ListActionsRuns(ctx, rec.GitHubLink, tip)
-	if err != nil {
-		return nil, err
-	}
-	ciBranch := githubapp.CIBranchPrefix + reviewID
-	seen := map[string]bool{}
-	var rerun []int64
-	// Newest first: a workflow's newest run on the branch is its result.
-	for _, run := range runs {
-		if run.HeadBranch != ciBranch || run.HeadSHA != tip {
-			continue
-		}
-		workflow := cmp.Or(run.Path, run.Name)
-		if seen[workflow] {
-			continue
-		}
-		seen[workflow] = true
-		if run.Status != "completed" {
-			continue
-		}
-		switch run.Conclusion {
-		case "failure", "timed_out", "cancelled", "startup_failure":
-		default:
-			continue
-		}
-		if err := runner.RerunActionsRun(ctx, rec.GitHubLink, run.ID, true); err != nil {
-			return rerun, err
-		}
-		rerun = append(rerun, run.ID)
-	}
-	return rerun, nil
-}
-
 // decorateLaneCI sets a lane review's CI approval capabilities for v
 // (see aggregate.Capabilities): CIApproval for anyone who reads it, and for
 // a writer on the open top of the lane whose checks have not run on a tip
@@ -322,11 +213,8 @@ func (s *Server) decorateLaneCI(ctx context.Context, rec *registry.Repo, agg *ag
 	if m := agg.Manifest; m == nil || len(m.Reviews) == 0 || m.Reviews[len(m.Reviews)-1].ReviewID != agg.ReviewID {
 		return nil
 	}
-	if !s.ciRunnable(rec) {
-		ints, err := s.repoCIIntegrations(ctx, rec)
-		if err != nil || len(ints) == 0 {
-			return err
-		}
+	if !s.ciAvailable(rec) {
+		return nil
 	}
 	rev, err := s.reviews.Review(ctx, rec.RepoID(), agg.ReviewID)
 	if err != nil {

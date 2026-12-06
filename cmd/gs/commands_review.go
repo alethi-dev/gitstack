@@ -164,28 +164,24 @@ func reviewCommand() *cli.Command {
 			},
 			{
 				Name:      "ci",
-				Usage:     "Run CI on a review's tip, or approve it on a contributor's lane",
+				Usage:     "Run a review's checks, or approve them on a contributor's lane",
 				ArgsUsage: "[<review-id>]",
-				Description: "CI runs by itself only on the top of a stack. gs review ci builds the\n" +
-					"review's latest tip; once its checks pass, gs submit <review-id> lands the\n" +
-					"stack through it.\n\n" +
-					"The repo's CI integrations (Buildkite or a webhook builder) are asked to\n" +
-					"build the tip, and each build prints with its link. A build that failed or\n" +
-					"was cancelled runs again (retried). On a repo mirrored to GitHub, the tip is\n" +
-					"also pushed to the mirror as gitstack/ci/<review-id> so GitHub Actions runs on\n" +
-					"it; that branch is deleted when the review lands, is abandoned, or gets a new\n" +
-					"patchset. Asking again for a tip that is building or has passed starts nothing.\n\n" +
-					"On a contributor's lane, gs review ci is a maintainer's approval: CI runs on\n" +
-					"the review's latest tip and nothing lands. A new patchset needs a new\n" +
-					"approval. When the lane changes files CI runs (workflows, pipelines, tool\n" +
-					"versions), gs lists them and refuses: read them with gs review diff, then run\n" +
-					"it again with --allow-ci-changes.\n\n" +
-					"--cancel stops the CI on the review's tip; on a lane it also withdraws the\n" +
-					"approval.",
+				Description: "Asks the repo's builders for the checks policy.star wants on the review's\n" +
+					"stack that were not asked for yet, as Run checks on the review page does, and\n" +
+					"prints each check it asked for. Each check runs on the exact commit it tests;\n" +
+					"once they pass, gs submit <review-id> lands the stack through it. A draft's\n" +
+					"checks start when it is ready. Asking again asks for nothing new.\n\n" +
+					"On a contributor's lane, or a pull request from a fork, gs review ci is a\n" +
+					"maintainer's approval: the checks run on the review's latest tip and nothing\n" +
+					"lands. A new patchset needs a new approval. When the change touches files CI\n" +
+					"runs (workflows, pipelines, tool versions), gs lists them and refuses: read\n" +
+					"them with gs review diff, then run it again with --allow-ci-changes.\n\n" +
+					"--cancel stops the checks running on the review; on a lane it also withdraws\n" +
+					"the approval.",
 				Flags: []cli.Flag{
 					&cli.BoolFlag{Name: "allow-ci-changes", Usage: "approve a contributor's lane that changes the CI it runs"},
 					&cli.StringFlag{Name: "tip", Usage: "with --allow-ci-changes, the tip gs warned you about, when gs could not save it"},
-					&cli.BoolFlag{Name: "cancel", Usage: "cancel the CI running on the review's tip (on a lane, withdraws the approval)"},
+					&cli.BoolFlag{Name: "cancel", Usage: "cancel the checks running on the review (on a lane, withdraws the approval)"},
 					&cli.StringFlag{Name: "repo", Usage: "repo name (default: infer from origin)"},
 				},
 				Action: reviewCIAction,

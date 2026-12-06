@@ -118,13 +118,6 @@ func (s *Server) deliverCIRequest(ctx context.Context, r cirequests.Request) (co
 	}
 	tip := connect.Tip{SHA: r.SHA, Event: r.Event, Ref: r.Ref, Delivery: r.ID, ReviewID: r.ReviewID, Stack: r.Stack,
 		Branch: strings.TrimPrefix(strings.TrimPrefix(r.Ref, "refs/heads/"), "refs/tags/")}
-	if r.Event == cirequests.EventReview {
-		rt := s.ciTip(ctx, rec, r.ReviewID, r.SHA)
-		tip.Title, tip.AuthorName = rt.Title, rt.AuthorName
-		if rt.Branch != "" {
-			tip.Branch, tip.Stack = rt.Branch, rt.Stack
-		}
-	}
 	run, err := ci.Request(ctx, connectIntegration(*rec, in), tip)
 	if err != nil {
 		s.noteConnectorErr(ctx, in, err)

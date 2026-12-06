@@ -192,7 +192,6 @@ func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *u
 	// Missing checks are asked of their builders on the land's top tip,
 	// which a land below the ready line is the first to want.
 	s.requestLandChecks(ctx, rec, policyFile, lp, ap.Scripts, lerr)
-	s.decorateCIRunnable(rec, plan.BranchSHA, plan.CIRequested, plan.CIRequestedErr, lp, lerr)
 	return lerr
 }
 

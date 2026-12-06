@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/policyscript"
@@ -13,6 +14,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/connect"
 	"github.com/alethi-dev/gitstack/internal/server/connect/githubactions"
 	"github.com/alethi-dev/gitstack/internal/server/findings"
+	"github.com/alethi-dev/gitstack/internal/server/githubapp"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -203,10 +205,19 @@ func (s *Server) apiResult(ctx context.Context, rec registry.Repo, in integratio
 // recordActionsResult ties a GitHub Actions check run on ns/name to the
 // check request of a GitHub builder that started its workflow run, and
 // records it as that request's result: the run's display title is
-// "gitstack <request>" (the builder's workflow sets it with run-name), the
-// request is that builder's on the run's commit, and it lists the check
-// run's name. A run started any other way, or from a fork's code, answers
-// nothing; its check run is in the checks table alone.
+// "gitstack <request>" (the builder's workflow sets it with run-name), it
+// ran on the branch the request was dispatched on (actionsRunBranch), its
+// head commit is the request's, the request is that builder's on the
+// run's commit, and it lists the check run's name. A run started any
+// other way, or from a fork's code, answers nothing; its check run is in
+// the checks table alone. Once every check the request lists has
+// finished, its branch is deleted from the mirror.
+//
+// A push of the default branch dispatched on the branch itself
+// (onDefaultBranch) runs whatever GitHub's branch holds when the run
+// starts: a land in between makes it test a newer commit. Such a run
+// answers its request with an error on every check (wrongCommitRun), so
+// the request never passes on another commit's run, and Rerun asks again.
 func (s *Server) recordActionsResult(ctx context.Context, ns, name string, ck githubinbound.Check) {
 	if ck.FromFork || s.ciRequests == nil || s.integrations == nil || s.checkResults() == nil {
 		return
@@ -235,7 +246,7 @@ func (s *Server) recordActionsResult(ctx context.Context, ns, name string, ck gi
 		}
 	}
 	lister := s.runLister()
-	if len(asked) == 0 || lister == nil {
+	if lister == nil || (len(asked) == 0 && !s.openDefaultPush(ctx, rec, builders, ck.CommitSHA)) {
 		return
 	}
 	runs, err := lister.ListActionsRuns(ctx, rec.GitHubLink, ck.CommitSHA)
@@ -248,12 +259,16 @@ func (s *Server) recordActionsResult(ctx context.Context, ns, name string, ck gi
 			continue
 		}
 		id, ok := githubactions.RequestOfRunName(run.DisplayTitle)
+		if !ok {
+			return
+		}
 		in, asks := asked[id]
-		if !ok || !asks {
+		if !asks {
+			s.wrongCommitRun(ctx, rec, builders, id, run)
 			return
 		}
 		r, _, expired, err := s.requestedCheck(ctx, *rec, in, id, ck.CommitSHA, ck.CheckName)
-		if err != nil || expired {
+		if err != nil || expired || run.HeadSHA != r.SHA || run.HeadBranch != actionsRunBranch(rec, r, run) {
 			return
 		}
 		row := githubinbound.NeutralRow(ck)
@@ -263,9 +278,78 @@ func (s *Server) recordActionsResult(ctx context.Context, ns, name string, ck gi
 			log.WarnContext(ctx, "ci: record an Actions result", "repo", rec.QualifiedName(), "request", r.ID, "err", err)
 		} else {
 			s.planAfterResult(ctx, rec, r.ID)
+			s.dropFinishedCheckRef(ctx, rec, in, r.ID)
 		}
 		return
 	}
+}
+
+// actionsRunBranch is the branch a GitHub builder's run of r ran on if
+// GitStack dispatched it: r's own branch (githubapp.CheckRequestBranch),
+// or for a push of rec's default branch, that branch when run is on it
+// (onDefaultBranch dispatched it there).
+func actionsRunBranch(rec *registry.Repo, r cirequests.CheckRequest, run githubapp.ActionsRun) string {
+	base := rec.BaseBranch()
+	if r.Target == connect.TargetPush && r.Ref == "refs/heads/"+base && run.HeadBranch == base {
+		return base
+	}
+	return githubapp.CheckRequestBranch(r.ID)
+}
+
+// openDefaultPush answers whether one of builders, an active GitHub
+// builder, has an open push request of rec's default branch on a commit
+// other than sha: a run dispatched for it on the branch may have tested
+// sha instead (wrongCommitRun), which is worth listing sha's runs for.
+func (s *Server) openDefaultPush(ctx context.Context, rec *registry.Repo, builders []integrations.Integration, sha string) bool {
+	open, err := s.ciRequests.OpenPushCheckRequests(ctx, rec.ID, "refs/heads/"+rec.BaseBranch())
+	if err != nil {
+		log.WarnContext(ctx, "ci: read open push requests", "repo", rec.QualifiedName(), "err", err)
+		return false
+	}
+	for _, r := range open {
+		if r.SHA != sha && slices.ContainsFunc(builders, func(in integrations.Integration) bool {
+			return in.ID == r.IntegrationID && in.Kind == checks.KindGitHub && in.Status == integrations.StatusActive
+		}) {
+			return true
+		}
+	}
+	return false
+}
+
+// wrongCommitRun answers check request id with an error on each check it
+// lists that has not finished, when run, named for id, ran on rec's
+// default branch at a commit other than the request's: id is a push of
+// that branch dispatched on it (onDefaultBranch), and a land moved
+// GitHub's branch before the run started. The request then never passes
+// on another commit's run; Rerun asks again. Anything else is left alone.
+func (s *Server) wrongCommitRun(ctx context.Context, rec *registry.Repo, builders []integrations.Integration, id string, run githubapp.ActionsRun) {
+	base := rec.BaseBranch()
+	if run.HeadBranch != base {
+		return
+	}
+	r, ok, err := s.ciRequests.GetCheckRequest(ctx, id)
+	if err != nil || !ok || r.RepoID != rec.ID || r.Target != connect.TargetPush || r.Ref != "refs/heads/"+base ||
+		r.SHA == run.HeadSHA || r.Cancelled() || !r.ExpiredAt.IsZero() {
+		return
+	}
+	i := slices.IndexFunc(builders, func(in integrations.Integration) bool {
+		return in.ID == r.IntegrationID && in.Kind == checks.KindGitHub && in.Status == integrations.StatusActive
+	})
+	if i < 0 {
+		return
+	}
+	summary := fmt.Sprintf("the GitHub Actions run tested %s, not this commit: %s moved before the run started; rerun the checks",
+		shortTip(run.HeadSHA), base)
+	for _, c := range r.Checks {
+		res := checks.Result{RequestID: r.ID, CheckName: c.Name, RepoID: r.RepoID, IntegrationID: r.IntegrationID, CommitSHA: r.SHA}
+		if err := s.checkResults().ExpireResult(ctx, res, summary, time.Now()); err != nil {
+			log.WarnContext(ctx, "ci: mark a check run on the wrong commit", "request", r.ID, "check", c.Name, "err", err)
+			return
+		}
+	}
+	log.InfoContext(ctx, "ci: a push request's run tested a newer commit", "repo", rec.QualifiedName(), "request", r.ID,
+		"sha", r.SHA, "run_sha", run.HeadSHA)
+	s.dropFinishedCheckRef(ctx, rec, builders[i], r.ID)
 }
 
 // maxReviewRequests caps the check requests ReviewCheckResults reads.
@@ -348,4 +432,37 @@ func (s *Server) reviewCheckResults(ctx context.Context, rec *registry.Repo, rev
 		builders[name] = r.IntegrationID
 	}
 	return out, builders, nil
+}
+
+// requestFinished reports whether every check r lists has a final result.
+// A read that fails reports false: the deadline job deletes what is left.
+func (s *Server) requestFinished(ctx context.Context, r cirequests.CheckRequest) bool {
+	by, err := s.checkResults().ResultsForRequests(ctx, []string{r.ID})
+	if err != nil || len(r.Checks) == 0 {
+		return false
+	}
+	for _, c := range r.Checks {
+		if !slices.ContainsFunc(by[r.ID], func(x checks.Result) bool { return x.CheckName == c.Name && x.Finished() }) {
+			return false
+		}
+	}
+	return true
+}
+
+// dropFinishedCheckRef deletes the GitHub branch of request id, a GitHub
+// builder in's, once every check it lists has finished (dropCheckRef).
+func (s *Server) dropFinishedCheckRef(ctx context.Context, rec *registry.Repo, in integrations.Integration, id string) {
+	if in.Kind != checks.KindGitHub || s.mirror == nil || s.ciRequests == nil {
+		return
+	}
+	if r, ok, err := s.ciRequests.GetCheckRequest(ctx, id); err == nil && ok && s.requestFinished(ctx, r) {
+		s.dropCheckRef(ctx, rec, r)
+	}
+}
+
+// runLister is the GitHub App provider's Actions runs list, nil when the
+// provider has none.
+func (s *Server) runLister() githubapp.ActionsRunLister {
+	lister, _ := githubapp.Current(s.ghAppProvider).(githubapp.ActionsRunLister)
+	return lister
 }

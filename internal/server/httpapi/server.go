@@ -273,6 +273,8 @@ type Server struct {
 	// planNow is the planner's clock, for the ready line's undo window;
 	// nil is time.Now (tests set it).
 	planNow func() time.Time
+	// checkRefWaitFor, when not zero, replaces checkRefWait (tests).
+	checkRefWaitFor time.Duration
 	// pushPolicy keeps the push(p) evaluations of ref updates
 	// (WithPushPolicy); pushWake runs its job early.
 	pushPolicy *pushpolicy.Store
@@ -555,16 +557,11 @@ type Server struct {
 	// dispatched for a check request, by repo and request, so one request
 	// dispatches once per window (dispatchStarts).
 	//
-	// Both stay in this process's memory, on each server: a list of
-	// reviews reads ciPushed for every row, which a shared store would
-	// turn into a round trip a review. What a second server misses is
-	// cheap: at most one extra run, or a "started" hint shown late.
+	// It stays in this process's memory, on each server: a list of
+	// reviews reads it for every row, which a shared store would turn
+	// into a round trip a review. What a second server misses is cheap:
+	// at most one extra run, or a "started" hint shown late.
 	checksStarted *ttlstore.Memory[time.Time]
-	// ciPushed records the CI requests (gs review ci) whose push to the
-	// mirror's CI branch went through, by repo and tip, with when: on-push
-	// workflows start from it. Kept apart from checksStarted, which gates
-	// dispatches; both report a run as started (checksStartedOn).
-	ciPushed *ttlstore.Memory[time.Time]
 
 	// sharedState is the backend of the sign-in state every server
 	// shares (WithSharedState); nil keeps it in memory.
@@ -653,7 +650,6 @@ func New(cfg *config.Config, token string, usrs users.Store, rps registry.Store,
 		sizeCache:            storage.NewCache(),
 		mirrorTickets:        gitcallbacks.NewMirrorTickets(),
 		checksStarted:        newChecksDispatchStore(time.Now),
-		ciPushed:             newChecksDispatchStore(time.Now),
 		shutdown:             make(chan struct{}),
 	}
 	s.vouch = s.newVouchGate()

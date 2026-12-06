@@ -300,7 +300,7 @@ func (s *Server) handleReviewEject(w http.ResponseWriter, r *http.Request) {
 	// leaves the gh-pr/ namespace the mirror skips, so the next push or
 	// resync would put the fork's code on GitHub as a branch of this repo.
 	if loaded.Review.Origin == "github-pr" {
-		fork, err := s.ejectIsForkPR(ctx, rec, reviewID)
+		fork, err := s.prFromFork(ctx, rec, reviewID)
 		if err != nil {
 			writeInternalErr(r.Context(), w, "eject_failed", err)
 			return
@@ -330,20 +330,21 @@ func (s *Server) handleReviewEject(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "branch": branch})
 }
 
-// ejectIsForkPR reports whether the pull request a PR-synced review
-// mirrors comes from a fork of the repo's linked GitHub repo
+// prFromFork reports whether the pull request a PR-synced review mirrors
+// comes from a fork of the repo's linked GitHub repo
 // (githubinbound.PullRequest.FromFork). A pull request it cannot find
-// counts as a fork, as does a repo with no PR projection wired: the eject
-// is refused when the head repo is unknown.
-func (s *Server) ejectIsForkPR(ctx context.Context, rec *registry.Repo, reviewID string) (bool, error) {
+// counts as a fork, as does a repo with no PR projection wired: an eject
+// is refused, and a check request waits for a maintainer's approval
+// (approvedReady), when the head repo is unknown.
+func (s *Server) prFromFork(ctx context.Context, rec *registry.Repo, reviewID string) (bool, error) {
 	if s.ghInbound == nil {
 		return true, nil
 	}
-	pr, _, err := s.ghInbound.GetPullRequestByReviewID(ctx, rec.Namespace, rec.Name, reviewID)
+	pr, found, err := s.ghInbound.GetPullRequestByReviewID(ctx, rec.Namespace, rec.Name, reviewID)
 	if err != nil {
 		return false, err
 	}
-	return pr.FromFork(rec.GitHubLink.Owner, rec.GitHubLink.Repo), nil
+	return !found || pr.FromFork(rec.GitHubLink.Owner, rec.GitHubLink.Repo), nil
 }
 
 // splitCommitMessage maps a single user-entered commit message (the action

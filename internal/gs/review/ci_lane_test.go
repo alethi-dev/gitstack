@@ -53,11 +53,10 @@ func laneCIServerAt(t *testing.T, tip string, status int, body string) (*http.Se
 }
 
 // A maintainer's gs review ci on a lane names the latest tip the server
-// shows and prints the approval, the builds, and when to land.
+// shows and prints the approval, the checks it asked for, and when to land.
 func TestRunCIApprovesLane(t *testing.T) {
-	mux, req := laneCIServer(t, 200, `{"review_id":"R12","tip_sha":"3f9c2a1b5d000000000000000000000000000000","ci_branch":"gitstack/ci/R12",`+
-		`"already_requested":false,"github_mirror":{"state":"ok"},"checks_started":true,`+
-		`"builds":[{"kind":"buildkite","name":"api","url":"https://buildkite.com/acme/api/builds/9","existing":false}],`+
+	mux, req := laneCIServer(t, 200, `{"review_id":"R12","tip_sha":"3f9c2a1b5d000000000000000000000000000000","branch":"lane/x",`+
+		`"already_requested":false,"checks_started":true,"checks":["build","lint"],`+
 		`"ci_approval":{"by":"bob","tip":"3f9c2a1b5d000000000000000000000000000000","patchset":2,"fresh":true}}`)
 	cfg, _ := newStub(t, mux)
 	var out bytes.Buffer
@@ -70,29 +69,27 @@ func TestRunCIApprovesLane(t *testing.T) {
 	if _, ok := (*req)["confirm_ci_files"]; ok {
 		t.Errorf("request %v confirms CI files without --allow-ci-changes", *req)
 	}
-	want := "approved CI for R12 at 3f9c2a1 (GitHub branch gitstack/ci/R12)\n" +
-		"  buildkite:api started https://buildkite.com/acme/api/builds/9\n" +
+	want := "approved CI for R12 at 3f9c2a1\n" +
+		"  build requested\n" +
+		"  lint requested\n" +
 		"next: gs submit R12 once checks pass\n"
 	if out.String() != want {
 		t.Errorf("output:\n%s\nwant:\n%s", out.String(), want)
 	}
 }
 
-// Asking again on an approved tip says so and lists the failed runs the
-// server ran again.
-func TestRunCIApprovedAgainPrintsReruns(t *testing.T) {
-	mux, _ := laneCIServer(t, 200, `{"review_id":"R12","tip_sha":"3f9c2a1b5d000000000000000000000000000000","ci_branch":"gitstack/ci/R12",`+
-		`"already_requested":true,"github_mirror":{"state":"ok"},"checks_started":true,"rerun":[7001,7002],`+
+// Asking again on an approved tip says so, and asks for nothing new.
+func TestRunCIApprovedAgain(t *testing.T) {
+	mux, _ := laneCIServer(t, 200, `{"review_id":"R12","tip_sha":"3f9c2a1b5d000000000000000000000000000000","branch":"lane/x",`+
+		`"already_requested":true,"checks_started":true,"checks":[],`+
 		`"ci_approval":{"by":"bob","tip":"3f9c2a1b5d000000000000000000000000000000","patchset":2,"fresh":false}}`)
 	cfg, _ := newStub(t, mux)
 	var out bytes.Buffer
 	if err := Run(context.Background(), cfg, Options{RepoName: "demo", CI: true, ReviewID: "R12", Stdout: &out}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"CI already approved for R12 at 3f9c2a1", "  GitHub run 7001 re-run\n", "  GitHub run 7002 re-run\n"} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("output %q missing %q", out.String(), want)
-		}
+	if want := "CI already approved for R12 at 3f9c2a1\nnext: gs submit R12 once checks pass\n"; out.String() != want {
+		t.Errorf("output %q; want %q", out.String(), want)
 	}
 }
 

@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +13,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 	"github.com/alethi-dev/gitstack/internal/server/checks"
+	"github.com/alethi-dev/gitstack/internal/server/cirequests"
 	"github.com/alethi-dev/gitstack/internal/server/config"
 	"github.com/alethi-dev/gitstack/internal/server/githubapp"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
@@ -26,10 +26,10 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 )
 
-// laneCITest is newCITestServer's tester/demo, with main at base and R1
-// (base..c1, changing files) on a contributor's lane, and with mirror its
-// mirror to a local "GitHub" (target). tester writes the repo; dev2 only
-// reads it.
+// laneCITest is newCITestServer's tester/demo, with main at base, whose
+// policy.star asks for build, and R1 (base..c1, changing files) on a
+// contributor's lane, and with mirror its mirror to a local "GitHub"
+// (target). tester writes the repo; dev2 only reads it.
 type laneCITest struct {
 	ciTestServer
 	rec                   *registry.Repo
@@ -52,7 +52,9 @@ func newLaneCITest(t *testing.T, files map[string]string, mirror bool) laneCITes
 }
 
 // newOutsideCITest is newLaneCITest with R1 on the stack key, its review
-// of origin ("github-pr" for a pull request's gh-pr/<n> review).
+// of origin ("github-pr" for a pull request's gh-pr/<n> review). The
+// server keeps check requests; a test connects the builder it needs
+// (connect for Buildkite, githubBuilder on a mirror).
 func newOutsideCITest(t *testing.T, files map[string]string, mirror bool, lane, origin string) laneCITest {
 	t.Helper()
 	c := newCITestServer(t)
@@ -80,6 +82,7 @@ func newOutsideCITest(t *testing.T, files map[string]string, mirror bool, lane, 
 		target, actions = installActionsMirror(t, c.srv, "tester", "demo")
 		seedMirrorTarget(t, bare, target, "refs/heads/main", base)
 	}
+	c.srv.WithCIRequests(cirequests.NewStore(c.db, c.db))
 	rec, _ := c.srv.repos.Get(context.Background(), "tester", "demo")
 	return laneCITest{ciTestServer: c, rec: rec, bare: bare, target: target, actions: actions, lane: lane, base: base, c1: c1}
 }
@@ -106,15 +109,6 @@ func installActionsMirror(t *testing.T, srv *Server, ns, name string) (target, a
 	}
 	srv.WithGitHubApp(provider, githubapp.NewPendingStore(timeNow), testMirror(t, srv.cfg.RepoRoot, srv.repos, provider))
 	return target, filepath.Join(ghRoot, ns, name+".actions")
-}
-
-func readReruns(t *testing.T, dir string) string {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(dir, "reruns"))
-	if err != nil && !os.IsNotExist(err) {
-		t.Fatal(err)
-	}
-	return string(b)
 }
 
 // writeLaneManifest writes the server's manifest of the lane key: R1 at
@@ -166,21 +160,68 @@ func outErrCode(out map[string]any) string {
 	return code
 }
 
-// A writer approves CI on a lane's tip: the answer is checks_started with
-// the approval, the tip goes to the mirror's CI branch, the approval is
-// recorded, and nothing lands. Asking again runs the same approval.
-func TestLaneCIApprovalStartsCI(t *testing.T) {
+// requests are the lane's check requests that were not cancelled, by tip.
+func (l laneCITest) requests(t *testing.T) map[string]cirequests.CheckRequest {
+	t.Helper()
+	reqs, err := l.srv.ciRequests.CheckRequestsForStack(context.Background(), l.rec.ID, l.lane, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]cirequests.CheckRequest{}
+	for _, r := range reqs {
+		if !r.Cancelled() {
+			out[r.SHA] = r
+		}
+	}
+	return out
+}
+
+// evaluate runs the planner on the lane, as the policy-evals job does.
+func (l laneCITest) evaluate(t *testing.T) {
+	t.Helper()
+	if _, err := l.srv.EvaluateStack(context.Background(), l.rec, l.lane); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// pass records the builder's pass of each check req lists.
+func (l laneCITest) pass(t *testing.T, req cirequests.CheckRequest) {
+	t.Helper()
+	for _, c := range req.Checks {
+		if err := l.srv.checkResults().RecordResult(context.Background(), checks.Result{RequestID: req.ID, CheckName: c.Name,
+			RepoID: l.rec.ID, IntegrationID: req.IntegrationID, CommitSHA: req.SHA, Outcome: checks.OutcomePass}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A lane asks for no checks until a writer approves CI on its tip. The
+// approval answers checks_started with the checks it asked for, records
+// the approval and lands nothing; the request tests the approved tip, and
+// the builder builds exactly that commit. Asking again asks for nothing.
+func TestLaneCIApprovalRequestsTheChecks(t *testing.T) {
 	t.Parallel()
-	l := newLaneCITest(t, nil, true)
+	l := newLaneCITest(t, nil, false)
+	l.connect(t)
+	l.evaluate(t)
+	if got := l.requests(t); len(got) != 0 {
+		t.Fatalf("an unapproved lane asked for %+v", got)
+	}
+
 	status, out := l.approve(t, "test-token", nil)
 	approval, _ := out["ci_approval"].(map[string]any)
-	if status != 200 || out["checks_started"] != true || out["tip_sha"] != l.c1 || out["ci_branch"] != "gitstack/ci/R1" ||
+	names, _ := out["checks"].([]any)
+	if status != 200 || out["checks_started"] != true || out["tip_sha"] != l.c1 || len(names) != 1 || names[0] != "build" ||
 		approval["by"] != "tester" || approval["tip"] != l.c1 || approval["patchset"] != float64(1) || approval["fresh"] != true {
-		t.Fatalf("approve = %d %v; want checks_started with tester's approval of %s", status, out, l.c1)
+		t.Fatalf("approve = %d %v; want checks_started asking for build under tester's approval of %s", status, out, l.c1)
 	}
-	waitMirrorRef(t, l.target, "refs/heads/gitstack/ci/R1", l.c1)
-	if got := ciRefTip(t, l.bare, "R1"); got != l.c1 {
-		t.Errorf("CI request = %q; want %s", got, l.c1)
+	req, ok := l.requests(t)[l.c1]
+	if !ok || len(req.Checks) != 1 || req.Checks[0].Name != "build" {
+		t.Fatalf("requests = %+v; want build asked of the builder on %s", l.requests(t), l.c1)
+	}
+	l.srv.deliverCIRequests(context.Background())
+	if builds := l.fake.Builds(); len(builds) != 1 || builds[0].Commit != l.c1 {
+		t.Fatalf("builds = %+v; want one of %s", builds, l.c1)
 	}
 	tester, _ := l.srv.users.ByHandle(context.Background(), "tester")
 	a, ok, err := l.srv.laneCI.Get(context.Background(), l.rec.ID, "R1", l.c1)
@@ -199,13 +240,41 @@ func TestLaneCIApprovalStartsCI(t *testing.T) {
 	if status != 200 || out["already_requested"] != true || approval["fresh"] != false || approval["by"] != "tester" {
 		t.Fatalf("approve again = %d %v; want the standing approval, already requested", status, out)
 	}
+	if n := len(l.requests(t)); n != 1 {
+		t.Fatalf("requests after asking again = %d; want the one", n)
+	}
+}
+
+// On a repo whose builder is GitHub Actions, the approved lane's request
+// runs on its own branch on the mirror, at exactly the approved tip, and
+// never on gitstack/ci/<review>.
+func TestLaneCIApprovalOnGitHubActions(t *testing.T) {
+	t.Parallel()
+	l := newLaneCITest(t, nil, true)
+	githubBuilder(t, l.ciTestServer)
+	if status, out := l.approve(t, "test-token", nil); status != 200 || out["checks_started"] != true {
+		t.Fatalf("approve = %d %v", status, out)
+	}
+	req, ok := l.requests(t)[l.c1]
+	if !ok {
+		t.Fatalf("requests = %+v; want one on %s", l.requests(t), l.c1)
+	}
+	l.srv.deliverCIRequests(context.Background())
+	waitMirrorRef(t, l.target, githubapp.CheckRequestRef(req.ID), l.c1)
+	if got := readDispatches(t, l.actions); len(got) != 1 || got[0] != "checks.yml|gitstack/ci/"+req.ID {
+		t.Fatalf("dispatches = %v; want one on the request's branch", got)
+	}
+	if got := mirrorRef(l.target, "refs/heads/gitstack/ci/R1"); got != "" {
+		t.Fatalf("gitstack/ci/R1 on the mirror = %s", got)
+	}
 }
 
 // Only a writer approves: a reader asking for a lane's CI is told who can,
-// and is refused for any other review as before. Neither records anything.
+// and is refused for any other review as before. Neither asks for checks.
 func TestLaneCIApprovalRefusesNonWriters(t *testing.T) {
 	t.Parallel()
-	l := newLaneCITest(t, nil, true)
+	l := newLaneCITest(t, nil, false)
+	l.connect(t)
 	status, out := l.approve(t, "dev2-token", nil)
 	if e, _ := out["error"].(map[string]any); status != 403 || e["code"] != "lane_ci_approval" ||
 		e["message"] != "a maintainer approves CI for a contributor's lane" {
@@ -214,8 +283,8 @@ func TestLaneCIApprovalRefusesNonWriters(t *testing.T) {
 	if _, ok, _ := l.srv.laneCI.Get(context.Background(), l.rec.ID, "R1", l.c1); ok {
 		t.Fatal("a reader's refused approval was recorded")
 	}
-	if got := ciRefTip(t, l.bare, "R1"); got != "" {
-		t.Fatalf("a reader's refused approval requested CI at %s", got)
+	if got := l.requests(t); len(got) != 0 {
+		t.Fatalf("a reader's refused approval asked for %+v", got)
 	}
 	if status, _ := l.do(t, "POST", "", "/api/v1/repos/tester/demo/reviews/R1/ci", map[string]any{}); status != 401 {
 		t.Errorf("anonymous approve = %d; want 401", status)
@@ -233,10 +302,11 @@ func TestLaneCIApprovalRefusesNonWriters(t *testing.T) {
 
 // A lane whose change touches files CI setup reads is approved only with
 // confirm_ci_files: without it the answer lists those files and nothing
-// runs.
+// is asked for.
 func TestLaneCIApprovalCIFiles(t *testing.T) {
 	t.Parallel()
-	l := newLaneCITest(t, map[string]string{".github/workflows/ci.yml": "on: push\njobs: {}\n", "a.txt": "a\n"}, true)
+	l := newLaneCITest(t, map[string]string{".github/workflows/ci.yml": "on: push\njobs: {}\n", "a.txt": "a\n"}, false)
+	l.connect(t)
 	status, out := l.approve(t, "test-token", nil)
 	e, _ := out["error"].(map[string]any)
 	details, _ := e["details"].(map[string]any)
@@ -250,78 +320,25 @@ func TestLaneCIApprovalCIFiles(t *testing.T) {
 	if _, ok, _ := l.srv.laneCI.Get(context.Background(), l.rec.ID, "R1", l.c1); ok {
 		t.Fatal("an unconfirmed approval was recorded")
 	}
-	if got := ciRefTip(t, l.bare, "R1"); got != "" {
-		t.Fatalf("an unconfirmed approval requested CI at %s", got)
+	if got := l.requests(t); len(got) != 0 {
+		t.Fatalf("an unconfirmed approval asked for %+v", got)
 	}
 
 	status, out = l.approve(t, "test-token", map[string]any{"confirm_ci_files": true})
 	if status != 200 || out["checks_started"] != true {
 		t.Fatalf("approve with confirm_ci_files = %d %v; want checks_started", status, out)
 	}
-	waitMirrorRef(t, l.target, "refs/heads/gitstack/ci/R1", l.c1)
-}
-
-// On a repo whose CI is a connected service (Buildkite), with no GitHub
-// mirror, the approval asks it to build the lane's tip. A failed build of
-// the approved tip is built again on request with no new approval.
-func TestLaneCIApprovalOnConnectors(t *testing.T) {
-	t.Parallel()
-	l := newLaneCITest(t, nil, false)
-	l.connect(t)
-	if status, out := l.approve(t, "dev2-token", nil); status != 403 || outErrCode(out) != "lane_ci_approval" {
-		t.Fatalf("reader approve = %d %v; want 403 lane_ci_approval", status, out)
-	}
-	if n := len(l.fake.Builds()); n != 0 {
-		t.Fatalf("a refused approval started %d builds", n)
-	}
-	status, out := l.approve(t, "test-token", nil)
-	builds, _ := out["builds"].([]any)
-	approval, _ := out["ci_approval"].(map[string]any)
-	if status != 200 || out["checks_started"] != true || len(builds) != 1 || approval["fresh"] != true || approval["by"] != "tester" {
-		t.Fatalf("approve = %d %v; want one build under tester's fresh approval", status, out)
-	}
-	if n := len(l.fake.Builds()); n != 1 {
-		t.Fatalf("builds = %d; want 1", n)
-	}
-	if ok, _ := l.srv.laneCI.Live(context.Background(), l.rec.ID, "R1", l.c1); !ok {
-		t.Fatal("the approval was not recorded")
-	}
-
-	// The build fails; asking again runs it again under the same approval.
-	got, _ := l.checks.ChecksForCommits(context.Background(), "tester", "demo", []string{l.c1})
-	if len(got[l.c1]) != 1 {
-		t.Fatalf("checks on the tip = %+v; want the build's", got[l.c1])
-	}
-	if err := l.fake.SetState(context.Background(), "acme", "api", 1, "failed"); err != nil {
-		t.Fatal(err)
-	}
-	failed := got[l.c1][0]
-	failed.RepoID, failed.Outcome, failed.UpdatedAt = l.rec.ID, checks.OutcomeFail, time.Now().UTC().Format(checks.StampLayout)
-	if err := l.checks.Upsert(context.Background(), failed); err != nil {
-		t.Fatal(err)
-	}
-	calls := len(l.fake.Calls())
-	status, out = l.approve(t, "test-token", nil)
-	approval, _ = out["ci_approval"].(map[string]any)
-	if status != 200 || approval["fresh"] != false || approval["by"] != "tester" {
-		t.Fatalf("rerun = %d %v; want the standing approval", status, out)
-	}
-	asked := l.fake.Calls()[calls:]
-	if !slices.ContainsFunc(asked, func(c string) bool { return strings.Contains(c, "/rebuild") || strings.Contains(c, "/retry") }) {
-		t.Fatalf("the rerun asked Buildkite %v; want the failed build run again", asked)
-	}
-	if n := len(l.fake.Builds()); n != 1 {
-		t.Fatalf("builds after the rerun = %d; want the one build, run again", n)
+	if _, ok := l.requests(t)[l.c1]; !ok {
+		t.Fatal("the confirmed approval asked for nothing")
 	}
 }
 
-// A repo with no CI to run (no GitHub mirror, no CI service) records no
-// approval: the request is refused as before.
+// A repo with no builder records no approval: the request is refused.
 func TestLaneCIApprovalWithoutCI(t *testing.T) {
 	t.Parallel()
-	l := newLaneCITest(t, nil, false)
+	l := newLaneCITest(t, nil, true)
 	if status, out := l.approve(t, "test-token", nil); status != 409 || outErrCode(out) != "ci_unavailable" {
-		t.Fatalf("approve with no CI = %d %v; want 409 ci_unavailable", status, out)
+		t.Fatalf("approve with no builder = %d %v; want 409 ci_unavailable", status, out)
 	}
 	if _, ok, _ := l.srv.laneCI.Get(context.Background(), l.rec.ID, "R1", l.c1); ok {
 		t.Fatal("an approval was recorded with no CI to run")
@@ -330,10 +347,11 @@ func TestLaneCIApprovalWithoutCI(t *testing.T) {
 
 // An approval names the tip the writer saw: one the review has moved past
 // is refused tip_moved, and one left out tip_required. Neither records an
-// approval or pushes anything to the mirror.
+// approval or asks for checks.
 func TestLaneCIApprovalRefusesStaleTip(t *testing.T) {
 	t.Parallel()
-	l := newLaneCITest(t, nil, true)
+	l := newLaneCITest(t, nil, false)
+	l.connect(t)
 	status, out := l.approve(t, "test-token", map[string]any{"tip_sha": l.base})
 	e, _ := out["error"].(map[string]any)
 	details, _ := e["details"].(map[string]any)
@@ -349,66 +367,8 @@ func TestLaneCIApprovalRefusesStaleTip(t *testing.T) {
 			t.Fatalf("a refused approval was recorded at %s", tip)
 		}
 	}
-	if got := ciRefTip(t, l.bare, "R1"); got != "" {
-		t.Fatalf("a refused approval requested CI at %s", got)
-	}
-	if err := newGitCmd(l.target, "rev-parse", "--verify", "refs/heads/gitstack/ci/R1").Run(); err == nil {
-		t.Fatal("a refused approval pushed gitstack/ci/R1 to the mirror")
-	}
-}
-
-// A failed GitHub run on an approved tip is run again on request, with no
-// new approval: pushing the same tip again would start nothing, so the
-// newest failed run of each workflow on the CI branch is re-run. Runs that
-// passed, older runs and runs elsewhere are left alone.
-func TestLaneCIApprovalRerunsFailedRuns(t *testing.T) {
-	t.Parallel()
-	l := newLaneCITest(t, nil, true)
-	if status, out := l.approve(t, "test-token", nil); status != 200 || out["checks_started"] != true {
-		t.Fatalf("approve = %d %v", status, out)
-	}
-	waitMirrorRef(t, l.target, "refs/heads/gitstack/ci/R1", l.c1)
-	writeRuns(t, l.actions, l.c1, []githubapp.ActionsRun{
-		{ID: 9003, Path: ".github/workflows/ci.yml", Status: "completed", Conclusion: "failure", HeadBranch: "gitstack/ci/R1", HeadSHA: l.c1},
-		{ID: 9002, Path: ".github/workflows/lint.yml", Status: "completed", Conclusion: "success", HeadBranch: "gitstack/ci/R1", HeadSHA: l.c1},
-		{ID: 9001, Path: ".github/workflows/ci.yml", Status: "completed", Conclusion: "cancelled", HeadBranch: "gitstack/ci/R1", HeadSHA: l.c1},
-		{ID: 9000, Path: ".github/workflows/ci.yml", Status: "completed", Conclusion: "failure", HeadBranch: "main", HeadSHA: l.c1},
-	})
-	status, out := l.approve(t, "test-token", nil)
-	approval, _ := out["ci_approval"].(map[string]any)
-	rerun, _ := out["rerun"].([]any)
-	if status != 200 || approval["fresh"] != false || len(rerun) != 1 || rerun[0] != float64(9003) {
-		t.Fatalf("rerun = %d %v; want run 9003 re-run under the standing approval", status, out)
-	}
-	if got := readReruns(t, l.actions); got != "9003 failed\n" {
-		t.Fatalf("reruns = %q; want only 9003's failed jobs", got)
-	}
-	if a, _, _ := l.srv.laneCI.Get(context.Background(), l.rec.ID, "R1", l.c1); a.ApprovedBy == "" || !a.Live() {
-		t.Fatalf("approval after the rerun = %+v; want the first, standing", a)
-	}
-}
-
-// A writer's land that started the lane's CI pushed the tip before any
-// approval, so a first approval of that tip pushes nothing new: its failed
-// runs are run again under the fresh approval instead.
-func TestLaneCIApprovalRerunsLandStartedRun(t *testing.T) {
-	t.Parallel()
-	l := newLaneCITest(t, nil, true)
-	if _, err := l.srv.startLaneTipCI(context.Background(), l.rec, "R1", ""); err != nil {
-		t.Fatal(err)
-	}
-	waitMirrorRef(t, l.target, "refs/heads/gitstack/ci/R1", l.c1)
-	writeRuns(t, l.actions, l.c1, []githubapp.ActionsRun{
-		{ID: 9100, Path: ".github/workflows/ci.yml", Status: "completed", Conclusion: "failure", HeadBranch: "gitstack/ci/R1", HeadSHA: l.c1},
-	})
-	status, out := l.approve(t, "test-token", nil)
-	approval, _ := out["ci_approval"].(map[string]any)
-	rerun, _ := out["rerun"].([]any)
-	if status != 200 || approval["fresh"] != true || len(rerun) != 1 || rerun[0] != float64(9100) {
-		t.Fatalf("approve after a land started CI = %d %v; want run 9100 re-run under a fresh approval", status, out)
-	}
-	if got := readReruns(t, l.actions); got != "9100 failed\n" {
-		t.Fatalf("reruns = %q; want 9100's failed jobs", got)
+	if got := l.requests(t); len(got) != 0 {
+		t.Fatalf("a refused approval asked for %+v", got)
 	}
 }
 
@@ -425,32 +385,39 @@ func waitMirrorRefGone(t *testing.T, target, ref string) {
 	t.Fatalf("mirror %s still exists; want it deleted", ref)
 }
 
-// Cancel on an approved lane stops its runs, deletes the mirror's CI
-// branch and withdraws the approval, so the tip runs again only on a new
-// one, which pushes it afresh.
+// Cancel on an approved lane cancels its check requests through the
+// builder (Buildkite here) and withdraws the approval, so the tip runs
+// again only on a new one, which asks for its checks afresh.
 func TestLaneCICancelWithdrawsApproval(t *testing.T) {
 	t.Parallel()
-	l := newLaneCITest(t, nil, true)
+	l := newLaneCITest(t, nil, false)
+	l.connect(t)
+	ctx := context.Background()
 	if status, out := l.approve(t, "test-token", nil); status != 200 {
 		t.Fatalf("approve = %d %v", status, out)
 	}
-	waitMirrorRef(t, l.target, "refs/heads/gitstack/ci/R1", l.c1)
-	writeRuns(t, l.actions, l.c1, []githubapp.ActionsRun{
-		{ID: 8001, Name: "CI", Path: ".github/workflows/ci.yml", Event: "push", Status: "in_progress", HeadBranch: "gitstack/ci/R1", HeadSHA: l.c1},
-	})
+	first := l.requests(t)[l.c1]
+	l.srv.deliverCIRequests(ctx)
 	status, out := l.do(t, "POST", "test-token", "/api/v1/repos/tester/demo/reviews/R1/checks/cancel", map[string]any{})
 	cancelled, _ := out["cancelled"].([]any)
 	if status != 200 || out["ci_approval_withdrawn"] != true || len(cancelled) != 1 {
-		t.Fatalf("cancel = %d %v; want run 8001 cancelled and the approval withdrawn", status, out)
+		t.Fatalf("cancel = %d %v; want the build cancelled and the approval withdrawn", status, out)
 	}
-	if got := readCancels(t, l.actions); got != "8001\n" {
-		t.Errorf("cancels = %q; want 8001", got)
+	if c, _ := cancelled[0].(map[string]any); c["kind"] != "buildkite" || c["status"] != "running" {
+		t.Errorf("cancelled = %v; want the running Buildkite build", cancelled[0])
 	}
-	waitMirrorRefGone(t, l.target, "refs/heads/gitstack/ci/R1")
-	tester, _ := l.srv.users.ByHandle(context.Background(), "tester")
-	a, ok, err := l.srv.laneCI.Get(context.Background(), l.rec.ID, "R1", l.c1)
+	l.srv.deliverCIRequests(ctx)
+	if b := l.fake.Builds()[0]; b.State != "canceled" && b.State != "canceling" {
+		t.Fatalf("build after the cancel = %+v", b)
+	}
+	tester, _ := l.srv.users.ByHandle(ctx, "tester")
+	a, ok, err := l.srv.laneCI.Get(ctx, l.rec.ID, "R1", l.c1)
 	if err != nil || !ok || a.Live() || a.CancelledBy != tester.ULID {
 		t.Fatalf("approval after cancel = %+v %v %v; want it withdrawn by tester", a, ok, err)
+	}
+	l.evaluate(t)
+	if got := l.requests(t); len(got) != 0 {
+		t.Fatalf("the withdrawn approval still asks for %+v", got)
 	}
 
 	// A cancel with nothing approved withdraws nothing.
@@ -458,104 +425,14 @@ func TestLaneCICancelWithdrawsApproval(t *testing.T) {
 		t.Fatalf("second cancel = %d %v; want nothing withdrawn", status, out)
 	}
 
-	// Approving again is a new approval, and pushes the tip afresh once the
-	// deletion settled (the request is dropped after it).
-	deadline := time.Now().Add(10 * time.Second)
-	for ciRefTip(t, l.bare, "R1") != "" && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
+	// Approving again is a new approval, with a new request.
 	status, out = l.approve(t, "test-token", nil)
 	approval, _ := out["ci_approval"].(map[string]any)
 	if status != 200 || approval["fresh"] != true || out["already_requested"] != false {
 		t.Fatalf("approve after cancel = %d %v; want a fresh approval and a new request", status, out)
 	}
-	waitMirrorRef(t, l.target, "refs/heads/gitstack/ci/R1", l.c1)
-}
-
-// When GitHub refuses the push of the approved tip, the CI never started,
-// so the approval is withdrawn and Approve CI is offered again; once the
-// push goes through, a new approval runs the tip.
-func TestLaneCIApprovalWithdrawnWhenPushFails(t *testing.T) {
-	t.Parallel()
-	assertApprovalWithdrawnWhenPushFails(t, newLaneCITest(t, nil, true))
-}
-
-// assertApprovalWithdrawnWhenPushFails approves R1's CI while the mirror's
-// pre-receive hook refuses every push: the answer is ci_push_failed, the
-// approval no longer stands and Approve CI is back. With the hook gone, a
-// fresh approval pushes the tip to gitstack/ci/R1.
-func assertApprovalWithdrawnWhenPushFails(t *testing.T, l laneCITest) {
-	t.Helper()
-	// The mirror queue retries a refused push for about 30 seconds, past
-	// the 5 seconds the request waits, unless the refusal reads as a stale
-	// lease, which it fails at once. The hook's message says so, so the
-	// push fails inside the wait.
-	hook := filepath.Join(l.target, "hooks", "pre-receive")
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho 'protected (stale info)' >&2\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if status, out := l.approve(t, "test-token", nil); status != 502 || outErrCode(out) != "ci_push_failed" {
-		t.Fatalf("approve with GitHub refusing the push = %d %v; want 502 ci_push_failed", status, out)
-	}
-	if a, _, err := l.srv.laneCI.Get(context.Background(), l.rec.ID, "R1", l.c1); err != nil || a.Live() {
-		t.Fatalf("approval after a failed push = %+v %v; want it withdrawn", a, err)
-	}
-	if c := l.caps(t, "test-token"); c["can_approve_ci"] != true {
-		t.Fatalf("capabilities after a failed push = %v; want can_approve_ci", c)
-	}
-
-	if err := os.Remove(hook); err != nil {
-		t.Fatal(err)
-	}
-	status, out := l.approve(t, "test-token", nil)
-	approval, _ := out["ci_approval"].(map[string]any)
-	if status != 200 || approval["fresh"] != true {
-		t.Fatalf("approve once GitHub takes the push = %d %v; want 200 with a fresh approval", status, out)
-	}
-	waitMirrorRef(t, l.target, "refs/heads/gitstack/ci/R1", l.c1)
-}
-
-// When the mirror gives up on the push of the approved tip after the
-// request answered (still pending at its wait), the approval is withdrawn
-// then, so Approve CI is offered again.
-func TestLaneCIApprovalWithdrawnWhenPushGivesUp(t *testing.T) {
-	t.Parallel()
-	assertApprovalWithdrawnWhenPushGivesUp(t, newLaneCITest(t, nil, true))
-}
-
-// assertApprovalWithdrawnWhenPushGivesUp approves R1's CI while the
-// mirror's pre-receive hook refuses every push, with one retry 5.5 seconds
-// later: past the request's 5-second wait, so it answers pending, and the
-// push fails for good after it. The approval then stops standing and the
-// review offers Approve CI again.
-func assertApprovalWithdrawnWhenPushGivesUp(t *testing.T, l laneCITest) {
-	t.Helper()
-	l.srv.mirror.RetryDelays = []time.Duration{5500 * time.Millisecond}
-	hook := filepath.Join(l.target, "hooks", "pre-receive")
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho protected >&2\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	defer os.Remove(hook)
-	status, out := l.approve(t, "test-token", nil)
-	if mirror, _ := out["github_mirror"].(map[string]any); status != 200 || mirror["state"] != "pending" {
-		t.Fatalf("approve with GitHub refusing the push = %d %v; want 200 with the push pending", status, out)
-	}
-	deadline := time.Now().Add(20 * time.Second)
-	for {
-		live, err := l.srv.laneCI.Live(context.Background(), l.rec.ID, "R1", l.c1)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !live {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the approval still stands after the mirror gave up on its push")
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if c := l.caps(t, "test-token"); c["can_approve_ci"] != true {
-		t.Fatalf("capabilities after the push gave up = %v; want can_approve_ci", c)
+	if again, ok := l.requests(t)[l.c1]; !ok || again.ID == first.ID {
+		t.Fatalf("request after approving again = %+v; want a new one", again)
 	}
 }
 
@@ -591,12 +468,13 @@ func (l laneCITest) newPatchset(t *testing.T) string {
 
 // The review says who may approve a lane's CI and what was approved: a
 // writer may on a tip whose checks have not run; once approved, everyone
-// sees the approval and the writer may cancel while it runs; a new
-// patchset needs a new approval, and the earlier one reads as covering
-// patchset 1 only; checks that finished leave nothing to cancel.
+// sees the approval and the writer may cancel while it runs; checks that
+// finished leave nothing to cancel; a new patchset needs a new approval,
+// and the earlier one reads as covering patchset 1 only.
 func TestLaneCIApprovalCapabilities(t *testing.T) {
 	t.Parallel()
-	l := newLaneCITest(t, nil, true)
+	l := newLaneCITest(t, nil, false)
+	l.connect(t)
 	c := l.caps(t, "test-token")
 	if c["can_approve_ci"] != true || c["ci_approval"] != nil || c["ci_files"] != nil {
 		t.Fatalf("writer before approval = %v; want can_approve_ci, no approval, no CI files", c)
@@ -619,12 +497,7 @@ func TestLaneCIApprovalCapabilities(t *testing.T) {
 	}
 
 	// The checks pass: nothing is left to cancel.
-	if err := l.checks.Upsert(context.Background(), checks.Check{RepoID: l.rec.ID, CommitSHA: l.c1, Integration: checks.GitHubIntegration,
-		Kind: checks.KindGitHub, CheckName: "build", Outcome: checks.OutcomePass, UpdatedAt: time.Now().UTC().Format(checks.StampLayout)}); err != nil {
-		t.Fatal(err)
-	}
-	wireRequested(l.srv, l.db)
-	requestedResult(t, l.srv, "tester", "demo", l.c1, "build", checks.OutcomePass)
+	l.pass(t, l.requests(t)[l.c1])
 	if c := l.caps(t, "test-token"); c["can_cancel_checks"] != nil || c["can_approve_ci"] != nil {
 		t.Fatalf("writer after the checks passed = %v; want no cancel and no approval to give", c)
 	}
@@ -645,11 +518,34 @@ func TestLaneCIApprovalCapabilities(t *testing.T) {
 	}
 }
 
+// A new push needs a new approval: the planner asks for nothing on a tip
+// no writer approved, whatever was approved before, until one is.
+func TestLaneNewPatchsetNeedsApprovalAgain(t *testing.T) {
+	t.Parallel()
+	l := newLaneCITest(t, nil, false)
+	l.connect(t)
+	if status, out := l.approve(t, "test-token", nil); status != 200 {
+		t.Fatalf("approve = %d %v", status, out)
+	}
+	tip := l.newPatchset(t)
+	l.evaluate(t)
+	if _, ok := l.requests(t)[tip]; ok {
+		t.Fatalf("requests after an unapproved push = %+v; want nothing on %s", l.requests(t), tip)
+	}
+	if status, out := l.approve(t, "test-token", nil); status != 200 || out["tip_sha"] != tip {
+		t.Fatalf("approve the new tip = %d %v", status, out)
+	}
+	if _, ok := l.requests(t)[tip]; !ok {
+		t.Fatalf("requests after the new approval = %+v; want one on %s", l.requests(t), tip)
+	}
+}
+
 // A writer sees the CI setup files a lane's change touches before
 // approving it.
 func TestLaneCIApprovalCapabilityListsCIFiles(t *testing.T) {
 	t.Parallel()
-	l := newLaneCITest(t, map[string]string{".buildkite/pipeline.yml": "steps: []\n", "go.mod": "module x\n", "a.txt": "a\n"}, true)
+	l := newLaneCITest(t, map[string]string{".buildkite/pipeline.yml": "steps: []\n", "go.mod": "module x\n", "a.txt": "a\n"}, false)
+	l.connect(t)
 	c := l.caps(t, "test-token")
 	files, _ := c["ci_files"].([]any)
 	if c["can_approve_ci"] != true || len(files) != 2 {
@@ -665,27 +561,23 @@ func TestLaneCIApprovalCapabilityListsCIFiles(t *testing.T) {
 	}
 }
 
-// Land is unchanged by an approval: while the approved run has not
-// reported, a writer's land waits on it (checks_started), and once the
-// tip's checks pass it lands the lane at once.
+// The approved lane's results gate its land: while its request has not
+// reported, a writer's land waits on it (checks_pending), and once the
+// builder's result passes it lands the lane.
 func TestLaneCIApprovalThenLandLands(t *testing.T) {
 	t.Parallel()
-	l := newLaneCITest(t, nil, true)
+	l := newLaneCITest(t, nil, false)
+	l.connect(t)
 	if status, out := l.approve(t, "test-token", nil); status != 200 {
 		t.Fatalf("approve = %d %v", status, out)
 	}
-	waitMirrorRef(t, l.target, "refs/heads/gitstack/ci/R1", l.c1)
-	if status, out := l.do(t, "POST", "test-token", "/api/v1/repos/tester/demo/reviews/R1/land", map[string]any{}); status != 409 || outErrCode(out) != "checks_started" {
-		t.Fatalf("land before the checks reported = %d %v; want checks_started, to wait on the approved run", status, out)
+	if status, out := l.do(t, "POST", "test-token", "/api/v1/repos/tester/demo/reviews/R1/land", map[string]any{}); status != 409 || outErrCode(out) != "checks_pending" {
+		t.Fatalf("land before the checks reported = %d %v; want checks_pending, to wait on the approved request", status, out)
 	}
-	if err := l.checks.Upsert(context.Background(), checks.Check{RepoID: l.rec.ID, CommitSHA: l.c1, Integration: checks.GitHubIntegration,
-		Kind: checks.KindGitHub, CheckName: "build", Outcome: checks.OutcomePass, UpdatedAt: time.Now().UTC().Format(checks.StampLayout)}); err != nil {
-		t.Fatal(err)
+	if n := len(l.requests(t)); n != 1 {
+		t.Fatalf("requests after the land = %d; want the approval's one", n)
 	}
-	// Under a policy.star the builder's result on a request GitStack sent
-	// is what meets the check.
-	wireRequested(l.srv, l.db)
-	requestedResult(t, l.srv, "tester", "demo", l.c1, "build", checks.OutcomePass)
+	l.pass(t, l.requests(t)[l.c1])
 	status, out := l.do(t, "POST", "test-token", "/api/v1/repos/tester/demo/reviews/R1/land", map[string]any{})
 	if status != 200 {
 		t.Fatalf("land after the checks passed = %d %v; want it landed", status, out)
@@ -695,32 +587,18 @@ func TestLaneCIApprovalThenLandLands(t *testing.T) {
 	}
 }
 
-// An approval runs the tip it approved: a CI service is never asked to
-// build a tip a push moved the review to after it (the GitHub side refuses
-// the same under the repo lock, gitserver's TestCIRequests).
-func TestLaneCIApprovalRunsOnlyTheApprovedTip(t *testing.T) {
+// A writer's land of a lane approves CI only on the tip the land checked:
+// when a push moved the review between the land's check and the approval,
+// the land answers tip_moved and asks for nothing. At the tip it checked,
+// the land approves it and the planner asks for its checks. An owner
+// stack never takes this path.
+func TestLaneLandRunsOnlyTheTipItChecked(t *testing.T) {
 	t.Parallel()
 	l := newLaneCITest(t, nil, false)
 	l.connect(t)
-	rec, _ := l.srv.repos.Get(context.Background(), "tester", "demo")
-	_, builds, _, _, err := l.srv.requestReviewCI(context.Background(), rec, "R1", l.base)
-	var refusal *gitserver.Refusal
-	if !errors.As(err, &refusal) || refusal.Code != "tip_moved" || len(builds) != 0 {
-		t.Fatalf("request at a tip the review moved past = %v %v; want tip_moved and no build", builds, err)
-	}
-	if n := len(l.fake.Builds()); n != 0 {
-		t.Fatalf("builds = %d; want none", n)
-	}
-}
-
-// A writer's land of a lane runs CI only on the tip the land checked: when
-// a push moved the review between the land's check and the CI start, the
-// land answers tip_moved and pushes nothing to gitstack/ci/<id>. At the
-// tip it checked, the land starts CI as before.
-func TestLaneLandRunsOnlyTheTipItChecked(t *testing.T) {
-	t.Parallel()
-	l := newLaneCITest(t, nil, true)
 	ctx := context.Background()
+	rec, _ := l.srv.repos.Get(ctx, "tester", "demo")
+	tester, _ := l.srv.users.ByHandle(ctx, "tester")
 	policy := checkpolicy.Policy{Enabled: true, Required: []string{"build"}}
 	none := ghCheckReader{fakeChecksReader{checks: map[string][]githubinbound.Check{}}}
 	missing := func(tip string) *gitserver.StackError {
@@ -735,28 +613,33 @@ func TestLaneLandRunsOnlyTheTipItChecked(t *testing.T) {
 	}
 
 	// The land checked l.base; the review's latest tip is now l.c1.
-	lerr := l.srv.startLaneCI(ctx, l.rec, l.lane, missing(l.base))
+	lerr := l.srv.startLaneCI(ctx, rec, l.lane, tester.ULID, missing(l.base))
 	if lerr == nil || lerr.Status != 409 || lerr.Code != "tip_moved" {
 		t.Fatalf("lane land whose tip moved = %+v; want 409 tip_moved", lerr)
 	}
 	if want := "R1 has a new patchset since this land was checked; look at it, then land again"; lerr.Msg != want {
 		t.Errorf("lane land whose tip moved says %q; want %q", lerr.Msg, want)
 	}
-	if got := ciRefTip(t, l.bare, "R1"); got != "" {
-		t.Fatalf("a land whose tip moved requested CI at %s", got)
-	}
-	if err := newGitCmd(l.target, "rev-parse", "--verify", "refs/heads/gitstack/ci/R1").Run(); err == nil {
-		t.Fatal("a land whose tip moved pushed gitstack/ci/R1 to the mirror")
+	if got := l.requests(t); len(got) != 0 {
+		t.Fatalf("a land whose tip moved asked for %+v", got)
 	}
 
-	lerr = l.srv.startLaneCI(ctx, l.rec, l.lane, missing(l.c1))
+	lerr = l.srv.startLaneCI(ctx, rec, l.lane, tester.ULID, missing(l.c1))
 	if lerr == nil || lerr.Code != "checks_started" || lerr.Details["tip_sha"] != l.c1 {
 		t.Fatalf("lane land at its tip = %+v; want checks_started at %s", lerr, l.c1)
 	}
-	waitMirrorRef(t, l.target, "refs/heads/gitstack/ci/R1", l.c1)
+	if ok, _ := l.srv.laneCI.Live(ctx, l.rec.ID, "R1", l.c1); !ok {
+		t.Fatal("the land recorded no approval")
+	}
+	if _, ok := l.requests(t)[l.c1]; !ok {
+		t.Fatalf("requests = %+v; want one on %s", l.requests(t), l.c1)
+	}
+	if lerr := l.srv.startLaneCI(ctx, rec, "feat", tester.ULID, missing(l.c1)); lerr != nil {
+		t.Errorf("an owner stack took the lane path: %+v", lerr)
+	}
 }
 
-// Run checks never builds a lane on a CI service: a lane's CI runs on a
+// Run checks never asks for a lane's checks: a lane's CI runs on a
 // writer's approval, which records it and confirms its CI setup files.
 // The review offers the approval instead.
 func TestLaneRunChecksRefusedOnConnectors(t *testing.T) {

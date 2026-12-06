@@ -183,8 +183,8 @@ func (s *Server) landThroughEngine(w http.ResponseWriter, r *http.Request, a lan
 	})
 	s.publishReadyRaised(repoRec, branch, res, err)
 	if err != nil {
-		// A lane's CI push, when one is due, answers the land.
-		if lerr := s.startLaneCI(r.Context(), repoRec, branch, err); lerr != nil {
+		// A lane's CI approval, when one is due, answers the land.
+		if lerr := s.startLaneCI(r.Context(), repoRec, branch, lander.ULID, err); lerr != nil {
 			writeLandErr(r.Context(), w, lerr)
 			return
 		}

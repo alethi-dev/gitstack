@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/alethi-dev/gitstack/internal/server/checks"
-	"github.com/alethi-dev/gitstack/internal/server/cirequests"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -228,47 +227,16 @@ func (s *Server) decorateRunChecks(ctx context.Context, rec *registry.Repo, poli
 	return "rc:true;"
 }
 
-// reviewBuildsGoing reports whether a CI integration of rec may still be
-// building review reviewID's tip for GitStack: a request for it is queued,
-// or was delivered and the integration's check on the tip still runs.
-func (s *Server) reviewBuildsGoing(ctx context.Context, rec *registry.Repo, reviewID, tip string) bool {
-	ints, err := s.repoCIIntegrations(ctx, rec)
-	if err != nil || len(ints) == 0 {
-		return false
-	}
-	running := map[string]bool{}
-	if s.checks != nil {
-		if by, err := s.checks.ChecksForCommits(ctx, rec.Namespace, rec.Name, []string{tip}); err == nil {
-			for _, c := range by[tip] {
-				if c.Outcome == checks.OutcomeRunning {
-					running[c.Integration] = true
-				}
-			}
-		}
-	}
-	for _, in := range ints {
-		reqs, err := s.ciRequests.ForCommit(ctx, in.ID, tip)
-		if err != nil {
-			continue
-		}
-		for _, r := range reqs {
-			if r.Event != cirequests.EventReview || (r.ReviewID != "" && r.ReviewID != reviewID) {
-				continue
-			}
-			if r.State == cirequests.StatePending || (r.State == cirequests.StateDone && running[in.ID]) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // decorateCancelChecks sets CanCancelChecks (see aggregate.Capabilities)
-// for the caller. Run it after decorateCheckCapability, whose Checks it
-// reads. It reads the CI requests only when nothing cheaper decided. The
-// state lives outside the review refs the aggregate ETag hashes, so it
-// returns a key for the response ETag.
-func (s *Server) decorateCancelChecks(ctx context.Context, repo gitserver.RepoID, rec *registry.Repo, policy checkpolicy.Policy, agg *aggregate.Aggregate, callerULID string) string {
+// for the caller: a writer may cancel an open review's checks while a
+// check request testing it is unfinished (reviewRequests). On a lane, or
+// a pull request's review, that also needs a check still going: its
+// approval's requests stand until its tip moves, also after every check
+// finished, and there is nothing left to stop then. Run it after
+// decorateCheckCapability, whose Checks it reads. The requests live
+// outside the review refs the aggregate ETag hashes, so it returns a key
+// for the response ETag.
+func (s *Server) decorateCancelChecks(ctx context.Context, rec *registry.Repo, agg *aggregate.Aggregate, callerULID string) string {
 	if agg == nil || callerULID == "" || agg.Status != store.StatusOpen ||
 		len(agg.Patchsets) == 0 || !s.checksCancelable(rec) {
 		return ""
@@ -276,27 +244,9 @@ func (s *Server) decorateCancelChecks(ctx context.Context, repo gitserver.RepoID
 	if caller, ok := s.users.ByULID(ctx, callerULID); !ok || !authz.CanWrite(s.withOrgMemberships(ctx, caller), rec) {
 		return ""
 	}
-	tip := agg.Patchsets[len(agg.Patchsets)-1].TipSHA
-	can := false
-	if s.githubCancelable(rec) {
-		_, can = s.checksStartedOn(rec, tip)
-		if !can {
-			if requested, err := s.github.CIRequests(ctx, repo); err == nil {
-				can = requested[agg.ReviewID] == tip
-			}
-		}
-	}
-	if !can && s.connectorsCancelable(rec) {
-		can = s.reviewBuildsGoing(ctx, rec, agg.ReviewID, tip)
-		if !can && !refs.IsLaneKey(agg.BranchName) && agg.Origin != "github-pr" {
-			reqs, err := s.reviewRequests(ctx, rec, agg.BranchName, agg.ReviewID, tip)
-			can = err == nil && len(reqs) > 0
-		}
-	}
+	reqs, err := s.reviewRequests(ctx, rec, agg.BranchName, agg.ReviewID, tipsBelow(agg.Manifest, agg.ReviewID))
+	can := err == nil && len(reqs) > 0
 	if can && (refs.IsLaneKey(agg.BranchName) || agg.Origin == "github-pr") {
-		// A lane's CI request stands until its tip moves, also after
-		// every check finished; there is nothing left to stop then. So
-		// does a pull request's.
 		can = laneChecksGoing(agg.Checks)
 	}
 	agg.Capabilities.CanCancelChecks = can

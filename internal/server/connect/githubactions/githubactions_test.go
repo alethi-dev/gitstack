@@ -152,13 +152,26 @@ func TestRequestChecksDispatchesWithInputs(t *testing.T) {
 		t.Fatalf("second RequestChecks = %+v, %v; want the existing run", run, err)
 	}
 	want := map[string]string{"request": testRequest, "checks": `["lint","triage"]`, "target": "review", "review": "R12"}
-	if len(runner.dispatched) != 1 || runner.refs[0] != "ci.yml dana/tagline" {
+	// The run goes on the request's own branch, which holds exactly the
+	// target's commit, never on the stack's branch (req.Branch).
+	if len(runner.dispatched) != 1 || runner.refs[0] != "ci.yml gitstack/ci/"+testRequest {
 		t.Fatalf("dispatches = %v %v", runner.refs, runner.dispatched)
 	}
 	for k, v := range want {
 		if runner.dispatched[0][k] != v {
 			t.Errorf("input %s = %q, want %q", k, runner.dispatched[0][k], v)
 		}
+	}
+
+	// The caller's RunBranch, the default branch for a push of it, is
+	// where that request runs instead.
+	push := connect.CheckRequest{ID: "01JPUSHREQUEST000000000000", Branch: "main", RunBranch: "main",
+		Target: connect.Target{Kind: connect.TargetPush, Ref: "refs/heads/main", SHA: "def"}, Checks: []connect.CheckSpec{{Name: "lint"}}}
+	if _, err := ci.RequestChecks(ctx, in, push); err != nil {
+		t.Fatal(err)
+	}
+	if len(runner.refs) != 2 || runner.refs[1] != "ci.yml main" {
+		t.Fatalf("dispatches = %v; want the push on main", runner.refs)
 	}
 
 	// Cancel stops only the unfinished runs named for the request.

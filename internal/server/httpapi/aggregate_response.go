@@ -223,7 +223,7 @@ func (s *Server) liveReviewAggregate(
 	}
 	runKey := s.decorateRunChecks(ctx, rec, policy, agg, callerULID)
 	runKey += s.decorateMirrorPending(ctx, rec, agg)
-	runKey += s.decorateCancelChecks(ctx, repo, rec, policy, agg, callerULID)
+	runKey += s.decorateCancelChecks(ctx, rec, agg, callerULID)
 	runKey += s.decorateAutomerge(ctx, rec, agg)
 	agg.Stack = s.reviewStack(ctx, rec, agg.ReviewID, agg.BranchName, agg.BaseBranch)
 	var key strings.Builder

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"hash/fnv"
 	"slices"
@@ -8,11 +9,13 @@ import (
 	"time"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/manifest"
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/checkplan"
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/cirequests"
 	"github.com/alethi-dev/gitstack/internal/server/connect"
+	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/jobs"
 	"github.com/alethi-dev/gitstack/internal/server/policyevals"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -135,10 +138,12 @@ const maxStackRequests = 500
 // (checkplan.Compute): it sends what is missing and cancels what no
 // target wants. It answers when to evaluate the stack again: the end of a
 // move down's undo window when the plan held cancels for it, zero
-// otherwise. A lane's stack plans nothing: a contributor's code runs on
-// the repo's builders only with an owner's approval. Nor does an archived
-// repo, or a policy that can't be read or is broken (a review whose script
-// fails starts no checks, and its runs are left alone).
+// otherwise. An outside contribution's code (a contributor's lane, a pull
+// request from a fork) runs on the repo's builders only as far as a
+// maintainer approved it (approvedReady), and gets no advisory checks. An
+// archived repo plans nothing, nor does a policy that can't be read or is
+// broken (a review whose script fails starts no checks, and its runs are
+// left alone).
 func (s *Server) EvaluateStack(ctx context.Context, rec *registry.Repo, branch string) (time.Time, error) {
 	_, next, err := s.planStack(ctx, rec, branch)
 	return next, err
@@ -146,7 +151,7 @@ func (s *Server) EvaluateStack(ctx context.Context, rec *registry.Repo, branch s
 
 // planStack is EvaluateStack, answering also the requests it made.
 func (s *Server) planStack(ctx context.Context, rec *registry.Repo, branch string) ([]cirequests.CheckRequest, time.Time, error) {
-	if rec == nil || rec.Archived() || refs.IsLaneKey(branch) || s.reviewWrites == nil || s.ciRequests == nil || s.integrations == nil {
+	if rec == nil || rec.Archived() || s.reviewWrites == nil || s.ciRequests == nil || s.integrations == nil {
 		return nil, time.Time{}, nil
 	}
 	f, err := s.loadPolicyFile(ctx, rec)
@@ -162,6 +167,13 @@ func (s *Server) planStack(ctx context.Context, rec *registry.Repo, branch strin
 		revs[i] = &rs.Reviews[i]
 	}
 	plan := checkplan.Stack{Name: branch, Ready: rs.Ready, Held: rs.Held(s.planClock())}
+	ready, gated, err := s.approvedReady(ctx, rec, branch, revs, plan.Ready)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	if gated || ready != plan.Ready {
+		plan.Ready, plan.Held = ready, ready
+	}
 	if f.HasScript() {
 		prAuthors := reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(rec)))
 		scripts := s.reviewsScripts(ctx, rec, f, prAuthors, revs)
@@ -169,7 +181,7 @@ func (s *Server) planStack(ctx context.Context, rec *registry.Repo, branch strin
 		for i, rev := range revs {
 			res, err := scripts.result(rev)
 			pr := planReview(rev, res, err)
-			if i < max(plan.Ready, plan.Held) && !pr.Failed {
+			if i < max(plan.Ready, plan.Held) && !pr.Failed && !gated {
 				pr.Advisory = advisoryRequirements(s.AdvisoryChecks(ctx, rec, rev))
 			}
 			plan.Reviews = append(plan.Reviews, pr)
@@ -177,6 +189,11 @@ func (s *Server) planStack(ctx context.Context, rec *registry.Repo, branch strin
 	} else {
 		for _, rev := range revs {
 			plan.Reviews = append(plan.Reviews, planReview(rev, policyscript.Result{}, nil))
+		}
+	}
+	for i, rev := range revs {
+		if pr := &plan.Reviews[i]; pr.Base == "" && pr.Tip != "" {
+			pr.Base = s.reviewDiffBase(ctx, rec, rev, pr.Tip)
 		}
 	}
 	mu := s.planLock(rec.ID, branch)
@@ -201,6 +218,50 @@ func (s *Server) planStack(ctx context.Context, rec *registry.Repo, branch strin
 	return sent, time.Time{}, nil
 }
 
+// approvedReady is how many of branch's open reviews revs, from the
+// bottom, may have checks requested, given ready, the count the ready
+// line makes ready; gated reports an outside contribution's stack. A
+// contributor's lane, or a pull request from a fork, runs code nobody in
+// the repo wrote with the repo's builders and secrets, so only what a
+// maintainer approved counts as ready (lane CI approval, laneci): the
+// reviews up to the highest one whose approval stands on its current tip.
+// The ones below it are its ancestors, code the maintainer saw. A push
+// moves the tip past the approval and needs a new one. A pull request
+// from the repo itself is always ready (store.ReadyFlags). Any other
+// stack follows its ready line.
+func (s *Server) approvedReady(ctx context.Context, rec *registry.Repo, branch string, revs []*store.Review, ready int) (int, bool, error) {
+	pr := slices.ContainsFunc(revs, func(r *store.Review) bool { return r.Origin == githubinbound.OriginGitHubPR })
+	if !refs.IsLaneKey(branch) && !pr {
+		return ready, false, nil
+	}
+	if pr && !refs.IsLaneKey(branch) {
+		fork, err := s.prFromFork(ctx, rec, revs[0].ReviewID)
+		if err != nil {
+			return 0, true, err
+		}
+		if !fork {
+			return len(revs), false, nil
+		}
+	}
+	if s.laneCI == nil {
+		return 0, true, nil
+	}
+	n := 0
+	for i, rev := range revs {
+		if len(rev.Patchsets) == 0 {
+			continue
+		}
+		a, ok, err := s.laneCI.Get(ctx, rec.ID, rev.ReviewID, rev.Patchsets[len(rev.Patchsets)-1].TipSHA)
+		if err != nil {
+			return 0, true, err
+		}
+		if ok && a.Live() {
+			n = i + 1
+		}
+	}
+	return n, true, nil
+}
+
 // planReview is rev as the planner reads it, with its evaluation's result
 // res, or err when its script failed or could not run.
 func planReview(rev *store.Review, res policyscript.Result, err error) checkplan.Review {
@@ -216,6 +277,29 @@ func planReview(rev *store.Review, res policyscript.Result, err error) checkplan
 		out.Checks = checkplan.CheckRequirements(res.Requirements)
 	}
 	return out
+}
+
+// reviewDiffBase is the base of a bottom review's diff at tip, whose
+// patchset records none: the merge-base of tip and the stack's base
+// branch, as the review's diff resolves it (gitserver.DiffRange). A
+// per-review request names it as its range's start. "" when it can't be
+// read.
+func (s *Server) reviewDiffBase(ctx context.Context, rec *registry.Repo, rev *store.Review, tip string) string {
+	if s.history == nil || s.diffs == nil {
+		return ""
+	}
+	branch := cmp.Or(rev.BaseBranch, rec.BaseBranch())
+	head, err := s.history.ResolveCommit(ctx, rec.RepoID(), "refs/heads/"+branch)
+	if err != nil {
+		log.WarnContext(ctx, "policy: resolve a stack's base branch", "repo", rec.QualifiedName(), "branch", branch, "err", err)
+		return ""
+	}
+	base, found, err := s.diffs.MergeBase(ctx, rec.RepoID(), tip, head)
+	if err != nil || !found {
+		log.WarnContext(ctx, "policy: a bottom review's diff base", "repo", rec.QualifiedName(), "review", rev.ReviewID, "found", found, "err", err)
+		return ""
+	}
+	return base
 }
 
 // advisoryRequirements are specs, a review's advisory checks
@@ -391,9 +475,11 @@ func (s *Server) planAfterResult(ctx context.Context, rec *registry.Repo, id str
 }
 
 // reviewRequests are the unfinished check requests of rec's stack branch
-// on tip that a cancel of reviewID's checks stops: the batch requests on
-// tip and reviewID's own per-review ones.
-func (s *Server) reviewRequests(ctx context.Context, rec *registry.Repo, branch, reviewID, tip string) ([]cirequests.CheckRequest, error) {
+// that test reviewID's code, the ones a cancel of its checks stops:
+// reviewID's own per-review requests, and the stack's batch requests on
+// any tip but one in below, the tips of the reviews under reviewID (a
+// batch there tests only those). Every builder's, whatever its kind.
+func (s *Server) reviewRequests(ctx context.Context, rec *registry.Repo, branch, reviewID string, below []string) ([]cirequests.CheckRequest, error) {
 	if s.ciRequests == nil || s.integrations == nil || branch == "" {
 		return nil, nil
 	}
@@ -403,7 +489,10 @@ func (s *Server) reviewRequests(ctx context.Context, rec *registry.Repo, branch,
 	}
 	live := map[string]bool{}
 	for _, r := range requested {
-		if !r.Finished && r.SHA == tip && (r.Target == connect.TargetBatch || r.Review == reviewID) {
+		if r.Finished {
+			continue
+		}
+		if (r.Target == connect.TargetBatch && !slices.Contains(below, r.SHA)) || (r.Target == connect.TargetReview && r.Review == reviewID) {
 			live[r.ID] = true
 		}
 	}
@@ -423,12 +512,28 @@ func (s *Server) reviewRequests(ctx context.Context, rec *registry.Repo, branch,
 	return out, nil
 }
 
-// cancelReviewRequests cancels reviewID's check requests at tip
-// (reviewRequests) and answers each as a cancelled run. A cancel queues
-// no evaluation: the checks are asked for again by Run checks, or by the
-// stack's next push or move of its ready line.
-func (s *Server) cancelReviewRequests(ctx context.Context, rec *registry.Repo, branch, reviewID, tip string) ([]cancelledRun, error) {
-	reqs, err := s.reviewRequests(ctx, rec, branch, reviewID, tip)
+// tipsBelow are the tips of the reviews under reviewID in m, a stack's
+// manifest, bottom first.
+func tipsBelow(m *manifest.Manifest, reviewID string) []string {
+	var out []string
+	if m == nil {
+		return nil
+	}
+	for _, row := range m.Reviews {
+		if row.ReviewID == reviewID {
+			break
+		}
+		out = append(out, row.TipSHA)
+	}
+	return out
+}
+
+// cancelReviewRequests cancels the check requests testing reviewID
+// (reviewRequests) through CancelChecks, and answers each as a cancelled
+// run. A cancel queues no evaluation: the checks are asked for again by
+// Run checks, or by the stack's next push or move of its ready line.
+func (s *Server) cancelReviewRequests(ctx context.Context, rec *registry.Repo, branch, reviewID string, below []string) ([]cancelledRun, error) {
+	reqs, err := s.reviewRequests(ctx, rec, branch, reviewID, below)
 	if err != nil || len(reqs) == 0 {
 		return nil, err
 	}

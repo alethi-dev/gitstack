@@ -28,12 +28,11 @@ func checksCommand() *cli.Command {
 		Commands: []*cli.Command{
 			{
 				Name:      "run",
-				Usage:     "Start the repo's CI workflow on a review's tip (default: the top review of the current branch)",
+				Usage:     "Run a review's checks (default: the top review of the current branch)",
 				ArgsUsage: "[<review-id>]",
-				Description: "Starts the workflow named by dispatch under [checks] in .gitstack/policy.toml\n" +
-					"on the review's branch, so the required checks run on its latest tip. The\n" +
-					"review must be the top of its stack; a lower review runs CI with gs review ci.\n" +
-					"Asking again for the same tip within a few minutes starts nothing new.",
+				Description: "Asks the repo's builders for the checks policy.star wants on the review's\n" +
+					"stack that were not asked for yet, as Run checks on the review page does. The\n" +
+					"review must be ready. Asking again asks for nothing new.",
 				Flags: []cli.Flag{
 					&cli.StringFlag{Name: "repo", Usage: "repo name (default: infer from origin)"},
 				},

@@ -18,19 +18,15 @@ import (
 // ciResponse mirrors POST /reviews/{id}/ci (server source:
 // internal/server/httpapi/reviews_ci.go).
 type ciResponse struct {
-	ReviewID         string           `json:"review_id"`
-	TipSHA           string           `json:"tip_sha"`
-	CIBranch         string           `json:"ci_branch"`
-	AlreadyRequested bool             `json:"already_requested"`
-	GitHubMirror     *mirrorPushEntry `json:"github_mirror"`
-	// Builds are the builds the repo's CI integrations (Buildkite)
-	// started or found; a server from before them sends none.
-	Builds []ciBuild `json:"builds"`
-	// CIApproval is set on a contributor's lane: the caller's approval of
-	// CI on the tip. Rerun lists the failed GitHub runs an approved tip's
-	// repeat request ran again.
+	ReviewID         string `json:"review_id"`
+	TipSHA           string `json:"tip_sha"`
+	AlreadyRequested bool   `json:"already_requested"`
+	// Checks are the checks policy.star wants that the request asked the
+	// repo's builders for now; none when every one was asked for before.
+	Checks []string `json:"checks"`
+	// CIApproval is set on a contributor's lane or a pull request: the
+	// caller's approval of CI on the tip.
 	CIApproval *ciApproval `json:"ci_approval"`
-	Rerun      []int64     `json:"rerun"`
 }
 
 // ciApproval is the approval a lane's /ci response names. Fresh: this
@@ -42,21 +38,9 @@ type ciApproval struct {
 	Fresh    bool   `json:"fresh"`
 }
 
-// ciBuild is one CI integration's build in a ciResponse.
-type ciBuild struct {
-	Kind     string `json:"kind"`
-	Name     string `json:"name"`
-	URL      string `json:"url"`
-	Existing bool   `json:"existing"`
-	// Retried: the tip's last run failed or was cancelled, and the server
-	// ran it again.
-	Retried bool `json:"retried"`
-}
-
-// runCI asks the server to run CI on the review's latest tip: GitHub CI on
-// the tip pushed to the mirror as its own branch, and the repo's CI
-// integrations. Idempotent: asking again for the same tip reports the
-// existing request.
+// runCI asks the server for the checks policy.star wants on the review,
+// which it requests of the repo's builders as Run checks does. Idempotent:
+// asking again asks for nothing already asked for.
 //
 // On a contributor's lane the request is a maintainer's approval of CI on
 // one tip, and the server refuses it (tip_moved) once the review has moved
@@ -121,26 +105,9 @@ func runCI(ctx context.Context, c *client, opts Options) error {
 	case out.AlreadyRequested:
 		verb = "CI already requested for"
 	}
-	where := ""
-	if out.CIBranch != "" {
-		where = " " + r.Dim("(GitHub branch "+out.CIBranch+")")
-	}
-	fmt.Fprintf(opts.Stdout, "%s %s at %s%s\n", r.OK(verb), r.ID(render.SafeLine(out.ReviewID)), render.SafeLine(shortSHA(out.TipSHA)), where)
-	for _, b := range out.Builds {
-		state := "started"
-		switch {
-		case b.Retried:
-			state = "retried"
-		case b.Existing:
-			state = "already started"
-		}
-		fmt.Fprintf(opts.Stdout, "  %s:%s %s %s\n", render.SafeLine(b.Kind), render.SafeLine(b.Name), state, r.Dim(render.SafeLine(b.URL)))
-	}
-	for _, id := range out.Rerun {
-		fmt.Fprintf(opts.Stdout, "  GitHub run %d re-run\n", id)
-	}
-	if m := out.GitHubMirror; m != nil && m.State == "pending" {
-		fmt.Fprintf(opts.Stdout, "%s\n", r.Dim("GitHub push still running"))
+	fmt.Fprintf(opts.Stdout, "%s %s at %s\n", r.OK(verb), r.ID(render.SafeLine(out.ReviewID)), render.SafeLine(shortSHA(out.TipSHA)))
+	for _, name := range out.Checks {
+		fmt.Fprintf(opts.Stdout, "  %s requested\n", render.SafeLine(name))
 	}
 	fmt.Fprintf(opts.Stdout, "next: gs submit %s once checks pass\n", render.SafeLine(out.ReviewID))
 	return nil
@@ -188,19 +155,19 @@ type ciCancelResponse struct {
 	ApprovalWithdrawn bool `json:"ci_approval_withdrawn"`
 }
 
-// cancelledCI is one GitHub run or CI integration build a cancel stopped.
+// cancelledCI is one check request a cancel stopped, by its builder.
 type cancelledCI struct {
 	RunID    int64  `json:"run_id"`
 	Name     string `json:"name"`
 	Workflow string `json:"workflow"`
 	Status   string `json:"status"`
 	URL      string `json:"url"`
-	// Kind is set for a CI integration's build (buildkite, webhook).
+	// Kind is the builder's kind (github, buildkite, webhook).
 	Kind string `json:"kind"`
 }
 
-// runCICancel cancels the CI GitStack started on the review's latest tip
-// (gs review ci --cancel): GitHub runs and CI integration builds. On a
+// runCICancel cancels the check requests GitStack sent that test the
+// review (gs review ci --cancel), whatever their builder. On a
 // contributor's lane it also withdraws the approval of the tip's CI, so
 // the tip runs again only on a new one.
 func runCICancel(ctx context.Context, c *client, opts Options) error {

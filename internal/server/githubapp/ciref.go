@@ -16,6 +16,17 @@ func CIMirrorRef(reviewID string) string {
 	return "refs/heads/" + CIBranchPrefix + reviewID
 }
 
+// CheckRequestBranch is the GitHub branch a GitHub Actions check request
+// runs on: gitstack/ci/<request id>, holding exactly the request's commit
+// (docs/design/2026-12-05-policy-star-checks.md, Request and result). A
+// stack's branch holds only its top review, so a dispatch there would run
+// the wrong commit for any other target. Request ids are ULIDs, so these
+// never meet a review's gitstack/ci/R<n>.
+func CheckRequestBranch(requestID string) string { return CIBranchPrefix + requestID }
+
+// CheckRequestRef is CheckRequestBranch as a full ref.
+func CheckRequestRef(requestID string) string { return "refs/heads/" + CheckRequestBranch(requestID) }
+
 // IsCIBranch reports whether a short branch name is in (or is the root of)
 // the CI namespace. The root itself counts: a user branch named gitstack/ci
 // would block every CI branch under it on GitHub.

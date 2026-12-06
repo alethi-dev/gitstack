@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/cirequests"
 	"github.com/alethi-dev/gitstack/internal/server/connect"
+	"github.com/alethi-dev/gitstack/internal/server/githubapp"
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
 	"github.com/alethi-dev/gitstack/internal/server/jobs"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -122,6 +124,11 @@ func (s *Server) CancelChecks(ctx context.Context, id string) (cirequests.CheckR
 	if r.CancelState == cirequests.StatePending {
 		s.wakeCIDelivery()
 	}
+	if r.State == cirequests.StateCancelled {
+		// Never sent, but an attempt may have pushed its GitHub branch
+		// while it waited for the mirror.
+		s.dropGitHubCheckRef(ctx, r)
+	}
 	return r, nil
 }
 
@@ -194,14 +201,30 @@ func (s *Server) connectCheckRequest(ctx context.Context, rec *registry.Repo, r 
 
 // deliverCheckRequest sends one claimed check request and records the
 // outcome: the run the builder answered, or the failure, final when the
-// builder refused its credentials.
+// builder refused its credentials or the request's deadline passed (the
+// deadline job has marked its checks errors, so a late run would answer
+// nothing). A GitHub builder's request is sent only once GitHub holds its
+// commit on the branch it runs on (checkRunBranch); until then it is
+// retried with the usual backoff.
 func (s *Server) deliverCheckRequest(ctx context.Context, r cirequests.CheckRequest) error {
 	in, ci, rec, final, err := s.checkRequestBuilder(ctx, r)
+	if err == nil && !r.Deadline.IsZero() && !time.Now().Before(r.Deadline) {
+		err, final = errors.New("the request's deadline passed before it could be sent"), true
+	}
+	var runBranch string
+	if err == nil && in.Kind == checks.KindGitHub {
+		if runBranch, err = s.checkRunBranch(ctx, rec, r); err != nil {
+			log.InfoContext(ctx, "ci: a GitHub check request waits for the mirror", "repo", rec.QualifiedName(), "request", r.ID,
+				"attempt", r.Attempt, "err", err)
+		}
+	}
 	if err != nil {
 		_ = s.ciRequests.RetryCheckRequest(ctx, r, err, final)
 		return err
 	}
-	run, err := ci.RequestChecks(ctx, connectIntegration(*rec, in), s.connectCheckRequest(ctx, rec, r))
+	req := s.connectCheckRequest(ctx, rec, r)
+	req.RunBranch = runBranch
+	run, err := ci.RequestChecks(ctx, connectIntegration(*rec, in), req)
 	if err != nil {
 		s.noteConnectorErr(ctx, in, err)
 		var ce *connect.Error
@@ -240,7 +263,154 @@ func (s *Server) deliverCheckCancel(ctx context.Context, r cirequests.CheckReque
 	if err := s.ciRequests.FinishCheckCancel(ctx, r.ID); err != nil {
 		log.WarnContext(ctx, "ci: record a check cancel", "request", r.ID, "err", err)
 	}
+	if in.Kind == checks.KindGitHub {
+		s.dropCheckRef(ctx, rec, r)
+	}
 	return nil
+}
+
+// checkRefWait bounds how long one delivery attempt waits for the mirror
+// to put a GitHub builder's request on GitHub; a push still on its way
+// then is waited on again at the next attempt.
+const checkRefWait = 20 * time.Second
+
+// defaultBranchAttempts is how many delivery attempts of a push of the
+// default branch wait for GitHub's copy of the branch to reach the
+// commit before the request runs on its own branch instead.
+const defaultBranchAttempts = 2
+
+// checkRunBranch is the branch a GitHub builder's request r is dispatched
+// on, once GitHub holds r's commit there. A push of rec's default branch
+// runs on that branch itself when GitHub's copy of it is at r's commit
+// (onDefaultBranch): the run is then a run of the default branch like any
+// other, which is what a deploy gate or a cache kept for that branch
+// looks for. Every other request, and a push of a default branch that has
+// moved on, runs on its own branch, gitstack/ci/<request> (pushCheckRef).
+func (s *Server) checkRunBranch(ctx context.Context, rec *registry.Repo, r cirequests.CheckRequest) (string, error) {
+	on, err := s.onDefaultBranch(ctx, rec, r)
+	switch {
+	case err != nil:
+		return "", err
+	case on:
+		return rec.BaseBranch(), nil
+	}
+	return githubapp.CheckRequestBranch(r.ID), s.pushCheckRef(ctx, rec, r)
+}
+
+// onDefaultBranch answers whether r, a push of rec's default branch,
+// runs on that branch: the forge's branch is still at r's commit and the
+// mirror confirmed GitHub's copy is there too. While the mirror's push of
+// the commit is on its way it waits up to checkRefWait, then answers an
+// error so the delivery is retried, for defaultBranchAttempts attempts.
+// It answers false when r is not such a push, the branch moved on, the
+// mirror's last push of it failed with none of the commit queued, or the
+// attempts ran out: r then runs on its own branch. The run's head commit
+// is checked again when its results come back (recordActionsResult), so
+// a land between this answer and the dispatch never passes r.
+func (s *Server) onDefaultBranch(ctx context.Context, rec *registry.Repo, r cirequests.CheckRequest) (bool, error) {
+	if r.Target != connect.TargetPush || r.Ref != "refs/heads/"+rec.BaseBranch() || s.git == nil || s.repos == nil || s.mirror == nil {
+		return false, nil
+	}
+	wait, cancel := context.WithTimeout(ctx, cmp.Or(s.checkRefWaitFor, checkRefWait))
+	defer cancel()
+	for {
+		tip, err := s.git.ResolveRev(ctx, repoID(rec), r.Ref)
+		if err != nil || tip.SHA != r.SHA {
+			return false, nil
+		}
+		// The marker is read before the status row (githubapp.Mirror.PendingPush).
+		p, queued := s.mirror.PendingPush(*rec, rec.BaseBranch())
+		queued = queued && p.SHA == r.SHA
+		statuses, err := s.repos.ListGitHubMirrorRefStatus(ctx, rec.Namespace, rec.Name)
+		if err != nil {
+			return false, err
+		}
+		failed := false
+		for _, st := range statuses {
+			if st.Ref == r.Ref {
+				if st.Error == "" && st.SHA == r.SHA {
+					return true, nil
+				}
+				failed = st.Error != ""
+			}
+		}
+		if failed && !queued {
+			return false, nil
+		}
+		select {
+		case <-wait.Done():
+			if r.Attempt >= defaultBranchAttempts {
+				return false, nil
+			}
+			return false, errors.New("GitHub's " + rec.BaseBranch() + " is not at the commit yet: its push to the mirror is still on its way")
+		case <-time.After(defaultBranchPoll):
+		}
+	}
+}
+
+// defaultBranchPoll is how often onDefaultBranch reads the mirror's
+// status of the default branch while it waits.
+const defaultBranchPoll = 250 * time.Millisecond
+
+// pushCheckRef has the GitHub mirror hold r's commit on r's own branch,
+// gitstack/ci/<request> (githubapp.CheckRequestRef), and answers nil once
+// the mirror confirmed GitHub has it there: the branch a GitHub builder's
+// dispatch runs on, so the run tests exactly r's commit, and never before
+// GitHub has it. The push goes through the mirror's queue like any other
+// (forced: the namespace is GitStack's), so pushing it again on a retry
+// is a no-op on GitHub. Pushing the branch starts no workflow by itself:
+// a builder's workflow has only its workflow_dispatch trigger.
+func (s *Server) pushCheckRef(ctx context.Context, rec *registry.Repo, r cirequests.CheckRequest) error {
+	if s.mirror == nil {
+		return errors.New("this server has no GitHub mirror to run GitHub Actions through")
+	}
+	tickets := s.mirror.EnqueueRepo(ctx, *rec, []githubapp.RefUpdate{{New: r.SHA, Ref: githubapp.CheckRequestRef(r.ID)}})
+	if len(tickets) == 0 {
+		return errors.New("the repo does not mirror to GitHub, where its GitHub Actions run")
+	}
+	wait, cancel := context.WithTimeout(ctx, cmp.Or(s.checkRefWaitFor, checkRefWait))
+	defer cancel()
+	out, done := tickets[0].Wait(wait)
+	switch {
+	case !done:
+		return errors.New("GitHub does not have the commit yet: its push to the mirror is still on its way")
+	case out.Err != nil:
+		return fmt.Errorf("pushing the commit to GitHub failed: %w", out.Err)
+	case out.SHA != r.SHA:
+		return errors.New("the request's branch on GitHub was deleted before it ran")
+	}
+	return nil
+}
+
+// dropCheckRef deletes r's branch from rec's GitHub mirror (pushCheckRef)
+// once r no longer needs it: its checks all finished, it was cancelled,
+// or its deadline passed. Each of those happens once per request, and the
+// deadline job reaches every request, so the deletions are bounded and
+// none is missed for long. Idempotent: a mirror that already lacks the
+// branch counts it deleted. A request never claimed was never pushed. The
+// deletion runs on the mirror queue, which logs its failure; the queue
+// coalesces it with a push of the branch still waiting, so a cancelled
+// request's delivery finds its branch gone and sends nothing.
+func (s *Server) dropCheckRef(ctx context.Context, rec *registry.Repo, r cirequests.CheckRequest) {
+	if s.mirror == nil || rec == nil || r.Attempt == 0 {
+		return
+	}
+	s.mirror.EnqueueRepo(ctx, *rec, []githubapp.RefUpdate{{New: githubapp.ZeroSHA, Ref: githubapp.CheckRequestRef(r.ID)}})
+}
+
+// dropGitHubCheckRef is dropCheckRef for a request whose builder and repo
+// the caller has not read: only a GitHub builder's request has a branch.
+func (s *Server) dropGitHubCheckRef(ctx context.Context, r cirequests.CheckRequest) {
+	if s.mirror == nil || r.Attempt == 0 || s.integrations == nil {
+		return
+	}
+	in, ok, err := s.integrations.Get(ctx, r.IntegrationID)
+	if err != nil || !ok || in.Kind != checks.KindGitHub {
+		return
+	}
+	if rec, ok := s.repoByID(ctx, r.RepoID); ok {
+		s.dropCheckRef(ctx, rec, r)
+	}
 }
 
 // checkDeadlineBatch caps the requests one pass of the deadline job
@@ -287,6 +457,10 @@ func (s *Server) expireCheckRequests(ctx context.Context, now time.Time) {
 			return
 		}
 		for _, r := range batch {
+			// Its GitHub branch goes now, whatever became of it: the one
+			// pass every request gets, so a deletion lost earlier (a
+			// restart dropped the mirror queue) is made here.
+			s.dropGitHubCheckRef(ctx, r)
 			if !r.Cancelled() {
 				builder := "the builder"
 				if in, ok, err := s.integrations.Get(ctx, r.IntegrationID); err == nil && ok {

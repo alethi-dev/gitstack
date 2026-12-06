@@ -227,9 +227,14 @@ type CheckRequest struct {
 	Checks   []CheckSpec
 	// Deadline is when a listed check that has not reported is an error.
 	Deadline time.Time
-	// Branch is the branch the service records the run on (GitHub
-	// dispatches the workflow on it).
+	// Branch is the branch the service records the run on (Buildkite;
+	// GitHub dispatches on the request's own branch instead,
+	// githubapp.CheckRequestBranch). The run builds Target.SHA either way.
 	Branch string
+	// RunBranch, when set, is the branch a GitHub builder dispatches on in
+	// place of the request's own: the repo's default branch, for a push of
+	// it that GitHub's copy holds at Target.SHA. The caller decides.
+	RunBranch string
 	// Title and AuthorName are what the service shows about it, "" when
 	// unknown.
 	Title, AuthorName string

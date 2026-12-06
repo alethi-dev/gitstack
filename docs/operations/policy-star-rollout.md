@@ -13,9 +13,25 @@ them:
 - `.github/workflows/ci.yml` has no `push` or `pull_request` trigger. GitStack
   dispatches it with `request`, `checks`, `target` and `review`, and each job
   runs only when `checks` lists it.
-
-The deploy gate (`cmd/proddeploy`) is unchanged. It deploys a commit once a
-`ci` run of it on main passed, and main's `push(p)` run is such a run.
+- Main's `push(p)` run happens on main, once GitHub's main is at the
+  landed commit. The mirror has just pushed it after the land, so that is
+  the normal case, and the deploy gate (`cmd/proddeploy`), `ci-scope.sh`
+  and `ci.yml`'s main-only cache save see a run of main as before.
+- Every other request's run happens on a branch of its own on the mirror,
+  `gitstack/ci/<request id>`, which holds exactly the commit the request
+  tests. GitStack pushes that branch, dispatches only once GitHub has it,
+  and deletes it when the request finishes, is cancelled or expires. A
+  review below a stack's top runs its own tip this way.
+- When main has already moved past the landed commit (a newer land came
+  first), that commit's `push(p)` run goes on `gitstack/ci/<request id>`
+  too. It still gates `push(p)` and the revert, but it doesn't make the
+  commit deployable or save the Go cache, and `ci-scope.sh` runs every job
+  in it. The newer commit's run on main does both, and deploying that
+  commit ships this one too.
+- A land between GitStack's look at GitHub's main and its dispatch makes
+  the run on main test the newer commit. GitStack then marks the older
+  request's checks errors instead of reading the run as a pass; Rerun asks
+  again.
 
 ## Order
 
@@ -46,13 +62,16 @@ builder is added after the deploy, not before.
 6. **Check it works.**
    - Mark a stack ready (`gs stack ready R<n>`). In GitHub Actions
      (`gh run list -R alethi-dev/gitstack --workflow ci --limit 5`) a run
-     named `gitstack <request id>` starts on the stack's branch, running
+     named `gitstack <request id>` starts on `gitstack/ci/<request id>`, at
+     the stack's tip at its ready line, running
      `build-and-test`, `integration` and `lint` and skipping the rest. The
      review lists those three checks from `gha`.
    - Land it. `gs checks main` lists the five `push(p)` checks from `gha`,
      the first three marked to revert, and a `gitstack <request id>` run on
-     main runs those five jobs. `mage deploy status` shows the commit as
-     deployable once that run passes.
+     main, at the landed commit, runs those five jobs. The ready line's
+     `gitstack/ci/<request id>` branch is gone from GitHub once its run
+     finished. `mage deploy status`
+     shows the commit as deployable once main's run passes.
 
 ## When the order goes wrong
 
@@ -86,6 +105,7 @@ The App needs nothing new. Dispatching a workflow, cancelling a run and
 re-running failed jobs all take Actions read and write, which the App's
 manifest asks for (`internal/server/githubapp/manifest.go`) and the
 production installation granted for auto-revert's re-runs and the old
-`[checks] dispatch`. Pushing the new `ci.yml` through the mirror takes
-Workflows read and write, which it also has
-([github-app.md](github-app.md)).
+`[checks] dispatch`. Pushing and deleting each request's
+`gitstack/ci/<request id>` branch takes Contents read and write, which the
+mirror already uses, and pushing the new `ci.yml` through the mirror takes
+Workflows read and write, which it also has ([github-app.md](github-app.md)).

@@ -905,7 +905,6 @@
               "checks": [
                 "build"
               ],
-              "ci_runnable": true,
               "forge_sha": "\u003csha1\u003e",
               "mirror_push": "none",
               "mirror_sha": "",

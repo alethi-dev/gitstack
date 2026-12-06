@@ -295,13 +295,32 @@ func TestCIWebhookRefusedWhenSecretMakerLostAdmin(t *testing.T) {
 	}
 }
 
+// startBuild asks integration id to build tip and records the run its
+// connector answers as its check on the tip, running, as a base-branch
+// build request's delivery does (deliverCIRequest).
+func startBuild(t *testing.T, c ciTestServer, rec *registry.Repo, id string, tip connect.Tip) {
+	t.Helper()
+	ctx := context.Background()
+	in, ok, err := c.ints.Get(ctx, id)
+	if err != nil || !ok {
+		t.Fatalf("integration %s: %v %v", id, ok, err)
+	}
+	ci, _ := c.srv.ciConnector(in.Kind)
+	run, err := ci.Request(ctx, connectIntegration(*rec, in), tip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.srv.recordCheck(ctx, *rec, in, connect.CheckUpdate{CommitSHA: tip.SHA, CheckName: run.CheckName, Outcome: run.Outcome,
+		URL: run.URL, ExternalID: run.ExternalID, StartedAt: run.StartedAt, UpdatedAt: run.UpdatedAt})
+}
+
 func TestCIPollRecoversALostDelivery(t *testing.T) {
 	t.Parallel()
 	c := newCITestServer(t)
 	connected := c.connect(t)
 	id := connected["id"].(string)
 	rec, _ := c.srv.repos.Get(context.Background(), "tester", "demo")
-	c.srv.requestBuilds(context.Background(), rec, []string{id}, connect.Tip{SHA: testSHA, ReviewID: "R1"}, false, []string{"api"})
+	startBuild(t, c, rec, id, connect.Tip{SHA: testSHA, Branch: "main"})
 	if err := c.fake.SetState(context.Background(), "acme", "api", 1, "failed"); err != nil {
 		t.Fatal(err)
 	}
@@ -323,9 +342,7 @@ func TestCIPollStopsOnRevokedToken(t *testing.T) {
 	ctx := context.Background()
 	rec, _ := c.srv.repos.Get(ctx, "tester", "demo")
 	for i, tip := range []string{testSHA, strings.Repeat("ab", 20)} {
-		if builds, failures := c.srv.requestBuilds(ctx, rec, []string{id}, connect.Tip{SHA: tip, ReviewID: fmt.Sprintf("R%d", i+1)}, false, []string{"api"}); len(builds) != 1 {
-			t.Fatalf("request %d = %+v %v", i, builds, failures)
-		}
+		startBuild(t, c, rec, id, connect.Tip{SHA: tip, Branch: fmt.Sprintf("b%d", i+1)})
 	}
 	if n := len(c.fake.Builds()); n != 2 {
 		t.Fatalf("builds created = %d, want 2", n)

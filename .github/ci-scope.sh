@@ -11,11 +11,16 @@
 # code=false only for a workflow_dispatch (GitStack asking for checks, or a
 # run by hand) whose every changed path is on the docs allowlist, compared
 # with:
-#   - on a branch other than main (a request's batch or review target, on
-#     its stack's branch): its merge-base on origin/main.
+#   - on a branch other than main: its merge-base on origin/main. That is
+#     a request's own branch, gitstack/ci/<request id>, which holds the
+#     commit it tests: every batch or review target, and a push(p) of main
+#     whose commit main had already moved past when GitStack dispatched it.
+#     The latter's commit is on main, so its merge-base is itself, the diff
+#     is empty and it runs everything.
 #   - on main, for main's push(p) request (GITSTACK_TARGET=push, set from
-#     the request's target input): the newest main commit whose push(p)
-#     run succeeded. Not the parent: GitStack cancels an older main
+#     the request's target input; GitStack dispatches it on main when
+#     GitHub's main is at the landed commit): the newest main commit whose
+#     push(p) run succeeded. Not the parent: GitStack cancels an older main
 #     commit's request once a newer land asks again, so the parent may
 #     never have been tested. push(p) asks for every Go job, so a succeeded
 #     run either tested its tree, reused a run of the same tree (below), or

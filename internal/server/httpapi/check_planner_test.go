@@ -9,6 +9,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/manifest"
 	"github.com/alethi-dev/gitstack/internal/server/cirequests"
 	"github.com/alethi-dev/gitstack/internal/server/connect"
+	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 )
@@ -118,5 +119,49 @@ func TestEvaluateStackFollowsTheReadyLine(t *testing.T) {
 	}
 	if r, ok, _ := c.srv.ciRequests.GetCheckRequest(ctx, top.ID); !ok || !r.Cancelled() {
 		t.Fatalf("R2's request = %+v; want cancelled", r)
+	}
+}
+
+// A per-review request names its range's start: for the bottom review,
+// whose patchset records no base, the merge-base with the stack's base
+// branch, the base its diff resolves, never "". The stack here sits on
+// release, which is ahead of the default branch, so the default branch's
+// merge-base would be the wrong one.
+func TestPlannerSendsTheBottomReviewsDiffBase(t *testing.T) {
+	t.Parallel()
+	c := newCITestServer(t)
+	c.srv.WithCIRequests(cirequests.NewStore(c.db, c.db))
+	webhookBuilder(t, c, "gha")
+	bare := registeredBare(t, c.srv, "tester", "demo")
+	ctx := context.Background()
+	base := commitFile(t, bare, "", "m.txt", "m\n")
+	main := commitPolicy(t, bare, base, star(`check("lint", per = "review")`))
+	mustUpdateRef(t, bare, "refs/heads/main", main)
+	release := commitFile(t, bare, main, "r.txt", "release\n")
+	mustUpdateRef(t, bare, "refs/heads/release", release)
+	c1 := commitFile(t, bare, release, "a.txt", "a\n")
+	r1 := openReviewWithPatchsetTree(t, bare, "R1", "feat", 1, "", c1)
+	r1.Repo, r1.BaseBranch, r1.Patchsets[0].Num = "tester/demo", "release", 1
+	if _, err := storetest.SaveReview(ctx, bare, r1, ""); err != nil {
+		t.Fatal(err)
+	}
+	mustUpdateRef(t, bare, "refs/heads/feat", c1)
+	writeServerManifest(t, bare, &manifest.Manifest{Branch: "feat", BranchTip: c1, Base: "release",
+		Reviews: []manifest.ManifestRow{{ReviewID: "R1", TipSHA: c1}}})
+	storetest.RecordManifest(t, bare, "feat")
+	if status, got := c.do(t, "POST", "test-token", "/api/v1/repos/tester/demo/reviews/R1/ready", map[string]any{"ready": true}); status != http.StatusOK {
+		t.Fatalf("ready = %d %v", status, got)
+	}
+	rec, _ := c.srv.repos.Get(ctx, "tester", "demo")
+	if _, err := c.srv.EvaluateStack(ctx, rec, "feat"); err != nil {
+		t.Fatal(err)
+	}
+	diff, err := c.srv.diffs.FileList(ctx, rec.RepoID(), gitserver.DiffRange{Tip: c1, BaseBranch: "release"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := liveRequests(t, c)[c1]
+	if got.Target != connect.TargetReview || got.Base == "" || got.Base != diff.Base || got.Base != release {
+		t.Fatalf("R1's request = %+v; want base %s, its diff's", got, diff.Base)
 	}
 }
