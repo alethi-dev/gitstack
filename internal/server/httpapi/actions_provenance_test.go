@@ -13,14 +13,15 @@ import (
 // The webhook's Actions provenance lookup asks the repo's GitHub provider
 // about the workflow runs on the commit: a run whose head repository is the
 // repo's is its own, another repository's is a fork's, and a suite no run
-// names, or a repo with no GitHub link, is a fork's.
+// names, or a repo with no GitHub link, is a fork's. Only the unnamed
+// suite is not known: GitHub may list its run later.
 func TestActionsSuiteFromForkWiring(t *testing.T) {
 	t.Parallel()
 	c := newCITestServer(t)
 	registeredBare(t, c.srv, "tester", "demo")
 	ctx := context.Background()
-	if !c.srv.actionsSuiteFromFork(ctx, "tester", "demo", "abc123", 100) {
-		t.Fatal("a repo with no GitHub link reads as the repo's own; want fork")
+	if fork, known := c.srv.actionsSuiteFromFork(ctx, "tester", "demo", "abc123", 100); !fork || !known {
+		t.Fatalf("a repo with no GitHub link = fork %v, known %v; want fork, known", fork, known)
 	}
 	_, actions := installActionsMirror(t, c.srv, "tester", "demo")
 	own, fork := githubapp.ActionsRun{ID: 1, CheckSuiteID: 100, HeadSHA: "abc123"}, githubapp.ActionsRun{ID: 2, CheckSuiteID: 200, HeadSHA: "abc123"}
@@ -33,9 +34,9 @@ func TestActionsSuiteFromForkWiring(t *testing.T) {
 	}{ID: 8}
 	fork.Repository.ID = 7
 	writeRuns(t, actions, "abc123", []githubapp.ActionsRun{own, fork})
-	for suite, want := range map[int64]bool{100: false, 200: true, 300: true} {
-		if got := c.srv.actionsSuiteFromFork(ctx, "tester", "demo", "abc123", suite); got != want {
-			t.Errorf("suite %d from fork = %v; want %v", suite, got, want)
+	for suite, want := range map[int64][2]bool{100: {false, true}, 200: {true, true}, 300: {true, false}} {
+		if fork, known := c.srv.actionsSuiteFromFork(ctx, "tester", "demo", "abc123", suite); fork != want[0] || known != want[1] {
+			t.Errorf("suite %d = fork %v, known %v; want %v", suite, fork, known, want)
 		}
 	}
 }

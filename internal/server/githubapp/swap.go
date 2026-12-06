@@ -182,10 +182,13 @@ func (s *Swap) RateLimitSnapshot(installationID int64) RateLimit {
 }
 
 // ActionsSuiteFromFork asks the current provider; one that can't tell
-// answers fork.
-func (s *Swap) ActionsSuiteFromFork(ctx context.Context, link registry.GitHubLink, sha string, suiteID int64) bool {
+// answers fork, known, since asking again won't change that.
+func (s *Swap) ActionsSuiteFromFork(ctx context.Context, link registry.GitHubLink, sha string, suiteID int64) (fork, known bool) {
 	ap, ok := s.Current().(ActionsProvenance)
-	return !ok || ap.ActionsSuiteFromFork(ctx, link, sha, suiteID)
+	if !ok {
+		return true, true
+	}
+	return ap.ActionsSuiteFromFork(ctx, link, sha, suiteID)
 }
 
 // Current is the provider behind p: what a Swap holds now, else p. A

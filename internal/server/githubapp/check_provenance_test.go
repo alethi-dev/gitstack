@@ -144,35 +144,50 @@ func TestActionsSuiteFromForkCachesPerSuite(t *testing.T) {
 	f := &provenanceFake{}
 	p := newTestGHProvider(t, f.server(t).URL)
 	ctx := context.Background()
-	if p.ActionsSuiteFromFork(ctx, actionsLink, "abc123", 100) {
-		t.Fatal("suite 100 (a push to main) reads as a fork's")
+	if fork, known := p.ActionsSuiteFromFork(ctx, actionsLink, "abc123", 100); fork || !known {
+		t.Fatalf("suite 100 (a push to main) = fork %v, known %v; want the repo's own, known", fork, known)
 	}
-	if !p.ActionsSuiteFromFork(ctx, actionsLink, "abc123", 200) {
-		t.Fatal("suite 200 (a fork's pull_request run) reads as the repo's own")
+	if fork, known := p.ActionsSuiteFromFork(ctx, actionsLink, "abc123", 200); !fork || !known {
+		t.Fatalf("suite 200 (a fork's pull_request run) = fork %v, known %v; want a fork's, known", fork, known)
 	}
 	if n := f.headSHACalls.Load(); n != 1 {
 		t.Fatalf("runs list requests = %d; want 1 for both suites", n)
 	}
 }
 
-// A runs list GitHub refuses, or that fails, answers fork for every suite
-// and caches nothing, so the next lookup asks again.
+// A runs list GitHub refuses, or that fails, answers fork, not known, for
+// every suite and caches nothing, so the next lookup asks again.
 func TestActionsSuiteFromForkFailsClosed(t *testing.T) {
 	for _, status := range []int{http.StatusForbidden, http.StatusBadGateway} {
 		f := &provenanceFake{}
 		f.runsStatus.Store(int32(status))
 		p := newTestGHProvider(t, f.server(t).URL)
 		ctx := context.Background()
-		if !p.ActionsSuiteFromFork(ctx, actionsLink, "abc123", 100) {
-			t.Fatalf("runs list %d: suite 100 reads as the repo's own; want fork", status)
+		if fork, known := p.ActionsSuiteFromFork(ctx, actionsLink, "abc123", 100); !fork || known {
+			t.Fatalf("runs list %d: suite 100 = fork %v, known %v; want fork, not known", status, fork, known)
 		}
 		f.runsStatus.Store(0)
-		if p.ActionsSuiteFromFork(ctx, actionsLink, "abc123", 100) {
+		if fork, _ := p.ActionsSuiteFromFork(ctx, actionsLink, "abc123", 100); fork {
 			t.Fatalf("runs list %d: a failed lookup was cached", status)
 		}
 		if n := f.headSHACalls.Load(); n != 2 {
 			t.Fatalf("runs list %d: requests = %d; want 2", status, n)
 		}
+	}
+}
+
+// A suite GitHub names no run of yet (it lists a run a few seconds after
+// it starts) is a fork's, not known, so the webhook reads it again later;
+// once GitHub lists it, it is known.
+func TestActionsSuiteFromForkNotListedYet(t *testing.T) {
+	f := &provenanceFake{}
+	p := newTestGHProvider(t, f.server(t).URL)
+	ctx := context.Background()
+	if fork, known := p.ActionsSuiteFromFork(ctx, actionsLink, "abc123", 600); !fork || known {
+		t.Fatalf("an unlisted suite = fork %v, known %v; want fork, not known", fork, known)
+	}
+	if fork, known := p.ActionsSuiteFromFork(ctx, actionsLink, "abc123", 400); fork || !known {
+		t.Fatalf("a suite GitHub names by its id = fork %v, known %v; want the repo's own, known", fork, known)
 	}
 }
 

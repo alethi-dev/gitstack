@@ -218,7 +218,7 @@ func TestPRMergeAfterCIApprovalOnAnActionsOnlyRepo(t *testing.T) {
 		func(context.Context, int64, int64) (string, string, bool) { return "tester", "demo", true })
 	// Suite 100 is the fork's pull_request run, suite 200 the repo's run
 	// on its CI branch.
-	recv.WithActionsProvenance(func(_ context.Context, _, _, _ string, suiteID int64) bool { return suiteID != 200 })
+	recv.WithActionsProvenance(func(_ context.Context, _, _, _ string, suiteID int64) (bool, bool) { return suiteID != 200, true })
 	if status, err := recv.Process(ctx, "check_run", checkRunEvent("1", l.c1, "ivan/fix")); err != nil || status != 200 {
 		t.Fatalf("fork check_run = %d %v", status, err)
 	}

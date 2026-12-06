@@ -474,14 +474,18 @@ func (s *Server) StartWebhookRetention(ctx context.Context) {
 
 // actionsSuiteFromFork is the webhook's lookup of a GitHub Actions check
 // suite's provenance on ns/name (githubapp.ActionsProvenance). A repo with
-// no record, no GitHub link, or a provider that can't tell answers fork.
-func (s *Server) actionsSuiteFromFork(ctx context.Context, ns, name, sha string, suiteID int64) bool {
+// no record, no GitHub link, or a provider that can't tell answers fork,
+// known (asking again won't change it).
+func (s *Server) actionsSuiteFromFork(ctx context.Context, ns, name, sha string, suiteID int64) (fork, known bool) {
 	rec, ok := s.repos.Get(ctx, ns, name)
 	if !ok || !rec.GitHubLink.Configured() || s.ghAppProvider == nil {
-		return true
+		return true, true
 	}
 	ap, ok := githubapp.Current(s.ghAppProvider).(githubapp.ActionsProvenance)
-	return !ok || ap.ActionsSuiteFromFork(ctx, rec.GitHubLink, sha, suiteID)
+	if !ok {
+		return true, true
+	}
+	return ap.ActionsSuiteFromFork(ctx, rec.GitHubLink, sha, suiteID)
 }
 
 // newWebhookReceiver builds a Receiver wired to this server's resolve,

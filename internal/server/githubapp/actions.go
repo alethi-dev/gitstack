@@ -437,8 +437,24 @@ func (p *gitHubProvider) actionsRunsForSuite(ctx context.Context, link registry.
 type ActionsProvenance interface {
 	// ActionsSuiteFromFork reports whether the Actions check suite suiteID
 	// on commit sha ran a fork's code: its workflow run's head repository
-	// is not the repo. A suite it can't look up is a fork's.
-	ActionsSuiteFromFork(ctx context.Context, link registry.GitHubLink, sha string, suiteID int64) bool
+	// is not the repo. A suite it can't look up is a fork's, with known
+	// false: GitHub named no run of it yet, or the lookup failed, so a
+	// later lookup may answer. GitHub lists a run a few seconds after it
+	// starts, so a just-started run's first events often get no answer.
+	ActionsSuiteFromFork(ctx context.Context, link registry.GitHubLink, sha string, suiteID int64) (fork, known bool)
+}
+
+// ActionsSuiteRunLister lists the workflow runs of one check suite: for a
+// suite the commit's list (ActionsRunLister) does not name yet.
+type ActionsSuiteRunLister interface {
+	// ListActionsSuiteRuns lists the workflow runs of check suite suiteID,
+	// on commit sha.
+	ListActionsSuiteRuns(ctx context.Context, link registry.GitHubLink, sha string, suiteID int64) ([]ActionsRun, error)
+}
+
+// ListActionsSuiteRuns asks GitHub for the suite's runs by its id.
+func (p *gitHubProvider) ListActionsSuiteRuns(ctx context.Context, link registry.GitHubLink, _ string, suiteID int64) ([]ActionsRun, error) {
+	return p.actionsRunsForSuite(ctx, link, suiteID)
 }
 
 // actionsForkCacheMax bounds gitHubProvider.actionsFork: past it the cache
@@ -453,7 +469,7 @@ func runFromFork(run ActionsRun, link registry.GitHubLink) bool {
 
 // ActionsSuiteFromFork reports whether suiteID ran a fork's code
 // (suiteFromFork), listing the commit's workflow runs at most once.
-func (p *gitHubProvider) ActionsSuiteFromFork(ctx context.Context, link registry.GitHubLink, sha string, suiteID int64) bool {
+func (p *gitHubProvider) ActionsSuiteFromFork(ctx context.Context, link registry.GitHubLink, sha string, suiteID int64) (fork, known bool) {
 	listed := false
 	return p.suiteFromFork(ctx, link, sha, suiteID, &listed)
 }
@@ -464,13 +480,13 @@ func (p *gitHubProvider) ActionsSuiteFromFork(ctx context.Context, link registry
 // *listed; one fork run makes its whole suite a fork's. A suite the list
 // does not name (it stops at actionsRunsMaxPages, or failed) is asked for
 // by its id (actionsRunsForSuite). A lookup that fails, or that names no
-// run of the suite, answers fork and caches nothing.
-func (p *gitHubProvider) suiteFromFork(ctx context.Context, link registry.GitHubLink, sha string, suiteID int64, listed *bool) bool {
+// run of the suite, answers fork, not known, and caches nothing.
+func (p *gitHubProvider) suiteFromFork(ctx context.Context, link registry.GitHubLink, sha string, suiteID int64, listed *bool) (fork, known bool) {
 	p.mu.Lock()
 	fork, ok := p.actionsFork[suiteID]
 	p.mu.Unlock()
 	if ok {
-		return fork
+		return fork, true
 	}
 	if !*listed {
 		*listed = true
@@ -481,22 +497,23 @@ func (p *gitHubProvider) suiteFromFork(ctx context.Context, link registry.GitHub
 		}
 		suites := p.cacheActionsFork(link, runs)
 		if fork, ok := suites[suiteID]; ok {
-			return fork
+			return fork, true
 		}
 	}
 	runs, err := p.actionsRunsForSuite(ctx, link, suiteID)
 	if err != nil {
 		log.WarnContext(ctx, "actions suite provenance lookup failed; counting it a fork's",
 			"repo", link.Owner+"/"+link.Repo, "suite", suiteID, "err", err)
-		return true
+		// Without Actions permission no later lookup answers either.
+		return true, errors.Is(err, ErrActionsForbidden)
 	}
 	fork, ok = p.cacheActionsFork(link, runs)[suiteID]
 	if !ok {
-		log.WarnContext(ctx, "actions suite has no workflow run; counting it a fork's",
+		log.InfoContext(ctx, "actions suite has no workflow run yet; counting it a fork's",
 			"repo", link.Owner+"/"+link.Repo, "suite", suiteID)
-		return true
+		return true, false
 	}
-	return fork
+	return fork, true
 }
 
 // cacheActionsFork caches the provenance of every suite runs name, and
@@ -545,7 +562,7 @@ func (p *gitHubProvider) markForkRuns(ctx context.Context, link registry.GitHubL
 			suite := origins[i].Suite
 			fork, ok := seen[suite]
 			if !ok {
-				fork = p.suiteFromFork(ctx, link, cmp.Or(out[i].CommitSHA, ref), suite, &listed)
+				fork, _ = p.suiteFromFork(ctx, link, cmp.Or(out[i].CommitSHA, ref), suite, &listed)
 				seen[suite] = fork
 			}
 			out[i].FromFork = fork
@@ -778,19 +795,32 @@ func (p *localProvider) ListActionsRuns(_ context.Context, link registry.GitHubL
 // ActionsSuiteFromFork in local mode reads the runs a test leaves in
 // runs-<sha>.json, as the github-mode provider reads GitHub's list, with
 // no cache: a suite none of them names, or a list it can't read, is a
-// fork's.
-func (p *localProvider) ActionsSuiteFromFork(ctx context.Context, link registry.GitHubLink, sha string, suiteID int64) bool {
+// fork's, not known.
+func (p *localProvider) ActionsSuiteFromFork(ctx context.Context, link registry.GitHubLink, sha string, suiteID int64) (fork, known bool) {
+	runs, err := p.ListActionsSuiteRuns(ctx, link, sha, suiteID)
+	if err != nil || len(runs) == 0 {
+		return true, errors.Is(err, ErrActionsForbidden)
+	}
+	for _, run := range runs {
+		fork = fork || runFromFork(run, link)
+	}
+	return fork, true
+}
+
+// ListActionsSuiteRuns in local mode is the runs of runs-<sha>.json in
+// the suite.
+func (p *localProvider) ListActionsSuiteRuns(ctx context.Context, link registry.GitHubLink, sha string, suiteID int64) ([]ActionsRun, error) {
 	runs, err := p.ListActionsRuns(ctx, link, sha)
 	if err != nil {
-		return true
+		return nil, err
 	}
-	found, fork := false, false
+	var out []ActionsRun
 	for _, run := range runs {
 		if run.CheckSuiteID == suiteID {
-			found, fork = true, fork || runFromFork(run, link)
+			out = append(out, run)
 		}
 	}
-	return !found || fork
+	return out, nil
 }
 
 func (p *localProvider) CancelActionsRun(_ context.Context, link registry.GitHubLink, runID int64) error {

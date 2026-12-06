@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/server/githubapp"
@@ -40,7 +41,7 @@ type Receiver struct {
 	repoStats     func(ctx context.Context, ns, name string, stats githubapp.RepoStats)
 	onApplied     func(ns, name string)
 	prRedirect    func(ctx context.Context, ns, name string, pr PullRequest) bool
-	actionsFork   func(ctx context.Context, ns, name, sha string, suiteID int64) bool
+	actionsFork   func(ctx context.Context, ns, name, sha string, suiteID int64) (fork, known bool)
 	actionsCheck  func(ctx context.Context, ns, name string, ck Check)
 	orgMember     func(ctx context.Context, ev OrgMemberEvent) error
 	repoMoved     func(ctx context.Context, ns, name, owner, repo string) error
@@ -71,8 +72,10 @@ func (r *Receiver) WithOrgMembership(fn func(ctx context.Context, ev OrgMemberEv
 // Actions check run's suite ran a fork's code: its workflow run's head
 // repository is not the repo (githubapp.ActionsProvenance). A check_run
 // delivery's suite can't say for Actions, so applyCheck asks it; with none
-// registered, every Actions run is a fork's.
-func (r *Receiver) WithActionsProvenance(fn func(ctx context.Context, ns, name, sha string, suiteID int64) bool) *Receiver {
+// registered, every Actions run is a fork's. known false (GitHub named no
+// run of the suite yet) has applyCheck read the check again later
+// (actionsLookupRetries).
+func (r *Receiver) WithActionsProvenance(fn func(ctx context.Context, ns, name, sha string, suiteID int64) (fork, known bool)) *Receiver {
 	r.actionsFork = fn
 	return r
 }
@@ -577,7 +580,27 @@ func (r *Receiver) applyTagPush(ctx context.Context, ev pushEvent, inst int64) i
 	return 200
 }
 
+// actionsLookupRetries is how long applyCheck waits, in turn, before it
+// reads again a GitHub Actions check run whose suite GitHub named no run
+// of yet. GitHub lists a workflow run a few seconds after it starts, so a
+// run's first events usually find none; until a read does, the run counts
+// as a fork's and answers no check request.
+var actionsLookupRetries = []time.Duration{3 * time.Second, 10 * time.Second, 30 * time.Second}
+
+// actionsRetryTimeout bounds one delayed read of a check run.
+const actionsRetryTimeout = 30 * time.Second
+
 func (r *Receiver) applyCheck(ctx context.Context, repoID, inst int64, ck Check) (int, error) {
+	return r.applyCheckAttempt(ctx, repoID, inst, ck, 0)
+}
+
+// applyCheckAttempt is applyCheck's attempt-th read of ck. A read whose
+// Actions suite had no answer stores the check as a fork's, which fails
+// closed, and reads it again after actionsLookupRetries[attempt], off the
+// delivery worker so other deliveries don't wait. A newer event of the
+// run, or a newer run, wins over the delayed read: the stores keep the
+// newest report.
+func (r *Receiver) applyCheckAttempt(ctx context.Context, repoID, inst int64, ck Check, attempt int) (int, error) {
 	ns, name, ok := r.resolve(ctx, repoID, inst)
 	if !ok {
 		return 200, nil
@@ -587,8 +610,23 @@ func (r *Receiver) applyCheck(ctx context.Context, repoID, inst int64, ck Check)
 		return 200, nil
 	}
 	ck.Namespace, ck.Name = ns, name
+	known := true
 	if ck.ActionsSuiteID != 0 {
-		ck.FromFork = r.actionsFork == nil || r.actionsFork(ctx, ns, name, ck.CommitSHA, ck.ActionsSuiteID)
+		ck.FromFork = true
+		if r.actionsFork != nil {
+			ck.FromFork, known = r.actionsFork(ctx, ns, name, ck.CommitSHA, ck.ActionsSuiteID)
+		}
+	}
+	if !known && attempt < len(actionsLookupRetries) {
+		retry := context.WithoutCancel(ctx)
+		time.AfterFunc(actionsLookupRetries[attempt], func() {
+			ctx, cancel := context.WithTimeout(retry, actionsRetryTimeout)
+			defer cancel()
+			if _, err := r.applyCheckAttempt(ctx, repoID, inst, ck, attempt+1); err != nil {
+				log.WarnContext(ctx, "githubinbound: read an Actions check run again", "repo", ns+"/"+name,
+					"check", ck.CheckName, "attempt", attempt+1, "err", err)
+			}
+		})
 	}
 	if err := r.store.UpsertCheck(ctx, ck); err != nil {
 		return 500, err

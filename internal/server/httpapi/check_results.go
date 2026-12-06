@@ -252,39 +252,61 @@ func (s *Server) recordActionsResult(ctx context.Context, ns, name string, ck gi
 	if lister == nil || (len(asked) == 0 && !s.openDefaultPush(ctx, rec, builders, ck.CommitSHA)) {
 		return
 	}
-	runs, err := lister.ListActionsRuns(ctx, rec.GitHubLink, ck.CommitSHA)
+	runs, err := actionsSuiteRuns(ctx, lister, rec.GitHubLink, ck.CommitSHA, ck.ActionsSuiteID)
 	if err != nil {
 		log.WarnContext(ctx, "ci: list Actions runs", "repo", rec.QualifiedName(), "sha", ck.CommitSHA, "err", err)
 		return
 	}
-	for _, run := range runs {
-		if run.CheckSuiteID != ck.ActionsSuiteID {
-			continue
-		}
-		id, ok := githubactions.RequestOfRunName(run.DisplayTitle)
-		if !ok {
-			return
-		}
-		in, asks := asked[id]
-		if !asks {
-			s.wrongCommitRun(ctx, rec, builders, id, run)
-			return
-		}
-		r, _, expired, err := s.requestedCheck(ctx, *rec, in, id, ck.CommitSHA, ck.CheckName)
-		if err != nil || expired || run.HeadSHA != r.SHA || run.HeadBranch != actionsRunBranch(rec, r, run) {
-			return
-		}
-		row := githubinbound.NeutralRow(ck)
-		if err := s.checkResults().RecordResult(ctx, checks.Result{RequestID: r.ID, CheckName: ck.CheckName, RepoID: rec.ID,
-			IntegrationID: in.ID, CommitSHA: ck.CommitSHA, Outcome: row.Outcome, URL: row.URL, ExternalID: row.ExternalID,
-			StartedAt: row.StartedAt, CompletedAt: row.CompletedAt, UpdatedAt: row.UpdatedAt}); err != nil {
-			log.WarnContext(ctx, "ci: record an Actions result", "repo", rec.QualifiedName(), "request", r.ID, "err", err)
-		} else {
-			s.planAfterResult(ctx, rec, r.ID)
-			s.dropFinishedCheckRef(ctx, rec, in, r.ID)
-		}
+	// A check suite is one workflow run's.
+	if len(runs) == 0 {
 		return
 	}
+	run := runs[0]
+	id, ok := githubactions.RequestOfRunName(run.DisplayTitle)
+	if !ok {
+		return
+	}
+	in, asks := asked[id]
+	if !asks {
+		s.wrongCommitRun(ctx, rec, builders, id, run)
+		return
+	}
+	r, _, expired, err := s.requestedCheck(ctx, *rec, in, id, ck.CommitSHA, ck.CheckName)
+	if err != nil || expired || run.HeadSHA != r.SHA || run.HeadBranch != actionsRunBranch(rec, r, run) {
+		return
+	}
+	row := githubinbound.NeutralRow(ck)
+	if err := s.checkResults().RecordResult(ctx, checks.Result{RequestID: r.ID, CheckName: ck.CheckName, RepoID: rec.ID,
+		IntegrationID: in.ID, CommitSHA: ck.CommitSHA, Outcome: row.Outcome, URL: row.URL, ExternalID: row.ExternalID,
+		StartedAt: row.StartedAt, CompletedAt: row.CompletedAt, UpdatedAt: row.UpdatedAt}); err != nil {
+		log.WarnContext(ctx, "ci: record an Actions result", "repo", rec.QualifiedName(), "request", r.ID, "err", err)
+		return
+	}
+	s.planAfterResult(ctx, rec, r.ID)
+	s.dropFinishedCheckRef(ctx, rec, in, r.ID)
+}
+
+// actionsSuiteRuns is the workflow runs of check suite suiteID on sha:
+// from the commit's list, or, when that does not name the suite yet (GitHub
+// lists a just-started run late), from the suite's own.
+func actionsSuiteRuns(ctx context.Context, lister githubapp.ActionsRunLister, link registry.GitHubLink, sha string, suiteID int64) ([]githubapp.ActionsRun, error) {
+	runs, err := lister.ListActionsRuns(ctx, link, sha)
+	if err != nil {
+		return nil, err
+	}
+	var out []githubapp.ActionsRun
+	for _, run := range runs {
+		if run.CheckSuiteID == suiteID {
+			out = append(out, run)
+		}
+	}
+	if len(out) > 0 {
+		return out, nil
+	}
+	if sl, ok := lister.(githubapp.ActionsSuiteRunLister); ok {
+		return sl.ListActionsSuiteRuns(ctx, link, sha, suiteID)
+	}
+	return nil, nil
 }
 
 // actionsRunBranch is the branch a GitHub builder's run of r ran on if

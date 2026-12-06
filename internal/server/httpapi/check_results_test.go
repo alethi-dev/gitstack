@@ -209,6 +209,55 @@ func TestActionsCheckRunAnswersItsRequest(t *testing.T) {
 	}
 }
 
+// stubSuiteActions is stubActions whose commit list doesn't name the
+// suite runs yet, as GitHub's list lags a just-started run; asked for by
+// its suite, the run is there.
+type stubSuiteActions struct {
+	stubActions
+	suite []githubapp.ActionsRun
+}
+
+func (p stubSuiteActions) ListActionsSuiteRuns(_ context.Context, _ registry.GitHubLink, _ string, suiteID int64) ([]githubapp.ActionsRun, error) {
+	var out []githubapp.ActionsRun
+	for _, run := range p.suite {
+		if run.CheckSuiteID == suiteID {
+			out = append(out, run)
+		}
+	}
+	return out, nil
+}
+
+// A running check whose workflow run the commit's list doesn't name yet
+// still answers its request: the run is read by its suite instead, so the
+// request reads running, not requested, until the run finishes.
+func TestActionsCheckRunAnswersBeforeTheRunsListNamesIt(t *testing.T) {
+	t.Parallel()
+	c, _, main := ciEventsServer(t)
+	ctx := context.Background()
+	linkGitHub(t, c)
+	status, got := c.do(t, "POST", "test-token", "/api/v1/repos/tester/demo/builders", map[string]any{"name": "gha", "kind": "github",
+		"settings": map[string]string{"workflow": "checks.yml"}})
+	if status != 201 {
+		t.Fatalf("create = %d %v", status, got)
+	}
+	id := got["builder"].(map[string]any)["id"].(string)
+	rec, _ := c.srv.repos.Get(ctx, "tester", "demo")
+	req, err := c.srv.RequestChecks(ctx, rec, id, connect.Target{Kind: connect.TargetReview, Review: "R7", SHA: main, Stack: "dana/x"},
+		[]connect.CheckSpec{{Name: "triage"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.srv.ghAppProvider = stubSuiteActions{suite: []githubapp.ActionsRun{
+		{ID: 2, CheckSuiteID: 20, DisplayTitle: "gitstack " + req.ID, HeadBranch: githubapp.CheckRequestBranch(req.ID), HeadSHA: main},
+	}}
+	c.srv.recordActionsResult(ctx, "tester", "demo", githubinbound.Check{Namespace: "tester", Name: "demo", CommitSHA: main,
+		CheckName: "triage", Kind: "check_run", GitHubID: 2000, Status: "in_progress", ActionsSuiteID: 20})
+	res, ok, err := c.srv.checkResults().Result(ctx, req.ID, "triage")
+	if err != nil || !ok || res.Outcome != checks.OutcomeRunning || res.ExternalID != "2000" {
+		t.Fatalf("result = %+v %v %v; want running", res, ok, err)
+	}
+}
+
 // r.checks reads each check only from the builder the base branch's
 // script names: a newer request of the same name from another builder (a
 // review's own advisory check) never replaces it, and a check with no pin

@@ -2,7 +2,10 @@ package githubinbound
 
 import (
 	"context"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // checkRunPayload is a check_run delivery for commit abc123 in repo 4242
@@ -74,16 +77,16 @@ func TestParseCheckRunEventFromFork(t *testing.T) {
 func TestReceiverActionsRunProvenance(t *testing.T) {
 	resolve := func(context.Context, int64, int64) (string, string, bool) { return "acme", "site", true }
 	for name, tc := range map[string]struct {
-		hook func(ctx context.Context, ns, name, sha string, suiteID int64) bool
+		hook func(ctx context.Context, ns, name, sha string, suiteID int64) (bool, bool)
 		fork bool
 	}{
-		"hook answers fork": {func(_ context.Context, ns, name, sha string, suiteID int64) bool {
+		"hook answers fork": {func(_ context.Context, ns, name, sha string, suiteID int64) (bool, bool) {
 			if ns != "acme" || name != "site" || sha != "abc123" || suiteID != 200 {
 				t.Errorf("lookup of %s/%s %s suite %d; want acme/site abc123 suite 200", ns, name, sha, suiteID)
 			}
-			return true
+			return true, true
 		}, true},
-		"hook answers own": {func(context.Context, string, string, string, int64) bool { return false }, false},
+		"hook answers own": {func(context.Context, string, string, string, int64) (bool, bool) { return false, true }, false},
 		"no hook":          {nil, true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -102,15 +105,95 @@ func TestReceiverActionsRunProvenance(t *testing.T) {
 	}
 }
 
+// A run whose suite GitHub doesn't list yet is stored as a fork's, then
+// read again after a short wait, off the delivery: once the lookup knows
+// the suite, the run is stored as the repo's own and handed to the check
+// request callback. A lookup that never answers stops after the last
+// retry.
+func TestReceiverReadsAnUnlistedActionsRunAgain(t *testing.T) {
+	old := actionsLookupRetries
+	actionsLookupRetries = []time.Duration{10 * time.Millisecond, 10 * time.Millisecond}
+	t.Cleanup(func() { actionsLookupRetries = old })
+	resolve := func(context.Context, int64, int64) (string, string, bool) { return "acme", "site", true }
+	for name, tc := range map[string]struct {
+		listedAfter int32 // lookups that find no run before GitHub lists it; 0 = never
+		want        []bool
+	}{
+		"listed on the second read": {1, []bool{true, false}},
+		"never listed":              {0, []bool{true, true, true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var lookups atomic.Int32
+			store := &capturingCheckStore{}
+			r := NewReceiver("secret", store, resolve)
+			r.WithActionsProvenance(func(context.Context, string, string, string, int64) (bool, bool) {
+				if n := lookups.Add(1); tc.listedAfter > 0 && n > tc.listedAfter {
+					return false, true
+				}
+				return true, false
+			})
+			var handed []bool
+			var mu sync.Mutex
+			r.WithActionsCheck(func(_ context.Context, _, _ string, ck Check) {
+				mu.Lock()
+				defer mu.Unlock()
+				handed = append(handed, ck.FromFork)
+			})
+			if status, err := r.Process(context.Background(), "check_run", []byte(checkRunPayloadBy("github-actions", forkActionsSuite))); status != 200 || err != nil {
+				t.Fatalf("process = %d %v", status, err)
+			}
+			deadline := time.Now().Add(5 * time.Second)
+			for store.count() < len(tc.want) && time.Now().Before(deadline) {
+				time.Sleep(5 * time.Millisecond)
+			}
+			time.Sleep(50 * time.Millisecond) // no read past the last retry
+			got := store.forks()
+			if len(got) != len(tc.want) {
+				t.Fatalf("stored fork marks %v; want %v", got, tc.want)
+			}
+			for i := range got {
+				if got[i] != tc.want[i] {
+					t.Fatalf("stored fork marks %v; want %v", got, tc.want)
+				}
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if len(handed) != len(tc.want) || handed[len(handed)-1] != tc.want[len(tc.want)-1] {
+				t.Fatalf("handed to the check callback %v; want %v", handed, tc.want)
+			}
+		})
+	}
+}
+
 // capturingCheckStore keeps every check written.
 type capturingCheckStore struct {
 	Store
+	mu  sync.Mutex
 	got []Check
 }
 
 func (c *capturingCheckStore) UpsertCheck(_ context.Context, ck Check) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.got = append(c.got, ck)
 	return nil
+}
+
+func (c *capturingCheckStore) count() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.got)
+}
+
+// forks is the fork mark of each check written, in order.
+func (c *capturingCheckStore) forks() []bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]bool, len(c.got))
+	for i, ck := range c.got {
+		out[i] = ck.FromFork
+	}
+	return out
 }
 
 // A commit status carries no provenance; it is never marked from a fork.

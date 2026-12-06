@@ -42,7 +42,7 @@ func TestForkCheckRunDoesNotSatisfyRequiredCheck(t *testing.T) {
 		func(context.Context, int64, int64) (string, string, bool) { return "tester", "demo", true })
 	// The workflow run lookup: suite 100 ran the fork's commit, suite 200
 	// the repo's.
-	recv.WithActionsProvenance(func(_ context.Context, _, _, _ string, suiteID int64) bool { return suiteID != 200 })
+	recv.WithActionsProvenance(func(_ context.Context, _, _, _ string, suiteID int64) (bool, bool) { return suiteID != 200, true })
 
 	if status, err := recv.Process(ctx, "check_run", checkRunEvent("1", l.c1, "ivan/normalize-tmp")); err != nil || status != 200 {
 		t.Fatalf("fork check_run = %d %v", status, err)
