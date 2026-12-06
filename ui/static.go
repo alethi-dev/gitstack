@@ -309,6 +309,15 @@ var DashboardCardsJS string
 //go:embed static/dashboard-fit.js
 var DashboardFitJS string
 
+// DashboardLiveJS redraws the dashboard's Reviews rows whose checks or
+// reviews change, from the viewer's own event stream: it fetches just
+// those rows and swaps each in by id. Served at /static/dashboard-live.js
+// from the dashboard. External + same-origin, so it runs under CSP
+// script-src 'self'.
+//
+//go:embed static/dashboard-live.js
+var DashboardLiveJS string
+
 // PinnedJS is the dashboard's Customize popover for pinned repositories:
 // filtering, the six-pin cap, reordering, and discarding unsaved edits.
 // Served at /static/pinned.js from the dashboard; its listeners are

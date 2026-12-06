@@ -62,3 +62,40 @@ func TestStacksJSListensForEveryKnownEvent(t *testing.T) {
 		}
 	}
 }
+
+// dashboard-live.js listens for the events that change a Reviews row by
+// name; each must be one the web client's SSE bus knows
+// (widgets/shared/sse.ts KNOWN_EVENTS), or it would never arrive.
+func TestDashboardLiveJSListensForKnownEvents(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("widgets", "shared", "sse.ts"))
+	if err != nil {
+		t.Fatalf("read sse.ts: %v", err)
+	}
+	ts := string(b)
+	start := strings.Index(ts, "const KNOWN_EVENTS = [")
+	end := strings.Index(ts, "] as const")
+	if start < 0 || end < start {
+		t.Fatal("sse.ts: KNOWN_EVENTS array literal not found - update this test's markers")
+	}
+	known := ts[start:end]
+	js := DashboardLiveJS
+	from := strings.Index(js, "var EVENTS = [")
+	to := strings.Index(js[from:], "];")
+	if from < 0 || to < 0 {
+		t.Fatal("dashboard-live.js: EVENTS array literal not found - update this test's markers")
+	}
+	names := regexp.MustCompile(`"([a-z_.]+)"`).FindAllStringSubmatch(js[from:from+to], -1)
+	if len(names) == 0 {
+		t.Fatal("dashboard-live.js: no event names parsed")
+	}
+	for _, m := range names {
+		if !strings.Contains(known, `"`+m[1]+`"`) {
+			t.Errorf("dashboard-live.js listens for %q, which sse.ts KNOWN_EVENTS lacks", m[1])
+		}
+	}
+	for _, quiet := range []string{"comment.created", "thread.resolved"} {
+		if strings.Contains(js[from:from+to], `"`+quiet+`"`) {
+			t.Errorf("dashboard-live.js redraws rows on %q, which changes nothing a row shows", quiet)
+		}
+	}
+}

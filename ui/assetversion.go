@@ -46,6 +46,7 @@ var pageScripts = map[string]string{
 	"issues.js":          IssuesJS,
 	"dashboard-cards.js": DashboardCardsJS,
 	"dashboard-fit.js":   DashboardFitJS,
+	"dashboard-live.js":  DashboardLiveJS,
 	"pinned.js":          PinnedJS,
 	"debug-info.js":      DebugInfoJS,
 	"server-error.js":    ServerErrorJS,

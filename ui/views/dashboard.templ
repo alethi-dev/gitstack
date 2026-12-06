@@ -53,6 +53,9 @@ templ Dashboard(d DashboardPageData) {
 			</div>
 			<script src={ ui.AssetURL("dashboard-cards.js") } defer></script>
 			<script src={ ui.AssetURL("dashboard-fit.js") } defer></script>
+			if !d.DemoMode {
+				<script src={ ui.AssetURL("dashboard-live.js") } defer></script>
+			}
 			if d.Pinned != nil && !d.DemoMode {
 				<script src={ ui.AssetURL("pinned.js") } defer></script>
 			}
