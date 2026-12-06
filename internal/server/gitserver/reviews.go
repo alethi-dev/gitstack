@@ -174,6 +174,12 @@ type ReviewReads interface {
 	// reqs[i]'s reviews at index i. A repo that cannot be read fails the
 	// call; the caller then reads each repo's own.
 	SignalsOf(ctx context.Context, reqs []SignalsRequest) ([]map[string]ReviewSignals, error)
+	// LandedReviewsOf returns, for each request, the repo's reviews that
+	// landed as its commit (ListReviews with Filter{Status: landed,
+	// LandedCommitSHA}), at the same index, in one read for them all: the
+	// dashboard's base tips that a land made. A repo that cannot be read
+	// fails the call.
+	LandedReviewsOf(ctx context.Context, reqs []LandedRequest) ([][]ReviewRecord, error)
 	// ReviewActivity returns, for many reviews of one repo in one read,
 	// what their op logs say about when each last moved and who commented
 	// or approved (store.OpActivity). A review with no ops maps to
@@ -441,6 +447,13 @@ type ReviewSignals struct {
 type SignalsRequest struct {
 	Repo      RepoID
 	ReviewIDs []string
+}
+
+// LandedRequest is one repo's commit whose landed reviews LandedReviewsOf
+// reads.
+type LandedRequest struct {
+	Repo RepoID
+	SHA  string
 }
 
 // ReviewIndex is every review of a repo, for search.

@@ -168,6 +168,49 @@ func (s *Server) SignalsOf(ctx context.Context, reqs []gitserver.SignalsRequest)
 	return out, nil
 }
 
+// LandedReviewsOf implements gitserver.ReviewReads: every repo's landed
+// reviews in one query (store.RepoAdmin.LandedRecordsOf), or each repo's
+// own list when that cannot be made.
+func (s *Server) LandedReviewsOf(ctx context.Context, reqs []gitserver.LandedRequest) ([][]gitserver.ReviewRecord, error) {
+	ctx, endSpan := tracing.Start(ctx, "gitserver.LandedReviewsOf", attribute.Int("repos", len(reqs)))
+	defer endSpan()
+	out := make([][]gitserver.ReviewRecord, len(reqs))
+	if len(reqs) == 0 {
+		return out, nil
+	}
+	if admin := store.RepoAdmins(); admin != nil {
+		srs := make([]store.Repo, len(reqs))
+		shas := make([]string, len(reqs))
+		ok := true
+		for i, req := range reqs {
+			bare, err := s.path(req.Repo)
+			if err != nil {
+				ok = false
+				break
+			}
+			srs[i], shas[i] = store.Repo{ID: req.Repo.ID, Bare: bare}, req.SHA
+		}
+		if ok {
+			recs, err := admin.LandedRecordsOf(ctx, srs, shas)
+			if err == nil && len(recs) == len(reqs) {
+				for i := range reqs {
+					out[i] = reviewRecords(recs[i])
+				}
+				return out, nil
+			}
+			log.DebugContext(ctx, "landed reviews: read each repo's own", "err", err)
+		}
+	}
+	for i, req := range reqs {
+		recs, err := s.ListReviews(ctx, req.Repo, store.Filter{Status: store.StatusLanded, LandedCommitSHA: req.SHA})
+		if err != nil {
+			return nil, err
+		}
+		out[i] = recs
+	}
+	return out, nil
+}
+
 // toReviewSignals is states as the contract's signals.
 func toReviewSignals(states map[string]projection.Signals) map[string]gitserver.ReviewSignals {
 	out := make(map[string]gitserver.ReviewSignals, len(states))

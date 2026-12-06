@@ -9,8 +9,9 @@ import (
 )
 
 // Reads over many repos at once (store.RepoAdmin): the open records, the
-// stack descriptions and the review summaries of every repo a dashboard
-// shows, one query each rather than one per repo. Each reads by repo key,
+// stack descriptions, the review summaries and the reviews that landed as
+// the base tips of every repo a dashboard shows, one query each rather
+// than one per repo. Each reads by repo key,
 // as the repos' own readers do.
 
 // openRecords reads the open records of each of keys, by key, in review
@@ -161,6 +162,46 @@ func (db *DB) reviewSummaries(ctx context.Context, keys []string, nums []int32) 
 	return out, nil
 }
 
+// landedRecords reads the records of the reviews that landed as the
+// commit shas[i] in the repo keys[i], by key and then commit, in review
+// number order. A pair named twice is read once.
+func (db *DB) landedRecords(ctx context.Context, keys, shas []string) (map[string]map[string][]store.Record, error) {
+	out := map[string]map[string][]store.Record{}
+	if len(keys) == 0 {
+		return out, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, db.queryTimeout)
+	defer cancel()
+	rows, err := db.pool.Query(ctx, `SELECT r.repo_id, `+recordSelect+`
+		 FROM (SELECT DISTINCT u.repo_id, u.sha FROM unnest($1::text[], $2::text[]) AS u(repo_id, sha)) AS w
+		 JOIN reviews r ON r.repo_id = w.repo_id AND r.landed_commit_sha = w.sha
+		 WHERE r.status = $3
+		 ORDER BY r.repo_id, r.num`, keys, shas, store.StatusLanded)
+	if err != nil {
+		return nil, transient(fmt.Errorf("reviewdb: landed records: %w", err))
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key string
+		x, err := scanRecordKeyed(rows, &key)
+		if err != nil {
+			return nil, transient(fmt.Errorf("reviewdb: landed records: %w", err))
+		}
+		rev, err := decodeRecord(reviewID(x.num), x)
+		if err != nil {
+			return nil, err
+		}
+		if out[key] == nil {
+			out[key] = map[string][]store.Record{}
+		}
+		out[key][x.landed] = append(out[key][x.landed], store.Record{Review: rev, Version: version(x.v)})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, transient(fmt.Errorf("reviewdb: landed records: %w", err))
+	}
+	return out, nil
+}
+
 // OpenRecords implements store.RepoAdmin.
 func (c *Conn) OpenRecords(ctx context.Context, repos []store.Repo) ([][]store.Record, error) {
 	keys, db, err := c.keyedMany(repos)
@@ -214,6 +255,26 @@ func (c *Conn) ReadyLinesOf(ctx context.Context, repos []store.Repo) ([]map[stri
 		if out[i] == nil {
 			out[i] = map[string]string{}
 		}
+	}
+	return out, nil
+}
+
+// LandedRecordsOf implements store.RepoAdmin.
+func (c *Conn) LandedRecordsOf(ctx context.Context, repos []store.Repo, shas []string) ([][]store.Record, error) {
+	if len(shas) != len(repos) {
+		return nil, fmt.Errorf("reviewdb: landed records: %d repos and %d commits", len(repos), len(shas))
+	}
+	keys, db, err := c.keyedMany(repos)
+	if err != nil {
+		return nil, err
+	}
+	byKey, err := db.landedRecords(ctx, keys, shas)
+	if err != nil {
+		return nil, err
+	}
+	out := make([][]store.Record, len(keys))
+	for i, key := range keys {
+		out[i] = byKey[key][shas[i]]
 	}
 	return out, nil
 }

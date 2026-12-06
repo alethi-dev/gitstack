@@ -52,6 +52,11 @@ type RepoAdmin interface {
 	// ReviewSummariesOf returns, for each repo, Reader.ReviewSummaries of
 	// the review ids at the same index, in one read for them all.
 	ReviewSummariesOf(ctx context.Context, repos []Repo, reviewIDs [][]string) ([]map[string]Summary, error)
+	// LandedRecordsOf returns, for each repo, the records of its reviews
+	// that landed as the commit at the same index (ListReviewRecords with
+	// Filter{Status: StatusLanded, LandedCommitSHA}), in one read for
+	// them all.
+	LandedRecordsOf(ctx context.Context, repos []Repo, shas []string) ([][]Record, error)
 }
 
 // repoAdmin is the installed RepoAdmin.

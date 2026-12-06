@@ -94,3 +94,60 @@ func TestManyRepoReads(t *testing.T) {
 		}
 	}
 }
+
+// TestLandedRecordsOf pins the landed lookup over many repos to each
+// repo's own: the reviews that landed as a commit, read for two repos
+// together, are what each repo's handle lists for that commit, and a
+// commit no review landed as reads none.
+func TestLandedRecordsOf(t *testing.T) {
+	ctx := context.Background()
+	db := testDB(t)
+	type repo struct {
+		key, landed string
+		h           *store.Handle
+	}
+	var repos []repo
+	for range 2 {
+		b, key := newRepo(t)
+		h := store.NewHandle(b)
+		landed := randomSHA(t)
+		if err := store.Apply(ctx, h, func(w store.Writer) error {
+			for n, status := range []string{store.StatusLanded, store.StatusOpen, store.StatusLanded} {
+				rev := &store.Review{ReviewID: fmt.Sprintf("R%d", n+1), Repo: "app", BranchName: "feat", Status: status,
+					AuthorULID: ulid.Make().String(), DefaultMergeKind: store.MergeKindSquash, CreatedAt: "2026-10-20T10:00:00Z",
+					Patchsets: []store.Patchset{{Num: 1, TipSHA: randomSHA(t), CommitSHAs: []string{randomSHA(t)}}}}
+				if status == store.StatusLanded {
+					rev.LandedCommitSHA = randomSHA(t)
+					if n == 0 {
+						rev.LandedCommitSHA = landed
+					}
+				}
+				if _, err := w.SaveReview(ctx, rev, ""); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		repos = append(repos, repo{key: key, landed: landed, h: h})
+	}
+	keys := []string{repos[0].key, repos[1].key, repos[0].key, repos[0].key}
+	shas := []string{repos[0].landed, repos[1].landed, randomSHA(t), repos[0].landed}
+	got, err := db.landedRecords(ctx, keys, shas)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range repos {
+		want, err := r.h.ListReviewRecords(ctx, store.Filter{Status: store.StatusLanded, LandedCommitSHA: r.landed})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(want) != 1 || !reflect.DeepEqual(got[r.key][r.landed], want) {
+			t.Errorf("landed as %s in %s = %+v, want %+v", r.landed, r.key, got[r.key][r.landed], want)
+		}
+		if len(got[r.key]) != 1 {
+			t.Errorf("landed commits read for %s = %d, want 1", r.key, len(got[r.key]))
+		}
+	}
+}
