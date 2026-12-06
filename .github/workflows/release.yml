@@ -173,10 +173,12 @@ jobs:
         continue-on-error: ${{ inputs.dry_run }}
         run: go run ./cmd/releasetool keys
 
-      # ci.yml runs the same build and tests on every main push, so a
-      # commit whose ci passed on main is not tested again. Only a passing
-      # push or manual run counts, as for a deploy (cmd/proddeploy). A
-      # commit without one, such as a dry run from a branch, runs them here.
+      # ci.yml runs the same build and tests on main after every land (the
+      # checks .gitstack/policy.star's push(p) asks for), so a commit whose
+      # ci passed on main is not tested again. Only a passing dispatched
+      # run (GitStack's request, or one by hand) or an older push run
+      # counts, as for a deploy (cmd/proddeploy). A commit without one, such
+      # as a dry run from a branch, runs them here.
       - name: Did ci pass on this commit
         id: ci
         env:

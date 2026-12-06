@@ -48,11 +48,7 @@ func TestWebhookBuilderEndToEnd(t *testing.T) {
 	mustGS(t, clone, "push")
 	reviewCreate(t, clone, "HEAD~1..HEAD", "add a")
 	mustGS(t, clone, "push")
-	tip := serverReviewTip(t, repo, "R1")
-
-	if status, r := landAPI(t, repo, "R1"); status != 409 || r.Error.Code != "checks_started" || r.Error.Details["tip_sha"] != tip {
-		t.Fatalf("first land = %d %+v", status, r)
-	}
+	tip := landAsksForChecks(t, repo, "R1")
 	d := waitDeliveries(t, &mu, &deliveries, 1)[0]
 	var payload struct {
 		Request string `json:"request"`

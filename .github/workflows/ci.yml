@@ -1,19 +1,40 @@
 name: ci
 
+# GitStack asks for this workflow's checks: .gitstack/policy.star names
+# each one (check(name, by = "gha")), and the repo's gha builder (GitHub
+# Actions, this file) dispatches it with the request. review(r) asks for
+# the pre-land checks on a stack's tip at its ready line; push(p) asks for
+# them again on main after each land, with the main-only ones
+# (docs/design/2026-12-05-policy-star-checks.md). Each job is a check of the
+# same name and runs only when the request lists it. Only a run a request
+# started gates a land or reverts one, so nothing else starts this workflow
+# on a commit: no push or pull_request trigger, since the GitHub mirror
+# pushes every branch and main there and each push would start a run that
+# counts for nothing.
+#
+# A dispatch with no checks input (a person's Run workflow, or
+# `gh workflow run ci --ref main`) runs what main ran before requests: every
+# Go job, plus e2e and vulncheck on main. cmd/proddeploy counts it, so a
+# commit main's push(p) never ran on can still be made deployable by hand.
 on:
   workflow_dispatch:
-  pull_request:
-  # Pushes run CI only on main (the post-land boundary check that autorevert
-  # watches) and on gitstack/ci/<review-id>, the branches `gs review ci` pushes
-  # to test a lower review of a stack. A review branch gets CI when it is about
-  # to land: GitStack starts this workflow on the branch (workflow_dispatch,
-  # .gitstack/policy.toml [checks] dispatch) when a land, automerge, or
-  # `gs checks run` needs checks the tip has not run, so a review is tested
-  # once before landing instead of on every push.
-  push:
-    branches:
-      - main
-      - "gitstack/ci/**"
+    inputs:
+      request:
+        description: "Check request id (GitStack sets it)"
+        type: string
+        default: ""
+      checks:
+        description: 'Checks to run, a JSON list such as ["lint"]; empty runs the default set'
+        type: string
+        default: ""
+      target:
+        description: "What the request checks: batch, review or push"
+        type: string
+        default: ""
+      review:
+        description: "The review of a per-review request"
+        type: string
+        default: ""
   # Advisory scanning is time-driven, not commit-driven: the vuln DB is fetched
   # live, so the same tree yields a different answer tomorrow. Running it per
   # push re-scanned an unchanged dependency set ~240x a month; a daily run
@@ -21,22 +42,23 @@ on:
   schedule:
     - cron: "17 6 * * *"
 
+# GitStack ties a run to its request by this name ("gitstack <request>").
+# A run without one (scheduled, or by hand) keeps the workflow's name.
+run-name: ${{ inputs.request && format('gitstack {0}', inputs.request) || github.workflow }}
+
 concurrency:
-  # The scheduled scan gets its own group: it runs against refs/heads/main, so
-  # sharing main's group would let a land burst cancel the nightly advisory run.
+  # One group per request: GitStack cancels the requests it no longer wants
+  # (an older main commit once a newer land asks again, unless auto-revert
+  # still waits on it), so GitHub must not cancel one on its own. A run
+  # without a request groups by event and ref, so the scheduled scan never
+  # shares a group with a run by hand.
   #
-  # A re-run (run_attempt above 1: GitStack re-running a red main commit's
-  # failed jobs to rule out a flake, or a person pressing Re-run) gets a group
-  # of its own too, keyed by its commit. In main's group it would cancel the
-  # tip's run (a commit deploys only once a ci run of it succeeded, see
-  # deploy.yml), and the next land would cancel it in turn. A first attempt
-  # has no suffix, so pushes and land bursts share one group and cancel each
-  # other exactly as before. run_attempt is a string, hence the quoted '1'.
-  group: ci-${{ github.event_name == 'schedule' && 'schedule' || github.ref }}${{ github.run_attempt != '1' && format('-rerun-{0}', github.sha) || '' }}
-  # Landing a stack pushes main once per review, seconds apart, so per-commit
-  # main runs pile up on near-identical trees; roughly 40% of main runs were
-  # superseded within five minutes. Only a ref's newest tip is worth testing,
-  # and the newest tip of a land burst is the post-land boundary we care about.
+  # A re-run (run_attempt above 1: GitStack's auto-revert re-running a red
+  # main commit's failed jobs to rule out a flake, or a person pressing
+  # Re-run) gets a group of its own too, keyed by its commit, so it never
+  # cancels a first attempt or is cancelled by one. run_attempt is a string,
+  # hence the quoted '1'.
+  group: ci-${{ inputs.request || format('{0}-{1}', github.event_name, github.ref) }}${{ github.run_attempt != '1' && format('-rerun-{0}', github.sha) || '' }}
   cancel-in-progress: true
 
 # Test repos are throwaway: skip git's fsync in every job (the server's own git
@@ -45,6 +67,9 @@ env:
   GIT_CONFIG_COUNT: "1"
   GIT_CONFIG_KEY_0: core.fsync
   GIT_CONFIG_VALUE_0: none
+  # The request's target kind (batch, review, push), which ci-scope.sh reads
+  # to tell main's push(p) run from a run by hand. Empty without a request.
+  GITSTACK_TARGET: ${{ inputs.target }}
 
 # actions: read lets ci-scope.sh look up main's last succeeded run and the
 # runs that already tested a commit's tree.
@@ -54,7 +79,7 @@ permissions:
 
 jobs:
   build-and-test:
-    if: github.event_name != 'schedule'
+    if: contains(fromJSON(inputs.checks || '[]'), 'build-and-test') || (github.event_name == 'workflow_dispatch' && !inputs.checks)
     runs-on: blacksmith-4vcpu-ubuntu-2404
     # The storage core's tests (internal/storage) need a Postgres; each test
     # package makes a database of its own on it (internal/storage/pgtest).
@@ -112,15 +137,15 @@ jobs:
         with:
           # Full history, so the scope step can diff against older commits.
           fetch-depth: 0
-      # Docs-only pushes skip the steps below but the job still runs and
+      # Docs-only changes skip the steps below but the job still runs and
       # reports success: the land gate needs this check present and green,
       # and deploy.yml deploys only a commit whose whole run succeeded. Fails
       # open: if the step errors, the output is unset and every step runs.
       # Since it fails open, its own failure never hides a test's, so it is
       # named as setup for GitStack's auto-revert like the install steps.
-      # --reuse-tested-tree: a main push whose exact tree already passed
-      # (normally on the review branch, before the land) skips the same way;
-      # see ci-scope.sh. lint and git-probes pass it too; e2e does not.
+      # --reuse-tested-tree: main's push(p) run, when the job already passed
+      # on its exact tree (normally the batch run before the land), skips
+      # the same way; see ci-scope.sh. Every Go job passes it; e2e does not.
       - name: "Setup: Scope"
         id: scope
         continue-on-error: true
@@ -289,7 +314,7 @@ jobs:
   # packages. Restore-only: build-and-test is the single writer of both
   # Go caches.
   integration:
-    if: github.event_name != 'schedule'
+    if: contains(fromJSON(inputs.checks || '[]'), 'integration') || (github.event_name == 'workflow_dispatch' && !inputs.checks)
     runs-on: blacksmith-4vcpu-ubuntu-2404
     env:
       GOCACHEPROG: ""
@@ -388,7 +413,7 @@ jobs:
   # minute, while the UI half runs in about 30s. One job on the small runner
   # costs less and finishes well inside build-and-test's time.
   lint:
-    if: github.event_name != 'schedule'
+    if: contains(fromJSON(inputs.checks || '[]'), 'lint') || (github.event_name == 'workflow_dispatch' && !inputs.checks)
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v6
@@ -396,7 +421,7 @@ jobs:
         with:
           # Full history, so the scope step can diff against older commits.
           fetch-depth: 0
-      # Docs-only pushes skip the steps below but the job still runs and
+      # Docs-only changes skip the steps below but the job still runs and
       # reports success: the land gate needs this check present and green,
       # and deploy.yml deploys only a commit whose whole run succeeded. Fails
       # open: if the step errors, the output is unset and every step runs.
@@ -408,8 +433,8 @@ jobs:
         run: bash .github/ci-scope.sh --reuse-tested-tree
       # The secret scan: gitleaks over every tracked file, on its default
       # rules and the allowlist in .gitleaks.toml. It runs on docs-only
-      # pushes too, since a secret can land in any file. Pinned like the
-      # linters, so a new rule set never fails a push on its own.
+      # changes too, since a secret can land in any file. Pinned like the
+      # linters, so a new rule set never fails a run on its own.
       - name: Secret scan
         timeout-minutes: 5
         run: bash .github/secret-scan.sh
@@ -487,17 +512,18 @@ jobs:
   # skip on the runner's own newer git, so build-and-test never runs them.
   # Here a probe fails instead of skipping when the git is not the pinned one.
   # Needs only the standard library and Docker, so it is a small runner and
-  # well under a minute after setup. Docs-only pushes skip it like the other
-  # jobs. Not a required check, but a red push or manual run on main blocks
-  # the deploy (deploy.yml).
+  # well under a minute after setup. Docs-only changes skip it like the
+  # other jobs. Main's push(p) asks for it, without revert, so a red run on
+  # main blocks the deploy (deploy.yml) but never a land.
   #
   # It also runs on the daily schedule, which adds a check that Debian has no
   # newer git than the pin and still has the pinned one, so a git security
   # update or a vanished package shows up within a day rather than at a
   # deploy. Only the scheduled run does that check: a newer Debian git says
   # nothing about the commit, and deploys ignore scheduled runs
-  # (cmd/proddeploy counts push and workflow_dispatch runs only).
+  # (cmd/proddeploy counts workflow_dispatch and push runs only).
   git-probes:
+    if: contains(fromJSON(inputs.checks || '[]'), 'git-probes') || (github.event_name == 'workflow_dispatch' && !inputs.checks) || github.event_name == 'schedule'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v6
@@ -535,12 +561,11 @@ jobs:
         run: bash .github/git-probes.sh --newer
 
   # Deliberately non-blocking (no check() in .gitstack/policy.star): a new upstream
-  # advisory must not wedge landing. Scheduled + on-demand only, never per push.
-  # On demand means a manual run on main: GitStack starts this workflow on a
-  # review branch when a land needs checks (policy.toml [checks] dispatch), and
-  # those runs need only the required checks.
+  # advisory must not wedge landing. Scheduled + on-demand only, never per land.
+  # On demand means a run by hand on main with no checks input, or a request
+  # that lists it.
   vulncheck:
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    if: contains(fromJSON(inputs.checks || '[]'), 'vulncheck') || (github.event_name == 'workflow_dispatch' && !inputs.checks && github.ref == 'refs/heads/main') || github.event_name == 'schedule'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v6
@@ -575,17 +600,15 @@ jobs:
       - name: bun audit (ui)
         run: cd ui && bun install --frozen-lockfile && bun audit --prod --audit-level=high
 
-  # Runs on pushes to main, and on any branch by manual dispatch
-  # (gh workflow run ci --ref <branch>). e2e doesn't gate landing, but on main
-  # it gates the deploy: deploy.yml deploys only a commit whose ci run
-  # succeeded, every job included. Run on every branch push it was a quarter
-  # of CI spend, and a path filter would not help since most stacks touch ui/. Agents run
-  # `mage ui e2e` once before landing a stack instead (AGENTS.md). A docs-only
-  # main push skips it like the Go jobs (ci-scope.sh).
-  # Main only, for manual runs too: a run GitStack starts on a review branch
-  # (see vulncheck) needs only the required checks.
+  # Main's push(p) asks for it after each land, without revert; a run by
+  # hand with no checks input runs it on main only. e2e doesn't gate landing,
+  # but on main it gates the deploy: deploy.yml deploys only a commit whose
+  # ci run succeeded, every job included. Run on every branch push it was a
+  # quarter of CI spend, and a path filter would not help since most stacks
+  # touch ui/. Agents run `mage ui e2e` once before landing a stack instead
+  # (AGENTS.md). A docs-only land skips it like the Go jobs (ci-scope.sh).
   e2e:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    if: contains(fromJSON(inputs.checks || '[]'), 'e2e') || (github.event_name == 'workflow_dispatch' && !inputs.checks && github.ref == 'refs/heads/main')
     runs-on: blacksmith-4vcpu-ubuntu-2404
     # The e2e server keeps its review data in Postgres, which has no other
     # backend, so this job needs the same Postgres as build-and-test.

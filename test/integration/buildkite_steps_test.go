@@ -21,11 +21,7 @@ func TestBuildkiteStepChecksGateTheLand(t *testing.T) {
 	reviewCreate(t, clone, "HEAD~1..HEAD", "add a")
 	mustGS(t, clone, "push")
 
-	status, r := landAPI(t, repo, "R1")
-	if status != 409 || r.Error.Code != "checks_started" {
-		t.Fatalf("first land = %d %+v", status, r)
-	}
-	build := startedBuild(t, r)
+	build := newestBuild(t, landAsksForChecks(t, repo, "R1"))
 	setJob := func(key, state string) {
 		t.Helper()
 		fakeForm(t, "/job", url.Values{"org": {"sandbox"}, "pipeline": {"ci"}, "number": {build}, "key": {key}, "state": {state}})

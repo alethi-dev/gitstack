@@ -29,8 +29,10 @@ type workflowRun struct {
 	RunAttempt int    `json:"run_attempt"`
 }
 
-// ciEvents are the ci runs on main that test the commit: a push, or a
-// person running ci on main by hand. A scheduled run only scans
+// ciEvents are the ci runs on main that test the commit: a dispatch, which
+// is GitStack's request for main's push(p) checks after a land
+// (.gitstack/policy.star) or a person running ci on main by hand, and the
+// push runs ci.yml started before requests. A scheduled run only scans
 // dependencies, so its success says nothing about the commit.
 var ciEvents = map[string]bool{"push": true, "workflow_dispatch": true}
 

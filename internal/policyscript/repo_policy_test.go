@@ -8,14 +8,15 @@ import (
 )
 
 // GitStack's own .gitstack/policy.star asks what policy.toml asked (the
-// three required checks, the CLA on a lane, no LGTM) and adds its rules on
-// migrations and query files.
+// three required checks, from the gha builder, the CLA on a lane, no LGTM,
+// owners may land past the rules) and adds its rules on migrations and
+// query files.
 func TestRepoPolicyStar(t *testing.T) {
 	src, err := os.ReadFile("../../.gitstack/policy.star")
 	if err != nil {
 		t.Fatal(err)
 	}
-	checks := []string{`check("build-and-test")`, `check("integration")`, `check("lint")`}
+	checks := []string{`check("build-and-test", by = "gha")`, `check("integration", by = "gha")`, `check("lint", by = "gha")`}
 	const queries = "internal/server/db/queries/repos.sql"
 	const migration = "internal/server/db/migrations/00041_x.sql"
 	for _, tt := range []struct {
@@ -65,6 +66,48 @@ func TestRepoPolicyStar(t *testing.T) {
 			want := slices.Concat(checks, tt.extra)
 			if !slices.Equal(got, want) {
 				t.Fatalf("requirements = %q; want %q", got, want)
+			}
+			if res.OwnersBypass == nil || !*res.OwnersBypass {
+				t.Fatalf("OwnersBypass = %v, want true", res.OwnersBypass)
+			}
+		})
+	}
+}
+
+// Main after a land asks gha for the three pre-land checks again, each
+// reverting the land when red (policy.toml's on_red default), and for the
+// main-only git-probes and e2e, which gate the deploy without reverting.
+// Other branches and tags run nothing.
+func TestRepoPolicyStarPush(t *testing.T) {
+	src, err := os.ReadFile("../../.gitstack/policy.star")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := Compile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		kind, ref string
+		want      []string
+	}{
+		{PushBase, "refs/heads/main", []string{
+			`check("build-and-test", by = "gha", on_fail = "revert")`, `check("integration", by = "gha", on_fail = "revert")`,
+			`check("lint", by = "gha", on_fail = "revert")`, `check("git-probes", by = "gha")`, `check("e2e", by = "gha")`}},
+		{PushBranch, "refs/heads/staging", nil},
+		{PushTag, "refs/tags/v1.0.0", nil},
+	} {
+		t.Run(tt.kind, func(t *testing.T) {
+			res, err := p.RunPush(context.Background(), PushInput{Ref: tt.ref, Kind: tt.kind, SHA: "c3d4"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, r := range res.Requirements {
+				got = append(got, r.String())
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("push(p) = %q; want %q", got, tt.want)
 			}
 		})
 	}

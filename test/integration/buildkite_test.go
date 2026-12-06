@@ -89,6 +89,27 @@ func landAPI(t *testing.T, repo, reviewID string) (int, landRefusal) {
 	return status, r
 }
 
+// landAsksForChecks lands reviewID, the top of a draft stack whose checks
+// have not run, and answers the tip they were asked for. The land raises
+// the ready line to reviewID (ready_raised), and that raise is what asks:
+// the land asks itself (checks_started, naming the tip), or a policy
+// evaluation an earlier push queued runs between the raise and the land's
+// gate, sees reviewID ready and asks first (checks_pending). Which one
+// wins is a race; both are this land's request.
+func landAsksForChecks(t *testing.T, repo, reviewID string) string {
+	t.Helper()
+	tip := serverReviewTip(t, repo, reviewID)
+	status, r := landAPI(t, repo, reviewID)
+	code := r.Error.Code
+	if status != 409 || (code != "checks_started" && code != "checks_pending") || r.Error.Details["ready_raised"] != reviewID {
+		t.Fatalf("first land of %s = %d %+v, want checks_started or checks_pending, raising the ready line", reviewID, status, r)
+	}
+	if code == "checks_started" && r.Error.Details["tip_sha"] != tip {
+		t.Fatalf("checks_started on %v, want the review's tip %s", r.Error.Details["tip_sha"], tip)
+	}
+	return tip
+}
+
 // startedBuild is the number of the build a checks_started refusal asked
 // for: the stand-in's newest build of the refusal's tip, once the delivery
 // job sends it.
@@ -146,14 +167,10 @@ func TestBuildkiteLandWaitsForTheBuild(t *testing.T) {
 	mustGS(t, clone, "push")
 	reviewCreate(t, clone, "HEAD~1..HEAD", "add a")
 	mustGS(t, clone, "push")
-	tip := serverReviewTip(t, repo, "R1")
 
-	// The land asks Buildkite for a build of the tip and says so.
-	status, r := landAPI(t, repo, "R1")
-	if status != 409 || r.Error.Code != "checks_started" {
-		t.Fatalf("first land = %d %+v, want checks_started", status, r)
-	}
-	number := startedBuild(t, r)
+	// The land asks Buildkite for a build of the tip.
+	tip := landAsksForChecks(t, repo, "R1")
+	number := newestBuild(t, tip)
 	b := fakeBuild(t, number)
 	env, _ := b["env"].(map[string]any)
 	if b["commit"] != tip || b["branch"] != "feat" || env["GITSTACK_REPO"] != repo || env["GITSTACK_TARGET"] != "batch" || env["GITSTACK_STACK"] != "feat" {
@@ -210,12 +227,8 @@ func TestBuildkiteFailedBuildRefusesTheLand(t *testing.T) {
 	mustGS(t, clone, "push")
 	reviewCreate(t, clone, "HEAD~1..HEAD", "add a")
 	mustGS(t, clone, "push")
+	setBuild(t, newestBuild(t, landAsksForChecks(t, repo, "R1")), "failed")
 	status, r := landAPI(t, repo, "R1")
-	if status != 409 || r.Error.Code != "checks_started" {
-		t.Fatalf("first land = %d %+v", status, r)
-	}
-	setBuild(t, startedBuild(t, r), "failed")
-	status, r = landAPI(t, repo, "R1")
 	if status != 409 || r.Error.Code != "checks_failed" {
 		t.Fatalf("land after a failed build = %d %+v, want checks_failed", status, r)
 	}
@@ -232,17 +245,13 @@ func TestBuildkiteLostWebhookIsPolled(t *testing.T) {
 	mustGS(t, clone, "push")
 	reviewCreate(t, clone, "HEAD~1..HEAD", "add a")
 	mustGS(t, clone, "push")
-	status, r := landAPI(t, repo, "R1")
-	if status != 409 || r.Error.Code != "checks_started" {
-		t.Fatalf("first land = %d %+v", status, r)
-	}
-	number := startedBuild(t, r)
+	number := newestBuild(t, landAsksForChecks(t, repo, "R1"))
 	// The delivery never comes: the stand-in has no webhook to send to.
 	setFakeWebhook(t, "", "")
 	setBuild(t, number, "passed")
 	deadline := time.Now().Add(30 * time.Second)
 	for {
-		status, r = landAPI(t, repo, "R1")
+		status, r := landAPI(t, repo, "R1")
 		if status == 200 {
 			break
 		}

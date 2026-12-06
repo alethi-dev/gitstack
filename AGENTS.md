@@ -257,12 +257,13 @@ rules live in `changelog/changelog.go`; `go test ./changelog/` enforces them.
   recovery, and why releases must never commit to main) in
   `docs/operations/releasing.md`.
 - CI is GitHub Actions on the GitHub mirror, on Blacksmith runners
-  (`.github/workflows/ci.yml`). Its `build-and-test`, `integration` and
-  `lint` jobs are the checks `.gitstack/policy.star` requires to land.
-  `git-probes` runs too, `e2e` runs on main only, and `vulncheck` runs on
-  the daily schedule. ci.yml runs on pushes to `main` and `gitstack/ci/**`,
-  and the repo's GitHub Actions builder runs it on a review's tip when the
-  review is ready or a land needs its checks
+  (`.github/workflows/ci.yml`), run only through the repo's GitHub Actions
+  builder `gha`, which dispatches it with the checks a request lists; each
+  job is a check of the same name and runs only when listed. `review(r)` in
+  `.gitstack/policy.star` asks for `build-and-test`, `integration` and
+  `lint` on a stack's tip at its ready line; `push(p)` asks for them again
+  on main after each land (red reverts the land), plus `git-probes` and
+  `e2e`, which gate the deploy. `vulncheck` runs on the daily schedule
   (`docs/operations/required-checks.md`).
   `.github/ci-scope.sh` skips the code steps for a docs-only change. gs
   releases run on `release.yml`. The Buildkite and webhook CI connectors

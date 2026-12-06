@@ -1,6 +1,23 @@
 # GitStack's landing policy (docs/operations/landing-policy.md), read from
-# main. Its checks are asked of the repo's one builder, GitHub Actions
-# (docs/operations/required-checks.md).
+# main. Every check runs on the builder named gha, the GitHub Actions
+# workflow .github/workflows/ci.yml, whose job names are these check names
+# (docs/operations/required-checks.md, and the rollout in
+# docs/operations/policy-star-rollout.md).
+
+# Repo owners may land past the rules below; checks still gate.
+OWNERS_BYPASS = True
+
+# Each land's batch: one run on the stack's tip at its ready line, which
+# counts for every review below it. lint also covers the UI format,
+# typecheck and unit tests. git-probes, e2e (slow, browser) and vulncheck
+# (live advisory DB, scheduled) stay off the land path.
+PRE_LAND = ["build-and-test", "integration", "lint"]
+
+# Main after each land: the pre-land checks again on the landed commit,
+# where a red one reverts the land, plus the checks that run only on main.
+# The deploy gate (cmd/proddeploy) ships a commit only once this run of
+# ci.yml passed, so e2e and git-probes gate the deploy without reverting.
+MAIN_ONLY = ["git-probes", "e2e"]
 
 def is_migration(path):
     return "/migrations/" in path and path.endswith(".sql")
@@ -12,12 +29,7 @@ def ascii_only(line):
     return len(line) == len(list(line.codepoints()))
 
 def review(r):
-    # Required checks, the GitHub check-run names .github/workflows/ci.yml
-    # produces (one per job; lint also covers the UI format, typecheck and
-    # unit tests). Judged on the batch boundary only: the top review of a
-    # land, whose tip holds everything landing. vulncheck (scheduled, live
-    # advisory DB) and e2e (slow, browser) stay non-blocking.
-    reqs = [check("build-and-test"), check("integration"), check("lint")]
+    reqs = [check(name, by = "gha") for name in PRE_LAND]
 
     # A contributor's lane lands only once its owner agreed to the CLA.
     if r.is_lane:
@@ -42,4 +54,11 @@ def review(r):
         if not new_migration:
             reqs.append(warn("Queries changed, no new migration", detail = "No migration in this stack: check the schema already has what the queries need."))
 
+    return reqs
+
+def push(p):
+    if p.kind != "base":
+        return []
+    reqs = [check(name, by = "gha", on_fail = "revert") for name in PRE_LAND]
+    reqs += [check(name, by = "gha") for name in MAIN_ONLY]
     return reqs

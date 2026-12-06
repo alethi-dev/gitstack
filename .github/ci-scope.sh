@@ -8,35 +8,41 @@
 # links=true when it changed marketing/links.txt, so the one test that
 # validates each file still runs.
 #
-# code=false only for a push, or a workflow_dispatch on a branch other than
-# main (GitStack starting the checks on a review branch, [checks] dispatch in
-# .gitstack/policy.toml), whose every changed path is on the docs allowlist,
-# compared with:
-#   - on a branch other than main: its merge-base on origin/main.
-#   - on main (pushes only): the newest main commit whose push run
-#     succeeded. Not the parent: a land burst cancels the runs below its
-#     tip, so the parent may never have been tested. A succeeded run either
-#     tested its tree, reused a run of the same tree (below), or skipped by
-#     this same rule, so everything up to that commit is covered. Scheduled
-#     runs don't count, since they skip the Go jobs.
+# code=false only for a workflow_dispatch (GitStack asking for checks, or a
+# run by hand) whose every changed path is on the docs allowlist, compared
+# with:
+#   - on a branch other than main (a request's batch or review target, on
+#     its stack's branch): its merge-base on origin/main.
+#   - on main, for main's push(p) request (GITSTACK_TARGET=push, set from
+#     the request's target input): the newest main commit whose push(p)
+#     run succeeded. Not the parent: GitStack cancels an older main
+#     commit's request once a newer land asks again, so the parent may
+#     never have been tested. push(p) asks for every Go job, so a succeeded
+#     run either tested its tree, reused a run of the same tree (below), or
+#     skipped by this same rule, and everything up to that commit is
+#     covered. Runs by hand don't count, since they may list fewer checks,
+#     and neither do scheduled runs, which skip the Go jobs.
 # Anything else, including any failure below, prints code=true. So do
-# schedule and pull_request runs, a workflow_dispatch on main, and every
-# re-run (run attempt 2 and up): a re-run is asked to test the commit, such
-# as GitStack's auto-revert re-running a red main commit, and must never
-# skip the build because a later succeeded run moved the base it compares
-# with.
+# schedule runs, a run by hand on main, and every re-run (run attempt 2
+# and up): a re-run is asked to test the commit, such as GitStack's
+# auto-revert re-running a red main commit, and must never skip the build
+# because a later succeeded run moved the base it compares with.
 #
-# --reuse-tested-tree (build-and-test, integration, lint, git-probes): a push to main
-# whose exact tree, every file byte for byte, already passed is not tested
-# again. It prints code=false when a succeeded push or workflow_dispatch run
-# of this workflow had the same tree and actually ran and passed the steps
-# in tested_steps below; that is normally the run GitStack started on the
-# review branch before the land. The jobs, the workflow and the tests are
-# then the same files as in that run, so a rerun could only differ through a
-# flake. The steps are checked, not just the run's result, because a run
-# that skipped by the docs rule passed without testing anything. e2e runs
-# the script without the flag: it runs only on main, so no review run has
-# tested the tree in it. First attempts only, like the rest of this script.
+# --reuse-tested-tree (build-and-test, integration, lint, git-probes): in
+# main's push(p) run, a job that already passed on the exact tree, every
+# file byte for byte, is not run again. It prints code=false when a
+# succeeded push or workflow_dispatch run of this workflow had the same
+# tree and actually ran and passed this job's steps in tested_steps below;
+# that is normally the batch run GitStack asked for on the stack's tip
+# before the land. The job, the workflow and the tests are then the same
+# files as in that run, so a rerun could only differ through a flake. The
+# steps are checked, not just the run's result, because a run that skipped
+# by the docs rule, or left the job out, passed without testing anything.
+# Each job is judged alone, since the batch run before a land runs only the
+# pre-land checks: git-probes, which only main asks for, never finds one
+# and always runs there. e2e runs the script without the flag: it runs only
+# on main, so no review run has tested the tree in it. First attempts only,
+# like the rest of this script.
 #
 # Allowlist (paths nothing in the build, the tests, or the lint reads):
 #   docs/**   design notes, runbooks, API references; nothing embeds them
@@ -55,25 +61,34 @@
 # entry here must be safe to ship untested beyond its own step.
 set -u
 
-# The steps a reused run must have run and passed, as "<job>/<step name>".
-# One per job is enough to show its scope did not skip it, since a run
-# succeeds only when every step that ran passed. Renaming a step here
-# without updating this list turns reuse off, never on.
-tested_steps='["build-and-test/Go tests", "integration/Integration tests",
-	"lint/Magefiles tests", "lint/UI unit tests", "git-probes/Git behavior probes"]'
+# The steps a reused run must have run and passed, as "<job>/<step name>",
+# for the job running this script (GITHUB_JOB). One per job is enough to
+# show its scope did not skip it, since a job succeeds only when every step
+# that ran passed. Renaming a step here without updating this list turns
+# reuse off, never on; so does a job missing from it.
+tested_steps() {
+	case "${GITHUB_JOB:-}" in
+	build-and-test) echo '["build-and-test/Go tests"]' ;;
+	integration) echo '["integration/Integration tests"]' ;;
+	lint) echo '["lint/Magefiles tests", "lint/UI unit tests"]' ;;
+	git-probes) echo '["git-probes/Git behavior probes"]' ;;
+	esac
+}
 
 # tested_run prints the URL of a succeeded run that tested HEAD's exact tree
 # (see --reuse-tested-tree above), or nothing. It looks at the newest 100
 # succeeded runs, a few days of lands. Needs GH_TOKEN with actions: read.
 tested_run() {
-	local tree ids id ok
+	local tree ids id ok steps
+	steps=$(tested_steps)
+	[ -n "$steps" ] || return 0
 	tree=$(git rev-parse 'HEAD^{tree}') || return 0
 	ids=$(gh api "repos/${GITHUB_REPOSITORY:-}/actions/workflows/ci.yml/runs?status=success&per_page=100" \
 		--jq ".workflow_runs[] | select(.head_commit.tree_id == \"${tree}\" and (.event == \"push\" or .event == \"workflow_dispatch\")) | .id") || return 0
 	for id in $ids; do
 		ok=$(gh api "repos/${GITHUB_REPOSITORY:-}/actions/runs/${id}/jobs?per_page=100" \
 			--jq "[.jobs[] | .name as \$job | .steps[] | select(.conclusion == \"success\") | \"\(\$job)/\(.name)\"] as \$passed
-				| ${tested_steps} | all(.[]; . as \$s | any(\$passed[]; . == \$s))") || continue
+				| ${steps} | all(.[]; . as \$s | any(\$passed[]; . == \$s))") || continue
 		if [ "$ok" = true ]; then
 			echo "https://github.com/${GITHUB_REPOSITORY:-}/actions/runs/${id}"
 			return 0
@@ -89,21 +104,23 @@ code=true
 changelog=false
 links=false
 base=
-case "${GITHUB_EVENT_NAME:-}:${GITHUB_REF:-}" in
-push:refs/heads/main)
-	# Needs GH_TOKEN with actions: read.
+case "${GITHUB_EVENT_NAME:-}:${GITHUB_REF:-}:${GITSTACK_TARGET:-}" in
+workflow_dispatch:refs/heads/main:push)
+	# Needs GH_TOKEN with actions: read. A push(p) run's name is
+	# "gitstack <request>"; a run by hand keeps the workflow's.
 	if ! base=$(gh run list --repo "${GITHUB_REPOSITORY:-}" --workflow ci.yml \
-		--branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha // ""') ||
+		--branch main --event workflow_dispatch --status success --limit 50 --json headSha,displayTitle \
+		--jq '[.[] | select(.displayTitle | startswith("gitstack "))][0].headSha // ""') ||
 		[ -z "$base" ]; then
-		echo "no succeeded main run found; running everything"
+		echo "no succeeded push(p) run on main found; running everything"
 		base=
 	elif ! git merge-base --is-ancestor "$base" HEAD; then
 		echo "last tested commit ${base} is not behind HEAD; running everything"
 		base=
 	fi
 	;;
-workflow_dispatch:refs/heads/main) ;;
-push:refs/heads/* | workflow_dispatch:refs/heads/*)
+workflow_dispatch:refs/heads/main:*) ;;
+workflow_dispatch:refs/heads/*)
 	if ! base=$(git merge-base origin/main HEAD); then
 		echo "could not find the merge-base with origin/main; running everything"
 		base=
@@ -115,7 +132,7 @@ if [ "${GITHUB_RUN_ATTEMPT:-1}" -gt 1 ]; then
 	base=
 fi
 tested=
-if [ "$reuse" = true ] && [ "${GITHUB_EVENT_NAME:-}:${GITHUB_REF:-}" = push:refs/heads/main ] &&
+if [ "$reuse" = true ] && [ "${GITHUB_EVENT_NAME:-}:${GITHUB_REF:-}:${GITSTACK_TARGET:-}" = workflow_dispatch:refs/heads/main:push ] &&
 	[ "${GITHUB_RUN_ATTEMPT:-1}" -eq 1 ]; then
 	tested=$(tested_run)
 fi

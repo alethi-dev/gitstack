@@ -26,11 +26,10 @@ Check names are exact. When a workflow adds, removes, or renames a required
 check, update the policy in coordination with the workflow change. Otherwise the
 old or new name remains missing and landing stays blocked.
 
-CI must run for mirrored review-branch pushes, not only for pull requests or
-the default branch. GitStack's own workflow does this with an unrestricted
-`push` trigger. Webhook processing is asynchronous, so a new tip initially
-appears as `checks_missing`, then `checks_pending`, and finally succeeds or
-fails.
+Only a result that answers a request GitStack sent counts (next section), so
+a workflow needs no `push` trigger: the builder dispatches it. Results arrive
+asynchronously, so a tip reads `checks_pending` while its checks are asked
+for and running, and then succeeds or fails.
 
 ## Asking builders for checks
 
@@ -62,10 +61,11 @@ at once and asks for whatever is not asked for yet. `gs submit` waits for
 the checks it asked for (or that are still running) and lands once they
 pass; `--no-wait` returns at once.
 
-This repository's `.github/workflows/ci.yml` runs on pushes to `main` and
-`gitstack/ci/**` only (the branches `gs review ci` pushes to test a lower
-review of a stack). Keep `gitstack/ci/**` in the push trigger, or
-`gs review ci` stops starting CI.
+This repository's `.github/workflows/ci.yml` has no `push` trigger. Its
+builder, `gha`, dispatches it with the request's `checks` list, and each job
+runs only when the list names it. A run by hand with no `checks` input runs
+the default set (every Go job, plus `e2e` and `vulncheck` on `main`). How
+the repo moved to this is in [policy-star-rollout.md](policy-star-rollout.md).
 
 GitHub may not have the tip yet. GitStack accepts a push, then mirrors it
 to GitHub from a queue, so right after a push, a rebase or a land restack

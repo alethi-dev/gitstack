@@ -68,11 +68,7 @@ func TestBuildkiteBuildsMainAfterALand(t *testing.T) {
 
 	// The land builds the review's tip; once it passes, the land lands
 	// and main's new tip builds too.
-	status, r := landAPI(t, repo, "R1")
-	if status != 409 || r.Error.Code != "checks_started" {
-		t.Fatalf("land = %d %+v", status, r)
-	}
-	setBuild(t, startedBuild(t, r), "passed")
+	setBuild(t, newestBuild(t, landAsksForChecks(t, repo, "R1")), "passed")
 	if status, r := landAPI(t, repo, "R1"); status != 200 {
 		t.Fatalf("land after the build = %d %+v", status, r)
 	}
