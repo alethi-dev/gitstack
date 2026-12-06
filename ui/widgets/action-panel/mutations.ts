@@ -231,6 +231,17 @@ export const mutations = {
   // not an aggregate.
   approveCI: (repo: string, reviewId: string, input: ApproveCIInput): Promise<void> =>
     postRaw(reviewMutURL(repo, reviewId, "ci"), input).then(() => undefined),
+  // Sends an errored policy.star check's request to its builder again, or
+  // with no check every errored one ("Rerun all").
+  rerunChecks: (repo: string, reviewId: string, check?: string): Promise<void> =>
+    postRaw(
+      reviewMutURL(
+        repo,
+        reviewId,
+        check ? `checks/${encodeURIComponent(check)}/rerun` : "checks/rerun",
+      ),
+      {},
+    ).then(() => undefined),
   // Stops the CI GitStack started on the review's tip; on a lane it also
   // withdraws the CI approval.
   cancelChecks: (repo: string, reviewId: string): Promise<void> =>

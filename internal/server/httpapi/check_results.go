@@ -280,13 +280,21 @@ const maxReviewRequests = 200
 // counts as one on sha, so a rebase keeps the results. A check no such
 // request lists is absent (policyscript.CheckNone to the caller).
 func (s *Server) ReviewCheckResults(ctx context.Context, rec *registry.Repo, reviewID, sha string, handleOf func(ulid string) string) (map[string]policyscript.CheckResult, error) {
+	out, _, err := s.reviewCheckResults(ctx, rec, reviewID, sha, handleOf)
+	return out, err
+}
+
+// reviewCheckResults is ReviewCheckResults, and for each check the id of
+// the builder whose request its result answers.
+func (s *Server) reviewCheckResults(ctx context.Context, rec *registry.Repo, reviewID, sha string, handleOf func(ulid string) string) (map[string]policyscript.CheckResult, map[string]string, error) {
 	out := map[string]policyscript.CheckResult{}
+	builders := map[string]string{}
 	if s.ciRequests == nil || s.checkResults() == nil || rec == nil {
-		return out, nil
+		return out, builders, nil
 	}
 	reqs, err := s.ciRequests.CheckRequestsForReview(ctx, rec.ID, reviewID, maxReviewRequests)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// The review's earlier tips are read only when a request is on one.
 	tips := []string{sha}
@@ -312,18 +320,18 @@ func (s *Server) ReviewCheckResults(ctx context.Context, rec *registry.Repo, rev
 		}
 	}
 	if len(newest) == 0 {
-		return out, nil
+		return out, builders, nil
 	}
 	results, err := s.checkResults().ResultsForRequests(ctx, ids)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var idx findings.Index
 	lines := s.LineReader(ctx, rec, sha)
 	if s.dismissals != nil {
 		ds, err := s.dismissals.ForReview(ctx, rec.ID, reviewID)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		idx = findings.NewIndex(ds)
 	}
@@ -336,6 +344,7 @@ func (s *Server) ReviewCheckResults(ctx context.Context, rec *registry.Repo, rev
 			}
 		}
 		out[name] = findings.ScriptResult(r, name, res, found, idx, handleOf, lines)
+		builders[name] = r.IntegrationID
 	}
-	return out, nil
+	return out, builders, nil
 }

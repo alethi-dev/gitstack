@@ -15,6 +15,7 @@ import {
   CrossIcon,
   DashedCircleIcon,
   ExternalIcon,
+  FileXIcon,
   GateIcon,
   NoneIcon,
   WarnIcon,
@@ -56,17 +57,38 @@ const STATE_WORD: Record<CheckRow["state"], string> = {
 };
 
 // missingWord, when set, is what a check that has not reported reads as
-// instead ("not run", "cancelled" on a contributor's lane).
-function CheckRows(props: { rows: CheckRow[]; missingWord?: string }) {
+// instead ("not run", "cancelled" on a contributor's lane). Each row names
+// the builder it is pinned to; an advisory check never gates, so its
+// failure is amber. rerun is an errored check's Rerun, null for none.
+function CheckRows(props: {
+  rows: CheckRow[];
+  missingWord?: string;
+  rerun?: (c: CheckRow) => PersonAction | null;
+  busy?: boolean;
+  // neutral: runs that count for nothing (never requested), each in
+  // neutral ink whatever its state.
+  neutral?: boolean;
+}) {
   const word = (state: CheckRow["state"]) =>
     state === "missing" && props.missingWord ? props.missingWord : STATE_WORD[state];
+  const dot = (c: CheckRow) =>
+    props.neutral ? "muted" : c.advisory && c.state === "failing" ? "wait" : DOT[c.state];
   return (
     <For each={props.rows}>
       {(c) => {
+        const act = () => props.rerun?.(c) ?? null;
         const inner = (
           <>
-            <span class={`rv-dot is-${DOT[c.state]}`} aria-hidden="true" />
-            <span class="name">{c.name}</span>
+            <span class={`rv-dot is-${dot(c)}`} aria-hidden="true" />
+            <span class="name">
+              {c.name}
+              <Show when={c.builder}>
+                <span class="rv-builder">{c.builder}</span>
+              </Show>
+              <Show when={c.always}>
+                <AlwaysTag />
+              </Show>
+            </span>
             <span class="state">{word(c.state)}</span>
             <Show when={c.detail}>
               <span class="detail">{c.detail}</span>
@@ -78,9 +100,9 @@ function CheckRows(props: { rows: CheckRow[]; missingWord?: string }) {
             </Show>
           </>
         );
-        return c.url ? (
+        const row = c.url ? (
           <a
-            class={`rv-check-row is-${DOT[c.state]}`}
+            class={`rv-check-row is-${dot(c)}`}
             href={c.url}
             target="_blank"
             rel="noopener noreferrer"
@@ -90,9 +112,19 @@ function CheckRows(props: { rows: CheckRow[]; missingWord?: string }) {
             <ExternalIcon />
           </a>
         ) : (
-          <div class={`rv-check-row is-${DOT[c.state]}`} data-check={c.name}>
+          <div class={`rv-check-row is-${dot(c)}`} data-check={c.name}>
             {inner}
           </div>
+        );
+        return (
+          <Show when={act()} fallback={row}>
+            {(a) => (
+              <div class="rv-sp-head has-act">
+                {row}
+                <ActButton act={a()} busy={props.busy === true} />
+              </div>
+            )}
+          </Show>
         );
       }}
     </For>
@@ -126,6 +158,11 @@ function RowCaret() {
       <path d="M4 6l4 4 4-4" />
     </svg>
   );
+}
+
+// AlwaysTag marks a need always(r) asked for: no check result reaches it.
+function AlwaysTag() {
+  return <span class="rv-tag">always</span>;
 }
 
 function PeopleRows(props: {
@@ -194,15 +231,20 @@ export function SourceLine(props: { source: PolicySource }) {
   );
 }
 
-function RowIcon(props: { kind: StatusRow["kind"] }) {
+function RowIcon(props: { row: StatusRow }) {
+  const k = props.row.kind;
   return (
     <span class="rv-sp-ico">
-      {props.kind === "block" ? (
+      {k === "block" ? (
         <CrossIcon />
-      ) : props.kind === "warn" ? (
+      ) : k === "warn" ? (
         <WarnIcon />
-      ) : props.kind === "need" ? (
+      ) : k === "need" ? (
         <DashedCircleIcon />
+      ) : k === "broken" ? (
+        <FileXIcon />
+      ) : k === "finding" ? (
+        <span class={`rv-sev is-${props.row.sev}`} aria-hidden="true" />
       ) : null}
     </span>
   );
@@ -218,12 +260,16 @@ function RowHead(props: {
   opens: boolean;
   open: boolean;
   toggle: () => void;
+  always?: boolean;
 }) {
   const inner = () => (
     <>
       {props.icon}
       <span class="rv-sp-line">
         <span class="rv-sp-name">{props.name}</span>
+        <Show when={props.always}>
+          <AlwaysTag />
+        </Show>
         <Show when={props.keyText}>
           <span
             class="rv-sp-key"
@@ -257,31 +303,51 @@ function NeedRow(props: {
   // people: the people who can LGTM, under an LGTM need.
   people?: () => JSX.Element;
   sourceURL?: (s: PolicySource) => string | null;
+  // action: the row's link or button beside it (Add builder).
+  action?: JSX.Element;
 }) {
   const r = () => props.row;
   const href = () => {
     const src = r().source;
     return src && props.sourceURL ? props.sourceURL(src) : null;
   };
-  const opens = () => !!(r().detail || r().source || props.people);
+  const opens = () => !!(r().detail || r().source || props.people || r().meta);
+  const head = () => (
+    <RowHead
+      icon={<RowIcon row={r()} />}
+      name={r().name}
+      keyText={r().key}
+      fullKey={r().fullKey}
+      opens={opens()}
+      open={props.open}
+      toggle={props.toggle}
+      always={r().always}
+    />
+  );
   return (
     <li
       class={`rv-sp-li is-${r().kind}`}
-      data-testid={r().kind === "block" ? "policy-blocked" : undefined}
+      classList={{ "is-dismissed": r().dismissed === true }}
+      data-testid={r().kind === "block" ? "policy-blocked" : `row-${r().kind}`}
     >
-      <RowHead
-        icon={<RowIcon kind={r().kind} />}
-        name={r().name}
-        keyText={r().key}
-        fullKey={r().fullKey}
-        opens={opens()}
-        open={props.open}
-        toggle={props.toggle}
-      />
+      <Show when={props.action} fallback={head()}>
+        <div class="rv-sp-head has-act">
+          {head()}
+          {props.action}
+        </div>
+      </Show>
       <Show when={opens()}>
         <div class="rv-sp-detail" hidden={!props.open}>
           <Show when={r().detail}>
             <p class="rv-sp-text">{r().detail}</p>
+          </Show>
+          <Show when={r().meta}>
+            <p class="rv-sp-meta">{r().meta}</p>
+          </Show>
+          <Show when={r().href}>
+            <a class="rv-sp-link" href={r().href}>
+              Show in diff
+            </a>
           </Show>
           <Show when={r().source}>{(src) => <SourceLine source={src()} />}</Show>
           <Show when={r().source && href()}>
@@ -358,6 +424,11 @@ export interface LandGatesProps {
   // readyMove: the viewer may move the stack's ready line at this review
   // (can_set_ready); the ready line's row then carries the button.
   readyMove?: { repo: string; reviewId: string } | null;
+  // rerun is an errored check's Rerun, null where the viewer may not.
+  rerun?: (c: CheckRow) => PersonAction | null;
+  // addBuilderURL: the repo's Builders settings, for an owner while a
+  // check names no builder the repo has; null otherwise.
+  addBuilderURL?: string | null;
   busy: boolean;
 }
 
@@ -425,6 +496,8 @@ export function LandGates(props: LandGatesProps) {
   // The people show once: under the first LGTM need, else above the fine
   // line.
   const lgtmRow = () => s().rows.findIndex((r) => r.kind === "need" && r.id !== "stack");
+  // Add builder shows once, on the first check no builder can run.
+  const firstBroken = () => s().rows.findIndex((r) => r.kind === "broken");
   const people = () => (
     <PeopleRows people={props.people} personAction={props.personAction} busy={props.busy} />
   );
@@ -465,7 +538,6 @@ export function LandGates(props: LandGatesProps) {
         v: st.checks.summary === "None" ? "none required" : st.checks.summary,
       });
     }
-    if (st.checks.optional.length > 0) out.push({ k: "Optional", v: st.checks.optionalSummary });
     if (!st.stack.hidden && st.stack.tone !== "bad" && st.stack.tone !== "wait") {
       out.push({ k: "Stack", v: st.stack.summary });
     }
@@ -477,7 +549,12 @@ export function LandGates(props: LandGatesProps) {
   const checksGate = (rows: boolean) => (
     <>
       <Show when={rows}>
-        <CheckRows rows={s().checks.required} missingWord={s().checks.missingWord} />
+        <CheckRows
+          rows={s().checks.required}
+          missingWord={s().checks.missingWord}
+          rerun={props.rerun}
+          busy={props.busy}
+        />
       </Show>
       {/* The CLA reads as a required check, though no CI run reports it. */}
       <Show when={s().claCheck}>{(c) => <CheckRows rows={[c()]} />}</Show>
@@ -501,6 +578,11 @@ export function LandGates(props: LandGatesProps) {
             {(r) => <ReadyRow ready={r()} move={props.readyMove ?? null} busy={props.busy} />}
           </Show>
           <Show when={s().rows.length > 0}>
+            <Show when={s().provisional}>
+              <p class="rv-sp-label" data-testid="needs-now">
+                Needs now
+              </p>
+            </Show>
             <ul class="rv-sp-rows" aria-label="Still needed" data-testid="policy-needs">
               <Index each={s().rows}>
                 {(r, i) => (
@@ -510,6 +592,17 @@ export function LandGates(props: LandGatesProps) {
                     toggle={() => toggle(r().id)}
                     people={i === lgtmRow() && props.people.length > 0 ? people : undefined}
                     sourceURL={props.sourceURL}
+                    action={
+                      r().kind === "broken" && i === firstBroken() && props.addBuilderURL ? (
+                        <a
+                          class="gs-btn gs-btn-sm gs-btn-secondary"
+                          href={props.addBuilderURL}
+                          data-testid="add-builder"
+                        >
+                          Add builder
+                        </a>
+                      ) : undefined
+                    }
                   />
                 )}
               </Index>
@@ -540,6 +633,29 @@ export function LandGates(props: LandGatesProps) {
                 </div>
               </div>
             )}
+          </Show>
+          <Show when={s().advisory.length > 0}>
+            <div class="rv-sp-group" data-testid="advisory-checks">
+              <p class="rv-sp-label">From this review's policy.star</p>
+              <CheckRows rows={s().advisory} />
+            </div>
+          </Show>
+          <Show when={s().findings.length > 0}>
+            <div class="rv-sp-group" data-testid="status-findings">
+              <p class="rv-sp-label">Findings</p>
+              <ul class="rv-sp-rows">
+                <Index each={s().findings}>
+                  {(r) => (
+                    <NeedRow row={r()} open={isOpen(r().id)} toggle={() => toggle(r().id)} />
+                  )}
+                </Index>
+              </ul>
+              <Show when={s().moreFindings > 0}>
+                <a class="rv-sp-more" href="#diff-findings" data-testid="findings-more">
+                  {`${s().moreFindings} more in the diff`}
+                </a>
+              </Show>
+            </div>
           </Show>
           <Show when={lgtmRow() < 0 && props.people.length > 0}>
             <div class="rv-sp-people">{people()}</div>
@@ -625,23 +741,6 @@ export function LandGates(props: LandGatesProps) {
                 </div>
                 {checksGate(!settled(s().checks.required))}
               </Show>
-              <div class="rv-gate is-quiet" data-testid="gate-optional">
-                <span class="rv-gate-ico">
-                  <span
-                    class={`rv-dot ${s().checks.optionalTone === "quiet" ? "is-muted" : toneClass(s().checks.optionalTone)}`}
-                    aria-hidden="true"
-                  />
-                </span>
-                <span>Optional checks</span>
-                <span
-                  class={`n ${toneClass(s().checks.optionalTone === "ok" ? "quiet" : s().checks.optionalTone)}`}
-                >
-                  {s().checks.optionalSummary}
-                </span>
-              </div>
-              <Show when={!settled(s().checks.optional)}>
-                <CheckRows rows={s().checks.optional} />
-              </Show>
               <Show when={!s().stack.hidden}>
                 <div class="rv-gate" data-testid="gate-stack">
                   <span class="rv-gate-ico">
@@ -656,6 +755,29 @@ export function LandGates(props: LandGatesProps) {
                 </div>
               </Show>
             </div>
+            <Show when={s().checks.unrequested.length > 0}>
+              <div class="rv-sp-unreq" data-testid="checks-unrequested">
+                <button
+                  type="button"
+                  class="rv-sp-row rv-sp-fine-row is-unreq"
+                  aria-expanded={isOpen("unreq") ? "true" : "false"}
+                  onClick={() => toggle("unreq")}
+                >
+                  <span class="rv-sp-ico">
+                    <NoneIcon />
+                  </span>
+                  <span class="rv-sp-line rv-sp-tokens">
+                    <span class="rv-sp-tok">
+                      <span class="k">Not requested</span> {s().checks.unrequestedSummary}
+                    </span>
+                  </span>
+                  <RowCaret />
+                </button>
+                <div class="rv-gates" hidden={!isOpen("unreq")}>
+                  <CheckRows rows={s().checks.unrequested} neutral />
+                </div>
+              </div>
+            </Show>
           </div>
         </div>
         <span class="rv-sp-fade is-top" classList={{ "is-on": fade().top }} aria-hidden="true" />

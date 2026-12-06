@@ -612,7 +612,11 @@ templ dashboardRepoRow(row DashboardRepoRow) {
 					}
 				</a>
 			}
-			@DashboardBranchChecks(row.Checks)
+			if row.PolicyBroken != nil {
+				@DashboardPolicyBroken(*row.PolicyBroken)
+			} else {
+				@DashboardBranchChecks(row.Checks)
+			}
 		</div>
 		<div class="flex items-center gap-2 min-w-0 max-console:hidden" data-dashboard-stacks>
 			for _, chip := range row.Stacks {

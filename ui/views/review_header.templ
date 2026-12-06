@@ -86,13 +86,13 @@ templ statusChip(reviewID, state, label, aria, testid string) {
 		<span class="c__rv-chip-ico" data-for="need cla">
 			@icoPerson("")
 		</span>
-		<span class="c__rv-chip-ico" data-for="running approval uncovered">
+		<span class="c__rv-chip-ico" data-for="running approval uncovered provisional">
 			@icoClock("")
 		</span>
 		<span class="c__rv-chip-ico" data-for="syncing">
 			@icoSync("")
 		</span>
-		<span class="c__rv-chip-ico" data-for="failing rebase blocked">
+		<span class="c__rv-chip-ico" data-for="failing errored rebase blocked">
 			@icoCircleX("")
 		</span>
 		<span class="c__rv-chip-ico" data-for="landed">
@@ -106,6 +106,9 @@ templ statusChip(reviewID, state, label, aria, testid string) {
 		</span>
 		<span class="c__rv-chip-ico" data-for="neutral">
 			@icoCircleDashed("")
+		</span>
+		<span class="c__rv-chip-ico" data-for="broken">
+			@icoFileX("")
 		</span>
 		<span class="word" data-chip-word aria-hidden="true">{ label }</span>
 	</span>

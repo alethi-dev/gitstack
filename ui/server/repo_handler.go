@@ -124,6 +124,12 @@ func (s *Server) handleRepoHome(w http.ResponseWriter, r *http.Request) {
 	s.applyRepoHomeStackChecks(pctx, rec, ns, name, data.BranchGroups)
 	data.BranchChecks = s.repoHomeBranchChecks(pctx, ns, name, data.PrimaryCommit.SHA, r.URL.Query().Get(branchChecksOpen) == "open")
 	data.PolicyBroken = s.repoHomePolicyBroken(pctx, rec)
+	// The ref bar shows the base branch at the commit whose push(p) failed:
+	// nothing ran on it, so it reads "Policy broken" instead of red or green.
+	if b := data.PolicyBroken; b != nil && data.PrimaryBranch == data.DefaultBase && b.SHA == data.PrimaryCommit.SHA {
+		data.BranchChecks.PolicyBroken = b
+		data.BranchChecks.Open = r.URL.Query().Get(branchChecksOpen) == "open"
+	}
 	endSpan()
 	data.HistoryURL = historyURL(ns, name, views.HistoryTabReviews, nil)
 	pctx, endSpan = tracing.Start(ctx, "repohome.landed")

@@ -2,6 +2,7 @@ package server
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
@@ -18,9 +19,11 @@ import (
 // ui/widgets/action-panel/fixtures/chip-states.json, which both test
 // suites read: change one, change the other and the fixtures.
 //
-// The chain, as the bar's headline: landed; abandoned; the stack blocks
+// The chain, as the bar's headline: landed; abandoned; a required check
+// no builder can run (broken); per-review checks the policy waits on
+// (provisional); the stack blocks
 // the land (rebase, or blocked); the landing policy blocks it (blocked);
-// a required check fails (failing);
+// a required check fails (failing), or errored (errored);
 // required checks expected but not reported (neutral); the lane's CLA
 // waits on its contributor (cla); approvals wait (need); the stack names
 // no issue the policy needs, which the viewer may land past (blocked); checks run
@@ -38,6 +41,10 @@ func reviewChipState(agg *aggregate.Aggregate) string {
 	caps := agg.Capabilities
 	checks := chipChecksTone(agg)
 	switch {
+	case chipBroken(agg):
+		return "broken"
+	case agg.Approval != nil && len(agg.Approval.Pending) > 0:
+		return "provisional"
 	case !caps.IsPRSynced && chipStackBlocked(caps.LandBlockedBy):
 		if *caps.LandBlockedBy == "needs_rebase" {
 			return "rebase"
@@ -46,6 +53,9 @@ func reviewChipState(agg *aggregate.Aggregate) string {
 	case chipPolicyBlocked(agg):
 		return "blocked"
 	case checks == "bad":
+		if chipErrored(agg) > 0 {
+			return "errored"
+		}
 		return "failing"
 	case checks == "missing":
 		return "neutral"
@@ -69,6 +79,62 @@ func reviewChipState(agg *aggregate.Aggregate) string {
 		return "neutral"
 	}
 	return "ready"
+}
+
+// chipBroken mirrors status.ts's broken rows: a required check with a
+// reason no builder can run it ("no builder named triage-bot").
+func chipBroken(agg *aggregate.Aggregate) bool {
+	if agg.Checks == nil {
+		return false
+	}
+	for _, r := range agg.Checks.Required {
+		if r.Reason != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// chipErrored is how many required checks errored or timed out.
+func chipErrored(agg *aggregate.Aggregate) int {
+	n := 0
+	if agg.Checks != nil {
+		for _, r := range agg.Checks.Required {
+			if r.State == "errored" {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// reviewChipWord is the chip's word when it is the bar's headline (status.ts
+// chipWord): how many checks errored, Policy broken, or what the verdict
+// waits on; "" for the states whose word is fixed (views.reviewChipWords).
+func reviewChipWord(agg *aggregate.Aggregate, state string) string {
+	switch state {
+	case "errored":
+		if n := chipErrored(agg); n != 1 {
+			return strconv.Itoa(n) + " checks errored"
+		}
+		return "1 check errored"
+	case "broken":
+		return "Policy broken"
+	case "provisional":
+		if agg.Verdict != "" {
+			return agg.Verdict
+		}
+		return "Waiting on " + chipJoinNames(agg.Approval.Pending)
+	}
+	return ""
+}
+
+// chipJoinNames mirrors status.ts joinNames: "triage and lint".
+func chipJoinNames(names []string) string {
+	if len(names) < 2 {
+		return strings.Join(names, "")
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 // reviewChipStateFor is the chip for the page: the bar's state, or

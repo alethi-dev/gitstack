@@ -414,6 +414,7 @@ func (s *Server) renderReviewView(w http.ResponseWriter, r *http.Request, pinned
 	s.fillReviewCommentRail(r.Context(), ns, name, agg, stackRows, &data)
 	data.Abandoned = reviewAbandoned(agg)
 	data.Chip = reviewChipStateFor(agg, data.Landed != nil && data.Landed.Reverted != nil)
+	data.ChipWord = reviewChipWord(agg, data.Chip)
 	data.Blocked = agg.Capabilities.Blocked
 	data.CLA = s.reviewCLA(r.Context(), ns, name, agg, reviewCallerULID(user), r.URL.Query().Get("cla") == "changed")
 	if rec, ok := s.opts.Repos.Get(r.Context(), ns, name); ok {

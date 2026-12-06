@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,7 +39,7 @@ func TestFindingDismissalsAPI(t *testing.T) {
 
 	// The builder reports two findings on R1's tip: one on line 3, one
 	// on no line.
-	report := func(sha string, line int) {
+	report := func(sha string, line int, keep ...string) {
 		t.Helper()
 		req, err := c.srv.RequestChecks(ctx, rec, id, connect.Target{Kind: connect.TargetReview, Review: "R1", SHA: sha, Stack: "feat-R1"},
 			[]connect.CheckSpec{{Name: "security"}})
@@ -46,9 +47,9 @@ func TestFindingDismissalsAPI(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := c.srv.checkResults().RecordResult(ctx, checks.Result{RequestID: req.ID, CheckName: "security", RepoID: rec.ID,
-			IntegrationID: id, CommitSHA: sha, Outcome: checks.OutcomeFail, Findings: []checks.Finding{
+			IntegrationID: id, CommitSHA: sha, Outcome: checks.OutcomeFail, Findings: keepFindings([]checks.Finding{
 				{Key: "sqli:db/q.go", Severity: "high", Path: "db/q.go", Line: line, Message: "Query from input"},
-				{Key: "deps", Severity: "low", Message: "Old dependency"}}}); err != nil {
+				{Key: "deps", Severity: "low", Message: "Old dependency"}}, keep)}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -96,6 +97,17 @@ func TestFindingDismissalsAPI(t *testing.T) {
 	if list, _ := got["dismissals"].([]any); status != 200 || len(list) != 2 {
 		t.Fatalf("list = %d %v", status, got)
 	}
+	// The review page's list: every finding, with its builder and who
+	// dismissed it, high first.
+	status, got = c.do(t, "GET", "dev2-token", path+"R1/findings", nil)
+	list, _ := got["findings"].([]any)
+	if status != 200 || len(list) != 2 {
+		t.Fatalf("findings = %d %v", status, got)
+	}
+	if f, _ := list[0].(map[string]any); f["key"] != "sqli:db/q.go" || f["builder"] != "triage-bot" || f["check"] != "security" ||
+		f["dismissed"] != true || f["dismissed_by"] != "tester" || f["dismissed_as"] != "false_positive" || f["line"] != float64(3) {
+		t.Fatalf("first finding = %v", f)
+	}
 	dismissed := func(sha string) (bool, bool) {
 		t.Helper()
 		read, err := c.srv.ReviewCheckResults(ctx, rec, "R1", sha, nil)
@@ -131,4 +143,31 @@ func TestFindingDismissalsAPI(t *testing.T) {
 	if status, _ := c.do(t, "POST", "test-token", path+"R1/findings/undismiss", undo); status != 404 {
 		t.Fatalf("second undismiss = %d, want 404", status)
 	}
+
+	// A finding the check's latest report no longer has can't be
+	// dismissed, though an older report had it.
+	if status, _ := c.do(t, "POST", "test-token", path+"R1/findings/undismiss",
+		map[string]any{"builder": "triage-bot", "check": "security", "key": "deps"}); status != 204 {
+		t.Fatalf("undismiss deps = %d", status)
+	}
+	report(fixed, 4, "sqli:db/q.go")
+	status, got = c.do(t, "POST", "test-token", path+"R1/findings/dismiss",
+		map[string]any{"builder": "triage-bot", "check": "security", "key": "deps", "as": "accepted_risk"})
+	if errObj, _ := got["error"].(map[string]any); status != 409 || errObj["code"] != "finding_gone" {
+		t.Fatalf("dismiss a finding gone from the latest report = %d %v", status, got)
+	}
+}
+
+// keepFindings is fs with only the keys in keep, or all of fs for none.
+func keepFindings(fs []checks.Finding, keep []string) []checks.Finding {
+	if len(keep) == 0 {
+		return fs
+	}
+	var out []checks.Finding
+	for _, f := range fs {
+		if slices.Contains(keep, f.Key) {
+			out = append(out, f)
+		}
+	}
+	return out
 }

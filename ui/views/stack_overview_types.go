@@ -65,6 +65,9 @@ type StackOverviewReview struct {
 	// Chip is the review's status chip state (reviewChipWords), the one its
 	// own page's header shows.
 	Chip string
+	// ChipWord is the chip's word when it is the bar's headline ("2 checks
+	// errored", "Policy broken", "Waiting on triage"); "" uses the state's.
+	ChipWord string
 	// Patchset is the latest patchset, the one the hover card describes.
 	Patchset int
 	// OpenThreads is the review's unresolved comment threads.
@@ -194,6 +197,9 @@ func readyMoveTarget(draft bool) string {
 
 // stackOverviewChipLabel is a row chip's word.
 func stackOverviewChipLabel(r StackOverviewReview) string {
+	if r.ChipWord != "" {
+		return r.ChipWord
+	}
 	if w, ok := reviewChipWords[r.Chip]; ok {
 		return w
 	}

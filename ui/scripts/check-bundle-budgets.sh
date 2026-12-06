@@ -22,7 +22,13 @@ MANIFEST="$DIST_DIR/.vite/manifest.json"
 BUDGETS=(
   # 26624: +1KiB for a public repo's moderation on comments (Hide and
   # Unhide, Block and Unblock, the folded "Hidden" row): 26,158B with it.
-  "widgets/diff-viewer/index.ts:26624:diff-viewer"
+  # 27136: the hooks for findings on the diff (a finding's row under its
+  # line, a file's findings outside the diff at its head, "Not in diff")
+  # and loading their chunk (26,897B with them).
+  "widgets/diff-viewer/index.ts:27136:diff-viewer"
+  # Findings on the diff: their rows, Dismiss in place and Restore, loaded
+  # only for a review whose checks found something (2,563B).
+  "widgets/diff-viewer/findings.tsx:3072:findings"
   # 9216: +256B over the original 8KiB for the Land menu's Run CI action,
   # then +768B for the bar's CI status line and its Run CI button. The
   # confirm steps and strategy pickers moved to the lazy chunk below

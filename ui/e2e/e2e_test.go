@@ -110,7 +110,7 @@ func TestReviewViewerE2E(t *testing.T) {
 		"settings-rail.spec.ts", "cli-login.spec.ts", "reauth.spec.ts", "signup.spec.ts", "passkeys.spec.ts", "oidc.spec.ts", "recovery.spec.ts",
 		"recovery-codes.spec.ts",
 		"boosted-nav-body-class.spec.ts", "boosted-raw-swap.spec.ts", "layout-fit.spec.ts", "site-home.spec.ts", "commit-identity.spec.ts",
-		"browser-errors.spec.ts", "create-repo.spec.ts", "contact-email.spec.ts", "builders.spec.ts", "ready-line.spec.ts",
+		"browser-errors.spec.ts", "create-repo.spec.ts", "contact-email.spec.ts", "builders.spec.ts", "ready-line.spec.ts", "policy-checks.spec.ts",
 		"issues.spec.ts", "issue-trackers.spec.ts", "repo-rename.spec.ts"})
 	useReviewData(t)
 

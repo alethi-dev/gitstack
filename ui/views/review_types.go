@@ -108,6 +108,9 @@ type ReviewPageData struct {
 	// "running", "failing", "landed", "abandoned" or "neutral". "" falls
 	// back to the review's status.
 	Chip string
+	// ChipWord is the chip's word when it is the bar's headline ("2 checks
+	// errored", "Policy broken", "Waiting on triage"); "" uses the state's.
+	ChipWord string
 
 	// DemoMode renders illustrative, disabled review actions (LGTM/Land/
 	// Abandon) instead of mounting the live action-panel widget, so the

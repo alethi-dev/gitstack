@@ -3,6 +3,7 @@
 // fetch/expand lifecycle; the DiffViewer supplies the fetcher, overlays, and
 // collapse state.
 import { Show, createEffect, createSignal, onMount } from "solid-js";
+import type { JSX } from "solid-js";
 import type { AnchorSide } from "../shared/api-types";
 import type { FileDiff } from "./types";
 import {
@@ -52,6 +53,9 @@ export function FileSection(props: {
   // thread jump can switch the file back to its diff.
   preview: boolean;
   onPreviewChange: (preview: boolean) => void;
+  // head is what goes at the head of the loaded file: its findings outside
+  // the diff.
+  head?: (fd: FileDiff) => JSX.Element | null;
 }) {
   const [diff, setDiff] = createSignal<FileDiff | null>(null);
   const [error, setError] = createSignal<string | null>(null);
@@ -128,6 +132,7 @@ export function FileSection(props: {
           loadPreview={props.loadPreview}
           preview={props.preview}
           onPreviewChange={props.onPreviewChange}
+          head={props.head?.(diff()!)}
         />
       </Show>
       <Show when={error()}>

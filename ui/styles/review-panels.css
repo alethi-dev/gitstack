@@ -505,7 +505,8 @@
         [data-state="cla"],
         [data-state="approval"],
         [data-state="syncing"],
-        [data-state="running"]
+        [data-state="running"],
+        [data-state="provisional"]
       )
     )::after {
     background: var(--color-console-amber);
@@ -514,6 +515,7 @@
     .c__rv-sticky-bar:has(
       .c__rv-chip:is(
         [data-state="failing"],
+        [data-state="errored"],
         [data-state="rebase"],
         [data-state="blocked"],
         [data-state="reverted"]
@@ -603,6 +605,9 @@
   .page-review .c__rv-chip[data-state="syncing"] .c__rv-chip-ico[data-for~="syncing"],
   .page-review .c__rv-chip[data-state="running"] .c__rv-chip-ico[data-for~="running"],
   .page-review .c__rv-chip[data-state="failing"] .c__rv-chip-ico[data-for~="failing"],
+  .page-review .c__rv-chip[data-state="errored"] .c__rv-chip-ico[data-for~="errored"],
+  .page-review .c__rv-chip[data-state="broken"] .c__rv-chip-ico[data-for~="broken"],
+  .page-review .c__rv-chip[data-state="provisional"] .c__rv-chip-ico[data-for~="provisional"],
   .page-review .c__rv-chip[data-state="rebase"] .c__rv-chip-ico[data-for~="rebase"],
   .page-review .c__rv-chip[data-state="blocked"] .c__rv-chip-ico[data-for~="blocked"],
   .page-review .c__rv-chip[data-state="landed"] .c__rv-chip-ico[data-for~="landed"],
@@ -619,6 +624,7 @@
       [data-state="approval"],
       [data-state="syncing"],
       [data-state="running"],
+      [data-state="provisional"],
       [data-state="uncovered"]
     ) {
     border-color: color-mix(in srgb, var(--color-console-amber) 40%, transparent);
@@ -628,6 +634,7 @@
   .page-review
     .c__rv-chip:is(
       [data-state="failing"],
+      [data-state="errored"],
       [data-state="rebase"],
       [data-state="blocked"],
       [data-state="reverted"]

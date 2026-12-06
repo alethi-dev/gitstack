@@ -106,13 +106,22 @@ func TestReviewChip(t *testing.T) {
 	if got := chip.Attr("aria-label"); got != "R2, Needs LGTM" {
 		t.Errorf("chip label = %q", got)
 	}
-	if n := chip.Count(`.c__rv-chip-ico svg`); n != 9 {
-		t.Errorf("chip icons = %d, want 9", n)
+	if n := chip.Count(`.c__rv-chip-ico svg`); n != 10 {
+		t.Errorf("chip icons = %d, want 10", n)
 	}
 	chip.AssertText(`[data-chip-word]`, "Needs LGTM")
 	// The id moves out of the chip, before the title.
 	doc.AssertText(`#rv-header h1 .c__rv-tid[data-testid="review-id"]`, "R2")
 	doc.AssertText(`.c__rv-head > a.gs-btn[data-testid="review-browse-files"][href="/joel/gitstack/tree/add-auth/"]`, "Browse files")
+
+	// The states whose word is the bar's headline say it.
+	data.Chip, data.ChipWord = "errored", "2 checks errored"
+	errored := renderReviewPage(t, data).One(`[data-testid="review-chip"]`)
+	errored.AssertText(`[data-chip-word]`, "2 checks errored")
+	if got := errored.Attr("aria-label"); got != "R2, 2 checks errored" {
+		t.Errorf("errored chip label = %q", got)
+	}
+	data.ChipWord = ""
 
 	data.Chip = ""
 	data.Status = "landed"

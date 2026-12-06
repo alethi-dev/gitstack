@@ -2088,5 +2088,220 @@
       "issue_required": true
     },
     "want": "blocked"
+  },
+  {
+    "name": "two checks errored",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "failure",
+        "required": [
+          {
+            "name": "e2e",
+            "state": "errored"
+          },
+          {
+            "name": "lint",
+            "state": "errored"
+          },
+          {
+            "name": "build",
+            "state": "passing"
+          }
+        ],
+        "optional": [],
+        "errored": 2
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "errored",
+    "want_word": "2 checks errored"
+  },
+  {
+    "name": "a check names no builder",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": false,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": "",
+        "pending": ["triage"]
+      },
+      "checks": {
+        "state": "missing",
+        "policy_broken": true,
+        "required": [
+          {
+            "name": "triage",
+            "state": "missing",
+            "reason": "no builder named triage-bot"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      },
+      "verdict": "Waiting on triage",
+      "provisional": true
+    },
+    "want": "broken",
+    "want_word": "Policy broken"
+  },
+  {
+    "name": "waiting on triage",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": false,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": "",
+        "pending": ["triage"]
+      },
+      "checks": {
+        "state": "pending",
+        "required": [
+          {
+            "name": "triage",
+            "state": "running"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      },
+      "verdict": "Waiting on triage",
+      "provisional": true
+    },
+    "want": "provisional",
+    "want_word": "Waiting on triage"
   }
 ]

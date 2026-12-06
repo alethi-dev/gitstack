@@ -421,3 +421,213 @@ describe("StatusButton, the ready line", () => {
     expect(show(true, false).querySelector('[data-testid="ready-line-row"]')).toBeNull();
   });
 });
+
+describe("StatusButton under policy.star's checks", () => {
+  const show = (over: Record<string, unknown>, props: Record<string, unknown> = {}) =>
+    render(() => (
+      <StatusButton
+        status={reviewStatus(
+          {
+            review_id: "R14",
+            status: "open",
+            checks: { state: "success", required: [], optional: [] },
+            ...over,
+          } as unknown as AggregateReview,
+          {} as Capabilities,
+          "R14",
+        )}
+        people={[]}
+        personAction={() => null}
+        busy={false}
+        {...props}
+      />
+    )).container;
+
+  it("gives each errored check Rerun, with its builder named", () => {
+    const reran: string[] = [];
+    const pop = show(
+      {
+        checks: {
+          state: "failure",
+          errored: 1,
+          required: [
+            { name: "triage", state: "errored", builder: "triage-bot" },
+            { name: "build", state: "passing", builder: "gha" },
+          ],
+          optional: [],
+        },
+      },
+      {
+        rerun: (c: { name: string; state: string }) =>
+          c.state === "errored"
+            ? { label: "Rerun", action: "rerun-check", run: () => reran.push(c.name) }
+            : null,
+        checksAction: { label: "Rerun all", action: "rerun-all", run: () => reran.push("*") },
+      },
+    );
+    const row = pop.querySelector('[data-check="triage"]')!;
+    expect(row.querySelector(".rv-builder")?.textContent).toBe("triage-bot");
+    fireEvent.click(pop.querySelector('[data-action="rerun-check"]')!);
+    fireEvent.click(pop.querySelector('[data-action="rerun-all"]')!);
+    expect(reran).toEqual(["triage", "*"]);
+  });
+
+  it("links an owner to the builders settings when a check names no builder", () => {
+    const pop = show(
+      {
+        checks: {
+          state: "missing",
+          policy_broken: true,
+          required: [{ name: "triage", state: "missing", reason: "no builder named triage-bot" }],
+          optional: [],
+        },
+      },
+      { addBuilderURL: "/acme/api/settings?section=builders" },
+    );
+    expect(pop.querySelector('[data-testid="status-headline"]')?.textContent).toBe("Policy broken");
+    const row = pop.querySelector('[data-testid="row-broken"]')!;
+    expect(row.querySelector(".rv-sp-name")?.textContent).toBe("No builder named triage-bot");
+    expect(row.querySelector('[data-testid="add-builder"]')?.getAttribute("href")).toBe(
+      "/acme/api/settings?section=builders",
+    );
+  });
+
+  it("leads a provisional verdict with Needs now, an always need tagged", () => {
+    const pop = show({
+      provisional: true,
+      verdict: "Waiting on triage",
+      approval: {
+        approved: false,
+        lgtms: 0,
+        lgtms_needed: 1,
+        waiting_on: [],
+        owner_lgtm_needed: false,
+        summary: "",
+        pending: ["triage"],
+        needs: [{ text: "auth or schema", name: "Needs a person's LGTM", always: true }],
+      },
+    });
+    expect(pop.querySelector('[data-testid="status-verdict"]')?.textContent).toBe(
+      "Waiting on triage",
+    );
+    expect(pop.querySelector('[data-testid="needs-now"]')).not.toBeNull();
+    expect(pop.querySelector('[data-testid="policy-needs"] .rv-tag')?.textContent).toBe("always");
+  });
+
+  it("colors a failing advisory check amber under its own label", () => {
+    const pop = show({
+      checks: {
+        state: "success",
+        required: [],
+        optional: [],
+        advisory: [{ name: "secrets-scan", state: "failing", advisory: true, builder: "gha" }],
+      },
+    });
+    const group = pop.querySelector('[data-testid="advisory-checks"]')!;
+    expect(group.querySelector(".rv-sp-label")?.textContent).toBe("From this review's policy.star");
+    expect(group.querySelector('[data-check="secrets-scan"]')?.classList.contains("is-wait")).toBe(
+      true,
+    );
+  });
+
+  it("lists the findings it has, then the rest in the diff", () => {
+    const pop = show({
+      findings: {
+        total: 6,
+        top: [
+          {
+            check: "triage",
+            key: "k",
+            severity: "high",
+            path: "db/query.go",
+            line: 42,
+            message: "Query built from user input",
+            detail: "fmt.Sprintf builds the WHERE clause",
+          },
+        ],
+      },
+    });
+    const list = pop.querySelector('[data-testid="status-findings"]')!;
+    expect(list.querySelector(".rv-sev.is-high")).not.toBeNull();
+    expect(list.querySelector(".rv-sp-link")?.getAttribute("href")).toBe("#file-db/query.go");
+    expect(pop.querySelector('[data-testid="findings-more"]')?.textContent).toBe(
+      "5 more in the diff",
+    );
+  });
+});
+
+describe("StatusButton, runs GitStack never requested", () => {
+  it("lists them under Not requested in neutral ink, apart from the gates", () => {
+    const status = reviewStatus(
+      {
+        review_id: "R4",
+        status: "open",
+        checks: {
+          state: "success",
+          required: [{ name: "lint", state: "passing" }],
+          optional: [
+            { name: "nightly", state: "failing", url: "https://ci.example.com/1" },
+            { name: "preview", state: "passing" },
+          ],
+        },
+      } as unknown as AggregateReview,
+      {} as Capabilities,
+      "R4",
+    );
+    const pop = render(() => (
+      <StatusButton status={status} people={[]} personAction={() => null} busy={false} />
+    )).container;
+    expect(pop.querySelector('[data-testid="status-fine"]')?.textContent).not.toContain("nightly");
+    expect(pop.querySelector('[data-testid="gate-optional"]')).toBeNull();
+    const box = pop.querySelector<HTMLElement>('[data-testid="checks-unrequested"]')!;
+    expect(box.querySelector("button")?.textContent).toContain("Not requested 2 runs");
+    // A neutral icon, never the green check, and no tally of verdicts.
+    expect(box.querySelector(".rv-none-ico")).not.toBeNull();
+    expect(box.textContent).not.toMatch(/failing,|passing,/);
+    fireEvent.click(box.querySelector("button")!);
+    const rows = box.querySelectorAll<HTMLElement>(".rv-check-row");
+    expect([...rows].map((r) => r.dataset.check)).toEqual(["nightly", "preview"]);
+    expect([...rows].every((r) => r.classList.contains("is-muted"))).toBe(true);
+    expect(rows[0].getAttribute("href")).toBe("https://ci.example.com/1");
+    expect(rows[0].querySelector(".state")?.textContent).toBe("failing");
+  });
+});
+
+describe("StatusButton, a finding's detail", () => {
+  it("renders a multi-line detail as text, markup and all", () => {
+    const detail = "line one\n\t<b>bold?</b>";
+    const status = reviewStatus(
+      {
+        review_id: "R4",
+        status: "open",
+        checks: { state: "success", required: [], optional: [] },
+        findings: {
+          total: 1,
+          top: [
+            {
+              check: "triage",
+              key: "k",
+              severity: "high",
+              path: "a.go",
+              line: 3,
+              message: "m",
+              detail,
+            },
+          ],
+        },
+      } as unknown as AggregateReview,
+      {} as Capabilities,
+      "R4",
+    );
+    const pop = render(() => (
+      <StatusButton status={status} people={[]} personAction={() => null} busy={false} />
+    )).container;
+    const row = pop.querySelector<HTMLElement>(
+      '[data-testid="status-findings"] [data-testid="row-finding"]',
+    )!;
+    fireEvent.click(row.querySelector("button")!);
+    const text = row.querySelector(".rv-sp-text")!;
+    expect(text.textContent).toBe(detail);
+    expect(text.querySelector("b")).toBeNull();
+  });
+});

@@ -13,7 +13,9 @@ import {
   createMemo,
   createSelector,
   createSignal,
+  getOwner,
   onCleanup,
+  runWithOwner,
   untrack,
 } from "solid-js";
 import { Portal } from "solid-js/web";
@@ -81,6 +83,7 @@ import { createFocusMode } from "./focusMode";
 import { createCommentNav } from "./commentNav";
 import { ThreadNav, openThreadOrder } from "./threadNav";
 import { createPRSync } from "./prSync";
+import type { Findings } from "./findings";
 import {
   loadCollapsedFiles,
   loadDiffView,
@@ -222,6 +225,32 @@ export function DiffViewer(props: DiffViewerProps & DiffViewerDeps) {
       : undefined;
   const externalComments = (): Comment[] =>
     (syncedComments ? syncedComments() : props.externalComments) ?? [];
+  // Findings on the diff, with their chunk, only for a review whose checks
+  // found something; the list reloads when the aggregate's findings change.
+  const [findings, setFindings] = createSignal<Findings | null>(null);
+  const owner = getOwner();
+  let findingsLoad: Promise<Findings> | undefined;
+  createEffect(() => {
+    const f = agg()?.findings;
+    if (!f?.total) return;
+    JSON.stringify(f);
+    agg()?.patchsets?.length;
+    void (findingsLoad ??= import("./findings").then(
+      (m) =>
+        runWithOwner(owner, () =>
+          m.createFindings({
+            repo: props.repo,
+            reviewId: props.reviewId,
+            canWrite: () => caps().can_write === true,
+            needs: () => agg()?.approval?.needs,
+            changed: () => void store.refresh(review),
+          }),
+        )!,
+    )).then((fx) => {
+      setFindings(fx);
+      return fx.load();
+    });
+  });
   const [collapsedFiles, setCollapsedFiles] = createSignal<Set<string>>(
     loadCollapsedFiles(collapsedStorageKey(), props.files),
   );
@@ -623,7 +652,8 @@ export function DiffViewer(props: DiffViewerProps & DiffViewerDeps) {
     // In focus mode a thread only renders once its marker is expanded; the
     // composer (a distinct action) still opens independently on any line.
     const showThreads = () => threads().length > 0 && (!focus() || expandedMarkers().has(key));
-    const present = () => showThreads() || composing();
+    const found = () => side === "new" && findings()?.has(file, num) === true;
+    const present = () => showThreads() || composing() || found();
     // Most lines have nothing to place: they track the raw per-line signals,
     // which only change when this line gains a thread or the composer. A line
     // with a row tracks a memo of the answer instead, so a change to what the
@@ -635,6 +665,7 @@ export function DiffViewer(props: DiffViewerProps & DiffViewerDeps) {
     createMemo(present)();
     return untrack(() => (
       <>
+        <Show when={found()}>{findings()!.at(file, num)}</Show>
         <Show when={showThreads()}>
           <For each={threads()}>
             {(t: CommentThread) => (
@@ -793,7 +824,7 @@ export function DiffViewer(props: DiffViewerProps & DiffViewerDeps) {
           <FocusToggle visible={hasGrid()} focus={focus()} onToggle={toggleFocus} />
         </Portal>
       </Show>
-      <div class="diff-viewer-toolbar" aria-label="Diff file controls">
+      <div id="diff-findings" class="diff-viewer-toolbar" aria-label="Diff file controls">
         <LayoutToggle view={view()} onSelect={selectView} />
         <span class="diff-viewer-toolbar-spacer" />
         <button type="button" data-testid="diff-collapse-all" onClick={collapseAll}>
@@ -924,9 +955,11 @@ export function DiffViewer(props: DiffViewerProps & DiffViewerDeps) {
             loadPreview={loadPreview}
             preview={!diffShown().has(file.path)}
             onPreviewChange={(on) => setPreview(file.path, on)}
+            head={findings() ? (fd) => findings()!.head(file.path, fd) : undefined}
           />
         )}
       </For>
+      {findings()?.notInDiff(props.files.map((f) => f.path))}
       <Show when={!commentsDisabled()}>
         <OutdatedBucket threads={placed().outdated} ui={threadUI} interactions={interactions()} />
       </Show>

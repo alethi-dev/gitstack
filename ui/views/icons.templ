@@ -235,6 +235,12 @@ templ icoFile(cls string) {
 	<svg class={ cls } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.25 1.75h5l3 3v9.5h-8z"></path><path d="M9.25 1.75v3h3"></path></svg>
 }
 
+// icoFileX is "policy broken": the policy file, crossed. The review bar's
+// FileXIcon (ui/widgets/action-panel/icons.tsx) draws the same paths.
+templ icoFileX(cls string) {
+	<svg class={ cls } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.25 1.75h5l3 3v9.5h-8z"></path><path d="M9.25 1.75v3h3M6.5 8.25l3 3M9.5 8.25l-3 3"></path></svg>
+}
+
 // icoStack is the GitStack mark (StackLogo's three isometric review plates
 // standing on the landed base) in one color: top faces tinted, sides solid,
 // so it reads at icon size. Top faces are cut to their visible part so the

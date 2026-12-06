@@ -94,7 +94,7 @@ describe("reviewStatus", () => {
     expect(s.headline).toBe("1 more LGTM");
   });
 
-  it("counts only required checks; optional ones are listed apart", () => {
+  it("counts only required checks; runs GitStack never requested are listed apart", () => {
     const s = reviewStatus(
       agg({
         checks: checks("pending", [run("a"), run("b"), run("c"), pass("d")], [run("preview")]),
@@ -103,7 +103,8 @@ describe("reviewStatus", () => {
       "R24",
     );
     expect(s.headline).toBe("3 running");
-    expect(s.checks.optionalSummary).toBe("1 running");
+    expect(s.checks.unrequestedSummary).toBe("1 run");
+    expect(s.checks.unrequested.map((c) => c.name)).toEqual(["preview"]);
   });
 
   it("a failing required check blocks; failing while others run is marked", () => {
@@ -831,5 +832,162 @@ describe("reviewStatus, the ready line", () => {
   it("a closed review, or a server that does not say, has no ready line", () => {
     expect(reviewStatus(agg({ status: "landed", ready: false }), caps(), "R24").ready).toBeNull();
     expect(reviewStatus(agg(), caps(), "R24").ready).toBeNull();
+  });
+});
+
+describe("reviewStatus under policy.star's checks", () => {
+  const caps = { can_land: false, land_blocked_by: null } as unknown as Capabilities;
+
+  it("reads Waiting on triage while provisional, its needs under Needs now", () => {
+    const st = reviewStatus(
+      agg({
+        provisional: true,
+        verdict: "Waiting on triage",
+        approval: approval(0, 1, {
+          pending: ["triage"],
+          needs: [{ text: "needs an LGTM", name: "Needs an LGTM" }],
+        }),
+      }),
+      caps,
+      "R24",
+    );
+    expect(st.headline).toBe("Waiting on triage");
+    expect(st.headTone).toBe("wait");
+    expect(st.provisional).toBe(true);
+    expect(st.rows.map((r) => r.name)).toEqual(["Needs an LGTM"]);
+  });
+
+  it("joins the names it waits on when the server gives no verdict", () => {
+    const st = reviewStatus(
+      agg({ approval: approval(1, 1, { pending: ["triage", "lint", "docs"] }) }),
+      caps,
+      "R24",
+    );
+    expect(st.headline).toBe("Waiting on triage, lint and docs");
+  });
+
+  it("tags a need always(r) asked for", () => {
+    const st = reviewStatus(
+      agg({
+        approval: approval(0, 1, {
+          needs: [{ text: "needs a person's LGTM", name: "Needs a person's LGTM", always: true }],
+        }),
+      }),
+      caps,
+      "R24",
+    );
+    expect(st.rows[0].always).toBe(true);
+  });
+
+  it("counts errored checks in the headline and the checks row", () => {
+    const st = reviewStatus(
+      agg({
+        checks: {
+          state: "failure",
+          errored: 2,
+          required: [
+            { name: "triage", state: "errored", builder: "triage-bot" },
+            { name: "e2e", state: "errored", builder: "buildkite" },
+            pass("build"),
+          ],
+          optional: [],
+        },
+      }),
+      caps,
+      "R24",
+    );
+    expect(st.headline).toBe("2 checks errored");
+    expect(st.headTone).toBe("bad");
+    expect(st.checksRow?.name).toBe("2 checks errored");
+    expect(st.errored.map((c) => c.name)).toEqual(["triage", "e2e"]);
+  });
+
+  it("lists advisory checks apart; they never change the verdict", () => {
+    const st = reviewStatus(
+      agg({
+        checks: {
+          ...checks("success", [pass("build")]),
+          advisory: [{ name: "secrets-scan", state: "failing", advisory: true }],
+        },
+      }),
+      caps,
+      "R24",
+    );
+    expect(st.headline).toBe("Approved");
+    expect(st.advisory.map((c) => c.name)).toEqual(["secrets-scan"]);
+  });
+
+  it("reads Policy broken in neutral ink when a check names no builder", () => {
+    const st = reviewStatus(
+      agg({
+        // A check no builder can run never reports, so the verdict
+        // waiting on it does not lead.
+        verdict: "Waiting on triage",
+        provisional: true,
+        approval: approval(0, 0, { pending: ["triage"] }),
+        checks: {
+          state: "missing",
+          policy_broken: true,
+          required: [
+            { name: "triage", state: "missing", reason: "no builder named triage-bot" },
+            pass("build"),
+          ],
+          optional: [],
+        },
+      }),
+      caps,
+      "R24",
+    );
+    expect(st.headline).toBe("Policy broken");
+    expect(st.headTone).toBe("quiet");
+    expect(st.rows[0]).toMatchObject({
+      kind: "broken",
+      name: "No builder named triage-bot",
+      key: "triage",
+    });
+  });
+
+  it("lists the first findings, and how many more the diff has", () => {
+    const st = reviewStatus(
+      agg({
+        findings: {
+          total: 7,
+          top: [
+            {
+              check: "triage",
+              key: "sqli",
+              severity: "high",
+              path: "db/query.go",
+              line: 42,
+              message: "Query built from user input",
+              blocking: true,
+            },
+            {
+              check: "triage",
+              builder: "triage-bot",
+              key: "len",
+              severity: "low",
+              path: "api/tagline.go",
+              line: 31,
+              message: "Tagline length not checked",
+              dismissed: true,
+              dismissed_by: "dana",
+              dismissed_as: "accepted_risk",
+              dismissed_reason: "UI caps it",
+            },
+          ],
+        },
+      }),
+      caps,
+      "R24",
+    );
+    expect(st.findings.map((f) => [f.name, f.sev, f.href])).toEqual([
+      ["Query built from user input", "high", "#file-db/query.go"],
+      ["Tagline length not checked", "low", "#file-api/tagline.go"],
+    ]);
+    expect(st.findings[1].meta).toBe(
+      "Low · triage · triage-bot · dismissed by dana, accepted risk: UI caps it",
+    );
+    expect(st.moreFindings).toBe(5);
   });
 });

@@ -13,6 +13,7 @@ import type {
   LandTarget,
   PolicyNeed,
   PolicySource,
+  ReviewFinding,
 } from "../shared/api-types";
 import { laneCIOf, laneCINote } from "./laneCI";
 
@@ -47,6 +48,9 @@ export type ChipState =
   | "syncing"
   | "running"
   | "failing"
+  | "errored"
+  | "broken"
+  | "provisional"
   | "rebase"
   | "blocked"
   | "landed"
@@ -57,6 +61,10 @@ export type ChipState =
 export interface Status {
   // chip: the header chip's state (ChipState).
   chip: ChipState;
+  // chipWord: the chip's word when it is the headline's own ("2 checks
+  // errored", "Policy broken", "Waiting on triage"), else empty and the
+  // state's word stands (headerChip.ts CHIP_WORDS).
+  chipWord: string;
   // cla: the land waits on the lane's contributor agreeing to the repo's
   // CLA; null when it does not.
   cla: { owner: string; path: string } | null;
@@ -87,6 +95,19 @@ export interface Status {
   // nothing is ready); null for a closed review or a server too old to
   // say.
   ready: ReadyState | null;
+  // provisional: the verdict waits on per-review checks policy.star read
+  // before they finished ("Waiting on triage"); rows are what it needs now.
+  provisional: boolean;
+  // errored: the required checks whose builder broke or timed out, each
+  // with Rerun.
+  errored: CheckRow[];
+  // advisory: the checks the review's own policy.star adds; they never
+  // gate, so a failing one is amber.
+  advisory: CheckRow[];
+  // findings: the first findings of the review's checks, blocking first,
+  // and how many more the diff has.
+  findings: StatusRow[];
+  moreFindings: number;
 }
 
 export interface ReadyState {
@@ -98,14 +119,23 @@ export interface ReadyState {
 // about (key), shown with a path cut in the middle so its file name stays;
 // fullKey is the whole key. Opening it shows detail and source. "more" is
 // the server's "8 more" line at the end of a cut list.
+// "broken" is a check no builder can run (Policy broken); "finding" one
+// finding of a check, with its severity (sev), whether it was dismissed,
+// what reported it (meta) and its place in the diff (href). always marks a
+// need always(r) asked for.
 export interface StatusRow {
   id: string;
-  kind: "block" | "need" | "warn" | "more";
+  kind: "block" | "need" | "warn" | "more" | "broken" | "finding";
   name: string;
   key: string;
   fullKey: string;
   detail: string;
   source: PolicySource | null;
+  always?: boolean;
+  sev?: string;
+  dismissed?: boolean;
+  meta?: string;
+  href?: string;
 }
 
 // ChecksRow is the required checks' line while they are not all passing:
@@ -142,9 +172,11 @@ export interface ChecksState {
   summary: string;
   next: string;
   required: CheckRow[];
-  optional: CheckRow[];
-  optionalSummary: string;
-  optionalTone: "ok" | "wait" | "bad" | "quiet";
+  // unrequested: runs on the tip GitStack never asked for (the
+  // aggregate's optional rows). They count for nothing, so they carry no
+  // tone or verdict, only how many there are ("2 runs").
+  unrequested: CheckRow[];
+  unrequestedSummary: string;
   // waiting: nothing has run because the run waits on someone (a lane's
   // contributor waits on a maintainer to approve CI): the headline and the
   // summary read amber though the tile stays grey.
@@ -318,15 +350,19 @@ function checksOf(
 ): ChecksState {
   const c = agg?.checks;
   const required = c?.required ?? [];
-  const optional = c?.optional ?? [];
+  const unrequested = c?.optional ?? [];
   const n = (rows: CheckRow[], state: CheckRow["state"]) =>
     rows.filter((r) => r.state === state).length;
   const failing = n(required, "failing");
+  const errored = n(required, "errored");
   const running = n(required, "running");
   const passing = n(required, "passing");
   const missing = n(required, "missing");
-  const opt = optionalOf(optional);
-  const base = { required, optional, optionalSummary: opt.text, optionalTone: opt.tone };
+  const base = {
+    required,
+    unrequested,
+    unrequestedSummary: `${unrequested.length} ${unrequested.length === 1 ? "run" : "runs"}`,
+  };
   const status = agg?.status ?? "open";
   if (!c || c.state === "disabled") {
     return { ...base, tone: "ok", mix: false, summary: "None", next: "" };
@@ -349,7 +385,7 @@ function checksOf(
       tone: "bad",
       mix: running > 0,
       summary: tally(required),
-      next: `${failing} failing`,
+      next: errored > 0 ? countChecks(errored, "errored") : `${failing} failing`,
     };
   }
   if (c.state === "pending") {
@@ -446,6 +482,7 @@ function tally(rows: CheckRow[]): string {
   const parts: string[] = [];
   for (const [state, word] of [
     ["failing", "failing"],
+    ["errored", "errored"],
     ["running", "running"],
     ["missing", "not reported"],
     ["passing", "passing"],
@@ -454,14 +491,6 @@ function tally(rows: CheckRow[]): string {
     if (k > 0) parts.push(`${k} ${word}`);
   }
   return parts.join(", ") || "None";
-}
-
-function optionalOf(rows: CheckRow[]): { text: string; tone: ChecksState["optionalTone"] } {
-  if (rows.length === 0) return { text: "None", tone: "quiet" };
-  const text = tally(rows);
-  if (rows.some((r) => r.state === "failing")) return { text, tone: "bad" };
-  if (rows.some((r) => r.state === "running")) return { text, tone: "wait" };
-  return { text, tone: "ok" };
 }
 
 function stackOf(
@@ -577,6 +606,10 @@ export function reviewStatus(
   const checks = draft ? draftChecks(allChecks) : allChecks;
   const collapsed = checks !== allChecks;
   const stack = stackOf(agg, caps, reviewId);
+  const open = (agg?.status ?? "open") === "open";
+  const pending = open ? (agg?.approval?.pending ?? []) : [];
+  const provisional = pending.length > 0;
+  const broken = open ? allChecks.required.filter((r) => r.reason) : [];
   const tiles: Tile[] = [];
   if (!approvals.hidden) tiles.push({ gate: "approvals", tone: approvals.tone });
   tiles.push({ gate: "checks", tone: checks.tone, mix: checks.mix || undefined });
@@ -598,6 +631,17 @@ export function reviewStatus(
     headline = "Abandoned";
     headTone = "quiet";
     chip = "abandoned";
+  } else if (broken.length > 0) {
+    // Words in neutral ink, never red: the policy, not the change, is
+    // what needs fixing. It outranks waiting: a check no builder
+    // can run never reports.
+    headline = "Policy broken";
+    headTone = "quiet";
+    chip = "broken";
+  } else if (provisional) {
+    headline = agg?.verdict || `Waiting on ${joinNames(pending)}`;
+    headTone = "wait";
+    chip = "provisional";
   } else if (stack.tone === "bad") {
     headline = stack.next;
     headTone = "bad";
@@ -609,7 +653,7 @@ export function reviewStatus(
   } else if (checks.tone === "bad") {
     headline = checks.next;
     headTone = "bad";
-    chip = "failing";
+    chip = checks.required.some((r) => r.state === "errored") ? "errored" : "failing";
   } else if (checks.tone === "missing") {
     headline = checks.next;
     headTone = "quiet";
@@ -666,9 +710,21 @@ export function reviewStatus(
       source: null,
     });
   }
-  if (status === "open" && approvals.tone !== "ok") {
+  for (const b of broken) {
+    rows.push({
+      id: `broken:${b.name}`,
+      kind: "broken",
+      name: upperFirst(b.reason!),
+      key: b.name,
+      fullKey: b.name,
+      detail: "",
+      source: null,
+    });
+  }
+  if (status === "open" && (approvals.tone !== "ok" || provisional)) {
     rows.push(...approvals.needs.map((n) => needRow(n, "need")));
   }
+  const found = open ? agg?.findings : undefined;
   const warned =
     warnings.length > 0 ? `, ${plural(warnings.length, "policy warning", "policy warnings")}` : "";
   const label = [
@@ -679,6 +735,7 @@ export function reviewStatus(
     .join(", ");
   return {
     chip,
+    chipWord: chip === "errored" || chip === "broken" || chip === "provisional" ? headline : "",
     cla,
     claCheck,
     tiles,
@@ -694,7 +751,53 @@ export function reviewStatus(
     checksRow: status === "open" ? checksRowOf(checks, claCheck) : null,
     warnRows: uniqueIds(warnings.map((w) => needRow(w, "warn"))),
     ready,
+    provisional,
+    errored: open ? allChecks.required.filter((r) => r.state === "errored") : [],
+    advisory: open ? (agg?.checks?.advisory ?? []) : [],
+    findings: uniqueIds((found?.top ?? []).map(findingRow)),
+    moreFindings: found ? found.total - found.top.length : 0,
   };
+}
+
+const SEVERITY: Record<string, string> = { high: "High", medium: "Medium", low: "Low" };
+
+// findingRow is a finding's popover row: its message, where it is, and
+// opening to its detail, the check and builder that reported it, and a
+// link to its place in the diff (the file's section there).
+export function findingRow(f: ReviewFinding): StatusRow {
+  const at = f.path ? (f.line ? `${f.path}:${f.line}` : f.path) : "";
+  const meta = [SEVERITY[f.severity] ?? f.severity, f.check, f.builder].filter(Boolean).join(" · ");
+  return {
+    id: `finding:${f.check}:${f.key}`,
+    kind: "finding",
+    name: f.message,
+    key: middleEllipsis(at, keyRoom(f.message)),
+    fullKey: at,
+    detail: f.detail ?? "",
+    source: null,
+    sev: f.severity,
+    dismissed: f.dismissed,
+    meta: f.dismissed
+      ? `${meta} · dismissed by ${f.dismissed_by || "someone"}, ${dismissedWord(f)}`
+      : meta,
+    href: f.path ? `#file-${f.path}` : undefined,
+  };
+}
+
+// dismissedWord is why a finding was dismissed: its preset, and the text
+// when there is one.
+export function dismissedWord(f: ReviewFinding): string {
+  const as = (f.dismissed_as ?? "").replace(/_/g, " ");
+  return f.dismissed_reason ? `${as}: ${f.dismissed_reason}` : as;
+}
+
+function countChecks(n: number, state: string): string {
+  return n === 1 ? `1 check ${state}` : `${n} checks ${state}`;
+}
+
+// joinNames joins names as a sentence does: "triage and lint".
+function joinNames(names: string[]): string {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 // readyOf is an open review against its stack's ready line, null when it
@@ -759,6 +862,7 @@ export function needRow(n: PolicyNeed, kind: "need" | "warn"): StatusRow {
     fullKey,
     detail,
     source: n.source ?? null,
+    always: n.always,
   };
 }
 
@@ -817,7 +921,7 @@ export function middleEllipsis(path: string, max: number): string {
 // null when they are (or none are asked). A lane's CLA counts among them.
 function checksRowOf(cs: ChecksState, cla: CheckRow | null): ChecksRow | null {
   if (cs.tone === "ok") return null;
-  const rank = { failing: 0, errored: 0, running: 1, missing: 2, passing: 3 };
+  const rank = { errored: 0, failing: 0, running: 1, missing: 2, passing: 3 };
   const rows = [...cs.required, ...(cla ? [cla] : [])]
     .filter((r) => r.state !== "passing")
     .sort((a, b) => rank[a.state] - rank[b.state]);
@@ -825,6 +929,7 @@ function checksRowOf(cs: ChecksState, cla: CheckRow | null): ChecksRow | null {
   const word = (k: number, one: string, many: string) => (k === 1 ? one : `${k} ${many}`);
   let name: string;
   if (cs.tone === "idle" || cs.syncing || cs.waiting) name = cs.summary;
+  else if (n("errored") > 0) name = word(n("errored"), "Check errored", "checks errored");
   else if (n("failing") > 0) name = word(n("failing"), "Check failed", "checks failed");
   else if (n("running") > 0) name = word(n("running"), "Check running", "checks running");
   else {

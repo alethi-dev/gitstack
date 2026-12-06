@@ -119,6 +119,7 @@ func (s *Server) loadStackOverview(
 		item := views.StackOverviewReview{Row: row, Chip: row.Status}
 		if agg := aggs[row.ReviewID]; agg != nil {
 			item.Chip = reviewChipState(agg)
+			item.ChipWord = reviewChipWord(agg, item.Chip)
 			item.Patchset = latestPatchsetNum(agg)
 			_, item.OpenThreads = reviewThreadCounts(agg.Comments)
 			item.Summary = summaries[row.ReviewID]

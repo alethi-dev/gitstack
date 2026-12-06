@@ -1078,3 +1078,210 @@
     white-space: normal;
   }
 }
+
+@layer components {
+  /* ── Findings on the diff (diff-viewer/findings.tsx) ──────────────────────
+   * A finding sits under its line like a review comment: a card whose left
+   * edge and severity pill carry the severity (high red, medium amber, low
+   * grey). A dismissed one is dimmed, its severity struck through. */
+  .page-review .df-finding {
+    --df-sev: var(--color-console-ink-50);
+    margin: 8px 12px 8px 0;
+    border: 1px solid var(--color-console-line-strong);
+    border-left: 3px solid var(--df-sev);
+    border-radius: 6px;
+    background: var(--color-console-bg-1);
+    scroll-margin-top: 12px;
+  }
+  .page-review .df-finding.is-high {
+    --df-sev: var(--color-console-del);
+  }
+  .page-review .df-finding.is-medium {
+    --df-sev: var(--color-console-amber);
+  }
+  .page-review .df-finding.is-dismissed {
+    border-left-color: var(--color-console-line-strong);
+  }
+  .page-review .df-finding.is-dismissed .df-toggle {
+    opacity: 0.6;
+  }
+  .page-review .df-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 8px 3px 4px;
+  }
+  .page-review .df-toggle {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    min-height: 30px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 3px;
+    background: none;
+    color: var(--color-console-ink-80);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .page-review .df-toggle:hover {
+    background: var(--color-console-bg-2);
+  }
+  .page-review .df-toggle:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: -2px;
+  }
+  .page-review .df-sev {
+    flex: none;
+    padding: 1px 6px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--df-sev) 14%, transparent);
+    color: var(--df-sev);
+    font-family: var(--font-console-mono);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .page-review .df-finding.is-dismissed .df-sev {
+    color: var(--color-console-ink-50);
+    text-decoration: line-through;
+  }
+  .page-review .df-msg {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--color-console-ink-95);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .page-review :is(.df-check, .df-at, .df-who) {
+    flex: none;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .page-review .df-who {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .page-review .df-body {
+    padding: 2px 14px 10px 14px;
+  }
+  .page-review .df-detail {
+    margin: 4px 0 8px;
+    color: var(--color-console-ink-80);
+    font-size: 12.5px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .page-review .df-meta {
+    margin: 0;
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+  }
+  .page-review .df-dismissed {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 8px;
+    color: var(--color-console-ink-65);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  /* Dismiss, in the row: a preset (required), optional text. */
+  .page-review .df-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px 10px;
+  }
+  .page-review .df-presets {
+    display: inline-flex;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .page-review .df-preset {
+    height: 26px;
+    padding: 0 9px;
+    border: 0;
+    background: transparent;
+    color: var(--color-console-ink-65);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .page-review .df-preset + .df-preset {
+    border-left: 1px solid var(--color-console-line-strong);
+  }
+  .page-review .df-preset[aria-checked="true"] {
+    background: color-mix(in srgb, var(--color-console-blue) 18%, transparent);
+    color: var(--color-console-ink-95);
+  }
+  .page-review .df-preset:focus-visible,
+  .page-review .df-reason:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: -2px;
+  }
+  .page-review .df-reason {
+    flex: 1 1 200px;
+    min-width: 0;
+    height: 26px;
+    padding: 0 8px;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 3px;
+    background: var(--color-console-bg-0);
+    color: var(--color-console-ink-95);
+    font-size: 12px;
+  }
+  .page-review .df-error {
+    margin: 0;
+    padding: 0 14px 8px;
+    color: var(--color-console-del);
+    font-size: 12px;
+  }
+  /* A file's findings outside the diff, at its head. */
+  .page-review .df-list {
+    padding: 2px 0 2px 12px;
+    border-bottom: 1px solid var(--color-console-line);
+  }
+  /* Findings on files the review does not change. */
+  .page-review .df-outside {
+    margin: 16px 0;
+    border: 1px solid var(--color-console-line-strong);
+    border-radius: 6px;
+    background: var(--color-console-bg-1);
+  }
+  .page-review .df-outside-head {
+    margin: 0;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--color-console-line);
+    color: var(--color-console-ink-50);
+    font-family: var(--font-console-mono);
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .page-review .df-file {
+    padding: 6px 0 2px 12px;
+    scroll-margin-top: 12px;
+  }
+  .page-review .df-file-path {
+    padding: 2px 0;
+    color: var(--color-console-ink-80);
+    font-family: var(--font-console-mono);
+    font-size: 12px;
+  }
+}

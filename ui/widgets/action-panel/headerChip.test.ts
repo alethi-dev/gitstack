@@ -11,7 +11,9 @@ describe("header chip state", () => {
   for (const c of cases) {
     it(c.name, () => {
       const agg = c.aggregate as unknown as AggregateReview;
-      expect(reviewStatus(agg, agg.capabilities, agg.review_id).chip).toBe(c.want);
+      const st = reviewStatus(agg, agg.capabilities, agg.review_id);
+      expect(st.chip).toBe(c.want);
+      expect(st.chipWord).toBe((c as { want_word?: string }).want_word ?? "");
     });
   }
 });
@@ -36,6 +38,14 @@ describe("stampChip", () => {
     expect(el.getAttribute("aria-label")).toBe("R24, Approved");
     const strip = document.querySelector<HTMLElement>("#rv-sticky [data-review-chip]")!;
     expect(strip.dataset.state).toBe("ready");
+  });
+
+  it("says the bar's headline when the state names a count or a check", () => {
+    const el = chip("running");
+    stampChip(document, "errored", "2 checks errored");
+    expect(el.dataset.state).toBe("errored");
+    expect(el.querySelector("[data-chip-word]")).toHaveTextContent("2 checks errored");
+    expect(el.getAttribute("aria-label")).toBe("R24, 2 checks errored");
   });
 
   it("keeps a reverted review's chip, which the aggregate cannot know", () => {

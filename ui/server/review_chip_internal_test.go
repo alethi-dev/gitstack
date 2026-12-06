@@ -21,6 +21,7 @@ func TestReviewChipStateMatchesBar(t *testing.T) {
 		Name      string              `json:"name"`
 		Aggregate aggregate.Aggregate `json:"aggregate"`
 		Want      string              `json:"want"`
+		WantWord  string              `json:"want_word"`
 	}
 	if err := json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
@@ -31,8 +32,12 @@ func TestReviewChipStateMatchesBar(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
 			t.Parallel()
-			if got := reviewChipState(&c.Aggregate); got != c.Want {
+			got := reviewChipState(&c.Aggregate)
+			if got != c.Want {
 				t.Errorf("reviewChipState = %q, want %q", got, c.Want)
+			}
+			if word := reviewChipWord(&c.Aggregate, got); word != c.WantWord {
+				t.Errorf("reviewChipWord = %q, want %q", word, c.WantWord)
 			}
 		})
 	}

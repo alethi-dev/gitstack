@@ -836,6 +836,9 @@ export function FileDiffBody(props: {
   loadPreview?: MarkdownPreviewLoader;
   preview?: boolean;
   onPreviewChange?: (preview: boolean) => void;
+  // head goes under the header of an open file (its findings outside the
+  // diff).
+  head?: JSX.Element | null;
 }) {
   const cols = () => (props.view === "split" ? 4 : 3);
   // A markdown file previews its new version; a deleted one, the version it
@@ -931,6 +934,7 @@ export function FileDiffBody(props: {
       </Show>
       {/* The body scrolls sideways on its own, so the card is no scroll
           container and the header above can stick to the review pane. */}
+      <Show when={!props.collapsed && props.head}>{(h) => h()}</Show>
       <div class="diff-file-body">
         <Show when={!props.collapsed && previewing() && markdownSwitch()}>
           <MarkdownPreview

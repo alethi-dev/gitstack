@@ -190,3 +190,14 @@ export function FileIcon() {
     </Icon>
   );
 }
+
+// FileXIcon is "policy broken": the policy file, crossed. views.icoFileX
+// draws the same paths.
+export function FileXIcon() {
+  return (
+    <Icon>
+      <path d="M4.25 1.75h5l3 3v9.5h-8z" />
+      <path d="M9.25 1.75v3h3M6.5 8.25l3 3M9.5 8.25l-3 3" />
+    </Icon>
+  );
+}

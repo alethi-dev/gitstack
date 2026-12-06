@@ -60,6 +60,9 @@ templ RepoHome(data RepoHomeData) {
 					if data.GitHubSyncNotice != "" {
 						@repoGitHubSyncNotice(data.GitHubSyncNotice)
 					}
+					if data.PolicyBroken != nil && data.CanManageAccess {
+						@repoPolicyBrokenBanner(*data.PolicyBroken, data.DefaultBase)
+					}
 					<div class="col-span-2 flex flex-wrap items-center gap-3 max-console:col-span-1 max-console:gap-2">
 						if data.IconURL != "" {
 							@repoIconMark(data.IconURL, "size-8 shrink-0 rounded-[5px]")
@@ -560,6 +563,25 @@ templ repoGitHubSyncButton(data RepoHomeData) {
 			</div>
 		</div>
 	</form>
+}
+
+// repoPolicyBrokenBanner tells the repo's owners that the base branch's
+// push(p) failed, until a fixed policy runs; it opens to why. Neutral ink:
+// nothing failed on the branch, nothing ran.
+templ repoPolicyBrokenBanner(b PolicyBroken, base string) {
+	<details class="group/pb col-span-2 max-console:col-span-1 border border-console-line-strong border-l-[3px] border-l-console-ink-50 rounded bg-console-bg-1" data-testid="policy-broken-banner">
+		<summary class="flex items-center gap-2.5 px-3.5 py-2.5 list-none [&::-webkit-details-marker]:hidden cursor-pointer text-[13px] text-console-ink-80">
+			@icoFileX("w-3.5 h-3.5 shrink-0 text-console-ink-65")
+			<span class="font-semibold text-console-ink-95">Policy broken</span>
+			<span class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-console-ink-65">
+				on <span class="font-console-mono">{ base }</span>
+			</span>
+			<svg class="ml-auto w-3 h-3 shrink-0 text-console-ink-50 transition-transform group-open/pb:rotate-180" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"></path></svg>
+		</summary>
+		<div class="border-t border-console-line">
+			@PolicyBrokenDetail(b)
+		</div>
+	</details>
 }
 
 // repoGitHubSyncNotice reports a manual sync's outcome (from the

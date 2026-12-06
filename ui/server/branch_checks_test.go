@@ -45,7 +45,8 @@ func TestPolicyBrokenData(t *testing.T) {
 	s := &Server{opts: Options{PolicyBroken: fakePolicyBroken{"01API": broken}}}
 	got := s.repoHomePolicyBroken(context.Background(), &registry.Repo{ID: "01API", Namespace: "acme", Name: "api"})
 	want := views.PolicyBroken{Error: broken.Broken.Error, Line: 5, Source: "    return x + None", SHA: "c0ffee",
-		FileURL: "/acme/api/blob/abc123/.gitstack/policy.star#L5", ReviewID: "R9", ReviewURL: "/acme/api/reviews/R9"}
+		FileURL: "/acme/api/blob/abc123/.gitstack/policy.star#L5", ReviewID: "R9", ReviewURL: "/acme/api/reviews/R9",
+		ListURL: "/acme/api?checks=open"}
 	if got == nil || *got != want {
 		t.Fatalf("repo home = %+v, want %+v", got, want)
 	}

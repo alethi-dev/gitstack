@@ -23,6 +23,7 @@ import {
 import type {
   AggregateReview,
   Capabilities,
+  CheckRow,
   CIFile,
   Identity,
   LandTarget,
@@ -327,8 +328,13 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
   const gates = () => gateStatus(agg(), caps(), props.reviewId);
   // The header's status chip shows the same state as the status button
   // (headerChip.ts).
-  createEffect(() => stampChip(document, gates().chip));
-  onCleanup(followHeaderChip(() => gates().chip));
+  createEffect(() => stampChip(document, gates().chip, gates().chipWord));
+  onCleanup(
+    followHeaderChip(
+      () => gates().chip,
+      () => gates().chipWord,
+    ),
+  );
   const people = () => {
     const a = agg();
     return signalPeople(
@@ -422,9 +428,31 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
       result: "refresh",
     });
   }
+  // Rerun an errored check, or every errored one, from the status popover:
+  // whoever may push to the stack (the server's requireWriteOrOwnLane).
+  const canRerun = () => caps().can_write === true || caps().can_set_ready === true;
+  function rerun(check?: string) {
+    return pessimistic("checks", {
+      send: () => mutations.rerunChecks(props.repo, props.reviewId, check),
+      result: "refresh",
+    });
+  }
+  // A per-review check's row may be named "triage (R12)" beside another
+  // review's; the rerun names the check.
+  const rerunAction = (c: CheckRow): PersonAction | null =>
+    c.state === "errored" && canRerun()
+      ? {
+          label: "Rerun",
+          action: "rerun-check",
+          run: () => void rerun(c.review ? c.name.replace(` (${c.review})`, "") : c.name),
+        }
+      : null;
   const checksAction = (): PersonAction | null => {
     const c = caps();
     const rows = agg()?.checks?.required ?? [];
+    if (rows.some((r) => r.state === "errored") && canRerun()) {
+      return { label: "Rerun all", action: "rerun-all", run: () => void rerun() };
+    }
     if (!c.can_run_checks || c.checks_started || !rows.every((r) => r.state === "missing")) {
       return null;
     }
@@ -1536,6 +1564,12 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
         checksAction={checksAction()}
         sourceURL={sourceURL}
         readyMove={caps().can_set_ready ? { repo: props.repo, reviewId: props.reviewId } : null}
+        rerun={rerunAction}
+        addBuilderURL={
+          agg()?.checks?.can_add_builder
+            ? `${repoPageURL(props.repo)}/settings?section=builders`
+            : null
+        }
         busy={busy() !== null}
       />
       <PublishAllIndicator

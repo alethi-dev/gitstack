@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
@@ -29,8 +31,11 @@ import (
 // while the review is open and the flagged line's text is what it was at
 // the tip the finding was dismissed on (findings.Fingerprint). Dismissing
 // needs the finding in one of the review's results, and its line in the
-// review's tip (409 otherwise).
+// review's tip, and in the latest report of its check (409 otherwise).
+// GET .../findings lists every finding on the review's latest tip, for the
+// review page's diff; the review aggregate carries only the first five.
 //
+//	GET  /api/v1/repos/{ns}/{name}/reviews/{review_id}/findings
 //	GET  /api/v1/repos/{ns}/{name}/reviews/{review_id}/findings/dismissals
 //	POST /api/v1/repos/{ns}/{name}/reviews/{review_id}/findings/dismiss    {"builder": "triage-bot", "check": "security", "key": "...", "as": "false_positive", "reason": "..."}
 //	POST /api/v1/repos/{ns}/{name}/reviews/{review_id}/findings/undismiss  {"builder": "triage-bot", "check": "security", "key": "..."}
@@ -43,6 +48,7 @@ import (
 func (s *Server) WithFindingDismissals(st *findings.Store) { s.dismissals = st }
 
 func (s *Server) registerFindingRoutes(r chi.Router) {
+	r.With(s.requireAuthPerm(authz.PermRead)).Get("/reviews/{review_id}/findings", s.handleReviewFindings)
 	r.With(s.requireAuthPerm(authz.PermRead)).Get("/reviews/{review_id}/findings/dismissals", s.handleFindingDismissals)
 	r.With(s.requireAuthPerm(authz.PermWrite)).Post("/reviews/{review_id}/findings/dismiss", s.handleFindingDismiss)
 	r.With(s.requireAuthPerm(authz.PermWrite)).Post("/reviews/{review_id}/findings/undismiss", s.handleFindingUndismiss)
@@ -132,6 +138,67 @@ func (s *Server) handleFindingDismissals(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, 200, map[string]any{"review_id": rv.ReviewID, "dismissals": out})
 }
 
+// handleReviewFindings lists every finding of the review's per-review
+// checks on its latest tip as review(r) reads them (ReviewCheckResults,
+// dismissals filled in), each with the builder that reported it, by
+// severity, then check, path and line. Blocking is left to the client,
+// which has the review's needs (the aggregate's blocks rule).
+func (s *Server) handleReviewFindings(w http.ResponseWriter, r *http.Request) {
+	rv, ok := s.findingReview(w, r)
+	if !ok {
+		return
+	}
+	rec := ctxRepo(r)
+	tip := ""
+	if n := len(rv.Patchsets); n > 0 {
+		tip = rv.Patchsets[n-1].TipSHA
+	}
+	results, builders, err := s.reviewCheckResults(r.Context(), rec, rv.ReviewID, tip, s.handleOf(r))
+	if err != nil {
+		writeInternalErr(r.Context(), w, "findings_read", err)
+		return
+	}
+	names := map[string]string{}
+	if s.integrations != nil && len(results) > 0 {
+		list, err := s.integrations.Builders(r.Context(), rec.ID)
+		if err != nil {
+			writeInternalErr(r.Context(), w, "builders_read", err)
+			return
+		}
+		for _, b := range list {
+			names[b.ID] = b.Name
+		}
+	}
+	out := []aggregate.Finding{}
+	for check, res := range results {
+		for _, f := range res.Findings {
+			row := aggregate.Finding{Check: check, Builder: names[builders[check]], Key: f.Key, Severity: f.Severity,
+				Path: f.Path, Line: f.Line, Message: f.Message, Detail: f.Detail, Dismissed: f.Dismissed,
+				DismissedAs: f.DismissedAs, DismissedReason: f.DismissedReason}
+			if f.DismissedBy != nil {
+				row.DismissedBy = f.DismissedBy.Handle
+			}
+			out = append(out, row)
+		}
+	}
+	rank := map[string]int{"high": 0, "medium": 1, "low": 2}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		switch {
+		case rank[a.Severity] != rank[b.Severity]:
+			return rank[a.Severity] < rank[b.Severity]
+		case a.Check != b.Check:
+			return a.Check < b.Check
+		case a.Path != b.Path:
+			return a.Path < b.Path
+		case a.Line != b.Line:
+			return a.Line < b.Line
+		}
+		return a.Key < b.Key
+	})
+	writeJSON(w, 200, map[string]any{"review_id": rv.ReviewID, "findings": out})
+}
+
 // dismissBody is the dismiss and undismiss body.
 type dismissBody struct {
 	Builder string `json:"builder"`
@@ -188,13 +255,17 @@ func (s *Server) handleFindingDismiss(w http.ResponseWriter, r *http.Request) {
 	if n := len(rv.Patchsets); n > 0 {
 		patchset, tip = rv.Patchsets[n-1].Num, rv.Patchsets[n-1].TipSHA
 	}
-	f, found, err := s.reviewFinding(r.Context(), rec, rv.ReviewID, k.IntegrationID, k.Check, k.Finding)
+	f, found, latest, err := s.reviewFinding(r.Context(), rec, rv.ReviewID, k.IntegrationID, k.Check, k.Finding)
 	if err != nil {
 		writeInternalErr(r.Context(), w, "finding_read", err)
 		return
 	}
 	if !found {
 		writeErr(w, 404, "unknown_finding", "no result of "+req.Builder+" on this review reports finding "+k.Finding+" of "+k.Check)
+		return
+	}
+	if !latest {
+		writeErr(w, 409, "finding_gone", "the latest report of "+k.Check+" no longer has this finding")
 		return
 	}
 	fingerprint := ""
@@ -283,14 +354,15 @@ func (s *Server) fileLines(ctx context.Context, rec *registry.Repo, sha, path st
 }
 
 // reviewFinding is finding key of builder integrationID's check as the
-// newest result of a check request for review reviewID reports it.
-func (s *Server) reviewFinding(ctx context.Context, rec *registry.Repo, reviewID, integrationID, check, key string) (checks.Finding, bool, error) {
+// newest result of a check request for review reviewID reports it, and
+// whether that result is the check's latest report.
+func (s *Server) reviewFinding(ctx context.Context, rec *registry.Repo, reviewID, integrationID, check, key string) (f checks.Finding, found, latest bool, err error) {
 	if s.ciRequests == nil || s.checkResults() == nil {
-		return checks.Finding{}, false, nil
+		return checks.Finding{}, false, false, nil
 	}
 	reqs, err := s.ciRequests.CheckRequestsForReview(ctx, rec.ID, reviewID, maxReviewRequests)
 	if err != nil {
-		return checks.Finding{}, false, err
+		return checks.Finding{}, false, false, err
 	}
 	var ids []string
 	for _, r := range reqs {
@@ -300,19 +372,23 @@ func (s *Server) reviewFinding(ctx context.Context, rec *registry.Repo, reviewID
 	}
 	results, err := s.checkResults().ResultsForRequests(ctx, ids)
 	if err != nil {
-		return checks.Finding{}, false, err
+		return checks.Finding{}, false, false, err
 	}
-	for _, id := range ids { // newest first
+	// The first result of the check, newest request first, is its latest
+	// report: a finding only an older one has is found, not latest.
+	first := true
+	for _, id := range ids {
 		for _, res := range results[id] {
 			if res.CheckName != check {
 				continue
 			}
-			for _, f := range res.Findings {
-				if f.Key == key {
-					return f, true, nil
+			for _, x := range res.Findings {
+				if x.Key == key {
+					return x, true, first, nil
 				}
 			}
+			first = false
 		}
 	}
-	return checks.Finding{}, false, nil
+	return checks.Finding{}, false, false, nil
 }

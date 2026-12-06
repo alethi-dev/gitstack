@@ -144,20 +144,23 @@ func reviewRibbonPosition(data ReviewPageData) reviewRibbonPos {
 // reviewChipWords is the word the chip shows for each state. The island's
 // copy is ui/widgets/action-panel/headerChip.ts CHIP_WORDS.
 var reviewChipWords = map[string]string{
-	"ready":     "Approved",
-	"need":      "Needs LGTM",
-	"cla":       "Needs CLA",
-	"approval":  "Needs approval",
-	"syncing":   "Syncing",
-	"running":   "CI running",
-	"failing":   "CI failing",
-	"rebase":    "Needs rebase",
-	"blocked":   "Blocked",
-	"landed":    "Landed",
-	"reverted":  "Reverted",
-	"abandoned": "Abandoned",
-	"neutral":   "No checks",
-	"uncovered": "Not in a review",
+	"ready":       "Approved",
+	"need":        "Needs LGTM",
+	"cla":         "Needs CLA",
+	"approval":    "Needs approval",
+	"syncing":     "Syncing",
+	"running":     "CI running",
+	"failing":     "CI failing",
+	"errored":     "Checks errored",
+	"broken":      "Policy broken",
+	"provisional": "Waiting on checks",
+	"rebase":      "Needs rebase",
+	"blocked":     "Blocked",
+	"landed":      "Landed",
+	"reverted":    "Reverted",
+	"abandoned":   "Abandoned",
+	"neutral":     "No checks",
+	"uncovered":   "Not in a review",
 }
 
 // reviewChipState is the chip's state: the uncovered page's own, the
@@ -180,6 +183,9 @@ func reviewChipState(data ReviewPageData) string {
 func reviewChipLabel(data ReviewPageData) string {
 	if data.IsUncovered {
 		return pluralCommits(data.Uncovered.CommitCount)
+	}
+	if data.ChipWord != "" && data.Chip != "" {
+		return data.ChipWord
 	}
 	return reviewChipWords[reviewChipState(data)]
 }

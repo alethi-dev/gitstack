@@ -141,7 +141,7 @@ type PolicyBrokenReader interface {
 // views.
 func policyBrokenView(ns, name string, e pushpolicy.Evaluation) *views.PolicyBroken {
 	out := &views.PolicyBroken{Error: e.Broken.Error, Line: e.Broken.LineNumber(), Source: e.Broken.Line, SHA: e.Commit,
-		ReviewID: e.ReviewID}
+		ReviewID: e.ReviewID, ListURL: branchChecksListURL(ns, name)}
 	if e.PolicySHA != "" {
 		out.FileURL = "/" + url.PathEscape(ns) + "/" + url.PathEscape(name) + "/blob/" + url.PathEscape(e.PolicySHA) + "/" + escapePath(policyscript.Path)
 		if out.Line > 0 {

@@ -1,5 +1,7 @@
 package views
 
+import "strconv"
+
 // PolicyBroken is a base branch whose policy.star push(p) failed on its
 // newest update (docs/design/2026-12-05-policy-star-checks.md, "Policy
 // broken"). While it shows, nothing ran on that update and no failure on
@@ -22,4 +24,23 @@ type PolicyBroken struct {
 	// "" when no review did (a direct push).
 	ReviewID  string
 	ReviewURL string
+	// ListURL is the repo home with the ref bar's checks list open, where
+	// this shows in full (the dashboard's click-through).
+	ListURL string
+}
+
+// ShortSHA is SHA cut to the length pages show.
+func (b PolicyBroken) ShortSHA() string {
+	if len(b.SHA) > 7 {
+		return b.SHA[:7]
+	}
+	return b.SHA
+}
+
+// FileLabel is the link text of the file: its path, and the failing line.
+func (b PolicyBroken) FileLabel() string {
+	if b.Line > 0 {
+		return ".gitstack/policy.star:" + strconv.Itoa(b.Line)
+	}
+	return ".gitstack/policy.star"
 }

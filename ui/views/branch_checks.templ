@@ -17,6 +17,10 @@ type BranchChecks struct {
 	ListURL string
 	// Open renders the list open (the repo home reached through ListURL).
 	Open bool
+	// PolicyBroken: the branch's push(p) failed on this tip, so nothing
+	// ran on it. The button says so in neutral ink instead of a roll-up,
+	// and the list leads with why; nil when the policy ran.
+	PolicyBroken *PolicyBroken
 }
 
 // BranchCheck is one check of a branch tip.
@@ -123,9 +127,28 @@ templ checkOutcomeIcon(outcome, cls string) {
 }
 
 // RepoBranchChecks is the ref bar's CI status: a button with the roll-up
-// that opens the tip's checks, each linking to its run.
+// that opens the tip's checks, each linking to its run. A tip whose push(p)
+// failed reads "Policy broken" in neutral ink, never red or green, and its
+// list leads with why.
 templ RepoBranchChecks(c BranchChecks) {
-	if len(c.Checks) > 0 {
+	if c.PolicyBroken != nil {
+		<details class="group/checks relative shrink-0" data-testid="repo-branch-checks" data-branch-checks="policy-broken" data-console-menu open?={ c.Open }>
+			<summary class={ repoButtonClass(false) + " list-none [&::-webkit-details-marker]:hidden text-console-ink-80" } data-policy-broken>
+				@icoFileX("w-3.5 h-3.5 text-console-ink-65")
+				<span>Policy broken</span>
+			</summary>
+			<div class="absolute top-[calc(100%+6px)] right-0 z-30 w-[420px] max-w-[86vw] overflow-hidden border border-console-line-strong rounded-lg bg-console-bg-1 shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
+				<div class="flex items-center gap-2 px-3 py-2 border-b border-console-line text-console-ink-95 text-[13px] font-semibold">
+					@icoFileX("w-3.5 h-3.5 text-console-ink-65")
+					Policy broken
+				</div>
+				@PolicyBrokenDetail(*c.PolicyBroken)
+				if len(c.Checks) > 0 {
+					@branchCheckList(c)
+				}
+			</div>
+		</details>
+	} else if len(c.Checks) > 0 {
 		<details class="group/checks relative shrink-0" data-testid="repo-branch-checks" data-branch-checks={ c.State } data-console-menu open?={ c.Open }>
 			<summary class={ repoButtonClass(false) + " list-none [&::-webkit-details-marker]:hidden" } title={ branchChecksLabel(c) } aria-label={ branchChecksLabel(c) }>
 				<span class={ "inline-flex " + branchChecksTone(c.State) } aria-hidden="true">
@@ -134,6 +157,39 @@ templ RepoBranchChecks(c BranchChecks) {
 				<span class="max-console:sr-only">Checks</span>
 			</summary>
 			<div class="absolute top-[calc(100%+6px)] right-0 z-30 w-[380px] max-w-[86vw] overflow-hidden border border-console-line-strong rounded-lg bg-console-bg-1 shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
+				@branchCheckList(c)
+			</div>
+		</details>
+	}
+}
+
+// PolicyBrokenDetail says why a push(p) failed: the error, the failing
+// line, that nothing ran and nothing reverts, the file, and the review that
+// landed the script.
+templ PolicyBrokenDetail(b PolicyBroken) {
+	<div class="flex flex-col gap-2 px-3 py-2.5 border-b border-console-line last:border-b-0" data-policy-broken-detail>
+		<p class="m-0 font-console-mono text-[12px] leading-snug text-console-ink-80 [overflow-wrap:anywhere]" data-policy-broken-error>{ b.Error }</p>
+		if b.Line > 0 && b.Source != "" {
+			<div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 px-2.5 py-1.5 rounded-[3px] bg-console-bg-0 font-console-mono text-[11px] leading-relaxed" data-policy-broken-line>
+				<span class="text-console-ink-38 text-right select-none">{ strconv.Itoa(b.Line) }</span>
+				<code class="text-console-ink-80 whitespace-pre-wrap [overflow-wrap:anywhere]">{ b.Source }</code>
+			</div>
+		}
+		<p class="m-0 text-[12px] text-console-ink-65">Nothing ran on <span class="font-console-mono">{ b.ShortSHA() }</span> and nothing reverts it.</p>
+		<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
+			if b.FileURL != "" {
+				<a class="font-console-mono text-console-blue hover:underline" href={ templ.URL(b.FileURL) } data-policy-broken-file>{ b.FileLabel() }</a>
+			}
+			if b.ReviewURL != "" {
+				<a class="text-console-blue hover:underline" href={ templ.URL(b.ReviewURL) } data-policy-broken-review>Landed in { b.ReviewID }</a>
+			}
+		</div>
+	</div>
+}
+
+// branchCheckList is the ref bar's list of a tip's checks under its
+// roll-up.
+templ branchCheckList(c BranchChecks) {
 				<div class={ "px-3 py-2 border-b border-console-line font-console-mono text-[11px] " + branchChecksTone(c.State) }>{ branchChecksLabel(c) }</div>
 				<ul class="m-0 p-0 list-none max-h-[360px] overflow-y-auto" data-branch-checks-list>
 					for _, ck := range c.Checks {
@@ -154,9 +210,16 @@ templ RepoBranchChecks(c BranchChecks) {
 						</li>
 					}
 				</ul>
-			</div>
-		</details>
-	}
+}
+
+// DashboardPolicyBroken is a dashboard repo row whose base branch's push(p)
+// failed: the words in neutral ink with their icon, linking to the repo home
+// with the ref bar's list open.
+templ DashboardPolicyBroken(b PolicyBroken) {
+	<a class="relative z-[1] flex-none inline-flex items-center gap-1 text-console-ink-65 font-console-mono text-[11px] whitespace-nowrap hover:text-console-ink-95" href={ templ.URL(b.ListURL) } data-tip={ "Default branch: " + b.Error } data-dashboard-policy-broken>
+		@icoFileX("w-[13px] h-[13px]")
+		Policy broken
+	</a>
 }
 
 // DashboardBranchChecks is a dashboard repo row's CI status: the roll-up
