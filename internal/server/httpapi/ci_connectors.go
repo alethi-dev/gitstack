@@ -25,7 +25,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/review/landing"
-	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
@@ -335,21 +334,19 @@ func buildName(ci connect.CI, in connect.Integration, run connect.Run, wanted []
 	return ci.Label()
 }
 
-// requiredCheckNames is the base branch policy's required checks, nil
-// when the policy can't be read (names are then the connector's label).
-func (s *Server) requiredCheckNames(ctx context.Context, rec *registry.Repo) []string {
+// requiredCheckNames is the required checks of a land through rev
+// (reviewChecksPolicy: the base's [checks], or with a policy.star the
+// review's check(...) names), nil when the policy can't be read (names are
+// then the connector's label).
+func (s *Server) requiredCheckNames(ctx context.Context, rec *registry.Repo, rev *store.Review) []string {
 	if s.settings == nil {
 		return nil
 	}
-	files, err := s.settings.ReadConfig(ctx, rec.RepoID(), "refs/heads/"+rec.BaseBranch(), reviewpolicy.ConfigPaths)
-	if err != nil {
+	p, err := s.reviewChecksPolicy(ctx, rec, rev)
+	if err != nil || !p.Enabled {
 		return nil
 	}
-	f, err := reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], files[checkpolicy.ConfigPath], rec)
-	if err != nil || !f.Checks.Enabled {
-		return nil
-	}
-	return f.Checks.Required
+	return p.Required
 }
 
 // requestReviewBuild asks ci to build a review's tip through the queue: it
@@ -623,7 +620,7 @@ func (s *Server) requestReviewCI(ctx context.Context, rec *registry.Repo, review
 			ids = append(ids, in.ID)
 		}
 	}
-	builds, failures = s.requestBuilds(ctx, rec, ids, s.ciTip(ctx, rec, reviewID, tip), true, s.requiredCheckNames(ctx, rec))
+	builds, failures = s.requestBuilds(ctx, rec, ids, s.ciTip(ctx, rec, reviewID, tip), true, s.requiredCheckNames(ctx, rec, &rv))
 	return tip, builds, failures, true, nil
 }
 

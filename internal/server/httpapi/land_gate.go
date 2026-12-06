@@ -52,22 +52,23 @@ func (s *Server) ApproveLand(ctx context.Context, plan gitserver.LandPlan) (gits
 		lander = s.withOrgMemberships(ctx, u)
 	}
 	var lerr *landing.LandErr
+	var held []string
 	switch {
 	case plan.AutoRevert && lander != nil:
 		lerr = &landing.LandErr{Status: 403, Code: "forbidden", Msg: "only the server lands its own reverts"}
 	case plan.AutoRevert && plan.Stage == gitserver.LandStarting:
 		lerr = s.autorevertStartGate(ctx, rec, plan)
 	case plan.AutoRevert && plan.Stage == gitserver.LandPlanned:
-		lerr = s.autorevertPlanGate(ctx, rec, plan)
+		lerr = s.autorevertPlanGate(ctx, rec, plan, &held)
 	case plan.Stage == gitserver.LandStarting:
 		lerr = s.landStartGate(ctx, rec, lander, plan)
 	case plan.Stage == gitserver.LandPlanned:
-		lerr = s.landPlanGate(ctx, rec, lander, plan)
+		lerr = s.landPlanGate(ctx, rec, lander, plan, &held)
 	default:
 		return gitserver.Verdict{}, fmt.Errorf("land gate: unknown stage %q", plan.Stage)
 	}
 	if lerr == nil {
-		return gitserver.Verdict{Allow: true}, nil
+		return gitserver.Verdict{Allow: true, Checks: held}, nil
 	}
 	return gitserver.Verdict{Status: lerr.Status, Code: lerr.Code, Message: lerr.Msg, Details: lerr.Details}, nil
 }
@@ -121,8 +122,9 @@ func (s *Server) landStartGate(ctx context.Context, rec *registry.Repo, lander *
 // one that skips the check gate: its approvals still apply), who may land
 // and each review's approvals (with a policy.star, its result for the
 // review), the CLA, then the required checks on the batch boundary: with
-// a policy.star, the check(...) names every landing review asks for.
-func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *users.User, plan gitserver.LandPlan) *landing.LandErr {
+// a policy.star, the check(...) names every landing review asks for,
+// which it also sets in held for the land to record (Verdict.Checks).
+func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *users.User, plan gitserver.LandPlan, held *[]string) *landing.LandErr {
 	if lerr := prLandErr(plan); lerr != nil {
 		return lerr
 	}
@@ -161,6 +163,9 @@ func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *u
 	ls, lerr := landScriptOf(policyFile, ap, plan)
 	if lerr != nil {
 		return lerr
+	}
+	if policyFile.HasScript() && ls.Checks.Enabled {
+		*held = ls.Checks.Required
 	}
 	claFile := policyFile
 	if policyFile.HasScript() {

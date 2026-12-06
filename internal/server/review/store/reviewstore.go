@@ -103,6 +103,12 @@ type Review struct {
 	// took from the PR's requested reviewers on GitHub. The PR sync may
 	// remove only these; every other entry was added in GitStack.
 	GitHubReviewerULIDs []string `json:"github_reviewer_ulids,omitempty"`
+	// LandedChecks are the required checks the land gate held the review's
+	// land to when the base had a policy.star: the union of check(...) over
+	// the landing reviews, the same on each of them. Nil for a land under
+	// policy.toml's [checks] (whose list is the policy's) and for one that
+	// required none. The auto-revert watcher judges the land by them.
+	LandedChecks []string `json:"landed_checks,omitempty"`
 }
 
 // Patchset is the per-(review,push) snapshot row from design §4.
