@@ -255,6 +255,15 @@ rules live in `changelog/changelog.go`; `go test ./changelog/` enforces them.
   sqlc runs on its `postgresql` engine over `internal/server/db/migrations`;
   keep query comments ASCII, and pass a list as `db.TextList` (a JSON array
   the query reads with `json_array_elements_text`).
+- Migrations must leave the build production runs working, since a
+  rollback deploys it over the newer schema. Drop, rename or tighten a
+  column or table in two deploys: a review that stops using it, then,
+  once that is live, the migration, with `-- contract: R<that review>`
+  in its header. The lint in `internal/storage/schemaver` fails a
+  destructive migration without one, and `mage db compat` (CI's
+  `migration-compat`) runs production's build over the new schema.
+  `docs/operations/production.md`, "Schema changes: expand, then
+  contract", has the details.
 - Server state lives in Postgres, the database `GITSTACK_DATABASE_URL`
   names: the app tables (`internal/server/db`, goose migrations in
   `app_goose_version`, run behind the ready gate at startup), review data
@@ -274,7 +283,8 @@ rules live in `changelog/changelog.go`; `go test ./changelog/` enforces them.
   builder `gha`, which dispatches it with the checks a request lists; each
   job is a check of the same name and runs only when listed. `review(r)` in
   `.gitstack/policy.star` asks for `build-and-test`, `integration` and
-  `lint` on a stack's tip at its ready line; `push(p)` asks for them again
+  `lint` on a stack's tip at its ready line, plus `migration-compat` when
+  the stack touches a migration; `push(p)` asks for them again
   on main after each land (red reverts the land), plus `git-probes` and
   `e2e`, which gate the deploy. `vulncheck` runs on the daily schedule
   (`docs/operations/required-checks.md`).

@@ -354,18 +354,91 @@ gated. Development builds (`dev`) pass both floors.
 
 ## Rollback
 
-Migrations are forward-only in practice — do not rely on down
-migrations. Two cases:
+Down migrations exist but nothing runs them; do not rely on them. What a
+rollback needs depends on the server:
 
 - **New version misbehaves, no schema change involved** (check the
-  release notes, or compare `SELECT version_id FROM goose_db_version
-  ORDER BY id DESC LIMIT 1` before/after): redeploy the previous image
+  release notes, or compare the newest `version_id` in
+  `app_goose_version`, `reviewdb_goose_version` and
+  `refstore_goose_version` before and after): redeploy the previous image
   over the same database and object store. Nothing else needed.
-- **The new version ran migrations**: restore the pre-upgrade backup
+- **The new version ran migrations, on the hosted service**
+  (`GITSTACK_HOSTED`): the previous image serves the newer schema and logs
+  `serving a database migrated by a newer build`. That works when every
+  migration it missed only added things, which is what the expand and
+  contract rule below keeps true. Redeploy it over the same database.
+- **The new version ran migrations, on a self-host**: the previous image
+  refuses the newer schema at startup. Restore the pre-upgrade backup
   (database **and** object store together: they must stay consistent), then
   redeploy the previous image. Anything written between upgrade and
   rollback is lost; that trade-off is why step 1 of every upgrade is a
   backup.
+
+### Schema changes: expand, then contract
+
+gitstack.sh deploys a main commit by hand (`mage deploy <sha>`) and rolls
+back by deploying an older build over the database the newer one
+migrated. A migration is safe to roll back over when the build before it
+can still run all of its queries:
+
+- Safe: a new table, a new nullable column, a new column with a default,
+  a new index.
+- Breaks the previous build: `DROP TABLE`, `DROP COLUMN`, any `RENAME`,
+  `ALTER COLUMN ... TYPE`, `SET NOT NULL`, and `ADD COLUMN ... NOT NULL`
+  without a `DEFAULT` (the previous build's inserts leave it out).
+
+To remove or tighten something, split the change across two deploys:
+
+1. **Expand (stop using it).** A review changes the code so nothing reads
+   or writes the column or table, with no migration. sqlc generates code
+   from the migrations, so to hide a column from the generated queries
+   before it is dropped, put the drop in
+   `internal/server/db/pending_drops.sql` (listed after `migrations` in
+   `sqlc.yaml`; goose never runs it). Land it and deploy it.
+2. **Contract (drop it).** Once that build is live in production, a later
+   review adds the migration and moves the statement out of
+   `pending_drops.sql`. Its header names the expand review:
+
+   ```sql
+   -- Drops repos.checks_gate_kept: nothing has read it since policy.star.
+   -- contract: R5101 stopped reading it, deployed before this
+
+   -- +goose Up
+   ALTER TABLE repos DROP COLUMN checks_gate_kept;
+   ```
+
+   A rollback now goes back to the expand build at most, which never
+   touches what was dropped. R5101 and R5102 were such a pair (from
+   before the contract line, so 00046 does not carry it).
+
+The `-- contract: R<n>` line goes above `-- +goose Up`; anything after the
+review id is free text. Two checks hold the rule:
+
+- **The lint** (`internal/storage/schemaver/migrations_test.go`, part of
+  the unit tests) reads the Up section of every migration in the three
+  sets (app tables, review data, ref store) and fails one that drops,
+  renames or tightens without a contract line. Migrations from before the
+  lint are grandfathered by version. The same file fails two migrations in
+  a set sharing a version, the collision two stacks make when each adds
+  the next number.
+- **The compat check**, `mage db compat [<sha>]`, needs `mage db up`. It
+  exports the build production runs (its commit is the build metadata of
+  the `X-Gs-Server-Version` header at `https://gitstack.sh/api/v1/`; pass
+  a sha to pick another), swaps this tree's migrations in for its own, and
+  runs a set of that build's integration tests and its page handler tests.
+  Its servers then run the old queries against the new schema. A failure
+  means a rollback to production's build would break; the fix is an
+  expand review deployed first. A test that fails is run once more, so a
+  flaky one does not fail the check. CI runs it as the `migration-compat`
+  check, which policy.star asks for on every stack that adds or changes a
+  migration, so a contract migration cannot land before its expand review
+  is live. It does not cover a migration written in Go (it refuses one),
+  or a query that only paths outside its tests run.
+
+The lint and the compat check catch different mistakes: the lint flags
+the statement whatever the code does, and the compat check catches a
+change the lint does not know about (a new `CHECK`, a dropped unique
+index an `ON CONFLICT` needs) as long as a test runs the query it breaks.
 
 One platform-specific lesson learned the hard way: if the forge hosts its
 own source (as gitstack.sh does), a broken deploy also takes down your
