@@ -347,7 +347,9 @@ type apiResponseError struct {
 	// is on its way: "failed" or "none".
 	mirrorPush string
 	// ciRunnable is a checks_missing enrichment: CI never runs on the
-	// boundary tip by itself, but gs review ci can run it.
+	// boundary tip by itself, but gs review ci can run it. Only servers
+	// before 0.22.0 send it (0.22.0 asks the builders itself and answers
+	// checks_started); drop it once buildinfo.MinServer is 0.22.0 or newer.
 	ciRunnable bool
 	// waitingOn names the requested reviewers a reviewers_pending refusal
 	// is waiting on.
