@@ -68,6 +68,28 @@ func (q *Queries) CancelCheckRequest(ctx context.Context, arg CancelCheckRequest
 	return i, err
 }
 
+const checkRequestSentForCommit = `-- name: CheckRequestSentForCommit :one
+SELECT EXISTS (
+    SELECT 1 FROM check_requests
+    WHERE integration_id = $1::text AND sha = $2::text
+      AND (state = 'sent' OR attempt > 0)
+) AS sent
+`
+
+type CheckRequestSentForCommitParams struct {
+	IntegrationID string
+	SHA           string
+}
+
+// Whether the integration was sent (or was being sent) a check request
+// for the commit: a delivered request, or one tried at least once.
+func (q *Queries) CheckRequestSentForCommit(ctx context.Context, arg CheckRequestSentForCommitParams) (bool, error) {
+	row := q.db.QueryRowContext(ctx, checkRequestSentForCommit, arg.IntegrationID, arg.SHA)
+	var sent bool
+	err := row.Scan(&sent)
+	return sent, err
+}
+
 const claimCheckCancels = `-- name: ClaimCheckCancels :many
 UPDATE check_requests SET cancel_next_at = $1, cancel_attempt = cancel_attempt + 1, updated_at = $2
 WHERE id IN (
@@ -428,14 +450,9 @@ func (q *Queries) InsertCheckRequest(ctx context.Context, arg InsertCheckRequest
 }
 
 const lastCIDelivery = `-- name: LastCIDelivery :many
-SELECT d.state, d.last_error, d.updated_at FROM (
-    SELECT b.state, b.last_error, b.updated_at FROM ci_build_requests b
-    WHERE b.integration_id = $1::text AND b.attempt > 0
-    UNION ALL
-    SELECT c.state, c.last_error, c.updated_at FROM check_requests c
-    WHERE c.integration_id = $1::text AND c.attempt > 0
-) d
-ORDER BY d.updated_at DESC LIMIT 1
+SELECT state, last_error, updated_at FROM check_requests
+WHERE integration_id = $1::text AND attempt > 0
+ORDER BY updated_at DESC LIMIT 1
 `
 
 type LastCIDeliveryRow struct {
@@ -444,8 +461,8 @@ type LastCIDeliveryRow struct {
 	UpdatedAt time.Time
 }
 
-// A CI integration's newest tried delivery, build request or check
-// request: whether it was sent, its last error and when.
+// A CI integration's newest tried check request: whether it was sent, its
+// last error and when.
 func (q *Queries) LastCIDelivery(ctx context.Context, integrationID string) ([]LastCIDeliveryRow, error) {
 	rows, err := q.db.QueryContext(ctx, lastCIDelivery, integrationID)
 	if err != nil {

@@ -95,7 +95,7 @@ stack state, and independently mergeable reviews on one branch.
   minimal operation to the contract and implement it in
   `gitserver/local`; do not reach around it.
 - Review data (records, op logs, stack descriptions, counters, land
-  journals, CI requests) is read through a `review/store` handle
+  journals) is read through a `review/store` handle
   (`store.Open`) and written through `store.Apply`; it lives in Postgres
   (`review/reviewdb`), never in git refs. Pins, the manifest ref and the
   plumbing stay in git, in `review/refs`

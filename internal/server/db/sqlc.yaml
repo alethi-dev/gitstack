@@ -2,7 +2,9 @@ version: "2"
 sql:
   - engine: "postgresql"
     queries: "queries"
-    schema: "migrations"
+    # pending_drops.sql runs after the migrations, for sqlc only: see
+    # its header.
+    schema: ["migrations", "pending_drops.sql"]
     gen:
       go:
         package: "db"

@@ -29,7 +29,7 @@ func (q *Queries) DeleteRepoGrant(ctx context.Context, arg DeleteRepoGrantParams
 }
 
 const getRepoByGitHubRepoIDWithGrants = `-- name: GetRepoByGitHubRepoIDWithGrants :many
-SELECT r.namespace, r.name, r.owner_ulid, r.created_at, r.visibility, r.default_branch, r.gh_owner, r.gh_repo, r.gh_repo_id, r.gh_installation_id, r.gh_mirror_enabled, r.gh_last_mirror_ref, r.gh_last_mirror_sha, r.gh_last_mirror_at, r.gh_last_mirror_error, r.allow_merge_commit, r.allow_squash_merge, r.allow_rebase_merge, r.id, r.gh_stars, r.gh_public, r.gh_stats_at, r.ci_integrations, r.checks_gate_kept, r.issue_counter, r.tagline, r.icon_version, r.archived_at, r.archived_by, g.user_ulid AS grant_user_ulid, g.role AS grant_role,
+SELECT r.namespace, r.name, r.owner_ulid, r.created_at, r.visibility, r.default_branch, r.gh_owner, r.gh_repo, r.gh_repo_id, r.gh_installation_id, r.gh_mirror_enabled, r.gh_last_mirror_ref, r.gh_last_mirror_sha, r.gh_last_mirror_at, r.gh_last_mirror_error, r.allow_merge_commit, r.allow_squash_merge, r.allow_rebase_merge, r.id, r.gh_stars, r.gh_public, r.gh_stats_at, r.ci_integrations, r.issue_counter, r.tagline, r.icon_version, r.archived_at, r.archived_by, g.user_ulid AS grant_user_ulid, g.role AS grant_role,
     EXISTS (SELECT 1 FROM repo_redirects AS d WHERE d.taken_by = r.id) AS took_over_name
 FROM repos AS r
 LEFT JOIN repo_grants AS g ON g.namespace = r.namespace AND g.name = r.name
@@ -78,7 +78,6 @@ func (q *Queries) GetRepoByGitHubRepoIDWithGrants(ctx context.Context, ghRepoID 
 			&i.Repo.GHPublic,
 			&i.Repo.GHStatsAt,
 			&i.Repo.CIIntegrations,
-			&i.Repo.ChecksGateKept,
 			&i.Repo.IssueCounter,
 			&i.Repo.Tagline,
 			&i.Repo.IconVersion,
@@ -102,7 +101,7 @@ func (q *Queries) GetRepoByGitHubRepoIDWithGrants(ctx context.Context, ghRepoID 
 }
 
 const getRepoWithGrants = `-- name: GetRepoWithGrants :many
-SELECT r.namespace, r.name, r.owner_ulid, r.created_at, r.visibility, r.default_branch, r.gh_owner, r.gh_repo, r.gh_repo_id, r.gh_installation_id, r.gh_mirror_enabled, r.gh_last_mirror_ref, r.gh_last_mirror_sha, r.gh_last_mirror_at, r.gh_last_mirror_error, r.allow_merge_commit, r.allow_squash_merge, r.allow_rebase_merge, r.id, r.gh_stars, r.gh_public, r.gh_stats_at, r.ci_integrations, r.checks_gate_kept, r.issue_counter, r.tagline, r.icon_version, r.archived_at, r.archived_by, g.user_ulid AS grant_user_ulid, g.role AS grant_role,
+SELECT r.namespace, r.name, r.owner_ulid, r.created_at, r.visibility, r.default_branch, r.gh_owner, r.gh_repo, r.gh_repo_id, r.gh_installation_id, r.gh_mirror_enabled, r.gh_last_mirror_ref, r.gh_last_mirror_sha, r.gh_last_mirror_at, r.gh_last_mirror_error, r.allow_merge_commit, r.allow_squash_merge, r.allow_rebase_merge, r.id, r.gh_stars, r.gh_public, r.gh_stats_at, r.ci_integrations, r.issue_counter, r.tagline, r.icon_version, r.archived_at, r.archived_by, g.user_ulid AS grant_user_ulid, g.role AS grant_role,
     EXISTS (SELECT 1 FROM repo_redirects AS d WHERE d.taken_by = r.id) AS took_over_name
 FROM repos AS r
 LEFT JOIN repo_grants AS g ON g.namespace = r.namespace AND g.name = r.name
@@ -159,7 +158,6 @@ func (q *Queries) GetRepoWithGrants(ctx context.Context, arg GetRepoWithGrantsPa
 			&i.Repo.GHPublic,
 			&i.Repo.GHStatsAt,
 			&i.Repo.CIIntegrations,
-			&i.Repo.ChecksGateKept,
 			&i.Repo.IssueCounter,
 			&i.Repo.Tagline,
 			&i.Repo.IconVersion,

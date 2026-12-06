@@ -115,16 +115,20 @@ ORDER BY deadline LIMIT sqlc.arg(max_rows);
 UPDATE check_requests SET expired_at = sqlc.arg(now), updated_at = sqlc.arg(now) WHERE id = sqlc.arg(id);
 
 -- name: LastCIDelivery :many
--- A CI integration's newest tried delivery, build request or check
--- request: whether it was sent, its last error and when.
-SELECT d.state, d.last_error, d.updated_at FROM (
-    SELECT b.state, b.last_error, b.updated_at FROM ci_build_requests b
-    WHERE b.integration_id = sqlc.arg(integration_id)::text AND b.attempt > 0
-    UNION ALL
-    SELECT c.state, c.last_error, c.updated_at FROM check_requests c
-    WHERE c.integration_id = sqlc.arg(integration_id)::text AND c.attempt > 0
-) d
-ORDER BY d.updated_at DESC LIMIT 1;
+-- A CI integration's newest tried check request: whether it was sent, its
+-- last error and when.
+SELECT state, last_error, updated_at FROM check_requests
+WHERE integration_id = sqlc.arg(integration_id)::text AND attempt > 0
+ORDER BY updated_at DESC LIMIT 1;
+
+-- name: CheckRequestSentForCommit :one
+-- Whether the integration was sent (or was being sent) a check request
+-- for the commit: a delivered request, or one tried at least once.
+SELECT EXISTS (
+    SELECT 1 FROM check_requests
+    WHERE integration_id = sqlc.arg(integration_id)::text AND sha = sqlc.arg(sha)::text
+      AND (state = 'sent' OR attempt > 0)
+) AS sent;
 
 -- name: ListCheckRequestsForRepoCommit :many
 -- Every builder's check requests for one commit of a repo, any target,

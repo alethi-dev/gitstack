@@ -3,9 +3,7 @@
 // Request and result; checks.go). A request is written before anything is
 // sent and a cluster job delivers it: ClaimCheckRequests takes due
 // requests under a lease, so one server sends each and a server that dies
-// mid-delivery leaves them due again. The ci_build_requests rows of the
-// builds a land once started are read only by Sent and LastDelivery:
-// builders now run only what policy.star asks for.
+// mid-delivery leaves them due again.
 package cirequests
 
 import (
@@ -72,8 +70,8 @@ func Backoff(attempt int) time.Duration {
 	return min(d, time.Hour)
 }
 
-// Sent reports whether integrationID was sent a request for sha: a check
-// request (or an older build request) delivered, or tried at least once.
+// Sent reports whether integrationID was sent a check request for sha:
+// delivered, or tried at least once.
 func (s *Store) Sent(ctx context.Context, integrationID, sha string) (bool, error) {
-	return s.q.CIRequestSentForCommit(ctx, db.CIRequestSentForCommitParams{IntegrationID: integrationID, SHA: sha})
+	return s.q.CheckRequestSentForCommit(ctx, db.CheckRequestSentForCommitParams{IntegrationID: integrationID, SHA: sha})
 }

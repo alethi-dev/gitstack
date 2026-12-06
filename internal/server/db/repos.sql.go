@@ -96,7 +96,7 @@ func (q *Queries) DeleteRepoRedirectsTakenBy(ctx context.Context, takenBy string
 }
 
 const getRepo = `-- name: GetRepo :one
-SELECT namespace, name, owner_ulid, created_at, visibility, default_branch, gh_owner, gh_repo, gh_repo_id, gh_installation_id, gh_mirror_enabled, gh_last_mirror_ref, gh_last_mirror_sha, gh_last_mirror_at, gh_last_mirror_error, allow_merge_commit, allow_squash_merge, allow_rebase_merge, id, gh_stars, gh_public, gh_stats_at, ci_integrations, checks_gate_kept, issue_counter, tagline, icon_version, archived_at, archived_by FROM repos WHERE namespace = $1 AND name = $2
+SELECT namespace, name, owner_ulid, created_at, visibility, default_branch, gh_owner, gh_repo, gh_repo_id, gh_installation_id, gh_mirror_enabled, gh_last_mirror_ref, gh_last_mirror_sha, gh_last_mirror_at, gh_last_mirror_error, allow_merge_commit, allow_squash_merge, allow_rebase_merge, id, gh_stars, gh_public, gh_stats_at, ci_integrations, issue_counter, tagline, icon_version, archived_at, archived_by FROM repos WHERE namespace = $1 AND name = $2
 `
 
 type GetRepoParams struct {
@@ -131,7 +131,6 @@ func (q *Queries) GetRepo(ctx context.Context, arg GetRepoParams) (Repo, error) 
 		&i.GHPublic,
 		&i.GHStatsAt,
 		&i.CIIntegrations,
-		&i.ChecksGateKept,
 		&i.IssueCounter,
 		&i.Tagline,
 		&i.IconVersion,
@@ -142,7 +141,7 @@ func (q *Queries) GetRepo(ctx context.Context, arg GetRepoParams) (Repo, error) 
 }
 
 const getRepoByGitHubRepoID = `-- name: GetRepoByGitHubRepoID :one
-SELECT namespace, name, owner_ulid, created_at, visibility, default_branch, gh_owner, gh_repo, gh_repo_id, gh_installation_id, gh_mirror_enabled, gh_last_mirror_ref, gh_last_mirror_sha, gh_last_mirror_at, gh_last_mirror_error, allow_merge_commit, allow_squash_merge, allow_rebase_merge, id, gh_stars, gh_public, gh_stats_at, ci_integrations, checks_gate_kept, issue_counter, tagline, icon_version, archived_at, archived_by FROM repos WHERE gh_repo_id = $1
+SELECT namespace, name, owner_ulid, created_at, visibility, default_branch, gh_owner, gh_repo, gh_repo_id, gh_installation_id, gh_mirror_enabled, gh_last_mirror_ref, gh_last_mirror_sha, gh_last_mirror_at, gh_last_mirror_error, allow_merge_commit, allow_squash_merge, allow_rebase_merge, id, gh_stars, gh_public, gh_stats_at, ci_integrations, issue_counter, tagline, icon_version, archived_at, archived_by FROM repos WHERE gh_repo_id = $1
 `
 
 func (q *Queries) GetRepoByGitHubRepoID(ctx context.Context, ghRepoID int64) (Repo, error) {
@@ -172,7 +171,6 @@ func (q *Queries) GetRepoByGitHubRepoID(ctx context.Context, ghRepoID int64) (Re
 		&i.GHPublic,
 		&i.GHStatsAt,
 		&i.CIIntegrations,
-		&i.ChecksGateKept,
 		&i.IssueCounter,
 		&i.Tagline,
 		&i.IconVersion,
@@ -183,7 +181,7 @@ func (q *Queries) GetRepoByGitHubRepoID(ctx context.Context, ghRepoID int64) (Re
 }
 
 const getRepoByIDWithGrants = `-- name: GetRepoByIDWithGrants :many
-SELECT r.namespace, r.name, r.owner_ulid, r.created_at, r.visibility, r.default_branch, r.gh_owner, r.gh_repo, r.gh_repo_id, r.gh_installation_id, r.gh_mirror_enabled, r.gh_last_mirror_ref, r.gh_last_mirror_sha, r.gh_last_mirror_at, r.gh_last_mirror_error, r.allow_merge_commit, r.allow_squash_merge, r.allow_rebase_merge, r.id, r.gh_stars, r.gh_public, r.gh_stats_at, r.ci_integrations, r.checks_gate_kept, r.issue_counter, r.tagline, r.icon_version, r.archived_at, r.archived_by, g.user_ulid AS grant_user_ulid, g.role AS grant_role,
+SELECT r.namespace, r.name, r.owner_ulid, r.created_at, r.visibility, r.default_branch, r.gh_owner, r.gh_repo, r.gh_repo_id, r.gh_installation_id, r.gh_mirror_enabled, r.gh_last_mirror_ref, r.gh_last_mirror_sha, r.gh_last_mirror_at, r.gh_last_mirror_error, r.allow_merge_commit, r.allow_squash_merge, r.allow_rebase_merge, r.id, r.gh_stars, r.gh_public, r.gh_stats_at, r.ci_integrations, r.issue_counter, r.tagline, r.icon_version, r.archived_at, r.archived_by, g.user_ulid AS grant_user_ulid, g.role AS grant_role,
     EXISTS (SELECT 1 FROM repo_redirects AS d WHERE d.taken_by = r.id) AS took_over_name
 FROM repos AS r
 LEFT JOIN repo_grants AS g ON g.namespace = r.namespace AND g.name = r.name
@@ -233,7 +231,6 @@ func (q *Queries) GetRepoByIDWithGrants(ctx context.Context, id string) ([]GetRe
 			&i.Repo.GHPublic,
 			&i.Repo.GHStatsAt,
 			&i.Repo.CIIntegrations,
-			&i.Repo.ChecksGateKept,
 			&i.Repo.IssueCounter,
 			&i.Repo.Tagline,
 			&i.Repo.IconVersion,
@@ -497,7 +494,7 @@ func (q *Queries) ListRepoRedirectsTakenBy(ctx context.Context, takenBy string) 
 }
 
 const listRepos = `-- name: ListRepos :many
-SELECT namespace, name, owner_ulid, created_at, visibility, default_branch, gh_owner, gh_repo, gh_repo_id, gh_installation_id, gh_mirror_enabled, gh_last_mirror_ref, gh_last_mirror_sha, gh_last_mirror_at, gh_last_mirror_error, allow_merge_commit, allow_squash_merge, allow_rebase_merge, id, gh_stars, gh_public, gh_stats_at, ci_integrations, checks_gate_kept, issue_counter, tagline, icon_version, archived_at, archived_by FROM repos ORDER BY namespace, name
+SELECT namespace, name, owner_ulid, created_at, visibility, default_branch, gh_owner, gh_repo, gh_repo_id, gh_installation_id, gh_mirror_enabled, gh_last_mirror_ref, gh_last_mirror_sha, gh_last_mirror_at, gh_last_mirror_error, allow_merge_commit, allow_squash_merge, allow_rebase_merge, id, gh_stars, gh_public, gh_stats_at, ci_integrations, issue_counter, tagline, icon_version, archived_at, archived_by FROM repos ORDER BY namespace, name
 `
 
 func (q *Queries) ListRepos(ctx context.Context) ([]Repo, error) {
@@ -533,7 +530,6 @@ func (q *Queries) ListRepos(ctx context.Context) ([]Repo, error) {
 			&i.GHPublic,
 			&i.GHStatsAt,
 			&i.CIIntegrations,
-			&i.ChecksGateKept,
 			&i.IssueCounter,
 			&i.Tagline,
 			&i.IconVersion,
@@ -554,7 +550,7 @@ func (q *Queries) ListRepos(ctx context.Context) ([]Repo, error) {
 }
 
 const listReposByNamespace = `-- name: ListReposByNamespace :many
-SELECT namespace, name, owner_ulid, created_at, visibility, default_branch, gh_owner, gh_repo, gh_repo_id, gh_installation_id, gh_mirror_enabled, gh_last_mirror_ref, gh_last_mirror_sha, gh_last_mirror_at, gh_last_mirror_error, allow_merge_commit, allow_squash_merge, allow_rebase_merge, id, gh_stars, gh_public, gh_stats_at, ci_integrations, checks_gate_kept, issue_counter, tagline, icon_version, archived_at, archived_by FROM repos WHERE namespace = $1 ORDER BY name
+SELECT namespace, name, owner_ulid, created_at, visibility, default_branch, gh_owner, gh_repo, gh_repo_id, gh_installation_id, gh_mirror_enabled, gh_last_mirror_ref, gh_last_mirror_sha, gh_last_mirror_at, gh_last_mirror_error, allow_merge_commit, allow_squash_merge, allow_rebase_merge, id, gh_stars, gh_public, gh_stats_at, ci_integrations, issue_counter, tagline, icon_version, archived_at, archived_by FROM repos WHERE namespace = $1 ORDER BY name
 `
 
 func (q *Queries) ListReposByNamespace(ctx context.Context, namespace string) ([]Repo, error) {
@@ -590,7 +586,6 @@ func (q *Queries) ListReposByNamespace(ctx context.Context, namespace string) ([
 			&i.GHPublic,
 			&i.GHStatsAt,
 			&i.CIIntegrations,
-			&i.ChecksGateKept,
 			&i.IssueCounter,
 			&i.Tagline,
 			&i.IconVersion,

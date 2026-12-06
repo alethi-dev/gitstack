@@ -353,8 +353,7 @@ func (s *Store) MarkCheckRequestExpired(ctx context.Context, id string) error {
 	return s.qw.MarkCheckRequestExpired(ctx, db.MarkCheckRequestExpiredParams{ID: id, Now: validTime(s.now().UTC())})
 }
 
-// Delivery is a CI integration's newest tried delivery (a build request or
-// a check request).
+// Delivery is a CI integration's newest tried check request.
 type Delivery struct {
 	// Failed: it was not sent, and its last try answered Error.
 	Failed bool

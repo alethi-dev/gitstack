@@ -56,7 +56,7 @@ func TestRepoAdmin(t *testing.T) {
 		}
 	}
 	var n int
-	for _, table := range []string{"review_repos", "reviews", "review_ops", "stack_descriptions", "land_journals", "ci_requests", "review_branches", "review_pushes"} {
+	for _, table := range []string{"review_repos", "reviews", "review_ops", "stack_descriptions", "land_journals", "review_branches", "review_pushes"} {
 		var k int
 		if err := testDB(t).pool.QueryRow(ctx, `SELECT count(*) FROM `+table+` WHERE repo_id = ANY($1)`, []string{repo.ID, raised.ID}).Scan(&k); err != nil {
 			t.Fatal(err)

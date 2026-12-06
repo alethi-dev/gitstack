@@ -143,26 +143,6 @@ type CheckResult struct {
 	UpdatedAt     string
 }
 
-type CiBuildRequest struct {
-	ID            string
-	RepoID        string
-	IntegrationID string
-	Event         string
-	Ref           string
-	SHA           string
-	ReviewID      string
-	Stack         string
-	State         string
-	Attempt       int64
-	NextAt        time.Time
-	ExpiresAt     time.Time
-	LastError     string
-	ExternalID    string
-	URL           string
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-}
-
 type ClaAgreement struct {
 	Namespace string
 	Name      string
@@ -736,7 +716,6 @@ type Repo struct {
 	GHPublic          bool
 	GHStatsAt         string
 	CIIntegrations    int64
-	ChecksGateKept    bool
 	IssueCounter      int64
 	Tagline           string
 	IconVersion       string
