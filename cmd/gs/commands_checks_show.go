@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -46,12 +47,16 @@ type commitChecksResponse struct {
 }
 
 // commitCheckRow is a required or optional check as reported: state is
-// passing, failing, running or missing.
+// passing, failing, running or missing. CarriedFrom is the reviewed tip a
+// required check ran on when a squash or rebase land made this commit
+// from it: the land's result, not a run on this commit.
 type commitCheckRow struct {
-	Name    string `json:"name"`
-	State   string `json:"state"`
-	URL     string `json:"url,omitempty"`
-	Summary string `json:"summary,omitempty"`
+	Name        string `json:"name"`
+	State       string `json:"state"`
+	URL         string `json:"url,omitempty"`
+	Summary     string `json:"summary,omitempty"`
+	Builder     string `json:"builder,omitempty"`
+	CarriedFrom string `json:"carried_from,omitempty"`
 }
 
 // requestedCheckRow is one check GitStack asked a builder to run.
@@ -323,8 +328,10 @@ func waitCommitChecks(ctx context.Context, fetch func(context.Context) (*commitC
 }
 
 // printCommitChecks prints res: each requested check (state, name,
-// builder, summary, URL), then, as information only, any reported run no
-// request asked for, then any policy broken ref, in bold neutral text.
+// builder, summary, URL), then the land's checks a squash or rebase land
+// carried from the reviewed tip they ran on, then, as information only,
+// any reported run no request asked for, then any policy broken ref, in
+// bold neutral text.
 func printCommitChecks(r *render.Renderer, res *commitChecksResponse) {
 	out := r.Out()
 	fmt.Fprintf(out, "checks on %s\n", shortSHA(res.SHA))
@@ -332,6 +339,11 @@ func printCommitChecks(r *render.Renderer, res *commitChecksResponse) {
 	width := 7
 	for _, c := range res.Requested {
 		width = max(width, len(c.word()))
+	}
+	for _, c := range res.Required {
+		if c.CarriedFrom != "" {
+			width = max(width, len(c.State))
+		}
 	}
 	for _, c := range res.Requested {
 		seen[c.Name] = true
@@ -351,10 +363,41 @@ func printCommitChecks(r *render.Renderer, res *commitChecksResponse) {
 		}
 		fmt.Fprintln(out, line)
 	}
+	// The land's checks, which ran on the reviewed tip a squash or rebase
+	// land made this commit from, under that tip: never this commit's own
+	// runs, and never what --wait reads.
+	var tips []string
+	for _, c := range res.Required {
+		if c.CarriedFrom != "" && !slices.Contains(tips, c.CarriedFrom) {
+			tips = append(tips, c.CarriedFrom)
+		}
+	}
+	for _, tip := range tips {
+		fmt.Fprintf(out, "land checks on reviewed tip %s\n", shortSHA(render.SafeLine(tip)))
+		for _, c := range res.Required {
+			if c.CarriedFrom != tip {
+				continue
+			}
+			line := "  " + checkWord(r, c.State, width) + " " + render.SafeLine(c.Name)
+			if c.Builder != "" {
+				line += " " + r.Dim("by "+render.SafeLine(c.Builder))
+			}
+			if c.Summary != "" {
+				line += "  " + render.SafeLine(c.Summary)
+			}
+			if c.URL != "" {
+				line += "  " + r.Dim(render.SafeLine(c.URL))
+			}
+			fmt.Fprintln(out, line)
+		}
+	}
 	// Runs no request asked for (a workflow's own trigger, a manual run)
 	// show as information only: uncolored, marked, and never what --wait
 	// or a revert reads.
 	for _, c := range append(append([]commitCheckRow(nil), res.Required...), res.Optional...) {
+		if c.CarriedFrom != "" {
+			continue
+		}
 		if seen[c.Name] {
 			continue
 		}
@@ -368,7 +411,7 @@ func printCommitChecks(r *render.Renderer, res *commitChecksResponse) {
 		}
 		fmt.Fprintln(out, line)
 	}
-	if len(seen) == 0 && len(res.PolicyBroken) == 0 {
+	if len(seen) == 0 && len(tips) == 0 && len(res.PolicyBroken) == 0 {
 		fmt.Fprintf(out, "  %s\n", r.Dim("no checks"))
 	}
 	for _, b := range res.PolicyBroken {
@@ -399,7 +442,7 @@ func checkWord(r *render.Renderer, word string, width int) string {
 	switch word {
 	case "passing":
 		return r.OK(word) + pad
-	case "failing", "error":
+	case "failing", "error", "errored":
 		return r.Bad(word) + pad
 	}
 	return word + pad

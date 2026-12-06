@@ -65,6 +65,38 @@ policy broken on main
 	}
 }
 
+// A squash land's commit lists its own push(p) checks, then the land's
+// checks under the reviewed tip they ran on, never mixed into the
+// commit's own or marked as not requested.
+func TestPrintCommitChecksCarriedFromTheReviewedTip(t *testing.T) {
+	res := &commitChecksResponse{SHA: checksSHA, State: "success",
+		Requested: []requestedCheckRow{{Name: "build", Builder: "gha", Target: "push", State: "running", OnFail: "revert"}},
+		Required: []commitCheckRow{
+			{Name: "build", State: "passing", Builder: "gha", URL: "https://ci/9", CarriedFrom: "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432"},
+			{Name: "triage", State: "failing", Builder: "bot", CarriedFrom: "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432"},
+		},
+	}
+	var buf bytes.Buffer
+	printCommitChecks(render.New(&buf, render.Options{Plain: true}), res)
+	want := `checks on 0123456
+  running build by gha on_fail=revert
+land checks on reviewed tip 9f8e7d6
+  passing build by gha  https://ci/9
+  failing triage by bot
+`
+	if got := buf.String(); got != want {
+		t.Fatalf("output:\n%s\nwant:\n%s", got, want)
+	}
+
+	// With nothing run on the commit itself, the land's checks alone.
+	res.Requested = nil
+	buf.Reset()
+	printCommitChecks(render.New(&buf, render.Options{Plain: true}), res)
+	if got := buf.String(); strings.Contains(got, "no checks") || strings.Contains(got, "not requested") || !strings.Contains(got, "land checks on reviewed tip 9f8e7d6") {
+		t.Fatalf("output with no requested checks:\n%s", got)
+	}
+}
+
 // fakeChecks serves the commit checks API, answering each read from
 // answers in turn (the last one again once they run out).
 func fakeChecks(t *testing.T, answers ...commitChecksResponse) (*httptest.Server, *atomic.Int32) {
