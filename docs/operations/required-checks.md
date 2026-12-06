@@ -109,6 +109,9 @@ builder, `gha`, dispatches it with the request's `checks` list. A run by
 hand with no `checks` input runs the default set (every Go job, plus `e2e`
 and `vulncheck` on `main`). How the repo moved to this, and what to do when
 the order goes wrong, is in [policy-star-rollout.md](policy-star-rollout.md).
+A stack that adds or changes a migration also gets `migration-compat`, which
+runs the build production runs over the stack's schema (production.md,
+"Schema changes: expand, then contract"); it is never in the default set.
 
 On a repo mirrored to GitHub, a land refused `checks_missing` also reads
 the mirror. GitStack accepts a push, then mirrors it to GitHub from a

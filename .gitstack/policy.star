@@ -52,6 +52,13 @@ def landed_migrations_changed(r):
 def review(r):
     reqs = [check(name, by = "gha") for name in PRE_LAND]
 
+    # The build production runs must keep working over the schema a
+    # migration makes, since a rollback deploys it over that schema
+    # (docs/operations/production.md, "Schema changes: expand, then
+    # contract").
+    if any([is_migration(f.path) or is_migration(f.old_path) for f in r.files]):
+        reqs.append(check("migration-compat", by = "gha"))
+
     # A contributor's lane lands only once its owner agreed to the CLA.
     if r.is_lane:
         reqs.append(signed("CLA.md"))

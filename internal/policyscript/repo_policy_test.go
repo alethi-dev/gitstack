@@ -10,7 +10,7 @@ import (
 // GitStack's own .gitstack/policy.star asks what policy.toml asked (the
 // three required checks, from the gha builder, the CLA on a lane, no LGTM,
 // owners may land past the rules) and adds its rules on migrations and
-// query files. A rule broken outside a lane is a warning, since an owner
+// query files: a stack touching a migration also runs migration-compat. A rule broken outside a lane is a warning, since an owner
 // lands past a block without seeing it; in a lane it blocks. r.stack_files
 // holds the review's own files too, as the server's change facts do.
 func TestRepoPolicyStar(t *testing.T) {
@@ -23,6 +23,7 @@ func TestRepoPolicyStar(t *testing.T) {
 	const migration = "internal/server/db/migrations/00041_x.sql"
 	const changed = `"Migration changed", path = "` + migration + `", detail = "Migrations are append-only: add a new one instead."`
 	const notASCII = `"Query file not ASCII", path = "` + queries + `", detail = "sqlc counts comment offsets in bytes, so multibyte text breaks its generated code."`
+	const compat = `check("migration-compat", by = "gha")`
 	edited := []File{{Path: migration, Status: StatusModified}}
 	multibyte := map[string]Diff{queries: {Added: []string{"-- the repo’s rows"}}}
 	for _, tt := range []struct {
@@ -33,16 +34,16 @@ func TestRepoPolicyStar(t *testing.T) {
 		{"a plain change", Input{Change: Change{Files: []File{{Path: "main.go", Status: StatusModified}}}}, nil},
 		{"a lane", Input{IsLane: true}, []string{`signed("CLA.md")`}},
 		{"an agent's change asks no LGTM yet", Input{Agent: true}, nil},
-		{"a new migration", Input{Change: Change{Files: []File{{Path: migration, Status: StatusAdded}}, StackFiles: []File{{Path: migration, Status: StatusAdded}}}}, nil},
-		{"an edited migration", Input{Change: Change{Files: edited, StackFiles: edited}}, []string{`warn(` + changed + `)`}},
-		{"an edited migration in a lane", Input{IsLane: true, Change: Change{Files: edited, StackFiles: edited}}, []string{`signed("CLA.md")`, `block(` + changed + `)`}},
+		{"a new migration", Input{Change: Change{Files: []File{{Path: migration, Status: StatusAdded}}, StackFiles: []File{{Path: migration, Status: StatusAdded}}}}, []string{compat}},
+		{"an edited migration", Input{Change: Change{Files: edited, StackFiles: edited}}, []string{compat, `warn(` + changed + `)`}},
+		{"an edited migration in a lane", Input{IsLane: true, Change: Change{Files: edited, StackFiles: edited}}, []string{compat, `signed("CLA.md")`, `block(` + changed + `)`}},
 		{"a renamed migration", Input{Change: Change{
 			Files:      []File{{Path: "internal/storage/refstore/migrations/0003_b.sql", OldPath: "internal/storage/refstore/migrations/0003_a.sql", Status: StatusRenamed}},
 			StackFiles: []File{{Path: "internal/storage/refstore/migrations/0003_b.sql", OldPath: "internal/storage/refstore/migrations/0003_a.sql", Status: StatusRenamed}}}},
-			[]string{`warn("Migration changed", path = "internal/storage/refstore/migrations/0003_a.sql", detail = "Migrations are append-only: add a new one instead.")`}},
+			[]string{compat, `warn("Migration changed", path = "internal/storage/refstore/migrations/0003_a.sql", detail = "Migrations are append-only: add a new one instead.")`}},
 		{"a deleted migration", Input{Change: Change{Files: []File{{Path: migration, Status: StatusDeleted}}, StackFiles: []File{{Path: migration, Status: StatusDeleted}}}},
-			[]string{`warn(` + changed + `)`}},
-		{"a fix to a migration lower in the stack", Input{Change: Change{Files: edited, StackFiles: []File{{Path: migration, Status: StatusAdded}}}}, nil},
+			[]string{compat, `warn(` + changed + `)`}},
+		{"a fix to a migration lower in the stack", Input{Change: Change{Files: edited, StackFiles: []File{{Path: migration, Status: StatusAdded}}}}, []string{compat}},
 		{"a query change", Input{Change: Change{
 			Files: []File{{Path: queries, Status: StatusModified}},
 			Diffs: map[string]Diff{queries: {Added: []string{"SELECT 1;"}}}}}, nil},

@@ -408,6 +408,75 @@ jobs:
           GITSTACK_TEST_DATABASE_URL: postgres://gitstack:gitstack@127.0.0.1:5432/gitstack?sslmode=disable
         run: go test -count=1 -tags integration ./test/integration/...
 
+  # mage db compat (docs/operations/production.md, "Schema changes:
+  # expand, then contract"): the build production runs, given this tree's
+  # migrations, runs a set of its integration tests and its page tests, so
+  # a migration that would break a rollback to that build fails here. Only
+  # a request that lists it runs it: review(r) in .gitstack/policy.star asks
+  # for it when a stack adds or changes a migration, and a run by hand with
+  # no checks input leaves it out. gitstack.sh names production's commit,
+  # which the full history below has.
+  migration-compat:
+    if: contains(fromJSON(inputs.checks || '[]'), 'migration-compat')
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    env:
+      GOCACHEPROG: ""
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: gitstack
+          POSTGRES_PASSWORD: gitstack
+          POSTGRES_DB: gitstack
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username gitstack"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v6
+        timeout-minutes: 5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        timeout-minutes: 5
+        with:
+          go-version-file: go.mod
+          cache: false
+      # Restore-only, as in integration: the old build shares most of its
+      # modules and packages with this one.
+      - uses: actions/cache/restore@v6
+        timeout-minutes: 5
+        with:
+          path: ~/go/pkg/mod
+          key: gomod-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            gomod-${{ runner.os }}-
+      - uses: actions/cache/restore@v6
+        timeout-minutes: 5
+        with:
+          path: ~/.cache/go-build
+          key: gobuild-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            gobuild-${{ runner.os }}-
+      # As in integration: the test database runs as `mage db up` runs it.
+      - name: "Setup: Postgres for tests"
+        timeout-minutes: 2
+        run: |
+          pg=${{ job.services.postgres.id }}
+          for s in "fsync = off" "synchronous_commit = off" "full_page_writes = off" "max_connections = 300"; do
+            docker exec "$pg" psql --username gitstack --dbname gitstack --quiet --command "ALTER SYSTEM SET $s"
+          done
+          docker restart "$pg"
+          until docker exec "$pg" pg_isready --username gitstack --quiet; do sleep 1; done
+      - name: Migration compat
+        timeout-minutes: 30
+        env:
+          GITSTACK_TEST_DATABASE_URL: postgres://gitstack:gitstack@127.0.0.1:5432/gitstack?sslmode=disable
+        run: go run github.com/magefile/mage@v1.17.2 db compat
+
   # Go lint plus the UI's format, typecheck and unit tests. These were two
   # jobs; each paid ~20-30s of runner setup and rounded up to its own billed
   # minute, while the UI half runs in about 30s. One job on the small runner
