@@ -111,7 +111,7 @@ func TestReviewViewerE2E(t *testing.T) {
 		"recovery-codes.spec.ts",
 		"boosted-nav-body-class.spec.ts", "boosted-raw-swap.spec.ts", "layout-fit.spec.ts", "site-home.spec.ts", "commit-identity.spec.ts",
 		"browser-errors.spec.ts", "create-repo.spec.ts", "contact-email.spec.ts", "builders.spec.ts", "ready-line.spec.ts", "policy-checks.spec.ts",
-		"issues.spec.ts", "issue-trackers.spec.ts", "repo-rename.spec.ts"})
+		"issues.spec.ts", "issue-trackers.spec.ts", "repo-rename.spec.ts", "live-checks.spec.ts"})
 	useReviewData(t)
 
 	root := repocachetest.Root(t)
@@ -322,7 +322,8 @@ func TestReviewViewerE2E(t *testing.T) {
 	// Buildkite against the server's own stand-in (API token
 	// bkua_sandbox_local, pipeline sandbox/ci), and webhooks, which may
 	// deliver to this server on loopback (/_e2e/builder answers Send test).
-	srv.WithChecks(checks.NewStore(sqlDB))
+	checkStore := checks.NewStore(sqlDB)
+	srv.WithChecks(checkStore)
 	ints := integrations.NewStore(sqlDB, sqlDB, "e2e-secret-key")
 	srv.WithIntegrations(ints)
 	_, bk := srv.UseLocalBuildkite()
@@ -361,12 +362,16 @@ func TestReviewViewerE2E(t *testing.T) {
 		Builders:      srv.BuildersService(),
 		IssueTrackers: issueSvc,
 		IssueSettings: issueSvc,
+		Checks:        checkStore,
 	}); err != nil {
 		t.Fatalf("ui RegisterRoutes: %v", err)
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /_e2e/last-email", mailbox.serveLast)
 	mux.HandleFunc("POST /_e2e/builder", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	// live-checks.spec.ts: a builder's report on a commit of the repo, as
+	// recorded and announced on the repo's event stream.
+	mux.HandleFunc("POST /_e2e/check", e2eCheck(rps, checkStore, bus, ns, name))
 	adapter.register(mux)
 	mux.Handle("/", srv.Handler())
 	ts := httptest.NewUnstartedServer(mux)
@@ -603,4 +608,28 @@ func randHex(t *testing.T) string {
 		t.Fatalf("rand: %v", err)
 	}
 	return hex.EncodeToString(b)
+}
+
+// e2eCheck records the GitHub check "live" on the commit the form's sha
+// names, with the form's outcome, and publishes checks.updated on the
+// repo's topic, as the server does for a reported check (the server side
+// is httpapi's checks tests); live-checks.spec.ts watches the pages follow.
+func e2eCheck(rps registry.Store, store *checks.Store, bus *events.Bus, ns, name string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		rec, ok := rps.Get(r.Context(), ns, name)
+		sha := r.FormValue("sha")
+		if !ok || sha == "" {
+			http.Error(w, "no such repo or commit", http.StatusBadRequest)
+			return
+		}
+		now := checks.Stamp(time.Now())
+		if err := store.Upsert(r.Context(), checks.Check{RepoID: rec.ID, CommitSHA: sha, Integration: checks.KindGitHub, Kind: checks.KindGitHub,
+			CheckName: "live", Outcome: checks.Outcome(r.FormValue("outcome")), UpdatedAt: now}); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		body, _ := json.Marshal(map[string]any{"commit_shas": []string{sha}})
+		bus.Publish(events.Event{Name: "checks.updated", Payload: body}, events.RepoTopic(rec.ID))
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
