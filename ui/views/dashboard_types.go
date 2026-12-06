@@ -1,6 +1,9 @@
 package views
 
-import "net/url"
+import (
+	"encoding/hex"
+	"net/url"
+)
 
 // View models for the signed-in viewer's own namespace home (the dashboard
 // reached via /dashboard) and org homes, which share its layout. Other users'
@@ -328,6 +331,16 @@ type DashboardReviewList struct {
 	// CardsURL loads the visible rows' stack cards in one request; "" when
 	// no row has one.
 	CardsURL string
+	// LiveURL is the viewer's event stream and RowsURL the row fragment
+	// (DashboardReviewRowsPath) dashboard-live.js redraws rows from when
+	// their checks or reviews change; both "" where the rows stay static
+	// (the demo, an org home).
+	LiveURL string
+	RowsURL string
+	// Lead is the key ("ns/name:branch") of the row whose action can be
+	// the page's one primary button: the first row of the first page in
+	// priority order; "" otherwise.
+	Lead string
 }
 
 // DashboardReviewFilterTab is one filter chip of the Reviews view.
@@ -371,6 +384,12 @@ type DashboardReviewRow struct {
 	ActionTone string // one of the DashboardAction* tones
 	// Card reports that the row opens a stack card on hover or focus.
 	Card bool
+	// CardGroup, when set, is the stack card rendered into the row's slot
+	// at once; a page leaves it nil and loads the cards lazily.
+	CardGroup *RepoHomeBranchGroup
+	// In lists the filters (DashboardReviews*) the row's stack counts
+	// under, so a live redraw can move the chips' counts with it.
+	In []string
 }
 
 // DashboardViewSwitch is the table heading: Repositories | Reviews, each a
@@ -403,6 +422,26 @@ type DashboardStackCard struct {
 	Namespace string
 	Name      string
 	Group     RepoHomeBranchGroup
+}
+
+// DashboardReviewRowsPath serves Reviews rows for live redraws: one
+// out-of-band swap per named stack ("s=ns/name:branch").
+const DashboardReviewRowsPath = "/-/dashboard/review-rows"
+
+// DashboardEventsURL is the viewer's own event stream, on the repos of
+// their dashboard.
+const DashboardEventsURL = "/api/v1/me/events"
+
+// DashboardReviewKey is how a Reviews row names its stack:
+// "ns/name:branch".
+func DashboardReviewKey(ns, name, branch string) string {
+	return ns + "/" + name + ":" + branch
+}
+
+// DashboardReviewRowID is the element id of the Reviews row for a stack,
+// which a live redraw swaps.
+func DashboardReviewRowID(ns, name, branch string) string {
+	return "dashboard-review-" + hex.EncodeToString([]byte(DashboardReviewKey(ns, name, branch)))
 }
 
 // DashboardStackCardsURL loads the stack cards of the named stacks, each

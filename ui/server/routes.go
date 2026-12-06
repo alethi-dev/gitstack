@@ -34,6 +34,9 @@ func RegisterRoutes(r chi.Router, opts Options) error {
 	if opts.InstallServerErrorPage != nil {
 		opts.InstallServerErrorPage(s.writeServerError)
 	}
+	if opts.InstallDashboardRepos != nil {
+		opts.InstallDashboardRepos(s.dashboardStreamRepos)
+	}
 	if opts.InstallBrowserErrorPage != nil {
 		opts.InstallBrowserErrorPage(s.writeBrowserError)
 	}
@@ -156,6 +159,7 @@ func RegisterRoutes(r chi.Router, opts Options) error {
 	// The dashboard Reviews view's stack cards, across repos
 	// (dashboard_cards.go).
 	r.Get("/-/dashboard/stack-cards", s.handleDashboardStackCards)
+	r.Get(views.DashboardReviewRowsPath, s.handleDashboardReviewRows)
 	// Marks the changelog read for the viewer (changelog.go).
 	r.Post("/-/changelog/seen", s.handleChangelogSeen)
 
@@ -296,7 +300,7 @@ func RegisterRoutes(r chi.Router, opts Options) error {
 		"admin-lists.js", "admin-server.js", "history.js", "stacks.js", "debug-info.js",
 		"server-error.js", "vendor/htmx.min.js", "theme.js", "site.js",
 		"changelog.js", "home.js", "site.css", "site-docs.js",
-		"dashboard-cards.js", "dashboard-fit.js",
+		"dashboard-cards.js", "dashboard-fit.js", "dashboard-live.js",
 		"import-github.js", "pinned.js", "login.js", "subscribe.js", "passkeys.js", "login-link.js",
 		"recovery-codes.js", "issues.js",
 	} {

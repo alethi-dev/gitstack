@@ -298,6 +298,10 @@ func buildDashboardReviewList(base string, entries []dashboardReviewEntry, q das
 	if q.Page < out.TotalPages {
 		out.NextURL = pageURL(q.Page + 1)
 	}
+	if q.Page == 1 && q.Sort == views.DashboardReviewsSortPriority && end > start {
+		e := matched[start]
+		out.Lead = views.DashboardReviewKey(e.Repo.Namespace, e.Repo.Name, e.Branch)
+	}
 	var cards []string
 	for i, e := range matched[start:end] {
 		row := dashboardReviewRow(e, q.Filter, marks, handleOf, now)
@@ -328,6 +332,11 @@ func dashboardReviewRow(e dashboardReviewEntry, filter string, marks map[string]
 		Namespace: e.Repo.Namespace, Name: e.Repo.Name, Tint: mark.Tint, AvatarURL: mark.AvatarURL, Branch: e.Branch,
 		Group:      views.RepoHomeBranchGroup{BranchName: e.Branch},
 		ActionTone: views.DashboardActionSecondary,
+	}
+	for _, def := range dashboardReviewFilters {
+		if matchesReviewFilter(e, def.key) {
+			row.In = append(row.In, def.key)
+		}
 	}
 	at := e.At
 	if e.needsViewer() {

@@ -311,8 +311,8 @@ func evaluateDashboardRepo(viewer *users.User, st dashboardRepoState, handleOf f
 		entry := make([]views.RepoHomeReview, len(reviews))
 		for i, rv := range reviews {
 			entry[i] = views.RepoHomeReview{ReviewID: rv.ReviewID, Title: rv.Title, URL: dashboardReviewURL(rec, rv.ReviewID),
-				PRNumber: prNumber(rv.Origin, rv.OriginRef),
-				HasLGTM:  approved[i], LGTMs: approvals[i].LGTMs, Approval: approvalNote(approvals[i])}
+				PRNumber: prNumber(rv.Origin, rv.OriginRef), TipSHA: reviewTip(rv),
+				HasLGTM: approved[i], LGTMs: approvals[i].LGTMs, Approval: approvalNote(approvals[i])}
 			// Nothing of the viewer's own waits on them, a pull request
 			// they wrote on GitHub included.
 			if !signedIn || rv.AuthorULID == viewer.ULID || reviewpolicy.IsPRAuthor(rv, viewer.GitHubID, viewer.GitHubLogin) {
@@ -875,7 +875,12 @@ type dashboardEvaluation struct {
 // evaluateDashboard evaluates recs for viewer: the sorted queue and every
 // repo's stack states.
 func (s *Server) evaluateDashboard(ctx context.Context, viewer *users.User, recs []registry.Repo) dashboardEvaluation {
-	states := s.loadDashboardStates(ctx, viewer, recs)
+	return s.evaluateDashboardStates(ctx, viewer, recs, s.loadDashboardStates(ctx, viewer, recs))
+}
+
+// evaluateDashboardStates is evaluateDashboard over states already loaded
+// for recs.
+func (s *Server) evaluateDashboardStates(ctx context.Context, viewer *users.User, recs []registry.Repo, states map[string]dashboardRepoState) dashboardEvaluation {
 	now := time.Now()
 	ev := dashboardEvaluation{Stacks: map[string][]stackView{}}
 	for _, rec := range recs {

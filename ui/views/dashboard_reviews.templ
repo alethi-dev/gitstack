@@ -3,6 +3,7 @@ package views
 import (
 	"context"
 	"strconv"
+	"strings"
 )
 
 // The dashboard's Reviews view: one row per stack in the viewer's working
@@ -26,6 +27,11 @@ templ DashboardReviews(l DashboardReviewList) {
 		data-dashboard-fit={ strconv.Itoa(DashboardReviewRowPx) }
 		data-page-size={ strconv.Itoa(l.PageSize) }
 		data-total={ strconv.Itoa(l.Total) }
+		if l.LiveURL != "" {
+			data-dashboard-live={ l.LiveURL }
+			data-dashboard-rows-url={ l.RowsURL }
+			data-dashboard-lead={ l.Lead }
+		}
 	>
 		<div class={ dashReviewGridClass() + " py-[9px] border-b border-console-line text-console-ink-50 font-console-mono text-[10px] tracking-[0.12em] uppercase max-console:hidden" } aria-hidden="true" data-dashboard-fit-head>
 			<span>Repository</span>
@@ -37,7 +43,7 @@ templ DashboardReviews(l DashboardReviewList) {
 			<p class="m-0 px-3.5 py-6 text-console-ink-50 font-console-mono text-[12px]" data-dashboard-reviews-empty>{ l.EmptyMessage }</p>
 		}
 		for _, row := range l.Rows {
-			@dashboardReviewRow(row)
+			@dashboardReviewRow(row, false)
 		}
 		<div class="flex items-center justify-between gap-3 flex-wrap min-h-[52px] px-3.5 py-3" data-dashboard-fit-foot>
 			<span class="text-console-ink-50 font-console-mono text-[11px]" data-dashboard-reviews-range>{ dashboardReviewsRangeLabel(l) }</span>
@@ -83,10 +89,20 @@ templ DashboardReviews(l DashboardReviewList) {
 // under them. The whole row opens the stack: a link under everything
 // (hidden from the keyboard and screen readers, which reach the same page
 // through the title) takes clicks the row's own links and button don't.
-templ dashboardReviewRow(row DashboardReviewRow) {
+// The row names its reviews and their tips, which dashboard-live.js
+// matches the viewer's events against, and the filters it counts under;
+// oob marks a live redraw's copy, which replaces the row by id.
+templ dashboardReviewRow(row DashboardReviewRow, oob bool) {
 	<div
+		id={ DashboardReviewRowID(row.Namespace, row.Name, row.Branch) }
 		class={ "group/rrow relative " + dashReviewGridClass() + " min-h-[60px] py-2 border-b border-console-line cursor-pointer hover:bg-console-bg-2/55 focus-within:bg-console-bg-2/55 max-console:gap-y-2 max-console:py-3" }
-		data-dashboard-review={ row.Namespace + "/" + row.Name + ":" + row.Branch }
+		data-dashboard-review={ DashboardReviewKey(row.Namespace, row.Name, row.Branch) }
+		data-dashboard-review-ids={ dashReviewIDs(row) }
+		data-dashboard-review-tips={ dashReviewTips(row) }
+		data-dashboard-review-in={ strings.Join(row.In, " ") }
+		if oob {
+			hx-swap-oob="true"
+		}
 	>
 		<a class="absolute inset-0" href={ templ.URL(row.TitleURL) } tabindex="-1" aria-hidden="true" data-dashboard-review-row-link></a>
 		<a class="relative z-[1] flex items-center gap-[7px] min-w-0 text-console-ink-65 font-console-mono text-[12px] no-underline hover:text-console-blue max-console:order-1" href={ templ.URL("/" + row.Namespace + "/" + row.Name) } title={ row.Namespace + "/" + row.Name } data-dashboard-review-repo>
@@ -126,7 +142,21 @@ templ dashboardReviewRow(row DashboardReviewRow) {
 // covers the fetch. It comes last in the row so focus reaches its links
 // after the row's own.
 templ dashReviewCardSlot(row DashboardReviewRow) {
-	<div id={ StackCardID(row.Namespace, row.Name, row.Branch) } class="fixed left-0 top-0 z-[60] invisible opacity-0 transition-[opacity,visibility] duration-100 data-open:visible data-open:opacity-100 max-console:hidden" data-testid="dashboard-stack-card"></div>
+	<div id={ StackCardID(row.Namespace, row.Name, row.Branch) } class="fixed left-0 top-0 z-[60] invisible opacity-0 transition-[opacity,visibility] duration-100 data-open:visible data-open:opacity-100 max-console:hidden" data-testid="dashboard-stack-card">
+		if row.CardGroup != nil {
+			if top, ok := stackTop(*row.CardGroup); ok {
+				@stackCard(*row.CardGroup, top)
+			}
+		}
+	</div>
+}
+
+// DashboardReviewRows is a live redraw's fragment: each named row whole,
+// swapped out of band by its id, card included.
+templ DashboardReviewRows(rows []DashboardReviewRow) {
+	for _, row := range rows {
+		@dashboardReviewRow(row, true)
+	}
 }
 
 // DashboardStackCards is the fragment behind the Reviews loader: one
@@ -168,6 +198,30 @@ templ dashReviewHead(row DashboardReviewRow) {
 	} else {
 		<a class="relative z-[1] min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-console-ink-95 font-console-mono text-[13px] font-medium no-underline hover:text-console-blue group-hover/rrow:text-console-blue" href={ templ.URL(row.TitleURL) } data-dashboard-review-title>{ row.Title }</a>
 	}
+}
+
+// dashReviewIDs is the row's review ids, bottom first, space separated.
+func dashReviewIDs(row DashboardReviewRow) string {
+	ids := make([]string, 0, len(row.Group.Reviews))
+	for _, r := range row.Group.Reviews {
+		ids = append(ids, r.ReviewID)
+	}
+	return strings.Join(ids, " ")
+}
+
+// dashReviewTips is the tip commits of the row's open reviews, the commits
+// a checks.updated names.
+func dashReviewTips(row DashboardReviewRow) string {
+	if row.Landed {
+		return ""
+	}
+	tips := make([]string, 0, len(row.Group.Reviews))
+	for _, r := range row.Group.Reviews {
+		if r.TipSHA != "" {
+			tips = append(tips, r.TipSHA)
+		}
+	}
+	return strings.Join(tips, " ")
 }
 
 // dashReviewMetaTitle is line two in full, for its tooltip.

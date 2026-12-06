@@ -58,7 +58,7 @@ func (s *Server) serveDashboard(w http.ResponseWriter, r *http.Request, viewer *
 
 	// The queue walks every repo the viewer works in; the Reviews view and
 	// the table's chips come out of the same evaluation.
-	queueRepos := withContributed(all, dashboardQueueRepos(all, viewer, namespaces), contributed)
+	queueRepos := dashboardWorkRepos(all, viewer, namespaces, contributed)
 	ev := s.evaluateDashboard(ctx, viewer, queueRepos)
 	// The top bar's queue badge counts the same queue: hand it this
 	// evaluation rather than letting the bar fetch its own.
@@ -80,6 +80,11 @@ func (s *Server) serveDashboard(w http.ResponseWriter, r *http.Request, viewer *
 	rq.PerPage = dashboardPageSize(r, views.DashboardReviewRowPx)
 	reviews := buildDashboardReviewList(base, dashboardReviewEntries(viewer.ULID, ev.Queue, ev.Stacks, landed, queueRepos),
 		rq, marks, s.evalHandles(r.Context(), ev), now)
+	if !demo {
+		// The viewer's own home follows its rows' checks live
+		// (dashboard-live.js); the demo's is static.
+		reviews.LiveURL, reviews.RowsURL = views.DashboardEventsURL, views.DashboardReviewRowsPath
+	}
 	if target == dashboardReviewsTarget {
 		writeDashboardReviews(w, r, reviews)
 		return
