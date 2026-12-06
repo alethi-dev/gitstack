@@ -9,6 +9,7 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
@@ -141,8 +142,10 @@ func isOwnerULID(rec *registry.Repo, ulid string) bool {
 
 // OwnerControlledPaths are the files only a repo owner may change: a
 // review touching any of them needs an owner LGTM to land. Required-check
-// and approval policy must not be weakenable by a writer.
-var OwnerControlledPaths = []string{checkpolicy.ConfigPath, PolicyPath}
+// and approval policy must not be weakenable by a writer. policy.star is
+// here, outside the script, because the rule that protects the rules
+// can't live in the rules.
+var OwnerControlledPaths = []string{checkpolicy.ConfigPath, PolicyPath, policyscript.Path}
 
 // LegacyOwnersPath is where repo grants used to live. GitStack no longer
 // reads it: grants are repo_grants rows (registry). The land and policy
