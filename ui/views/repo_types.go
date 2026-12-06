@@ -120,7 +120,10 @@ type RepoHomeData struct {
 	PrimaryCommit RepoHomeCommit
 	// BranchChecks are the CI checks of PrimaryCommit, the ref bar's
 	// status; none hides it.
-	BranchChecks    BranchChecks
+	BranchChecks BranchChecks
+	// PolicyBroken is the base branch's "policy broken" state, nil when
+	// its push(p) is fine.
+	PolicyBroken    *PolicyBroken
 	TreeURL         string
 	CloneURL        string
 	OpenReviewCount int

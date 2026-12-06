@@ -59,7 +59,10 @@ type BranchesMoved struct {
 	EventHeader
 	Cause     Cause
 	ActorULID string
-	Moves     []BranchMove
+	// ActorAgent: ActorULID pushed with an agent's token (gs login
+	// --agent), which push(p) reads as p.pusher.agent.
+	ActorAgent bool
+	Moves      []BranchMove
 	// Lanes are the contributors' lanes a push moved, by stack key
 	// (@<ulid>/<branch>). A lane is never a BranchMove: it is never
 	// mirrored, and its push is no sync operation of the namespace.

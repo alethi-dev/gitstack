@@ -88,14 +88,14 @@ func TestLoadFileAtRevision(t *testing.T) {
 	bare := initBare(t)
 	commitFile(t, bare, "README.md", "hi\n")
 	first := revParse(t, bare, "refs/heads/main")
-	commitFile(t, bare, PolicyPath, string(Render(Kept{OnRed: OnRedNotify})))
+	commitFile(t, bare, PolicyPath, string(Render(Kept{RequireFixes: true})))
 
 	f, err := LoadFileAt(context.Background(), bare, unlinkedRepo, first)
-	if err != nil || f.PolicyExists || f.HasLanding {
+	if err != nil || f.PolicyExists || f.RequireFixes {
 		t.Fatalf("at first commit = %+v, %v", f, err)
 	}
 	f, err = LoadFile(context.Background(), bare, unlinkedRepo)
-	if err != nil || !f.PolicyExists || f.Invalid != nil || f.OnRed != OnRedNotify {
+	if err != nil || !f.PolicyExists || f.Invalid != nil || !f.RequireFixes {
 		t.Fatalf("at main = %+v, %v", f, err)
 	}
 }
@@ -130,21 +130,6 @@ func TestRenderPullRequests(t *testing.T) {
 		}
 		if !f.HasPullRequests || f.PullRequests != k.PullRequests || !reflect.DeepEqual(f.GitHubManagedGlobs, k.GitHubManaged) {
 			t.Fatalf("round trip = %q (set %v), managed %q\n%s", f.PullRequests, f.HasPullRequests, f.GitHubManagedGlobs, body)
-		}
-	}
-}
-
-func TestRenderLanding(t *testing.T) {
-	if body := Render(Kept{}); strings.Contains(string(body), "[landing]") {
-		t.Fatalf("no on_red rendered a [landing] table:\n%s", body)
-	}
-	for _, v := range []OnRed{OnRedRevert, OnRedNotify} {
-		cfg, err := parsePolicy(Render(Kept{OnRed: v}))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if cfg.Landing == nil || cfg.Landing.OnRed == nil || *cfg.Landing.OnRed != string(v) {
-			t.Fatalf("on_red %q did not round-trip: %+v", v, cfg.Landing)
 		}
 	}
 }

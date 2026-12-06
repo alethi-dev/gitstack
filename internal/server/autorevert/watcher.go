@@ -20,7 +20,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
-	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
@@ -114,12 +113,26 @@ type Notifier interface {
 	Changed(ctx context.Context, rec *registry.Repo, reviewIDs []string)
 }
 
+// PushChecks reads the base branch's push(p) evaluations (package
+// pushpolicy): which checks with on_fail = "revert" a land asked for, and
+// whether the branch shows "policy broken".
+type PushChecks interface {
+	// RevertChecks are the checks with on_fail = "revert" push(p) asked
+	// for when ref moved to sha, and whether that evaluation was broken;
+	// found is false while no evaluation of ref at sha has finished.
+	RevertChecks(ctx context.Context, repoID, ref, sha string) (names []string, broken, found bool, err error)
+	// BaseBroken reports whether ref's newest evaluated update failed.
+	BaseBroken(ctx context.Context, repoID, ref string) (bool, error)
+}
+
 // Deps is what a Watcher works with.
 type Deps struct {
-	Store    *Store
-	Repos    Repos
-	Git      Git
-	Checks   Checks
+	Store  *Store
+	Repos  Repos
+	Git    Git
+	Checks Checks
+	// Push reads the base branch's push(p) evaluations; nil opens no red.
+	Push     PushChecks
 	Rerunner Rerunner
 	// CheckHistory, when set, is asked about a commit whose newest rows for
 	// a required check only say skipped or neutral; nil keeps those rows.
@@ -455,16 +468,6 @@ func (w *Watcher) stepRepo(ctx context.Context, rec *registry.Repo) {
 	}
 }
 
-// policy is the landing policy on the repo's default branch, its
-// policy.star included.
-func (w *Watcher) policy(ctx context.Context, rec *registry.Repo) (reviewpolicy.File, error) {
-	files, err := w.d.Git.ReadConfig(ctx, rec.RepoID(), "refs/heads/"+rec.BaseBranch(), reviewpolicy.ConfigPaths)
-	if err != nil {
-		return reviewpolicy.File{}, err
-	}
-	return reviewpolicy.FileFromConfig(files, rec), nil
-}
-
 func (w *Watcher) judge(ctx context.Context, rec *registry.Repo, p checkpolicy.Policy, sha string) (Judgement, error) {
 	by, err := w.d.Checks.ChecksForCommits(ctx, rec.Namespace, rec.Name, []string{sha})
 	if err != nil {
@@ -600,47 +603,35 @@ func (w *Watcher) judgeRows(ctx context.Context, rec *registry.Repo, p checkpoli
 }
 
 // consider opens a red when sha is the top of a land, still on its base
-// branch, whose required checks failed. A commit some red already judged
+// branch, whose revert checks failed. A commit some red already judged
 // (its own top, or one its search looked at) never opens another.
 //
-// The required checks are the ones the land gate held the land to under
-// the base's policy.star (Land.Checks): a script's checks are per review,
-// so only the land knows its union. Without a script there are none.
+// The revert checks are the checks with on_fail = "revert" that the base
+// branch's push(p) asked for when the land moved it to sha (PushChecks).
+// A land whose push(p) failed ("policy broken") or asked for none is
+// never reverted.
 func (w *Watcher) consider(ctx context.Context, rec *registry.Repo, sha string) error {
+	if w.d.Push == nil {
+		return nil
+	}
 	if claimed, err := w.d.Store.Claimed(ctx, rec.Namespace, rec.Name, sha); err != nil || claimed {
 		return err
 	}
 	if _, found, err := w.d.Store.Get(ctx, rec.Namespace, rec.Name, sha); err != nil || found {
 		return err
 	}
-	pol, err := w.policy(ctx, rec)
-	if err != nil {
+	land, err := w.failedLand(ctx, rec, sha)
+	if err != nil || land == nil {
 		return err
 	}
-	if pol.Invalid != nil {
-		return nil
+	revert, broken, found, err := w.d.Push.RevertChecks(ctx, rec.ID, "refs/heads/"+land.BaseBranch, sha)
+	if err != nil || !found || broken || len(revert) == 0 {
+		return err
 	}
-	required := pol.Checks
-	var land *Land
-	if pol.HasScript() {
-		if land, err = w.scriptLand(ctx, rec, sha); err != nil || land == nil {
-			return err
-		}
-		required = pol.ScriptChecks(land.Checks())
-	}
-	if !required.Enabled || len(required.Required) == 0 {
-		return nil
-	}
+	required := RequiredPolicy(revert)
 	j, err := w.judge(ctx, rec, required, sha)
 	if err != nil || j.Verdict != VerdictRed {
 		return err
-	}
-	if land == nil {
-		l, err := landOf(ctx, w.d.Git, rec, sha)
-		if err != nil || l.Top != sha || len(l.Reviews) == 0 {
-			return err
-		}
-		land = &l
 	}
 	if ok, err := onBranch(ctx, w.d.Git, rec, land.BaseBranch, sha); err != nil || !ok {
 		return err
@@ -680,11 +671,11 @@ func (w *Watcher) consider(ctx context.Context, rec *registry.Repo, sha string) 
 	return nil
 }
 
-// scriptLand is, under a policy.star, the land whose top is sha when a
-// check on sha failed, nil when none did or sha tops no land. The checks
-// are read first, so a passing or running commit (most of them, review
-// tips included) costs no read of the land.
-func (w *Watcher) scriptLand(ctx context.Context, rec *registry.Repo, sha string) (*Land, error) {
+// failedLand is the land whose top is sha when a check on sha failed, nil
+// when none did or sha tops no land. The checks are read first, so a
+// passing or running commit (most of them, review tips included) costs no
+// read of the land or its push(p) evaluation.
+func (w *Watcher) failedLand(ctx context.Context, rec *registry.Repo, sha string) (*Land, error) {
 	by, err := w.d.Checks.ChecksForCommits(ctx, rec.Namespace, rec.Name, []string{sha})
 	if err != nil {
 		return nil, err
@@ -710,30 +701,25 @@ func (w *Watcher) revertRedAudience(ctx context.Context, rec *registry.Repo, lan
 }
 
 // step moves one red along as far as the facts allow, a few states at a
-// time when one decision leads straight to the next.
+// time when one decision leads straight to the next. The red's own list of
+// revert checks stands (recorded when it opened); a base branch whose
+// push(p) is broken now only reports, as nothing reverts under a script
+// no one can read.
 func (w *Watcher) step(ctx context.Context, rec *registry.Repo, red Red) error {
-	pol, err := w.policy(ctx, rec)
-	if err != nil {
-		return err
-	}
-	// Under a policy.star the red's own list stands (the land's, recorded
-	// when it opened): checks are gone only when the script's land asked
-	// for none, or [checks] enabled = false turned them off.
-	required := pol.Checks
-	if pol.HasScript() {
-		required = pol.ScriptChecks(red.Data.Required)
-	}
-	switch {
-	case pol.Invalid != nil:
-		return w.giveUp(ctx, rec, red, nil, ReasonPolicyBroken)
-	case !required.Enabled || len(required.Required) == 0:
-		return w.giveUp(ctx, rec, red, nil, ReasonPolicyGone)
+	if w.d.Push != nil {
+		broken, err := w.d.Push.BaseBroken(ctx, rec.ID, "refs/heads/"+red.Data.BaseBranch)
+		if err != nil {
+			return err
+		}
+		if broken {
+			return w.giveUp(ctx, rec, red, nil, ReasonPolicyBroken)
+		}
 	}
 	if len(red.Data.Required) == 0 {
-		red.Data.Required = required.Required
+		return w.giveUp(ctx, rec, red, nil, ReasonPolicyGone)
 	}
 	for i := 0; i < 3*MaxSearch && red.State.Open(); i++ {
-		next, moved, err := w.stepOnce(ctx, rec, pol, red)
+		next, moved, err := w.stepOnce(ctx, rec, red)
 		if err != nil && !errors.Is(err, ErrConflict) && w.d.Now().Sub(red.Data.AskedAt) > CITimeout {
 			// The same failure for two hours (a deleted base branch, a
 			// history read that keeps failing): stop and say so.
@@ -748,14 +734,14 @@ func (w *Watcher) step(ctx context.Context, rec *registry.Repo, red Red) error {
 	return nil
 }
 
-func (w *Watcher) stepOnce(ctx context.Context, rec *registry.Repo, pol reviewpolicy.File, red Red) (Red, bool, error) {
+func (w *Watcher) stepOnce(ctx context.Context, rec *registry.Repo, red Red) (Red, bool, error) {
 	switch red.State {
 	case StateRetrying:
 		return w.retry(ctx, rec, red)
 	case StateSearching:
-		return w.search(ctx, rec, pol, red)
+		return w.search(ctx, rec, red)
 	case StateReverting:
-		return w.revert(ctx, rec, pol, red)
+		return w.revert(ctx, rec, red)
 	}
 	return red, false, nil
 }
@@ -913,7 +899,7 @@ func (w *Watcher) retry(ctx context.Context, rec *registry.Repo, red Red) (Red, 
 	return red, false, nil
 }
 
-func (w *Watcher) search(ctx context.Context, rec *registry.Repo, pol reviewpolicy.File, red Red) (Red, bool, error) {
+func (w *Watcher) search(ctx context.Context, rec *registry.Repo, red Red) (Red, bool, error) {
 	now := w.d.Now()
 	if healed, err := w.healed(ctx, rec, red); err != nil || healed {
 		return red, false, err
@@ -1005,7 +991,7 @@ func (w *Watcher) search(ctx context.Context, rec *registry.Repo, pol reviewpoli
 	if err != nil {
 		return red, false, err
 	}
-	if ok, why := culpritAction(pol.OnRed, culprit); !ok {
+	if ok, why := culpritAction(culprit); !ok {
 		return red, false, w.giveUp(ctx, rec, red, &culprit, why)
 	}
 	red.State, red.Data.Culprits, red.Data.AskedAt = StateReverting, []string{red.Data.Above}, now
@@ -1139,7 +1125,7 @@ func (w *Watcher) revertLands(ctx context.Context, rec *registry.Repo, red Red) 
 // revert builds the revert stack and lands it. moved reports a state
 // change step should follow up on (the switch to reverting every walked
 // land).
-func (w *Watcher) revert(ctx context.Context, rec *registry.Repo, pol reviewpolicy.File, red Red) (_ Red, moved bool, err error) {
+func (w *Watcher) revert(ctx context.Context, rec *registry.Repo, red Red) (_ Red, moved bool, err error) {
 	now := w.d.Now()
 	lands, err := w.revertLands(ctx, rec, red)
 	if err != nil {
@@ -1147,7 +1133,7 @@ func (w *Watcher) revert(ctx context.Context, rec *registry.Repo, pol reviewpoli
 	}
 	culprit := lands[len(lands)-1]
 	for _, l := range lands {
-		if ok, why := culpritAction(pol.OnRed, l); !ok {
+		if ok, why := culpritAction(l); !ok {
 			return red, false, w.giveUp(ctx, rec, red, &culprit, why)
 		}
 	}

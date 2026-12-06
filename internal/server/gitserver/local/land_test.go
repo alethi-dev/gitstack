@@ -144,7 +144,7 @@ func landRepoWith(t *testing.T, mainFiles map[string]string) (root, bare, base, 
 	bare = repotest.Path(root, "acme", "site")
 	files := map[string]string{
 		"m.txt":                 "m\n",
-		reviewpolicy.PolicyPath: "[landing]\non_red = \"notify\"\n",
+		reviewpolicy.PolicyPath: "[issues]\nrequire_fixes = false\n",
 	}
 	maps.Copy(files, mainFiles)
 	shas := gittest.WriteCommits(t, bare,
@@ -196,7 +196,7 @@ func TestLandAsksTheAppAtEachStage(t *testing.T) {
 		t.Errorf("starting plan = %+v", start)
 	}
 	if planned.BaseSHA != base || planned.BranchSHA != tip || len(planned.Reviews) != 1 ||
-		string(planned.Config[reviewpolicy.PolicyPath]) != "[landing]\non_red = \"notify\"\n" {
+		string(planned.Config[reviewpolicy.PolicyPath]) != "[issues]\nrequire_fixes = false\n" {
 		t.Errorf("planned plan = %+v", planned)
 	}
 	if lr := planned.Reviews[0]; lr.Review.ReviewID != "R1" || lr.SignalsErr != nil || lr.TouchesConfig || lr.TouchesConfigErr != nil {
@@ -617,7 +617,7 @@ func TestTouchesOwnerControlledMatchesGitDiff(t *testing.T) {
 	add := func(name, tip string) { cases[name] = tip }
 	add(variant("plain-file", func() { write("a.txt", "b\n") }))
 	add(variant("legacy-owners-edit", func() { write(reviewpolicy.LegacyOwnersPath, "owners = [\"x\"]\n") }))
-	add(variant("policy-edit", func() { write(reviewpolicy.PolicyPath, "[landing]\non_red = \"revert\"\n") }))
+	add(variant("policy-edit", func() { write(reviewpolicy.PolicyPath, "[issues]\nrequire_fixes = true\n") }))
 	add(variant("policy-delete", func() { gitOutT(t, work, "rm", "-q", reviewpolicy.PolicyPath) }))
 	add(variant("checks-add", func() { write(".gitstack/checks.toml", "enabled = false\n") }))
 	add(variant("script-add", func() { write(policyscript.Path, "def review(r):\n    return []\n") }))

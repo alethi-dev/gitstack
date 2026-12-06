@@ -8,13 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
-	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
@@ -30,14 +28,18 @@ type world struct {
 	tip      string
 	branches map[string]string // other branches' tips
 	reviews  []store.Review
-	// policy is the base's policy.toml.
-	policy string
-	// script, when set, is the base's policy.star; landChecks are what
-	// each land() records as LandedChecks, as the land gate does under one.
-	script     string
+	// landChecks are the checks with on_fail = "revert" the base's push(p)
+	// asks for when each land() moves main, recorded on its reviews
+	// (LandedChecks) for RevertChecks to read back.
 	landChecks []string
-	checks     map[string][]githubinbound.Check
-	nextID     int64
+	// pushBroken are the land tops whose push(p) failed, unevaluated those
+	// whose push(p) has not run yet; baseBroken: main shows "policy
+	// broken" now.
+	pushBroken  map[string]bool
+	unevaluated map[string]bool
+	baseBroken  bool
+	checks      map[string][]githubinbound.Check
+	nextID      int64
 
 	reruns   []string // "<sha>:<check>:<failed|all>"
 	comments map[string][]string
@@ -83,15 +85,6 @@ type world struct {
 	now           time.Time
 }
 
-// checksScript is a policy.star that holds every review to names.
-func checksScript(names ...string) string {
-	var reqs []string
-	for _, n := range names {
-		reqs = append(reqs, "check(\""+n+"\")")
-	}
-	return "def review(r):\n    return [" + strings.Join(reqs, ", ") + "]\n"
-}
-
 func newWorld(t *testing.T) *world {
 	return &world{
 		t:        t,
@@ -99,16 +92,17 @@ func newWorld(t *testing.T) *world {
 		parents:  map[string]string{"c0": ""},
 		tip:      "c0",
 		branches: map[string]string{},
-		// Every land is held to build, as a policy.star asks.
-		script:     checksScript("build"),
-		landChecks: []string{"build"},
-		checks:     map[string][]githubinbound.Check{},
-		history:    map[string][]githubinbound.Check{},
-		runOf:      map[int64]int64{},
-		steps:      map[int64][]Step{},
-		touches:    map[string][]string{},
-		comments:   map[string][]string{},
-		now:        time.Date(2026, 10, 17, 12, 0, 0, 0, time.UTC),
+		// Every land's push(p) asks for build with on_fail = "revert".
+		landChecks:  []string{"build"},
+		pushBroken:  map[string]bool{},
+		unevaluated: map[string]bool{},
+		checks:      map[string][]githubinbound.Check{},
+		history:     map[string][]githubinbound.Check{},
+		runOf:       map[int64]int64{},
+		steps:       map[int64][]Step{},
+		touches:     map[string][]string{},
+		comments:    map[string][]string{},
+		now:         time.Date(2026, 10, 17, 12, 0, 0, 0, time.UTC),
 	}
 }
 
@@ -299,13 +293,30 @@ func (w *world) FirstParentNeighbors(_ context.Context, _ gitserver.RepoID, rev,
 }
 
 func (w *world) ReadConfig(_ context.Context, _ gitserver.RepoID, _ string, _ []string) (gitserver.ConfigFiles, error) {
+	return gitserver.ConfigFiles{}, nil
+}
+
+// RevertChecks implements PushChecks: the checks with on_fail = "revert"
+// recorded on the land whose top is sha.
+func (w *world) RevertChecks(_ context.Context, _, ref, sha string) ([]string, bool, bool, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	files := gitserver.ConfigFiles{reviewpolicy.PolicyPath: []byte(w.policy)}
-	if w.script != "" {
-		files[policyscript.Path] = []byte(w.script)
+	if ref != "refs/heads/main" || w.unevaluated[sha] {
+		return nil, false, false, nil
 	}
-	return files, nil
+	for _, r := range w.reviews {
+		if r.LandedCommitSHA == sha {
+			return append([]string(nil), r.LandedChecks...), w.pushBroken[sha], true, nil
+		}
+	}
+	return nil, false, false, nil
+}
+
+// BaseBroken implements PushChecks.
+func (w *world) BaseBroken(_ context.Context, _, ref string) (bool, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return ref == "refs/heads/main" && w.baseBroken, nil
 }
 
 func (w *world) ChecksForCommits(_ context.Context, _, _ string, shas []string) (map[string][]checks.Check, error) {
@@ -513,7 +524,7 @@ func (w *world) Changed(_ context.Context, _ *registry.Repo, ids []string) {
 
 func (w *world) watcher() (*Watcher, *Store) {
 	st, _ := newTestStore(w.t)
-	return New(Deps{Store: st, Repos: w, Git: w, Checks: w, Rerunner: w, CheckHistory: w, Steps: w, Reverter: w, Notifier: w,
+	return New(Deps{Store: st, Repos: w, Git: w, Checks: w, Push: w, Rerunner: w, CheckHistory: w, Steps: w, Reverter: w, Notifier: w,
 		ReviewURL: func(_ *registry.Repo, id string) string { return "https://gs.example/acme/site/reviews/" + id },
 		Now:       func() time.Time { return w.now },
 		Suffix: func() string {
@@ -623,7 +634,7 @@ func TestWatcherRevertsRedLandWithGreenParent(t *testing.T) {
 
 func TestWatcherWaitsForRunsToFinishBeforeReRunning(t *testing.T) {
 	w := newWorld(t)
-	w.script, w.landChecks = checksScript("build", "test"), []string{"build", "test"}
+	w.landChecks = []string{"build", "test"}
 	wa, st := w.watcher()
 	w.land("good")
 	c2 := w.land("bad")
@@ -679,7 +690,7 @@ func TestWatcherFlakeStays(t *testing.T) {
 // failure confirms the red. It must never read as a flake.
 func TestWatcherLateOriginalFailureIsNotAFlake(t *testing.T) {
 	w := newWorld(t)
-	w.script, w.landChecks = checksScript("build", "test"), []string{"build", "test"}
+	w.landChecks = []string{"build", "test"}
 	wa, st := w.watcher()
 	c1 := w.land("good")
 	w.report(c1, "build", "success")
@@ -731,22 +742,39 @@ func TestWatcherFlakeOwnerRedNowIsNotGreen(t *testing.T) {
 	}
 }
 
-func TestWatcherNotifyMode(t *testing.T) {
+// A failing push(p) check without on_fail = "revert" only reports: no red,
+// no re-run, no comment.
+func TestWatcherPlainPushCheckOnlyReports(t *testing.T) {
 	w := newWorld(t)
-	w.policy += "\n[landing]\non_red = \"notify\"\n"
+	w.landChecks = nil
 	wa, st := w.watcher()
 	c1 := w.land("good")
 	w.report(c1, "build", "success")
 	c2 := w.land("bad")
 	w.report(c2, "build", "failure")
 	w.on(wa, c2)
+	if _, found, _ := st.Get(context.Background(), "acme", "site", c2); found || len(w.reruns) != 0 || len(w.comments) != 0 {
+		t.Fatalf("a check without on_fail = revert opened a red: reruns %v, comments %v", w.reruns, w.comments)
+	}
+}
+
+// A red waits for its land's push(p) evaluation: a failure reported
+// before it finished opens a red once it has.
+func TestWatcherWaitsForThePushEvaluation(t *testing.T) {
+	w := newWorld(t)
+	wa, st := w.watcher()
+	w.land("good")
+	c2 := w.land("bad")
+	w.unevaluated[c2] = true
 	w.report(c2, "build", "failure")
 	w.on(wa, c2)
-	if got := w.red(t, st, c2); got.State != StateNotified || got.Data.Reason != ReasonNotifyMode {
-		t.Fatalf("state %s reason %q; want notified for on_red = notify", got.State, got.Data.Reason)
+	if _, found, _ := st.Get(context.Background(), "acme", "site", c2); found {
+		t.Fatal("a red opened before push(p) said which checks revert")
 	}
-	if len(w.reverts) != 0 || len(w.comments["R2"]) != 1 || !strings.Contains(w.comments["R2"][0], "Nothing was reverted") {
-		t.Fatalf("reverts %d, comments %q", len(w.reverts), w.comments["R2"])
+	delete(w.unevaluated, c2)
+	w.on(wa, c2)
+	if got := w.red(t, st, c2); got.State != StateRetrying {
+		t.Fatalf("state %s; want retrying once push(p) was evaluated", got.State)
 	}
 }
 
@@ -959,10 +987,9 @@ func (r revertThen) Revert(ctx context.Context, rec *registry.Repo, req gitserve
 // under it read green; the red ends with a notification.
 func TestWatcherPolicyChangeEndsOpenReds(t *testing.T) {
 	for _, tt := range []struct {
-		name, policy, reason string
+		name, reason string
 	}{
-		{"required checks turned off", "[checks]\nenabled = false\n", ReasonPolicyGone},
-		{"policy made invalid", "[landing]\non_red = \"later\"\n", ReasonPolicyBroken},
+		{"push(p) broken on the base", ReasonPolicyBroken},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			w := newWorld(t)
@@ -979,7 +1006,7 @@ func TestWatcherPolicyChangeEndsOpenReds(t *testing.T) {
 			if got := w.red(t, st, c3); got.State != StateSearching {
 				t.Fatalf("setup: state %s", got.State)
 			}
-			w.policy = tt.policy
+			w.baseBroken = true
 			w.on(wa, c2)
 			if got := w.red(t, st, c3); got.State != StateNotified || got.Data.Reason != tt.reason {
 				t.Fatalf("state %s reason %q", got.State, got.Data.Reason)
@@ -997,7 +1024,7 @@ func TestWatcherPolicyChangeEndsOpenReds(t *testing.T) {
 	c2 := w.land("bad")
 	w.report(c2, "build", "failure")
 	w.on(wa, c2)
-	w.script = checksScript("build", "new-check")
+	w.landChecks = []string{"build", "new-check"}
 	w.report(c2, "build", "success")
 	w.on(wa, c2)
 	if got := w.red(t, st, c2); got.State != StatePassed || strings.Join(got.Data.Required, ",") != "build" {
@@ -1209,7 +1236,7 @@ func TestWatcherConflictAloneWithNothingAfterNotifies(t *testing.T) {
 func TestWatcherNoRequiredChecksDoesNothing(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t)
-	w.script, w.landChecks = "", nil
+	w.landChecks = nil
 	w.rec.GitHubLink = registry.GitHubLink{Owner: "acme", Repo: "site", InstallationID: 1, MirrorEnabled: true}
 	wa, st := w.watcher()
 	c1 := w.land("anything")
@@ -1559,7 +1586,7 @@ func TestWatcherTransientRerunErrorRetries(t *testing.T) {
 // as they failed stay the ones a result is told apart from.
 func TestWatcherRecordsEachWorkflowRunAsked(t *testing.T) {
 	w := newWorld(t)
-	w.script, w.landChecks = checksScript("build", "lint"), []string{"build", "lint"}
+	w.landChecks = []string{"build", "lint"}
 	wa, st := w.watcher()
 	c1 := w.land("good")
 	w.report(c1, "build", "success")
@@ -1760,7 +1787,7 @@ func TestWatcherLandChangingSetupFilesIsReverted(t *testing.T) {
 // reverts when it fails again.
 func TestWatcherSetupStuckWaitsForTheOtherChecks(t *testing.T) {
 	w := newWorld(t)
-	w.script, w.landChecks = checksScript("build", "lint"), []string{"build", "lint"}
+	w.landChecks = []string{"build", "lint"}
 	wa, st := w.watcher()
 	c1 := w.land("good")
 	w.report(c1, "build", "success")
@@ -1966,7 +1993,7 @@ func TestWatcherTestFailureStillReverts(t *testing.T) {
 // reverted once the real failure fails again.
 func TestWatcherMixedSetupAndTestFailureIsRed(t *testing.T) {
 	w := newWorld(t)
-	w.script, w.landChecks = checksScript("build", "lint"), []string{"build", "lint"}
+	w.landChecks = []string{"build", "lint"}
 	wa, st := w.watcher()
 	c1 := w.land("good")
 	w.report(c1, "build", "success")
@@ -2140,7 +2167,7 @@ func TestWatcherSetupFilesReading(t *testing.T) {
 		w.reportSetup(c2, "build")
 		w.on(wa, c2)
 		// A new watcher on the same store, as after a restart.
-		wa2 := New(Deps{Store: st, Repos: w, Git: w, Checks: w, Rerunner: w, CheckHistory: w, Steps: w, Reverter: w, Notifier: w,
+		wa2 := New(Deps{Store: st, Repos: w, Git: w, Checks: w, Push: w, Rerunner: w, CheckHistory: w, Steps: w, Reverter: w, Notifier: w,
 			Now: func() time.Time { return w.now }})
 		w.reportSetup(c2, "build")
 		w.on(wa2, c2)
@@ -2170,7 +2197,7 @@ func TestWatcherSetupFilesReading(t *testing.T) {
 // failure to report when setup keeps failing on another.
 func TestWatcherSetupGiveUpNamesOnlyStandingFailures(t *testing.T) {
 	w := newWorld(t)
-	w.script, w.landChecks = checksScript("build", "lint"), []string{"build", "lint"}
+	w.landChecks = []string{"build", "lint"}
 	wa, st := w.watcher()
 	c1 := w.land("good")
 	w.report(c1, "build", "success")
@@ -2215,34 +2242,41 @@ func TestWatcherRevertStepsUnreadableWaits(t *testing.T) {
 	}
 }
 
-// TestWatcherPolicyStarJudgesTheLandsChecks: under a policy.star the
-// required checks are each land's own, as the land gate recorded them
-// (LandedChecks): a land held to build reverts on a red build, a land held
-// to nothing or a red check it was not held to opens no red, and the red
-// keeps going though the policy names no required checks of its own.
-func TestWatcherPolicyStarJudgesTheLandsChecks(t *testing.T) {
+// TestWatcherJudgesTheLandsRevertChecks: the checks a red judges are the
+// ones the base's push(p) asked for with on_fail = "revert" when the land
+// moved main: a land with none, a land whose push(p) was broken, or a red
+// check outside its list opens no red; a red build of a land that asked
+// for it reverts.
+func TestWatcherJudgesTheLandsRevertChecks(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t)
-	w.policy = ""
-	w.script = "def review(r):\n    return [check(\"build\")]\n"
 	wa, st := w.watcher()
 
 	w.landChecks = nil
-	free := w.land("held to nothing")
+	free := w.land("asks for nothing that reverts")
 	w.report(free, "build", "failure")
 	w.on(wa, free)
 	if _, found, _ := st.Get(ctx, "acme", "site", free); found || len(w.reruns) != 0 {
-		t.Fatal("a land held to no checks opened a red")
+		t.Fatal("a land with no revert checks opened a red")
 	}
 	w.report(free, "build", "success")
 
 	w.landChecks = []string{"build"}
+	broken := w.land("push(p) broke")
+	w.pushBroken[broken] = true
+	w.report(broken, "build", "failure")
+	w.on(wa, broken)
+	if _, found, _ := st.Get(ctx, "acme", "site", broken); found || len(w.reruns) != 0 {
+		t.Fatal("a land whose push(p) failed opened a red")
+	}
+	w.report(broken, "build", "success")
+
 	c1 := w.land("good")
 	w.report(c1, "build", "success")
 	w.report(c1, "lint", "failure")
 	w.on(wa, c1)
 	if _, found, _ := st.Get(ctx, "acme", "site", c1); found {
-		t.Fatal("a check the land was not held to opened a red")
+		t.Fatal("a check without on_fail = revert opened a red")
 	}
 
 	c2 := w.land("breaks the build")
@@ -2256,19 +2290,16 @@ func TestWatcherPolicyStarJudgesTheLandsChecks(t *testing.T) {
 	if got := w.red(t, st, c2); got.State != StateReverted {
 		t.Fatalf("state = %s (%s); want reverted", got.State, got.Data.Reason)
 	}
-	if len(w.reverts) != 1 || w.reverts[0].Targets[0].ReviewID != "R3" {
-		t.Fatalf("reverts = %+v; want R3", w.reverts)
+	if len(w.reverts) != 1 || w.reverts[0].Targets[0].ReviewID != "R4" {
+		t.Fatalf("reverts = %+v; want R4", w.reverts)
 	}
 }
 
-// TestWatcherPolicyStarOffEndsOpenReds: [checks] enabled = false beside a
-// policy.star turns the checks off, which ends an open red as a policy
-// that dropped its required checks does.
-func TestWatcherPolicyStarOffEndsOpenReds(t *testing.T) {
+// TestWatcherPolicyBrokenStopsAndClears: while main shows "policy broken"
+// an open red only reports, and once a later evaluation clears it a new
+// red reverts again.
+func TestWatcherPolicyBrokenStopsAndClears(t *testing.T) {
 	w := newWorld(t)
-	w.policy = ""
-	w.script = "def review(r):\n    return [check(\"build\")]\n"
-	w.landChecks = []string{"build"}
 	wa, st := w.watcher()
 	c1 := w.land("good")
 	w.report(c1, "build", "success")
@@ -2278,9 +2309,23 @@ func TestWatcherPolicyStarOffEndsOpenReds(t *testing.T) {
 	if got := w.red(t, st, c2); got.State != StateRetrying {
 		t.Fatalf("setup: state %s", got.State)
 	}
-	w.policy = "[checks]\nenabled = false\n"
+	w.baseBroken = true
 	w.on(wa, c1)
-	if got := w.red(t, st, c2); got.State != StateNotified || got.Data.Reason != ReasonPolicyGone {
-		t.Fatalf("state %s reason %q; want notified, policy gone", got.State, got.Data.Reason)
+	if got := w.red(t, st, c2); got.State != StateNotified || got.Data.Reason != ReasonPolicyBroken {
+		t.Fatalf("state %s reason %q; want notified, policy broken", got.State, got.Data.Reason)
+	}
+	if len(w.reverts) != 0 {
+		t.Fatal("reverted under a broken push(p)")
+	}
+
+	w.baseBroken = false
+	w.report(c2, "build", "success")
+	c3 := w.land("break again")
+	w.report(c3, "build", "failure")
+	w.on(wa, c3)
+	w.report(c3, "build", "failure")
+	w.on(wa, c3)
+	if got := w.red(t, st, c3); got.State != StateReverted {
+		t.Fatalf("after the fix: state %s (%s); want reverted", got.State, got.Data.Reason)
 	}
 }

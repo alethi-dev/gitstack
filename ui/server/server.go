@@ -223,6 +223,9 @@ type Options struct {
 	// Checks is the neutral CI results the stack and dashboard views read
 	// (every connector's, GitHub's included); nil reads as none reported.
 	Checks checks.Reader
+	// PolicyBroken reads which base branches' push(p) failed, for the
+	// repo home's and the dashboard's "policy broken"; nil reads as none.
+	PolicyBroken PolicyBrokenReader
 	// CI manages repos' CI integrations on the settings page; nil hides
 	// the CI checks section.
 	CI CIService

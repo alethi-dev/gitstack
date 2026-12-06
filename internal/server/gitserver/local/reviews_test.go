@@ -452,7 +452,7 @@ func TestSnapshotETagMoves(t *testing.T) {
 		t.Error("ETag unchanged across a sibling retitle")
 	}
 	gittest.WriteCommits(t, fx.Bare, gittest.Commit{Ref: "refs/heads/main", Parent: fx.Commits["main"], Message: "policy",
-		Files: map[string]string{".gitstack/policy.toml": "[landing]\non_red = \"revert\"\n"}})
+		Files: map[string]string{".gitstack/policy.toml": "[issues]\nrequire_fixes = true\n"}})
 	sendToCore(t, fx.Bare, "refs/heads/main")
 	if etag() == retitled {
 		t.Error("ETag unchanged across a landing policy change")
@@ -516,8 +516,8 @@ func TestPolicyChangesOfSkipsReviewsThatKeepPolicyStar(t *testing.T) {
 	bare := t.TempDir()
 	git(t, bare, "init", "--bare", "-q")
 	shas := gittest.WriteCommits(t, bare,
-		gittest.Commit{Ref: "refs/heads/main", Message: "base", Files: map[string]string{reviewpolicy.PolicyPath: "[landing]\non_red = \"revert\"\n"}},
-		gittest.Commit{Ref: "refs/heads/toml", Parent: ":1", Message: "toml", Files: map[string]string{reviewpolicy.PolicyPath: "[landing]\non_red = \"notify\"\n"}},
+		gittest.Commit{Ref: "refs/heads/main", Message: "base", Files: map[string]string{reviewpolicy.PolicyPath: "[issues]\nrequire_fixes = true\n"}},
+		gittest.Commit{Ref: "refs/heads/toml", Parent: ":1", Message: "toml", Files: map[string]string{reviewpolicy.PolicyPath: "[issues]\nrequire_fixes = false\n"}},
 		gittest.Commit{Ref: "refs/heads/star", Parent: ":1", Message: "star", Files: map[string]string{policyscript.Path: "def review(r):\n    return []\n"}},
 	)
 	rev := func(id, tip string) *store.Review {

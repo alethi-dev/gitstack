@@ -133,6 +133,9 @@ type DashboardRepoRow struct {
 	// Checks are the CI checks of the base branch's tip, shown as one
 	// status linking to their list; none hides it.
 	Checks BranchChecks
+	// PolicyBroken is the base branch's "policy broken" state, nil when
+	// its push(p) is fine.
+	PolicyBroken *PolicyBroken
 }
 
 // Dashboard stack chip statuses, which pick the chip's dot color.

@@ -78,3 +78,12 @@ var (
 	// it. The error text names both patchsets.
 	ErrLGTMOutdated = store.ErrLGTMOutdated
 )
+
+// PushFacts reads what a ref update outside a review changes, for the
+// base branch's push(p).
+type PushFacts interface {
+	// PushChange is the change from base to tip (full commit ids): its
+	// files with their diffs, capped as a review's are, and its commits,
+	// as push(p) reads them in p.files and p.commits.
+	PushChange(ctx context.Context, repo RepoID, base, tip string) (policyscript.Change, error)
+}

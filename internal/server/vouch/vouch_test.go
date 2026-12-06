@@ -120,7 +120,7 @@ func TestCheck(t *testing.T) {
 		surface Surface
 		want    string // refusal code, "" for allowed
 	}{
-		{"no vouch table gates nothing", "[landing]\non_red = \"notify\"\n", "-github:alice-gh\n", alice, SurfaceLanes, ""},
+		{"no vouch table gates nothing", "[issues]\nrequire_fixes = false\n", "-github:alice-gh\n", alice, SurfaceLanes, ""},
 		{"no policy gates nothing", "", "", bob, SurfaceLanes, ""},
 		{"writer passes unvouched", lanesPolicy, "", writer, SurfaceLanes, ""},
 		{"writer passes denounced", lanesPolicy, "-gitstack:wren\n", writer, SurfaceComments, ""},

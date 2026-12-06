@@ -995,6 +995,7 @@ func pushedBranches(repo gitserver.RepoID, req Request) gitserver.BranchesMoved 
 		EventHeader: newEventHeader(repo),
 		Cause:       gitserver.CausePush,
 		ActorULID:   req.GitEnv[PusherULIDEnv],
+		ActorAgent:  pusherAgent(req.GitEnv),
 		Moves:       branchMoves(req.Updates),
 		Lanes:       laneMoves(req.Updates),
 		Tags:        tagMoves(req.Updates),

@@ -15,8 +15,16 @@ import (
 
 func checksCommand() *cli.Command {
 	return &cli.Command{
-		Name:  "checks",
-		Usage: "Start the required checks on a review's tip",
+		Name:      "checks",
+		Usage:     "Show a commit's checks, or start the required checks on a review's tip",
+		ArgsUsage: "[<rev>]",
+		Description: "gs checks <rev> shows the checks on a commit (default: HEAD): each requested\n" +
+			"check's state, builder, summary and link, the checks reported on it, and\n" +
+			"\"policy broken\" when the base branch's push(p) failed on it. It needs no\n" +
+			"review. --wait waits until every requested check finishes and exits\n" +
+			"non-zero when one failed.",
+		Flags:  checksShowFlags(),
+		Action: checksShowAction,
 		Commands: []*cli.Command{
 			{
 				Name:      "run",

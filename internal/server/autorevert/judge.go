@@ -1,9 +1,11 @@
 // Package autorevert is the post-land watcher of the landing model's "land
 // first, test after, revert on red" (docs/design/2026-10-17-auto-revert-on-red.md).
-// When a land turns a required check red on its base branch, it re-runs
-// the check once, finds the land that broke the branch, and reverts that
-// land through the existing Revert operation, landing the revert itself.
-// With [landing] on_red = "notify" it only tells the authors.
+// When a land fails a check its base branch's push(p) asked for with
+// on_fail = "revert" (docs/design/2026-12-05-policy-star-checks.md), it
+// re-runs the check once, finds the land that broke the branch, and
+// reverts that land through the existing Revert operation, landing the
+// revert itself. A check without on_fail only reports, and a base branch
+// whose push(p) is broken never reverts.
 //
 // The decisions are pure functions (Judge, judgeRetry, judgeCursor,
 // culpritAction); Watcher gathers their inputs, keeps the durable state in

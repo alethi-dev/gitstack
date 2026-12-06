@@ -112,6 +112,16 @@ type Deps struct {
 	// Issues links a stack to the issues its manifest names under fixes,
 	// as a push records it (package issues); nil links nothing.
 	Issues IssueLinks
+	// PushPolicy queues the push(p) evaluations of the refs a push or
+	// land moved (package pushpolicy); nil queues none.
+	PushPolicy PushPolicy
+}
+
+// PushPolicy queues push(p) for moved refs. It runs while the operation
+// that moved them may still hold the repo's lock, so it only writes rows;
+// a job evaluates them.
+type PushPolicy interface {
+	RefsMoved(ctx context.Context, rec registry.Repo, e gitserver.BranchesMoved)
 }
 
 // IssueLinks checks the issue references a push adds and writes the links
@@ -492,6 +502,7 @@ func (c *Callbacks) Publish(ctx context.Context, ev gitserver.Event) error {
 	case gitserver.BranchesMoved:
 		c.kickCommitIndex(ctx, e)
 		c.ciRefsMoved(ctx, e)
+		c.pushPolicyRefsMoved(ctx, e)
 		if e.Cause == gitserver.CausePush {
 			c.branchesMoved(ctx, e)
 		} else {
@@ -651,6 +662,17 @@ func (c *Callbacks) ciRefsMoved(ctx context.Context, e gitserver.BranchesMoved) 
 	}
 	if rec, found := c.repo(ctx, e.Repo); found && rec.CIIntegrations > 0 {
 		c.d.CIEvents.CIRefsMoved(ctx, *rec, e)
+	}
+}
+
+// pushPolicyRefsMoved queues push(p) for the refs a push or land moved
+// (Deps.PushPolicy).
+func (c *Callbacks) pushPolicyRefsMoved(ctx context.Context, e gitserver.BranchesMoved) {
+	if c.d.PushPolicy == nil || c.d.Repos == nil || (e.Cause != gitserver.CausePush && e.Cause != gitserver.CauseLand) {
+		return
+	}
+	if rec, found := c.repo(ctx, e.Repo); found {
+		c.d.PushPolicy.RefsMoved(ctx, *rec, e)
 	}
 }
 

@@ -125,3 +125,17 @@ SELECT d.state, d.last_error, d.updated_at FROM (
     WHERE c.integration_id = sqlc.arg(integration_id)::text AND c.attempt > 0
 ) d
 ORDER BY d.updated_at DESC LIMIT 1;
+
+-- name: ListCheckRequestsForRepoCommit :many
+-- Every builder's check requests for one commit of a repo, any target,
+-- newest first: what gs checks shows.
+SELECT * FROM check_requests WHERE repo_id = sqlc.arg(repo_id) AND sha = sqlc.arg(sha)
+ORDER BY created_at DESC, id DESC LIMIT 100;
+
+-- name: ListOpenPushCheckRequests :many
+-- A ref's push requests that are not cancelled, failed or past their
+-- deadline, newest first: what a newer push of the ref may cancel.
+SELECT * FROM check_requests
+WHERE repo_id = sqlc.arg(repo_id) AND target = 'push' AND ref = sqlc.arg(ref)
+  AND state IN ('pending', 'sent') AND cancel_state = '' AND expired_at IS NULL
+ORDER BY created_at DESC, id DESC LIMIT 100;

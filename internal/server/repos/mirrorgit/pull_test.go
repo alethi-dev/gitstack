@@ -245,7 +245,7 @@ func TestPullHoldsBranchWhenHeldPathsChange(t *testing.T) {
 		want  string
 	}{
 		{"policy change held", func(t *testing.T, gh, base string) (string, string) {
-			return commitWithFile(t, gh, base, ".gitstack/policy.toml", "[landing]\non_red = \"notify\"\n", "weaken"), ""
+			return commitWithFile(t, gh, base, ".gitstack/policy.toml", "[issues]\nrequire_fixes = false\n", "weaken"), ""
 		}, false, PullHeld},
 		{"forced policy change held", func(t *testing.T, gh, base string) (string, string) {
 			return commitWithFile(t, gh, base, ".gitstack/owners.toml", "owners = [\"mallory\"]\n", "grant"), ""

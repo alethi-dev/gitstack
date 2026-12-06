@@ -26,8 +26,6 @@ type Kept struct {
 	GitHubManaged []string
 	// PullRequests is [mirror] pull_requests; "" leaves the key out.
 	PullRequests PullRequests
-	// OnRed is [landing] on_red; "" writes no [landing] table.
-	OnRed OnRed
 	// Vouch is the [vouch] table; nil writes none. Its require is always
 	// written, so the gate reads the same whether or not the source set it.
 	Vouch *Vouch
@@ -38,8 +36,8 @@ type Kept struct {
 
 // Render writes a policy.toml holding what kept has: [checks] with its
 // enabled key and dispatch, [prune] when it has keep globs, [mirror] when
-// it has github_managed globs or pull_requests, [landing] when on_red is
-// set, [vouch] when it is set and [issues] when require_fixes is. The
+// it has github_managed globs or pull_requests, [vouch] when it is set
+// and [issues] when require_fixes is. The
 // result always parses strictly (parsePolicy) back to the same settings.
 func Render(kept Kept) []byte {
 	var b strings.Builder
@@ -58,7 +56,7 @@ func Render(kept Kept) []byte {
 }
 
 // renderKept writes the tables besides [checks]: [prune], [mirror],
-// [landing], [vouch] and [issues], each only when kept has it.
+// [vouch] and [issues], each only when kept has it.
 func renderKept(b *strings.Builder, kept Kept) {
 	if len(kept.PruneKeep) > 0 {
 		b.WriteString("\n[prune]\n")
@@ -72,10 +70,6 @@ func renderKept(b *strings.Builder, kept Kept) {
 		if kept.PullRequests != "" {
 			b.WriteString("pull_requests = " + tomlString(string(kept.PullRequests)) + "\n")
 		}
-	}
-	if kept.OnRed != "" {
-		b.WriteString("\n[landing]\n")
-		b.WriteString("on_red = " + tomlString(string(kept.OnRed)) + "\n")
 	}
 	if v := kept.Vouch; v != nil {
 		b.WriteString("\n[vouch]\n")

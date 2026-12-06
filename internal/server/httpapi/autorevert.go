@@ -54,6 +54,7 @@ func (s *Server) WithAutorevert(st *autorevert.Store) {
 		Repos:          autorevertRepos{s},
 		Git:            autorevertGit{s},
 		Checks:         autorevertChecks{s},
+		Push:           autorevertPush{s},
 		Rerunner:       autorevertRerunner{s},
 		CheckHistory:   autorevertCheckHistory{s},
 		Steps:          autorevertSteps{s},

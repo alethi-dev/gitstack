@@ -33,7 +33,7 @@ func newOntoRepo(t *testing.T, branch, sideRef string) ontoRepo {
 	cs := gittest.WriteCommits(t, bare,
 		gittest.Commit{Message: "base", Files: map[string]string{"f.txt": "f\n"}},
 		gittest.Commit{Ref: "refs/heads/main", Parent: gittest.Mark(1), Message: "main", Files: map[string]string{"g.txt": "g\n"}},
-		gittest.Commit{Ref: sideRef, Parent: gittest.Mark(2), Message: "side", Files: map[string]string{".gitstack/policy.toml": "[landing]\non_red = \"notify\"\n"}},
+		gittest.Commit{Ref: sideRef, Parent: gittest.Mark(2), Message: "side", Files: map[string]string{".gitstack/policy.toml": "[issues]\nrequire_fixes = false\n"}},
 		gittest.Commit{Ref: refs.StackTipRef(branch), Parent: gittest.Mark(1), Message: "a", Files: map[string]string{"a.txt": "a\n"}},
 	)
 	rec := &store.Review{

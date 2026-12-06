@@ -7,7 +7,11 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/alethi-dev/gitstack/internal/policyscript"
+	"github.com/alethi-dev/gitstack/internal/server/checks"
+	"github.com/alethi-dev/gitstack/internal/server/findings"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
+	"github.com/alethi-dev/gitstack/internal/server/pushpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
@@ -23,9 +27,21 @@ import (
 // checks this way before it deploys.
 //
 //	{"sha": "...", "state": "success|pending|failure|missing|disabled",
-//	 "required": [{"name", "state", "url", "summary"}], "optional": [...]}
+//	 "required": [{"name", "state", "url", "summary"}], "optional": [...],
+//	 "requested": [{"name", "builder", "request", "target", "ref", "review",
+//	   "state", "outcome", "summary", "url", "on_fail"}],
+//	 "policy_broken": [{"ref", "sha", "error", "line", "source", "path",
+//	   "policy_sha", "review", "current"}]}
 //
-// A row's state is passing, failing, running or missing.
+// A required or optional row's state is passing, failing, running or
+// missing. requested are the checks GitStack asked a builder to run on the
+// commit (a review's, a batch's or a push(p)'s request): state is
+// requested, running, done (outcome pass, fail or skipped), error or
+// cancelled, and on_fail is a push(p) check's on_fail ("revert"). gs checks
+// reads both lists.
+//
+// policy_broken lists each ref whose push(p) failed on this commit: nothing
+// ran on it for that ref and nothing reverts it (policyBrokenOn).
 //
 // With a policy.star on the base, required checks are per review, so a
 // commit's are those of the land it came in through (the landed review's
@@ -58,7 +74,148 @@ func (s *Server) handleCommitChecks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sum := aggregate.SummarizeChecks(policy, result, reported)
-	writeJSON(w, http.StatusOK, map[string]any{"sha": sha, "state": sum.State, "required": sum.Required, "optional": sum.Optional})
+	var evals []pushpolicy.Evaluation
+	if s.pushPolicy != nil {
+		if evals, err = s.pushPolicy.ForCommit(r.Context(), rec.ID, sha); err != nil {
+			writeInternalErr(r.Context(), w, "commit_checks_push", err)
+			return
+		}
+	}
+	requested, err := s.requestedChecks(r.Context(), rec, sha, evals)
+	if err != nil {
+		writeInternalErr(r.Context(), w, "commit_checks_requested", err)
+		return
+	}
+	broken, err := s.policyBrokenOn(r.Context(), rec, evals)
+	if err != nil {
+		writeInternalErr(r.Context(), w, "commit_checks_policy_broken", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sha": sha, "state": sum.State, "required": sum.Required, "optional": sum.Optional,
+		"requested": requested, "policy_broken": broken})
+}
+
+// requestedCheck is one check of a request GitStack sent a builder for a
+// commit.
+type requestedCheck struct {
+	Name string `json:"name"`
+	// Builder is the builder's name ("" when it was removed since).
+	Builder string `json:"builder"`
+	Request string `json:"request"`
+	// Target is connect.TargetReview, TargetBatch or TargetPush; Ref is
+	// the target's ref and Review a review target's review.
+	Target string `json:"target"`
+	Ref    string `json:"ref,omitempty"`
+	Review string `json:"review,omitempty"`
+	// State is policyscript.CheckRequested, CheckRunning, CheckDone,
+	// CheckError or CheckCancelled; Outcome is a done check's outcome.
+	State   string `json:"state"`
+	Outcome string `json:"outcome,omitempty"`
+	Summary string `json:"summary,omitempty"`
+	URL     string `json:"url,omitempty"`
+	// OnFail is a push(p) check's on_fail ("revert").
+	OnFail string `json:"on_fail,omitempty"`
+}
+
+// requestedChecks are the checks of every request sent for commit sha in
+// rec, newest request first, with each one's newest result; evals are
+// sha's push(p) evaluations, for each push check's on_fail.
+func (s *Server) requestedChecks(ctx context.Context, rec *registry.Repo, sha string, evals []pushpolicy.Evaluation) ([]requestedCheck, error) {
+	out := []requestedCheck{}
+	if s.ciRequests == nil {
+		return out, nil
+	}
+	reqs, err := s.ciRequests.CheckRequestsForRepoCommit(ctx, rec.ID, sha)
+	if err != nil || len(reqs) == 0 {
+		return out, err
+	}
+	ids := make([]string, len(reqs))
+	for i, r := range reqs {
+		ids[i] = r.ID
+	}
+	results, err := s.checkResults().ResultsForRequests(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	builders := map[string]string{}
+	if s.integrations != nil {
+		ins, err := s.integrations.Builders(ctx, rec.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, in := range ins {
+			builders[in.ID] = in.Name
+		}
+	}
+	onFail := map[[2]string]string{}
+	for _, e := range evals {
+		for _, c := range e.Checks {
+			if c.Request != "" && c.OnFail != "" {
+				onFail[[2]string{c.Request, c.Name}] = c.OnFail
+			}
+		}
+	}
+	for _, r := range reqs {
+		newest := map[string]checks.Result{}
+		for _, res := range results[r.ID] {
+			if old, ok := newest[res.CheckName]; !ok || res.UpdatedAt > old.UpdatedAt {
+				newest[res.CheckName] = res
+			}
+		}
+		for _, c := range r.Checks {
+			res, found := newest[c.Name]
+			got := findings.ScriptResult(r, c.Name, res, found, nil, nil, nil)
+			out = append(out, requestedCheck{Name: c.Name, Builder: builders[r.IntegrationID], Request: r.ID, Target: r.Target,
+				Ref: r.Ref, Review: r.ReviewID, State: got.State, Outcome: got.Outcome, Summary: got.Summary, URL: got.URL,
+				OnFail: onFail[[2]string{r.ID, c.Name}]})
+		}
+	}
+	return out, nil
+}
+
+// policyBrokenJSON is one ref whose push(p) failed on a commit: no check
+// ran on the commit for it and no failure reverts it. Line is the failing
+// line's number in Path (0 when the error names none) and Source its text;
+// PolicySHA is the commit whose policy.star failed, and Review the review
+// that landed that script, when one did. Current: it is still the ref's
+// newest evaluation, so the ref shows "policy broken" now.
+type policyBrokenJSON struct {
+	Ref       string `json:"ref"`
+	SHA       string `json:"sha"`
+	Error     string `json:"error"`
+	Line      int    `json:"line,omitempty"`
+	Source    string `json:"source,omitempty"`
+	Path      string `json:"path"`
+	PolicySHA string `json:"policy_sha"`
+	Review    string `json:"review,omitempty"`
+	Current   bool   `json:"current"`
+}
+
+// policyBrokenOn lists the refs whose push(p) failed on a commit, one per
+// ref, from evals, the commit's evaluations newest first.
+func (s *Server) policyBrokenOn(ctx context.Context, rec *registry.Repo, evals []pushpolicy.Evaluation) ([]policyBrokenJSON, error) {
+	out := []policyBrokenJSON{}
+	seen := map[string]bool{}
+	for _, e := range evals {
+		if seen[e.Ref] || (e.State != pushpolicy.StateBroken && e.State != pushpolicy.StateDone) {
+			continue
+		}
+		seen[e.Ref] = true
+		if e.State != pushpolicy.StateBroken {
+			continue
+		}
+		latest, ok, err := s.pushPolicy.Latest(ctx, rec.ID, e.Ref)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, policyBrokenView(e, ok && latest.ID == e.ID))
+	}
+	return out, nil
+}
+
+func policyBrokenView(e pushpolicy.Evaluation, current bool) policyBrokenJSON {
+	return policyBrokenJSON{Ref: e.Ref, SHA: e.Commit, Error: e.Broken.Error, Line: e.Broken.LineNumber(), Source: e.Broken.Line,
+		Path: policyscript.Path, PolicySHA: e.PolicySHA, Review: e.ReviewID, Current: current}
 }
 
 // commitChecksPolicy is the required-checks policy commit sha is judged

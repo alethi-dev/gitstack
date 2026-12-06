@@ -32,7 +32,7 @@ func checkList(runs []CheckRun) string {
 
 // failedLine says where the checks failed.
 func failedLine(red Red, confirmed bool) string {
-	line := "Required checks failed on `" + red.Data.BaseBranch + "` at `" + short(red.TopSHA) + "` after this review landed"
+	line := "Checks that revert on failure failed on `" + red.Data.BaseBranch + "` at `" + short(red.TopSHA) + "` after this review landed"
 	if confirmed {
 		line += ", and failed again when they were run once more"
 	}

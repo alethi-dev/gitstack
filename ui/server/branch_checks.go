@@ -4,11 +4,14 @@ import (
 	"context"
 	"net/url"
 	"sort"
+	"strconv"
 
 	"golang.org/x/sync/errgroup"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/checks"
+	"github.com/alethi-dev/gitstack/internal/server/pushpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/ui/views"
 )
@@ -80,8 +83,10 @@ func (s *Server) repoHomeBranchChecks(ctx context.Context, ns, name, sha string,
 
 // dashboardTableChecks gives each visible dashboard row its base branch
 // tip's checks: the tips resolve in parallel, and the checks are one read.
-// Best-effort: a repo whose tip or checks can't be read shows none.
+// Best-effort: a repo whose tip or checks can't be read shows none. It
+// marks the rows whose base is policy broken too.
 func (s *Server) dashboardTableChecks(ctx context.Context, list *views.DashboardRepoList, home []registry.Repo) {
+	s.dashboardPolicyBroken(ctx, list, home)
 	if s.opts.Checks == nil || s.opts.Git == nil || len(list.Rows) == 0 {
 		return
 	}
@@ -122,5 +127,76 @@ func (s *Server) dashboardTableChecks(ctx context.Context, list *views.Dashboard
 	}
 	for i := range list.Rows {
 		list.Rows[i].Checks = byRepo[list.Rows[i].Namespace+"/"+list.Rows[i].Name]
+	}
+}
+
+// PolicyBrokenReader reads the base branches whose push(p) failed on their
+// newest update (a pushpolicy.Store): repo id to that evaluation, repos
+// whose base is fine left out.
+type PolicyBrokenReader interface {
+	BrokenBases(ctx context.Context, repoIDs []string) (map[string]pushpolicy.Evaluation, error)
+}
+
+// policyBrokenView is e, a broken base evaluation of ns/name, for the
+// views.
+func policyBrokenView(ns, name string, e pushpolicy.Evaluation) *views.PolicyBroken {
+	out := &views.PolicyBroken{Error: e.Broken.Error, Line: e.Broken.LineNumber(), Source: e.Broken.Line, SHA: e.Commit,
+		ReviewID: e.ReviewID}
+	if e.PolicySHA != "" {
+		out.FileURL = "/" + url.PathEscape(ns) + "/" + url.PathEscape(name) + "/blob/" + url.PathEscape(e.PolicySHA) + "/" + escapePath(policyscript.Path)
+		if out.Line > 0 {
+			out.FileURL += "#L" + strconv.Itoa(out.Line)
+		}
+	}
+	if e.ReviewID != "" {
+		out.ReviewURL = "/" + url.PathEscape(ns) + "/" + url.PathEscape(name) + "/reviews/" + url.PathEscape(e.ReviewID)
+	}
+	return out
+}
+
+// repoHomePolicyBroken is rec's base branch's "policy broken" state, nil
+// when it is fine. Best-effort: a failed read shows none.
+func (s *Server) repoHomePolicyBroken(ctx context.Context, rec *registry.Repo) *views.PolicyBroken {
+	if s.opts.PolicyBroken == nil {
+		return nil
+	}
+	got, err := s.opts.PolicyBroken.BrokenBases(ctx, []string{rec.ID})
+	if err != nil {
+		log.WarnContext(ctx, "repo home: read the base branch's push(p) state", "repo", rec.QualifiedName(), "err", err)
+		return nil
+	}
+	if e, ok := got[rec.ID]; ok {
+		return policyBrokenView(rec.Namespace, rec.Name, e)
+	}
+	return nil
+}
+
+// dashboardPolicyBroken marks each visible dashboard row whose base
+// branch is policy broken, in one read. Best-effort.
+func (s *Server) dashboardPolicyBroken(ctx context.Context, list *views.DashboardRepoList, home []registry.Repo) {
+	if s.opts.PolicyBroken == nil || len(list.Rows) == 0 {
+		return
+	}
+	recs := dashboardPageRepos(*list, home)
+	ids := make([]string, len(recs))
+	for i, rec := range recs {
+		ids[i] = rec.ID
+	}
+	got, err := s.opts.PolicyBroken.BrokenBases(ctx, ids)
+	if err != nil {
+		log.WarnContext(ctx, "dashboard: read the base branches' push(p) state", "err", err)
+		return
+	}
+	if len(got) == 0 {
+		return
+	}
+	byName := map[string]*views.PolicyBroken{}
+	for _, rec := range recs {
+		if e, ok := got[rec.ID]; ok {
+			byName[rec.QualifiedName()] = policyBrokenView(rec.Namespace, rec.Name, e)
+		}
+	}
+	for i := range list.Rows {
+		list.Rows[i].PolicyBroken = byName[list.Rows[i].Namespace+"/"+list.Rows[i].Name]
 	}
 }

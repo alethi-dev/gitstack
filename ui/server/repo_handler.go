@@ -123,6 +123,7 @@ func (s *Server) handleRepoHome(w http.ResponseWriter, r *http.Request) {
 	pctx, endSpan = tracing.Start(ctx, "repohome.checks")
 	s.applyRepoHomeStackChecks(pctx, rec, ns, name, data.BranchGroups)
 	data.BranchChecks = s.repoHomeBranchChecks(pctx, ns, name, data.PrimaryCommit.SHA, r.URL.Query().Get(branchChecksOpen) == "open")
+	data.PolicyBroken = s.repoHomePolicyBroken(pctx, rec)
 	endSpan()
 	data.HistoryURL = historyURL(ns, name, views.HistoryTabReviews, nil)
 	pctx, endSpan = tracing.Start(ctx, "repohome.landed")

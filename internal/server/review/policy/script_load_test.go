@@ -60,8 +60,6 @@ github_managed = ["gh-pages"]
 pull_requests = "close"
 [ci]
 branches = ["ci/*"]
-[landing]
-on_red = "notify"
 [issues]
 require_fixes = true
 [vouch]
@@ -94,19 +92,19 @@ require = ["issues"]
 					t.Errorf("Invalid = %q, want it to contain %q", f.Invalid, want)
 				}
 			}
-			if f.OnRed != OnRedNotify || f.RequireFixes {
+			if f.RequireFixes {
 				t.Errorf("an invalid policy keeps rules: %+v", f)
 			}
 		})
 	}
 
 	// The non-rule settings beside a script are read as they are without one.
-	f := fileWith(t, "[checks]\nenabled = true\n[prune]\nkeep = [\"release/*\"]\n[landing]\non_red = \"notify\"\n", good)
-	if f.Invalid != nil || f.ChecksEnabledKey() == nil || !f.PruneKeeps("release/1") || !f.HasLanding {
+	f := fileWith(t, "[checks]\nenabled = true\n[prune]\nkeep = [\"release/*\"]\n[issues]\nrequire_fixes = true\n", good)
+	if f.Invalid != nil || f.ChecksEnabledKey() == nil || !f.PruneKeeps("release/1") || !f.RequireFixes {
 		t.Fatalf("settings beside policy.star = %+v", f)
 	}
 	// FileFromBodies reads no script.
-	if f := FileFromBodies([]byte("[landing]\non_red = \"notify\"\n"), nil, unlinkedRepo); f.Invalid != nil || f.Script != nil {
+	if f := FileFromBodies([]byte("[issues]\nrequire_fixes = true\n"), nil, unlinkedRepo); f.Invalid != nil || f.Script != nil {
 		t.Fatalf("FileFromBodies = %+v", f)
 	}
 }

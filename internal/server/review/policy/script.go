@@ -54,6 +54,9 @@ func retiredKeys(cfg policyConfig) error {
 	if c := cfg.Checks; c != nil && c.Required != nil {
 		keys = append(keys, retiredKey{"checks.required", "check(name)"})
 	}
+	if cfg.Landing != nil {
+		keys = append(keys, retiredKey{"[landing]", `check(name, on_fail = "revert") in push(p)`})
+	}
 	switch len(keys) {
 	case 0:
 		return nil

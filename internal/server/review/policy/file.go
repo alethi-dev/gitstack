@@ -20,9 +20,7 @@ import (
 // PolicyPath is the repo's owner-controlled landing settings that are
 // not rules: a [checks] table (enabled and dispatch), a [prune] table naming branches `gs repo prune` never deletes, a
 // [mirror] table naming branches GitHub owns and saying what the GitHub App
-// does with pull requests opened on the mirror, a [landing] table saying
-// what the server does when a land turns a base branch red, a [vouch]
-// table saying who may file issues and push lanes, and an [issues] table
+// does with pull requests opened on the mirror, a [vouch] table saying who may file issues and push lanes, and an [issues] table
 // whose require_fixes makes a stack name an issue (--fixes) before it
 // lands. It is read
 // from the base branch, so the policy that applies to a land is
@@ -33,19 +31,6 @@ const PolicyPath = ".gitstack/policy.toml"
 // refuse it: a branch that has one has an invalid policy until its checks
 // move into policy.star's check() and the file is deleted.
 const ChecksTomlPath = ".gitstack/checks.toml"
-
-// OnRed is what the server does when a land turns a base branch's required
-// checks red: the [landing] table's on_red key.
-type OnRed string
-
-const (
-	// OnRedRevert re-runs the failed check once and, when it fails again,
-	// reverts the land that broke the branch and lands the revert. The
-	// default.
-	OnRedRevert OnRed = "revert"
-	// OnRedNotify only tells the authors of the land.
-	OnRedNotify OnRed = "notify"
-)
 
 // PullRequests is what the GitHub App does with a pull request opened on a
 // public repo's GitHub mirror: the [mirror] table's pull_requests key.
@@ -60,10 +45,6 @@ const (
 	// on GitStack. Private repos are never affected.
 	PullRequestsClose PullRequests = "close"
 )
-
-// onRedTestFirst is the merge-queue mode the landing model reserves but
-// does not build. It is refused by name, so a repo that sets it learns why.
-const onRedTestFirst = "test_first"
 
 // File is the landing policy in force for a repo, read from its base
 // branch: .gitstack/policy.star, which decides approvals, required checks
@@ -106,12 +87,6 @@ type File struct {
 	PullRequests PullRequests
 	// HasPullRequests: policy.toml is valid and sets [mirror] pull_requests.
 	HasPullRequests bool
-	// OnRed is the [landing] table's on_red: OnRedRevert when policy.toml
-	// has no [landing] table, OnRedNotify when policy.toml is invalid (the
-	// owner's choice can't be read, so nothing is reverted).
-	OnRed OnRed
-	// HasLanding: policy.toml has a valid [landing] table setting on_red.
-	HasLanding bool
 	// RequireFixes is the [issues] table's require_fixes: a land of a stack
 	// that names no issue (no issue_links row) is refused issue_required.
 	// False when policy.toml has no [issues] table or is invalid.
@@ -161,20 +136,20 @@ func UnavailableFile(err error) File {
 
 // DefaultFile is the policy of a repo with neither file.
 func DefaultFile() File {
-	return File{OnRed: OnRedRevert, PullRequests: PullRequestsImport}
+	return File{PullRequests: PullRequestsImport}
 }
 
 type policyConfig struct {
-	Checks  *checksConfig  `toml:"checks"`
-	Prune   *pruneConfig   `toml:"prune"`
-	Mirror  *mirrorConfig  `toml:"mirror"`
-	Landing *landingConfig `toml:"landing"`
-	CI      *ciConfig      `toml:"ci"`
-	Vouch   *vouchConfig   `toml:"vouch"`
-	Issues  *issuesConfig  `toml:"issues"`
+	Checks *checksConfig `toml:"checks"`
+	Prune  *pruneConfig  `toml:"prune"`
+	Mirror *mirrorConfig `toml:"mirror"`
+	CI     *ciConfig     `toml:"ci"`
+	Vouch  *vouchConfig  `toml:"vouch"`
+	Issues *issuesConfig `toml:"issues"`
 	// The retired gate keys, decoded only to name them (retiredKeys).
 	CLA       any               `toml:"cla"`
 	Approvals *retiredApprovals `toml:"approvals"`
+	Landing   map[string]any    `toml:"landing"`
 }
 
 // checksConfig is the [checks] table. Required is retired: the required
@@ -205,10 +180,6 @@ type issuesConfig struct {
 type ciConfig struct {
 	Branches []string `toml:"branches"`
 	Tags     []string `toml:"tags"`
-}
-
-type landingConfig struct {
-	OnRed *string `toml:"on_red"`
 }
 
 type mirrorConfig struct {
@@ -328,7 +299,6 @@ func FileFromConfig(bodies map[string][]byte, rec *registry.Repo) File {
 	}
 	if perr != nil {
 		f.Invalid = perr
-		f.OnRed = OnRedNotify
 		// An invalid file drops every rule, but GitHub-managed branches
 		// are what keep GitStack from pushing over a branch GitHub owns,
 		// so the list survives any other mistake in the file.
@@ -350,10 +320,6 @@ func FileFromConfig(bodies map[string][]byte, rec *registry.Repo) File {
 		}
 		if cfg.Issues != nil && cfg.Issues.RequireFixes != nil {
 			f.RequireFixes = *cfg.Issues.RequireFixes
-		}
-		if cfg.Landing != nil && cfg.Landing.OnRed != nil {
-			f.OnRed = OnRed(*cfg.Landing.OnRed)
-			f.HasLanding = true
 		}
 		if c := cfg.Checks; c != nil {
 			f.Checks.Dispatch = c.Dispatch
@@ -429,6 +395,16 @@ func parsePolicy(body []byte) (policyConfig, error) {
 	if err := dec.Decode(&cfg); err != nil {
 		return policyConfig{}, fmt.Errorf("%s: %s", PolicyPath, describeTOMLError(err))
 	}
+	if cfg.Landing == nil && bytes.Contains(body, []byte("landing")) {
+		// An empty [landing] table decodes to nothing; it is retired all
+		// the same.
+		var raw map[string]any
+		if toml.Unmarshal(body, &raw) == nil {
+			if _, ok := raw["landing"]; ok {
+				cfg.Landing = map[string]any{}
+			}
+		}
+	}
 	if err := retiredKeys(cfg); err != nil {
 		return policyConfig{}, err
 	}
@@ -458,16 +434,6 @@ func parsePolicy(body []byte) (policyConfig, error) {
 	if v := cfg.Vouch; v != nil {
 		if err := v.validate(); err != nil {
 			return policyConfig{}, fmt.Errorf("%s: %w", PolicyPath, err)
-		}
-	}
-	if l := cfg.Landing; l != nil && l.OnRed != nil {
-		switch v := *l.OnRed; v {
-		case string(OnRedRevert), string(OnRedNotify):
-		case onRedTestFirst:
-			return policyConfig{}, fmt.Errorf("%s: landing.on_red = %q (land only after CI passes on the exact result) is not supported yet; use %q or %q",
-				PolicyPath, v, OnRedRevert, OnRedNotify)
-		default:
-			return policyConfig{}, fmt.Errorf("%s: landing.on_red must be %q or %q, got %q", PolicyPath, OnRedRevert, OnRedNotify, v)
 		}
 	}
 	if m := cfg.Mirror; m != nil {

@@ -59,6 +59,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/jobs"
 	"github.com/alethi-dev/gitstack/internal/server/laneci"
 	"github.com/alethi-dev/gitstack/internal/server/notices"
+	"github.com/alethi-dev/gitstack/internal/server/pushpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/readygate"
 	"github.com/alethi-dev/gitstack/internal/server/release"
 	"github.com/alethi-dev/gitstack/internal/server/repos/cla"
@@ -261,6 +262,10 @@ type Server struct {
 	ciRequests *cirequests.Store
 	ciWake     chan struct{}
 	ciQueue    *cievents.Queue
+	// pushPolicy keeps the push(p) evaluations of ref updates
+	// (WithPushPolicy); pushWake runs its job early.
+	pushPolicy *pushpolicy.Store
+	pushWake   chan struct{}
 	// issues is the repos' issue trackers: their links, closes and pages
 	// (WithIssues).
 	issues          *issues.Service

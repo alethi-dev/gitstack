@@ -672,6 +672,31 @@ type PrivateTrial struct {
 	StartedAt string
 }
 
+type PushEvaluation struct {
+	ID         string
+	RepoID     string
+	Ref        string
+	Kind       string
+	Cause      string
+	BeforeSHA  string
+	SHA        string
+	CommitSHA  string
+	Actor      string
+	Agent      bool
+	State      string
+	ChecksJSON string
+	Error      string
+	ErrorPos   string
+	ErrorLine  string
+	PolicySHA  string
+	ReviewID   string
+	Attempt    int64
+	LastError  string
+	NextAt     time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
 type RecoveryCode struct {
 	UserULID  string
 	CodeHash  string

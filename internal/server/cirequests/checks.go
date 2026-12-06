@@ -357,3 +357,23 @@ func (s *Store) LastDelivery(ctx context.Context, integrationID string) (Deliver
 	r := rows[0]
 	return Delivery{Failed: r.State != StateSent && r.LastError != "", Error: r.LastError, At: r.UpdatedAt}, true, nil
 }
+
+// CheckRequestsForRepoCommit is every builder's check requests for sha in
+// repoID, any target, newest first, at most 100.
+func (s *Store) CheckRequestsForRepoCommit(ctx context.Context, repoID, sha string) ([]CheckRequest, error) {
+	rows, err := s.q.ListCheckRequestsForRepoCommit(ctx, db.ListCheckRequestsForRepoCommitParams{RepoID: repoID, SHA: sha})
+	if err != nil {
+		return nil, err
+	}
+	return checksFromRows(rows), nil
+}
+
+// OpenPushCheckRequests is ref's push requests in repoID that are neither
+// cancelled, failed nor past their deadline, newest first, at most 100.
+func (s *Store) OpenPushCheckRequests(ctx context.Context, repoID, ref string) ([]CheckRequest, error) {
+	rows, err := s.qw.ListOpenPushCheckRequests(ctx, db.ListOpenPushCheckRequestsParams{RepoID: repoID, Ref: ref})
+	if err != nil {
+		return nil, err
+	}
+	return checksFromRows(rows), nil
+}

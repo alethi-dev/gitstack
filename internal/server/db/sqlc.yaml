@@ -86,4 +86,5 @@ sql:
           labels_json: "LabelsJSON"
           findings_json: "FindingsJSON"
           before_sha: "BeforeSHA"
+          policy_sha: "PolicySHA"
           done_json: "DoneJSON"

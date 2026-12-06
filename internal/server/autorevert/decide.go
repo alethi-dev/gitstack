@@ -2,8 +2,6 @@ package autorevert
 
 import (
 	"time"
-
-	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 )
 
 // CITimeout is how long the watcher waits on one CI question: for a red
@@ -33,7 +31,6 @@ const NotReadyWait = 5 * time.Minute
 // Reasons a red ends with a notification instead of a revert. They finish
 // the sentence "Nothing was reverted: ...".
 const (
-	ReasonNotifyMode   = "this repo's landing policy says on_red = \"notify\"."
 	ReasonNoRetry      = "the re-run of the failed checks reported nothing within two hours, so the failure could not be confirmed."
 	ReasonNoResult     = "an earlier commit's CI gave no confirmed answer within two hours, so the land that broke the branch could not be found."
 	ReasonNoProbe      = "an earlier commit has no CI result and no run to run again, so the land that broke the branch could not be found."
@@ -45,8 +42,8 @@ const (
 	ReasonConflict     = "reverting it conflicts with later changes; run gs revert in a checkout to resolve it."
 	ReasonNothingLeft  = "its changes are already gone from the branch (reverted or undone by hand), so there is nothing to revert."
 	ReasonNoRevert     = "the revert could not be built or landed within two hours; its open revert reviews were abandoned."
-	ReasonPolicyGone   = "the landing policy no longer names required checks, so the failure is no longer the server's to act on."
-	ReasonPolicyBroken = "the landing policy is invalid, so the server only reports."
+	ReasonPolicyGone   = "this red records no checks that revert, so the failure is no longer the server's to act on."
+	ReasonPolicyBroken = "the base branch's policy.star is broken (its push(p) failed), so the server only reports."
 	ReasonUnsafeRevert = "the revert branch holds changes the server did not make, so it was not landed."
 	ReasonStuck        = "the server could not finish handling it within two hours; see the server log."
 	ReasonRevertBroken = "the revert stack was cut short twice while it was being built; its open revert reviews were abandoned."
@@ -309,11 +306,10 @@ func confirmedAgain(asked []CheckRun, now Judgement) bool {
 }
 
 // culpritAction decides whether the watcher may revert the land that broke
-// the branch, and why not when it may not.
-func culpritAction(onRed reviewpolicy.OnRed, culprit Land) (revert bool, reason string) {
+// the branch, and why not when it may not. Every red is of checks with
+// on_fail = "revert", so only what the land is can stop it.
+func culpritAction(culprit Land) (revert bool, reason string) {
 	switch {
-	case onRed != reviewpolicy.OnRedRevert:
-		return false, ReasonNotifyMode
 	case culprit.ID == "" && len(culprit.Reviews) == 0:
 		return false, ReasonNotLand
 	case culprit.Revert:

@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
@@ -188,7 +187,7 @@ func TestJudgeCursor(t *testing.T) {
 	open := &Red{State: StateSearching}
 	passed := &Red{State: StatePassed}
 	reverted := &Red{State: StateReverted}
-	notifiedConfirmed := &Red{State: StateNotified, Data: Data{Confirmed: true, Reason: ReasonNotifyMode}}
+	notifiedConfirmed := &Red{State: StateNotified, Data: Data{Confirmed: true, Reason: ReasonPolicyBroken}}
 	setupEnded := &Red{State: StateNotified, Data: Data{Reason: ReasonSetup}}
 	noRetry := &Red{State: StateNotified, Data: Data{Reason: ReasonNoRetry}}
 	setupFailed := judgedSetup(CheckRun{Name: "build", Result: SetupFail, GitHubID: 1})
@@ -267,20 +266,18 @@ func TestCulpritAction(t *testing.T) {
 	land := Land{ID: "L1", Reviews: []store.Review{{ReviewID: "R1"}}}
 	for _, tt := range []struct {
 		name   string
-		onRed  reviewpolicy.OnRed
 		land   Land
 		revert bool
 		why    string
 	}{
-		{"revert mode reverts", reviewpolicy.OnRedRevert, land, true, ""},
-		{"notify mode only notifies", reviewpolicy.OnRedNotify, land, false, ReasonNotifyMode},
-		{"a rebase land reverts too", reviewpolicy.OnRedRevert,
+		{"a land reverts", land, true, ""},
+		{"a rebase land reverts too",
 			Land{ID: "L1", Reviews: []store.Review{{ReviewID: "R1", LandedMergeKind: store.MergeKindRebase}}}, true, ""},
-		{"a revert is never reverted", reviewpolicy.OnRedRevert, Land{ID: "L1", Reviews: land.Reviews, Revert: true}, false, ReasonIsRevert},
-		{"a commit no land made can't be", reviewpolicy.OnRedRevert, Land{Top: "abc"}, false, ReasonNotLand},
+		{"a revert is never reverted", Land{ID: "L1", Reviews: land.Reviews, Revert: true}, false, ReasonIsRevert},
+		{"a commit no land made can't be", Land{Top: "abc"}, false, ReasonNotLand},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			revert, why := culpritAction(tt.onRed, tt.land)
+			revert, why := culpritAction(tt.land)
 			if revert != tt.revert || why != tt.why {
 				t.Fatalf("culpritAction = %v %q; want %v %q", revert, why, tt.revert, tt.why)
 			}

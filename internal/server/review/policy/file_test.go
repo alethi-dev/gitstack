@@ -142,7 +142,7 @@ func TestLoadFileChecksDispatch(t *testing.T) {
 
 func TestLoadFilePruneKeep(t *testing.T) {
 	bare := initBare(t)
-	commitFile(t, bare, PolicyPath, "[landing]\non_red = \"notify\"\n")
+	commitFile(t, bare, PolicyPath, "[issues]\nrequire_fixes = false\n")
 	f, err := LoadFile(context.Background(), bare, unlinkedRepo)
 	if err != nil || f.PruneKeep != nil || f.PruneKeeps("staging") {
 		t.Fatalf("no [prune] table = %+v, %v; want nothing kept", f, err)
@@ -169,16 +169,15 @@ func TestLoadFileInvalidPolicy(t *testing.T) {
 	for _, tt := range []struct {
 		name, body, wantErr string
 	}{
-		{"toml syntax", "[landing\non_red = \"notify\"\n", "line 1"},
-		{"wrong type", "[landing]\non_red = 2\n", PolicyPath},
+		{"toml syntax", "[issues\nrequire_fixes = true\n", "line 1"},
+		{"wrong type", "[issues]\nrequire_fixes = 2\n", PolicyPath},
 		{"unknown key", "[approvals]\nmin_lgtm = 2\n", "unknown key approvals.min_lgtm"},
 		{"unknown table", "[paths]\nprotected = [\"x\"]\n", "unknown key paths"},
 		{"unknown prune key", "[prune]\nprotect = [\"staging\"]\n", "unknown key prune.protect"},
 		{"bad prune glob", "[prune]\nkeep = [\"release/[\"]\n", `invalid glob "release/["`},
 		{"empty prune glob", "[prune]\nkeep = [\"\"]\n", `invalid glob ""`},
-		{"unknown on_red", "[landing]\non_red = \"rollback\"\n", `landing.on_red must be "revert" or "notify", got "rollback"`},
-		{"test_first not built", "[landing]\non_red = \"test_first\"\n", `"test_first" (land only after CI passes on the exact result) is not supported yet`},
-		{"unknown landing key", "[landing]\nretries = 2\n", "unknown key landing.retries"},
+		{"landing retired", "[landing]\non_red = \"notify\"\n", `[landing] is retired; write check(name, on_fail = "revert") in push(p) in .gitstack/policy.star`},
+		{"empty landing retired", "[landing]\n", `[landing] is retired`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			bare := initBare(t)
@@ -192,9 +191,6 @@ func TestLoadFileInvalidPolicy(t *testing.T) {
 			}
 			if f.PruneKeep != nil {
 				t.Fatalf("invalid policy = %+v; want no prune globs", f)
-			}
-			if f.OnRed != OnRedNotify || f.HasLanding {
-				t.Fatalf("invalid policy on_red = %q (has %v); want notify, so nothing is reverted on a rule nobody can read", f.OnRed, f.HasLanding)
 			}
 		})
 	}
@@ -288,7 +284,7 @@ func TestReviewTouchesOwnersFileDetectsPolicyToml(t *testing.T) {
 	base := revParse(t, bare, "refs/heads/main")
 	commitFile(t, bare, "src/main.go", "package main\n")
 	plain := revParse(t, bare, "refs/heads/main")
-	commitFile(t, bare, PolicyPath, "[landing]\non_red = \"notify\"\n")
+	commitFile(t, bare, PolicyPath, "[issues]\nrequire_fixes = true\n")
 	withPolicy := revParse(t, bare, "refs/heads/main")
 	ctx := context.Background()
 	for _, tt := range []struct {
@@ -346,7 +342,7 @@ func TestLoadFileGitHubManagedInvalid(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			bare := initBare(t)
-			commitFile(t, bare, PolicyPath, "[landing]\non_red = \"revert\"\n"+tt.body)
+			commitFile(t, bare, PolicyPath, "[issues]\nrequire_fixes = true\n"+tt.body)
 			f, err := LoadFile(context.Background(), bare, unlinkedRepo)
 			if err != nil {
 				t.Fatal(err)
@@ -354,7 +350,7 @@ func TestLoadFileGitHubManagedInvalid(t *testing.T) {
 			if f.Invalid == nil || !strings.Contains(f.Invalid.Error(), tt.wantErr) {
 				t.Fatalf("Invalid = %v; want it to mention %q", f.Invalid, tt.wantErr)
 			}
-			if f.HasLanding {
+			if f.RequireFixes {
 				t.Fatalf("invalid policy kept rules: %+v", f)
 			}
 			if f.GitHubManaged("main") {
@@ -395,29 +391,6 @@ func TestLoadFileGitHubManagedSurvivesInvalidFile(t *testing.T) {
 				t.Fatal("the default branch reads as GitHub-managed")
 			}
 		})
-	}
-}
-
-func TestLoadFileLanding(t *testing.T) {
-	bare := initBare(t)
-	commitFile(t, bare, "README.md", "hi\n")
-	f, err := LoadFile(context.Background(), bare, linkedRepo)
-	if err != nil || f.OnRed != OnRedRevert || f.HasLanding {
-		t.Fatalf("no policy.toml: on_red = %q (has %v), %v; want revert by default", f.OnRed, f.HasLanding, err)
-	}
-	commitFile(t, bare, PolicyPath, "[prune]\nkeep = [\"staging\"]\n")
-	if f, _ = LoadFile(context.Background(), bare, linkedRepo); f.OnRed != OnRedRevert || f.HasLanding {
-		t.Fatalf("no [landing] table: on_red = %q (has %v); want revert", f.OnRed, f.HasLanding)
-	}
-	commitFile(t, bare, PolicyPath, "[landing]\n")
-	if f, _ = LoadFile(context.Background(), bare, linkedRepo); f.Invalid != nil || f.OnRed != OnRedRevert || f.HasLanding {
-		t.Fatalf("empty [landing] table: on_red = %q (has %v), invalid %v; want the default", f.OnRed, f.HasLanding, f.Invalid)
-	}
-	for _, v := range []OnRed{OnRedRevert, OnRedNotify} {
-		commitFile(t, bare, PolicyPath, "[landing]\non_red = \""+string(v)+"\"\n")
-		if f, _ = LoadFile(context.Background(), bare, linkedRepo); f.Invalid != nil || f.OnRed != v || !f.HasLanding {
-			t.Fatalf("on_red = %q: got %q (has %v), invalid %v", v, f.OnRed, f.HasLanding, f.Invalid)
-		}
 	}
 }
 
@@ -472,7 +445,7 @@ func TestLoadFileCI(t *testing.T) {
 	if f, _ := LoadFile(context.Background(), bare, linkedRepo); f.Invalid == nil || !strings.Contains(f.Invalid.Error(), "ci.tags") {
 		t.Fatalf("Invalid = %v, want a ci.tags error", f.Invalid)
 	}
-	commitFile(t, bare, PolicyPath, "[landing]\non_red = \"notify\"\n")
+	commitFile(t, bare, PolicyPath, "[issues]\nrequire_fixes = true\n")
 	if f, _ := LoadFile(context.Background(), bare, linkedRepo); f.CIBuildsBranch("release/1") || f.CIBuildsTag("v1") {
 		t.Fatal("no [ci] table still builds pushes")
 	}

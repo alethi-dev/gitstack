@@ -76,6 +76,7 @@ import (
 	telemetrynode "github.com/alethi-dev/gitstack/internal/server/nodes/telemetry"
 	"github.com/alethi-dev/gitstack/internal/server/notices"
 	"github.com/alethi-dev/gitstack/internal/server/pins"
+	"github.com/alethi-dev/gitstack/internal/server/pushpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/release"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/settings"
@@ -503,6 +504,7 @@ func run(ctx context.Context) (Output, error) {
 		Moderation:   srv.Blocks(),
 		Automerge:    amStore,
 		CIEvents:     srv,
+		PushPolicy:   srv,
 		Integrations: intStore,
 		Audit:        adminstate.NewAuditWriter(dbn.DB),
 		Issues:       issueSvc,
@@ -520,6 +522,7 @@ func run(ctx context.Context) (Output, error) {
 	srv.WithChecks(checkStore)
 	srv.WithIntegrations(intStore)
 	srv.WithCIRequests(cirequests.NewStore(dbn.Read, dbn.DB))
+	srv.WithPushPolicy(pushpolicy.NewStore(dbn.Read, dbn.DB))
 	srv.WithFindingDismissals(findings.NewStore(dbn.Read, dbn.DB))
 	srv.WithGitHubMaterializer(ghIn.PullRequests, ghIn.PRCallbacks)
 	srv.WithWebhookQueue(ghIn.WebhookQueue)
@@ -530,6 +533,7 @@ func run(ctx context.Context) (Output, error) {
 	srv.StartCIPoll(ctx)
 	srv.StartCIDelivery(ctx)
 	srv.StartCheckDeadlines(ctx)
+	srv.StartPushPolicy(ctx)
 	srv.StartIssueCloses(ctx)
 	srv.StartIssueEmail(ctx, dbn.DB)
 	srv.StartHealthEmit(ctx)
@@ -701,6 +705,7 @@ func run(ctx context.Context) (Output, error) {
 		IssueSettings:           issueSvc,
 		IssueStacks:             uiserver.NewIssueStacks(reg.Store, issueSvc, gs.Reviews),
 		Checks:                  checkStore,
+		PolicyBroken:            srv.PushPolicyStore(),
 		CI:                      srv.CIService(),
 		ReviewAggregate:         srv.LiveReviewAggregate,
 		Moderation:              uiModeration{srv},

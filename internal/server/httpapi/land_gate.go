@@ -320,6 +320,7 @@ func (s *Server) gitStacks() gitserver.Stacks {
 		Moderation:   s.blocks,
 		Automerge:    s.automerge,
 		CIEvents:     s,
+		PushPolicy:   s,
 		Integrations: s.integrations,
 		Audit:        s.auditWriter(),
 	}))

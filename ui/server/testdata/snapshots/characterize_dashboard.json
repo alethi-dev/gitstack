@@ -166,8 +166,6 @@
         "CITags": null,
         "PullRequests": "import",
         "HasPullRequests": false,
-        "OnRed": "revert",
-        "HasLanding": false,
         "RequireFixes": false,
         "Vouch": {
           "Require": null,

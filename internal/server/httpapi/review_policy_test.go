@@ -51,7 +51,7 @@ func TestPolicyFileLGTMRequiresOwner(t *testing.T) {
 	mustAddRepoWriter(t, srv, "alice", "demo", bob.ULID)
 	bare := registeredBare(t, srv, "alice", "demo")
 
-	base := commitPolicyFile(t, bare, "", "[landing]\non_red = \"notify\"\n")
+	base := commitPolicyFile(t, bare, "", "[issues]\nrequire_fixes = false\n")
 	mustUpdateRef(t, bare, "refs/heads/main", base)
 	tip := commitGitstackFile(t, bare, base, "policy.star", star("lgtms(1)"))
 	r := openReviewWithPatchsetTree(t, bare, "R1", "feat", 1, base, tip)
@@ -79,7 +79,7 @@ func TestPolicyFileLandRequiresOwnerLGTM(t *testing.T) {
 	mustAddRepoWriter(t, srv, "alice", "demo", eve.ULID)
 	bare := registeredBare(t, srv, "alice", "demo")
 
-	base := commitPolicyFile(t, bare, "", "[landing]\non_red = \"notify\"\n")
+	base := commitPolicyFile(t, bare, "", "[issues]\nrequire_fixes = false\n")
 	mustUpdateRef(t, bare, "refs/heads/main", base)
 	tip := commitGitstackFile(t, bare, base, "policy.star", star("lgtms(1)"))
 	r := openReviewWithPatchsetTree(t, bare, "R1", "feat", 1, base, tip)

@@ -224,13 +224,15 @@ func (r *arRepo) stays(tip string) {
 // provider's stand-in: a green land stays; a land that turns main red,
 // with a green commit before it, has its failed jobs re-run once and is
 // then reverted by the server, which lands the revert itself; a red that
-// passes on the re-run stays; on_red = "notify" only comments; a revert
-// that goes red is never reverted; and a red that can't be re-run (no
-// Actions permission, or a check from another CI) only comments.
+// passes on the re-run stays; a failing push(p) check without on_fail =
+// "revert" only reports; a revert that goes red is never reverted; a red
+// that can't be re-run (no Actions permission, or a check from another
+// CI) only comments; and a base branch whose push(p) is broken never
+// reverts.
 func TestAutorevert(t *testing.T) {
 	const secret = "autorevert-secret"
 	srv := bootPRSyncServer(t, secret)
-	checks := starOf(`check("build")`)
+	checks := starOf(`check("build")`) + "\ndef push(p):\n    if p.kind == \"base\":\n        return [check(\"build\", on_fail = \"revert\")]\n    return []\n"
 
 	t.Run("green land stays, red land with green parent is reverted, red revert is not", func(t *testing.T) {
 		r := newARRepo(t, srv, secret, "ar-revert", checks)
@@ -330,20 +332,32 @@ func TestAutorevert(t *testing.T) {
 		}
 	})
 
-	t.Run("on_red = notify only notifies", func(t *testing.T) {
-		r := newARRepo(t, srv, secret, "ar-notify", "[landing]\non_red = \"notify\"\n"+checks)
+	t.Run("a push check without on_fail only reports", func(t *testing.T) {
+		plain := starOf(`check("build")`) + "\ndef push(p):\n    return [check(\"build\")]\n"
+		r := newARRepo(t, srv, secret, "ar-plain", plain)
 		_, good := r.land("good.txt", "autorevert: good change")
 		r.report(good, "success")
 		bad, badSHA := r.land("bad.txt", "autorevert: breaks main")
 		r.report(badSHA, "failure")
-		r.waitReruns(1)
+		r.stays(badSHA)
+		if got := r.reruns(); len(got) != 0 {
+			t.Fatalf("a check without on_fail = revert was re-run: %v", got)
+		}
+		if c := r.comments(bad); strings.Contains(c, "auto-revert") || strings.Contains(c, "Nothing was reverted") {
+			t.Fatalf("a check without on_fail = revert was reported as a red:\n%s", c)
+		}
+	})
+
+	t.Run("a broken push(p) never reverts", func(t *testing.T) {
+		broken := starOf(`check("build")`) + "\ndef push(p):\n    return [check(\"build\", on_fail = \"revert\")] + None\n"
+		r := newARRepo(t, srv, secret, "ar-broken", broken)
+		_, good := r.land("good.txt", "autorevert: good change")
+		r.report(good, "success")
+		_, badSHA := r.land("bad.txt", "autorevert: breaks main")
 		r.report(badSHA, "failure")
-		waitForCondition(t, 20*time.Second, "author told", func() bool {
-			c := r.comments(bad)
-			return strings.Contains(c, "Nothing was reverted") && strings.Contains(c, "on_red")
-		})
-		if tip := r.mainTip(); tip != badSHA {
-			t.Fatalf("notify mode reverted: main is %s", tip)
+		r.stays(badSHA)
+		if got := r.reruns(); len(got) != 0 {
+			t.Fatalf("a land under a broken push(p) was re-run: %v", got)
 		}
 	})
 
