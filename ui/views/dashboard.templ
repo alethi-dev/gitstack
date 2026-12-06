@@ -2,6 +2,7 @@ package views
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/alethi-dev/gitstack/ui"
 )
@@ -525,6 +526,11 @@ templ dashboardReposRegion(l DashboardRepoList, oob bool) {
 		data-dashboard-fit={ strconv.Itoa(DashboardRepoRowPx) }
 		data-page-size={ strconv.Itoa(l.PageSize) }
 		data-total={ strconv.Itoa(l.Total) }
+		if l.LiveURL != "" {
+			data-dashboard-live={ l.LiveURL }
+			data-dashboard-live-kind="repo"
+			data-dashboard-rows-url={ l.RowsURL }
+		}
 		if oob {
 			hx-swap-oob="true"
 		}
@@ -539,7 +545,7 @@ templ dashboardReposRegion(l DashboardRepoList, oob bool) {
 			<p class="col-span-full m-0 px-3.5 py-6 text-console-ink-50 font-console-mono text-[12px]" data-dashboard-empty>{ l.EmptyMessage }</p>
 		}
 		for _, row := range l.Rows {
-			@dashboardRepoRow(row)
+			@dashboardRepoRow(row, false)
 		}
 		<div class="col-span-full flex items-center gap-3 flex-wrap min-h-[52px] px-3.5 py-3" data-dashboard-fit-foot>
 			<span class="text-console-ink-50 font-console-mono text-[11px]" data-dashboard-range>{ dashboardRangeLabel(l) }</span>
@@ -572,12 +578,23 @@ templ dashboardReposRegion(l DashboardRepoList, oob bool) {
 	</div>
 }
 
-templ dashboardRepoRow(row DashboardRepoRow) {
+templ dashboardRepoRow(row DashboardRepoRow, oob bool) {
 	// The repo link stretches over the whole row (after:inset-0), so a click
 	// anywhere opens the repo, as the pointer cursor and the trailing chevron
 	// say; the lock, GitHub mark, checks and stack chips sit above it
-	// (relative z-[1]) so they keep their own targets and tooltips.
-	<div class={ dashRepoRowClass() + " group/drow relative h-[52px] border-b border-console-line cursor-pointer hover:bg-console-bg-2/55" } data-dashboard-repo={ row.Namespace + "/" + row.Name }>
+	// (relative z-[1]) so they keep their own targets and tooltips. The row
+	// names the commits whose checks it shows, which dashboard-live.js
+	// matches the viewer's events against; oob marks a live redraw's copy,
+	// which replaces the row by id.
+	<div
+		id={ DashboardRepoRowID(row.Namespace, row.Name) }
+		class={ dashRepoRowClass() + " group/drow relative h-[52px] border-b border-console-line cursor-pointer hover:bg-console-bg-2/55" }
+		data-dashboard-repo={ row.Namespace + "/" + row.Name }
+		data-dashboard-repo-tips={ dashRepoTips(row) }
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
 		<div class="flex items-center gap-[9px] min-w-0 h-[22px]">
 			if row.IconURL != "" {
 				@repoIconMark(row.IconURL, "flex-none w-5 h-5")
@@ -638,6 +655,36 @@ templ dashboardRepoRow(row DashboardRepoRow) {
 		<span class="text-right text-console-ink-50 font-console-mono text-[11px] leading-[22px] whitespace-nowrap" title={ row.LastPushTitle }>{ row.LastPush }</span>
 		@dashRowChevron()
 	</div>
+}
+
+// DashboardRepoRows is a live redraw's fragment: each named Repositories
+// row whole, swapped out of band by its id.
+templ DashboardRepoRows(rows []DashboardRepoRow) {
+	for _, row := range rows {
+		@dashboardRepoRow(row, true)
+	}
+}
+
+// dashRepoTips are the commits whose checks a Repositories row shows: its
+// base branch's tip, the reviewed tip a land carried checks from, and its
+// stack chips' review tips, each once.
+func dashRepoTips(row DashboardRepoRow) string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(sha string) {
+		if sha != "" && !seen[sha] {
+			seen[sha] = true
+			out = append(out, sha)
+		}
+	}
+	add(row.BaseTip)
+	add(row.Checks.CarriedFrom)
+	for _, chip := range row.Stacks {
+		for _, sha := range chip.Tips {
+			add(sha)
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 // dashRowChevron is a clickable row's trailing chevron, brighter while the

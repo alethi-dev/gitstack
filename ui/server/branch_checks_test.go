@@ -101,6 +101,14 @@ func (f fakeLandedReviews) ListReviews(_ context.Context, _ gitserver.RepoID, fi
 	return out, nil
 }
 
+func (f fakeLandedReviews) LandedReviewsOf(ctx context.Context, reqs []gitserver.LandedRequest) ([][]gitserver.ReviewRecord, error) {
+	out := make([][]gitserver.ReviewRecord, len(reqs))
+	for i, req := range reqs {
+		out[i], _ = f.ListReviews(ctx, req.Repo, store.Filter{Status: store.StatusLanded, LandedCommitSHA: req.SHA})
+	}
+	return out, nil
+}
+
 // fakeTips resolves each repo's base branch to its tip.
 type fakeTips struct {
 	gitserver.Reads
@@ -156,5 +164,11 @@ func TestBranchChecksCarryTheLand(t *testing.T) {
 	}
 	if c := list.Rows[2].Checks; len(c.Checks) != 0 || c.CarriedFrom != "" {
 		t.Errorf("dashboard row of a direct push = %+v; want none", c)
+	}
+	// Each row names its base tip, whose checks a live row follows.
+	for i, want := range []string{squash, own, direct} {
+		if got := list.Rows[i].BaseTip; got != want {
+			t.Errorf("row %d base tip = %q; want %q", i, got, want)
+		}
 	}
 }

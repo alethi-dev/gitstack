@@ -11,9 +11,9 @@ import (
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/checks"
+	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/pushpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
-	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/ui/views"
 )
 
@@ -96,33 +96,69 @@ func (s *Server) repoHomeBranchChecks(ctx context.Context, rec *registry.Repo, s
 // commit, a fast-forward land's included (it is the reviewed tip).
 // Best-effort: a failed read is none.
 func (s *Server) landedTipChecks(ctx context.Context, rec *registry.Repo, sha string) ([]checks.Check, string) {
-	recs, err := s.reviews().ListReviews(ctx, rec.RepoID(), store.Filter{Repo: rec.QualifiedName(), Status: store.StatusLanded, LandedCommitSHA: sha})
-	if err != nil || len(recs) == 0 {
+	cs, from := s.landedTipChecksOf(ctx, []registry.Repo{*rec}, []string{sha})
+	return cs[0], from[0]
+}
+
+// landedTipChecksOf is landedTipChecks of shas[i] in recs[i] for each i,
+// at the same index, in two reads however many repos: the reviews that
+// landed as the commits (LandedReviewsOf), then their reviewed tips'
+// checks.
+func (s *Server) landedTipChecksOf(ctx context.Context, recs []registry.Repo, shas []string) ([][]checks.Check, []string) {
+	cs, from := make([][]checks.Check, len(recs)), make([]string, len(recs))
+	if len(recs) == 0 {
+		return cs, from
+	}
+	reqs := make([]gitserver.LandedRequest, len(recs))
+	for i := range recs {
+		reqs[i] = gitserver.LandedRequest{Repo: recs[i].RepoID(), SHA: shas[i]}
+	}
+	landed, err := s.reviews().LandedReviewsOf(ctx, reqs)
+	if err != nil || len(landed) != len(recs) {
 		if err != nil {
-			log.WarnContext(ctx, "read the review that landed a branch tip", "repo", rec.QualifiedName(), "err", err)
+			log.WarnContext(ctx, "read the reviews that landed as branch tips", "repos", len(recs), "err", err)
 		}
-		return nil, ""
+		return cs, from
 	}
-	ps := recs[0].Review.Patchsets
-	if len(ps) == 0 || ps[len(ps)-1].TipSHA == sha {
-		return nil, ""
+	tips := make([]string, len(recs))
+	var creqs []checks.RepoCommits
+	var at []int
+	for i, l := range landed {
+		if len(l) == 0 {
+			continue
+		}
+		ps := l[0].Review.Patchsets
+		if len(ps) == 0 || ps[len(ps)-1].TipSHA == shas[i] {
+			continue
+		}
+		tips[i] = ps[len(ps)-1].TipSHA
+		creqs = append(creqs, checks.RepoCommits{Namespace: recs[i].Namespace, Name: recs[i].Name, SHAs: []string{tips[i]}})
+		at = append(at, i)
 	}
-	tip := ps[len(ps)-1].TipSHA
-	by, err := s.opts.Checks.ChecksForCommits(ctx, rec.Namespace, rec.Name, []string{tip})
-	if err != nil {
-		log.WarnContext(ctx, "read a landed tip's reviewed checks", "repo", rec.QualifiedName(), "err", err)
-		return nil, ""
+	if len(creqs) == 0 {
+		return cs, from
 	}
-	if len(by[tip]) == 0 {
-		return nil, ""
+	got, err := s.opts.Checks.ChecksForRepoCommits(ctx, creqs)
+	if err != nil || len(got) != len(creqs) {
+		if err != nil {
+			log.WarnContext(ctx, "read landed tips' reviewed checks", "repos", len(creqs), "err", err)
+		}
+		return cs, from
 	}
-	return by[tip], tip
+	for k, i := range at {
+		if c := got[k][tips[i]]; len(c) > 0 {
+			cs[i], from[i] = c, tips[i]
+		}
+	}
+	return cs, from
 }
 
 // dashboardTableChecks gives each visible dashboard row its base branch
-// tip's checks: the tips resolve in parallel, and the checks are one read.
-// Best-effort: a repo whose tip or checks can't be read shows none. It
-// marks the rows whose base is policy broken too.
+// tip, which dashboard-live.js matches check events against, and that
+// tip's checks: the tips resolve in parallel, and the checks are one read,
+// as are the lands behind the tips with none of their own. Best-effort: a
+// repo whose tip or checks can't be read shows none. It marks the rows
+// whose base is policy broken too.
 func (s *Server) dashboardTableChecks(ctx context.Context, list *views.DashboardRepoList, home []registry.Repo) {
 	s.dashboardPolicyBroken(ctx, list, home)
 	if s.opts.Checks == nil || s.opts.Git == nil || len(list.Rows) == 0 {
@@ -144,11 +180,16 @@ func (s *Server) dashboardTableChecks(ctx context.Context, list *views.Dashboard
 	_ = g.Wait()
 	var reqs []checks.RepoCommits
 	var idx []int
+	baseTips := map[string]string{}
 	for i, rec := range recs {
 		if tips[i] != "" {
 			reqs = append(reqs, checks.RepoCommits{Namespace: rec.Namespace, Name: rec.Name, SHAs: []string{tips[i]}})
 			idx = append(idx, i)
+			baseTips[rec.QualifiedName()] = tips[i]
 		}
+	}
+	for i := range list.Rows {
+		list.Rows[i].BaseTip = baseTips[list.Rows[i].Namespace+"/"+list.Rows[i].Name]
 	}
 	if len(reqs) == 0 {
 		return
@@ -159,21 +200,21 @@ func (s *Server) dashboardTableChecks(ctx context.Context, list *views.Dashboard
 		return
 	}
 	// A tip with no checks of its own that a squash or rebase land made
-	// shows its land's (landedTipChecks), each looked up in parallel.
+	// shows its land's (landedTipChecks).
+	var bare []registry.Repo
+	var bareTips []string
+	var bareAt []int
+	for k, i := range idx {
+		if len(got[k][tips[i]]) == 0 {
+			bare, bareTips, bareAt = append(bare, recs[i]), append(bareTips, tips[i]), append(bareAt, k)
+		}
+	}
 	carried := make([][]checks.Check, len(idx))
 	from := make([]string, len(idx))
-	g, gctx = errgroup.WithContext(ctx)
-	g.SetLimit(dashboardRepoParallelism)
-	for k, i := range idx {
-		if len(got[k][tips[i]]) > 0 {
-			continue
-		}
-		g.Go(func() error {
-			carried[k], from[k] = s.landedTipChecks(gctx, &recs[i], tips[i])
-			return nil
-		})
+	landedCS, landedFrom := s.landedTipChecksOf(ctx, bare, bareTips)
+	for j, k := range bareAt {
+		carried[k], from[k] = landedCS[j], landedFrom[j]
 	}
-	_ = g.Wait()
 	byRepo := map[string]views.BranchChecks{}
 	for k, i := range idx {
 		rec := recs[i]

@@ -73,6 +73,11 @@ type DashboardRepoList struct {
 	// EmptyMessage explains an empty table (no repos at all, or none matching
 	// the filter).
 	EmptyMessage string
+	// LiveURL is the viewer's own event stream and RowsURL the row
+	// fragment, which redraw a row when something it shows changes
+	// (dashboard-live.js); both "" where the table is static.
+	LiveURL string
+	RowsURL string
 }
 
 // DashboardScopeTab is one repo-list scope tab: All, Yours, or an org.
@@ -139,6 +144,10 @@ type DashboardRepoRow struct {
 	// PolicyBroken is the base branch's "policy broken" state, nil when
 	// its push(p) is fine.
 	PolicyBroken *PolicyBroken
+	// BaseTip is the base branch's tip commit whose checks Checks shows
+	// (or Checks.CarriedFrom's land made), "" when it could not be read.
+	// A live row redraws when a check on it changes.
+	BaseTip string
 }
 
 // Dashboard stack chip statuses, which pick the chip's dot color.
@@ -164,6 +173,9 @@ type DashboardStackChip struct {
 	Status string // one of the DashboardStack* statuses
 	// Tooltip spells the chip out: title, status, approvals, and branch.
 	Tooltip string
+	// Tips are the tip commits of the stack's reviews, whose checks the
+	// status reads.
+	Tips []string
 }
 
 // DashboardPageData backs the viewer's own namespace home.
@@ -427,6 +439,16 @@ type DashboardStackCard struct {
 // DashboardReviewRowsPath serves Reviews rows for live redraws: one
 // out-of-band swap per named stack ("s=ns/name:branch").
 const DashboardReviewRowsPath = "/-/dashboard/review-rows"
+
+// DashboardRepoRowsPath serves Repositories rows for live redraws: one
+// out-of-band swap per named repo ("r=ns/name").
+const DashboardRepoRowsPath = "/-/dashboard/repo-rows"
+
+// DashboardRepoRowID is the element id of the Repositories row for a
+// repo, which a live redraw swaps.
+func DashboardRepoRowID(ns, name string) string {
+	return "dashboard-repo-" + hex.EncodeToString([]byte(ns+"/"+name))
+}
 
 // DashboardEventsURL is the viewer's own event stream, on the repos of
 // their dashboard.

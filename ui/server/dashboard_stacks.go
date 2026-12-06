@@ -26,9 +26,21 @@ func dashboardStackChips(ctx context.Context, stacks []stackView) ([]views.Dashb
 			Status: st.Status,
 			Tooltip: st.Title + " · " + views.DashboardStackLabel(st.Status) + " · " +
 				strconv.Itoa(st.LGTMd) + " of " + strconv.Itoa(st.Reviews) + " approved · " + views.StackLabel(ctx, st.Branch),
+			Tips: stackTips(st),
 		})
 	}
 	return chips, len(stacks) - len(chips)
+}
+
+// stackTips are the tip commits of st's reviews.
+func stackTips(st stackView) []string {
+	var out []string
+	for _, e := range st.Entries {
+		if e.TipSHA != "" {
+			out = append(out, e.TipSHA)
+		}
+	}
+	return out
 }
 
 // attachDashboardStackChips fills list's visible rows with each repo's stack
