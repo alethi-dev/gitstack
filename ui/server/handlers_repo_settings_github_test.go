@@ -114,3 +114,39 @@ func TestRepoSettingsGitHubSectionPlanHidesRules(t *testing.T) {
 		t.Errorf("plan-hidden rules read as none, or as blocking")
 	}
 }
+
+// Under a policy.star GitHub's required checks go in the script as
+// check(...): the section links to it instead of offering a [checks] table,
+// which would make the policy invalid.
+func TestRepoSettingsGitHubSectionBesideScript(t *testing.T) {
+	t.Parallel()
+	bp := githubapp.BranchProtection{Branch: "main", Rules: []githubapp.ProtectionRule{
+		{Kind: "required_status_checks", Source: "branch protection", Blocks: true, Checks: []string{"lint"}},
+	}}
+	f := newRepoSettingsFixtureWithOptions(t, func(opts *uiserver.Options) { opts.GitHubAppProvider = fixedProtection{bp: bp} })
+	if err := f.opts.Repos.SetGitHubLink(context.Background(), "rowan", "widgets", registry.GitHubLink{
+		Owner: "rowan", Repo: "widgets-gh", InstallationID: 1, MirrorEnabled: true,
+	}); err != nil {
+		t.Fatalf("SetGitHubLink: %v", err)
+	}
+	commitOnMain(t, f.bare, map[string]string{
+		".gitstack/policy.star": "def review(r):\n    return [check(\"lint\")]\n",
+	})
+	resp := f.get(t, "rowan", "/rowan/widgets/settings")
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	html := string(body)
+	for _, want := range []string{`data-github-fix`, `data-github-checks-script`, `href="/rowan/widgets/blob/main/.gitstack/policy.star"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("settings page missing %q", want)
+		}
+	}
+	for _, gone := range []string{`data-github-checks-toml`, `data-github-checks-covered`, "[checks]\nenabled = true"} {
+		if strings.Contains(html, gone) {
+			t.Errorf("settings page beside a script shows %q", gone)
+		}
+	}
+	if text := htmltest.Parse(t, html).Text(); strings.Contains(text, "table of .gitstack/policy.toml") {
+		t.Errorf("fix callout still points at policy.toml: %q", text)
+	}
+}

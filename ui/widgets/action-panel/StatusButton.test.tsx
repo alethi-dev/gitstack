@@ -116,3 +116,65 @@ describe("StatusButton, a check's summary", () => {
     expect(pop.querySelector('[data-check="webhook:lint"] .summary')).toBeNull();
   });
 });
+
+describe("StatusButton, the landing policy's block and warnings", () => {
+  const show = (over: Record<string, unknown>, caps: Record<string, unknown> = {}) =>
+    render(() => (
+      <StatusButton
+        status={reviewStatus(
+          {
+            review_id: "R5",
+            status: "open",
+            checks: { state: "disabled", required: [], optional: [] },
+            ...over,
+          } as unknown as AggregateReview,
+          caps as unknown as Capabilities,
+          "R5",
+        )}
+        people={[]}
+        personAction={() => null}
+        busy={false}
+      />
+    )).container;
+
+  it("lists each warning with a warning icon under the approvals", () => {
+    const pop = show({ policy_warnings: ["touches the auth code", "big diff"] });
+    const list = pop.querySelector(
+      '[data-testid="status-popover"] [data-testid="policy-warnings"]',
+    );
+    const rows = [...(list?.querySelectorAll("li") ?? [])];
+    expect(rows.map((r) => r.textContent)).toEqual(["touches the auth code", "big diff"]);
+    expect(rows.every((r) => r.querySelector("svg.rv-warn-ico") !== null)).toBe(true);
+    expect(pop.querySelector('[data-testid="policy-blocked"]')).toBeNull();
+  });
+
+  it("shows no warnings list without warnings", () => {
+    expect(show({}).querySelector('[data-testid="policy-warnings"]')).toBeNull();
+  });
+
+  it("says what blocks the land", () => {
+    const pop = show(
+      {
+        approval: {
+          approved: false,
+          lgtms: 0,
+          lgtms_needed: 0,
+          waiting_on: [],
+          owner_lgtm_needed: false,
+          summary: "Schema queries changed without a migration",
+          policy_blocked: true,
+        },
+      },
+      { can_land: false, land_blocked_by: "policy_blocked" },
+    );
+    expect(pop.querySelector('[data-testid="policy-blocked"]')?.textContent).toBe(
+      "Schema queries changed without a migration",
+    );
+    expect(pop.querySelector('[data-testid="status-headline"]')?.textContent).toBe(
+      "Blocked by policy",
+    );
+    expect(
+      pop.querySelector('[data-testid="gate-approvals"] .n')?.classList.contains("is-bad"),
+    ).toBe(true);
+  });
+});

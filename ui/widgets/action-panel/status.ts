@@ -34,7 +34,7 @@ export interface Tile {
 // chip says the state in a word: "need" Needs LGTM, "cla" Needs CLA,
 // "approval" Needs approval (a lane's CI waits on a maintainer), "syncing"
 // Syncing (GitHub does not have the tip yet), "running", "failing",
-// "rebase", "blocked" (another stack blocker), "ready", "landed",
+// "rebase", "blocked" (another stack blocker, or the landing policy), "ready", "landed",
 // "abandoned" and "neutral" No checks. "reverted" is the server's alone: the
 // aggregate does not know a landed review was reverted.
 export type ChipState =
@@ -67,6 +67,9 @@ export interface Status {
   approvals: ApprovalsState;
   checks: ChecksState;
   stack: StackState;
+  // warnings: the repo's policy.star warn() messages for this open review;
+  // they never block.
+  warnings: string[];
   // Accessible name: every gate in words.
   label: string;
 }
@@ -83,6 +86,9 @@ export interface ApprovalsState {
   // The popover row's right-hand text: the count, or what is missing when
   // the count does not show it ("Owner approval required").
   detail: string;
+  // blocked: why the repo's policy.star blocks the land (tone bad), the
+  // server's summary; "" when it does not.
+  blocked: string;
 }
 
 export interface ChecksState {
@@ -160,11 +166,36 @@ function approvalsOf(
   const status = agg?.status ?? "open";
   const active = (agg?.lgtms ?? []).filter((l) => l.status === "active" && !l.withdrawn);
   if (status !== "open") {
-    return { hidden: active.length === 0, tone: "ok", count: "", next: "", detail: "" };
+    return {
+      hidden: active.length === 0,
+      tone: "ok",
+      count: "",
+      next: "",
+      detail: "",
+      blocked: "",
+    };
   }
   const own = agg?.approval;
   const needed = own?.lgtms_needed ?? 0;
   const count = needed > 0 ? `${Math.min(own?.lgtms ?? 0, needed)} of ${needed}` : "";
+  // The repo's policy.star blocks this review, or the review below it that
+  // blocks the land: no LGTM clears that, only a change to the review.
+  const blockedBelow = caps.land_blocked_by === "policy_blocked" ? caps.land_approval : null;
+  if (own?.policy_blocked || blockedBelow) {
+    const on =
+      !own?.policy_blocked && blockedBelow && blockedBelow.review_id !== reviewId
+        ? ` on ${blockedBelow.review_id}`
+        : "";
+    const blocked = (own?.policy_blocked ? own.summary : blockedBelow?.summary) ?? "";
+    return {
+      hidden: false,
+      tone: "bad",
+      count,
+      next: `Blocked by policy${on}`,
+      detail: "Blocked",
+      blocked,
+    };
+  }
   // The land takes this review and every open review below it, so their
   // verdicts count too.
   const stack = openStack(agg, reviewId);
@@ -174,14 +205,14 @@ function approvalsOf(
   const ownApproved = own ? own.approved : true;
   const asksNone = !own || (needed === 0 && !own.owner_lgtm_needed && own.waiting_on.length === 0);
   if (ownApproved && !lowerUnapproved) {
-    return { hidden: asksNone, tone: "ok", count, next: "", detail: count };
+    return { hidden: asksNone, tone: "ok", count, next: "", detail: count, blocked: "" };
   }
   const blocking: LandApproval | null | undefined =
     caps.land_approval ?? (own ? { review_id: reviewId, ...own } : null);
   let next = approvalNext(agg, blocking);
   if (blocking && blocking.review_id !== reviewId) next = `${next} on ${blocking.review_id}`;
   const short = own ? !own.unknown_pusher && own.lgtms < own.lgtms_needed : false;
-  return { hidden: false, tone: "wait", count, next, detail: short ? count : next };
+  return { hidden: false, tone: "wait", count, next, detail: short ? count : next, blocked: "" };
 }
 
 // approvalNext words what approvals still need, shortest first: who to wait
@@ -480,6 +511,10 @@ export function reviewStatus(
     headline = stack.next;
     headTone = "bad";
     chip = caps.land_blocked_by === "needs_rebase" ? "rebase" : "blocked";
+  } else if (approvals.tone === "bad") {
+    headline = approvals.next;
+    headTone = "bad";
+    chip = "blocked";
   } else if (checks.tone === "bad") {
     headline = checks.next;
     headTone = "bad";
@@ -536,6 +571,7 @@ export function reviewStatus(
     approvals,
     checks,
     stack,
+    warnings: status === "open" ? (agg?.policy_warnings ?? []) : [],
     label: `${headline}: ${label}`,
   };
 }

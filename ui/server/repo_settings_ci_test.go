@@ -284,3 +284,32 @@ func TestRepoSettingsCISigningSecretShownOnce(t *testing.T) {
 		t.Fatal("the page after New secret shows the signing secret again")
 	}
 }
+
+// Under a policy.star the required checks are its check(...) names: the
+// section links to the script and says how to ask for a pipeline's check
+// there, never pointing at a [checks] table that would be invalid beside it.
+func TestRepoSettingsCIBesideScript(t *testing.T) {
+	t.Parallel()
+	f, ci := ciFixture(t)
+	commitOnMain(t, f.bare, map[string]string{
+		".gitstack/policy.star": "def review(r):\n    return [check(\"buildkite:api\")]\n",
+	})
+	ci.list = []uiserver.CIIntegration{{ID: "01INT", Kind: "buildkite", Label: "Buildkite", Remote: "acme/api", Checks: []string{"api"},
+		WebhookURL: "https://x/hooks/buildkite/01INT"}}
+	html := f.ciPage(t, "rowan")
+	for _, want := range []string{
+		`data-ci-policy-script`,
+		`href="/rowan/widgets/blob/main/.gitstack/policy.star"`,
+		`check(&#34;buildkite:api&#34;)`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("page missing %q", want)
+		}
+	}
+	text := htmltest.Parse(t, html).Text()
+	for _, gone := range []string{"Require their checks in the [checks] table", "is in required under [checks]"} {
+		if strings.Contains(text, gone) {
+			t.Errorf("page beside a script says %q", gone)
+		}
+	}
+}

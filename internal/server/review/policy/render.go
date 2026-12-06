@@ -33,6 +33,16 @@ type Kept struct {
 	// RequireFixes is [issues] require_fixes; false writes no [issues]
 	// table.
 	RequireFixes bool
+	// BesideScript: the repo has a .gitstack/policy.star, which replaces
+	// min_lgtms, [[approvals.rules]], require_requested_reviewers, cla and
+	// [checks] required (scriptConflicts). Render then writes [approvals]
+	// with owners_bypass alone, no rules and no cla key, and a [checks]
+	// table with only ChecksEnabled and dispatch, so the file stays valid
+	// beside the script.
+	BesideScript bool
+	// ChecksEnabled is the [checks] enabled key written beside a script,
+	// nil to leave it out (File.ChecksEnabledKey).
+	ChecksEnabled *bool
 }
 
 // Render writes a policy.toml holding kept's cla key when it is set, then a,
@@ -43,8 +53,12 @@ type Kept struct {
 // tables kept says to keep: [prune] when it has keep globs, [mirror] when it
 // has github_managed globs or pull_requests, [landing] when on_red is
 // set, and [vouch] when it is set. The result always parses strictly (parsePolicy) back to the same
-// rules.
+// rules. Beside a script (Kept.BesideScript) it leaves out what the script
+// replaces.
 func Render(a Approvals, rules []ApprovalRule, checks *checkpolicy.Policy, kept Kept) []byte {
+	if kept.BesideScript {
+		return renderBesideScript(a, checks, kept)
+	}
 	var b strings.Builder
 	b.WriteString(renderHeader)
 	if kept.CLA != "" {
@@ -72,6 +86,34 @@ func Render(a Approvals, rules []ApprovalRule, checks *checkpolicy.Policy, kept 
 			b.WriteString("owner_lgtm = true\n")
 		}
 	}
+	renderKept(&b, kept)
+	return []byte(b.String())
+}
+
+// renderBesideScript is Render for a repo with a policy.star: [checks]
+// with only its enabled key (when kept sets one) and dispatch, and
+// [approvals] with owners_bypass alone.
+func renderBesideScript(a Approvals, checks *checkpolicy.Policy, kept Kept) []byte {
+	var b strings.Builder
+	b.WriteString(renderHeader)
+	if checks != nil && (kept.ChecksEnabled != nil || checks.Dispatch != "") {
+		b.WriteString("\n[checks]\n")
+		if kept.ChecksEnabled != nil {
+			b.WriteString("enabled = " + strconv.FormatBool(*kept.ChecksEnabled) + "\n")
+		}
+		if checks.Dispatch != "" {
+			b.WriteString("dispatch = " + tomlString(checks.Dispatch) + "\n")
+		}
+	}
+	b.WriteString("\n[approvals]\n")
+	b.WriteString("owners_bypass = " + strconv.FormatBool(a.OwnersBypass) + "\n")
+	renderKept(&b, kept)
+	return []byte(b.String())
+}
+
+// renderKept writes the tables the form does not edit: [prune], [mirror],
+// [landing], [vouch] and [issues], each only when kept has it.
+func renderKept(b *strings.Builder, kept Kept) {
 	if len(kept.PruneKeep) > 0 {
 		b.WriteString("\n[prune]\n")
 		b.WriteString("keep = " + tomlArray(kept.PruneKeep) + "\n")
@@ -106,7 +148,6 @@ func Render(a Approvals, rules []ApprovalRule, checks *checkpolicy.Policy, kept 
 		b.WriteString("\n[issues]\n")
 		b.WriteString("require_fixes = true\n")
 	}
-	return []byte(b.String())
 }
 
 // tomlArray renders ss as a one-line TOML array of basic strings.

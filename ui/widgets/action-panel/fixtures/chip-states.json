@@ -130,6 +130,72 @@
     "want": "need"
   },
   {
+    "name": "blocked by policy.star, CI green",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": false
+      },
+      "approval": {
+        "approved": false,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": "Schema queries changed without a migration",
+        "policy_blocked": true
+      },
+      "checks": {
+        "state": "success",
+        "required": [
+          {
+            "name": "build",
+            "state": "passing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": "policy_blocked",
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "blocked"
+  },
+  {
     "name": "CI running",
     "aggregate": {
       "review_id": "R24",

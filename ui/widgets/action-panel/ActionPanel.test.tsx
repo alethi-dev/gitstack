@@ -1133,6 +1133,26 @@ describe("ActionPanel — owner bypass", () => {
     });
   });
 
+  it("lands a review policy.star blocks only through the bypass, which names the block", () => {
+    mountAs(
+      ownerCaps,
+      unapproved({
+        approval: {
+          approved: false,
+          lgtms: 1,
+          lgtms_needed: 1,
+          waiting_on: [],
+          owner_lgtm_needed: false,
+          summary: "Schema queries changed without a migration",
+          policy_blocked: true,
+        },
+      }),
+    );
+    expect(action("land")).toBeNull();
+    expect(screen.getByTestId("status-headline")).toHaveTextContent("Blocked by policy");
+    expect(screen.getByTestId("owner-bypass")).toHaveTextContent("Skips the policy block");
+  });
+
   // The owner's own policy change in a repo with no other owner: only an
   // owner's LGTM approves it, and no one can give one.
   const needsOwner = {

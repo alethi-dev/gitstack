@@ -1,6 +1,7 @@
 package server
 
 import (
+	"path"
 	"strconv"
 	"time"
 
@@ -306,7 +307,19 @@ func dangerRailItem(archived bool) views.SettingsRailItem {
 func policyRailItem(p *views.RepoSettingsPolicy) views.SettingsRailItem {
 	it := views.SettingsRailItem{Key: "policy", Label: "Landing policy", Tone: views.ToneGreen}
 	if p.Invalid != "" {
-		it.Status, it.Tone = "policy.toml is invalid", views.ToneRed
+		file := "policy.toml"
+		if p.InvalidFile != "" {
+			file = path.Base(p.InvalidFile)
+		}
+		it.Status, it.Tone = file+" is invalid", views.ToneRed
+		return it
+	}
+	if p.ScriptFileURL != "" {
+		it.Status = "Rules in policy.star"
+		if p.PendingReviewID != "" {
+			it.Status += ", 1 change pending"
+			it.Tone = views.ToneAmber
+		}
 		return it
 	}
 	lgtms := strconv.Itoa(p.MinLGTMs) + " LGTMs"

@@ -40,6 +40,11 @@ type RepoSettingsGitHub struct {
 	// PolicyExists: the base branch already has a .gitstack/policy.toml,
 	// so the snippet is a table to add to it, not a new file.
 	PolicyExists bool
+	// ScriptFileURL opens the base branch's .gitstack/policy.star, "" when
+	// it has none. With one, required checks come from it, so there is no
+	// [checks] snippet; ChecksFromScript says GitHub requires some.
+	ScriptFileURL    string
+	ChecksFromScript bool
 	// Notice confirms a mirror just set up from this page.
 	Notice string
 	// Removal is the Remove mirror strip; nil when the viewer can't
@@ -178,11 +183,17 @@ templ repoGitHubSection(d RepoSettingsData) {
 				<span>GitHub never sees a pull request or passing checks for the commits GitStack lands, so these rules refuse every land. To keep them and land:</span>
 				<ol class="m-0 flex list-decimal flex-col gap-1 pl-5">
 					<li>Let the GitStack app bypass them: add it to each ruleset's bypass list and set it to Always. For classic branch protection, add it to the pull request bypass allowances, and to the push allowances if pushes are restricted.</li>
-					<li>Require the same status checks in the <span class="font-console-mono text-console-ink-95">[checks]</span> table of <span class="font-console-mono text-console-ink-95">.gitstack/policy.toml</span>, so GitStack enforces them before every land.</li>
+					if g.ScriptFileURL != "" {
+						<li>Require the same status checks with <span class="font-console-mono text-console-ink-95">check(...)</span> in <a href={ templ.SafeURL(g.ScriptFileURL) } class="font-console-mono text-console-blue no-underline hover:underline">.gitstack/policy.star</a>, so GitStack enforces them before every land.</li>
+					} else {
+						<li>Require the same status checks in the <span class="font-console-mono text-console-ink-95">[checks]</span> table of <span class="font-console-mono text-console-ink-95">.gitstack/policy.toml</span>, so GitStack enforces them before every land.</li>
+					}
 				</ol>
 			</div>
 		}
-		if g.ChecksToml != "" {
+		if g.ChecksFromScript {
+			<p class="m-0 text-[13px] leading-[1.5] text-console-ink-65" data-github-checks-script>Required checks come from <a href={ templ.SafeURL(g.ScriptFileURL) } class="font-console-mono text-console-blue no-underline hover:underline">.gitstack/policy.star</a>. To require the checks GitHub does in GitStack, ask for each with <span class="font-console-mono text-console-ink-80">check(...)</span> there.</p>
+		} else if g.ChecksToml != "" {
 			<div class="flex flex-col gap-2" data-github-checks-toml>
 				<div class="flex items-center gap-3 max-console:flex-wrap">
 					<span class="min-w-0 flex-1 text-[13px] leading-[1.5] text-console-ink-80">

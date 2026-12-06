@@ -201,7 +201,8 @@
     "gitstackautostack-fixesjson",
     "repository-access",
     "gitstackpolicytoml",
-    "migrating-from-checkstoml"
+    "migrating-from-checkstoml",
+    "gitstackpolicystar"
   ],
   "marketing/content/docs/18-repo-lifecycle.md": [
     "gs-login",

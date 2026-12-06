@@ -445,6 +445,18 @@ func (f File) ScriptChecks(required []string) checkpolicy.Policy {
 	return checkpolicy.Config{Enabled: &enabled, Required: required, Dispatch: f.Checks.Dispatch}.Policy(false)
 }
 
+// ChecksEnabledKey is the [checks] enabled key the policy sets, nil when it
+// sets none: what the settings form writes back beside a policy.star,
+// where an unset key lets the script's check(...) requirements decide
+// (ScriptChecks).
+func (f File) ChecksEnabledKey() *bool {
+	if f.checksEnabled == nil {
+		return nil
+	}
+	v := *f.checksEnabled
+	return &v
+}
+
 // ReadConfigAt reads the landing policy files (ConfigPaths) at rev, in
 // that order, for FileFromBodies or FileFromConfig: a nil body for an absent file or an unborn branch. Its
 // error is the one LoadFileAt reports for an unreadable repo.

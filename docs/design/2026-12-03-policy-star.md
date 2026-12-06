@@ -1,6 +1,9 @@
 # Landing policy as code: `.gitstack/policy.star`
 
-Status: design agreed with Joel 2026-12-03 (grill session); building.
+Status: built, not landed. Design agreed with Joel 2026-12-03 (grill
+session); where the build differs, this doc says what was built. The user
+docs are the `.gitstack/policy.star` section of
+`docs/operations/landing-policy.md`.
 
 A repo's landing rules today are a fixed set of TOML knobs in
 `.gitstack/policy.toml`: one `min_lgtms`, per-path rules, an owner LGTM
@@ -103,13 +106,13 @@ functions, constants). `review(r)` returns a list of requirements, or
 | Field | Type | Meaning |
 |---|---|---|
 | `r.id` | string | `"R12"` |
-| `r.title`, `r.description` | string | the review's title and stack description |
+| `r.title`, `r.description` | string | the review's title, and `""` (the review record does not carry the stack description yet) |
 | `r.base` | string | the branch it lands into |
 | `r.branch` | string | its branch (`@alice/fix` for a lane) |
 | `r.is_lane` | bool | a contributor's lane |
 | `r.author` | author | the review's author |
 | `r.authors` | list of author | the author, PR authors and the authors of absorbed reviews, as `ReviewAuthors` lists them |
-| `r.agent` | bool | some patchset of the review was pushed with an agent token |
+| `r.agent` | bool | a patchset of the review that wrote content was pushed with an agent token; like `ReviewAuthors`, a rebase or an abandon's absorb patchset does not count |
 | `r.commits` | list of commit | the latest patchset's commits, oldest first |
 | `r.files` | list of file | the review's own slice |
 | `r.stack_files` | list of file | base branch to the review's tip |
@@ -118,8 +121,8 @@ functions, constants). `review(r)` returns a list of requirements, or
 | `r.stack_touches(glob, ...)` | bool | as `touches`, over `r.stack_files` |
 
 An **author** has `handle` (string, `""` for an unknown account) and
-`agent` (bool: they pushed one of the review's patchsets with an agent
-token). A **commit** has `sha`, `subject`, `message`, `author_email` and
+`agent` (bool: they pushed one of the review's content patchsets with an
+agent token, as for `r.agent`). A **commit** has `sha`, `subject`, `message`, `author_email` and
 `trailers` (a dict from trailer key to a list of values). A **file** has
 `path`, `old_path` (`""` unless renamed), `status` (`"added"`,
 `"modified"`, `"deleted"`, `"renamed"`), `added` and `removed` (line
@@ -136,7 +139,7 @@ segment, `**` as a whole segment for any depth.
 
 | Builtin | Met when |
 |---|---|
-| `lgtms(n, by = WRITERS, reason = "")` | `n` active LGTMs from approvers in `by`, authors excluded. `by` is a group or a list of groups, all of which a reviewer must be in (`[OWNERS, HUMANS]`: a human owner). `n` is 1 to 10. |
+| `lgtms(n, by = WRITERS, reason = "")` | `n` active LGTMs from approvers in `by`, authors excluded. `by` is a group or a list of groups, all of which a reviewer must be in (`[OWNERS, HUMANS]`: a human owner). `n` is 0 to 10. |
 | `reviewers(reason = "")` | every requested reviewer who can approve has LGTMed (`require_requested_reviewers`) |
 | `any_of(req, ...)`, `all_of(req, ...)` | any / all of the nested requirements. They nest only `lgtms`, `reviewers`, `any_of` and `all_of`. |
 | `check(name, reason = "")` | the check is green on the land batch's top tip |
@@ -147,7 +150,9 @@ segment, `**` as a whole segment for any depth.
 Every top-level requirement must be met. Two requirements of the same
 kind are simply both checked, so `lgtms(1)` and `lgtms(2)` together need
 two. `check`, `signed`, `block` and `warn` are top level only; inside
-`any_of`/`all_of` they are an error.
+`any_of`/`all_of` they are an error. `signed()` results naming two
+different files (in one review, or across a land batch) are refused as
+`policy_invalid`: a lane agrees to one file.
 
 **Groups.** `WRITERS` is everyone whose LGTM the approval policy counts
 today (`Approvers`: owner, owner and write collaborators, org members).
@@ -189,7 +194,8 @@ The work splits along the app / git-side boundary (AGENTS.md):
 - **App code** assembles the `Input` (review record, author handles,
   agent flags, lane) and runs the script. Results are memoized by a hash
   of the script source and the `Input`, so a page view or a new LGTM
-  doesn't re-run Starlark.
+  doesn't re-run Starlark. Starlark has a step budget but no memory cap,
+  so a process runs at most 4 scripts at once (`MaxConcurrentScripts`).
 - **The judge** lives in `internal/server/review/policy`: given the
   requirements, the LGTMs (with `client_kind`), the repo grants and the
   requested reviewers, it produces the same `ApprovalStatus` the TOML
@@ -216,7 +222,7 @@ Unmet requirements map to the codes clients already handle:
 | script error | `policy_invalid` | `.gitstack/policy.star:14:3: undefined: f.sizee` |
 | `block` | `policy_blocked` (new) | the block's message |
 | `lgtms(..., by = OWNERS)` | `owners_approval_required` | `needs an owner's LGTM (review engine)` |
-| other `lgtms`, `any_of`, `all_of` | `no_lgtm` | `needs 1 more LGTM (0 of 1, humans)` |
+| other `lgtms`, `any_of`, `all_of` | `no_lgtm` | `needs an LGTM (humans)`; `needs 1 more LGTM (1 of 2, humans)` |
 | `reviewers` | `reviewers_pending` | `waiting on dev2` |
 | `check` | the checks gate's codes | as today |
 | `signed` | the CLA gate's codes | as today |

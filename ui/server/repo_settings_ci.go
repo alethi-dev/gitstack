@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -94,6 +95,13 @@ func (s *Server) repoSettingsCI(ctx context.Context, rec *registry.Repo, policy 
 		ChecksAPI: strings.TrimRight(s.opts.PublicURL, "/") + "/api/v1/repos/" + rec.Namespace + "/" + rec.Name + "/commits/{sha}/checks",
 		Values:    map[string]string{},
 	}
+	// Under a policy.star the required checks are its check(...) names,
+	// which depend on the review: the section points at the script rather
+	// than run it.
+	script := policy != nil && policy.Script != nil
+	if script {
+		c.ScriptFileURL = repoBlobURL(rec.Namespace, rec.Name, rec.BaseBranch(), policyscript.Path)
+	}
 	list, err := s.opts.CI.List(ctx, rec)
 	if err != nil {
 		log.WarnContext(ctx, "repo settings CI integrations", "repo", rec.QualifiedName(), "err", err)
@@ -114,7 +122,7 @@ func (s *Server) repoSettingsCI(ctx context.Context, rec *registry.Repo, policy 
 		}
 		if len(in.Checks) > 0 {
 			v.PolicyName = in.Kind + ":" + in.Checks[0]
-			v.Required = policy != nil && policyRequires(policy.Checks.Required, in.Kind, in.Checks[0])
+			v.Required = policy != nil && !script && policyRequires(policy.Checks.Required, in.Kind, in.Checks[0])
 		}
 		c.Integrations = append(c.Integrations, v)
 	}

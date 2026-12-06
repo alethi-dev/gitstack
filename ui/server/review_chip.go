@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
@@ -18,7 +19,8 @@ import (
 // suites read: change one, change the other and the fixtures.
 //
 // The chain, as the bar's headline: landed; abandoned; the stack blocks
-// the land (rebase, or blocked); a required check fails (failing);
+// the land (rebase, or blocked); the landing policy blocks it (blocked);
+// a required check fails (failing);
 // required checks expected but not reported (neutral); the lane's CLA
 // waits on its contributor (cla); approvals wait (need); the stack names
 // no issue the policy needs, which the viewer may land past (blocked); checks run
@@ -40,6 +42,8 @@ func reviewChipState(agg *aggregate.Aggregate) string {
 		if *caps.LandBlockedBy == "needs_rebase" {
 			return "rebase"
 		}
+		return "blocked"
+	case chipPolicyBlocked(agg):
 		return "blocked"
 	case checks == "bad":
 		return "failing"
@@ -88,6 +92,17 @@ func chipStackBlocked(code *string) bool {
 		return true
 	}
 	return false
+}
+
+// chipPolicyBlocked mirrors status.ts approvalsOf's blocked tone: the
+// repo's policy.star blocks this review, or the review below that blocks
+// the land.
+func chipPolicyBlocked(agg *aggregate.Aggregate) bool {
+	if agg.Approval != nil && agg.Approval.PolicyBlocked {
+		return true
+	}
+	code := agg.Capabilities.LandBlockedBy
+	return code != nil && *code == reviewpolicy.CodePolicyBlocked
 }
 
 // chipOpenStack mirrors status.ts openStack: the stack's open reviews

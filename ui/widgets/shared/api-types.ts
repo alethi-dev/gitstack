@@ -123,8 +123,8 @@ export interface ReReviewRequest {
 export type LandBlockedBy = string | null;
 
 // LandApproval details an approval blocker (no_lgtm, reviewers_pending,
-// owners_approval_required, policy_invalid) under the repo's landing policy
-// (.gitstack/policy.toml): the blocking review's LGTMs against min_lgtms, the
+// owners_approval_required, policy_invalid, policy_blocked) under the repo's
+// landing policy (.gitstack/policy.toml or policy.star): the blocking review's LGTMs against min_lgtms, the
 // requested reviewers still to approve, and whether it needs an owner's LGTM.
 // summary spells out everything missing. Null for any other blocker.
 export interface LandApproval {
@@ -323,6 +323,9 @@ export interface ReviewApproval {
   // unknown_pusher: a pull request's review GitStack can't tell who pushed
   // to, so no LGTM counts on it (unmeetable is set too).
   unknown_pusher?: boolean;
+  // policy_blocked: the repo's policy.star blocks the review (a block(), or
+  // the review's own policy.star failing on it); summary says why.
+  policy_blocked?: boolean;
 }
 
 // ReviewChecks is aggregate.Checks. state is the required-check verdict:

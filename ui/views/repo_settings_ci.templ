@@ -17,8 +17,12 @@ type RepoSettingsCI struct {
 	CloneURL string
 	// ChecksAPI is the URL a webhook builder posts its checks to, with
 	// {sha} for the commit.
-	ChecksAPI    string
-	Integrations []RepoSettingsCIIntegration
+	ChecksAPI string
+	// ScriptFileURL opens the base branch's .gitstack/policy.star, "" when
+	// it has none. With one, required checks come from it (check(...)), so
+	// the section points there instead of at [checks] required.
+	ScriptFileURL string
+	Integrations  []RepoSettingsCIIntegration
 	// Setups are the connect forms, one a service.
 	Setups []RepoSettingsCISetup
 	// Error is the last connect's refusal, ErrorKind the form it belongs
@@ -119,7 +123,11 @@ templ repoCISection(c *RepoSettingsCI) {
 	<div id="ci" data-ci-section>
 		@settingsSection("ci-checks") {
 			@settingsSectionHead("ci-checks", "CI checks") {
-				CI services GitStack asks to build a review's commit when a land needs its checks. Require their checks in the <span class="font-console-mono text-console-ink-80">[checks]</span> table of <span class="font-console-mono text-console-ink-80">.gitstack/policy.toml</span>.
+				if c.ScriptFileURL != "" {
+					CI services GitStack asks to build a review's commit when a land needs its checks. Required checks come from <a href={ templ.SafeURL(c.ScriptFileURL) } class="font-console-mono text-console-blue no-underline hover:underline" data-ci-policy-script>.gitstack/policy.star</a>, as <span class="font-console-mono text-console-ink-80">check(...)</span> requirements.
+				} else {
+					CI services GitStack asks to build a review's commit when a land needs its checks. Require their checks in the <span class="font-console-mono text-console-ink-80">[checks]</span> table of <span class="font-console-mono text-console-ink-80">.gitstack/policy.toml</span>.
+				}
 			}
 			if c.Notice != "" {
 				<div class={ setCalloutClass(ToneBlue) + " items-center" } role="status" data-ci-notice>
@@ -239,7 +247,11 @@ templ repoCIIntegration(c *RepoSettingsCI, in RepoSettingsCIIntegration) {
 			</div>
 		</form>
 	}
-	if !in.Required && in.PolicyName != "" {
+	if c.ScriptFileURL != "" && in.PolicyName != "" {
+		<p class="m-0 text-[13px] leading-[1.5] text-console-ink-65" data-ci-policy-hint>
+			Landing waits for this pipeline when <span class="font-console-mono text-console-ink-80">.gitstack/policy.star</span> asks for <span class="font-console-mono text-console-ink-80">{ `check("` + in.PolicyName + `")` }</span>.
+		</p>
+	} else if !in.Required && in.PolicyName != "" {
 		<p class="m-0 text-[13px] leading-[1.5] text-console-ink-65" data-ci-policy-hint>
 			Landing waits for this pipeline once <span class="font-console-mono text-console-ink-80">{ in.PolicyName }</span> is in <span class="font-console-mono text-console-ink-80">required</span> under <span class="font-console-mono text-console-ink-80">[checks]</span>.
 		</p>
