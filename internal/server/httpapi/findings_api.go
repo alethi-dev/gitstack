@@ -40,9 +40,10 @@ import (
 //	POST /api/v1/repos/{ns}/{name}/reviews/{review_id}/findings/dismiss    {"builder": "triage-bot", "check": "security", "key": "...", "as": "false_positive", "reason": "..."}
 //	POST /api/v1/repos/{ns}/{name}/reviews/{review_id}/findings/undismiss  {"builder": "triage-bot", "check": "security", "key": "..."}
 //
-// Nothing re-runs the review's policy.star on a dismissal yet: the
-// evaluation that reads findings (findings.Fill, findings.ScriptResult)
-// comes in a later stack.
+// A dismissal or a restore queues the review's stack for the planner
+// (queuePolicyEval), which evaluates policy.star again: the script reads
+// f.dismissed, f.dismissed_by and f.dismissed_as (findings.Fill) and
+// decides whether the dismissal counts.
 
 // WithFindingDismissals enables the finding dismissals API.
 func (s *Server) WithFindingDismissals(st *findings.Store) { s.dismissals = st }

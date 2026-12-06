@@ -172,6 +172,33 @@ func TestRenderSite_Table(t *testing.T) {
 	}
 }
 
+// A table inside a list item takes its frame in the item, in its place,
+// with the item's text around it kept in order.
+func TestRenderSite_TableInListItem(t *testing.T) {
+	out, err := RenderSite("1. Add a builder:\n\n   | Kind | Fields |\n   |---|---|\n   | Webhook | URL |\n\n   Then save.\n2. Next.\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out = strings.ReplaceAll(out, "\n", "")
+	want := `<li><p>Add a builder:</p>` +
+		`<div class="site-table"><div class="site-table-wide" data-minimap="table"><table>`
+	if !strings.Contains(out, want) {
+		t.Fatalf("missing %q in:\n%s", want, out)
+	}
+	for _, want := range []string{
+		`<div class="site-table-label">Kind</div><div class="site-table-value">Webhook</div>`,
+		`</div></div><p>Then save.</p></li>`,
+		`<li><p>Next.</p></li>`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	if strings.Count(out, "<table>") != 1 {
+		t.Errorf("want one table in:\n%s", out)
+	}
+}
+
 func TestRenderSite_Images(t *testing.T) {
 	out, err := RenderSite("![A map](/og/x.png)\n")
 	if err != nil {

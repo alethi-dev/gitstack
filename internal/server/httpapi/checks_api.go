@@ -73,7 +73,7 @@ func (s *Server) handleChecksAPI(w http.ResponseWriter, r *http.Request) {
 		Findings   []reportedFinding `json:"findings"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxResultBodyBytes)).Decode(&req); err != nil {
-		writeErr(w, 400, "bad_request", `body must be {"name": "...", "outcome": "pass|fail|running|cancelled|skipped", ...}`)
+		writeErr(w, 400, "bad_request", `body must be {"name": "...", "outcome": "pass|fail|running|cancelled|skipped|error", ...}`)
 		return
 	}
 	name := strings.TrimSpace(req.Name)
@@ -84,7 +84,7 @@ func (s *Server) handleChecksAPI(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 422, "invalid_check", "outcome error answers a check request")
 	case outcome != checks.OutcomeRunning && outcome != checks.OutcomePass && outcome != checks.OutcomeFail &&
 		outcome != checks.OutcomeCancelled && outcome != checks.OutcomeSkipped && outcome != checks.OutcomeError:
-		writeErr(w, 422, "invalid_check", "outcome must be running, pass, fail, cancelled or skipped")
+		writeErr(w, 422, "invalid_check", "outcome must be running, pass, fail, cancelled, skipped or error (error only with a request)")
 	case req.Request == "" && (req.Labels != nil || req.Findings != nil):
 		writeErr(w, 422, "invalid_check", "labels and findings answer a check request: name it in request")
 	case req.URL != "" && !webURL(req.URL):

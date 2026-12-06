@@ -3,6 +3,7 @@ package policyscript
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -31,7 +32,8 @@ func runPush(t *testing.T, src string, in PushInput) (Result, error) {
 func samplePush() PushInput {
 	return PushInput{
 		Ref: "refs/heads/main", Kind: PushBase, Before: "aaa", SHA: "bbb",
-		Pusher: Author{Handle: "dana", Agent: true},
+		Pusher:  Author{Handle: "dana", Agent: true},
+		Reviews: []PushReview{{ID: "R11", Author: Author{Handle: "sam"}}, {ID: "R12", Author: Author{Handle: "bot", Agent: true}}},
 		Change: Change{
 			Files:   []File{{Path: "ui/app.ts", Status: StatusModified, Added: 1}, {Path: "go.mod", Status: StatusModified}},
 			Commits: []Commit{{SHA: "bbb", Subject: "land R12"}},
@@ -74,12 +76,16 @@ func TestPushFields(t *testing.T) {
 		{`p.sha`, "bbb"},
 		{`p.pusher.handle`, "dana"},
 		{`str(p.pusher.agent)`, "True"},
+		{`",".join([r.id for r in p.reviews])`, "R11,R12"},
+		{`p.reviews[0].author.handle`, "sam"},
+		{`str([r.author.agent for r in p.reviews])`, "[False, True]"},
+		{`type(p.reviews[0])`, "push_review"},
 		{`p.commits[0].subject`, "land R12"},
 		{`",".join([f.path for f in p.files])`, "ui/app.ts,go.mod"},
 		{`str(p.files[0].diff().added_lines)`, `["x()"]`},
 		{`str(p.files[1].diff().added_lines)`, `[]`},
 		{`type(p)`, "push"},
-		{`str(dir(p))`, `["before", "commits", "files", "kind", "pusher", "ref", "sha"]`},
+		{`str(dir(p))`, `["before", "commits", "files", "kind", "pusher", "ref", "reviews", "sha"]`},
 	} {
 		t.Run(tt.expr, func(t *testing.T) {
 			res, err := runPush(t, "def review(r):\n    pass\ndef push(p):\n    return [check("+tt.expr+" or \"(empty)\")]\n", samplePush())
@@ -93,6 +99,7 @@ func TestPushFields(t *testing.T) {
 	}
 	for _, tt := range []struct{ name, expr, wantErr string }{
 		{"frozen", `p.files.append(1)`, "frozen"},
+		{"reviews frozen", `p.reviews.append(1)`, "frozen"},
 		{"no checks", `p.checks`, "push has no .checks field or method"},
 		{"diff over cap", `p.files[0].diff()`, "the push's diff is over the 1 MiB policy.star cap"},
 	} {
@@ -102,6 +109,27 @@ func TestPushFields(t *testing.T) {
 			_, err := runPush(t, "def review(r):\n    pass\ndef push(p):\n    "+tt.expr+"\n", in)
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) || !strings.HasPrefix(err.Error(), Path+":4:") {
 				t.Fatalf("err = %v, want %q at line 4", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+// p.reviews is empty for a direct push, and lists at most MaxPushReviews.
+func TestPushReviews(t *testing.T) {
+	src := "def review(r):\n    pass\ndef push(p):\n    return [check(str(len(p.reviews)))]\n"
+	direct := samplePush()
+	direct.Reviews = nil
+	many := samplePush()
+	many.Reviews = make([]PushReview, MaxPushReviews+5)
+	for _, tt := range []struct {
+		name string
+		in   PushInput
+		want string
+	}{{"direct push", direct, "0"}, {"land", samplePush(), "2"}, {"over the cap", many, fmt.Sprint(MaxPushReviews)}} {
+		t.Run(tt.name, func(t *testing.T) {
+			res, err := runPush(t, src, tt.in)
+			if err != nil || res.Requirements[0].Name != tt.want {
+				t.Fatalf("len(p.reviews) = %s, %v; want %s", js(res), err, tt.want)
 			}
 		})
 	}
@@ -175,6 +203,12 @@ func TestRunPushMemo(t *testing.T) {
 	if _, err := RunPush(canceledCtx, src, other); !errors.Is(err, context.Canceled) {
 		t.Errorf("another sha hit the memo: %v", err)
 	}
+	// The land's reviews are part of the key, apart from the change.
+	otherReviews := in
+	otherReviews.Reviews = []PushReview{{ID: "R13"}}
+	if _, err := RunPush(canceledCtx, src, otherReviews); !errors.Is(err, context.Canceled) {
+		t.Errorf("other reviews hit the memo: %v", err)
+	}
 	// A Key stands for the change, as for a review.
 	keyed := in
 	keyed.Key = "k"
@@ -212,6 +246,13 @@ func TestPushSubprocess(t *testing.T) {
 		if werr != nil || ev.Outcomes[i].Err != nil || !reflect.DeepEqual(ev.Outcomes[i].Result, want) {
 			t.Errorf("input %d: child %s, %v; in process %s, %v", i, js(ev.Outcomes[i]), ev.Outcomes[i].Err, js(want), werr)
 		}
+	}
+	// p.reviews crosses to the child in the frame.
+	readsReviews := []byte("def review(r):\n    pass\ndef push(p):\n    return [check(r.id + \":\" + r.author.handle + \":\" + str(r.author.agent)) for r in p.reviews]\n")
+	ev, err = sp.EvaluatePush(context.Background(), readsReviews, []PushInput{in})
+	if err != nil || len(ev.Outcomes) != 1 || ev.Outcomes[0].Err != nil || len(ev.Outcomes[0].Result.Requirements) != 2 ||
+		ev.Outcomes[0].Result.Requirements[1].Name != "R12:bot:True" {
+		t.Fatalf("child p.reviews = %s, %v", js(ev), err)
 	}
 	src := "def review(r):\n    pass\ndef push(p):\n    if p.ref == \"bomb\":\n        x = list(range(1 << 30))\n    return [check(p.ref)]\n"
 	ev, err = sp.EvaluatePush(context.Background(), []byte(src), []PushInput{{Ref: "a"}, {Ref: "bomb"}, {Ref: "b"}})

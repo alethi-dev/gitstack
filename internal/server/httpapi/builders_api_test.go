@@ -13,6 +13,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/cirequests"
 	"github.com/alethi-dev/gitstack/internal/server/connect"
 	"github.com/alethi-dev/gitstack/internal/server/connect/webhook"
+	"github.com/alethi-dev/gitstack/internal/server/integrations"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 )
 
@@ -100,18 +101,21 @@ func TestBuildersAPI(t *testing.T) {
 		t.Fatalf("the list shows a secret: %s", raw)
 	}
 
-	// Rename and retime; the old name is gone.
-	status, got = c.do(t, "PATCH", "test-token", base+"/triage-bot", map[string]any{"name": "triage", "timeout_minutes": 90})
-	if status != 200 || got["builder"].(map[string]any)["name"] != "triage" || got["builder"].(map[string]any)["timeout_minutes"] != float64(90) {
+	// A builder is never renamed: policy.star names it. Its own name and
+	// a new timeout are fine.
+	status, got = c.do(t, "PATCH", "test-token", base+"/triage-bot", map[string]any{"name": "triage"})
+	if errObj, _ := got["error"].(map[string]any); status != 422 || errObj["code"] != "rename_refused" ||
+		!strings.Contains(errObj["message"].(string), "remove it and add it again") {
+		t.Fatalf("rename = %d %v, want 422 rename_refused", status, got)
+	}
+	status, got = c.do(t, "PATCH", "test-token", base+"/triage-bot", map[string]any{"name": "triage-bot", "timeout_minutes": 90})
+	if status != 200 || got["builder"].(map[string]any)["name"] != "triage-bot" || got["builder"].(map[string]any)["timeout_minutes"] != float64(90) {
 		t.Fatalf("update = %d %v", status, got)
 	}
-	if status, _ := c.do(t, "PATCH", "test-token", base+"/triage-bot", map[string]any{"timeout_minutes": 10}); status != 404 {
-		t.Fatalf("update by the old name = %d, want 404", status)
+	if status, _ := c.do(t, "PATCH", "test-token", base+"/triage", map[string]any{"timeout_minutes": 10}); status != 404 {
+		t.Fatalf("update of a builder that doesn't exist = %d, want 404", status)
 	}
-	if status, got := c.do(t, "PATCH", "test-token", base+"/triage", map[string]any{"name": "bk"}); status != 409 {
-		t.Fatalf("rename onto a taken name = %d %v", status, got)
-	}
-	if status, got := c.do(t, "PATCH", "test-token", base+"/triage", map[string]any{"kind": "buildkite"}); status != 400 {
+	if status, got := c.do(t, "PATCH", "test-token", base+"/triage-bot", map[string]any{"kind": "buildkite"}); status != 400 {
 		t.Fatalf("a kind change = %d %v", status, got)
 	}
 	// New settings are validated again; a secret left out stays.
@@ -119,23 +123,75 @@ func TestBuildersAPI(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("settings update keeping the token = %d %v", status, got)
 	}
-	if status, got := c.do(t, "PATCH", "test-token", base+"/triage", map[string]any{"settings": map[string]string{"url": "ftp://x"}}); status != 422 {
+	if status, got := c.do(t, "PATCH", "test-token", base+"/triage-bot", map[string]any{"settings": map[string]string{"url": "ftp://x"}}); status != 422 {
 		t.Fatalf("bad settings update = %d %v", status, got)
 	}
-	status, got = c.do(t, "PATCH", "test-token", base+"/triage", map[string]any{"settings": map[string]string{"url": "https://ci2.example.com/hook"}})
+	status, got = c.do(t, "PATCH", "test-token", base+"/triage-bot", map[string]any{"settings": map[string]string{"url": "https://ci2.example.com/hook"}})
 	if status != 200 || got["builder"].(map[string]any)["remote"] != "https://ci2.example.com/hook" {
 		t.Fatalf("settings update = %d %v", status, got)
 	}
 
-	if status, _ := c.do(t, "DELETE", "test-token", base+"/triage", nil); status != 204 {
+	if status, _ := c.do(t, "DELETE", "test-token", base+"/triage-bot", nil); status != 204 {
 		t.Fatalf("delete = %d", status)
 	}
-	if status, _ := c.do(t, "DELETE", "test-token", base+"/triage", nil); status != 404 {
+	if status, _ := c.do(t, "DELETE", "test-token", base+"/triage-bot", nil); status != 404 {
 		t.Fatalf("second delete = %d, want 404", status)
 	}
 	if rec, _ := c.srv.repos.Get(context.Background(), "tester", "demo"); rec.CIIntegrations != 2 {
 		t.Fatalf("CIIntegrations = %d, want 2", rec.CIIntegrations)
 	}
+}
+
+// TestNewCredentialsClearBroken: a builder the service refused stays
+// broken through a timeout change or a save of the same settings, and new
+// credentials (settings that differ, or a new signing secret) clear it.
+func TestNewCredentialsClearBroken(t *testing.T) {
+	t.Parallel()
+	c := newCITestServer(t)
+	c.srv.ciConnectors["webhook"] = webhook.CI{PublicURL: "https://gitstack.test", AllowPrivate: true, AllowLoopback: true}
+	ctx := context.Background()
+	const base = "/api/v1/repos/tester/demo/builders"
+	if status, got := c.do(t, "POST", "test-token", base, map[string]any{"name": "hook", "kind": "webhook",
+		"settings": map[string]string{"url": "https://ci.example.com/hook"}}); status != 201 {
+		t.Fatalf("create = %d %v", status, got)
+	}
+	rec, _ := c.srv.repos.Get(ctx, "tester", "demo")
+	in, _ := c.srv.RepoBuilder(ctx, rec, "hook")
+	breakIt := func() {
+		t.Helper()
+		if err := c.srv.integrations.SetStatus(ctx, in.ID, integrations.StatusBroken, "the URL must use https"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status := func(want, wantDetail string) {
+		t.Helper()
+		got, _, err := c.srv.integrations.Get(ctx, in.ID)
+		if err != nil || got.Status != want || got.StatusDetail != wantDetail {
+			t.Fatalf("status = %q %q (%v), want %q %q", got.Status, got.StatusDetail, err, want, wantDetail)
+		}
+	}
+	breakIt()
+	for _, body := range []map[string]any{
+		{"timeout_minutes": 30},
+		{"settings": map[string]string{"url": "https://ci.example.com/hook"}},
+	} {
+		if code, got := c.do(t, "PATCH", "test-token", base+"/hook", body); code != 200 {
+			t.Fatalf("update %v = %d %v", body, code, got)
+		}
+		status(integrations.StatusBroken, "the URL must use https")
+	}
+	if code, got := c.do(t, "PATCH", "test-token", base+"/hook", map[string]any{"settings": map[string]string{"url": "https://ci2.example.com/hook"}}); code != 200 ||
+		got["builder"].(map[string]any)["status"] != integrations.StatusActive || got["builder"].(map[string]any)["status_detail"] != nil {
+		t.Fatalf("new URL = %d %v, want active", code, got)
+	}
+	status(integrations.StatusActive, "")
+
+	breakIt()
+	actor, _ := c.srv.users.ByHandle(ctx, "tester")
+	if _, err := c.srv.NewCIWebhookSecret(ctx, actor, rec, in.ID); err != nil {
+		t.Fatal(err)
+	}
+	status(integrations.StatusActive, "")
 }
 
 func TestChecksByBuilder(t *testing.T) {

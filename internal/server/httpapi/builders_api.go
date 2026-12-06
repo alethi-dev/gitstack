@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -30,13 +31,15 @@ import (
 //
 //	GET    /api/v1/repos/{ns}/{name}/builders
 //	POST   /api/v1/repos/{ns}/{name}/builders            {"name": "gha", "kind": "github", "settings": {"workflow": "ci.yml"}, "timeout_minutes": 60}
-//	PATCH  /api/v1/repos/{ns}/{name}/builders/{builder}  {"name": "...", "settings": {...}, "timeout_minutes": 30}
+//	PATCH  /api/v1/repos/{ns}/{name}/builders/{builder}  {"settings": {...}, "timeout_minutes": 30}
 //	DELETE /api/v1/repos/{ns}/{name}/builders/{builder}
 //	POST   /api/v1/repos/{ns}/{name}/builders/{builder}/test  (webhook builders: a signed test delivery)
 //
 // Creating one answers its signing secret (buildkite, webhook) and its
 // token, the only time they are shown; the integrations API's
-// webhook_secret and fetch_token make new ones by the builder's id.
+// webhook_secret and fetch_token make new ones by the builder's id. A
+// builder's name never changes, since policy.star refers to builders by
+// name: renaming one is deleting it and adding another.
 func (s *Server) registerBuilderRoutes(r chi.Router) {
 	r.With(s.requireAuthPerm(authz.PermAdmin)).Get("/builders", s.handleBuildersList)
 	r.With(s.requireAuthPerm(authz.PermAdmin)).Post("/builders", s.handleBuildersCreate)
@@ -290,6 +293,8 @@ func (s *Server) CreateBuilder(ctx context.Context, actor *users.User, rec *regi
 
 // BuilderUpdate is what an owner changes on a builder; nil fields stay.
 type BuilderUpdate struct {
+	// Name, when set, must be the builder's own: a builder is never
+	// renamed (errRenameBuilder).
 	Name    *string
 	Timeout *time.Duration
 	// Settings, when set, are the connector's setup fields again, checked
@@ -297,8 +302,17 @@ type BuilderUpdate struct {
 	Settings map[string]string
 }
 
-// UpdateBuilder changes rec's builder named name: its name, its timeout,
-// its settings (validated again by its connector), audited.
+// errRenameBuilder refuses a new name for a builder: policy.star names
+// builders in check(by = ...), so a rename would leave its checks with
+// nothing to run them.
+var errRenameBuilder = builderErr(422, "rename_refused",
+	"A builder's name can't be changed, since policy.star refers to it. To rename one, remove it and add it again.", "name")
+
+// UpdateBuilder changes rec's builder named name: its timeout and its
+// settings (validated again by its connector), audited. Settings that
+// differ from the stored ones are new credentials (a token, URL or
+// workflow), so they clear a broken builder's status. Its name never
+// changes (errRenameBuilder).
 func (s *Server) UpdateBuilder(ctx context.Context, actor *users.User, rec *registry.Repo, name string, u BuilderUpdate) (BuilderView, error) {
 	in, err := s.RepoBuilder(ctx, rec, name)
 	if err != nil {
@@ -308,14 +322,14 @@ func (s *Server) UpdateBuilder(ctx context.Context, actor *users.User, rec *regi
 	if !ok {
 		return BuilderView{}, builderErr(422, "unknown_kind", "This server has no builder of kind "+in.Kind+".", "kind")
 	}
-	newName, timeout := in.Name, in.Timeout
-	if u.Name != nil {
-		newName = *u.Name
+	if u.Name != nil && *u.Name != in.Name {
+		return BuilderView{}, errRenameBuilder
 	}
+	timeout := in.Timeout
 	if u.Timeout != nil {
 		timeout = *u.Timeout
 	}
-	if err := checkBuilderFields(newName, timeout); err != nil {
+	if err := checkBuilderFields(in.Name, timeout); err != nil {
 		return BuilderView{}, err
 	}
 	changed := map[string]any{}
@@ -339,6 +353,10 @@ func (s *Server) UpdateBuilder(ctx context.Context, actor *users.User, rec *regi
 		if err != nil {
 			return BuilderView{}, err
 		}
+		newCreds := v.RemoteID != in.RemoteID || !maps.Equal(v.Settings, in.Settings)
+		for k, sec := range secrets {
+			newCreds = newCreds || sec != in.Secrets[k]
+		}
 		if err := s.integrations.SetConfig(ctx, in.ID, v.Settings, v.RemoteID); errors.Is(err, integrations.ErrDuplicate) {
 			return BuilderView{}, builderErr(409, "already_connected", "This repository already has a builder for "+v.RemoteID+".", "")
 		} else if err != nil {
@@ -353,14 +371,17 @@ func (s *Server) UpdateBuilder(ctx context.Context, actor *users.User, rec *regi
 			}
 		}
 		changed["remote"] = v.RemoteID
+		if newCreds {
+			if err := s.clearBroken(ctx, in); err != nil {
+				return BuilderView{}, err
+			}
+		}
 	}
-	if newName != in.Name || timeout != in.Timeout {
-		if err := s.integrations.SetBuilder(ctx, in.ID, newName, timeout); errors.Is(err, integrations.ErrNameTaken) {
-			return BuilderView{}, builderErr(409, "name_taken", "This repository already has a builder named "+newName+".", "name")
-		} else if err != nil {
+	if timeout != in.Timeout {
+		if err := s.integrations.SetBuilder(ctx, in.ID, in.Name, timeout); err != nil {
 			return BuilderView{}, err
 		}
-		changed["name"], changed["timeout_minutes"] = newName, int(timeout/time.Minute)
+		changed["timeout_minutes"] = int(timeout / time.Minute)
 	}
 	got, ok, err := s.integrations.Get(ctx, in.ID)
 	if err != nil {
@@ -370,7 +391,7 @@ func (s *Server) UpdateBuilder(ctx context.Context, actor *users.User, rec *regi
 		return BuilderView{}, integrations.ErrNotFound
 	}
 	if len(changed) > 0 {
-		changed["repo"], changed["integration"], changed["was"] = rec.QualifiedName(), in.ID, in.Name
+		changed["repo"], changed["integration"], changed["name"] = rec.QualifiedName(), in.ID, in.Name
 		s.RecordAuditAs(ctx, actor.ULID, "builder.update", "repo", rec.ID, changed)
 	}
 	return s.builderView(ctx, ci, got), nil
@@ -466,7 +487,7 @@ func (s *Server) handleBuildersCreate(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleBuildersUpdate(w http.ResponseWriter, r *http.Request) {
 	var req builderBody
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil || req.Kind != "" {
-		writeErr(w, 400, "bad_request", `body must be {"name": "...", "settings": {...}, "timeout_minutes": 60}; a builder's kind never changes`)
+		writeErr(w, 400, "bad_request", `body must be {"settings": {...}, "timeout_minutes": 60}; a builder's kind never changes`)
 		return
 	}
 	var u BuilderUpdate

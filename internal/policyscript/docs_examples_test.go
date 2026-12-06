@@ -76,11 +76,13 @@ func TestDocsExamplesRun(t *testing.T) {
 	}
 }
 
-// docsPushInputs are a land on the default branch and a release tag.
+// docsPushInputs are a land of two reviews on the default branch, one an
+// agent's, and a release tag.
 func docsPushInputs() []PushInput {
 	files := []File{{Path: "internal/auth/session.go", Status: "modified", Added: 3, Size: 900}}
 	return []PushInput{
-		{Ref: "refs/heads/main", Kind: PushBase, Before: "a1", SHA: "b2", Pusher: Author{Handle: "dana"}, Change: Change{Files: files}},
+		{Ref: "refs/heads/main", Kind: PushBase, Before: "a1", SHA: "b2", Pusher: Author{Handle: "dana"}, Change: Change{Files: files},
+			Reviews: []PushReview{{ID: "R40", Author: Author{Handle: "sam"}}, {ID: "R41", Author: Author{Handle: "dana", Agent: true}}}},
 		{Ref: "refs/tags/v1.4.0", Kind: PushTag, SHA: "b2", Pusher: Author{Handle: "dana", Agent: true}},
 	}
 }

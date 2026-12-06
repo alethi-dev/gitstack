@@ -18,6 +18,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/jobs"
 	"github.com/alethi-dev/gitstack/internal/server/pushpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 )
 
 // push(p) on ref updates (docs/design/2026-12-05-policy-star-checks.md,
@@ -172,6 +173,9 @@ func (s *Server) runPushPolicy(ctx context.Context, e pushpolicy.Evaluation) (pu
 	if err != nil {
 		return e, err
 	}
+	if in.Reviews, err = s.landedReviews(ctx, rec, e, in.Commits); err != nil {
+		return e, err
+	}
 	res, err := policyscript.RunPush(ctx, src, in)
 	var perr *policyscript.Error
 	switch {
@@ -262,6 +266,60 @@ func (s *Server) pushInput(ctx context.Context, rec *registry.Repo, e pushpolicy
 	in.Change = change
 	return in, nil
 }
+
+// landedReviews is p.reviews for e: for a land, the reviews its commits
+// (commits, oldest first, else e's commit alone) came in through, lowest
+// first, each with its author as r.author reads it; nil for a direct
+// push. It reads at most maxLandLookups commits.
+func (s *Server) landedReviews(ctx context.Context, rec *registry.Repo, e pushpolicy.Evaluation, commits []policyscript.Commit) ([]policyscript.PushReview, error) {
+	if e.Cause != pushpolicy.CauseLand || s.reviews == nil {
+		return nil, nil
+	}
+	shas := make([]string, 0, len(commits))
+	for _, c := range commits {
+		shas = append(shas, c.SHA)
+	}
+	if len(shas) == 0 {
+		shas = []string{e.Commit}
+	}
+	shas = shas[:min(len(shas), maxLandLookups)]
+	resolve := func(ulid string) (string, string, bool) {
+		if s.users == nil {
+			return "", "", false
+		}
+		u, ok := s.users.ByULID(ctx, ulid)
+		if !ok || u == nil {
+			return "", "", false
+		}
+		return u.ULID, u.Handle, true
+	}
+	var out []policyscript.PushReview
+	seen := map[string]bool{}
+	for _, sha := range shas {
+		cr, err := s.reviews.ReviewForCommit(ctx, rec.RepoID(), sha)
+		if errors.Is(err, gitserver.ErrReviewNotFound) || errors.Is(err, gitserver.ErrUnknownRev) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		rev := cr.Record.Review
+		if seen[rev.ReviewID] {
+			continue
+		}
+		seen[rev.ReviewID] = true
+		in := reviewpolicy.ScriptInput(&rev, policyscript.Change{}, nil, resolve)
+		out = append(out, policyscript.PushReview{ID: rev.ReviewID, Author: in.Author})
+		if len(out) == policyscript.MaxPushReviews {
+			break
+		}
+	}
+	return out, nil
+}
+
+// maxLandLookups caps the commits landedReviews looks up: a rebase land
+// of a long stack brings each review's commits.
+const maxLandLookups = 5000
 
 // pusherHandle is the handle of the account that moved a ref, "" for the
 // server or an integration.

@@ -129,8 +129,9 @@ func resultLabels(spec connect.CheckSpec, reported []string) ([]string, error) {
 }
 
 // resultFindings is reported within the limits, with every text cleaned
-// as a script's text is (policyscript.TextBytes), or a refusal saying
-// which limit it breaks.
+// as a script's text is (policyscript.TextBytes; a detail keeps its line
+// breaks, policyscript.LinesBytes), or a refusal saying which limit it
+// breaks.
 func resultFindings(reported []reportedFinding) ([]checks.Finding, error) {
 	if len(reported) > maxResultFindings {
 		return nil, &resultRefusal{422, "invalid_result", fmt.Sprintf("a result carries at most %d findings", maxResultFindings)}
@@ -163,7 +164,7 @@ func resultFindings(reported []reportedFinding) ([]checks.Finding, error) {
 			Path:     policyscript.TextBytes(f.Path, maxFindingPath),
 			Line:     f.Line,
 			Message:  policyscript.TextBytes(strings.TrimSpace(f.Message), maxFindingMessage),
-			Detail:   policyscript.TextBytes(f.Detail, maxFindingDetail),
+			Detail:   policyscript.LinesBytes(f.Detail, maxFindingDetail),
 		})
 	}
 	return out, nil

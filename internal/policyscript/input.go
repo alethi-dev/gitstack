@@ -122,8 +122,9 @@ func reviewAttrs(in Input) starlark.StringDict {
 	}
 }
 
-// newPush builds p: the ref update, who pushed it, and its commits and
-// files with their diffs, capped as a review's are.
+// newPush builds p: the ref update, who pushed it, the reviews a land
+// landed, and its commits and files with their diffs, capped as a
+// review's are.
 func newPush(in PushInput) *object {
 	overCap := in.DiffOverCap || diffBytes(in.Diffs) > MaxDiffBytes
 	commits := make([]starlark.Value, len(in.Commits))
@@ -134,12 +135,21 @@ func newPush(in PushInput) *object {
 	for i, f := range in.Files {
 		files[i] = fileValue(f, "push", true, overCap, in.Diffs)
 	}
+	landed := in.Reviews[:min(len(in.Reviews), MaxPushReviews)]
+	reviews := make([]starlark.Value, len(landed))
+	for i, r := range landed {
+		reviews[i] = newObject("push_review", starlark.StringDict{
+			"id":     starlark.String(r.ID),
+			"author": authorValue(r.Author),
+		})
+	}
 	p := newObject("push", starlark.StringDict{
 		"ref":     starlark.String(in.Ref),
 		"kind":    starlark.String(in.Kind),
 		"before":  starlark.String(in.Before),
 		"sha":     starlark.String(in.SHA),
 		"pusher":  authorValue(in.Pusher),
+		"reviews": starlark.NewList(reviews),
 		"commits": starlark.NewList(commits),
 		"files":   starlark.NewList(files),
 	})

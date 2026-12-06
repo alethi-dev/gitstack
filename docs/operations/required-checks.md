@@ -4,38 +4,48 @@ GitStack gates landing on checks reported for the exact commit at the top of
 the batch being landed. Failing, running, and not-yet-reported checks all block
 landing. Results for older patchsets do not count.
 
-The required checks are the `check(name)` requirements `.gitstack/policy.star`
-on the default branch returns for each review (see
-[landing-policy.md](landing-policy.md), which also covers approvals): a land
-needs the union of the names its batch's reviews ask for. Without a
-`policy.star` no checks are required. The `[checks]` and `[ci]` tables of
-`.gitstack/policy.toml`, and `.gitstack/checks.toml`, are retired and make the
-policy invalid; the error names the `policy.star` spelling of each key.
+## Checks run only when policy.star asks
+
+`.gitstack/policy.star` on the default branch is the one place that says
+which checks run and which gate (see [landing-policy.md](landing-policy.md),
+which also covers approvals). A `check(name)` that `review(r)` or
+`always(r)` returns both requires the check and asks a builder to run it;
+a land needs the union of the checks its batch's reviews ask for.
+`push(p)` asks for checks on every other ref update: the base branch after
+a land, tags, other branches. Nothing else starts a check: no workflow
+trigger, no mirror push and no setting. Without a `policy.star`, no checks
+run and none are required. The `[checks]`, `[ci]` and `[landing]` tables
+of `.gitstack/policy.toml`, and `.gitstack/checks.toml`, are retired and
+make the policy invalid; the error names the `policy.star` spelling of
+each key.
 
 ```python
 # .gitstack/policy.star
 def review(r):
-    return [check("Build"), check("Test")]
+    return [check("build", by = "gha"), check("test", by = "gha")]
+
+def push(p):
+    if p.kind == "base":
+        return [check("build", by = "gha", on_fail = "revert")]
+    return []
 ```
 
 A check the script names is enforced whether or not the repo has CI or a
-mirror. The gate is on when some review asks for a check. `policy.star` is
-owner-controlled: a review that changes it needs an owner's LGTM.
+mirror. `policy.star` is owner-controlled: a review that changes it needs an
+owner's LGTM.
 
 Check names are exact. When a workflow adds, removes, or renames a required
 check, update the policy in coordination with the workflow change. Otherwise the
 old or new name remains missing and landing stays blocked.
 
-Only a result that answers a request GitStack sent counts (next section), so
-a workflow needs no `push` trigger: the builder dispatches it. Results arrive
-asynchronously, so a tip reads `checks_pending` while its checks are asked
-for and running, and then succeeds or fails.
+Results arrive asynchronously, so a tip reads `checks_pending` while its
+checks are asked for and running, and then succeeds or fails.
 
 ## Asking builders for checks
 
-GitStack asks the repo's builders (the repo's Builders
-settings) for the checks `policy.star` wants, and runs the script again in
-the background whenever a stack's reviews or ready line move:
+GitStack asks the repo's builders (the repo's Builders settings) for the
+checks `policy.star` wants, and runs the script again in the background
+whenever a stack's reviews or ready line move:
 
 - A batch check (the default) is asked for once, on the tip of the stack's
   ready line: the union of every ready review's checks, one request per
@@ -48,29 +58,59 @@ the background whenever a stack's reviews or ready line move:
 - A draft review, above the ready line, asks for nothing.
 - A land below the line asks for its reviews' batch checks on its own top
   tip, and is refused `checks_started` until they report.
+- A `push(p)` check is asked for on the pushed sha. Auto-revert reads the
+  base branch's `push(p)` checks with `on_fail = "revert"`.
 - A request no ready review wants any more is cancelled. After a move down
   of the line, GitStack waits out the undo window (5 minutes) first, so an
   undo cancels nothing.
 
 `check(name, by = "builder")` names the builder to ask. With no `by`, a repo
-with one builder asks it; a repo with none or several asks no one, and the
-check stays missing until something reports it.
+with one builder asks it, and a repo with several asks none. A `by` naming
+no builder, or a repo with no builder, reads "policy broken" and the check
+can't be met.
 
 `gs checks run [R<n>]` or the review page's Run checks evaluates the stack
 at once and asks for whatever is not asked for yet. `gs submit` waits for
 the checks it asked for (or that are still running) and lands once they
-pass; `--no-wait` returns at once.
+pass; `--no-wait` returns at once. `gs checks <rev>` shows a commit's
+checks, for `push(p)` checks where there is no review.
+
+## Only requested results gate
+
+A result counts only if it answers a request GitStack sent: from the
+builder the script named, for the request's commit and one of the checks
+it lists, from the run that request started. Runs started any other way
+(a workflow's own `push` or `pull_request` trigger, a run by hand, a
+fork's workflows, a CI app GitStack never asked) show on the review as
+other checks and never meet or fail a requirement. Commit statuses don't
+answer requests either.
+
+## GitHub Actions
+
+A GitHub Actions builder names one workflow, which GitStack starts with
+`workflow_dispatch`. For each request it pushes a branch named
+`gitstack/ci/<request id>` to the GitHub mirror, holding exactly the
+commit the request is for, and dispatches the workflow on that branch
+with the inputs `request`, `checks` (a JSON list), `target` and `review`.
+The workflow sets `run-name: gitstack ${{ inputs.request }}`, which is how
+GitStack ties a run to its request, and each job runs only when `checks`
+lists it. GitStack deletes the branch once the request is done, cancelled
+or expired.
+
+A workflow needs no `push` trigger, and any it keeps must leave out
+`gitstack/ci/**`: a run a trigger started answers no request. The user
+guide's builders page has the full workflow.
 
 This repository's `.github/workflows/ci.yml` has no `push` trigger. Its
-builder, `gha`, dispatches it with the request's `checks` list, and each job
-runs only when the list names it. A run by hand with no `checks` input runs
-the default set (every Go job, plus `e2e` and `vulncheck` on `main`). How
-the repo moved to this is in [policy-star-rollout.md](policy-star-rollout.md).
+builder, `gha`, dispatches it with the request's `checks` list. A run by
+hand with no `checks` input runs the default set (every Go job, plus `e2e`
+and `vulncheck` on `main`). How the repo moved to this, and what to do when
+the order goes wrong, is in [policy-star-rollout.md](policy-star-rollout.md).
 
-GitHub may not have the tip yet. GitStack accepts a push, then mirrors it
-to GitHub from a queue, so right after a push, a rebase or a land restack
-the branch can be ahead of GitHub for a few seconds. CI cannot report on a
-commit GitHub does not have, so the land gate tells two cases apart:
+On a repo mirrored to GitHub, a land refused `checks_missing` also reads
+the mirror. GitStack accepts a push, then mirrors it to GitHub from a
+queue, so right after a push, a rebase or a land restack the branch can be
+ahead of GitHub for a few seconds. The land gate tells two cases apart:
 
 - `mirror_pending` (409): a push of exactly this tip to GitHub is queued or
   running. The details carry `review_id`, `forge_sha` and `mirror_sha`.
@@ -92,48 +132,31 @@ older server,
 minute for a fresh tip and reports at once when the last push failed, the
 branch moved on GitHub, or the tip is older than a few minutes.
 
-## Checks from forks
+## Lanes and pull requests from forks
 
-A required check counts only when the repository's own CI reported it: a
-GitHub check run whose check suite ran on a branch of the repository (a push
-to a mirrored branch, a `gitstack/ci/R<n>` branch, the base branch after a
-land, a pull request from a branch of the repository), or a CI service
-GitStack asked to build. A pull request from a fork runs the fork's own
-workflow files, so its author decides what its jobs report. For GitHub
-Actions, GitStack looks up the workflow run behind the check suite and counts
-its runs only when the run's head repository is this repository. A fork's
-`pull_request` and `pull_request_target` runs never count, and a run it can't
-look up counts as a fork's. Runs from other CI apps count unless their check
-suite names no branch or a pull request from another repository; GitStack
-trusts what those apps report, as it trusts commit statuses. Not covered: a
-private repository that gives fork pull request workflows write tokens, and a
-CI app that builds a fork with the fork's own config. A fork's runs still show
-on the review as other checks, but never pass or fail a required one, and they
-never replace the repository's own run of the same check on the same commit.
+A contributor's lane, and a pull request from a fork, ask the builders for
+nothing on their own: a builder runs the contributor's code only after a
+writer reads the change and approves CI on its review (`gs review ci R<n>`,
+or Approve CI on its page). The builders then run the checks `policy.star`
+asks for on that exact tip, and those results count. A change to CI setup
+files has to be confirmed first, and a new patchset needs a new approval.
+Approving runs the contributor's code on the repo's builders with their
+secrets. A fork's own workflow runs answer no request, so they never count.
 
-Commit statuses (the older statuses API) carry no such information and count
-as before.
-
-A pull request from a fork meets its required checks the way a contributor's
-lane does: a writer reads the change, then approves CI on the pull request's
-review (`gs review ci R<n>`, or Approve CI on its page). GitStack pushes that
-exact tip to the mirror as `gitstack/ci/R<n>`, where the repository's own
-workflows run on it, and those runs count. A change to CI setup files has to
-be confirmed first, and a new patchset needs a new approval. Approving runs
-the contributor's code in the repository's workflows with its secrets, as on a
-lane. Connected CI services build the approved tip too.
+A review that changes `policy.star` gets the extra checks its own script
+asks for as advisory checks, which never gate. A contributor's lane gets
+none.
 
 ## Stacked reviews
 
-GitHub normally runs CI only for the mirrored branch head. In a stack, that is
-the top review tip, not each lower review tip. Bare `gs submit` keeps its
-incremental behavior and targets only the bottom review. If that lower tip was
-not tested, it refuses instead of silently landing more reviews.
-
-Submit the boundary CI actually tested with `gs submit R<n>`, which lands the
-bottom-up prefix through that review, or use `gs submit --stack` to land the
-whole stack at its tested top boundary. When GitStack can see a green upper
-boundary, the refusal prints the exact command to use.
+Batch checks run on the ready line's tip and count for every review below
+it, so a ready stack lands at its tip with one set of results. A land of a
+lower prefix (`gs submit R<n>` below the tip, or bare `gs submit`, which
+targets only the bottom review) needs results on its own top tip:
+GitStack asks the builders for them there and answers `checks_started`,
+and `gs submit` waits and lands once they pass. When an upper review's tip
+already passed, the refusal names it, so `gs submit R<n>` through that
+review, or `gs submit --stack`, lands at the tested boundary.
 
 Repository owners and site admins can use `gs submit --skip-checks` for an
 emergency. The override bypasses only the check gate. Approval, stack order,

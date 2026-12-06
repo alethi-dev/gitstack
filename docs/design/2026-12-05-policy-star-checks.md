@@ -298,7 +298,8 @@ jobs:
 | `p.ref`, `p.kind` | The ref, and `base`, `branch` or `tag` |
 | `p.before`, `p.sha` | Old and new commit |
 | `p.commits`, `p.files` | As on `r`, for the update; `f.diff()` capped as on reviews |
-| `p.pusher` | Handle and `agent`, or the land's reviews for a land |
+| `p.pusher` | Handle and `agent` of the account that moved the ref (the landing account for a land) |
+| `p.reviews` | The land's reviews, lowest first, each with `id` and `author` (`.handle`, `.agent`); empty for a direct push |
 
 It returns only `check()`s. A `push(p)` that fails shows "policy broken"
 on the ref and runs nothing; auto-revert never fires on it.
@@ -501,6 +502,9 @@ On top of the current stack, landing as one batch:
 - The reference agent reads a check's prompt from the review's base (a
   push's old commit), never the target, so a review can't rewrite the
   prompt that judges it. It is Apache-2.0, so people can copy it.
+- `p.pusher` stays the account that moved the ref, the landing account
+  for a land, and a land's reviews are `p.reviews`, each with `id` and
+  `author`; a direct push has none (2026-12-05).
 
 ## Later
 

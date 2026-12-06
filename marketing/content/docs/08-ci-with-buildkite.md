@@ -396,8 +396,8 @@ started.
 
 If Buildkite refuses the API token (it was revoked, or lost its scopes),
 the builder shows as **broken**, its checks have no result, and a land
-names it. Remove the builder and add it again with a new API token.
-**Remove builder** removes it, its token and the checks it reported.
+names it. Paste a new API token with **Edit** on the builder and save:
+GitStack checks it with Buildkite, and the builder is ok again.
 
 ### Self-hosting
 

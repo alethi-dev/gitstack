@@ -59,7 +59,7 @@ func TestMirrorAlertGuidanceByError(t *testing.T) {
 		// GH006 can mention permissions; it must still read as branch
 		// protection, with the two ways out.
 		{"protected", "remote: error: GH006: Protected branch update failed for refs/heads/main. You're not authorized to push to this branch; permission denied", "GitHub's branch protection on main refuses GitStack's pushes"},
-		{"ruleset", "remote: error: GH013: Repository rule violations found for refs/heads/main.", ".gitstack/policy.toml"},
+		{"ruleset", "remote: error: GH013: Repository rule violations found for refs/heads/main.", "check() in .gitstack/policy.star"},
 		{"other", "connection reset by peer", "Last mirror push failed:"},
 	}
 	for _, tc := range cases {

@@ -44,7 +44,8 @@ func TestChecksAPIAnswersCheckRequests(t *testing.T) {
 		return c.do(t, "POST", token, path, body)
 	}
 	finding := func(key string) map[string]any {
-		return map[string]any{"key": key, "severity": "high", "path": "db/q.go", "line": 42, "message": "Query\nfrom input\x1b[2J", "detail": "d"}
+		return map[string]any{"key": key, "severity": "high", "path": "db/q.go", "line": 42, "message": "Query\nfrom input\x1b[2J",
+			"detail": "Built from r.URL:\r\n\tq := \"SELECT \" + id\x1b[2J\u202e"}
 	}
 	for _, tc := range []struct {
 		body   map[string]any
@@ -66,6 +67,11 @@ func TestChecksAPIAnswersCheckRequests(t *testing.T) {
 			t.Errorf("post %v = %d %v, want %d %s", tc.body, status, got, tc.status, tc.code)
 		}
 	}
+	// The outcome refusal names every outcome the API takes, error too.
+	if status, got := post(map[string]any{"name": "triage", "outcome": "green"}); status != 422 ||
+		got["error"].(map[string]any)["message"] != "outcome must be running, pass, fail, cancelled, skipped or error (error only with a request)" {
+		t.Errorf("unknown outcome = %d %v", status, got)
+	}
 	many := make([]map[string]any, 101)
 	for i := range many {
 		many[i] = finding(fmt.Sprint(i))
@@ -86,7 +92,8 @@ func TestChecksAPIAnswersCheckRequests(t *testing.T) {
 		t.Fatalf("result = %v %v", ok, err)
 	}
 	if res.Outcome != checks.OutcomePass || fmt.Sprint(res.Labels) != "[docs-only]" || len(res.Findings) != 1 || res.Summary != "Docs only" ||
-		res.Findings[0].Message != "Query from input�[2J" || res.Findings[0].Line != 42 || res.IntegrationID != id {
+		res.Findings[0].Message != "Query from input�[2J" || res.Findings[0].Line != 42 || res.IntegrationID != id ||
+		res.Findings[0].Detail != "Built from r.URL:\n\tq := \"SELECT \" + id�[2J�" {
 		t.Fatalf("result = %+v", res)
 	}
 	rows, _ := c.checks.ChecksForCommits(ctx, "tester", "demo", []string{main})

@@ -272,8 +272,9 @@ diff:
 | `detail` | The rest: the risk, and what to do about it. |
 
 GitStack cleans findings and summaries as it cleans a script's text:
-control characters become `�`, and line breaks and tabs become spaces,
-in a detail too. Any writer can dismiss a finding, and the script decides whose
+control characters and text-direction controls become `�`. A detail keeps
+its line breaks and tabs; in a message, summary, key or path they become
+spaces. Any writer can dismiss a finding, and the script decides whose
 dismissals count (see
 [Writing an agent check](/docs/writing-an-agent-check#dismissals)).
 

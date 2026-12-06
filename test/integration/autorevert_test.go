@@ -448,6 +448,33 @@ func TestAutorevert(t *testing.T) {
 		}
 	})
 
+	t.Run("push(p) reads a land's reviews in p.reviews", func(t *testing.T) {
+		named := starOf(`check("build")`) + "\ndef push(p):\n    if p.kind == \"base\":\n" +
+			"        return [check(\"landed:\" + \",\".join([r.id + \"/\" + r.author.handle + \"/\" + str(r.author.agent) for r in p.reviews]))]\n" +
+			"    return []\n"
+		r := newARRepo(t, srv, secret, "ar-reviews", named)
+		landedName := func(sha string) string {
+			t.Helper()
+			var got struct {
+				Requested []arRequested `json:"requested"`
+			}
+			waitForCondition(t, 20*time.Second, "push(p) request on "+sha[:8], func() bool {
+				apiGetTo(t, srv, srv.token, "/repos/prsync/"+r.name+"/commits/"+sha+"/checks", &got)
+				return len(got.Requested) > 0
+			})
+			return got.Requested[0].Name
+		}
+		one, oneSHA := r.land("one.txt", "reviews: one")
+		if got := landedName(oneSHA); got != "landed:"+one+"/prsync/False" {
+			t.Fatalf("squash land's check = %q, want landed:%s/prsync/False", got, one)
+		}
+		// A rebase land brings two commits of one review: it lists once.
+		two, twoSHA := r.landRebase("reviews: two commits", "two-a.txt", "two-b.txt")
+		if got := landedName(twoSHA); got != "landed:"+two+"/prsync/False" {
+			t.Fatalf("rebase land's check = %q, want landed:%s/prsync/False", got, two)
+		}
+	})
+
 	t.Run("a failing run no request asked for never reverts", func(t *testing.T) {
 		r := newARRepo(t, srv, secret, "ar-unrequested", checks)
 		_, good := r.land("good.txt", "autorevert: good change")

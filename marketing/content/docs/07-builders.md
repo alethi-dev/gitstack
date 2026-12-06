@@ -132,7 +132,7 @@ default branch's `policy.star` asks it for:
 | **ok** | The last request reached the builder. |
 | **no deliveries** | GitStack hasn't sent it anything yet. |
 | **last delivery failed** | The last request didn't reach it. The row shows the error and when. |
-| **broken** | The service refused the builder's credentials, such as a revoked Buildkite token. GitStack sends it nothing more. Remove it and add it again with new credentials. |
+| **broken** | The service refused the builder's credentials, such as a revoked Buildkite token. Give it new ones with **Edit** (a new API token, URL or workflow) or **New secret**, and the builder is ok again with its error cleared. Saving the same settings or a new timeout leaves it broken. |
 
 A webhook builder has **Send test**, which posts a signed delivery with
 `"event": "test"` to its URL and shows the status the URL answered.

@@ -389,10 +389,24 @@ type PushInput struct {
 	Kind   string `json:"kind"`
 	Before string `json:"before,omitempty"`
 	SHA    string `json:"sha"`
-	// Pusher is who pushed; for a land, the landing account.
+	// Pusher is the account that moved the ref; for a land, the landing
+	// account.
 	Pusher Author `json:"pusher"`
+	// Reviews are the reviews a land landed, lowest first; empty for a
+	// direct push. push(p) reads at most MaxPushReviews of them.
+	Reviews []PushReview `json:"reviews,omitempty"`
 	Change
 }
+
+// PushReview is one review a land landed, as p.reviews lists it.
+type PushReview struct {
+	ID     string `json:"id"`
+	Author Author `json:"author"`
+}
+
+// MaxPushReviews caps p.reviews: a land of more reviews lists its lowest
+// MaxPushReviews.
+const MaxPushReviews = 1000
 
 // Ref kinds (PushInput.Kind).
 const (

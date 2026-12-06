@@ -199,9 +199,24 @@ a push: who may push which refs is for permissions and `gs tag`.
 | `p.kind` | string | `"base"` (the default branch), `"branch"` or `"tag"`. |
 | `p.before` | string | The old commit; `""` for a new ref. |
 | `p.sha` | string | The new commit. |
-| `p.pusher` | author | Who pushed, or who landed. |
+| `p.pusher` | author | The account that moved the ref: who pushed, or who landed. |
+| `p.reviews` | list | For a land, the reviews it landed, lowest first, each with `id` and `author` (an author, as `r.author`). Empty for a direct push. |
 | `p.commits` | list of commit | The update's commits, oldest first. |
 | `p.files` | list of file | The files the update changes. `diff()` works as on reviews. |
+
+```python
+def review(r):
+    return [check("build")]
+
+def push(p):
+    if p.kind != "base":
+        return []
+    reqs = [check("build", on_fail = "revert")]
+    # Run the slow suite after a land that brings an agent's review.
+    if any([rv.author.agent for rv in p.reviews]):
+        reqs.append(check("e2e"))
+    return reqs
+```
 
 A new branch's commits and files are counted from where it leaves the
 default branch. A deleted ref, a stack's own branch, a lane and the
@@ -387,6 +402,7 @@ showing it anywhere:
 | `n` in `lgtms(n)` | 0 to 10 |
 | Requirements per result, nested ones included | 1,000 |
 | Unfinished checks read per run | 1,000 |
+| Reviews in `p.reviews` (a land of more lists its lowest 1,000) | 1,000 |
 | Handles in one `group()` | 1,000 |
 | Group handles per result, every requirement's groups counted | 10,000 |
 | Text per result: messages, paths, details, reasons and handles | 256 KiB |
@@ -500,8 +516,8 @@ review. It prints what each review needs, blocks and warns on, tagging
 `always(r)`'s requirements `(always)`, and what the script printed. Checks
 read as `state = "none"`, so a script that reads one prints
 `provisional: waits on triage`. With `--push`, it runs `push(p)` for that
-branch or tag against its remote counterpart and prints the checks it
-would run.
+branch or tag against its remote counterpart, as a direct push (so
+`p.reviews` is empty), and prints the checks it would run.
 
 It judges nothing (LGTMs and check results live on the server), needs no
 server, and exits 1 when the script fails to compile or fails on any

@@ -296,6 +296,16 @@ func (s *Server) noteConnectorErr(ctx context.Context, in integrations.Integrati
 	return true
 }
 
+// clearBroken marks a broken in active again, its error gone: its owner
+// gave it new credentials (settings or a signing secret), so GitStack
+// tries it again. A builder that isn't broken is left alone.
+func (s *Server) clearBroken(ctx context.Context, in integrations.Integration) error {
+	if in.Status != integrations.StatusBroken {
+		return nil
+	}
+	return s.integrations.SetStatus(ctx, in.ID, integrations.StatusActive, "")
+}
+
 // recordCheck writes one check update of integration in and tells the
 // pages and automerge that the commit's checks changed.
 func (s *Server) recordCheck(ctx context.Context, rec registry.Repo, in integrations.Integration, u connect.CheckUpdate) {
@@ -794,7 +804,8 @@ func (s *Server) NewCIFetchToken(ctx context.Context, actor *users.User, rec *re
 
 // NewCIWebhookSecret replaces the webhook signing secret of rec's
 // integration id and returns it, audited and recorded as actor's.
-// Deliveries signed with the old one stop verifying at once.
+// Deliveries signed with the old one stop verifying at once. A new
+// secret clears a broken status.
 func (s *Server) NewCIWebhookSecret(ctx context.Context, actor *users.User, rec *registry.Repo, id string) (string, error) {
 	in, err := s.ciIntegrationOf(ctx, rec, id)
 	if err != nil {
@@ -806,6 +817,9 @@ func (s *Server) NewCIWebhookSecret(ctx context.Context, actor *users.User, rec 
 	}
 	in.Secrets[connect.WebhookSecret] = secret
 	if err := s.integrations.SetSecrets(ctx, in.ID, in.Secrets, actor.ULID); err != nil {
+		return "", err
+	}
+	if err := s.clearBroken(ctx, in); err != nil {
 		return "", err
 	}
 	s.RecordAuditAs(ctx, actor.ULID, "integration.webhook_secret", "repo", rec.ID, map[string]any{"repo": rec.QualifiedName(), "integration": in.ID})

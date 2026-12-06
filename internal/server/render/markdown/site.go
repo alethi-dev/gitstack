@@ -258,8 +258,12 @@ func decorateSiteNode(n *xhtml.Node, asset func(string) string) *xhtml.Node {
 	for child := n.FirstChild; child != nil; {
 		next := child.NextSibling
 		if replacement := decorateSiteNode(child, asset); replacement != child {
-			n.InsertBefore(replacement, child)
-			n.RemoveChild(child)
+			// The replacement may hold child itself (a table in its
+			// frame), which then has left n already.
+			if child.Parent == n {
+				n.RemoveChild(child)
+			}
+			n.InsertBefore(replacement, next)
 		}
 		child = next
 	}
@@ -585,6 +589,11 @@ func siteTable(table *xhtml.Node) *xhtml.Node {
 
 	wrap := element("div", "class", "site-table")
 	wide := element("div", "class", "site-table-wide", "data-minimap", "table")
+	if table.Parent != nil {
+		// A table inside a list item or a callout: the frame takes its
+		// place (decorateSiteNode).
+		table.Parent.RemoveChild(table)
+	}
 	wide.AppendChild(table)
 	wrap.AppendChild(wide)
 	cards := element("div", "class", "site-table-cards", "data-minimap", "table")

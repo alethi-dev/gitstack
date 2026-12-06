@@ -29,6 +29,33 @@ func TestText(t *testing.T) {
 	}
 }
 
+// TestLinesBytes: a finding's detail keeps its line breaks and tabs and
+// loses every other control, its byte cap intact; TextBytes, for one-line
+// text, still flattens them.
+func TestLinesBytes(t *testing.T) {
+	for _, tt := range []struct {
+		name, in, want string
+		max            int
+	}{
+		{"plain lines", "line one\nline two\n\tindented", "line one\nline two\n\tindented", 100},
+		{"CRLF and lone CR", "a\r\nb\rc", "a\nb\nc", 100},
+		{"ESC and bidi", "x\x1b[2J\n\u202egnp.exe\u2066", "x\uFFFD[2J\n\uFFFDgnp.exe\uFFFD", 100},
+		{"other C0 and C1", "a\x00b\u009bc\x7f", "a\uFFFDb\uFFFDc\uFFFD", 100},
+		{"invalid UTF-8", "a\xff\nb", "a\uFFFD\nb", 100},
+		{"over the cap", "ab\ncdéf", "ab\nc…", 7},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := LinesBytes(tt.in, tt.max)
+			if got != tt.want || len(got) > tt.max {
+				t.Fatalf("LinesBytes(%q, %d) = %q; want %q", tt.in, tt.max, got, tt.want)
+			}
+		})
+	}
+	if got := TextBytes("a\r\nb\tc", 100); got != "a  b c" {
+		t.Fatalf("TextBytes kept a line break: %q", got)
+	}
+}
+
 // A review's own policy.star is written by whoever pushes it, so what its
 // result says is tidied before anything judges or shows it.
 func TestRunTidiesResult(t *testing.T) {
