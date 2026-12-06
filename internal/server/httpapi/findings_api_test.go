@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/cirequests"
 	"github.com/alethi-dev/gitstack/internal/server/connect"
@@ -63,6 +64,21 @@ func TestFindingDismissalsAPI(t *testing.T) {
 	report(tip, 3)
 
 	const path = "/api/v1/repos/tester/demo/reviews/"
+	// main's policy.star blocks on a high finding nobody dismissed: the
+	// list marks it blocking, as the aggregate's findings are.
+	mustUpdateRef(t, bare, "refs/heads/main", commitFile(t, bare, base, policyscript.Path, `
+def review(r):
+    reqs = [check("security", by = "triage-bot", per = "review")]
+    for f in r.checks["security"].findings:
+        if f.severity == "high" and not f.dismissed:
+            reqs.append(block(f.message, path = f.path))
+    return reqs
+`))
+	status, got := c.do(t, "GET", "dev2-token", path+"R1/findings", nil)
+	if list, _ := got["findings"].([]any); status != 200 || len(list) != 2 ||
+		list[0].(map[string]any)["blocking"] != true || list[1].(map[string]any)["blocking"] != nil {
+		t.Fatalf("findings before a dismissal = %d %v", status, got)
+	}
 	body := map[string]any{"builder": "triage-bot", "check": "security", "key": "sqli:db/q.go", "as": "false_positive", "reason": "Input is an enum"}
 	// A reader cannot dismiss; a writer needs a reason, a builder and a
 	// finding that exist, and an open review.
@@ -90,7 +106,7 @@ func TestFindingDismissalsAPI(t *testing.T) {
 		}
 	}
 
-	status, got := c.do(t, "POST", "test-token", path+"R1/findings/dismiss", body)
+	status, got = c.do(t, "POST", "test-token", path+"R1/findings/dismiss", body)
 	d, _ := got["dismissal"].(map[string]any)
 	if status != 200 || d["by"] != "tester" || d["patchset"] != float64(1) || d["reason"] != "Input is an enum" || d["builder"] != "triage-bot" ||
 		d["as"] != "false_positive" {
@@ -112,7 +128,8 @@ func TestFindingDismissalsAPI(t *testing.T) {
 		t.Fatalf("findings = %d %v", status, got)
 	}
 	if f, _ := list[0].(map[string]any); f["key"] != "sqli:db/q.go" || f["builder"] != "triage-bot" || f["check"] != "security" ||
-		f["dismissed"] != true || f["dismissed_by"] != "tester" || f["dismissed_as"] != "false_positive" || f["line"] != float64(3) {
+		f["dismissed"] != true || f["dismissed_by"] != "tester" || f["dismissed_as"] != "false_positive" || f["line"] != float64(3) ||
+		f["blocking"] != nil {
 		t.Fatalf("first finding = %v", f)
 	}
 	dismissed := func(sha string) (bool, bool) {

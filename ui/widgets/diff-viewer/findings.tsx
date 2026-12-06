@@ -14,7 +14,7 @@
 // (view.tsx), so the diff viewer's bundle carries none of this.
 import { For, Show, createMemo, createSignal } from "solid-js";
 import type { JSX } from "solid-js";
-import type { PolicyNeed, ReviewFinding } from "../shared/api-types";
+import type { ReviewFinding } from "../shared/api-types";
 import { getToken } from "../shared/csrf";
 import { apiErrorFrom } from "../shared/http";
 import type { FileDiff } from "./types";
@@ -24,10 +24,6 @@ export interface FindingsDeps {
   reviewId: string;
   // canWrite: the viewer may dismiss and restore (any writer).
   canWrite: () => boolean;
-  // needs: the review's needs, whose blocks name the findings the policy
-  // blocks on (the aggregate's rule: a block with the finding's message,
-  // about its path).
-  needs: () => PolicyNeed[] | undefined;
   // changed runs after a dismiss or a restore: the review's verdict reads
   // its findings, so the aggregate refreshes.
   changed: () => void;
@@ -52,14 +48,6 @@ const asWord = (as?: string) => PRESETS.find((p) => p[0] === as)?.[1] ?? as ?? "
 const idOf = (f: ReviewFinding) => `${f.builder ?? ""}\0${f.check}\0${f.key}`;
 const lineOf = (file: string, line: number) => `${file}\0${line}`;
 
-export function blocks(f: ReviewFinding, needs: PolicyNeed[] | undefined): boolean {
-  if (f.dismissed) return false;
-  const msg = f.message.toLowerCase();
-  return (needs ?? []).some(
-    (n) => n.block === true && n.key === f.path && (n.name ?? "").toLowerCase() === msg,
-  );
-}
-
 export function createFindings(deps: FindingsDeps): Findings {
   const base = `/api/v1/repos/${deps.repo}/reviews/${deps.reviewId}/findings`;
   const [list, setList] = createSignal<ReviewFinding[]>([]);
@@ -70,9 +58,19 @@ export function createFindings(deps: FindingsDeps): Findings {
   const [errors, setErrors] = createSignal<Record<string, string>>({});
   const [busy, setBusy] = createSignal(false);
 
+  // A reload keeps each unchanged finding's object, so its row (and a
+  // Dismiss being filled in on it) stays as it is.
   const load = async () => {
     const res = await fetch(base, { headers: { accept: "application/json" } });
-    if (res.ok) setList(((await res.json()) as { findings?: ReviewFinding[] }).findings ?? []);
+    if (!res.ok) return;
+    const prev = new Map(list().map((f) => [idOf(f), f]));
+    const same = (a?: ReviewFinding, b?: ReviewFinding) => JSON.stringify(a) === JSON.stringify(b);
+    setList(
+      (((await res.json()) as { findings?: ReviewFinding[] }).findings ?? []).map((f) => {
+        const p = prev.get(idOf(f));
+        return same(p, f) ? p! : f;
+      }),
+    );
   };
 
   const byLine = createMemo(() => {
@@ -90,7 +88,7 @@ export function createFindings(deps: FindingsDeps): Findings {
     return m;
   });
 
-  const isOpen = (f: ReviewFinding) => opened()[idOf(f)] ?? blocks(f, deps.needs());
+  const isOpen = (f: ReviewFinding) => opened()[idOf(f)] ?? f.blocking === true;
   const setError = (f: ReviewFinding, msg: string) => setErrors((e) => ({ ...e, [idOf(f)]: msg }));
 
   const post = async (f: ReviewFinding, op: "dismiss" | "undismiss", extra: object) => {
@@ -189,7 +187,7 @@ export function createFindings(deps: FindingsDeps): Findings {
         class={`df-finding is-${f().severity}`}
         classList={{
           "is-dismissed": f().dismissed === true,
-          "is-blocking": blocks(f(), deps.needs()),
+          "is-blocking": f().blocking === true,
         }}
         data-testid="finding"
         data-finding={f().key}
@@ -267,8 +265,9 @@ export function createFindings(deps: FindingsDeps): Findings {
     );
   }
 
-  const rows = (fs: ReviewFinding[], at?: boolean) => (
-    <For each={fs}>{(f) => <Row f={f} at={at} />}</For>
+  // fs is read inside For, so a reload reconciles the rows in place.
+  const rows = (fs: () => ReviewFinding[], at?: boolean) => (
+    <For each={fs()}>{(f) => <Row f={f} at={at} />}</For>
   );
 
   return {
@@ -276,7 +275,7 @@ export function createFindings(deps: FindingsDeps): Findings {
     has: (file, line) => byLine().has(lineOf(file, line)),
     at: (file, line) => (
       <div class="df-line" data-testid="findings-line">
-        {rows(byLine().get(lineOf(file, line)) ?? [])}
+        {rows(() => byLine().get(lineOf(file, line)) ?? [])}
       </div>
     ),
     head: (file, fd) => {
@@ -286,7 +285,7 @@ export function createFindings(deps: FindingsDeps): Findings {
       if (out.length === 0) return null;
       return (
         <div class="df-list" data-testid="findings-head">
-          {rows(out, true)}
+          {rows(() => out, true)}
         </div>
       );
     },
@@ -300,7 +299,7 @@ export function createFindings(deps: FindingsDeps): Findings {
             {(p) => (
               <div class="df-file" id={p ? `file-${p}` : undefined}>
                 <div class="df-file-path">{p || "No file"}</div>
-                {rows(byFile().get(p) ?? [], true)}
+                {rows(() => byFile().get(p) ?? [], true)}
               </div>
             )}
           </For>

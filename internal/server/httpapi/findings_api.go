@@ -146,8 +146,8 @@ func (s *Server) handleFindingDismissals(w http.ResponseWriter, r *http.Request)
 // checks on its latest tip as review(r) reads them (ReviewCheckResults,
 // each check's result from the builder the base branch's policy.star
 // names, dismissals filled in), each with the builder that reported it,
-// by severity, then check, path and line. Blocking is left to the client,
-// which has the review's needs (the aggregate's blocks rule).
+// by severity, then check, path and line, each blocking as the
+// aggregate's findings are (aggregate.Blocks on the review's needs).
 //
 // The findings of the review's advisory checks (decision 17), from the
 // builders its own policy.star names, follow, each marked advisory: the
@@ -193,6 +193,11 @@ func (s *Server) handleReviewFindings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	blocks, err := s.findingBlocks(r.Context(), rec, &rv, len(results) > 0)
+	if err != nil {
+		writeInternalErr(r.Context(), w, "findings_blocking", err)
+		return
+	}
 	names := map[string]string{}
 	if s.integrations != nil && len(results)+len(advResults) > 0 {
 		list, err := s.integrations.Builders(r.Context(), rec.ID)
@@ -209,7 +214,7 @@ func (s *Server) handleReviewFindings(w http.ResponseWriter, r *http.Request) {
 		for check, res := range results {
 			for _, f := range res.Findings {
 				row := aggregate.Finding{Check: check, Builder: names[builders[check]], Key: f.Key, Severity: f.Severity,
-					Path: f.Path, Line: f.Line, Message: f.Message, Detail: f.Detail, Advisory: advisory, Dismissed: f.Dismissed,
+					Path: f.Path, Line: f.Line, Message: f.Message, Detail: f.Detail, Advisory: advisory, Dismissed: f.Dismissed, Blocking: !advisory && blocks(f),
 					DismissedAs: f.DismissedAs, DismissedReason: f.DismissedReason}
 				if f.DismissedBy != nil {
 					row.DismissedBy = f.DismissedBy.Handle

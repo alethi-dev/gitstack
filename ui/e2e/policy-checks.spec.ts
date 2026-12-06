@@ -5,10 +5,10 @@ import { requireServer, signIn } from "./harness";
 // the spec layers a policy.star review's check state onto the harness's R1
 // (its aggregate, in the page's props and from the API, and its findings
 // list), then drives the status popover (Waiting on triage with Needs now
-// and an always need, errored checks with Rerun, an advisory check in
-// amber, the first findings) and the findings on the diff (under their
-// line, at their file's head, Not in diff; Dismiss refused in place, then
-// done; Restore). The server side of each answer has its own tests
+// and an always need, errored checks with Rerun, a lower review's through
+// that review, an advisory check in amber, the first findings) and the
+// findings on the diff (under their line, at their file's head, Not in
+// diff; Dismiss refused in place, then done; Restore). The server side of each answer has its own tests
 // (httpapi findings and rerun, aggregate verdicts); this proves the page
 // draws and posts them.
 
@@ -27,6 +27,7 @@ const blocking: Finding = {
   line: 3,
   message: "Magic number returned",
   detail: "A returns 2 with no name for it.",
+  blocking: true,
 };
 const renamed: Finding = {
   check: "triage",
@@ -65,8 +66,9 @@ function layer(agg: Record<string, unknown>, findings: Finding[]) {
     },
     checks: {
       state: "failure",
-      errored: 1,
+      errored: 2,
       required: [
+        { name: "triage (R9)", state: "errored", builder: "triage-bot", review: "R9" },
         { name: "e2e", state: "errored", builder: "buildkite", summary: "Buildkite answered 502" },
         { name: "lint", state: "passing", builder: "gha", always: true },
       ],
@@ -163,6 +165,7 @@ test.describe("policy.star checks on the review page", () => {
             ? {
                 ...f,
                 dismissed: true,
+                blocking: false,
                 dismissed_by: "bob",
                 dismissed_as: body.as,
                 dismissed_reason: body.reason,
@@ -173,13 +176,20 @@ test.describe("policy.star checks on the review page", () => {
       }
       list = list.map((f) =>
         f.key === body.key
-          ? { ...f, dismissed: false, dismissed_by: "", dismissed_as: "", dismissed_reason: "" }
+          ? {
+              ...f,
+              dismissed: false,
+              blocking: f.key === blocking.key,
+              dismissed_by: "",
+              dismissed_as: "",
+              dismissed_reason: "",
+            }
           : f,
       );
       return route.fulfill({ status: 204, body: "" });
     });
     let reran = "";
-    await page.route(new RegExp(`/reviews/${REVIEW}/checks/.*rerun$`), async (route: Route) => {
+    await page.route(/\/reviews\/R\d+\/checks\/.*rerun$/, async (route: Route) => {
       reran = new URL(route.request().url()).pathname;
       await route.fulfill({ status: 202, json: { review_id: REVIEW, reruns: [] } });
     });
@@ -204,6 +214,9 @@ test.describe("policy.star checks on the review page", () => {
     await pop.getByTestId("gate-checks").locator(".rv-sp-row").click();
     await pop.locator('[data-check="e2e"]').locator("xpath=..").getByText("Rerun").click();
     await expect.poll(() => reran).toBe(`/api/v1/repos/${REPO}/reviews/${REVIEW}/checks/e2e/rerun`);
+    // A lower review's per-review check reruns through that review.
+    await pop.locator('[data-check="triage (R9)"]').locator("xpath=..").getByText("Rerun").click();
+    await expect.poll(() => reran).toBe(`/api/v1/repos/${REPO}/reviews/R9/checks/triage/rerun`);
     await page.keyboard.press("Escape");
 
     // On the diff: the blocking finding open under a.go's line 3, new.go's

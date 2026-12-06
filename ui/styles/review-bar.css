@@ -724,7 +724,7 @@
   .page-review .rv-sev {
     width: 7px;
     height: 7px;
-    border-radius: 2px;
+    border-radius: 3px;
     background: var(--color-console-ink-50);
   }
   .page-review .rv-sev.is-high {

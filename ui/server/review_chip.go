@@ -21,12 +21,13 @@ import (
 //
 // The chain, as the bar's headline: landed; abandoned; a required check
 // no builder can run (broken); per-review checks the policy waits on
-// (provisional); the stack blocks
-// the land (rebase, or blocked); the landing policy blocks it (blocked);
-// a required check fails (failing), or errored (errored);
-// required checks expected but not reported (neutral); the lane's CLA
-// waits on its contributor (cla); approvals wait (need); the stack names
-// no issue the policy needs, which the viewer may land past (blocked); checks run
+// (provisional); the stack blocks the land (rebase, or blocked); the
+// landing policy blocks it or is invalid (blocked); a required check
+// fails (failing), or errored (errored); required checks expected but not
+// reported (neutral), unless the review is a draft none of whose checks
+// reported (they start when it is ready); the lane's CLA waits on its
+// contributor (cla); approvals wait (need); the stack names no issue the
+// policy needs, which the viewer may land past (blocked); checks run
 // (running), wait for GitHub (syncing) or are held by a failing CLA
 // (cla); a lane's CI waits on a maintainer's approval (approval); checks
 // not run yet (neutral); else ready. A landed review the server reverted
@@ -161,14 +162,14 @@ func chipStackBlocked(code *string) bool {
 }
 
 // chipPolicyBlocked mirrors status.ts approvalsOf's blocked tone: the
-// repo's policy.star blocks this review, or the review below that blocks
-// the land.
+// landing policy is invalid, the repo's policy.star blocks this review, or
+// the review below that blocks the land.
 func chipPolicyBlocked(agg *aggregate.Aggregate) bool {
 	if agg.Approval != nil && agg.Approval.PolicyBlocked {
 		return true
 	}
 	code := agg.Capabilities.LandBlockedBy
-	return code != nil && *code == reviewpolicy.CodePolicyBlocked
+	return code != nil && (*code == reviewpolicy.CodePolicyBlocked || *code == reviewpolicy.CodePolicyInvalid)
 }
 
 // chipOpenStack mirrors status.ts openStack: the stack's open reviews
@@ -213,7 +214,27 @@ func chipChecksTone(agg *aggregate.Aggregate) string {
 	if tone == "ok" && agg.CLA != nil && agg.CLA.State == "failing" {
 		return "claHeld"
 	}
+	if chipDraftCollapsed(agg, tone) {
+		return "idle"
+	}
 	return tone
+}
+
+// chipDraftCollapsed mirrors status.ts draftChecks: an open review above
+// its stack's ready line whose required checks have none reported has
+// them start when it is ready (idle), unless they wait on a maintainer's
+// approval of a lane's CI.
+func chipDraftCollapsed(agg *aggregate.Aggregate, tone string) bool {
+	if agg.Status != store.StatusOpen || agg.Ready || agg.Checks == nil || len(agg.Checks.Required) == 0 ||
+		tone == "approval" {
+		return false
+	}
+	for _, r := range agg.Checks.Required {
+		if r.State != "missing" {
+			return false
+		}
+	}
+	return true
 }
 
 func chipRequiredChecksTone(agg *aggregate.Aggregate) string {

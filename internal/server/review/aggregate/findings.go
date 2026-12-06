@@ -6,6 +6,7 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
@@ -73,7 +74,7 @@ func listFindings(results map[string]policyscript.CheckResult, approval *Approva
 		for _, f := range res.Findings {
 			row := Finding{Check: check, Key: f.Key, Severity: f.Severity, Path: f.Path, Line: f.Line,
 				Message: f.Message, Detail: f.Detail, Dismissed: f.Dismissed, DismissedAs: f.DismissedAs,
-				DismissedReason: f.DismissedReason, Blocking: blocks(approval, f)}
+				DismissedReason: f.DismissedReason, Blocking: approval != nil && Blocks(approval.Needs, f)}
 			if f.DismissedBy != nil {
 				row.DismissedBy = f.DismissedBy.Handle
 			}
@@ -108,13 +109,15 @@ func listFindings(results map[string]policyscript.CheckResult, approval *Approva
 	return out
 }
 
-// blocks reports whether approval holds a block need for f: a block()
-// with f's message, about f's path.
-func blocks(approval *Approval, f policyscript.Finding) bool {
-	if approval == nil || f.Dismissed {
+// Blocks reports whether needs, a review's approval needs, hold a block
+// need for f: a block() with f's message, about f's path. A dismissed
+// finding blocks nothing. The findings API fills each finding's blocking
+// with it too.
+func Blocks(needs []reviewpolicy.Need, f policyscript.Finding) bool {
+	if f.Dismissed {
 		return false
 	}
-	for _, n := range approval.Needs {
+	for _, n := range needs {
 		if n.Block && n.Key == f.Path && strings.EqualFold(n.Name, f.Message) {
 			return true
 		}

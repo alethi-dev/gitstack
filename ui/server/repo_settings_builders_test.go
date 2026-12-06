@@ -200,7 +200,8 @@ func TestRepoSettingsBuildersListEditTestRemove(t *testing.T) {
 	if got := page.One(`[data-settings-rail-item="builders"]`).Text(); !strings.Contains(got, "triage-bot last delivery failed") {
 		t.Errorf("rail = %q", got)
 	}
-	// Remove asks first, naming the checks main's policy.star asks for.
+	// Remove asks first, naming the checks the base branch's policy.star
+	// asks for.
 	if got := page.One(`[data-builder="gha"] [data-builder-remove]`).Attr("data-builder-remove-message"); !strings.Contains(got, "for build and lint") {
 		t.Errorf("gha remove message = %q", got)
 	}

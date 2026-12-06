@@ -1,7 +1,8 @@
-import { describe, expect, it, onTestFinished } from "vitest";
-import { fireEvent, render } from "@solidjs/testing-library";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { DiffViewer } from "./view";
 import { createStore, type Store } from "../shared/store";
+import { aggregate } from "../shared/resources";
 import type { SSEBus } from "../shared/sse";
 import type { Capabilities, Comment } from "../shared/api-types";
 import type { FileDiff } from "./types";
@@ -546,5 +547,95 @@ describe("DiffViewer block expansion", () => {
     expect(container.textContent).toContain("blk19");
     // The unrevealed middle keeps its expander.
     expect(queryByTestId("diff-gap-7")).toBeTruthy();
+  });
+});
+
+describe("DiffViewer findings", () => {
+  const files = [{ path: "a.go", old_path: null, status: "modified" as const, binary: false }];
+  const diff = fd({
+    path: "a.go",
+    hunks: [
+      {
+        old_start: 1,
+        old_lines: 0,
+        new_start: 3,
+        new_lines: 1,
+        lines: [{ kind: "add", content: "return 2", old_num: null, new_num: 3 }],
+      },
+    ],
+  });
+  const finding = {
+    check: "triage",
+    builder: "triage-bot",
+    key: "magic:a.go",
+    severity: "high",
+    path: "a.go",
+    line: 3,
+    message: "Magic number returned",
+  };
+  const patchsets = [{ num: 1 }, { num: 2 }];
+
+  // mount draws the viewer on a store whose aggregate agg() answers on
+  // each fetch (the action panel loads it on the page), with the findings
+  // list served by fetch.
+  async function mount(over: { patchsetNum?: number; oldSideBase?: string }, agg: () => unknown) {
+    const fetchMock = vi.fn((url: string) =>
+      Promise.resolve(
+        new Response(JSON.stringify(url.endsWith("/findings") ? { findings: [finding] } : null), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const store = storeWith((url) => (url.includes("/diff?") ? diff : agg()));
+    const view = render(() => (
+      <DiffViewer
+        {...baseProps}
+        oldSideBase="b"
+        {...over}
+        files={files}
+        comments={[]}
+        store={store}
+      />
+    ));
+    await store.refresh(aggregate("ns/name", "R1", over.patchsetNum ?? 2));
+    return { ...view, store, fetchMock };
+  }
+  const shown = (c: HTMLElement) => c.querySelector('[data-finding="magic:a.go"]') !== null;
+
+  it("draws the latest patchset's findings, and drops them when the aggregate has none", async () => {
+    let total = 1;
+    const { container, store } = await mount({}, () => ({
+      review_id: "R1",
+      patchsets,
+      findings: { top: total ? [finding] : [], total },
+      capabilities: {},
+    }));
+    await waitFor(() => expect(shown(container)).toBe(true));
+    total = 0;
+    await store.refresh(aggregate("ns/name", "R1", 2));
+    await waitFor(() => expect(shown(container)).toBe(false));
+  });
+
+  it("draws no findings on an older patchset or against another base", async () => {
+    const agg = () => ({
+      review_id: "R1",
+      patchsets,
+      findings: { top: [finding], total: 1 },
+      capabilities: {},
+    });
+    for (const over of [{ patchsetNum: 1 }, { oldSideBase: "" }]) {
+      const { container, fetchMock, unmount } = await mount(over, agg);
+      await tick();
+      await tick();
+      expect(container.querySelectorAll(".diff-row").length).toBeGreaterThan(0);
+      expect(shown(container)).toBe(false);
+      expect(fetchMock.mock.calls.some(([url]) => url.endsWith("/findings"))).toBe(false);
+      unmount();
+    }
   });
 });

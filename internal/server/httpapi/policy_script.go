@@ -9,6 +9,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/review/landing"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
@@ -171,6 +172,29 @@ func (s *Server) reviewChecksPolicy(ctx context.Context, rec *registry.Repo, rev
 	scripts := s.reviewsScripts(ctx, rec, f, prAuthors, revs)
 	scripts.prime(ctx, f, revs)
 	return scriptChecksPolicies(f, revs, scripts.result)[0], nil
+}
+
+// findingBlocks reports whether each finding of an open rev blocks, as its
+// aggregate's findings do: aggregate.Blocks on rev's approval needs under
+// the base's policy.star. A block need is the same whatever LGTMs rev has,
+// so none are read. With no script in force, for a closed rev, or when
+// found is false (no findings to judge), nothing blocks and nothing runs.
+func (s *Server) findingBlocks(ctx context.Context, rec *registry.Repo, rev *store.Review, found bool) (func(policyscript.Finding) bool, error) {
+	none := func(policyscript.Finding) bool { return false }
+	if !found || rev.Status != store.StatusOpen {
+		return none, nil
+	}
+	f, err := s.loadPolicyFile(ctx, rec)
+	if err != nil || !f.HasScript() {
+		return none, err
+	}
+	prAuthors := reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(rec)))
+	rs := s.reviewsScripts(ctx, rec, f, prAuthors, []*store.Review{rev})[rev.ReviewID]
+	a := s.apiApprovalFor(ctx, rec, f, nil, nil, rev, nil, prAuthors.Of(ctx, rev), rs)
+	if a == nil {
+		return none, nil
+	}
+	return func(fd policyscript.Finding) bool { return aggregate.Blocks(a.Needs, fd) }, nil
 }
 
 // landScript is what a land's policy.star results ask of the batch beyond

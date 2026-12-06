@@ -24,6 +24,8 @@ type RepoSettingsBuilders struct {
 	// ChecksAPI is the URL a webhook builder posts its checks to, with
 	// {sha} for the commit.
 	ChecksAPI string
+	// BaseBranch is the branch whose policy.star the section reads.
+	BaseBranch string
 	// PolicyCallsCheck: the base branch's policy.star asks for a check, so
 	// a repo with no builder cannot meet it.
 	PolicyCallsCheck bool
@@ -86,7 +88,7 @@ type RepoSettingsBuilder struct {
 	WebhookURL string
 	// TokenUsed is when its token was last used, "" for never.
 	TokenUsed string
-	// UsedBy is the checks main's policy.star asks it for.
+	// UsedBy is the checks the base branch's policy.star asks it for.
 	UsedBy []string
 	// Fields are its kind's setup fields, for the edit form.
 	Fields []RepoSettingsField
@@ -137,12 +139,12 @@ func builderUsedBy(names []string) string {
 }
 
 // builderRemoveMessage is the remove confirm's message, "" for a builder
-// main's policy.star does not use, which goes at once.
-func builderRemoveMessage(b RepoSettingsBuilder) string {
+// the base branch's policy.star does not use, which goes at once.
+func builderRemoveMessage(base string, b RepoSettingsBuilder) string {
 	if len(b.UsedBy) == 0 {
 		return ""
 	}
-	return "The policy.star on main asks " + b.Name + " for " + builderUsedBy(b.UsedBy) + ". With it gone, reviews that need those checks cannot land until another builder runs them."
+	return "The policy.star on " + base + " asks " + b.Name + " for " + builderUsedBy(b.UsedBy) + ". With it gone, reviews that need those checks cannot land until another builder runs them."
 }
 
 // builderAddValue is the add form's value for field name: what a refused
@@ -353,7 +355,7 @@ templ repoBuilderEdit(b *RepoSettingsBuilders, row RepoSettingsBuilder) {
 				<span class="min-w-0 flex-1"></span>
 			}
 			<form class="m-0" method="post" action={ templ.URL(b.Action + "/" + row.Name + "/delete") } hx-post={ b.Action + "/" + row.Name + "/delete" } hx-target="#builders-section" hx-swap="outerHTML">
-				<button type="submit" class={ setBtnClass("danger", true) } data-builder-remove={ row.Name } data-builder-remove-message={ builderRemoveMessage(row) }>Remove builder</button>
+				<button type="submit" class={ setBtnClass("danger", true) } data-builder-remove={ row.Name } data-builder-remove-message={ builderRemoveMessage(b.BaseBranch, row) }>Remove builder</button>
 			</form>
 		</div>
 	</div>
@@ -403,7 +405,7 @@ templ repoBuilderAdd(b *RepoSettingsBuilders) {
 					<span id="builder-kind-label" class="text-[12.5px] text-console-ink-65">Kind</span>
 					<div role="radiogroup" aria-labelledby="builder-kind-label" class={ settingsSegmentClass + " self-start" }>
 						for _, k := range b.Kinds {
-							<label class="flex h-7 cursor-pointer items-center rounded-[2px] px-3 font-console-mono text-[11px] text-console-ink-50 hover:text-console-ink-80 has-[:checked]:bg-console-bg-3 has-[:checked]:text-console-ink-95 has-[:focus-visible]:outline has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-console-blue">
+							<label class="flex h-7 cursor-pointer items-center rounded-[3px] px-3 font-console-mono text-[11px] text-console-ink-50 hover:text-console-ink-80 has-[:checked]:bg-console-bg-3 has-[:checked]:text-console-ink-95 has-[:focus-visible]:outline has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-console-blue">
 								<input class="sr-only" type="radio" name="kind" value={ k.Kind } checked?={ k.Kind == current } data-builder-kind/>
 								{ k.Label }
 							</label>

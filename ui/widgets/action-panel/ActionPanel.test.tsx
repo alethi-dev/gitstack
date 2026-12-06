@@ -2278,6 +2278,72 @@ describe("ActionPanel — Land menu (land a lower part of the stack)", () => {
     );
   });
 
+  it("reruns a lower review's per-review check through that review", async () => {
+    const caps = { ...(capsAuthorOpenNoLgtm as Capabilities), can_write: true } as Capabilities;
+    const errored = {
+      ...midStackAgg("R5", caps),
+      checks: {
+        state: "failure",
+        errored: 2,
+        required: [
+          { name: "triage (R4)", state: "errored", builder: "triage-bot", review: "R4" },
+          { name: "triage (R5)", state: "passing", builder: "triage-bot", review: "R5" },
+          { name: "e2e", state: "errored", builder: "buildkite" },
+        ],
+        optional: [],
+      },
+    } as unknown as AggregateReview;
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ review_id: "R5", reruns: [] }), {
+          status: 202,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const store = createStore({
+      fetcher: () =>
+        Promise.resolve(
+          new Response(JSON.stringify(errored), {
+            status: 200,
+            headers: { "content-type": "application/json", ETag: '"e"' },
+          }),
+        ),
+      sse: stubSSE,
+    });
+    render(() => (
+      <ActionPanel
+        reviewId="R5"
+        initialAggregate={errored}
+        repo="joel/gs"
+        patchset={1}
+        capabilities={caps}
+        reReviewEligibleAddressees={[]}
+        viewerIsAuthor={true}
+        landStackCount={3}
+        store={store}
+        sse={stubSSE}
+        navigate={vi.fn()}
+      />
+    ));
+    const posted = () =>
+      fetchMock.mock.calls.filter(([, init]) => init?.method === "POST").map(([url]) => url);
+    fireEvent.click(screen.getAllByText("Rerun")[0]);
+    await waitFor(() =>
+      expect(posted()).toEqual(["/api/v1/repos/joel/gs/reviews/R4/checks/triage/rerun"]),
+    );
+    await waitFor(() => expect(action("rerun-all")).not.toBeDisabled());
+    fetchMock.mockClear();
+    fireEvent.click(action("rerun-all")!);
+    await waitFor(() =>
+      expect(posted().sort()).toEqual([
+        "/api/v1/repos/joel/gs/reviews/R4/checks/triage/rerun",
+        "/api/v1/repos/joel/gs/reviews/R5/checks/rerun",
+      ]),
+    );
+  });
+
   it("offers no Run checks without the capability", () => {
     mountAuthor({
       ...(capsAuthorOpenNoLgtm as Capabilities),

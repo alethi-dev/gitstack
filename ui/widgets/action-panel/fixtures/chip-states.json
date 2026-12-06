@@ -4,6 +4,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -69,6 +70,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -134,6 +136,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -200,6 +203,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -265,6 +269,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -330,6 +335,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -395,6 +401,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -460,6 +467,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -641,6 +649,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -706,6 +715,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -771,6 +781,7 @@
     "aggregate": {
       "review_id": "R23",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -836,6 +847,7 @@
     "aggregate": {
       "review_id": "R23",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -901,6 +913,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -966,6 +979,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -1026,6 +1040,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -1082,6 +1097,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -1148,6 +1164,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -1214,6 +1231,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -1289,6 +1307,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -1362,6 +1381,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -1434,6 +1454,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "@robin/fix",
       "base_branch": "main",
       "manifest": {
@@ -1501,6 +1522,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "@robin/fix",
       "base_branch": "main",
       "manifest": {
@@ -1566,6 +1588,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "@robin/fix",
       "base_branch": "main",
       "manifest": {
@@ -1637,6 +1660,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "@robin/fix",
       "base_branch": "main",
       "manifest": {
@@ -1708,6 +1732,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "gh-pr/7",
       "base_branch": "main",
       "manifest": {
@@ -1767,6 +1792,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "gh-pr/7",
       "base_branch": "main",
       "manifest": {
@@ -1830,6 +1856,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -1896,6 +1923,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -1962,6 +1990,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -2028,6 +2057,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -2094,6 +2124,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -2169,6 +2200,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -2240,6 +2272,7 @@
     "aggregate": {
       "review_id": "R24",
       "status": "open",
+      "ready": true,
       "branch_name": "feat",
       "base_branch": "main",
       "manifest": {
@@ -2303,5 +2336,138 @@
     },
     "want": "provisional",
     "want_word": "Waiting on triage"
+  },
+  {
+    "name": "the landing policy is invalid",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "ready": true,
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": true
+      },
+      "approval": {
+        "approved": true,
+        "lgtms": 1,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "success",
+        "required": [
+          {
+            "name": "build",
+            "state": "passing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": "policy_invalid",
+        "land_approval": null,
+        "land_targets": []
+      }
+    },
+    "want": "blocked"
+  },
+  {
+    "name": "a draft top whose checks start when ready, a reader viewing",
+    "aggregate": {
+      "review_id": "R24",
+      "status": "open",
+      "ready": false,
+      "branch_name": "feat",
+      "base_branch": "main",
+      "manifest": {
+        "branch": "feat",
+        "branch_tip": "c",
+        "reviews": [
+          {
+            "review_id": "R22",
+            "tip_sha": "a"
+          },
+          {
+            "review_id": "R23",
+            "tip_sha": "b"
+          },
+          {
+            "review_id": "R24",
+            "tip_sha": "c"
+          }
+        ]
+      },
+      "stack_approved": {
+        "R22": true,
+        "R23": true,
+        "R24": false
+      },
+      "approval": {
+        "approved": false,
+        "lgtms": 0,
+        "lgtms_needed": 1,
+        "waiting_on": [],
+        "owner_lgtm_needed": false,
+        "summary": ""
+      },
+      "checks": {
+        "state": "missing",
+        "required": [
+          {
+            "name": "build",
+            "state": "missing"
+          }
+        ],
+        "optional": []
+      },
+      "patchsets": [
+        {
+          "num": 1,
+          "tip_sha": "c"
+        }
+      ],
+      "lgtms": [],
+      "re_review_requests": [],
+      "reviewers": [],
+      "capabilities": {
+        "land_blocked_by": null,
+        "land_approval": null,
+        "land_targets": []
+      },
+      "ready_through": "R23"
+    },
+    "want": "need"
   }
 ]

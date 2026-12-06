@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRoot } from "solid-js";
 import { fireEvent, render, waitFor } from "@solidjs/testing-library";
-import type { PolicyNeed, ReviewFinding } from "../shared/api-types";
+import type { ReviewFinding } from "../shared/api-types";
 import { createFindings, type Findings } from "./findings";
 import type { FileDiff } from "./types";
 
@@ -41,7 +41,7 @@ const docs: ReviewFinding = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-function setup(opts: { needs?: PolicyNeed[]; canWrite?: boolean } = {}) {
+function setup(opts: { canWrite?: boolean } = {}) {
   const changed = vi.fn();
   let fx!: Findings;
   createRoot(() => {
@@ -49,7 +49,6 @@ function setup(opts: { needs?: PolicyNeed[]; canWrite?: boolean } = {}) {
       repo: "acme/api",
       reviewId: "R14",
       canWrite: () => opts.canWrite ?? true,
-      needs: () => opts.needs,
       changed,
     });
   });
@@ -70,10 +69,11 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("findings on the diff", () => {
   it("puts each finding under its line, the blocking one open", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ findings: [sqli, cols, docs] })));
-    const { fx } = setup({
-      needs: [{ text: "", name: "Query built from user input", key: "db/query.go", block: true }],
-    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(json({ findings: [{ ...sqli, blocking: true }, cols, docs] })),
+    );
+    const { fx } = setup();
     await fx.load();
     expect(fx.has("db/query.go", 41)).toBe(true);
     expect(fx.has("db/query.go", 42)).toBe(false);
@@ -90,10 +90,11 @@ describe("findings on the diff", () => {
 
   it("renders a multi-line detail as text, markup and all", async () => {
     const detail = "line one\n\t<b>bold?</b>\nline three";
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(json({ findings: [{ ...sqli, detail }] })));
-    const { fx } = setup({
-      needs: [{ text: "", name: "Query built from user input", key: "db/query.go", block: true }],
-    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(json({ findings: [{ ...sqli, detail, blocking: true }] })),
+    );
+    const { fx } = setup();
     await fx.load();
     const { container } = render(() => fx.at("db/query.go", 41));
     const p = container.querySelector(".df-detail")!;
@@ -153,6 +154,23 @@ describe("findings on the diff", () => {
       ),
     );
     expect(container.querySelector('[data-testid="finding-dismiss-form"]')).toBeNull();
+  });
+
+  it("keeps a Dismiss being filled in across a reload of the same list", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(() => Promise.resolve(json({ findings: [sqli] }))),
+    );
+    const { fx } = setup();
+    await fx.load();
+    const { container } = render(() => fx.at("db/query.go", 41));
+    fireEvent.click(container.querySelector('[data-testid="finding-dismiss"]')!);
+    fireEvent.click(container.querySelector('[data-preset="false_positive"]')!);
+    await fx.load();
+    const submit = container.querySelector<HTMLButtonElement>(
+      '[data-testid="finding-dismiss-submit"]',
+    );
+    expect(submit?.disabled).toBe(false);
   });
 
   it("shows the server's refusal in place", async () => {

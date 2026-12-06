@@ -116,8 +116,9 @@ func (s *Server) repoSettingsBuilders(ctx context.Context, rec *registry.Repo) *
 	}
 	public := strings.TrimRight(s.opts.PublicURL, "/")
 	b := &views.RepoSettingsBuilders{
-		Action:    repoSettingsPath(rec.Namespace, rec.Name) + "/builders",
-		ChecksAPI: public + "/api/v1/repos/" + rec.Namespace + "/" + rec.Name + "/commits/{sha}/checks",
+		Action:     repoSettingsPath(rec.Namespace, rec.Name) + "/builders",
+		ChecksAPI:  public + "/api/v1/repos/" + rec.Namespace + "/" + rec.Name + "/commits/{sha}/checks",
+		BaseBranch: rec.BaseBranch(),
 	}
 	fields := map[string][]views.RepoSettingsField{}
 	for _, k := range kinds {

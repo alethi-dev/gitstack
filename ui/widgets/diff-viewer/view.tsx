@@ -226,14 +226,27 @@ export function DiffViewer(props: DiffViewerProps & DiffViewerDeps) {
   const externalComments = (): Comment[] =>
     (syncedComments ? syncedComments() : props.externalComments) ?? [];
   // Findings on the diff, with their chunk, only for a review whose checks
-  // found something; the list reloads when the aggregate's findings change.
+  // found something, and only on its latest patchset against its default
+  // base: the list is of the latest tip's checks. It reloads when the
+  // aggregate's findings change, and goes when they do.
   const [findings, setFindings] = createSignal<Findings | null>(null);
   const owner = getOwner();
   let findingsLoad: Promise<Findings> | undefined;
+  const findingsShown = () => {
+    const ps = agg()?.patchsets ?? [];
+    return (
+      (agg()?.findings?.total ?? 0) > 0 &&
+      !!props.oldSideBase &&
+      ps.length > 0 &&
+      ps[ps.length - 1].num === props.patchsetNum
+    );
+  };
   createEffect(() => {
-    const f = agg()?.findings;
-    if (!f?.total) return;
-    JSON.stringify(f);
+    if (!findingsShown()) {
+      setFindings(null);
+      return;
+    }
+    JSON.stringify(agg()?.findings);
     agg()?.patchsets?.length;
     void (findingsLoad ??= import("./findings").then(
       (m) =>
@@ -242,13 +255,13 @@ export function DiffViewer(props: DiffViewerProps & DiffViewerDeps) {
             repo: props.repo,
             reviewId: props.reviewId,
             canWrite: () => caps().can_write === true,
-            needs: () => agg()?.approval?.needs,
             changed: () => void store.refresh(review),
           }),
         )!,
-    )).then((fx) => {
-      setFindings(fx);
-      return fx.load();
+    )).then(async (fx) => {
+      await fx.load();
+      // A load that answers after the findings went shows nothing.
+      if (untrack(findingsShown)) setFindings(fx);
     });
   });
   const [collapsedFiles, setCollapsedFiles] = createSignal<Set<string>>(

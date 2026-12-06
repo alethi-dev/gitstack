@@ -430,28 +430,44 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
   }
   // Rerun an errored check, or every errored one, from the status popover:
   // whoever may push to the stack (the server's requireWriteOrOwnLane).
+  // A lower review's per-review check reruns through that review: the
+  // server reads each review's checks on its own tip, and the review is of
+  // the same stack, so the same people may rerun it.
   const canRerun = () => caps().can_write === true || caps().can_set_ready === true;
-  function rerun(check?: string) {
-    return pessimistic("checks", {
-      send: () => mutations.rerunChecks(props.repo, props.reviewId, check),
-      result: "refresh",
-    });
+  function rerun(send: () => Promise<unknown>) {
+    return pessimistic("checks", { send, result: "refresh" });
   }
   // A per-review check's row may be named "triage (R12)" beside another
   // review's; the rerun names the check.
+  const lower = (c: CheckRow) => c.review && c.review !== props.reviewId;
+  const rerunRow = (c: CheckRow) =>
+    mutations.rerunChecks(
+      props.repo,
+      c.review || props.reviewId,
+      c.name.replace(` (${c.review})`, ""),
+    );
+  // Rerun all: this review's errored checks in one request, and each lower
+  // review's errored row by name.
+  const rerunAll = (rows: CheckRow[]) => {
+    const errored = rows.filter((r) => r.state === "errored");
+    return rerun(() =>
+      Promise.all([
+        ...(errored.some((r) => !lower(r))
+          ? [mutations.rerunChecks(props.repo, props.reviewId)]
+          : []),
+        ...errored.filter(lower).map(rerunRow),
+      ]),
+    );
+  };
   const rerunAction = (c: CheckRow): PersonAction | null =>
     c.state === "errored" && canRerun()
-      ? {
-          label: "Rerun",
-          action: "rerun-check",
-          run: () => void rerun(c.review ? c.name.replace(` (${c.review})`, "") : c.name),
-        }
+      ? { label: "Rerun", action: "rerun-check", run: () => void rerun(() => rerunRow(c)) }
       : null;
   const checksAction = (): PersonAction | null => {
     const c = caps();
     const rows = agg()?.checks?.required ?? [];
     if (rows.some((r) => r.state === "errored") && canRerun()) {
-      return { label: "Rerun all", action: "rerun-all", run: () => void rerun() };
+      return { label: "Rerun all", action: "rerun-all", run: () => void rerunAll(rows) };
     }
     if (!c.can_run_checks || c.checks_started || !rows.every((r) => r.state === "missing")) {
       return null;
