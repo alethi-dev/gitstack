@@ -667,6 +667,14 @@ type OrgNamespace struct {
 	CreatedAt      string
 }
 
+type PolicyEval struct {
+	RepoID     string
+	Stack      string
+	DueAt      time.Time
+	Gen        int64
+	LeaseUntil sql.NullTime
+}
+
 type PrivateTrial struct {
 	Namespace string
 	StartedAt string

@@ -59,6 +59,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/jobs"
 	"github.com/alethi-dev/gitstack/internal/server/laneci"
 	"github.com/alethi-dev/gitstack/internal/server/notices"
+	"github.com/alethi-dev/gitstack/internal/server/policyevals"
 	"github.com/alethi-dev/gitstack/internal/server/pushpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/readygate"
 	"github.com/alethi-dev/gitstack/internal/server/release"
@@ -262,6 +263,16 @@ type Server struct {
 	ciRequests *cirequests.Store
 	ciWake     chan struct{}
 	ciQueue    *cievents.Queue
+	// policyEvals is the queue of stacks whose policy.star the
+	// policy-eval job runs again (WithPolicyEvals); policyEvalWake runs
+	// the job early, and planLocks keep the job and a land's request of
+	// one stack from asking the same checks twice (check_planner.go).
+	policyEvals    *policyevals.Store
+	policyEvalWake chan struct{}
+	planLocks      [64]sync.Mutex
+	// planNow is the planner's clock, for the ready line's undo window;
+	// nil is time.Now (tests set it).
+	planNow func() time.Time
 	// pushPolicy keeps the push(p) evaluations of ref updates
 	// (WithPushPolicy); pushWake runs its job early.
 	pushPolicy *pushpolicy.Store
@@ -540,26 +551,20 @@ type Server struct {
 	// queued, by event id, so a land response can report its own (wired
 	// into the stack operations' callbacks; see MirrorTickets).
 	mirrorTickets *gitcallbacks.MirrorTickets
-	// checksStarted records the CI runs GitStack started on review
-	// branches by repo and tip, so one tip is started once per window
-	// (startChecks).
+	// checksStarted records the GitHub Actions workflows GitStack
+	// dispatched for a check request, by repo and request, so one request
+	// dispatches once per window (dispatchStarts).
 	//
-	// The three stay in this process's memory, on each server: a list of
-	// reviews reads checksStarted and ciPushed for every row, which a
-	// shared store would turn into a round trip a review. What a second
-	// server misses is cheap: at most one extra CI run of a tip, a
-	// "started" hint shown late, or an intent the next land attempt
-	// (gs submit keeps trying) records again.
+	// Both stay in this process's memory, on each server: a list of
+	// reviews reads ciPushed for every row, which a shared store would
+	// turn into a round trip a review. What a second server misses is
+	// cheap: at most one extra run, or a "started" hint shown late.
 	checksStarted *ttlstore.Memory[time.Time]
 	// ciPushed records the CI requests (gs review ci) whose push to the
 	// mirror's CI branch went through, by repo and tip, with when: on-push
 	// workflows start from it. Kept apart from checksStarted, which gates
 	// dispatches; both report a run as started (checksStartedOn).
 	ciPushed *ttlstore.Memory[time.Time]
-	// checksOnMirror records the lands that wanted checks started on a tip
-	// GitHub had not received yet, so the mirror push starts them when it
-	// lands (mirrorPushed).
-	checksOnMirror *ttlstore.Memory[checksIntent]
 
 	// sharedState is the backend of the sign-in state every server
 	// shares (WithSharedState); nil keeps it in memory.
@@ -649,7 +654,6 @@ func New(cfg *config.Config, token string, usrs users.Store, rps registry.Store,
 		mirrorTickets:        gitcallbacks.NewMirrorTickets(),
 		checksStarted:        newChecksDispatchStore(time.Now),
 		ciPushed:             newChecksDispatchStore(time.Now),
-		checksOnMirror:       newChecksIntentStore(time.Now),
 		shutdown:             make(chan struct{}),
 	}
 	s.vouch = s.newVouchGate()

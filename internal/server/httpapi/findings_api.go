@@ -212,6 +212,7 @@ func (s *Server) handleFindingDismiss(w http.ResponseWriter, r *http.Request) {
 		writeInternalErr(r.Context(), w, "dismiss", err)
 		return
 	}
+	s.queuePolicyEval(r.Context(), rec, rv.BranchName)
 	s.RecordAuditAs(r.Context(), u.ULID, "finding.dismiss", "review", rv.ReviewID, map[string]any{"repo": rec.QualifiedName(),
 		"builder": req.Builder, "check": k.Check, "key": k.Finding, "as": d.As, "agent": d.Agent, "patchset": patchset})
 	writeJSON(w, 200, map[string]any{"review_id": rv.ReviewID, "dismissal": s.dismissalView(r, d, req.Builder)})
@@ -236,6 +237,7 @@ func (s *Server) handleFindingUndismiss(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, 404, "not_dismissed", "this finding is not dismissed")
 		return
 	}
+	s.queuePolicyEval(r.Context(), rec, rv.BranchName)
 	s.RecordAuditAs(r.Context(), u.ULID, "finding.undismiss", "review", rv.ReviewID, map[string]any{"repo": rec.QualifiedName(),
 		"builder": req.Builder, "check": k.Check, "key": k.Finding, "agent": AgentToken(r.Context())})
 	w.WriteHeader(http.StatusNoContent)

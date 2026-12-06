@@ -87,6 +87,29 @@ type ReadyStack struct {
 	// Ready counts the reviews from the bottom that are ready:
 	// Reviews[:Ready].
 	Ready int
+	// LoweredFrom and LoweredAt are where the line was before its last
+	// move down and when it moved ("" for none): within
+	// store.ReadyUndoWindow a move back up is an undo, so a check planner
+	// cancels nothing the reviews it took out of ready wanted until then.
+	LoweredFrom string
+	LoweredAt   time.Time
+}
+
+// Held is how many reviews from the bottom were ready before a move down
+// of the line that can still be undone at now, else Ready.
+func (s ReadyStack) Held(now time.Time) int {
+	if s.LoweredFrom == "" || now.Sub(s.LoweredAt) >= store.ReadyUndoWindow {
+		return s.Ready
+	}
+	return max(s.Ready, store.ReadyCount(store.ReviewIDs(s.reviewPtrs()), s.LoweredFrom))
+}
+
+func (s ReadyStack) reviewPtrs() []*store.Review {
+	out := make([]*store.Review, len(s.Reviews))
+	for i := range s.Reviews {
+		out[i] = &s.Reviews[i]
+	}
+	return out
 }
 
 // ReadyThrough is the top ready review's id, "" when nothing is ready.

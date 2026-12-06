@@ -2,12 +2,12 @@
 
 A review's checks are the GitHub checks reported on its latest tip. The
 required ones are the `check()` names `.gitstack/policy.star` on the base
-branch returns, and they gate landing. On a repo that
-mirrors to GitHub through the GitStack App, GitStack can start CI itself:
-with `dispatch` set under `[checks]` it runs that workflow on the review's
-branch (a land whose checks never ran, automerge, Run checks), and `gs
-review ci` pushes a lower review's tip to the mirror's
-`gitstack/ci/<review id>` branch, where on-push workflows run on it.
+branch returns, and they gate landing. GitStack asks the repo's builders
+for them as a stack's reviews and ready line move (see
+[required-checks.md](../operations/required-checks.md)). On a repo that
+mirrors to GitHub through the GitStack App, `gs review ci` also pushes a
+lower review's tip to the mirror's `gitstack/ci/<review id>` branch, where
+on-push workflows run on it.
 
 ```
 POST /api/v1/repos/{ns}/{name}/reviews/{id}/checks/run
@@ -29,8 +29,8 @@ POST /api/v1/repos/{ns}/{name}/reviews/{id}/checks/cancel
 After GitStack starts CI on a tip, GitHub takes a while to report the
 first check, and until then the tip's state reads `missing`, the same as
 a tip nobody ran CI on. So for an open review whose latest tip GitStack
-started CI on in the last 10 minutes, a dispatch or a `gs review ci`
-push, the responses also say when and on which commit:
+started CI on in the last 10 minutes, a workflow dispatch for a check
+request or a `gs review ci` push, the responses also say when and on which commit:
 
 ```jsonc
 // GET .../reviews/{id}
@@ -62,38 +62,30 @@ The responses' ETags change with them.
 
 ## Run checks
 
-`POST .../reviews/{id}/checks/run` starts the policy's dispatch workflow
-on the review's branch to test its latest tip (`gs checks run`, the review
-page's Run checks). It needs write access, a `dispatch` workflow in the
-policy, and a review that is the open top of its stack, since a dispatch
-runs on the branch head (a lower review runs CI through `gs review ci`).
-`capabilities.can_run_checks` is true exactly when those hold and GitHub's
-copy of the branch is at the tip; `capabilities.checks_started` says the
-tip was started in the window.
+`POST .../reviews/{id}/checks/run` (`gs checks run`, the review page's Run
+checks) evaluates the review's stack at once and asks the repo's builders
+for every check `policy.star` wants that no request lists yet: the batch
+checks on the ready line's tip, and each ready review's per-review checks.
+It needs write access, a ready review, and a repo with a builder.
+`capabilities.can_run_checks` is true when the caller can write, the review
+is open and asks for checks, and the repo has a builder.
 
-The answer is `202 Accepted`:
+The answer is `202 Accepted`, naming the checks it asked for now;
+`already_started` is true when everything was asked for already:
 
 ```jsonc
 { "review_id": "R12", "tip_sha": "9f2c...", "branch": "add-billing",
-  "workflow": "ci.yml", "checks": ["ci"], "already_started": false }
+  "checks": ["ci"], "already_started": false }
 ```
 
-The same tip is started once per 10-minute window, so asking again
-answers `already_started: true` and starts nothing. While the push of the
-tip to GitHub is still on its way the answer is `202` with
-`mirror_pending: true`, and the push starts the run when it lands.
-
-| code                     | status | when |
-|--------------------------|--------|------|
-| `checks_dispatch_off`    | 409    | The policy names no dispatch workflow. |
-| `ci_unavailable`         | 409    | The repo does not mirror to GitHub through the App. |
-| `unknown_review_id`      | 404    | No such review. |
-| `not_open`               | 409    | The review is not open. |
-| `lane_ci`                | 409    | The review is on a contributor's lane, which runs CI through a land or a CI approval (below). |
-| `pr_ci`                  | 409    | The review is a pull request's (`gh-pr/<n>`), which runs CI through a CI approval (below). Run checks names no tip, so a CI service would build whatever head the pull request had by then. |
-| `not_branch_head`        | 409    | The review is not its branch's head; details carry `required_action` (`gs review ci`). |
-| `mirror_stale`           | 409    | GitHub's copy of the branch is not at the tip, and no push is on its way. |
-| `checks_dispatch_failed` | 409    | GitHub refused the dispatch; the message carries its reason. |
+| code                | status | when |
+|---------------------|--------|------|
+| `ci_unavailable`    | 409    | The repo has no builder. |
+| `unknown_review_id` | 404    | No such review. |
+| `not_open`          | 409    | The review is not open. |
+| `not_ready`         | 409    | The review is a draft; its checks start when it is ready. Details carry `required_action` (`gs stack ready R<n>`). |
+| `lane_ci`           | 409    | The review is on a contributor's lane, which runs CI through a land or a CI approval (below). |
+| `pr_ci`             | 409    | The review is a pull request's (`gh-pr/<n>`), which runs CI through a CI approval (below). |
 
 ## Cancel checks
 
@@ -101,13 +93,12 @@ tip to GitHub is still on its way the answer is `202` with
 started on the review's latest tip. On GitHub Actions, through the
 mirror's GitHub App:
 
-- runs of the policy's dispatch workflow dispatched on the review's branch
-  (Run checks, a land or automerge that started missing checks), and
 - any run on the review's CI branch, `gitstack/ci/<review id>` (`gs review
   ci`).
 
-On each CI integration (Buildkite, a webhook builder), the builds GitStack
-asked it for on the tip: a request still waiting to be sent is dropped,
+On each builder (Buildkite, a webhook builder), the builds GitStack asked
+it for on the tip, the stack's batch requests on that tip and the
+review's own per-review ones included: a request still waiting to be sent is dropped,
 Buildkite's build is cancelled (only a build GitStack started, by its
 meta-data), and a webhook builder gets a signed delivery with event
 `cancel` naming the delivery to stop.
@@ -119,8 +110,9 @@ alone. It needs write access.
 
 Then it forgets that it started the tip: the 10-minute window that keeps
 Run checks from starting the same tip twice is cleared, along with the
-`started_at` fields and a start still waiting on the mirror push, so Run
-checks (or a land) starts the tip again. When it stopped a run on the CI
+`started_at` fields, so Run checks (or a land) starts the tip again. A
+cancel queues no evaluation of the stack: its next push or move of the
+ready line asks again. When it stopped a run on the CI
 branch it also retires that CI request: the branch is deleted on GitHub,
 and the next `gs review ci` pushes the tip afresh, which runs the
 workflows again.
@@ -131,7 +123,7 @@ workflows again.
   "tip_sha": "9f2c...",
   "cancelled": [
     { "run_id": 7001, "name": "CI", "workflow": ".github/workflows/ci.yml",
-      "event": "workflow_dispatch", "branch": "add-billing",
+      "event": "push", "branch": "gitstack/ci/R12",
       "status": "in_progress", "url": "https://github.com/acme/web/actions/runs/7001" },
     { "name": "api", "event": "review", "branch": "add-billing", "status": "running",
       "integration": "01JCI...", "kind": "buildkite", "external_id": "412",
@@ -152,9 +144,9 @@ can find nothing.
 review is open, and GitStack started CI on the tip that may
 still be going. On GitHub Actions (a mirror whose App can list and cancel
 runs): a start in the window, a standing `gs review ci` request at the
-tip, or, when the policy names a dispatch workflow, a check on the tip
-still running. On a CI integration: a request for the tip still queued,
-or sent with the integration's check on the tip still running. Since it is offered on what GitStack knows, a cancel
+tip. On a builder: a request for the tip still queued, or sent with the
+builder's check on the tip still running, or a check request on the tip
+with a check that has not finished. Since it is offered on what GitStack knows, a cancel
 can still answer an empty list.
 
 | code                   | status | when |
@@ -189,8 +181,7 @@ POST /api/v1/repos/{ns}/{name}/reviews/{id}/ci
 On a lane review this is a writer's approval of CI on its latest tip
 (`gs review ci R12`). The server records who approved which tip, then
 runs CI there as a land would, and lands nothing: the tip goes to the
-mirror's `gitstack/ci/<review id>` branch (with the policy's dispatch
-workflow started there, when it names one), and each connected CI
+mirror's `gitstack/ci/<review id>` branch, and each connected CI
 service is asked to build it. The answer is the usual `gs review ci`
 response plus the approval:
 

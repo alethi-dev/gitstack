@@ -20,7 +20,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/connect/buildkite/fakebuildkite"
 	"github.com/alethi-dev/gitstack/internal/server/connect/webhook"
 	"github.com/alethi-dev/gitstack/internal/server/db/dbtest"
-	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/auth"
 	"github.com/alethi-dev/gitstack/internal/server/identity/devices"
 	"github.com/alethi-dev/gitstack/internal/server/identity/sessions"
@@ -28,8 +27,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
 	"github.com/alethi-dev/gitstack/internal/server/laneci"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
-	"github.com/alethi-dev/gitstack/internal/server/review/landing"
-	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/internal/storage/repocache/repocachetest"
 	"github.com/alethi-dev/gitstack/internal/ulid"
 )
@@ -298,106 +295,13 @@ func TestCIWebhookRefusedWhenSecretMakerLostAdmin(t *testing.T) {
 	}
 }
 
-func TestMarkConnectorChecks(t *testing.T) {
-	t.Parallel()
-	c := newCITestServer(t)
-	connected := c.connect(t)
-	id := connected["id"].(string)
-	rec, _ := c.srv.repos.Get(context.Background(), "tester", "demo")
-	member, _ := c.srv.users.ByHandle(context.Background(), "tester")
-	plan := func(branch, origin string) *landing.Plan {
-		return &landing.Plan{Landing: []*store.Review{{ReviewID: "R1", BranchName: branch, Origin: origin,
-			Patchsets: []store.Patchset{{TipSHA: testSHA}}}}}
-	}
-	refusal := func(names ...string) *landing.LandErr {
-		return &landing.LandErr{Code: "checks_missing", Details: map[string]any{"review_id": "R1", "checks": names}}
-	}
-	for _, tc := range []struct {
-		name     string
-		lander   *users.User
-		plan     *landing.Plan
-		checks   []string
-		marked   bool
-		coverAll bool
-	}{
-		{"member's land, pinned name", member, plan("feat", ""), []string{"buildkite:api"}, true, true},
-		{"unqualified name", member, plan("feat", ""), []string{"api"}, true, true},
-		{"github-pinned name is not Buildkite's", member, plan("feat", ""), []string{"github:api"}, false, false},
-		{"another check too", member, plan("feat", ""), []string{"api", "lint"}, true, false},
-		{"automerge of a member's stack", nil, plan("feat", ""), []string{"api"}, true, true},
-		{"automerge of a pull request", nil, plan("gh-pr/3", "github-pr"), []string{"api"}, false, false},
-		{"automerge of a lane", nil, plan("@01ARZ3NDEKTSV4RRFFQ69G5FAV/fix", ""), []string{"api"}, false, false},
-		{"a member lands a pull request", member, plan("gh-pr/3", "github-pr"), []string{"api"}, true, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			lerr := refusal(tc.checks...)
-			covered := c.srv.markConnectorChecks(context.Background(), rec, tc.lander, tc.plan, lerr)
-			ids := stringsDetail(lerr.Details["ci_request"])
-			if marked := len(ids) == 1 && ids[0] == id && lerr.Details["tip_sha"] == testSHA; marked != tc.marked || covered != tc.coverAll {
-				t.Fatalf("marked=%v covered=%v (details %v), want marked=%v covered=%v", marked, covered, lerr.Details, tc.marked, tc.coverAll)
-			}
-		})
-	}
-	// A broken integration is named, never asked.
-	if err := c.ints.SetStatus(context.Background(), id, integrations.StatusBroken, "Buildkite refused the API token."); err != nil {
-		t.Fatal(err)
-	}
-	lerr := refusal("buildkite:api")
-	c.srv.markConnectorChecks(context.Background(), rec, member, plan("feat", ""), lerr)
-	if lerr.Details["ci_request"] != nil || !strings.Contains(lerr.Details["required_action"].(string), "Buildkite acme/api") {
-		t.Fatalf("broken integration's refusal = %v", lerr.Details)
-	}
-}
-
-func TestRequestConnectorChecksStartsOnce(t *testing.T) {
-	t.Parallel()
-	c := newCITestServer(t)
-	connected := c.connect(t)
-	id := connected["id"].(string)
-	rec, _ := c.srv.repos.Get(context.Background(), "tester", "demo")
-	stackErr := func() error {
-		return &gitserver.StackError{Code: "checks_missing", Details: map[string]any{
-			"review_id": "R1", "checks": []string{"buildkite:api"}, "ci_request": []string{id}, "tip_sha": testSHA}}
-	}
-	for i, want := range []bool{false, true} {
-		lerr := c.srv.requestConnectorChecks(context.Background(), rec, stackErr())
-		if lerr == nil || lerr.Code != "checks_started" {
-			t.Fatalf("request %d = %+v", i, lerr)
-		}
-		builds := lerr.Details["builds"].([]ciBuild)
-		if len(builds) != 1 || builds[0].Existing != want || builds[0].Name != "api" {
-			t.Fatalf("request %d builds = %+v", i, builds)
-		}
-	}
-	if n := len(c.fake.Builds()); n != 1 {
-		t.Fatalf("builds created = %d, want 1", n)
-	}
-	got, _ := c.checks.ChecksForCommits(context.Background(), "tester", "demo", []string{testSHA})
-	if rows := got[testSHA]; len(rows) != 1 || rows[0].Outcome != checks.OutcomeRunning {
-		t.Fatalf("check after the request = %+v, want running", rows)
-	}
-	// A revoked token breaks the integration.
-	in, _, _ := c.ints.Get(context.Background(), id)
-	in.Secrets[buildkite.SecretAPIToken] = "bkua_revoked"
-	if err := c.ints.SetSecrets(context.Background(), id, in.Secrets, ""); err != nil {
-		t.Fatal(err)
-	}
-	if lerr := c.srv.requestConnectorChecks(context.Background(), rec, stackErr()); lerr == nil || lerr.Code != "checks_dispatch_failed" {
-		t.Fatalf("request with a revoked token = %+v", lerr)
-	}
-	if in, _, _ := c.ints.Get(context.Background(), id); in.Status != integrations.StatusBroken {
-		t.Fatalf("status = %q, want broken", in.Status)
-	}
-}
-
 func TestCIPollRecoversALostDelivery(t *testing.T) {
 	t.Parallel()
 	c := newCITestServer(t)
 	connected := c.connect(t)
 	id := connected["id"].(string)
 	rec, _ := c.srv.repos.Get(context.Background(), "tester", "demo")
-	c.srv.requestConnectorChecks(context.Background(), rec, &gitserver.StackError{Code: "checks_missing", Details: map[string]any{
-		"review_id": "R1", "checks": []string{"api"}, "ci_request": []string{id}, "tip_sha": testSHA}})
+	c.srv.requestBuilds(context.Background(), rec, []string{id}, connect.Tip{SHA: testSHA, ReviewID: "R1"}, false, []string{"api"})
 	if err := c.fake.SetState(context.Background(), "acme", "api", 1, "failed"); err != nil {
 		t.Fatal(err)
 	}
@@ -419,10 +323,8 @@ func TestCIPollStopsOnRevokedToken(t *testing.T) {
 	ctx := context.Background()
 	rec, _ := c.srv.repos.Get(ctx, "tester", "demo")
 	for i, tip := range []string{testSHA, strings.Repeat("ab", 20)} {
-		lerr := c.srv.requestConnectorChecks(ctx, rec, &gitserver.StackError{Code: "checks_missing", Details: map[string]any{
-			"review_id": fmt.Sprintf("R%d", i+1), "checks": []string{"api"}, "ci_request": []string{id}, "tip_sha": tip}})
-		if lerr == nil || lerr.Code != "checks_started" {
-			t.Fatalf("request %d = %+v", i, lerr)
+		if builds, failures := c.srv.requestBuilds(ctx, rec, []string{id}, connect.Tip{SHA: tip, ReviewID: fmt.Sprintf("R%d", i+1)}, false, []string{"api"}); len(builds) != 1 {
+			t.Fatalf("request %d = %+v %v", i, builds, failures)
 		}
 	}
 	if n := len(c.fake.Builds()); n != 2 {

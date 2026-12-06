@@ -50,16 +50,11 @@ func TestFileFromConfigScript(t *testing.T) {
 			invalid: []string{ChecksTomlPath + " is retired", "check()"}},
 		{name: "an invalid policy.toml is reported first", toml: "[approvals]\nmin_lgtm = 1\n", script: "def broken(\n",
 			invalid: []string{"unknown key approvals.min_lgtm"}},
-		{name: "non-rule settings stay", script: good, toml: `[checks]
-enabled = true
-dispatch = "ci.yml"
-[prune]
+		{name: "non-rule settings stay", script: good, toml: `[prune]
 keep = ["release/*"]
 [mirror]
 github_managed = ["gh-pages"]
 pull_requests = "close"
-[ci]
-branches = ["ci/*"]
 [issues]
 require_fixes = true
 [vouch]
@@ -99,8 +94,8 @@ require = ["issues"]
 	}
 
 	// The non-rule settings beside a script are read as they are without one.
-	f := fileWith(t, "[checks]\nenabled = true\n[prune]\nkeep = [\"release/*\"]\n[issues]\nrequire_fixes = true\n", good)
-	if f.Invalid != nil || f.ChecksEnabledKey() == nil || !f.PruneKeeps("release/1") || !f.RequireFixes {
+	f := fileWith(t, "[prune]\nkeep = [\"release/*\"]\n[issues]\nrequire_fixes = true\n", good)
+	if f.Invalid != nil || !f.PruneKeeps("release/1") || !f.RequireFixes {
 		t.Fatalf("settings beside policy.star = %+v", f)
 	}
 	// FileFromBodies reads no script.

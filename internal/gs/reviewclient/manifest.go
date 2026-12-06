@@ -112,7 +112,7 @@ type BranchManifest struct {
 	// unknown (a server without automerge, or one too old to send it).
 	Automerge *bool `json:"automerge"`
 	// ChecksDispatch: the repo's policy has GitStack start missing required
-	// checks when a review lands ([checks] dispatch). False from a server
+	// checks when a review lands (the repo has a builder). False from a server
 	// too old to send it.
 	ChecksDispatch bool `json:"checks_dispatch"`
 	// Issues are the issues the stack's links name, each as its tracker's

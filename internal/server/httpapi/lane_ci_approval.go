@@ -193,21 +193,13 @@ func (s *Server) approvalJSON(ctx context.Context, a *laneApproval) map[string]a
 // pull request's review, at its latest tip, as a writer's land or CI
 // approval does: it records the CI
 // request for it (cirun.StartLand), which queues the push of the tip to the
-// mirror's CI ref (gitstack/ci/<id>), and, when the policy names a dispatch
-// workflow, asks that push to start it there. The caller has checked that
+// mirror's CI ref (gitstack/ci/<id>). The caller has checked that
 // a writer lets it; tip, when not "", is the tip they let run, and a review
 // that moved past it is refused (tip_moved).
 func (s *Server) startLaneTipCI(ctx context.Context, rec *registry.Repo, reviewID, tip string) (*cirun.Started, error) {
 	started, err := cirun.StartLand(ctx, s.github, *rec, s.mirror, reviewID, tip)
 	if err != nil {
 		return nil, err
-	}
-	ciBranch := githubapp.CIBranchPrefix + reviewID
-	if policy, perr := s.loadChecksPolicy(ctx, rec); perr == nil && policy.Dispatch != "" && s.checksDispatchable(rec) {
-		if perr := s.checksOnMirror.Put(ctx, checksDispatchKey(rec, started.TipSHA), checksIntent{Workflow: policy.Dispatch, Branch: ciBranch},
-			time.Now().Add(checksIntentTTL)); perr != nil {
-			log.WarnContext(ctx, "lane CI: record checks to start", "repo", rec.QualifiedName(), "err", perr)
-		}
 	}
 	go s.withdrawUnpushedApproval(*rec, reviewID, started)
 	return started, nil

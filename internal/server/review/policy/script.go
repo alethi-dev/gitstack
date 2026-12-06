@@ -17,11 +17,13 @@ import (
 // what to write there instead.
 type retiredKey struct{ key, instead string }
 
-// retiredKeys refuses the gate keys policy.star replaced
-// (docs/design/2026-12-05-policy-star-checks.md, decision 15): every
-// [approvals] key, cla and [checks] required. Keeping one would leave a
-// rule no one judges, so it makes the policy invalid, naming each key and
-// what to write in policy.star instead.
+// retiredKeys refuses the keys policy.star replaced
+// (docs/design/2026-12-05-policy-star-checks.md, decisions 2 and 15):
+// every [approvals] key, cla, every [checks] key (checks run only because
+// policy.star asks for them) and every [ci] key (push(p) names a push's
+// checks). Keeping one would leave a rule no one judges, so it makes the
+// policy invalid, naming each key and what to write in policy.star
+// instead.
 func retiredKeys(cfg policyConfig) error {
 	var keys []retiredKey
 	if a := cfg.Approvals; a != nil {
@@ -51,8 +53,32 @@ func retiredKeys(cfg policyConfig) error {
 	if cfg.CLA != nil {
 		keys = append(keys, retiredKey{"cla", "signed(path)"})
 	}
-	if c := cfg.Checks; c != nil && c.Required != nil {
-		keys = append(keys, retiredKey{"checks.required", "check(name)"})
+	if c := cfg.Checks; c != nil {
+		n := len(keys)
+		if c.Required != nil {
+			keys = append(keys, retiredKey{"checks.required", "check(name)"})
+		}
+		if c.Enabled != nil {
+			keys = append(keys, retiredKey{"checks.enabled", "check(name)"})
+		}
+		if c.Dispatch != nil {
+			keys = append(keys, retiredKey{"checks.dispatch", `check(name, by = "builder")`})
+		}
+		if len(keys) == n {
+			keys = append(keys, retiredKey{"[checks]", "check(name)"})
+		}
+	}
+	if c := cfg.CI; c != nil {
+		n := len(keys)
+		if c.Branches != nil {
+			keys = append(keys, retiredKey{"ci.branches", `push(p) for p.kind == "branch"`})
+		}
+		if c.Tags != nil {
+			keys = append(keys, retiredKey{"ci.tags", `push(p) for p.kind == "tag"`})
+		}
+		if len(keys) == n {
+			keys = append(keys, retiredKey{"[ci]", "push(p)"})
+		}
 	}
 	if cfg.Landing != nil {
 		keys = append(keys, retiredKey{"[landing]", `check(name, on_fail = "revert") in push(p)`})

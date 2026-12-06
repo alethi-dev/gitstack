@@ -1,0 +1,445 @@
+package httpapi
+
+import (
+	"context"
+	"hash/fnv"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
+	"github.com/alethi-dev/gitstack/internal/server/checkplan"
+	"github.com/alethi-dev/gitstack/internal/server/checks"
+	"github.com/alethi-dev/gitstack/internal/server/cirequests"
+	"github.com/alethi-dev/gitstack/internal/server/connect"
+	"github.com/alethi-dev/gitstack/internal/server/jobs"
+	"github.com/alethi-dev/gitstack/internal/server/policyevals"
+	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	"github.com/alethi-dev/gitstack/internal/server/review/landing"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
+	"github.com/alethi-dev/gitstack/internal/server/review/refs"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
+)
+
+// Evaluation on push and the check planner
+// (docs/design/2026-12-05-policy-star-checks.md, decisions 3, 4, 5, 7 and
+// 11, and Which commit, and when). A stack push, a move of its ready line,
+// a new result of a per-review check and a finding's dismissal or restore
+// queue the stack (policyevals); the policy-eval job runs policy.star on
+// every open review of it through the script memo, so a later read finds
+// the verdicts made, and hands what they want to the planner
+// (checkplan.Compute), whose sends go out through RequestChecks and whose
+// cancels through CancelChecks. LGTMs queue nothing: the script never
+// reads them. A land asks for its own batch checks on its top tip when
+// they are missing (requestLandChecks).
+
+// WithPolicyEvals wires the queue of stacks to evaluate again.
+func (s *Server) WithPolicyEvals(st *policyevals.Store) {
+	s.policyEvals = st
+	if s.policyEvalWake == nil {
+		s.policyEvalWake = make(chan struct{}, 1)
+	}
+	st.OnEnqueue(s.wakePolicyEvals)
+}
+
+func (s *Server) wakePolicyEvals() {
+	select {
+	case s.policyEvalWake <- struct{}{}:
+	default:
+	}
+}
+
+// queuePolicyEval asks the policy-eval job to evaluate branch of rec
+// again. Best effort: a failure is logged, and the next event or read
+// catches up.
+func (s *Server) queuePolicyEval(ctx context.Context, rec *registry.Repo, branch string) {
+	if s.policyEvals == nil || rec == nil || branch == "" {
+		return
+	}
+	if err := s.policyEvals.Enqueue(ctx, rec.ID, branch); err != nil {
+		log.WarnContext(ctx, "policy: queue an evaluation", "repo", rec.QualifiedName(), "branch", branch, "err", err)
+	}
+}
+
+// policyEvalBatch caps the stacks one pass of the job claims.
+const policyEvalBatch = 16
+
+// policyEvalWorkers is how many stacks the job evaluates at once: half the
+// process's evaluation slots (policyscript.MaxConcurrent), so page reads
+// that miss the memo still find one free.
+const policyEvalWorkers = max(1, policyscript.MaxConcurrent/2)
+
+// StartPolicyEvals runs the policy-eval job: every 3 seconds, and at once
+// when this process queues a stack (the hook socket's pushes queue from
+// its own node and wait for the interval). No-op without the queue.
+func (s *Server) StartPolicyEvals(ctx context.Context) {
+	if s.policyEvals == nil {
+		return
+	}
+	s.jobRunner().Start(ctx, jobs.Job{
+		Name: "policy-eval", Scope: jobs.Cluster, Interval: 3 * time.Second, Wake: s.policyEvalWake,
+		Run: s.runPolicyEvals,
+	})
+}
+
+// runPolicyEvals evaluates every due stack it can claim, policyEvalWorkers
+// at a time.
+func (s *Server) runPolicyEvals(ctx context.Context) {
+	for {
+		batch, err := s.policyEvals.Claim(ctx, policyEvalBatch)
+		if err != nil {
+			log.WarnContext(ctx, "policy: claim evaluations", "err", err)
+			return
+		}
+		sem := make(chan struct{}, policyEvalWorkers)
+		var wg sync.WaitGroup
+		for _, e := range batch {
+			sem <- struct{}{}
+			wg.Add(1)
+			go func(e policyevals.Eval) {
+				defer func() { <-sem; wg.Done() }()
+				var next time.Time
+				if rec, ok := s.repoByID(ctx, e.RepoID); ok {
+					var err error
+					if next, err = s.EvaluateStack(ctx, rec, e.Stack); err != nil {
+						log.WarnContext(ctx, "policy: evaluate a stack", "repo", rec.QualifiedName(), "branch", e.Stack, "err", err)
+					}
+				}
+				if err := s.policyEvals.Finish(ctx, e, next); err != nil {
+					log.WarnContext(ctx, "policy: finish an evaluation", "branch", e.Stack, "err", err)
+				}
+			}(e)
+		}
+		wg.Wait()
+		if len(batch) < policyEvalBatch {
+			return
+		}
+	}
+}
+
+// planLock is the lock that keeps the job and a land from planning one
+// stack at once, so neither asks for what the other just did.
+func (s *Server) planLock(repoID, branch string) *sync.Mutex {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(repoID + "\x00" + branch))
+	return &s.planLocks[h.Sum32()%uint32(len(s.planLocks))]
+}
+
+// maxStackRequests caps the check requests one plan reads of a stack.
+const maxStackRequests = 500
+
+// EvaluateStack runs policy.star on every open review of branch of rec,
+// through the script memo, and plans the stack's checks
+// (checkplan.Compute): it sends what is missing and cancels what no
+// target wants. It answers when to evaluate the stack again: the end of a
+// move down's undo window when the plan held cancels for it, zero
+// otherwise. A lane's stack plans nothing: a contributor's code runs on
+// the repo's builders only with an owner's approval. Nor does an archived
+// repo, or a policy that can't be read or is broken (a review whose script
+// fails starts no checks, and its runs are left alone).
+func (s *Server) EvaluateStack(ctx context.Context, rec *registry.Repo, branch string) (time.Time, error) {
+	_, next, err := s.planStack(ctx, rec, branch)
+	return next, err
+}
+
+// planStack is EvaluateStack, answering also the requests it made.
+func (s *Server) planStack(ctx context.Context, rec *registry.Repo, branch string) ([]cirequests.CheckRequest, time.Time, error) {
+	if rec == nil || rec.Archived() || refs.IsLaneKey(branch) || s.reviewWrites == nil || s.ciRequests == nil || s.integrations == nil {
+		return nil, time.Time{}, nil
+	}
+	f, err := s.loadPolicyFile(ctx, rec)
+	if err != nil || f.Invalid != nil || f.Unavailable != nil {
+		return nil, time.Time{}, err
+	}
+	rs, err := s.reviewWrites.ReadyReviews(ctx, repoID(rec), branch)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	revs := make([]*store.Review, len(rs.Reviews))
+	for i := range rs.Reviews {
+		revs[i] = &rs.Reviews[i]
+	}
+	plan := checkplan.Stack{Name: branch, Ready: rs.Ready, Held: rs.Held(s.planClock())}
+	if f.HasScript() {
+		prAuthors := reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(rec)))
+		scripts := s.reviewsScripts(ctx, rec, f, prAuthors, revs)
+		scripts.prime(ctx, f, revs)
+		for _, rev := range revs {
+			res, err := scripts.result(rev)
+			plan.Reviews = append(plan.Reviews, planReview(rev, res, err))
+		}
+	} else {
+		for _, rev := range revs {
+			plan.Reviews = append(plan.Reviews, planReview(rev, policyscript.Result{}, nil))
+		}
+	}
+	mu := s.planLock(rec.ID, branch)
+	mu.Lock()
+	defer mu.Unlock()
+	if plan.Builders, err = s.planBuilders(ctx, rec); err != nil {
+		return nil, time.Time{}, err
+	}
+	if plan.Requested, err = s.planRequested(ctx, rec, branch); err != nil {
+		return nil, time.Time{}, err
+	}
+	out := checkplan.Compute(plan)
+	sent := s.sendPlan(ctx, rec, out.Sends)
+	for _, id := range out.Cancels {
+		if _, err := s.CancelChecks(ctx, id); err != nil {
+			log.WarnContext(ctx, "policy: cancel a check request", "repo", rec.QualifiedName(), "request", id, "err", err)
+		}
+	}
+	if plan.Held > plan.Ready {
+		return sent, rs.LoweredAt.Add(store.ReadyUndoWindow + time.Second), nil
+	}
+	return sent, time.Time{}, nil
+}
+
+// planReview is rev as the planner reads it, with its evaluation's result
+// res, or err when its script failed or could not run.
+func planReview(rev *store.Review, res policyscript.Result, err error) checkplan.Review {
+	out := checkplan.Review{ID: rev.ReviewID, Failed: err != nil}
+	if n := len(rev.Patchsets); n > 0 {
+		ps := rev.Patchsets[n-1]
+		out.Base, out.Tip = ps.BaseSHA, ps.TipSHA
+		out.SameDiff = sameDiffTips(rev, ps.TipSHA)
+	} else {
+		out.Failed = true
+	}
+	if err == nil {
+		out.Checks = checkplan.CheckRequirements(res.Requirements)
+	}
+	return out
+}
+
+// sameDiffTips are the tips of rev's patchsets before the one at sha
+// whose diff every patchset since kept: only rebases followed, by the
+// rule LGTMs follow (store.ResetsLGTMs). A per-review result on one of
+// them still counts at sha.
+func sameDiffTips(rev *store.Review, sha string) []string {
+	i := slices.IndexFunc(rev.Patchsets, func(p store.Patchset) bool { return p.TipSHA == sha })
+	var out []string
+	for k := i; k > 0; k-- {
+		if store.ResetsLGTMs(rev.Patchsets[k].Kind) {
+			break
+		}
+		out = append(out, rev.Patchsets[k-1].TipSHA)
+	}
+	return out
+}
+
+// planBuilders are rec's builders as the planner names them.
+func (s *Server) planBuilders(ctx context.Context, rec *registry.Repo) ([]checkplan.Builder, error) {
+	ins, err := s.integrations.Builders(ctx, rec.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]checkplan.Builder, 0, len(ins))
+	for _, in := range ins {
+		out = append(out, checkplan.Builder{ID: in.ID, Name: in.Name})
+	}
+	return out, nil
+}
+
+// planRequested are branch's check requests that were not cancelled, each
+// marked finished when its deadline passed, its send failed for good, or
+// every check it lists has a final result.
+func (s *Server) planRequested(ctx context.Context, rec *registry.Repo, branch string) ([]checkplan.Request, error) {
+	reqs, err := s.ciRequests.CheckRequestsForStack(ctx, rec.ID, branch, maxStackRequests)
+	if err != nil {
+		return nil, err
+	}
+	var open []string
+	for _, r := range reqs {
+		if r.ExpiredAt.IsZero() && r.State != cirequests.StateFailed {
+			open = append(open, r.ID)
+		}
+	}
+	var results map[string][]checks.Result
+	if st := s.checkResults(); st != nil && len(open) > 0 {
+		if results, err = st.ResultsForRequests(ctx, open); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]checkplan.Request, 0, len(reqs))
+	for _, r := range reqs {
+		pr := checkplan.Request{ID: r.ID, Builder: r.IntegrationID, Target: r.Target, Review: r.ReviewID, SHA: r.SHA,
+			Finished: !slices.Contains(open, r.ID)}
+		done := 0
+		for _, c := range r.Checks {
+			pr.Checks = append(pr.Checks, c.Name)
+			if slices.ContainsFunc(results[r.ID], func(x checks.Result) bool { return x.CheckName == c.Name && x.Finished() }) {
+				done++
+			}
+		}
+		if len(r.Checks) > 0 && done == len(r.Checks) {
+			pr.Finished = true
+		}
+		out = append(out, pr)
+	}
+	return out, nil
+}
+
+// sendPlan makes each request of sends. A builder that refuses (broken,
+// removed, of a kind this server can't run) is logged; the checks it was
+// asked for show as unmet until it is fixed and the stack is evaluated
+// again.
+func (s *Server) sendPlan(ctx context.Context, rec *registry.Repo, sends []checkplan.Send) []cirequests.CheckRequest {
+	var out []cirequests.CheckRequest
+	for _, send := range sends {
+		r, err := s.RequestChecks(ctx, rec, send.Builder, send.Target, send.Checks)
+		if err != nil {
+			log.WarnContext(ctx, "policy: request checks", "repo", rec.QualifiedName(), "builder", send.Builder,
+				"target", send.Target.Kind, "sha", send.Target.SHA, "err", err)
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// requestLandChecks is the land's half of the planner: when a land with a
+// policy.star in force is refused checks_missing, it asks for the landing
+// reviews' batch checks on the land's top tip, which a land below the
+// ready line is the first to want (checkplan.Land), and turns the refusal
+// into checks_started when those checks are now asked for, so gs submit
+// waits for them. scripts are the landing reviews' memoized script funcs.
+// A contributor's lane or a pull request's review asks for nothing here:
+// their code runs on the repo's builders only through an owner's
+// approval.
+func (s *Server) requestLandChecks(ctx context.Context, rec *registry.Repo, f reviewpolicy.File, lp *landing.Plan,
+	scripts map[string]func() (policyscript.Result, error), lerr *landing.LandErr) {
+	if lerr == nil || lerr.Code != "checks_missing" || !f.HasScript() || lp == nil || len(lp.Landing) == 0 ||
+		s.ciRequests == nil || s.integrations == nil || refs.IsLaneKey(lp.Branch) {
+		return
+	}
+	var landing []checkplan.Review
+	for _, rev := range lp.Landing {
+		if rev.Origin == "github-pr" {
+			return
+		}
+		res, err := policyscript.Result{}, error(nil)
+		if fn := scripts[rev.ReviewID]; fn != nil {
+			res, err = fn()
+		}
+		landing = append(landing, planReview(rev, res, err))
+	}
+	top := landing[len(landing)-1]
+	mu := s.planLock(rec.ID, lp.Branch)
+	mu.Lock()
+	defer mu.Unlock()
+	builders, err := s.planBuilders(ctx, rec)
+	if err != nil {
+		log.WarnContext(ctx, "land: read builders", "repo", rec.QualifiedName(), "err", err)
+		return
+	}
+	requested, err := s.planRequested(ctx, rec, lp.Branch)
+	if err != nil {
+		log.WarnContext(ctx, "land: read check requests", "repo", rec.QualifiedName(), "err", err)
+		return
+	}
+	sent := s.sendPlan(ctx, rec, checkplan.Land(lp.Branch, landing, builders, requested))
+	missing := stringsDetail(lerr.Details["checks"])
+	asked := slices.ContainsFunc(sent, func(r cirequests.CheckRequest) bool {
+		return slices.ContainsFunc(r.Checks, func(c connect.CheckSpec) bool { return slices.Contains(missing, c.Name) })
+	}) || slices.ContainsFunc(requested, func(r checkplan.Request) bool {
+		return !r.Finished && r.Target == connect.TargetBatch && r.SHA == top.Tip &&
+			slices.ContainsFunc(r.Checks, func(c string) bool { return slices.Contains(missing, c) })
+	})
+	if !asked {
+		return
+	}
+	lerr.Code, lerr.Msg = "checks_started", "required checks had not run on this commit; requested them"
+	lerr.Details["tip_sha"] = top.Tip
+	lerr.Details["required_action"] = "wait for the checks to pass, then land again"
+}
+
+// planAfterResult queues the stack of check request id's review when the
+// request is per-review: review(r) reads its result, so the review's
+// verdict, and what it asks for, may follow. A batch result is read by no
+// script, and a cancelled request's last word (a person's cancel) asks for
+// nothing again.
+func (s *Server) planAfterResult(ctx context.Context, rec *registry.Repo, id string) {
+	if s.policyEvals == nil || s.ciRequests == nil {
+		return
+	}
+	r, ok, err := s.ciRequests.GetCheckRequest(ctx, id)
+	if err != nil || !ok || r.Target != connect.TargetReview || r.Cancelled() {
+		return
+	}
+	s.queuePolicyEval(ctx, rec, r.Stack)
+}
+
+// reviewRequests are the unfinished check requests of rec's stack branch
+// on tip that a cancel of reviewID's checks stops: the batch requests on
+// tip and reviewID's own per-review ones.
+func (s *Server) reviewRequests(ctx context.Context, rec *registry.Repo, branch, reviewID, tip string) ([]cirequests.CheckRequest, error) {
+	if s.ciRequests == nil || s.integrations == nil || branch == "" {
+		return nil, nil
+	}
+	requested, err := s.planRequested(ctx, rec, branch)
+	if err != nil {
+		return nil, err
+	}
+	live := map[string]bool{}
+	for _, r := range requested {
+		if !r.Finished && r.SHA == tip && (r.Target == connect.TargetBatch || r.Review == reviewID) {
+			live[r.ID] = true
+		}
+	}
+	if len(live) == 0 {
+		return nil, nil
+	}
+	reqs, err := s.ciRequests.CheckRequestsForStack(ctx, rec.ID, branch, maxStackRequests)
+	if err != nil {
+		return nil, err
+	}
+	out := reqs[:0]
+	for _, r := range reqs {
+		if live[r.ID] {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// cancelReviewRequests cancels reviewID's check requests at tip
+// (reviewRequests) and answers each as a cancelled run. A cancel queues
+// no evaluation: the checks are asked for again by Run checks, or by the
+// stack's next push or move of its ready line.
+func (s *Server) cancelReviewRequests(ctx context.Context, rec *registry.Repo, branch, reviewID, tip string) ([]cancelledRun, error) {
+	reqs, err := s.reviewRequests(ctx, rec, branch, reviewID, tip)
+	if err != nil || len(reqs) == 0 {
+		return nil, err
+	}
+	builders, err := s.integrations.Builders(ctx, rec.ID)
+	if err != nil {
+		return nil, err
+	}
+	var out []cancelledRun
+	for _, r := range reqs {
+		if _, err := s.CancelChecks(ctx, r.ID); err != nil {
+			return out, err
+		}
+		entry := cancelledRun{Event: r.Target, Branch: branch, Integration: r.IntegrationID, ExternalID: r.ExternalID, URL: r.URL, Status: "running"}
+		if r.State == cirequests.StatePending {
+			entry.Status = "queued"
+		}
+		for _, b := range builders {
+			if b.ID == r.IntegrationID {
+				entry.Kind, entry.Name = b.Kind, b.Name
+			}
+		}
+		out = append(out, entry)
+	}
+	return out, nil
+}
+
+// planClock is the planner's now.
+func (s *Server) planClock() time.Time {
+	if s.planNow != nil {
+		return s.planNow()
+	}
+	return time.Now()
+}

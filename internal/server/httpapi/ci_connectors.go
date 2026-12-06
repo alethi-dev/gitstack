@@ -17,25 +17,18 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/connect"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/auth"
-	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
 	"github.com/alethi-dev/gitstack/internal/server/jobs"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
-	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
-	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
-	"github.com/alethi-dev/gitstack/internal/server/review/landing"
-	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
 // CI connectors (docs/design/2026-10-03-connectors.md, CI connectors):
 // the CI services GitStack calls directly, each a connect.CI, each repo's
 // use of one an integration (internal/server/integrations). Core asks them
-// for builds in three places, all on a person's request or a land:
+// for builds in two places, on a person's request:
 //
-//   - a land whose boundary is missing a required check an integration
-//     reports (markConnectorChecks, requestConnectorChecks);
 //   - gs review ci (handleReviewsCI);
 //   - automerge, only for a member's own stack: GitStack never starts a
 //     build of an outside contribution (a lane, a pull request) on its own.
@@ -106,73 +99,6 @@ func reports(ci connect.CI, in connect.Integration, required string) bool {
 	return false
 }
 
-// markConnectorChecks marks a checks_missing land refusal whose missing
-// required checks a CI integration of rec reports: the refusal gains
-// ci_request (those integrations' ids) and tip_sha, and the land's caller
-// asks them to build the tip once the git side lets go of the repo lock
-// (requestConnectorChecks). Unlike GitHub Actions, a connector builds any
-// tip, the boundary below the branch head included. Automerge (lander
-// nil) never marks an outside contribution, a lane or a pull request: its
-// code runs on the customer's agents only when a member lands it or runs
-// gs review ci. A missing check whose integration is broken names it in
-// the refusal instead. It reports whether connectors cover every missing
-// check, so the GitHub mirror's remedies do not apply.
-func (s *Server) markConnectorChecks(ctx context.Context, rec *registry.Repo, lander *users.User, plan *landing.Plan, lerr *landing.LandErr) bool {
-	if lerr == nil || lerr.Code != "checks_missing" || plan == nil || len(plan.Landing) == 0 {
-		return false
-	}
-	boundary := plan.Landing[len(plan.Landing)-1]
-	if len(boundary.Patchsets) == 0 {
-		return false
-	}
-	outside := boundary.Origin == "github-pr" || refs.IsLaneKey(boundary.BranchName)
-	if lander == nil && outside {
-		return false
-	}
-	missing := stringsDetail(lerr.Details["checks"])
-	if len(missing) == 0 {
-		return false
-	}
-	ints, err := s.repoCIIntegrations(ctx, rec)
-	if err != nil {
-		log.WarnContext(ctx, "land: read CI integrations", "repo", rec.QualifiedName(), "err", err)
-		return false
-	}
-	var request, broken []string
-	covered := map[string]bool{}
-	for _, in := range ints {
-		ci, _ := s.ciConnector(in.Kind)
-		cin := connectIntegration(*rec, in)
-		var hits []string
-		for _, m := range missing {
-			if reports(ci, cin, m) {
-				hits = append(hits, m)
-			}
-		}
-		if len(hits) == 0 {
-			continue
-		}
-		if in.Status != integrations.StatusActive {
-			broken = append(broken, integrationLabel(ci, in)+" ("+in.StatusDetail+")")
-			continue
-		}
-		request = append(request, in.ID)
-		for _, h := range hits {
-			covered[h] = true
-		}
-	}
-	if len(broken) > 0 {
-		lerr.Details["ci_broken"] = broken
-		lerr.Details["required_action"] = "reconnect " + strings.Join(broken, ", ") + " in the repo's settings, then land again"
-	}
-	if len(request) == 0 {
-		return false
-	}
-	lerr.Details["ci_request"] = request
-	lerr.Details["tip_sha"] = boundary.Patchsets[len(boundary.Patchsets)-1].TipSHA
-	return len(covered) == len(missing)
-}
-
 // integrationLabel names an integration for people: "Buildkite
 // acme/api", "Webhook ci.example.com". Readers see it (a CI comment's
 // author), so a connector whose remote id may carry a secret names it
@@ -216,34 +142,6 @@ type ciBuild struct {
 	// Retried: the tip's newest run had failed or been cancelled, and it
 	// was run again (Run checks and gs review ci; a land never retries).
 	Retried bool `json:"retried,omitempty"`
-}
-
-// requestConnectorChecks asks the integrations a land refusal was marked
-// for (markConnectorChecks) to build its boundary tip, and returns the
-// refusal to answer with: checks_started, so gs submit waits and lands
-// once they pass, or checks_dispatch_failed when every request failed.
-// Nil for an unmarked refusal.
-func (s *Server) requestConnectorChecks(ctx context.Context, rec *registry.Repo, err error) *landing.LandErr {
-	var se *gitserver.StackError
-	if !errors.As(err, &se) {
-		return nil
-	}
-	ids := stringsDetail(se.Details["ci_request"])
-	tipSHA, _ := se.Details["tip_sha"].(string)
-	reviewID, _ := se.Details["review_id"].(string)
-	if len(ids) == 0 || tipSHA == "" {
-		return nil
-	}
-	tip := s.ciTip(ctx, rec, reviewID, tipSHA)
-	builds, failures := s.requestBuilds(ctx, rec, ids, tip, false, stringsDetail(se.Details["checks"]))
-	details := map[string]any{"review_id": reviewID, "checks": se.Details["checks"], "tip_sha": tipSHA, "builds": builds}
-	if len(builds) == 0 {
-		details["required_action"] = "fix what the CI service reports, or run the checks another way, then land again"
-		return &landing.LandErr{Status: 409, Code: "checks_dispatch_failed",
-			Msg: "required checks had not run on this commit, and starting them failed: " + strings.Join(failures, "; "), Details: details}
-	}
-	details["required_action"] = "wait for the checks to pass, then land again"
-	return &landing.LandErr{Status: 409, Code: "checks_started", Msg: "required checks had not run on this commit; started them", Details: details}
 }
 
 // ciTip is what a build of review reviewID at sha shows on the service.
@@ -423,6 +321,8 @@ func (s *Server) recordCheckResult(ctx context.Context, rec registry.Repo, in in
 		if store := s.checkResults(); store != nil {
 			if err := store.RecordResult(ctx, *res); err != nil {
 				log.WarnContext(ctx, "record check result", "repo", rec.QualifiedName(), "request", res.RequestID, "err", err)
+			} else {
+				s.planAfterResult(ctx, &rec, res.RequestID)
 			}
 		}
 	}
@@ -933,96 +833,4 @@ func (s *Server) creatorLapsed(ctx context.Context, rec *registry.Repo, kind, cr
 		return false
 	}
 	return !admin
-}
-
-// connectorRunsChecks reports whether the caller may start a CI
-// integration's build of agg's tip from the review page (Run checks): the
-// caller writes to rec, the review is open and not on a contributor's lane
-// (whose CI runs on an approval), and a required check that has not
-// reported is one an active CI integration of rec reports. Run it after
-// decorateCheckCapability, whose Checks it reads.
-func (s *Server) connectorRunsChecks(ctx context.Context, rec *registry.Repo, agg *aggregate.Aggregate, callerULID string) bool {
-	if agg == nil || agg.Checks == nil || callerULID == "" || agg.Status != store.StatusOpen || len(agg.Patchsets) == 0 {
-		return false
-	}
-	if refs.IsLaneKey(agg.BranchName) || agg.Origin == "github-pr" {
-		// A lane's CI runs on a writer's approval (can_approve_ci) or land,
-		// and a pull request's on a writer's approval (gs review ci).
-		return false
-	}
-	var missing []string
-	for _, row := range agg.Checks.Required {
-		if row.State == aggregate.CheckMissing {
-			missing = append(missing, row.Name)
-		}
-	}
-	if len(missing) == 0 {
-		return false
-	}
-	if caller, ok := s.users.ByULID(ctx, callerULID); !ok || !authz.CanWrite(s.withOrgMemberships(ctx, caller), rec) {
-		return false
-	}
-	ints, err := s.repoCIIntegrations(ctx, rec)
-	if err != nil {
-		return false
-	}
-	for _, in := range ints {
-		if in.Status != integrations.StatusActive {
-			continue
-		}
-		ci, _ := s.ciConnector(in.Kind)
-		for _, m := range missing {
-			if reports(ci, connectIntegration(*rec, in), m) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// runConnectorChecks is Run checks for a repo whose required checks a CI
-// integration reports: it asks the integrations to build the review's
-// latest tip and answers 202 with the builds. It reports false, writing
-// nothing, when rec has no CI integration that reports a required check.
-func (s *Server) runConnectorChecks(w http.ResponseWriter, r *http.Request, rec *registry.Repo, policy checkpolicy.Policy, reviewID string) bool {
-	ctx := r.Context()
-	ints, err := s.repoCIIntegrations(ctx, rec)
-	if err != nil || len(ints) == 0 {
-		return false
-	}
-	covers := false
-	for _, in := range ints {
-		ci, _ := s.ciConnector(in.Kind)
-		for _, name := range policy.Required {
-			covers = covers || reports(ci, connectIntegration(*rec, in), name)
-		}
-	}
-	if !covers {
-		return false
-	}
-	tip, builds, failures, _, err := s.requestReviewCI(ctx, rec, reviewID, "")
-	var refused *gitserver.Refusal
-	switch {
-	case errors.Is(err, gitserver.ErrReviewNotFound):
-		writeErr(w, 404, "unknown_review_id", "no such review")
-		return true
-	case errors.As(err, &refused):
-		writeErr(w, 409, "not_open", refused.Message)
-		return true
-	case err != nil:
-		writeInternalErr(r.Context(), w, "ci_request", err)
-		return true
-	case len(builds) == 0:
-		writeErrDetails(w, 409, "checks_dispatch_failed", "starting the checks failed: "+strings.Join(failures, "; "),
-			map[string]any{"review_id": reviewID, "tip_sha": tip})
-		return true
-	}
-	already := true
-	for _, b := range builds {
-		already = already && b.Existing
-	}
-	writeJSON(w, http.StatusAccepted, map[string]any{
-		"review_id": reviewID, "tip_sha": tip, "checks": policy.Required, "already_started": already, "builds": builds,
-	})
-	return true
 }

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -19,7 +20,7 @@ type checksCancelResponse struct {
 	Cancelled []cancelledRun `json:"cancelled"`
 }
 
-func postChecksCancel(t *testing.T, f dispatchLandFixture) (int, checksCancelResponse, landErr) {
+func postChecksCancel(t *testing.T, f checksLandFixture) (int, checksCancelResponse, landErr) {
 	t.Helper()
 	res := doAuthPOST(t, f.ts, "/api/v1/repos/tester/demo/reviews/R1/checks/cancel", `{}`, "test-token")
 	defer res.Body.Close()
@@ -61,7 +62,7 @@ func readCancels(t *testing.T, dir string) string {
 }
 
 // canCancelChecks reads R1's can_cancel_checks and its checks' started_tip.
-func canCancelChecks(t *testing.T, f dispatchLandFixture) (can bool, startedTip string) {
+func canCancelChecks(t *testing.T, f checksLandFixture) (can bool, startedTip string) {
 	t.Helper()
 	res := doAuthGET(t, f.ts, "/api/v1/repos/tester/demo/reviews/R1", "test-token")
 	defer res.Body.Close()
@@ -79,28 +80,27 @@ func canCancelChecks(t *testing.T, f dispatchLandFixture) (can bool, startedTip 
 	return out.Capabilities.CanCancelChecks, out.Checks.StartedTip
 }
 
-// Cancel stops the run GitStack dispatched on the review's tip, and only
-// that one, then forgets the start, so Run checks dispatches again. With
-// nothing running it answers an empty list.
+// Cancel stops the run on the review's CI branch at its tip, and only that
+// one, then forgets the start. With nothing running it answers an empty
+// list.
 func TestReviewsChecksCancel(t *testing.T) {
 	t.Parallel()
-	f := seedDispatchLand(t, dispatchPolicy)
+	f := seedChecksLand(t, ciCheckPolicy)
 	if can, _ := canCancelChecks(t, f); can {
 		t.Fatal("can_cancel_checks before any run")
 	}
-	if status, _, e := postChecksRun(t, f); status != http.StatusAccepted {
-		t.Fatalf("checks/run = %d %+v", status, e)
-	}
+	rec, _ := f.srv.repos.Get(context.Background(), "tester", "demo")
+	f.srv.noteCIPushed(rec, f.tip)
 	if can, started := canCancelChecks(t, f); !can || started != f.tip {
-		t.Fatalf("after the dispatch: can_cancel_checks=%v started_tip=%q; want offered, started on %s", can, started, f.tip)
+		t.Fatalf("after the CI push: can_cancel_checks=%v started_tip=%q; want offered, started on %s", can, started, f.tip)
 	}
 	writeRuns(t, f.actions, f.tip, []githubapp.ActionsRun{
-		{ID: 7001, Name: "CI", Path: ".github/workflows/ci.yml", Event: "workflow_dispatch", Status: "in_progress", HeadBranch: "feat", HeadSHA: f.tip, HTMLURL: "https://github.test/runs/7001"},
-		// GitHub's own run on the push, another workflow dispatched by hand,
-		// and a finished run: none of them is GitStack's to cancel.
+		{ID: 7001, Name: "CI", Path: ".github/workflows/ci.yml", Event: "push", Status: "in_progress", HeadBranch: "gitstack/ci/R1", HeadSHA: f.tip, HTMLURL: "https://github.test/runs/7001"},
+		// GitHub's own run on the review branch, a dispatch by hand, and a
+		// finished run: none of them is GitStack's to cancel.
 		{ID: 7002, Name: "CI", Path: ".github/workflows/ci.yml", Event: "push", Status: "in_progress", HeadBranch: "feat", HeadSHA: f.tip},
 		{ID: 7003, Name: "Deploy", Path: ".github/workflows/deploy.yml", Event: "workflow_dispatch", Status: "queued", HeadBranch: "feat", HeadSHA: f.tip},
-		{ID: 7004, Name: "CI", Path: ".github/workflows/ci.yml", Event: "workflow_dispatch", Status: "completed", Conclusion: "success", HeadBranch: "feat", HeadSHA: f.tip},
+		{ID: 7004, Name: "CI", Path: ".github/workflows/ci.yml", Event: "push", Status: "completed", Conclusion: "success", HeadBranch: "gitstack/ci/R1", HeadSHA: f.tip},
 	})
 
 	status, out, e := postChecksCancel(t, f)
@@ -117,26 +117,11 @@ func TestReviewsChecksCancel(t *testing.T) {
 	if can, started := canCancelChecks(t, f); can || started != "" {
 		t.Fatalf("after the cancel: can_cancel_checks=%v started_tip=%q; want neither", can, started)
 	}
-
-	// The window is cleared: Run checks starts the tip again.
-	status, run, e := postChecksRun(t, f)
-	if status != http.StatusAccepted || run.AlreadyStarted {
-		t.Fatalf("checks/run after cancel = %d %+v %+v; want a new start", status, run, e)
-	}
-	if got := readDispatches(t, f.actions); got != "ci.yml feat\nci.yml feat\n" {
-		t.Fatalf("dispatches = %q; want two", got)
-	}
-
-	// Nothing of GitStack's is running now (7001 reads cancelled).
-	status, out, e = postChecksCancel(t, f)
-	if status != http.StatusOK || len(out.Cancelled) != 0 {
-		t.Fatalf("cancel with nothing running = %d %+v %+v; want 200, empty", status, out, e)
-	}
 }
 
 func TestReviewsChecksCancelRefusals(t *testing.T) {
 	t.Parallel()
-	f := seedDispatchLand(t, dispatchPolicy)
+	f := seedChecksLand(t, ciCheckPolicy)
 	if err := os.MkdirAll(f.actions, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -147,15 +132,15 @@ func TestReviewsChecksCancelRefusals(t *testing.T) {
 		t.Fatalf("no Actions permission = %d %+v; want 409 actions_forbidden", status, e)
 	}
 
-	f = seedDispatchLand(t, dispatchPolicy)
+	f = seedChecksLand(t, ciCheckPolicy)
 	f.srv.WithGitHubApp(nil, nil, nil)
 	if status, _, e := postChecksCancel(t, f); status != http.StatusConflict || e.Code != "ci_unavailable" {
 		t.Fatalf("no App = %d %+v; want 409 ci_unavailable", status, e)
 	}
 }
 
-// startedRun picks GitStack's runs: the dispatch workflow on the review's
-// branch, and anything on its CI branch, still going and at the tip.
+// startedRun picks GitStack's runs: anything on the review's CI branch,
+// still going and at the tip.
 func TestStartedRun(t *testing.T) {
 	t.Parallel()
 	const tip, other = "aaaa", "bbbb"
@@ -164,20 +149,15 @@ func TestStartedRun(t *testing.T) {
 		run  githubapp.ActionsRun
 		want bool
 	}{
-		{"dispatch", githubapp.ActionsRun{Path: ".github/workflows/ci.yml", Event: "workflow_dispatch", Status: "queued", HeadBranch: "feat", HeadSHA: tip}, true},
-		{"dispatch by workflow id", githubapp.ActionsRun{WorkflowID: 55, Path: "x", Event: "workflow_dispatch", Status: "queued", HeadBranch: "feat", HeadSHA: tip}, false},
 		{"ci branch push", githubapp.ActionsRun{Path: ".github/workflows/any.yml", Event: "push", Status: "in_progress", HeadBranch: "gitstack/ci/R1", HeadSHA: tip}, true},
 		{"push on the review branch", githubapp.ActionsRun{Path: ".github/workflows/ci.yml", Event: "push", Status: "in_progress", HeadBranch: "feat", HeadSHA: tip}, false},
-		{"another workflow", githubapp.ActionsRun{Path: ".github/workflows/deploy.yml", Event: "workflow_dispatch", Status: "queued", HeadBranch: "feat", HeadSHA: tip}, false},
-		{"another tip", githubapp.ActionsRun{Path: ".github/workflows/ci.yml", Event: "workflow_dispatch", Status: "queued", HeadBranch: "feat", HeadSHA: other}, false},
-		{"finished", githubapp.ActionsRun{Path: ".github/workflows/ci.yml", Event: "workflow_dispatch", Status: "completed", HeadBranch: "feat", HeadSHA: tip}, false},
+		{"dispatch on the review branch", githubapp.ActionsRun{Path: ".github/workflows/ci.yml", Event: "workflow_dispatch", Status: "queued", HeadBranch: "feat", HeadSHA: tip}, false},
+		{"another tip", githubapp.ActionsRun{Path: ".github/workflows/ci.yml", Event: "push", Status: "queued", HeadBranch: "gitstack/ci/R1", HeadSHA: other}, false},
+		{"finished", githubapp.ActionsRun{Path: ".github/workflows/ci.yml", Event: "push", Status: "completed", HeadBranch: "gitstack/ci/R1", HeadSHA: tip}, false},
 	} {
-		if got := startedRun(tt.run, "feat", "gitstack/ci/R1", "ci.yml", tip); got != tt.want {
+		if got := startedRun(tt.run, "gitstack/ci/R1", tip); got != tt.want {
 			t.Errorf("%s: startedRun = %v, want %v", tt.name, got, tt.want)
 		}
-	}
-	if !startedRun(githubapp.ActionsRun{WorkflowID: 55, Path: "x", Event: "workflow_dispatch", Status: "queued", HeadBranch: "feat", HeadSHA: tip}, "feat", "gitstack/ci/R1", "55", tip) {
-		t.Error("a dispatch named by workflow id did not match")
 	}
 }
 

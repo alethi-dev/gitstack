@@ -311,7 +311,11 @@ func (s *Server) ReadyReviews(ctx context.Context, repo gitserver.RepoID, branch
 		if err != nil {
 			return gitserver.ReadyStack{}, err
 		}
-		out := gitserver.ReadyStack{Branch: branch, Ready: ready, Reviews: make([]store.Review, len(stack))}
+		from, at, err := h.ReadyLineLowered(ctx, branch)
+		if err != nil {
+			return gitserver.ReadyStack{}, err
+		}
+		out := gitserver.ReadyStack{Branch: branch, Ready: ready, Reviews: make([]store.Review, len(stack)), LoweredFrom: from, LoweredAt: at}
 		for i, r := range stack {
 			out.Reviews[i] = *r
 		}

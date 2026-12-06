@@ -660,6 +660,74 @@ func (q *Queries) ListCheckRequestsForReview(ctx context.Context, arg ListCheckR
 	return items, nil
 }
 
+const listCheckRequestsForStack = `-- name: ListCheckRequestsForStack :many
+SELECT id, repo_id, integration_id, target, ref, before_sha, sha, base_sha, review_id, stack, checks_json, deadline, delivery, state, attempt, next_at, expires_at, last_error, external_id, url, cancel_state, cancel_delivery, cancel_attempt, cancel_next_at, cancel_error, expired_at, created_at, updated_at FROM check_requests
+WHERE repo_id = $1 AND stack = $2 AND target IN ('batch', 'review')
+  AND state <> 'cancelled' AND cancel_state = ''
+ORDER BY created_at DESC, id DESC LIMIT $3
+`
+
+type ListCheckRequestsForStackParams struct {
+	RepoID  string
+	Stack   string
+	MaxRows int32
+}
+
+// A stack's batch and per-review check requests that were not cancelled,
+// every builder's, newest first: what the check planner compares with
+// what policy.star wants.
+func (q *Queries) ListCheckRequestsForStack(ctx context.Context, arg ListCheckRequestsForStackParams) ([]CheckRequest, error) {
+	rows, err := q.db.QueryContext(ctx, listCheckRequestsForStack, arg.RepoID, arg.Stack, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CheckRequest{}
+	for rows.Next() {
+		var i CheckRequest
+		if err := rows.Scan(
+			&i.ID,
+			&i.RepoID,
+			&i.IntegrationID,
+			&i.Target,
+			&i.Ref,
+			&i.BeforeSHA,
+			&i.SHA,
+			&i.BaseSHA,
+			&i.ReviewID,
+			&i.Stack,
+			&i.ChecksJSON,
+			&i.Deadline,
+			&i.Delivery,
+			&i.State,
+			&i.Attempt,
+			&i.NextAt,
+			&i.ExpiresAt,
+			&i.LastError,
+			&i.ExternalID,
+			&i.URL,
+			&i.CancelState,
+			&i.CancelDelivery,
+			&i.CancelAttempt,
+			&i.CancelNextAt,
+			&i.CancelError,
+			&i.ExpiredAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCheckRequestsForTarget = `-- name: ListCheckRequestsForTarget :many
 SELECT id, repo_id, integration_id, target, ref, before_sha, sha, base_sha, review_id, stack, checks_json, deadline, delivery, state, attempt, next_at, expires_at, last_error, external_id, url, cancel_state, cancel_delivery, cancel_attempt, cancel_next_at, cancel_error, expired_at, created_at, updated_at FROM check_requests
 WHERE integration_id = $1 AND target = $2 AND sha = $3

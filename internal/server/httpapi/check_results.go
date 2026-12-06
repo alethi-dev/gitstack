@@ -260,6 +260,8 @@ func (s *Server) recordActionsResult(ctx context.Context, ns, name string, ck gi
 			IntegrationID: in.ID, CommitSHA: ck.CommitSHA, Outcome: row.Outcome, URL: row.URL, ExternalID: row.ExternalID,
 			StartedAt: row.StartedAt, CompletedAt: row.CompletedAt, UpdatedAt: row.UpdatedAt}); err != nil {
 			log.WarnContext(ctx, "ci: record an Actions result", "repo", rec.QualifiedName(), "request", r.ID, "err", err)
+		} else {
+			s.planAfterResult(ctx, rec, r.ID)
 		}
 		return
 	}
@@ -269,11 +271,14 @@ func (s *Server) recordActionsResult(ctx context.Context, ns, name string, ck gi
 const maxReviewRequests = 200
 
 // ReviewCheckResults is what review(r) reads as r.checks for review
-// reviewID of rec at tip sha: for each check a per-review request on sha
-// listed, the newest such request's result (findings.ScriptResult), its
-// findings' dismissals filled in (a dismissal applies while the flagged
-// line's text at sha is unchanged: LineReader). A check no request on sha
-// lists is absent (policyscript.CheckNone to the caller).
+// reviewID of rec at tip sha: for each check a per-review request on the
+// review's diff at sha listed, the newest such request's result
+// (findings.ScriptResult), its findings' dismissals filled in (a
+// dismissal applies while the flagged line's text at sha is unchanged:
+// LineReader). A request on an earlier tip whose diff every push since
+// kept (only rebases followed, the rule LGTMs follow: sameDiffTips)
+// counts as one on sha, so a rebase keeps the results. A check no such
+// request lists is absent (policyscript.CheckNone to the caller).
 func (s *Server) ReviewCheckResults(ctx context.Context, rec *registry.Repo, reviewID, sha string, handleOf func(ulid string) string) (map[string]policyscript.CheckResult, error) {
 	out := map[string]policyscript.CheckResult{}
 	if s.ciRequests == nil || s.checkResults() == nil || rec == nil {
@@ -283,10 +288,17 @@ func (s *Server) ReviewCheckResults(ctx context.Context, rec *registry.Repo, rev
 	if err != nil {
 		return nil, err
 	}
+	// The review's earlier tips are read only when a request is on one.
+	tips := []string{sha}
+	if slices.ContainsFunc(reqs, func(r cirequests.CheckRequest) bool { return r.SHA != sha }) && s.reviews != nil {
+		if loaded, err := s.reviews.Review(ctx, repoID(rec), reviewID); err == nil {
+			tips = append(tips, sameDiffTips(&loaded.Review, sha)...)
+		}
+	}
 	newest := map[string]cirequests.CheckRequest{}
 	var ids []string
 	for _, r := range reqs {
-		if r.SHA != sha {
+		if !slices.Contains(tips, r.SHA) {
 			continue
 		}
 		used := false

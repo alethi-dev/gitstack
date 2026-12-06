@@ -258,11 +258,12 @@ rules live in `changelog/changelog.go`; `go test ./changelog/` enforces them.
   `docs/operations/releasing.md`.
 - CI is GitHub Actions on the GitHub mirror, on Blacksmith runners
   (`.github/workflows/ci.yml`). Its `build-and-test`, `integration` and
-  `lint` jobs are the checks `.gitstack/policy.toml` requires to land.
+  `lint` jobs are the checks `.gitstack/policy.star` requires to land.
   `git-probes` runs too, `e2e` runs on main only, and `vulncheck` runs on
   the daily schedule. ci.yml runs on pushes to `main` and `gitstack/ci/**`,
-  and GitStack starts it on a review branch when a land needs its checks
-  (`dispatch = "ci.yml"`, `docs/operations/required-checks.md`).
+  and the repo's GitHub Actions builder runs it on a review's tip when the
+  review is ready or a land needs its checks
+  (`docs/operations/required-checks.md`).
   `.github/ci-scope.sh` skips the code steps for a docs-only change. gs
   releases run on `release.yml`. The Buildkite and webhook CI connectors
   are product features; this repo's own CI does not use them.

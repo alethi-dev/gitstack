@@ -182,19 +182,9 @@ func (s *Server) landThroughEngine(w http.ResponseWriter, r *http.Request, a lan
 	})
 	s.publishReadyRaised(repoRec, branch, res, err)
 	if err != nil {
-		// The CI integrations build the tip first; a GitHub dispatch or a
-		// lane's CI push, when one is due too, answers the land.
-		connectorErr := s.requestConnectorChecks(r.Context(), repoRec, err)
+		// A lane's CI push, when one is due, answers the land.
 		if lerr := s.startLaneCI(r.Context(), repoRec, branch, err); lerr != nil {
 			writeLandErr(r.Context(), w, lerr)
-			return
-		}
-		if lerr := s.startMissingChecks(r.Context(), repoRec, branch, err); lerr != nil {
-			writeLandErr(r.Context(), w, lerr)
-			return
-		}
-		if connectorErr != nil {
-			writeLandErr(r.Context(), w, connectorErr)
 			return
 		}
 		writeStackErr(r.Context(), w, "land", err)
@@ -558,8 +548,7 @@ func checksAllowLand(ctx context.Context, reported checks.Reader, policy checkpo
 		details["checks"] = result.Missing
 		if len(result.NoResult) > 0 {
 			// The checks among them whose newest run was cancelled or
-			// went stale: no result, which a new run replaces
-			// (markChecksDispatch).
+			// went stale: no result, which a new run replaces.
 			details["no_result"] = result.NoResult
 		}
 		details["required_action"] = "wait for CI to report checks for the exact review tip"

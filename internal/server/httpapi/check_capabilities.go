@@ -27,17 +27,6 @@ import (
 
 func strPtr(s string) *string { return &s }
 
-// loadChecksPolicy is the required-checks policy in force on rec's base
-// branch with no review in mind: it names no required checks, since a
-// policy.star's are per review (see aggChecksPolicy).
-func (s *Server) loadChecksPolicy(ctx context.Context, rec *registry.Repo) (checkpolicy.Policy, error) {
-	f, err := s.loadPolicyFile(ctx, rec)
-	if err != nil {
-		return checkpolicy.Policy{}, err
-	}
-	return f.Checks, nil
-}
-
 // loadPolicyFile is the landing policy in force on rec's base branch, its
 // policy.star included.
 func (s *Server) loadPolicyFile(ctx context.Context, rec *registry.Repo) (reviewpolicy.File, error) {
@@ -208,33 +197,24 @@ func (s *Server) decorateLandTargetCI(ctx context.Context, repo gitserver.RepoID
 	return key.String(), nil
 }
 
-// decorateRunChecks sets CanRunChecks and ChecksStarted (see
-// aggregate.Capabilities) for the caller. It reads the mirror status and
-// the dispatch records only when the policy names a dispatch workflow.
-// Neither lives in the review refs the aggregate ETag hashes, so it returns
-// a key for the response ETag.
+// decorateRunChecks sets CanRunChecks (see aggregate.Capabilities) for
+// the caller: a writer may ask for an open review's checks now (Run
+// checks, which evaluates its stack and asks the builders for what
+// policy.star wants: handleReviewsChecksRun) when the review asks for
+// checks and the repo has a builder. A lane's or a pull request's review
+// runs checks only on a writer's approval. It reads nothing outside the
+// review refs the aggregate ETag hashes but the caller's rights, so its
+// key is the answer.
 func (s *Server) decorateRunChecks(ctx context.Context, rec *registry.Repo, policy checkpolicy.Policy, agg *aggregate.Aggregate, callerULID string) string {
-	if s.connectorRunsChecks(ctx, rec, agg, callerULID) {
-		// A CI integration builds any tip on request (Run checks).
-		agg.Capabilities.CanRunChecks = true
-		return "rc:ci;"
-	}
-	if agg == nil || policy.Dispatch == "" || callerULID == "" || agg.Status != store.StatusOpen || agg.Origin == "github-pr" ||
-		len(agg.Patchsets) == 0 || !s.checksDispatchable(rec) {
-		return ""
-	}
-	if m := agg.Manifest; m == nil || len(m.Reviews) == 0 || m.Reviews[len(m.Reviews)-1].ReviewID != agg.ReviewID {
+	if agg == nil || rec == nil || !policy.Enabled || rec.CIIntegrations == 0 || s.policyEvals == nil || callerULID == "" ||
+		agg.Status != store.StatusOpen || agg.Origin == "github-pr" || refs.IsLaneKey(agg.BranchName) || len(agg.Patchsets) == 0 {
 		return ""
 	}
 	if caller, ok := s.users.ByULID(ctx, callerULID); !ok || !authz.CanWrite(s.withOrgMemberships(ctx, caller), rec) {
 		return ""
 	}
-	tip := agg.Patchsets[len(agg.Patchsets)-1].TipSHA
-	agg.Capabilities.CanRunChecks = s.githubBranchAt(ctx, rec, agg.BranchName, tip)
-	if agg.Capabilities.CanRunChecks {
-		_, agg.Capabilities.ChecksStarted, _ = s.checksStarted.Get(ctx, checksDispatchKey(rec, tip))
-	}
-	return fmt.Sprintf("rc:%t:%t;", agg.Capabilities.CanRunChecks, agg.Capabilities.ChecksStarted)
+	agg.Capabilities.CanRunChecks = true
+	return "rc:true;"
 }
 
 // reviewBuildsGoing reports whether a CI integration of rec may still be
@@ -289,11 +269,6 @@ func (s *Server) decorateCancelChecks(ctx context.Context, repo gitserver.RepoID
 	can := false
 	if s.githubCancelable(rec) {
 		_, can = s.checksStartedOn(rec, tip)
-		if !can && policy.Dispatch != "" && agg.Checks != nil {
-			for _, rows := range [][]aggregate.CheckRow{agg.Checks.Required, agg.Checks.Optional} {
-				can = can || slices.ContainsFunc(rows, func(r aggregate.CheckRow) bool { return r.State == aggregate.CheckRunning })
-			}
-		}
 		if !can {
 			if requested, err := s.github.CIRequests(ctx, repo); err == nil {
 				can = requested[agg.ReviewID] == tip
@@ -302,6 +277,10 @@ func (s *Server) decorateCancelChecks(ctx context.Context, repo gitserver.RepoID
 	}
 	if !can && s.connectorsCancelable(rec) {
 		can = s.reviewBuildsGoing(ctx, rec, agg.ReviewID, tip)
+		if !can && !refs.IsLaneKey(agg.BranchName) && agg.Origin != "github-pr" {
+			reqs, err := s.reviewRequests(ctx, rec, agg.BranchName, agg.ReviewID, tip)
+			can = err == nil && len(reqs) > 0
+		}
 	}
 	if can && (refs.IsLaneKey(agg.BranchName) || agg.Origin == "github-pr") {
 		// A lane's CI request stands until its tip moves, also after

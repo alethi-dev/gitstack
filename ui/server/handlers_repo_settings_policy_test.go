@@ -117,7 +117,7 @@ func TestRepoSettingsGitHubSnippetIsPolicyStar(t *testing.T) {
 	bp := githubapp.BranchProtection{Branch: "main", Rules: []githubapp.ProtectionRule{
 		{Kind: "required_status_checks", Source: "branch protection", Blocks: true, Checks: []string{"build"}},
 	}}
-	html := policySettingsPage(t, map[string]string{".gitstack/policy.toml": "[checks]\nenabled = true\n"}, &bp)
+	html := policySettingsPage(t, map[string]string{".gitstack/policy.toml": "[prune]\nkeep = [\"staging\"]\n"}, &bp)
 	for _, want := range []string{"data-github-checks-script-snippet", "def review(r):", "check(&#34;build&#34;)"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("GitHub snippet missing %q", want)

@@ -1,6 +1,6 @@
 # GitStack's landing policy (docs/operations/landing-policy.md), read from
-# main. policy.toml keeps what the script does not decide: [checks] enabled
-# and dispatch.
+# main. Its checks are asked of the repo's one builder, GitHub Actions
+# (docs/operations/required-checks.md).
 
 def is_migration(path):
     return "/migrations/" in path and path.endswith(".sql")

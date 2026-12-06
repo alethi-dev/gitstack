@@ -1,9 +1,0 @@
-# Landing policy (docs/operations/landing-policy.md), read from main by
-# internal/server/review/policy. The required checks, the CLA and approvals
-# come from .gitstack/policy.star; this file keeps what the script does not
-# decide.
-
-[checks]
-enabled = true
-# GitStack starts ci.yml on a review branch whose tip these checks never ran on.
-dispatch = "ci.yml"

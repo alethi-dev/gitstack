@@ -76,6 +76,7 @@ import (
 	telemetrynode "github.com/alethi-dev/gitstack/internal/server/nodes/telemetry"
 	"github.com/alethi-dev/gitstack/internal/server/notices"
 	"github.com/alethi-dev/gitstack/internal/server/pins"
+	"github.com/alethi-dev/gitstack/internal/server/policyevals"
 	"github.com/alethi-dev/gitstack/internal/server/pushpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/release"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -479,6 +480,10 @@ func run(ctx context.Context) (Output, error) {
 	// commit (CommitFiles) is a push, so they also carry what the hook
 	// socket's do for one: the plan gate, live updates, the sync meter and
 	// the contribution chart.
+	// Stacks whose reviews change are evaluated again in the background,
+	// and their checks planned (policy-eval).
+	evals := policyevals.NewStore(dbn.Read, dbn.DB)
+	srv.WithPolicyEvals(evals)
 	stacksCB := gitcallbacks.New(cfg.Config, gitcallbacks.Deps{
 		Repos: reg.Store,
 		Users: us,
@@ -509,7 +514,8 @@ func run(ctx context.Context) (Output, error) {
 		Audit:        adminstate.NewAuditWriter(dbn.DB),
 		Issues:       issueSvc,
 		// An API commit into a lane passes the vouch gate, as a push does.
-		Vouch: srv.Vouch(),
+		Vouch:       srv.Vouch(),
+		PolicyEvals: evals,
 	})
 	stacks := local.NewStacks(cfg.Config.RepoRoot, local.StacksConfig{Commit: cfg.Config.Commit, Limits: cfg.Config.Limits}, stacksCB)
 	srv.WithStacks(stacks)
@@ -533,6 +539,7 @@ func run(ctx context.Context) (Output, error) {
 	srv.StartCIPoll(ctx)
 	srv.StartCIDelivery(ctx)
 	srv.StartCheckDeadlines(ctx)
+	srv.StartPolicyEvals(ctx)
 	srv.StartPushPolicy(ctx)
 	srv.StartIssueCloses(ctx)
 	srv.StartIssueEmail(ctx, dbn.DB)

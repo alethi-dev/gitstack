@@ -87,6 +87,7 @@ func (s *Server) handleReviewsReady(w http.ResponseWriter, r *http.Request) {
 		"notified":        s.readyNotified(r.Context(), res),
 	}
 	s.publishReviewEventOnBranch(repoRec.RepoID(), res.Branch, reviewID, EventReadyLine, body)
+	s.queuePolicyEval(r.Context(), repoRec, res.Branch)
 	writeJSON(w, 200, body)
 }
 
@@ -138,4 +139,5 @@ func (s *Server) publishReadyRaised(repoRec *registry.Repo, branch string, res g
 	s.publishReviewEventOnBranch(repoRec.RepoID(), branch, raised, EventReadyLine, map[string]any{
 		"branch": branch, "ready_through": raised, "raised_by_land": true,
 	})
+	s.queuePolicyEval(context.Background(), repoRec, branch)
 }

@@ -318,7 +318,7 @@ func TestCharacterizeStackOps(t *testing.T) {
 	})
 	counted("land/owners_approval_required", func(t *testing.T, c *charRepo) {
 		base, _ := c.charStack(t, c.bob.ULID, 0, "")
-		tip := commitGitstackFile(t, c.bare, base, "policy.toml", "[checks]\nenabled = false\n")
+		tip := commitGitstackFile(t, c.bare, base, "policy.toml", "[prune]\nkeep = [\"staging\"]\n")
 		r := openReviewWithPatchsetTree(t, c.bare, "R1", "feat", 1, base, tip)
 		r.Repo, r.AuthorULID = "alice/demo", c.bob.ULID
 		if _, err := storetest.SaveReview(context.Background(), c.bare, r, ""); err != nil {

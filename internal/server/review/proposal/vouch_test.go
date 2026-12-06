@@ -173,7 +173,7 @@ func TestProposeVouchEditNamedList(t *testing.T) {
 func TestProposeVouchOn(t *testing.T) {
 	ctx := context.Background()
 	bare := seedBareFiles(t, map[string]string{
-		reviewpolicy.PolicyPath: "[checks]\nenabled = true\ndispatch = \"ci.yml\"\n\n[issues]\nrequire_fixes = true\n",
+		reviewpolicy.PolicyPath: "[prune]\nkeep = [\"staging\"]\n\n[issues]\nrequire_fixes = true\n",
 		"VOUCHED.td":            "gitstack:carol\n",
 	})
 	git, rec := gitFor(bare), fixtureRepo()
@@ -188,7 +188,7 @@ func TestProposeVouchOn(t *testing.T) {
 	}
 	body := gitOut(t, bare, "cat-file", "-p", "refs/heads/"+res.Branch+":"+reviewpolicy.PolicyPath)
 	f := reviewpolicy.FileFromBodies([]byte(body), nil, rec)
-	if f.Invalid != nil || f.ChecksEnabledKey() == nil || f.Checks.Dispatch != "ci.yml" || !f.RequireFixes {
+	if f.Invalid != nil || len(f.PruneKeep) != 1 || !f.RequireFixes {
 		t.Fatalf("policy lost its settings:\n%s\n%v", body, f.Invalid)
 	}
 	if !f.HasVouch || f.VouchInvalid != nil || !f.Vouch.Requires(reviewpolicy.VouchLanes) || f.Vouch.Requires(reviewpolicy.VouchIssues) || f.Vouch.Request != "#1" {

@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os/exec"
-	"path"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -89,20 +89,36 @@ func landAPI(t *testing.T, repo, reviewID string) (int, landRefusal) {
 	return status, r
 }
 
-// startedBuild is the number of the build a checks_started refusal lists,
-// read from its URL.
+// startedBuild is the number of the build a checks_started refusal asked
+// for: the stand-in's newest build of the refusal's tip, once the delivery
+// job sends it.
 func startedBuild(t *testing.T, r landRefusal) string {
 	t.Helper()
-	builds, _ := r.Error.Details["builds"].([]any)
-	if len(builds) != 1 {
-		t.Fatalf("checks_started builds = %v", r.Error.Details["builds"])
+	sha, _ := r.Error.Details["tip_sha"].(string)
+	if sha == "" {
+		t.Fatalf("checks_started names no tip: %+v", r.Error)
 	}
-	b, _ := builds[0].(map[string]any)
-	u, _ := b["url"].(string)
-	if b["kind"] != "buildkite" || b["name"] != "ci" || u == "" {
-		t.Fatalf("build = %v", b)
+	return newestBuild(t, sha)
+}
+
+// newestBuild waits for the stand-in to have a build of sha and answers
+// the newest one's number.
+func newestBuild(t *testing.T, sha string) string {
+	t.Helper()
+	deadline := time.Now().Add(45 * time.Second)
+	for {
+		var newest int64
+		for _, b := range listBuilds(t, sha) {
+			newest = max(newest, b.Number)
+		}
+		if newest > 0 {
+			return strconv.FormatInt(newest, 10)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no build of %s\n%s", sha, serverProcess.tail())
+		}
+		time.Sleep(250 * time.Millisecond)
 	}
-	return path.Base(u)
 }
 
 // fakeBuild reads one build's env from the stand-in's API.
@@ -140,7 +156,7 @@ func TestBuildkiteLandWaitsForTheBuild(t *testing.T) {
 	number := startedBuild(t, r)
 	b := fakeBuild(t, number)
 	env, _ := b["env"].(map[string]any)
-	if b["commit"] != tip || b["branch"] != "feat" || env["GITSTACK_REPO"] != repo || env["GITSTACK_REVIEW"] != "R1" {
+	if b["commit"] != tip || b["branch"] != "feat" || env["GITSTACK_REPO"] != repo || env["GITSTACK_TARGET"] != "batch" || env["GITSTACK_STACK"] != "feat" {
 		t.Fatalf("build = %v", b)
 	}
 	// Asking again finds the same build: the land waits on it.

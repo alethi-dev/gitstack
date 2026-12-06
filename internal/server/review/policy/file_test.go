@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -49,7 +48,7 @@ func TestLoadFileNoFilesIsDefault(t *testing.T) {
 func TestLoadFileChecksTomlIsRetired(t *testing.T) {
 	bare := initBare(t)
 	commitFile(t, bare, ChecksTomlPath, "required = [\"build\", \"test\"]\n")
-	commitFile(t, bare, PolicyPath, "[checks]\nenabled = true\n")
+	commitFile(t, bare, PolicyPath, "[prune]\nkeep = [\"staging\"]\n")
 	f, err := LoadFile(context.Background(), bare, linkedRepo)
 	if err != nil {
 		t.Fatal(err)
@@ -79,8 +78,20 @@ func TestLoadFileRetiredKeys(t *testing.T) {
 			".gitstack/policy.toml: [approvals] is retired; write lgtms(n) in .gitstack/policy.star"},
 		{"cla", "cla = \"CLA.md\"\n",
 			".gitstack/policy.toml: cla is retired; write signed(path) in .gitstack/policy.star"},
-		{"required checks", "[checks]\nenabled = true\nrequired = [\"build\"]\n",
+		{"required checks", "[checks]\nrequired = [\"build\"]\n",
 			".gitstack/policy.toml: checks.required is retired; write check(name) in .gitstack/policy.star"},
+		{"checks enabled", "[checks]\nenabled = true\n",
+			".gitstack/policy.toml: checks.enabled is retired; write check(name) in .gitstack/policy.star"},
+		{"dispatch", "[checks]\ndispatch = \"ci.yml\"\n",
+			".gitstack/policy.toml: checks.dispatch is retired; write check(name, by = \"builder\") in .gitstack/policy.star"},
+		{"empty checks table", "[checks]\n",
+			".gitstack/policy.toml: [checks] is retired; write check(name) in .gitstack/policy.star"},
+		{"ci branches", "[ci]\nbranches = [\"release/*\"]\n",
+			".gitstack/policy.toml: ci.branches is retired; write push(p) for p.kind == \"branch\" in .gitstack/policy.star"},
+		{"ci tags", "[ci]\ntags = [\"v*\"]\n",
+			".gitstack/policy.toml: ci.tags is retired; write push(p) for p.kind == \"tag\" in .gitstack/policy.star"},
+		{"empty ci table", "[ci]\n",
+			".gitstack/policy.toml: [ci] is retired; write push(p) in .gitstack/policy.star"},
 		{"several", "cla = \"CLA.md\"\n[approvals]\nmin_lgtms = 1\n[[approvals.rules]]\npaths = [\"deploy/**\"]\nowner_lgtm = true\n",
 			".gitstack/policy.toml: these keys are retired; write them in .gitstack/policy.star: approvals.min_lgtms as lgtms(n), approvals.rules as if r.touches(...), approvals.rules.owner_lgtm as lgtms(1, by = OWNERS), cla as signed(path)"},
 	} {
@@ -99,44 +110,6 @@ func TestLoadFileRetiredKeys(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// [checks] keeps enabled and dispatch. dispatch names the workflow
-// GitStack starts; a value that is not a bare workflow file name makes
-// policy.toml invalid.
-func TestLoadFileChecksDispatch(t *testing.T) {
-	bare := initBare(t)
-	commitFile(t, bare, PolicyPath, "[checks]\nenabled = true\ndispatch = \"ci.yml\"\n")
-	f, err := LoadFile(context.Background(), bare, linkedRepo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if f.Invalid != nil || f.Checks.Dispatch != "ci.yml" || f.ChecksEnabledKey() == nil || !*f.ChecksEnabledKey() {
-		t.Fatalf("dispatch = %+v; want ci.yml with checks on", f)
-	}
-	if f.Checks.Enabled {
-		t.Fatal("no policy.star: checks on with nothing required")
-	}
-	if c := f.ScriptChecks([]string{"build"}); c.Enabled || c.Dispatch != "ci.yml" {
-		t.Fatalf("ScriptChecks without a script = %+v; want off, dispatch ci.yml", c)
-	}
-	commitFile(t, bare, policyscript.Path, scriptOf(""))
-	f, _ = LoadFile(context.Background(), bare, linkedRepo)
-	if c := f.ScriptChecks([]string{"build"}); !c.Enabled || c.Dispatch != "ci.yml" || !reflect.DeepEqual(c.Required, []string{"build"}) {
-		t.Fatalf("ScriptChecks beside a script = %+v; want build, enabled, dispatch ci.yml", c)
-	}
-	commitFile(t, bare, PolicyPath, "[checks]\nenabled = false\n")
-	if f, _ := LoadFile(context.Background(), bare, linkedRepo); f.ScriptChecks([]string{"build"}).Enabled {
-		t.Fatal("[checks] enabled = false: the script's checks are still enforced")
-	}
-	commitFile(t, bare, PolicyPath, "[checks]\ndispatch = \".github/workflows/ci.yml\"\n")
-	f, err = LoadFile(context.Background(), bare, linkedRepo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if f.Invalid == nil || !strings.Contains(f.Invalid.Error(), "checks.dispatch") {
-		t.Fatalf("dispatch path: Invalid = %v; want a checks.dispatch error", f.Invalid)
 	}
 }
 
@@ -208,7 +181,7 @@ func TestLoadFileAbsentConfigWithFileInCwd(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []string{ChecksTomlPath, PolicyPath} {
-		if err := os.WriteFile(filepath.Join(cwd, p), []byte("[checks]\nenabled = true\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(cwd, p), []byte("[prune]\nkeep = [\"x\"]\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -421,33 +394,6 @@ func TestLoadFilePullRequests(t *testing.T) {
 	commitFile(t, bare, PolicyPath, "[mirror]\npull_requests = \"close\"\n\n[approvals]\nmin_lgtms = 1\n")
 	if f, _ = LoadFile(context.Background(), bare, linkedRepo); f.Invalid == nil || f.PullRequests != PullRequestsImport {
 		t.Fatalf("close in an invalid file: got %q, invalid %v; want import", f.PullRequests, f.Invalid)
-	}
-}
-
-// [ci] names the branch pushes and tags that start builds; the default
-// branch never matches, and a bad glob makes the file invalid.
-func TestLoadFileCI(t *testing.T) {
-	bare := initBare(t)
-	commitFile(t, bare, PolicyPath, "[ci]\nbranches = [\"release/*\", \"main\"]\ntags = [\"v*\"]\n")
-	f, err := LoadFile(context.Background(), bare, linkedRepo)
-	if err != nil || f.Invalid != nil {
-		t.Fatalf("LoadFile = %+v, %v", f, err)
-	}
-	for branch, want := range map[string]bool{"release/1.2": true, "release/1/hot": false, "main": false, "feature": false} {
-		if got := f.CIBuildsBranch(branch); got != want {
-			t.Errorf("CIBuildsBranch(%q) = %v, want %v", branch, got, want)
-		}
-	}
-	if !f.CIBuildsTag("v1.2.0") || f.CIBuildsTag("nightly") {
-		t.Error("CIBuildsTag does not follow tags")
-	}
-	commitFile(t, bare, PolicyPath, "[ci]\ntags = [\"[\"]\n")
-	if f, _ := LoadFile(context.Background(), bare, linkedRepo); f.Invalid == nil || !strings.Contains(f.Invalid.Error(), "ci.tags") {
-		t.Fatalf("Invalid = %v, want a ci.tags error", f.Invalid)
-	}
-	commitFile(t, bare, PolicyPath, "[issues]\nrequire_fixes = true\n")
-	if f, _ := LoadFile(context.Background(), bare, linkedRepo); f.CIBuildsBranch("release/1") || f.CIBuildsTag("v1") {
-		t.Fatal("no [ci] table still builds pushes")
 	}
 }
 

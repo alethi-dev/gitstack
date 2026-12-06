@@ -8,10 +8,9 @@ The required checks are the `check(name)` requirements `.gitstack/policy.star`
 on the default branch returns for each review (see
 [landing-policy.md](landing-policy.md), which also covers approvals): a land
 needs the union of the names its batch's reviews ask for. Without a
-`policy.star` no checks are required. The `[checks]` table of
-`.gitstack/policy.toml` keeps two keys, `enabled` and `dispatch`; its old
-`required` key, and `.gitstack/checks.toml`, are retired and make the policy
-invalid.
+`policy.star` no checks are required. The `[checks]` and `[ci]` tables of
+`.gitstack/policy.toml`, and `.gitstack/checks.toml`, are retired and make the
+policy invalid; the error names the `policy.star` spelling of each key.
 
 ```python
 # .gitstack/policy.star
@@ -20,10 +19,8 @@ def review(r):
 ```
 
 A check the script names is enforced whether or not the repo has CI or a
-mirror. `[checks] enabled = false` turns the gate off even when the script
-names checks; unset, the gate is on when some review asks for one. Both
-files are owner-controlled: a review that changes either needs an owner's
-LGTM.
+mirror. The gate is on when some review asks for a check. `policy.star` is
+owner-controlled: a review that changes it needs an owner's LGTM.
 
 Check names are exact. When a workflow adds, removes, or renames a required
 check, update the policy in coordination with the workflow change. Otherwise the
@@ -35,20 +32,39 @@ the default branch. GitStack's own workflow does this with an unrestricted
 appears as `checks_missing`, then `checks_pending`, and finally succeeds or
 fails.
 
-A repo that would rather not run CI on every push can set `dispatch` under
-`[checks]` in `.gitstack/policy.toml` to a workflow file with a
-`workflow_dispatch` trigger (see [landing-policy.md](landing-policy.md)).
-GitStack then starts that workflow on the review branch when it needs the
-checks: a land whose top-of-stack boundary has no required check reported is
-refused with `checks_started` after starting them, automerge starts them for
-an enabled stack, and `gs checks run [R<n>]` or the review page's Run checks
-starts them on request. `gs submit` waits for checks it started (or that are
-still running) and lands once they pass; `--no-wait` returns at once.
+## Asking builders for checks
 
-This repository uses `dispatch = "ci.yml"`. `.github/workflows/ci.yml` runs on
-pushes to `main` and `gitstack/ci/**` only (the branches `gs review ci` pushes to test a
-lower review of a stack), and review branches get CI when a land, automerge,
-or a request starts it. Keep `gitstack/ci/**` in the push trigger, or
+GitStack asks the repo's builders (the repo's Builders
+settings) for the checks `policy.star` wants, and runs the script again in
+the background whenever a stack's reviews or ready line move:
+
+- A batch check (the default) is asked for once, on the tip of the stack's
+  ready line: the union of every ready review's checks, one request per
+  builder. Moving the line up asks on the new tip; the old tip's results
+  still count for a land up to there. A rebase moves the tip, so the
+  stack's batch checks run again once.
+- A per-review check (`check(name, per = "review")`) is asked for on each
+  ready review's own range, base to tip. A push that keeps the review's
+  diff (a rebase) keeps its result.
+- A draft review, above the ready line, asks for nothing.
+- A land below the line asks for its reviews' batch checks on its own top
+  tip, and is refused `checks_started` until they report.
+- A request no ready review wants any more is cancelled. After a move down
+  of the line, GitStack waits out the undo window (5 minutes) first, so an
+  undo cancels nothing.
+
+`check(name, by = "builder")` names the builder to ask. With no `by`, a repo
+with one builder asks it; a repo with none or several asks no one, and the
+check stays missing until something reports it.
+
+`gs checks run [R<n>]` or the review page's Run checks evaluates the stack
+at once and asks for whatever is not asked for yet. `gs submit` waits for
+the checks it asked for (or that are still running) and lands once they
+pass; `--no-wait` returns at once.
+
+This repository's `.github/workflows/ci.yml` runs on pushes to `main` and
+`gitstack/ci/**` only (the branches `gs review ci` pushes to test a lower
+review of a stack). Keep `gitstack/ci/**` in the push trigger, or
 `gs review ci` stops starting CI.
 
 GitHub may not have the tip yet. GitStack accepts a push, then mirrors it
@@ -61,10 +77,7 @@ commit GitHub does not have, so the land gate tells two cases apart:
   `gs submit` waits for the push (`waiting for GitHub to receive R12
   (abc1234)`), then lands again: it waits for the checks as usual, giving
   CI up to a minute to report on the new tip before it calls them missing.
-  With `dispatch` set, the land records that it wanted the checks, and the
-  mirror push starts them the moment it succeeds, once per tip. The review
-  page shows "Waiting for GitHub" meanwhile, and `gs checks run` answers
-  that the checks will start once GitHub receives the tip.
+  The review page shows "Waiting for GitHub" meanwhile.
 - `checks_missing` with `mirror_stale`: GitHub is behind and nothing is on
   its way. The details add `mirror_push` (`failed`, with the push's error
   in `mirror_error`, or `none`). `gs submit` reports it at once with
@@ -156,16 +169,15 @@ There are two ways out:
   ruleset. Classic branch protection has no bypass list for apps, so replace it
   with a ruleset that lists the app.
 - Turn the rules off on GitHub and keep the CI gate in GitStack by listing the
-  same check names in the `[checks]` table of `.gitstack/policy.toml`.
+  same check names with `check()` in `.gitstack/policy.star`.
 
 GitStack reads the base branch's rulesets (the Metadata permission every
 GitHub App has) and classic branch protection (Administration read) and warns
 before the first land: in the `gs repo import github` and
 `gs repo create --github` output, on the repo home for writers, and in the
 GitHub section of the repo settings page, which lists each rule, whether the
-app bypasses it, and a ready-made `policy.toml` `[checks]` table with GitHub's
-required check names (to add to an existing `policy.toml`, or to commit as a
-new one). A push GitHub has already refused shows the same explanation in the
+app bypasses it, and a ready-made `policy.star` with GitHub's required check
+names to commit. A push GitHub has already refused shows the same explanation in the
 repo home banner and `gs repo mirror-status`, which does not suggest
 `gs repo resync-github` for it: a resync is refused the same way.
 

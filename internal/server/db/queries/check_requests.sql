@@ -139,3 +139,12 @@ SELECT * FROM check_requests
 WHERE repo_id = sqlc.arg(repo_id) AND target = 'push' AND ref = sqlc.arg(ref)
   AND state IN ('pending', 'sent') AND cancel_state = '' AND expired_at IS NULL
 ORDER BY created_at DESC, id DESC LIMIT 100;
+
+-- name: ListCheckRequestsForStack :many
+-- A stack's batch and per-review check requests that were not cancelled,
+-- every builder's, newest first: what the check planner compares with
+-- what policy.star wants.
+SELECT * FROM check_requests
+WHERE repo_id = sqlc.arg(repo_id) AND stack = sqlc.arg(stack) AND target IN ('batch', 'review')
+  AND state <> 'cancelled' AND cancel_state = ''
+ORDER BY created_at DESC, id DESC LIMIT sqlc.arg(max_rows);

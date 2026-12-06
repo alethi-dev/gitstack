@@ -294,7 +294,7 @@ func TestDecorateCheckCapabilityUsesExactTip(t *testing.T) {
 	agg := &aggregate.Aggregate{ReviewID: "R1", PositionInStack: 1, Status: store.StatusOpen,
 		Patchsets: []aggregate.Patchset{{Num: 1, TipSHA: tip}}, Manifest: &manifest.Manifest{Reviews: []manifest.ManifestRow{{ReviewID: "R1", TipSHA: tip}}}, Capabilities: aggregate.Capabilities{CanLand: true}}
 	// The policy.star's check("build"), as aggChecksPolicy reads it.
-	policy := checkpolicy.NewPolicy(true, []string{"build"}, "")
+	policy := checkpolicy.NewPolicy(true, []string{"build"})
 	if _, err := srv.decorateCheckCapability(context.Background(), rec, policy, agg); err != nil {
 		t.Fatal(err)
 	}

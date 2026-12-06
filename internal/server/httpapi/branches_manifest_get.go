@@ -183,9 +183,10 @@ func (s *Server) handleBranchesManifestGet(w http.ResponseWriter, r *http.Reques
 			}
 		}
 	}
-	// checks_dispatch tells gs stack that a land starts missing checks
-	// itself ([checks] dispatch), so its hint says to land, not to push.
-	if slices.ContainsFunc(checksPolicies, func(p checkpolicy.Policy) bool { return p.Enabled && p.Dispatch != "" }) {
+	// checks_dispatch tells gs stack that a land asks the builders for
+	// missing checks itself (requestLandChecks), so its hint says to land,
+	// not to push.
+	if repoRec.CIIntegrations > 0 && slices.ContainsFunc(checksPolicies, func(p checkpolicy.Policy) bool { return p.Enabled }) {
 		resp["checks_dispatch"] = true
 	}
 	// Automerge is per-branch app state, like the description. Omitted when

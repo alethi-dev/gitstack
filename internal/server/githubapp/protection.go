@@ -132,7 +132,7 @@ func (b BranchProtection) Blocking() []ProtectionRule {
 }
 
 // RequiredChecks is every status check name GitHub requires on the branch,
-// sorted: what the [checks] table of .gitstack/policy.toml would require to
+// sorted: what check() in .gitstack/policy.star would require to
 // keep the same CI gate
 // once GitHub's own requirement is lifted.
 func (b BranchProtection) RequiredChecks() []string {
@@ -507,7 +507,7 @@ func (b BranchProtection) BlockingReasons() string {
 
 // ProtectionFix is how to keep blocking rules and still land: let GitStack
 // past them, and require the same checks in GitStack.
-const ProtectionFix = "Let the GitStack app bypass these rules on GitHub, and require the same status checks in the [checks] table of .gitstack/policy.toml so GitStack enforces them before it lands."
+const ProtectionFix = "Let the GitStack app bypass these rules on GitHub, and require the same status checks with check() in .gitstack/policy.star so GitStack enforces them before it lands."
 
 // Warning says, in one paragraph, that GitHub will refuse GitStack's pushes
 // to the branch and why; "" when nothing blocks them.
@@ -538,5 +538,5 @@ func IsProtectedBranchRejection(errText string) bool {
 func ProtectedBranchHint(branch string) string {
 	return "GitHub's branch protection on " + branch + " refuses GitStack's pushes. " +
 		"GitHub never sees a pull request or passing checks for the commits GitStack lands, so retrying won't clear it. " +
-		"Let the GitStack app bypass the rule on GitHub, and require the same status checks in the [checks] table of .gitstack/policy.toml so GitStack enforces them before it lands."
+		"Let the GitStack app bypass the rule on GitHub, and require the same status checks with check() in .gitstack/policy.star so GitStack enforces them before it lands."
 }

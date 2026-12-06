@@ -104,29 +104,16 @@ func TestEvaluateNewestRunAndNoResult(t *testing.T) {
 // NewPolicy trims, dedups and sorts the required names; enabled with none
 // fails closed.
 func TestNewPolicy(t *testing.T) {
-	p := NewPolicy(true, []string{"test", "build", " build ", ""}, "ci.yml")
-	if !p.Enabled || strings.Join(p.Required, ",") != "build,test" || p.Dispatch != "ci.yml" {
-		t.Fatalf("NewPolicy = %+v; want enabled build,test dispatch ci.yml", p)
+	p := NewPolicy(true, []string{"test", "build", " build ", ""})
+	if !p.Enabled || strings.Join(p.Required, ",") != "build,test" {
+		t.Fatalf("NewPolicy = %+v; want enabled build,test", p)
 	}
-	if p := NewPolicy(false, []string{"build"}, ""); p.Enabled || strings.Join(p.Required, ",") != "build" {
+	if p := NewPolicy(false, []string{"build"}); p.Enabled || strings.Join(p.Required, ",") != "build" {
 		t.Fatalf("NewPolicy disabled = %+v", p)
 	}
-	p = NewPolicy(true, nil, "")
+	p = NewPolicy(true, nil)
 	if got := Evaluate(p, githubinbound.Neutral([]githubinbound.Check{{CheckName: "build", Status: "completed", Conclusion: "success"}})); got.State != StateMissing {
 		t.Fatalf("enabled policy without required names evaluated as %+v, want missing", got)
-	}
-}
-
-func TestDispatch(t *testing.T) {
-	for _, ok := range []string{"", "ci.yml", "ci.yaml", "build-and-test.yml", "v2_ci.yml", "ci.main.yml"} {
-		if err := ValidateDispatch(ok); err != nil {
-			t.Errorf("ValidateDispatch(%q) = %v; want ok", ok, err)
-		}
-	}
-	for _, bad := range []string{"ci", "ci.json", ".yml", "ci .yml", " ci.yml", ".github/workflows/ci.yml", "../ci.yml", `dir\ci.yml`, "ci.yml\n"} {
-		if err := ValidateDispatch(bad); err == nil {
-			t.Errorf("ValidateDispatch(%q) = nil; want an error", bad)
-		}
 	}
 }
 

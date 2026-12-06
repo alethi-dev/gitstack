@@ -48,7 +48,7 @@ func TestScriptChecksPolicies(t *testing.T) {
 		}
 	}
 
-	toml := reviewpolicy.FileFromConfig(map[string][]byte{reviewpolicy.PolicyPath: []byte("[checks]\nenabled = true\n")}, rec)
+	toml := reviewpolicy.FileFromConfig(map[string][]byte{reviewpolicy.PolicyPath: []byte("[prune]\nkeep = [\"staging\"]\n")}, rec)
 	for i, p := range scriptChecksPolicies(toml, revs, result) {
 		if p.Enabled || len(p.Required) != 0 {
 			t.Errorf("%s without a policy.star: %+v; want no required checks", revs[i].ReviewID, p)
@@ -105,7 +105,7 @@ func TestPolicyStarLandedChecksSurfaces(t *testing.T) {
 		{ReviewID: "R2", Status: store.StatusLanded, LandedCommitSHA: "c2", LandedChecks: []string{"buildkite:ci", "e2e"}},
 	}}
 	script := gitserver.ConfigFiles{policyscript.Path: []byte("def review(r):\n    return [check(\"build\")]\n")}
-	toml := gitserver.ConfigFiles{reviewpolicy.PolicyPath: []byte("[checks]\nenabled = true\n")}
+	toml := gitserver.ConfigFiles{reviewpolicy.PolicyPath: []byte("[prune]\nkeep = [\"staging\"]\n")}
 
 	s := &Server{settings: fakeConfig{files: script}, reviews: lands}
 	for sha, want := range map[string][]string{"c1": {"build"}, "c2": {"buildkite:ci", "e2e"}, "c9": nil} {

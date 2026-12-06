@@ -4,10 +4,11 @@ package integration_test
 
 import (
 	"testing"
+	"time"
 )
 
 // Cancel checks (POST .../checks/cancel) stops the Buildkite build GitStack
-// started for a review's tip: the answer lists it, the build ends
+// asked for on a ready review's tip: the answer lists it, the build ends
 // canceled, the review stops offering the cancel, and Run checks builds
 // the tip again.
 func TestBuildkiteCancelChecks(t *testing.T) {
@@ -26,11 +27,13 @@ func TestBuildkiteCancelChecks(t *testing.T) {
 		} `json:"capabilities"`
 	}
 	var run struct {
-		TipSHA string           `json:"tip_sha"`
-		Builds []map[string]any `json:"builds"`
+		TipSHA         string `json:"tip_sha"`
+		AlreadyStarted bool   `json:"already_started"`
 	}
-	apiPost(t, aliceToken, repoBase(repo)+"/reviews/R1/checks/run", map[string]any{}, &run)
-	number := startedBuildFromList(t, run.Builds)
+	tip := serverReviewTip(t, repo, "R1")
+	mustGS(t, clone, "stack", "ready")
+	number := newestBuild(t, tip)
+	waitCancelOffered(t, repo, number)
 	var before caps
 	apiGet(t, aliceToken, repoBase(repo)+"/reviews/R1", nil, &before)
 	if !before.Capabilities.CanCancelChecks {
@@ -42,14 +45,17 @@ func TestBuildkiteCancelChecks(t *testing.T) {
 		Cancelled []map[string]any `json:"cancelled"`
 	}
 	apiPost(t, aliceToken, repoBase(repo)+"/reviews/R1/checks/cancel", map[string]any{}, &cancel)
-	if cancel.TipSHA != run.TipSHA || len(cancel.Cancelled) != 1 {
+	if cancel.TipSHA != tip || len(cancel.Cancelled) != 1 {
 		t.Fatalf("cancel = %+v", cancel)
 	}
-	if c := cancel.Cancelled[0]; c["kind"] != "buildkite" || c["external_id"] != number || c["name"] != "ci" || c["status"] != "running" {
+	if c := cancel.Cancelled[0]; c["kind"] != "buildkite" || c["external_id"] != number || c["name"] != "buildkite" || c["status"] != "running" {
 		t.Fatalf("cancelled = %v", c)
 	}
-	if state := fakeBuild(t, number)["state"]; state != "canceled" {
-		t.Fatalf("build %s is %v after the cancel, want canceled", number, state)
+	// The delivery job sends the cancel moments after it is asked for.
+	for deadline := time.Now().Add(30 * time.Second); fakeBuild(t, number)["state"] != "canceled"; time.Sleep(250 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("build %s is %v after the cancel, want canceled", number, fakeBuild(t, number)["state"])
+		}
 	}
 	var after caps
 	apiGet(t, aliceToken, repoBase(repo)+"/reviews/R1", nil, &after)
@@ -63,10 +69,49 @@ func TestBuildkiteCancelChecks(t *testing.T) {
 	}
 	// Run checks builds the tip again.
 	apiPost(t, aliceToken, repoBase(repo)+"/reviews/R1/checks/run", map[string]any{}, &run)
-	if len(run.Builds) != 1 {
+	if run.AlreadyStarted {
 		t.Fatalf("run checks after the cancel = %+v", run)
 	}
-	if state := fakeBuild(t, startedBuildFromList(t, run.Builds))["state"]; state != "running" && state != "scheduled" {
+	again := waitNewBuild(t, tip, number)
+	if state := fakeBuild(t, again)["state"]; state != "running" && state != "scheduled" {
 		t.Fatalf("the build after Run checks is %v", state)
+	}
+}
+
+// waitCancelOffered waits until R1 offers Cancel checks, and a moment more
+// for the delivery that started build number to record it as its run.
+func waitCancelOffered(t *testing.T, repo, number string) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		var caps struct {
+			Capabilities struct {
+				CanCancelChecks bool `json:"can_cancel_checks"`
+			} `json:"capabilities"`
+		}
+		apiGet(t, aliceToken, repoBase(repo)+"/reviews/R1", nil, &caps)
+		if caps.Capabilities.CanCancelChecks {
+			time.Sleep(time.Second)
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("Cancel never offered for build %s", number)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// waitNewBuild waits for a build of sha newer than number.
+func waitNewBuild(t *testing.T, sha, number string) string {
+	t.Helper()
+	deadline := time.Now().Add(45 * time.Second)
+	for {
+		if n := newestBuild(t, sha); n != number {
+			return n
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no build of %s after %s", sha, number)
+		}
+		time.Sleep(250 * time.Millisecond)
 	}
 }

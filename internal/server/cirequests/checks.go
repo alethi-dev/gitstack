@@ -322,6 +322,18 @@ func (s *Store) CheckRequestsForTarget(ctx context.Context, integrationID, targe
 	return checksFromRows(rows), nil
 }
 
+// CheckRequestsForStack is the batch and per-review check requests of
+// stack in repoID that were not cancelled, every builder's, newest first,
+// at most max: what the check planner compares with what policy.star
+// wants.
+func (s *Store) CheckRequestsForStack(ctx context.Context, repoID, stack string, max int) ([]CheckRequest, error) {
+	rows, err := s.q.ListCheckRequestsForStack(ctx, db.ListCheckRequestsForStackParams{RepoID: repoID, Stack: stack, MaxRows: int32(max)})
+	if err != nil {
+		return nil, err
+	}
+	return checksFromRows(rows), nil
+}
+
 // CheckRequestsPastDeadline is up to max requests whose deadline has
 // passed that are not yet marked expired, oldest deadline first.
 func (s *Store) CheckRequestsPastDeadline(ctx context.Context, max int) ([]CheckRequest, error) {

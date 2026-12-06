@@ -19,12 +19,12 @@ func ciEventsServer(t *testing.T) (ciTestServer, string, string) {
 	id := c.connect(t)["id"].(string)
 	bare := registeredBare(t, c.srv, "tester", "demo")
 	base, _, _, _ := seedTwoCommits(t, bare)
-	main := commitFile(t, bare, base, ".gitstack/policy.toml", "[ci]\nbranches = [\"release/*\"]\ntags = [\"v*\"]\n")
+	main := commitFile(t, bare, base, ".gitstack/policy.toml", "[prune]\nkeep = [\"release/*\"]\n")
 	mustUpdateRef(t, bare, "refs/heads/main", main)
 	return c, id, main
 }
 
-func TestCIRefsMovedQueuesEveryTrigger(t *testing.T) {
+func TestCIRefsMovedBuildsTheLand(t *testing.T) {
 	t.Parallel()
 	c, id, main := ciEventsServer(t)
 	ctx := context.Background()
@@ -36,8 +36,9 @@ func TestCIRefsMovedQueuesEveryTrigger(t *testing.T) {
 	c.srv.CIRefsMoved(ctx, *rec, gitserver.BranchesMoved{Cause: gitserver.CausePush, ActorULID: "01PERSON",
 		Moves: []gitserver.BranchMove{{Branch: "release/1", Old: zeroCommit, New: sha("b")}},
 		Tags:  []gitserver.TagMove{{Name: "v1.0", New: sha("c")}, {Name: "nightly", New: sha("d")}, {Name: "v0.9", Old: sha("e")}}})
-	// None of these build: a stack branch, the base branch pushed, an
-	// unmatched branch, and a branch the integration's own token pushed.
+	// None of these build: a branch push and tags (push(p) in policy.star
+	// asks for those), a stack branch, the base branch pushed, and a branch
+	// the integration's own token pushed.
 	c.srv.CIRefsMoved(ctx, *rec, gitserver.BranchesMoved{Cause: gitserver.CausePush, StackPush: true,
 		Moves: []gitserver.BranchMove{{Branch: "release/2", Old: zeroCommit, New: sha("f")}}})
 	c.srv.CIRefsMoved(ctx, *rec, gitserver.BranchesMoved{Cause: gitserver.CausePush,
@@ -49,7 +50,8 @@ func TestCIRefsMovedQueuesEveryTrigger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{"main refs/heads/main": true, "push refs/heads/release/1": true, "tag refs/tags/v1.0": true}
+	// Only the land builds: pushes and tags are policy.star's push(p).
+	want := map[string]bool{"main refs/heads/main": true}
 	if len(got) != len(want) {
 		t.Fatalf("queued %d requests, want %d: %+v", len(got), len(want), got)
 	}
@@ -63,22 +65,14 @@ func TestCIRefsMovedQueuesEveryTrigger(t *testing.T) {
 	// check on its commit.
 	c.srv.deliverCIRequests(ctx)
 	builds := c.fake.Builds()
-	if len(builds) != 3 {
+	if len(builds) != 1 {
 		t.Fatalf("builds = %+v", builds)
 	}
 	for _, b := range builds {
 		switch b.MetaData["gitstack_event"] {
-		case "tag":
-			if b.Branch != "v1.0" || b.Env["GITSTACK_REF"] != "refs/tags/v1.0" || b.Commit != sha("c") {
-				t.Errorf("tag build = %+v", b)
-			}
 		case "main":
 			if b.Branch != "main" || b.Env["GITSTACK_EVENT"] != "main" || b.Env["GITSTACK_DELIVERY"] == "" {
 				t.Errorf("main build = %+v", b)
-			}
-		case "push":
-			if b.Branch != "release/1" {
-				t.Errorf("push build = %+v", b)
 			}
 		default:
 			t.Errorf("build with no event: %+v", b)

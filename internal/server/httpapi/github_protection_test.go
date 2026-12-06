@@ -41,7 +41,7 @@ func TestGitHubProtectionWarnings(t *testing.T) {
 	}
 	for _, want := range []string{
 		`GitHub will refuse GitStack's pushes to main: ruleset "Protect main" requires a pull request before merging.`,
-		"[checks] table of .gitstack/policy.toml",
+		"check() in .gitstack/policy.star",
 		"Details: https://forge.example/alice/site/settings#github",
 	} {
 		if !strings.Contains(got[0], want) {

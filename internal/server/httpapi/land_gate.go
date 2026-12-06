@@ -181,22 +181,16 @@ func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *u
 	if lerr == nil {
 		return nil
 	}
-	// Missing checks a CI integration reports are built on request, at
-	// any tip; when they are all the land is missing, the GitHub mirror's
-	// remedies below have nothing to say.
-	if s.markConnectorChecks(ctx, rec, lander, lp, lerr) {
-		return lerr
-	}
 	// checks_missing on a mirrored repo whose branch has not reached GitHub
 	// is not "wait for CI": CI cannot report on commits the mirror does not
 	// have. A push on its way answers mirror_pending; a stuck mirror keeps
 	// checks_missing with the divergence evidence and the real remedy
 	// (issue #243), never the stock --skip-checks escalation.
 	decorateMirrorStale(ctx, s.repos, s.mirror, rec, plan.BranchSHA, plan.Branch, lerr)
+	// Missing checks are asked of their builders on the land's top tip,
+	// which a land below the ready line is the first to want.
+	s.requestLandChecks(ctx, rec, policyFile, lp, ap.Scripts, lerr)
 	s.decorateCIRunnable(rec, plan.BranchSHA, plan.CIRequested, plan.CIRequestedErr, lp, lerr)
-	// Checks that never ran on the branch head can be started; the land's
-	// caller does it once the git side lets go of the repo lock.
-	s.markChecksDispatch(ctx, rec, ls.Checks, plan.Branch, plan.BranchSHA, lp, lerr)
 	return lerr
 }
 

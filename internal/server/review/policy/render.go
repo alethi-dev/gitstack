@@ -2,7 +2,6 @@ package policy
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 )
 
@@ -15,11 +14,6 @@ const renderHeader = `# Landing settings. What a review needs before it lands is
 // Kept is what a rewrite of policy.toml keeps, which Render writes back as
 // it was read.
 type Kept struct {
-	// ChecksEnabled is the [checks] enabled key, nil to leave it out
-	// (File.ChecksEnabledKey).
-	ChecksEnabled *bool
-	// Dispatch is [checks] dispatch; "" leaves it out.
-	Dispatch string
 	// PruneKeep are the [prune] keep globs; none writes no [prune] table.
 	PruneKeep []string
 	// GitHubManaged are the [mirror] github_managed globs.
@@ -34,29 +28,19 @@ type Kept struct {
 	RequireFixes bool
 }
 
-// Render writes a policy.toml holding what kept has: [checks] with its
-// enabled key and dispatch, [prune] when it has keep globs, [mirror] when
-// it has github_managed globs or pull_requests, [vouch] when it is set
-// and [issues] when require_fixes is. The
-// result always parses strictly (parsePolicy) back to the same settings.
+// Render writes a policy.toml holding what kept has: [prune] when it has
+// keep globs, [mirror] when it has github_managed globs or pull_requests,
+// [vouch] when it is set and [issues] when require_fixes is. The result
+// always parses strictly (parsePolicy) back to the same settings.
 func Render(kept Kept) []byte {
 	var b strings.Builder
 	b.WriteString(renderHeader)
-	if kept.ChecksEnabled != nil || kept.Dispatch != "" {
-		b.WriteString("\n[checks]\n")
-		if kept.ChecksEnabled != nil {
-			b.WriteString("enabled = " + strconv.FormatBool(*kept.ChecksEnabled) + "\n")
-		}
-		if kept.Dispatch != "" {
-			b.WriteString("dispatch = " + tomlString(kept.Dispatch) + "\n")
-		}
-	}
 	renderKept(&b, kept)
 	return []byte(b.String())
 }
 
-// renderKept writes the tables besides [checks]: [prune], [mirror],
-// [vouch] and [issues], each only when kept has it.
+// renderKept writes the tables: [prune], [mirror], [vouch] and [issues],
+// each only when kept has it.
 func renderKept(b *strings.Builder, kept Kept) {
 	if len(kept.PruneKeep) > 0 {
 		b.WriteString("\n[prune]\n")

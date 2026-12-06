@@ -115,13 +115,9 @@ func (s *Server) evaluateAutomerge(ctx context.Context, ns, name, branch string)
 			s.disarmStalePin(ctx, ns, name, branch, am.ExpectedTips, *d)
 			return
 		}
-		// Required checks that never ran on the stack's head are started
-		// here (once per tip, so the sweep can ask every pass), and the
-		// stack lands on a later pass once they are green.
-		connectorErr := s.requestConnectorChecks(ctx, repoRec, err)
-		if s.startMissingChecks(ctx, repoRec, branch, err) != nil || connectorErr != nil {
-			return
-		}
+		// Required checks that never ran on the stack's head were asked
+		// for by the land gate (requestLandChecks), and the stack lands on
+		// a later pass once they are green.
 		// A failure to read the stack, an empty one and uncovered commits
 		// just wait for the next trigger; a land that failed is logged.
 		var se *gitserver.StackError

@@ -3,21 +3,15 @@
 package integration_test
 
 import (
-	"encoding/json"
-	"net/http"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/alethi-dev/gitstack/internal/server/connect/buildkite/fakebuildkite"
 )
 
 // A token with the tags and branches scopes pushes over git within them:
 // a new tag and a bot/* branch go through, everything else is refused,
-// the pushes are in the audit log as the integration, and a branch the
-// token pushes never builds on its own integration.
+// and the pushes are in the audit log as the integration.
 func TestIntegrationTokenPushes(t *testing.T) {
-	repo, clone := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.toml": "[ci]\nbranches = [\"bot/*\"]\ntags = [\"v*\"]\n"})
+	repo, clone := newRepoAndCloneWith(t, map[string]string{})
 	bk := connectBuildkite(t, repo)
 	var tok struct {
 		FetchToken string `json:"fetch_token"`
@@ -39,7 +33,6 @@ func TestIntegrationTokenPushes(t *testing.T) {
 	mustGitIn(t, clone, "checkout", "-q", "-b", "bot/gen", "origin/main")
 	commitNewFile(t, clone, "gen.txt", "generated\n", "generated")
 	mustGitIn(t, clone, "push", "-q", "bot", "bot/gen")
-	botSHA := revParse(t, clone, "HEAD")
 
 	for _, tc := range []struct {
 		name string
@@ -54,23 +47,6 @@ func TestIntegrationTokenPushes(t *testing.T) {
 		if out, err := runGitIn(clone, tc.args...); err == nil || !strings.Contains(out, tc.want) {
 			t.Errorf("%s: %v\n%s", tc.name, err, out)
 		}
-	}
-
-	// The tag builds; the token's own branch push does not build on its
-	// integration.
-	waitForBuild(t, revParse(t, clone, "v2.0.0"), "tag")
-	time.Sleep(12 * time.Second) // the delivery job runs every 10s
-	req, _ := http.NewRequest("GET", serverURL+fakebuildkite.Path+"/api/v2/organizations/sandbox/pipelines/ci/builds?commit="+botSHA, nil)
-	req.Header.Set("Authorization", "Bearer "+fakebuildkite.SandboxToken)
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var builds []fakeBuildRow
-	_ = json.NewDecoder(res.Body).Decode(&builds)
-	res.Body.Close()
-	if len(builds) != 0 {
-		t.Fatalf("the token's branch push built on its own integration: %+v", builds)
 	}
 
 	var audit struct {

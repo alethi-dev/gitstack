@@ -13,12 +13,8 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/connect/buildkite/fakebuildkite"
 )
 
-// eventsPolicy requires buildkite:ci and builds release/* pushes and v*
-// tags.
-var eventsPolicy = map[string]string{
-	".gitstack/policy.star": starOf(`check("buildkite:ci")`),
-	".gitstack/policy.toml": "[ci]\nbranches = [\"release/*\"]\ntags = [\"v*\"]\n",
-}
+// eventsPolicy requires buildkite:ci.
+var eventsPolicy = map[string]string{".gitstack/policy.star": starOf(`check("buildkite:ci")`)}
 
 type fakeBuildRow struct {
 	Number   int64             `json:"number"`
@@ -61,7 +57,7 @@ func waitForBuild(t *testing.T, sha, event string) fakeBuildRow {
 	}
 }
 
-func TestBuildkiteBuildsMainTagsAndBranches(t *testing.T) {
+func TestBuildkiteBuildsMainAfterALand(t *testing.T) {
 	repo, clone := newRepoAndCloneWith(t, eventsPolicy)
 	connectBuildkite(t, repo)
 	mustGitIn(t, clone, "checkout", "-q", "-b", "feat")
@@ -86,28 +82,12 @@ func TestBuildkiteBuildsMainTagsAndBranches(t *testing.T) {
 		t.Fatalf("main build = %+v", b)
 	}
 
-	// A tag created through the API builds; one [ci] tags does not match
-	// does not.
-	apiPost(t, aliceToken, repoBase(repo)+"/tags", map[string]string{"tag": "v1.0.0", "sha": mainTip}, nil)
-	if b := waitForBuild(t, mainTip, "tag"); b.Branch != "v1.0.0" {
-		t.Fatalf("tag build = %+v", b)
-	}
-
-	// A pushed tag builds; moving it is refused.
+	// A pushed tag never moves.
 	mustGitIn(t, clone, "-c", "tag.gpgSign=false", "tag", "v1.0.1", "origin/main")
 	mustGitIn(t, clone, "push", "-q", "origin", "v1.0.1")
-	waitForBuild(t, mainTip, "tag")
 	mustGitIn(t, clone, "-c", "tag.gpgSign=false", "tag", "-f", "v1.0.1", "HEAD~1")
 	if out, err := runGitIn(clone, "push", "-f", "origin", "v1.0.1"); err == nil || !strings.Contains(out, "tags never move") {
 		t.Fatalf("moving a tag: %v\n%s", err, out)
-	}
-
-	// A push to a release branch builds as a push.
-	mustGitIn(t, clone, "checkout", "-q", "-b", "release/1", "origin/main")
-	commitNewFile(t, clone, "r.txt", "r\n", "release fix")
-	mustGitIn(t, clone, "push", "-q", "origin", "release/1")
-	if b := waitForBuild(t, revParse(t, clone, "HEAD"), "push"); b.Branch != "release/1" {
-		t.Fatalf("push build = %+v", b)
 	}
 }
 

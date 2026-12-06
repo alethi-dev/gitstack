@@ -20,7 +20,7 @@ that poll a branch for its open review. Needs read access to the repo.
                    checks_started_at and checks_started_tip while a run GitStack started has not
                    reported (checks.md) */ ],
   "description": "Why this stack exists ...",
-  "checks_dispatch": true,  // only when a land starts missing checks itself
+  "checks_dispatch": true,  // only when a land asks the builders for missing checks itself
   "automerge": false,       // absent when the server cannot say
   "automerge_state": {      // absent when the server cannot say
     "enabled": false,

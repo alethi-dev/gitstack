@@ -115,6 +115,10 @@ type Deps struct {
 	// PushPolicy queues the push(p) evaluations of the refs a push or
 	// land moved (package pushpolicy); nil queues none.
 	PushPolicy PushPolicy
+	// PolicyEvals queues a stack whose reviews an operation changed, for
+	// the HTTP node's policy-eval job to run policy.star on and plan its
+	// checks (package policyevals); nil queues none.
+	PolicyEvals PolicyEvals
 }
 
 // PushPolicy queues push(p) for moved refs. It runs while the operation
@@ -122,6 +126,13 @@ type Deps struct {
 // a job evaluates them.
 type PushPolicy interface {
 	RefsMoved(ctx context.Context, rec registry.Repo, e gitserver.BranchesMoved)
+}
+
+// PolicyEvals queues stacks for evaluation. It runs while the operation
+// that changed them may still hold the repo's lock, so it only writes a
+// row.
+type PolicyEvals interface {
+	Enqueue(ctx context.Context, repoID, stack string) error
 }
 
 // IssueLinks checks the issue references a push adds and writes the links
@@ -499,6 +510,7 @@ func (c *Callbacks) Publish(ctx context.Context, ev gitserver.Event) error {
 		c.reviewsChanged(e)
 		c.disarmStalePin(ctx, e)
 		c.linkFixes(ctx, e)
+		c.queuePolicyEval(ctx, e)
 	case gitserver.BranchesMoved:
 		c.kickCommitIndex(ctx, e)
 		c.ciRefsMoved(ctx, e)
@@ -514,6 +526,20 @@ func (c *Callbacks) Publish(ctx context.Context, ev gitserver.Event) error {
 		return c.repoSize(ctx, e)
 	}
 	return nil
+}
+
+// queuePolicyEval queues the stack of an operation that moved its
+// reviews' tips or reshaped it (a push, a land, a restack, an abandon),
+// so policy.star runs on its open reviews and the planner asks for and
+// cancels their checks (Deps.PolicyEvals). An edit of a title or of
+// reviewers queues nothing: the script's verdict on it can wait for a read.
+func (c *Callbacks) queuePolicyEval(ctx context.Context, e gitserver.ReviewsChanged) {
+	if c.d.PolicyEvals == nil || e.Repo.ID == "" || e.Branch == "" || (len(e.Patchsets) == 0 && !e.StackChanged) {
+		return
+	}
+	if err := c.d.PolicyEvals.Enqueue(ctx, e.Repo.ID, e.Branch); err != nil {
+		log.WarnContext(ctx, "queue a policy evaluation", "repo", e.Repo.String(), "branch", e.Branch, "err", err)
+	}
 }
 
 // checkFixes refuses a push whose manifest adds an issue reference the

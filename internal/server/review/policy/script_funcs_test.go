@@ -137,14 +137,10 @@ func TestScriptChecks(t *testing.T) {
 		required   []string
 		want       []string
 		enabled    bool
-		dispatch   string
 	}{
-		{name: "no script asks for none", toml: "[checks]\ndispatch = \"ci.yml\"\n", dispatch: "ci.yml"},
+		{name: "no script asks for none", toml: "[prune]\nkeep = [\"staging\"]\n"},
 		{name: "script asks for none", script: true},
 		{name: "script asks for some", script: true, required: []string{"b", "a", "b"}, want: []string{"a", "b"}, enabled: true},
-		{name: "enabled = false wins", toml: "[checks]\nenabled = false\n", script: true, required: []string{"a"}, want: []string{"a"}},
-		{name: "enabled = true with none fails closed", toml: "[checks]\nenabled = true\n", script: true, enabled: true},
-		{name: "dispatch is kept", toml: "[checks]\ndispatch = \"ci.yml\"\n", script: true, required: []string{"a"}, want: []string{"a"}, enabled: true, dispatch: "ci.yml"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			bodies := map[string][]byte{}
@@ -163,8 +159,8 @@ func TestScriptChecks(t *testing.T) {
 				required = nil
 			}
 			p := f.ScriptChecks(required)
-			if p.Enabled != tt.enabled || !reflect.DeepEqual(p.Required, tt.want) || p.Dispatch != tt.dispatch {
-				t.Errorf("ScriptChecks(%v) = %+v; want enabled %v, required %v, dispatch %q", tt.required, p, tt.enabled, tt.want, tt.dispatch)
+			if p.Enabled != tt.enabled || !reflect.DeepEqual(p.Required, tt.want) {
+				t.Errorf("ScriptChecks(%v) = %+v; want enabled %v, required %v", tt.required, p, tt.enabled, tt.want)
 			}
 		})
 	}

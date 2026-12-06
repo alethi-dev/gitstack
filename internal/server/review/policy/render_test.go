@@ -10,14 +10,12 @@ import (
 // Render's output parses strictly back to the settings it was given, its
 // header ASCII, and a value that needs escaping survives.
 func TestRenderRoundTrips(t *testing.T) {
-	on, off := true, false
 	for _, tt := range []struct {
 		name string
 		kept Kept
 	}{
 		{name: "nothing", kept: Kept{}},
-		{name: "checks on", kept: Kept{ChecksEnabled: &on}},
-		{name: "checks off with dispatch", kept: Kept{ChecksEnabled: &off, Dispatch: "ci.yml"}},
+		{name: "fixes required", kept: Kept{RequireFixes: true}},
 		{name: "names that need escaping", kept: Kept{PruneKeep: []string{`say "hi"`, `c:\ci`, "tab\there", "caf\u00e9", "bell\u0007"}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -31,14 +29,8 @@ func TestRenderRoundTrips(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parsePolicy(%q): %v", body, err)
 			}
-			if tt.kept.ChecksEnabled == nil && tt.kept.Dispatch == "" {
-				if cfg.Checks != nil {
-					t.Fatalf("unexpected [checks] table:\n%s", body)
-				}
-			} else {
-				if cfg.Checks == nil || !reflect.DeepEqual(cfg.Checks.Enabled, tt.kept.ChecksEnabled) || cfg.Checks.Dispatch != tt.kept.Dispatch {
-					t.Fatalf("checks = %+v; want enabled %v dispatch %q\n%s", cfg.Checks, tt.kept.ChecksEnabled, tt.kept.Dispatch, body)
-				}
+			if cfg.Checks != nil || cfg.CI != nil {
+				t.Fatalf("unexpected [checks] or [ci] table:\n%s", body)
 			}
 			if len(tt.kept.PruneKeep) > 0 && (cfg.Prune == nil || !reflect.DeepEqual(cfg.Prune.Keep, tt.kept.PruneKeep)) {
 				t.Fatalf("prune = %+v; want %q", cfg.Prune, tt.kept.PruneKeep)
@@ -65,13 +57,8 @@ func TestRenderPruneKeep(t *testing.T) {
 }
 
 func TestRenderShape(t *testing.T) {
-	on := true
-	got := string(Render(Kept{ChecksEnabled: &on, Dispatch: "ci.yml", PruneKeep: []string{"staging", "release/*"}, RequireFixes: true}))
+	got := string(Render(Kept{PruneKeep: []string{"staging", "release/*"}, RequireFixes: true}))
 	want := renderHeader + `
-[checks]
-enabled = true
-dispatch = "ci.yml"
-
 [prune]
 keep = ["staging", "release/*"]
 
@@ -134,16 +121,14 @@ func TestRenderPullRequests(t *testing.T) {
 	}
 }
 
-// Beside a policy.star, what Render writes stays valid, and the [checks]
-// enabled key it keeps still decides whether the script's checks apply.
+// Beside a policy.star, what Render writes stays valid.
 func TestRenderBesideScript(t *testing.T) {
-	on := true
-	body := Render(Kept{ChecksEnabled: &on, Dispatch: "ci.yml", PruneKeep: []string{"staging"}, RequireFixes: true})
+	body := Render(Kept{PruneKeep: []string{"staging"}, RequireFixes: true})
 	f := FileFromConfig(map[string][]byte{PolicyPath: body, ".gitstack/policy.star": []byte(scriptOf("lgtms(1)"))}, unlinkedRepo)
 	if f.Invalid != nil || !f.HasScript() {
 		t.Fatalf("rendered policy beside a script: %v\n%s", f.Invalid, body)
 	}
-	if f.Checks.Dispatch != "ci.yml" || f.ChecksEnabledKey() == nil || !*f.ChecksEnabledKey() || len(f.PruneKeep) != 1 || !f.RequireFixes {
+	if len(f.PruneKeep) != 1 || !f.RequireFixes {
 		t.Fatalf("round trip = %+v\n%s", f, body)
 	}
 }

@@ -45,6 +45,7 @@ import (
 	reposizesnode "github.com/alethi-dev/gitstack/internal/server/nodes/reposizes"
 	settingsnode "github.com/alethi-dev/gitstack/internal/server/nodes/settings"
 	"github.com/alethi-dev/gitstack/internal/server/nodes/storagenode"
+	"github.com/alethi-dev/gitstack/internal/server/policyevals"
 	"github.com/alethi-dev/gitstack/internal/server/pushpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/repos/moderation"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -174,6 +175,9 @@ func run(ctx context.Context) (Output, error) {
 			Settings:     gs.Settings,
 			Reads:        gs.Reads,
 		},
+		// A push queues its stack for the HTTP node's policy-eval job,
+		// which runs policy.star on its reviews and plans their checks.
+		PolicyEvals: policyevals.NewStore(dbn.Read, dbn.DB),
 		// A push of the base branch, a tag or another branch queues its
 		// push(p); the HTTP node's push-policy job evaluates it.
 		PushPolicy: &pushpolicy.Queue{Store: pushpolicy.NewStore(dbn.Read, dbn.DB)},

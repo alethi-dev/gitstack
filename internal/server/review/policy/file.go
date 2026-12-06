@@ -58,9 +58,8 @@ type File struct {
 	Script []byte
 	// Checks is the required-checks policy without a script: no required
 	// check, so off, except for an unreadable policy (UnavailableFile),
-	// whose checks fail closed. Dispatch is the [checks] dispatch. With a
-	// script the required checks are its check() requirements
-	// (ScriptChecks).
+	// whose checks fail closed. With a script the required checks are its
+	// check() requirements (ScriptChecks).
 	Checks checkpolicy.Policy
 	// PolicyExists: the base branch has a policy.toml.
 	PolicyExists bool
@@ -74,13 +73,6 @@ type File struct {
 	// pushes and lands into them, and never prunes them. Nil when
 	// policy.toml has no [mirror] table or is invalid.
 	GitHubManagedGlobs []string
-	// CIBranches and CITags are the [ci] table's globs (path.Match
-	// syntax): a push to a branch CIBranches matches, other than the base
-	// branch and a stack branch, and a new tag CITags matches start builds
-	// on the repo's CI integrations. Nil when policy.toml has no [ci]
-	// table or is invalid: no push or tag builds.
-	CIBranches []string
-	CITags     []string
 	// PullRequests is the [mirror] table's pull_requests: PullRequestsImport
 	// when it is unset or policy.toml is invalid, so a broken file never
 	// starts closing pull requests.
@@ -105,9 +97,6 @@ type File struct {
 	VouchInvalid error
 	// defaultBranch is never GitHub-managed, whatever the globs say.
 	defaultBranch string
-	// checksEnabled is the [checks] enabled key in force, nil when unset:
-	// ScriptChecks keeps an explicit choice.
-	checksEnabled *bool
 	// Invalid is why the policy could not be used (a TOML error, an
 	// unknown or retired key, an out-of-range value, a checks.toml); nil
 	// when it is fine or absent. An invalid file blocks every land but a
@@ -140,24 +129,32 @@ func DefaultFile() File {
 }
 
 type policyConfig struct {
-	Checks *checksConfig `toml:"checks"`
 	Prune  *pruneConfig  `toml:"prune"`
 	Mirror *mirrorConfig `toml:"mirror"`
-	CI     *ciConfig     `toml:"ci"`
 	Vouch  *vouchConfig  `toml:"vouch"`
 	Issues *issuesConfig `toml:"issues"`
-	// The retired gate keys, decoded only to name them (retiredKeys).
+	// The retired keys, decoded only to name them (retiredKeys).
 	CLA       any               `toml:"cla"`
 	Approvals *retiredApprovals `toml:"approvals"`
 	Landing   map[string]any    `toml:"landing"`
+	Checks    *retiredChecks    `toml:"checks"`
+	CI        *retiredCI        `toml:"ci"`
 }
 
-// checksConfig is the [checks] table. Required is retired: the required
-// checks are policy.star's check() requirements.
-type checksConfig struct {
-	Enabled  *bool  `toml:"enabled"`
-	Dispatch string `toml:"dispatch"`
-	Required any    `toml:"required"`
+// retiredChecks is the retired [checks] table: policy.star's check()
+// requirements say which checks gate and run, and a builder in the repo's
+// settings runs them.
+type retiredChecks struct {
+	Enabled  any `toml:"enabled"`
+	Dispatch any `toml:"dispatch"`
+	Required any `toml:"required"`
+}
+
+// retiredCI is the retired [ci] table: push(p) names the checks a branch
+// push or a tag runs.
+type retiredCI struct {
+	Branches any `toml:"branches"`
+	Tags     any `toml:"tags"`
 }
 
 // retiredApprovals is the retired [approvals] table, every key of which
@@ -173,13 +170,6 @@ type retiredApprovals struct {
 // stack names.
 type issuesConfig struct {
 	RequireFixes *bool `toml:"require_fixes"`
-}
-
-// ciConfig is the [ci] table: the pushes besides reviews and the base
-// branch that start builds on the repo's CI integrations.
-type ciConfig struct {
-	Branches []string `toml:"branches"`
-	Tags     []string `toml:"tags"`
 }
 
 type mirrorConfig struct {
@@ -308,9 +298,6 @@ func FileFromConfig(bodies map[string][]byte, rec *registry.Repo) File {
 		if cfg.Prune != nil {
 			f.PruneKeep = cfg.Prune.Keep
 		}
-		if cfg.CI != nil {
-			f.CIBranches, f.CITags = cfg.CI.Branches, cfg.CI.Tags
-		}
 		if cfg.Mirror != nil {
 			f.GitHubManagedGlobs = cfg.Mirror.GitHubManaged
 			if cfg.Mirror.PullRequests != nil {
@@ -320,12 +307,6 @@ func FileFromConfig(bodies map[string][]byte, rec *registry.Repo) File {
 		}
 		if cfg.Issues != nil && cfg.Issues.RequireFixes != nil {
 			f.RequireFixes = *cfg.Issues.RequireFixes
-		}
-		if c := cfg.Checks; c != nil {
-			f.Checks.Dispatch = c.Dispatch
-			if c.Enabled != nil {
-				f.checksEnabled = c.Enabled
-			}
 		}
 	}
 	return f
@@ -348,33 +329,15 @@ func joinErr(a, b error) error {
 
 // ScriptChecks is the required-checks policy for a land, or a review's
 // display, whose policy.star results ask for required (the union of
-// RequiredChecks over the reviews that land together). Without a script,
-// or with an unreadable policy, it is f.Checks. [checks] enabled and
-// dispatch keep their meaning: an explicit enabled wins, else the checks
-// are enabled when the script asks for any.
-// A check the script asks for is enforced whether or not the repo has CI:
-// the script asked for it by name.
+// RequiredChecks over the reviews that land together): enabled when the
+// script asks for any. Without a script, or with an unreadable policy, it
+// is f.Checks. A check the script asks for is enforced whether or not the
+// repo has a builder: the script asked for it by name.
 func (f File) ScriptChecks(required []string) checkpolicy.Policy {
 	if f.Unavailable != nil || !f.HasScript() {
 		return f.Checks
 	}
-	enabled := len(required) > 0
-	if f.checksEnabled != nil {
-		enabled = *f.checksEnabled
-	}
-	return checkpolicy.NewPolicy(enabled, required, f.Checks.Dispatch)
-}
-
-// ChecksEnabledKey is the [checks] enabled key the policy sets, nil when it
-// sets none: what a rewrite of policy.toml (Render) writes back, where an
-// unset key lets the script's check(...) requirements decide
-// (ScriptChecks).
-func (f File) ChecksEnabledKey() *bool {
-	if f.checksEnabled == nil {
-		return nil
-	}
-	v := *f.checksEnabled
-	return &v
+	return checkpolicy.NewPolicy(len(required) > 0, required)
 }
 
 // ReadConfigAt reads the landing policy files (ConfigPaths) at rev, in
@@ -408,26 +371,12 @@ func parsePolicy(body []byte) (policyConfig, error) {
 	if err := retiredKeys(cfg); err != nil {
 		return policyConfig{}, err
 	}
-	if c := cfg.Checks; c != nil {
-		if err := checkpolicy.ValidateDispatch(c.Dispatch); err != nil {
-			return policyConfig{}, fmt.Errorf("%s: %w", PolicyPath, err)
-		}
-	}
 	if p := cfg.Prune; p != nil {
 		for _, g := range p.Keep {
 			// path.Match reports a malformed pattern only while matching,
 			// so a bad glob would otherwise silently keep nothing.
 			if _, err := path.Match(g, ""); g == "" || err != nil {
 				return policyConfig{}, fmt.Errorf("%s: prune.keep: invalid glob %q", PolicyPath, g)
-			}
-		}
-	}
-	if c := cfg.CI; c != nil {
-		for key, globs := range map[string][]string{"ci.branches": c.Branches, "ci.tags": c.Tags} {
-			for _, g := range globs {
-				if _, err := path.Match(g, ""); g == "" || err != nil {
-					return policyConfig{}, fmt.Errorf("%s: %s: invalid glob %q", PolicyPath, key, g)
-				}
 			}
 		}
 	}
@@ -524,29 +473,6 @@ func (f File) GitHubManaged(branch string) bool {
 	}
 	for _, g := range f.GitHubManagedGlobs {
 		if ok, _ := path.Match(g, branch); ok {
-			return true
-		}
-	}
-	return false
-}
-
-// CIBuildsBranch reports whether a push to branch starts builds: a [ci]
-// branches glob matches it and it is not the default branch, which
-// builds after each land instead.
-func (f File) CIBuildsBranch(branch string) bool {
-	if branch == f.defaultBranch {
-		return false
-	}
-	return matchAny(f.CIBranches, branch)
-}
-
-// CIBuildsTag reports whether a new tag starts builds: a [ci] tags glob
-// matches it.
-func (f File) CIBuildsTag(tag string) bool { return matchAny(f.CITags, tag) }
-
-func matchAny(globs []string, s string) bool {
-	for _, g := range globs {
-		if ok, _ := path.Match(g, s); ok {
 			return true
 		}
 	}

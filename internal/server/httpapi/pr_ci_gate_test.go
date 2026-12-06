@@ -97,7 +97,7 @@ func TestPRCIApprovalOnAnActionsOnlyRepoMeetsRequiredChecks(t *testing.T) {
 	gate := func() *landing.LandErr {
 		t.Helper()
 		// The policy.star's check("build"), as the land gate reads it.
-		policy := checkpolicy.NewPolicy(true, []string{"build"}, "")
+		policy := checkpolicy.NewPolicy(true, []string{"build"})
 		rev, _, err := storetest.LoadReview(ctx, l.bare, "R1")
 		if err != nil {
 			t.Fatal(err)

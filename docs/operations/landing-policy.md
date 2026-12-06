@@ -3,11 +3,9 @@
 A repository's landing rules live in `.gitstack/policy.star` on its default
 branch: who has to approve a review, which CI checks must pass, and which
 lanes must sign a CLA (next section). `.gitstack/policy.toml` holds the
-settings that are not rules: `[checks]` (whether the checks gate is on, and
-`dispatch`, see [required-checks.md](required-checks.md)), `[ci]`, `[prune]`
+settings that are not rules: `[prune]`
 (branches `gs repo prune` never deletes), `[mirror]` (branches GitHub owns),
-`[landing]` (what happens when a land turns the base branch red), `[issues]`
-and `[vouch]` (who may push lane stacks and file issues). Both files are
+`[issues]` and `[vouch]` (who may push lane stacks and file issues). Both files are
 optional.
 
 ```python
@@ -21,17 +19,11 @@ def review(r):
 
 ```toml
 # .gitstack/policy.toml
-[checks]
-dispatch = "ci.yml"                 # start CI on a review branch that has none
-
 [prune]
 keep = ["staging", "release/*"]     # gs repo prune never deletes these
 
 [mirror]
 github_managed = ["production"]     # GitHub owns these; GitStack follows them
-
-[landing]
-on_red = "revert"                   # revert a land that breaks the base branch
 ```
 
 With no `policy.star` the defaults apply: a review needs no LGTM, no checks
@@ -53,6 +45,11 @@ message naming its `policy.star` spelling:
 | `[approvals] owners_bypass = false` | `OWNERS_BYPASS = False` at the top level |
 | top-level `cla` | `signed(path)` |
 | `[checks] required` | `check(name)` |
+| `[checks] enabled` | `check(name)`: the gate is on when a review asks for a check |
+| `[checks] dispatch` | `check(name, by = "builder")`: GitStack asks the builder for the check |
+| `[ci] branches` | `push(p)` for `p.kind == "branch"` |
+| `[ci] tags` | `push(p)` for `p.kind == "tag"` |
+| `[landing] on_red` | `check(name, on_fail = "revert")` in `push(p)` |
 | `.gitstack/checks.toml` | `check(name)` for each of its checks, then delete the file |
 
 ## .gitstack/policy.star
@@ -201,9 +198,9 @@ the repo home and `gs stack` all show the same verdict. `check(...)` names
 are the required checks: a land needs the union of the names its batch's
 reviews ask for on the batch's top tip, and a review's page lists the union
 over it and the open reviews below it. A check the script names is enforced
-whether or not the repo has CI. `[checks] enabled`, when set, still turns the
-gate on or off; unset, the gate is on when some review asks for a check.
-`dispatch` keeps starting CI.
+whether or not the repo has CI, and the gate is on when some review asks for
+a check. GitStack asks the repo's builders for the checks the ready reviews
+want (see [required-checks.md](required-checks.md)).
 
 **Stays outside the script.** An owner's LGTM to change `policy.star`,
 `policy.toml` or the `signed()` file (and, from a lane,
@@ -338,27 +335,6 @@ What a review needs comes from `policy.star`'s `lgtms()`, `reviewers()`,
   meets the script's requirements and the owner LGTMs for policy files.
 - Under `OWNERS_BYPASS = False`, an owner's change to an owner-controlled
   file still needs an LGTM from another owner.
-
-## [checks]
-
-The required checks are the `check()` names `policy.star` returns. The
-`[checks]` table keeps two keys:
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `enabled` | bool | unset | Turns the checks gate on or off. Unset, it is on when some review's script asks for a check. |
-| `dispatch` | workflow file name | `""` (off) | The GitHub Actions workflow GitStack starts on a review branch when the required checks have not run on its tip, like `"ci.yml"`. A bare `.yml` or `.yaml` file name in `.github/workflows`, with a `workflow_dispatch` trigger. |
-
-With `dispatch` set, a review branch gets CI when GitStack asks for it rather
-than on every push. A land whose batch boundary is the top of its stack and
-has no required check reported at all starts the workflow on the branch and
-is refused with `checks_started`; `gs submit` then waits for the checks and
-lands once they pass. Automerge starts it the same way, and `gs checks run`
-or the review page's Run checks button starts it on request. The same tip is
-started at most once every 10 minutes. It needs a GitHub-linked repo whose
-GitHub App has the Actions read and write permission, and GitHub's copy of
-the branch must already be at the tip. A boundary below the top of its stack
-still needs `gs review ci`. Pending and failing checks are refused as before.
 
 ## [prune]
 

@@ -486,12 +486,10 @@ func requireList(require []string) string {
 }
 
 // kept is what a rewrite of the source policy.toml carries over: its
-// [checks] enabled and dispatch, its [prune] globs, its [mirror] table,
-// its [vouch] table and its [issues] require_fixes.
+// [prune] globs, its [mirror] table, its [vouch] table and its [issues]
+// require_fixes.
 func kept(src reviewpolicy.File, defaultBranch string) reviewpolicy.Kept {
 	k := reviewpolicy.Kept{
-		ChecksEnabled: src.ChecksEnabledKey(),
-		Dispatch:      src.Checks.Dispatch,
 		PruneKeep:     src.PruneKeep,
 		GitHubManaged: renderableManaged(src.GitHubManagedGlobs, defaultBranch),
 		RequireFixes:  src.RequireFixes,

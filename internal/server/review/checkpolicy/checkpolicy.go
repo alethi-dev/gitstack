@@ -2,8 +2,6 @@
 package checkpolicy
 
 import (
-	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -12,16 +10,10 @@ import (
 )
 
 // Policy is the required-checks gate of a land: the check() names of the
-// landing reviews' policy.star results, with the [checks] enabled and
-// dispatch keys of .gitstack/policy.toml (internal/server/review/policy).
+// landing reviews' policy.star results (internal/server/review/policy).
 type Policy struct {
 	Enabled  bool
 	Required []string
-	// Dispatch is the workflow file GitStack starts on a review branch
-	// whose tip the required checks have not run on (a land, automerge,
-	// or gs checks run), "" for none: CI then runs only when GitHub's own
-	// triggers start it.
-	Dispatch string
 }
 type State string
 
@@ -47,26 +39,10 @@ type Result struct {
 	NoResult []string
 }
 
-// dispatchRe is a bare workflow file name: no directory, no spaces.
-var dispatchRe = regexp.MustCompile(`^[A-Za-z0-9_.-]*[A-Za-z0-9_-]\.ya?ml$`)
-
-// ValidateDispatch checks a dispatch value: "" (off) or a bare workflow
-// file name ending in .yml or .yaml, the name GitHub's workflow dispatch
-// API takes for a file in .github/workflows.
-func ValidateDispatch(name string) error {
-	if name == "" {
-		return nil
-	}
-	if !dispatchRe.MatchString(name) {
-		return fmt.Errorf("checks.dispatch must be a workflow file name in .github/workflows, like \"ci.yml\", got %q", name)
-	}
-	return nil
-}
-
 // NewPolicy is the Policy enabled or not, with required trimmed,
-// deduplicated and sorted, and dispatch.
-func NewPolicy(enabled bool, required []string, dispatch string) Policy {
-	p := Policy{Enabled: enabled, Dispatch: dispatch}
+// deduplicated and sorted.
+func NewPolicy(enabled bool, required []string) Policy {
+	p := Policy{Enabled: enabled}
 	seen := map[string]bool{}
 	for _, name := range required {
 		name = strings.TrimSpace(name)

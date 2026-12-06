@@ -16,7 +16,7 @@ default branch. Editing them is a normal code change: commit, review, land.
 | File                    | Purpose                                                                                                                                                            |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `.gitstack/policy.star` | Landing rules as code: LGTMs needed, requested reviewers, required checks, the CLA, blocks and warnings. See [landing-policy.md](landing-policy.md). |
-| `.gitstack/policy.toml` | Landing settings: `[checks]` enabled and dispatch, `[ci]`, `[prune]`, `[mirror]`, `[landing]`, `[issues]`, `[vouch]`. See [landing-policy.md](landing-policy.md). |
+| `.gitstack/policy.toml` | Landing settings: `[prune]`, `[mirror]`, `[issues]`, `[vouch]`. See [landing-policy.md](landing-policy.md). |
 
 The server reads them with `git cat-file` against the default branch, so only
 the committed version counts. An edit takes effect when it lands.

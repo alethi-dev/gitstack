@@ -51,20 +51,11 @@ func (s *Server) connectorsCancelable(rec *registry.Repo) bool {
 	return rec != nil && rec.CIIntegrations > 0 && s.integrations != nil && s.ciRequests != nil
 }
 
-// startedRun reports whether run is CI GitStack started for a review on
-// branch at tip: still going (not completed), at tip, and either the
-// policy's dispatch workflow dispatched on branch (startChecks) or any run
-// on the review's CI branch (gs review ci).
-func startedRun(run githubapp.ActionsRun, branch, ciBranch, dispatch, tip string) bool {
-	if run.Status == "completed" || run.HeadSHA != tip {
-		return false
-	}
-	if run.HeadBranch == ciBranch {
-		return true
-	}
-	return run.HeadBranch == branch && run.Event == "workflow_dispatch" && dispatch != "" &&
-		(run.Path == ".github/workflows/"+dispatch || strings.HasSuffix(run.Path, "/"+dispatch) ||
-			strconv.FormatInt(run.WorkflowID, 10) == dispatch)
+// startedRun reports whether run is CI GitStack started for a review at
+// tip: still going (not completed), at tip, and on the review's CI branch
+// (gs review ci).
+func startedRun(run githubapp.ActionsRun, ciBranch, tip string) bool {
+	return run.Status != "completed" && run.HeadSHA == tip && run.HeadBranch == ciBranch
 }
 
 // cancelledRun is one run a cancel stopped, as the response lists it: a
@@ -135,11 +126,6 @@ func (s *Server) handleReviewsChecksCancel(w http.ResponseWriter, r *http.Reques
 		writeErr(w, 409, "not_open", "review is not open")
 		return
 	}
-	policy, err := s.loadChecksPolicy(ctx, rec)
-	if err != nil {
-		writeInternalErr(r.Context(), w, "landing_policy", err)
-		return
-	}
 	tip := rev.Patchsets[len(rev.Patchsets)-1].TipSHA
 	cancelled := []cancelledRun{}
 	stoppedCI := false
@@ -152,10 +138,10 @@ func (s *Server) handleReviewsChecksCancel(w http.ResponseWriter, r *http.Reques
 		}
 		actions := s.githubActions()
 		for _, run := range runs {
-			if !startedRun(run, rev.BranchName, ciBranch, policy.Dispatch, tip) {
+			if !startedRun(run, ciBranch, tip) {
 				continue
 			}
-			if _, err := actions.Cancel(ctx, githubactions.Integration(*rec, policy.Dispatch), connect.Run{ExternalID: strconv.FormatInt(run.ID, 10), CommitSHA: tip}); err != nil {
+			if _, err := actions.Cancel(ctx, githubactions.Integration(*rec, ""), connect.Run{ExternalID: strconv.FormatInt(run.ID, 10), CommitSHA: tip}); err != nil {
 				// A run that finished meanwhile is GitHub's 409: nothing to stop.
 				if errors.Is(err, connect.ErrNotRunning) {
 					continue
@@ -172,6 +158,10 @@ func (s *Server) handleReviewsChecksCancel(w http.ResponseWriter, r *http.Reques
 	if onConnectors {
 		stopped, err := s.cancelReviewBuilds(ctx, rec, reviewID, tip)
 		cancelled = append(cancelled, stopped...)
+		if err == nil {
+			stopped, err = s.cancelReviewRequests(ctx, rec, rev.BranchName, reviewID, tip)
+			cancelled = append(cancelled, stopped...)
+		}
 		if err != nil {
 			writeErrDetails(w, 502, "checks_cancel_failed", "cancelling a build failed: "+err.Error(),
 				map[string]any{"review_id": reviewID, "tip_sha": tip, "error": err.Error(), "cancelled": cancelled})
@@ -271,14 +261,13 @@ func (s *Server) cancelReviewBuilds(ctx context.Context, rec *registry.Repo, rev
 }
 
 // forgetChecksStarted drops what says GitStack started CI on rec's tip:
-// the dispatch window (so startChecks starts it again), a CI request's
-// push, and a checks intent still waiting on the mirror push. With
+// the dispatch window (so a check request dispatches it again) and a CI
+// request's push. With
 // retireCI it also retires reviewID's CI request at tip (cirun.Retire).
 func (s *Server) forgetChecksStarted(ctx context.Context, rec *registry.Repo, reviewID, tip string, retireCI bool) {
 	key := checksDispatchKey(rec, tip)
 	s.checksStarted.Take(ctx, key)
 	s.ciPushed.Take(ctx, key)
-	s.checksOnMirror.Take(ctx, key)
 	if retireCI && s.mirror != nil {
 		cirun.Retire(ctx, s.github, *rec, s.mirror, reviewID, tip)
 	}

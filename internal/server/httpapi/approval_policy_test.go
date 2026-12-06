@@ -123,19 +123,9 @@ func needsOwnersBypass(t *testing.T) {
 	}
 }
 
-// policySplit joins a policy.toml body and a policy.star in one fixture
-// policy (both).
-const policySplit = "\n# policy.star follows\n"
-
-// both is a fixture policy of a policy.toml body beside a policy.star.
-func both(toml, script string) string { return toml + policySplit + script }
-
 // gitstackFiles splits a fixture policy into its .gitstack files: a body
 // that defines review(r) is policy.star, any other policy.toml.
 func gitstackFiles(policy string) map[string]string {
-	if toml, script, ok := strings.Cut(policy, policySplit); ok {
-		return map[string]string{"policy.toml": toml, "policy.star": script}
-	}
 	if strings.Contains(policy, "def review") {
 		return map[string]string{"policy.star": policy}
 	}
