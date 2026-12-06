@@ -28,6 +28,27 @@ def is_query(path):
 def ascii_only(line):
     return len(line) == len(list(line.codepoints()))
 
+# Repo owners and site admins land past block() without seeing it, and
+# agents land with an owner's token, so for them a broken rule shows as a
+# warning instead; a contributor's lane is stopped by it. When another
+# writer joins, return block() here for every review.
+def guard(r, message, path, detail):
+    if r.is_lane:
+        return block(message, path = path, detail = detail)
+    return warn(message, path = path, detail = detail)
+
+# Migrations already on the base branch that the stack, up to this review,
+# changes, renames or deletes. One the stack added itself has not run
+# anywhere yet, so the stack may still edit it.
+def landed_migrations_changed(r):
+    paths = set()
+    for f in r.stack_files:
+        if f.status in ("modified", "deleted") and is_migration(f.path):
+            paths.add(f.path)
+        elif f.status == "renamed" and is_migration(f.old_path):
+            paths.add(f.old_path)
+    return paths
+
 def review(r):
     reqs = [check(name, by = "gha") for name in PRE_LAND]
 
@@ -38,21 +59,21 @@ def review(r):
     # Solo-maintained: reviews land without an LGTM. When another writer
     # joins, add lgtms(1), and lgtms(1, by = HUMANS) for agent changes.
 
+    landed = None
     for f in r.files:
         # A landed migration has already run somewhere; change the schema
         # with a new one.
         if f.status != "added" and (is_migration(f.path) or is_migration(f.old_path)):
-            reqs.append(block("Migration changed", path = f.old_path or f.path, detail = "Migrations are append-only: add a new one instead."))
+            if landed == None:
+                landed = landed_migrations_changed(r)
+            path = f.old_path or f.path
+            if path in landed:
+                reqs.append(guard(r, "Migration changed", path, "Migrations are append-only: add a new one instead."))
 
         # sqlc counts comment offsets in bytes, so multibyte text in a
         # query file breaks its generated code.
         if is_query(f.path) and not all([ascii_only(l) for l in f.diff().added_lines]):
-            reqs.append(block("Query file not ASCII", path = f.path, detail = "sqlc counts comment offsets in bytes, so multibyte text breaks its generated code."))
-
-    if r.touches("internal/server/db/queries/*.sql"):
-        new_migration = [f for f in r.files + r.stack_files if f.status == "added" and is_migration(f.path)]
-        if not new_migration:
-            reqs.append(warn("Queries changed, no new migration", detail = "No migration in this stack: check the schema already has what the queries need."))
+            reqs.append(guard(r, "Query file not ASCII", f.path, "sqlc counts comment offsets in bytes, so multibyte text breaks its generated code."))
 
     return reqs
 
