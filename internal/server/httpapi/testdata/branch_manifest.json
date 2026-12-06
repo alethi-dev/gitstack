@@ -111,6 +111,11 @@
             "blocked_by": "no_lgtm",
             "lgtms": 0,
             "lgtms_needed": 1,
+            "needs": [
+              {
+                "text": "needs an LGTM"
+              }
+            ],
             "owner_bypass": true,
             "summary": "needs an LGTM"
           },
@@ -308,6 +313,11 @@
             "blocked_by": "no_lgtm",
             "lgtms": 0,
             "lgtms_needed": 1,
+            "needs": [
+              {
+                "text": "needs an LGTM"
+              }
+            ],
             "owner_bypass": true,
             "summary": "needs an LGTM"
           },
@@ -377,6 +387,11 @@
             "blocked_by": "no_lgtm",
             "lgtms": 0,
             "lgtms_needed": 1,
+            "needs": [
+              {
+                "text": "needs an LGTM"
+              }
+            ],
             "owner_bypass": true,
             "summary": "needs an LGTM"
           },

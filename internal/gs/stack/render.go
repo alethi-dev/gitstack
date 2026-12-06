@@ -27,6 +27,9 @@ type reviewRow struct {
 	// PolicyWarnings are the repo's policy.star warn() messages for the
 	// review, one "warning:" line each under its row.
 	PolicyWarnings []string
+	// PolicyNeeds are what the review lacks, one line each under its row,
+	// when there is more than the row's note can say (policyNeeds).
+	PolicyNeeds []reviewclient.Need
 	// LaneCI is where CI stands on the open top of a contributor's lane,
 	// which runs only on a maintainer's approval, and CIApproval the
 	// newest approval; both unset on any other row.
@@ -130,6 +133,15 @@ func renderStack(rd *render.Renderer, v view) string {
 		sb.WriteString(markers[i])
 		sb.WriteString(ln)
 		sb.WriteByte('\n')
+		for _, n := range v.Reviews[i].PolicyNeeds {
+			sb.WriteString("    ")
+			if n.Block {
+				sb.WriteString(rd.Bad("blocked: " + render.SafeLine(n.Text)))
+			} else {
+				sb.WriteString(rd.Warn(render.SafeLine(n.Text)))
+			}
+			sb.WriteByte('\n')
+		}
 		for _, w := range v.Reviews[i].PolicyWarnings {
 			sb.WriteString("    ")
 			sb.WriteString(rd.Warn("warning: " + render.SafeLine(w)))

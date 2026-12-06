@@ -8,7 +8,15 @@ import { For, Show, createSignal } from "solid-js";
 import type { CheckRow } from "../shared/api-types";
 import type { SignalPerson } from "./people";
 import type { Status, Tile, Tone } from "./status";
-import { CaretIcon, CrossIcon, ExternalIcon, GateIcon, NoneIcon, WarnIcon } from "./icons";
+import {
+  CaretIcon,
+  CrossIcon,
+  DashedCircleIcon,
+  ExternalIcon,
+  GateIcon,
+  NoneIcon,
+  WarnIcon,
+} from "./icons";
 
 export interface PersonAction {
   label: string;
@@ -136,6 +144,12 @@ export function StatusButton(props: {
         <span class={`rv-st-head is-${s().headTone} bw-full`} data-testid="status-headline">
           {s().headline}
         </span>
+        <Show when={s().warnings.length > 0}>
+          <span class="rv-st-warn" data-testid="status-warn-count" aria-hidden="true">
+            <WarnIcon />
+            {s().warnings.length}
+          </span>
+        </Show>
         <CaretIcon />
       </button>
       <div
@@ -218,11 +232,21 @@ export function LandGates(props: {
           );
         }}
       </For>
-      <Show when={s().approvals.blocked}>
-        <div class="rv-policy-line is-block" data-testid="policy-blocked">
-          <CrossIcon />
-          <span>{s().approvals.blocked}</span>
-        </div>
+      <Show when={s().approvals.needs.length > 0}>
+        <ul class="rv-policy-warns" aria-label="Still needed" data-testid="policy-needs">
+          <For each={s().approvals.needs}>
+            {(n) => (
+              <li
+                class="rv-policy-line"
+                classList={{ "is-block": !!n.block, "is-need": !n.block }}
+                data-testid={n.block ? "policy-blocked" : undefined}
+              >
+                {n.block ? <CrossIcon /> : <DashedCircleIcon />}
+                <span>{n.text}</span>
+              </li>
+            )}
+          </For>
+        </ul>
       </Show>
       <Show when={s().warnings.length > 0}>
         <ul class="rv-policy-warns" aria-label="Policy warnings" data-testid="policy-warnings">

@@ -599,6 +599,20 @@
   .page-review .rv-policy-line.is-warn > .rv-i {
     color: var(--color-console-amber);
   }
+  .page-review .rv-policy-line.is-need > .rv-i {
+    color: var(--color-console-ink-65);
+  }
+  /* The bar's count of policy.star warnings, after its headline: they
+     never block, so they get no tile, but they are visible without
+     opening the popover. */
+  .page-review .rv-st-warn {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--color-console-amber);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
 
   /* ── Open-thread jump: "p ‹ Thread 1 of 3 open › n" ─────────────────────── */
   .page-review .rv-threads {

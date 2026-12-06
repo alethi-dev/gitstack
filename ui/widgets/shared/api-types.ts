@@ -137,6 +137,16 @@ export interface LandApproval {
   // unknown_pusher: a pull request's review GitStack can't tell who pushed
   // to, so no LGTM counts on it.
   unknown_pusher?: boolean;
+  // needs: summary's pieces, its policy.star blocks marked; absent from a
+  // server too old to send them.
+  needs?: PolicyNeed[];
+}
+
+// PolicyNeed is one thing a review lacks. block: a policy.star block, which
+// no LGTM clears.
+export interface PolicyNeed {
+  text: string;
+  block?: boolean;
 }
 
 export interface Capabilities {
@@ -326,6 +336,8 @@ export interface ReviewApproval {
   // policy_blocked: the repo's policy.star blocks the review (a block(), or
   // the review's own policy.star failing on it); summary says why.
   policy_blocked?: boolean;
+  // needs: summary's pieces, its policy.star blocks marked.
+  needs?: PolicyNeed[];
 }
 
 // ReviewChecks is aggregate.Checks. state is the required-check verdict:

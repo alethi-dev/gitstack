@@ -7532,6 +7532,11 @@
             "approved": false,
             "lgtms": 0,
             "lgtms_needed": 0,
+            "needs": [
+              {
+                "text": "needs an owner's LGTM"
+              }
+            ],
             "owner_lgtm_needed": true,
             "summary": "needs an owner's LGTM",
             "waiting_on": []

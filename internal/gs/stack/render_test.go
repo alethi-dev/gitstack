@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/gs/render"
+	"github.com/alethi-dev/gitstack/internal/gs/reviewclient"
 )
 
 func plain() *render.Renderer {
@@ -60,6 +61,42 @@ func TestRenderPolicyWarnings(t *testing.T) {
 	}, "\n")
 	if got != want {
 		t.Fatalf("render mismatch.\n--- got ---\n%q\n--- want ---\n%q", got, want)
+	}
+}
+
+// A review that lacks more than one thing, or that a policy.star block
+// stops, says what kind on its row and lists each need under it, blocks
+// first, before its warnings.
+func TestRenderPolicyNeeds(t *testing.T) {
+	blocked := &reviewclient.Approval{BlockedBy: "policy_blocked", LGTMsNeeded: 1, Warnings: []string{"adds a TODO"},
+		Summary: "Key material committed: deploy.pem; needs an LGTM",
+		Needs:   []reviewclient.Need{{Text: "Key material committed: deploy.pem", Block: true}, {Text: "needs an LGTM"}}}
+	agent := &reviewclient.Approval{BlockedBy: "no_lgtm", LGTMsNeeded: 1,
+		Summary: "needs an LGTM; needs an LGTM (agent change)",
+		Needs:   []reviewclient.Need{{Text: "needs an LGTM"}, {Text: "needs an LGTM (agent change)"}}}
+	plainOne := &reviewclient.Approval{BlockedBy: "no_lgtm", LGTMsNeeded: 1, Summary: "needs an LGTM",
+		Needs: []reviewclient.Need{{Text: "needs an LGTM"}}}
+	row := func(id, title string, a *reviewclient.Approval) reviewRow {
+		return reviewRow{ID: id, Title: title, Tag: "review", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0),
+			Approval: approvalNote(a), PolicyNeeds: policyNeeds(a), PolicyWarnings: a.Warnings}
+	}
+	v := view{Branch: "b", HeadReviewID: "R3", Reviews: []reviewRow{
+		row("R3", "deploy key", blocked), row("R2", "agent change", agent), row("R1", "plain", plainOne),
+	}}
+	got := renderStack(plain(), v)
+	want := strings.Join([]string{
+		"> R3  review  deploy key    ps1  blocked by policy",
+		"    blocked: Key material committed: deploy.pem",
+		"    needs an LGTM",
+		"    warning: adds a TODO",
+		"  R2  review  agent change  ps1  not approved",
+		"    needs an LGTM",
+		"    needs an LGTM (agent change)",
+		"  R1  review  plain         ps1",
+		"",
+	}, "\n")
+	if got != want {
+		t.Fatalf("render mismatch.\n--- got ---\n%s\n--- want ---\n%s", got, want)
 	}
 }
 

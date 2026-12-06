@@ -11,6 +11,7 @@ import type {
   CheckRow,
   LandApproval,
   LandTarget,
+  PolicyNeed,
 } from "../shared/api-types";
 import { laneCIOf, laneCINote } from "./laneCI";
 
@@ -86,9 +87,11 @@ export interface ApprovalsState {
   // The popover row's right-hand text: the count, or what is missing when
   // the count does not show it ("Owner approval required").
   detail: string;
-  // blocked: why the repo's policy.star blocks the land (tone bad), the
-  // server's summary; "" when it does not.
-  blocked: string;
+  // needs: the popover's line for each thing the review lacks, its
+  // policy.star blocks marked: every one while a block stops the land,
+  // else while it lacks more than the row's detail can say; empty
+  // otherwise.
+  needs: PolicyNeed[];
 }
 
 export interface ChecksState {
@@ -172,7 +175,7 @@ function approvalsOf(
       count: "",
       next: "",
       detail: "",
-      blocked: "",
+      needs: [],
     };
   }
   const own = agg?.approval;
@@ -180,20 +183,31 @@ function approvalsOf(
   const count = needed > 0 ? `${Math.min(own?.lgtms ?? 0, needed)} of ${needed}` : "";
   // The repo's policy.star blocks this review, or the review below it that
   // blocks the land: no LGTM clears that, only a change to the review.
+  // The landing policy itself is broken (a policy.toml that does not
+  // parse, a policy.star that fails): no LGTM clears it, only a fix to it.
+  if (caps.land_blocked_by === "policy_invalid") {
+    return {
+      hidden: false,
+      tone: "bad",
+      count,
+      next: "Policy invalid",
+      detail: "Invalid",
+      needs: needsOf(caps.land_approval ?? own, true).map((n) => ({ ...n, block: true })),
+    };
+  }
   const blockedBelow = caps.land_blocked_by === "policy_blocked" ? caps.land_approval : null;
   if (own?.policy_blocked || blockedBelow) {
     const on =
       !own?.policy_blocked && blockedBelow && blockedBelow.review_id !== reviewId
         ? ` on ${blockedBelow.review_id}`
         : "";
-    const blocked = (own?.policy_blocked ? own.summary : blockedBelow?.summary) ?? "";
     return {
       hidden: false,
       tone: "bad",
       count,
       next: `Blocked by policy${on}`,
       detail: "Blocked",
-      blocked,
+      needs: needsOf(own?.policy_blocked ? own : blockedBelow, true),
     };
   }
   // The land takes this review and every open review below it, so their
@@ -205,14 +219,22 @@ function approvalsOf(
   const ownApproved = own ? own.approved : true;
   const asksNone = !own || (needed === 0 && !own.owner_lgtm_needed && own.waiting_on.length === 0);
   if (ownApproved && !lowerUnapproved) {
-    return { hidden: asksNone, tone: "ok", count, next: "", detail: count, blocked: "" };
+    return { hidden: asksNone, tone: "ok", count, next: "", detail: count, needs: [] };
   }
   const blocking: LandApproval | null | undefined =
     caps.land_approval ?? (own ? { review_id: reviewId, ...own } : null);
   let next = approvalNext(agg, blocking);
   if (blocking && blocking.review_id !== reviewId) next = `${next} on ${blocking.review_id}`;
   const short = own ? !own.unknown_pusher && own.lgtms < own.lgtms_needed : false;
-  return { hidden: false, tone: "wait", count, next, detail: short ? count : next, blocked: "" };
+  const needs = needsOf(own, false);
+  return {
+    hidden: false,
+    tone: "wait",
+    count,
+    next,
+    detail: short ? count : next,
+    needs: needs.length > 1 ? needs : [],
+  };
 }
 
 // approvalNext words what approvals still need, shortest first: who to wait
@@ -555,6 +577,9 @@ export function reviewStatus(
     landed: "landed",
     gone: "abandoned",
   };
+  const warnings = status === "open" ? (agg?.policy_warnings ?? []) : [];
+  const warned =
+    warnings.length > 0 ? `, ${plural(warnings.length, "policy warning", "policy warnings")}` : "";
   const label = [
     ...tiles.map((t) => `${t.gate} ${words[t.tone]}`),
     approvals.hidden && status === "open" ? "no approvals necessary" : "",
@@ -571,9 +596,21 @@ export function reviewStatus(
     approvals,
     checks,
     stack,
-    warnings: status === "open" ? (agg?.policy_warnings ?? []) : [],
-    label: `${headline}: ${label}`,
+    warnings,
+    label: `${headline}: ${label}${warned}`,
   };
+}
+
+// needsOf is what a verdict lacks, one need each: the server's needs, else
+// (a server too old to send them) its summary as one need, a block when
+// blocked.
+function needsOf(
+  a: { summary: string; needs?: PolicyNeed[] } | null | undefined,
+  blocked: boolean,
+): PolicyNeed[] {
+  if (!a) return [];
+  if (a.needs) return a.needs;
+  return a.summary ? [{ text: a.summary, block: blocked }] : [];
 }
 
 // countWord is "1 review" / "3 reviews".

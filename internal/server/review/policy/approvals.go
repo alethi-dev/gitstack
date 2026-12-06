@@ -216,6 +216,10 @@ func (s ApprovalStatus) MoreLGTMs() int {
 // owner's LGTM". Empty when approved.
 func (s ApprovalStatus) Missing() []string {
 	if s.Code == CodePolicyInvalid {
+		if s.ScriptFailed && s.Invalid != "" {
+			// Where the script fails: the one thing to fix.
+			return []string{"the landing policy fails: " + s.Invalid}
+		}
 		return []string{"the landing policy is invalid"}
 	}
 	if s.Code == CodePolicyUnavailable {
@@ -312,6 +316,35 @@ func commaLabel(label string) string {
 
 // Summary is Missing as one phrase.
 func (s ApprovalStatus) Summary() string { return strings.Join(s.Missing(), "; ") }
+
+// Need is one thing a review lacks, as Missing words it. Block: it is a
+// policy.star block, which no LGTM clears.
+type Need struct {
+	Text  string `json:"text"`
+	Block bool   `json:"block,omitempty"`
+}
+
+// Needs is Missing with its blocks marked, so a surface can list each on
+// its own line. Missing puts the blocks first.
+func (s ApprovalStatus) Needs() []Need {
+	missing := s.Missing()
+	if len(missing) == 0 {
+		return nil
+	}
+	blocks := 0
+	if s.Code != CodePolicyInvalid && s.Code != CodePolicyUnavailable {
+		for _, u := range s.Unmet {
+			if u.Code == CodePolicyBlocked {
+				blocks++
+			}
+		}
+	}
+	out := make([]Need, len(missing))
+	for i, m := range missing {
+		out[i] = Need{Text: m, Block: i < blocks}
+	}
+	return out
+}
 
 // Message is the land refusal's message. The lead sentence for no_lgtm and
 // owners_approval_required is the one those codes always carried; what else

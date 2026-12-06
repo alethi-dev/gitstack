@@ -142,6 +142,44 @@ func TestEvaluateApprovalsScript(t *testing.T) {
 // one that does: the owner who approved from an agent token can approve
 // again as a person, so a review that needs a human's LGTM is not
 // unmeetable while they are the only other approver.
+// Needs splits Missing into one line per need, its blocks marked.
+func TestScriptNeeds(t *testing.T) {
+	writer := &Approver{ULID: "author"}
+	for _, tt := range []struct {
+		name string
+		reqs string
+		want []Need
+	}{
+		{"approved", "", nil},
+		{"two blocks and two LGTM needs", `lgtms(1), block("one"), lgtms(1, by = HUMANS, reason = "agent change"), block("two")`,
+			[]Need{{"one", true}, {"two", true}, {"needs an LGTM", false}, {"needs an LGTM (agent change)", false}}},
+		{"LGTM needs only", `lgtms(1), lgtms(1, by = OWNERS)`,
+			[]Need{{"needs an owner's LGTM", false}, {"needs an LGTM", false}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := fileWith(t, "", scriptOf(tt.reqs))
+			rev := &store.Review{ReviewID: "R1", AuthorULID: "author", BaseBranch: "main", BranchName: "fix"}
+			in := judgeInput(f, rev, nil)
+			in.ScriptPaths = func() ([]string, error) { return nil, nil }
+			st, err := EvaluateApprovals(f, in, writer)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := st.Needs(); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("Needs = %+v; want %+v", got, tt.want)
+			}
+		})
+	}
+	invalid := ApprovalStatus{Code: CodePolicyInvalid, Unmet: []UnmetRequirement{{Code: CodePolicyBlocked, Phrase: "x"}}}
+	if got := invalid.Needs(); !reflect.DeepEqual(got, []Need{{Text: "the landing policy is invalid"}}) {
+		t.Fatalf("invalid Needs = %+v", got)
+	}
+	failed := ApprovalStatus{Code: CodePolicyInvalid, ScriptFailed: true, Invalid: `.gitstack/policy.star:15:35: key "Ticket" not in dict`}
+	if got := failed.Needs(); !reflect.DeepEqual(got, []Need{{Text: `the landing policy fails: .gitstack/policy.star:15:35: key "Ticket" not in dict`}}) {
+		t.Fatalf("failed script Needs = %+v", got)
+	}
+}
+
 func TestScriptUnmeetableCountsUncountedLGTMs(t *testing.T) {
 	repo := &registry.Repo{OwnerULID: "owner", WriteCollabs: []string{"author"}}
 	for _, tt := range []struct {

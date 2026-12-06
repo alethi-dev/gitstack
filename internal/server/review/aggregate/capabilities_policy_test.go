@@ -148,6 +148,10 @@ func TestCapabilitiesFollowApprovalPolicy(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			deps := depsWithPolicy(t, tt.policy)
+			if tt.approval != nil && tt.approval.Summary != "" && tt.approval.Needs == nil {
+				// Each case misses one thing: Needs is the summary.
+				tt.approval.Needs = []reviewpolicy.Need{{Text: tt.approval.Summary}}
+			}
 			caps := computeCapabilities(context.Background(), deps, tt.rev, nil, nil, tt.lgtms, nil, nil, tt.caller)
 			got := ""
 			if caps.LandBlockedBy != nil {
@@ -322,7 +326,7 @@ func TestCapabilitiesScriptErrorNeedsTheFix(t *testing.T) {
 
 	caps := computeCapabilities(context.Background(), deps, r1, nil, nil, nil, nil, siblings, owner)
 	if caps.CanLand || caps.LandBlockedBy == nil || *caps.LandBlockedBy != "policy_invalid" ||
-		caps.LandApproval == nil || caps.LandApproval.Summary != "the landing policy is invalid" {
+		caps.LandApproval == nil || caps.LandApproval.Summary != "the landing policy fails: .gitstack/policy.star:2:14: review has no .nope field or method" {
 		t.Fatalf("R1 alone: can_land %v blocked %v approval %+v; want policy_invalid", caps.CanLand, caps.LandBlockedBy, caps.LandApproval)
 	}
 	if !caps.CanBypassApprovals {
