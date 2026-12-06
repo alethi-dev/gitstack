@@ -42,6 +42,9 @@ func (s *Server) serveDashboard(w http.ResponseWriter, r *http.Request, viewer *
 	q.View = views.DashboardViewRepos
 	q.PerPage = dashboardPageSize(r, views.DashboardRepoRowPx)
 	list := buildDashboardRepoList(base, namespaces, entries, q, now)
+	if !demo {
+		liveDashboardRepos(&list)
+	}
 
 	// The same URL serves the full page and its fragments; keep caches
 	// (and the back button) from handing one out for another.

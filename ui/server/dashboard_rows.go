@@ -10,10 +10,11 @@ import (
 	"github.com/alethi-dev/gitstack/ui/views"
 )
 
-// The Reviews view's live rows: when the viewer's event stream reports a
+// The dashboard's live rows: when the viewer's event stream reports a
 // change to a visible row's checks or reviews, dashboard-live.js asks for
 // just those rows and swaps each in by id, leaving the page and the other
-// rows alone.
+// rows alone. The Reviews view's rows are stacks, the Repositories view's
+// repos.
 
 // handleDashboardReviewRows serves
 // GET /-/dashboard/review-rows?s=<ns>/<name>:<branch>...&filter=<f>&lead=<key>:
@@ -124,4 +125,70 @@ func (s *Server) handleDashboardReviewRows(w http.ResponseWriter, r *http.Reques
 	// Live state, like the stack cards.
 	w.Header().Set("Cache-Control", "no-store")
 	_ = views.DashboardReviewRows(rows).Render(ctx, w)
+}
+
+// handleDashboardRepoRows serves GET /-/dashboard/repo-rows?r=<ns>/<name>...:
+// one out-of-band swap per named repo, each the whole Repositories row
+// (views.DashboardRepoRows) as the viewer's repo table would render it now:
+// its base branch's checks (or those a land carried), policy state, stack
+// chips and last push.
+//
+// A named repo gets a row only when the viewer's repo table lists it: in
+// one of their namespaces or contributed to through a lane, and readable
+// (authz.CanRead) by them. Any other gets nothing, and its row stays as it
+// is. The rows come from the same batched reads as the table's
+// (dashboardRepoEntries, dashboardTableStacks), scoped to the named repos,
+// so a request costs the same queries however many rows it names.
+func (s *Server) handleDashboardRepoRows(w http.ResponseWriter, r *http.Request) {
+	viewer, _, ok := s.currentUser(r)
+	if !ok || viewer == nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	ctx := r.Context()
+	names := r.URL.Query()["r"]
+	if len(names) > dashboardCardsMax {
+		names = names[:dashboardCardsMax]
+	}
+	named := map[string]bool{}
+	for _, n := range names {
+		if ns, name, ok := strings.Cut(n, "/"); ok && ns != "" && name != "" && !strings.Contains(name, "/") {
+			named[n] = true
+		}
+	}
+	var namespaces []dashboardNamespace
+	var recs []registry.Repo
+	if len(named) > 0 {
+		all := s.sortedHydratedRepos(ctx)
+		namespaces = s.dashboardNamespaces(ctx, viewer)
+		home := dashboardHomeRepos(all, viewer, namespaces)
+		found := 0
+		for _, rec := range home {
+			if named[rec.QualifiedName()] {
+				found++
+			}
+		}
+		// A repo of no namespace of theirs may be one they contribute to;
+		// that read only when the request names one.
+		if found < len(named) {
+			home = withContributed(all, home, s.contributedRepos(ctx, all, viewer))
+		}
+		for _, rec := range home {
+			if named[rec.QualifiedName()] && authz.CanRead(viewer, &rec) {
+				recs = append(recs, rec)
+			}
+		}
+	}
+	now := time.Now()
+	list := views.DashboardRepoList{}
+	for _, e := range s.dashboardRepoEntries(ctx, recs, namespaces) {
+		list.Rows = append(list.Rows, dashboardRepoRow(e, now))
+	}
+	if len(list.Rows) > 0 {
+		s.dashboardTableStacks(ctx, viewer, &list, recs)
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// Live state, like the Reviews rows.
+	w.Header().Set("Cache-Control", "no-store")
+	_ = views.DashboardRepoRows(list.Rows).Render(ctx, w)
 }

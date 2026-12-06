@@ -328,26 +328,7 @@ func buildDashboardRepoList(base string, namespaces []dashboardNamespace, entrie
 		out.NextURL = dashboardListURL(base, nq)
 	}
 	for _, e := range matched[start:end] {
-		row := views.DashboardRepoRow{
-			// A repo outside the viewer's namespaces is one they have a
-			// lane on (contributedRepos).
-			Contributor: e.NS.Handle == "",
-			Namespace:   e.Rec.Namespace,
-			Name:        e.Rec.Name,
-			URL:         "/" + e.Rec.Namespace + "/" + e.Rec.Name,
-			Visibility:  string(e.Rec.Visibility),
-			Archived:    e.Rec.Archived(),
-			GitHubURL:   githubRepoWebURL(e.Rec.GitHubLink),
-			GitHubStars: e.Stars,
-			Tint:        e.NS.Tint,
-			AvatarURL:   e.NS.AvatarURL,
-			IconURL:     views.RepoIconURL(e.Rec.Namespace, e.Rec.Name, e.Rec.IconVersion),
-		}
-		if !e.LastPush.IsZero() {
-			row.LastPush = agoLabel(e.LastPush, now)
-			row.LastPushTitle = e.LastPush.UTC().Format("2006-01-02 15:04 UTC")
-		}
-		out.Rows = append(out.Rows, row)
+		out.Rows = append(out.Rows, dashboardRepoRow(e, now))
 	}
 	switch {
 	case len(entries) == 0:
@@ -358,6 +339,31 @@ func buildDashboardRepoList(base string, namespaces []dashboardNamespace, entrie
 		out.EmptyMessage = "No repositories here yet."
 	}
 	return out
+}
+
+// dashboardRepoRow is e's row in the repo table, before its stack chips
+// and checks (dashboardTableStacks).
+func dashboardRepoRow(e dashboardRepoEntry, now time.Time) views.DashboardRepoRow {
+	row := views.DashboardRepoRow{
+		// A repo outside the viewer's namespaces is one they have a
+		// lane on (contributedRepos).
+		Contributor: e.NS.Handle == "",
+		Namespace:   e.Rec.Namespace,
+		Name:        e.Rec.Name,
+		URL:         "/" + e.Rec.Namespace + "/" + e.Rec.Name,
+		Visibility:  string(e.Rec.Visibility),
+		Archived:    e.Rec.Archived(),
+		GitHubURL:   githubRepoWebURL(e.Rec.GitHubLink),
+		GitHubStars: e.Stars,
+		Tint:        e.NS.Tint,
+		AvatarURL:   e.NS.AvatarURL,
+		IconURL:     views.RepoIconURL(e.Rec.Namespace, e.Rec.Name, e.Rec.IconVersion),
+	}
+	if !e.LastPush.IsZero() {
+		row.LastPush = agoLabel(e.LastPush, now)
+		row.LastPushTitle = e.LastPush.UTC().Format("2006-01-02 15:04 UTC")
+	}
+	return row
 }
 
 // dashboardPagerWindow is how many page numbers the pager shows on each side
@@ -429,5 +435,13 @@ func (s *Server) dashboardRepoList(ctx context.Context, viewer *users.User, all 
 	entries := s.dashboardRepoEntries(ctx, home, namespaces)
 	list := buildDashboardRepoList("/"+url.PathEscape(viewer.Handle), namespaces, entries, q, time.Now())
 	s.dashboardTableStacks(ctx, viewer, &list, home)
+	liveDashboardRepos(&list)
 	return list
+}
+
+// liveDashboardRepos makes the viewer's own repo table follow its rows
+// live (dashboard-live.js): their base branches' checks, and the stacks
+// their chips show. The demo's table, and an org home's, stay static.
+func liveDashboardRepos(list *views.DashboardRepoList) {
+	list.LiveURL, list.RowsURL = views.DashboardEventsURL, views.DashboardRepoRowsPath
 }

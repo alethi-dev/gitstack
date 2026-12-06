@@ -160,6 +160,7 @@ func RegisterRoutes(r chi.Router, opts Options) error {
 	// (dashboard_cards.go).
 	r.Get("/-/dashboard/stack-cards", s.handleDashboardStackCards)
 	r.Get(views.DashboardReviewRowsPath, s.handleDashboardReviewRows)
+	r.Get(views.DashboardRepoRowsPath, s.handleDashboardRepoRows)
 	// Marks the changelog read for the viewer (changelog.go).
 	r.Post("/-/changelog/seen", s.handleChangelogSeen)
 
