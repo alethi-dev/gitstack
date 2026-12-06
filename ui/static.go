@@ -274,9 +274,10 @@ var AdminServerJS string
 //go:embed static/history.js
 var HistoryJS string
 
-// StacksJS is the stacks page's live refresh (reload the table when the
-// repo's event stream reports a change), served at /static/stacks.js and
-// referenced only from that page. External + same-origin, so it runs under
+// StacksJS is the live refresh of the pages that show a repo's stacks (the
+// stacks page, the repo home, a stack's overview): it reloads their stack
+// and check regions when the repo's or the stack's event stream reports a
+// change. Served at /static/stacks.js. External + same-origin, so it runs under
 // CSP script-src 'self', mirroring HistoryJS.
 //
 //go:embed static/stacks.js
