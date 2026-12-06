@@ -274,8 +274,27 @@ rules live in `changelog/changelog.go`; `go test ./changelog/` enforces them.
   deploy; Railway's automatic deploy is off. The rules are in
   `cmd/proddeploy`.
 
-If a command needs local networking, Git metadata writes, or dependency
-downloads, it may need to run outside the sandbox.
+### Commands under an agent's OS sandbox
+
+Coding agents often run shell commands under an OS sandbox (Claude Code's
+Bash sandbox, for one) that allows writes only inside the working folder
+and a temp dir. This is what each kind of command needs here:
+
+| Command | Under the sandbox | Why |
+|---|---|---|
+| Read-only `gs` and `git` (`gs status`, `gs stack`, `gs diff`, `gs log`, `git rev-parse`) | works | reads only |
+| `gs` against your own local sandbox (`./dev/sandbox/gs-as`, `GS_PROFILE=sandbox-...`) | works | the profile's `ca_file` avoids the keychain, and the sandbox's state is in the worktree |
+| `curl` to your local sandbox | works with `--cacert "$(mkcert -CAROOT)/rootCA.pem"` | the keychain trust store is blocked |
+| `go build`, `go test` on a few packages | works with `GOCACHE=$TMPDIR/gocache` | the default build cache is outside the working folder; a private cache starts cold |
+| `mage` (any target), `golangci-lint` | needs it off | they write the shared Go build cache, and many targets also run Docker |
+| `gs worktree add`, `gs worktree remove` | needs it off | they write `.git/worktrees/` in the main checkout |
+| `gs` writes in a `gs worktree add` worktree (`gs add`, `commit`, `amend`, `fetch`, `sync`, `push`, `submit`) | needs it off | the worktree's git metadata (index, `FETCH_HEAD`) lives in the main checkout's `.git/worktrees/<name>/` |
+| `mage sandbox ...`, `mage db ...`, `mage minio ...`, Docker | needs it off | Docker's socket, and the shared Postgres and MinIO containers |
+| Integration and e2e tests | needs it off | local binds, Unix sockets, subprocess git and temporary servers |
+
+A failure with `operation not permitted`, `index.lock` or `FETCH_HEAD` on
+one of the rows above is the sandbox, not a bug: rerun that command
+outside it.
 
 Integration tests exercise the real product workflow and are the main
 confidence signal. They use local networking, subprocess Git, and temporary
