@@ -198,7 +198,9 @@ gs checks [<rev>] [--wait] [--timeout 30m]
 | `--repo` | repo name (default: infer from origin) |
 
 `<rev>` is any revision your clone resolves, or a full SHA without a clone,
-and defaults to `HEAD`. It needs no review, so it shows what `push(p)` in
+and defaults to `HEAD`. A branch name means the branch's tip on the server,
+so `gs checks main` shows the latest land even when your local `main` is
+behind; gs prints both commits when they differ. It needs no review, so it shows what `push(p)` in
 `.gitstack/policy.star` asked for on the default branch after a land, on a
 tag, or on any other branch:
 

@@ -14,7 +14,10 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/alethi-dev/gitstack/internal/gs/gshttp"
+	"github.com/alethi-dev/gitstack/internal/gs/lane"
 	"github.com/alethi-dev/gitstack/internal/gs/render"
+	"github.com/alethi-dev/gitstack/internal/gs/repoutil"
+	"github.com/alethi-dev/gitstack/internal/gs/trunk"
 )
 
 // gs checks <rev>: a commit's checks, from GET
@@ -125,9 +128,17 @@ func checksShowAction(ctx context.Context, c *cli.Command) error {
 	if rev == "" {
 		rev = "HEAD"
 	}
-	sha, err := resolveCommit(wd, rev)
+	var sha, note string
+	if c.String("repo") == "" || c.String("repo") == repoutil.InferRepoFromOrigin(wd) {
+		sha, note, err = resolveChecksRev(ctx, wd, "origin", rev)
+	} else {
+		sha, err = resolveCommit(wd, rev)
+	}
 	if err != nil {
 		return err
+	}
+	if note != "" {
+		fmt.Fprintln(os.Stderr, note)
 	}
 	fetch := func(ctx context.Context) (*commitChecksResponse, error) {
 		return fetchCommitChecks(ctx, cfg.Server, cfg.Token, ns, name, sha)
@@ -154,6 +165,58 @@ func checksShowAction(ctx context.Context, c *cli.Command) error {
 		printCommitChecks(r, res)
 	}
 	return waitErr
+}
+
+// resolveChecksRev is the commit gs checks shows for rev. A branch name
+// means the branch as the server has it, since only pushed commits have
+// checks and a local branch (main, most often) can lag the server's: gs
+// reads the tip from remote, the way gs stack reads the server's stack.
+// note, when set, says which commit that is and where the local ref
+// differs. A branch the server lacks, or a server gs cannot reach, falls
+// back to the local ref; any other rev resolves locally (resolveCommit).
+func resolveChecksRev(ctx context.Context, wd, remote, rev string) (sha, note string, err error) {
+	if isFullSHA(rev) || rev == "HEAD" {
+		sha, err = resolveCommit(wd, rev)
+		return sha, "", err
+	}
+	localRef := "refs/heads/" + rev
+	t := lane.For(ctx, wd, rev)
+	if !trunk.RefExists(ctx, wd, localRef) {
+		localRef = t.Tracking(remote)
+		if !trunk.RefExists(ctx, wd, localRef) {
+			sha, err = resolveCommit(wd, rev)
+			return sha, "", err
+		}
+	}
+	local, err := resolveCommit(wd, localRef)
+	if err != nil {
+		return "", "", err
+	}
+	localName := strings.TrimPrefix(strings.TrimPrefix(localRef, "refs/heads/"), "refs/remotes/")
+	server, err := remoteTip(ctx, wd, remote, t.TipRef())
+	switch {
+	case err != nil:
+		return local, fmt.Sprintf("could not read %s from %s; showing your %s at %s", render.SafeLine(rev), remote, render.SafeLine(localName), shortSHA(local)), nil
+	case server == "" || server == local:
+		return local, "", nil
+	}
+	return server, fmt.Sprintf("showing %s at the server's tip %s; your %s is at %s", render.SafeLine(rev), shortSHA(server), render.SafeLine(localName), shortSHA(local)), nil
+}
+
+// remoteTip is ref's commit on remote, "" when remote has no such ref.
+func remoteTip(ctx context.Context, wd, remote, ref string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", "-C", wd, "ls-remote", remote, ref)
+	cmd.Env = append(cmd.Environ(), "GIT_TERMINAL_PROMPT=0")
+	out, err := cmd.Output()
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if sha, name, ok := strings.Cut(strings.TrimSpace(line), "\t"); ok && name == ref && isFullSHA(sha) {
+			return sha, nil
+		}
+	}
+	return "", nil
 }
 
 // resolveCommit is rev as a full commit id: a full id as given (so gs

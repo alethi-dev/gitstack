@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -131,5 +133,77 @@ func TestResolveCommit(t *testing.T) {
 	}
 	if _, err := resolveCommit(t.TempDir(), "--output=/tmp/x"); err == nil {
 		t.Fatal("an option-looking rev resolved")
+	}
+}
+
+// A branch name resolves to the branch's tip on the server, not the local
+// ref, which can lag it (a local main behind the server's), and the note
+// names both commits. A branch the server lacks resolves locally, as do
+// HEAD and other revs.
+func TestResolveChecksRevBranchUsesServerTip(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	origin, clone, other := filepath.Join(root, "origin.git"), filepath.Join(root, "clone"), filepath.Join(root, "other")
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git(root, "init", "-q", "--bare", "-b", "main", origin)
+	git(root, "clone", "-q", origin, clone)
+	git(clone, "commit", "-q", "--allow-empty", "-m", "c1")
+	git(clone, "push", "-q", "origin", "main")
+	old := git(clone, "rev-parse", "HEAD")
+
+	// In step with the server: no note.
+	if sha, note, err := resolveChecksRev(ctx, clone, "origin", "main"); err != nil || sha != old || note != "" {
+		t.Fatalf("in step: %q %q %v", sha, note, err)
+	}
+
+	// Someone lands on main; the clone has not fetched.
+	git(root, "clone", "-q", origin, other)
+	git(other, "commit", "-q", "--allow-empty", "-m", "c2")
+	git(other, "push", "-q", "origin", "main")
+	tip := git(other, "rev-parse", "HEAD")
+	sha, note, err := resolveChecksRev(ctx, clone, "origin", "main")
+	if err != nil || sha != tip {
+		t.Fatalf("behind: sha = %q %v, want the server's %s", sha, err, tip)
+	}
+	if want := "showing main at the server's tip " + tip[:7] + "; your main is at " + old[:7]; note != want {
+		t.Fatalf("note = %q, want %q", note, want)
+	}
+	if strings.ContainsAny(note, "\u2014\u2013") {
+		t.Fatal("dash in the note")
+	}
+	// HEAD stays the local commit.
+	if sha, note, err := resolveChecksRev(ctx, clone, "origin", "HEAD"); err != nil || sha != old || note != "" {
+		t.Fatalf("HEAD: %q %q %v", sha, note, err)
+	}
+
+	// A branch only the remote-tracking refs know resolves on the server too.
+	git(other, "push", "-q", "origin", "main:feature")
+	git(clone, "fetch", "-q", "origin")
+	git(other, "commit", "-q", "--allow-empty", "-m", "c3")
+	git(other, "push", "-q", "origin", "HEAD:feature")
+	featureTip := git(other, "rev-parse", "HEAD")
+	if sha, note, err := resolveChecksRev(ctx, clone, "origin", "feature"); err != nil || sha != featureTip ||
+		note != "showing feature at the server's tip "+featureTip[:7]+"; your origin/feature is at "+tip[:7] {
+		t.Fatalf("tracking-only branch: %q %q %v", sha, note, err)
+	}
+
+	// A branch never pushed resolves locally.
+	git(clone, "branch", "local-only")
+	if sha, note, err := resolveChecksRev(ctx, clone, "origin", "local-only"); err != nil || sha != old || note != "" {
+		t.Fatalf("unpushed branch: %q %q %v", sha, note, err)
+	}
+
+	// A server gs cannot reach falls back to the local ref and says so.
+	git(clone, "remote", "set-url", "origin", filepath.Join(root, "gone.git"))
+	sha, note, err = resolveChecksRev(ctx, clone, "origin", "main")
+	if err != nil || sha != old || note != "could not read main from origin; showing your main at "+old[:7] {
+		t.Fatalf("unreachable: %q %q %v", sha, note, err)
 	}
 }

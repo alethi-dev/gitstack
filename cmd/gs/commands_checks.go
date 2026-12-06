@@ -21,8 +21,9 @@ func checksCommand() *cli.Command {
 		Description: "gs checks <rev> shows the checks on a commit (default: HEAD): each requested\n" +
 			"check's state, builder, summary and link, the checks reported on it, and\n" +
 			"\"policy broken\" when the base branch's push(p) failed on it. It needs no\n" +
-			"review. --wait waits until every requested check finishes and exits\n" +
-			"non-zero when one failed.",
+			"review. A branch name shows the branch's tip on the server, which a local\n" +
+			"branch such as main can lag; gs says so when the two differ. --wait waits\n" +
+			"until every requested check finishes and exits non-zero when one failed.",
 		Flags:  checksShowFlags(),
 		Action: checksShowAction,
 		Commands: []*cli.Command{
