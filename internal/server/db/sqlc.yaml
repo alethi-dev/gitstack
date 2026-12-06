@@ -82,4 +82,8 @@ sql:
           url: "URL"
           ci_integrations: "CIIntegrations"
           settings_json: "SettingsJSON"
+          checks_json: "ChecksJSON"
+          labels_json: "LabelsJSON"
+          findings_json: "FindingsJSON"
+          before_sha: "BeforeSHA"
           done_json: "DoneJSON"

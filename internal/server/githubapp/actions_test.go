@@ -199,6 +199,13 @@ func TestActionsDispatchWorkflow(t *testing.T) {
 	if want := `ci.yml application/json {"ref":"feat/x"}`; len(f.dispatches) != 1 || f.dispatches[0] != want {
 		t.Fatalf("dispatches = %q; want [%q]", f.dispatches, want)
 	}
+	// A builder's check request passes its inputs.
+	if err := p.DispatchWorkflowInputs(ctx, actionsLink, "ci.yml", "feat/x", map[string]string{"request": "01REQ", "checks": `["lint"]`}); err != nil {
+		t.Fatal(err)
+	}
+	if want := `ci.yml application/json {"inputs":{"checks":"[\"lint\"]","request":"01REQ"},"ref":"feat/x"}`; len(f.dispatches) != 2 || f.dispatches[1] != want {
+		t.Fatalf("dispatches = %q; want [_, %q]", f.dispatches, want)
+	}
 	f.dispatchStatus = http.StatusNotFound
 	if err := p.DispatchWorkflow(ctx, actionsLink, "gone.yml", "feat/x"); !errors.Is(err, ErrWorkflowUnavailable) || !strings.Contains(err.Error(), "gone.yml") {
 		t.Fatalf("404: %v; want ErrWorkflowUnavailable naming the workflow", err)
@@ -320,6 +327,12 @@ func TestLocalActions(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "dispatches")); string(b) != "ci.yml feat\n" {
 		t.Fatalf("dispatches log = %q", b)
+	}
+	if err := p.DispatchWorkflowInputs(ctx, actionsLink, "ci.yml", "feat", map[string]string{"request": "01REQ"}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "dispatch-inputs")); string(b) != `{"inputs":{"request":"01REQ"},"ref":"feat","workflow":"ci.yml"}`+"\n" {
+		t.Fatalf("dispatch-inputs log = %q", b)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "third-party"), []byte("41\n"), 0o644); err != nil {
 		t.Fatal(err)

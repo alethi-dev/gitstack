@@ -58,12 +58,17 @@ SELECT * FROM ci_build_requests WHERE id = $1;
 SELECT * FROM ci_build_requests WHERE repo_id = $1 ORDER BY created_at DESC LIMIT $2;
 
 -- name: CIRequestSentForCommit :one
--- Whether the integration was sent (or was being sent) a build request for
--- the commit: a delivered request, or one tried at least once.
+-- Whether the integration was sent (or was being sent) a build request or
+-- a check request for the commit: a delivered request, or one tried at
+-- least once.
 SELECT EXISTS (
-    SELECT 1 FROM ci_build_requests
-    WHERE integration_id = sqlc.arg(integration_id) AND sha = sqlc.arg(sha)
-      AND (state = 'done' OR attempt > 0)
+    SELECT 1 FROM ci_build_requests b
+    WHERE b.integration_id = sqlc.arg(integration_id)::text AND b.sha = sqlc.arg(sha)::text
+      AND (b.state = 'done' OR b.attempt > 0)
+    UNION ALL
+    SELECT 1 FROM check_requests c
+    WHERE c.integration_id = sqlc.arg(integration_id)::text AND c.sha = sqlc.arg(sha)::text
+      AND (c.state = 'sent' OR c.attempt > 0)
 ) AS sent;
 
 -- name: ListCIRequestsForCommit :many

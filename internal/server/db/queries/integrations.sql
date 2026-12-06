@@ -1,7 +1,8 @@
 -- name: InsertIntegration :exec
 INSERT INTO integrations (id, repo_id, connection_id, kind, job, remote_id, settings_json,
-                          secrets_sealed, status, status_detail, created_by, secret_by, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active', '', $9, $9, $10, $10);
+                          secrets_sealed, status, status_detail, created_by, secret_by, created_at, updated_at,
+                          name, timeout_seconds)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active', '', $9, $9, $10, $10, sqlc.arg(name), sqlc.arg(timeout_seconds));
 
 -- name: GetIntegration :one
 SELECT * FROM integrations WHERE id = $1;
@@ -21,6 +22,17 @@ UPDATE integrations SET status = $2, status_detail = $3, updated_at = $4 WHERE i
 
 -- name: SetIntegrationSettings :execrows
 UPDATE integrations SET settings_json = $2, updated_at = $3 WHERE id = $1;
+
+-- name: SetIntegrationBuilder :execrows
+-- A builder's name and timeout, which its repo's owners edit.
+UPDATE integrations SET name = sqlc.arg(name), timeout_seconds = sqlc.arg(timeout_seconds), updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id);
+
+-- name: SetIntegrationConfig :execrows
+-- A builder's settings and the remote id they point at, as its connector
+-- validated them again.
+UPDATE integrations SET settings_json = sqlc.arg(settings_json), remote_id = sqlc.arg(remote_id), updated_at = sqlc.arg(updated_at)
+WHERE id = sqlc.arg(id);
 
 -- name: SetIntegrationSecrets :exec
 -- secret_by is who made the new secrets.

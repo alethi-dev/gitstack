@@ -6,13 +6,23 @@
 // checks table. What GitStack starts itself is a run of the policy's
 // dispatch workflow ([checks] dispatch in .gitstack/policy.toml) on a
 // review branch: Request.
+//
+// A builder of kind github (docs/design/2026-12-05-policy-star-checks.md)
+// is an integrations row naming a workflow file. RequestChecks dispatches
+// that workflow with the inputs request, checks (a JSON list of names),
+// target and review; the workflow echoes the request in its run-name
+// ("gitstack <request>", RunName), which is how a run is tied to the
+// request that started it (RequestOfRunName).
 package githubactions
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"path"
 	"strconv"
+	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/connect"
@@ -38,6 +48,29 @@ type Starts interface {
 type CI struct {
 	Actions func() githubapp.ActionsRunner
 	Starts  Starts
+}
+
+// RunNamePrefix starts the run-name of a run that answers a check
+// request: "gitstack <request>".
+const RunNamePrefix = "gitstack "
+
+// RunName is the run-name a builder's workflow gives the run that answers
+// request.
+func RunName(request string) string { return RunNamePrefix + request }
+
+// RequestOfRunName is the check request a run named name answers: the
+// ULID after "gitstack ", false for any other name.
+func RequestOfRunName(name string) (string, bool) {
+	id, ok := strings.CutPrefix(name, RunNamePrefix)
+	if !ok || len(id) != 26 {
+		return "", false
+	}
+	for _, r := range id {
+		if !(r >= '0' && r <= '9' || r >= 'A' && r <= 'Z') {
+			return "", false
+		}
+	}
+	return id, true
 }
 
 // actions is c's Actions runner, nil when there is none.
@@ -69,12 +102,24 @@ func StartKey(rec registry.Repo, sha string) string {
 func (CI) Kind() string  { return checks.KindGitHub }
 func (CI) Label() string { return "GitHub Actions" }
 
-// Setup is nothing: GitHub Actions comes with the GitHub mirror.
-func (CI) Setup() []connect.Field { return nil }
+// Setup is the workflow a builder of this kind dispatches. GitHub Actions
+// itself comes with the GitHub mirror, through the GitHub App.
+func (CI) Setup() []connect.Field {
+	return []connect.Field{{Key: SettingWorkflow, Label: "Workflow file", Placeholder: "ci.yml",
+		Help: "A file under .github/workflows with a workflow_dispatch trigger."}}
+}
 
-// Validate is unsupported: there is nothing to connect beyond the mirror.
-func (CI) Validate(context.Context, map[string]string, map[string]string) (connect.Validated, error) {
-	return connect.Validated{}, connect.ErrUnsupported
+// Validate checks the workflow is a file name under .github/workflows
+// (ci.yml), and keeps it as the remote id. It does not call GitHub: the
+// caller checks the repo's GitHub link.
+func (CI) Validate(_ context.Context, settings, _ map[string]string) (connect.Validated, error) {
+	w := strings.TrimSpace(settings[SettingWorkflow])
+	w = strings.TrimPrefix(w, ".github/workflows/")
+	ext := path.Ext(w)
+	if w == "" || strings.ContainsAny(w, "/\\ \t\n") || (ext != ".yml" && ext != ".yaml") || len(w) > 200 {
+		return connect.Validated{}, &connect.Error{Field: SettingWorkflow, Message: "Enter a workflow file under .github/workflows, like ci.yml."}
+	}
+	return connect.Validated{Settings: map[string]string{SettingWorkflow: w}, RemoteID: w}, nil
 }
 
 // CheckNames is nil: the repo's workflows decide what they report.
@@ -102,6 +147,67 @@ func (c CI) Request(ctx context.Context, in connect.Integration, tip connect.Tip
 		return connect.Run{}, err
 	}
 	return connect.Run{CommitSHA: tip.SHA}, nil
+}
+
+// RequestChecks dispatches the integration's workflow on req.Branch, which
+// GitHub's copy of the branch must hold at the target's commit (the caller
+// checks), with the inputs request, checks (a JSON list of names), target
+// and review. A request dispatched before, within the Starts record,
+// starts nothing and reports an existing run. GitHub answers a dispatch
+// with no run id: the run is found later by its run-name.
+func (c CI) RequestChecks(ctx context.Context, in connect.Integration, req connect.CheckRequest) (connect.Run, error) {
+	a := c.actions()
+	d, ok := a.(githubapp.WorkflowInputsDispatcher)
+	if a == nil || !ok {
+		return connect.Run{}, &connect.Error{Message: "the GitHub App on this server runs no workflows"}
+	}
+	workflow := in.Settings[SettingWorkflow]
+	if workflow == "" || req.Branch == "" {
+		return connect.Run{}, &connect.Error{Message: "the GitHub builder has no workflow, or the request no branch to run it on"}
+	}
+	key := "request:" + req.ID
+	claimed, err := c.Starts.Claim(ctx, key)
+	if err != nil {
+		return connect.Run{}, err
+	}
+	if !claimed {
+		return connect.Run{CommitSHA: req.Target.SHA, Existing: true}, nil
+	}
+	names, err := json.Marshal(req.CheckNames())
+	if err != nil {
+		return connect.Run{}, err
+	}
+	inputs := map[string]string{"request": req.ID, "checks": string(names), "target": req.Target.Kind, "review": req.Target.Review}
+	if err := d.DispatchWorkflowInputs(ctx, in.Repo.GitHubLink, workflow, req.Branch, inputs); err != nil {
+		c.Starts.Forget(ctx, key)
+		return connect.Run{}, err
+	}
+	return connect.Run{CommitSHA: req.Target.SHA}, nil
+}
+
+// CancelChecks cancels every run of the target's commit whose run-name
+// names req and that has not finished. A run that finished meanwhile is
+// nothing to stop.
+func (c CI) CancelChecks(ctx context.Context, in connect.Integration, req connect.CheckRequest, _ connect.Run) error {
+	a := c.actions()
+	lister, ok := a.(githubapp.ActionsRunLister)
+	if a == nil || !ok {
+		return &connect.Error{Message: "the GitHub App on this server cannot cancel workflows"}
+	}
+	runs, err := lister.ListActionsRuns(ctx, in.Repo.GitHubLink, req.Target.SHA)
+	if err != nil {
+		return err
+	}
+	for _, run := range runs {
+		if id, ok := RequestOfRunName(run.DisplayTitle); !ok || id != req.ID || run.Status == "completed" {
+			continue
+		}
+		_, err := c.Cancel(ctx, in, connect.Run{ExternalID: strconv.FormatInt(run.ID, 10), CommitSHA: req.Target.SHA})
+		if err != nil && !errors.Is(err, connect.ErrNotRunning) {
+			return err
+		}
+	}
+	return nil
 }
 
 // Webhook is unsupported: GitHub delivers to the App's one webhook

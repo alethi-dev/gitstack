@@ -94,6 +94,55 @@ type Check struct {
 	FromFork    bool
 }
 
+type CheckRequest struct {
+	ID             string
+	RepoID         string
+	IntegrationID  string
+	Target         string
+	Ref            string
+	BeforeSHA      string
+	SHA            string
+	BaseSHA        string
+	ReviewID       string
+	Stack          string
+	ChecksJSON     string
+	Deadline       time.Time
+	Delivery       string
+	State          string
+	Attempt        int64
+	NextAt         time.Time
+	ExpiresAt      time.Time
+	LastError      string
+	ExternalID     string
+	URL            string
+	CancelState    string
+	CancelDelivery string
+	CancelAttempt  int64
+	CancelNextAt   sql.NullTime
+	CancelError    string
+	ExpiredAt      sql.NullTime
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type CheckResult struct {
+	RequestID     string
+	CheckName     string
+	RepoID        string
+	IntegrationID string
+	CommitSHA     string
+	Outcome       string
+	LabelsJSON    string
+	FindingsJSON  string
+	Summary       string
+	URL           string
+	ExternalID    string
+	Updates       int64
+	StartedAt     string
+	CompletedAt   string
+	UpdatedAt     string
+}
+
 type CiBuildRequest struct {
 	ID            string
 	RepoID        string
@@ -201,6 +250,19 @@ type FeedbackScreenshot struct {
 type FeedbackVote struct {
 	FeedbackID string
 	UserULID   string
+}
+
+type FindingDismissal struct {
+	RepoID        string
+	ReviewID      string
+	IntegrationID string
+	CheckName     string
+	FindingKey    string
+	DismissedBy   string
+	Agent         bool
+	Reason        string
+	Patchset      int64
+	CreatedAt     string
 }
 
 type GhCheck struct {
@@ -381,21 +443,23 @@ type ImportBatchItem struct {
 }
 
 type Integration struct {
-	ID            string
-	RepoID        string
-	ConnectionID  string
-	Kind          string
-	Job           string
-	RemoteID      string
-	SettingsJSON  string
-	SecretsSealed []byte
-	Status        string
-	StatusDetail  string
-	LastEventAt   string
-	CreatedBy     string
-	CreatedAt     string
-	UpdatedAt     string
-	SecretBy      string
+	ID             string
+	RepoID         string
+	ConnectionID   string
+	Kind           string
+	Job            string
+	RemoteID       string
+	SettingsJSON   string
+	SecretsSealed  []byte
+	Status         string
+	StatusDetail   string
+	LastEventAt    string
+	CreatedBy      string
+	CreatedAt      string
+	UpdatedAt      string
+	SecretBy       string
+	Name           string
+	TimeoutSeconds int64
 }
 
 type IntegrationToken struct {

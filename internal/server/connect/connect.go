@@ -17,6 +17,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -62,6 +63,17 @@ type CI interface {
 	// a red land, and Run checks and gs review ci ask for a tip whose
 	// newest run failed or was cancelled.
 	Rerun(ctx context.Context, in Integration, run Run, failedOnly bool) (Run, error)
+	// RequestChecks sends one check request to the builder: the checks
+	// req lists, on req.Target (docs/design/2026-12-05-policy-star-checks.md,
+	// Request and result). Like Request it must be safe to call twice for
+	// the same request: it finds the run req started first. The run's
+	// results come back carrying req.ID (CheckUpdate.Request).
+	RequestChecks(ctx context.Context, in Integration, req CheckRequest) (Run, error)
+	// CancelChecks asks the builder to stop what req started; run is what
+	// RequestChecks answered (its ExternalID may be ""), and req.Delivery
+	// is the cancel's own delivery id. A run that already finished is no
+	// error: there is nothing to stop.
+	CancelChecks(ctx context.Context, in Integration, req CheckRequest, run Run) error
 	// Cancel stops run, a build GitStack started, and answers it as it
 	// stands after (Outcome cancelled while it stops, when the service
 	// says so at once). A run that already finished is ErrNotRunning:
@@ -152,6 +164,86 @@ type Tip struct {
 	Stack string
 }
 
+// Check request targets (CheckRequest.Target.Kind): the tip at a stack's
+// ready line (batch checks), one review's range (per-review checks), or a
+// ref update push(p) covers.
+const (
+	TargetBatch  = "batch"
+	TargetReview = "review"
+	TargetPush   = "push"
+)
+
+// ValidTarget reports whether kind is a check request target.
+func ValidTarget(kind string) bool {
+	return kind == TargetBatch || kind == TargetReview || kind == TargetPush
+}
+
+// Check request events: a request's send, and its cancel.
+const (
+	EventChecks = "checks"
+	EventCancel = "cancel"
+)
+
+// Limits on a check request and the results that answer it
+// (docs/design/2026-12-05-policy-star-checks.md, Timeouts and limits).
+const (
+	MaxRequestChecks = 100
+	MaxCheckLabels   = 20
+	MaxLabelBytes    = 40
+)
+
+// CheckSpec is one check a request asks for, with the labels it may
+// report; any other label is dropped.
+type CheckSpec struct {
+	Name   string   `json:"name"`
+	Labels []string `json:"labels"`
+}
+
+// Target is what a check request asks a builder to check.
+type Target struct {
+	// Kind is TargetBatch, TargetReview or TargetPush.
+	Kind string `json:"kind"`
+	// Review and Base are a per-review target's review and the commit
+	// its range starts from (base..SHA).
+	Review string `json:"review,omitempty"`
+	Base   string `json:"base,omitempty"`
+	SHA    string `json:"sha"`
+	// Stack is the stack's branch, for batch and review targets.
+	Stack string `json:"stack,omitempty"`
+	// Ref and Before are a push target's ref and old commit.
+	Ref    string `json:"ref,omitempty"`
+	Before string `json:"before,omitempty"`
+}
+
+// CheckRequest is one request to one builder.
+type CheckRequest struct {
+	// ID is the request's id (a ULID), which every result answering it
+	// names.
+	ID string
+	// Delivery is this send's id, the same on every attempt; a cancel has
+	// its own.
+	Delivery string
+	Target   Target
+	Checks   []CheckSpec
+	// Deadline is when a listed check that has not reported is an error.
+	Deadline time.Time
+	// Branch is the branch the service records the run on (GitHub
+	// dispatches the workflow on it).
+	Branch string
+	// Title and AuthorName are what the service shows about it, "" when
+	// unknown.
+	Title, AuthorName string
+}
+
+// CheckNames is the names of the checks req lists, in order.
+func (req CheckRequest) CheckNames() []string {
+	out := make([]string, 0, len(req.Checks))
+	for _, c := range req.Checks {
+		out = append(out, c.Name)
+	}
+	return out
+}
+
 // Run is one build on the service.
 type Run struct {
 	// ExternalID is the service's id for the run (a Buildkite build
@@ -187,6 +279,10 @@ type CheckUpdate struct {
 	CompletedAt string
 	// UpdatedAt orders reports of one check (RFC 3339); "" is now.
 	UpdatedAt string
+	// Request is the check request the run answers (RequestChecks), ""
+	// for a run GitStack did not start with one; RequestCheck is the
+	// listed check this update reports, "" for none.
+	Request, RequestCheck string
 }
 
 // ErrUnsupported: the connector does not do this (GitHub Actions results

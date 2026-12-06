@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/db"
@@ -297,5 +298,77 @@ func TestEmptySecretsReadAsNone(t *testing.T) {
 	}
 	if n := repoCIIntegrations(t, db.New(sqlDB)); n != 0 {
 		t.Fatalf("a tracker counted as a CI integration: %d", n)
+	}
+}
+
+func TestBuilderNamesAndTimeouts(t *testing.T) {
+	ctx := context.Background()
+	sqlDB := dbtest.Open(t)
+	q := db.New(sqlDB)
+	repoID := seedRepo(t, q)
+	s := integrations.NewStore(sqlDB, sqlDB, "server-secret")
+
+	// A CI integration with no name is named after its kind, the first
+	// free one; its timeout is the default.
+	first, err := s.Create(ctx, newBuildkite(repoID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := newBuildkite(repoID)
+	second.RemoteID = "acme/other"
+	got, err := s.Create(ctx, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Name != "buildkite" || got.Name != "buildkite-2" || first.Timeout != integrations.DefaultTimeout {
+		t.Fatalf("names %q %q, timeout %v", first.Name, got.Name, first.Timeout)
+	}
+	// A name another builder has is refused, on create and on rename.
+	third := newBuildkite(repoID)
+	third.RemoteID, third.Name = "acme/third", "buildkite"
+	if _, err := s.Create(ctx, third); !errors.Is(err, integrations.ErrNameTaken) {
+		t.Fatalf("duplicate name: err = %v", err)
+	}
+	if err := s.SetBuilder(ctx, got.ID, "buildkite", time.Hour); !errors.Is(err, integrations.ErrNameTaken) {
+		t.Fatalf("rename onto a taken name: err = %v", err)
+	}
+	if err := s.SetBuilder(ctx, got.ID, "triage-bot", 2*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	b, ok, err := s.Builder(ctx, repoID, "triage-bot")
+	if err != nil || !ok || b.ID != got.ID || b.Timeout != 2*time.Hour {
+		t.Fatalf("builder = %+v %v %v", b, ok, err)
+	}
+	if err := s.SetBuilder(ctx, "01NONE", "x", 0); !errors.Is(err, integrations.ErrNotFound) {
+		t.Fatalf("missing builder: err = %v", err)
+	}
+	// Config moves settings and the remote id together.
+	if err := s.SetConfig(ctx, got.ID, map[string]string{"organization": "acme", "pipeline": "new"}, "acme/new"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetConfig(ctx, got.ID, map[string]string{}, "acme/site"); !errors.Is(err, integrations.ErrDuplicate) {
+		t.Fatalf("config onto another integration's remote: err = %v", err)
+	}
+	b, _, _ = s.Get(ctx, got.ID)
+	if b.RemoteID != "acme/new" || b.Settings["pipeline"] != "new" {
+		t.Fatalf("after SetConfig: %+v", b)
+	}
+	list, err := s.Builders(ctx, repoID)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("builders = %+v %v", list, err)
+	}
+}
+
+func TestValidBuilderName(t *testing.T) {
+	for name, want := range map[string]bool{
+		"gha": true, "triage-bot": true, "bk_2": true, "a": true,
+		"": false, "-x": false, "Gha": false, "a b": false, "a.b": false, strings.Repeat("a", 33): false,
+	} {
+		if got := integrations.ValidName(name); got != want {
+			t.Errorf("ValidName(%q) = %v, want %v", name, got, want)
+		}
+	}
+	if integrations.ValidTimeout(30*time.Second) || integrations.ValidTimeout(25*time.Hour) || !integrations.ValidTimeout(time.Hour) {
+		t.Error("ValidTimeout bounds")
 	}
 }

@@ -155,6 +155,15 @@ type Integration struct {
 	SecretBy  string
 	CreatedAt string
 	UpdatedAt string
+	// Name is a CI integration's name as a builder
+	// (docs/design/2026-12-05-policy-star-checks.md): what policy.star's
+	// check(by = ...) names, unique among the repo's CI integrations. ""
+	// for an integration that is no builder (an issue tracker), or a CI
+	// integration an older server connected.
+	Name string
+	// Timeout is how long the builder has to report the checks a request
+	// lists; zero is DefaultTimeout.
+	Timeout time.Duration
 }
 
 // Token is an integration token's record; the token itself is shown once,
@@ -170,6 +179,39 @@ type Token struct {
 	CreatedAt  string
 	LastUsedAt string
 }
+
+// Builder timeouts: how long a builder has to report a request's checks.
+const (
+	DefaultTimeout = time.Hour
+	MinTimeout     = time.Minute
+	MaxTimeout     = 24 * time.Hour
+)
+
+// MaxNameLen caps a builder's name.
+const MaxNameLen = 32
+
+// ValidName reports whether name may name a builder: 1 to MaxNameLen
+// lowercase letters, digits, '-' and '_', starting with a letter or digit.
+func ValidName(name string) bool {
+	if name == "" || len(name) > MaxNameLen {
+		return false
+	}
+	for i, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+		case (r == '-' || r == '_') && i > 0:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// ValidTimeout reports whether d is a builder timeout GitStack takes.
+func ValidTimeout(d time.Duration) bool { return d >= MinTimeout && d <= MaxTimeout }
+
+// ErrNameTaken is a builder name another CI integration of the repo has.
+var ErrNameTaken = errors.New("integrations: the repo already has a builder with this name")
 
 // ErrNotFound is an id that names no integration.
 var ErrNotFound = errors.New("integrations: not found")
@@ -218,6 +260,7 @@ func (s *Store) fromRow(r db.Integration) (Integration, error) {
 		ID: r.ID, RepoID: r.RepoID, ConnectionID: r.ConnectionID, Kind: r.Kind, Job: r.Job, RemoteID: r.RemoteID,
 		Status: r.Status, StatusDetail: r.StatusDetail, LastEventAt: r.LastEventAt,
 		CreatedBy: r.CreatedBy, SecretBy: r.SecretBy, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		Name: r.Name, Timeout: time.Duration(r.TimeoutSeconds) * time.Second,
 		Settings: map[string]string{}, Secrets: map[string]string{},
 	}
 	if err := json.Unmarshal([]byte(r.SettingsJSON), &in.Settings); err != nil {
@@ -239,10 +282,23 @@ func (s *Store) fromRow(r db.Integration) (Integration, error) {
 }
 
 // Create adds in to its repo and returns it as stored, with a new ID. The
-// repo's CI integration count moves in the same transaction.
+// repo's CI integration count moves in the same transaction. A CI
+// integration with no Name gets the first free one of its kind ("webhook",
+// "webhook-2", ...), and one with no Timeout gets DefaultTimeout.
+// ErrNameTaken when another CI integration of the repo has in.Name.
 func (s *Store) Create(ctx context.Context, in Integration) (Integration, error) {
 	if in.RepoID == "" || in.Kind == "" || in.Job == "" {
 		return Integration{}, fmt.Errorf("integrations: create needs a repo, kind and job")
+	}
+	if in.Timeout == 0 {
+		in.Timeout = DefaultTimeout
+	}
+	if in.Job == JobCI && in.Name == "" {
+		name, err := s.freeName(ctx, in.RepoID, in.Kind)
+		if err != nil {
+			return Integration{}, err
+		}
+		in.Name = name
 	}
 	id, err := ulid.New()
 	if err != nil {
@@ -261,12 +317,16 @@ func (s *Store) Create(ctx context.Context, in Integration) (Integration, error)
 		if err := q.InsertIntegration(ctx, db.InsertIntegrationParams{
 			ID: id, RepoID: in.RepoID, ConnectionID: in.ConnectionID, Kind: in.Kind, Job: in.Job, RemoteID: in.RemoteID,
 			SettingsJSON: string(settings), SecretsSealed: box, CreatedBy: in.CreatedBy, CreatedAt: now,
+			Name: in.Name, TimeoutSeconds: int64(in.Timeout / time.Second),
 		}); err != nil {
 			return err
 		}
 		return q.RecountRepoCIIntegrations(ctx, in.RepoID)
 	})
 	if err != nil {
+		if db.IsUniqueViolationOf(err, builderNameIndex) {
+			return Integration{}, ErrNameTaken
+		}
 		if db.IsUniqueViolation(err) {
 			return Integration{}, ErrDuplicate
 		}
@@ -277,6 +337,99 @@ func (s *Store) Create(ctx context.Context, in Integration) (Integration, error)
 		err = ErrNotFound
 	}
 	return got, err
+}
+
+// builderNameIndex keeps builder names unique per repo.
+const builderNameIndex = "integrations_builder_name"
+
+// freeName is the first name of kind no CI integration of the repo has:
+// kind, then kind-2, kind-3, ...
+func (s *Store) freeName(ctx context.Context, repoID, kind string) (string, error) {
+	all, err := s.ForRepo(ctx, repoID)
+	if err != nil {
+		return "", err
+	}
+	taken := map[string]bool{}
+	for _, in := range all {
+		if in.Job == JobCI {
+			taken[in.Name] = true
+		}
+	}
+	base := strings.ToLower(kind)
+	if len(base) > MaxNameLen-4 {
+		base = base[:MaxNameLen-4]
+	}
+	name := base
+	for n := 2; taken[name]; n++ {
+		name = fmt.Sprintf("%s-%d", base, n)
+	}
+	return name, nil
+}
+
+// Builder is the repo's CI integration named name; false when there is
+// none.
+func (s *Store) Builder(ctx context.Context, repoID, name string) (Integration, bool, error) {
+	all, err := s.ForRepo(ctx, repoID)
+	if err != nil {
+		return Integration{}, false, err
+	}
+	for _, in := range all {
+		if in.Job == JobCI && in.Name == name && name != "" {
+			return in, true, nil
+		}
+	}
+	return Integration{}, false, nil
+}
+
+// Builders is the repo's CI integrations, oldest first: its builders.
+func (s *Store) Builders(ctx context.Context, repoID string) ([]Integration, error) {
+	all, err := s.ForRepo(ctx, repoID)
+	if err != nil {
+		return nil, err
+	}
+	out := all[:0]
+	for _, in := range all {
+		if in.Job == JobCI {
+			out = append(out, in)
+		}
+	}
+	return out, nil
+}
+
+// SetBuilder renames builder id and sets its timeout (zero is
+// DefaultTimeout). ErrNameTaken when another builder of the repo has
+// name, ErrNotFound when id names none.
+func (s *Store) SetBuilder(ctx context.Context, id, name string, timeout time.Duration) error {
+	if timeout == 0 {
+		timeout = DefaultTimeout
+	}
+	n, err := s.qw.SetIntegrationBuilder(ctx, db.SetIntegrationBuilderParams{ID: id, Name: name,
+		TimeoutSeconds: int64(timeout / time.Second), UpdatedAt: s.stamp()})
+	switch {
+	case db.IsUniqueViolationOf(err, builderNameIndex):
+		return ErrNameTaken
+	case err == nil && n == 0:
+		return ErrNotFound
+	}
+	return err
+}
+
+// SetConfig replaces the integration's settings and the remote id they
+// point at, as its connector validated them. ErrDuplicate when another
+// integration of the repo and kind points at remoteID.
+func (s *Store) SetConfig(ctx context.Context, id string, settings map[string]string, remoteID string) error {
+	body, err := json.Marshal(nonNil(settings))
+	if err != nil {
+		return err
+	}
+	n, err := s.qw.SetIntegrationConfig(ctx, db.SetIntegrationConfigParams{ID: id, SettingsJSON: string(body), RemoteID: remoteID, UpdatedAt: s.stamp()})
+	switch {
+	case db.IsUniqueViolation(err):
+		return ErrDuplicate
+	case err == nil && n == 0:
+		return ErrNotFound
+	}
+	return err
 }
 
 func nonNil(m map[string]string) map[string]string {
