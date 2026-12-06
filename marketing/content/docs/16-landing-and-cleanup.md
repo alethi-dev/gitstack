@@ -47,7 +47,9 @@ landable when all of the following hold:
   `[approvals]` table of
   [`.gitstack/policy.toml`](/docs/configuration-and-files#gitstackpolicytoml)
   can require LGTMs from non-authors with write access, require every
-  requested reviewer, or hold owners to the same rule.
+  requested reviewer, or hold owners to the same rule, and
+  [`.gitstack/policy.star`](/docs/writing-a-landing-policy) can make the
+  rules depend on what the review changes.
 - If it changes an owner-controlled file (`.gitstack/policy.toml` or
   `.gitstack/checks.toml`), it also has an LGTM from an
   [owner](/docs/configuration-and-files#repository-access) other than its

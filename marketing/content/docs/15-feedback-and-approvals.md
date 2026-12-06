@@ -207,7 +207,9 @@ patchset model.
 How many approvals a review needs is up to the repo. By default a review needs no LGTM: a
 writer can land their own review, and a repo owner can land anyone's. A repo can require
 LGTMs, require every requested reviewer, or hold owners to the same rule in the
-`[approvals]` table of [`.gitstack/policy.toml`](/docs/configuration-and-files#gitstackpolicytoml).
+`[approvals]` table of [`.gitstack/policy.toml`](/docs/configuration-and-files#gitstackpolicytoml),
+or write rules that depend on the change, such as an owner's LGTM for billing code or a
+person's for an agent's change, in [`.gitstack/policy.star`](/docs/writing-a-landing-policy).
 Only LGTMs from people who can currently write to the repo count. On a repo in an
 organization, that includes every member of the organization.
 

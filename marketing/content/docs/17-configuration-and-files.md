@@ -428,26 +428,16 @@ A repo can write its approval and check rules as code instead of
 `[approvals]` keys. `.gitstack/policy.star` is a
 [Starlark](https://github.com/bazelbuild/starlark) file with one function,
 `review(r)`: GitStack calls it with what a review changes and who wrote it,
-and it returns what the review needs before it lands. GitStack judges those
-requirements against the review's LGTMs and checks, and the review page,
-`gs stack` and `gs submit` all show the same verdict.
+and it returns what the review needs before it lands.
 
 ```python
 # .gitstack/policy.star
-SECURITY = group("alice", "bob", name = "security")
-
 def review(r):
     reqs = [lgtms(1), check("build-and-test")]
     if r.agent:
         reqs.append(lgtms(1, by = HUMANS, reason = "agent change"))
-    if r.touches("src/billing/**"):
-        reqs.append(lgtms(2, by = OWNERS, reason = "billing"))
-    if r.touches("src/auth/**"):
-        reqs.append(any_of(lgtms(2), lgtms(1, by = SECURITY)))
-    if r.touches("**/queries/*.sql") and not r.adds("**/migrations/*.sql"):
-        reqs.append(block("Schema queries changed without a migration"))
-    if r.is_lane:
-        reqs.append(signed("CLA.md"))
+    if r.touches("billing/**"):
+        reqs.append(lgtms(1, by = OWNERS, reason = "billing"))
     return reqs
 ```
 
@@ -456,48 +446,10 @@ While it exists, the script decides `min_lgtms`, path rules,
 `require_requested_reviewers`, `[checks] required` and `cla`; setting one of
 them in `policy.toml` as well makes the policy invalid. `owners_bypass`,
 `[checks] enabled` and `dispatch`, and the other tables stay in
-`policy.toml`.
+`policy.toml`. `gs policy check` runs the working tree's script on your
+stack before you push it.
 
-The script sees the review's id, title, base and branch, whether it is a
-lane, its author and authors, whether an agent pushed it (`r.agent`), its
-commits (with trailers), and its files: `r.files` for the review's own slice
-and `r.stack_files` for everything from the base branch up. Each file has its
-path, status, line counts and size, and `f.diff()` returns its added and
-removed lines, up to 1 MiB of diff per review. `r.touches`, `r.adds`,
-`r.deletes` and `r.stack_touches` match globs. The script can't read files,
-the network or the clock, and runs under a step budget.
-
-| Requirement | Met when |
-| --- | --- |
-| `lgtms(n, by = WRITERS, reason = "")` | `n` (0 to 10) LGTMs from people in every group of `by`, the author's excluded |
-| `reviewers()` | every requested reviewer who can approve has LGTMed |
-| `any_of(...)`, `all_of(...)` | any or all of the nested `lgtms`, `reviewers`, `any_of` and `all_of` |
-| `check(name)` | the check passes on the commit being landed |
-| `signed(path)` | in a lane, its contributor agreed to the file at `path` |
-| `block(message)` | never; the message says why the review can't land |
-| `warn(message)` | always; the message shows on the review and in `gs stack` |
-
-The groups are `WRITERS` (everyone whose LGTM counts), `OWNERS`, `HUMANS`
-(an LGTM given with a person's token), `AGENTS` (one given with an agent
-token, from `gs login --agent`), and your own `group("alice", "bob")`.
-Unmet requirements read like `needs an LGTM (humans)` or `needs 1 more owner
-LGTM (1 of 2, billing)`, and a `block()` refuses the land with
-`policy_blocked` and its message.
-
-A script that does not compile, or fails on a review (runs out of memory or
-time included), refuses every land of the reviews it fails on, a repo
-owner's too, except an owner's land that changes `policy.star`: that is how
-the fix lands. The server runs each script in a separate process capped at
-1 GiB of memory and 3 seconds per review. A review that changes
-`policy.star` is also checked against its own new version, and is blocked
-when that fails. Before pushing a change to the script, try it:
-
-```bash
-gs policy check           # run the working tree's policy.star on this stack
-gs policy check --agent   # as if an agent token pushed the reviews
-```
-
-It prints what each review needs, blocks and warns on, needs no server, and
-exits 1 when the script is broken. With a `policy.star`, the repo settings
-page links to it and its Landing policy form edits only the rules that stay
-in `policy.toml`.
+[Writing a landing policy](/docs/writing-a-landing-policy) walks through a
+first policy and recipes to copy; the
+[policy.star reference](/docs/policy-star) lists every field, builtin and
+limit.
