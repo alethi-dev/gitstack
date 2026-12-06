@@ -189,7 +189,8 @@ type File struct {
 	// unknown key, an out-of-range value); nil when it is fine or absent.
 	// An invalid file blocks every land but a repo owner's, whose lands
 	// proceed under the defaults so the fix can land. Checks then fall
-	// back to checks.toml.
+	// back to checks.toml. A policy.star that does not compile is Invalid
+	// too (ScriptInvalid), and holds owners to the fix path as well.
 	Invalid error
 	// Unavailable is why the policy could not be read at all (a git read
 	// failure, not a bad file); nil when it was read. A display surface that
@@ -332,9 +333,11 @@ func FileFromBodies(policyBody, checksBody []byte, rec *registry.Repo) (File, er
 // *ChecksConfigError returned with the rest of the policy. rec decides
 // whether checks default on (checkpolicy.HasCI); nil is the default policy.
 //
-// A policy.star that does not compile, or a policy.toml or checks.toml
-// that sets a rule beside it (scriptConflicts), makes the file Invalid
-// as an invalid policy.toml does.
+// A policy.star that does not compile (ScriptInvalid), or a policy.toml
+// or checks.toml that sets a rule beside it (scriptConflicts), makes the
+// file Invalid; EvaluateApprovals holds a script that does not compile to
+// the rule of one that fails on a review. A compile the evaluator could
+// not run makes the file Unavailable.
 func FileFromConfig(bodies map[string][]byte, rec *registry.Repo) (File, error) {
 	f := DefaultFile()
 	if rec == nil {
@@ -362,6 +365,12 @@ func FileFromConfig(bodies map[string][]byte, rec *registry.Repo) (File, error) 
 		perr = scriptConflicts(cfg, checksBody != nil)
 		if perr == nil {
 			perr = compileScript(script)
+			if errors.Is(perr, policyscript.ErrUnavailable) {
+				// The evaluator could not run, which says nothing of the
+				// script: no one can tell what the policy asks, so the
+				// verdict is policy_unavailable (try again).
+				f.Unavailable, perr = perr, nil
+			}
 		}
 	}
 	if perr != nil {

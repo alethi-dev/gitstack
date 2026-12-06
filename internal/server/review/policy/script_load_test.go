@@ -2,6 +2,8 @@ package policy
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -164,5 +166,85 @@ func TestReviewTouchesOwnersFileDetectsPolicyStar(t *testing.T) {
 	rev := &store.Review{ReviewID: "R1", BaseBranch: "main", Patchsets: []store.Patchset{{Num: 1, BaseSHA: base, TipSHA: tip}}}
 	if got, err := ReviewTouchesOwnersFile(context.Background(), bare, rev); err != nil || !got {
 		t.Fatalf("ReviewTouchesOwnersFile = %v, %v; want true", got, err)
+	}
+}
+
+// fakeEvaluator answers every evaluation with ev and err.
+type fakeEvaluator struct {
+	compile error
+	run     error
+	err     error
+}
+
+func (f fakeEvaluator) Evaluate(_ context.Context, _ []byte, ins []policyscript.Input) (policyscript.Evaluation, error) {
+	if f.err != nil {
+		return policyscript.Evaluation{}, f.err
+	}
+	ev := policyscript.Evaluation{Compile: f.compile}
+	if f.compile == nil {
+		for range ins {
+			ev.Outcomes = append(ev.Outcomes, policyscript.Outcome{Err: f.run})
+		}
+	}
+	return ev, nil
+}
+
+// useEvaluator installs e for the test. Each case uses its own script, so
+// the process-wide memos never answer for another case.
+func useEvaluator(t *testing.T, e policyscript.Evaluator) {
+	t.Helper()
+	policyscript.UseEvaluator(e)
+	t.Cleanup(func() { policyscript.UseEvaluator(nil) })
+}
+
+// A script the evaluator runs out of memory or time on while compiling is
+// a compile error (ScriptInvalid), judged as one; an evaluator that can't
+// run leaves the policy unavailable, and a run it can't make is
+// policy_unavailable too, never invalid or approved.
+func TestScriptEvaluatorFailures(t *testing.T) {
+	owner := &Approver{ULID: "owner"}
+	rev := &store.Review{ReviewID: "R1", AuthorULID: "author"}
+	oom := &policyscript.Error{Msg: "the script ran out of memory (limit 1024 MiB)"}
+
+	useEvaluator(t, fakeEvaluator{compile: oom})
+	f := fileWith(t, "", scriptOf("lgtms(1)")+"# oom at compile\n")
+	if !f.ScriptInvalid() || f.HasScript() || f.Invalid.Error() != policyscript.Path+": the script ran out of memory (limit 1024 MiB)" {
+		t.Fatalf("compile OOM: Invalid = %v", f.Invalid)
+	}
+	st, err := EvaluateApprovals(f, judgeInput(f, rev, nil), owner)
+	if err != nil || st.Code != CodePolicyInvalid || !st.ScriptFailed {
+		t.Fatalf("compile OOM, owner: %+v, %v", st, err)
+	}
+	in := judgeInput(f, rev, nil)
+	in.ScriptFix = true
+	if st, err := EvaluateApprovals(f, in, owner); err != nil || !st.Approved() || !st.Bypassed {
+		t.Fatalf("compile OOM, the owner's fix: %+v, %v", st, err)
+	}
+
+	unavailable := fmt.Errorf("%w: start: no such file", policyscript.ErrUnavailable)
+	useEvaluator(t, fakeEvaluator{err: unavailable})
+	f = fileWith(t, "", scriptOf("lgtms(1)")+"# evaluator down\n")
+	if f.Invalid != nil || !errors.Is(f.Unavailable, policyscript.ErrUnavailable) {
+		t.Fatalf("evaluator down: Invalid = %v, Unavailable = %v", f.Invalid, f.Unavailable)
+	}
+	if st, err := EvaluateApprovals(f, judgeInput(f, rev, nil), owner); err != nil || st.Code != CodePolicyUnavailable {
+		t.Fatalf("evaluator down: %+v, %v", st, err)
+	}
+
+	// Compiled, then the run fails to start, or runs out of memory.
+	useEvaluator(t, fakeEvaluator{})
+	good := fileWith(t, "", scriptOf("lgtms(1)")+"# runs fail\n")
+	if !good.HasScript() || good.Unavailable != nil {
+		t.Fatalf("good = %+v", good)
+	}
+	useEvaluator(t, fakeEvaluator{err: unavailable})
+	in = judgeInput(good, &store.Review{ReviewID: "R2", AuthorULID: "author"}, nil)
+	if st, err := EvaluateApprovals(good, in, nil); err != nil || st.Code != CodePolicyUnavailable {
+		t.Fatalf("run can't start: %+v, %v", st, err)
+	}
+	useEvaluator(t, fakeEvaluator{run: oom})
+	in = judgeInput(good, &store.Review{ReviewID: "R3", AuthorULID: "author"}, nil)
+	if st, err := EvaluateApprovals(good, in, owner); err != nil || st.Code != CodePolicyInvalid || !st.ScriptFailed {
+		t.Fatalf("run OOM: %+v, %v", st, err)
 	}
 }

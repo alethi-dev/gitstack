@@ -60,6 +60,7 @@ func (s *Server) addListSignals(r *http.Request, repoRec *registry.Repo, page []
 		revs = append(slices.Clone(openRevs), below...)
 	}
 	scripts := s.reviewsScripts(ctx, repoRec, policyFile, prAuthors, revs)
+	scripts.prime(ctx, policyFile, revs)
 	policies := scriptChecksPolicies(policyFile, revs, scripts.result)[:len(openRevs)]
 	states, err := s.reviewsChecksStates(ctx, repoRec, policies, openRevs)
 	if err != nil {

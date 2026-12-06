@@ -211,3 +211,73 @@ func TestScriptFuncsReadsTheFullChangeOnAMiss(t *testing.T) {
 		t.Errorf("hit = %v, %v after %d reads; want the memoized result after none", again, err, fulls)
 	}
 }
+
+// countingEvaluator runs scripts in process, counting evaluations and
+// their inputs.
+type countingEvaluator struct{ calls, inputs int }
+
+func (c *countingEvaluator) Evaluate(ctx context.Context, src []byte, ins []policyscript.Input) (policyscript.Evaluation, error) {
+	c.calls++
+	c.inputs += len(ins)
+	p, err := policyscript.Compile(src)
+	if err != nil {
+		return policyscript.Evaluation{Compile: err}, nil
+	}
+	ev := policyscript.Evaluation{}
+	for _, in := range ins {
+		res, err := p.Run(ctx, in)
+		ev.Outcomes = append(ev.Outcomes, policyscript.Outcome{Result: res, Err: err})
+	}
+	return ev, nil
+}
+
+// PrimeScripts evaluates the reviews not memoized in one batch, reading a
+// change handed over without its diffs whole; their Script funcs then
+// find the results memoized.
+func TestPrimeScripts(t *testing.T) {
+	c := &countingEvaluator{}
+	useEvaluator(t, c)
+	f := fileWith(t, "", "def review(r):\n    return [warn(r.id + \":\" + \",\".join([l for d in r.files for l in d.diff().added_lines]))]\n# prime\n")
+	compiles := c.calls
+	var fns []ScriptFns
+	fulls := 0
+	for i, id := range []string{"R1", "R2", "R3"} {
+		rev := &store.Review{ReviewID: id, AuthorULID: "author", BaseBranch: "main", BranchName: "feat"}
+		files := []policyscript.File{{Path: "a.go", Status: policyscript.StatusModified, Added: 1}}
+		key := "prime-" + id
+		change := func() (ReviewChange, error) {
+			rc := ReviewChange{Change: policyscript.Change{Key: key, Files: files}}
+			rc.Full = func() (policyscript.Change, error) {
+				fulls++
+				return policyscript.Change{Key: key, Files: files, Diffs: map[string]policyscript.Diff{"a.go": {Added: []string{id + "-line"}}}}, nil
+			}
+			return rc, nil
+		}
+		if i == 2 {
+			// A review whose change can't be read is left to its Script.
+			change = func() (ReviewChange, error) { return ReviewChange{}, errors.New("git down") }
+		}
+		fns = append(fns, ScriptFuncs(context.Background(), f, rev, change, nil, resolveTest))
+	}
+	PrimeScripts(context.Background(), f, fns)
+	if c.calls != compiles+1 || c.inputs != 2 || fulls != 2 {
+		t.Fatalf("prime: %d calls (%d before), %d inputs, %d full reads", c.calls, compiles, c.inputs, fulls)
+	}
+	for i, want := range []string{"R1:R1-line", "R2:R2-line"} {
+		res, err := fns[i].Script()
+		if err != nil || len(res.Requirements) != 1 || res.Requirements[0].Message != want {
+			t.Errorf("Script %d = %+v, %v; want %q", i, res, err, want)
+		}
+	}
+	if _, err := fns[2].Script(); !errors.Is(err, ErrChangeUnavailable) {
+		t.Errorf("unreadable change = %v", err)
+	}
+	if c.calls != compiles+1 || fulls != 2 {
+		t.Errorf("after the Scripts: %d calls, %d full reads", c.calls, fulls)
+	}
+	// Primed again: everything is memoized, nothing runs.
+	PrimeScripts(context.Background(), f, fns)
+	if c.calls != compiles+1 {
+		t.Errorf("second prime ran %d evaluations", c.calls-compiles-1)
+	}
+}

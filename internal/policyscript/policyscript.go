@@ -261,26 +261,28 @@ type Result struct {
 // copy handed out.
 func (r Result) clone() Result {
 	out := Result{Prints: append([]string(nil), r.Prints...)}
-	if r.Requirements != nil {
-		out.Requirements = cloneReqs(r.Requirements)
-	}
+	out.Requirements = cloneReqs(r.Requirements)
 	return out
 }
 
+// cloneReqs copies rs deeply; an empty list is nil, as it comes back
+// from a child process (Subprocess), so both evaluators agree.
 func cloneReqs(rs []Requirement) []Requirement {
+	if len(rs) == 0 {
+		return nil
+	}
 	out := make([]Requirement, len(rs))
 	for i, r := range rs {
 		out[i] = r
-		if r.By != nil {
+		out[i].By = nil
+		if len(r.By) > 0 {
 			out[i].By = make([]Group, len(r.By))
 			for j, g := range r.By {
 				out[i].By[j] = g
 				out[i].By[j].Handles = append([]string(nil), g.Handles...)
 			}
 		}
-		if r.Children != nil {
-			out[i].Children = cloneReqs(r.Children)
-		}
+		out[i].Children = cloneReqs(r.Children)
 	}
 	return out
 }

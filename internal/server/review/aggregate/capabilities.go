@@ -742,6 +742,22 @@ func scriptFuncsOf(ctx context.Context, deps Deps, file reviewpolicy.File, r *st
 
 var errPolicyChangeUnknown = errors.New("policy.star change facts not read")
 
+// primeStackScripts runs file's policy.star on the open reviews of revs
+// whose result is not memoized, together (reviewpolicy.PrimeScripts),
+// before the page judges them one by one.
+func primeStackScripts(ctx context.Context, deps Deps, file reviewpolicy.File, revs []*store.Review) {
+	if !file.HasScript() {
+		return
+	}
+	var fns []reviewpolicy.ScriptFns
+	for _, r := range revs {
+		if r.Status == store.StatusOpen {
+			fns = append(fns, scriptFuncsOf(ctx, deps, file, r))
+		}
+	}
+	reviewpolicy.PrimeScripts(ctx, file, fns)
+}
+
 // stackScriptChecks is, with a policy.star in force, the check(...)
 // names a land through each open review of the stack needs: the union of
 // reviewpolicy.RequiredChecks over it and the open reviews below it, by

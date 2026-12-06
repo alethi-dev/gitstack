@@ -1,7 +1,6 @@
 package policyscript
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -22,6 +21,13 @@ type compiled struct {
 	p   *Program
 	err error
 	// size estimates the compiled program's bytes from its source's.
+	size int
+}
+
+// compileCheck is an Evaluator's compile of a script: nil err when it
+// compiled. The program itself lives in the child process.
+type compileCheck struct {
+	err  error
 	size int
 }
 
@@ -54,34 +60,8 @@ func (r ran) size() int {
 var (
 	programs = newMemo(programMemoMax, programMemoMaxBytes, func(c compiled) int { return c.size })
 	results  = newMemo(resultMemoMax, resultMemoMaxBytes, ran.size)
+	checked  = newMemo(programMemoMax, programMemoMaxBytes, func(c compileCheck) int { return c.size })
 )
-
-// Run compiles src and runs it on in, memoized: compiled programs by the
-// hash of src, results by the hash of src and in (in.Key standing for its
-// Change when set). A script's result depends only on those two, so a
-// page view or a new LGTM re-judges without running Starlark. Errors are
-// memoized too, except a canceled run's.
-func Run(ctx context.Context, src []byte, in Input) (Result, error) {
-	srcKey := sha256.Sum256(src)
-	key, keyed := resultKey(srcKey, in)
-	if keyed {
-		if r, ok := results.get(key); ok {
-			return r.res.clone(), copyErr(r.err)
-		}
-	}
-	p, err := program(src, srcKey)
-	var res Result
-	if err == nil {
-		res, err = p.Run(ctx, in)
-	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return res, err
-	}
-	if keyed {
-		results.put(key, ran{res: res.clone(), err: err})
-	}
-	return res, err
-}
 
 // Cached is Run's memoized result for src on in, ok false when there is
 // none. It needs in.Key: the change's content (its Diffs above all) may

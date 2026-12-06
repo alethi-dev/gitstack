@@ -107,6 +107,26 @@ func factsScripts(ctx context.Context, facts *repoFacts, resolve func(string) (s
 	}
 }
 
+// primeFactsScripts runs the facts' policy.star on the reviews of their
+// stacks whose result is not memoized, together
+// (reviewpolicy.PrimeScripts), before a surface judges them one by one.
+func primeFactsScripts(ctx context.Context, facts *repoFacts, scripts scriptsOf) {
+	if facts == nil {
+		return
+	}
+	f := facts.landingPolicy()
+	if !f.HasScript() {
+		return
+	}
+	var fns []reviewpolicy.ScriptFns
+	for _, stack := range facts.Stacks {
+		for _, rv := range stack.Reviews {
+			fns = append(fns, scripts.of(rv))
+		}
+	}
+	reviewpolicy.PrimeScripts(ctx, f, fns)
+}
+
 var errPolicyChangeUnknown = errors.New("policy.star change facts not read")
 
 // fullPolicyChange reads a review of repo's whole change facts through
@@ -255,6 +275,7 @@ func (s *Server) repoHomeApprovals(ctx context.Context, rec *registry.Repo, fact
 	orgMembers := s.orgApprovers(ctx, rec)
 	prAuthors := readPRAuthors(ctx, reviewpolicy.NewPRAuthors(s.opts.Users).WithReviews(s.reviewLoader(rec.RepoID())), facts)
 	scripts := factsScripts(ctx, facts, resolve, prAuthors, s.fullPolicyChange(ctx, rec.RepoID()))
+	primeFactsScripts(ctx, facts, scripts)
 	out := make(map[string]reviewpolicy.ApprovalStatus, len(ids))
 	for _, stack := range facts.Stacks {
 		for _, rv := range stack.Reviews {

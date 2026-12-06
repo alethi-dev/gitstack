@@ -82,7 +82,12 @@ def review(r):
 9. **A broken script fails closed.** A syntax error, a runtime error, an
    exhausted step budget, a diff over the cap or a bad return value
    refuses every land with `policy_invalid`, naming the file, line and
-   error. The owner bypass still works, so an owner can land the fix.
+   error. Built: the owner bypass does not skip it (the land's checks
+   and CLA come from the script); only a repo owner's or site admin's
+   land that changes `policy.star`, outside a lane or a pull request's
+   review, gets past it, under the default rules. A script that does
+   not compile takes the same rule as one that fails on a review, and
+   so does one that runs out of memory or time.
 10. **Breakage is caught before it lands.** A review that changes
     `policy.star` also runs its own new version against itself; if that
     fails, the review is blocked with the error. `gs policy check` runs
@@ -198,8 +203,17 @@ The work splits along the app / git-side boundary (AGENTS.md):
   agent flags, lane) and runs the script. Results are memoized by a hash
   of the script source and the `Input`, with the change's `Key` in place
   of its content, so a page view or a new LGTM doesn't re-run Starlark
-  or hash a diff. Starlark has a step budget but no memory cap,
-  so a process runs at most 4 scripts at once (`MaxConcurrentScripts`).
+  or hash a diff. Starlark has a step budget but no memory cap, and a
+  step can allocate gigabytes (`[None] * 1000000000`), so a server runs
+  no script in its own memory: every compile and run that is not
+  memoized goes to a child process (`gitstack-server policy-eval`,
+  `policyscript.Subprocess`) that caps its memory at 1 GiB (RLIMIT_AS on
+  Linux, a watchdog on macOS) and is killed after 3 seconds per stage.
+  Running out of memory or time is an `*Error`, judged as any script
+  failure. A process runs at most 4 evaluations at once
+  (`policyscript.MaxConcurrent`), and surfaces that judge many reviews
+  of a repo batch the misses into one child (`PrimeScripts`). The `gs`
+  CLI runs scripts in process: `gs policy check` runs your own file.
 - **The judge** lives in `internal/server/review/policy`: given the
   requirements, the LGTMs (with `client_kind`), the repo grants and the
   requested reviewers, it produces the same `ApprovalStatus` the TOML

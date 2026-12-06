@@ -21,6 +21,8 @@ var commandExclusions = map[string]string{
 	// Internal: git's hooks, which the server installs itself (the page
 	// says so).
 	"hook": "internal",
+	// Internal: the child process the server evaluates policy.star in.
+	"policy-eval": "internal",
 	// Development only: refused without GITSTACK_DEV_AUTH=true (the page
 	// says so).
 	"dev": "dev",
