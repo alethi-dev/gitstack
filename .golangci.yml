@@ -57,6 +57,8 @@ linters:
               desc: "app code reaches repos through internal/server/gitserver (#303)"
             - pkg: github.com/alethi-dev/gitstack/internal/gitcmd
               desc: "app code reaches repos through internal/server/gitserver; only the git side runs git (#303)"
+            - pkg: github.com/alethi-dev/gitstack/internal/policyscript/policygit
+              desc: "app code reads policy.star change facts through gitserver.ReviewChecks.PolicyChange; only the git side runs git (#303)"
             - pkg: github.com/go-git/go-git/v5
               desc: "app code reaches repos through internal/server/gitserver; only the git side opens repos (#303)"
             - pkg: github.com/alethi-dev/gitstack/internal/storage/repocache
