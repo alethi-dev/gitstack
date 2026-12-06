@@ -74,8 +74,11 @@ func starAgent(t *testing.T, repo, clone, user string) func(args ...string) stri
 
 // starAggregate is the parts of GET .../reviews/{id} the tests read.
 type starAggregate struct {
-	PolicyWarnings []string `json:"policy_warnings"`
-	Approval       *struct {
+	PolicyWarnings []struct {
+		Text string `json:"text"`
+		Name string `json:"name"`
+	} `json:"policy_warnings"`
+	Approval *struct {
 		Approved      bool   `json:"approved"`
 		Summary       string `json:"summary"`
 		PolicyBlocked bool   `json:"policy_blocked"`
@@ -132,7 +135,7 @@ func TestPolicyStarAgentNeedsHumanLGTM(t *testing.T) {
 	}
 	agg := getStarAggregate(t, repo, "R1")
 	if agg.Approval == nil || agg.Approval.Approved || agg.Approval.Summary != "needs an LGTM (agent change)" ||
-		!slices.Equal(agg.PolicyWarnings, []string{"TODO added in a.txt"}) {
+		len(agg.PolicyWarnings) != 1 || agg.PolicyWarnings[0].Text != "TODO added in a.txt" || agg.PolicyWarnings[0].Name != "TODO added in a.txt" {
 		t.Errorf("review page: approval %+v, policy_warnings %q", agg.Approval, agg.PolicyWarnings)
 	}
 

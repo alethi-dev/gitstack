@@ -152,17 +152,19 @@ func namedBuiltin(kind Kind, param string) func(*starlark.Thread, *starlark.Buil
 	}
 }
 
-// messageBuiltin makes block(message) or warn(message).
+// messageBuiltin makes block(message, path = "", detail = "") or
+// warn(...): message names the problem in a few words, path is the file it
+// is about, detail says the rest.
 func messageBuiltin(kind Kind) func(*starlark.Thread, *starlark.Builtin, starlark.Tuple, []starlark.Tuple) (starlark.Value, error) {
 	return func(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
-		var msg string
-		if err := starlark.UnpackArgs(b.Name(), args, kwargs, "message", &msg); err != nil {
+		var msg, path, detail string
+		if err := starlark.UnpackArgs(b.Name(), args, kwargs, "message", &msg, "path?", &path, "detail?", &detail); err != nil {
 			return nil, err
 		}
 		if msg == "" {
 			return nil, errorf(b, "message is empty")
 		}
-		return &requirementValue{Requirement{Kind: kind, Message: msg}}, nil
+		return &requirementValue{Requirement{Kind: kind, Message: msg, Path: path, Detail: detail}}, nil
 	}
 }
 

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/alethi-dev/gitstack/internal/pathglob"
 	"github.com/alethi-dev/gitstack/internal/policyscript"
@@ -149,6 +151,9 @@ type ApprovalStatus struct {
 	OwnerRule string
 	// Invalid is the policy file's error, for policy_invalid.
 	Invalid string
+	// InvalidErr is the policy.star failure behind Invalid, when that is
+	// what it is, for where it fails.
+	InvalidErr error
 	// ScriptFailed: the policy_invalid is policy.star failing on this
 	// review, or not compiling, which only a repo owner's land that fixes
 	// it gets past (ApprovalInput.ScriptFix).
@@ -171,8 +176,10 @@ type ApprovalStatus struct {
 	// order. Without a script it holds only the self-check's
 	// policy_blocked, when the review's own policy.star fails.
 	Unmet []UnmetRequirement
-	// Warnings are the script's warn() messages; they never block.
-	Warnings []string
+	// Warnings are the script's warn() messages, at most maxListed; they
+	// never block. WarnNeeds are the same split as Needs splits a need.
+	Warnings  []string
+	WarnNeeds []Need
 }
 
 // UnknownPusher reports whether rev is or was mirrored from a pull request
@@ -214,52 +221,74 @@ func (s ApprovalStatus) MoreLGTMs() int {
 // Missing lists what the review still needs, one short phrase each, in
 // code order: "needs 1 more LGTM (1 of 2)", "waiting on dev2", "needs an
 // owner's LGTM". At most maxListed lines; empty when approved.
-func (s ApprovalStatus) Missing() []string { return listed(s.missing(), "") }
+func (s ApprovalStatus) Missing() []string {
+	needs := s.Needs()
+	if len(needs) == 0 {
+		return nil
+	}
+	out := make([]string, len(needs))
+	for i, n := range needs {
+		out[i] = n.Text
+	}
+	return out
+}
 
 // maxListed caps the needs and the warnings a review lists, so a script
 // that returns a thousand blocks can't fill its page and every response
 // about it; the last line counts the rest.
 const maxListed = 20
 
-// listed is out cut to maxListed lines, the last "and N more<what>".
-func listed(out []string, what string) []string {
-	if len(out) <= maxListed {
-		return out
+// listed is ns cut to maxListed, the last "and N more<what>", a block if a
+// block is among the rest; and each named (named).
+func listed(ns []Need, what string) []Need {
+	if len(ns) > maxListed {
+		rest := ns[maxListed-1:]
+		more := Need{
+			Text:  fmt.Sprintf("and %d more%s", len(rest), what),
+			Name:  fmt.Sprintf("%d more%s", len(rest), what),
+			Block: slices.ContainsFunc(rest, func(n Need) bool { return n.Block }),
+		}
+		ns = append(ns[:maxListed-1:maxListed-1], more)
 	}
-	return append(out[:maxListed-1:maxListed-1], fmt.Sprintf("and %d more%s", len(out)-maxListed+1, what))
+	for i := range ns {
+		named(&ns[i])
+	}
+	return ns
 }
 
-func (s ApprovalStatus) missing() []string {
+func (s ApprovalStatus) needs() []Need {
 	if s.Code == CodePolicyInvalid {
 		if s.ScriptFailed && s.Invalid != "" {
 			// Where the script fails: the one thing to fix.
-			return []string{"the landing policy fails: " + s.Invalid}
+			n := Need{Text: "the landing policy fails: " + s.Invalid, Name: "Landing policy broken"}
+			scriptPlace(&n, s.InvalidErr, true)
+			return []Need{n}
 		}
-		return []string{"the landing policy is invalid"}
+		return []Need{{Text: "the landing policy is invalid", Name: "Landing policy invalid", Key: PolicyPath, Detail: s.Invalid}}
 	}
 	if s.Code == CodePolicyUnavailable {
-		return []string{"can't read the landing policy, try again"}
+		return []Need{{Text: "can't read the landing policy, try again"}}
 	}
 	if s.Code == "" {
 		return nil
 	}
-	var out []string
+	var out []Need
 	for _, u := range s.Unmet {
 		if u.Code == CodePolicyBlocked {
-			out = append(out, u.Phrase)
+			out = append(out, u.asNeed())
 		}
 	}
 	if s.UnknownPusher {
 		// No LGTM can meet what it lacks, so that is all there is to say.
 		if len(out) == 0 || s.lacksApproval() {
-			out = append(out, unknownPusherPhrase)
+			out = append(out, Need{Text: unknownPusherPhrase})
 		}
 		return out
 	}
 	if s.Script {
 		for _, u := range s.Unmet {
 			if u.Code != CodePolicyBlocked {
-				out = append(out, u.Phrase)
+				out = append(out, u.asNeed())
 			}
 		}
 		return out
@@ -267,16 +296,16 @@ func (s ApprovalStatus) missing() []string {
 	if n := s.MoreLGTMs(); n > 0 {
 		label := s.ruleLabel(s.Rule)
 		if s.LGTMs == 0 && s.Needed == 1 {
-			out = append(out, "needs an LGTM"+parens(label))
+			out = append(out, Need{Text: "needs an LGTM" + parens(label)})
 		} else {
-			out = append(out, fmt.Sprintf("needs %d more %s (%d of %d%s)", n, plural(n, "LGTM", "LGTMs"), s.LGTMs, s.Needed, commaLabel(label)))
+			out = append(out, Need{Text: fmt.Sprintf("needs %d more %s (%d of %d%s)", n, plural(n, "LGTM", "LGTMs"), s.LGTMs, s.Needed, commaLabel(label))})
 		}
 	}
 	if len(s.Waiting) > 0 {
-		out = append(out, "waiting on "+strings.Join(s.Waiting, ", "))
+		out = append(out, Need{Text: "waiting on " + strings.Join(s.Waiting, ", ")})
 	}
 	if s.OwnerLGTMNeeded {
-		out = append(out, "needs an owner's LGTM"+parens(s.ownerLabel()))
+		out = append(out, Need{Text: "needs an owner's LGTM" + parens(s.ownerLabel())})
 	}
 	return out
 }
@@ -332,34 +361,75 @@ func commaLabel(label string) string {
 // Summary is Missing as one phrase.
 func (s ApprovalStatus) Summary() string { return strings.Join(s.Missing(), "; ") }
 
-// Need is one thing a review lacks, as Missing words it. Block: it is a
-// policy.star block, which no LGTM clears.
+// Need is one thing a review lacks. Text is the whole of it on one line,
+// as Missing and gs words it; Name and Key are the same split for a
+// surface that lists it short: a few words naming it ("Needs an LGTM",
+// "Migration edited") and what it is about, scannable (a path, a place in
+// policy.star, a group, "1 of 2"). Detail and Source say more when asked.
+// Block: it is a policy.star block, which no LGTM clears.
 type Need struct {
-	Text  string `json:"text"`
-	Block bool   `json:"block,omitempty"`
+	Text   string  `json:"text"`
+	Name   string  `json:"name,omitempty"`
+	Key    string  `json:"key,omitempty"`
+	Detail string  `json:"detail,omitempty"`
+	Source *Source `json:"source,omitempty"`
+	Block  bool    `json:"block,omitempty"`
 }
 
-// Needs is Missing with its blocks marked, so a surface can list each on
-// its own line. Missing puts the blocks first; when it cuts the list, its
-// "and N more" line is a block if a block is among the rest.
-func (s ApprovalStatus) Needs() []Need {
-	missing := s.Missing()
-	if len(missing) == 0 {
-		return nil
+// Source is the line of a policy.star a failure points at.
+type Source struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Col  int    `json:"col"`
+	Text string `json:"text"`
+	// Base: the file on the base branch, the policy reviews are judged
+	// by, not the review's own.
+	Base bool `json:"base,omitempty"`
+}
+
+// Needs is what the review lacks, blocks first, at most maxListed.
+func (s ApprovalStatus) Needs() []Need { return listed(s.needs(), "") }
+
+// named fills n's Name and Key from its Text when it has none: "needs an
+// LGTM (agent change)" is "Needs an LGTM" about "agent change", "waiting
+// on dev2" is "Waiting on reviewers" about "dev2".
+func named(n *Need) {
+	if n.Name != "" {
+		return
 	}
-	blocks := 0
-	if s.Code != CodePolicyInvalid && s.Code != CodePolicyUnavailable {
-		for _, u := range s.Unmet {
-			if u.Code == CodePolicyBlocked {
-				blocks++
-			}
-		}
+	text := n.Text
+	if who, ok := strings.CutPrefix(text, "waiting on "); ok {
+		n.Name, n.Key = "Waiting on reviewers", who
+		return
 	}
-	out := make([]Need, len(missing))
-	for i, m := range missing {
-		out[i] = Need{Text: m, Block: i < blocks}
+	if i := strings.LastIndex(text, " ("); i > 0 && strings.HasSuffix(text, ")") {
+		text, n.Key = text[:i], text[i+2:len(text)-1]
 	}
-	return out
+	n.Name = upperFirst(text)
+}
+
+func upperFirst(s string) string {
+	r, size := utf8.DecodeRuneInString(s)
+	if size == 0 {
+		return s
+	}
+	return string(unicode.ToUpper(r)) + s[size:]
+}
+
+// scriptPlace fills n's Key, Detail and Source from a policy.star failure
+// err (an *policyscript.Error); base says whose file it is.
+func scriptPlace(n *Need, err error, base bool) {
+	var e *policyscript.Error
+	if !errors.As(err, &e) {
+		return
+	}
+	n.Key, n.Detail = policyscript.Path, e.Msg
+	if e.Pos != "" {
+		n.Key += ":" + e.Pos
+	}
+	if line, col, ok := e.Place(); ok && e.Line != "" {
+		n.Source = &Source{Path: policyscript.Path, Line: line, Col: col, Text: e.Line, Base: base}
+	}
 }
 
 // Message is the land refusal's message. The lead sentence for no_lgtm and
@@ -522,7 +592,7 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 		case f.ScriptInvalid() && (!callerIsOwner || !in.ScriptFix || ContributorReview(in.Review)):
 			// A policy.star that does not compile fails on every review,
 			// so it takes the rule of one that fails on this one.
-			return ApprovalStatus{Code: CodePolicyInvalid, Invalid: f.Invalid.Error(), ScriptFailed: true}, nil
+			return ApprovalStatus{Code: CodePolicyInvalid, Invalid: f.Invalid.Error(), InvalidErr: f.Invalid, ScriptFailed: true}, nil
 		case !callerIsOwner:
 			return ApprovalStatus{Code: CodePolicyInvalid, Invalid: f.Invalid.Error()}, nil
 		}
@@ -537,7 +607,7 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 		case isCanceled(err) || errors.Is(err, errNoScriptResult) || errors.Is(err, ErrChangeUnavailable) || errors.Is(err, policyscript.ErrUnavailable):
 			return ApprovalStatus{Code: CodePolicyUnavailable}, nil
 		case !callerIsOwner || !in.ScriptFix || ContributorReview(in.Review):
-			return ApprovalStatus{Code: CodePolicyInvalid, Invalid: err.Error(), ScriptFailed: true}, nil
+			return ApprovalStatus{Code: CodePolicyInvalid, Invalid: err.Error(), InvalidErr: err, ScriptFailed: true}, nil
 		default:
 			// The fix path, as under an invalid file: the owner is held
 			// to the defaults, which let them land the fix.
@@ -564,7 +634,7 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 		st.Bypassed = true
 		if script {
 			// The bypass skips the judgement, not the script's warnings.
-			st.Warnings = warnings(res)
+			st.Warnings, st.WarnNeeds = warnings(res)
 		}
 		return st, nil
 	}

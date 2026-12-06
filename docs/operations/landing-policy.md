@@ -74,7 +74,7 @@ def review(r):
         reqs.append(block("Schema queries changed without a migration"))
     for f in r.files:
         if any(["TODO" in l for l in f.diff().added_lines]):
-            reqs.append(warn("TODO added in " + f.path))
+            reqs.append(warn("TODO added", path = f.path))
     reqs.append(check("build-and-test"))
     if r.is_lane:
         reqs.append(signed("CLA.md"))
@@ -147,8 +147,8 @@ Globs are the path-rule globs above (`*`, `?`, `[...]` within a segment,
 | `any_of(req, ..., reason = "")`, `all_of(req, ..., reason = "")` | `no_lgtm` | any / all of the nested requirements. They nest only `lgtms`, `reviewers`, `any_of` and `all_of`. |
 | `check(name, reason = "")` | the checks gate's codes | the check is green on the land batch's top tip |
 | `signed(path, reason = "")` | the CLA gate's codes | in a lane, the lane's owner agreed to the file at `path` (repo-relative) on the base branch, and its commits are authored by them, as `cla` below. On an owner branch, always. |
-| `block(message)` | `policy_blocked` | never: the review can't land, and the message says why |
-| `warn(message)` | none | always; the message shows on the review page and in `gs stack` |
+| `block(message, path = "", detail = "")` | `policy_blocked` | never: the review can't land. `message` names the problem in a few words ("Migration edited"), `path` is the file it is about, `detail` says the rest; the review page lists the message and path on one line and shows the detail when the line is opened |
+| `warn(message, path = "", detail = "")` | none | always; shown as `block` shows it, on the review page and in `gs stack` |
 
 Every top-level requirement must be met; two of the same kind are both
 checked, so `lgtms(1)` and `lgtms(2)` together need two. `check`, `signed`,
@@ -185,7 +185,7 @@ than `WRITERS` (and `OWNERS`, for an owner's LGTM):
 - `any_of(...)`: the unmet choices joined by ` or `, `all_of(...)` by
   ` and `, after `reason: ` when it has one: `auth: needs 2 more LGTMs (1 of
   3) or needs an LGTM (security)`.
-- `block(message)`: the message.
+- `block(message, path = p)`: the message, then `: ` and the path when it has one.
 
 The land gate, automerge, the review page, the dashboard, the stacks page,
 the repo home and `gs stack` all show the same verdict. `check(...)` names
@@ -659,11 +659,14 @@ policy, for this caller", and every surface asks it:
   refusal says what is missing and who can fix it.
 
 Under a `policy.star` the same surfaces show the script's verdict. A
-`policy_blocked` review reads Blocked by policy on the review page (with the
-block's message in the status popover), the dashboard and the stacks page.
-`warn()` messages never block: the review page lists them under the
-approvals in the status popover (`policy_warnings` on the review
-aggregate), and `gs stack` prints a `warning:` line under the review's row.
+`policy_blocked` review reads Blocked by policy on the review page, the
+dashboard and the stacks page. The review page's status popover leads with
+that verdict, then gives each unmet need one line, blocks first, with its
+`name` and a short `key` such as the file; a line opens to its `detail`, the
+script line it points at with a link to that line, or the people whose LGTM
+it waits on. `warn()` messages never block: the popover lists them as lines
+of their own under the needs (`policy_warnings` on the review aggregate), and
+`gs stack` prints a `warning:` line under the review's row.
 
 Display surfaces fail toward "blocked". When the policy files can't be read at
 all (a git failure), the review page shows the land blocked with

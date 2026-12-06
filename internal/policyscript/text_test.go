@@ -90,3 +90,70 @@ func TestRunCapsRequirements(t *testing.T) {
 		t.Fatalf("1000 requirements: %v", err)
 	}
 }
+
+func TestBlockPathAndDetail(t *testing.T) {
+	src := []byte(`def review(r):
+    return [
+        block("Migration edited", path = "db/migrations/0001_init.sql", detail = "Migrations are append-only.\nAdd a new one."),
+        warn("TODO added", path = "cmd/x.go"),
+    ]
+`)
+	res, err := Run(context.Background(), src, Input{ID: "R1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, w := res.Requirements[0], res.Requirements[1]
+	if b.Message != "Migration edited" || b.Path != "db/migrations/0001_init.sql" || b.Detail != "Migrations are append-only. Add a new one." {
+		t.Errorf("block = %+v", b)
+	}
+	if got := b.String(); got != `block("Migration edited", path = "db/migrations/0001_init.sql", detail = "Migrations are append-only. Add a new one.")` {
+		t.Errorf("String = %s", got)
+	}
+	if w.Path != "cmd/x.go" || w.Detail != "" {
+		t.Errorf("warn = %+v", w)
+	}
+}
+
+// A failure names its line, and carries the line's text for a surface to
+// show under the message.
+func TestErrorCarriesItsLine(t *testing.T) {
+	src := []byte("def review(r):\n    ticket = r.commits[0].trailers[\"Ticket\"]\n    return []\n")
+	in := Input{ID: "R1", Change: Change{Commits: []Commit{{Subject: "x", Trailers: map[string][]string{}}}}}
+	_, err := Run(context.Background(), src, in)
+	var e *Error
+	if !errors.As(err, &e) {
+		t.Fatalf("err = %v", err)
+	}
+	line, col, ok := e.Place()
+	if !ok || line != 2 || col < 1 || e.Line != `    ticket = r.commits[0].trailers["Ticket"]` {
+		t.Fatalf("Place = %d:%d %v, Line = %q", line, col, ok, e.Line)
+	}
+	if err := Check(context.Background(), []byte("def review(r):\n    return [\n")); err == nil {
+		t.Fatal("Check = nil")
+	} else if !errors.As(err, &e) || e.Pos == "" {
+		t.Fatalf("Check = %v", err)
+	}
+}
+
+// rawCompileEvaluator answers every script with a compile error no one has
+// tidied, as a child process's Compile does.
+type rawCompileEvaluator struct{}
+
+func (rawCompileEvaluator) Evaluate(context.Context, []byte, []Input) (Evaluation, error) {
+	return Evaluation{Compile: &Error{Pos: "1:1", Msg: "\x1b[2J" + strings.Repeat("y", 1000)}}, nil
+}
+
+// A compile error a run cached is the one Check serves later, so it is
+// cached tidied.
+func TestCheckServesTheTidiedCachedError(t *testing.T) {
+	useEvaluator(t, rawCompileEvaluator{})
+	src := []byte("fail(\"x\")\n")
+	if _, err := Run(context.Background(), src, Input{ID: "R1"}); err == nil {
+		t.Fatal("Run = nil")
+	}
+	err := Check(context.Background(), src)
+	var e *Error
+	if !errors.As(err, &e) || strings.ContainsRune(e.Msg, 0x1b) || utf8.RuneCountInString(e.Msg) > MaxTextRunes || e.Line != `fail("x")` {
+		t.Fatalf("Check = %q (Line %q); want it tidied, with its line", err, e.Line)
+	}
+}

@@ -71,7 +71,7 @@ type Aggregate struct {
 	StackLGTMs   map[string]int `json:"stack_lgtms,omitempty"`
 	// PolicyWarnings are the repo's policy.star warn() messages for this
 	// review, while it is open; they never block.
-	PolicyWarnings []string `json:"policy_warnings,omitempty"`
+	PolicyWarnings []reviewpolicy.Need `json:"policy_warnings,omitempty"`
 	// ScriptChecks is, when the base has a policy.star in force, the
 	// check(...) names a land through each open review of the stack needs
 	// (the union over it and the open reviews below it), by review id;

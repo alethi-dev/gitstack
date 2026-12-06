@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { render } from "@solidjs/testing-library";
-import type { AggregateReview, Capabilities } from "../shared/api-types";
+import { createSignal } from "solid-js";
+import { fireEvent, render } from "@solidjs/testing-library";
+import type { AggregateReview, Capabilities, PolicyNeed, PolicySource } from "../shared/api-types";
+import type { SignalPerson } from "./people";
 import { reviewStatus } from "./status";
-import { StatusButton } from "./StatusButton";
+import { SourceLine, StatusButton } from "./StatusButton";
 
 describe("StatusButton, a lane's CLA check", () => {
   const status = (cla: Record<string, unknown>) =>
@@ -72,13 +74,15 @@ describe("StatusButton, the required checks line with a CLA", () => {
     expect(pop.querySelector('[data-check="CLA"]')).not.toBeNull();
   });
 
-  it("with no CI, never reads None beside a CLA row", () => {
+  it("with no CI, a failing CLA is the checks' row, never None", () => {
     const pop = show(
       { state: "disabled", required: [], optional: [] },
       { agreed: false, waiting: true, state: "failing", detail: "d" },
     );
-    expect(gateCount(pop)).toBe("1 failing");
-    expect(pop.querySelector('[data-check="CLA"]')).not.toBeNull();
+    const row = pop.querySelector('[data-testid="gate-checks"]');
+    expect(row?.querySelector(".rv-sp-name")?.textContent).toBe("Check failed");
+    expect(row?.querySelector(".rv-sp-key")?.textContent).toBe("CLA");
+    expect(row?.querySelector('[data-check="CLA"]')).not.toBeNull();
   });
 });
 
@@ -117,34 +121,207 @@ describe("StatusButton, a check's summary", () => {
   });
 });
 
-describe("StatusButton, the landing policy's block and warnings", () => {
-  const show = (over: Record<string, unknown>, caps: Record<string, unknown> = {}) =>
+describe("StatusButton, the landing policy's rows", () => {
+  const blocked = (needs: PolicyNeed[]) => ({
+    approval: {
+      approved: false,
+      lgtms: 0,
+      lgtms_needed: 1,
+      waiting_on: [],
+      owner_lgtm_needed: false,
+      summary: needs.map((n) => n.text).join("; "),
+      policy_blocked: true,
+      needs,
+    },
+  });
+  const blockedCaps = { can_land: false, land_blocked_by: "policy_blocked" };
+  const statusOf = (over: Record<string, unknown>, caps: Record<string, unknown> = {}) =>
+    reviewStatus(
+      {
+        review_id: "R5",
+        status: "open",
+        checks: { state: "disabled", required: [], optional: [] },
+        ...over,
+      } as unknown as AggregateReview,
+      caps as unknown as Capabilities,
+      "R5",
+    );
+  const show = (
+    over: Record<string, unknown>,
+    caps: Record<string, unknown> = {},
+    people: SignalPerson[] = [],
+  ) =>
     render(() => (
       <StatusButton
-        status={reviewStatus(
-          {
-            review_id: "R5",
-            status: "open",
-            checks: { state: "disabled", required: [], optional: [] },
-            ...over,
-          } as unknown as AggregateReview,
-          caps as unknown as Capabilities,
-          "R5",
-        )}
-        people={[]}
+        status={statusOf(over, caps)}
+        people={people}
         personAction={() => null}
+        sourceURL={(src) => `/o/r/blob/main/${src.path}#L${src.line}`}
         busy={false}
       />
     )).container;
+  const rows = (pop: Element) => [...pop.querySelectorAll('[data-testid="policy-needs"] > li')];
+  const line = (li: Element) => [
+    li.querySelector(".rv-sp-name")?.textContent,
+    li.querySelector(".rv-sp-key")?.textContent ?? "",
+  ];
 
-  it("lists each warning with a warning icon under the approvals", () => {
-    const pop = show({ policy_warnings: ["touches the auth code", "big diff"] });
-    const list = pop.querySelector(
-      '[data-testid="status-popover"] [data-testid="policy-warnings"]',
+  const key: PolicyNeed = {
+    text: "Key material committed: deploy.pem",
+    name: "Key material committed",
+    key: "deploy.pem",
+    detail: "A private key block starts on line 1.",
+    block: true,
+  };
+  const lgtm: PolicyNeed = { text: "needs an LGTM", name: "Needs an LGTM", key: "0 of 1" };
+
+  it("leads with the verdict, then one line per need, name and key, blocks first", () => {
+    const pop = show(blocked([key, lgtm]), blockedCaps);
+    expect(pop.querySelector('[data-testid="status-verdict"]')?.textContent).toBe(
+      "Blocked by policy",
     );
-    const rows = [...(list?.querySelectorAll("li") ?? [])];
-    expect(rows.map((r) => r.textContent)).toEqual(["touches the auth code", "big diff"]);
-    expect(rows.every((r) => r.querySelector("svg.rv-warn-ico") !== null)).toBe(true);
+    expect(rows(pop).map(line)).toEqual([
+      ["Key material committed", "deploy.pem"],
+      ["Needs an LGTM", "0 of 1"],
+    ]);
+    expect(rows(pop)[0].matches('[data-testid="policy-blocked"]')).toBe(true);
+    expect(rows(pop)[1].matches('[data-testid="policy-blocked"]')).toBe(false);
+  });
+
+  it("keeps a row collapsed until it is opened, then shows its detail", () => {
+    const pop = show(blocked([key]), blockedCaps);
+    const li = rows(pop)[0];
+    const toggle = li.querySelector<HTMLButtonElement>("button.rv-sp-row")!;
+    const detail = li.querySelector<HTMLElement>(".rv-sp-detail")!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(detail.hidden).toBe(true);
+    expect(detail.textContent).toBe("A private key block starts on line 1.");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(detail.hidden).toBe(false);
+    fireEvent.click(toggle);
+    expect(detail.hidden).toBe(true);
+  });
+
+  it("gives a row with nothing more to say no caret and no toggle", () => {
+    const pop = show(blocked([{ text: "Big diff", name: "Big diff", block: true }]), blockedCaps);
+    const li = rows(pop)[0];
+    expect(li.querySelector("button")).toBeNull();
+    expect(li.querySelector(".rv-sp-caret")).toBeNull();
+    expect(li.querySelector(".rv-sp-row.is-static")?.textContent).toBe("Big diff");
+  });
+
+  it("names a need with text alone by its text", () => {
+    const pop = show(blocked([{ text: "schema queries changed", block: true }]), blockedCaps);
+    expect(line(rows(pop)[0])).toEqual(["Schema queries changed", ""]);
+  });
+
+  it("opens a script error to its message, its source line marked at the column, and a link", () => {
+    const src: PolicySource = {
+      path: ".gitstack/policy.star",
+      line: 15,
+      col: 28,
+      text: '    if not review.trailers["Ticket"]:',
+      base: true,
+    };
+    const pop = show(
+      {
+        approval: {
+          approved: false,
+          lgtms: 0,
+          lgtms_needed: 0,
+          waiting_on: [],
+          owner_lgtm_needed: false,
+          summary: "s",
+        },
+      },
+      {
+        can_land: false,
+        land_blocked_by: "policy_invalid",
+        land_approval: {
+          review_id: "R5",
+          lgtms: 0,
+          lgtms_needed: 0,
+          waiting_on: [],
+          owner_lgtm_needed: false,
+          summary: "s",
+          needs: [
+            {
+              text: "the landing policy fails: …",
+              name: "Landing policy broken",
+              key: ".gitstack/policy.star:15:28",
+              detail: 'key "Ticket" not in dict',
+              source: src,
+            },
+          ],
+        },
+      },
+    );
+    const li = rows(pop)[0];
+    expect(line(li)).toEqual(["Landing policy broken", "…/policy.star:15:28"]);
+    expect(li.querySelector(".rv-sp-key")?.getAttribute("title")).toBe(
+      ".gitstack/policy.star:15:28",
+    );
+    expect(li.querySelector(".rv-sp-text")?.textContent).toBe('key "Ticket" not in dict');
+    const source = li.querySelector('[data-testid="policy-source"]')!;
+    expect(source.querySelector(".rv-sp-ln")?.textContent).toBe("15");
+    expect(source.querySelector(".rv-sp-code")?.textContent).toBe(
+      'if not review.trailers["Ticket"]:',
+    );
+    expect(source.querySelector("mark")?.textContent).toBe('"Ticket"');
+    const link = li.querySelector('[data-testid="policy-source-link"]');
+    expect(link?.textContent).toBe("policy.star:15");
+    expect(link?.getAttribute("href")).toBe("/o/r/blob/main/.gitstack/policy.star#L15");
+  });
+
+  it("marks the name called when the error sits at a call's paren", () => {
+    const src: PolicySource = { path: "p.star", line: 2, col: 9, text: '    fail("boom")' };
+    const pop = render(() => <SourceLine source={src} />).container;
+    expect(pop.querySelector("mark")?.textContent).toBe("fail");
+    expect(pop.querySelector(".rv-sp-code")?.textContent).toBe('fail("boom")');
+  });
+
+  it("reads the server's N more line as a bare row, a block when blocks are among the rest", () => {
+    const more: PolicyNeed = { text: "and 8 more", name: "8 more", block: true };
+    const pop = show(blocked([key, more, { text: "and 3 more" }]), blockedCaps);
+    const [, blocks, rest] = rows(pop);
+    expect(blocks.getAttribute("data-testid")).toBe("policy-blocked");
+    expect(line(blocks)).toEqual(["8 more", ""]);
+    expect(blocks.querySelector("button")).toBeNull();
+    expect(rest.classList.contains("is-more")).toBe(true);
+    expect(line(rest)).toEqual(["3 more", ""]);
+  });
+
+  it("puts the people who can LGTM under the LGTM need, once", () => {
+    const dev3: SignalPerson = {
+      key: "U3",
+      label: "dev3",
+      initial: "D",
+      avatarUrl: "",
+      state: "none",
+      stateLabel: "no vote",
+    };
+    const pop = show(blocked([key, lgtm]), blockedCaps, [dev3]);
+    expect(pop.querySelectorAll(".rv-person")).toHaveLength(1);
+    const need = rows(pop)[1];
+    expect(need.querySelector(".rv-person .handle")?.textContent).toBe("dev3");
+    expect(need.querySelector("button.rv-sp-row")).not.toBeNull();
+  });
+
+  it("lists each warning as a row with a warning icon", () => {
+    const pop = show({
+      policy_warnings: [
+        { text: "TODO added: cmd/x.go", name: "TODO added", key: "cmd/x.go" },
+        { text: "big diff" },
+      ],
+    });
+    const list = pop.querySelector('[data-testid="policy-warnings"]');
+    const items = [...(list?.querySelectorAll(":scope > li") ?? [])];
+    expect(items.map(line)).toEqual([
+      ["TODO added", "cmd/x.go"],
+      ["Big diff", ""],
+    ]);
+    expect(items.every((r) => r.querySelector("svg.rv-warn-ico") !== null)).toBe(true);
     expect(pop.querySelector('[data-testid="policy-blocked"]')).toBeNull();
   });
 
@@ -155,7 +332,9 @@ describe("StatusButton, the landing policy's block and warnings", () => {
   });
 
   it("counts the warnings on the bar, beside the headline", () => {
-    const pop = show({ policy_warnings: ["touches the auth code", "big diff"] });
+    const pop = show({
+      policy_warnings: [{ text: "touches the auth code" }, { text: "big diff" }],
+    });
     const count = pop.querySelector(
       '[data-testid="status-trigger"] [data-testid="status-warn-count"]',
     );
@@ -165,55 +344,28 @@ describe("StatusButton, the landing policy's block and warnings", () => {
     );
   });
 
-  it("lists every need of a blocked review on its own line, blocks first", () => {
-    const pop = show(
-      {
-        approval: {
-          approved: false,
-          lgtms: 0,
-          lgtms_needed: 1,
-          waiting_on: [],
-          owner_lgtm_needed: false,
-          summary: "Key material committed: deploy.pem; needs an LGTM (agent change)",
-          policy_blocked: true,
-          needs: [
-            { text: "Key material committed: deploy.pem", block: true },
-            { text: "needs an LGTM (agent change)" },
-          ],
-        },
-      },
-      { can_land: false, land_blocked_by: "policy_blocked" },
-    );
-    const rows = [...pop.querySelectorAll('[data-testid="policy-needs"] li')];
-    expect(rows.map((r) => [r.textContent, r.classList.contains("is-block")])).toEqual([
-      ["Key material committed: deploy.pem", true],
-      ["needs an LGTM (agent change)", false],
-    ]);
+  it("keeps a row open across a live update", () => {
+    const [status, setStatus] = createSignal(statusOf(blocked([key, lgtm]), blockedCaps));
+    const pop = render(() => (
+      <StatusButton status={status()} people={[]} personAction={() => null} busy={false} />
+    )).container;
+    fireEvent.click(rows(pop)[0].querySelector("button.rv-sp-row")!);
+    const before = rows(pop)[0];
+    // The LGTM arrives: the need goes, the block stays open in place.
+    setStatus(statusOf(blocked([key]), blockedCaps));
+    expect(rows(pop)).toHaveLength(1);
+    expect(rows(pop)[0]).toBe(before);
+    expect(rows(pop)[0].querySelector(".rv-sp-detail")?.hasAttribute("hidden")).toBe(false);
   });
 
-  it("says what blocks the land", () => {
-    const pop = show(
-      {
-        approval: {
-          approved: false,
-          lgtms: 0,
-          lgtms_needed: 0,
-          waiting_on: [],
-          owner_lgtm_needed: false,
-          summary: "Schema queries changed without a migration",
-          policy_blocked: true,
-        },
-      },
-      { can_land: false, land_blocked_by: "policy_blocked" },
-    );
-    expect(pop.querySelector('[data-testid="policy-blocked"]')?.textContent).toBe(
-      "Schema queries changed without a migration",
-    );
-    expect(pop.querySelector('[data-testid="status-headline"]')?.textContent).toBe(
-      "Blocked by policy",
-    );
-    expect(
-      pop.querySelector('[data-testid="gate-approvals"] .n')?.classList.contains("is-bad"),
-    ).toBe(true);
+  it("opens the fine line to every gate", () => {
+    const pop = show({ policy_warnings: [{ text: "big diff" }] });
+    const fine = pop.querySelector<HTMLButtonElement>('[data-testid="status-fine"]')!;
+    expect(fine.textContent).toContain("Checks none required");
+    const gates = pop.querySelector<HTMLElement>(".rv-sp-fine .rv-gates")!;
+    expect(gates.hidden).toBe(true);
+    fireEvent.click(fine);
+    expect(gates.hidden).toBe(false);
+    expect(gates.querySelector('[data-testid="gate-checks"]')).not.toBeNull();
   });
 });

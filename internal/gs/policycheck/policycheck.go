@@ -233,12 +233,39 @@ func writeMissing(r *render.Renderer) error {
 	return err
 }
 
+// messageText is a block's or warn's message with its path and detail:
+// "Migration edited: db/migrations/0001_init.sql (Migrations are
+// append-only.)".
+func messageText(req policyscript.Requirement) string {
+	s := req.Message
+	if req.Path != "" {
+		s += ": " + req.Path
+	}
+	if req.Detail != "" {
+		s += " (" + req.Detail + ")"
+	}
+	return s
+}
+
+// sourceLine is the line of policy.star a failure points at, "" when it
+// has none.
+func sourceLine(err error) string {
+	var e *policyscript.Error
+	if !errors.As(err, &e) {
+		return ""
+	}
+	return strings.TrimSpace(e.Line)
+}
+
 func writeCompileError(r *render.Renderer, err error) error {
 	var werr error
 	if r.JSON() {
 		werr = json.NewEncoder(r.Out()).Encode(reportJSON{Policy: true, Error: err.Error(), Reviews: []reviewJSON{}})
 	} else {
 		_, werr = fmt.Fprintf(r.Out(), "%s %s\n", r.Bad(label("error")), render.SafeLine(err.Error()))
+		if src := sourceLine(err); werr == nil && src != "" {
+			_, werr = fmt.Fprintf(r.Out(), "%s %s\n", label(""), r.Dim(render.SafeLine(src)))
+		}
 	}
 	if werr != nil {
 		return werr
@@ -311,14 +338,17 @@ func writeReview(b *strings.Builder, r *render.Renderer, o outcome) {
 	}
 	if o.Err != nil {
 		line(r.Bad(label("error")), render.SafeLine(o.Err.Error()))
+		if src := sourceLine(o.Err); src != "" {
+			line(label(""), r.Dim(render.SafeLine(src)))
+		}
 		return
 	}
 	for _, req := range o.Result.Requirements {
 		switch req.Kind {
 		case policyscript.KindBlock:
-			line(r.Bad(label("blocks")), render.SafeLine(req.Message))
+			line(r.Bad(label("blocks")), render.SafeLine(messageText(req)))
 		case policyscript.KindWarn:
-			line(r.Warn(label("warns")), render.SafeLine(req.Message))
+			line(r.Warn(label("warns")), render.SafeLine(messageText(req)))
 		default:
 			line(label("needs"), render.SafeLine(req.String()))
 		}

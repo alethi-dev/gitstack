@@ -149,8 +149,8 @@ segment, `**` as a whole segment for any depth.
 | `any_of(req, ...)`, `all_of(req, ...)` | any / all of the nested requirements. They nest only `lgtms`, `reviewers`, `any_of` and `all_of`. |
 | `check(name, reason = "")` | the check is green on the land batch's top tip |
 | `signed(path, reason = "")` | in a lane: the lane's owner agreed to the file at `path` on the base branch, and its commits are authored by them (today's `cla`). On an owner branch: always met. |
-| `block(message)` | never: the review can't land, and the message says why |
-| `warn(message)` | always; the message shows on the review |
+| `block(message, path = "", detail = "")` | never: the review can't land; the message names the problem, the path and detail say where and the rest |
+| `warn(message, path = "", detail = "")` | always; shown on the review as a block is |
 
 Every top-level requirement must be met. Two requirements of the same
 kind are simply both checked, so `lgtms(1)` and `lgtms(2)` together need

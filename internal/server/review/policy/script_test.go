@@ -152,10 +152,17 @@ func TestScriptNeeds(t *testing.T) {
 		want []Need
 	}{
 		{"approved", "", nil},
-		{"two blocks and two LGTM needs", `lgtms(1), block("one"), lgtms(1, by = HUMANS, reason = "agent change"), block("two")`,
-			[]Need{{"one", true}, {"two", true}, {"needs an LGTM", false}, {"needs an LGTM (agent change)", false}}},
-		{"LGTM needs only", `lgtms(1), lgtms(1, by = OWNERS)`,
-			[]Need{{"needs an owner's LGTM", false}, {"needs an LGTM", false}}},
+		// A person's LGTM meets lgtms(1) too, so the plain need is left out.
+		{"two blocks and an LGTM need another covers", `lgtms(1), block("one"), lgtms(1, by = HUMANS, reason = "agent change"), block("two")`,
+			[]Need{{Text: "one", Name: "One", Block: true}, {Text: "two", Name: "Two", Block: true}, {Text: "needs an LGTM (agent change)", Name: "Needs an LGTM", Key: "agent change"}}},
+		{"an owner's LGTM covers anyone's", `lgtms(1), lgtms(1, by = OWNERS)`,
+			[]Need{{Text: "needs an owner's LGTM", Name: "Needs an owner's LGTM"}}},
+		{"two from anyone is more than one from a person", `lgtms(2), lgtms(1, by = HUMANS, reason = "agent change")`,
+			[]Need{{Text: "needs 2 more LGTMs (0 of 2)", Name: "Needs 2 more LGTMs", Key: "0 of 2"}, {Text: "needs an LGTM (agent change)", Name: "Needs an LGTM", Key: "agent change"}}},
+		{"a need with a reason stays", `lgtms(1, reason = "release"), lgtms(1, by = HUMANS)`,
+			[]Need{{Text: "needs an LGTM (release)", Name: "Needs an LGTM", Key: "release"}, {Text: "needs an LGTM (humans)", Name: "Needs an LGTM", Key: "humans"}}},
+		{"the same need twice reads once", `lgtms(1), lgtms(1)`,
+			[]Need{{Text: "needs an LGTM", Name: "Needs an LGTM"}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := fileWith(t, "", scriptOf(tt.reqs))
@@ -172,12 +179,52 @@ func TestScriptNeeds(t *testing.T) {
 		})
 	}
 	invalid := ApprovalStatus{Code: CodePolicyInvalid, Unmet: []UnmetRequirement{{Code: CodePolicyBlocked, Phrase: "x"}}}
-	if got := invalid.Needs(); !reflect.DeepEqual(got, []Need{{Text: "the landing policy is invalid"}}) {
+	if got := invalid.Needs(); !reflect.DeepEqual(got, []Need{{Text: "the landing policy is invalid", Name: "Landing policy invalid", Key: PolicyPath}}) {
 		t.Fatalf("invalid Needs = %+v", got)
 	}
 	failed := ApprovalStatus{Code: CodePolicyInvalid, ScriptFailed: true, Invalid: `.gitstack/policy.star:15:35: key "Ticket" not in dict`}
-	if got := failed.Needs(); !reflect.DeepEqual(got, []Need{{Text: `the landing policy fails: .gitstack/policy.star:15:35: key "Ticket" not in dict`}}) {
+	if got := failed.Needs(); !reflect.DeepEqual(got, []Need{{Text: `the landing policy fails: .gitstack/policy.star:15:35: key "Ticket" not in dict`, Name: "Landing policy broken"}}) {
 		t.Fatalf("failed script Needs = %+v", got)
+	}
+}
+
+// A need splits into a name and what it is about for a short listing, and
+// a block's path and detail, or where a script fails, ride along.
+func TestScriptNeedNames(t *testing.T) {
+	writer := &Approver{ULID: "author"}
+	f := fileWith(t, "", scriptOf(`block("Migration edited", path = "db/migrations/0001_init.sql", detail = "Migrations are append-only."), lgtms(1, by = HUMANS, reason = "agent change"), warn("TODO added", path = "cmd/x.go")`))
+	rev := &store.Review{ReviewID: "R1", AuthorULID: "author", BaseBranch: "main", BranchName: "fix"}
+	in := judgeInput(f, rev, nil)
+	in.ScriptPaths = func() ([]string, error) { return nil, nil }
+	st, err := EvaluateApprovals(f, in, writer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Need{
+		{Text: "Migration edited: db/migrations/0001_init.sql", Name: "Migration edited", Key: "db/migrations/0001_init.sql", Detail: "Migrations are append-only.", Block: true},
+		{Text: "needs an LGTM (agent change)", Name: "Needs an LGTM", Key: "agent change"},
+	}
+	if got := st.Needs(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("Needs = %+v\nwant %+v", got, want)
+	}
+	if !reflect.DeepEqual(st.WarnNeeds, []Need{{Text: "TODO added: cmd/x.go", Name: "TODO added", Key: "cmd/x.go"}}) || !reflect.DeepEqual(st.Warnings, []string{"TODO added: cmd/x.go"}) {
+		t.Fatalf("warnings = %q %+v", st.Warnings, st.WarnNeeds)
+	}
+
+	src := []byte("def review(r):\n    ticket = r.commits[0].trailers[\"Ticket\"]\n    return []\n")
+	_, runErr := policyscript.Run(context.Background(), src, policyscript.Input{ID: "R1", Change: policyscript.Change{Commits: []policyscript.Commit{{Subject: "x", Trailers: map[string][]string{}}}}})
+	if runErr == nil {
+		t.Fatal("the script ran")
+	}
+	broken := ApprovalStatus{Code: CodePolicyInvalid, ScriptFailed: true, Invalid: runErr.Error(), InvalidErr: runErr}
+	n := broken.Needs()[0]
+	if n.Name != "Landing policy broken" || !strings.HasPrefix(n.Key, ".gitstack/policy.star:2:") || !strings.Contains(n.Detail, "Ticket") ||
+		n.Source == nil || n.Source.Line != 2 || !n.Source.Base || n.Source.Text != `    ticket = r.commits[0].trailers["Ticket"]` {
+		t.Fatalf("broken policy need = %+v source %+v", n, n.Source)
+	}
+	self := selfCheck(runErr).asNeed()
+	if self.Name != "Policy script fails" || !self.Block || self.Source == nil || self.Source.Base {
+		t.Fatalf("self-check need = %+v", self)
 	}
 }
 
@@ -199,9 +246,9 @@ func TestScriptListsAtMostTwenty(t *testing.T) {
 		blocks, lgtms int
 		last          Need
 	}{
-		{"blocks past the cap", 25, 2, Need{"and 8 more", true}},
-		{"only LGTM needs past the cap", 19, 5, Need{"and 5 more", false}},
-		{"20 fit", 18, 2, Need{"lgtm 1", false}},
+		{"blocks past the cap", 25, 2, Need{Text: "and 8 more", Name: "8 more", Block: true}},
+		{"only LGTM needs past the cap", 19, 5, Need{Text: "and 5 more", Name: "5 more"}},
+		{"20 fit", 18, 2, Need{Text: "lgtm 1", Name: "Lgtm 1"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			st := ApprovalStatus{Code: CodePolicyBlocked, Script: true, Unmet: unmet(tt.blocks, tt.lgtms)}
@@ -209,7 +256,7 @@ func TestScriptListsAtMostTwenty(t *testing.T) {
 			if len(got) != maxListed || got[maxListed-1] != tt.last {
 				t.Fatalf("Needs = %d lines ending %+v; want %d ending %+v", len(got), got[len(got)-1], maxListed, tt.last)
 			}
-			if got[0] != (Need{"block 0", true}) {
+			if got[0] != (Need{Text: "block 0", Name: "Block 0", Block: true}) {
 				t.Fatalf("first need = %+v", got[0])
 			}
 		})
@@ -218,7 +265,7 @@ func TestScriptListsAtMostTwenty(t *testing.T) {
 	for i := range 30 {
 		res.Requirements = append(res.Requirements, policyscript.Requirement{Kind: policyscript.KindWarn, Message: fmt.Sprintf("w%d", i)})
 	}
-	if w := warnings(res); len(w) != maxListed || w[maxListed-1] != "and 11 more warnings" {
+	if w, ns := warnings(res); len(w) != maxListed || w[maxListed-1] != "and 11 more warnings" || ns[maxListed-1].Name != "11 more warnings" {
 		t.Fatalf("warnings = %q", w)
 	}
 }

@@ -247,7 +247,7 @@ templ stackOverviewRow(data StackOverviewData, r StackOverviewReview) {
 				<button type="button" class="c__so-chipbtn" aria-describedby={ stackOverviewCardID(r.Row.ReviewID) } data-testid="stack-overview-chip">
 					@statusChip(r.Row.ReviewID, r.Chip, stackOverviewChipLabel(r), r.Row.ReviewID+", "+stackOverviewChipLabel(r), "")
 				</button>
-				<div id={ stackOverviewCardID(r.Row.ReviewID) } class="rv-pop rv-gates c__so-card" role="tooltip" data-so-card={ r.Row.ReviewID } data-testid="stack-overview-card"></div>
+				<div id={ stackOverviewCardID(r.Row.ReviewID) } class="rv-pop rv-sp c__so-card" role="tooltip" data-so-card={ r.Row.ReviewID } data-testid="stack-overview-card"></div>
 			} else {
 				@statusChip(r.Row.ReviewID, r.Chip, stackOverviewChipLabel(r), r.Row.ReviewID+", "+stackOverviewChipLabel(r), "")
 			}

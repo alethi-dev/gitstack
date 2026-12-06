@@ -637,7 +637,7 @@ describe("ActionPanel: a lane's contributor", () => {
     mount(laneAgg(caps, notRun), storeServing(laneAgg(caps, notRun)).store);
     expect(headline()).toHaveTextContent("Waiting on maintainer");
     expect(headline()).toHaveClass("is-wait");
-    expect(screen.getByTestId("gate-checks").querySelector(".n")).toHaveClass("is-wait");
+    expect(screen.getByTestId("gate-checks")).toHaveClass("is-wait");
     expect(rowState("build-and-test")).toBe("not run");
     expect(action("approve-ci")).toBeNull();
     expect(action("cancel-ci")).toBeNull();
