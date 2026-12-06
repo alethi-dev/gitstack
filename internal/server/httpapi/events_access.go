@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"math/rand/v2"
 	"net/http"
 	"time"
@@ -53,9 +54,7 @@ func (s *Server) eventsLifetime() time.Duration {
 // streamReadable reports whether the caller of r, an event stream on repo,
 // may still read it, judged as the stream's open was:
 //
-//   - the credential r carried still signs in: its device token still
-//     resolves, or its session still exists, to a user who is not
-//     disabled; an anonymous caller stays anonymous;
+//   - the caller still signs in as they did (streamCaller);
 //   - the repo is still registered under its name with the same id (a
 //     repo deleted and created again under the name is another repo);
 //   - that user may read it (authz.CanRead).
@@ -66,6 +65,23 @@ func (s *Server) eventsLifetime() time.Duration {
 // is authorized as any request is.
 func (s *Server) streamReadable(r *http.Request, repo *registry.Repo) bool {
 	ctx := reqmemo.With(r.Context())
+	u, ok := s.streamCaller(ctx, r)
+	if !ok {
+		return false
+	}
+	now, ok := s.repos.Get(ctx, repo.Namespace, repo.Name)
+	if !ok || now.ID != repo.ID {
+		return false
+	}
+	return authz.CanRead(u, now)
+}
+
+// streamCaller is who the caller of r, an event stream, is now, read with
+// ctx: ok while the credential r carried still signs in, its device token
+// still resolving or its session still existing, to the same user, who is
+// not disabled. The user comes with their org memberships read afresh. An
+// anonymous caller stays anonymous (nil, true).
+func (s *Server) streamCaller(ctx context.Context, r *http.Request) (*users.User, bool) {
 	var u *users.User
 	via, _ := r.Context().Value(ctxKeyAuthVia).(string)
 	switch via {
@@ -75,45 +91,39 @@ func (s *Server) streamReadable(r *http.Request, repo *registry.Repo) bool {
 			_, token, _ = r.BasicAuth()
 		}
 		if token == "" || integrations.IsToken(token) {
-			return false
+			return nil, false
 		}
 		d, ok := s.devices.ByTokenHash(ctx, auth.HashToken(token))
 		if !ok {
-			return false
+			return nil, false
 		}
 		if u, ok = s.users.ByULID(ctx, d.UserULID); !ok {
-			return false
+			return nil, false
 		}
 	case "cookie":
 		c, err := r.Cookie(sessions.CookieName)
 		if err != nil || c.Value == "" {
-			return false
+			return nil, false
 		}
 		sess, ok, err := s.sessions.Lookup(ctx, c.Value)
 		if err != nil || !ok || sess.Recovery() {
-			return false
+			return nil, false
 		}
 		if u, ok = s.users.ByULID(ctx, sess.UserULID); !ok {
-			return false
+			return nil, false
 		}
 	case "anonymous":
+		return nil, true
 	default:
 		// No other credential opens a stream (an integration token is
 		// refused on this route).
-		return false
+		return nil, false
 	}
-	if u != nil {
-		if u.Disabled {
-			return false
-		}
-		if was := ctxUser(r); was == nil || was.ULID != u.ULID {
-			return false
-		}
-		u = s.withOrgMemberships(ctx, u)
+	if u.Disabled {
+		return nil, false
 	}
-	now, ok := s.repos.Get(ctx, repo.Namespace, repo.Name)
-	if !ok || now.ID != repo.ID {
-		return false
+	if was := ctxUser(r); was == nil || was.ULID != u.ULID {
+		return nil, false
 	}
-	return authz.CanRead(u, now)
+	return s.withOrgMemberships(ctx, u), true
 }

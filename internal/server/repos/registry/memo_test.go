@@ -147,7 +147,7 @@ func TestMemoizedDecoratorsSortEveryMethod(t *testing.T) {
 		[]string{"Create", "SetVisibility", "SetGitHubLink", "SetGitHubMirrorStatus", "SetGitHubStats",
 			"SetGitHubMirrorRefStatus", "DeleteGitHubMirrorRefStatus", "Delete", "SetGrant", "RemoveGrant",
 			"SetTagline", "SetIcon", "Rename", "SetArchived", "ReleaseTakenOver"},
-		[]string{"List", "ListChecked", "ListByNamespace", "ListGitHubMirrorRefStatus", "Icon", "Redirect", "TakenOver"},
+		[]string{"List", "ListChecked", "ListByNamespace", "ListGitHubMirrorRefStatus", "Icon", "Redirect", "TakenOver", "ByIDs"},
 	)
 	if got := methodsOf[Store](); !slices.Equal(got, repoMethods) {
 		t.Fatalf("Store's methods = %v; the memo sorts %v", got, repoMethods)

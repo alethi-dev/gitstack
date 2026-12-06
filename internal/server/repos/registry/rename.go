@@ -83,6 +83,31 @@ func (s *SQLiteStore) byIDChecked(ctx context.Context, id string) (*Repo, bool, 
 	return r, ok, nil
 }
 
+// ByIDs implements Store: one query for every id.
+func (s *SQLiteStore) ByIDs(ctx context.Context, ids []string) ([]Repo, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := s.q.ListReposWithGrantsByIDs(ctx, db.TextList(ids))
+	if err != nil {
+		return nil, err
+	}
+	var out []Repo
+	for start := 0; start < len(rows); {
+		end := start + 1
+		for end < len(rows) && rows[end].Repo.ID == rows[start].Repo.ID {
+			end++
+		}
+		group := rows[start:end]
+		r, _ := repoWithGrants(len(group), func(i int) (db.Repo, sql.NullString, sql.NullString) {
+			return group[i].Repo, group[i].GrantUserUlid, group[i].GrantRole
+		}, false)
+		out = append(out, *r)
+		start = end
+	}
+	return out, nil
+}
+
 // Rename implements Store, in one transaction: the row's new name, the
 // old name's redirect, and the take-over of any redirect newName held.
 func (s *SQLiteStore) Rename(ctx context.Context, id, newName, when string) error {

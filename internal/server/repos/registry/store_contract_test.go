@@ -119,6 +119,33 @@ func runStoreContract(t *testing.T, newStore func(t *testing.T) Store) {
 		}
 	})
 
+	t.Run("ByIDs", func(t *testing.T) {
+		s := newStore(t)
+		ctx := context.Background()
+		_ = s.Create(ctx, r)
+		other := Repo{
+			ID:        repotest.ID("carol", "other"),
+			Namespace: "carol", Name: "other",
+			OwnerULID: "01J000000000000000000000B0",
+			CreatedAt: r.CreatedAt, Visibility: VisibilityPublic,
+		}
+		_ = s.Create(ctx, other)
+		got, err := s.ByIDs(ctx, []string{r.ID, other.ID, repotest.ID("ghost", "gone")})
+		if err != nil {
+			t.Fatalf("ByIDs: %v", err)
+		}
+		byID := map[string]Repo{}
+		for _, rec := range got {
+			byID[rec.ID] = rec
+		}
+		if len(got) != 2 || byID[r.ID].QualifiedName() != "alice/site" || byID[other.ID].QualifiedName() != "carol/other" {
+			t.Fatalf("ByIDs = %+v; want alice/site and carol/other", got)
+		}
+		if none, err := s.ByIDs(ctx, nil); err != nil || len(none) != 0 {
+			t.Errorf("ByIDs(nil) = %+v, %v; want none", none, err)
+		}
+	})
+
 	t.Run("ListIsCopy", func(t *testing.T) {
 		s := newStore(t)
 		_ = s.Create(context.Background(), r)

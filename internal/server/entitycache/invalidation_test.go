@@ -618,8 +618,9 @@ func TestWriteCasesCoverEveryWrite(t *testing.T) {
 		{"registry.Store", reflect.TypeFor[registry.Store](),
 			[]string{"Get", "ByGitHubRepoID", "ByID"},
 			// Icon reads repo_icons and the redirect reads repo_redirects,
-			// which no cached lookup reads.
-			[]string{"List", "ListChecked", "ListByNamespace", "ListGitHubMirrorRefStatus", "Icon", "Redirect", "TakenOver"},
+			// which no cached lookup reads; ByIDs is fresh by design (an
+			// event stream's access recheck).
+			[]string{"List", "ListChecked", "ListByNamespace", "ListGitHubMirrorRefStatus", "Icon", "Redirect", "TakenOver", "ByIDs"},
 			[]string{"Create", "SetVisibility", "SetGitHubLink", "SetGitHubMirrorStatus", "SetGitHubStats",
 				"Delete", "SetGrant", "RemoveGrant", "SetTagline", "SetIcon", "Rename", "SetArchived", "ReleaseTakenOver"},
 			[]string{"SetGitHubMirrorRefStatus", "DeleteGitHubMirrorRefStatus"}},

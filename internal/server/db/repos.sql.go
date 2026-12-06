@@ -605,6 +605,77 @@ func (q *Queries) ListReposByNamespace(ctx context.Context, namespace string) ([
 	return items, nil
 }
 
+const listReposWithGrantsByIDs = `-- name: ListReposWithGrantsByIDs :many
+SELECT r.namespace, r.name, r.owner_ulid, r.created_at, r.visibility, r.default_branch, r.gh_owner, r.gh_repo, r.gh_repo_id, r.gh_installation_id, r.gh_mirror_enabled, r.gh_last_mirror_ref, r.gh_last_mirror_sha, r.gh_last_mirror_at, r.gh_last_mirror_error, r.allow_merge_commit, r.allow_squash_merge, r.allow_rebase_merge, r.id, r.gh_stars, r.gh_public, r.gh_stats_at, r.ci_integrations, r.issue_counter, r.tagline, r.icon_version, r.archived_at, r.archived_by, g.user_ulid AS grant_user_ulid, g.role AS grant_role
+FROM repos AS r
+LEFT JOIN repo_grants AS g ON g.namespace = r.namespace AND g.name = r.name
+    AND g.user_ulid IN (SELECT u.ulid FROM users AS u)
+WHERE r.id = ANY(ARRAY(SELECT json_array_elements_text($1::json)))
+ORDER BY r.id, g.user_ulid
+`
+
+type ListReposWithGrantsByIDsRow struct {
+	Repo          Repo
+	GrantUserUlid sql.NullString
+	GrantRole     sql.NullString
+}
+
+// The repos whose ids the list names, each with its grants: one row a
+// grant, and one row with null grant columns for a repo with none.
+func (q *Queries) ListReposWithGrantsByIDs(ctx context.Context, ids TextList) ([]ListReposWithGrantsByIDsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listReposWithGrantsByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListReposWithGrantsByIDsRow{}
+	for rows.Next() {
+		var i ListReposWithGrantsByIDsRow
+		if err := rows.Scan(
+			&i.Repo.Namespace,
+			&i.Repo.Name,
+			&i.Repo.OwnerULID,
+			&i.Repo.CreatedAt,
+			&i.Repo.Visibility,
+			&i.Repo.DefaultBranch,
+			&i.Repo.GHOwner,
+			&i.Repo.GHRepo,
+			&i.Repo.GHRepoID,
+			&i.Repo.GHInstallationID,
+			&i.Repo.GHMirrorEnabled,
+			&i.Repo.GHLastMirrorRef,
+			&i.Repo.GHLastMirrorSHA,
+			&i.Repo.GHLastMirrorAt,
+			&i.Repo.GHLastMirrorError,
+			&i.Repo.AllowMergeCommit,
+			&i.Repo.AllowSquashMerge,
+			&i.Repo.AllowRebaseMerge,
+			&i.Repo.ID,
+			&i.Repo.GHStars,
+			&i.Repo.GHPublic,
+			&i.Repo.GHStatsAt,
+			&i.Repo.CIIntegrations,
+			&i.Repo.IssueCounter,
+			&i.Repo.Tagline,
+			&i.Repo.IconVersion,
+			&i.Repo.ArchivedAt,
+			&i.Repo.ArchivedBy,
+			&i.GrantUserUlid,
+			&i.GrantRole,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const releaseRepoRedirectsOf = `-- name: ReleaseRepoRedirectsOf :exec
 UPDATE repo_redirects SET taken_by = ''
 WHERE taken_by IN (SELECT r.id FROM repos AS r WHERE r.namespace = $1::text AND r.name = $2::text)

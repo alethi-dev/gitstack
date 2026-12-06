@@ -97,6 +97,16 @@ LEFT JOIN repo_grants AS g ON g.namespace = r.namespace AND g.name = r.name
 WHERE r.id = $1
 ORDER BY g.user_ulid;
 
+-- name: ListReposWithGrantsByIDs :many
+-- The repos whose ids the list names, each with its grants: one row a
+-- grant, and one row with null grant columns for a repo with none.
+SELECT sqlc.embed(r), g.user_ulid AS grant_user_ulid, g.role AS grant_role
+FROM repos AS r
+LEFT JOIN repo_grants AS g ON g.namespace = r.namespace AND g.name = r.name
+    AND g.user_ulid IN (SELECT u.ulid FROM users AS u)
+WHERE r.id = ANY(ARRAY(SELECT json_array_elements_text(sqlc.arg(ids)::json)))
+ORDER BY r.id, g.user_ulid;
+
 -- RenameRepo renames the repo with id within its namespace. The tables
 -- keyed by name follow it through their ON UPDATE CASCADE.
 -- name: RenameRepo :execrows

@@ -54,6 +54,7 @@ func (f *fakeRepos) SetGitHubStats(ctx context.Context, _, _ string, _ int, _ bo
 func (f *fakeRepos) DeleteGitHubMirrorRefStatus(ctx context.Context, _, _, _ string) error {
 	panic("unused")
 }
+func (f *fakeRepos) ByIDs(context.Context, []string) ([]registry.Repo, error) { panic("unused") }
 func (f *fakeRepos) ListGitHubMirrorRefStatus(ctx context.Context, _, _ string) ([]registry.MirrorRefStatus, error) {
 	panic("unused")
 }

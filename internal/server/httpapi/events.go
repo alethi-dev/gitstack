@@ -78,11 +78,33 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	busTopics := make([]string, len(topics))
-	for i, t := range topics {
-		busTopics[i] = t.bus
-	}
+	s.serveEventStream(w, r, eventStream{
+		topics: topics,
+		hello:  helloPayload,
+		recheck: func(topics []streamTopic) ([]streamTopic, bool) {
+			return topics, s.streamReadable(r, repoRec)
+		},
+	})
+}
 
+// eventStream is what one open event stream follows: its topics, the
+// hello it opens with, and how it rechecks its caller's access.
+type eventStream struct {
+	topics []streamTopic
+	hello  any
+	// recheck runs every eventsRecheckEvery with the topics the stream
+	// still follows, and returns those its caller may still hear; false
+	// ends the stream. A topic it leaves out delivers nothing more.
+	recheck func(topics []streamTopic) ([]streamTopic, bool)
+}
+
+// serveEventStream serves st as text/event-stream until the caller goes,
+// the server shuts down, the stream's lifetime (eventsLifetime) ends, or a
+// recheck ends it: a `hello` with st.hello, then each event the bus
+// dispatches on a topic the stream still follows, its JSON payload tagged
+// with the names of the topics it matched (tagEventTopics), and a
+// keepalive comment every 30s. Disconnect releases the bus subscription.
+func (s *Server) serveEventStream(w http.ResponseWriter, r *http.Request, st eventStream) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		writeErr(w, 500, "sse_unsupported", "ResponseWriter does not support flushing")
@@ -100,6 +122,11 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	default:
 	}
 
+	topics := st.topics
+	busTopics := make([]string, len(topics))
+	for i, t := range topics {
+		busTopics[i] = t.bus
+	}
 	sub := s.bus.Subscribe(busTopics...)
 	defer sub.Close()
 
@@ -109,7 +136,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(200)
 
-	writeSSEEvent(w, flusher, "hello", helloPayload)
+	writeSSEEvent(w, flusher, "hello", st.hello)
 
 	// Keepalive comments every 30s prevent intermediaries from closing the
 	// idle stream. SSE clients ignore lines starting with ':'.
@@ -135,14 +162,20 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		case <-lifetime.C:
 			return
 		case <-recheck.C:
-			if !s.streamReadable(r, repoRec) {
+			if topics, ok = st.recheck(topics); !ok {
 				return
 			}
 		case ev, ok := <-sub.Ch():
 			if !ok {
 				return
 			}
-			payload := tagEventTopics(ev.Payload, matchedTopics(topics, ev.Topics))
+			// The subscription is never narrowed, so a topic a recheck
+			// dropped is filtered here.
+			matched := matchedTopics(topics, ev.Topics)
+			if len(matched) == 0 {
+				continue
+			}
+			payload := tagEventTopics(ev.Payload, matched)
 			if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev.Name, payload); err != nil {
 				return
 			}
@@ -153,8 +186,10 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 // streamTopic is one topic of a stream: bus is what it subscribes to, keyed
 // by the repo's id; wire is what the client calls it, keyed by the repo's
-// name, which tags the events it hears.
-type streamTopic struct{ bus, wire string }
+// name, which tags the events it hears. A viewer's own stream
+// (handleMeEvents) also records the topic's repo, by id and by its name
+// at the open, for its rechecks.
+type streamTopic struct{ bus, wire, repoID, repo string }
 
 // parseEventTopics resolves the repo=, review=, and branch= params into
 // topics (deduped, in request order) and the hello payload. On a bad
@@ -168,7 +203,7 @@ func parseEventTopics(w http.ResponseWriter, q url.Values, repoID, repoQual stri
 		}
 	}
 	if q.Get("repo") == "1" {
-		add(streamTopic{events.RepoTopic(repoID), "repo:" + repoQual})
+		add(streamTopic{bus: events.RepoTopic(repoID), wire: "repo:" + repoQual})
 	}
 	for _, raw := range q["review"] {
 		reviewID := strings.TrimSpace(raw)
@@ -180,7 +215,7 @@ func parseEventTopics(w http.ResponseWriter, q url.Values, repoID, repoQual stri
 			writeErr(w, 400, "invalid_review", "review_id must match ^R[0-9]+$")
 			return nil, nil, false
 		}
-		add(streamTopic{events.ReviewTopic(repoID, canon), "review:" + repoQual + ":" + canon})
+		add(streamTopic{bus: events.ReviewTopic(repoID, canon), wire: "review:" + repoQual + ":" + canon})
 	}
 	for _, raw := range q["branch"] {
 		branch := strings.TrimSpace(raw)
@@ -191,7 +226,7 @@ func parseEventTopics(w http.ResponseWriter, q url.Values, repoID, repoQual stri
 			writeErr(w, 400, "invalid_branch", "branch contains disallowed characters")
 			return nil, nil, false
 		}
-		add(streamTopic{events.BranchTopic(repoID, branch), "branch:" + repoQual + ":" + branch})
+		add(streamTopic{bus: events.BranchTopic(repoID, branch), wire: "branch:" + repoQual + ":" + branch})
 	}
 	if len(topics) == 0 {
 		writeErr(w, 400, "invalid_review", "review=R<n>, branch=<name>, or repo=1 required")

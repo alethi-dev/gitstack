@@ -9,6 +9,10 @@ type Store interface {
 	// ByID reads the repo whose id is id (Repo.ID), with its grants,
 	// whatever its name is now.
 	ByID(ctx context.Context, id string) (*Repo, bool)
+	// ByIDs reads the repos whose ids are in ids, with their grants, in
+	// one read that is never cached: ids no repo has are left out, and a
+	// failed read is an error, never "no repos". The order is unspecified.
+	ByIDs(ctx context.Context, ids []string) ([]Repo, error)
 	ByGitHubRepoID(ctx context.Context, repoID int64) (*Repo, bool)
 	List(ctx context.Context) []Repo
 	// ListChecked is List with the read error surfaced, for callers that

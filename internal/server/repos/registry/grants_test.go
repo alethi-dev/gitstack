@@ -41,7 +41,11 @@ func TestGrantsFillRecords(t *testing.T) {
 	}
 	got, _ := s.Get(context.Background(), "olivia", "app")
 	listed := s.List(context.Background())
-	for _, rec := range []Repo{*got, listed[0]} {
+	byIDs, err := s.ByIDs(context.Background(), []string{repotest.ID("olivia", "app")})
+	if err != nil || len(byIDs) != 1 {
+		t.Fatalf("ByIDs = %+v, %v", byIDs, err)
+	}
+	for _, rec := range []Repo{*got, listed[0], byIDs[0]} {
 		if !slices.Equal(rec.OwnerCollabs, []string{"A1"}) || len(rec.WriteCollabs) != 0 || !slices.Equal(rec.ReadCollabs, []string{"B1"}) {
 			t.Fatalf("grants = %+v", rec)
 		}
