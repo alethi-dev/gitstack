@@ -41,6 +41,11 @@ import (
 //	{"request": "01J...", "name": "triage", "outcome": "pass", "labels": ["docs-only"],
 //	 "findings": [{"key": "...", "severity": "high", "path": "db/query.go", "line": 42, "message": "...", "detail": "..."}]}
 //
+// A GitHub builder's workflow posts with its run's GitHub Actions OIDC
+// token instead of a builder token (checks_api_oidc.go), for the one
+// request its run answers (403 oidc_mismatch otherwise); a GitHub
+// builder's own token is refused (403 oidc_required).
+//
 // The request must be the token's builder's, on this commit, and list the
 // check (404, 409 otherwise); labels the request did not declare are
 // dropped, text is cleaned, and over the limits is 422 (or 429 past 20
@@ -94,10 +99,33 @@ func (s *Server) handleChecksAPI(w http.ResponseWriter, r *http.Request) {
 	default:
 		rec := ctxRepo(r)
 		p, _ := principalOf(r, rec)
-		in, ok, err := s.integrations.Get(r.Context(), p.IntegrationID)
-		if err != nil || !ok {
-			writeErr(w, 403, "forbidden", "the token's integration is gone")
-			return
+		var in integrations.Integration
+		var err error
+		if p.Actions != nil {
+			if req.Request == "" {
+				writeErr(w, 422, "invalid_check", "a GitHub Actions token answers a check request: name it in request")
+				return
+			}
+			if in, err = s.actionsPostBuilder(r.Context(), rec, *p.Actions, req.Request); err != nil {
+				var refusal *resultRefusal
+				if errors.As(err, &refusal) {
+					writeErr(w, refusal.Status, refusal.Code, refusal.Msg)
+				} else {
+					writeInternalErr(r.Context(), w, "checks_api", err)
+				}
+				return
+			}
+		} else {
+			got, ok, err := s.integrations.Get(r.Context(), p.IntegrationID)
+			if err != nil || !ok {
+				writeErr(w, 403, "forbidden", "the token's integration is gone")
+				return
+			}
+			if got.Kind == checks.KindGitHub {
+				writeErr(w, 403, "oidc_required", "a GitHub builder's workflow reports with its run's GitHub Actions OIDC token, not the builder's token")
+				return
+			}
+			in = got
 		}
 		// A commit GitStack sent a build request for is in the repo: the
 		// request came from a ref move or a review tip. So a webhook

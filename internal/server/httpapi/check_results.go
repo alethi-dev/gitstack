@@ -9,6 +9,7 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/policyscript"
+	"github.com/alethi-dev/gitstack/internal/server/checkplan"
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/cirequests"
 	"github.com/alethi-dev/gitstack/internal/server/connect"
@@ -18,6 +19,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 )
 
 // Results that answer check requests
@@ -357,27 +359,42 @@ const maxReviewRequests = 200
 
 // ReviewCheckResults is what review(r) reads as r.checks for review
 // reviewID of rec at tip sha: for each check a per-review request on the
-// review's diff at sha listed, the newest such request's result
-// (findings.ScriptResult), its findings' dismissals filled in (a
+// review's diff at sha listed, from a builder pins names for it, the
+// newest such request's result (findings.ScriptResult), its findings'
+// dismissals filled in (a
 // dismissal applies while the flagged line's text at sha is unchanged:
 // LineReader). A request on an earlier tip whose diff every push since
 // kept (only rebases followed, the rule LGTMs follow: sameDiffTips)
 // counts as one on sha, so a rebase keeps the results. A check no such
 // request lists is absent (policyscript.CheckNone to the caller).
-func (s *Server) ReviewCheckResults(ctx context.Context, rec *registry.Repo, reviewID, sha string, handleOf func(ulid string) string) (map[string]policyscript.CheckResult, error) {
-	out, _, err := s.reviewCheckResults(ctx, rec, reviewID, sha, handleOf)
+//
+// pins are the builders the base branch's policy.star names for each
+// per-review check (reviewpolicy.CheckPins). A request a review's own
+// policy.star made of another builder for the same name (an advisory
+// check, decision 17) is newer but never read here: otherwise a review
+// could replace the result its base's script judges it by. pins is
+// called only when the review has a request.
+func (s *Server) ReviewCheckResults(ctx context.Context, rec *registry.Repo, reviewID, sha string, pins func() reviewpolicy.CheckPins, handleOf func(ulid string) string) (map[string]policyscript.CheckResult, error) {
+	out, _, err := s.reviewCheckResults(ctx, rec, reviewID, sha, pins, handleOf)
 	return out, err
 }
 
 // reviewCheckResults is ReviewCheckResults, and for each check the id of
 // the builder whose request its result answers.
-func (s *Server) reviewCheckResults(ctx context.Context, rec *registry.Repo, reviewID, sha string, handleOf func(ulid string) string) (map[string]policyscript.CheckResult, map[string]string, error) {
+func (s *Server) reviewCheckResults(ctx context.Context, rec *registry.Repo, reviewID, sha string, pins func() reviewpolicy.CheckPins, handleOf func(ulid string) string) (map[string]policyscript.CheckResult, map[string]string, error) {
 	out := map[string]policyscript.CheckResult{}
 	builders := map[string]string{}
-	if s.ciRequests == nil || s.checkResults() == nil || rec == nil {
+	if s.ciRequests == nil || s.checkResults() == nil || rec == nil || pins == nil {
 		return out, builders, nil
 	}
 	reqs, err := s.ciRequests.CheckRequestsForReview(ctx, rec.ID, reviewID, maxReviewRequests)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(reqs) == 0 {
+		return out, builders, nil
+	}
+	pinned, err := s.pinnedBuilders(ctx, rec, pins())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -396,6 +413,9 @@ func (s *Server) reviewCheckResults(ctx context.Context, rec *registry.Repo, rev
 		}
 		used := false
 		for _, c := range r.Checks {
+			if !slices.Contains(pinned[c.Name], r.IntegrationID) {
+				continue
+			}
 			if _, ok := newest[c.Name]; !ok {
 				newest[c.Name], used = r, true
 			}
@@ -432,6 +452,29 @@ func (s *Server) reviewCheckResults(ctx context.Context, rec *registry.Repo, rev
 		builders[name] = r.IntegrationID
 	}
 	return out, builders, nil
+}
+
+// pinnedBuilders are pins as builder ids: each check's name to the ids of
+// the builders its by= values name among rec's (checkplan.ResolveBuilder).
+// A by= that names no builder pins nothing. Nil, with no read, for no
+// pins.
+func (s *Server) pinnedBuilders(ctx context.Context, rec *registry.Repo, pins reviewpolicy.CheckPins) (map[string][]string, error) {
+	if len(pins) == 0 || s.integrations == nil {
+		return nil, nil
+	}
+	list, err := s.planBuilders(ctx, rec)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for name, bys := range pins {
+		for _, by := range bys {
+			if id, ok := checkplan.ResolveBuilder(by, list); ok && !slices.Contains(out[name], id) {
+				out[name] = append(out[name], id)
+			}
+		}
+	}
+	return out, nil
 }
 
 // requestFinished reports whether every check r lists has a final result.

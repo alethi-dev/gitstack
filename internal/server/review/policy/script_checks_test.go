@@ -3,6 +3,7 @@ package policy
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/policyscript"
@@ -34,7 +35,7 @@ def review(r):
 	}
 	run := func(cs map[string]policyscript.CheckResult, reads *int) (policyscript.Result, ApprovalStatus) {
 		t.Helper()
-		reader := func() (map[string]policyscript.CheckResult, error) {
+		reader := func(func() CheckPins) (map[string]policyscript.CheckResult, error) {
 			*reads++
 			return cs, nil
 		}
@@ -80,11 +81,57 @@ def review(r):
 	}
 
 	t.Run("a read error is policy_unavailable", func(t *testing.T) {
-		fns := ScriptFuncs(context.Background(), f, rev, change, nil, resolveTest, func() (map[string]policyscript.CheckResult, error) {
+		fns := ScriptFuncs(context.Background(), f, rev, change, nil, resolveTest, func(func() CheckPins) (map[string]policyscript.CheckResult, error) {
 			return nil, errors.New("db down")
 		})
 		if _, err := fns.Script(); !errors.Is(err, ErrChangeUnavailable) {
 			t.Fatalf("Script() = %v; want ErrChangeUnavailable", err)
 		}
 	})
+}
+
+// The reader is handed the builders the base branch's policy.star names
+// for its per-review checks, learned with no r.checks, so a builder a
+// review's own policy.star names never feeds r.checks; with no base
+// script there is nothing to pin.
+func TestScriptFuncsPinChecksToTheBaseScript(t *testing.T) {
+	const src = `
+def review(r):
+    reqs = [check("triage", by = "triage-bot", per = "review", labels = ["docs-only"]), check("build")]
+    if r.checks["triage"].state == "done":
+        reqs.append(check("security", by = "late", per = "review"))
+    else:
+        reqs.extend([check("security", by = "sec", per = "review"), check("security", by = "sec2", per = "review")])
+    return reqs
+`
+	f := fileWith(t, "", src)
+	rev := &store.Review{ReviewID: "R1", AuthorULID: "author", BaseBranch: "main", BranchName: "feat",
+		Patchsets: []store.Patchset{{Num: 1, TipSHA: "tip1"}}}
+	change := func() (ReviewChange, error) {
+		return ReviewChange{Change: policyscript.Change{Key: "R1-pins", Files: []policyscript.File{{Path: "README.md", Status: policyscript.StatusModified}}}}, nil
+	}
+	var got CheckPins
+	fns := ScriptFuncs(context.Background(), f, rev, change, nil, resolveTest, func(pins func() CheckPins) (map[string]policyscript.CheckResult, error) {
+		got = pins()
+		return map[string]policyscript.CheckResult{"triage": {State: policyscript.CheckDone, Outcome: "pass"}}, nil
+	})
+	if _, err := fns.Script(); err != nil {
+		t.Fatal(err)
+	}
+	want := CheckPins{"triage": {"triage-bot"}, "security": {"sec", "sec2"}}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("pins = %v, want %v (the batch check is not pinned)", got, want)
+	}
+	if p := fns.Pins(); fmt.Sprint(p) != fmt.Sprint(want) {
+		t.Fatalf("fns.Pins() = %v, want %v", p, want)
+	}
+
+	none := File{}
+	fns = ScriptFuncs(context.Background(), none, rev, change, nil, resolveTest, func(pins func() CheckPins) (map[string]policyscript.CheckResult, error) {
+		got = pins()
+		return nil, nil
+	})
+	if p := fns.Pins(); len(p) != 0 {
+		t.Fatalf("no base script pinned %v", p)
+	}
 }

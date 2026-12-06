@@ -172,6 +172,9 @@ type Server struct {
 	// ghImportCache holds GitHub's recent answers for the import page
 	// (github_import_listing.go). The zero value is ready to use.
 	ghImportCache githubImportCache
+	// actionsOIDC verifies GitHub builders' Actions tokens on the checks
+	// API (checks_api_oidc.go).
+	actionsOIDC actionsOIDC
 
 	// git is the git side's read operations (code browse JSON and raw
 	// blobs). New reads cfg.RepoRoot in-process; WithGitReads replaces it.

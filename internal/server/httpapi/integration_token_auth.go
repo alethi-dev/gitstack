@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/server/actionsoidc"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
@@ -29,10 +30,13 @@ import (
 // carries no user, so no other gate lets it through.
 
 // integrationPrincipal is the integration token a request authenticated
-// with.
+// with, or for a GitHub builder's post to the checks API, the GitHub
+// Actions token of the run (Actions, with no TokenID or IntegrationID:
+// the checks API picks the builder, actionsPostBuilder).
 type integrationPrincipal struct {
 	TokenID, IntegrationID, RepoID string
 	Token                          integrations.Token
+	Actions                        *actionsoidc.Claims
 }
 
 // Actor is what the token does as: gitserver.IntegrationActorPrefix and

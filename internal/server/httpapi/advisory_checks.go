@@ -5,6 +5,7 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
@@ -21,7 +22,7 @@ import (
 // for a review that is not open, does not change policy.star, or whose
 // scripts fail, and in a repo with no builder.
 func (s *Server) AdvisoryChecks(ctx context.Context, rec *registry.Repo, rev *store.Review) []checkpolicy.Spec {
-	if rev == nil || rev.Status != store.StatusOpen || refs.IsLaneKey(rev.BranchName) || rev.Origin == "github-pr" || !hasBuilders(rec) {
+	if !advisoryAllowed(rec, rev) {
 		return nil
 	}
 	f, err := s.loadPolicyFile(ctx, rec)
@@ -30,4 +31,22 @@ func (s *Server) AdvisoryChecks(ctx context.Context, rec *registry.Repo, rev *st
 	}
 	fns := s.reviewScriptFuncs(ctx, rec, f, rev, func() []string { return nil }, s.onceTouches(ctx, rec, rev))
 	return fns.Advisory(rev)
+}
+
+// advisoryAllowed reports whether rev may have advisory checks
+// (AdvisoryChecks): an open review by a writer, in a repo with a builder.
+func advisoryAllowed(rec *registry.Repo, rev *store.Review) bool {
+	return rev != nil && rev.Status == store.StatusOpen && !refs.IsLaneKey(rev.BranchName) && rev.Origin != "github-pr" && hasBuilders(rec)
+}
+
+// advisoryPins are specs' per-review checks as reviewpolicy.CheckPins:
+// what an advisory finding is read from.
+func advisoryPins(specs []checkpolicy.Spec) reviewpolicy.CheckPins {
+	out := reviewpolicy.CheckPins{}
+	for _, sp := range specs {
+		if sp.Advisory && sp.PerReview() {
+			out[sp.Name] = append(out[sp.Name], sp.Builder)
+		}
+	}
+	return out
 }

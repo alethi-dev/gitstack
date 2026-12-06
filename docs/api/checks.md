@@ -180,7 +180,11 @@ manual run, the mirror, a fork) shows among `optional` and gates nothing.
 its builder again, on the same target with the same labels: a check of
 the review that errored, failed, or stopped without a verdict. With no
 check, `POST .../reviews/{id}/checks/rerun` sends every check that
-errored. Anyone who may push to the stack may rerun.
+errored, advisory ones aside. `?builder=<name>` reruns only that builder's
+row of the named check, such as an advisory check that shares its name
+with the base's. Anyone who may push to the stack may rerun, and on a
+contributor's lane or a fork's pull request only while a writer's CI
+approval stands on the review or one above it.
 
 ```jsonc
 { "review_id": "R12", "reruns": [ { "check": "triage", "builder": "triage-bot", "request": "01JREQ..." } ] }
@@ -191,6 +195,8 @@ errored. Anyone who may push to the stack may rerun.
 | `not_rerunnable` | 409    | Nothing matches: the check has no finished run on the review's tip, or none errored. |
 | `check_request`  | 409    | The builder refused the request (it is broken or gone). |
 | `not_open`       | 409    | The review is not open. |
+| `lane_ci`        | 409    | A contributor's lane with no standing CI approval on its tip: a writer approves it with `gs review ci`. |
+| `pr_ci`          | 409    | A fork's pull request with no standing CI approval on its tip. |
 
 On `GET .../reviews/{id}`, `checks` also carries, under a `policy.star`:
 
@@ -202,7 +208,9 @@ On `GET .../reviews/{id}`, `checks` also carries, under a `policy.star`:
 - `policy_broken` when a check names a builder the repo lacks, and
   `can_add_builder` when the caller owns the repo;
 - `advisory`, the checks a review's own new `policy.star` asks for and the
-  base's does not, requested once it is ready and never gating.
+  base's does not, requested once it is ready and never gating. Their
+  results never reach `r.checks`, which reads each check only from the
+  builder the base's script names.
 
 The aggregate also carries `verdict` (the status bar's words: "Approved",
 "Waiting on triage", "Needs an LGTM", "Policy broken", "2 checks

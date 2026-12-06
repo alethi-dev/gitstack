@@ -82,6 +82,14 @@ func newRepo(ctx context.Context, work, token string) (*repo, error) {
 // remove deletes the repo.
 func (r *repo) remove() { os.RemoveAll(filepath.Dir(r.dir)) }
 
+// gitError is a git command that failed: its exit code and what it said.
+type gitError struct {
+	cmd, msg string
+	code     int
+}
+
+func (e *gitError) Error() string { return fmt.Sprintf("git %s: %s", e.cmd, e.msg) }
+
 // errTooLarge is git output over the cap a read set.
 var errTooLarge = errors.New("git: output over the limit")
 
@@ -128,54 +136,46 @@ func (r *repo) git(ctx context.Context, limit int64, args ...string) ([]byte, er
 		return nil, ctx.Err()
 	}
 	if waitErr != nil {
-		return nil, fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(stderr.String()))
+		ge := &gitError{cmd: args[0], msg: strings.TrimSpace(stderr.String())}
+		var exit *exec.ExitError
+		if errors.As(waitErr, &exit) {
+			ge.code = exit.ExitCode()
+		}
+		return nil, ge
 	}
 	return buf.Bytes(), readErr
 }
 
-// fetch fetches shas from cloneURL, shallow when the server allows it.
-func (r *repo) fetch(ctx context.Context, cloneURL string, depth int, shas ...string) error {
-	args := []string{"fetch", "-q", "--no-tags", "--no-write-fetch-head", "--depth=" + strconv.Itoa(depth), cloneURL}
-	args = append(args, shas...)
-	if _, err := r.git(ctx, 0, args...); err == nil || ctx.Err() != nil {
-		return err
-	}
-	args = append([]string{"fetch", "-q", "--no-tags", "--no-write-fetch-head", cloneURL}, shas...)
-	_, err := r.git(ctx, 0, args...)
-	return err
-}
-
-// fetchDefault fetches sha and the remote's default branch, with their
-// whole history, and answers their merge base: where a bottom review's
-// range starts when its request names no base.
-func (r *repo) fetchDefault(ctx context.Context, cloneURL, sha string) (string, error) {
+// fetchWithDefault fetches shas and the remote's default branch, with
+// their whole history, and answers the default branch's tip.
+func (r *repo) fetchWithDefault(ctx context.Context, cloneURL string, shas ...string) (string, error) {
 	const ref = "refs/check-agent/default"
-	if _, err := r.git(ctx, 0, "fetch", "-q", "--no-tags", "--no-write-fetch-head", cloneURL, sha, "+HEAD:"+ref); err != nil {
+	args := append([]string{"fetch", "-q", "--no-tags", "--no-write-fetch-head", cloneURL}, shas...)
+	if _, err := r.git(ctx, 0, append(args, "+HEAD:"+ref)...); err != nil {
 		return "", err
-	}
-	out, err := r.git(ctx, 0, "merge-base", ref, sha)
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(out)), nil
-}
-
-// fetchDefaultTip fetches the remote's default branch and answers its tip.
-func (r *repo) fetchDefaultTip(ctx context.Context, cloneURL string) (string, error) {
-	const ref = "refs/check-agent/default"
-	if _, err := r.git(ctx, 0, "fetch", "-q", "--no-tags", "--no-write-fetch-head", "--depth=1", cloneURL, "+HEAD:"+ref); err != nil {
-		if ctx.Err() != nil {
-			return "", ctx.Err()
-		}
-		if _, err := r.git(ctx, 0, "fetch", "-q", "--no-tags", "--no-write-fetch-head", cloneURL, "+HEAD:"+ref); err != nil {
-			return "", err
-		}
 	}
 	out, err := r.git(ctx, 0, "rev-parse", "--verify", ref+"^{commit}")
 	if err != nil {
 		return "", err
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+// mergeBase is a and b's merge base; ok false when they share no history.
+func (r *repo) mergeBase(ctx context.Context, a, b string) (string, bool, error) {
+	out, err := r.git(ctx, 0, "merge-base", a, b)
+	if err != nil {
+		if ctx.Err() != nil {
+			return "", false, ctx.Err()
+		}
+		// git merge-base exits 1, saying nothing, when there is none.
+		var ge *gitError
+		if errors.As(err, &ge) && ge.code == 1 && ge.msg == "" {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+	return strings.TrimSpace(string(out)), true, nil
 }
 
 // blob is the file at path in commit sha, at most limit bytes; ok false

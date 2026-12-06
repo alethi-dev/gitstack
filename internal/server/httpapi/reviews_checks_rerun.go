@@ -4,14 +4,17 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/alethi-dev/gitstack/internal/reviewid"
 	"github.com/alethi-dev/gitstack/internal/server/connect"
+	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
+	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
@@ -25,7 +28,14 @@ import (
 // pass (errored, failed, or stopped without a verdict), or every errored
 // one. Each goes back to its builder through RequestChecks, on the same
 // target with the same labels. Whoever may push to the stack may rerun
-// (requireWriteOrOwnLane), agent tokens included.
+// (requireWriteOrOwnLane), agent tokens included. A contributor's lane or
+// a pull request from a fork reruns only on the standing CI approval the
+// planner asks for (approvedReady): 409 lane_ci or pr_ci otherwise.
+//
+// ?builder=<name> reruns only that builder's row of the named check: a
+// review's advisory check (decision 17) may share a name with the base's,
+// and its Rerun sends only its own builder's request. Rerun all never
+// reruns an advisory check.
 //
 // The answer lists each rerun: the check, its builder and the new
 // request's id. 409 not_rerunnable when nothing matches.
@@ -52,6 +62,17 @@ func (s *Server) handleReviewsCheckRerun(w http.ResponseWriter, r *http.Request)
 		writeErr(w, 409, "not_open", reviewID+" is not open")
 		return
 	}
+	switch approved, err := s.rerunApproved(ctx, rec, rev); {
+	case err != nil:
+		writeInternalErr(ctx, w, "lane_ci_approval", err)
+		return
+	case !approved && rev.Origin == githubinbound.OriginGitHubPR:
+		writeErr(w, 409, "pr_ci", prCIMsg)
+		return
+	case !approved:
+		writeErr(w, 409, "lane_ci", laneCIMsg)
+		return
+	}
 	policy, err := s.reviewChecksPolicy(ctx, rec, rev)
 	if err != nil {
 		writeInternalErr(ctx, w, "landing_policy", err)
@@ -63,7 +84,7 @@ func (s *Server) handleReviewsCheckRerun(w http.ResponseWriter, r *http.Request)
 		writeInternalErr(ctx, w, "checks_state", err)
 		return
 	}
-	rows := rerunRows(checkpolicy.EvaluateRequested(policy, br, tip), name, reviewID)
+	rows := rerunRows(checkpolicy.EvaluateRequested(policy, br, tip), name, r.URL.Query().Get("builder"), reviewID)
 	if len(rows) == 0 {
 		msg := "no check of " + reviewID + " errored"
 		if name != "" {
@@ -85,15 +106,42 @@ func (s *Server) handleReviewsCheckRerun(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, 202, map[string]any{"review_id": reviewID, "reruns": reruns})
 }
 
+// rerunApproved reports whether rev's checks may be sent again: any
+// review's may, but a contributor's lane's or a fork's pull request's run
+// code nobody in the repo wrote, so only as far as a maintainer's CI
+// approval stands on the stack (approvedReady), as the planner asks for
+// them.
+func (s *Server) rerunApproved(ctx context.Context, rec *registry.Repo, rev *store.Review) (bool, error) {
+	if !refs.IsLaneKey(rev.BranchName) && rev.Origin != githubinbound.OriginGitHubPR {
+		return true, nil
+	}
+	rs, err := s.reviewWrites.ReadyReviews(ctx, repoID(rec), rev.BranchName)
+	if err != nil {
+		return false, err
+	}
+	revs := make([]*store.Review, len(rs.Reviews))
+	for i := range rs.Reviews {
+		revs[i] = &rs.Reviews[i]
+	}
+	n, _, err := s.approvedReady(ctx, rec, rev.BranchName, revs, len(revs))
+	if err != nil {
+		return false, err
+	}
+	i := slices.IndexFunc(revs, func(r *store.Review) bool { return r.ReviewID == rev.ReviewID })
+	return i >= 0 && i < n, nil
+}
+
 // rerunRows are the rows of result a rerun sends again: the one named
-// check of reviewID that finished with no pass, or with name "" every
-// errored check.
-func rerunRows(result checkpolicy.Result, name, reviewID string) []checkpolicy.Row {
+// check of reviewID that finished with no pass (only builder's row of it
+// when builder is set), or with name "" every errored check that is not
+// advisory.
+func rerunRows(result checkpolicy.Result, name, builder, reviewID string) []checkpolicy.Row {
 	var rows []checkpolicy.Row
 	for _, row := range result.Rows {
 		switch {
 		case name == "" && row.State == checkpolicy.RowErrored && !row.Advisory:
-		case name != "" && row.Name == name && row.Rerunnable() && (!row.PerReview() || row.Review == reviewID):
+		case name != "" && row.Name == name && row.Rerunnable() && (!row.PerReview() || row.Review == reviewID) &&
+			(builder == "" || row.BuilderName == builder):
 		default:
 			continue
 		}

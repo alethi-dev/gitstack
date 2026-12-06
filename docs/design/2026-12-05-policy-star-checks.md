@@ -222,7 +222,10 @@ cancel is the same envelope with `"event": "cancel"`. Delivery reuses the
 connector (docs/design/2026-10-03-connectors.md).
 
 Results go to the existing checks API with the builder's token, one per
-check, and may be updated (running, then done) through `external_id`:
+check, and may be updated (running, then done) through `external_id`. A
+GitHub builder's workflow posts with its run's GitHub Actions OIDC token
+instead, accepted only for the request that run answers (see Decided
+after the build began):
 
 ```json
 {
@@ -499,9 +502,34 @@ On top of the current stack, landing as one batch:
   (2026-12-05). A GitHub Action that wraps it can come later.
 - A repo with no builder has every `check()` read "policy broken: no
   builder"; reported runs never meet a requirement in any repo.
-- The reference agent reads a check's prompt from the review's base (a
-  push's old commit), never the target, so a review can't rewrite the
-  prompt that judges it. It is Apache-2.0, so people can copy it.
+- The reference agent reads a check's prompt from the default branch, at
+  the merge base of its tip and the commit the change starts from, for
+  every target (2026-12-05). A stacked review's base and a branch's
+  earlier push are the author's own commits, so reading the prompt there
+  let a lower review rewrite the prompt that judges the one above it; a
+  change can never pick the prompt that judges it. `.gitstack/checks/` is
+  not owner-controlled: core GitStack doesn't know the agent's paths. The
+  agent is Apache-2.0, so people can copy it.
+- `r.checks[name]` reads only requests from the builder the base
+  script's `check()` names for that check, learned by running the base
+  script once with no `r.checks` (2026-12-05). An advisory check of the
+  same name from another builder is newer, and reading it let a review
+  replace the result its base judges it by. Advisory findings show on
+  the findings list marked `advisory` and never block, and Rerun takes
+  `?builder=` so an advisory row reruns only its own builder.
+- A GitHub builder's workflow posts labels and findings with its run's
+  GitHub Actions OIDC token, audience the server's URL, never a builder
+  token (2026-12-05). A token stored as an Actions secret reached every
+  workflow in the mirror, a review's, an approved lane's or a fork's, and
+  could pass any open request of the builder, main's push(p) included.
+  The server checks the token against GitHub's JWKS (iss, aud, exp), and
+  takes a post only for the one request whose repository, commit,
+  workflow file and branch (`gitstack/ci/<request id>`) the token names;
+  a push(p) dispatched on main counts only from the run named for its
+  request. GitHub builders' tokens no longer get the `checks` scope, and
+  one given it is refused.
+- Rerun on a contributor's lane or a fork's pull request needs the
+  standing CI approval the planner needs (2026-12-05).
 - `p.pusher` stays the account that moved the ref, the landing account
   for a land, and a land's reviews are `p.reviews`, each with `id` and
   `author`; a direct push has none (2026-12-05).

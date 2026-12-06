@@ -192,8 +192,11 @@ of their checks. See [The ready line](/docs/stacks-and-navigation#the-ready-line
 
 ### Reading results
 
-`r.checks[name]` is the result of a per-review check the script asked for.
-It reads as `state = "none"` until the check is requested, then
+`r.checks[name]` is the result of a per-review check the script asked for,
+from the builder the base branch's `policy.star` names for it. A check a
+review's own `policy.star` asks of another builder under the same name
+never replaces it. It reads as `state = "none"` until the check is
+requested, then
 `requested`, `running`, and finally `done`, `error` (the builder broke or
 timed out) or `cancelled`. Once done it has an `outcome` (`pass`, `fail`
 or `skipped`), the `labels` it reported and its `findings`.

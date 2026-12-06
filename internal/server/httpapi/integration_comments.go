@@ -42,6 +42,10 @@ func (s *Server) requireIntegrationScope(scope string) func(http.Handler) http.H
 			switch {
 			case !ok:
 				writeErr(w, 403, "forbidden", "only an integration token may call this")
+			case p.Actions != nil && scope == integrations.ScopeChecks:
+				// A GitHub Actions run's token: the checks API binds it
+				// to the request its run answers.
+				next.ServeHTTP(w, r)
 			case !p.Token.Has(scope):
 				writeErr(w, 403, "token_scope", "this token lacks the "+scope+" scope")
 			default:

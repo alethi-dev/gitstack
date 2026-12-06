@@ -799,8 +799,8 @@ func (d Deps) reviewChecks(ctx context.Context, r *store.Review) reviewpolicy.Ch
 	if read == nil {
 		return nil
 	}
-	return func() (map[string]policyscript.CheckResult, error) {
-		cs, err := read()
+	return func(pins func() reviewpolicy.CheckPins) (map[string]policyscript.CheckResult, error) {
+		cs, err := read(pins)
 		if len(cs) > 0 && d.checksRead != nil {
 			*d.checksRead = true
 		}

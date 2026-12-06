@@ -40,7 +40,8 @@ func hasBuilders(rec *registry.Repo) bool {
 }
 
 // ScriptCheckReader is rev's reader of r.checks for policy.star
-// (ReviewCheckResults at its latest tip, dismissed findings naming their
+// (ReviewCheckResults at its latest tip, each check's result from the
+// builder the base branch's script names, dismissed findings naming their
 // dismisser's handle), for reviewpolicy.ScriptFuncs. Nil when rec has no
 // builder or this server keeps no check results: there is nothing to read.
 func (s *Server) ScriptCheckReader(ctx context.Context, rec *registry.Repo, rev *store.Review) reviewpolicy.CheckReader {
@@ -48,8 +49,8 @@ func (s *Server) ScriptCheckReader(ctx context.Context, rec *registry.Repo, rev 
 		return nil
 	}
 	tip := rev.Patchsets[len(rev.Patchsets)-1].TipSHA
-	return func() (map[string]policyscript.CheckResult, error) {
-		return s.ReviewCheckResults(ctx, rec, rev.ReviewID, tip, s.handleAt(ctx))
+	return func(pins func() reviewpolicy.CheckPins) (map[string]policyscript.CheckResult, error) {
+		return s.ReviewCheckResults(ctx, rec, rev.ReviewID, tip, pins, s.handleAt(ctx))
 	}
 }
 

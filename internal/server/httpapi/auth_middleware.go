@@ -131,6 +131,10 @@ func (s *Server) auth(next http.Handler) http.Handler {
 // credentials, because doing so would mask token misconfiguration on the
 // client side. An unknown token, a missing user or a disabled user is denied.
 func (s *Server) authDeviceToken(w http.ResponseWriter, r *http.Request, token, via string, next http.Handler) {
+	if via == "bearer" && isActionsOIDCRequest(r, token) {
+		s.authActionsOIDC(w, r, token, next)
+		return
+	}
 	if integrations.IsToken(token) {
 		s.authIntegrationToken(w, r, token, next)
 		return

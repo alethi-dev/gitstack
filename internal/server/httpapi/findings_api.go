@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/reviewid"
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/findings"
@@ -21,6 +22,8 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
+	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
@@ -141,9 +144,14 @@ func (s *Server) handleFindingDismissals(w http.ResponseWriter, r *http.Request)
 
 // handleReviewFindings lists every finding of the review's per-review
 // checks on its latest tip as review(r) reads them (ReviewCheckResults,
-// dismissals filled in), each with the builder that reported it, by
-// severity, then check, path and line. Blocking is left to the client,
+// each check's result from the builder the base branch's policy.star
+// names, dismissals filled in), each with the builder that reported it,
+// by severity, then check, path and line. Blocking is left to the client,
 // which has the review's needs (the aggregate's blocks rule).
+//
+// The findings of the review's advisory checks (decision 17), from the
+// builders its own policy.star names, follow, each marked advisory: the
+// base's script never reads them, so they never block.
 func (s *Server) handleReviewFindings(w http.ResponseWriter, r *http.Request) {
 	rv, ok := s.findingReview(w, r)
 	if !ok {
@@ -154,13 +162,39 @@ func (s *Server) handleReviewFindings(w http.ResponseWriter, r *http.Request) {
 	if n := len(rv.Patchsets); n > 0 {
 		tip = rv.Patchsets[n-1].TipSHA
 	}
-	results, builders, err := s.reviewCheckResults(r.Context(), rec, rv.ReviewID, tip, s.handleOf(r))
+	var basePins func() reviewpolicy.CheckPins
+	var advisory []checkpolicy.Spec
+	if hasBuilders(rec) {
+		f, err := s.loadPolicyFile(r.Context(), rec)
+		if err != nil {
+			writeInternalErr(r.Context(), w, "policy_read", err)
+			return
+		}
+		if f.HasScript() {
+			fns := s.reviewScriptFuncs(r.Context(), rec, f, &rv, func() []string { return nil }, s.onceTouches(r.Context(), rec, &rv))
+			basePins = fns.Pins
+			if advisoryAllowed(rec, &rv) {
+				advisory = fns.Advisory(&rv)
+			}
+		}
+	}
+	results, builders, err := s.reviewCheckResults(r.Context(), rec, rv.ReviewID, tip, basePins, s.handleOf(r))
 	if err != nil {
 		writeInternalErr(r.Context(), w, "findings_read", err)
 		return
 	}
+	var advResults map[string]policyscript.CheckResult
+	var advBuilders map[string]string
+	if pins := advisoryPins(advisory); len(pins) > 0 {
+		advResults, advBuilders, err = s.reviewCheckResults(r.Context(), rec, rv.ReviewID, tip,
+			func() reviewpolicy.CheckPins { return pins }, s.handleOf(r))
+		if err != nil {
+			writeInternalErr(r.Context(), w, "findings_read", err)
+			return
+		}
+	}
 	names := map[string]string{}
-	if s.integrations != nil && len(results) > 0 {
+	if s.integrations != nil && len(results)+len(advResults) > 0 {
 		list, err := s.integrations.Builders(r.Context(), rec.ID)
 		if err != nil {
 			writeInternalErr(r.Context(), w, "builders_read", err)
@@ -171,21 +205,27 @@ func (s *Server) handleReviewFindings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out := []aggregate.Finding{}
-	for check, res := range results {
-		for _, f := range res.Findings {
-			row := aggregate.Finding{Check: check, Builder: names[builders[check]], Key: f.Key, Severity: f.Severity,
-				Path: f.Path, Line: f.Line, Message: f.Message, Detail: f.Detail, Dismissed: f.Dismissed,
-				DismissedAs: f.DismissedAs, DismissedReason: f.DismissedReason}
-			if f.DismissedBy != nil {
-				row.DismissedBy = f.DismissedBy.Handle
+	add := func(results map[string]policyscript.CheckResult, builders map[string]string, advisory bool) {
+		for check, res := range results {
+			for _, f := range res.Findings {
+				row := aggregate.Finding{Check: check, Builder: names[builders[check]], Key: f.Key, Severity: f.Severity,
+					Path: f.Path, Line: f.Line, Message: f.Message, Detail: f.Detail, Advisory: advisory, Dismissed: f.Dismissed,
+					DismissedAs: f.DismissedAs, DismissedReason: f.DismissedReason}
+				if f.DismissedBy != nil {
+					row.DismissedBy = f.DismissedBy.Handle
+				}
+				out = append(out, row)
 			}
-			out = append(out, row)
 		}
 	}
+	add(results, builders, false)
+	add(advResults, advBuilders, true)
 	rank := map[string]int{"high": 0, "medium": 1, "low": 2}
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]
 		switch {
+		case a.Advisory != b.Advisory:
+			return !a.Advisory
 		case rank[a.Severity] != rank[b.Severity]:
 			return rank[a.Severity] < rank[b.Severity]
 		case a.Check != b.Check:

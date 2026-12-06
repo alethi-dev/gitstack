@@ -110,7 +110,6 @@ func (a *Agent) prepare(ctx context.Context, d Delivery) (change, *repo, string)
 	}
 	t := d.Target
 	var from string
-	depth := 1
 	switch t.Kind {
 	case TargetReview:
 		if t.Base != "" && !validSHA(t.Base) {
@@ -123,8 +122,6 @@ func (a *Agent) prepare(ctx context.Context, d Delivery) (change, *repo, string)
 				return change{}, nil, "The request's old commit is not a commit id."
 			}
 			from = t.Before
-		} else {
-			depth = 2
 		}
 	case TargetBatch:
 		return change{}, nil, `This agent reviews a range of changes: ask for this check with per = "review".`
@@ -136,39 +133,50 @@ func (a *Agent) prepare(ctx context.Context, d Delivery) (change, *repo, string)
 		a.log.Warn("check-agent: make a repo", "err", err)
 		return change{}, nil, "The agent could not set up a repo to fetch into."
 	}
-	if t.Kind == TargetReview && from == "" {
-		// A request that names no base (one from a server that sent none
-		// for a stack's bottom review): its range starts where it leaves
-		// the default branch.
-		if from, err = r.fetchDefault(ctx, d.CloneURL, t.SHA); err != nil {
-			a.log.Warn("check-agent: fetch", "request", d.Request, "err", err)
-			return change{}, r, "Could not fetch the review and its base branch from GitStack."
-		}
-	} else {
-		shas := []string{t.SHA}
-		if from != "" {
-			shas = append(shas, from)
-		}
-		if err := r.fetch(ctx, d.CloneURL, depth, shas...); err != nil {
-			a.log.Warn("check-agent: fetch", "request", d.Request, "err", err)
-			return change{}, r, "Could not fetch the commits from GitStack."
+	shas := []string{t.SHA}
+	if from != "" {
+		shas = append(shas, from)
+	}
+	tip, err := r.fetchWithDefault(ctx, d.CloneURL, shas...)
+	if err != nil {
+		a.log.Warn("check-agent: fetch", "request", d.Request, "err", err)
+		return change{}, r, "Could not fetch the commits and the default branch from GitStack."
+	}
+	if from == "" {
+		if t.Kind == TargetReview {
+			// A request that names no base (one from a server that sent
+			// none for a stack's bottom review): its range starts where it
+			// leaves the default branch.
+			mb, ok, err := r.mergeBase(ctx, tip, t.SHA)
+			if err != nil || !ok {
+				a.log.Warn("check-agent: merge base", "request", d.Request, "err", err)
+				return change{}, r, "Could not find where the review leaves the default branch."
+			}
+			from = mb
+		} else {
+			// A push of a new ref reviews its commit against its parent.
+			from = r.parentOf(ctx, t.SHA)
 		}
 	}
-	// The prompt comes from the commit the change starts from, never from
-	// the change itself, so a review can't rewrite the prompt that judges
-	// it: a review's base, a push's old commit.
-	promptAt := from
-	if from == "" {
-		// A push of a new ref: the prompt is the default branch's.
-		if promptAt, err = r.fetchDefaultTip(ctx, d.CloneURL); err != nil {
-			a.log.Warn("check-agent: fetch the default branch", "request", d.Request, "err", err)
-			return change{}, r, "Could not fetch the default branch to read the check's prompt from."
+	// The prompt comes from the default branch, at the newest commit the
+	// change does not include: the merge base of the commit the change
+	// starts from and the default branch's tip. The commit the change
+	// starts from may be the author's own (the review below in a stack, a
+	// branch's earlier push), so a change can never pick the prompt that
+	// judges it.
+	promptAt := tip
+	if from != "" {
+		mb, ok, err := r.mergeBase(ctx, tip, from)
+		if err != nil {
+			a.log.Warn("check-agent: merge base", "request", d.Request, "err", err)
+			return change{}, r, "Could not find the default branch's commit to read the check's prompt from."
 		}
-		if from = r.parentOf(ctx, t.SHA); from == "" {
-			if from, err = r.emptyTree(ctx); err != nil {
-				return change{}, r, "Could not read the pushed commit."
-			}
+		if ok {
+			promptAt = mb
 		}
+	} else if from, err = r.emptyTree(ctx); err != nil {
+		// A pushed root commit: its change is everything in it.
+		return change{}, r, "Could not read the pushed commit."
 	}
 	ch, err := r.diff(ctx, from, t.SHA, a.cfg.MaxFiles, a.cfg.MaxDiffBytes)
 	if err != nil {
@@ -198,7 +206,7 @@ func (a *Agent) check(ctx context.Context, d Delivery, c CheckSpec, ch change, r
 		log.Warn("check-agent: read the prompt", "check", c.Name, "err", err)
 		return Result{Outcome: OutcomeError, Summary: "Could not read " + path + "."}, true
 	case !ok:
-		return Result{Outcome: OutcomeError, Summary: fitSummary("No prompt for this check on the base: land " + path + " first.")}, true
+		return Result{Outcome: OutcomeError, Summary: fitSummary("No prompt for this check on the default branch: land " + path + " first.")}, true
 	}
 	if len(ch.Files) == 0 {
 		return Result{Outcome: OutcomePass, Summary: "The change touches no files."}, true

@@ -66,6 +66,10 @@ type ScriptFns struct {
 	// changes, both sides of a rename: what the script judged, for the
 	// owner rule on its signed() file (ApprovalInput.ScriptPaths).
 	Paths func() ([]string, error)
+	// Pins are the builders f's policy.star names for its per-review
+	// checks (CheckPins), nil when it has none or the change can't be
+	// read.
+	Pins func() CheckPins
 }
 
 // Into sets in's Script, NewScript and ScriptPaths to fns.
@@ -94,8 +98,12 @@ func (fns ScriptFns) Into(in ApprovalInput) ApprovalInput {
 // checks reads what the review's per-review checks reported, for r.checks
 // (Input.Checks: the results and their dismissals, which the memo keys
 // on, so a new result or a dismissal runs the script once more); it is
-// called at most once, when a script runs, and nil reads none. A read
-// error is returned wrapped in ErrChangeUnavailable, as a change's is.
+// called at most once, when a script runs, and nil reads none. It reads
+// each check's results only from the builder f's policy.star names for it
+// (the pins it is handed), never from one a review's own policy.star
+// asked (decision 17), so a review can't feed its own script's r.checks.
+// A read error is returned wrapped in ErrChangeUnavailable, as a change's
+// is.
 func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (ReviewChange, error), prAuthors func() []string,
 	resolve func(entry string) (ulid, handle string, ok bool), checks CheckReader) ScriptFns {
 	if change == nil && !f.HasScript() {
@@ -112,6 +120,12 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 		inOnce sync.Once
 		in     policyscript.Input
 		inErr  error
+		// base is in without r.checks, built once.
+		baseOnce sync.Once
+		base     policyscript.Input
+		// pins are the base script's pins, read once (basePins).
+		pinsOnce sync.Once
+		pins     CheckPins
 		// full is the whole change, read once through rc.Full.
 		fullOnce sync.Once
 		full     policyscript.Change
@@ -132,34 +146,20 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 		})
 		return facts.rc, facts.err
 	}
-	input := func(rc ReviewChange) (policyscript.Input, error) {
-		facts.inOnce.Do(func() {
+	baseInput := func(rc ReviewChange) policyscript.Input {
+		facts.baseOnce.Do(func() {
 			var prs []string
 			if prAuthors != nil {
 				prs = prAuthors()
 			}
-			facts.in = ScriptInput(rev, rc.Change, prs, resolve)
-			if checks != nil {
-				cs, err := checks()
-				if err != nil {
-					facts.inErr = fmt.Errorf("%w: reading the review's checks: %v", ErrChangeUnavailable, err)
-					return
-				}
-				if len(cs) > 0 {
-					facts.in.Checks = cs
-				}
-			}
+			facts.base = ScriptInput(rev, rc.Change, prs, resolve)
 		})
-		return facts.in, facts.inErr
+		return facts.base
 	}
-	// run runs src on the review: a change handed over without its diffs
+	// runIn runs src on in: a change handed over without its diffs
 	// (rc.Full) is looked up by its Key first, and read whole only when
 	// the result is not memoized.
-	run := func(src []byte, rc ReviewChange) (policyscript.Result, error) {
-		in, err := input(rc)
-		if err != nil {
-			return policyscript.Result{}, err
-		}
+	runIn := func(src []byte, in policyscript.Input, rc ReviewChange) (policyscript.Result, error) {
 		if rc.Full != nil {
 			if res, err, ok := policyscript.Cached(src, in); ok {
 				return res, err
@@ -171,6 +171,49 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 			in.Change = facts.full
 		}
 		return RunScript(ctx, src, in)
+	}
+	// basePins runs f's policy.star once with no r.checks to learn the
+	// builder each per-review check is asked of, so r.checks reads only
+	// results from the builders the base branch's script names. The run
+	// is memoized like any other, and its input does not change as
+	// results arrive. A script that fails pins nothing: r.checks is then
+	// empty.
+	basePins := func(rc ReviewChange) CheckPins {
+		facts.pinsOnce.Do(func() {
+			if !f.HasScript() {
+				return
+			}
+			res, err := runIn(f.Script, baseInput(rc), rc)
+			if err != nil {
+				return
+			}
+			facts.pins = PinsOf(res)
+		})
+		return facts.pins
+	}
+	input := func(rc ReviewChange) (policyscript.Input, error) {
+		facts.inOnce.Do(func() {
+			facts.in = baseInput(rc)
+			if checks != nil {
+				cs, err := checks(func() CheckPins { return basePins(rc) })
+				if err != nil {
+					facts.inErr = fmt.Errorf("%w: reading the review's checks: %v", ErrChangeUnavailable, err)
+					return
+				}
+				if len(cs) > 0 {
+					facts.in.Checks = cs
+				}
+			}
+		})
+		return facts.in, facts.inErr
+	}
+	// run runs src on the review, r.checks included.
+	run := func(src []byte, rc ReviewChange) (policyscript.Result, error) {
+		in, err := input(rc)
+		if err != nil {
+			return policyscript.Result{}, err
+		}
+		return runIn(src, in, rc)
 	}
 	if f.HasScript() {
 		fns.input = func() (policyscript.Input, bool) {
@@ -209,6 +252,13 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 			return res, err
 		}
 	}
+	fns.Pins = func() CheckPins {
+		rc, err := read()
+		if err != nil {
+			return nil
+		}
+		return basePins(rc)
+	}
 	fns.Paths = func() ([]string, error) {
 		rc, err := read()
 		if err != nil {
@@ -236,8 +286,28 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 }
 
 // CheckReader reads a review's per-review check results for r.checks
-// (ScriptFuncs); the httpapi's ReviewCheckResults is one.
-type CheckReader func() (map[string]policyscript.CheckResult, error)
+// (ScriptFuncs); the httpapi's ReviewCheckResults is one. pins gives the
+// builders the base branch's policy.star names for each check, read only
+// when the reader finds any request: a check's result comes only from a
+// builder its pins name, and a check with no pin is absent.
+type CheckReader func(pins func() CheckPins) (map[string]policyscript.CheckResult, error)
+
+// CheckPins are the builders a policy.star names for its per-review
+// checks: each check's name to the by= of every check() that asks for it
+// per review ("" for the repo's only builder).
+type CheckPins map[string][]string
+
+// PinsOf are res's pins: its per-review check() requirements (a check is
+// top level only, as CheckSpecs reads them).
+func PinsOf(res policyscript.Result) CheckPins {
+	out := CheckPins{}
+	for _, r := range res.Requirements {
+		if r.Kind == policyscript.KindCheck && r.Per == policyscript.PerReview && !slices.Contains(out[r.Name], r.Builder) {
+			out[r.Name] = append(out[r.Name], r.Builder)
+		}
+	}
+	return out
+}
 
 // Batch bounds for PrimeScripts: the inputs one child process gets, by
 // count and by their changes' size (diffs included, policyscript.Change.Size).

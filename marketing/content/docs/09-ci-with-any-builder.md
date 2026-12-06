@@ -208,8 +208,10 @@ Errors:
 | `400` | `bad_request` | The body isn't JSON, or is over 1 MiB. |
 | `422` | `invalid_check` | A field is out of range: the name, the outcome, the URL, the length of `summary` or `external_id`, `error` without `request`, or labels or findings without `request`. |
 | `422` | `invalid_result` | Labels or findings are over their [limits](#limits), or a finding is malformed. The message names the finding by its index. |
-| `401` | `unauthorized` | The token is missing, or belongs to another repository. |
+| `401` | `unauthorized` | The token is missing, or belongs to another repository. A GitHub Actions token that doesn't verify, or whose repository isn't the one the repo is mirrored to. |
 | `403` | `token_scope` | The token lacks the `checks` right. |
+| `403` | `oidc_required` | A GitHub builder's token. Its workflow posts with the run's GitHub Actions OIDC token (see [Builders](/docs/builders#github-actions)). |
+| `403` | `oidc_mismatch` | A GitHub Actions token for another request: another commit, workflow or branch, or a request that isn't a GitHub builder's. |
 | `403` | `forbidden` | A person's token or session. Only a builder's token can post checks. |
 | `404` | `unknown_request` | This builder has no request with that id in the repository. |
 | `404` | `unknown_commit` | The repository has no such commit. |
@@ -220,7 +222,9 @@ Errors:
 | `503` | `no_requests` | The server keeps no check results. |
 
 The builder comes from the token, never from the body, so only the builder
-`policy.star` named can meet its check.
+`policy.star` named can meet its check. A GitHub Actions token names no
+builder: the request it answers does, and the token counts only for that
+one request.
 
 ## Labels and findings
 
@@ -337,7 +341,7 @@ as the git password. **New token** on the builder in **Settings**,
 
 | Right | Lets the token |
 | --- | --- |
-| `checks` | Post checks. A webhook builder's token always has it. |
+| `checks` | Post checks. A webhook builder's token always has it. A GitHub builder's token never posts checks: its workflow uses the run's GitHub Actions OIDC token. |
 | `tags` | Create tags on landed commits (see [gs tag](/docs/landing-and-cleanup#gs-tag) for the rules), by `git push` or `POST /api/v1/repos/<namespace>/<name>/tags` with `{"tag": "v1.4.0", "sha": "<full commit id>"}`. It can never move or delete one. |
 | `branches` | Push the branches that match the patterns you give it, such as `release/*`. Never the default branch or a review branch. |
 | `comment` | Post a comment on a review with `POST /api/v1/repos/<namespace>/<name>/reviews/<review id>/integration_comments` and `{"body": "<markdown>"}`, shown as the builder with a bot label. |

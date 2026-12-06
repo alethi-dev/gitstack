@@ -200,9 +200,43 @@ def review(r):
 
 GitStack reads the jobs' results from GitHub. A job that should report
 labels or findings, such as an agent's review, posts its result to the
-checks API with the builder's token instead (see
-[Report results](/docs/ci-with-any-builder#report-results)). Runs from a
-fork's own workflows never count.
+checks API instead, with its run's GitHub Actions OIDC token as the bearer
+(see [Report results](/docs/ci-with-any-builder#report-results)). Don't
+store the builder's token as an Actions secret: every workflow in the
+mirror can read secrets, a review's included, and the builder's token
+can't post checks. Runs from a fork's own workflows never count.
+
+The job asks GitHub for a token with the GitStack server's URL as its
+audience:
+
+```yaml
+  triage:
+    if: contains(fromJSON(inputs.checks), 'triage')
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./review.sh > result.json   # {"outcome": "pass", "labels": [...], "findings": [...]}
+      - name: Report to GitStack
+        env:
+          REQUEST: ${{ inputs.request }}
+        run: |
+          token=$(curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://gitstack.sh" | jq -r .value)
+          jq --arg r "$REQUEST" '. + {request: $r, name: "triage"}' result.json |
+            curl -sSf -X POST "https://gitstack.sh/api/v1/repos/acme/api/commits/$GITHUB_SHA/checks" \
+              -H "Authorization: Bearer $token" -H "Content-Type: application/json" -d @-
+```
+
+GitStack checks the token against GitHub's keys, and takes the post only
+for the request the run answers: the token must name the repository the
+repo is mirrored to, the request's commit, the builder's workflow file,
+and the request's own branch, `gitstack/ci/<request id>`. A push of the
+default branch that runs on the branch itself counts only from the run
+named for its request. A post for any other request is refused with
+`403 oidc_mismatch`.
 
 A cancel stops the request's run on GitHub. **Rerun** dispatches the
 workflow again with a new request.

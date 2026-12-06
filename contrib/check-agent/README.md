@@ -23,11 +23,12 @@ For each check request GitStack sends:
    refuses a bad or stale one (more than five minutes off). It answers at once
    and does the work in the background.
 2. It reports each listed check as `running`.
-3. It fetches the commits it needs with the builder's token, into a bare repo
-   of its own. It never checks files out and never runs code from the repo.
+3. It fetches the commits it needs and the default branch with the builder's
+   token, into a bare repo of its own. It never checks files out and never
+   runs code from the repo.
 4. It computes the change: `base..sha` for a review, `before..sha` for a push.
-5. For each check, it reads the prompt from `.gitstack/checks/<name>.md` at the
-   commit the change starts from (see [Write the prompt](#write-the-prompt)),
+5. For each check, it reads the prompt from `.gitstack/checks/<name>.md` on the
+   default branch (see [Write the prompt](#write-the-prompt)),
    sends Claude the prompt and the diff, and asks for a structured result.
 6. It fits the result to the contract and posts it to the checks API.
 
@@ -138,20 +139,25 @@ runs again and the review's needs follow what it found.
 
 ## Write the prompt
 
-Each check reads its prompt from `.gitstack/checks/<name>.md` at the commit the
-change starts from, never from the change itself:
+Each check reads its prompt from `.gitstack/checks/<name>.md` on the repo's
+default branch, at the merge base of the default branch's tip and the commit
+the change starts from:
 
-- for a review, at the review's base;
-- for a push, at the ref's old commit, or at the default branch's tip for a new
+- for a review, its base, which in a stack is the tip of the review below;
+- for a push, the ref's old commit, or the pushed commit's parent for a new
   ref.
 
-The prompt decides what passes, so a change must not be able to rewrite the
+The prompt decides what passes, so a change must not be able to pick the
 prompt that judges it, for the same reason `policy.star` is read from the base
-branch. A review that edits a prompt is checked by the old prompt until it
-lands, and a review that adds one gets an error until it lands.
+branch. The commit a change starts from can be its author's own: the review
+below in a stack, or a branch's earlier push. Its prompt never counts until it
+lands on the default branch. A review that edits a prompt is checked by the
+default branch's prompt until it lands, a review stacked on it is checked by
+the default branch's prompt too, and a review that adds a prompt gets an error
+until it lands.
 
 The check name may use letters, digits, `.`, `_` and `-`. With no prompt file
-on the base, the check reports an error that names the file to land.
+on the default branch, the check reports an error that names the file to land.
 
 `.gitstack/checks/triage.md`:
 
@@ -215,13 +221,13 @@ push comes back dismissed, until the code it flags changes.
 
 When something breaks, the check reports `error` with a short summary, such as
 "The model API is rate limited. Run the check again later." or "No prompt for
-this check on the base: land .gitstack/checks/triage.md first." To ask again, rerun
+this check on the default branch: land .gitstack/checks/triage.md first." To ask again, rerun
 the check: `POST /api/v1/repos/{ns}/{name}/reviews/{id}/checks/triage/rerun`.
 
 ## Limits and untrusted input
 
 The diff comes from the change's author, so the agent treats it as untrusted.
-The prompt is read from the base, out of the change's reach, but the agent
+The prompt is read from the default branch, out of the change's reach, but the agent
 treats it with the same care:
 
 - It never runs code from the repo. git runs with no hooks, filters, diff

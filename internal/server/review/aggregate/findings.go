@@ -40,6 +40,10 @@ type Finding struct {
 	// Blocking: the review's policy.star blocks on it (a block() with its
 	// message and path).
 	Blocking bool `json:"blocking,omitempty"`
+	// Advisory: an advisory check from the review's own policy.star
+	// reported it (decision 17). The base's script never reads it, so it
+	// never blocks.
+	Advisory bool `json:"advisory,omitempty"`
 	// Dismissed and who dismissed it, with the preset and the reason.
 	Dismissed       bool   `json:"dismissed,omitempty"`
 	DismissedBy     string `json:"dismissed_by,omitempty"`

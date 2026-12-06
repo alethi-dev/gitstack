@@ -12,6 +12,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/githubapp"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 )
 
 // webhookBuilder adds a webhook builder named name to tester/demo and
@@ -194,7 +195,8 @@ func TestActionsCheckRunAnswersItsRequest(t *testing.T) {
 		t.Fatalf("result = %+v %v %v", res, ok, err)
 	}
 	// What review(r) reads: the newest request's result, per check.
-	read, err := c.srv.ReviewCheckResults(ctx, rec, "R7", main, nil)
+	pins := func() reviewpolicy.CheckPins { return reviewpolicy.CheckPins{"triage": {"gha"}} }
+	read, err := c.srv.ReviewCheckResults(ctx, rec, "R7", main, pins, nil)
 	if err != nil || len(read) != 1 || read["triage"].State != "done" || read["triage"].Outcome != "pass" {
 		t.Fatalf("review check results = %+v %v", read, err)
 	}
@@ -202,10 +204,61 @@ func TestActionsCheckRunAnswersItsRequest(t *testing.T) {
 		[]connect.CheckSpec{{Name: "triage"}}); err != nil {
 		t.Fatal(err)
 	}
-	if read, _ := c.srv.ReviewCheckResults(ctx, rec, "R7", main, nil); read["triage"].State != "requested" {
+	if read, _ := c.srv.ReviewCheckResults(ctx, rec, "R7", main, pins, nil); read["triage"].State != "requested" {
 		t.Fatalf("after a new request = %+v", read)
 	}
-	if read, _ := c.srv.ReviewCheckResults(ctx, rec, "R7", "0000", nil); len(read) != 0 {
+	if read, _ := c.srv.ReviewCheckResults(ctx, rec, "R7", "0000", pins, nil); len(read) != 0 {
 		t.Fatalf("another tip = %+v", read)
+	}
+}
+
+// r.checks reads each check only from the builder the base branch's
+// script names: a newer request of the same name from another builder (a
+// review's own advisory check) never replaces it, and a check with no pin
+// is absent.
+func TestReviewCheckResultsPinToTheBaseBuilder(t *testing.T) {
+	t.Parallel()
+	c, _, main := ciEventsServer(t)
+	ctx := context.Background()
+	rec, _ := c.srv.repos.Get(ctx, "tester", "demo")
+	botID, botToken := webhookBuilder(t, c, "triage-bot")
+	advID, advToken := webhookBuilder(t, c, "gha")
+	target := connect.Target{Kind: connect.TargetReview, Review: "R7", SHA: main, Stack: "dana/x"}
+	base, err := c.srv.RequestChecks(ctx, rec, botID, target, []connect.CheckSpec{{Name: "triage", Labels: []string{"docs-only"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adv, err := c.srv.RequestChecks(ctx, rec, advID, target, []connect.CheckSpec{{Name: "triage", Labels: []string{"docs-only"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/v1/repos/tester/demo/commits/" + main + "/checks"
+	if status, got := c.do(t, "POST", botToken, path, map[string]any{"request": base.ID, "name": "triage", "outcome": "fail",
+		"findings": []map[string]any{{"key": "sqli", "severity": "high", "path": "db/q.go", "line": 1, "message": "Query from input"}}}); status != 201 {
+		t.Fatalf("triage-bot's report = %d %v", status, got)
+	}
+	if status, got := c.do(t, "POST", advToken, path, map[string]any{"request": adv.ID, "name": "triage", "outcome": "pass",
+		"labels": []string{"docs-only"}}); status != 201 {
+		t.Fatalf("gha's report = %d %v", status, got)
+	}
+
+	read, err := c.srv.ReviewCheckResults(ctx, rec, "R7", main, func() reviewpolicy.CheckPins {
+		return reviewpolicy.CheckPins{"triage": {"triage-bot"}}
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := read["triage"]; got.Outcome != "fail" || len(got.Findings) != 1 || len(got.Labels) != 0 {
+		t.Fatalf("triage = %+v; want triage-bot's failing result, not gha's newer pass", got)
+	}
+	// The repo's only builder is "" no longer: two builders, so a check
+	// with no by= pins nothing.
+	if read, _ := c.srv.ReviewCheckResults(ctx, rec, "R7", main, func() reviewpolicy.CheckPins {
+		return reviewpolicy.CheckPins{"triage": {""}}
+	}, nil); len(read) != 0 {
+		t.Fatalf("an unresolved by= read %+v", read)
+	}
+	if read, _ := c.srv.ReviewCheckResults(ctx, rec, "R7", main, func() reviewpolicy.CheckPins { return nil }, nil); len(read) != 0 {
+		t.Fatalf("no pins read %+v", read)
 	}
 }

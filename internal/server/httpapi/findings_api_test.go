@@ -10,9 +10,14 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/cirequests"
 	"github.com/alethi-dev/gitstack/internal/server/connect"
 	"github.com/alethi-dev/gitstack/internal/server/findings"
+	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 )
+
+// findingsPolicy is main's policy.star in the findings tests: triage-bot
+// runs security on each review.
+const findingsPolicy = "def review(r):\n    return [check(\"security\", by = \"triage-bot\", per = \"review\")]\n"
 
 func TestFindingDismissalsAPI(t *testing.T) {
 	t.Parallel()
@@ -21,7 +26,9 @@ func TestFindingDismissalsAPI(t *testing.T) {
 	c.srv.WithFindingDismissals(findings.NewStore(c.db, c.db))
 	ctx := context.Background()
 	bare := registeredBare(t, c.srv, "tester", "demo")
-	base, _, _, _ := seedTwoCommits(t, bare)
+	seed, _, _, _ := seedTwoCommits(t, bare)
+	base := commitFile(t, bare, seed, ".gitstack/policy.star", findingsPolicy)
+	mustUpdateRef(t, bare, "refs/heads/main", base)
 	tip := commitFile(t, bare, base, "db/q.go", "package db\n\nfunc q(in string) { run(\"SELECT \" + in) }\n")
 	save := func(id, status, tip string) {
 		t.Helper()
@@ -110,7 +117,9 @@ func TestFindingDismissalsAPI(t *testing.T) {
 	}
 	dismissed := func(sha string) (bool, bool) {
 		t.Helper()
-		read, err := c.srv.ReviewCheckResults(ctx, rec, "R1", sha, nil)
+		read, err := c.srv.ReviewCheckResults(ctx, rec, "R1", sha, func() reviewpolicy.CheckPins {
+			return reviewpolicy.CheckPins{"security": {"triage-bot"}}
+		}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -170,4 +179,82 @@ func keepFindings(fs []checks.Finding, keep []string) []checks.Finding {
 		}
 	}
 	return out
+}
+
+// A review whose own policy.star asks another builder for the base's check
+// (an advisory check, decision 17) never replaces the base builder's
+// result: r.checks and the findings list read triage-bot's, and gha's
+// newer findings follow, marked advisory.
+func TestAdvisoryCheckNeverReplacesTheBaseResult(t *testing.T) {
+	t.Parallel()
+	c := newCITestServer(t)
+	c.srv.WithCIRequests(cirequests.NewStore(c.db, c.db))
+	c.srv.WithFindingDismissals(findings.NewStore(c.db, c.db))
+	ctx := context.Background()
+	bare := registeredBare(t, c.srv, "tester", "demo")
+	seed, _, _, _ := seedTwoCommits(t, bare)
+	base := commitFile(t, bare, seed, ".gitstack/policy.star", findingsPolicy)
+	mustUpdateRef(t, bare, "refs/heads/main", base)
+	tip := commitFiles(t, bare, base, map[string]string{
+		"db/q.go": "package db\n\nfunc q(in string) { run(\"SELECT \" + in) }\n",
+		".gitstack/policy.star": "def review(r):\n    return [check(\"security\", by = \"triage-bot\", per = \"review\"), " +
+			"check(\"security\", by = \"gha\", per = \"review\")]\n",
+	})
+	if _, err := storetest.SaveReview(ctx, bare, &store.Review{ReviewID: "R1", Repo: "tester/demo", BranchName: "feat-R1",
+		BaseBranch: "main", PositionInStack: 1, Status: store.StatusOpen, DefaultMergeKind: "squash", CreatedAt: "2026-12-05T10:00:00Z",
+		AuthorULID: testerULID(t, c.srv), Patchsets: []store.Patchset{{Num: 1, Kind: "initial", TipSHA: tip, BaseSHA: base,
+			CommitSHAs: []string{tip}, CreatedAt: "2026-12-05T10:01:00Z"}}}, ""); err != nil {
+		t.Fatal(err)
+	}
+	bot, _ := webhookBuilder(t, c, "triage-bot")
+	gha, _ := webhookBuilder(t, c, "gha")
+	rec, _ := c.srv.repos.Get(ctx, "tester", "demo")
+	report := func(builder string, f checks.Finding, outcome checks.Outcome) {
+		t.Helper()
+		req, err := c.srv.RequestChecks(ctx, rec, builder, connect.Target{Kind: connect.TargetReview, Review: "R1", SHA: tip, Stack: "feat-R1"},
+			[]connect.CheckSpec{{Name: "security"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.srv.checkResults().RecordResult(ctx, checks.Result{RequestID: req.ID, CheckName: "security", RepoID: rec.ID,
+			IntegrationID: builder, CommitSHA: tip, Outcome: outcome, Findings: []checks.Finding{f}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report(bot, checks.Finding{Key: "sqli:db/q.go", Severity: "high", Path: "db/q.go", Line: 3, Message: "Query from input"}, checks.OutcomeFail)
+	report(gha, checks.Finding{Key: "style", Severity: "low", Message: "Long line"}, checks.OutcomePass)
+
+	loaded, err := c.srv.reviews.Review(ctx, repoID(rec), "R1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if adv := c.srv.AdvisoryChecks(ctx, rec, &loaded.Review); len(adv) != 1 || adv[0].Builder != "gha" {
+		t.Fatalf("advisory checks = %+v; want security by gha", adv)
+	}
+	f, err := c.srv.loadPolicyFile(ctx, rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fns := c.srv.reviewScriptFuncs(ctx, rec, f, &loaded.Review, func() []string { return nil }, c.srv.onceTouches(ctx, rec, &loaded.Review))
+	read, err := c.srv.ScriptCheckReader(ctx, rec, &loaded.Review)(fns.Pins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := read["security"]; got.Outcome != "fail" || len(got.Findings) != 1 || got.Findings[0].Key != "sqli:db/q.go" {
+		t.Fatalf("r.checks[security] = %+v; want triage-bot's failing result", got)
+	}
+
+	status, got := c.do(t, "GET", "test-token", "/api/v1/repos/tester/demo/reviews/R1/findings", nil)
+	list, _ := got["findings"].([]any)
+	if status != 200 || len(list) != 2 {
+		t.Fatalf("findings = %d %v", status, got)
+	}
+	first, _ := list[0].(map[string]any)
+	second, _ := list[1].(map[string]any)
+	if first["key"] != "sqli:db/q.go" || first["builder"] != "triage-bot" || first["advisory"] != nil {
+		t.Fatalf("first finding = %v; want triage-bot's, not advisory", first)
+	}
+	if second["key"] != "style" || second["builder"] != "gha" || second["advisory"] != true {
+		t.Fatalf("second finding = %v; want gha's, marked advisory", second)
+	}
 }
