@@ -134,6 +134,11 @@ func (s *Server) loadStackOverview(
 		data.PushedAge = strings.TrimSuffix(relativeAgo(newest), " ago")
 	}
 	if len(open) > 0 {
+		// The top review's aggregate reads the stack's ready line, and
+		// whether this viewer may move it.
+		top := aggs[open[len(open)-1]]
+		data.ReadyLine = reviewStackReadyLine(top)
+		data.CanSetReady = top.Capabilities.CanSetReady
 		bottom := aggs[open[0]]
 		data.AuthorHandle, data.AuthorAvatarURL = bottom.Author.Handle, bottom.Author.AvatarURL
 		s.fillStackOverviewSize(ctx, repo, bottom, aggs[open[len(open)-1]], &data)

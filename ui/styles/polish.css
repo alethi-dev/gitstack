@@ -19,7 +19,17 @@
     border-radius: var(--radius-md);
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   }
+  /* A toast that reports a change rather than a failure (the ready line's
+     move, with Undo). */
+  .gs-toast.is-info {
+    border-color: var(--color-console-line-strong);
+    background: var(--color-console-bg-1);
+    color: var(--color-console-ink-80);
+    font-size: 13px;
+  }
   .gs-toast-close {
+    display: inline-flex;
+    align-items: center;
     border: none;
     background: none;
     color: var(--color-fg);

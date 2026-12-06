@@ -228,9 +228,9 @@ type Options struct {
 	// PolicyBroken reads which base branches' push(p) failed, for the
 	// repo home's and the dashboard's "policy broken"; nil reads as none.
 	PolicyBroken PolicyBrokenReader
-	// CI manages repos' CI integrations on the settings page; nil hides
-	// the CI checks section.
-	CI CIService
+	// Builders manages repos' builders on the settings page; nil hides
+	// the Builders section.
+	Builders BuildersService
 
 	// ReviewAggregate builds a review aggregate exactly as the JSON API's
 	// GET /api/v1/repos/{ns}/{name}/reviews/{id} serves it (live check and CI

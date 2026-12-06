@@ -31,8 +31,13 @@ func (s *Server) builderUses(ctx context.Context, rec *registry.Repo) map[string
 	return checksByBuilder(f.Script)
 }
 
+// noBuilder is checksByBuilder's key for the checks that name no builder
+// (check(name) with no by), which go to a repo's only builder.
+const noBuilder = ""
+
 // checksByBuilder is src's literal check(name, by = builder) calls: check
-// names by builder, sorted, each once.
+// names by builder, sorted, each once; the calls with no by under
+// noBuilder.
 func checksByBuilder(src []byte) map[string][]string {
 	if len(src) == 0 {
 		return nil
@@ -68,7 +73,9 @@ func checksByBuilder(src []byte) map[string][]string {
 				name = stringLit(arg)
 			}
 		}
-		if name != "" && by != "" && !slices.Contains(out[by], name) {
+		// A check with no by goes to the repo's only builder, if it has
+		// exactly one: noBuilder holds those until Builders knows.
+		if name != "" && !slices.Contains(out[by], name) {
 			out[by] = append(out[by], name)
 		}
 		return true

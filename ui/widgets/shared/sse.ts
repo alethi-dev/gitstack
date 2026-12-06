@@ -53,6 +53,7 @@ const KNOWN_EVENTS = [
   "lgtm.withdrawn",
   "request_re_review.created",
   "checks.updated",
+  "stack.ready_line",
   "hello",
 ] as const;
 

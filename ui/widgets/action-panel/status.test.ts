@@ -65,10 +65,10 @@ function caps(over: Partial<Capabilities> = {}): Capabilities {
 const tones = (s: ReturnType<typeof reviewStatus>) => s.tiles.map((t) => `${t.gate}:${t.tone}`);
 
 describe("reviewStatus", () => {
-  it("approved and green: three quiet tiles, Ready", () => {
+  it("approved and green: three quiet tiles, Approved", () => {
     const s = reviewStatus(agg(), caps(), "R24");
     expect(tones(s)).toEqual(["approvals:ok", "checks:ok", "stack:ok"]);
-    expect([s.headline, s.headTone]).toEqual(["Ready", "ok"]);
+    expect([s.headline, s.headTone]).toEqual(["Approved", "ok"]);
     expect(s.checks.summary).toBe("2 of 2 passing");
     expect(s.stack.summary).toBe("R22 to R24, up to date");
   });
@@ -624,7 +624,7 @@ describe("reviewStatus, a pull request's CI approval", () => {
       ["warn", "Big diff", ""],
     ]);
     // They never block.
-    expect([open.headline, open.headTone, open.verdict]).toEqual(["Ready", "ok", "Ready to land"]);
+    expect([open.headline, open.headTone, open.verdict]).toEqual(["Approved", "ok", "Approved"]);
     expect(open.rows).toEqual([]);
     expect(reviewStatus(agg(), caps(), "R24").warnings).toEqual([]);
     expect(reviewStatus(agg({ ...warned, status: "landed" }), caps(), "R24").warnings).toEqual([]);
@@ -788,5 +788,48 @@ describe("reviewStatus, the popover's rows", () => {
     });
     expect(row(checks("success", [pass("build")]))).toBeNull();
     expect(row(checks("disabled", []))).toBeNull();
+  });
+});
+
+describe("reviewStatus, the ready line", () => {
+  it("a draft whose checks have not started names itself and counts them", () => {
+    const s = reviewStatus(
+      agg({
+        ready: false,
+        ready_through: "R23",
+        checks: checks("missing", [miss("lint"), miss("build"), miss("e2e")]),
+      }),
+      caps({ can_land: false, land_blocked_by: "checks_missing" }),
+      "R24",
+    );
+    expect([s.headline, s.headTone, s.verdict]).toEqual(["Draft", "quiet", "Draft"]);
+    expect(s.ready).toEqual({ draft: true, through: "R23" });
+    expect(s.checksRow?.name).toBe("3 checks start when ready");
+    expect(s.checks.missingWord).toBe("not started");
+  });
+
+  it("a draft's checks that did report show as they are", () => {
+    const s = reviewStatus(
+      agg({
+        ready: false,
+        ready_through: "",
+        checks: checks("failure", [fail("lint"), miss("build")]),
+      }),
+      caps({ can_land: false, land_blocked_by: "checks_failed" }),
+      "R24",
+    );
+    expect(s.headline).not.toBe("Draft");
+    expect(s.checksRow?.name).toBe("Check failed");
+  });
+
+  it("a ready review keeps its verdict and says how far the line goes", () => {
+    const s = reviewStatus(agg({ ready: true, ready_through: "R24" }), caps(), "R24");
+    expect(s.headline).toBe("Approved");
+    expect(s.ready).toEqual({ draft: false, through: "R24" });
+  });
+
+  it("a closed review, or a server that does not say, has no ready line", () => {
+    expect(reviewStatus(agg({ status: "landed", ready: false }), caps(), "R24").ready).toBeNull();
+    expect(reviewStatus(agg(), caps(), "R24").ready).toBeNull();
   });
 });

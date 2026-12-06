@@ -40,7 +40,7 @@ registerTour({
       route: DEMO_HOME,
       target: '[data-tour="demo-repos"]',
       title: "Every repo at a glance",
-      body: "Repositories lists every repo you work in, each open stack a chip colored by where it stands: in review, CI running, CI failing, or ready to land.",
+      body: "Repositories lists every repo you work in, each open stack a chip colored by where it stands: in review, CI running, CI failing, or approved.",
       placement: "bottom",
     },
     {

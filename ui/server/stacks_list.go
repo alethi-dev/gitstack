@@ -331,7 +331,7 @@ var stacksFilterDefs = []struct {
 	{"", "All", "Every open stack", false},
 	{views.StacksFilterMine, "Mine", "Stacks you authored", true},
 	{views.StacksFilterReview, "Needs my review", "A review waits on your LGTM", true},
-	{views.StacksFilterReady, "Ready to land", "Every review approved and checks passing", false},
+	{views.StacksFilterReady, "Approved", "Every review approved and checks passing", false},
 	{views.StacksFilterBlocked, "Blocked", "Checks failing, a rebase pending, or an LGTM missing", false},
 	{views.StacksFilterStale, "Stale", "No push in 7 days", false},
 }

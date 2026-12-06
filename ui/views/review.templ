@@ -57,7 +57,7 @@ templ Review(data ReviewPageData) {
 				}
 				<div class="c__rv-rail-body">
 					<details id="rv-rail-stack" class="c__rv-rail-section" open data-rail-section="stack">
-						<summary class="c__rv-rail-head">Stack</summary>
+						@reviewRailStackHead(data)
 							@reviewRailStack(data, false)
 						</details>
 						<details id="rv-rail-files" class="c__rv-rail-section" open data-rail-section="files">
@@ -266,6 +266,17 @@ templ reviewDeltaSpans(sum ReviewLineSummary) {
 	}
 }
 
+// reviewRailStackHead is the rail's Stack section head, with how many of
+// the stack's open reviews are ready when the page knows the ready line.
+templ reviewRailStackHead(data ReviewPageData) {
+	<summary class="c__rv-rail-head">
+		<span>Stack</span>
+		if n := reviewStackReadyCount(data); n != "" {
+			<span data-testid="review-stack-ready-count">{ n }</span>
+		}
+	</summary>
+}
+
 // reviewRailStack is the rail's Stack section content: the stack overview's
 // row (current on the overview itself), then the stack as one connected
 // line from the base branch up through each review. A lane has no
@@ -295,31 +306,40 @@ templ reviewRailStack(data ReviewPageData, overview bool) {
 				<span class="dim">base</span>
 			</div>
 			for _, row := range data.StackRows {
-				<a
-					class={ reviewStackItemClass(data, row) }
-					href={ templ.URL(reviewStackHref(data, row)) }
-					data-review-id={ row.ReviewID }
-					if row.ReviewID == data.ReviewID {
-						aria-current="page"
-					}
-				>
-					<span class="node" aria-hidden="true"></span>
-					<span class="line">
-						<span class="id">{ row.ReviewID }</span>
-						<span class="status">{ row.Status }</span>
-						if row.Approved {
-							<span class="lgtm" data-testid="review-stack-lgtm">LGTM</span>
+				<div class={ "c__rv-stack-row", templ.KV("is-movable", reviewStackMovable(data, row)) }>
+					<a
+						class={ reviewStackItemClass(data, row) }
+						href={ templ.URL(reviewStackHref(data, row)) }
+						data-review-id={ row.ReviewID }
+						if row.ReviewID == data.ReviewID {
+							aria-current="page"
 						}
-						if row.DiffSummary.Files > 0 {
-							<span class="size" title={ reviewStackSizeTitle(row) }>
-								@reviewDeltaSpans(reviewStackSizeLines(row))
-							</span>
+					>
+						<span class="node" aria-hidden="true"></span>
+						<span class="line">
+							<span class="id">{ row.ReviewID }</span>
+							if reviewStackDraft(data, row) {
+								<span class="status" data-testid="review-stack-draft">draft</span>
+							} else {
+								<span class="status">{ row.Status }</span>
+							}
+							if row.Approved {
+								<span class="lgtm" data-testid="review-stack-lgtm">LGTM</span>
+							}
+							if row.DiffSummary.Files > 0 {
+								<span class="size" title={ reviewStackSizeTitle(row) }>
+									@reviewDeltaSpans(reviewStackSizeLines(row))
+								</span>
+							}
+						</span>
+						if row.Title != "" {
+							<span class="title">{ row.Title }</span>
 						}
-					</span>
-					if row.Title != "" {
-						<span class="title">{ row.Title }</span>
+					</a>
+					if reviewStackMovable(data, row) {
+						@readyMoveButton(data.Namespace+"/"+data.Name, row.ReviewID, row.Draft(), "c__rv-stack-act")
 					}
-				</a>
+				</div>
 			}
 			if data.Uncovered.CommitCount > 0 {
 				<a

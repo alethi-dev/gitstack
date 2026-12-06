@@ -144,7 +144,7 @@ func reviewRibbonPosition(data ReviewPageData) reviewRibbonPos {
 // reviewChipWords is the word the chip shows for each state. The island's
 // copy is ui/widgets/action-panel/headerChip.ts CHIP_WORDS.
 var reviewChipWords = map[string]string{
-	"ready":     "Ready",
+	"ready":     "Approved",
 	"need":      "Needs LGTM",
 	"cla":       "Needs CLA",
 	"approval":  "Needs approval",

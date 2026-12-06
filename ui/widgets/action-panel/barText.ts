@@ -125,7 +125,7 @@ export function landRowState(t: LandTarget): {
   text: string;
   tone: "ok" | "muted" | "wait" | "bad";
 } {
-  if (t.can_land) return { text: "Ready", tone: "ok" };
+  if (t.can_land) return { text: "Approved", tone: "ok" };
   const code = t.land_blocked_by;
   if (code === "checks_missing" && t.ci_requested) return { text: "CI requested", tone: "muted" };
   if (code === "checks_missing" && t.can_run_ci) return { text: "Untested", tone: "muted" };

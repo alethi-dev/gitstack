@@ -8,7 +8,7 @@ import { For, Index, Show, createEffect, createSignal, onCleanup, onMount } from
 import type { JSX } from "solid-js";
 import type { CheckRow, PolicySource } from "../shared/api-types";
 import type { SignalPerson } from "./people";
-import type { Status, StatusRow, Tile, Tone } from "./status";
+import type { ReadyState, Status, StatusRow, Tile, Tone } from "./status";
 import {
   CaretIcon,
   CheckIcon,
@@ -296,7 +296,56 @@ function NeedRow(props: {
   );
 }
 
-export function StatusButton(props: {
+// ReadyRow is where the review stands against its stack's ready line, and
+// for a viewer who may move the line, the button that moves it at this
+// review (shell.js runs [data-ready-move]): "Ready through R14" on a
+// draft, "Back to draft" on a ready review.
+function ReadyRow(props: {
+  ready: ReadyState;
+  move: { repo: string; reviewId: string } | null;
+  busy: boolean;
+}) {
+  const key = () => {
+    const t = props.ready.through;
+    if (props.ready.draft) return t ? `ready through ${t}` : "nothing ready";
+    return t ? `through ${t}` : "";
+  };
+  return (
+    <div class="rv-sp-li is-ready" data-testid="ready-line-row">
+      <div class="rv-sp-head" classList={{ "has-act": props.move !== null }}>
+        <div class="rv-sp-row is-static">
+          <span class="rv-sp-ico">{props.ready.draft ? <DashedCircleIcon /> : <CheckIcon />}</span>
+          <span class="rv-sp-line">
+            <span class="rv-sp-name">{props.ready.draft ? "Draft" : "Ready"}</span>
+            <Show when={key()}>
+              <span class="rv-sp-key">{key()}</span>
+            </Show>
+          </span>
+        </div>
+        <Show when={props.move}>
+          {(m) => (
+            <button
+              type="button"
+              class="gs-btn gs-btn-sm gs-btn-secondary"
+              data-ready-move
+              data-ready-repo={m().repo}
+              data-ready-review={m().reviewId}
+              data-ready={props.ready.draft ? "true" : "false"}
+              data-testid="ready-move"
+              disabled={props.busy}
+            >
+              {props.ready.draft ? `Ready through ${m().reviewId}` : "Back to draft"}
+            </button>
+          )}
+        </Show>
+      </div>
+    </div>
+  );
+}
+
+// LandGatesProps is what the status button and LandGates read. The stack
+// overview's cards pass no actions.
+export interface LandGatesProps {
   status: Status;
   people: SignalPerson[];
   personAction: (p: SignalPerson) => PersonAction | null;
@@ -306,8 +355,13 @@ export function StatusButton(props: {
   // sourceURL is the code browser's page for a policy.star line, null for
   // none.
   sourceURL?: (s: PolicySource) => string | null;
+  // readyMove: the viewer may move the stack's ready line at this review
+  // (can_set_ready); the ready line's row then carries the button.
+  readyMove?: { repo: string; reviewId: string } | null;
   busy: boolean;
-}) {
+}
+
+export function StatusButton(props: LandGatesProps) {
   const s = () => props.status;
   return (
     <div class="rv-st-wrap">
@@ -360,16 +414,7 @@ export function StatusButton(props: {
 // rows keep their place and whether they are open across a live re-render.
 // The review bar's status popover holds it, and so does the stack
 // overview's card for each review, which passes no actions.
-export function LandGates(props: {
-  status: Status;
-  people: SignalPerson[];
-  personAction: (p: SignalPerson) => PersonAction | null;
-  checksAction?: PersonAction | null;
-  // sourceURL is the code browser's page for a policy.star line, null for
-  // none.
-  sourceURL?: (s: PolicySource) => string | null;
-  busy: boolean;
-}) {
+export function LandGates(props: LandGatesProps) {
   const s = () => props.status;
   // A group's rows show only while something in it is not passing.
   const settled = (rows: CheckRow[]) => rows.every((r) => r.state === "passing");
@@ -452,6 +497,9 @@ export function LandGates(props: {
       </p>
       <div class="rv-sp-body">
         <div class="rv-sp-scroll" ref={scroller} onScroll={measure}>
+          <Show when={s().ready && (s().ready!.draft || props.readyMove) ? s().ready : null}>
+            {(r) => <ReadyRow ready={r()} move={props.readyMove ?? null} busy={props.busy} />}
+          </Show>
           <Show when={s().rows.length > 0}>
             <ul class="rv-sp-rows" aria-label="Still needed" data-testid="policy-needs">
               <Index each={s().rows}>

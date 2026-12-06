@@ -1372,6 +1372,191 @@ function gsApiPost(btn) {
     }
   });
 }
+// --- The ready line (docs/design/2026-12-05-policy-star-checks.md) --------
+// A [data-ready-move] button moves its stack's ready line at one review:
+// data-ready="true" makes it and everything below it ready ("Ready through
+// here"), "false" leaves only the reviews below it ready ("Back to draft").
+// The stack overview's rows, the review page's stack rail and the status
+// popover all carry one. A move down takes effect at once and offers Undo,
+// which moves the line back up to where it was; within the server's undo
+// window that notifies no one again. After any move the page redraws what
+// it shows of the stack: the elements marked [data-ready-region] when the
+// page has them (the stack overview), and the status bar's island refetches
+// (gs-ready-line-moved). The review page's header and rail follow the
+// move's stack.ready_line event, as they follow every change to the stack
+// (widgets/review-signals/pageRefresh.ts): a second redraw from here would
+// only race it.
+
+// gsReadyMove posts the move and resolves to the answer, or rejects with
+// the server's message.
+function gsReadyMove(repo, review, ready) {
+  var headers = { "Content-Type": "application/json" };
+  var meta = document.querySelector('meta[name="csrf-token"]');
+  if (meta && meta.content) {
+    headers["X-CSRF-Token"] = meta.content;
+  }
+  var url = "/api/v1/repos/" + repo + "/reviews/" + encodeURIComponent(review) + "/ready";
+  return fetch(url, {
+    method: "POST",
+    headers: headers,
+    body: JSON.stringify({ ready: ready }),
+  }).then(function (r) {
+    if (r.ok) {
+      return r.json();
+    }
+    return r.text().then(function (t) {
+      var e = gsAPIErrorFromBody(t);
+      throw new Error((e && e.message) || "the server answered " + r.status);
+    });
+  });
+}
+
+// gsReadyRedraw shows the line where it is now. A page with
+// [data-ready-region] elements (the stack overview's rail and reviews)
+// refetches itself and swaps each region, matched by id, then says so
+// (gs-ready-regions-swapped) so islands that render into a region can
+// find their new elements.
+function gsReadyRedraw() {
+  var regions = document.querySelectorAll("[data-ready-region][id]");
+  if (regions.length > 0) {
+    fetch(window.location.pathname + window.location.search, {
+      headers: { Accept: "text/html" },
+      credentials: "same-origin",
+    })
+      .then(function (r) {
+        return r.ok ? r.text() : Promise.reject(new Error("the server answered " + r.status));
+      })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, "text/html");
+        regions.forEach(function (old) {
+          var fresh = doc.getElementById(old.id);
+          if (!fresh || !old.parentNode) {
+            return;
+          }
+          var node = document.importNode(fresh, true);
+          old.parentNode.replaceChild(node, old);
+          if (window.htmx) {
+            window.htmx.process(node);
+          }
+        });
+        document.body.dispatchEvent(new CustomEvent("gs-ready-regions-swapped"));
+      })
+      .catch(function () {
+        window.location.reload();
+      });
+  }
+  document.body.dispatchEvent(new CustomEvent("gs-ready-line-moved"));
+}
+
+// gsReadyList names reviews for a toast: "R14", "R14 and R15", "R13, R14
+// and R15".
+function gsReadyList(ids) {
+  if (ids.length <= 1) {
+    return ids.join("");
+  }
+  return ids.slice(0, -1).join(", ") + " and " + ids[ids.length - 1];
+}
+
+// gsReadyToast is the toast a move leaves: its message and, for a move
+// down, Undo. It stays a little longer than the failure toast, so there
+// is time to take the move back.
+function gsReadyToast(message, undo) {
+  var existing = document.querySelector(".gs-toast");
+  if (existing) {
+    existing.remove();
+  }
+  var el = document.createElement("div");
+  el.className = "gs-toast is-info";
+  el.setAttribute("role", "status");
+  el.setAttribute("data-ready-toast", "");
+  var text = document.createElement("span");
+  text.textContent = message;
+  el.appendChild(text);
+  if (undo) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "gs-btn gs-btn-sm gs-btn-secondary";
+    btn.setAttribute("data-ready-undo", "");
+    btn.textContent = "Undo";
+    btn.addEventListener("click", function () {
+      btn.disabled = true;
+      undo().then(
+        function () {
+          el.remove();
+        },
+        function () {
+          btn.disabled = false;
+        },
+      );
+    });
+    el.appendChild(btn);
+  }
+  var close = document.createElement("button");
+  close.type = "button";
+  close.className = "gs-toast-close";
+  close.setAttribute("aria-label", "Dismiss");
+  close.innerHTML =
+    '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+  close.addEventListener("click", function () {
+    el.remove();
+  });
+  el.appendChild(close);
+  document.body.appendChild(el);
+  setTimeout(function () {
+    el.remove();
+  }, 10000);
+}
+
+// gsReadyClick runs a [data-ready-move] button.
+function gsReadyClick(btn) {
+  var repo = btn.getAttribute("data-ready-repo");
+  var review = btn.getAttribute("data-ready-review");
+  if (!repo || !review || btn.disabled) {
+    return;
+  }
+  var ready = btn.getAttribute("data-ready") === "true";
+  btn.disabled = true;
+  gsReadyMove(repo, review, ready)
+    .then(function (res) {
+      // The popover's island keeps its button across the redraw.
+      btn.disabled = false;
+      gsReadyRedraw();
+      var gone = res.no_longer_ready || [];
+      if (!ready && gone.length > 0 && res.ready_before) {
+        gsReadyToast(gsReadyList(gone) + " back to draft.", function () {
+          return gsReadyMove(repo, res.ready_before, true).then(gsReadyRedraw, function (err) {
+            gsShowToast("Could not undo: " + err.message);
+            throw err;
+          });
+        });
+        return;
+      }
+      var told = [];
+      (res.notified || []).forEach(function (n) {
+        (n.reviewers || []).forEach(function (h) {
+          if (told.indexOf(h) < 0) {
+            told.push(h);
+          }
+        });
+      });
+      if (ready && told.length > 0) {
+        gsReadyToast("Ready through " + review + ". Notified " + gsReadyList(told) + ".", null);
+      }
+    })
+    .catch(function (err) {
+      btn.disabled = false;
+      gsShowToast("Could not move the ready line: " + err.message);
+    });
+}
+document.addEventListener("click", function (evt) {
+  var btn = evt.target.closest ? evt.target.closest("[data-ready-move]") : null;
+  if (btn) {
+    evt.preventDefault();
+    evt.stopPropagation();
+    gsReadyClick(btn);
+  }
+});
+
 // Resource error events don't bubble, so this listens in the capture phase:
 // a broken avatar (or any [data-remove-on-error] resource) removes itself and
 // lets the styled fallback behind it show through.

@@ -44,6 +44,7 @@
     "lgtm.withdrawn",
     "request_re_review.created",
     "checks.updated",
+    "stack.ready_line",
   ];
   var DEBOUNCE_MS = 800;
   var RETRY_MS = 5000;

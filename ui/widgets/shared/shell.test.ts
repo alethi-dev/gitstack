@@ -278,3 +278,66 @@ describe('shell.js "/" to [data-slash-focus]', () => {
     expect(press(document.body).defaultPrevented).toBe(false);
   });
 });
+
+describe("shell.js [data-ready-move]", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+    vi.unstubAllGlobals();
+  });
+
+  const button = (ready: string) => {
+    document.body.innerHTML = `<button data-ready-move data-ready-repo="acme/api" data-ready-review="R13" data-ready="${ready}">Move</button>`;
+    return document.querySelector("button")!;
+  };
+  const answer = (body: Record<string, unknown>) =>
+    Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+
+  it("moves the line down at once and Undo moves it back up to where it was", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockReturnValueOnce(
+        answer({ ready_through: "R12", ready_before: "R14", no_longer_ready: ["R13", "R14"] }),
+      )
+      .mockReturnValueOnce(answer({ ready_through: "R14", restored: ["R13", "R14"] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const moved = vi.fn();
+    document.body.addEventListener("gs-ready-line-moved", moved);
+    click(button("false"));
+    const toast = await vi.waitFor(() => {
+      const t = document.querySelector("[data-ready-toast]");
+      expect(t).not.toBeNull();
+      return t!;
+    });
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/repos/acme/api/reviews/R13/ready");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ ready: false });
+    expect(toast.textContent).toContain("R13 and R14 back to draft.");
+    expect(moved).toHaveBeenCalledTimes(1);
+    click(toast.querySelector("[data-ready-undo]")!);
+    await vi.waitFor(() => expect(document.querySelector("[data-ready-toast]")).toBeNull());
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/v1/repos/acme/api/reviews/R14/ready");
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ ready: true });
+    expect(moved).toHaveBeenCalledTimes(2);
+    document.body.removeEventListener("gs-ready-line-moved", moved);
+  });
+
+  it("moving the line up offers no Undo, and names whom it notified", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        answer({
+          ready_through: "R13",
+          newly_ready: ["R13"],
+          notified: [{ review_id: "R13", reviewers: ["priya"] }],
+        }),
+      ),
+    );
+    click(button("true"));
+    const toast = await vi.waitFor(() => {
+      const t = document.querySelector("[data-ready-toast]");
+      expect(t).not.toBeNull();
+      return t!;
+    });
+    expect(toast.textContent).toContain("Ready through R13. Notified priya.");
+    expect(toast.querySelector("[data-ready-undo]")).toBeNull();
+  });
+});

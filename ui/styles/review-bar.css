@@ -711,6 +711,19 @@
   .page-review .rv-sp-li.is-warn .rv-sp-ico {
     color: var(--color-console-amber);
   }
+  /* The ready line's row: quiet, set off from the needs under it. */
+  .page-review .rv-sp-li.is-ready {
+    margin-bottom: 4px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--color-console-line);
+  }
+  .page-review .rv-sp-li.is-ready .rv-sp-ico {
+    color: var(--color-console-ink-50);
+  }
+  .page-review .rv-sp-li.is-ready .rv-sp-head > .gs-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
   /* One line, never wrapping: the name keeps its words, the key (cut in
      the middle already when it is a path) gives way at its end. */
   .page-review .rv-sp-line {

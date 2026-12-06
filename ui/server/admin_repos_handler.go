@@ -16,7 +16,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/adminhealth"
 	"github.com/alethi-dev/gitstack/internal/server/adminstate"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
-	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/ui/views"
 )
 
@@ -347,25 +346,23 @@ func (s *Server) renderAdminRepoDetail(w http.ResponseWriter, r *http.Request, d
 // adminRepoPolicyAndCI is the repo page's Landing policy and CI connector
 // lines, the same summaries as the repo settings rail: the policy files on
 // the base branch (one config read) and the repo's CI integrations (one
-// database read). Either is nil when it cannot be read; the CI line is nil
-// on a server that connects no CI service.
+// database read). Either is nil when it cannot be read; the builders line
+// is nil on a server that runs no builders.
 func (s *Server) adminRepoPolicyAndCI(ctx context.Context, ns, name string) (*views.AdminRepoLine, *views.AdminRepoLine) {
 	rec, ok := s.opts.Repos.Get(ctx, ns, name)
 	if !ok {
 		return nil, nil
 	}
 	var policy, ci *views.AdminRepoLine
-	var file *reviewpolicy.File
 	branch := rec.BaseBranch()
 	if f, err := s.policyFileAt(ctx, rec, "refs/heads/"+branch); err != nil {
 		log.WarnContext(ctx, "admin repo detail: landing policy", "repo", rec.QualifiedName(), "err", err)
 	} else {
-		file = &f
 		it := policyRailItem(repoSettingsPolicy(ns, name, branch, f))
 		policy = &views.AdminRepoLine{Status: it.Status, Tone: adminAttentionTone(it.Tone)}
 	}
-	if c := s.repoSettingsCI(ctx, rec, file); c != nil {
-		it := ciRailItem(c)
+	if b := s.repoSettingsBuilders(ctx, rec); b != nil {
+		it := buildersRailItem(b)
 		ci = &views.AdminRepoLine{Status: it.Status, Tone: adminAttentionTone(it.Tone)}
 	}
 	return policy, ci

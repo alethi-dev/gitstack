@@ -65,12 +65,18 @@ type ReviewPageData struct {
 	ThreadCount           int
 	UnresolvedThreadCount int
 
-	FileRows        []components.FileListRow
-	CommentLinks    []ReviewCommentLink
-	CommentGroups   []ReviewCommentGroup
-	Patchsets       []ReviewPatchsetRow
-	BaseOptions     []ReviewBaseOption
-	StackRows       []OpenReviewRow
+	FileRows      []components.FileListRow
+	CommentLinks  []ReviewCommentLink
+	CommentGroups []ReviewCommentGroup
+	Patchsets     []ReviewPatchsetRow
+	BaseOptions   []ReviewBaseOption
+	StackRows     []OpenReviewRow
+	// ReadyLine: each open row's Ready says whether it is at or below its
+	// stack's ready line, so the rail can draw drafts (dashed nodes) and
+	// count what is ready. CanSetReady: the viewer may move the line, so
+	// each open native row offers to.
+	ReadyLine       bool
+	CanSetReady     bool
 	Uncovered       UncoveredCommitSegment
 	CanCreateReview bool
 	// OfferStackDescription adds an optional stack description to the
@@ -475,10 +481,53 @@ func reviewStackItemClass(data ReviewPageData, row OpenReviewRow) string {
 	if row.Approved {
 		cls += " is-approved"
 	}
+	if reviewStackDraft(data, row) {
+		cls += " is-draft"
+	}
 	if row.ReviewID == data.ReviewID {
 		cls += " is-current"
 	}
 	return cls
+}
+
+// reviewStackDraft reports whether the rail shows row as a draft: an open
+// review above its stack's ready line, when the page knows the line.
+func reviewStackDraft(data ReviewPageData, row OpenReviewRow) bool {
+	return data.ReadyLine && row.Draft()
+}
+
+// reviewStackMovable reports whether the rail offers to move the ready line
+// at row: the viewer may move it, and row is an open review the line
+// governs.
+func reviewStackMovable(data ReviewPageData, row OpenReviewRow) bool {
+	return data.ReadyLine && data.CanSetReady && row.Status == "open" && row.Origin == ""
+}
+
+// reviewStackReadyCount is the rail head's count of ready reviews: "2 of 4
+// ready", "none ready", "all ready"; "" when the page does not know the
+// line or the stack has no open review.
+func reviewStackReadyCount(data ReviewPageData) string {
+	if !data.ReadyLine {
+		return ""
+	}
+	open, ready := 0, 0
+	for _, r := range data.StackRows {
+		if r.Status == "open" {
+			open++
+			if r.Ready {
+				ready++
+			}
+		}
+	}
+	switch {
+	case open == 0:
+		return ""
+	case ready == 0:
+		return "none ready"
+	case ready == open:
+		return "all ready"
+	}
+	return itoa(ready) + " of " + itoa(open) + " ready"
 }
 
 func reviewUncoveredStackItemClass(data ReviewPageData) string {

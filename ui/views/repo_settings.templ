@@ -77,9 +77,9 @@ type RepoSettingsData struct {
 	// Policy is the Landing policy section, for a viewer who manages
 	// access; nil otherwise or when the policy can't be read.
 	Policy *RepoSettingsPolicy
-	// CI is the CI checks section, for a viewer who manages access on a
-	// server that connects CI services; nil otherwise.
-	CI *RepoSettingsCI
+	// Builders is the Builders section, for a viewer who manages access on
+	// a server that runs builders; nil otherwise.
+	Builders *RepoSettingsBuilders
 	// Issues is the Issues section, for a viewer who manages access on a
 	// server that keeps issues; nil otherwise.
 	Issues *RepoSettingsIssues
@@ -150,13 +150,13 @@ templ RepoSettings(d RepoSettingsData, csrf string) {
 			if d.Policy != nil {
 				@repoPolicySection(d)
 			}
+			if d.Builders != nil {
+				@repoBuildersSection(d.Builders)
+			}
 			if d.GitHub != nil {
 				@repoGitHubSection(d)
 			} else if d.GitHubMirror != nil {
 				@repoGitHubMirrorSection(d.GitHubMirror)
-			}
-			if d.CI != nil {
-				@repoCISection(d.CI)
 			}
 			if d.Issues != nil {
 				@repoIssuesSection(d.Issues)

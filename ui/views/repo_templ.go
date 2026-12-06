@@ -2987,7 +2987,7 @@ var stackCILabels = map[string]string{
 // stackStatus is a stack row's status, carried by its top review's id chip
 // on two independent channels: CI picks the chip's hue and icon, approval
 // its fill (tinted once every review meets the approval policy, hollow and
-// dashed while any still needs an LGTM). Ready to land is the one solid
+// dashed while any still needs an LGTM). Approved, with checks passing, is the one solid
 // chip. AllLGTM says every review actually holds an LGTM: a policy that
 // needs none approves reviews nobody looked at, and the label must not
 // claim LGTMs for those.
@@ -3023,7 +3023,7 @@ func stackStatusOf(g RepoHomeBranchGroup) stackStatus {
 	st := stackStatus{CI: stackCIOf(top.CheckState), Approved: len(stackMissingLGTM(g.Reviews)) == 0, AllLGTM: stackAllLGTM(g.Reviews)}
 	switch {
 	case st.Ready():
-		st.Label = "Ready to land"
+		st.Label = "Approved"
 	case st.Approved && st.AllLGTM:
 		st.Label = stackCILabels[st.CI] + " · all LGTM"
 	case st.Approved:

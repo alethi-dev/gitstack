@@ -369,3 +369,55 @@ describe("StatusButton, the landing policy's rows", () => {
     expect(gates.querySelector('[data-testid="gate-checks"]')).not.toBeNull();
   });
 });
+
+describe("StatusButton, the ready line", () => {
+  const status = (ready: boolean) =>
+    reviewStatus(
+      {
+        review_id: "R14",
+        status: "open",
+        ready,
+        ready_through: "R13",
+        checks: { state: "missing", required: [{ name: "lint", state: "missing" }], optional: [] },
+      } as unknown as AggregateReview,
+      {} as Capabilities,
+      "R14",
+    );
+  const show = (ready: boolean, move: boolean) =>
+    render(() => (
+      <StatusButton
+        status={status(ready)}
+        people={[]}
+        personAction={() => null}
+        readyMove={move ? { repo: "acme/api", reviewId: "R14" } : null}
+        busy={false}
+      />
+    )).container;
+
+  it("a draft offers to move the line through it", () => {
+    const pop = show(false, true);
+    const row = pop.querySelector('[data-testid="ready-line-row"]');
+    expect(row?.querySelector(".rv-sp-name")?.textContent).toBe("Draft");
+    expect(row?.querySelector(".rv-sp-key")?.textContent).toBe("ready through R13");
+    const btn = row?.querySelector<HTMLButtonElement>("[data-ready-move]");
+    expect(btn?.textContent).toBe("Ready through R14");
+    expect(btn?.dataset.ready).toBe("true");
+    expect(btn?.dataset.readyRepo).toBe("acme/api");
+    expect(pop.querySelector('[data-testid="gate-checks"] .rv-sp-name')?.textContent).toBe(
+      "1 check starts when ready",
+    );
+  });
+
+  it("a ready review offers Back to draft", () => {
+    const btn = show(true, true).querySelector<HTMLButtonElement>("[data-ready-move]");
+    expect(btn?.textContent).toBe("Back to draft");
+    expect(btn?.dataset.ready).toBe("false");
+  });
+
+  it("without the right to move the line, a draft still says so and a ready review says nothing", () => {
+    const draft = show(false, false);
+    expect(draft.querySelector('[data-testid="ready-line-row"]')).not.toBeNull();
+    expect(draft.querySelector("[data-ready-move]")).toBeNull();
+    expect(show(true, false).querySelector('[data-testid="ready-line-row"]')).toBeNull();
+  });
+});

@@ -713,7 +713,7 @@ func run(ctx context.Context) (Output, error) {
 		IssueStacks:             uiserver.NewIssueStacks(reg.Store, issueSvc, gs.Reviews),
 		Checks:                  checkStore,
 		PolicyBroken:            srv.PushPolicyStore(),
-		CI:                      srv.CIService(),
+		Builders:                srv.BuildersService(),
 		ReviewAggregate:         srv.LiveReviewAggregate,
 		ScriptChecks:            srv.ScriptCheckReader,
 		Moderation:              uiModeration{srv},

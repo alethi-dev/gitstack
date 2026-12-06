@@ -313,7 +313,7 @@ func stackRibbonSegs(segs []reviewRibbonSeg) templ.Component {
 }
 
 // reviewChip is the status chip beside the title: an icon and the state's
-// word ("Needs LGTM", "Ready"), in the state the review bar's status button
+// word ("Needs LGTM", "Approved"), in the state the review bar's status button
 // names. The server draws it (ReviewPageData.Chip); the action-panel
 // island then stamps data-state and the word from its live status, so the
 // two never disagree (headerChip.ts). Every state's icon is in the markup

@@ -42,7 +42,7 @@ type RepoSettingsIssues struct {
 type RepoSettingsIssueSetup struct {
 	Kind   string
 	Label  string
-	Fields []RepoSettingsCIField
+	Fields []RepoSettingsField
 }
 
 // RepoSettingsIssueValue is one of a connected tracker's settings, shown
@@ -1637,7 +1637,7 @@ func repoIssueConnectForm(c *RepoSettingsIssues, st RepoSettingsIssueSetup) temp
 }
 
 // connectValue refills a refused connect form's field.
-func connectValue(c *RepoSettingsIssues, kind string, f RepoSettingsCIField) string {
+func connectValue(c *RepoSettingsIssues, kind string, f RepoSettingsField) string {
 	if c.ConnectKind != kind || f.Secret {
 		return ""
 	}

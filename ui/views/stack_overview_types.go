@@ -31,6 +31,12 @@ type StackOverviewData struct {
 	Description     string
 	// CanEditDescription offers the Edit button and its form.
 	CanEditDescription bool
+	// ReadyLine: each open row's Ready says whether it is at or below the
+	// stack's ready line, so the rows and the rail draw drafts and count
+	// what is ready. CanSetReady: the viewer may move the line, so each
+	// open native row offers to ("Ready through here", "Back to draft").
+	ReadyLine   bool
+	CanSetReady bool
 
 	// AuthorHandle and AuthorAvatarURL are the bottom review's author, the
 	// person who started the stack; PushedAge is how long ago the stack's
@@ -110,13 +116,15 @@ func (d StackOverviewData) railData() ReviewPageData {
 		rows = append(rows, r.Row)
 	}
 	return ReviewPageData{
-		Namespace:  d.Namespace,
-		Name:       d.Name,
-		Repo:       d.Namespace + "/" + d.Name,
-		BranchName: d.BranchName,
-		BaseBranch: d.BaseBranch,
-		StackRows:  rows,
-		Uncovered:  d.Uncovered,
+		Namespace:   d.Namespace,
+		Name:        d.Name,
+		Repo:        d.Namespace + "/" + d.Name,
+		BranchName:  d.BranchName,
+		BaseBranch:  d.BaseBranch,
+		StackRows:   rows,
+		Uncovered:   d.Uncovered,
+		ReadyLine:   d.ReadyLine,
+		CanSetReady: d.CanSetReady,
 	}
 }
 
@@ -145,7 +153,43 @@ func stackOverviewCountLabel(d StackOverviewData) string {
 	if landed > 0 {
 		label = strconv.Itoa(landed) + " landed · " + label
 	}
-	return label
+	if !d.ReadyLine || open == 0 {
+		return label
+	}
+	ready := 0
+	for _, r := range d.Reviews {
+		if r.Row.Status == "open" && r.Row.Ready {
+			ready++
+		}
+	}
+	switch ready {
+	case 0:
+		return label + " · none ready"
+	case open:
+		return label + " · all ready"
+	}
+	return label + " · " + strconv.Itoa(ready) + " ready"
+}
+
+// stackOverviewDraft reports whether the overview shows r as a draft: an
+// open review above the stack's ready line, when the page knows the line.
+func stackOverviewDraft(d StackOverviewData, r StackOverviewReview) bool {
+	return d.ReadyLine && r.Row.Draft()
+}
+
+// stackOverviewMovable reports whether the overview offers to move the
+// ready line at r: the viewer may move it, and r is an open review the
+// line governs (a review synced from a pull request is always ready).
+func stackOverviewMovable(d StackOverviewData, r StackOverviewReview) bool {
+	return d.ReadyLine && d.CanSetReady && r.Row.Status == "open" && r.Row.Origin == ""
+}
+
+// readyMoveTarget is the ready state a move button asks for.
+func readyMoveTarget(draft bool) string {
+	if draft {
+		return "true"
+	}
+	return "false"
 }
 
 // stackOverviewChipLabel is a row chip's word.

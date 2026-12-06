@@ -95,7 +95,7 @@ describe("landRowState", () => {
   });
   it("says a landable prefix is ready", () => {
     expect(landRowState(t({ can_land: true, checks_state: "success" }))).toEqual({
-      text: "Ready",
+      text: "Approved",
       tone: "ok",
     });
   });

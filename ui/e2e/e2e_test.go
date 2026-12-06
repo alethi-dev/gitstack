@@ -40,6 +40,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/connect"
 	"github.com/alethi-dev/gitstack/internal/server/connect/gitstackissues"
 	"github.com/alethi-dev/gitstack/internal/server/connect/httptracker"
+	"github.com/alethi-dev/gitstack/internal/server/connect/webhook"
 	"github.com/alethi-dev/gitstack/internal/server/db/dbtest"
 	"github.com/alethi-dev/gitstack/internal/server/email"
 	"github.com/alethi-dev/gitstack/internal/server/events"
@@ -109,7 +110,7 @@ func TestReviewViewerE2E(t *testing.T) {
 		"settings-rail.spec.ts", "cli-login.spec.ts", "reauth.spec.ts", "signup.spec.ts", "passkeys.spec.ts", "oidc.spec.ts", "recovery.spec.ts",
 		"recovery-codes.spec.ts",
 		"boosted-nav-body-class.spec.ts", "boosted-raw-swap.spec.ts", "layout-fit.spec.ts", "site-home.spec.ts", "commit-identity.spec.ts",
-		"browser-errors.spec.ts", "create-repo.spec.ts", "contact-email.spec.ts", "ci-connect.spec.ts",
+		"browser-errors.spec.ts", "create-repo.spec.ts", "contact-email.spec.ts", "builders.spec.ts", "ready-line.spec.ts",
 		"issues.spec.ts", "issue-trackers.spec.ts", "repo-rename.spec.ts"})
 	useReviewData(t)
 
@@ -317,14 +318,16 @@ func TestReviewViewerE2E(t *testing.T) {
 	mailbox := &e2eMailbox{}
 	contacts := contactemail.New(sqlDB, usrs)
 
-	// CI connectors for ci-connect.spec.ts: Buildkite against the
-	// server's own stand-in (API token bkua_sandbox_local, pipeline
-	// sandbox/ci), connected from the repo settings page.
+	// Builders for builders.spec.ts, added from the repo settings page:
+	// Buildkite against the server's own stand-in (API token
+	// bkua_sandbox_local, pipeline sandbox/ci), and webhooks, which may
+	// deliver to this server on loopback (/_e2e/builder answers Send test).
 	srv.WithChecks(checks.NewStore(sqlDB))
 	ints := integrations.NewStore(sqlDB, sqlDB, "e2e-secret-key")
 	srv.WithIntegrations(ints)
 	_, bk := srv.UseLocalBuildkite()
-	srv.WithCIConnectors(connect.Registry{bk.Kind(): bk})
+	hook := webhook.CI{PublicURL: "http://" + ln.Addr().String(), AllowPrivate: true, AllowLoopback: true}
+	srv.WithCIConnectors(connect.Registry{bk.Kind(): bk, hook.Kind(): hook})
 	// GitStack issues for issues.spec.ts: every repo has the tracker
 	// (registry.Create adds its row), on the pages and the API alike.
 	// issue-trackers.spec.ts connects the HTTP kind to a fake adapter this
@@ -355,7 +358,7 @@ func TestReviewViewerE2E(t *testing.T) {
 		ContactEmails: contacts,
 		Notices:       notices.NewNotifier(notices.NewOutbox(sqlDB, mailbox), contacts, "http://"+ln.Addr().String()),
 		Mailer:        mailbox,
-		CI:            srv.CIService(),
+		Builders:      srv.BuildersService(),
 		IssueTrackers: issueSvc,
 		IssueSettings: issueSvc,
 	}); err != nil {
@@ -363,6 +366,7 @@ func TestReviewViewerE2E(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /_e2e/last-email", mailbox.serveLast)
+	mux.HandleFunc("POST /_e2e/builder", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	adapter.register(mux)
 	mux.Handle("/", srv.Handler())
 	ts := httptest.NewUnstartedServer(mux)

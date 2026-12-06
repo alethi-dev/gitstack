@@ -329,7 +329,7 @@ func TestDashboardSideView(t *testing.T) {
 		t.Error("the side view is hidden on Reviews")
 	}
 	legend := doc.One(`#dashboard-side-view [data-dashboard-chip-legend]`)
-	for _, want := range []string{"passed", "running", "failing", "needs LGTM", "approved", "ready to land"} {
+	for _, want := range []string{"passed", "running", "failing", "needs LGTM", "approved", "approved with checks passing"} {
 		if !strings.Contains(legend.Text(), want) {
 			t.Errorf("chip legend missing %q: %q", want, legend.Text())
 		}

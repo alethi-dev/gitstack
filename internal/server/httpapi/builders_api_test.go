@@ -150,7 +150,7 @@ def review(r):
     return reqs
 `)
 	got := checksByBuilder(src)
-	if fmt.Sprint(got) != "map[bk:[lint test] triage-bot:[triage]]" {
+	if fmt.Sprint(got) != "map[:[plain] bk:[lint test] triage-bot:[triage]]" {
 		t.Fatalf("checks by builder = %v", got)
 	}
 	if got := checksByBuilder([]byte("def review(r:\n")); got != nil {

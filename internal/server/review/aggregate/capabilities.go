@@ -435,7 +435,7 @@ func computeCapabilities(
 	}
 
 	c.Reorderable = canWrite && statusOpen && branchManifest != nil && len(branchManifest.Reviews) >= 2
-	c.CanSetReady = statusOpen && inStack && rev.Origin == "" && (canWrite || ownsLane(callerUser, rec, hasRepo, rev.BranchName))
+	c.CanSetReady = statusOpen && inStack && rev.Origin != "github-pr" && (canWrite || ownsLane(callerUser, rec, hasRepo, rev.BranchName))
 
 	for _, cm := range comments {
 		if canRead && cm.Author == caller.ULID {

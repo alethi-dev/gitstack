@@ -394,6 +394,72 @@
     });
   });
 
+  // --- Builders ---------------------------------------------------------------
+  // The add form's Kind segments show that kind's fields and timeout and
+  // set the others aside (hidden and disabled, so they do not post). The
+  // server renders the chosen kind's fields shown, so the form works
+  // without this file for the kind it opens on.
+  function showBuilderKind(form) {
+    var picked = form.querySelector("[data-builder-kind]:checked");
+    if (!picked) return;
+    form.querySelectorAll("[data-builder-kind-fields]").forEach(function (group) {
+      var on = group.getAttribute("data-builder-kind-fields") === picked.value;
+      group.hidden = !on;
+      group.querySelectorAll("input").forEach(function (input) {
+        input.disabled = !on;
+      });
+    });
+  }
+  document.addEventListener("change", function (evt) {
+    if (!(evt.target instanceof Element) || !evt.target.matches("[data-builder-kind]")) return;
+    var form = evt.target.closest("[data-builders-add-form]");
+    if (form) showBuilderKind(form);
+  });
+  document.addEventListener("click", function (evt) {
+    if (!(evt.target instanceof Element)) return;
+    // Cancel closes the add form; Done puts away what an add showed once.
+    var cancel = evt.target.closest("[data-builders-add-cancel]");
+    if (cancel) {
+      var add = cancel.closest("[data-builders-add]");
+      if (add) add.open = false;
+      return;
+    }
+    var done = evt.target.closest("[data-builder-created-done]");
+    if (done) {
+      var panel = done.closest("[data-builder-created]");
+      if (panel) panel.remove();
+      return;
+    }
+    // Removing a builder main's policy.star asks for asks first, naming
+    // those checks; one it does not use goes at once.
+    var remove = evt.target.closest("[data-builder-remove]");
+    var message = remove ? remove.getAttribute("data-builder-remove-message") : "";
+    if (!remove || !message || typeof window.gsConfirm !== "function") return;
+    evt.preventDefault();
+    window
+      .gsConfirm({
+        title: "Remove " + remove.getAttribute("data-builder-remove") + "?",
+        message: message,
+        confirmLabel: "Remove builder",
+        danger: true,
+      })
+      .then(function (ok) {
+        var form = remove.closest("form");
+        if (ok && form) form.requestSubmit();
+      });
+  });
+
+  // --- Starting policies ------------------------------------------------------
+  // Picking a starting policy shows the script it opens.
+  document.addEventListener("change", function (evt) {
+    if (!(evt.target instanceof Element) || !evt.target.matches("[data-policy-starter]")) return;
+    var form = evt.target.closest("[data-policy-starters]");
+    if (!form) return;
+    form.querySelectorAll("[data-policy-starter-preview]").forEach(function (preview) {
+      preview.hidden = preview.getAttribute("data-policy-starter-preview") !== evt.target.value;
+    });
+  });
+
   // --- Commit identity ----------------------------------------------------------
   // The author line and the email's tag follow the form as it changes, and
   // a "Saved" from the last save goes once the form differs from it. An

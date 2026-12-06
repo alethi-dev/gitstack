@@ -292,10 +292,10 @@ func TestAdminRepoDetailRendersReport(t *testing.T) {
 func TestAdminRepoDetailPolicyCIAndStorage(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
-	ci := &fakeCI{list: []server.CIIntegration{{ID: "01INT", Kind: "buildkite", Label: "Buildkite", Broken: true}}}
+	ci := &fakeBuilders{list: []server.Builder{{Name: "bk", Kind: "buildkite", Label: "Buildkite", Broken: true}}}
 	_, hs, opts := testutil.NewTestServerWithOptions(t, func(o *server.Options) {
 		fakeAdminRepos(o)
-		o.CI = ci
+		o.Builders = ci
 		o.AdminStorageExplain = func(_ context.Context, ns, name string, verbose bool) (*gitserver.StorageExplain, error) {
 			if verbose {
 				return nil, fmt.Errorf("the repo page asked for the verbose explanation")
@@ -311,7 +311,7 @@ func TestAdminRepoDetailPolicyCIAndStorage(t *testing.T) {
 
 	doc := htmltest.Parse(t, adminGetHTML(t, hs.URL+"/admin/repos/acme/api", adminCookie))
 	doc.AssertText(`[data-admin-repo-fact="policy"] [data-admin-row-sub]`, "Defaults")
-	doc.AssertText(`[data-admin-repo-fact="ci"] [data-admin-row-sub]`, "Buildkite broken")
+	doc.AssertText(`[data-admin-repo-fact="ci"] [data-admin-row-sub]`, "bk broken")
 	doc.AssertText(`[data-admin-repo-fact="storage"] [data-admin-row-sub]`, "checked 2m ago, no full check yet")
 	doc.Assert(
 		`[data-admin-repo-fact="ci"] [data-tone="red"]`,

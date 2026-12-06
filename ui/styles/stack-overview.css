@@ -199,6 +199,36 @@
   .page-review .c__so-item.is-abandoned .t {
     text-decoration: line-through;
   }
+  /* A draft (above the ready line): a dashed node, a draft tag and a
+     quieter title. */
+  .page-review .c__so-item.is-draft .node {
+    border-style: dashed;
+    background: transparent;
+  }
+  .page-review .c__so-item.is-draft .t {
+    color: var(--color-console-ink-65);
+  }
+  .page-review .c__so-link .dr {
+    padding: 0 5px;
+    border: 1px dashed var(--color-console-line-strong);
+    border-radius: 3px;
+    color: var(--color-console-ink-50);
+    font-size: 10.5px;
+    line-height: 1.5;
+  }
+  /* The ready line's button, for a viewer who may move it: shown on hover
+     or focus, left of the status column. */
+  .page-review .c__so-act {
+    position: absolute;
+    top: 9px;
+    right: 156px;
+    z-index: 2;
+    opacity: 0;
+  }
+  .page-review .c__so-item:hover .c__so-act,
+  .page-review .c__so-item:focus-within .c__so-act {
+    opacity: 1;
+  }
   .page-review .c__so-item.is-uncovered .node {
     border-style: dashed;
     border-color: var(--color-console-amber);

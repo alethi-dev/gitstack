@@ -269,7 +269,7 @@ func TestDashboard_StackChipsInTable(t *testing.T) {
 		`>none</span>`,
 		`aria-label="Stack legend"`,
 		`needs your review`,
-		`ready to land`,
+		`</span> approved</span>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("dashboard missing %q", want)

@@ -1,10 +1,13 @@
 package views
 
-// The repo settings page's Landing policy section: what every land needs,
-// read only. With a .gitstack/policy.star on the default branch, the
-// script decides approvals and required checks and the section links to
-// it; without one the defaults apply. Changing either is a review a repo
-// owner approves.
+import "strconv"
+
+// The repo settings page's Landing policy section: what every land needs.
+// With a .gitstack/policy.star on the default branch the section shows the
+// script, read only, and links to it in the code browser; there is no web
+// editor and no summary of what it says. Without one, the defaults apply
+// and the section offers the starting policies, each opened as a review a
+// repo owner approves (docs/design/2026-12-05-policy-star-checks.md).
 
 // RepoSettingsPolicy is the Landing policy section's view-model.
 type RepoSettingsPolicy struct {
@@ -15,6 +18,8 @@ type RepoSettingsPolicy struct {
 	// ScriptFileURL opens .gitstack/policy.star; "" when the branch has
 	// none, and the defaults apply.
 	ScriptFileURL string
+	// ScriptLines is the script, one line of highlighted HTML each.
+	ScriptLines []string
 	// Invalid is why the policy can't be used; "" when it is fine. Lands
 	// then need a repo owner, under the default rules. InvalidFile names
 	// the file at fault.
@@ -23,6 +28,28 @@ type RepoSettingsPolicy struct {
 	// RequireFixes is policy.toml's [issues] require_fixes: a stack must
 	// name an issue.
 	RequireFixes bool
+
+	// Starters are the starting policies, offered when the branch has no
+	// script; StarterAction is where Open as review posts.
+	Starters      []RepoPolicyStarter
+	StarterAction string
+	// StarterNoBuilder: the repo has no builder, so a starter's check is
+	// commented out; StarterBuildersURL is the Builders section ("" when
+	// the page has none).
+	StarterNoBuilder   bool
+	StarterBuildersURL string
+	// Opened is the review the last Open as review opened or updated.
+	Opened, OpenedURL string
+	// StarterError is why the last Open as review was refused.
+	StarterError string
+}
+
+// RepoPolicyStarter is one starting policy and the script it opens.
+type RepoPolicyStarter struct {
+	Key, Label, Sub string
+	// Lines is its .gitstack/policy.star, one line of highlighted HTML each.
+	Lines  []string
+	Picked bool
 }
 
 templ repoPolicySection(d RepoSettingsData) {
@@ -30,9 +57,9 @@ templ repoPolicySection(d RepoSettingsData) {
 	@settingsSection("policy") {
 		@settingsSectionHead("policy", "Landing policy") {
 			if p.ScriptFileURL != "" {
-				What a review needs before it lands comes from <span class="font-console-mono text-console-ink-80">.gitstack/policy.star</span> on <span class="font-console-mono text-console-ink-80">{ p.Branch }</span>. Changing it takes a review a repo owner approves.
+				What runs and what a land needs, from <span class="font-console-mono text-console-ink-80">.gitstack/policy.star</span> on <span class="font-console-mono text-console-ink-80">{ p.Branch }</span>. Changing it takes a review a repo owner approves.
 			} else {
-				There is no <span class="font-console-mono text-console-ink-80">.gitstack/policy.star</span> on <span class="font-console-mono text-console-ink-80">{ p.Branch }</span>, so the defaults apply.
+				There is no <span class="font-console-mono text-console-ink-80">.gitstack/policy.star</span> on <span class="font-console-mono text-console-ink-80">{ p.Branch }</span>, so the defaults apply: reviews land with no LGTM and no checks, and owners may land.
 			}
 		}
 		if p.Invalid != "" {
@@ -43,20 +70,21 @@ templ repoPolicySection(d RepoSettingsData) {
 				<span class="min-w-0 flex-1"><span class="font-medium text-console-ink-95">{ p.InvalidFile } is invalid: </span>{ p.Invalid }. Until a fix lands, only repo owners can land reviews, under the default rules.</span>
 			</div>
 		}
-		@settingsCard() {
-			if p.ScriptFileURL != "" {
-				<div class="flex items-center gap-4 border-b border-console-line px-4 py-3 last:border-b-0 max-console:flex-col max-console:items-start max-console:gap-1" data-policy-script>
-					<span class="w-[180px] flex-none text-[13px] text-console-ink-65 max-console:w-auto">Approvals and required checks</span>
-					<span class="min-w-0 flex-1 text-[13px] leading-[1.5] text-console-ink-95">
-						Set by <a href={ templ.SafeURL(p.ScriptFileURL) } class="font-console-mono text-console-blue no-underline hover:underline">.gitstack/policy.star</a>
-					</span>
+		if p.ScriptFileURL != "" {
+			<div class="overflow-hidden rounded border border-console-line-strong bg-console-bg-1" data-policy-script>
+				<div class="flex items-center gap-3 border-b border-console-line px-4 py-2.5">
+					<a href={ templ.SafeURL(p.ScriptFileURL) } class="min-w-0 flex-1 truncate font-console-mono text-[12px] text-console-blue no-underline hover:underline" data-policy-script-link>.gitstack/policy.star</a>
+					<a href={ templ.SafeURL(p.ScriptFileURL) } class={ setBtnClass("neutral", true) } data-policy-script-open>Open in code browser</a>
 				</div>
-			} else {
-				@repoPolicyRow("LGTMs", "None needed", "data-policy-lgtms")
-				@repoPolicyRow("Required checks", "None", "data-policy-checks")
-				@repoPolicyRow("Repo owners", "Can land without approval", "data-policy-owners")
+				@repoPolicyCode(p.ScriptLines)
+			</div>
+		} else if len(p.Starters) > 0 {
+			@repoPolicyStarters(p)
+		}
+		if p.RequireFixes {
+			@settingsCard() {
+				@repoPolicyRow("Linked issue", policyFixesText(p.RequireFixes), "data-policy-fixes")
 			}
-			@repoPolicyRow("Linked issue", policyFixesText(p.RequireFixes), "data-policy-fixes")
 		}
 		if p.PolicyFileURL != "" {
 			<div class="flex items-center justify-end text-[12.5px] leading-[1.5] text-console-ink-50" data-policy-files>
@@ -64,6 +92,74 @@ templ repoPolicySection(d RepoSettingsData) {
 			</div>
 		}
 	}
+}
+
+// repoPolicyCode is a policy script as read-only code with line numbers.
+// lines are the highlighter's HTML, its tokens escaped already.
+templ repoPolicyCode(lines []string) {
+	<div class="overflow-x-auto bg-console-bg-0 py-2.5" data-policy-code>
+		<table class="m-0 w-full border-collapse font-console-mono text-[12px] leading-[1.6]">
+			<tbody>
+				for i, line := range lines {
+					<tr>
+						<td class="w-px select-none whitespace-nowrap py-0 pl-4 pr-3 text-right align-top text-console-ink-38">{ strconv.Itoa(i + 1) }</td>
+						<td class="whitespace-pre py-0 pr-4 text-console-ink-80">
+							@templ.Raw(line)
+						</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+// repoPolicyStarters is the starting policies: a segment for each, the
+// script the picked one opens, and Open as review.
+templ repoPolicyStarters(p *RepoSettingsPolicy) {
+	if p.Opened != "" {
+		<div class={ setCalloutClass(ToneBlue) + " items-center" } role="status" data-policy-opened>
+			@icoCheck("size-3.5 flex-none text-console-blue")
+			<span class="min-w-0 flex-1">Opened <a href={ templ.SafeURL(p.OpenedURL) } class="font-console-mono text-console-blue no-underline hover:underline">{ p.Opened }</a>. It lands once a repo owner approves it.</span>
+		</div>
+	}
+	<form method="post" action={ templ.SafeURL(p.StarterAction) } class="m-0 flex flex-col gap-3" data-policy-starters>
+		<div role="radiogroup" aria-label="Starting policy" class="grid grid-cols-4 gap-2 max-console:grid-cols-2">
+			for _, st := range p.Starters {
+				<label class="flex cursor-pointer flex-col gap-1 rounded-[3px] border border-console-line-strong bg-console-bg-1 px-3.5 py-2.5 hover:bg-console-bg-2 has-[:checked]:border-console-blue/60 has-[:checked]:bg-console-blue/[0.08] has-[:focus-visible]:outline has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-console-blue">
+					<input class="sr-only" type="radio" name="starter" value={ st.Key } checked?={ st.Picked } data-policy-starter/>
+					<span class="text-[13px] font-medium text-console-ink-95">{ st.Label }</span>
+					<span class="text-[12px] leading-[1.4] text-console-ink-65">{ st.Sub }</span>
+				</label>
+			}
+		</div>
+		for _, st := range p.Starters {
+			<div class="overflow-hidden rounded border border-console-line-strong bg-console-bg-1" hidden?={ !st.Picked } data-policy-starter-preview={ st.Key }>
+				<div class="flex items-center gap-2 border-b border-console-line px-4 py-2.5 font-console-mono text-[12px]">
+					<span class="text-console-ink-95">.gitstack/policy.star</span>
+					<span class="text-console-ink-50">new file</span>
+				</div>
+				@repoPolicyCode(st.Lines)
+			</div>
+		}
+		if p.StarterNoBuilder {
+			<div class={ setCalloutClass(ToneAmber) + " items-center" } data-policy-starter-no-builder>
+				@settingsAlertIcon()
+				<span class="min-w-0 flex-1">This repository has no builder to run checks, so its check is commented out until it has one.</span>
+				if p.StarterBuildersURL != "" {
+					<a href={ templ.SafeURL(p.StarterBuildersURL) } class={ setBtnClass("neutral", true) } data-policy-add-builder>Add builder</a>
+				}
+			</div>
+		}
+		<div class="flex flex-wrap items-center gap-3">
+			<button type="submit" class={ setBtnClass("primary", false) } data-policy-starter-open>Open as review</button>
+			if p.StarterError != "" {
+				<span class={ settingsFieldErrorClass() + " min-w-0 flex-1" } role="alert" data-policy-starter-error>
+					@settingsAlertIcon()
+					{ p.StarterError }
+				</span>
+			}
+		</div>
+	</form>
 }
 
 // repoPolicyRow is one rule: its name and what it requires.

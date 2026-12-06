@@ -759,7 +759,7 @@ templ dashboardChipLegend() {
 				@dashLegendChip(stackStatus{CI: ci, Approved: true, AllLGTM: true})
 			}
 		</div>
-		<span class="text-console-ink-65 text-[11.5px]">Solid green is ready to land.</span>
+		<span class="text-console-ink-65 text-[11.5px]">Solid green is approved with checks passing.</span>
 	</section>
 }
 
@@ -779,7 +779,7 @@ templ dashLegendChip(st stackStatus) {
 // tooltip does.
 func dashLegendChipTitle(st stackStatus) string {
 	if st.Ready() {
-		return "Ready to land"
+		return "Approved"
 	}
 	if st.Approved {
 		return stackCILabels[st.CI] + " · approved"
@@ -811,7 +811,7 @@ func DashboardStackLabel(status string) string {
 	case DashboardStackPending:
 		return "CI running"
 	case DashboardStackReady:
-		return "ready to land"
+		return "approved"
 	default:
 		return "in review"
 	}

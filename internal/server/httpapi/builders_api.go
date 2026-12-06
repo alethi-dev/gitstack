@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -106,7 +107,8 @@ type BuilderView struct {
 	TokenUsedAt   string   `json:"token_last_used_at,omitempty"`
 	TokenScopes   []string `json:"token_scopes,omitempty"`
 	// UsedBy is the checks the base branch's policy.star asks this
-	// builder for (check(name, by = ...) with literal names), so a delete
+	// builder for (check(name, by = ...) with literal names, and the
+	// checks with no by when it is the repo's only builder), so a delete
 	// can say what it leaves without a runner.
 	UsedBy    []string `json:"used_by"`
 	CreatedAt string   `json:"created_at"`
@@ -165,7 +167,14 @@ func (s *Server) Builders(ctx context.Context, rec *registry.Repo) ([]BuilderVie
 	for _, in := range all {
 		if ci, ok := s.builderConnector(in.Kind); ok {
 			v := s.builderView(ctx, ci, in)
-			if names := uses[in.Name]; names != nil {
+			names := uses[in.Name]
+			if len(all) == 1 {
+				// The only builder runs the checks that name none.
+				names = append(slices.Clone(names), uses[noBuilder]...)
+				slices.Sort(names)
+				names = slices.Compact(names)
+			}
+			if names != nil {
 				v.UsedBy = names
 			}
 			out = append(out, v)

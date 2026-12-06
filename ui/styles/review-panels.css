@@ -106,8 +106,29 @@
     top: 0;
     bottom: 0;
   }
-  .page-review .c__rv-stack-item:last-child::before {
+  .page-review .c__rv-stack > .c__rv-stack-item:last-child::before,
+  .page-review .c__rv-stack > .c__rv-stack-row:last-child > .c__rv-stack-item::before {
     bottom: calc(100% - 13px);
+  }
+  /* Each review row holds its link and, for a viewer who may move the
+     ready line, the button that moves it, shown on hover or focus over
+     the row's size. */
+  .page-review .c__rv-stack-row {
+    position: relative;
+  }
+  .page-review .c__rv-stack-act {
+    position: absolute;
+    top: 3px;
+    right: 4px;
+    opacity: 0;
+  }
+  .page-review .c__rv-stack-row:hover .c__rv-stack-act,
+  .page-review .c__rv-stack-row:focus-within .c__rv-stack-act {
+    opacity: 1;
+  }
+  .page-review .c__rv-stack-row.is-movable:hover .size,
+  .page-review .c__rv-stack-row.is-movable:focus-within .size {
+    visibility: hidden;
   }
   .page-review .c__rv-stack-base .node,
   .page-review .c__rv-stack-item .node {
@@ -175,12 +196,26 @@
     border-color: var(--color-console-add);
     background: var(--color-console-add);
   }
+  /* A draft (above the ready line): a dashed node and quieter words. */
+  .page-review .c__rv-stack-item.is-draft .node {
+    border-style: dashed;
+    background: transparent;
+  }
+  .page-review .c__rv-stack-item.is-draft .status {
+    color: var(--color-console-ink-38);
+  }
+  .page-review .c__rv-stack-item.is-draft .title {
+    color: var(--color-console-ink-65);
+  }
   .page-review .c__rv-stack-item.is-current {
     background: var(--color-console-blue-bg);
   }
   .page-review .c__rv-stack-item.is-current .node {
     border-color: var(--color-console-blue);
     background: var(--color-console-blue);
+  }
+  .page-review .c__rv-stack-item.is-draft.is-current .node {
+    background: var(--color-console-bg-1);
   }
   .page-review .c__rv-stack-item.is-current .id {
     color: var(--color-console-blue);

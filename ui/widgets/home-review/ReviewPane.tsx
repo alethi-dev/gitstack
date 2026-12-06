@@ -167,7 +167,7 @@ const SEG_WORDS: Record<string, string> = {
 // The chip's word per state (views.reviewChipWords).
 export const CHIP_WORDS: Record<ChipState, string> = {
   need: "Needs LGTM",
-  ready: "Ready",
+  ready: "Approved",
   landed: "Landed",
 };
 

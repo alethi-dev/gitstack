@@ -125,7 +125,7 @@ const (
 	StacksStatusRebase    = "Needs rebase"
 	StacksStatusFailing   = "Checks failing"
 	StacksStatusNeedsYou  = "Needs your review"
-	StacksStatusReady     = "Ready to land"
+	StacksStatusReady     = "Approved"
 	StacksStatusRunning   = "CI running"
 	StacksStatusNeedsLGTM = "Needs LGTM"
 	StacksStatusChecks    = "Waiting on checks"

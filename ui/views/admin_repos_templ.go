@@ -941,7 +941,7 @@ func AdminRepoDetailPage(head AdminHeader, data AdminRepoDetailData) templ.Compo
 							return templ_7745c5c3_Err
 						}
 						if data.CI != nil {
-							templ_7745c5c3_Err = adminRow(AdminRow{Title: "CI connector", Dot: data.CI.Tone, Sub: data.CI.Status, MonoSub: true, Attrs: templ.Attributes{"data-admin-repo-fact": "ci"}}).Render(ctx, templ_7745c5c3_Buffer)
+							templ_7745c5c3_Err = adminRow(AdminRow{Title: "Builders", Dot: data.CI.Tone, Sub: data.CI.Status, MonoSub: true, Attrs: templ.Attributes{"data-admin-repo-fact": "ci"}}).Render(ctx, templ_7745c5c3_Buffer)
 							if templ_7745c5c3_Err != nil {
 								return templ_7745c5c3_Err
 							}

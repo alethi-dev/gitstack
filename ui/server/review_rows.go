@@ -60,6 +60,7 @@ func buildReviewStackRows(ctx context.Context, reviews gitserver.ReviewReads, di
 		rows[i].StackSize = len(rows)
 	}
 	markApprovedStackRows(rows, agg.StackApproved, agg.StackLGTMs)
+	markReadyStackRows(rows, agg.StackReady)
 	// Prepend landed reviews on this branch that the manifest no longer lists:
 	// once a review lands it merges into the base and gs drops it from the
 	// manifest, so without this, navigating to a landed review shows only the
@@ -138,6 +139,21 @@ func markApprovedStackRows(rows []views.OpenReviewRow, approved map[string]bool,
 			rows[i].NeedsLGTM = rows[i].Status == store.StatusOpen && !ok
 		}
 	}
+}
+
+// markReadyStackRows sets Ready on the open rows the aggregate says are at
+// or below their stack's ready line (StackReady, nil when it did not read
+// the line).
+func markReadyStackRows(rows []views.OpenReviewRow, ready map[string]bool) {
+	for i := range rows {
+		rows[i].Ready = rows[i].Status == store.StatusOpen && ready[rows[i].ReviewID]
+	}
+}
+
+// reviewStackReadyLine reports whether the rail can draw agg's stack's
+// ready line: the aggregate read it (StackReady), for an open review.
+func reviewStackReadyLine(agg *aggregate.Aggregate) bool {
+	return agg.StackReady != nil && agg.Status == store.StatusOpen
 }
 
 // reviewApproved is whether the review page shows the review as LGTM'd:

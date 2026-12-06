@@ -211,7 +211,7 @@ func TestRepoHomeRendersUncoveredCommits(t *testing.T) {
 // TestRepoHomeStacksPanel pins the stack-first panel: active branches render
 // as one-line stack rows naming and opening their top review, whose id chip
 // carries the stack status on two channels: the top's CI and whether every
-// review has an LGTM, with "Ready to land" the one ready state. Each row's
+// review has an LGTM, with "Approved" the one solid state. Each row's
 // hover card lists every review top-down with CI and LGTM summaries. The
 // current branch heads the ref bar as a switcher listing every branch.
 func TestRepoHomeStacksPanel(t *testing.T) {
@@ -268,7 +268,7 @@ func TestRepoHomeStacksPanel(t *testing.T) {
 		{"feat/fail", "R12", "failing", "needed", "CI failing · needs LGTM"},
 		{"feat/wait", "R21", "running", "needed", "CI running · needs LGTM"},
 		{"feat/run", "R31", "running", "all", "CI running · all LGTM"},
-		{"feat/ok", "R40", "passed", "all", "Ready to land"},
+		{"feat/ok", "R40", "passed", "all", "Approved"},
 		{"feat/lower", "R51", "passed", "needed", "CI passed · needs LGTM"}, // a lower review still waits
 	} {
 		row := panel.One(fmt.Sprintf(`[data-testid="repo-stack-row"][data-branch=%q]`, tc.branch))

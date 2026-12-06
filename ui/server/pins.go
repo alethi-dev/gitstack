@@ -74,7 +74,7 @@ func pinnedRecs(ids []string, recs []registry.Repo) []registry.Repo {
 // pinAttention picks the open stack an owner's tile leads with: the first
 // in chip order (evaluateDashboardRepo sorts by status rank, then the most
 // recently updated) whose status needs them. Chip order already ranks
-// needs your review over CI failing over ready to land.
+// needs your review over CI failing over approved.
 func pinAttention(stacks []stackView) (stackView, bool) {
 	for _, st := range stacks {
 		if pinAttentionStatuses[st.Status] && len(st.Entries) > 0 {

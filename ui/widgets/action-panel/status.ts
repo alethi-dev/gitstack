@@ -82,6 +82,16 @@ export interface Status {
   rows: StatusRow[];
   checksRow: ChecksRow | null;
   warnRows: StatusRow[];
+  // ready: where the open review stands against its stack's ready line
+  // (draft: above it; through: the stack's top ready review, "" when
+  // nothing is ready); null for a closed review or a server too old to
+  // say.
+  ready: ReadyState | null;
+}
+
+export interface ReadyState {
+  draft: boolean;
+  through: string;
 }
 
 // StatusRow is one line of the status popover: a short name and what it is
@@ -561,7 +571,11 @@ export function reviewStatus(
 ): Status {
   const approvals = approvalsOf(agg, caps, reviewId);
   const claCheck = claCheckOf(agg);
-  const checks = laneChecks(withCLA(checksOf(agg, caps, reviewId), claCheck), agg, caps);
+  const ready = readyOf(agg);
+  const draft = ready?.draft === true;
+  const allChecks = laneChecks(withCLA(checksOf(agg, caps, reviewId), claCheck), agg, caps);
+  const checks = draft ? draftChecks(allChecks) : allChecks;
+  const collapsed = checks !== allChecks;
   const stack = stackOf(agg, caps, reviewId);
   const tiles: Tile[] = [];
   if (!approvals.hidden) tiles.push({ gate: "approvals", tone: approvals.tone });
@@ -570,7 +584,7 @@ export function reviewStatus(
 
   // The headline names the most pressing gate: an ended review, then what
   // blocks, then what is waiting on someone, then what has yet to run.
-  let headline = "Ready";
+  let headline = "Approved";
   let headTone: HeadTone = "ok";
   let chip: ChipState = "ready";
   const status = agg?.status ?? "open";
@@ -623,6 +637,13 @@ export function reviewStatus(
     headTone = checks.waiting ? "wait" : "quiet";
     chip = checks.approval ? "approval" : "neutral";
   }
+  // A draft whose checks wait for the line names itself, unless something
+  // else is more pressing: its checks start, and its requested reviewers
+  // hear of it, once it is ready.
+  if (collapsed && (headTone === "quiet" || headTone === "ok")) {
+    headline = "Draft";
+    headTone = "quiet";
+  }
   const words: Record<Tone, string> = {
     ok: "ok",
     wait: "waiting",
@@ -668,10 +689,42 @@ export function reviewStatus(
     stack,
     warnings,
     label: `${headline}: ${label}${warned}`,
-    verdict: headline === "Ready" ? "Ready to land" : headline,
+    verdict: headline,
     rows: uniqueIds(rows),
     checksRow: status === "open" ? checksRowOf(checks, claCheck) : null,
     warnRows: uniqueIds(warnings.map((w) => needRow(w, "warn"))),
+    ready,
+  };
+}
+
+// readyOf is an open review against its stack's ready line, null when it
+// is closed or the aggregate does not say.
+export function readyOf(agg: AggregateReview | undefined): ReadyState | null {
+  if ((agg?.status ?? "open") !== "open" || typeof agg?.ready !== "boolean") return null;
+  return { draft: !agg.ready, through: agg.ready_through ?? "" };
+}
+
+// draftChecks is a draft's required checks: nothing is requested above the
+// ready line, so while none has reported they collapse to a count of what
+// starts once the review is ready ("3 checks start when ready"), each one
+// "not started". Checks that did report (the review was ready before) show
+// as they are.
+export function draftChecks(cs: ChecksState): ChecksState {
+  const n = cs.required.length;
+  // Checks held for a maintainer's approval (a lane's CI) say so instead.
+  if (n === 0 || cs.approval || cs.waiting || cs.required.some((r) => r.state !== "missing"))
+    return cs;
+  const summary = n === 1 ? "1 check starts when ready" : `${n} checks start when ready`;
+  return {
+    ...cs,
+    tone: "idle",
+    mix: false,
+    summary,
+    next: summary,
+    missingWord: "not started",
+    waiting: false,
+    approval: false,
+    syncing: false,
   };
 }
 

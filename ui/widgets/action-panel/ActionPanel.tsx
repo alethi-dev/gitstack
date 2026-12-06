@@ -311,8 +311,16 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
   const offs = review.topics.map((t) => props.sse.subscribe(props.repo, t, onAutomerge));
   // While automerge is on, the author's action shows it instead of Land.
   const autoMerging = () => automerge() && reviewStatus() === "open";
+  // A move of the ready line from this page (shell.js, [data-ready-move])
+  // changes what the review needs: read it again now rather than wait for
+  // the line's live event.
+  const onReadyMoved = () => {
+    store.refresh(review).catch(() => {});
+  };
+  document.body?.addEventListener("gs-ready-line-moved", onReadyMoved);
   onCleanup(() => {
     for (const off of offs) off();
+    document.body?.removeEventListener("gs-ready-line-moved", onReadyMoved);
   });
 
   const landCount = () => Math.max(caps().land_review_count || props.landStackCount || 0, 1);
@@ -1527,6 +1535,7 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
         personAction={personAction}
         checksAction={checksAction()}
         sourceURL={sourceURL}
+        readyMove={caps().can_set_ready ? { repo: props.repo, reviewId: props.reviewId } : null}
         busy={busy() !== null}
       />
       <PublishAllIndicator

@@ -26,8 +26,10 @@ templ StackOverview(data StackOverviewData) {
 					<span class="meta">{ pluralReviews(len(data.Reviews)) }</span>
 				</summary>
 				<div class="c__rv-rail-body">
-					<details id="rv-rail-stack" class="c__rv-rail-section" open data-rail-section="stack">
-						<summary class="c__rv-rail-head">Stack</summary>
+					// The ready line's controls (shell.js, [data-ready-move]) redraw
+					// the [data-ready-region] elements after a move.
+					<details id="rv-rail-stack" class="c__rv-rail-section" open data-rail-section="stack" data-ready-region>
+						@reviewRailStackHead(stackOverviewRail(data))
 						@reviewRailStack(stackOverviewRail(data), true)
 					</details>
 				</div>
@@ -188,7 +190,7 @@ templ stackOverviewDescriptionForm(data StackOverviewData) {
 // stackOverviewReviews is the box listing the stack's reviews, bottom first,
 // then any commits no review covers yet.
 templ stackOverviewReviews(data StackOverviewData) {
-	<section class="c__rv-section c__so-section" aria-label="Reviews">
+	<section id="so-reviews" class="c__rv-section c__so-section" aria-label="Reviews" data-ready-region>
 		<div class="review-comments c__so-box">
 			<header class="review-comments-head">
 				<h3>Reviews</h3>
@@ -218,13 +220,20 @@ templ stackOverviewReviews(data StackOverviewData) {
 // stackOverviewRow is one review: a link to it (id, size, open threads,
 // title, the first paragraph of its description) and, beside the link, its
 // status chip. The chip is a button so keyboard users reach the land gates
-// card it opens on hover or focus; the island fills the card.
+// card it opens on hover or focus; the island fills the card. A review
+// above the ready line is a dashed node tagged draft; for a viewer who may
+// move the line, a button shows on hover (and on focus) to move it at this
+// review: "Ready through here" on a draft, "Back to draft" on a ready
+// review. The base is listed first, so "here" takes in every row above.
 templ stackOverviewRow(data StackOverviewData, r StackOverviewReview) {
-	<li class={ "c__so-item", templ.KV("is-landed", r.Row.Status == "landed"), templ.KV("is-abandoned", r.Row.Status == "abandoned") } data-review-id={ r.Row.ReviewID } data-testid="stack-overview-row">
+	<li class={ "c__so-item", templ.KV("is-landed", r.Row.Status == "landed"), templ.KV("is-abandoned", r.Row.Status == "abandoned"), templ.KV("is-draft", stackOverviewDraft(data, r)) } data-review-id={ r.Row.ReviewID } data-testid="stack-overview-row" data-draft?={ stackOverviewDraft(data, r) }>
 		<a class="c__so-link" href={ templ.URL(stackOverviewReviewHref(data, r.Row.ReviewID)) }>
 			<span class="node" aria-hidden="true"></span>
 			<span class="line">
 				<span class="id">{ r.Row.ReviewID }</span>
+				if stackOverviewDraft(data, r) {
+					<span class="dr" data-testid="stack-overview-draft">draft</span>
+				}
 				if r.Row.DiffSummary.Files > 0 {
 					<span class="sz" title={ reviewStackSizeTitle(r.Row) }>
 						@reviewDeltaSpans(reviewStackSizeLines(r.Row))
@@ -242,6 +251,9 @@ templ stackOverviewRow(data StackOverviewData, r StackOverviewReview) {
 				<span class="s">{ r.Summary }</span>
 			}
 		</a>
+		if stackOverviewMovable(data, r) {
+			@readyMoveButton(data.Namespace+"/"+data.Name, r.Row.ReviewID, r.Row.Draft(), "c__so-act")
+		}
 		<span class="c__so-status">
 			if r.Patchset > 0 {
 				<button type="button" class="c__so-chipbtn" aria-describedby={ stackOverviewCardID(r.Row.ReviewID) } data-testid="stack-overview-chip">
@@ -253,6 +265,27 @@ templ stackOverviewRow(data StackOverviewData, r StackOverviewReview) {
 			}
 		</span>
 	</li>
+}
+
+// readyMoveButton moves the stack's ready line at review (shell.js,
+// [data-ready-move]): through it when it is a draft, below it when it is
+// ready.
+templ readyMoveButton(repo, review string, draft bool, class string) {
+	<button
+		type="button"
+		class={ "gs-btn gs-btn-sm gs-btn-secondary " + class }
+		data-ready-move
+		data-ready-repo={ repo }
+		data-ready-review={ review }
+		data-ready={ readyMoveTarget(draft) }
+		data-testid="ready-move"
+	>
+		if draft {
+			Ready through here
+		} else {
+			Back to draft
+		}
+	</button>
 }
 
 // stackOverviewRail is the rail's data: the review page's, with the stack's

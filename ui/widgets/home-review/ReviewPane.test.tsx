@@ -119,7 +119,7 @@ describe("ReviewPane", () => {
     expect(container.querySelector(".hm-rp-pos")).toHaveTextContent("2 of 4");
     fireEvent.click(screen.getByRole("button", { name: "LGTM" }));
     expect(chip()).toHaveAttribute("data-state", "ready");
-    expect(chip()).toHaveTextContent("Ready");
+    expect(chip()).toHaveTextContent("Approved");
     expect(container.querySelector(".hm-rp-lgtm")).toHaveTextContent("LGTM");
     fireEvent.click(screen.getByRole("button", { name: "Land 2 reviews" }));
     vi.advanceTimersByTime(2000);

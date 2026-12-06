@@ -3266,7 +3266,7 @@ func dashboardChipLegend() templ.Component {
 				return templ_7745c5c3_Err
 			}
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 250, "</div><span class=\"text-console-ink-65 text-[11.5px]\">Solid green is ready to land.</span></section>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 250, "</div><span class=\"text-console-ink-65 text-[11.5px]\">Solid green is approved with checks passing.</span></section>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -3390,7 +3390,7 @@ func dashLegendChip(st stackStatus) templ.Component {
 // tooltip does.
 func dashLegendChipTitle(st stackStatus) string {
 	if st.Ready() {
-		return "Ready to land"
+		return "Approved"
 	}
 	if st.Approved {
 		return stackCILabels[st.CI] + " · approved"
@@ -3485,7 +3485,7 @@ func DashboardStackLabel(status string) string {
 	case DashboardStackPending:
 		return "CI running"
 	case DashboardStackReady:
-		return "ready to land"
+		return "approved"
 	default:
 		return "in review"
 	}

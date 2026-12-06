@@ -209,6 +209,12 @@ func (s *Server) repoSettingsData(ctx context.Context, effective *registry.Repo,
 			data.Rail = append(data.Rail, policyRailItem(data.Policy))
 		}
 	}
+	if data.Builders = s.repoSettingsBuilders(ctx, effective); data.Builders != nil {
+		data.Rail = append(data.Rail, buildersRailItem(data.Builders))
+	}
+	if data.Policy != nil && policy != nil {
+		fillPolicyCode(data.Policy, effective, policy.Script, data.Builders, q)
+	}
 	if data.GitHub = s.repoSettingsGitHub(ctx, effective, policy); data.GitHub != nil {
 		if q.Get("section") == githubSection && q.Get("mirrored") != "" {
 			data.GitHub.Notice = "Mirroring to " + data.GitHub.Repo + ". Branches are pushing to GitHub."
@@ -222,9 +228,6 @@ func (s *Server) repoSettingsData(ctx context.Context, effective *registry.Repo,
 			data.GitHubMirror.Notice = "Removed the GitHub mirror. Nothing on GitHub changed."
 		}
 		data.Rail = append(data.Rail, githubMirrorRailItem(data.GitHubMirror))
-	}
-	if data.CI = s.repoSettingsCI(ctx, effective, policy); data.CI != nil {
-		data.Rail = append(data.Rail, ciRailItem(data.CI))
 	}
 	if perms.ManageAccess {
 		if data.Issues = s.repoSettingsIssues(ctx, effective); data.Issues != nil {

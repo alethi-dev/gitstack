@@ -98,9 +98,9 @@ func (s *Server) repoSettingsIssues(ctx context.Context, rec *registry.Repo) *vi
 	}
 	for _, st := range s.opts.IssueSettings.Setups() {
 		vs := views.RepoSettingsIssueSetup{Kind: st.Kind, Label: st.Label,
-			Fields: []views.RepoSettingsCIField{{Key: issues.FieldPrefix, Label: "Prefix", Placeholder: "ENG-", Help: "References start with it, as in ENG-12."}}}
+			Fields: []views.RepoSettingsField{{Key: issues.FieldPrefix, Label: "Prefix", Placeholder: "ENG-", Help: "References start with it, as in ENG-12."}}}
 		for _, f := range st.Fields {
-			vs.Fields = append(vs.Fields, views.RepoSettingsCIField{Key: f.Key, Label: f.Label, Help: f.Help, Placeholder: f.Placeholder, Secret: f.Secret})
+			vs.Fields = append(vs.Fields, views.RepoSettingsField{Key: f.Key, Label: f.Label, Help: f.Help, Placeholder: f.Placeholder, Secret: f.Secret})
 		}
 		// The name first, then the prefix, then the tracker's own.
 		if len(vs.Fields) > 1 && vs.Fields[1].Key == "name" {

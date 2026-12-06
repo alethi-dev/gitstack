@@ -93,7 +93,7 @@ func TestRepoStacksPage(t *testing.T) {
 		`href="/alice/site/reviews/R1"`,
 		`feature-only review`,
 		// The owner lands without an LGTM and the repo has no check policy.
-		`>Ready to land</span>`,
+		`>Approved</span>`,
 		// The page opens on All: every state together, no chips.
 		`data-branch="old" data-state="landed"`,
 		`data-branch="junk" data-state="abandoned"`,

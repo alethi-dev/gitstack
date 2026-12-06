@@ -378,7 +378,7 @@ func TestPublishedEventNamesKnownToWebClient(t *testing.T) {
 	known := ts[start : start+end]
 
 	publishes := regexp.MustCompile(`publishReviewEvent|publishChecksUpdated|\.Publish\(`)
-	eventName := regexp.MustCompile(`"((?:review|reviewer|comment|thread|lgtm|automerge|checks|request_re_review)\.[a-z_]+)"`)
+	eventName := regexp.MustCompile(`"((?:review|reviewer|comment|thread|lgtm|automerge|checks|request_re_review|stack)\.[a-z_]+)"`)
 	found := map[string]bool{}
 	for _, dir := range []string{"internal", filepath.Join("ui", "server")} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {

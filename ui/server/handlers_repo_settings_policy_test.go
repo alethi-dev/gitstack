@@ -69,24 +69,67 @@ func policySettingsPage(t *testing.T, files map[string]string, bp *githubapp.Bra
 	return string(body)
 }
 
-// Without a policy.star the section shows the defaults, read only.
+// Without a policy.star the section says the defaults apply and offers
+// the starting policies, Team first; with no builder each carries its check
+// commented out, and the section says so.
 func TestRepoSettingsPolicySectionDefaults(t *testing.T) {
 	t.Parallel()
 	html := policySettingsPage(t, nil, nil)
 	sec := policySection(t, html)
-	for _, want := range []string{"None needed", "Can land without approval", "data-policy-checks"} {
-		if !strings.Contains(sec, want) {
-			t.Errorf("default policy section missing %q", want)
-		}
-	}
-	if text := htmltest.Parse(t, sec).Text(); !strings.Contains(text, "There is no .gitstack/policy.star on main, so the defaults apply.") {
+	doc := htmltest.Parse(t, sec)
+	if text := doc.Text(); !strings.Contains(text, "There is no .gitstack/policy.star on main, so the defaults apply") {
 		t.Errorf("default policy section does not say the defaults apply: %q", text)
 	}
-	if strings.Contains(sec, "data-policy-invalid") || strings.Contains(sec, "<form") || strings.Contains(sec, "<input") {
-		t.Error("default policy section shows a warning or a control")
+	doc.Assert(`form[action="/rowan/widgets/settings/policy/starter"]`, `input[name="starter"][value="team"][checked]`,
+		`input[value="solo"]`, `input[value="agents"]`, `input[value="open-source"]`, `[data-policy-starter-no-builder]`,
+		`[data-policy-starter-preview="team"]:not([hidden]) [data-policy-code]`, `[data-policy-starter-preview="solo"][hidden]`)
+	team := doc.One(`[data-policy-starter-preview="team"]`).Text()
+	for _, want := range []string{"OWNERS_BYPASS = True", "lgtms(1)", `# check("build", by = "my-builder")`} {
+		if !strings.Contains(team, want) {
+			t.Errorf("Team starter missing %q:\n%s", want, team)
+		}
+	}
+	if doc.Count(`[data-policy-invalid]`) != 0 || doc.Count(`[data-policy-lgtms]`) != 0 {
+		t.Error("default policy section shows a warning or a generated summary")
 	}
 	if !strings.Contains(html, "Defaults") {
 		t.Error("rail does not say the defaults apply")
+	}
+}
+
+// With a builder, the starters ask for its check, and Open as review opens
+// the picked one as a review on the policy branch, made from its name
+// rather than anything the form sent.
+func TestRepoSettingsPolicyStarterOpensReview(t *testing.T) {
+	t.Parallel()
+	b := &fakeBuilders{list: []uiserver.Builder{{Name: "gha", Kind: "github", Label: "GitHub Actions", Delivery: "ok", UsedBy: []string{}}}}
+	f := newRepoSettingsFixtureWithOptions(t, func(opts *uiserver.Options) { opts.Builders = b })
+	page := htmltest.Parse(t, policySection(t, f.settingsPage(t, "rowan")))
+	page.AssertNone(`[data-policy-starter-no-builder]`)
+	if got := page.One(`[data-policy-starter-preview="solo"]`).Text(); !strings.Contains(got, `check("build", by = "gha")`) {
+		t.Errorf("Solo starter = %s", got)
+	}
+	to := f.post(t, "rowan", "/rowan/widgets/settings/policy/starter", url.Values{"starter": {"agents"}, "script": {"evil"}})
+	if !strings.Contains(to, "section=policy") || !strings.Contains(to, "opened=R") || !strings.HasSuffix(to, "#policy") {
+		t.Fatalf("redirect = %q", to)
+	}
+	script := f.gitAt("refs/heads/settings/policy", ".gitstack/policy.star")
+	if !strings.Contains(script, "if r.agent:") || !strings.Contains(script, `check("build", by = "gha")`) || strings.Contains(script, "evil") {
+		t.Fatalf("proposed script =\n%s", script)
+	}
+	resp := f.get(t, "rowan", strings.TrimPrefix(to, f.base))
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	sec := htmltest.Parse(t, policySection(t, string(body)))
+	sec.Assert(`[data-policy-opened] a[href^="/rowan/widgets/reviews/R"]`, `input[name="starter"][value="agents"][checked]`)
+
+	// The same starter again changes nothing, and says so.
+	to = f.post(t, "rowan", "/rowan/widgets/settings/policy/starter", url.Values{"starter": {"agents"}})
+	if !strings.Contains(to, "policy_err=no_change") {
+		t.Fatalf("second redirect = %q", to)
+	}
+	if to := f.post(t, "rowan", "/rowan/widgets/settings/policy/starter", url.Values{"starter": {"nope"}}); !strings.Contains(to, "policy_err=bad_form") {
+		t.Fatalf("unknown starter redirect = %q", to)
 	}
 }
 
@@ -145,8 +188,8 @@ func policySection(t *testing.T, html string) string {
 	return html[start : start+end]
 }
 
-// With a policy.star on main, the section links to it in place of the
-// default rows, and the rail says the rules come from it.
+// With a policy.star on main, the section shows it as code, links to it
+// in the code browser, and offers no starter; the rail names policy.star.
 func TestRepoSettingsPolicySectionScript(t *testing.T) {
 	t.Parallel()
 	html := policySettingsPage(t, map[string]string{
@@ -154,13 +197,17 @@ func TestRepoSettingsPolicySectionScript(t *testing.T) {
 		".gitstack/policy.toml": "[issues]\nrequire_fixes = true\n",
 	}, nil)
 	sec := policySection(t, html)
-	for _, want := range []string{"data-policy-script", `href="/rowan/widgets/blob/main/.gitstack/policy.star"`, "data-policy-file-link", "A stack lands only once it names one"} {
-		if !strings.Contains(sec, want) {
-			t.Errorf("policy section missing %q", want)
-		}
+	doc := htmltest.Parse(t, sec)
+	doc.Assert(`[data-policy-script] a[data-policy-script-open][href="/rowan/widgets/blob/main/.gitstack/policy.star"]`,
+		`[data-policy-file-link]`, `[data-policy-fixes]`)
+	if got := doc.One(`[data-policy-code]`).Text(); !strings.Contains(got, "def review(r):") || !strings.Contains(got, "return [lgtms(1)]") {
+		t.Errorf("code = %q", got)
+	}
+	if got := doc.Count(`[data-policy-code] tr`); got != 2 {
+		t.Errorf("code lines = %d, want 2", got)
 	}
 	if strings.Contains(sec, "data-policy-lgtms") || strings.Contains(sec, "<form") {
-		t.Error("policy section beside a script shows the default rows or a form")
+		t.Error("policy section beside a script shows a summary or a form")
 	}
 	if !strings.Contains(html, "Rules in policy.star") {
 		t.Error("rail does not name policy.star")

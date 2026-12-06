@@ -1,0 +1,516 @@
+package views
+
+import (
+	"strconv"
+	"strings"
+)
+
+// The repo settings page's Builders section: the services that run the
+// checks .gitstack/policy.star asks for, each by its name
+// (docs/design/2026-12-05-policy-star-checks.md, Builders settings). Its
+// forms post through htmx and the handler answers with the section itself,
+// so a signing secret or token a post made is shown in that answer only.
+
+// buildersSection is the section's anchor and rail key.
+const buildersSection = "builders"
+
+// RepoSettingsBuilders is the Builders section's view-model; nil on the
+// page when the viewer cannot manage the repo or the server runs no
+// builders.
+type RepoSettingsBuilders struct {
+	// Action is the section's POST root: Action to add,
+	// Action+"/{name}/update", Action+"/{name}/delete" and so on.
+	Action string
+	// ChecksAPI is the URL a webhook builder posts its checks to, with
+	// {sha} for the commit.
+	ChecksAPI string
+	// PolicyCallsCheck: the base branch's policy.star asks for a check, so
+	// a repo with no builder cannot meet it.
+	PolicyCallsCheck bool
+	Kinds            []RepoSettingsBuilderKind
+	Builders         []RepoSettingsBuilder
+
+	// Adding opens the add form (a refused add); AddKind is the kind it
+	// shows, AddValues refill its plain fields by form name, and AddError
+	// is the refusal, at AddErrorField ("" for the form).
+	Adding                  bool
+	AddKind                 string
+	AddValues               map[string]string
+	AddError, AddErrorField string
+	// Created is the builder the post that rendered this section added,
+	// with what to paste into its service: shown here and never again.
+	Created *RepoSettingsBuilderCreated
+
+	// Open is the builder whose edit panel is open, EditError the last
+	// refusal there.
+	Open      string
+	EditError string
+	// Revealed is a token or signing secret a post just made for builder
+	// Open: shown here and never again.
+	Revealed *RepoSettingsBuilderReveal
+	// Tested is the answer to Send test, for builder Open.
+	Tested *RepoSettingsBuilderTest
+	// Notice confirms the change just made.
+	Notice string
+}
+
+// RepoSettingsBuilderKind is one kind of builder the add form offers.
+type RepoSettingsBuilderKind struct {
+	Kind, Label string
+	// Unavailable says why this server or repo cannot run the kind ("" when
+	// it can); the form shows it in place of the kind's fields.
+	Unavailable    string
+	TimeoutMinutes int
+	Fields         []RepoSettingsField
+}
+
+// RepoSettingsField is one setup field of a builder's kind or an issue
+// tracker's connect form; a Secret one is never shown again.
+type RepoSettingsField struct {
+	Key, Label, Help, Placeholder string
+	Secret                        bool
+}
+
+// RepoSettingsBuilder is one builder.
+type RepoSettingsBuilder struct {
+	Name, Kind, Label string
+	// Remote is what it runs: the workflow, the pipeline, the URL.
+	Remote         string
+	Settings       map[string]string
+	TimeoutMinutes int
+	// Status is ok, no_deliveries, last_delivery_failed or broken (the
+	// service refused its credentials); Detail is the failure's error.
+	Status, Detail string
+	// When is when the last delivery went ("3m ago"), "" for never.
+	When       string
+	WebhookURL string
+	// TokenUsed is when its token was last used, "" for never.
+	TokenUsed string
+	// UsedBy is the checks main's policy.star asks it for.
+	UsedBy []string
+	// Fields are its kind's setup fields, for the edit form.
+	Fields []RepoSettingsField
+}
+
+// RepoSettingsBuilderCreated is a builder just added.
+type RepoSettingsBuilderCreated struct {
+	Name, Kind, Remote, WebhookURL string
+	// WebhookSecret is "" for a GitHub Actions builder, which signs nothing.
+	WebhookSecret, Token string
+}
+
+// RepoSettingsBuilderReveal is a credential a post just made.
+type RepoSettingsBuilderReveal struct {
+	Token, WebhookSecret string
+}
+
+// RepoSettingsBuilderTest is Send test's answer.
+type RepoSettingsBuilderTest struct {
+	OK   bool
+	Text string
+}
+
+// builderStatus is the builder's status tag: its word and tone.
+func builderStatus(b RepoSettingsBuilder) (string, SettingsTone) {
+	switch b.Status {
+	case "ok":
+		return "ok", ToneGreen
+	case "last_delivery_failed":
+		return "last delivery failed", ToneRed
+	case "broken":
+		return "broken", ToneRed
+	default:
+		return "no deliveries", ToneAmber
+	}
+}
+
+// builderUsedBy lists names for a sentence: "lint", "lint and test",
+// "lint, test and e2e".
+func builderUsedBy(names []string) string {
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
+// builderRemoveMessage is the remove confirm's message, "" for a builder
+// main's policy.star does not use, which goes at once.
+func builderRemoveMessage(b RepoSettingsBuilder) string {
+	if len(b.UsedBy) == 0 {
+		return ""
+	}
+	return "The policy.star on main asks " + b.Name + " for " + builderUsedBy(b.UsedBy) + ". With it gone, reviews that need those checks cannot land until another builder runs them."
+}
+
+// builderAddValue is the add form's value for field name: what a refused
+// add posted, else def.
+func (b *RepoSettingsBuilders) builderAddValue(name, def string) string {
+	if v, ok := b.AddValues[name]; ok {
+		return v
+	}
+	return def
+}
+
+// builderAddKind is the kind the add form shows first: the refused add's,
+// else the first this repo can run.
+func (b *RepoSettingsBuilders) builderAddKind() string {
+	if b.AddKind != "" {
+		return b.AddKind
+	}
+	for _, k := range b.Kinds {
+		if k.Unavailable == "" {
+			return k.Kind
+		}
+	}
+	if len(b.Kinds) > 0 {
+		return b.Kinds[0].Kind
+	}
+	return ""
+}
+
+// RepoBuildersSection is the section on its own, the htmx answer to its
+// forms.
+templ RepoBuildersSection(b *RepoSettingsBuilders) {
+	@repoBuildersSection(b)
+}
+
+templ repoBuildersSection(b *RepoSettingsBuilders) {
+	<div id="builders-section" data-builders-section>
+		@settingsSection(buildersSection) {
+			@settingsSectionHead(buildersSection, "Builders") {
+				The services that run the checks <span class="font-console-mono text-console-ink-80">.gitstack/policy.star</span> asks for, each by its name.
+			}
+			if b.Notice != "" {
+				<div class={ setCalloutClass(ToneBlue) + " items-center" } role="status" data-builders-notice>
+					@icoCheck("size-3.5 flex-none text-console-blue")
+					<span class="min-w-0 flex-1">{ b.Notice }</span>
+				</div>
+			}
+			if b.Created != nil {
+				@repoBuilderCreated(b)
+			}
+			if len(b.Builders) == 0 {
+				if b.PolicyCallsCheck {
+					<div class={ setCalloutClass(ToneAmber) + " items-start" } role="status" data-builders-empty-warning>
+						@settingsAlertIcon()
+						<span class="min-w-0 flex-1">A <span class="font-console-mono text-console-ink-95">check()</span> in policy.star has nothing to run it, so the reviews that need it cannot land.</span>
+					</div>
+				}
+			} else {
+				@settingsCard() {
+					for _, row := range b.Builders {
+						@repoBuilderRow(b, row)
+					}
+				}
+			}
+			@repoBuilderAdd(b)
+		}
+	</div>
+}
+
+// repoBuilderRow is one builder: its line in the list, which opens to its
+// edit panel.
+templ repoBuilderRow(b *RepoSettingsBuilders, row RepoSettingsBuilder) {
+	<details class="group border-t border-console-line first:border-t-0" open?={ b.Open == row.Name } data-builder={ row.Name }>
+		<summary class="grid cursor-pointer list-none grid-cols-[minmax(0,1.3fr)_110px_minmax(0,1.6fr)_60px_auto_auto] items-center gap-3 px-4 py-3 hover:bg-console-bg-2 max-console:grid-cols-[minmax(0,1fr)_auto_auto] [&::-webkit-details-marker]:hidden">
+			<span class="flex min-w-0 flex-col gap-0.5">
+				<span class="truncate font-console-mono text-[13px] text-console-ink-95">{ row.Name }</span>
+				if len(row.UsedBy) > 0 {
+					<span class="truncate font-console-mono text-[11px] text-console-ink-50" data-builder-used-by>{ strings.Join(row.UsedBy, ", ") }</span>
+				}
+			</span>
+			<span class="text-[12.5px] text-console-ink-80 max-console:hidden">{ row.Label }</span>
+			<span class="truncate font-console-mono text-[11.5px] text-console-ink-65 max-console:hidden">{ row.Remote }</span>
+			<span class="font-console-mono text-[11.5px] text-console-ink-65 max-console:hidden">{ strconv.Itoa(row.TimeoutMinutes) } min</span>
+			{{ word, tone := builderStatus(row) }}
+			<span class={ setTagClass(tone) } data-builder-status={ row.Status }>{ word }</span>
+			<span class={ setBtnClass("neutral", true) + " pointer-events-none" } aria-hidden="true">
+				<span class="group-open:hidden">Edit</span>
+				<span class="hidden group-open:inline">Close</span>
+			</span>
+		</summary>
+		if row.Detail != "" {
+			<p class="m-0 flex items-center gap-2 px-4 pb-3 text-[12.5px] leading-[1.5] text-console-del group-open:pb-2" data-builder-error>
+				@settingsAlertIcon()
+				<span class="min-w-0 flex-1 break-words">
+					{ row.Detail }
+					if row.When != "" {
+						<span class="text-console-ink-50">· { row.When }</span>
+					}
+				</span>
+			</p>
+		}
+		@repoBuilderEdit(b, row)
+	</details>
+}
+
+// repoBuilderEdit is a builder's edit panel: its settings and timeout,
+// what to paste into its service, its credentials, Send test for a
+// webhook, and Remove. Its name stays: policy.star refers to it.
+templ repoBuilderEdit(b *RepoSettingsBuilders, row RepoSettingsBuilder) {
+	<div class="flex flex-col border-t border-console-line bg-console-bg-0/40" data-builder-edit={ row.Name }>
+		<form
+			class="m-0 flex flex-col gap-3 border-b border-console-line px-4 py-3.5"
+			method="post"
+			action={ templ.URL(b.Action + "/" + row.Name + "/update") }
+			hx-post={ b.Action + "/" + row.Name + "/update" }
+			hx-target="#builders-section"
+			hx-swap="outerHTML"
+			data-builder-update
+		>
+			<div class="grid grid-cols-3 gap-3 max-console:grid-cols-1">
+				<div class="flex min-w-0 flex-col gap-1.5">
+					<span class="text-[12.5px] text-console-ink-65">Name</span>
+					<span class="flex h-8 items-center font-console-mono text-[12px] text-console-ink-95" data-builder-name>{ row.Name }</span>
+				</div>
+				for _, f := range row.Fields {
+					<label class="flex min-w-0 flex-col gap-1.5">
+						<span class="text-[12.5px] text-console-ink-65">{ f.Label }</span>
+						if f.Secret {
+							<input name={ "s." + f.Key } type="password" autocomplete="off" spellcheck="false" placeholder="••••••••" class={ setInputClass() } data-builder-field={ f.Key }/>
+						} else {
+							<input name={ "s." + f.Key } value={ row.Settings[f.Key] } autocomplete="off" spellcheck="false" placeholder={ f.Placeholder } class={ setInputClass() } data-builder-field={ f.Key }/>
+						}
+					</label>
+				}
+				<label class="flex min-w-0 flex-col gap-1.5">
+					<span class="text-[12.5px] text-console-ink-65">Timeout</span>
+					@repoBuilderTimeout("timeout", strconv.Itoa(row.TimeoutMinutes))
+				</label>
+			</div>
+			<div class="flex flex-wrap items-center gap-3">
+				<button type="submit" class={ setBtnClass("neutral", true) } data-builder-save>Save</button>
+				if b.Open == row.Name && b.EditError != "" {
+					<span class={ settingsFieldErrorClass() + " min-w-0 flex-1" } role="alert" data-builder-edit-error>
+						@settingsAlertIcon()
+						{ b.EditError }
+					</span>
+				}
+			</div>
+		</form>
+		switch row.Kind {
+			case "webhook":
+				@repoCIValueRow("Delivers to", row.Remote, false, "delivers-to")
+				@repoCIValueRow("Checks API", b.ChecksAPI, false, "checks-api")
+			case "buildkite":
+				@repoCIValueRow("Webhook URL", row.WebhookURL, false, "webhook-url")
+		}
+		if row.Kind != "github" {
+			<div class="flex items-center gap-3 border-b border-console-line px-4 py-2.5 max-console:flex-wrap" data-builder-secret>
+				<span class="w-[120px] flex-none text-[12.5px] text-console-ink-65">Signing secret</span>
+				<span class="min-w-0 flex-1"></span>
+				<form class="m-0" method="post" action={ templ.URL(b.Action + "/" + row.Name + "/secret") } hx-post={ b.Action + "/" + row.Name + "/secret" } hx-target="#builders-section" hx-swap="outerHTML">
+					<button type="submit" class={ setBtnClass("neutral", true) } data-builder-new-secret>New secret</button>
+				</form>
+			</div>
+			if b.Open == row.Name && b.Revealed != nil && b.Revealed.WebhookSecret != "" {
+				@repoBuilderOnce("Signing secret", b.Revealed.WebhookSecret, "secret")
+			}
+		}
+		<div class="flex items-center gap-3 border-b border-console-line px-4 py-2.5 max-console:flex-wrap" data-builder-token>
+			<span class="w-[120px] flex-none text-[12.5px] text-console-ink-65">Token</span>
+			<span class="min-w-0 flex-1 text-[12.5px] text-console-ink-50">
+				if row.TokenUsed != "" {
+					last used { row.TokenUsed }
+				} else {
+					not used yet
+				}
+			</span>
+			<form class="m-0" method="post" action={ templ.URL(b.Action + "/" + row.Name + "/token") } hx-post={ b.Action + "/" + row.Name + "/token" } hx-target="#builders-section" hx-swap="outerHTML">
+				<button type="submit" class={ setBtnClass("neutral", true) } data-builder-new-token>New token</button>
+			</form>
+		</div>
+		if b.Open == row.Name && b.Revealed != nil && b.Revealed.Token != "" {
+			@repoBuilderOnce("Token", b.Revealed.Token, "token")
+		}
+		<div class="flex flex-wrap items-center gap-3 px-4 py-3">
+			if row.Kind == "webhook" {
+				<form class="m-0" method="post" action={ templ.URL(b.Action + "/" + row.Name + "/test") } hx-post={ b.Action + "/" + row.Name + "/test" } hx-target="#builders-section" hx-swap="outerHTML">
+					<button type="submit" class={ setBtnClass("neutral", true) } data-builder-test>Send test</button>
+				</form>
+				if b.Open == row.Name && b.Tested != nil {
+					if b.Tested.OK {
+						<span class="flex items-center gap-1.5 text-[12.5px] text-console-add" role="status" data-builder-tested="ok">
+							@icoCheck("size-3.5 flex-none")
+							{ b.Tested.Text }
+						</span>
+					} else {
+						<span class={ settingsFieldErrorClass() } role="alert" data-builder-tested="failed">
+							@settingsAlertIcon()
+							{ b.Tested.Text }
+						</span>
+					}
+				}
+			}
+			if len(row.UsedBy) > 0 {
+				<span class="min-w-0 flex-1 text-[12.5px] text-console-ink-65" data-builder-uses>
+					policy.star asks it for <span class="font-console-mono text-console-ink-80">{ builderUsedBy(row.UsedBy) }</span>
+				</span>
+			} else {
+				<span class="min-w-0 flex-1"></span>
+			}
+			<form class="m-0" method="post" action={ templ.URL(b.Action + "/" + row.Name + "/delete") } hx-post={ b.Action + "/" + row.Name + "/delete" } hx-target="#builders-section" hx-swap="outerHTML">
+				<button type="submit" class={ setBtnClass("danger", true) } data-builder-remove={ row.Name } data-builder-remove-message={ builderRemoveMessage(row) }>Remove builder</button>
+			</form>
+		</div>
+	</div>
+}
+
+// repoBuilderOnce is a credential a post just made, with its copy button:
+// shown in this answer only.
+templ repoBuilderOnce(label, value, key string) {
+	<div class="flex flex-col gap-2 border-b border-console-line bg-console-blue/[0.06] px-4 py-3" data-builder-once={ key }>
+		@repoCIValueRowBare(label, value, key)
+		<span class="text-[12.5px] leading-[1.5] text-console-ink-65">Shown once.</span>
+	</div>
+}
+
+// repoBuilderTimeout is a timeout field in minutes.
+templ repoBuilderTimeout(name, value string) {
+	<span class="flex items-center gap-2">
+		<input name={ name } value={ value } type="number" min="1" max="1440" step="1" inputmode="numeric" class={ setInputClass() + " w-24" } data-builder-timeout/>
+		<span class="text-[12.5px] text-console-ink-65">minutes</span>
+	</span>
+}
+
+// repoBuilderAdd is Add builder: a button that opens the form.
+templ repoBuilderAdd(b *RepoSettingsBuilders) {
+	<details class="group" open?={ b.Adding } data-builders-add>
+		<summary class="flex list-none justify-end group-open:hidden [&::-webkit-details-marker]:hidden">
+			<span class={ setBtnClass("primary", false) } data-builders-add-open>Add builder</span>
+		</summary>
+		{{ current := b.builderAddKind() }}
+		<form
+			method="post"
+			action={ templ.URL(b.Action) }
+			hx-post={ b.Action }
+			hx-target="#builders-section"
+			hx-swap="outerHTML"
+			class="m-0 flex flex-col gap-3.5 rounded-[3px] border border-console-line-strong bg-console-bg-1 px-[18px] py-4 max-console:px-3.5"
+			data-builders-add-form
+		>
+			<span class="text-[13px] font-medium text-console-ink-95">Add builder</span>
+			<div class="grid grid-cols-3 gap-3 max-console:grid-cols-1">
+				<label class="flex min-w-0 flex-col gap-1.5">
+					<span class="text-[12.5px] text-console-ink-65">Name</span>
+					<input name="name" value={ b.builderAddValue("name", "") } maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="triage-bot" class={ setInputClass() } aria-invalid?={ b.AddErrorField == "name" } data-builder-add-name/>
+					<span class="text-[12px] leading-[1.45] text-console-ink-50">What policy.star calls it: <span class="font-console-mono">by = "name"</span></span>
+				</label>
+				<div class="col-span-2 flex min-w-0 flex-col gap-1.5 max-console:col-span-1">
+					<span id="builder-kind-label" class="text-[12.5px] text-console-ink-65">Kind</span>
+					<div role="radiogroup" aria-labelledby="builder-kind-label" class={ settingsSegmentClass + " self-start" }>
+						for _, k := range b.Kinds {
+							<label class="flex h-7 cursor-pointer items-center rounded-[2px] px-3 font-console-mono text-[11px] text-console-ink-50 hover:text-console-ink-80 has-[:checked]:bg-console-bg-3 has-[:checked]:text-console-ink-95 has-[:focus-visible]:outline has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-console-blue">
+								<input class="sr-only" type="radio" name="kind" value={ k.Kind } checked?={ k.Kind == current } data-builder-kind/>
+								{ k.Label }
+							</label>
+						}
+					</div>
+				</div>
+			</div>
+			for _, k := range b.Kinds {
+				<div class="grid grid-cols-3 gap-3 max-console:grid-cols-1" hidden?={ k.Kind != current } data-builder-kind-fields={ k.Kind }>
+					if k.Unavailable != "" {
+						<p class="col-span-3 m-0 flex items-center gap-2 text-[13px] text-console-ink-65 max-console:col-span-1" data-builder-kind-unavailable>
+							@settingsAlertIcon()
+							{ k.Unavailable }
+						</p>
+					} else {
+						for _, f := range k.Fields {
+							<label class="flex min-w-0 flex-col gap-1.5">
+								<span class="text-[12.5px] text-console-ink-65">{ f.Label }</span>
+								if f.Secret {
+									<input name={ k.Kind + "." + f.Key } type="password" autocomplete="off" spellcheck="false" placeholder={ f.Placeholder } disabled?={ k.Kind != current } class={ setInputClass() } aria-invalid?={ b.AddKind == k.Kind && b.AddErrorField == f.Key } data-builder-field={ f.Key }/>
+								} else {
+									<input name={ k.Kind + "." + f.Key } value={ b.builderAddValue(k.Kind+"."+f.Key, "") } autocomplete="off" spellcheck="false" placeholder={ f.Placeholder } disabled?={ k.Kind != current } class={ setInputClass() } aria-invalid?={ b.AddKind == k.Kind && b.AddErrorField == f.Key } data-builder-field={ f.Key }/>
+								}
+								if f.Help != "" {
+									<span class="text-[12px] leading-[1.45] text-console-ink-50">{ f.Help }</span>
+								}
+							</label>
+						}
+						<label class="flex min-w-0 flex-col gap-1.5">
+							<span class="text-[12.5px] text-console-ink-65">Timeout</span>
+							@repoBuilderTimeout(k.Kind+".timeout", b.builderAddValue(k.Kind+".timeout", strconv.Itoa(k.TimeoutMinutes)))
+							<span class="text-[12px] leading-[1.45] text-console-ink-50">A check with no result by then reads as timed out. At most 1440.</span>
+						</label>
+					}
+				</div>
+			}
+			<div class="flex flex-wrap items-center gap-2">
+				<button type="submit" class={ setBtnClass("primary", false) } data-builder-add-submit>Add builder</button>
+				<button type="button" class={ setBtnClass("neutral", false) } data-builders-add-cancel>Cancel</button>
+				if b.AddError != "" {
+					<span class={ settingsFieldErrorClass() + " min-w-0 flex-1" } role="alert" data-builder-add-error={ b.AddErrorField }>
+						@settingsAlertIcon()
+						{ b.AddError }
+					</span>
+				}
+			</div>
+		</form>
+	</details>
+}
+
+// repoBuilderCreated is the builder just added, with what to paste into
+// its service. The signing secret and token are in this answer only.
+templ repoBuilderCreated(b *RepoSettingsBuilders) {
+	<div class="overflow-hidden rounded border border-console-blue/40 bg-console-bg-1" data-builder-created={ b.Created.Name }>
+		<div class="flex items-center gap-2 border-b border-console-line px-4 py-3 text-[13px] text-console-ink-95">
+			@icoCheck("size-3.5 flex-none text-console-blue")
+			<span>Added <span class="font-console-mono">{ b.Created.Name }</span></span>
+		</div>
+		switch b.Created.Kind {
+			case "webhook":
+				@repoCIValueRow("Delivers to", b.Created.Remote, false, "delivers-to")
+				@repoCIValueRow("Checks API", b.ChecksAPI, false, "checks-api")
+			case "buildkite":
+				@repoCIValueRow("Webhook URL", b.Created.WebhookURL, false, "webhook-url")
+			default:
+				@repoCIValueRow("Workflow", b.Created.Remote, false, "workflow")
+		}
+		if b.Created.WebhookSecret != "" {
+			@repoCIValueRow("Signing secret", b.Created.WebhookSecret, false, "secret")
+		}
+		@repoCIValueRow("Token", b.Created.Token, false, "token")
+		<div class="flex items-center gap-3 px-4 py-3">
+			<span class="min-w-0 flex-1 text-[12.5px] text-console-ink-65">Shown once.</span>
+			<button type="button" class={ setBtnClass("neutral", true) } data-builder-created-done>Done</button>
+		</div>
+	</div>
+}
+
+// repoCIValueRow is a value to paste into the service, with its copy
+// button. masked shows dots in place of the value. The copy button holds
+// the value, a secret for some rows, so the row is ph-no-capture: no
+// analytics event or recording takes it.
+templ repoCIValueRow(label, value string, masked bool, key string) {
+	<div class="ph-no-capture flex items-center gap-3 px-4 py-2.5 border-b border-console-line max-console:flex-wrap" data-ci-value={ key }>
+		<span class="w-[120px] flex-none text-[12.5px] text-console-ink-65">{ label }</span>
+		<span class="min-w-0 flex-1 truncate font-console-mono text-[12px] text-console-ink-95">
+			if masked {
+				{ "••••••••••••••••" }
+			} else {
+				{ value }
+			}
+		</span>
+		<button type="button" class={ "group " + setBtnClass("neutral", true) } data-copy-text={ value } data-copy-icon aria-label={ "Copy " + label }>
+			@icoCopy("size-3.5 group-data-copied:hidden")
+			@icoCheck("hidden size-3.5 text-console-add group-data-copied:block")
+		</button>
+	</div>
+}
+
+// repoCIValueRowBare is repoCIValueRow inside an already padded block.
+templ repoCIValueRowBare(label, value, key string) {
+	<div class="ph-no-capture flex items-center gap-3 max-console:flex-wrap" data-ci-value={ key }>
+		<span class="w-[120px] flex-none text-[12.5px] text-console-ink-65">{ label }</span>
+		<span class="min-w-0 flex-1 break-all font-console-mono text-[12px] text-console-ink-95">{ value }</span>
+		<button type="button" class={ "group " + setBtnClass("neutral", true) } data-copy-text={ value } data-copy-icon aria-label={ "Copy " + label }>
+			@icoCopy("size-3.5 group-data-copied:hidden")
+			@icoCheck("hidden size-3.5 text-console-add group-data-copied:block")
+		</button>
+	</div>
+}

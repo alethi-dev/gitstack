@@ -268,7 +268,7 @@ templ AdminRepoDetailPage(head AdminHeader, data AdminRepoDetailData) {
 						@adminRow(AdminRow{Title: "Landing policy", Dot: data.Policy.Tone, Sub: data.Policy.Status, MonoSub: true, Attrs: templ.Attributes{"data-admin-repo-fact": "policy"}})
 					}
 					if data.CI != nil {
-						@adminRow(AdminRow{Title: "CI connector", Dot: data.CI.Tone, Sub: data.CI.Status, MonoSub: true, Attrs: templ.Attributes{"data-admin-repo-fact": "ci"}})
+						@adminRow(AdminRow{Title: "Builders", Dot: data.CI.Tone, Sub: data.CI.Status, MonoSub: true, Attrs: templ.Attributes{"data-admin-repo-fact": "ci"}})
 					}
 					if data.Storage != nil {
 						@adminRow(AdminRow{Title: "Storage", Sub: data.Storage.Sub, MonoSub: true, Stack: true, Attrs: templ.Attributes{"data-admin-repo-fact": "storage"}}) {

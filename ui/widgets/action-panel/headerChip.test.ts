@@ -32,8 +32,8 @@ describe("stampChip", () => {
     const el = chip("neutral");
     stampChip(document, "ready");
     expect(el.dataset.state).toBe("ready");
-    expect(el.querySelector("[data-chip-word]")).toHaveTextContent("Ready");
-    expect(el.getAttribute("aria-label")).toBe("R24, Ready");
+    expect(el.querySelector("[data-chip-word]")).toHaveTextContent("Approved");
+    expect(el.getAttribute("aria-label")).toBe("R24, Approved");
     const strip = document.querySelector<HTMLElement>("#rv-sticky [data-review-chip]")!;
     expect(strip.dataset.state).toBe("ready");
   });

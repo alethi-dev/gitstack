@@ -9,7 +9,7 @@ import type { ChipState } from "./status";
 
 // The chip's word per state. Mirrors views.reviewChipWords.
 export const CHIP_WORDS: Record<ChipState, string> = {
-  ready: "Ready",
+  ready: "Approved",
   need: "Needs LGTM",
   cla: "Needs CLA",
   approval: "Needs approval",

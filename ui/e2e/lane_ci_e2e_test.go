@@ -113,7 +113,7 @@ func TestLaneCIApprovalE2E(t *testing.T) {
 		Users: usrs, Repos: rps, RepoRoot: root, Sessions: sess, Devices: devs, Bus: bus,
 		Feedback:        feedback.NewSQLiteStore(sqlDB),
 		ReviewAggregate: srv.LiveReviewAggregate,
-		CI:              srv.CIService(),
+		Builders:        srv.BuildersService(),
 	}); err != nil {
 		t.Fatalf("ui RegisterRoutes: %v", err)
 	}

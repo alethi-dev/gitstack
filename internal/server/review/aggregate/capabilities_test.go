@@ -1081,6 +1081,18 @@ func TestComputeCapabilitiesMergeableAndReorder(t *testing.T) {
 	if got.CanSetReady {
 		t.Error("CanSetReady = true for a caller who cannot push to the stack")
 	}
+	// A review opened from repo settings starts as a draft like any other;
+	// only one synced from a pull request is always ready.
+	fromSettings := *rev
+	fromSettings.Origin = "repo-settings"
+	if got = computeCapabilities(context.Background(), deps, &fromSettings, nil, nil, nil, m, siblings, author); !got.CanSetReady {
+		t.Error("CanSetReady = false on a review opened from repo settings")
+	}
+	fromPR := *rev
+	fromPR.Origin = "github-pr"
+	if got = computeCapabilities(context.Background(), deps, &fromPR, nil, nil, nil, m, siblings, author); got.CanSetReady {
+		t.Error("CanSetReady = true on a review synced from a pull request")
+	}
 }
 
 // stackReady flags the open reviews of the stack at or below its line, in

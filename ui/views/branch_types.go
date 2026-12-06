@@ -21,3 +21,7 @@ type BranchStack struct {
 	// (docs/design/2026-12-05-policy-star-checks.md, The ready line).
 	ReadyThrough string
 }
+
+// Draft reports whether r shows as a draft on the stack pages: an open
+// review above its stack's ready line.
+func (r OpenReviewRow) Draft() bool { return r.Status == "open" && !r.Ready }

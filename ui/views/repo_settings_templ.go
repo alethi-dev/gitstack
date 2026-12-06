@@ -85,9 +85,9 @@ type RepoSettingsData struct {
 	// Policy is the Landing policy section, for a viewer who manages
 	// access; nil otherwise or when the policy can't be read.
 	Policy *RepoSettingsPolicy
-	// CI is the CI checks section, for a viewer who manages access on a
-	// server that connects CI services; nil otherwise.
-	CI *RepoSettingsCI
+	// Builders is the Builders section, for a viewer who manages access on
+	// a server that runs builders; nil otherwise.
+	Builders *RepoSettingsBuilders
 	// Issues is the Issues section, for a viewer who manages access on a
 	// server that keeps issues; nil otherwise.
 	Issues *RepoSettingsIssues
@@ -229,13 +229,8 @@ func RepoSettings(d RepoSettingsData, csrf string) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				if d.GitHub != nil {
-					templ_7745c5c3_Err = repoGitHubSection(d).Render(ctx, templ_7745c5c3_Buffer)
-					if templ_7745c5c3_Err != nil {
-						return templ_7745c5c3_Err
-					}
-				} else if d.GitHubMirror != nil {
-					templ_7745c5c3_Err = repoGitHubMirrorSection(d.GitHubMirror).Render(ctx, templ_7745c5c3_Buffer)
+				if d.Builders != nil {
+					templ_7745c5c3_Err = repoBuildersSection(d.Builders).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -244,8 +239,13 @@ func RepoSettings(d RepoSettingsData, csrf string) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				if d.CI != nil {
-					templ_7745c5c3_Err = repoCISection(d.CI).Render(ctx, templ_7745c5c3_Buffer)
+				if d.GitHub != nil {
+					templ_7745c5c3_Err = repoGitHubSection(d).Render(ctx, templ_7745c5c3_Buffer)
+					if templ_7745c5c3_Err != nil {
+						return templ_7745c5c3_Err
+					}
+				} else if d.GitHubMirror != nil {
+					templ_7745c5c3_Err = repoGitHubMirrorSection(d.GitHubMirror).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
