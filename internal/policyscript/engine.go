@@ -34,17 +34,25 @@ var fileOptions = &syntax.FileOptions{Set: true}
 // Program is a compiled policy script with its top-level code run. It is
 // safe for concurrent use.
 type Program struct {
-	review *starlark.Function
-	prints []string
+	// review and always are nil when the script leaves them out; it
+	// defines one of them at least. push is nil when it has none.
+	review, always, push *starlark.Function
+	ownersBypass         *bool
+	prints               []string
 }
 
+// bypassName is the top-level constant that turns the owner bypass on or
+// off (Result.OwnersBypass).
+const bypassName = "OWNERS_BYPASS"
+
 // Compile parses src, runs its top-level code and checks that it defines
-// review(r).
+// review(r) or always(r), that each of those and push(p) takes one
+// parameter, and that OWNERS_BYPASS, when set, is a bool.
 func Compile(src []byte) (*Program, error) {
 	if len(src) > MaxScriptBytes {
 		return nil, scriptTooLarge()
 	}
-	_, prog, err := starlark.SourceProgramOptions(fileOptions, Path, src, predeclared.Has)
+	file, prog, err := starlark.SourceProgramOptions(fileOptions, Path, src, predeclared.Has)
 	if err != nil {
 		return nil, toError(err, false)
 	}
@@ -58,22 +66,77 @@ func Compile(src []byte) (*Program, error) {
 		return nil, toError(err, st.exhausted)
 	}
 	globals.Freeze()
-	v, ok := globals["review"]
-	if !ok {
+	p := &Program{prints: st.prints.lines}
+	if p.review, err = function(globals, "review", "r"); err != nil {
+		return nil, err
+	}
+	if p.always, err = function(globals, "always", "r"); err != nil {
+		return nil, err
+	}
+	if p.push, err = function(globals, "push", "p"); err != nil {
+		return nil, err
+	}
+	if p.review == nil && p.always == nil {
 		return nil, &Error{Msg: "review(r) is not defined"}
+	}
+	if v, ok := globals[bypassName]; ok {
+		b, ok := v.(starlark.Bool)
+		if !ok {
+			return nil, &Error{Pos: assignPos(file, bypassName), Msg: fmt.Sprintf("%s must be True or False, got %s", bypassName, v.Type())}
+		}
+		p.ownersBypass = new(bool(b))
+	}
+	return p, nil
+}
+
+// function is the global name as a function of one parameter, param;
+// nil when the script does not define it.
+func function(globals starlark.StringDict, name, param string) (*starlark.Function, error) {
+	v, ok := globals[name]
+	if !ok {
+		return nil, nil
 	}
 	fn, ok := v.(*starlark.Function)
 	if !ok {
-		return nil, &Error{Msg: fmt.Sprintf("review must be a function, got %s", v.Type())}
+		return nil, &Error{Msg: fmt.Sprintf("%s must be a function, got %s", name, v.Type())}
 	}
 	if fn.NumParams() != 1 || fn.HasVarargs() || fn.HasKwargs() {
-		return nil, &Error{Pos: posString(fn.Position()), Msg: "review must take one parameter, review(r)"}
+		return nil, &Error{Pos: posString(fn.Position()), Msg: fmt.Sprintf("%s must take one parameter, %s(%s)", name, name, param)}
 	}
-	return &Program{review: fn, prints: st.prints.lines}, nil
+	return fn, nil
 }
 
-// Run calls review(r) with in. The Result carries what the script
-// printed even when Run fails.
+// assignPos is where the top-level assignment to name is, "" when there
+// is none.
+func assignPos(f *syntax.File, name string) string {
+	for _, stmt := range f.Stmts {
+		a, ok := stmt.(*syntax.AssignStmt)
+		if !ok {
+			continue
+		}
+		if id, ok := a.LHS.(*syntax.Ident); ok && id.Name == name {
+			return posString(id.NamePos)
+		}
+	}
+	return ""
+}
+
+// label names the functions a review's run calls, for the result limits'
+// errors.
+func (p *Program) label() string {
+	switch {
+	case p.always == nil:
+		return "review(r)"
+	case p.review == nil:
+		return "always(r)"
+	}
+	return "always(r) and review(r)"
+}
+
+// Run calls always(r) and review(r) with in, those the script defines,
+// on one step budget. always(r)'s requirements come first, marked
+// Always; its r has no checks, so nothing a check reports can reach
+// them. The Result carries what the script printed even when Run fails.
 func (p *Program) Run(ctx context.Context, in Input) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{Prints: append([]string(nil), p.prints...)}, canceled(err)
@@ -84,9 +147,70 @@ func (p *Program) Run(ctx context.Context, in Input) (Result, error) {
 		thread.Cancel("canceled")
 	})
 	defer stop()
-	r := newReview(in)
-	r.Freeze()
-	v, err := starlark.Call(thread, p.review, starlark.Tuple{r}, nil)
+	var reqs []Requirement
+	if p.always != nil {
+		r := newObject("review", reviewAttrs(in))
+		r.unavailable = map[string]string{"checks": "r.checks is not available in always(r)"}
+		r.Freeze()
+		got, err := p.call(ctx, thread, st, p.always, "always(r)", r)
+		if err != nil {
+			return Result{Prints: st.prints.lines}, err
+		}
+		for i := range got {
+			got[i].Always = true
+		}
+		reqs = got
+	}
+	var checks *checksValue
+	if p.review != nil {
+		var r *object
+		r, checks = newReview(in, thread)
+		r.Freeze()
+		got, err := p.call(ctx, thread, st, p.review, "review(r)", r)
+		if err != nil {
+			return Result{Prints: st.prints.lines}, err
+		}
+		reqs = append(reqs, got...)
+	}
+	res := Result{Prints: st.prints.lines}
+	// A failed run reports no pending checks: there is no verdict to be
+	// provisional, and what it read may be over the limits.
+	pending := checks.pendingNames()
+	if e := bound(p.label(), reqs, pending); e != nil {
+		fn := p.review
+		if fn == nil {
+			fn = p.always
+		}
+		e.Pos = posString(fn.Position())
+		return res, e
+	}
+	if len(reqs) > 0 {
+		res.Requirements = reqs
+	}
+	res.Pending = pending
+	if p.ownersBypass != nil {
+		res.OwnersBypass = new(*p.ownersBypass)
+	}
+	return res, nil
+}
+
+// RunPush calls push(p) with in. A script without push(p) asks for
+// nothing, and its Result is empty. The Result carries what the script
+// printed even when RunPush fails.
+func (p *Program) RunPush(ctx context.Context, in PushInput) (Result, error) {
+	if p.push == nil {
+		return Result{}, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return Result{Prints: append([]string(nil), p.prints...)}, canceled(err)
+	}
+	thread, st := newThread(p.prints)
+	stop := context.AfterFunc(ctx, func() {
+		st.canceled.Store(true)
+		thread.Cancel("canceled")
+	})
+	defer stop()
+	v, err := starlark.Call(thread, p.push, starlark.Tuple{newPush(in)}, nil)
 	res := Result{Prints: st.prints.lines}
 	if err != nil {
 		if st.canceled.Load() && ctx.Err() != nil {
@@ -94,22 +218,75 @@ func (p *Program) Run(ctx context.Context, in Input) (Result, error) {
 		}
 		return res, toError(err, st.exhausted)
 	}
-	reqs, err := p.requirements(v)
+	reqs, err := pushRequirements(p.push, v)
 	if err != nil {
 		return res, err
 	}
-	if e := bound(reqs); e != nil {
-		e.Pos = posString(p.review.Position())
+	if e := bound("push(p)", reqs, nil); e != nil {
+		e.Pos = posString(p.push.Position())
 		return res, e
 	}
 	res.Requirements = reqs
 	return res, nil
 }
 
-// requirements checks review(r)'s return value.
-func (p *Program) requirements(v starlark.Value) ([]Requirement, error) {
+// pushRequirements checks push(p)'s return value: a list or tuple of
+// check()s, or None. A push only runs checks; who may push is for
+// permissions, so nothing else means anything here.
+func pushRequirements(fn *starlark.Function, v starlark.Value) ([]Requirement, error) {
+	if v == starlark.None {
+		return nil, nil
+	}
 	bad := func(msg string) error {
-		return &Error{Pos: posString(p.review.Position()), Msg: msg}
+		return &Error{Pos: posString(fn.Position()), Msg: msg}
+	}
+	var items []starlark.Value
+	switch v := v.(type) {
+	case *starlark.List:
+		for i := range v.Len() {
+			items = append(items, v.Index(i))
+		}
+	case starlark.Tuple:
+		items = v
+	default:
+		return nil, bad(fmt.Sprintf("push(p) must return a list of checks or None, got %s", v.Type()))
+	}
+	out := make([]Requirement, 0, len(items))
+	for i, it := range items {
+		rv, ok := it.(*requirementValue)
+		if !ok {
+			return nil, bad(fmt.Sprintf("push(p) returned %s at index %d, want a check", it.Type(), i))
+		}
+		switch {
+		case rv.req.Kind != KindCheck:
+			return nil, bad(fmt.Sprintf("push(p) returned %s at index %d; push(p) returns only checks", rv.req.Kind, i))
+		case rv.req.Per == PerReview:
+			return nil, bad(fmt.Sprintf("push(p) returned %s at index %d; a push has no review, so its checks can't be per = %q", rv.req.String(), i, PerReview))
+		}
+		out = append(out, rv.req)
+	}
+	return cloneReqs(out), nil
+}
+
+// call calls fn (named name, "review(r)") with arg on thread and checks
+// what it returned. Every failure is an *Error.
+func (p *Program) call(ctx context.Context, thread *starlark.Thread, st *threadState, fn *starlark.Function, name string, arg starlark.Value) ([]Requirement, error) {
+	v, err := starlark.Call(thread, fn, starlark.Tuple{arg}, nil)
+	if err != nil {
+		if st.canceled.Load() && ctx.Err() != nil {
+			return nil, canceled(ctx.Err())
+		}
+		return nil, toError(err, st.exhausted)
+	}
+	return requirements(fn, name, v)
+}
+
+// requirements checks the return value of fn, named name: a list or tuple
+// of requirements, or None. on_fail belongs to push(p), the only place a
+// check can revert anything.
+func requirements(fn *starlark.Function, name string, v starlark.Value) ([]Requirement, error) {
+	bad := func(msg string) error {
+		return &Error{Pos: posString(fn.Position()), Msg: msg}
 	}
 	if v == starlark.None {
 		return nil, nil
@@ -123,13 +300,16 @@ func (p *Program) requirements(v starlark.Value) ([]Requirement, error) {
 	case starlark.Tuple:
 		items = v
 	default:
-		return nil, bad(fmt.Sprintf("review(r) must return a list of requirements or None, got %s", v.Type()))
+		return nil, bad(fmt.Sprintf("%s must return a list of requirements or None, got %s", name, v.Type()))
 	}
 	out := make([]Requirement, 0, len(items))
 	for i, it := range items {
 		rv, ok := it.(*requirementValue)
 		if !ok {
-			return nil, bad(fmt.Sprintf("review(r) returned %s at index %d, want a requirement", it.Type(), i))
+			return nil, bad(fmt.Sprintf("%s returned %s at index %d, want a requirement", name, it.Type(), i))
+		}
+		if rv.req.OnFail != "" {
+			return nil, bad(fmt.Sprintf("%s returned %s at index %d; on_fail is only for checks push(p) returns", name, rv.req.String(), i))
 		}
 		out = append(out, rv.req)
 	}

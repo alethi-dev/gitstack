@@ -45,6 +45,9 @@ func (r ran) size() int {
 	for _, p := range r.res.Prints {
 		n += 16 + len(p)
 	}
+	for _, p := range r.res.Pending {
+		n += 16 + len(p)
+	}
 	return n + requirementsSize(r.res.Requirements)
 }
 
@@ -53,7 +56,11 @@ func (r ran) size() int {
 func requirementsSize(rs []Requirement) int {
 	n := 0
 	for _, q := range rs {
-		n += 160 + len(q.Kind) + len(q.Reason) + len(q.Name) + len(q.Message) + len(q.Path) + len(q.Detail)
+		n += 160 + len(q.Kind) + len(q.Reason) + len(q.Name) + len(q.Message) + len(q.Path) + len(q.Detail) +
+			len(q.Builder) + len(q.Per) + len(q.OnFail)
+		for _, l := range q.Labels {
+			n += 16 + len(l)
+		}
 		for _, g := range q.By {
 			n += 64 + len(g.Builtin) + len(g.Name)
 			for _, h := range g.Handles {
@@ -118,6 +125,27 @@ func program(src []byte, key [32]byte) (*Program, error) {
 func resultKey(srcKey [32]byte, in Input) (key [32]byte, ok bool) {
 	h := sha256.New()
 	h.Write(srcKey[:])
+	if k := in.Key; k != "" {
+		in.Change = Change{}
+		h.Write([]byte("change:"))
+		h.Write([]byte(k))
+		h.Write([]byte{0})
+	}
+	b, err := json.Marshal(in)
+	if err != nil {
+		return key, false
+	}
+	h.Write(b)
+	copy(key[:], h.Sum(nil))
+	return key, true
+}
+
+// pushKey is resultKey for push(p)'s input, in its own domain so a push
+// never finds a review's result.
+func pushKey(srcKey [32]byte, in PushInput) (key [32]byte, ok bool) {
+	h := sha256.New()
+	h.Write(srcKey[:])
+	h.Write([]byte("push\x00"))
 	if k := in.Key; k != "" {
 		in.Change = Change{}
 		h.Write([]byte("change:"))

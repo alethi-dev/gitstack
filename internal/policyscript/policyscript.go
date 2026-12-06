@@ -1,7 +1,10 @@
 // Package policyscript runs a repo's landing policy script,
-// .gitstack/policy.star (docs/design/2026-12-03-policy-star.md). The
-// script is Starlark and defines review(r): given what a review changes
-// and who wrote it, it returns what the review needs before it can land.
+// .gitstack/policy.star (docs/design/2026-12-03-policy-star.md,
+// docs/design/2026-12-05-policy-star-checks.md). The script is Starlark
+// and defines review(r): given what a review changes, who wrote it and
+// what its per-review checks reported, it returns what the review needs
+// before it can land. always(r) adds a floor no check result can reach,
+// and push(p) names the checks a ref update outside a review runs.
 //
 // The package is pure: it reads no repo, runs no git and knows nothing of
 // users or LGTMs. The git side builds the Change, app code fills in the
@@ -209,12 +212,14 @@ type Requirement struct {
 	// builder.
 	Builder string `json:"builder,omitempty"`
 	// Per is check's per=: PerBatch (the default, run once on the ready
-	// line's tip) or PerReview (run on each review's own range).
+	// line's tip) or PerReview (run on each review's own range). The
+	// default is kept as "", so compare against PerReview.
 	Per string `json:"per,omitempty"`
 	// Labels are check's labels=, the labels a per-review check may
 	// report; any other is dropped.
 	Labels []string `json:"labels,omitempty"`
-	// OnFail is check's on_fail= in push(p): "revert" on the base branch.
+	// OnFail is check's on_fail= in push(p): OnFailRevert on the base
+	// branch.
 	OnFail string `json:"on_fail,omitempty"`
 	// Always: always(r) returned it, so no check result can reach it.
 	Always bool `json:"always,omitempty"`
@@ -224,6 +229,17 @@ type Requirement struct {
 const (
 	PerBatch  = "batch"
 	PerReview = "review"
+)
+
+// OnFailRevert is check's on_fail= that reverts the base branch when the
+// check fails there (Requirement.OnFail).
+const OnFailRevert = "revert"
+
+// Bounds on check()'s labels, which go out in every request to the
+// check's builder.
+const (
+	MaxCheckLabels     = 20
+	MaxCheckLabelBytes = 40
 )
 
 // Label is the requirement's label in messages: its reason, else the
@@ -265,7 +281,25 @@ func (r Requirement) String() string {
 		for _, c := range r.Children {
 			args = append(args, c.String())
 		}
-	case KindCheck, KindSigned:
+	case KindCheck:
+		args = append(args, strconv.Quote(r.Name))
+		if r.Builder != "" {
+			args = append(args, "by = "+strconv.Quote(r.Builder))
+		}
+		if r.Per == PerReview {
+			args = append(args, "per = "+strconv.Quote(r.Per))
+		}
+		if len(r.Labels) > 0 {
+			ls := make([]string, len(r.Labels))
+			for i, l := range r.Labels {
+				ls[i] = strconv.Quote(l)
+			}
+			args = append(args, "labels = ["+strings.Join(ls, ", ")+"]")
+		}
+		if r.OnFail != "" {
+			args = append(args, "on_fail = "+strconv.Quote(r.OnFail))
+		}
+	case KindSigned:
 		args = append(args, strconv.Quote(r.Name))
 	case KindBlock, KindWarn:
 		args = append(args, strconv.Quote(r.Message))
@@ -284,7 +318,8 @@ func (r Requirement) String() string {
 
 // Result is what one run of review(r) returned.
 type Result struct {
-	// Requirements is review(r)'s return value, in order; empty for None.
+	// Requirements are always(r)'s, then review(r)'s, each in order;
+	// empty for None. For push(p), its checks.
 	Requirements []Requirement `json:"requirements,omitempty"`
 	// Prints is what the script printed, top-level code first.
 	Prints []string `json:"prints,omitempty"`
@@ -366,8 +401,11 @@ const (
 // clone copies r deeply, so a memoized Result can't be changed through a
 // copy handed out.
 func (r Result) clone() Result {
-	out := Result{Prints: append([]string(nil), r.Prints...)}
+	out := Result{Prints: append([]string(nil), r.Prints...), Pending: append([]string(nil), r.Pending...)}
 	out.Requirements = cloneReqs(r.Requirements)
+	if r.OwnersBypass != nil {
+		out.OwnersBypass = new(*r.OwnersBypass)
+	}
 	return out
 }
 
@@ -387,6 +425,10 @@ func cloneReqs(rs []Requirement) []Requirement {
 				out[i].By[j] = g
 				out[i].By[j].Handles = append([]string(nil), g.Handles...)
 			}
+		}
+		out[i].Labels = nil
+		if len(r.Labels) > 0 {
+			out[i].Labels = append([]string(nil), r.Labels...)
 		}
 		out[i].Children = cloneReqs(r.Children)
 	}

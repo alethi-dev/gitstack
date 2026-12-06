@@ -18,6 +18,9 @@ type object struct {
 	typ   string
 	attrs starlark.StringDict
 	names []string
+	// unavailable are fields this record leaves out on purpose, each with
+	// the error reading it gives: always(r)'s r has no checks.
+	unavailable map[string]string
 }
 
 var _ starlark.HasAttrs = (*object)(nil)
@@ -39,6 +42,9 @@ func (o *object) Freeze() {
 }
 
 func (o *object) Attr(name string) (starlark.Value, error) {
+	if msg, ok := o.unavailable[name]; ok {
+		return nil, errors.New(msg)
+	}
 	return o.attrs[name], nil // nil, nil: no such attribute
 }
 
@@ -67,8 +73,17 @@ func (o *object) String() string {
 	return b.String()
 }
 
-// newReview builds r.
-func newReview(in Input) *object {
+// newReview builds r, its r.checks reading in.Checks and charging t for
+// what it builds.
+func newReview(in Input, t *starlark.Thread) (*object, *checksValue) {
+	attrs := reviewAttrs(in)
+	checks := newChecks(in.Checks, t)
+	attrs["checks"] = checks
+	return newObject("review", attrs), checks
+}
+
+// reviewAttrs are r's fields and helpers, r.checks left out.
+func reviewAttrs(in Input) starlark.StringDict {
 	overCap := in.DiffOverCap || diffBytes(in.Diffs) > MaxDiffBytes
 	globs := map[string][]string{} // checked and split once per run
 	authors := make([]starlark.Value, len(in.Authors))
@@ -81,13 +96,13 @@ func newReview(in Input) *object {
 	}
 	files := make([]starlark.Value, len(in.Files))
 	for i, f := range in.Files {
-		files[i] = fileValue(f, true, overCap, in.Diffs)
+		files[i] = fileValue(f, "review", true, overCap, in.Diffs)
 	}
 	stackFiles := make([]starlark.Value, len(in.StackFiles))
 	for i, f := range in.StackFiles {
-		stackFiles[i] = fileValue(f, false, false, nil)
+		stackFiles[i] = fileValue(f, "review", false, false, nil)
 	}
-	return newObject("review", starlark.StringDict{
+	return starlark.StringDict{
 		"id":            starlark.String(in.ID),
 		"title":         starlark.String(in.Title),
 		"description":   starlark.String(in.Description),
@@ -104,7 +119,32 @@ func newReview(in Input) *object {
 		"adds":          globHelper("adds", in.Files, added, globs),
 		"deletes":       globHelper("deletes", in.Files, deleted, globs),
 		"stack_touches": globHelper("stack_touches", in.StackFiles, touched, globs),
+	}
+}
+
+// newPush builds p: the ref update, who pushed it, and its commits and
+// files with their diffs, capped as a review's are.
+func newPush(in PushInput) *object {
+	overCap := in.DiffOverCap || diffBytes(in.Diffs) > MaxDiffBytes
+	commits := make([]starlark.Value, len(in.Commits))
+	for i, c := range in.Commits {
+		commits[i] = commitValue(c)
+	}
+	files := make([]starlark.Value, len(in.Files))
+	for i, f := range in.Files {
+		files[i] = fileValue(f, "push", true, overCap, in.Diffs)
+	}
+	p := newObject("push", starlark.StringDict{
+		"ref":     starlark.String(in.Ref),
+		"kind":    starlark.String(in.Kind),
+		"before":  starlark.String(in.Before),
+		"sha":     starlark.String(in.SHA),
+		"pusher":  authorValue(in.Pusher),
+		"commits": starlark.NewList(commits),
+		"files":   starlark.NewList(files),
 	})
+	p.Freeze()
+	return p
 }
 
 // diffBytes is the size of diffs as MaxDiffBytes counts it.
@@ -147,10 +187,11 @@ func commitValue(c Commit) *object {
 	})
 }
 
-// fileValue builds a file. inSlice: f is in r.files, so diff() may read
-// its lines from diffs, unless overCap. diff() builds its result once and
-// charges a step per line for it.
-func fileValue(f File, inSlice, overCap bool, diffs map[string]Diff) *object {
+// fileValue builds a file of a change, of what ("review" or "push").
+// inSlice: f is in r.files or p.files, so diff() may read its lines from
+// diffs, unless overCap. diff() builds its result once and charges a step
+// per line for it.
+func fileValue(f File, what string, inSlice, overCap bool, diffs map[string]Diff) *object {
 	var built *object
 	diff := starlark.NewBuiltin("diff", func(t *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
 		if err := starlark.UnpackPositionalArgs(b.Name(), args, kwargs, 0); err != nil {
@@ -160,7 +201,7 @@ func fileValue(f File, inSlice, overCap bool, diffs map[string]Diff) *object {
 			return nil, errors.New("diff() is only available on r.files")
 		}
 		if overCap {
-			return nil, errors.New("the review's diff is over the 1 MiB policy.star cap")
+			return nil, fmt.Errorf("the %s's diff is over the 1 MiB policy.star cap", what)
 		}
 		if built == nil {
 			d := diffs[f.Path]

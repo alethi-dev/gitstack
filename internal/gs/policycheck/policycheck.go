@@ -1,9 +1,12 @@
 // Package policycheck implements `gs policy check`: it runs the working
 // tree's .gitstack/policy.star against each review of the current stack,
 // built from the local clone, and prints what each review would need
-// (docs/design/2026-12-03-policy-star.md). It is read-only and needs no
-// server: nothing is judged, since there are no LGTMs or check results
-// locally, so only a script that fails to compile or run is a failure.
+// (docs/design/2026-12-03-policy-star.md,
+// docs/design/2026-12-05-policy-star-checks.md); or, for a local branch or
+// tag, the checks push(p) would run. It is read-only and needs no server:
+// nothing is judged, since there are no LGTMs or check results locally
+// (every r.checks entry reads as "none"), so only a script that fails to
+// compile or run is a failure.
 package policycheck
 
 import (
@@ -60,8 +63,11 @@ type Options struct {
 	// Agent evaluates the reviews as if an agent token pushed them.
 	Agent bool
 	// Handle is the signed-in account's handle, "" when unknown. It is the
-	// reviews' author, except on another user's lane.
+	// reviews' author, except on another user's lane, and the pusher.
 	Handle string
+	// Push is a local branch or tag to run push(p) for, against its
+	// remote counterpart, in place of checking the stack.
+	Push string
 }
 
 // review is one review of the stack to check, or the uncovered commits
@@ -98,6 +104,9 @@ func Run(ctx context.Context, r *render.Renderer, opts Options) error {
 			return compileErr
 		}
 		return writeCompileError(r, compileErr)
+	}
+	if opts.Push != "" {
+		return runPush(ctx, r, root, src, opts)
 	}
 	branch, err := manifest.CurrentBranch(ctx, root)
 	if err != nil {
@@ -225,6 +234,96 @@ func mergeBase(ctx context.Context, root, tip, base string) (string, error) {
 	return "", fmt.Errorf("could not find where the stack leaves %s", base)
 }
 
+// pushTarget is the ref update a --push check runs push(p) on.
+type pushTarget struct {
+	// Base is where the change starts: Before, or for a ref the remote
+	// doesn't have, where it leaves the default branch; "" when neither
+	// is known, and the change is then empty.
+	Base string
+	In   policyscript.PushInput
+}
+
+// runPush runs push(p) for opts.Push and prints the checks it asks for.
+func runPush(ctx context.Context, r *render.Renderer, root string, src []byte, opts Options) error {
+	t, err := resolvePush(ctx, root, opts.Push)
+	if err != nil {
+		return err
+	}
+	t.In.Pusher = policyscript.Author{Handle: opts.Handle, Agent: opts.Agent}
+	if t.Base != "" {
+		gitDir, err := gsstate.ResolveGitDir(root)
+		if err != nil {
+			return err
+		}
+		if t.In.Change, err = policygit.Build(ctx, gitDir, t.Base, t.In.SHA, t.Base); err != nil {
+			return err
+		}
+	}
+	res, runErr := policyscript.RunPush(ctx, src, t.In)
+	if runErr != nil && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err := writePush(r, t.In, res, runErr); err != nil {
+		return err
+	}
+	if runErr != nil {
+		return ErrFailed
+	}
+	return nil
+}
+
+// resolvePush finds the local ref name names (a full ref, else a branch,
+// else a tag) and the update pushing it would make: its kind, and its
+// remote counterpart's commit as Before. A branch's counterpart is its
+// remote-tracking ref; a clone keeps none for tags, so a tag reads as new.
+func resolvePush(ctx context.Context, root, name string) (pushTarget, error) {
+	cands := []string{"refs/heads/" + name, "refs/tags/" + name}
+	if strings.HasPrefix(name, "refs/") {
+		cands = []string{name}
+	}
+	var t pushTarget
+	for _, ref := range cands {
+		if sha, ok := revParse(ctx, root, ref); ok {
+			t.In.Ref, t.In.SHA = ref, sha
+			break
+		}
+	}
+	if t.In.Ref == "" {
+		return t, fmt.Errorf("no local branch or tag named %s", name)
+	}
+	def := lane.DefaultBranch(ctx, root, "origin")
+	switch {
+	case strings.HasPrefix(t.In.Ref, "refs/tags/"):
+		t.In.Kind = policyscript.PushTag
+	case t.In.Ref == "refs/heads/"+def:
+		t.In.Kind = policyscript.PushBase
+	default:
+		t.In.Kind = policyscript.PushBranch
+	}
+	if b, ok := strings.CutPrefix(t.In.Ref, "refs/heads/"); ok {
+		if sha, ok := revParse(ctx, root, "refs/remotes/origin/"+b); ok {
+			t.In.Before = sha
+		}
+	}
+	t.Base = t.In.Before
+	if t.Base == "" {
+		// A new ref: its change is what it adds over the default branch.
+		if mb, err := mergeBase(ctx, root, t.In.SHA, def); err == nil {
+			t.Base = mb
+		}
+	}
+	return t, nil
+}
+
+// revParse is the commit ref names, ok false when it names none.
+func revParse(ctx context.Context, root, ref string) (string, bool) {
+	out, err := exec.CommandContext(ctx, "git", "-C", root, "rev-parse", "--verify", "--quiet", "--end-of-options", ref+"^{commit}").Output()
+	if err != nil {
+		return "", false
+	}
+	return strings.TrimSpace(string(out)), true
+}
+
 // reportJSON is the --json document.
 type reportJSON struct {
 	// Policy is false when the working tree has no policy.star.
@@ -232,6 +331,19 @@ type reportJSON struct {
 	// Error is the script's compile error; reviews is then empty.
 	Error   string       `json:"error,omitempty"`
 	Reviews []reviewJSON `json:"reviews"`
+	// Push is push(p)'s run, with --push.
+	Push *pushJSON `json:"push,omitempty"`
+}
+
+type pushJSON struct {
+	Ref    string `json:"ref"`
+	Kind   string `json:"kind"`
+	Before string `json:"before"`
+	SHA    string `json:"sha"`
+	// Checks are what push(p) asks to run.
+	Checks []reqJSON `json:"checks"`
+	Prints []string  `json:"prints"`
+	Error  string    `json:"error,omitempty"`
 }
 
 type reviewJSON struct {
@@ -242,7 +354,10 @@ type reviewJSON struct {
 	Requirements []reqJSON `json:"requirements"`
 	Warnings     []string  `json:"warnings"`
 	Prints       []string  `json:"prints"`
-	Error        string    `json:"error,omitempty"`
+	// Pending are the checks review(r) read before they finished: the
+	// verdict waits on them.
+	Pending []string `json:"pending"`
+	Error   string   `json:"error,omitempty"`
 }
 
 // reqJSON is a requirement as policyscript marshals it, plus its rendering.
@@ -327,6 +442,7 @@ func toJSON(o outcome) reviewJSON {
 		Requirements: []reqJSON{},
 		Warnings:     []string{},
 		Prints:       append([]string{}, o.Result.Prints...),
+		Pending:      append([]string{}, o.Result.Pending...),
 	}
 	for _, req := range o.Result.Requirements {
 		if req.Kind == policyscript.KindWarn {
@@ -370,16 +486,76 @@ func writeReview(b *strings.Builder, r *render.Renderer, o outcome) {
 		return
 	}
 	for _, req := range o.Result.Requirements {
+		// always(r)'s floor holds whatever a check reports.
+		always := ""
+		if req.Always {
+			always = "  " + r.Dim("(always)")
+		}
 		switch req.Kind {
 		case policyscript.KindBlock:
-			line(r.Bad(label("blocks")), render.SafeLine(messageText(req)))
+			line(r.Bad(label("blocks")), render.SafeLine(messageText(req))+always)
 		case policyscript.KindWarn:
-			line(r.Warn(label("warns")), render.SafeLine(messageText(req)))
+			line(r.Warn(label("warns")), render.SafeLine(messageText(req))+always)
 		default:
-			line(label("needs"), render.SafeLine(req.String()))
+			line(label("needs"), render.SafeLine(req.String())+always)
 		}
 	}
 	if len(o.Result.Requirements) == 0 {
 		line(label("needs"), r.Dim("nothing"))
 	}
+	if len(o.Result.Pending) > 0 {
+		b.WriteString("  " + r.Warn("provisional: waits on "+render.SafeLine(strings.Join(o.Result.Pending, ", "))) + "\n")
+	}
+}
+
+// writePush prints push(p)'s run on in: the ref and its update, what the
+// script printed, and the checks it asks for, or its error.
+func writePush(r *render.Renderer, in policyscript.PushInput, res policyscript.Result, runErr error) error {
+	if r.JSON() {
+		doc := pushJSON{Ref: in.Ref, Kind: in.Kind, Before: in.Before, SHA: in.SHA, Checks: []reqJSON{}, Prints: append([]string{}, res.Prints...)}
+		for _, req := range res.Requirements {
+			doc.Checks = append(doc.Checks, reqJSON{Requirement: req, Text: req.String()})
+		}
+		if runErr != nil {
+			doc.Error = runErr.Error()
+		}
+		return json.NewEncoder(r.Out()).Encode(reportJSON{Policy: true, Reviews: []reviewJSON{}, Push: &doc})
+	}
+	var b strings.Builder
+	update := short(in.SHA)
+	if in.Before != "" {
+		update = short(in.Before) + ".." + update
+	}
+	b.WriteString(r.ID(render.SafeLine(in.Ref)) + "  " + in.Kind + "  " + r.Dim(update) + "\n")
+	line := func(lbl, text string) {
+		b.WriteString("  " + lbl + " " + text + "\n")
+	}
+	for _, p := range res.Prints {
+		for _, l := range strings.Split(p, "\n") {
+			line(r.Dim(label("print")), render.SafeLine(l))
+		}
+	}
+	switch {
+	case runErr != nil:
+		line(r.Bad(label("error")), render.SafeLine(runErr.Error()))
+		if src := sourceLine(runErr); src != "" {
+			line(label(""), r.Dim(render.SafeLine(src)))
+		}
+	case len(res.Requirements) == 0:
+		line(label("runs"), r.Dim("nothing"))
+	default:
+		for _, req := range res.Requirements {
+			line(label("runs"), render.SafeLine(req.String()))
+		}
+	}
+	_, err := io.WriteString(r.Out(), b.String())
+	return err
+}
+
+// short is a commit id cut to its usual short form.
+func short(sha string) string {
+	if len(sha) > 12 {
+		return sha[:12]
+	}
+	return sha
 }

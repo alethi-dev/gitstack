@@ -47,17 +47,35 @@ func evalMain(stdin io.Reader, stdout io.Writer, limit uint64) int {
 		return exitOf(err)
 	}
 	for range req.Inputs {
-		var input Input
-		if err := readFrame(in, &input, maxInputBytes); err != nil {
-			fmt.Fprintf(os.Stderr, "policy-eval: read an input: %v\n", err)
+		res, err, rerr := runFrame(in, p, req.Push)
+		if rerr != nil {
+			fmt.Fprintf(os.Stderr, "policy-eval: read an input: %v\n", rerr)
 			return 1
 		}
-		res, err := p.Run(context.Background(), input)
-		if err := writeOutcome(out, evalFrame{Result: res, Err: wireOf(err)}); err != nil {
+		if err := writeOutcome(out, frameOf(res, err)); err != nil {
 			return exitOf(err)
 		}
 	}
 	return 0
+}
+
+// runFrame reads one input, a PushInput when push, and runs p on it. rerr
+// is the read's failure.
+func runFrame(in io.Reader, p *Program, push bool) (res Result, err, rerr error) {
+	if push {
+		var input PushInput
+		if rerr := readFrame(in, &input, maxInputBytes); rerr != nil {
+			return Result{}, nil, rerr
+		}
+		res, err = p.RunPush(context.Background(), input)
+		return res, err, nil
+	}
+	var input Input
+	if rerr := readFrame(in, &input, maxInputBytes); rerr != nil {
+		return Result{}, nil, rerr
+	}
+	res, err = p.Run(context.Background(), input)
+	return res, err, nil
 }
 
 func exitOf(err error) int {
@@ -76,7 +94,7 @@ func writeOutcome(w *bufio.Writer, f evalFrame) error {
 		err = errFrameTooLarge
 	}
 	if err != nil {
-		b, err = encodeFrame(evalFrame{Err: &wireError{Msg: fmt.Sprintf("review(r)'s result and prints are over %d MiB", maxOutcomeBytes>>20)}})
+		b, err = encodeFrame(evalFrame{Err: &wireError{Msg: fmt.Sprintf("the script's result and prints are over %d MiB", maxOutcomeBytes>>20)}})
 		if err != nil {
 			return err
 		}

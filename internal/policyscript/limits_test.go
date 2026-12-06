@@ -44,6 +44,14 @@ func TestResultOverLimits(t *testing.T) {
 			"def review(r):\n    return [block(\"x\" * 300000)]\n",
 			"review(r) returned 292 KiB of text, over the limit of 256 KiB",
 		},
+		"labels": {
+			"def review(r):\n    return [check(\"c%d\" % i, per = \"review\", labels = [(\"%d\" % (10 + j)) + \"x\" * 38 for j in range(20)]) for i in range(400)]\n",
+			"review(r) returned 316 KiB of text, over the limit of 256 KiB",
+		},
+		"too many labels": {
+			"def review(r):\n    return [check(\"c\", per = \"review\", labels = [\"l%d\" % j for j in range(100000)])]\n",
+			"check: labels has 100000 entries, over the limit of 20",
+		},
 		"requirements": {
 			"def review(r):\n    return [lgtms(1) for i in range(1001)]\n",
 			"review(r) returned 1001 requirements, over the limit of 1000",
