@@ -73,11 +73,6 @@ type ActionsRunner interface {
 	// longer wants). Cancelling a run that already finished is GitHub's
 	// refusal, which callers log.
 	CancelActionsRun(ctx context.Context, link registry.GitHubLink, runID int64) error
-	// DispatchWorkflow starts workflow (a file name under
-	// .github/workflows) on branch ref through its workflow_dispatch
-	// trigger. ErrWorkflowUnavailable when GitHub answers 403 or 404,
-	// ErrActionsForbidden when the installation can't write Actions.
-	DispatchWorkflow(ctx context.Context, link registry.GitHubLink, workflow, ref string) error
 }
 
 // WorkflowInputsDispatcher starts a workflow with inputs: a builder's
@@ -85,8 +80,11 @@ type ActionsRunner interface {
 // request, checks, target and review. The github-mode and local providers
 // implement it.
 type WorkflowInputsDispatcher interface {
-	// DispatchWorkflowInputs is DispatchWorkflow with the
-	// workflow_dispatch inputs.
+	// DispatchWorkflowInputs starts workflow (a file name under
+	// .github/workflows) on branch ref through its workflow_dispatch
+	// trigger, with inputs (none when empty). ErrWorkflowUnavailable when
+	// GitHub answers 403 or 404, ErrActionsForbidden when the installation
+	// can't write Actions.
 	DispatchWorkflowInputs(ctx context.Context, link registry.GitHubLink, workflow, ref string, inputs map[string]string) error
 }
 
@@ -273,10 +271,6 @@ func (p *gitHubProvider) RerunActionsRun(ctx context.Context, link registry.GitH
 		path += "-failed-jobs"
 	}
 	return p.postActions(ctx, link, path, nil)
-}
-
-func (p *gitHubProvider) DispatchWorkflow(ctx context.Context, link registry.GitHubLink, workflow, ref string) error {
-	return p.DispatchWorkflowInputs(ctx, link, workflow, ref, nil)
 }
 
 func (p *gitHubProvider) DispatchWorkflowInputs(ctx context.Context, link registry.GitHubLink, workflow, ref string, inputs map[string]string) error {
@@ -840,13 +834,9 @@ func (p *localProvider) CancelActionsRun(_ context.Context, link registry.GitHub
 	return err
 }
 
-func (p *localProvider) DispatchWorkflow(ctx context.Context, link registry.GitHubLink, workflow, ref string) error {
-	return p.DispatchWorkflowInputs(ctx, link, workflow, ref, nil)
-}
-
-// DispatchWorkflowInputs logs the dispatch to "dispatches" as
-// DispatchWorkflow does, and a dispatch with inputs also to
-// "dispatch-inputs", one JSON object per line ({workflow, ref, inputs}).
+// DispatchWorkflowInputs logs the dispatch to "dispatches" ("<workflow>
+// <ref>"), and a dispatch with inputs also to "dispatch-inputs", one JSON
+// object per line ({workflow, ref, inputs}).
 func (p *localProvider) DispatchWorkflowInputs(_ context.Context, link registry.GitHubLink, workflow, ref string, inputs map[string]string) error {
 	if p.actionsForbidden(link) {
 		return ErrActionsForbidden

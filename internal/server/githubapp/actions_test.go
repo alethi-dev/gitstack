@@ -193,7 +193,7 @@ func TestActionsDispatchWorkflow(t *testing.T) {
 	f := &fakeActions{permissions: `{"actions":"write"}`}
 	p := newTestGHProvider(t, f.server(t).URL)
 	ctx := context.Background()
-	if err := p.DispatchWorkflow(ctx, actionsLink, "ci.yml", "feat/x"); err != nil {
+	if err := p.DispatchWorkflowInputs(ctx, actionsLink, "ci.yml", "feat/x", nil); err != nil {
 		t.Fatal(err)
 	}
 	if want := `ci.yml application/json {"ref":"feat/x"}`; len(f.dispatches) != 1 || f.dispatches[0] != want {
@@ -207,19 +207,19 @@ func TestActionsDispatchWorkflow(t *testing.T) {
 		t.Fatalf("dispatches = %q; want [_, %q]", f.dispatches, want)
 	}
 	f.dispatchStatus = http.StatusNotFound
-	if err := p.DispatchWorkflow(ctx, actionsLink, "gone.yml", "feat/x"); !errors.Is(err, ErrWorkflowUnavailable) || !strings.Contains(err.Error(), "gone.yml") {
+	if err := p.DispatchWorkflowInputs(ctx, actionsLink, "gone.yml", "feat/x", nil); !errors.Is(err, ErrWorkflowUnavailable) || !strings.Contains(err.Error(), "gone.yml") {
 		t.Fatalf("404: %v; want ErrWorkflowUnavailable naming the workflow", err)
 	}
 	f.dispatchStatus = http.StatusUnprocessableEntity
 	var refusal *ActionsRefusal
-	if err := p.DispatchWorkflow(ctx, actionsLink, "ci.yml", "nope"); !errors.As(err, &refusal) || refusal.Message != "No ref found for: nope" {
+	if err := p.DispatchWorkflowInputs(ctx, actionsLink, "ci.yml", "nope", nil); !errors.As(err, &refusal) || refusal.Message != "No ref found for: nope" {
 		t.Fatalf("422: %v; want GitHub's message", err)
 	}
 
 	// The token's listed permissions lack Actions write: nothing is sent.
 	f = &fakeActions{permissions: `{"checks":"read"}`}
 	p = newTestGHProvider(t, f.server(t).URL)
-	if err := p.DispatchWorkflow(ctx, actionsLink, "ci.yml", "feat/x"); !errors.Is(err, ErrActionsForbidden) || len(f.dispatches) != 0 {
+	if err := p.DispatchWorkflowInputs(ctx, actionsLink, "ci.yml", "feat/x", nil); !errors.Is(err, ErrActionsForbidden) || len(f.dispatches) != 0 {
 		t.Fatalf("dispatch without Actions write: %v (dispatches %q)", err, f.dispatches)
 	}
 }
@@ -322,7 +322,7 @@ func TestLocalActions(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(dir, "cancels")); string(b) != "41\n" {
 		t.Fatalf("cancels log = %q", b)
 	}
-	if err := p.DispatchWorkflow(ctx, actionsLink, "ci.yml", "feat"); err != nil {
+	if err := p.DispatchWorkflowInputs(ctx, actionsLink, "ci.yml", "feat", nil); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "dispatches")); string(b) != "ci.yml feat\n" {
@@ -346,7 +346,7 @@ func TestLocalActions(t *testing.T) {
 	if err := p.RerunActionsRun(ctx, actionsLink, 41, true); !errors.Is(err, ErrActionsForbidden) {
 		t.Fatalf("local forbidden: %v", err)
 	}
-	if err := p.DispatchWorkflow(ctx, actionsLink, "ci.yml", "feat"); !errors.Is(err, ErrActionsForbidden) {
+	if err := p.DispatchWorkflowInputs(ctx, actionsLink, "ci.yml", "feat", nil); !errors.Is(err, ErrActionsForbidden) {
 		t.Fatalf("local forbidden dispatch: %v", err)
 	}
 }

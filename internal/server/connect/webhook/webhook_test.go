@@ -65,7 +65,8 @@ func integration(url string) connect.Integration {
 		Settings: map[string]string{"url": url}, Secrets: map[string]string{connect.WebhookSecret: "whsec"}}
 }
 
-func TestRequestSignsAndPosts(t *testing.T) {
+// A re-run is a signed delivery naming the check, with an id of its own.
+func TestRerunSignsAndPosts(t *testing.T) {
 	var got Delivery
 	var header http.Header
 	var body []byte
@@ -79,12 +80,13 @@ func TestRequestSignsAndPosts(t *testing.T) {
 	now := time.Unix(1795300000, 0)
 	ci := CI{PublicURL: "https://gitstack.test", AllowPrivate: true, AllowLoopback: true, Now: func() time.Time { return now }}
 	sha := strings.Repeat("a", 40)
-	run, err := ci.Request(context.Background(), integration(srv.URL+"/hook"),
-		connect.Tip{SHA: sha, Event: "tag", Ref: "refs/tags/v1", Delivery: "01DELIVERY"})
+	run, err := ci.Rerun(context.Background(), integration(srv.URL+"/hook"),
+		connect.Run{ExternalID: "01DELIVERY", CommitSHA: sha, Ref: "refs/tags/v1", CheckName: "test"}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if run.ExternalID != "01DELIVERY" || got.Delivery != "01DELIVERY" || got.Event != "tag" || got.Ref != "refs/tags/v1" || got.SHA != sha ||
+	if got.Delivery != "01DELIVERY-rerun-1795300000" || run.ExternalID != got.Delivery || got.Event != EventRerun ||
+		got.Ref != "refs/tags/v1" || got.SHA != sha || got.Rerun != "test" || !got.FailedOnly ||
 		got.Repo != "acme/site" || got.Integration != "01HOOK" || got.CloneURL != "https://gitstack.test/acme/site.git" {
 		t.Fatalf("delivery = %+v (run %+v)", got, run)
 	}
@@ -92,23 +94,9 @@ func TestRequestSignsAndPosts(t *testing.T) {
 	mac := hmac.New(sha256.New, []byte("whsec"))
 	mac.Write([]byte("1795300000."))
 	mac.Write(body)
-	if sig != "t=1795300000,v1="+hex.EncodeToString(mac.Sum(nil)) || header.Get("X-GitStack-Delivery") != "01DELIVERY" {
+	if sig != "t=1795300000,v1="+hex.EncodeToString(mac.Sum(nil)) || header.Get("X-GitStack-Delivery") != got.Delivery ||
+		header.Get("X-GitStack-Event") != EventRerun {
 		t.Fatalf("signature = %q", sig)
-	}
-	// A rerun is a new delivery naming the check.
-	if _, err := ci.Rerun(context.Background(), integration(srv.URL+"/hook"), connect.Run{ExternalID: "01DELIVERY", CommitSHA: sha, CheckName: "test"}, true); err != nil {
-		t.Fatal(err)
-	}
-	if got.Rerun != "test" || !got.FailedOnly || got.Delivery == "01DELIVERY" || got.Event != EventRerun {
-		t.Fatalf("rerun delivery = %+v", got)
-	}
-	// A cancel is a new delivery naming the delivery whose build to stop.
-	if _, err := ci.Cancel(context.Background(), integration(srv.URL+"/hook"), connect.Run{ExternalID: "01DELIVERY", CommitSHA: sha}); err != nil {
-		t.Fatal(err)
-	}
-	if got.Event != EventCancel || got.Cancel != "01DELIVERY" || got.Delivery == "01DELIVERY" || got.SHA != sha ||
-		header.Get("X-GitStack-Event") != EventCancel {
-		t.Fatalf("cancel delivery = %+v", got)
 	}
 }
 
@@ -177,24 +165,24 @@ func TestRequestFailures(t *testing.T) {
 		w.WriteHeader(status)
 	}))
 	t.Cleanup(srv.Close)
-	tip := connect.Tip{SHA: strings.Repeat("a", 40), Delivery: "d"}
+	run := connect.Run{ExternalID: "d", CommitSHA: strings.Repeat("a", 40), CheckName: "test"}
 	loop := CI{AllowPrivate: true, AllowLoopback: true}
-	if _, err := loop.Request(context.Background(), integration(srv.URL+"/x"), tip); err == nil || !strings.Contains(err.Error(), "500") {
+	if _, err := loop.Rerun(context.Background(), integration(srv.URL+"/x"), run, false); err == nil || !strings.Contains(err.Error(), "500") {
 		t.Fatalf("a 500 = %v", err)
 	}
-	if _, err := loop.Request(context.Background(), integration(srv.URL+"/redirect"), tip); err == nil || !strings.Contains(err.Error(), "302") {
+	if _, err := loop.Rerun(context.Background(), integration(srv.URL+"/redirect"), run, false); err == nil || !strings.Contains(err.Error(), "302") {
 		t.Fatalf("a redirect = %v, want it refused, not followed", err)
 	}
 	// Without loopback, the dialer refuses the receiver after DNS: a name
 	// that resolves to loopback (localhost) is refused the same way.
 	https := strings.Replace(srv.URL, "http://127.0.0.1", "https://localhost", 1)
-	if _, err := (CI{AllowPrivate: true}).Request(context.Background(), integration(https+"/x"), tip); err == nil || !errors.Is(err, ErrRefusedAddress) {
+	if _, err := (CI{AllowPrivate: true}).Rerun(context.Background(), integration(https+"/x"), run, false); err == nil || !errors.Is(err, ErrRefusedAddress) {
 		t.Fatalf("a loopback name = %v, want refused", err)
 	}
 	in := integration(srv.URL + "/x")
 	in.Secrets = nil
 	var ce *connect.Error
-	if _, err := loop.Request(context.Background(), in, tip); !errors.As(err, &ce) || !ce.Broken {
+	if _, err := loop.Rerun(context.Background(), in, run, false); !errors.As(err, &ce) || !ce.Broken {
 		t.Fatalf("no secret = %v", err)
 	}
 }

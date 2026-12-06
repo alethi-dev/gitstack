@@ -10,33 +10,26 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/events"
 	"github.com/alethi-dev/gitstack/internal/server/githubapp"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
-	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/internal/server/ttlstore"
 )
 
-// GitHub Actions runs GitStack asks for: the record of the tips a
-// workflow was dispatched on, which keeps one check request from
-// dispatching its workflow twice (githubactions.Starts), so a review
-// reads "started" until GitHub reports a check.
+// GitHub Actions runs GitStack asks for: the record of the check requests
+// a workflow was dispatched for, which keeps one check request from
+// dispatching its workflow twice (githubactions.Starts).
 
-// checksDispatchWindow is how long a dispatch for one repo and tip stands
-// before that tip can be started again: long enough for the run to report
-// its first check, so the land path, automerge's 30-second sweep and a
-// second click reuse one run.
+// checksDispatchWindow is how long a dispatch for one request stands
+// before that request can be dispatched again: long enough for the run to
+// report its first check, so a retried delivery reuses one run.
 const checksDispatchWindow = 10 * time.Minute
 
 // checksDispatchMaxKeys caps the dispatch records. Evicting one early costs
-// at most a second run of that tip.
+// at most a second run of that request.
 const checksDispatchMaxKeys = 10_000
 
-// newChecksDispatchStore is the store of recent dispatches, keyed by repo
-// and tip (checksDispatchKey), holding when each was started.
+// newChecksDispatchStore is the store of recent dispatches, keyed by
+// request, holding when each was started.
 func newChecksDispatchStore(now func() time.Time) *ttlstore.Memory[time.Time] {
 	return ttlstore.NewMemory(now, ttlstore.Options[time.Time]{MaxKeys: checksDispatchMaxKeys, EvictOldest: true})
-}
-
-func checksDispatchKey(rec *registry.Repo, sha string) string {
-	return githubactions.StartKey(*rec, sha)
 }
 
 // workflowRunner is the GitHub App provider's Actions runner, nil when the
@@ -53,7 +46,7 @@ func (s *Server) githubActions() githubactions.CI {
 }
 
 // dispatchStarts is the dispatch window (checksStarted) as
-// githubactions.Starts: a claim holds a tip for checksDispatchWindow.
+// githubactions.Starts: a claim holds a request for checksDispatchWindow.
 type dispatchStarts struct{ s *Server }
 
 func (d dispatchStarts) Claim(ctx context.Context, key string) (bool, error) {
@@ -71,37 +64,6 @@ func (d dispatchStarts) Claim(ctx context.Context, key string) (bool, error) {
 }
 
 func (d dispatchStarts) Forget(ctx context.Context, key string) { d.s.checksStarted.Take(ctx, key) }
-
-// checksStartedOn reports when GitStack last started CI on rec's sha within
-// checksDispatchWindow: a GitHub Actions dispatch (githubactions). Until
-// GitHub reports a check, the tip reads as missing; this tells "started,
-// not reported yet" apart.
-func (s *Server) checksStartedOn(rec *registry.Repo, sha string) (time.Time, bool) {
-	if rec == nil || sha == "" {
-		return time.Time{}, false
-	}
-	key := checksDispatchKey(rec, sha)
-	var at time.Time
-	var ok bool
-	// Both stores are in memory, which never fails.
-	ctx := context.Background()
-	if s.checksStarted != nil {
-		at, ok, _ = s.checksStarted.Get(ctx, key)
-	}
-	return at, ok
-}
-
-// setChecksStarted fills row's checks_started_at and checks_started_tip
-// for an open review GitStack started CI on (checksStartedOn).
-func (s *Server) setChecksStarted(rec *registry.Repo, rv *store.Review, row *apiReview) {
-	if rv.Status != store.StatusOpen || len(rv.Patchsets) == 0 {
-		return
-	}
-	tip := rv.Patchsets[len(rv.Patchsets)-1].TipSHA
-	if at, ok := s.checksStartedOn(rec, tip); ok {
-		row.ChecksStartedAt, row.ChecksStartedTip = at.UTC().Format(time.RFC3339), tip
-	}
-}
 
 // mirrorPushed is the mirror's OnOutcome hook. Every outcome of a review
 // branch's push, success or failure, tells the branch's review pages to

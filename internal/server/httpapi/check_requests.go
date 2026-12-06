@@ -193,8 +193,7 @@ func (s *Server) connectCheckRequest(ctx context.Context, rec *registry.Repo, r 
 		req.Branch = r.Stack
 	}
 	if r.Target == connect.TargetReview && r.ReviewID != "" {
-		tip := s.ciTip(ctx, rec, r.ReviewID, r.SHA)
-		req.Title, req.AuthorName = tip.Title, tip.AuthorName
+		req.Title, req.AuthorName = s.reviewShown(ctx, rec, r.ReviewID)
 	}
 	return req
 }

@@ -124,7 +124,6 @@ func (s *Server) handleBranchesManifestGet(w http.ResponseWriter, r *http.Reques
 		if state.State != checkpolicy.StateDisabled {
 			reviews[i].ChecksState = string(state.State)
 		}
-		s.setChecksStarted(repoRec, rev, &reviews[i])
 		if wantSignals && rev.Status == store.StatusOpen {
 			// Best effort per review: a projection *error* leaves this
 			// review's counts absent (the client renders them as unknown)

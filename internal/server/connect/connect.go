@@ -23,10 +23,10 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 )
 
-// CI is one CI service. Core calls only this: the land gate asks for the
-// checks it is missing (Request), results come back through Webhook,
-// Poll recovers the deliveries that never came, and Cancel stops a build
-// no one needs any more.
+// CI is one CI service. Core calls only this: the check planner sends
+// check requests (RequestChecks) and stops what it no longer needs
+// (CancelChecks), results come back through Webhook, and Poll recovers
+// the deliveries that never came.
 type CI interface {
 	// Kind is the connector's stable name ("github", "buildkite"), the
 	// prefix a pinned policy name uses and the kind of its integrations.
@@ -43,13 +43,8 @@ type CI interface {
 	// CheckNames is the checks the integration reports, nil when it
 	// cannot say in advance (GitHub Actions: the workflows decide). A name
 	// ending in "/*" covers every name under it (Buildkite's
-	// "<pipeline>/*", one check per keyed step). The land gate asks an
-	// integration to build a tip only for a missing required check it
-	// reports.
+	// "<pipeline>/*", one check per keyed step).
 	CheckNames(in Integration) []string
-	// Request asks the service to build one commit. It must be safe to
-	// call twice for the same tip: it finds an existing run first.
-	Request(ctx context.Context, in Integration, tip Tip) (Run, error)
 	// Webhook verifies one inbound delivery and turns it into check
 	// updates. in comes from the URL the delivery was sent to and the
 	// secret that verified it, never from the payload.
@@ -65,8 +60,8 @@ type CI interface {
 	Rerun(ctx context.Context, in Integration, run Run, failedOnly bool) (Run, error)
 	// RequestChecks sends one check request to the builder: the checks
 	// req lists, on req.Target (docs/design/2026-12-05-policy-star-checks.md,
-	// Request and result). Like Request it must be safe to call twice for
-	// the same request: it finds the run req started first. The run's
+	// Request and result). It must be safe to call twice for the same
+	// request: it finds the run req started first. The run's
 	// results come back carrying req.ID (CheckUpdate.Request).
 	RequestChecks(ctx context.Context, in Integration, req CheckRequest) (Run, error)
 	// CancelChecks asks the builder to stop what req started; run is what
@@ -74,13 +69,6 @@ type CI interface {
 	// is the cancel's own delivery id. A run that already finished is no
 	// error: there is nothing to stop.
 	CancelChecks(ctx context.Context, in Integration, req CheckRequest, run Run) error
-	// Cancel stops run, a build GitStack started, and answers it as it
-	// stands after (Outcome cancelled while it stops, when the service
-	// says so at once). A run that already finished is ErrNotRunning:
-	// there is nothing to stop. A connector never cancels a run GitStack
-	// did not start. Cancel checks (a review's) and a newer main build
-	// (a superseded one) ask.
-	Cancel(ctx context.Context, in Integration, run Run) (Run, error)
 }
 
 // SetupReader is a connector that can tell a check that failed only while
@@ -138,31 +126,6 @@ type Integration struct {
 // WebhookSecret is the Secrets key of the signing secret GitStack makes
 // for each integration's webhook and shows the owner to give the service.
 const WebhookSecret = "webhook_secret"
-
-// Tip is a commit to build and what the service shows about it.
-type Tip struct {
-	SHA string
-	// Event is why it builds: "review" (a review's tip), "main" (the base
-	// branch after a land), "push" (a branch the policy's [ci] branches
-	// match) or "tag" (a new tag [ci] tags match). "" is review.
-	Event string
-	// Ref is the full ref the event is about: the review's or pushed
-	// branch, the base branch, or refs/tags/<tag>.
-	Ref string
-	// Delivery is the request's id, the same on every attempt, so a
-	// builder can tell a retry from a new request.
-	Delivery string
-	// Branch is the branch the service records the build on: the
-	// review's or pushed branch, the base branch, or the tag's name.
-	Branch   string
-	ReviewID string
-	Title    string
-	// AuthorName and AuthorEmail are the review author's, "" when
-	// unknown.
-	AuthorName, AuthorEmail string
-	// Stack is the stack the review is in: its branch.
-	Stack string
-}
 
 // Check request targets (CheckRequest.Target.Kind): the tip at a stack's
 // ready line (batch checks), one review's range (per-review checks), or a
@@ -256,10 +219,10 @@ type Run struct {
 	ExternalID string
 	URL        string
 	// CheckName and Outcome are the check the run reports and its state
-	// when Request answered.
+	// when RequestChecks answered.
 	CheckName string
 	Outcome   checks.Outcome
-	// Existing: Request found a run for the tip and started nothing.
+	// Existing: RequestChecks found the request's run and started nothing.
 	Existing bool
 	// CommitSHA is the commit the run builds, and Ref the ref it builds
 	// it for, when known.
@@ -294,7 +257,8 @@ type CheckUpdate struct {
 // arrive through the GitHub App's own webhook, not Webhook).
 var ErrUnsupported = errors.New("connect: not supported by this connector")
 
-// ErrNotRunning: Cancel found the run finished, so it stopped nothing.
+// ErrNotRunning: a connector's cancel found the run finished, so it
+// stopped nothing.
 var ErrNotRunning = errors.New("connect: the run is not running")
 
 // ErrSignature is an inbound delivery whose signature does not verify, or

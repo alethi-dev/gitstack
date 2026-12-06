@@ -126,24 +126,23 @@ func stringsDetail(v any) []string {
 	return nil
 }
 
-// ciTip is what a build of review reviewID at sha shows on the service.
-func (s *Server) ciTip(ctx context.Context, rec *registry.Repo, reviewID, sha string) connect.Tip {
-	tip := connect.Tip{SHA: sha, ReviewID: reviewID}
+// reviewShown is what a builder's run of review reviewID shows on the
+// service: its title and its author's handle, "" when unknown.
+func (s *Server) reviewShown(ctx context.Context, rec *registry.Repo, reviewID string) (title, author string) {
 	if reviewID == "" || s.reviews == nil {
-		return tip
+		return "", ""
 	}
 	loaded, err := s.reviews.Review(ctx, repoID(rec), reviewID)
 	if err != nil {
-		return tip
+		return "", ""
 	}
 	rv := loaded.Review
-	tip.Title, tip.Branch, tip.Stack = rv.Title, rv.BranchName, rv.BranchName
 	if u, ok := s.users.ByULID(ctx, rv.AuthorULID); ok && u != nil {
 		// The author's handle only: a person's email never leaves for
 		// a CI service.
-		tip.AuthorName = u.Handle
+		author = u.Handle
 	}
-	return tip
+	return rv.Title, author
 }
 
 // noteConnectorErr marks in broken when the service refused its

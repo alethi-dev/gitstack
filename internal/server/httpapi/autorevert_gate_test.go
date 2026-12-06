@@ -230,10 +230,6 @@ func (s stubRunner) CancelActionsRun(context.Context, registry.GitHubLink, int64
 	return s.rerunErr
 }
 
-func (s stubRunner) DispatchWorkflow(context.Context, registry.GitHubLink, string, string) error {
-	return s.rerunErr
-}
-
 // TestAutorevertRerunnerGitHubAnswers pins how GitHub's other answers map:
 // a run still going (or already re-running) waits, and any other refusal
 // is reported with GitHub's own words.

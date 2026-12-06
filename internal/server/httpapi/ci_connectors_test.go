@@ -295,9 +295,9 @@ func TestCIWebhookRefusedWhenSecretMakerLostAdmin(t *testing.T) {
 	}
 }
 
-// startBuild asks integration id to build tip and records the run its
-// connector answers as its check on the tip, running.
-func startBuild(t *testing.T, c ciTestServer, rec *registry.Repo, id string, tip connect.Tip) {
+// startBuild sends integration id a check request for sha on branch and
+// records the run its connector answers as its check on sha, running.
+func startBuild(t *testing.T, c ciTestServer, rec *registry.Repo, id, sha, branch string) {
 	t.Helper()
 	ctx := context.Background()
 	in, ok, err := c.ints.Get(ctx, id)
@@ -305,11 +305,13 @@ func startBuild(t *testing.T, c ciTestServer, rec *registry.Repo, id string, tip
 		t.Fatalf("integration %s: %v %v", id, ok, err)
 	}
 	ci, _ := c.srv.ciConnector(in.Kind)
-	run, err := ci.Request(ctx, connectIntegration(*rec, in), tip)
+	req := connect.CheckRequest{ID: "req-" + sha[:8], Delivery: "del-" + sha[:8], Branch: branch,
+		Target: connect.Target{Kind: connect.TargetBatch, SHA: sha, Stack: branch}, Checks: []connect.CheckSpec{{Name: "api"}}}
+	run, err := ci.RequestChecks(ctx, connectIntegration(*rec, in), req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.srv.recordCheck(ctx, *rec, in, connect.CheckUpdate{CommitSHA: tip.SHA, CheckName: run.CheckName, Outcome: run.Outcome,
+	c.srv.recordCheck(ctx, *rec, in, connect.CheckUpdate{CommitSHA: sha, CheckName: run.CheckName, Outcome: run.Outcome,
 		URL: run.URL, ExternalID: run.ExternalID, StartedAt: run.StartedAt, UpdatedAt: run.UpdatedAt})
 }
 
@@ -319,7 +321,7 @@ func TestCIPollRecoversALostDelivery(t *testing.T) {
 	connected := c.connect(t)
 	id := connected["id"].(string)
 	rec, _ := c.srv.repos.Get(context.Background(), "tester", "demo")
-	startBuild(t, c, rec, id, connect.Tip{SHA: testSHA, Branch: "main"})
+	startBuild(t, c, rec, id, testSHA, "main")
 	if err := c.fake.SetState(context.Background(), "acme", "api", 1, "failed"); err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +343,7 @@ func TestCIPollStopsOnRevokedToken(t *testing.T) {
 	ctx := context.Background()
 	rec, _ := c.srv.repos.Get(ctx, "tester", "demo")
 	for i, tip := range []string{testSHA, strings.Repeat("ab", 20)} {
-		startBuild(t, c, rec, id, connect.Tip{SHA: tip, Branch: fmt.Sprintf("b%d", i+1)})
+		startBuild(t, c, rec, id, tip, fmt.Sprintf("b%d", i+1))
 	}
 	if n := len(c.fake.Builds()); n != 2 {
 		t.Fatalf("builds created = %d, want 2", n)

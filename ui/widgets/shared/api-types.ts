@@ -377,11 +377,6 @@ export interface ReviewChecks {
   state: "success" | "pending" | "failure" | "missing" | "disabled";
   required: CheckRow[];
   optional: CheckRow[];
-  // started_at / started_tip: GitStack started CI on this tip in the last
-  // few minutes (RFC 3339 time, and the commit). Until GitHub reports, state
-  // reads "missing"; show the run as starting.
-  started_at?: string;
-  started_tip?: string;
   // advisory: checks the review's own new policy.star asks for and the
   // base's does not; they never gate, so a failing one is amber.
   advisory?: CheckRow[];

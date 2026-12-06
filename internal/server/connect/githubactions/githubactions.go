@@ -3,9 +3,7 @@
 // GitHub link rather than an integrations row (checks.GitHubIntegration),
 // and its results come back through the GitHub App's one webhook and the
 // GitHub reconcile poll (package githubinbound), which write the neutral
-// checks table. What GitStack starts itself is a run of the policy's
-// dispatch workflow ([checks] dispatch in .gitstack/policy.toml) on a
-// review branch: Request.
+// checks table.
 //
 // A builder of kind github (docs/design/2026-12-05-policy-star-checks.md)
 // is an integrations row naming a workflow file. RequestChecks dispatches
@@ -35,13 +33,15 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 )
 
-// SettingWorkflow is the Settings key of the workflow file Request starts.
+// SettingWorkflow is the Settings key of the workflow file RequestChecks
+// dispatches.
 const SettingWorkflow = "workflow"
 
-// Starts records the tips a run was started on, so Request starts one tip
-// once however often it is asked: Claim reports whether the caller is the
-// first to start key since its record lapsed, and Forget drops a record
-// whose start failed, so the next Request tries again.
+// Starts records the requests a run was dispatched for, so RequestChecks
+// dispatches one request once however often it is asked: Claim reports
+// whether the caller is the first to start key since its record lapsed,
+// and Forget drops a record whose start failed, so the next RequestChecks
+// tries again.
 type Starts interface {
 	Claim(ctx context.Context, key string) (bool, error)
 	Forget(ctx context.Context, key string)
@@ -94,16 +94,6 @@ func Integration(rec registry.Repo, workflow string) connect.Integration {
 		Settings: map[string]string{SettingWorkflow: workflow}}
 }
 
-// StartKey is the Starts key of a run of rec at sha. It names the repo by
-// its id, so a run started before a rename is still found after it, and a
-// repo created at its old name shares no key with it.
-func StartKey(rec registry.Repo, sha string) string {
-	if rec.ID == "" {
-		return rec.QualifiedName() + "@" + sha
-	}
-	return rec.ID + "@" + sha
-}
-
 func (CI) Kind() string  { return checks.KindGitHub }
 func (CI) Label() string { return "GitHub Actions" }
 
@@ -129,30 +119,6 @@ func (CI) Validate(_ context.Context, settings, _ map[string]string) (connect.Va
 
 // CheckNames is nil: the repo's workflows decide what they report.
 func (CI) CheckNames(connect.Integration) []string { return nil }
-
-// Request starts the integration's workflow on tip.Branch, which GitHub's
-// copy of the branch must hold at tip.SHA (the caller checks). A tip
-// started before, within the Starts record, starts nothing and reports an
-// existing run.
-func (c CI) Request(ctx context.Context, in connect.Integration, tip connect.Tip) (connect.Run, error) {
-	a := c.actions()
-	if a == nil {
-		return connect.Run{}, &connect.Error{Message: "the GitHub App on this server runs no workflows"}
-	}
-	key := StartKey(in.Repo, tip.SHA)
-	claimed, err := c.Starts.Claim(ctx, key)
-	if err != nil {
-		return connect.Run{}, err
-	}
-	if !claimed {
-		return connect.Run{CommitSHA: tip.SHA, Existing: true}, nil
-	}
-	if err := a.DispatchWorkflow(ctx, in.Repo.GitHubLink, in.Settings[SettingWorkflow], tip.Branch); err != nil {
-		c.Starts.Forget(ctx, key)
-		return connect.Run{}, err
-	}
-	return connect.Run{CommitSHA: tip.SHA}, nil
-}
 
 // RequestChecks dispatches the integration's workflow on the request's
 // own branch (githubapp.CheckRequestBranch), which GitHub must already
@@ -212,7 +178,7 @@ func (c CI) CancelChecks(ctx context.Context, in connect.Integration, req connec
 		if id, ok := RequestOfRunName(run.DisplayTitle); !ok || id != req.ID || run.Status == "completed" {
 			continue
 		}
-		_, err := c.Cancel(ctx, in, connect.Run{ExternalID: strconv.FormatInt(run.ID, 10), CommitSHA: req.Target.SHA})
+		_, err := c.cancel(ctx, in, connect.Run{ExternalID: strconv.FormatInt(run.ID, 10), CommitSHA: req.Target.SHA})
 		if err != nil && !errors.Is(err, connect.ErrNotRunning) {
 			return err
 		}
@@ -250,11 +216,10 @@ func (c CI) Rerun(ctx context.Context, in connect.Integration, run connect.Run, 
 	return connect.Run{CommitSHA: run.CommitSHA, CheckName: run.CheckName, Outcome: checks.OutcomeRunning}, nil
 }
 
-// Cancel cancels the workflow run run.ExternalID names. GitHub's 409 (the
+// cancel cancels the workflow run run.ExternalID names. GitHub's 409 (the
 // run finished meanwhile) is connect.ErrNotRunning. The caller picks the
-// runs: those GitStack started (the dispatch workflow on a review's
-// branch, any run on its CI branch).
-func (c CI) Cancel(ctx context.Context, in connect.Integration, run connect.Run) (connect.Run, error) {
+// runs: those a check request started (CancelChecks).
+func (c CI) cancel(ctx context.Context, in connect.Integration, run connect.Run) (connect.Run, error) {
 	a := c.actions()
 	if a == nil {
 		return connect.Run{}, &connect.Error{Message: "the GitHub App on this server cannot cancel workflows"}

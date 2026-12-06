@@ -37,12 +37,6 @@ type apiReview struct {
 	Reviewers           []aggregate.Identity `json:"reviewers"`
 	Patchsets           []apiPatchset        `json:"patchsets"`
 	ChecksState         string               `json:"checks_state,omitempty"`
-	// ChecksStartedAt and ChecksStartedTip: GitStack started CI on the
-	// open review's latest tip in the last few minutes (checksStartedOn),
-	// when and on which commit, so a client can show a checks_state of
-	// missing as starting. Sent wherever checks_state is.
-	ChecksStartedAt  string `json:"checks_started_at,omitempty"`
-	ChecksStartedTip string `json:"checks_started_tip,omitempty"`
 	// Ready says whether an open review is at or below its stack's ready
 	// line (store.ReadyFlags). A pointer, sent only by the reads that know
 	// the stack's line (the branch manifest), so a missing field is not a

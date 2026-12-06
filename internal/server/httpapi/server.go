@@ -559,10 +559,8 @@ type Server struct {
 	// dispatched for a check request, by repo and request, so one request
 	// dispatches once per window (dispatchStarts).
 	//
-	// It stays in this process's memory, on each server: a list of
-	// reviews reads it for every row, which a shared store would turn
-	// into a round trip a review. What a second server misses is cheap:
-	// at most one extra run, or a "started" hint shown late.
+	// It stays in this process's memory, on each server. What a second
+	// server misses is cheap: at most one extra run.
 	checksStarted *ttlstore.Memory[time.Time]
 
 	// sharedState is the backend of the sign-in state every server

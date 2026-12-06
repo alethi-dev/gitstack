@@ -48,37 +48,14 @@ const (
 const (
 	MetaIntegration = "gitstack_integration"
 	MetaReview      = "gitstack_review"
-	// MetaEvent and MetaRef tell builds of one commit for different
-	// events apart (a main build and a tag build of the same commit).
+	// MetaEvent and MetaRef are the build's event (connect.EventChecks)
+	// and the ref its request is about.
 	MetaEvent = "gitstack_event"
 	MetaRef   = "gitstack_ref"
 	// MetaRequest is the check request a build answers
 	// (connect.CheckRequest.ID), on the builds RequestChecks makes.
 	MetaRequest = "gitstack_request"
 )
-
-// eventOf is tip's event, review when unset.
-func eventOf(tip connect.Tip) string {
-	if tip.Event == "" {
-		return "review"
-	}
-	return tip.Event
-}
-
-// sameRequest reports whether b is the build GitStack made for tip: same
-// commit, event and ref. Builds from before events were recorded are
-// review builds.
-func sameRequest(b build, tip connect.Tip) bool {
-	ev := b.MetaData[MetaEvent]
-	if ev == "" {
-		ev = "review"
-	}
-	if b.Commit != tip.SHA || ev != eventOf(tip) {
-		return false
-	}
-	ref := b.MetaData[MetaRef]
-	return ref == "" || tip.Ref == "" || ref == tip.Ref
-}
 
 // The scopes the API token needs: reading builds (finding an existing
 // build, polling) and creating them.
@@ -401,56 +378,6 @@ func (b build) update(pipeline string) connect.CheckUpdate {
 	return u
 }
 
-// Request finds the build GitStack made of tip.SHA for this integration,
-// or creates one. A skipped or canceled build is no build: it did not
-// finish testing.
-func (c CI) Request(ctx context.Context, in connect.Integration, tip connect.Tip) (connect.Run, error) {
-	org, pipeline, token := in.Settings[SettingOrganization], in.Settings[SettingPipeline], in.Secrets[SecretAPIToken]
-	if org == "" || pipeline == "" || token == "" {
-		return connect.Run{}, &connect.Error{Message: "the Buildkite integration is missing its pipeline or API token", Broken: true}
-	}
-	var found []build
-	q := url.Values{"commit": {tip.SHA}, "meta_data[" + MetaIntegration + "]": {in.ID}, "per_page": {"20"}}
-	if err := c.call(ctx, token, http.MethodGet, pipelinePath(org, pipeline)+"/builds", q, nil, &found); err != nil {
-		return connect.Run{}, err
-	}
-	for _, b := range found {
-		if sameRequest(b, tip) && !unfinished(b.State) {
-			r := b.run(pipeline)
-			r.Existing = true
-			return r, nil
-		}
-	}
-	body := map[string]any{
-		"commit":  tip.SHA,
-		"branch":  tip.Branch,
-		"message": buildMessage(tip),
-		"env": map[string]string{
-			"GITSTACK_REPO":     in.Repo.QualifiedName(),
-			"GITSTACK_REVIEW":   tip.ReviewID,
-			"GITSTACK_STACK":    tip.Stack,
-			"GITSTACK_EVENT":    eventOf(tip),
-			"GITSTACK_REF":      tip.Ref,
-			"GITSTACK_DELIVERY": tip.Delivery,
-		},
-		"meta_data": map[string]string{MetaIntegration: in.ID, MetaReview: tip.ReviewID, MetaEvent: eventOf(tip), MetaRef: tip.Ref},
-		// GitStack asked for this commit on purpose; the pipeline's branch
-		// filters are for the builds its own triggers start.
-		"ignore_pipeline_branch_filters": true,
-	}
-	if tip.AuthorName != "" && tip.AuthorEmail != "" {
-		body["author"] = map[string]string{"name": tip.AuthorName, "email": tip.AuthorEmail}
-	}
-	var created build
-	if err := c.call(ctx, token, http.MethodPost, pipelinePath(org, pipeline)+"/builds", nil, body, &created); err != nil {
-		return connect.Run{}, err
-	}
-	if created.Commit == "" {
-		created.Commit = tip.SHA
-	}
-	return created.run(pipeline), nil
-}
-
 // RequestChecks finds the build GitStack made for req, or creates one of
 // req.Target.SHA. The build carries the request in its environment
 // (GITSTACK_REQUEST, GITSTACK_CHECKS as a JSON list of names,
@@ -537,7 +464,7 @@ func (c CI) CancelChecks(ctx context.Context, in connect.Integration, req connec
 		}
 		run = b.run(in.Settings[SettingPipeline])
 	}
-	if _, err := c.Cancel(ctx, in, run); err != nil && !errors.Is(err, connect.ErrNotRunning) {
+	if _, err := c.cancel(ctx, in, run); err != nil && !errors.Is(err, connect.ErrNotRunning) {
 		return err
 	}
 	return nil
@@ -555,29 +482,6 @@ func checksMessage(req connect.CheckRequest) string {
 		return "push to " + strings.TrimPrefix(strings.TrimPrefix(t.Ref, "refs/heads/"), "refs/tags/")
 	}
 	return "GitStack checks"
-}
-
-// buildMessage is the build's title in Buildkite: the review's title and
-// id, or what a main, push or tag build is of.
-func buildMessage(tip connect.Tip) string {
-	short := strings.TrimPrefix(strings.TrimPrefix(tip.Ref, "refs/heads/"), "refs/tags/")
-	switch eventOf(tip) {
-	case "main":
-		return short + " after a land"
-	case "push":
-		return "push to " + short
-	case "tag":
-		return "tag " + short
-	}
-	switch {
-	case tip.Title != "" && tip.ReviewID != "":
-		return tip.Title + " (" + tip.ReviewID + ")"
-	case tip.Title != "":
-		return tip.Title
-	case tip.ReviewID != "":
-		return "GitStack " + tip.ReviewID
-	}
-	return "GitStack build"
 }
 
 // Rerun runs run's build again. With failedOnly it retries the build's
@@ -646,13 +550,13 @@ func (c CI) Rerun(ctx context.Context, in connect.Integration, run connect.Run, 
 	return rebuilt.run(pipeline), nil
 }
 
-// Cancel cancels run's build (PUT .../builds/{n}/cancel), only when it is
+// cancel cancels run's build (PUT .../builds/{n}/cancel), only when it is
 // a build this integration started (ownedBy) and it is still going. A
 // build that already finished, or finishes before the cancel reaches
 // Buildkite (its 422), is connect.ErrNotRunning. It answers the build as
 // Buildkite answered the cancel, its check no result (canceling); its
 // steps' checks follow in Buildkite's job events.
-func (c CI) Cancel(ctx context.Context, in connect.Integration, run connect.Run) (connect.Run, error) {
+func (c CI) cancel(ctx context.Context, in connect.Integration, run connect.Run) (connect.Run, error) {
 	org, pipeline, token := in.Settings[SettingOrganization], in.Settings[SettingPipeline], in.Secrets[SecretAPIToken]
 	if _, err := strconv.ParseInt(run.ExternalID, 10, 64); err != nil {
 		return connect.Run{}, &connect.Error{Message: "the check has no Buildkite build to cancel"}

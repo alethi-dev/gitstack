@@ -15,9 +15,8 @@ import (
 )
 
 // addListSignals fills ?signals=1 on the page's open rows, the same fields
-// the branch manifest endpoint sends: checks_state (with
-// checks_started_at and checks_started_tip), lgtm_count, open_threads and
-// approval. Closed rows get none. The page costs one read
+// the branch manifest endpoint sends: checks_state, lgtm_count,
+// open_threads and approval. Closed rows get none. The page costs one read
 // of the landing policy, one query for the checks on every open row's tip,
 // one batched read of their LGTMs and threads, and the approval policy's
 // per-review file checks (a git read each, made only when the policy needs
@@ -68,10 +67,6 @@ func (s *Server) addListSignals(r *http.Request, repoRec *registry.Repo, page []
 			rows[i].ChecksState = string(st)
 		}
 	}
-	for _, i := range open {
-		s.setChecksStarted(repoRec, page[i], &rows[i].apiReview)
-	}
-
 	ids := make([]string, len(open))
 	for k, i := range open {
 		ids[k] = page[i].ReviewID

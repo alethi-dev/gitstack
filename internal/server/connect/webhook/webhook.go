@@ -4,20 +4,17 @@
 // URL: there are no request templates, so CI services stay code, not
 // config.
 //
-//   - Out: each build request is a POST of JSON (Delivery) to the URL,
-//     signed X-GitStack-Signature: t=<unix>,v1=<hex HMAC-SHA256 of
-//     "<t>.<body>"> with the integration's signing secret. Any 2xx is
+//   - Out: a check request is a POST of JSON (ChecksDelivery, event
+//     "checks", and "cancel" to stop it) to the URL, signed
+//     X-GitStack-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<body>">
+//     with the integration's signing secret
+//     (docs/design/2026-12-05-policy-star-checks.md). Any 2xx is
 //     delivered; anything else is tried again by the request queue, with
-//     the same delivery id, so the builder can dedupe.
-//   - Check requests: a builder's request for named checks is a POST of
-//     ChecksDelivery (event "checks", and "cancel" to stop it), signed the
-//     same way (docs/design/2026-12-05-policy-star-checks.md).
+//     the same delivery id, so the builder can dedupe. A re-run is a
+//     Delivery (event "rerun"), signed the same way.
 //   - In: the builder reports results to the checks API with the
 //     integration's token (httpapi's POST .../commits/{sha}/checks).
 //   - No poll: a check requested but never reported reads as missing.
-//   - Cancel: a delivery with event "cancel" names the delivery whose
-//     build GitStack no longer needs (Delivery.Cancel); the builder stops
-//     it and reports its checks as it always does.
 //
 // The client refuses to reach loopback, private, link-local and cloud
 // metadata addresses, checked after DNS resolves so a rebinding name
@@ -52,25 +49,20 @@ const SettingURL = "url"
 // Timeout bounds one delivery.
 const Timeout = 10 * time.Second
 
-// Delivery is the JSON body of one build request.
+// Delivery is the JSON body of a re-run (event "rerun").
 type Delivery struct {
-	// Delivery is the request's id, the same on every attempt.
+	// Delivery is the re-run's id, the same on every attempt.
 	Delivery    string `json:"delivery"`
 	Event       string `json:"event"`
 	Repo        string `json:"repo"`
 	Ref         string `json:"ref"`
 	SHA         string `json:"sha"`
-	Review      string `json:"review,omitempty"`
-	Stack       string `json:"stack,omitempty"`
 	Integration string `json:"integration"`
 	CloneURL    string `json:"clone_url"`
 	// Rerun is the check a re-run asks about, with only its failed parts
-	// when FailedOnly; empty on a first request.
+	// when FailedOnly.
 	Rerun      string `json:"rerun,omitempty"`
 	FailedOnly bool   `json:"failed_only,omitempty"`
-	// Cancel is the delivery whose build a cancel asks the builder to
-	// stop; empty on any other delivery.
-	Cancel string `json:"cancel,omitempty"`
 }
 
 // ChecksDelivery is the JSON body of a check request, and of its cancel
@@ -115,7 +107,7 @@ func (CI) Label() string { return "Webhook" }
 
 func (CI) Setup() []connect.Field {
 	return []connect.Field{{Key: SettingURL, Label: "Builder URL", Placeholder: "https://ci.example.com/gitstack",
-		Help: "GitStack posts each build request here, signed with the integration's secret."}}
+		Help: "GitStack posts each check request here, signed with the integration's secret."}}
 }
 
 // Validate checks the URL: HTTPS, a host, no credentials, no fragment.
@@ -144,15 +136,6 @@ var _ connect.RemoteNamer = CI{}
 // CheckNames is nil: the builder decides what it reports.
 func (CI) CheckNames(connect.Integration) []string { return nil }
 
-// Request sends one signed delivery.
-func (c CI) Request(ctx context.Context, in connect.Integration, tip connect.Tip) (connect.Run, error) {
-	d := c.delivery(in, tip)
-	if err := c.send(ctx, in, d); err != nil {
-		return connect.Run{}, err
-	}
-	return connect.Run{CommitSHA: tip.SHA, ExternalID: d.Delivery}, nil
-}
-
 // EventRerun is the event of a re-run's delivery: it asks about one check
 // (Delivery.Rerun) of a commit the builder was asked about before, whatever
 // first started it.
@@ -160,33 +143,13 @@ const EventRerun = "rerun"
 
 // Rerun sends a new delivery asking about run's check again.
 func (c CI) Rerun(ctx context.Context, in connect.Integration, run connect.Run, failedOnly bool) (connect.Run, error) {
-	d := c.delivery(in, connect.Tip{SHA: run.CommitSHA, Event: EventRerun, Ref: run.Ref})
-	d.Delivery = run.ExternalID + "-rerun-" + strconv.FormatInt(c.now().Unix(), 10)
-	d.Rerun, d.FailedOnly = run.CheckName, failedOnly
-	if err := c.send(ctx, in, d); err != nil {
+	d := Delivery{Delivery: run.ExternalID + "-rerun-" + strconv.FormatInt(c.now().Unix(), 10), Event: EventRerun,
+		Repo: in.Repo.QualifiedName(), Ref: run.Ref, SHA: run.CommitSHA, Integration: in.ID, CloneURL: c.cloneURL(in),
+		Rerun: run.CheckName, FailedOnly: failedOnly}
+	if err := c.post(ctx, in, d.Event, d.Delivery, d); err != nil {
 		return connect.Run{}, err
 	}
 	return connect.Run{CommitSHA: run.CommitSHA, ExternalID: d.Delivery, CheckName: run.CheckName, Outcome: checks.OutcomeRunning}, nil
-}
-
-// EventCancel is the event of a cancel's delivery: stop the build of
-// Delivery.Cancel, a delivery the builder was sent before.
-const EventCancel = "cancel"
-
-// Cancel sends a delivery asking the builder to stop the build of run's
-// delivery. GitStack cannot see whether it was still going: the builder
-// reports what happened through the checks API, as for any build.
-func (c CI) Cancel(ctx context.Context, in connect.Integration, run connect.Run) (connect.Run, error) {
-	if run.ExternalID == "" {
-		return connect.Run{}, &connect.Error{Message: "the check has no delivery to cancel"}
-	}
-	d := c.delivery(in, connect.Tip{SHA: run.CommitSHA, Event: EventCancel, Ref: run.Ref})
-	d.Delivery = run.ExternalID + "-cancel-" + strconv.FormatInt(c.now().Unix(), 10)
-	d.Cancel = run.ExternalID
-	if err := c.send(ctx, in, d); err != nil {
-		return connect.Run{}, err
-	}
-	return connect.Run{CommitSHA: run.CommitSHA, ExternalID: run.ExternalID, CheckName: run.CheckName, Outcome: run.Outcome}, nil
 }
 
 // RequestChecks sends req as one signed ChecksDelivery. The delivery id is
@@ -224,7 +187,7 @@ type TestDelivery struct {
 // reached (or the URL is refused by the SSRF rules), whatever the status.
 func (c CI) Test(ctx context.Context, in connect.Integration, delivery string) (int, error) {
 	raw, err := json.Marshal(TestDelivery{Delivery: delivery, Event: EventTest, Repo: in.Repo.QualifiedName(),
-		CloneURL: strings.TrimRight(c.PublicURL, "/") + "/" + in.Repo.QualifiedName() + ".git"})
+		CloneURL: c.cloneURL(in)})
 	if err != nil {
 		return 0, err
 	}
@@ -245,21 +208,16 @@ func (c CI) checksDelivery(in connect.Integration, req connect.CheckRequest, eve
 		cs = append(cs, ch)
 	}
 	d := ChecksDelivery{Delivery: req.Delivery, Request: req.ID, Event: event, Repo: in.Repo.QualifiedName(),
-		Target: req.Target, Checks: cs, CloneURL: strings.TrimRight(c.PublicURL, "/") + "/" + in.Repo.QualifiedName() + ".git"}
+		Target: req.Target, Checks: cs, CloneURL: c.cloneURL(in)}
 	if !req.Deadline.IsZero() {
 		d.Deadline = req.Deadline.UTC().Format(time.RFC3339)
 	}
 	return d
 }
 
-func (c CI) delivery(in connect.Integration, tip connect.Tip) Delivery {
-	event := tip.Event
-	if event == "" {
-		event = "review"
-	}
-	return Delivery{Delivery: tip.Delivery, Event: event, Repo: in.Repo.QualifiedName(), Ref: tip.Ref, SHA: tip.SHA,
-		Review: tip.ReviewID, Stack: tip.Stack, Integration: in.ID,
-		CloneURL: strings.TrimRight(c.PublicURL, "/") + "/" + in.Repo.QualifiedName() + ".git"}
+// cloneURL is in's repo's clone URL on this server.
+func (c CI) cloneURL(in connect.Integration) string {
+	return strings.TrimRight(c.PublicURL, "/") + "/" + in.Repo.QualifiedName() + ".git"
 }
 
 // Webhook is unsupported: a builder reports through the checks API.
@@ -291,10 +249,6 @@ func Sign(body []byte, secret string, ts time.Time) string {
 // sender is the CI kind's signed POST.
 func (c CI) sender() Sender {
 	return Sender{AllowPrivate: c.AllowPrivate, AllowLoopback: c.AllowLoopback, TLS: c.TLS, Now: c.Now, UserAgent: "GitStack-Webhook"}
-}
-
-func (c CI) send(ctx context.Context, in connect.Integration, d Delivery) error {
-	return c.post(ctx, in, d.Event, d.Delivery, d)
 }
 
 // post sends body, as JSON, signed.

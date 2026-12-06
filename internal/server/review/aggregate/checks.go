@@ -20,14 +20,6 @@ type Checks struct {
 	State    string     `json:"state"`
 	Required []CheckRow `json:"required"`
 	Optional []CheckRow `json:"optional"`
-	// StartedAt and StartedTip say GitStack started CI on the tip (a
-	// dispatch, or a CI request's push) in the last few minutes, when
-	// (RFC 3339, UTC) and on which commit. Until GitHub reports, State
-	// reads missing; a client shows the run as starting instead of
-	// offering to start it again. The HTTP layer sets them; absent
-	// otherwise.
-	StartedAt  string `json:"started_at,omitempty"`
-	StartedTip string `json:"started_tip,omitempty"`
 	// Advisory are the checks a review's own new policy.star asks for and
 	// the base's does not (decision 17 of
 	// docs/design/2026-12-05-policy-star-checks.md): requested and shown
@@ -268,10 +260,6 @@ func (c *Checks) Key() string {
 	}
 	var b strings.Builder
 	b.WriteString(c.State)
-	b.WriteByte('|')
-	b.WriteString(c.StartedAt)
-	b.WriteByte(0)
-	b.WriteString(c.StartedTip)
 	if c.CanAddBuilder {
 		b.WriteString("|add-builder")
 	}

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
@@ -143,11 +142,6 @@ func (s *Server) decorateCheckCapability(ctx context.Context, rec *registry.Repo
 		return checkpolicy.Result{}, err
 	}
 	agg.Checks = aggregate.SummarizeChecks(policy, result, reported)
-	if agg.Status == store.StatusOpen && tip != "" {
-		if at, ok := s.checksStartedOn(rec, tip); ok {
-			agg.Checks.StartedAt, agg.Checks.StartedTip = at.UTC().Format(time.RFC3339), tip
-		}
-	}
 	// Merging a pull request from GitStack waits on the same checks a
 	// land of its review does (prMergeGate).
 	if agg.Capabilities.CanMergePR && checkpolicy.LandBlocker(result) != "" {

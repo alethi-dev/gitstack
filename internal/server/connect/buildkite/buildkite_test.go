@@ -43,6 +43,13 @@ func integration() connect.Integration {
 	}
 }
 
+// request asks ci for a check request's build of sha on branch, as the
+// check planner does; id names the request.
+func request(ctx context.Context, ci buildkite.CI, in connect.Integration, id, branch string) (connect.Run, error) {
+	return ci.RequestChecks(ctx, in, connect.CheckRequest{ID: id, Delivery: id + "-d", Branch: branch,
+		Target: connect.Target{Kind: connect.TargetBatch, SHA: sha, Stack: branch}, Checks: []connect.CheckSpec{{Name: "api"}}})
+}
+
 func TestOutcome(t *testing.T) {
 	for _, tc := range []struct {
 		state   string
@@ -108,26 +115,22 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-func TestRequestCreatesOnceThenFindsIt(t *testing.T) {
+// A check request's build reuses only this integration's build of that
+// request, never carries a secret, and a skipped build tested nothing, so
+// asking again builds again.
+func TestRequestChecksFindsOnlyItsOwnBuild(t *testing.T) {
 	ctx := context.Background()
 	fake, ci := newFake(t)
 	in := integration()
-	tip := connect.Tip{SHA: sha, Branch: "feat", ReviewID: "R7", Title: "api: rate limits", AuthorName: "Ada", AuthorEmail: "ada@example.com", Stack: "feat"}
-	run, err := ci.Request(ctx, in, tip)
+	run, err := request(ctx, ci, in, "01REQUEST", "feat")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if run.Existing || run.ExternalID != "1" || run.CheckName != "api" || run.Outcome != checks.OutcomeRunning || run.CommitSHA != sha {
-		t.Fatalf("first Request = %+v", run)
+		t.Fatalf("first request = %+v", run)
 	}
-	builds := fake.Builds()
-	if len(builds) != 1 {
-		t.Fatalf("builds = %+v", builds)
-	}
-	b := builds[0]
-	if b.Commit != sha || b.Branch != "feat" || b.Message != "api: rate limits (R7)" || !b.IgnoreBranchFilters ||
-		b.Env["GITSTACK_REPO"] != "acme/site" || b.Env["GITSTACK_REVIEW"] != "R7" || b.Env["GITSTACK_STACK"] != "feat" ||
-		b.MetaData[buildkite.MetaIntegration] != in.ID || b.Author["email"] != "ada@example.com" {
+	b := fake.Builds()[0]
+	if b.Commit != sha || b.Branch != "feat" || !b.IgnoreBranchFilters || b.MetaData[buildkite.MetaIntegration] != in.ID {
 		t.Fatalf("created build = %+v", b)
 	}
 	for k, v := range b.Env {
@@ -135,36 +138,29 @@ func TestRequestCreatesOnceThenFindsIt(t *testing.T) {
 			t.Fatalf("a secret is in the build env (%s)", k)
 		}
 	}
-	again, err := ci.Request(ctx, in, tip)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !again.Existing || again.ExternalID != "1" || len(fake.Builds()) != 1 {
-		t.Fatalf("second Request = %+v, builds %d; want the existing build", again, len(fake.Builds()))
-	}
 	// Another integration on the same pipeline does not reuse this one's.
 	other := integration()
 	other.ID = "01OTHER"
-	if r, err := ci.Request(ctx, other, tip); err != nil || r.Existing {
-		t.Fatalf("other integration's Request = %+v, %v; want a new build", r, err)
+	if r, err := request(ctx, ci, other, "01REQUEST", "feat"); err != nil || r.Existing {
+		t.Fatalf("other integration's request = %+v, %v; want a new build", r, err)
 	}
-	// A skipped build tested nothing, so the next request builds again.
+	// A skipped build tested nothing, so the next send builds again.
 	if err := fake.SetState(ctx, "acme", "api", 1, "skipped"); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := ci.Request(ctx, in, tip); err != nil || r.Existing || r.ExternalID != "3" {
-		t.Fatalf("Request after a skip = %+v, %v; want build 3", r, err)
+	if r, err := request(ctx, ci, in, "01REQUEST", "feat"); err != nil || r.Existing || r.ExternalID != "3" {
+		t.Fatalf("request after a skip = %+v, %v; want build 3", r, err)
 	}
 }
 
-func TestRequestRevokedTokenBreaks(t *testing.T) {
+func TestRequestChecksRevokedTokenBreaks(t *testing.T) {
 	_, ci := newFake(t)
 	in := integration()
 	in.Secrets[buildkite.SecretAPIToken] = "bkua_revoked"
-	_, err := ci.Request(context.Background(), in, connect.Tip{SHA: sha, Branch: "feat"})
+	_, err := request(context.Background(), ci, in, "01REQUEST", "feat")
 	var ce *connect.Error
 	if !errors.As(err, &ce) || !ce.Broken {
-		t.Fatalf("Request with a revoked token = %v, want a broken refusal", err)
+		t.Fatalf("request with a revoked token = %v, want a broken refusal", err)
 	}
 }
 
@@ -172,7 +168,7 @@ func TestPollReadsTheBuild(t *testing.T) {
 	ctx := context.Background()
 	fake, ci := newFake(t)
 	in := integration()
-	run, err := ci.Request(ctx, in, connect.Tip{SHA: sha, Branch: "feat"})
+	run, err := request(ctx, ci, in, "01REQUEST", "feat")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +275,7 @@ func TestFakeDeliversSignedWebhooks(t *testing.T) {
 	t.Cleanup(hook.Close)
 	fake, ci := newFake(t)
 	fake.SetWebhook(hook.URL, secret)
-	if _, err := ci.Request(ctx, in, connect.Tip{SHA: sha, Branch: "feat"}); err != nil {
+	if _, err := request(ctx, ci, in, "01REQUEST", "feat"); err != nil {
 		t.Fatal(err)
 	}
 	if err := fake.SetState(ctx, "acme", "api", 1, "passed"); err != nil {
@@ -304,7 +300,7 @@ func TestRerunRetriesFailedJobsThenRebuilds(t *testing.T) {
 	t.Cleanup(ts.Close)
 	ci := buildkite.CI{BaseURL: ts.URL, Client: ts.Client()}
 	in := integration()
-	run, err := ci.Request(ctx, in, connect.Tip{SHA: sha, Branch: "main"})
+	run, err := request(ctx, ci, in, "01REQUEST", "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -409,7 +405,7 @@ func TestStepChecks(t *testing.T) {
 	ts := httptest.NewServer(fake.API())
 	t.Cleanup(ts.Close)
 	pci := buildkite.CI{BaseURL: ts.URL, Client: ts.Client()}
-	run, err := pci.Request(ctx, in, connect.Tip{SHA: sha, Branch: "main"})
+	run, err := request(ctx, pci, in, "01REQUEST", "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -458,7 +454,7 @@ func TestWebhookReadsTheJobsItLeftOut(t *testing.T) {
 	now := time.Now()
 	ci := buildkite.CI{BaseURL: ts.URL, Client: ts.Client(), Now: func() time.Time { return now }}
 	in := integration()
-	if _, err := ci.Request(ctx, in, connect.Tip{SHA: sha, Branch: "main"}); err != nil {
+	if _, err := request(ctx, ci, in, "01REQUEST", "main"); err != nil {
 		t.Fatal(err)
 	}
 	if err := fake.SetState(ctx, "acme", "api", 1, "passed"); err != nil {
@@ -501,7 +497,7 @@ func TestOnlyOwnBuildsReport(t *testing.T) {
 	pci := buildkite.CI{BaseURL: ts.URL, Client: ts.Client()}
 	other := in
 	other.ID = "01OTHER"
-	run, err := pci.Request(ctx, other, connect.Tip{SHA: sha, Branch: "main"})
+	run, err := request(ctx, pci, other, "01REQUEST", "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -513,35 +509,39 @@ func TestOnlyOwnBuildsReport(t *testing.T) {
 	}
 }
 
-// Cancel stops a build GitStack started that still runs, reads it as no
-// result, and leaves finished builds and other integrations' builds be;
-// a canceled build is no build, so the next request builds again.
-func TestCancel(t *testing.T) {
+// CancelChecks stops a build its request started that still runs, and
+// leaves finished builds and other integrations' builds be; a canceled
+// build is no build, so sending the request again builds again.
+func TestCancelChecks(t *testing.T) {
 	ctx := context.Background()
 	fake, ci := newFake(t)
 	in := integration()
-	run, err := ci.Request(ctx, in, connect.Tip{SHA: sha, Branch: "main"})
+	req := connect.CheckRequest{ID: "01REQUEST", Delivery: "01REQUEST-d", Branch: "main",
+		Target: connect.Target{Kind: connect.TargetBatch, SHA: sha, Stack: "main"}, Checks: []connect.CheckSpec{{Name: "api"}}}
+	run, err := ci.RequestChecks(ctx, in, req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := ci.Cancel(ctx, in, run)
-	if err != nil || got.ExternalID != "1" || got.Outcome != checks.OutcomeCancelled || got.CheckName != "api" {
-		t.Fatalf("Cancel = %+v, %v; want build 1 no result", got, err)
+	if err := ci.CancelChecks(ctx, in, req, run); err != nil {
+		t.Fatalf("CancelChecks = %v", err)
 	}
 	if b := fake.Builds()[0]; b.State != "canceled" {
 		t.Fatalf("build state = %q, want canceled", b.State)
 	}
-	if _, err := ci.Cancel(ctx, in, run); !errors.Is(err, connect.ErrNotRunning) {
-		t.Fatalf("cancelling a finished build = %v, want ErrNotRunning", err)
+	if ups, err := ci.Poll(ctx, in, run); err != nil || ups[0].Outcome != checks.OutcomeCancelled {
+		t.Fatalf("Poll after the cancel = %+v, %v; want no result", ups, err)
 	}
-	again, err := ci.Request(ctx, in, connect.Tip{SHA: sha, Branch: "main"})
+	if err := ci.CancelChecks(ctx, in, req, run); err != nil {
+		t.Fatalf("cancelling a finished build = %v, want nothing to stop", err)
+	}
+	again, err := ci.RequestChecks(ctx, in, req)
 	if err != nil || again.Existing || again.ExternalID != "2" {
 		t.Fatalf("request after the cancel = %+v, %v; want a new build 2", again, err)
 	}
 	other := in
 	other.ID = "01OTHER"
 	var ce *connect.Error
-	if _, err := ci.Cancel(ctx, other, again); !errors.As(err, &ce) {
+	if err := ci.CancelChecks(ctx, other, req, again); !errors.As(err, &ce) {
 		t.Fatalf("cancelling another integration's build = %v, want a refusal", err)
 	}
 	if b := fake.Builds()[1]; b.State == "canceled" {
@@ -560,7 +560,7 @@ func TestFailedInSetup(t *testing.T) {
 	t.Cleanup(ts.Close)
 	ci := buildkite.CI{BaseURL: ts.URL, Client: ts.Client()}
 	in := integration()
-	if _, err := ci.Request(ctx, in, connect.Tip{SHA: sha, Branch: "main"}); err != nil {
+	if _, err := request(ctx, ci, in, "01REQUEST", "main"); err != nil {
 		t.Fatal(err)
 	}
 	setup, one := buildkite.SetupExitCode, 1
@@ -641,17 +641,6 @@ func TestRequestChecks(t *testing.T) {
 	}
 	if got["api"] != "api" || got["api/lint"] != "lint" || got["api/test"] != "test" {
 		t.Fatalf("requested checks = %v", got)
-	}
-	// A plain build answers no request.
-	plain, err := ci.Request(ctx, in, connect.Tip{SHA: sha, Branch: "main", Event: "main", Ref: "refs/heads/main"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ups, _ = ci.Poll(ctx, in, plain)
-	for _, u := range ups {
-		if u.Request != "" || u.RequestCheck != "" {
-			t.Errorf("a plain build's update names a request: %+v", u)
-		}
 	}
 	// The cancel finds the request's build by its meta-data.
 	if err := ci.CancelChecks(ctx, in, req, connect.Run{}); err != nil {

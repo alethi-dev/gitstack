@@ -110,12 +110,6 @@ gives up on an answer after 10 seconds, follows no redirect and doesn't
 read the body. Run the checks afterward, and report each one through the
 checks API.
 
-`gs review ci` and a maintainer's CI approval on a lane still send the
-older build request: `"event": "review"` with `ref`, `sha`, `review`,
-`stack`, `integration` and `clone_url` at the top level, and no `request`.
-Results for it show on the review as information and never meet a
-requirement.
-
 ## Verify the signature
 
 `v1` is the hex HMAC-SHA256 of `<t>.<body>`, keyed with the signing secret,
