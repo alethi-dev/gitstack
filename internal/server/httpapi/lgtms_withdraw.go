@@ -72,7 +72,7 @@ func (s *Server) withdrawLGTM(ctx context.Context, repoRec *registry.Repo, autho
 
 	opJSON, _ := json.Marshal(map[string]any{"op": "lgtm_withdrawn"})
 	envBytes, env, err := ops.ApplyServerOverrides(opJSON, ops.OverrideArgs{
-		AuthorULID: authorULID, Now: now,
+		AuthorULID: authorULID, Now: now, Agent: AgentToken(ctx),
 	})
 	if err != nil {
 		return &apiRefusal{400, envelopeErrCode(err), envelopeErrMessage(err)}

@@ -57,9 +57,11 @@ type ServerPush struct {
 	Bare       string
 	Repo       gitserver.RepoID
 	PusherULID string
-	Branch     Update
-	Manifest   *Update
-	Quarantine *Quarantine
+	// PusherAgent is set when PusherULID pushed with an agent's token.
+	PusherAgent bool
+	Branch      Update
+	Manifest    *Update
+	Quarantine  *Quarantine
 	// Limits are the server's lane caps (checkLaneCaps), which a server
 	// push into a lane passes as a receive-pack push does.
 	Limits config.LimitsConfig
@@ -253,6 +255,9 @@ func serverPushRequest(p ServerPush) Request {
 	}
 	if p.PusherULID != "" {
 		env[PusherULIDEnv] = p.PusherULID
+		if p.PusherAgent {
+			env[PusherAgentEnv] = "1"
+		}
 	}
 	updates := []Update{{Ref: p.Branch.Ref, Old: orZero(p.Branch.Old), New: p.Branch.New}}
 	if p.Manifest != nil {

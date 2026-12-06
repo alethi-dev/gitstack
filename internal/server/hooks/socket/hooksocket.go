@@ -156,6 +156,15 @@ type Response struct {
 // authenticated session; hookcli forwards it; here we read it.
 const PusherULIDEnv = "GITSTACK_PUSHER_ULID"
 
+// PusherAgentEnv is "1" when the pusher authenticated with an agent's
+// token (gs login --agent). Pre-receive records it on the push's row, and
+// the patchsets the push allocates carry it (store.Patchset.PushedByAgent).
+const PusherAgentEnv = "GITSTACK_PUSHER_AGENT"
+
+// pusherAgent reports whether the hook's environment names an agent's
+// push.
+func pusherAgent(env map[string]string) bool { return env[PusherAgentEnv] == "1" }
+
 // PushTokenEnv carries the transport's per-receive-pack token into both
 // hooks: the push's id in the push log, which pre-receive writes and
 // post-receive reads its output back from. Absent in unit tests and
@@ -465,7 +474,8 @@ func (s *server) validateLocked(ctx context.Context, req Request, batch Batch, b
 		if !ulid.Valid(pusher) {
 			pusher = ""
 		}
-		if err := RecordPusher(ctx, h, req.GitEnv[PushTokenEnv], batch.BranchOf, batch.Manifest.New, pusher); err != nil {
+		agent := pusher != "" && pusherAgent(req.GitEnv)
+		if err := RecordPusher(ctx, h, req.GitEnv[PushTokenEnv], batch.BranchOf, batch.Manifest.New, pusher, agent); err != nil {
 			log.WarnContext(ctx, "pre-receive: write the push's row", "repo", req.RepoPath, "branch", batch.BranchOf, "err", err)
 			if errors.Is(err, store.ErrUnavailable) {
 				return cu, storageRefusal()

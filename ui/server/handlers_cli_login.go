@@ -105,6 +105,7 @@ func cliLoginConfirmData(r *http.Request, user *users.User, sess sessions.Sessio
 		OtherNetwork: p.StartIP == "" || p.StartIP != requestIP(r),
 		CodeError:    codeError,
 		AskCode:      !p.CodeOptional,
+		Agent:        p.Agent,
 	}
 }
 

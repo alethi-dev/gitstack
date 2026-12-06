@@ -67,7 +67,7 @@ func unrecordedPushIn(t *testing.T, ns, name string) (root, bare, blob string, t
 	blob = writeManifest(t, bare, &manifest.Manifest{Branch: "feat", BranchTip: tips[1], Reviews: []manifest.ManifestRow{
 		{ReviewID: "R1", TipSHA: tips[0]}, {ReviewID: "R2", TipSHA: tips[1]},
 	}})
-	if err := socket.RecordPusher(context.Background(), storetest.MustOpen(t, bare), "01HDDDDDDDDDDDDDDDDDDDDDDD", "feat", blob, catchUpPusher); err != nil {
+	if err := socket.RecordPusher(context.Background(), storetest.MustOpen(t, bare), "01HDDDDDDDDDDDDDDDDDDDDDDD", "feat", blob, catchUpPusher, false); err != nil {
 		t.Fatal(err)
 	}
 	return root, bare, blob, tips

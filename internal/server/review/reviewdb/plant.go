@@ -36,7 +36,7 @@ const PlantRecordStatement = `WITH b AS (SELECT $4::text::jsonb AS body),
 		                                           THEN b.body->'patchsets' ELSE '[]' END) AS p(num integer,
 		     kind text, tip_sha text, tip_tree_sha text, base_sha text, base_tree_sha text, commit_shas text[],
 		     old_tip_sha text, predecessor text, branch_push_id text, created_at text, pushed_by_ulid text,
-		     pushed_by_github_id bigint)
+		     pushed_by_github_id bigint, pushed_by_agent boolean)
 	),
 	gone AS (
 		DELETE FROM review_patchsets d
@@ -44,14 +44,14 @@ const PlantRecordStatement = `WITH b AS (SELECT $4::text::jsonb AS body),
 	)
 	INSERT INTO review_patchsets (repo_id, num, patchset, kind, tip_sha, tip_tree_sha, base_sha, base_tree_sha,
 	                              commit_shas, old_tip_sha, predecessor, branch_push_id, created, pushed_by_ulid,
-	                              pushed_by_github_id)
+	                              pushed_by_github_id, pushed_by_agent)
 	SELECT $1, $2, p.num, coalesce(p.kind, ''), coalesce(p.tip_sha, ''), coalesce(p.tip_tree_sha, ''),
 	       coalesce(p.base_sha, ''), coalesce(p.base_tree_sha, ''), p.commit_shas, coalesce(p.old_tip_sha, ''),
 	       coalesce(p.predecessor, ''), coalesce(p.branch_push_id, ''), coalesce(p.created_at, ''),
-	       coalesce(p.pushed_by_ulid, ''), coalesce(p.pushed_by_github_id, 0)
+	       coalesce(p.pushed_by_ulid, ''), coalesce(p.pushed_by_github_id, 0), coalesce(p.pushed_by_agent, false)
 	FROM p, rec
 	ON CONFLICT (repo_id, num, patchset) DO UPDATE SET kind = excluded.kind, tip_sha = excluded.tip_sha,
 	    tip_tree_sha = excluded.tip_tree_sha, base_sha = excluded.base_sha, base_tree_sha = excluded.base_tree_sha,
 	    commit_shas = excluded.commit_shas, old_tip_sha = excluded.old_tip_sha, predecessor = excluded.predecessor,
 	    branch_push_id = excluded.branch_push_id, created = excluded.created, pushed_by_ulid = excluded.pushed_by_ulid,
-	    pushed_by_github_id = excluded.pushed_by_github_id`
+	    pushed_by_github_id = excluded.pushed_by_github_id, pushed_by_agent = excluded.pushed_by_agent`

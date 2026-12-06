@@ -36,7 +36,8 @@ func (s *Server) latestRelease() string {
 }
 
 // handleCLIBegin is POST /api/v1/auth/cli/begin. The CLI calls this
-// with {code_challenge, device_name}; the response is
+// with {code_challenge, device_name, agent}; agent asks for an agent's
+// token (gs login --agent), and is false when left out. The response is
 // {handshake_id, browser_url, user_code}. gs prints user_code, and the
 // person approving types it on the confirm page. Public — no auth
 // required.
@@ -67,12 +68,14 @@ func (s *Server) handleCLIBegin(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		CodeChallenge string `json:"code_challenge"`
 		DeviceName    string `json:"device_name"`
+		Agent         bool   `json:"agent"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "bad_request", "malformed JSON body")
 		return
 	}
-	id, userCode, err := s.cliHandshakes.Begin(r.Context(), body.CodeChallenge, body.DeviceName, clientIP(r), old)
+	id, userCode, err := s.cliHandshakes.Begin(r.Context(), body.CodeChallenge, body.DeviceName, clientIP(r),
+		clihandshake.BeginOptions{CodeOptional: old, Agent: body.Agent})
 	if errors.Is(err, clihandshake.ErrStoreFull) {
 		// Explicit overload response (#135): the pending map is at its
 		// global cap. Rows expire on the janitor's TTL sweep, so the

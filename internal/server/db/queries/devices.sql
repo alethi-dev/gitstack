@@ -31,8 +31,8 @@ WHERE user_ulid = $1 AND last_client_version != ''
 ORDER BY last_seen_at DESC LIMIT 1;
 
 -- name: InsertDevice :exec
-INSERT INTO devices (ulid, user_ulid, name, token_hash, created_at, last_seen_at, last_seen_ip)
-VALUES ($1, $2, $3, $4, $5, $6, $7);
+INSERT INTO devices (ulid, user_ulid, name, token_hash, created_at, last_seen_at, last_seen_ip, agent)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: TouchDevice :execrows
 UPDATE devices SET last_seen_at = $1, last_seen_ip = $2 WHERE ulid = $3;

@@ -105,7 +105,7 @@ func (env *cliLoginEnv) begin(t *testing.T, ip string) string {
 // old to print the code does before a gs that prints it is published.
 func (env *cliLoginEnv) beginLogin(t *testing.T, ip string, codeOptional bool) string {
 	t.Helper()
-	id, code, err := env.store.Begin(context.Background(), testChallenge, "joel-mbp", ip, codeOptional)
+	id, code, err := env.store.Begin(context.Background(), testChallenge, "joel-mbp", ip, clihandshake.BeginOptions{CodeOptional: codeOptional})
 	if err != nil {
 		t.Fatal(err)
 	}

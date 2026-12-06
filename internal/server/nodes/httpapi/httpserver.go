@@ -818,7 +818,8 @@ func (a *cliLoginsAdapter) Deny(ctx context.Context, handshakeID string) error {
 //     published; clihandshake.Pending.CodeOptional) skips the check.
 //  1. Mint a fresh plaintext token via auth.NewToken.
 //  2. Create a devices.Device row owning the token hash, named as the
-//     CLI named itself at begin.
+//     CLI named itself at begin, an agent's when the login asked for one
+//     (clihandshake.Pending.Agent).
 //  3. Call clihandshake.MarkReady so the polling CLI's Claim returns the
 //     token.
 //
@@ -855,6 +856,7 @@ func (a *cliLoginsAdapter) Approve(ctx context.Context, handshakeID, code string
 		Name:      p.DeviceName,
 		TokenHash: auth.HashToken(plaintext),
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
+		Agent:     p.Agent,
 	}); err != nil {
 		return "", fmt.Errorf("create device: %w", err)
 	}

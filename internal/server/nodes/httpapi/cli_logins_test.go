@@ -51,7 +51,7 @@ func challengeOf(verifier string) string {
 func TestCLILoginsApproveMintsOneDevice(t *testing.T) {
 	f := newCLILoginsFixture(t)
 	const verifier = "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	hs, code, err := f.store.Begin(context.Background(), challengeOf(verifier), "joel-mbp", "203.0.113.7", false)
+	hs, code, err := f.store.Begin(context.Background(), challengeOf(verifier), "joel-mbp", "203.0.113.7", clihandshake.BeginOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,13 +73,34 @@ func TestCLILoginsApproveMintsOneDevice(t *testing.T) {
 	}
 }
 
+// A login begun as an agent's (gs login --agent) mints an agent device;
+// one begun without it mints a person's.
+func TestCLILoginsApproveCarriesTheAgentFlag(t *testing.T) {
+	f := newCLILoginsFixture(t)
+	ctx := context.Background()
+	for _, agent := range []bool{true, false} {
+		hs, code, err := f.store.Begin(ctx, challengeOf("v"), "joel-mbp", "203.0.113.7", clihandshake.BeginOptions{Agent: agent})
+		if err != nil {
+			t.Fatal(err)
+		}
+		devULID, err := f.adapter.Approve(ctx, hs, code, f.user)
+		if err != nil {
+			t.Fatalf("Approve: %v", err)
+		}
+		d, ok := f.devs.ByULID(ctx, devULID)
+		if !ok || d.Agent != agent {
+			t.Errorf("device of a login begun with Agent %v: Agent = %v (ok %v)", agent, d.Agent, ok)
+		}
+	}
+}
+
 // A handshake that was already approved or denied, or is gone, mints
 // nothing, and leaves no device behind.
 func TestCLILoginsApproveRefusesADecidedHandshake(t *testing.T) {
 	f := newCLILoginsFixture(t)
 	ctx := context.Background()
 
-	approved, approvedCode, _ := f.store.Begin(context.Background(), challengeOf("v"), "joel-mbp", "203.0.113.7", false)
+	approved, approvedCode, _ := f.store.Begin(context.Background(), challengeOf("v"), "joel-mbp", "203.0.113.7", clihandshake.BeginOptions{})
 	if _, err := f.adapter.Approve(ctx, approved, approvedCode, f.user); err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +108,7 @@ func TestCLILoginsApproveRefusesADecidedHandshake(t *testing.T) {
 		t.Errorf("second Approve err = %v; want ErrNotPending", err)
 	}
 
-	denied, deniedCode, _ := f.store.Begin(context.Background(), challengeOf("v"), "joel-mbp", "203.0.113.7", false)
+	denied, deniedCode, _ := f.store.Begin(context.Background(), challengeOf("v"), "joel-mbp", "203.0.113.7", clihandshake.BeginOptions{})
 	if err := f.adapter.Deny(context.Background(), denied); err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +129,7 @@ func TestCLILoginsApproveRefusesADecidedHandshake(t *testing.T) {
 func TestCLILoginsApproveRaceLeavesOneDevice(t *testing.T) {
 	f := newCLILoginsFixture(t)
 	ctx := context.Background()
-	hs, code, _ := f.store.Begin(context.Background(), challengeOf("v"), "joel-mbp", "203.0.113.7", false)
+	hs, code, _ := f.store.Begin(context.Background(), challengeOf("v"), "joel-mbp", "203.0.113.7", clihandshake.BeginOptions{})
 
 	errs := make(chan error, 8)
 	for i := 0; i < 8; i++ {
@@ -140,7 +161,7 @@ func TestCLILoginsApproveRefusesAWrongCode(t *testing.T) {
 	f := newCLILoginsFixture(t)
 	ctx := context.Background()
 	const verifier = "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	hs, code, _ := f.store.Begin(ctx, challengeOf(verifier), "joel-mbp", "203.0.113.7", false)
+	hs, code, _ := f.store.Begin(ctx, challengeOf(verifier), "joel-mbp", "203.0.113.7", clihandshake.BeginOptions{})
 
 	for _, wrong := range []string{"", "BCDF-GHJK", "phishing"} {
 		if wrong == code {
@@ -166,7 +187,7 @@ func TestCLILoginsApproveRefusesAWrongCode(t *testing.T) {
 func TestCLILoginsApproveStopsAfterTooManyWrongCodes(t *testing.T) {
 	f := newCLILoginsFixture(t)
 	ctx := context.Background()
-	hs, code, _ := f.store.Begin(ctx, challengeOf("v"), "joel-mbp", "203.0.113.7", false)
+	hs, code, _ := f.store.Begin(ctx, challengeOf("v"), "joel-mbp", "203.0.113.7", clihandshake.BeginOptions{})
 	var err error
 	for i := 0; i < clihandshake.MaxWrongCodes; i++ {
 		_, err = f.adapter.Approve(ctx, hs, "wrong", f.user)
@@ -187,7 +208,7 @@ func TestCLILoginsApproveStopsAfterTooManyWrongCodes(t *testing.T) {
 func TestCLILoginsApproveCodeOptionalLoginNeedsNoCode(t *testing.T) {
 	f := newCLILoginsFixture(t)
 	ctx := context.Background()
-	hs, _, err := f.store.Begin(ctx, challengeOf("v"), "joel-mbp", "203.0.113.7", true)
+	hs, _, err := f.store.Begin(ctx, challengeOf("v"), "joel-mbp", "203.0.113.7", clihandshake.BeginOptions{CodeOptional: true})
 	if err != nil {
 		t.Fatal(err)
 	}

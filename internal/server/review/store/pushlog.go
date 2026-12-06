@@ -45,6 +45,8 @@ type Push struct {
 	// PusherULID is who pushed it; "" for a push with no authenticated
 	// pusher.
 	PusherULID string
+	// PusherAgent is set when they pushed with an agent's token.
+	PusherAgent bool
 	// Output is the gs-patchset, gs-resolved and gs-resolve-failed lines the
 	// catch-up that recorded the push wrote for its client; "" until then
 	// (and for a recording that owed the client nothing). Recorded says

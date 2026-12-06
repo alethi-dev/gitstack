@@ -27,14 +27,15 @@ import (
 
 // MintDeviceToken upserts a dev user with the given handle (GitHubID = 0
 // sentinel), mints a fresh plaintext device token, writes a devices.Device
-// row, and returns (plaintext, deviceULID).
+// row (an agent's token when agent is set, devices.Device.Agent), and
+// returns (plaintext, deviceULID).
 //
 // The device row is the sole source of truth; Bearer/Basic auth resolves
 // via devices.Store.ByTokenHash.
 //
 // Returns an error when the handle is invalid (per users.ValidHandle),
 // the device name is empty, or any store write fails.
-func MintDeviceToken(ctx context.Context, us users.Store, ds devices.Store, handle, deviceName string) (string, string, error) {
+func MintDeviceToken(ctx context.Context, us users.Store, ds devices.Store, handle, deviceName string, agent bool) (string, string, error) {
 	handle = strings.ToLower(strings.TrimSpace(handle))
 	if !users.ValidHandle(handle) {
 		return "", "", fmt.Errorf("invalid handle %q", handle)
@@ -65,6 +66,7 @@ func MintDeviceToken(ctx context.Context, us users.Store, ds devices.Store, hand
 		Name:      deviceName,
 		TokenHash: hash,
 		CreatedAt: now,
+		Agent:     agent,
 	}); err != nil {
 		return "", "", fmt.Errorf("create device: %w", err)
 	}

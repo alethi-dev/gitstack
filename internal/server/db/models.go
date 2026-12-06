@@ -131,6 +131,7 @@ type Device struct {
 	LastSeenAt        string
 	LastSeenIP        string
 	LastClientVersion string
+	Agent             bool
 }
 
 type EmailConfirmation struct {

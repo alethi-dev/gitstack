@@ -345,10 +345,10 @@ func catchUp(ctx context.Context, h *store.Handle, bare, branch, repoDefault, re
 		if insideCatchUpUnit != nil {
 			insideCatchUpUnit()
 		}
-		pusher := ""
+		pusher, pusherAgent := "", false
 		switch p, err := w.NewestPush(ctx, branch, blob); {
 		case err == nil:
-			pusher = p.PusherULID
+			pusher, pusherAgent = p.PusherULID, p.PusherAgent
 		case !errors.Is(err, store.ErrNotFound):
 			return err
 		}
@@ -374,6 +374,7 @@ func catchUp(ctx context.Context, h *store.Handle, bare, branch, repoDefault, re
 				return fmt.Errorf("%w: %s", errRecordsMoved, plan.reviewID)
 			}
 			p := newPatchset(rec, plan, pushID, pusher)
+			p.PushedByAgent = pusherAgent && p.PushedByULID == pusher
 			if rec == nil {
 				rec = autoCreatedReview(plan, branch, baseBranch, pusher, p)
 			} else {
@@ -412,7 +413,7 @@ func catchUp(ctx context.Context, h *store.Handle, bare, branch, repoDefault, re
 		}
 		for _, cid := range mNew.Resolves {
 			res.Stdout += resolveLine(ctx, cid, pusher, func() error {
-				return threadOp(ctx, w, pusher, "thread_resolved", cid)
+				return threadOp(ctx, w, pusher, pusherAgent, "thread_resolved", cid)
 			})
 		}
 		return w.SetPushOutput(ctx, branch, blob, res.Stdout)
@@ -465,12 +466,12 @@ func refTipIfAny(ctx context.Context, bare, ref string) (string, error) {
 // RecordPusher writes the push log row of a manifest push to a repo that
 // catches up, before git commits anything: the push's id (the
 // receive-pack's token, or the id a server push mints), the manifest blob it
-// carries and who pushed it. A catch-up by anyone reads the pusher from it,
-// and the push's post-receive reads its output back by the id. The caller
-// holds the repo lock and h.
-func RecordPusher(ctx context.Context, h *store.Handle, pushID, branch, blob, pusherULID string) error {
+// carries and who pushed it (agent: with an agent's token). A catch-up by
+// anyone reads the pusher from it, and the push's post-receive reads its
+// output back by the id. The caller holds the repo lock and h.
+func RecordPusher(ctx context.Context, h *store.Handle, pushID, branch, blob, pusherULID string, agent bool) error {
 	return store.Apply(ctx, h, func(w store.Writer) error {
-		return w.RecordPush(ctx, store.Push{ID: pushID, Branch: branch, ManifestBlob: blob, PusherULID: pusherULID})
+		return w.RecordPush(ctx, store.Push{ID: pushID, Branch: branch, ManifestBlob: blob, PusherULID: pusherULID, PusherAgent: agent})
 	})
 }
 

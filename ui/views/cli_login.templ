@@ -39,6 +39,8 @@ type CLILoginData struct {
 	// AskCode shows the code field. It is false only for a login begun by
 	// a gs too old to print the code (clihandshake.Pending.CodeOptional).
 	AskCode bool
+	// Agent is set when gs asked for an agent's token (gs login --agent).
+	Agent bool
 }
 
 // CLILoginPage renders the gs login confirm page on the sign-in pages'
@@ -86,6 +88,10 @@ templ cliLoginConfirm(d CLILoginData) {
 					unknown
 				}
 			</dd>
+			if d.Agent {
+				<dt class="text-console-ink-50">Token</dt>
+				<dd class="m-0 text-console-ink-95" data-cli-agent>Agent</dd>
+			}
 		</dl>
 		if d.OtherNetwork {
 			<div role="alert" data-cli-other-network class={ authNoteClass(ToneRed) }>

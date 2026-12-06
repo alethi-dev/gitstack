@@ -75,7 +75,7 @@ func (t *Transport) rpc(ctx context.Context, service, repoPath string, env []str
 // subprocess: the negotiated wire protocol version, the repo being served
 // (socket.RepoEnv, so the hooks know it without reading their path) and
 // the authenticated pusher's ULID (so the pre-receive hook can attribute
-// resolves ops to them). ReceivePack adds the per-push token. The ambient process
+// resolves ops to them) and, for an agent's token, socket.PusherAgentEnv. ReceivePack adds the per-push token. The ambient process
 // environment is deliberately NOT inherited: gitcmd.BaseEnv provides the
 // sanitized base.
 func requestEnv(req gitserver.TransportRequest) []string {
@@ -86,6 +86,9 @@ func requestEnv(req gitserver.TransportRequest) []string {
 	env = append(env, socket.RepoEnv(req.Repo)...)
 	if req.ActorULID != "" {
 		env = append(env, socket.PusherULIDEnv+"="+req.ActorULID)
+		if req.ActorAgent {
+			env = append(env, socket.PusherAgentEnv+"=1")
+		}
 	}
 	return env
 }
@@ -197,7 +200,8 @@ func receivePackHideConfig() []string {
 //   - GITSTACK_SERVER_BIN: consulted when the stub is written
 //     (stubs.InstallBareStubs bakes the absolute binary path into the script),
 //     not when it runs.
-//   - GITSTACK_PUSHER_ULID is request-scoped and arrives via requestEnv.
+//   - GITSTACK_PUSHER_ULID and GITSTACK_PUSHER_AGENT are request-scoped
+//     and arrive via requestEnv.
 func hookConfigEnv(hookSocket string) []string {
 	return []string{hookcli.SocketEnv + "=" + hookSocket, hookcli.CurlEnv + "=1"}
 }

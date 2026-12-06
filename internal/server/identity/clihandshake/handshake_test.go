@@ -46,7 +46,7 @@ func TestBeginReturnsHandshakeIDAndStoresPending(t *testing.T) {
 	verifier := "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	challenge := sha256Hex(verifier)
 
-	id, _, err := s.Begin(context.Background(), challenge, "joel-mbp", testIP, false)
+	id, _, err := s.Begin(context.Background(), challenge, "joel-mbp", testIP, BeginOptions{})
 	if err != nil {
 		t.Fatalf("Begin: %v", err)
 	}
@@ -80,10 +80,10 @@ func TestBeginReturnsHandshakeIDAndStoresPending(t *testing.T) {
 
 func TestBeginRejectsEmptyChallengeAndDeviceName(t *testing.T) {
 	s, _, _ := newTestStore(t)
-	if _, _, err := s.Begin(context.Background(), "", "joel-mbp", testIP, false); err == nil {
+	if _, _, err := s.Begin(context.Background(), "", "joel-mbp", testIP, BeginOptions{}); err == nil {
 		t.Errorf("empty challenge: nil error; want failure")
 	}
-	if _, _, err := s.Begin(context.Background(), "abc", "", testIP, false); err == nil {
+	if _, _, err := s.Begin(context.Background(), "abc", "", testIP, BeginOptions{}); err == nil {
 		t.Errorf("empty device name: nil error; want failure")
 	}
 }
@@ -91,7 +91,7 @@ func TestBeginRejectsEmptyChallengeAndDeviceName(t *testing.T) {
 func TestClaimBeforeMarkReadyReturnsErrPending(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	verifier := "v-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, false)
+	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, BeginOptions{})
 
 	_, _, err := s.Claim(context.Background(), id, verifier)
 	if err != ErrPending {
@@ -106,7 +106,7 @@ func TestClaimBeforeMarkReadyReturnsErrPending(t *testing.T) {
 func TestClaimAfterMarkReadyReturnsTokenAndDeletesRow(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	verifier := "v-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, false)
+	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, BeginOptions{})
 	if err := s.MarkReady(context.Background(), id, "01J00000000000000000000ABC", "01J00000000000000000000DEF", "plaintext-tok"); err != nil {
 		t.Fatalf("MarkReady: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestClaimAfterMarkReadyReturnsTokenAndDeletesRow(t *testing.T) {
 func TestClaimSecondCallReturnsErrNotFound(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	verifier := "v-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, false)
+	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, BeginOptions{})
 	_ = s.MarkReady(context.Background(), id, "u", "d", "t")
 	_, _, _ = s.Claim(context.Background(), id, verifier)
 	if _, _, err := s.Claim(context.Background(), id, verifier); err != ErrNotFound {
@@ -139,7 +139,7 @@ func TestClaimSecondCallReturnsErrNotFound(t *testing.T) {
 func TestClaimWithWrongVerifierReturnsErrProofMismatchAndDeletesRow(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	verifier := "v-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, false)
+	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, BeginOptions{})
 	_ = s.MarkReady(context.Background(), id, "u", "d", "t")
 
 	_, _, err := s.Claim(context.Background(), id, "wrong-verifier")
@@ -186,7 +186,7 @@ func (r rerunStore) Update(ctx context.Context, key string, fn func(Pending, boo
 func TestClaimRetriedAfterLostRaceReturnsNotFound(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	verifier := "v-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, false)
+	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, BeginOptions{})
 	if err := s.MarkReady(context.Background(), id, "u", "d", "t"); err != nil {
 		t.Fatalf("MarkReady: %v", err)
 	}
@@ -201,7 +201,7 @@ func TestClaimRetriedAfterLostRaceReturnsNotFound(t *testing.T) {
 // finds the row gone must report ErrNotFound.
 func TestMarkReadyRetriedAfterLostRaceReturnsNotFound(t *testing.T) {
 	s, _, _ := newTestStore(t)
-	id, _, _ := s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", testIP, false)
+	id, _, _ := s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", testIP, BeginOptions{})
 	s.items = rerunStore{s.items}
 	if err := s.MarkReady(context.Background(), id, "u", "d", "t"); err != ErrNotFound {
 		t.Errorf("MarkReady after lost race: err=%v; want ErrNotFound", err)
@@ -211,7 +211,7 @@ func TestMarkReadyRetriedAfterLostRaceReturnsNotFound(t *testing.T) {
 func TestSweepRemovesExpiredPendingRows(t *testing.T) {
 	s, clk, _ := newTestStore(t)
 	verifier := "v-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	_, _, _ = s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, false)
+	_, _, _ = s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, BeginOptions{})
 
 	clk.t = clk.t.Add(11 * time.Minute)
 	s.Sweep(context.Background())
@@ -224,7 +224,7 @@ func TestSweepRemovesExpiredPendingRows(t *testing.T) {
 func TestSweepDeletesOrphanDeviceOnReadyExpiry(t *testing.T) {
 	s, clk, ds := newTestStore(t)
 	verifier := "v-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, false)
+	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, BeginOptions{})
 
 	plaintext, _ := auth.NewToken()
 	devULID := "01J00000000000000000000DEF"
@@ -255,7 +255,7 @@ func TestSweepDeletesOrphanDeviceOnReadyExpiry(t *testing.T) {
 func TestExpiredClaimDeletesOrphanDevice(t *testing.T) {
 	s, clk, ds := newTestStore(t)
 	verifier := "v-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, false)
+	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, BeginOptions{})
 	devULID := "01J00000000000000000000DEF"
 	if err := ds.Create(context.Background(), devices.Device{
 		ULID: devULID, UserULID: "01J00000000000000000000ABC",
@@ -279,7 +279,7 @@ func TestExpiredClaimDeletesOrphanDevice(t *testing.T) {
 
 func TestSweepLeavesUnexpiredRowsAlone(t *testing.T) {
 	s, clk, _ := newTestStore(t)
-	id, _, _ := s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", testIP, false)
+	id, _, _ := s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", testIP, BeginOptions{})
 
 	clk.t = clk.t.Add(1 * time.Minute) // well under TTL
 	s.Sweep(context.Background())
@@ -290,7 +290,7 @@ func TestSweepLeavesUnexpiredRowsAlone(t *testing.T) {
 
 func TestStartSweepRunsOnInterval(t *testing.T) {
 	s, clk, _ := newTestStore(t)
-	_, _, _ = s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", testIP, false)
+	_, _, _ = s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", testIP, BeginOptions{})
 	clk.t = clk.t.Add(11 * time.Minute)
 
 	s.StartSweep(t.Context(), jobs.NewLocal(), 5*time.Millisecond)
@@ -314,21 +314,21 @@ func TestBeginRejectsWhenStoreFullAndRecoversAfterExpiry(t *testing.T) {
 	challenge := sha256Hex("verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 
 	for i := 0; i < MaxPending; i++ {
-		if _, _, err := s.Begin(context.Background(), challenge, "flood-device", floodIP(i), false); err != nil {
+		if _, _, err := s.Begin(context.Background(), challenge, "flood-device", floodIP(i), BeginOptions{}); err != nil {
 			t.Fatalf("Begin #%d: %v", i, err)
 		}
 	}
 	if got, _ := s.Len(context.Background()); got != MaxPending {
 		t.Fatalf("Len = %d; want %d", got, MaxPending)
 	}
-	if _, _, err := s.Begin(context.Background(), challenge, "one-too-many", testIP, false); !errors.Is(err, ErrStoreFull) {
+	if _, _, err := s.Begin(context.Background(), challenge, "one-too-many", testIP, BeginOptions{}); !errors.Is(err, ErrStoreFull) {
 		t.Fatalf("Begin over cap err = %v; want ErrStoreFull", err)
 	}
 
 	// Recovery: once the rows expire, Begin reclaims them inline — no
 	// janitor tick required.
 	clk.t = clk.t.Add(TTL + time.Minute)
-	if _, _, err := s.Begin(context.Background(), challenge, "after-recovery", testIP, false); err != nil {
+	if _, _, err := s.Begin(context.Background(), challenge, "after-recovery", testIP, BeginOptions{}); err != nil {
 		t.Fatalf("Begin after expiry (no explicit Sweep): %v", err)
 	}
 	if got, _ := s.Len(context.Background()); got != 1 {
@@ -345,7 +345,7 @@ func TestClaimFreesCapacity(t *testing.T) {
 
 	ids := make([]string, 0, MaxPending)
 	for i := 0; i < MaxPending; i++ {
-		id, _, err := s.Begin(context.Background(), challenge, "flood-device", floodIP(i), false)
+		id, _, err := s.Begin(context.Background(), challenge, "flood-device", floodIP(i), BeginOptions{})
 		if err != nil {
 			t.Fatalf("Begin #%d: %v", i, err)
 		}
@@ -357,7 +357,7 @@ func TestClaimFreesCapacity(t *testing.T) {
 	if _, _, err := s.Claim(context.Background(), ids[0], verifier); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Begin(context.Background(), challenge, "after-claim", testIP, false); err != nil {
+	if _, _, err := s.Begin(context.Background(), challenge, "after-claim", testIP, BeginOptions{}); err != nil {
 		t.Fatalf("Begin after claim freed a row: %v", err)
 	}
 }
@@ -366,7 +366,7 @@ func TestClaimFreesCapacity(t *testing.T) {
 // name, when and where it started. Lookup never hands out the token.
 func TestLookupShowsTheHandshakeWithoutItsToken(t *testing.T) {
 	s, clk, _ := newTestStore(t)
-	id, _, _ := s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", testIP, false)
+	id, _, _ := s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", testIP, BeginOptions{})
 
 	got, ok, _ := s.Lookup(context.Background(), id)
 	if !ok {
@@ -402,7 +402,7 @@ func TestLookupShowsTheHandshakeWithoutItsToken(t *testing.T) {
 func TestMarkReadyTwiceIsRefused(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	verifier := "v-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, false)
+	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, BeginOptions{})
 	if err := s.MarkReady(context.Background(), id, "u1", "d1", "tok-1"); err != nil {
 		t.Fatal(err)
 	}
@@ -420,7 +420,7 @@ func TestMarkReadyTwiceIsRefused(t *testing.T) {
 func TestCancelEndsTheHandshake(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	verifier := "v-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, false)
+	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, BeginOptions{})
 
 	if err := s.Cancel(context.Background(), id); err != nil {
 		t.Fatalf("Cancel: %v", err)
@@ -447,7 +447,7 @@ func TestCancelEndsTheHandshake(t *testing.T) {
 func TestCancelAfterMarkReadyIsRefused(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	verifier := "v-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, false)
+	id, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, BeginOptions{})
 	if err := s.MarkReady(context.Background(), id, "u", "d", "tok"); err != nil {
 		t.Fatal(err)
 	}
@@ -464,7 +464,7 @@ func TestCancelUnknownOrExpiredReturnsErrNotFound(t *testing.T) {
 	if err := s.Cancel(context.Background(), "never-existed"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Cancel unknown err = %v; want ErrNotFound", err)
 	}
-	id, _, _ := s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", testIP, false)
+	id, _, _ := s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", testIP, BeginOptions{})
 	clk.t = clk.t.Add(TTL)
 	if err := s.Cancel(context.Background(), id); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Cancel after expiry err = %v; want ErrNotFound", err)
@@ -480,13 +480,13 @@ func TestCancelUnknownOrExpiredReturnsErrNotFound(t *testing.T) {
 // addresses keep theirs.
 func TestBeginCapsPendingHandshakesPerIP(t *testing.T) {
 	s, _, _ := newTestStore(t)
-	other, _, err := s.Begin(context.Background(), sha256Hex("v"), "someone-else", "192.0.2.50", false)
+	other, _, err := s.Begin(context.Background(), sha256Hex("v"), "someone-else", "192.0.2.50", BeginOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var mine []string
 	for i := 0; i < MaxPendingPerIP+3; i++ {
-		id, _, err := s.Begin(context.Background(), sha256Hex("v"), "flood", testIP, false)
+		id, _, err := s.Begin(context.Background(), sha256Hex("v"), "flood", testIP, BeginOptions{})
 		if err != nil {
 			t.Fatalf("Begin #%d: %v", i, err)
 		}
@@ -511,12 +511,12 @@ func TestBeginCapsPendingHandshakesPerIP(t *testing.T) {
 // another /64 keeps its handshakes.
 func TestPerIPCapCountsAnIPv6SlashSixtyFour(t *testing.T) {
 	s, _, _ := newTestStore(t)
-	other, _, err := s.Begin(context.Background(), sha256Hex("v"), "someone-else", "2001:db8:1:3::1", false)
+	other, _, err := s.Begin(context.Background(), sha256Hex("v"), "someone-else", "2001:db8:1:3::1", BeginOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < MaxPendingPerIP+3; i++ {
-		if _, _, err := s.Begin(context.Background(), sha256Hex("v"), "flood", fmt.Sprintf("2001:db8:1:2::%x", i+1), false); err != nil {
+		if _, _, err := s.Begin(context.Background(), sha256Hex("v"), "flood", fmt.Sprintf("2001:db8:1:2::%x", i+1), BeginOptions{}); err != nil {
 			t.Fatalf("Begin #%d: %v", i, err)
 		}
 	}
@@ -534,12 +534,12 @@ func TestPerIPCapCountsAnIPv6SlashSixtyFour(t *testing.T) {
 func TestPerIPCapSkipsApprovedHandshakes(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	verifier := "v-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	approved, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, false)
+	approved, _, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, BeginOptions{})
 	if err := s.MarkReady(context.Background(), approved, "u", "d", "tok"); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < MaxPendingPerIP+2; i++ {
-		if _, _, err := s.Begin(context.Background(), sha256Hex("v"), "flood", testIP, false); err != nil {
+		if _, _, err := s.Begin(context.Background(), sha256Hex("v"), "flood", testIP, BeginOptions{}); err != nil {
 			t.Fatalf("Begin #%d: %v", i, err)
 		}
 	}
@@ -553,7 +553,7 @@ func TestPerIPCapSkipsApprovedHandshakes(t *testing.T) {
 // What gs sends (sha256 hex of the verifier, the hostname) passes.
 func TestBeginBoundsItsInputs(t *testing.T) {
 	s, _, _ := newTestStore(t)
-	if _, _, err := s.Begin(context.Background(), sha256Hex("verifier"), "joel-mbp.local-gsadmin", testIP, false); err != nil {
+	if _, _, err := s.Begin(context.Background(), sha256Hex("verifier"), "joel-mbp.local-gsadmin", testIP, BeginOptions{}); err != nil {
 		t.Fatalf("gs's own begin refused: %v", err)
 	}
 	for name, c := range map[string]string{
@@ -562,19 +562,19 @@ func TestBeginBoundsItsInputs(t *testing.T) {
 		"outside RFC 7636's alphabet": strings.Repeat("a", 42) + "/",
 		"spaces":                      strings.Repeat("a b ", 16),
 	} {
-		if _, _, err := s.Begin(context.Background(), c, "dev", testIP, false); err == nil || !strings.Contains(err.Error(), "code_challenge") {
+		if _, _, err := s.Begin(context.Background(), c, "dev", testIP, BeginOptions{}); err == nil || !strings.Contains(err.Error(), "code_challenge") {
 			t.Errorf("challenge %s: err = %v; want a code_challenge refusal", name, err)
 		}
 	}
 	for _, c := range []string{strings.Repeat("a", 43), strings.Repeat("Z", 128), "abc-._~" + strings.Repeat("9", 36)} {
-		if _, _, err := s.Begin(context.Background(), c, "dev", testIP+"0", false); err != nil {
+		if _, _, err := s.Begin(context.Background(), c, "dev", testIP+"0", BeginOptions{}); err != nil {
 			t.Errorf("challenge %q refused: %v", c, err)
 		}
 	}
-	if _, _, err := s.Begin(context.Background(), sha256Hex("v"), strings.Repeat("d", MaxDeviceNameLen), "198.51.100.1", false); err != nil {
+	if _, _, err := s.Begin(context.Background(), sha256Hex("v"), strings.Repeat("d", MaxDeviceNameLen), "198.51.100.1", BeginOptions{}); err != nil {
 		t.Errorf("device name at the cap refused: %v", err)
 	}
-	if _, _, err := s.Begin(context.Background(), sha256Hex("v"), strings.Repeat("d", MaxDeviceNameLen+1), "198.51.100.1", false); err == nil || !strings.Contains(err.Error(), "device_name") {
+	if _, _, err := s.Begin(context.Background(), sha256Hex("v"), strings.Repeat("d", MaxDeviceNameLen+1), "198.51.100.1", BeginOptions{}); err == nil || !strings.Contains(err.Error(), "device_name") {
 		t.Errorf("device name over the cap: err = %v; want a device_name refusal", err)
 	}
 }
@@ -582,7 +582,7 @@ func TestBeginBoundsItsInputs(t *testing.T) {
 func TestEvictedCountsPerAddressEvictions(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	for range MaxPendingPerIP + 3 {
-		if _, _, err := s.Begin(context.Background(), sha256Hex("v"), "dev", testIP, false); err != nil {
+		if _, _, err := s.Begin(context.Background(), sha256Hex("v"), "dev", testIP, BeginOptions{}); err != nil {
 			t.Fatal(err)
 		}
 	}

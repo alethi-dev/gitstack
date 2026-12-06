@@ -64,7 +64,7 @@ func TestCatchUpEventsReachTheBus(t *testing.T) {
 	if err := refs.ForceUpdateRef(ctx, bare, ref, blob); err != nil {
 		t.Fatal(err)
 	}
-	if err := socket.RecordPusher(ctx, storetest.MustOpen(t, bare), "01HDDDDDDDDDDDDDDDDDDDDDDD", "feat", blob, "01HCCCCCCCCCCCCCCCCCCCCCCC"); err != nil {
+	if err := socket.RecordPusher(ctx, storetest.MustOpen(t, bare), "01HDDDDDDDDDDDDDDDDDDDDDDD", "feat", blob, "01HCCCCCCCCCCCCCCCCCCCCCCC", false); err != nil {
 		t.Fatal(err)
 	}
 	storeOnCore(t, bare)

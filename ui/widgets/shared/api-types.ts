@@ -31,6 +31,7 @@ export interface Patchset {
   branch_push_id: string;
   created_at: string;
   pushed_by: Identity;
+  pushed_by_agent?: boolean;
 }
 
 export type AnchorKind = "review" | "change" | "file" | "line" | "range";

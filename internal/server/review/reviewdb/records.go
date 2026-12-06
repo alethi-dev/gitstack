@@ -29,7 +29,7 @@ const recordSelect = recordColumns + `,
 		'base_sha', p.base_sha, 'base_tree_sha', p.base_tree_sha, 'commit_shas', p.commit_shas,
 		'old_tip_sha', p.old_tip_sha, 'predecessor', p.predecessor, 'branch_push_id', p.branch_push_id,
 		'created_at', p.created, 'pushed_by_ulid', p.pushed_by_ulid,
-		'pushed_by_github_id', p.pushed_by_github_id) ORDER BY p.patchset)
+		'pushed_by_github_id', p.pushed_by_github_id, 'pushed_by_agent', p.pushed_by_agent) ORDER BY p.patchset)
 	 FROM review_patchsets p WHERE p.repo_id = r.repo_id AND p.num = r.num)`
 
 // recordColumns is recordSelect without the patchsets.
@@ -264,7 +264,8 @@ const saveRows = `,
 	ps AS (
 		SELECT * FROM jsonb_to_recordset($14::text::jsonb) AS p(num integer, kind text, tip_sha text,
 			tip_tree_sha text, base_sha text, base_tree_sha text, commit_shas text[], old_tip_sha text,
-			predecessor text, branch_push_id text, created_at text, pushed_by_ulid text, pushed_by_github_id bigint)
+			predecessor text, branch_push_id text, created_at text, pushed_by_ulid text, pushed_by_github_id bigint,
+			pushed_by_agent boolean)
 	),
 	ps_gone AS (
 		DELETE FROM review_patchsets d USING rec
@@ -272,25 +273,30 @@ const saveRows = `,
 	),
 	ps_put AS (
 		INSERT INTO review_patchsets (repo_id, num, patchset, kind, tip_sha, tip_tree_sha, base_sha,
-			base_tree_sha, commit_shas, old_tip_sha, predecessor, branch_push_id, created, pushed_by_ulid, pushed_by_github_id)
+			base_tree_sha, commit_shas, old_tip_sha, predecessor, branch_push_id, created, pushed_by_ulid, pushed_by_github_id,
+			pushed_by_agent)
 		SELECT $1, $2, ps.num, coalesce(ps.kind, ''), coalesce(ps.tip_sha, ''), coalesce(ps.tip_tree_sha, ''),
 			coalesce(ps.base_sha, ''), coalesce(ps.base_tree_sha, ''), ps.commit_shas,
 			coalesce(ps.old_tip_sha, ''), coalesce(ps.predecessor, ''), coalesce(ps.branch_push_id, ''),
-			coalesce(ps.created_at, ''), coalesce(ps.pushed_by_ulid, ''), coalesce(ps.pushed_by_github_id, 0)
+			coalesce(ps.created_at, ''), coalesce(ps.pushed_by_ulid, ''), coalesce(ps.pushed_by_github_id, 0),
+			coalesce(ps.pushed_by_agent, false)
 		FROM ps, rec
 		ON CONFLICT (repo_id, num, patchset) DO UPDATE SET kind = excluded.kind, tip_sha = excluded.tip_sha,
 			tip_tree_sha = excluded.tip_tree_sha, base_sha = excluded.base_sha,
 			base_tree_sha = excluded.base_tree_sha, commit_shas = excluded.commit_shas,
 			old_tip_sha = excluded.old_tip_sha, predecessor = excluded.predecessor,
 			branch_push_id = excluded.branch_push_id, created = excluded.created,
-			pushed_by_ulid = excluded.pushed_by_ulid, pushed_by_github_id = excluded.pushed_by_github_id
+			pushed_by_ulid = excluded.pushed_by_ulid, pushed_by_github_id = excluded.pushed_by_github_id,
+			pushed_by_agent = excluded.pushed_by_agent
 		WHERE (review_patchsets.kind, review_patchsets.tip_sha, review_patchsets.tip_tree_sha,
 			review_patchsets.base_sha, review_patchsets.base_tree_sha, review_patchsets.commit_shas,
 			review_patchsets.old_tip_sha, review_patchsets.predecessor, review_patchsets.branch_push_id,
-			review_patchsets.created, review_patchsets.pushed_by_ulid, review_patchsets.pushed_by_github_id)
+			review_patchsets.created, review_patchsets.pushed_by_ulid, review_patchsets.pushed_by_github_id,
+			review_patchsets.pushed_by_agent)
 		IS DISTINCT FROM (excluded.kind, excluded.tip_sha, excluded.tip_tree_sha, excluded.base_sha,
 			excluded.base_tree_sha, excluded.commit_shas, excluded.old_tip_sha, excluded.predecessor,
-			excluded.branch_push_id, excluded.created, excluded.pushed_by_ulid, excluded.pushed_by_github_id)
+			excluded.branch_push_id, excluded.created, excluded.pushed_by_ulid, excluded.pushed_by_github_id,
+			excluded.pushed_by_agent)
 	),
 	rv_gone AS (
 		DELETE FROM review_reviewers d USING rec

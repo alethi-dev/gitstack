@@ -125,7 +125,8 @@ func (s *Server) auth(next http.Handler) http.Handler {
 }
 
 // authDeviceToken resolves a Bearer or Basic token to its user and serves
-// next as that user, recording via as the auth method. A PRESENT credential
+// next as that user, recording via as the auth method and, for an agent's
+// token, that it is one (AgentToken). A PRESENT credential
 // MUST resolve: we never fall through to anonymous after the caller asserted
 // credentials, because doing so would mask token misconfiguration on the
 // client side. An unknown token, a missing user or a disabled user is denied.
@@ -151,6 +152,9 @@ func (s *Server) authDeviceToken(w http.ResponseWriter, r *http.Request, token, 
 	s.recordClientVersion(r, d)
 	ctx := context.WithValue(r.Context(), ctxKeyUser, s.withOrgMemberships(r.Context(), u))
 	ctx = context.WithValue(ctx, ctxKeyAuthVia, via)
+	if d.Agent {
+		ctx = context.WithValue(ctx, ctxKeyAgent, true)
+	}
 	next.ServeHTTP(w, r.WithContext(ctx))
 }
 

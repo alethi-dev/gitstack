@@ -349,3 +349,48 @@ func TestHandshakeReportsALockedLogin(t *testing.T) {
 		t.Errorf("err = %v; want the locked message", err)
 	}
 }
+
+// WithAgent asks the server for an agent's token in the begin request;
+// without it the request carries no agent field.
+func TestHandshakeAsksForAnAgentToken(t *testing.T) {
+	for _, agent := range []bool{true, false} {
+		var begin map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/api/v1/auth/cli/begin":
+				_ = json.NewDecoder(r.Body).Decode(&begin)
+				_ = json.NewEncoder(w).Encode(map[string]string{
+					"handshake_id": "hs-1",
+					"browser_url":  "http://" + r.Host + "/login/cli?h=hs-1",
+				})
+			case "/api/v1/auth/cli/claim":
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"token": "plaintext-tok",
+					"user":  map[string]string{"ulid": "u1", "handle": "joel", "display_name": "Joel"},
+				})
+			default:
+				w.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		opts := []BrowserOption{
+			WithBrowserOpen(func(string) error { return nil }),
+			WithPollInterval(5 * time.Millisecond),
+			WithPollDeadline(2 * time.Second),
+			WithOutput(io.Discard),
+		}
+		if agent {
+			opts = append(opts, WithAgent())
+		}
+		if _, _, _, err := Handshake(srv.URL, "joel-mbp", opts...); err != nil {
+			t.Fatalf("Handshake: %v", err)
+		}
+		srv.Close()
+		got, has := begin["agent"]
+		if agent && got != true {
+			t.Errorf("WithAgent: begin agent = %v; want true", got)
+		}
+		if !agent && has {
+			t.Errorf("without WithAgent: begin carries agent = %v; want no field", got)
+		}
+	}
+}

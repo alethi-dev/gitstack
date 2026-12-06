@@ -31,6 +31,10 @@ type TransportRequest struct {
 	// Protocol is the client's Git-Protocol header.
 	Protocol  string
 	ActorULID string
+	// ActorAgent is set when ActorULID authenticated with an agent's
+	// token (gs login --agent): the patchsets the push allocates are
+	// recorded as pushed by an agent (store.Patchset.PushedByAgent).
+	ActorAgent bool
 }
 
 // ReceivePackRequest is a push. MaxPackBytes caps the incoming pack: the

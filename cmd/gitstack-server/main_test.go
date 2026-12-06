@@ -451,7 +451,7 @@ func clearRailwayEnv(t *testing.T) {
 func TestMintDeviceTokenActionRefusesWhenDevAuthDisabled(t *testing.T) {
 	cfg := &config.Config{Auth: config.AuthConfig{DevAuth: false}}
 	var buf bytes.Buffer
-	err := mintDeviceTokenAction(t.Context(), cfg, "joel", "test-cli", false, "", &buf)
+	err := mintDeviceTokenAction(t.Context(), cfg, "joel", "test-cli", false, false, "", &buf)
 	if err == nil {
 		t.Fatal("nil error; want refusal")
 	}

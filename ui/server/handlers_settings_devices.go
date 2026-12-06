@@ -71,7 +71,7 @@ func (s *Server) settingsDevicesData(ctx context.Context, user *users.User, now 
 	})
 	var d views.SettingsDevicesData
 	for _, dev := range devs {
-		row := views.SettingsDeviceRow{ULID: dev.ULID, Name: dev.Name, IP: dev.LastSeenIP, Tone: views.ToneGray}
+		row := views.SettingsDeviceRow{ULID: dev.ULID, Name: dev.Name, IP: dev.LastSeenIP, Tone: views.ToneGray, Agent: dev.Agent}
 		if t, ok := parseSettingsTime(dev.LastSeenAt); ok {
 			row.Seen = true
 			row.LastSeen = settingsAgo(t, now)

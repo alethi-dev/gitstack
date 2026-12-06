@@ -54,6 +54,7 @@ var groups = []group{
 		{"logs", "", "tail -f the server log"},
 		{"adduser", "<handle> [role]", "add a user (role defaults to writer)"},
 		{"rmuser", "<handle>", "remove a user"},
+		{"agent", "<handle>", "mint an agent token for a user (gs login --agent); act as it with ./dev/sandbox/gs-as <handle>-agent"},
 		{"users", "", "list users (alias of status)"},
 		{"firstboot", "[up|down|destroy|status|logs]", "a self-host on its first start, separate from this sandbox: empty database, a folder store, no users, GitHub stand-in, so every page goes to /setup; prints the URL and setup token (up is the default)"},
 		{"perf", "[--delay 1ms] [--bucket-delay 10ms] [--runs 5] [--cold-runs 3] [--json <file>] [--spans <file>] [--repo <name>] [--linux]", "time a fixed script of user actions with and without a delay on every Postgres round trip and every bucket call, side by side from the server's spans, and each read and push as the first request on wiped caches; --spans keeps the spans it read; --repo runs it on another of dev's repos; --linux runs the server in a Linux container under Colima"},

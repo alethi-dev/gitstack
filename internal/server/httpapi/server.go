@@ -96,7 +96,19 @@ const (
 	// ctxKeyIntegration carries the integration token that authenticated
 	// a git fetch (integrationPrincipal); there is no user then.
 	ctxKeyIntegration ctxKey = 5
+	// ctxKeyAgent is set (true) when the request authenticated with an
+	// agent's device token (devices.Device.Agent); AgentToken reads it.
+	ctxKeyAgent ctxKey = 6
 )
+
+// AgentToken reports whether the request authenticated with an agent's
+// device token (gs login --agent): its ops are stamped client_kind
+// "agent" and its pushes pushed_by_agent. False for a person's token, a
+// browser session and an anonymous request.
+func AgentToken(ctx context.Context) bool {
+	agent, _ := ctx.Value(ctxKeyAgent).(bool)
+	return agent
+}
 
 // AuthorULID returns the authenticated user's ULID from a request context,
 // or "", false if the request was not authenticated. Thin shim around the

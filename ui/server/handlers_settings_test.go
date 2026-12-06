@@ -110,6 +110,40 @@ func TestSettingsDevices_RendersCallerDevicesOnly(t *testing.T) {
 	}
 }
 
+// An agent's token (gs login --agent) carries the Agent chip; a person's
+// token does not.
+func TestSettingsDevices_AgentChip(t *testing.T) {
+	t.Parallel()
+	_, hs, opts := testutil.NewTestServer(t)
+	joel, sid := settingsViewer(t, opts, users.User{Handle: "joel"})
+	person := settingsDevice(t, opts, joel, "joel-mbp", "2026-05-22T00:00:00Z", ago(4*time.Minute))
+	agentID, _ := ulid.New()
+	if err := opts.Devices.Create(context.Background(), devices.Device{
+		ULID: agentID, UserULID: joel, Name: "joel-agent", TokenHash: "sha256:" + agentID,
+		CreatedAt: "2026-05-22T00:00:00Z", LastSeenAt: ago(time.Minute), Agent: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, html := settingsGet(t, hs, sid, "/settings")
+	rowOf := func(id string) string {
+		i := strings.Index(html, `data-device-row="`+id+`"`)
+		if i < 0 {
+			t.Fatalf("no row for %s", id)
+		}
+		row := html[i:]
+		if j := strings.Index(row[1:], "data-device-row="); j >= 0 {
+			row = row[:j+1]
+		}
+		return row
+	}
+	if row := rowOf(agentID); !strings.Contains(row, "data-device-agent") || !strings.Contains(row, ">Agent</span>") {
+		t.Errorf("the agent token's row has no Agent chip:\n%s", row)
+	}
+	if strings.Count(html, "data-device-agent") != 1 || strings.Contains(rowOf(person), "data-device-agent") {
+		t.Error("a person's token shows the Agent chip")
+	}
+}
+
 func TestSettingsDevices_EmptyState(t *testing.T) {
 	t.Parallel()
 	_, hs, opts := testutil.NewTestServer(t)

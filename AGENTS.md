@@ -388,6 +388,10 @@ Local dev is driven by `mage` (see `magefiles/`). Install once with
     server or auth profile outlives it.
 - `mage sandbox adduser <handle> [role]` — mint a new user (default role
   `writer`); `mage sandbox rmuser <handle>`; `mage sandbox users`.
+- `mage sandbox agent <handle>` mints an agent token for an existing user
+  (as `gs login --agent` does) into the profile `sandbox-<port>-<handle>-agent`
+  and `dev/sandbox/users/<handle>/agent-token`; act as it with
+  `./dev/sandbox/gs-as <handle>-agent <gs args...>`.
 - Act as a user: `./dev/sandbox/gs-as <handle> <gs args...>` (or
   `./dev/sandbox/gs` for the default `dev` user). Agents hitting the HTTP
   API read `dev/sandbox/users/<handle>/token`.

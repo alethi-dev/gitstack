@@ -60,7 +60,7 @@ func (s *Server) handleCommentDelete(w http.ResponseWriter, r *http.Request) {
 
 	now := time.Now()
 	envBytes, env, err := ops.ApplyServerOverrides(delJSON, ops.OverrideArgs{
-		AuthorULID: authorULID, Now: now,
+		AuthorULID: authorULID, Now: now, Agent: AgentToken(r.Context()),
 	})
 	if err != nil {
 		writeErr(w, 400, envelopeErrCode(err), envelopeErrMessage(err))

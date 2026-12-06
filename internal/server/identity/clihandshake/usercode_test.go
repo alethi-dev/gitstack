@@ -18,7 +18,7 @@ func TestBeginMintsAUserCode(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	seen := map[string]bool{}
 	for i := 0; i < 20; i++ {
-		_, code, err := s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", floodIP(i), false)
+		_, code, err := s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", floodIP(i), BeginOptions{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -36,7 +36,7 @@ func TestBeginMintsAUserCode(t *testing.T) {
 // hyphen, and strictly for everything else.
 func TestCheckCodeAcceptsTheRightCode(t *testing.T) {
 	s, _, _ := newTestStore(t)
-	id, code, _ := s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", testIP, false)
+	id, code, _ := s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", testIP, BeginOptions{})
 	for _, typed := range []string{code, strings.ToLower(code), strings.ReplaceAll(code, "-", ""), " " + strings.ReplaceAll(code, "-", " ") + " "} {
 		if err := s.CheckCode(context.Background(), id, typed); err != nil {
 			t.Errorf("CheckCode(%q) = %v; want nil for code %q", typed, err, code)
@@ -50,7 +50,7 @@ func TestCheckCodeAcceptsTheRightCode(t *testing.T) {
 // A wrong code is refused, and each one counts against the login.
 func TestCheckCodeRefusesAWrongCode(t *testing.T) {
 	s, _, _ := newTestStore(t)
-	id, code, _ := s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", testIP, false)
+	id, code, _ := s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", testIP, BeginOptions{})
 	for _, wrong := range []string{otherCode(code), "", "BCDF", code + "B"} {
 		if err := s.CheckCode(context.Background(), id, wrong); !errors.Is(err, ErrWrongCode) {
 			t.Errorf("CheckCode(%q) = %v; want ErrWrongCode", wrong, err)
@@ -66,7 +66,7 @@ func TestCheckCodeRefusesAWrongCode(t *testing.T) {
 func TestCheckCodeLocksAfterTooManyWrongCodes(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	verifier := "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	id, code, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, false)
+	id, code, _ := s.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", testIP, BeginOptions{})
 	for i := 1; i < MaxWrongCodes; i++ {
 		if err := s.CheckCode(context.Background(), id, otherCode(code)); !errors.Is(err, ErrWrongCode) {
 			t.Fatalf("wrong code %d: %v; want ErrWrongCode", i, err)
@@ -95,13 +95,13 @@ func TestCheckCodeRefusesAnExpiredOrDecidedLogin(t *testing.T) {
 	s, clk, _ := newTestStore(t)
 	ctx := context.Background()
 
-	expired, code, _ := s.Begin(ctx, sha256Hex("v"), "joel-mbp", testIP, false)
+	expired, code, _ := s.Begin(ctx, sha256Hex("v"), "joel-mbp", testIP, BeginOptions{})
 	clk.t = clk.t.Add(TTL)
 	if err := s.CheckCode(ctx, expired, code); !errors.Is(err, ErrNotFound) {
 		t.Errorf("expired: %v; want ErrNotFound", err)
 	}
 
-	approved, code, _ := s.Begin(ctx, sha256Hex("v"), "joel-mbp", testIP, false)
+	approved, code, _ := s.Begin(ctx, sha256Hex("v"), "joel-mbp", testIP, BeginOptions{})
 	if err := s.CheckCode(ctx, approved, code); err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestCheckCodeRefusesAnExpiredOrDecidedLogin(t *testing.T) {
 		t.Errorf("approved: %v; want ErrNotPending", err)
 	}
 
-	denied, code, _ := s.Begin(ctx, sha256Hex("v"), "joel-mbp", testIP, false)
+	denied, code, _ := s.Begin(ctx, sha256Hex("v"), "joel-mbp", testIP, BeginOptions{})
 	if err := s.Cancel(ctx, denied); err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestCheckCodeRefusesAnExpiredOrDecidedLogin(t *testing.T) {
 func TestCheckCodeRefusesARowWithoutACode(t *testing.T) {
 	s, _, _ := newTestStore(t)
 	ctx := context.Background()
-	id, _, _ := s.Begin(ctx, sha256Hex("v"), "joel-mbp", testIP, false)
+	id, _, _ := s.Begin(ctx, sha256Hex("v"), "joel-mbp", testIP, BeginOptions{})
 	p, _ := s.peek(id)
 	p.UserCode = ""
 	if err := s.items.Put(ctx, id, p, p.ExpiresAt); err != nil {
@@ -143,7 +143,7 @@ func TestCheckCodeRefusesARowWithoutACode(t *testing.T) {
 // clears the token.
 func TestLookupHidesTheUserCode(t *testing.T) {
 	s, _, _ := newTestStore(t)
-	id, _, _ := s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", testIP, false)
+	id, _, _ := s.Begin(context.Background(), sha256Hex("v"), "joel-mbp", testIP, BeginOptions{})
 	got, ok, _ := s.Lookup(context.Background(), id)
 	if !ok || got.UserCode != "" {
 		t.Errorf("Lookup = (%+v, %t); want the row without its user code", got, ok)

@@ -75,7 +75,7 @@ func TestCLIHandshakeClaimAfterCancelReturns410(t *testing.T) {
 	srv.WithCLIHandshake(store)
 
 	verifier := "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	id, _, _ := store.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", "203.0.113.7", false)
+	id, _, _ := store.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", "203.0.113.7", clihandshake.BeginOptions{})
 	if err := store.Cancel(context.Background(), id); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestCLIHandshakeClaimBeforeMarkReadyReturns425(t *testing.T) {
 	store := clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t)))
 	srv.WithCLIHandshake(store)
 
-	id, _, err := store.Begin(context.Background(), sha256Hex("v"), "joel-mbp", "203.0.113.7", false)
+	id, _, err := store.Begin(context.Background(), sha256Hex("v"), "joel-mbp", "203.0.113.7", clihandshake.BeginOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestCLIHandshakeClaimWrongVerifierReturns401AndDeletesRow(t *testing.T) {
 	srv.WithCLIHandshake(store)
 
 	verifier := "v-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	id, _, _ := store.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", "203.0.113.7", false)
+	id, _, _ := store.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", "203.0.113.7", clihandshake.BeginOptions{})
 	_ = store.MarkReady(context.Background(), id, "u", "d", "tok")
 
 	body := `{"handshake_id":"` + id + `","code_verifier":"wrong-verifier"}`
@@ -184,7 +184,7 @@ func TestCLIHandshakeClaimHappyPathReturnsTokenAndUser(t *testing.T) {
 	srv.WithCLIHandshake(store)
 
 	verifier := "v-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	id, _, _ := store.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", "203.0.113.7", false)
+	id, _, _ := store.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", "203.0.113.7", clihandshake.BeginOptions{})
 	_ = store.MarkReady(context.Background(), id, srv.testUserULID, "device-ulid", "plaintext-tok")
 
 	body := `{"handshake_id":"` + id + `","code_verifier":"` + verifier + `"}`
@@ -228,7 +228,7 @@ func TestCLIHandshakeBeginOverloadedReturns503AndRecovers(t *testing.T) {
 	// Fill the store directly (an HTTP flood would also trip the per-IP
 	// rate limit; the cap is what's under test here).
 	for i := 0; i < clihandshake.MaxPending; i++ {
-		if _, _, err := store.Begin(context.Background(), sha256Hex("v"), "flood", fmt.Sprintf("198.51.%d.%d", i/256, i%256), false); err != nil {
+		if _, _, err := store.Begin(context.Background(), sha256Hex("v"), "flood", fmt.Sprintf("198.51.%d.%d", i/256, i%256), clihandshake.BeginOptions{}); err != nil {
 			t.Fatalf("Begin #%d: %v", i, err)
 		}
 	}
@@ -426,7 +426,7 @@ func TestCLIHandshakeClaimAfterLockReturns410(t *testing.T) {
 	srv.WithCLIHandshake(store)
 
 	verifier := "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-	id, _, _ := store.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", "203.0.113.7", false)
+	id, _, _ := store.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", "203.0.113.7", clihandshake.BeginOptions{})
 	for i := 0; i < clihandshake.MaxWrongCodes; i++ {
 		_ = store.CheckCode(context.Background(), id, "wrong")
 	}
@@ -436,5 +436,37 @@ func TestCLIHandshakeClaimAfterLockReturns410(t *testing.T) {
 	srv.Handler().ServeHTTP(w, req)
 	if w.Code != http.StatusGone || !strings.Contains(w.Body.String(), "handshake_locked") {
 		t.Errorf("claim after lock = %d %s; want 410 handshake_locked", w.Code, w.Body.String())
+	}
+}
+
+// Begin records whether gs asked for an agent's token (gs login --agent),
+// and a body without the field begins a person's login.
+func TestCLIHandshakeBeginRecordsTheAgentFlag(t *testing.T) {
+	t.Parallel()
+	srv := newTestServerWithSeed(t)
+	store := clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t)))
+	srv.WithCLIHandshake(store)
+
+	for _, tc := range []struct {
+		extra string
+		want  bool
+	}{{`,"agent":true`, true}, {``, false}} {
+		body := `{"code_challenge":"` + sha256Hex("v") + `","device_name":"joel-mbp"` + tc.extra + `}`
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/cli/begin", strings.NewReader(body))
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d; want 200; body=%s", w.Code, w.Body.String())
+		}
+		var out struct {
+			HandshakeID string `json:"handshake_id"`
+		}
+		if err := json.NewDecoder(w.Body).Decode(&out); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		p, ok, _ := store.Lookup(context.Background(), out.HandshakeID)
+		if !ok || p.Agent != tc.want {
+			t.Errorf("body %s: Agent = %v (ok %v); want %v", body, p.Agent, ok, tc.want)
+		}
 	}
 }
