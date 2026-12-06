@@ -175,7 +175,7 @@ func (p *Program) Run(ctx context.Context, in Input) (Result, error) {
 	res := Result{Prints: st.prints.lines}
 	// A failed run reports no pending checks: there is no verdict to be
 	// provisional, and what it read may be over the limits.
-	pending := checks.pendingNames()
+	pending := reportable(checks.pendingNames(), reqs)
 	if e := bound(p.label(), reqs, pending); e != nil {
 		fn := p.review
 		if fn == nil {
@@ -426,4 +426,37 @@ func posString(p syntax.Position) string {
 // argument errors.
 func errorf(b *starlark.Builtin, format string, args ...any) error {
 	return fmt.Errorf("%s: %s", b.Name(), fmt.Sprintf(format, args...))
+}
+
+// reportable are the names of pending that reqs ask for as per-review
+// checks. r.checks holds only per-review results of the checks the base
+// branch's script asks for, so a read of any other name (a check the
+// script never asks for, or asks for only per batch) can never be
+// answered: it reads as state "none" and never makes the verdict
+// provisional.
+func reportable(pending []string, reqs []Requirement) []string {
+	if len(pending) == 0 {
+		return pending
+	}
+	asked := map[string]bool{}
+	var walk func([]Requirement)
+	walk = func(rs []Requirement) {
+		for _, r := range rs {
+			if r.Kind == KindCheck && r.Per == PerReview {
+				asked[r.Name] = true
+			}
+			walk(r.Children)
+		}
+	}
+	walk(reqs)
+	out := pending[:0]
+	for _, n := range pending {
+		if asked[n] {
+			out = append(out, n)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }

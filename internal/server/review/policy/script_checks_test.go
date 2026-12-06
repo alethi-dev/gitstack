@@ -100,6 +100,7 @@ def review(r):
     reqs = [check("triage", by = "triage-bot", per = "review", labels = ["docs-only"]), check("build")]
     if r.checks["triage"].state == "done":
         reqs.append(check("security", by = "late", per = "review"))
+        r.checks["security"]
     else:
         reqs.extend([check("security", by = "sec", per = "review"), check("security", by = "sec2", per = "review")])
     return reqs
@@ -110,17 +111,26 @@ def review(r):
 	change := func() (ReviewChange, error) {
 		return ReviewChange{Change: policyscript.Change{Key: "R1-pins", Files: []policyscript.File{{Path: "README.md", Status: policyscript.StatusModified}}}}, nil
 	}
-	var got CheckPins
+	var calls []CheckPins
 	fns := ScriptFuncs(context.Background(), f, rev, change, nil, resolveTest, func(pins func() CheckPins) (map[string]policyscript.CheckResult, error) {
-		got = pins()
-		return map[string]policyscript.CheckResult{"triage": {State: policyscript.CheckDone, Outcome: "pass"}}, nil
+		calls = append(calls, pins())
+		return map[string]policyscript.CheckResult{"triage": {State: policyscript.CheckDone, Outcome: "pass"},
+			"security": {State: policyscript.CheckRunning}}, nil
 	})
-	if _, err := fns.Script(); err != nil {
+	res, err := fns.Script()
+	if err != nil {
 		t.Fatal(err)
 	}
 	want := CheckPins{"triage": {"triage-bot"}, "security": {"sec", "sec2"}}
-	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Fatalf("pins = %v, want %v (the batch check is not pinned)", got, want)
+	// The run, triage done, asks "late" for security, which the pins
+	// lacked: r.checks is read again with it, and the script runs once
+	// more, pending on security.
+	again := CheckPins{"triage": {"triage-bot"}, "security": {"sec", "sec2", "late"}}
+	if len(calls) != 2 || fmt.Sprint(calls[0]) != fmt.Sprint(want) || fmt.Sprint(calls[1]) != fmt.Sprint(again) {
+		t.Fatalf("pins = %v, want %v then %v (the batch check is not pinned)", calls, want, again)
+	}
+	if fmt.Sprint(res.Pending) != "[security]" {
+		t.Fatalf("pending = %v, want [security]", res.Pending)
 	}
 	if p := fns.Pins(); fmt.Sprint(p) != fmt.Sprint(want) {
 		t.Fatalf("fns.Pins() = %v, want %v", p, want)
@@ -128,7 +138,7 @@ def review(r):
 
 	none := File{}
 	fns = ScriptFuncs(context.Background(), none, rev, change, nil, resolveTest, func(pins func() CheckPins) (map[string]policyscript.CheckResult, error) {
-		got = pins()
+		calls = append(calls, pins())
 		return nil, nil
 	})
 	if p := fns.Pins(); len(p) != 0 {

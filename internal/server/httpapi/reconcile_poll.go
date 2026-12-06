@@ -12,7 +12,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/githubapp"
 	"github.com/alethi-dev/gitstack/internal/server/jobs"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
-	"github.com/alethi-dev/gitstack/internal/server/review/cirun"
 	"github.com/alethi-dev/gitstack/internal/server/tracing"
 )
 
@@ -168,7 +167,6 @@ func (s *Server) reconcileRepo(ctx context.Context, rec registry.Repo) bool {
 	// issues, pull requests and checks above still follow GitHub's.
 	if !rec.Archived() {
 		s.reconcileRetryMirror(ctx, rec)
-		s.reconcileCIRequests(ctx, rec)
 	}
 	s.reconcilePushStateForRepo(ctx, rec)
 	s.reconcileGitHubStats(ctx, rec)
@@ -194,17 +192,6 @@ func (s *Server) reconcileRetryMirror(ctx context.Context, rec registry.Repo) {
 	if len(tickets) > 0 {
 		log.InfoContext(ctx, "reconcile mirror retry enqueued", "repo", rec.QualifiedName(), "refs", len(tickets))
 	}
-}
-
-// reconcileCIRequests backstops the CI request sweeps the write paths run
-// (land, abandon, rebase, split, fold, push): whatever path left a request
-// stale, its GitHub branch is deleted within one reconcile interval, and a
-// deletion that failed is retried.
-func (s *Server) reconcileCIRequests(ctx context.Context, rec registry.Repo) {
-	if s.cfg == nil {
-		return
-	}
-	cirun.Sweep(ctx, s.github, rec, s.mirror)
 }
 
 // reconcileRateLimitLow reports whether an installation's budget is low enough

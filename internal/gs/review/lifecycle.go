@@ -260,17 +260,11 @@ func untestedBoundarySubmitErr(err error, reviewID string) error {
 	if !errors.As(err, &apiErr) || apiErr.code != "checks_missing" {
 		return nil
 	}
-	ciNext := fmt.Sprintf("gs review ci %s, then gs submit %s once checks pass", reviewID, reviewID)
-	if apiErr.ciRequested {
-		ciNext = fmt.Sprintf("wait for the CI run on %s to report, then gs submit %s", reviewID, reviewID)
+	if !apiErr.ciRunnable {
+		return nil
 	}
-	switch {
-	case apiErr.ciRequested:
-		return fmt.Errorf("%w\nCI was requested for %s and has not reported yet.\nnext: %s", err, reviewID, ciNext)
-	case apiErr.ciRunnable:
-		return fmt.Errorf("%w\nCI runs by itself only on the top of the stack, so it has not run on %s.\nnext: %s", err, reviewID, ciNext)
-	}
-	return nil
+	return fmt.Errorf("%w\nCI runs by itself only on the top of the stack, so it has not run on %s.\nnext: gs review ci %s, then gs submit %s once checks pass",
+		err, reviewID, reviewID, reviewID)
 }
 
 // behindBaseSubmitErr renders a behind_base refusal: a landing review, squash

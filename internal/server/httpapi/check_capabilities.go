@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/alethi-dev/gitstack/internal/server/checks"
-	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
@@ -190,27 +189,22 @@ func (s *Server) decorateLandTargetChecks(ctx context.Context, rec *registry.Rep
 }
 
 // decorateLandTargetCI marks the land targets that can request an on-demand
-// CI run and those already requested (aggregate.ApplyLandTargetCI). Run it
-// after decorateLandTargetChecks. The request refs live outside the review
-// refs the aggregate ETag hashes, so it returns a key for the response ETag.
-// The refs are read only when a target is blocked by checks_missing, the
-// only state the flags matter in.
-func (s *Server) decorateLandTargetCI(ctx context.Context, repo gitserver.RepoID, rec *registry.Repo, agg *aggregate.Aggregate) (string, error) {
+// CI run (aggregate.ApplyLandTargetCI). Run it after
+// decorateLandTargetChecks. The repo's mirror setting lives outside the
+// review refs the aggregate ETag hashes, so it returns a key for the
+// response ETag.
+func (s *Server) decorateLandTargetCI(rec *registry.Repo, agg *aggregate.Aggregate) string {
 	if agg == nil || !slices.ContainsFunc(agg.Capabilities.LandTargets, func(t aggregate.LandTarget) bool {
 		return t.LandBlockedBy != nil && *t.LandBlockedBy == "checks_missing"
 	}) {
-		return "", nil
+		return ""
 	}
-	requested, err := s.github.CIRequests(ctx, repo)
-	if err != nil {
-		return "", err
-	}
-	agg.Capabilities.ApplyLandTargetCI(agg.Manifest, s.ciRunnable(rec), requested)
+	agg.Capabilities.ApplyLandTargetCI(agg.Manifest, s.ciRunnable(rec))
 	var key strings.Builder
 	for _, t := range agg.Capabilities.LandTargets {
-		fmt.Fprintf(&key, "%s:%t:%t;", t.ReviewID, t.CanRunCI, t.CIRequested)
+		fmt.Fprintf(&key, "%s:%t;", t.ReviewID, t.CanRunCI)
 	}
-	return key.String(), nil
+	return key.String()
 }
 
 // decorateRunChecks sets CanRunChecks (see aggregate.Capabilities) for

@@ -353,7 +353,10 @@ func (s *Server) UpdateBuilder(ctx context.Context, actor *users.User, rec *regi
 		if err != nil {
 			return BuilderView{}, err
 		}
-		newCreds := v.RemoteID != in.RemoteID || !maps.Equal(v.Settings, in.Settings)
+		// A GitHub builder its repo's unlinking broke works again once
+		// it validates: the repo is linked again.
+		newCreds := v.RemoteID != in.RemoteID || !maps.Equal(v.Settings, in.Settings) ||
+			(in.Kind == checks.KindGitHub && in.StatusDetail == unlinkedDetail)
 		for k, sec := range secrets {
 			newCreds = newCreds || sec != in.Secrets[k]
 		}

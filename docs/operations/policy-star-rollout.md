@@ -17,6 +17,14 @@ them:
   landed commit. The mirror has just pushed it after the land, so that is
   the normal case, and the deploy gate (`cmd/proddeploy`), `ci-scope.sh`
   and `ci.yml`'s main-only cache save see a run of main as before.
+- Only the commit's first `push(p)` request runs on main: the one that
+  lists all five checks. A later request for the same commit lists fewer,
+  such as auto-revert asking again for the checks that failed, and its run
+  would succeed with the rest skipped, so it runs on
+  `gitstack/ci/<request id>`. The deploy gate, `ci-scope.sh`'s choice of
+  base and release.yml's "Did ci pass" step also count a run of main only
+  when each of `build-and-test`, `integration`, `lint`, `git-probes` and
+  `e2e` concluded success, never skipped.
 - Every other request's run happens on a branch of its own on the mirror,
   `gitstack/ci/<request id>`, which holds exactly the commit the request
   tests. GitStack pushes that branch, dispatches only once GitHub has it,
@@ -70,7 +78,9 @@ builder is added after the deploy, not before.
      the first three marked to revert, and a `gitstack <request id>` run on
      main, at the landed commit, runs those five jobs. The ready line's
      `gitstack/ci/<request id>` branch is gone from GitHub once its run
-     finished. `mage deploy status`
+     finished; one whose deletion was lost goes within the hour (the
+     check-deadlines job's sweep), as do the old `gitstack/ci/R<n>`
+     branches of the review CI runs. `mage deploy status`
      shows the commit as deployable once main's run passes.
 
 ## When the order goes wrong

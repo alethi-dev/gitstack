@@ -34,14 +34,12 @@ type LandTarget struct {
 	// empty until then.
 	ChecksState   string   `json:"checks_state,omitempty"`
 	FailingChecks []string `json:"failing_checks,omitempty"`
-	// CanRunCI and CIRequested describe on-demand CI for the target's tip
-	// once the HTTP layer applies them (ApplyLandTargetCI). CanRunCI: the
-	// target is blocked only by checks_missing, its tip is not the branch
-	// head (which CI covers on every push), and the repo mirrors to GitHub,
-	// so a CI run can be requested for it (POST .../reviews/{id}/ci).
-	// CIRequested: a CI run was already requested for this exact tip.
-	CanRunCI    bool `json:"can_run_ci,omitempty"`
-	CIRequested bool `json:"ci_requested,omitempty"`
+	// CanRunCI describes on-demand CI for the target's tip once the HTTP
+	// layer applies it (ApplyLandTargetCI): the target is blocked only by
+	// checks_missing, its tip is not the branch head (which CI covers on
+	// every push), and the repo mirrors to GitHub, so a CI run can be
+	// requested for it (POST .../reviews/{id}/ci).
+	CanRunCI bool `json:"can_run_ci,omitempty"`
 }
 
 // landTargetsForStack evaluates landCapabilityForStack once per open review
@@ -131,12 +129,12 @@ func (c *Capabilities) ApplyLandTargetChecks(results map[string]checkpolicy.Resu
 	}
 }
 
-// ApplyLandTargetCI sets each land target's CanRunCI and CIRequested. Call it
-// after ApplyLandTargetChecks, whose checks_missing verdict it builds on. m
+// ApplyLandTargetCI sets each land target's CanRunCI. Call it after
+// ApplyLandTargetChecks, whose checks_missing verdict it builds on. m
 // supplies the target tips and the branch head; mirrored reports whether the
-// repo mirrors to GitHub; requested maps review id to its requested tip. The
-// targets are copied first, as in ApplyLandTargetChecks.
-func (c *Capabilities) ApplyLandTargetCI(m *manifest.Manifest, mirrored bool, requested map[string]string) {
+// repo mirrors to GitHub. The targets are copied first, as in
+// ApplyLandTargetChecks.
+func (c *Capabilities) ApplyLandTargetCI(m *manifest.Manifest, mirrored bool) {
 	if len(c.LandTargets) == 0 || m == nil {
 		return
 	}
@@ -151,7 +149,6 @@ func (c *Capabilities) ApplyLandTargetCI(m *manifest.Manifest, mirrored bool, re
 		if tip == "" {
 			continue
 		}
-		t.CIRequested = requested[t.ReviewID] == tip
 		t.CanRunCI = mirrored && tip != m.BranchTip &&
 			t.LandBlockedBy != nil && *t.LandBlockedBy == "checks_missing"
 	}

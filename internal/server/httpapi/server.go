@@ -28,7 +28,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/autorevert"
 	"github.com/alethi-dev/gitstack/internal/server/billing"
 	"github.com/alethi-dev/gitstack/internal/server/checks"
-	"github.com/alethi-dev/gitstack/internal/server/cievents"
 	"github.com/alethi-dev/gitstack/internal/server/cirequests"
 	"github.com/alethi-dev/gitstack/internal/server/clientip"
 	"github.com/alethi-dev/gitstack/internal/server/config"
@@ -261,11 +260,13 @@ type Server struct {
 	// server calls directly (WithCIConnectors).
 	checkWrites  checkWriter
 	ciConnectors connect.Registry
-	// ciRequests is the durable queue of build requests (WithCIRequests);
+	// ciRequests is the durable queue of check requests (WithCIRequests);
 	// ciWake runs its delivery job early.
 	ciRequests *cirequests.Store
 	ciWake     chan struct{}
-	ciQueue    *cievents.Queue
+	// checkBranchSweeps paces the sweep of GitHub's gitstack/ci/
+	// branches (check_branch_sweep.go).
+	checkBranchSweeps checkBranchSweeps
 	// policyEvals is the queue of stacks whose policy.star the
 	// policy-eval job runs again (WithPolicyEvals); policyEvalWake runs
 	// the job early.

@@ -223,10 +223,6 @@ func TestOperationsCatchUpFirst(t *testing.T) {
 		"set description": func(t *testing.T, s *owedStack) error {
 			return New(s.root, WithPublisher(s.cb)).SetDescription(context.Background(), s.repo, "feat", "why", catchUpPusher)
 		},
-		"request ci": func(t *testing.T, s *owedStack) error {
-			_, err := New(s.root, WithPublisher(s.cb)).RequestCI(context.Background(), s.repo, "R1")
-			return err
-		},
 		"follow branch delete": func(t *testing.T, s *owedStack) error {
 			out, err := New(s.root, WithPublisher(s.cb)).FollowBranchDelete(context.Background(), gitserver.FollowBranchDeleteRequest{
 				Repo: s.repo, Branch: "feat", DeletedSHA: s.r2b, BaseBranch: "main"})

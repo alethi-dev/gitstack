@@ -236,7 +236,7 @@ func (st *Stacks) publish(ctx context.Context, ev gitserver.Event) {
 // to.
 //
 // h is the operation's handle. The app's callbacks run before this returns
-// and read the repo's CI requests back through the git side (cirun.Sweep),
+// and may read the repo back through the git side,
 // so h is lent to them for the call: their handles are views of it, not a
 // second Open inside the operation.
 func (st *Stacks) publishMoves(ctx context.Context, h *store.Handle, repo gitserver.RepoID, cause gitserver.Cause, actor string, moves []gitserver.BranchMove) string {

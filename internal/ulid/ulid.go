@@ -32,3 +32,15 @@ func New() (string, error) {
 func Valid(s string) bool {
 	return ulidRe.MatchString(s)
 }
+
+// Time is the moment the ULID s was made, false when s is no ULID.
+func Time(s string) (time.Time, bool) {
+	if !Valid(s) {
+		return time.Time{}, false
+	}
+	u, err := okulid.ParseStrict(s)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return okulid.Time(u.Time()), true
+}

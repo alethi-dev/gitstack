@@ -73,7 +73,10 @@ func TestGitHubMirrorRemoval(t *testing.T) {
 	}
 
 	// An open review made from a pull request refuses.
-	r := newARRepo(t, srv, secret, "rm-pr", starOf(`check("build")`))
+	// build runs on gha, a GitHub Actions builder, which needs the link.
+	r := newARRepo(t, srv, secret, "rm-pr", starOf(`check("build", by = "gha")`))
+	apiPostTo(t, srv, srv.token, "/repos/prsync/"+r.name+"/builders",
+		map[string]any{"name": "gha", "kind": "github", "settings": map[string]string{"workflow": "ci.yml"}}, nil)
 	base := strings.TrimSpace(mustRun(t, r.clone, "git", "rev-parse", "HEAD"))
 	head := buildGitHubSidePRHead(t, filepath.Join(srv.ghRoot, "octo", r.name+".git"), r.clone, base, 5)
 	postWebhook(t, srv, secret, "pull_request", prEventBody("opened", prPayload{
@@ -116,8 +119,16 @@ func TestGitHubMirrorRemoval(t *testing.T) {
 		t.Fatalf("a second removal = %d, want 404", status)
 	}
 
-	// The GitHub-only check fails closed: a land that requires it is
-	// refused, not let through with the gate off.
+	// The GitHub Actions builder reads broken now: nothing can dispatch
+	// its workflow.
+	status, body = apiRawTo(t, srv, http.MethodGet, srv.token, "/repos/prsync/"+r.name+"/builders")
+	if status != 200 || !strings.Contains(body, "no longer linked to GitHub") {
+		t.Fatalf("builders after removal = %d %s", status, body)
+	}
+
+	// The check on it fails closed: nothing is asked of the broken
+	// builder, and a land that requires it is refused, not let through
+	// with the gate off.
 	mustRunHome(t, srv.home, r.clone, "git", "fetch", "-q", "origin")
 	mustRunHome(t, srv.home, r.clone, "git", "checkout", "-q", "-b", "after", "origin/main")
 	writeFile(t, r.clone, "after.txt", "after\n")

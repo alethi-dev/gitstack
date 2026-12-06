@@ -133,12 +133,6 @@ type Reader interface {
 	// (wrapped) when there is none.
 	LandJournal(ctx context.Context, id string) ([]byte, error)
 
-	// CIRequest returns the tip CI was requested for on reviewID, "" when no
-	// request is recorded.
-	CIRequest(ctx context.Context, reviewID string) (string, error)
-	// CIRequests returns every recorded CI request, review id to tip.
-	CIRequests(ctx context.Context) (map[string]string, error)
-
 	// The push log (pushlog.go).
 	PushLogReader
 }
@@ -198,15 +192,6 @@ type Writer interface {
 	WriteLandJournal(ctx context.Context, id string, body []byte) error
 	// DeleteLandJournal removes land journal id.
 	DeleteLandJournal(ctx context.Context, id string) error
-
-	// SetCIRequest records that CI was requested for reviewID at tip,
-	// comparing the recorded tip with prevTip ("" when none is recorded):
-	// ErrContention (wrapped) when it is not prevTip.
-	SetCIRequest(ctx context.Context, reviewID, tip, prevTip string) error
-	// DropCIRequest removes reviewID's CI request if it is still for tip
-	// (compare and delete); ErrContention (wrapped) when the request is
-	// gone or is for another tip.
-	DropCIRequest(ctx context.Context, reviewID, tip string) error
 
 	// Flush sends the writes still waiting to go out with the unit's next
 	// statement (a backend may hold back a write whose answer the unit

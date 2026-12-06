@@ -71,7 +71,6 @@ func TestRunSubmitUntestedBoundaryPointsAtReviewCI(t *testing.T) {
 		name    string
 		details string
 		want    []string
-		notWant string
 	}{
 		{
 			name:    "runnable",
@@ -80,15 +79,6 @@ func TestRunSubmitUntestedBoundaryPointsAtReviewCI(t *testing.T) {
 				"CI runs by itself only on the top of the stack, so it has not run on R2.",
 				"next: gs review ci R2, then gs submit R2 once checks pass",
 			},
-		},
-		{
-			name:    "requested",
-			details: `"ci_runnable":true,"ci_requested":true`,
-			want: []string{
-				"CI was requested for R2 and has not reported yet.",
-				"next: wait for the CI run on R2 to report, then gs submit R2",
-			},
-			notWant: "gs review ci",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -108,9 +98,6 @@ func TestRunSubmitUntestedBoundaryPointsAtReviewCI(t *testing.T) {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error %q missing %q", err, want)
 				}
-			}
-			if tc.notWant != "" && strings.Contains(err.Error(), tc.notWant) {
-				t.Errorf("error %q should not contain %q", err, tc.notWant)
 			}
 			if strings.ContainsAny(err.Error(), "—–") {
 				t.Errorf("error contains an em or en dash: %q", err)

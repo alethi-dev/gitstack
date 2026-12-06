@@ -484,8 +484,6 @@ func (st *Stacks) landFacts(ctx context.Context, req gitserver.LandRequest, h *s
 		out.Reviews = append(out.Reviews, lr)
 	}
 	out.BranchSHA = refTip(r, refs.StackTipRef(req.Branch))
-	top := plan.Landing[len(plan.Landing)-1]
-	out.CIRequested, out.CIRequestedErr = h.CIRequest(ctx, top.ReviewID)
 	return out, nil
 }
 

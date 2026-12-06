@@ -156,19 +156,6 @@ describe("reviewStatus", () => {
     expect([s.headline, s.headTone]).toEqual(["Untested", "quiet"]);
   });
 
-  it("CI requested on a mid-stack review", () => {
-    const s = reviewStatus(
-      agg({ review_id: "R23", checks: checks("missing", [miss("build")]) }),
-      caps({
-        can_land: false,
-        land_blocked_by: "checks_missing",
-        land_targets: [{ review_id: "R23", ci_requested: true } as never],
-      }),
-      "R23",
-    );
-    expect([s.tiles[1].tone, s.headline]).toEqual(["idle", "CI requested"]);
-  });
-
   it("a tip GitHub has not received yet waits for GitHub", () => {
     const s = reviewStatus(
       agg({ checks: checks("missing", [miss("build")]) }),

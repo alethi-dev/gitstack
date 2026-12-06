@@ -12,7 +12,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/githubapp"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
-	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 )
 
 // These tests pin the push path's observable behavior end to end through
@@ -238,49 +237,6 @@ func TestPostReceiveMirrorFailingLines(t *testing.T) {
 	want := "gs-mirror-failing refs/heads/main 2026-07-14T02:00:00Z push rejected: protected branch\n"
 	if out.ExitCode != 0 || out.Stderr != want {
 		t.Fatalf("exit %d stderr %q; want %q", out.ExitCode, out.Stderr, want)
-	}
-}
-
-// TestPostReceiveSweepsStaleCIRequest: an accepted push retires CI requests
-// whose review is gone (here: never existed), when a mirror is wired. With no
-// mirror the request is left alone.
-func TestPostReceiveSweepsStaleCIRequest(t *testing.T) {
-	f := newMeterFixture(t, 0, false)
-	a := f.commit(t, "a.txt", "a")
-	f.git("checkout", "-b", "feature")
-	f.seedBranch(t, "feature")
-	if err := storetest.SetCIRequest(context.Background(), f.bare, "R9", a); err != nil {
-		t.Fatal(err)
-	}
-	ciRequested := func() bool {
-		t.Helper()
-		reqs, err := storetest.CIRequests(context.Background(), f.bare)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return reqs["R9"] != ""
-	}
-	push := Request{RepoPath: f.bare, Updates: []Update{{Old: zeroSHA, New: a, Ref: "refs/heads/feature"}}}
-
-	if out := f.push(t, context.Background(), push); out.ExitCode != 0 {
-		t.Fatalf("exit %d stderr %q", out.ExitCode, out.Stderr)
-	}
-	if !ciRequested() {
-		t.Fatal("CI request swept with no mirror wired")
-	}
-
-	f.rewire(func(d *pushPathDeps) {
-		d.mirror = &githubapp.Mirror{Repos: f.reg}
-		d.git = ciRequestsGit{bare: f.bare}
-	})
-	b := f.commit(t, "b.txt", "b")
-	f.seedBranch(t, "feature")
-	push.Updates = []Update{{Old: a, New: b, Ref: "refs/heads/feature"}}
-	if out := f.push(t, context.Background(), push); out.ExitCode != 0 {
-		t.Fatalf("exit %d stderr %q", out.ExitCode, out.Stderr)
-	}
-	if ciRequested() {
-		t.Error("stale CI request survived an accepted push")
 	}
 }
 

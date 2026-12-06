@@ -310,9 +310,12 @@ func (s *Store) CheckRequestsForReview(ctx context.Context, repoID, reviewID str
 	return checksFromRows(rows), nil
 }
 
+// TargetRequestsMax is the most requests CheckRequestsForTarget lists.
+const TargetRequestsMax = 20
+
 // CheckRequestsForTarget is integrationID's requests for one target,
-// newest first, at most 20: target kind, commit and review ("" for batch
-// and push targets), and ref ("" for any).
+// newest first, at most TargetRequestsMax: target kind, commit and review
+// ("" for batch and push targets), and ref ("" for any).
 func (s *Store) CheckRequestsForTarget(ctx context.Context, integrationID, target, reviewID, sha, ref string) ([]CheckRequest, error) {
 	rows, err := s.q.ListCheckRequestsForTarget(ctx, db.ListCheckRequestsForTargetParams{IntegrationID: integrationID, Target: target,
 		ReviewID: reviewID, SHA: sha, Ref: ref})

@@ -225,11 +225,6 @@ type LandPlan struct {
 	Config ConfigFiles
 	// BranchSHA is the stack branch's tip, "" when it has none.
 	BranchSHA string
-	// CIRequested is the tip a CI run was requested for on the top
-	// landing review ("" for none); CIRequestedErr is why it could not be
-	// read.
-	CIRequested    string
-	CIRequestedErr error
 	// ExpectedTips is LandRequest.ExpectedTips, set at LandPlanned.
 	ExpectedTips map[string]string
 	// CLABlob is the blob of the agreement policy.star's signed() names,

@@ -254,7 +254,6 @@ func apiError(status int, raw []byte) error {
 				MirrorPush  string `json:"mirror_push"`
 				MirrorError string `json:"mirror_error"`
 				CIRunnable  bool   `json:"ci_runnable"`
-				CIRequested bool   `json:"ci_requested"`
 				// Approval-policy details on no_lgtm, reviewers_pending,
 				// owners_approval_required, policy_invalid and
 				// policy_blocked.
@@ -293,7 +292,6 @@ func apiError(status int, raw []byte) error {
 		apiErr.mirrorPush = envelope.Error.Details.MirrorPush
 		apiErr.mirrorPushErr = envelope.Error.Details.MirrorError
 		apiErr.ciRunnable = envelope.Error.Details.CIRunnable
-		apiErr.ciRequested = envelope.Error.Details.CIRequested
 		apiErr.waitingOn = envelope.Error.Details.WaitingOn
 		apiErr.requiredAction = render.SafeLine(envelope.Error.Details.RequiredAction)
 		apiErr.conflictingFiles = envelope.Error.Details.ConflictingFiles
@@ -348,9 +346,9 @@ type apiResponseError struct {
 	// mirrorPush is the server's word on a mirror_stale refusal that no push
 	// is on its way: "failed" or "none".
 	mirrorPush string
-	// ciRunnable (and ciRequested) is a checks_missing enrichment: CI never
-	// runs on the boundary tip by itself, but gs review ci can run it.
-	ciRunnable, ciRequested bool
+	// ciRunnable is a checks_missing enrichment: CI never runs on the
+	// boundary tip by itself, but gs review ci can run it.
+	ciRunnable bool
 	// waitingOn names the requested reviewers a reviewers_pending refusal
 	// is waiting on.
 	waitingOn []string

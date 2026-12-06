@@ -41,19 +41,6 @@ SELECT * FROM check_results
 WHERE request_id = ANY(ARRAY(SELECT json_array_elements_text(sqlc.arg(request_ids)::json)))
 ORDER BY request_id ASC, check_name ASC;
 
--- name: RequestOfCheck :one
--- The request a reported check answers, if any: the newest result of the
--- same check on the same commit of the repo, from the same integration (or,
--- for the GitHub mirror's checks, a GitHub builder), and from the same run
--- when the check names one.
-SELECT r.request_id FROM check_results r
-JOIN integrations i ON i.id = r.integration_id
-WHERE r.repo_id = sqlc.arg(repo_id) AND r.commit_sha = sqlc.arg(commit_sha) AND r.check_name = sqlc.arg(check_name)
-  AND (r.integration_id = sqlc.arg(integration)::text OR (sqlc.arg(integration)::text = 'github' AND i.kind = 'github'))
-  AND (sqlc.arg(external_id)::text = '' OR r.external_id = sqlc.arg(external_id)::text)
-ORDER BY r.updated_at DESC
-LIMIT 1;
-
 -- name: ListBuilderRequestsForCommits :many
 -- A repo's builders, each with its check requests on any of the commits
 -- and the results that answer them: one row per builder, request and

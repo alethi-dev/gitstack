@@ -177,16 +177,29 @@ jobs:
       # checks .gitstack/policy.star's push(p) asks for), so a commit whose
       # ci passed on main is not tested again. Only a passing dispatched
       # run (GitStack's request, or one by hand) or an older push run
-      # counts, as for a deploy (cmd/proddeploy). A commit without one, such
-      # as a dry run from a branch, runs them here.
+      # counts, and only when every job push(p) asks for concluded success,
+      # as for a deploy (cmd/proddeploy): a run that listed fewer (auto-revert
+      # asking again for the checks that failed) succeeds with the rest
+      # skipped. A commit without one, such as a dry run from a branch, runs
+      # them here.
       - name: Did ci pass on this commit
         id: ci
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # A failed lookup runs the tests rather than failing the release.
-          passed=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&branch=main&status=success&per_page=100" \
-            --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")] | length > 0') || passed=false
+          full='["build-and-test", "integration", "lint", "git-probes", "e2e"]'
+          passed=false
+          ids=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&branch=main&status=success&per_page=100" \
+            --jq '.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | .id') || ids=
+          for id in $ids; do
+            ok=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/jobs?per_page=100" \
+              --jq "[.jobs[] | select(.conclusion == \"success\") | .name] as \$passed | ${full} | all(.[]; . as \$j | any(\$passed[]; . == \$j))") || continue
+            if [ "${ok}" = true ]; then
+              passed=true
+              break
+            fi
+          done
           echo "passed=${passed}" >> "$GITHUB_OUTPUT"
           if [ "${passed}" = true ]; then
             echo "ci passed on ${GITHUB_SHA} on main; skipping the build and tests"

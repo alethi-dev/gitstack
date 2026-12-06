@@ -97,9 +97,12 @@ func TestChecksReadOnly(t *testing.T) {
 	}
 }
 
-// Every read of a result that hasn't finished, none included, makes the
-// verdict provisional on it; finished ones don't.
+// Every read of a result that hasn't finished, none included, of a check
+// the script asks for per review makes the verdict provisional on it;
+// finished ones don't, and neither do reads of checks it never asks for
+// per review, which can never report.
 func TestChecksPending(t *testing.T) {
+	const ask = "\ndef review(r):\n    return body(r) + [check(n, per = \"review\") for n in (\"e2e\", \"lint\", \"security\", \"triage\", \"x\", \"zeta\")]\n"
 	for _, tt := range []struct {
 		body string
 		want []string
@@ -114,11 +117,22 @@ func TestChecksPending(t *testing.T) {
 		{"return [warn(r.checks[n].state) for n in r.checks]", []string{"lint"}},
 	} {
 		t.Run(tt.body, func(t *testing.T) {
-			res := mustRun(t, "def review(r):\n    "+tt.body+"\n", checksInput())
+			res := mustRun(t, "def body(r):\n    "+tt.body+"\n"+ask, checksInput())
 			if !reflect.DeepEqual(res.Pending, tt.want) {
 				t.Errorf("Pending = %q, want %q", res.Pending, tt.want)
 			}
 		})
+	}
+	// A check the script never asks for, or asks for only per batch, is
+	// never pending: no result can answer the read.
+	for _, src := range []string{
+		"def review(r):\n    r.checks['lint']\n    return []\n",
+		"def review(r):\n    r.checks['lint']\n    return [check('lint')]\n",
+		"def review(r):\n    r.checks['lint']\n    return [check('other', per = 'review')]\n",
+	} {
+		if res := mustRun(t, src, checksInput()); res.Pending != nil {
+			t.Errorf("%q: Pending = %q, want none", src, res.Pending)
+		}
 	}
 	// A failed run is no verdict, so nothing is pending.
 	res, err := run(t, "def review(r):\n    r.checks['lint']\n    return 1\n", checksInput())
@@ -126,7 +140,7 @@ func TestChecksPending(t *testing.T) {
 		t.Errorf("failed run: Pending = %q, err = %v", res.Pending, err)
 	}
 	// An entry with no state reads as none.
-	res = mustRun(t, "def review(r):\n    return [warn(r.checks['x'].state)]\n", Input{Checks: map[string]CheckResult{"x": {}}})
+	res = mustRun(t, "def review(r):\n    return [warn(r.checks['x'].state), check('x', per = 'review')]\n", Input{Checks: map[string]CheckResult{"x": {}}})
 	if res.Requirements[0].Message != "none" || !reflect.DeepEqual(res.Pending, []string{"x"}) {
 		t.Errorf("stateless entry: %s", js(res))
 	}
@@ -151,15 +165,16 @@ func TestChecksCharge(t *testing.T) {
 // new result misses the memo and the verdict follows it.
 func TestChecksMemoKey(t *testing.T) {
 	resetMemos()
-	src := []byte("def review(r):\n    t = r.checks['triage']\n    return [lgtms(1)] if t.state != 'done' or 'docs-only' not in t.labels else []\n")
+	src := []byte("def review(r):\n    t = r.checks['triage']\n    ask = [check('triage', per = 'review')]\n" +
+		"    return ask + [lgtms(1)] if t.state != 'done' or 'docs-only' not in t.labels else ask\n")
 	in := Input{ID: "R1"}
 	res, err := Run(context.Background(), src, in)
-	if err != nil || len(res.Requirements) != 1 || !reflect.DeepEqual(res.Pending, []string{"triage"}) {
+	if err != nil || len(res.Requirements) != 2 || !reflect.DeepEqual(res.Pending, []string{"triage"}) {
 		t.Fatalf("before the result: %s, %v", js(res), err)
 	}
 	in.Checks = map[string]CheckResult{"triage": {State: CheckDone, Outcome: "pass", Labels: []string{"docs-only"}}}
 	res, err = Run(context.Background(), src, in)
-	if err != nil || len(res.Requirements) != 0 || res.Pending != nil {
+	if err != nil || len(res.Requirements) != 1 || res.Pending != nil {
 		t.Fatalf("after the result: %s, %v", js(res), err)
 	}
 	dismissed := in
@@ -180,7 +195,7 @@ func TestChecksSubprocess(t *testing.T) {
 	sp := testChild(t)
 	src := `def review(r):
     t = r.checks["triage"]
-    out = [warn("%s %s %s" % (t.state, t.labels, r.checks["e2e"].state))]
+    out = [warn("%s %s %s" % (t.state, t.labels, r.checks["e2e"].state)), check("e2e", per = "review")]
     for f in t.findings:
         out.append(warn("%s %s %s" % (f.key, f.dismissed, f.dismissed_by.handle if f.dismissed_by else "-")))
     return out
@@ -191,31 +206,32 @@ func TestChecksSubprocess(t *testing.T) {
 	if ev.Compile != nil || len(ev.Outcomes) != 1 || ev.Outcomes[0].Err != nil || !reflect.DeepEqual(ev.Outcomes[0].Result, want) {
 		t.Fatalf("child = %s; in process = %s", js(ev), js(want))
 	}
-	if !reflect.DeepEqual(want.Pending, []string{"e2e"}) || want.Requirements[2].Message != "nit:a.go True bob" {
+	if !reflect.DeepEqual(want.Pending, []string{"e2e"}) || want.Requirements[3].Message != "nit:a.go True bob" {
 		t.Errorf("result = %s", js(want))
 	}
 }
 
 // A script can't make the server hold an unbounded list of pending names:
-// reading more unfinished checks than a result may hold requirements is
-// its error, in the child as in this process.
+// only checks it asks for can be pending, and those are bounded with its
+// requirements; reads of any number of others hold nothing, in the child
+// as in this process.
 func TestChecksPendingBounded(t *testing.T) {
 	src := "def review(r):\n    for i in range(1001):\n        r.checks[\"c%d\" % i]\n    return []\n"
-	want := "review(r) read 1001 unfinished checks, over the limit of 1000"
-	if _, err := run(t, src, Input{}); err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("in process: %v", err)
+	if res, err := run(t, src, Input{}); err != nil || res.Pending != nil {
+		t.Errorf("in process: %q, %v", res.Pending, err)
 	}
 	ev := evalOne(t, testChild(t), src, Input{})
-	if len(ev.Outcomes) != 1 || ev.Outcomes[0].Err == nil || !strings.Contains(ev.Outcomes[0].Err.Error(), want) {
+	if len(ev.Outcomes) != 1 || ev.Outcomes[0].Err != nil || ev.Outcomes[0].Result.Pending != nil {
 		t.Errorf("child: %s", js(ev))
 	}
 	// Long names count as text.
-	long := "def review(r):\n    for i in range(900):\n        r.checks[(\"%d\" % i) + \"x\" * 1000]\n    return []\n"
+	long := "def review(r):\n    out = []\n    for i in range(900):\n        n = (\"%d\" % i) + \"x\" * 1000\n" +
+		"        r.checks[n]\n        out.append(check(n, per = \"review\"))\n    return out\n"
 	if _, err := run(t, long, Input{}); err == nil || !strings.Contains(err.Error(), "KiB of text") {
 		t.Errorf("long names: %v", err)
 	}
 	// Pending names are tidied.
-	res, err := Run(context.Background(), []byte("def review(r):\n    r.checks[\"a\\x1b[2J\"]\n    return []\n"), Input{ID: fmt.Sprint("R", 1)})
+	res, err := Run(context.Background(), []byte("def review(r):\n    r.checks[\"a\\x1b[2J\"]\n    return [check(\"a\\x1b[2J\", per = \"review\")]\n"), Input{ID: fmt.Sprint("R", 1)})
 	if err != nil || len(res.Pending) != 1 || res.Pending[0] != "a�[2J" {
 		t.Errorf("tidied pending = %q, %v", res.Pending, err)
 	}

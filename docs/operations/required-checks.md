@@ -95,7 +95,10 @@ with the inputs `request`, `checks` (a JSON list), `target` and `review`.
 The workflow sets `run-name: gitstack ${{ inputs.request }}`, which is how
 GitStack ties a run to its request, and each job runs only when `checks`
 lists it. GitStack deletes the branch once the request is done, cancelled
-or expired.
+or expired. A deletion that never reached GitHub (the mirror was down, or
+the server restarted) is caught by an hourly sweep, which lists each
+linked repo's `gitstack/ci/` branches and deletes those whose request is
+over, and those naming no request once they are a day old.
 
 A workflow needs no `push` trigger, and any it keeps must leave out
 `gitstack/ci/**`: a run a trigger started answers no request. The user

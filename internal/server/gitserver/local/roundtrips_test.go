@@ -40,5 +40,5 @@ func TestLandRoundTrips(t *testing.T) {
 	}
 	// Two of them raise the ready line to R1 (raiseReadyLine): its read,
 	// and the unit that moves it.
-	checkRoundTrips(t, "a land of R1 under R2 and R3", queries(), 20)
+	checkRoundTrips(t, "a land of R1 under R2 and R3", queries(), 19)
 }

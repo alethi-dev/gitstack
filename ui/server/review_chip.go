@@ -252,21 +252,14 @@ func chipRequiredChecksTone(agg *aggregate.Aggregate) string {
 	if caps.MirrorPending {
 		return "syncing"
 	}
-	var ciRequested bool
-	for _, t := range caps.LandTargets {
-		if t.ReviewID == agg.ReviewID {
-			ciRequested = t.CIRequested
-			break
-		}
-	}
-	lane, live, cancelled := chipLaneCI(agg)
+	lane, live := chipLaneCI(agg)
 	stack := chipOpenStack(agg)
 	top := stack[len(stack)-1]
-	unapproved := lane && top == agg.ReviewID && !live && (cancelled || !ciRequested)
+	unapproved := lane && top == agg.ReviewID && !live
 	switch {
 	case unapproved && (caps.CanApproveCI || !caps.CanWrite):
 		return "approval"
-	case ciRequested, caps.ChecksStarted, live:
+	case caps.ChecksStarted, live:
 		return "idle"
 	}
 	var missing, reported int
@@ -289,17 +282,13 @@ func chipRequiredChecksTone(agg *aggregate.Aggregate) string {
 
 // chipLaneCI mirrors laneCI.ts laneCIOf: whether the review is on a
 // contributor's lane or is a pull request's, and whether its CI approval
-// stands on (live) or was
-// cancelled on the latest tip.
-func chipLaneCI(agg *aggregate.Aggregate) (lane, live, cancelled bool) {
+// stands on the latest tip (live).
+func chipLaneCI(agg *aggregate.Aggregate) (lane, live bool) {
 	lane = strings.HasPrefix(agg.BranchName, "@") || agg.Origin == "github-pr"
 	a := agg.Capabilities.CIApproval
 	if a == nil || len(agg.Patchsets) == 0 {
-		return lane, false, false
+		return lane, false
 	}
 	tip := agg.Patchsets[len(agg.Patchsets)-1].TipSHA
-	if tip == "" || a.Tip != tip {
-		return lane, false, false
-	}
-	return lane, a.CancelledBy == "", a.CancelledBy != ""
+	return lane, tip != "" && a.Tip == tip && a.CancelledBy == ""
 }

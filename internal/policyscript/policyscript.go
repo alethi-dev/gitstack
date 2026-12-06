@@ -324,8 +324,9 @@ type Result struct {
 	// Prints is what the script printed, top-level code first.
 	Prints []string `json:"prints,omitempty"`
 	// Pending are the checks review(r) read that had not finished
-	// (CheckResult.Finished false): the verdict is provisional until they
-	// do.
+	// (CheckResult.Finished false) and that the run asks for per review:
+	// the verdict is provisional until they do. A read of a check the run
+	// never asks for per review can't be answered, so it is not pending.
 	Pending []string `json:"pending,omitempty"`
 	// OwnersBypass is the script's OWNERS_BYPASS; nil when it sets none
 	// (the default, true).

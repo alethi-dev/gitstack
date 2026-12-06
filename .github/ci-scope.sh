@@ -22,11 +22,16 @@
 #     GitHub's main is at the landed commit): the newest main commit whose
 #     push(p) run succeeded. Not the parent: GitStack cancels an older main
 #     commit's request once a newer land asks again, so the parent may
-#     never have been tested. push(p) asks for every Go job, so a succeeded
-#     run either tested its tree, reused a run of the same tree (below), or
-#     skipped by this same rule, and everything up to that commit is
-#     covered. Runs by hand don't count, since they may list fewer checks,
-#     and neither do scheduled runs, which skip the Go jobs.
+#     never have been tested. Only a run whose every job in full_jobs
+#     concluded success counts: push(p) asks for all of them, but a later
+#     request for the same commit (auto-revert asking again for the checks
+#     that failed) lists fewer, and its run succeeds with the rest skipped.
+#     GitStack dispatches only the full request on main, and this check
+#     keeps a partial run from ever counting. A counted run either tested
+#     its tree, reused a run of the same tree (below), or skipped by this
+#     same rule, so everything up to that commit is covered. Runs by hand
+#     don't count, since they may list fewer checks, and neither do
+#     scheduled runs, which skip the Go jobs.
 # Anything else, including any failure below, prints code=true. So do
 # schedule runs, a run by hand on main, and every re-run (run attempt 2
 # and up): a re-run is asked to test the commit, such as GitStack's
@@ -80,6 +85,37 @@ tested_steps() {
 	esac
 }
 
+# full_jobs are the jobs main's push(p) asks for (.gitstack/policy.star),
+# as a JSON list: a run of main counts as the base above only when each
+# of them concluded success, never skipped.
+full_jobs='["build-and-test", "integration", "lint", "git-probes", "e2e"]'
+
+# full_run succeeds when run $1's latest attempt concluded every job in
+# full_jobs with success. Needs GH_TOKEN with actions: read.
+full_run() {
+	local ok
+	ok=$(gh api "repos/${GITHUB_REPOSITORY:-}/actions/runs/$1/jobs?per_page=100" \
+		--jq "[.jobs[] | select(.conclusion == \"success\") | .name] as \$passed
+			| ${full_jobs} | all(.[]; . as \$j | any(\$passed[]; . == \$j))") || return 1
+	[ "$ok" = true ]
+}
+
+# tested_base prints the head commit of the newest succeeded push(p) run on
+# main that ran every job in full_jobs, or nothing.
+tested_base() {
+	local runs id sha
+	runs=$(gh run list --repo "${GITHUB_REPOSITORY:-}" --workflow ci.yml \
+		--branch main --event workflow_dispatch --status success --limit 50 --json databaseId,headSha,displayTitle \
+		--jq '.[] | select(.displayTitle | startswith("gitstack ")) | "\(.databaseId) \(.headSha)"') || return 0
+	while read -r id sha; do
+		[ -n "$id" ] || continue
+		if full_run "$id"; then
+			echo "$sha"
+			return 0
+		fi
+	done <<<"$runs"
+}
+
 # tested_run prints the URL of a succeeded run that tested HEAD's exact tree
 # (see --reuse-tested-tree above), or nothing. It looks at the newest 100
 # succeeded runs, a few days of lands. Needs GH_TOKEN with actions: read.
@@ -113,11 +149,9 @@ case "${GITHUB_EVENT_NAME:-}:${GITHUB_REF:-}:${GITSTACK_TARGET:-}" in
 workflow_dispatch:refs/heads/main:push)
 	# Needs GH_TOKEN with actions: read. A push(p) run's name is
 	# "gitstack <request>"; a run by hand keeps the workflow's.
-	if ! base=$(gh run list --repo "${GITHUB_REPOSITORY:-}" --workflow ci.yml \
-		--branch main --event workflow_dispatch --status success --limit 50 --json headSha,displayTitle \
-		--jq '[.[] | select(.displayTitle | startswith("gitstack "))][0].headSha // ""') ||
-		[ -z "$base" ]; then
-		echo "no succeeded push(p) run on main found; running everything"
+	base=$(tested_base)
+	if [ -z "$base" ]; then
+		echo "no succeeded full push(p) run on main found; running everything"
 		base=
 	elif ! git merge-base --is-ancestor "$base" HEAD; then
 		echo "last tested commit ${base} is not behind HEAD; running everything"

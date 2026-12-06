@@ -503,22 +503,6 @@ func (w lazyWriter) LandJournal(ctx context.Context, id string) ([]byte, error) 
 	return rw.LandJournal(ctx, id)
 }
 
-func (w lazyWriter) CIRequest(ctx context.Context, reviewID string) (string, error) {
-	rw, err := w.records.writer()
-	if err != nil {
-		return "", err
-	}
-	return rw.CIRequest(ctx, reviewID)
-}
-
-func (w lazyWriter) CIRequests(ctx context.Context) (map[string]string, error) {
-	rw, err := w.records.writer()
-	if err != nil {
-		return nil, err
-	}
-	return rw.CIRequests(ctx)
-}
-
 func (w lazyWriter) SaveReview(ctx context.Context, r *store.Review, oldVersion string) (string, error) {
 	rw, err := w.records.writer()
 	if err != nil {
@@ -610,22 +594,6 @@ func (w lazyWriter) DeleteLandJournal(ctx context.Context, id string) error {
 		return err
 	}
 	return rw.DeleteLandJournal(ctx, id)
-}
-
-func (w lazyWriter) SetCIRequest(ctx context.Context, reviewID, tip, prevTip string) error {
-	rw, err := w.records.writer()
-	if err != nil {
-		return err
-	}
-	return rw.SetCIRequest(ctx, reviewID, tip, prevTip)
-}
-
-func (w lazyWriter) DropCIRequest(ctx context.Context, reviewID, tip string) error {
-	rw, err := w.records.writer()
-	if err != nil {
-		return err
-	}
-	return rw.DropCIRequest(ctx, reviewID, tip)
 }
 
 func (w lazyWriter) RecordedBranch(ctx context.Context, branch string) (store.RecordedBranch, error) {

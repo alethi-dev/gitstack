@@ -1951,7 +1951,7 @@ describe("ActionPanel — Land menu (land a lower part of the stack)", () => {
     expect(r5.querySelector("button")).not.toBeNull();
   });
 
-  it("offers Run CI on an untested lower prefix and shows the request", async () => {
+  it("offers Run CI on an untested lower prefix and shows its checks running", async () => {
     const untested = {
       ...(capsAuthorOpenNoLgtm as Capabilities),
       can_land: false,
@@ -1977,8 +1977,11 @@ describe("ActionPanel — Land menu (land a lower part of the stack)", () => {
     } as Capabilities;
     const requested = {
       ...untested,
+      land_blocked_by: "checks_pending",
       land_targets: untested.land_targets!.map((t) =>
-        t.review_id === "R4" ? { ...t, ci_requested: true } : t,
+        t.review_id === "R4"
+          ? { ...t, land_blocked_by: "checks_pending", checks_state: "pending", can_run_ci: false }
+          : t,
       ),
     } as Capabilities;
     const fetchMock = vi.fn().mockResolvedValueOnce(
@@ -1992,7 +1995,7 @@ describe("ActionPanel — Land menu (land a lower part of the stack)", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
     // The revalidation after the request returns the aggregate with the
-    // server's ci_requested.
+    // requested checks running.
     const store = createStore({
       fetcher: () =>
         Promise.resolve(
@@ -2028,7 +2031,7 @@ describe("ActionPanel — Land menu (land a lower part of the stack)", () => {
         expect.objectContaining({ method: "POST" }),
       );
     });
-    await waitFor(() => expect(row()).toHaveTextContent("CI requested"));
+    await waitFor(() => expect(row()).toHaveTextContent("Checks running"));
     expect(row().querySelector('[data-action="run-ci"]')).toBeNull();
   });
 
@@ -2058,8 +2061,11 @@ describe("ActionPanel — Land menu (land a lower part of the stack)", () => {
     } as Capabilities;
     const requested = {
       ...untested,
+      land_blocked_by: "checks_pending",
       land_targets: untested.land_targets!.map((t) =>
-        t.review_id === "R4" ? { ...t, ci_requested: true } : t,
+        t.review_id === "R4"
+          ? { ...t, land_blocked_by: "checks_pending", checks_state: "pending", can_run_ci: false }
+          : t,
       ),
     } as Capabilities;
     const fetchMock = vi
@@ -2074,10 +2080,20 @@ describe("ActionPanel — Land menu (land a lower part of the stack)", () => {
     const store = createStore({
       fetcher: () =>
         Promise.resolve(
-          new Response(JSON.stringify(midStackAgg("R4", requested)), {
-            status: 200,
-            headers: { "content-type": "application/json", ETag: '"after"' },
-          }),
+          new Response(
+            JSON.stringify({
+              ...midStackAgg("R4", requested),
+              checks: {
+                state: "pending",
+                required: [{ name: "ci", state: "running" }],
+                optional: [],
+              },
+            }),
+            {
+              status: 200,
+              headers: { "content-type": "application/json", ETag: '"after"' },
+            },
+          ),
         ),
       sse: stubSSE,
     });
@@ -2106,9 +2122,9 @@ describe("ActionPanel — Land menu (land a lower part of the stack)", () => {
       );
     });
     await waitFor(() =>
-      expect(screen.getByTestId("status-headline")).toHaveTextContent("CI requested"),
+      expect(screen.getByTestId("status-headline")).not.toHaveTextContent("Untested"),
     );
-    // Once requested, what is left clears on its own: auto-merge.
+    // Once the checks run, what is left clears on its own: auto-merge.
     expect(action("bar-run-ci")).toBeNull();
     expect(screen.getByTestId("automerge-toggle")).toBeInTheDocument();
   });

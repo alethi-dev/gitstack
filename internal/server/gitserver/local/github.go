@@ -24,10 +24,9 @@ import (
 )
 
 // The GitHub operations wrap the git half of githubapp's mirror, pull and
-// prune code and the CI request records cirun used to keep, taking the repo
-// lock where the app took it before: pull, prune, the branch-delete follow
-// and a CI request run under it; a mirror push and the CI request reads and
-// drops never did.
+// prune code, taking the repo lock where the app took it before: pull,
+// prune and the branch-delete follow run under it; a mirror push never
+// did.
 
 var _ gitserver.GitHub = (*Server)(nil)
 

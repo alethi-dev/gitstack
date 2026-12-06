@@ -340,20 +340,8 @@ func (s *Server) reconcileRepoChecks(ctx context.Context, rec *registry.Repo, on
 			errs = append(errs, fmt.Errorf("branch %s: %w", branch, err))
 		}
 	}
-	// On-demand CI runs (gs review ci) report on tips that are no forge
-	// branch head; re-pull those by SHA, which GitHub resolves even once the
-	// CI branch is gone.
-	requested, err := s.github.CIRequests(ctx, repo)
-	if err != nil {
-		errs = append(errs, err)
-	}
-	for reviewID, tip := range requested {
-		if err := s.ghPoller.SyncChecksForRef(ctx, *rec, tip); err != nil {
-			errs = append(errs, fmt.Errorf("ci request %s: %w", reviewID, err))
-		}
-	}
-	// So do the auto-revert watcher's: the base-branch commits it re-ran or
-	// probed sit below the branch head.
+	// The auto-revert watcher's commits sit below the branch head: the
+	// base-branch commits it re-ran or probed are re-pulled by SHA.
 	for _, sha := range s.autorevertWatched(ctx, rec) {
 		if err := s.ghPoller.SyncChecksForRef(ctx, *rec, sha); err != nil {
 			errs = append(errs, fmt.Errorf("auto-revert %s: %w", sha, err))

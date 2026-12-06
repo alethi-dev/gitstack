@@ -106,7 +106,8 @@ def push(p):
     script drops a running check, and no other review still needs it,
     GitStack cancels the run and the check leaves the review.
 12. **Provisional verdicts are tracked by the engine.** If `review(r)`
-    read a check that hasn't finished, the verdict is provisional: the bar
+    read a check that hasn't finished and that it asks for per review, the
+    verdict is provisional: the bar
     reads "Waiting on triage", and the popover leads with that and lists
     the current needs under "Needs now". A land that meets the current needs still goes
     through.
@@ -517,6 +518,13 @@ On top of the current stack, landing as one batch:
   replace the result its base judges it by. Advisory findings show on
   the findings list marked `advisory` and never block, and Rerun takes
   `?builder=` so an advisory row reruns only its own builder.
+- The base script reads only the checks it asks for itself, so a read of
+  a name its run never asks for per review (2026-12-05) is never pending:
+  no result can answer it, and the verdict would wait forever. It still
+  reads as state `none`. When a run asks a builder for a check that the
+  no-`r.checks` run didn't (a `check()` made only once another check
+  reported), `r.checks` is read again with that builder too and the
+  script runs once more.
 - A GitHub builder's workflow posts labels and findings with its run's
   GitHub Actions OIDC token, audience the server's URL, never a builder
   token (2026-12-05). A token stored as an Actions secret reached every

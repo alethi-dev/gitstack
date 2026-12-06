@@ -114,8 +114,7 @@ func TestApplyLandTargetChecks(t *testing.T) {
 }
 
 // Only a target blocked by checks_missing below the branch head of a mirrored
-// repo can run CI; a request for the target's exact tip reads as requested,
-// and one for an older tip does not.
+// repo can run CI.
 func TestApplyLandTargetCI(t *testing.T) {
 	missing, lgtm := "checks_missing", "no_lgtm"
 	orig := []LandTarget{
@@ -129,13 +128,11 @@ func TestApplyLandTargetCI(t *testing.T) {
 		{ReviewID: "R3", TipSHA: "t3"}, {ReviewID: "R4", TipSHA: "t4"},
 	}}
 	caps := Capabilities{LandTargets: orig}
-	caps.ApplyLandTargetCI(m, true, map[string]string{"R3": "t3", "R1": "old"})
-	want := map[string][2]bool{ // review id -> {CanRunCI, CIRequested}
-		"R4": {false, false}, "R3": {true, true}, "R2": {false, false}, "R1": {true, false},
-	}
+	caps.ApplyLandTargetCI(m, true)
+	want := map[string]bool{"R4": false, "R3": true, "R2": false, "R1": true}
 	for _, got := range caps.LandTargets {
-		if w := want[got.ReviewID]; got.CanRunCI != w[0] || got.CIRequested != w[1] {
-			t.Errorf("%s: can_run_ci=%v ci_requested=%v; want %v %v", got.ReviewID, got.CanRunCI, got.CIRequested, w[0], w[1])
+		if got.CanRunCI != want[got.ReviewID] {
+			t.Errorf("%s: can_run_ci=%v; want %v", got.ReviewID, got.CanRunCI, want[got.ReviewID])
 		}
 	}
 	if orig[1].CanRunCI {
@@ -143,7 +140,7 @@ func TestApplyLandTargetCI(t *testing.T) {
 	}
 
 	unmirrored := Capabilities{LandTargets: orig}
-	unmirrored.ApplyLandTargetCI(m, false, nil)
+	unmirrored.ApplyLandTargetCI(m, false)
 	for _, got := range unmirrored.LandTargets {
 		if got.CanRunCI {
 			t.Errorf("%s: can_run_ci without a GitHub mirror", got.ReviewID)

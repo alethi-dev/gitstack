@@ -94,7 +94,6 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		{"Counters", testCounters},
 		{"CountersContention", testCountersContention},
 		{"LandJournals", testLandJournals},
-		{"CIRequests", testCIRequests},
 		{"RecordedManifestCAS", testRecordedManifestCAS},
 		{"CatchupFailures", testCatchupFailures},
 		{"PushRows", testPushRows},
@@ -1438,66 +1437,6 @@ func testLandJournals(t *testing.T, f Fixture) {
 	}
 }
 
-func testCIRequests(t *testing.T, f Fixture) {
-	ctx := context.Background()
-	tip1, tip2, tip3 := f.Commit(t), f.Commit(t), f.Commit(t)
-	set := func(id, tip, prev string) error {
-		return store.Apply(ctx, f.Handle, func(w store.Writer) error { return w.SetCIRequest(ctx, id, tip, prev) })
-	}
-	drop := func(id, tip string) error {
-		return store.Apply(ctx, f.Handle, func(w store.Writer) error { return w.DropCIRequest(ctx, id, tip) })
-	}
-	if tip, err := f.Handle.CIRequest(ctx, "R1"); err != nil || tip != "" {
-		t.Fatalf("CIRequest before any = %q, %v", tip, err)
-	}
-	if err := set("R1", tip1, ""); err != nil {
-		t.Fatal(err)
-	}
-	if err := set("R2", tip3, ""); err != nil {
-		t.Fatal(err)
-	}
-	// prevTip is a compare and swap.
-	if err := set("R1", tip2, ""); !errors.Is(err, store.ErrContention) {
-		t.Errorf("create over an existing request: err = %v, want ErrContention", err)
-	}
-	if err := set("R1", tip2, tip3); !errors.Is(err, store.ErrContention) {
-		t.Errorf("move from the wrong tip: err = %v, want ErrContention", err)
-	}
-	if err := set("R1", tip2, tip1); err != nil {
-		t.Fatal(err)
-	}
-	if tip, err := f.Handle.CIRequest(ctx, "R1"); err != nil || tip != tip2 {
-		t.Errorf("CIRequest(R1) = %q, %v; want %s", tip, err, tip2)
-	}
-	all, err := f.Handle.CIRequests(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(all) != 2 || all["R1"] != tip2 || all["R2"] != tip3 {
-		t.Errorf("CIRequests = %v", all)
-	}
-	// DropCIRequest is a compare and delete by tip: a request for a newer
-	// tip stays.
-	if err := drop("R1", tip1); !errors.Is(err, store.ErrContention) {
-		t.Errorf("drop R1's request by an older tip: err = %v, want ErrContention", err)
-	}
-	if tip, _ := f.Handle.CIRequest(ctx, "R1"); tip != tip2 {
-		t.Errorf("a refused drop changed R1's request to %q", tip)
-	}
-	if err := drop("R1", tip2); err != nil {
-		t.Fatal(err)
-	}
-	if tip, err := f.Handle.CIRequest(ctx, "R1"); err != nil || tip != "" {
-		t.Errorf("CIRequest(R1) after drop = %q, %v", tip, err)
-	}
-	if err := drop("R1", tip2); !errors.Is(err, store.ErrContention) {
-		t.Errorf("drop a request that is gone: err = %v, want ErrContention", err)
-	}
-	if _, err := f.Handle.CIRequest(ctx, "bogus"); err == nil {
-		t.Error("read a CI request for a malformed review id")
-	}
-}
-
 // Units of work.
 
 func testApplyGroups(t *testing.T, f Fixture) {
@@ -1611,8 +1550,6 @@ func testApplyRefusesHandle(t *testing.T, f Fixture) {
 		inside("ListReviewRecords", err)
 		_, err = h.UserOps(ctx, "R1", authorA)
 		inside("UserOps", err)
-		_, err = h.CIRequests(ctx)
-		inside("CIRequests", err)
 		_, err = h.BranchDescriptions(ctx)
 		inside("BranchDescriptions", err)
 		inside("nested Apply", store.Apply(ctx, h, func(store.Writer) error { return nil }))
@@ -1685,10 +1622,6 @@ func testClosedHandle(t *testing.T, f Fixture) {
 	closed("LandJournals", err)
 	_, err = h.LandJournal(ctx, "x")
 	closed("LandJournal", err)
-	_, err = h.CIRequest(ctx, "R1")
-	closed("CIRequest", err)
-	_, err = h.CIRequests(ctx)
-	closed("CIRequests", err)
 	_, err = store.AllocateReviewID(ctx, h)
 	closed("AllocateReviewID", err)
 }

@@ -2,6 +2,7 @@ package ulid
 
 import (
 	"testing"
+	"time"
 )
 
 func TestNewIsValidFormat(t *testing.T) {
@@ -51,5 +52,20 @@ func TestValidAcceptsCanonicalForm(t *testing.T) {
 	canonical := "01HPABCDEFGHJKMNPQRSTVWXYZ"
 	if !Valid(canonical) {
 		t.Errorf("Valid(%q) = false", canonical)
+	}
+}
+
+func TestTime(t *testing.T) {
+	before := time.Now().Truncate(time.Millisecond)
+	u, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := Time(u)
+	if !ok || got.Before(before) || got.After(time.Now()) {
+		t.Fatalf("Time(%s) = %s %v, want about %s", u, got, ok, before)
+	}
+	if _, ok := Time("R7"); ok {
+		t.Fatal("Time of a review id answered a time")
 	}
 }

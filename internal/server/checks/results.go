@@ -154,20 +154,3 @@ func (s *Store) ResultsForRequests(ctx context.Context, ids []string) (map[strin
 	}
 	return out, nil
 }
-
-// RequestOf answers "is this result from a run GitStack requested" for c,
-// a check reported on repoID: the request whose result is c (same commit,
-// check name and integration, and the same run when c names one), false
-// when c answers no request. A check the GitHub mirror reported
-// (GitHubIntegration) answers a GitHub builder's request.
-func (s *Store) RequestOf(ctx context.Context, repoID string, c Check) (string, bool, error) {
-	id, err := s.q.RequestOfCheck(ctx, db.RequestOfCheckParams{RepoID: repoID, CommitSHA: c.CommitSHA, CheckName: c.CheckName,
-		Integration: c.Integration, ExternalID: c.ExternalID})
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, err
-	}
-	return id, true, nil
-}

@@ -322,13 +322,18 @@ def review(r):
 
 ## Provisional verdicts
 
-When `review(r)` reads a check that hasn't finished (`state` is `none`,
-`requested` or `running`), the verdict is provisional: the review's status
+When `review(r)` reads a check that it asks for per review and that hasn't
+finished (`state` is `none`, `requested` or `running`), the verdict is
+provisional: the review's status
 is "Waiting on triage", and the status popover lists the current needs under
 "Needs now". `gs push` prints `waiting on triage`, and `gs push --wait`
 waits for the result. When the result arrives, GitStack runs the script
 once more and the verdict follows. A land that meets the current needs
 still goes through.
+
+`r.checks` holds only the checks the base branch's script asks for itself.
+Reading any other name gives `state` `none` and never makes the verdict
+provisional, since nothing can answer it.
 
 ## Advisory checks
 

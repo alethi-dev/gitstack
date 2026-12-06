@@ -5,15 +5,12 @@ import (
 	"strings"
 )
 
-// CIBranchPrefix is the GitHub branch namespace for on-demand review CI runs.
-// GitHub CI runs only on pushed branch heads, and a stack's branch head is
-// its top review, so a lower review's tip is never tested unless it is
-// pushed on its own. A CI request pushes that tip to
-// refs/heads/gitstack/ci/<review-id> on the mirror, where the repo's
-// on-push workflows pick it up.
+// CIBranchPrefix is the GitHub branch namespace GitHub Actions check
+// requests run on: refs/heads/gitstack/ci/<request id> on the mirror holds
+// exactly the commit a request tests
+// (docs/design/2026-12-05-policy-star-checks.md, Request and result).
 //
-// These branches exist only on GitHub. The forge tracks each request in
-// the review store (never as a ref under refs/heads), refuses user pushes into
+// These branches exist only on GitHub. The forge refuses user pushes into
 // this namespace (the push hook, git side), never pulls it back from
 // GitHub, and keeps it out of the per-ref mirror health rows, so it never
 // reads as a user branch or a mirror divergence.
@@ -75,31 +72,6 @@ type GitHub interface {
 	// forge's copy loses nothing, and returns the outcome
 	// (BranchDeleteDeleted or the reason it was kept).
 	FollowBranchDelete(ctx context.Context, req FollowBranchDeleteRequest) (string, error)
-	// RequestCI records a CI request for the review's latest tip, the tip
-	// the app then pushes to CIBranchPrefix+reviewID through its mirror
-	// queue. It refuses (*Refusal) a review that is not open (not_open),
-	// is PR-synced (pr_ci) or on a lane (lane_ci), or is its branch's head
-	// (ci_branch_head).
-	RequestCI(ctx context.Context, repo RepoID, reviewID string) (CIRequest, error)
-	// RequestLandCI is RequestCI for a contributor's lane, whose code
-	// reaches GitHub before it lands only when a writer lets it: their
-	// land asks for it when the lane's required checks have not run, and
-	// so does their approval of the lane's CI on its tip. A pull request's
-	// review is approved the same way. Unlike RequestCI it takes a lane's
-	// or a pull request's review, and never refuses its branch head, which
-	// no mirror carries. A tip other than "" must be the review's
-	// latest, or it refuses tip_moved: an approval covers the tip the
-	// writer saw, never a patchset pushed after it.
-	RequestLandCI(ctx context.Context, repo RepoID, reviewID, tip string) (CIRequest, error)
-	// CIRequests lists the recorded CI requests: review id to tip.
-	CIRequests(ctx context.Context, repo RepoID) (map[string]string, error)
-	// StaleCIRequests lists the recorded requests whose review is gone,
-	// closed, or has a newer patchset: review id to the stale tip.
-	StaleCIRequests(ctx context.Context, repo RepoID) (map[string]string, error)
-	// DropCIRequest forgets reviewID's request if it is still at sha. It
-	// is a compare-and-delete that takes no repo lock, so it is safe to
-	// call while an operation on the repo is in flight.
-	DropCIRequest(ctx context.Context, repo RepoID, reviewID, sha string) error
 }
 
 // PullRequests materializes GitHub pull requests as reviews. Each call is
@@ -367,16 +339,6 @@ const (
 	BranchDeleteKeptUnverified  = "tip GitHub deleted is not on the forge and cannot be fetched now"
 	BranchDeleteKeptError       = "error"
 )
-
-// CIRequest is a recorded CI request.
-type CIRequest struct {
-	ReviewID string
-	// Branch is the review's branch.
-	Branch string
-	TipSHA string
-	// Already reports that this exact tip was requested before.
-	Already bool
-}
 
 // PullRequestFacts is the app's projection of a GitHub pull request: what
 // MaterializePR reads of it.

@@ -278,17 +278,6 @@ describe("lane CI status", () => {
     const caps = maintainer({
       can_approve_ci: true,
       ci_approval: approvedBy(2, { cancelled_by: "bob" }),
-      // The land's CI request outlives the cancel; the cancel decides.
-      land_targets: [
-        {
-          review_id: "R5",
-          title: "",
-          review_count: 1,
-          can_land: false,
-          land_blocked_by: "checks_missing",
-          ci_requested: true,
-        },
-      ],
     });
     const s = status(caps, cancelled);
     expect(s.headline).toBe("CI not approved");
@@ -308,22 +297,6 @@ describe("lane CI status", () => {
     const s = status(maintainer({ can_land: true, ci_approval: approvedBy(2) }), passed);
     expect(s.headline).toBe("Approved");
     expect(s.checks.note).toBe("CI approved by bob on patch 2 (3f9c2a1).");
-  });
-
-  it("a land's CI request with no approval still reads CI requested", () => {
-    const caps = maintainer({
-      land_targets: [
-        {
-          review_id: "R5",
-          title: "",
-          review_count: 1,
-          can_land: false,
-          land_blocked_by: "checks_missing",
-          ci_requested: true,
-        },
-      ],
-    });
-    expect(status(caps, notRun).headline).toBe("CI requested");
   });
 
   it("a lower review of a lane stack reads Untested for everyone", () => {

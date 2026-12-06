@@ -71,23 +71,4 @@ func TestResultsAnswerTheirRequest(t *testing.T) {
 	if tr := by[req.ID][1]; tr.Outcome != checks.OutcomePass {
 		t.Fatalf("triage after the deadline = %+v", tr)
 	}
-
-	// The checks table's row of the same run answers the request; another
-	// run's, or another builder's, does not.
-	for _, tc := range []struct {
-		c    checks.Check
-		want bool
-	}{
-		{checks.Check{CommitSHA: "aaa", Integration: "01BK", CheckName: "triage", ExternalID: "run-1"}, true},
-		{checks.Check{CommitSHA: "aaa", Integration: "01BK", CheckName: "triage"}, true},
-		{checks.Check{CommitSHA: "aaa", Integration: "01BK", CheckName: "triage", ExternalID: "run-2"}, false},
-		{checks.Check{CommitSHA: "aaa", Integration: "01OTHER", CheckName: "triage", ExternalID: "run-1"}, false},
-		{checks.Check{CommitSHA: "aaa", Integration: checks.GitHubIntegration, CheckName: "triage"}, false},
-		{checks.Check{CommitSHA: "bbb", Integration: "01BK", CheckName: "triage"}, false},
-	} {
-		id, ok, err := s.RequestOf(ctx, repoID, tc.c)
-		if err != nil || ok != tc.want || (ok && id != req.ID) {
-			t.Errorf("RequestOf(%+v) = %q %v %v, want %v", tc.c, id, ok, err, tc.want)
-		}
-	}
 }

@@ -10,7 +10,6 @@ import type {
   Capabilities,
   CheckRow,
   LandApproval,
-  LandTarget,
   PolicyNeed,
   PolicySource,
   ReviewFinding,
@@ -398,9 +397,6 @@ function checksOf(
     };
   }
   // missing: no required check has reported on this tip, or not all of them.
-  const self: LandTarget | undefined = (caps.land_targets ?? []).find(
-    (t) => t.review_id === reviewId,
-  );
   // GitHub does not have the tip yet; CI cannot report until the push lands.
   if (caps.mirror_pending) {
     return {
@@ -417,7 +413,7 @@ function checksOf(
   // the land started before still counts.
   const lane = laneCIOf(agg, caps);
   const isTop = openStack(agg, reviewId).at(-1) === reviewId;
-  const unapproved = lane.lane && isTop && !lane.live && (lane.cancelled || !self?.ci_requested);
+  const unapproved = lane.lane && isTop && !lane.live;
   if (unapproved && caps.can_approve_ci) {
     return {
       ...base,
@@ -440,9 +436,6 @@ function checksOf(
       next: "Waiting on maintainer",
       missingWord: "not run",
     };
-  }
-  if (self?.ci_requested) {
-    return { ...base, tone: "idle", mix: false, summary: "CI requested", next: "CI requested" };
   }
   // GitStack can start the checks on this tip (the policy's dispatch
   // workflow), so nothing reporting is not a dead end.

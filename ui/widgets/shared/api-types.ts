@@ -320,12 +320,10 @@ export interface LandTarget {
   // "pending", "missing", "disabled"), and the failing check names.
   checks_state?: string;
   failing_checks?: string[];
-  // On-demand CI for the target's tip. can_run_ci: blocked only because no
-  // checks reported, the tip is not the branch head, and the repo mirrors to
-  // GitHub, so POST .../reviews/{id}/ci can run CI on it. ci_requested: a CI
-  // run was already requested for this exact tip.
+  // On-demand CI for the target's tip: blocked only because no checks
+  // reported, the tip is not the branch head, and the repo mirrors to
+  // GitHub, so POST .../reviews/{id}/ci can run CI on it.
   can_run_ci?: boolean;
-  ci_requested?: boolean;
 }
 
 // Loosely typed: the Go side is *manifest.Manifest. Plan 4 never reads

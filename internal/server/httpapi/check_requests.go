@@ -24,9 +24,9 @@ import (
 // check_requests row (cirequests), sent and cancelled by the ci-deliver
 // job with the retries, signatures and SSRF rules of build requests, and
 // the check-deadlines job marks a listed check that has not reported by
-// the builder's timeout as an error. Nothing calls RequestChecks yet: the
-// planner that compares what policy.star wants with what is requested
-// does, in a later stack.
+// the builder's timeout as an error. The check planner (check_planner.go)
+// calls RequestChecks with what policy.star wants and is not yet asked
+// for.
 
 // ErrCheckRequest is a request RequestChecks refuses, with why.
 type ErrCheckRequest struct{ Msg string }
@@ -280,12 +280,13 @@ const checkRefWait = 20 * time.Second
 const defaultBranchAttempts = 2
 
 // checkRunBranch is the branch a GitHub builder's request r is dispatched
-// on, once GitHub holds r's commit there. A push of rec's default branch
-// runs on that branch itself when GitHub's copy of it is at r's commit
-// (onDefaultBranch): the run is then a run of the default branch like any
-// other, which is what a deploy gate or a cache kept for that branch
-// looks for. Every other request, and a push of a default branch that has
-// moved on, runs on its own branch, gitstack/ci/<request> (pushCheckRef).
+// on, once GitHub holds r's commit there. The full run of a push of rec's
+// default branch runs on that branch itself when GitHub's copy of it is at
+// r's commit (onDefaultBranch): the run is then a run of the default
+// branch like any other, which is what a deploy gate or a cache kept for
+// that branch looks for. Every other request, a partial one of that push
+// among them, and a push of a default branch that has moved on, runs on
+// its own branch, gitstack/ci/<request> (pushCheckRef).
 func (s *Server) checkRunBranch(ctx context.Context, rec *registry.Repo, r cirequests.CheckRequest) (string, error) {
 	on, err := s.onDefaultBranch(ctx, rec, r)
 	switch {
@@ -297,19 +298,23 @@ func (s *Server) checkRunBranch(ctx context.Context, rec *registry.Repo, r cireq
 	return githubapp.CheckRequestBranch(r.ID), s.pushCheckRef(ctx, rec, r)
 }
 
-// onDefaultBranch answers whether r, a push of rec's default branch,
-// runs on that branch: the forge's branch is still at r's commit and the
-// mirror confirmed GitHub's copy is there too. While the mirror's push of
-// the commit is on its way it waits up to checkRefWait, then answers an
-// error so the delivery is retried, for defaultBranchAttempts attempts.
-// It answers false when r is not such a push, the branch moved on, the
-// mirror's last push of it failed with none of the commit queued, or the
-// attempts ran out: r then runs on its own branch. The run's head commit
-// is checked again when its results come back (recordActionsResult), so
-// a land between this answer and the dispatch never passes r.
+// onDefaultBranch answers whether r, the full run of a push of rec's
+// default branch (fullPushRequest), runs on that branch: the forge's
+// branch is still at r's commit and the mirror confirmed GitHub's copy is
+// there too. While the mirror's push of the commit is on its way it waits
+// up to checkRefWait, then answers an error so the delivery is retried,
+// for defaultBranchAttempts attempts. It answers false when r is not such
+// a push, the branch moved on, the mirror's last push of it failed with
+// none of the commit queued, or the attempts ran out: r then runs on its
+// own branch. The run's head commit is checked again when its results
+// come back (recordActionsResult), so a land between this answer and the
+// dispatch never passes r.
 func (s *Server) onDefaultBranch(ctx context.Context, rec *registry.Repo, r cirequests.CheckRequest) (bool, error) {
 	if r.Target != connect.TargetPush || r.Ref != "refs/heads/"+rec.BaseBranch() || s.git == nil || s.repos == nil || s.mirror == nil {
 		return false, nil
+	}
+	if full, err := s.fullPushRequest(ctx, r); err != nil || !full {
+		return false, err
 	}
 	wait, cancel := context.WithTimeout(ctx, cmp.Or(s.checkRefWaitFor, checkRefWait))
 	defer cancel()
@@ -351,6 +356,27 @@ func (s *Server) onDefaultBranch(ctx context.Context, rec *registry.Repo, r cire
 // defaultBranchPoll is how often onDefaultBranch reads the mirror's
 // status of the default branch while it waits.
 const defaultBranchPoll = 250 * time.Millisecond
+
+// fullPushRequest answers whether r, a push request, is its builder's
+// first request for its push: the one push(p)'s evaluation sent, which
+// lists every check push(p) asked that builder for. Any later request for
+// the same ref and commit lists only some of them: auto-revert asking
+// again for the checks that failed, or a rerun. A run of such a request
+// reports success with the other checks skipped, so on the default branch
+// it would read as a full pass to whatever trusts a passing run of that
+// branch (a deploy gate, ci-scope.sh's base); it runs on its own branch
+// instead. Unsure (more requests than one read lists) is false.
+func (s *Server) fullPushRequest(ctx context.Context, r cirequests.CheckRequest) (bool, error) {
+	reqs, err := s.ciRequests.CheckRequestsForTarget(ctx, r.IntegrationID, connect.TargetPush, "", r.SHA, r.Ref)
+	if err != nil {
+		return false, err
+	}
+	if len(reqs) == 0 || len(reqs) >= cirequests.TargetRequestsMax {
+		return false, nil
+	}
+	// Newest first: r is full when it is the oldest.
+	return reqs[len(reqs)-1].ID == r.ID, nil
+}
 
 // pushCheckRef has the GitHub mirror hold r's commit on r's own branch,
 // gitstack/ci/<request> (githubapp.CheckRequestRef), and answers nil once
@@ -420,14 +446,20 @@ const checkDeadlineBatch = 100
 // StartCheckDeadlines runs the job that marks, once a check request's
 // deadline passes, every check it lists that has not reported a result as
 // an error (checks.OutcomeError). A cancelled request is marked without
-// errors: its checks left the review. No-op without the queue.
+// errors: its checks left the review. It also sweeps GitHub's
+// gitstack/ci/ branches whose request is over (sweepCheckBranches). No-op
+// without the queue.
 func (s *Server) StartCheckDeadlines(ctx context.Context) {
 	if s.ciRequests == nil || s.checkResults() == nil {
 		return
 	}
 	s.jobRunner().Start(ctx, jobs.Job{
 		Name: "check-deadlines", Scope: jobs.Cluster, Interval: 30 * time.Second,
-		Run: func(ctx context.Context) { s.expireCheckRequests(ctx, time.Now()) },
+		Run: func(ctx context.Context) {
+			now := time.Now()
+			s.expireCheckRequests(ctx, now)
+			s.sweepCheckBranches(ctx, now)
+		},
 	})
 }
 
@@ -438,7 +470,6 @@ type checkResultStore interface {
 	ExpireResult(ctx context.Context, r checks.Result, summary string, now time.Time) error
 	Result(ctx context.Context, requestID, name string) (checks.Result, bool, error)
 	ResultsForRequests(ctx context.Context, ids []string) (map[string][]checks.Result, error)
-	RequestOf(ctx context.Context, repoID string, c checks.Check) (string, bool, error)
 }
 
 // checkResults is the store of check results, nil without one.

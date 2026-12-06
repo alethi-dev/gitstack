@@ -127,7 +127,6 @@ export function landRowState(t: LandTarget): {
 } {
   if (t.can_land) return { text: "Approved", tone: "ok" };
   const code = t.land_blocked_by;
-  if (code === "checks_missing" && t.ci_requested) return { text: "CI requested", tone: "muted" };
   if (code === "checks_missing" && t.can_run_ci) return { text: "Untested", tone: "muted" };
   const failing = t.failing_checks ?? [];
   if (code === "checks_failed" && failing.length > 0 && failing.length <= 2) {

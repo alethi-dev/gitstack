@@ -216,21 +216,3 @@ func (h *Handle) LandJournal(ctx context.Context, id string) ([]byte, error) {
 	}
 	return r.LandJournal(ctx, id)
 }
-
-// CIRequest implements Reader.
-func (h *Handle) CIRequest(ctx context.Context, reviewID string) (string, error) {
-	r, err := h.reader()
-	if err != nil {
-		return "", err
-	}
-	return r.CIRequest(ctx, reviewID)
-}
-
-// CIRequests implements Reader.
-func (h *Handle) CIRequests(ctx context.Context) (map[string]string, error) {
-	r, err := h.reader()
-	if err != nil {
-		return nil, err
-	}
-	return r.CIRequests(ctx)
-}

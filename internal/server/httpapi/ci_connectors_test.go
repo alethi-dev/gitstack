@@ -296,8 +296,7 @@ func TestCIWebhookRefusedWhenSecretMakerLostAdmin(t *testing.T) {
 }
 
 // startBuild asks integration id to build tip and records the run its
-// connector answers as its check on the tip, running, as a base-branch
-// build request's delivery does (deliverCIRequest).
+// connector answers as its check on the tip, running.
 func startBuild(t *testing.T, c ciTestServer, rec *registry.Repo, id string, tip connect.Tip) {
 	t.Helper()
 	ctx := context.Background()

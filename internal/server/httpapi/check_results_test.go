@@ -107,9 +107,6 @@ func TestChecksAPIAnswersCheckRequests(t *testing.T) {
 	if row.Integration != id || row.Outcome != checks.OutcomePass {
 		t.Fatalf("checks row = %+v", rows[main])
 	}
-	if got, ok, _ := c.srv.checkResults().RequestOf(ctx, rec.ID, row); !ok || got != req.ID {
-		t.Fatalf("RequestOf the row = %q %v", got, ok)
-	}
 
 	// The builder broke: error on the result, a failure in the checks table.
 	if status, got := post(map[string]any{"request": req.ID, "name": "triage", "outcome": "error"}); status != 201 {

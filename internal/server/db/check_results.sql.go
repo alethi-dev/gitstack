@@ -215,41 +215,6 @@ func (q *Queries) ListCheckResultsForRequests(ctx context.Context, requestIds Te
 	return items, nil
 }
 
-const requestOfCheck = `-- name: RequestOfCheck :one
-SELECT r.request_id FROM check_results r
-JOIN integrations i ON i.id = r.integration_id
-WHERE r.repo_id = $1 AND r.commit_sha = $2 AND r.check_name = $3
-  AND (r.integration_id = $4::text OR ($4::text = 'github' AND i.kind = 'github'))
-  AND ($5::text = '' OR r.external_id = $5::text)
-ORDER BY r.updated_at DESC
-LIMIT 1
-`
-
-type RequestOfCheckParams struct {
-	RepoID      string
-	CommitSHA   string
-	CheckName   string
-	Integration string
-	ExternalID  string
-}
-
-// The request a reported check answers, if any: the newest result of the
-// same check on the same commit of the repo, from the same integration (or,
-// for the GitHub mirror's checks, a GitHub builder), and from the same run
-// when the check names one.
-func (q *Queries) RequestOfCheck(ctx context.Context, arg RequestOfCheckParams) (string, error) {
-	row := q.db.QueryRowContext(ctx, requestOfCheck,
-		arg.RepoID,
-		arg.CommitSHA,
-		arg.CheckName,
-		arg.Integration,
-		arg.ExternalID,
-	)
-	var request_id string
-	err := row.Scan(&request_id)
-	return request_id, err
-}
-
 const reviewChecksVersion = `-- name: ReviewChecksVersion :one
 SELECT (
     (SELECT count(*) FROM check_requests q

@@ -17,7 +17,9 @@ const findingSteps = 10
 // KeyError, so a script can ask for a check and read it in the same
 // function before the check was ever requested. Each read of a result
 // that has not finished is recorded (pending), since the verdict built
-// on it is provisional until it does.
+// on it is provisional until it does; the run keeps only the reads of
+// checks it asks for per review (reportable), the only ones that can
+// ever report.
 type checksValue struct {
 	results map[string]CheckResult
 	names   []string

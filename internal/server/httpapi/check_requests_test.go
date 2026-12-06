@@ -12,6 +12,23 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/connect"
 )
 
+// ciEventsServer is newCITestServer with the request queue, a connected
+// Buildkite integration, and main holding a policy.toml with no gate keys.
+func ciEventsServer(t *testing.T) (ciTestServer, string, string) {
+	t.Helper()
+	c := newCITestServer(t)
+	c.srv.WithCIRequests(cirequests.NewStore(c.db, c.db))
+	id := c.connect(t)["id"].(string)
+	bare := registeredBare(t, c.srv, "tester", "demo")
+	base, _, _, _ := seedTwoCommits(t, bare)
+	main := commitFile(t, bare, base, ".gitstack/policy.toml", "[prune]\nkeep = [\"release/*\"]\n")
+	mustUpdateRef(t, bare, "refs/heads/main", main)
+	return c, id, main
+}
+
+// zeroCommit is git's id for no commit.
+const zeroCommit = "0000000000000000000000000000000000000000"
+
 func TestCheckRequestsDeliverCancelAndExpire(t *testing.T) {
 	t.Parallel()
 	c, id, main := ciEventsServer(t)

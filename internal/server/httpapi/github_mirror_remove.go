@@ -10,6 +10,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
+	"github.com/alethi-dev/gitstack/internal/server/integrations"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
@@ -126,6 +127,7 @@ func (s *Server) RemoveGitHubMirror(ctx context.Context, actor *users.User, rec 
 	if err := s.repos.SetGitHubStats(ctx, rec.Namespace, rec.Name, 0, false, ""); err != nil {
 		log.WarnContext(ctx, "github mirror removal: clear stats", "repo", rec.QualifiedName(), "err", err)
 	}
+	s.breakGitHubBuilders(ctx, rec)
 	if refs, err := s.repos.ListGitHubMirrorRefStatus(ctx, rec.Namespace, rec.Name); err == nil {
 		for _, r := range refs {
 			if err := s.repos.DeleteGitHubMirrorRefStatus(ctx, rec.Namespace, rec.Name, r.Ref); err != nil {
@@ -142,6 +144,34 @@ func (s *Server) RemoveGitHubMirror(ctx context.Context, actor *users.User, rec 
 		"github_only_checks": m.GitHubOnlyChecks,
 	})
 	return m, true, nil
+}
+
+// unlinkedDetail is a GitHub Actions builder's status detail once its
+// repo's GitHub link is gone.
+const unlinkedDetail = "the repository is no longer linked to GitHub"
+
+// breakGitHubBuilders marks rec's GitHub Actions builders broken once its
+// GitHub link is removed: the App can no longer dispatch their workflow,
+// so nothing is asked of them and the checks policy.star names on them
+// stay unmet. Saving the builder once the repo is linked again clears it
+// (UpdateBuilder).
+func (s *Server) breakGitHubBuilders(ctx context.Context, rec *registry.Repo) {
+	if s.integrations == nil {
+		return
+	}
+	builders, err := s.integrations.Builders(ctx, rec.ID)
+	if err != nil {
+		log.WarnContext(ctx, "github mirror removal: list builders", "repo", rec.QualifiedName(), "err", err)
+		return
+	}
+	for _, in := range builders {
+		if in.Kind != checks.KindGitHub || in.Status == integrations.StatusBroken {
+			continue
+		}
+		if err := s.integrations.SetStatus(ctx, in.ID, integrations.StatusBroken, unlinkedDetail); err != nil {
+			log.WarnContext(ctx, "github mirror removal: mark a builder broken", "repo", rec.QualifiedName(), "builder", in.Name, "err", err)
+		}
+	}
 }
 
 // MirrorRemovalRefusal is the plain refusal of a blocked removal: each

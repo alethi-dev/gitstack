@@ -196,7 +196,6 @@ func TestRecordsVersionCountsRecordWrites(t *testing.T) {
 	})
 	step("allocate", false, func(w store.Writer) error { _, err := w.AllocatePushID(ctx); return err })
 	step("journal", false, func(w store.Writer) error { return w.WriteLandJournal(ctx, "J1", []byte(`{}`)) })
-	step("CI request", false, func(w store.Writer) error { return w.SetCIRequest(ctx, "R1", randomSHA(t), "") })
 	step("save description", true, func(w store.Writer) error {
 		_, err := w.SaveBranchDescription(ctx, &store.BranchDescription{Branch: "b", Description: "d", UpdatedAt: "2026-10-20T10:00:00Z"}, "")
 		return err

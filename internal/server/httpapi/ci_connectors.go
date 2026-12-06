@@ -23,10 +23,10 @@ import (
 
 // CI connectors (docs/design/2026-10-03-connectors.md, CI connectors):
 // the CI services GitStack calls directly, each a connect.CI, each repo's
-// use of one an integration (internal/server/integrations). A review's
-// checks reach them only as check requests the planner makes
-// (check_planner.go, check_requests.go); the base branch's build after a
-// land is the one build request left (cievents).
+// use of one an integration (internal/server/integrations). Builds reach
+// them only as check requests: the planner's for reviews
+// (check_planner.go) and push(p)'s for ref updates (push_policy.go), both
+// sent through check_requests.go. A land asks for nothing by itself.
 //
 // Results come back to /hooks/{kind}/{integration}, verified by the
 // connector, and the poll reads again the builds still running whose

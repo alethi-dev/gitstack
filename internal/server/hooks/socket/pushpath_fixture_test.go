@@ -5,7 +5,6 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/server/repos/diskusage"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
-	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 
 	"github.com/alethi-dev/gitstack/internal/server/account/syncmeter"
 	"github.com/alethi-dev/gitstack/internal/server/billing"
@@ -13,7 +12,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/events"
 	"github.com/alethi-dev/gitstack/internal/server/gitcallbacks"
 	"github.com/alethi-dev/gitstack/internal/server/githubapp"
-	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 )
@@ -29,13 +27,6 @@ type pushPathDeps struct {
 	bus        *events.Bus
 	mirror     *githubapp.Mirror
 	meter      *syncmeter.Meter
-	git        ciSweepGit
-}
-
-// ciSweepGit is the part of the git side the callbacks' CI sweeps use.
-type ciSweepGit interface {
-	StaleCIRequests(ctx context.Context, repo gitserver.RepoID) (map[string]string, error)
-	DropCIRequest(ctx context.Context, repo gitserver.RepoID, reviewID, sha string) error
 }
 
 // newPushPathServer is the one place tests wire a hook-socket server to the
@@ -52,7 +43,6 @@ func newPushPathServer(cfg *config.Config, d pushPathDeps) *server {
 		Bus:        d.bus,
 		Mirror:     d.mirror,
 		Meter:      d.meter,
-		Git:        d.git,
 		Measure:    diskMeasurer(cfg.RepoRoot),
 	}))
 }
@@ -63,18 +53,4 @@ type diskMeasurer string
 
 func (root diskMeasurer) RepoDiskBytes(_ context.Context, ns, name string) int64 {
 	return diskusage.RepoBytes(repotest.Path(string(root), ns, name))
-}
-
-// ciRequestsGit is the CI-request half of the git side over one bare repo
-// (gitserver/local imports this package, so tests cannot use it): every
-// recorded request reads as stale, and a drop retires it. Enough to see
-// that a push sweeps; local's own tests cover what is stale.
-type ciRequestsGit struct{ bare string }
-
-func (g ciRequestsGit) StaleCIRequests(ctx context.Context, _ gitserver.RepoID) (map[string]string, error) {
-	return storetest.CIRequests(ctx, g.bare)
-}
-
-func (g ciRequestsGit) DropCIRequest(ctx context.Context, _ gitserver.RepoID, reviewID, sha string) error {
-	return storetest.DropCIRequest(ctx, g.bare, reviewID, sha)
 }

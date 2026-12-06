@@ -260,11 +260,15 @@ func (g githubCITest) pushRequest(t *testing.T, sha string) cirequests.CheckRequ
 // A push of the default branch runs on the branch itself when GitHub's
 // copy of it is at the pushed commit, so the run is a run of main like any
 // other (the deploy gate, ci-scope.sh and the main-only cache key on
-// that), and a run on main at that commit answers it. While the mirror has
-// not confirmed GitHub's main there, the request waits, then runs on its
-// own branch; so does a push whose branch has already moved on. A run
-// dispatched on main that tested a newer commit (a land came between the
-// check and the dispatch) errors the request: it never passes.
+// that), and a run on main at that commit answers it. Only the push's
+// first request does: a later one for the same commit (auto-revert asking
+// again for the checks that failed) lists only some checks, and its run
+// would pass main with the rest skipped, so it runs on its own branch.
+// While the mirror has not confirmed GitHub's main there, the request
+// waits, then runs on its own branch; so does a push whose branch has
+// already moved on. A run dispatched on main that tested a newer commit (a
+// land came between the check and the dispatch) errors the request: it
+// never passes.
 func TestGitHubPushOfMainRunsOnMain(t *testing.T) {
 	t.Parallel()
 	g := newGitHubCITest(t)
@@ -276,11 +280,31 @@ func TestGitHubPushOfMainRunsOnMain(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// land moves main to a new commit on top of parent.
+	land := func(parent, name string) string {
+		t.Helper()
+		sha := commitFile(t, g.bare, parent, name, name+"\n")
+		mustUpdateRef(t, g.bare, "refs/heads/main", sha)
+		return sha
+	}
 	due := func(id string) {
 		t.Helper()
 		if _, err := g.db.ExecContext(ctx, `UPDATE check_requests SET next_at = $2 WHERE id = $1`, id, time.Now().Add(-time.Minute)); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// sent delivers request id until it is sent.
+	sent := func(id string) {
+		t.Helper()
+		for range 50 {
+			g.srv.deliverCIRequests(ctx)
+			if g.get(t, id).State == cirequests.StateSent {
+				return
+			}
+			due(id)
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Fatalf("request %s was never sent: %+v", id, g.get(t, id))
 	}
 	report := func(sha string, suite int64) {
 		g.srv.recordActionsResult(ctx, "tester", "demo", githubinbound.Check{Namespace: "tester", Name: "demo", CommitSHA: sha,
@@ -295,14 +319,7 @@ func TestGitHubPushOfMainRunsOnMain(t *testing.T) {
 		t.Fatalf("while the mirror's push of main waits = %+v", got)
 	}
 	// The fallback waits for the mirror's push of the request's branch.
-	for range 50 {
-		if g.get(t, waited.ID).State == cirequests.StateSent {
-			break
-		}
-		due(waited.ID)
-		g.srv.deliverCIRequests(ctx)
-		time.Sleep(50 * time.Millisecond)
-	}
+	sent(waited.ID)
 	if got := readDispatches(t, g.actions); len(got) != 1 || got[0] != "checks.yml|gitstack/ci/"+waited.ID {
 		t.Fatalf("dispatches = %v; want the waited request on its own branch", got)
 	}
@@ -310,8 +327,9 @@ func TestGitHubPushOfMainRunsOnMain(t *testing.T) {
 
 	// GitHub's main is at the commit: dispatched on main, with no branch
 	// of its own, and main's run at that commit answers it.
-	mirrored(g.main)
-	r := g.pushRequest(t, g.main)
+	landed := land(g.main, "l1.txt")
+	mirrored(landed)
+	r := g.pushRequest(t, landed)
 	g.srv.deliverCIRequests(ctx)
 	if got := readDispatches(t, g.actions); len(got) != 2 || got[1] != "checks.yml|main" {
 		t.Fatalf("dispatches = %v; want the push of main on main", got)
@@ -319,49 +337,57 @@ func TestGitHubPushOfMainRunsOnMain(t *testing.T) {
 	if got := mirrorRef(g.target, githubapp.CheckRequestRef(r.ID)); got != "" {
 		t.Fatalf("the push of main got a branch of its own at %s", got)
 	}
-	writeRuns(t, g.actions, g.main, []githubapp.ActionsRun{
-		{ID: 1, CheckSuiteID: 10, DisplayTitle: githubactions.RunName(r.ID), HeadBranch: "main", HeadSHA: g.main},
+	writeRuns(t, g.actions, landed, []githubapp.ActionsRun{
+		{ID: 1, CheckSuiteID: 10, DisplayTitle: githubactions.RunName(r.ID), HeadBranch: "main", HeadSHA: landed},
 	})
-	report(g.main, 10)
+	report(landed, 10)
 	if res, ok, _ := g.srv.checkResults().Result(ctx, r.ID, "lint"); !ok || res.Outcome != checks.OutcomePass {
 		t.Fatalf("result = %+v %v", res, ok)
 	}
 
+	// Asked again for the same commit, as auto-revert asks for the checks
+	// that failed: GitHub's main is still there, but the request runs on
+	// its own branch.
+	again := g.pushRequest(t, landed)
+	sent(again.ID)
+	if got := readDispatches(t, g.actions); len(got) != 3 || got[2] != "checks.yml|gitstack/ci/"+again.ID {
+		t.Fatalf("dispatches = %v; want the second request for the commit on its own branch", got)
+	}
+	waitMirrorRef(t, g.target, githubapp.CheckRequestRef(again.ID), landed)
+
 	// A land between the check and the dispatch: the run on main tested
-	// c1, which no request asked for. It errors the request.
-	raced := g.pushRequest(t, g.main)
+	// newer, which no request asked for. It errors the request.
+	racedSHA := land(landed, "l2.txt")
+	mirrored(racedSHA)
+	raced := g.pushRequest(t, racedSHA)
 	g.srv.deliverCIRequests(ctx)
-	if got := readDispatches(t, g.actions); len(got) != 3 || got[2] != "checks.yml|main" {
+	if got := readDispatches(t, g.actions); len(got) != 4 || got[3] != "checks.yml|main" {
 		t.Fatalf("dispatches = %v; want the raced push on main", got)
 	}
-	writeRuns(t, g.actions, g.c1, []githubapp.ActionsRun{
-		{ID: 2, CheckSuiteID: 20, DisplayTitle: githubactions.RunName(raced.ID), HeadBranch: "main", HeadSHA: g.c1},
+	newer := commitFile(t, g.bare, racedSHA, "l3.txt", "l3\n")
+	writeRuns(t, g.actions, newer, []githubapp.ActionsRun{
+		{ID: 2, CheckSuiteID: 20, DisplayTitle: githubactions.RunName(raced.ID), HeadBranch: "main", HeadSHA: newer},
 	})
-	report(g.c1, 20)
+	report(newer, 20)
 	res, ok, _ := g.srv.checkResults().Result(ctx, raced.ID, "lint")
 	if !ok || res.Outcome != checks.OutcomeError || !strings.Contains(res.Summary, "main moved before the run started") {
 		t.Fatalf("raced result = %+v %v; want an error", res, ok)
 	}
 	// It stays an error: the run's later reports answer nothing.
-	report(g.c1, 20)
+	report(newer, 20)
 	if res, _, _ := g.srv.checkResults().Result(ctx, raced.ID, "lint"); res.Outcome != checks.OutcomeError {
 		t.Fatalf("raced result after another report = %+v", res)
 	}
 
-	// main has moved on to c1: the push of main at its old commit runs on
-	// its own branch.
-	mustUpdateRef(t, g.bare, "refs/heads/main", g.c1)
-	moved := g.pushRequest(t, g.main)
-	for range 50 {
-		g.srv.deliverCIRequests(ctx)
-		if g.get(t, moved.ID).State == cirequests.StateSent {
-			break
-		}
-		due(moved.ID)
-		time.Sleep(50 * time.Millisecond)
-	}
-	if got := readDispatches(t, g.actions); len(got) != 4 || got[3] != "checks.yml|gitstack/ci/"+moved.ID {
+	// main has moved on: the push of main at an older commit runs on its
+	// own branch.
+	old := land(racedSHA, "l4.txt")
+	mirrored(old)
+	land(old, "l5.txt")
+	moved := g.pushRequest(t, old)
+	sent(moved.ID)
+	if got := readDispatches(t, g.actions); len(got) != 5 || got[4] != "checks.yml|gitstack/ci/"+moved.ID {
 		t.Fatalf("dispatches = %v; want the moved-on push on its own branch", got)
 	}
-	waitMirrorRef(t, g.target, githubapp.CheckRequestRef(moved.ID), g.main)
+	waitMirrorRef(t, g.target, githubapp.CheckRequestRef(moved.ID), old)
 }

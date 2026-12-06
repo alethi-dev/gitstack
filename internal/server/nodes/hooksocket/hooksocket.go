@@ -21,8 +21,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/adminstate"
 	"github.com/alethi-dev/gitstack/internal/server/automerge"
 	"github.com/alethi-dev/gitstack/internal/server/billing"
-	"github.com/alethi-dev/gitstack/internal/server/cievents"
-	"github.com/alethi-dev/gitstack/internal/server/cirequests"
 	"github.com/alethi-dev/gitstack/internal/server/connect"
 	"github.com/alethi-dev/gitstack/internal/server/connect/githubissues"
 	"github.com/alethi-dev/gitstack/internal/server/connect/gitstackissues"
@@ -151,7 +149,6 @@ func run(ctx context.Context) (Output, error) {
 		Mirror:   ghApp.Mirror,
 		Meter:    syncmeter.New(dbn.DB),
 		Provider: ghApp.Provider,
-		Git:      gs.GitHub,
 		Sizes:    sizes.Store,
 		Measure:  storage.GitMeasurer{Git: gs.Lifecycle, Repos: reg.Store},
 		Activity: act.Recorder,
@@ -167,14 +164,6 @@ func run(ctx context.Context) (Output, error) {
 		// accounts its trust list lets in.
 		Vouch: vouch.New(vouch.Config{Settings: gs.Settings, Reads: gs.Reads, Repos: reg.Store,
 			Accounts: vouch.NewAccounts(dbn.Read), PublicURL: cfg.Config.PublicURL}),
-		// A push to a [ci] branch or of a [ci] tag queues its builds; the
-		// HTTP node's ci-deliver job sends them.
-		CIEvents: &cievents.Queue{
-			Integrations: intStore,
-			Requests:     cirequests.NewStore(dbn.Read, dbn.DB),
-			Settings:     gs.Settings,
-			Reads:        gs.Reads,
-		},
 		// A push queues its stack for the HTTP node's policy-eval job,
 		// which runs policy.star on its reviews and plans their checks.
 		PolicyEvals: policyevals.NewStore(dbn.Read, dbn.DB),

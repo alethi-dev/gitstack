@@ -128,15 +128,11 @@ describe("landRowState", () => {
     });
     expect(landRowState(t({ land_blocked_by: "checks_pending" })).tone).toBe("wait");
   });
-  it("mutes an untested prefix, then says CI was requested", () => {
+  it("mutes an untested prefix", () => {
     expect(landRowState(t({ land_blocked_by: "checks_missing", can_run_ci: true }))).toEqual({
       text: "Untested",
       tone: "muted",
     });
-    expect(
-      landRowState(t({ land_blocked_by: "checks_missing", can_run_ci: true, ci_requested: true }))
-        .text,
-    ).toBe("CI requested");
     expect(landRowState(t({ land_blocked_by: "checks_missing" })).text).toBe("Checks not reported");
   });
   it("captions each row", () => {

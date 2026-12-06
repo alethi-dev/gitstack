@@ -97,8 +97,8 @@ func TestLandRoundTripsPerReview(t *testing.T) {
 		name, target string
 		small        int
 	}{
-		{"whole stack", "", 17},
-		{"bottom review", "R1", 19},
+		{"whole stack", "", 16},
+		{"bottom review", "R1", 18},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			small := landRoundTrips(t, 2, c.target)
@@ -124,39 +124,4 @@ func TestManifestRoundTrips(t *testing.T) {
 	}
 	checkRoundTrips(t, "a manifest read of 2 reviews", count(2), 5)
 	checkRoundTrips(t, "a manifest read of 6 reviews", count(6), 5)
-}
-
-// TestStaleCIRequestsRoundTrips sweeps the CI requests of every review of
-// a 2-review and a 6-review stack, one of them stale: the requests'
-// records are one read either way.
-func TestStaleCIRequestsRoundTrips(t *testing.T) {
-	count := func(n int) []string {
-		s := newLinearStack(t, n)
-		ctx := context.Background()
-		h := storetest.MustOpen(t, s.bare)
-		if err := store.Apply(ctx, h, func(w store.Writer) error {
-			for i, tip := range s.tips {
-				if i == 0 {
-					tip = s.tips[len(s.tips)-1] // R1 moved past it: stale
-				}
-				if err := w.SetCIRequest(ctx, fmt.Sprintf("R%d", i+1), tip, ""); err != nil {
-					return err
-				}
-			}
-			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-		cctx, queries := reviewdbtest.CountQueries(ctx)
-		stale, err := New(s.root).StaleCIRequests(cctx, s.repo)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(stale) != 1 || stale["R1"] == "" {
-			t.Fatalf("stale = %v, want R1 alone", stale)
-		}
-		return queries()
-	}
-	checkRoundTrips(t, "a CI sweep of 2 requests", count(2), 2)
-	checkRoundTrips(t, "a CI sweep of 6 requests", count(6), 2)
 }

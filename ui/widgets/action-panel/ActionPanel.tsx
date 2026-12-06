@@ -409,9 +409,8 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
   };
 
   // Run CI on a land target that CI never reached (a lower review's tip),
-  // from the bar or a Land menu row: the server pushes it to GitHub, and the
-  // revalidated aggregate marks it "CI requested", then tracks the checks
-  // as they report.
+  // from the bar or a Land menu row: the server asks the builders for its
+  // checks, and the revalidated aggregate tracks them as they report.
   function runCI(t: LandTarget) {
     return pessimistic("ci", {
       send: () => mutations.runCI(props.repo, t.review_id),
@@ -868,7 +867,7 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
     const g = gates();
     if (g.stack.tone === "bad") return "blocked";
     const t = self();
-    const runCI = g.checks.tone === "idle" && t?.can_run_ci && !t.ci_requested;
+    const runCI = g.checks.tone === "idle" && t?.can_run_ci;
     if (ownerLand()) return runCI && !ownerStartsChecks() ? "run-ci" : "owner";
     if (g.checks.tone === "missing") return "blocked";
     if (runCI) return "run-ci";
@@ -1173,7 +1172,7 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
                 <Show
                   when={plain()}
                   fallback={
-                    <Show when={t.can_run_ci && !t.ci_requested}>
+                    <Show when={t.can_run_ci}>
                       <button
                         type="button"
                         class="gs-btn gs-btn-sm gs-btn-secondary"

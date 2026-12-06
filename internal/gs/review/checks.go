@@ -84,7 +84,7 @@ func waitableChecks(err error) (*apiResponseError, bool) {
 func unreportedChecks(err error) (*apiResponseError, bool) {
 	var apiErr *apiResponseError
 	if !errors.As(err, &apiErr) || apiErr.code != "checks_missing" || apiErr.reviewID == "" ||
-		apiErr.mirrorStale || apiErr.ciRunnable || apiErr.ciRequested {
+		apiErr.mirrorStale || apiErr.ciRunnable {
 		return nil, false
 	}
 	return apiErr, true

@@ -11,7 +11,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
-	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 )
@@ -304,118 +303,6 @@ func TestFollowBranchDelete(t *testing.T) {
 	git(t, f.gh, "update-ref", "refs/pull/1/head", ghOnly)
 	if got := follow("stale", ghOnly, true); got != gitserver.BranchDeleteDeleted {
 		t.Fatalf("fetched tip = %q", got)
-	}
-}
-
-// RequestCI records the latest tip of an open, non-head review, reports a
-// repeat, and refuses the rest; the reads and the drop see the record.
-func TestCIRequests(t *testing.T) {
-	f := newMirrorFixture(t)
-	ctx := context.Background()
-	git(t, f.bare, "update-ref", "refs/heads/feat", f.c2)
-	sendToCore(t, f.bare, "refs/heads/feat")
-	save := func(id, status, tip, origin string) {
-		t.Helper()
-		if _, err := storetest.SaveReview(ctx, f.bare, &store.Review{
-			ReviewID: id, Repo: "dev/repo", BranchName: "feat", BaseBranch: "main", PositionInStack: 1,
-			Status: status, Origin: origin, CreatedAt: "2026-05-17T10:00:00Z", DefaultMergeKind: "squash",
-			Patchsets: []store.Patchset{{Num: 1, Kind: "initial", TipSHA: tip}},
-		}, ""); err != nil {
-			t.Fatal(err)
-		}
-	}
-	save("R1", store.StatusOpen, f.c1, "")
-	save("R2", store.StatusOpen, f.c2, "")
-	save("R3", store.StatusLanded, f.c1, "")
-	save("R4", store.StatusOpen, f.c1, "github-pr")
-	// A lane's code reaches GitHub only through a land: gs review ci would
-	// push it to the mirror, where its workflows run with the repo's
-	// secrets.
-	if _, err := storetest.SaveReview(ctx, f.bare, &store.Review{
-		ReviewID: "R5", Repo: "dev/repo", BranchName: refs.LaneStack(laneULID, "feat").Key(), BaseBranch: "main", PositionInStack: 1,
-		Status: store.StatusOpen, CreatedAt: "2026-05-17T10:00:00Z", DefaultMergeKind: "squash",
-		Patchsets: []store.Patchset{{Num: 1, Kind: "initial", TipSHA: f.c1}},
-	}, ""); err != nil {
-		t.Fatal(err)
-	}
-
-	req, err := f.srv.RequestCI(ctx, devRepo, "R1")
-	if err != nil || req.TipSHA != f.c1 || req.Already {
-		t.Fatalf("first request = %+v, %v", req, err)
-	}
-	if req, err := f.srv.RequestCI(ctx, devRepo, "R1"); err != nil || !req.Already {
-		t.Fatalf("repeat request = %+v, %v; want already", req, err)
-	}
-	for id, code := range map[string]string{"R2": "ci_branch_head", "R3": "not_open", "R4": "pr_ci", "R5": "lane_ci"} {
-		var refusal *gitserver.Refusal
-		if _, err := f.srv.RequestCI(ctx, devRepo, id); !errors.As(err, &refusal) || refusal.Code != code {
-			t.Errorf("request %s = %v; want %s", id, err, code)
-		}
-	}
-	if _, err := f.srv.RequestCI(ctx, devRepo, "R9"); !errors.Is(err, gitserver.ErrReviewNotFound) {
-		t.Errorf("request R9 = %v; want ErrReviewNotFound", err)
-	}
-	// A writer's land or CI approval may request a lane's CI, but only at
-	// the tip they let run: a patchset pushed since is refused.
-	var refusal *gitserver.Refusal
-	if _, err := f.srv.RequestLandCI(ctx, devRepo, "R5", f.c2); !errors.As(err, &refusal) || refusal.Code != "tip_moved" {
-		t.Errorf("lane request at a stale tip = %v; want tip_moved", err)
-	} else if want := "R5 has a new patchset since its CI was approved; approve it again"; refusal.Message != want {
-		t.Errorf("lane request at a stale tip says %q; want %q", refusal.Message, want)
-	}
-	if req, err := f.srv.RequestLandCI(ctx, devRepo, "R5", f.c1); err != nil || req.TipSHA != f.c1 {
-		t.Errorf("lane request at its tip = %+v, %v", req, err)
-	}
-	if err := f.srv.DropCIRequest(ctx, devRepo, "R5", f.c1); err != nil {
-		t.Fatal(err)
-	}
-	// A pull request's review is an outsider's code too: a writer's
-	// approval requests its CI at the tip they approved, and only then.
-	// Its gh-pr/<n> branch is never mirrored, so its head is no reason
-	// to refuse (R6 is the head of feat).
-	save("R6", store.StatusOpen, f.c2, "github-pr")
-	if _, err := f.srv.RequestLandCI(ctx, devRepo, "R4", f.c2); !errors.As(err, &refusal) || refusal.Code != "tip_moved" {
-		t.Errorf("pull request request at a stale tip = %v; want tip_moved", err)
-	}
-	if _, err := f.srv.RequestLandCI(ctx, devRepo, "R4", ""); !errors.As(err, &refusal) || refusal.Code != "tip_required" {
-		t.Errorf("pull request request with no tip = %v; want tip_required", err)
-	}
-	for id, tip := range map[string]string{"R4": f.c1, "R6": f.c2} {
-		if req, err := f.srv.RequestLandCI(ctx, devRepo, id, tip); err != nil || req.TipSHA != tip {
-			t.Errorf("pull request %s request at its tip = %+v, %v", id, req, err)
-		}
-		if err := f.srv.DropCIRequest(ctx, devRepo, id, tip); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := f.srv.RequestLandCI(ctx, devRepo, "R1", ""); !errors.As(err, &refusal) || refusal.Code != "not_a_lane" {
-		t.Errorf("land request on an owner stack = %v; want not_a_lane", err)
-	}
-
-	reqs, err := f.srv.CIRequests(ctx, devRepo)
-	if err != nil || len(reqs) != 1 || reqs["R1"] != f.c1 {
-		t.Fatalf("requests = %v, %v", reqs, err)
-	}
-	if stale, err := f.srv.StaleCIRequests(ctx, devRepo); err != nil || len(stale) != 0 {
-		t.Fatalf("stale = %v, %v; want none", stale, err)
-	}
-	if err := storetest.Mutate(ctx, f.bare, "R1", func(r *store.Review) error {
-		r.Status = store.StatusLanded
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if stale, err := f.srv.StaleCIRequests(ctx, devRepo); err != nil || stale["R1"] != f.c1 {
-		t.Fatalf("stale after land = %v, %v", stale, err)
-	}
-	if err := f.srv.DropCIRequest(ctx, devRepo, "R1", f.c2); err == nil {
-		t.Fatal("drop at the wrong sha succeeded")
-	}
-	if err := f.srv.DropCIRequest(ctx, devRepo, "R1", f.c1); err != nil {
-		t.Fatal(err)
-	}
-	if reqs, _ := f.srv.CIRequests(ctx, devRepo); len(reqs) != 0 {
-		t.Fatalf("requests after drop = %v", reqs)
 	}
 }
 

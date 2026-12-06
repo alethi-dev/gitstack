@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 )
 
@@ -48,8 +49,21 @@ const (
 	CIPassed
 )
 
-// CIStatus reads sha's ci.yml runs on main. A run passes if any attempt
-// did: a run whose latest attempt failed still counts if an earlier
+// deployJobs are the ci.yml jobs a run must have passed for its commit to
+// ship: the checks main's push(p) asks for (.gitstack/policy.star), which
+// a run by hand with no checks input runs too. A run that lists fewer
+// reports success with the rest skipped, which says nothing of them:
+// auto-revert asking again for only the checks that failed is one.
+var deployJobs = []string{"build-and-test", "integration", "lint", "git-probes", "e2e"}
+
+type workflowJob struct {
+	Name       string `json:"name"`
+	Conclusion string `json:"conclusion"`
+}
+
+// CIStatus reads sha's ci.yml runs on main. A run passes if an attempt
+// of it succeeded with every job in deployJobs concluded success, never
+// skipped: a run whose latest attempt failed still counts if an earlier
 // attempt of it passed.
 func (g *GitHub) CIStatus(ctx context.Context, sha string) (CIState, error) {
 	q := url.Values{"head_sha": {sha}, "branch": {"main"}, "per_page": {"100"}}
@@ -64,15 +78,23 @@ func (g *GitHub) CIStatus(ctx context.Context, sha string) (CIState, error) {
 		if run.HeadSHA != sha || run.HeadBranch != "main" || !ciEvents[run.Event] {
 			continue
 		}
-		if run.Conclusion == "success" {
-			return CIPassed, nil
-		}
-		for n := 1; n < run.RunAttempt; n++ {
-			var attempt workflowRun
-			if err := g.get(ctx, fmt.Sprintf("/repos/%s/actions/runs/%d/attempts/%d", g.Repo, run.ID, n), &attempt); err != nil {
+		for n := max(run.RunAttempt, 1); n >= 1; n-- {
+			conclusion := run.Conclusion
+			if n < run.RunAttempt {
+				var attempt workflowRun
+				if err := g.get(ctx, fmt.Sprintf("/repos/%s/actions/runs/%d/attempts/%d", g.Repo, run.ID, n), &attempt); err != nil {
+					return CIFailed, err
+				}
+				conclusion = attempt.Conclusion
+			}
+			if conclusion != "success" {
+				continue
+			}
+			full, err := g.ranDeployJobs(ctx, run.ID, n)
+			if err != nil {
 				return CIFailed, err
 			}
-			if attempt.Conclusion == "success" {
+			if full {
 				return CIPassed, nil
 			}
 		}
@@ -81,6 +103,31 @@ func (g *GitHub) CIStatus(ctx context.Context, sha string) (CIState, error) {
 		}
 	}
 	return state, nil
+}
+
+// ranDeployJobs reports whether every job in deployJobs concluded success
+// in attempt n of run id, or in an earlier attempt that attempt n
+// re-ran the failed jobs of: every attempt of a run has the same inputs,
+// so it lists the same jobs.
+func (g *GitHub) ranDeployJobs(ctx context.Context, id int64, n int) (bool, error) {
+	passed := map[string]bool{}
+	for ; n >= 1; n-- {
+		var list struct {
+			Jobs []workflowJob `json:"jobs"`
+		}
+		if err := g.get(ctx, fmt.Sprintf("/repos/%s/actions/runs/%d/attempts/%d/jobs?per_page=100", g.Repo, id, n), &list); err != nil {
+			return false, err
+		}
+		for _, j := range list.Jobs {
+			if j.Conclusion == "success" {
+				passed[j.Name] = true
+			}
+		}
+		if !slices.ContainsFunc(deployJobs, func(name string) bool { return !passed[name] }) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // CIWait is how WaitForCI polls.

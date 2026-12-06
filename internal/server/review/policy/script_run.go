@@ -126,6 +126,8 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 		// pins are the base script's pins, read once (basePins).
 		pinsOnce sync.Once
 		pins     CheckPins
+		// pinsAsked: the reader asked for the pins, so it found requests.
+		pinsAsked bool
 		// full is the whole change, read once through rc.Full.
 		fullOnce sync.Once
 		full     policyscript.Change
@@ -195,7 +197,7 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 		facts.inOnce.Do(func() {
 			facts.in = baseInput(rc)
 			if checks != nil {
-				cs, err := checks(func() CheckPins { return basePins(rc) })
+				cs, err := checks(func() CheckPins { facts.pinsAsked = true; return basePins(rc) })
 				if err != nil {
 					facts.inErr = fmt.Errorf("%w: reading the review's checks: %v", ErrChangeUnavailable, err)
 					return
@@ -206,6 +208,30 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 			}
 		})
 		return facts.in, facts.inErr
+	}
+	// repin runs f's policy.star once more when its run, res, asks a
+	// builder for a per-review check that the pins its r.checks was read
+	// with lack: a check() the script makes only once another check has
+	// reported. r.checks is read again with both pins, so a result can
+	// reach the script that asked for it. Once only, so a script whose
+	// builders keep changing with its results still settles.
+	repin := func(rc ReviewChange, res policyscript.Result) (policyscript.Result, error) {
+		if !facts.pinsAsked || checks == nil {
+			return res, nil
+		}
+		merged, grew := facts.pins.with(PinsOf(res))
+		if !grew {
+			return res, nil
+		}
+		cs, err := checks(func() CheckPins { return merged })
+		if err != nil {
+			return policyscript.Result{}, fmt.Errorf("%w: reading the review's checks: %v", ErrChangeUnavailable, err)
+		}
+		in := baseInput(rc)
+		if len(cs) > 0 {
+			in.Checks = cs
+		}
+		return runIn(f.Script, in, rc)
 	}
 	// run runs src on the review, r.checks included.
 	run := func(src []byte, rc ReviewChange) (policyscript.Result, error) {
@@ -247,6 +273,9 @@ func ScriptFuncs(ctx context.Context, f File, rev *store.Review, change func() (
 				var rc ReviewChange
 				if rc, err = read(); err == nil {
 					res, err = run(f.Script, rc)
+				}
+				if err == nil {
+					res, err = repin(rc, res)
 				}
 			})
 			return res, err
@@ -296,6 +325,23 @@ type CheckReader func(pins func() CheckPins) (map[string]policyscript.CheckResul
 // checks: each check's name to the by= of every check() that asks for it
 // per review ("" for the repo's only builder).
 type CheckPins map[string][]string
+
+// with is p and more together, and whether more added any.
+func (p CheckPins) with(more CheckPins) (CheckPins, bool) {
+	out := CheckPins{}
+	for n, bys := range p {
+		out[n] = slices.Clone(bys)
+	}
+	grew := false
+	for n, bys := range more {
+		for _, by := range bys {
+			if !slices.Contains(out[n], by) {
+				out[n], grew = append(out[n], by), true
+			}
+		}
+	}
+	return out, grew
+}
 
 // PinsOf are res's pins: its per-review check() requirements (a check is
 // top level only, as CheckSpecs reads them).

@@ -187,7 +187,6 @@ func (s *Server) liveReviewAggregate(
 	if err := gsrepo.Validate(ns, name); err != nil {
 		return nil, "", checkpolicy.Result{}, &liveStateError{"checks_path", err}
 	}
-	repo := s.repoID(ctx, ns, name)
 	// Aggregate values may come from the git-ETag-keyed process cache. Apply
 	// live check decoration to a value copy so one request can never poison a
 	// later request's cached CanLand capability.
@@ -217,10 +216,7 @@ func (s *Server) liveReviewAggregate(
 	if err != nil {
 		return nil, "", checkpolicy.Result{}, &liveStateError{"checks_state", err}
 	}
-	ciKey, err := s.decorateLandTargetCI(ctx, repo, rec, agg)
-	if err != nil {
-		return nil, "", checkpolicy.Result{}, &liveStateError{"ci_requests", err}
-	}
+	ciKey := s.decorateLandTargetCI(rec, agg)
 	runKey := s.decorateRunChecks(ctx, rec, policy, agg, callerULID)
 	runKey += s.decorateMirrorPending(ctx, rec, agg)
 	runKey += s.decorateCancelChecks(ctx, rec, agg, callerULID)

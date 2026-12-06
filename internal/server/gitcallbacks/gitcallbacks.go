@@ -38,7 +38,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/issues"
 	"github.com/alethi-dev/gitstack/internal/server/repos/moderation"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
-	"github.com/alethi-dev/gitstack/internal/server/review/cirun"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/internal/server/vouch"
@@ -70,7 +69,6 @@ type Deps struct {
 	// operation's caller; nil keeps none.
 	Tickets  *MirrorTickets
 	Provider githubapp.Provider
-	Git      ciSweeper
 	// Sizes keeps the repo sizes the git side reports; nil drops them.
 	Sizes *reposizes.Store
 	// Measure measures, on the git side, the repos the namespace read-only
@@ -96,10 +94,6 @@ type Deps struct {
 	// flag off (disarmStalePin). Nil leaves the flags alone; the automerge
 	// land still refuses a stale pin.
 	Automerge *automerge.Store
-	// CIEvents queues the builds a ref move starts on the repo's CI
-	// integrations (the base branch after a land, [ci] branch pushes and
-	// tags); nil queues none.
-	CIEvents CIEvents
 	// Integrations are the repos' integrations and tokens: a push by an
 	// integration's token is decided by its scopes. Nil refuses them.
 	Integrations *integrations.Store
@@ -147,20 +141,6 @@ type IssueLinks interface {
 	// UnlinkFixes drops the links of the references the push took out
 	// (dropped), unless one it kept names the same issue.
 	UnlinkFixes(ctx context.Context, rec registry.Repo, branch string, dropped, kept []string, by issues.Pusher)
-}
-
-// CIEvents queues CI builds for moved refs. It runs while the operation
-// that moved them may still hold the repo's lock, so it only writes the
-// requests; a job delivers them.
-type CIEvents interface {
-	CIRefsMoved(ctx context.Context, rec registry.Repo, e gitserver.BranchesMoved)
-}
-
-// ciSweeper is the part of the git side (gitserver.GitHub) the mirror's CI
-// sweeps (cirun.Sweep) read and retire requests through.
-type ciSweeper interface {
-	StaleCIRequests(ctx context.Context, repo gitserver.RepoID) (map[string]string, error)
-	DropCIRequest(ctx context.Context, repo gitserver.RepoID, reviewID, sha string) error
 }
 
 // Callbacks implements gitserver.Callbacks in-process.
@@ -513,7 +493,6 @@ func (c *Callbacks) Publish(ctx context.Context, ev gitserver.Event) error {
 		c.queuePolicyEval(ctx, e)
 	case gitserver.BranchesMoved:
 		c.kickCommitIndex(ctx, e)
-		c.ciRefsMoved(ctx, e)
 		c.pushPolicyRefsMoved(ctx, e)
 		if e.Cause == gitserver.CausePush {
 			c.branchesMoved(ctx, e)
@@ -673,22 +652,6 @@ func (c *Callbacks) branchesMoved(ctx context.Context, e gitserver.BranchesMoved
 		return
 	}
 	c.d.Mirror.EnqueueRepo(ctx, *rec, append(mirrorUpdates(e.Moves), tagMirrorUpdates(e.Tags)...))
-	// A push that re-tips a review retires its CI request. A tag push
-	// carries nothing else, so it re-tips nothing.
-	if c.d.Git != nil && len(e.Tags) == 0 {
-		cirun.Sweep(ctx, c.d.Git, *rec, c.d.Mirror)
-	}
-}
-
-// ciRefsMoved queues the CI builds a ref move starts (Deps.CIEvents), for
-// a repo with CI integrations.
-func (c *Callbacks) ciRefsMoved(ctx context.Context, e gitserver.BranchesMoved) {
-	if c.d.CIEvents == nil || c.d.Repos == nil || (e.Cause != gitserver.CausePush && e.Cause != gitserver.CauseLand) {
-		return
-	}
-	if rec, found := c.repo(ctx, e.Repo); found && rec.CIIntegrations > 0 {
-		c.d.CIEvents.CIRefsMoved(ctx, *rec, e)
-	}
 }
 
 // pushPolicyRefsMoved queues push(p) for the refs a push or land moved

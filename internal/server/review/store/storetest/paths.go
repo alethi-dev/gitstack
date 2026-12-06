@@ -364,39 +364,6 @@ func LandJournals(ctx context.Context, bare string) (ids []string, err error) {
 	return ids, err
 }
 
-// CIRequests is Handle.CIRequests on the repo at bare.
-func CIRequests(ctx context.Context, bare string) (reqs map[string]string, err error) {
-	err = with(ctx, bare, func(h *store.Handle) error {
-		reqs, err = h.CIRequests(ctx)
-		return err
-	})
-	return reqs, err
-}
-
-// SetCIRequest records a CI request for reviewID at tip on the repo at
-// bare, replacing any it has.
-func SetCIRequest(ctx context.Context, bare, reviewID, tip string) error {
-	return with(ctx, bare, func(h *store.Handle) error {
-		return store.Apply(ctx, h, func(w store.Writer) error {
-			prev, err := w.CIRequest(ctx, reviewID)
-			if err != nil {
-				return err
-			}
-			return w.SetCIRequest(ctx, reviewID, tip, prev)
-		})
-	})
-}
-
-// DropCIRequest drops reviewID's CI request on the repo at bare if it is
-// still for tip.
-func DropCIRequest(ctx context.Context, bare, reviewID, tip string) error {
-	return with(ctx, bare, func(h *store.Handle) error {
-		return store.Apply(ctx, h, func(w store.Writer) error {
-			return w.DropCIRequest(ctx, reviewID, tip)
-		})
-	})
-}
-
 // CheckStackBase is store.CheckStackBase on the repo at bare.
 func CheckStackBase(ctx context.Context, bare, branch, base string, managed func(branch string) (bool, error)) error {
 	return with(ctx, bare, func(h *store.Handle) error {

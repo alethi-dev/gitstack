@@ -38,26 +38,9 @@ func listBuilds(t *testing.T, sha string) []fakeBuildRow {
 	return builds
 }
 
-// waitForBuild waits for the stand-in to have a build of sha for event,
-// as the delivery job sends it.
-func waitForBuild(t *testing.T, sha, event string) fakeBuildRow {
-	t.Helper()
-	deadline := time.Now().Add(45 * time.Second)
-	for {
-		builds := listBuilds(t, sha)
-		for _, b := range builds {
-			if b.MetaData["gitstack_event"] == event {
-				return b
-			}
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("no %s build of %s: %+v\n%s", event, sha, builds, serverProcess.tail())
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-}
-
-func TestBuildkiteBuildsMainAfterALand(t *testing.T) {
+// A land asks a builder for nothing by itself: the review's checks ran
+// before it, and main runs only what push(p) asks for, here nothing.
+func TestBuildkiteLandStartsNoMainBuild(t *testing.T) {
 	repo, clone := newRepoAndCloneWith(t, eventsPolicy)
 	connectBuildkite(t, repo)
 	mustGitIn(t, clone, "checkout", "-q", "-b", "feat")
@@ -66,16 +49,20 @@ func TestBuildkiteBuildsMainAfterALand(t *testing.T) {
 	reviewCreate(t, clone, "HEAD~1..HEAD", "add a")
 	mustGS(t, clone, "push")
 
-	// The land builds the review's tip; once it passes, the land lands
-	// and main's new tip builds too.
+	// The land builds the review's tip; once it passes, the land lands,
+	// and main's new tip gets no build: the policy's push(p) asks for none.
 	setBuild(t, newestBuild(t, landAsksForChecks(t, repo, "R1")), "passed")
 	if status, r := landAPI(t, repo, "R1"); status != 200 {
 		t.Fatalf("land after the build = %d %+v", status, r)
 	}
 	mustGitIn(t, clone, "fetch", "-q", "origin")
 	mainTip := revParse(t, clone, "origin/main")
-	if b := waitForBuild(t, mainTip, "main"); b.Branch != "main" {
-		t.Fatalf("main build = %+v", b)
+	// The delivery job runs every 10 seconds; give it two passes.
+	time.Sleep(12 * time.Second)
+	for _, b := range listBuilds(t, mainTip) {
+		if b.Branch == "main" || b.MetaData["gitstack_ref"] == "refs/heads/main" {
+			t.Fatalf("a build of main after the land: %+v", b)
+		}
 	}
 
 	// A pushed tag never moves.
