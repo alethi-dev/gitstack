@@ -118,6 +118,9 @@ type Input struct {
 	// (ReviewAuthors in internal/server/review/policy).
 	Authors []Author `json:"authors,omitempty"`
 	Change
+	// Checks are the review's per-review check results by name, for
+	// r.checks; a name with none reads as CheckNone.
+	Checks map[string]CheckResult `json:"checks,omitempty"`
 }
 
 // Kind is what a Requirement asks for.
@@ -201,7 +204,27 @@ type Requirement struct {
 	Detail string `json:"detail,omitempty"`
 	// Children are any_of's or all_of's nested requirements.
 	Children []Requirement `json:"children,omitempty"`
+	// Builder is check's by=, the builder (named in repo settings) that
+	// runs it and whose results alone count; empty for the repo's only
+	// builder.
+	Builder string `json:"builder,omitempty"`
+	// Per is check's per=: PerBatch (the default, run once on the ready
+	// line's tip) or PerReview (run on each review's own range).
+	Per string `json:"per,omitempty"`
+	// Labels are check's labels=, the labels a per-review check may
+	// report; any other is dropped.
+	Labels []string `json:"labels,omitempty"`
+	// OnFail is check's on_fail= in push(p): "revert" on the base branch.
+	OnFail string `json:"on_fail,omitempty"`
+	// Always: always(r) returned it, so no check result can reach it.
+	Always bool `json:"always,omitempty"`
 }
+
+// A check's scope (Requirement.Per).
+const (
+	PerBatch  = "batch"
+	PerReview = "review"
+)
 
 // Label is the requirement's label in messages: its reason, else the
 // labels of its groups other than WRITERS, which every LGTM rule already
@@ -265,7 +288,80 @@ type Result struct {
 	Requirements []Requirement `json:"requirements,omitempty"`
 	// Prints is what the script printed, top-level code first.
 	Prints []string `json:"prints,omitempty"`
+	// Pending are the checks review(r) read that had not finished
+	// (CheckResult.Finished false): the verdict is provisional until they
+	// do.
+	Pending []string `json:"pending,omitempty"`
+	// OwnersBypass is the script's OWNERS_BYPASS; nil when it sets none
+	// (the default, true).
+	OwnersBypass *bool `json:"owners_bypass,omitempty"`
 }
+
+// CheckResult is what the server holds for one per-review check of a
+// review, as review(r) reads it in r.checks.
+type CheckResult struct {
+	// State is CheckNone, CheckRequested, CheckRunning, CheckDone,
+	// CheckError or CheckCancelled.
+	State string `json:"state"`
+	// Outcome is "pass", "fail" or "skipped" once State is CheckDone.
+	Outcome  string    `json:"outcome,omitempty"`
+	Labels   []string  `json:"labels,omitempty"`
+	Findings []Finding `json:"findings,omitempty"`
+	Summary  string    `json:"summary,omitempty"`
+	URL      string    `json:"url,omitempty"`
+}
+
+// Check states (CheckResult.State).
+const (
+	CheckNone      = "none"
+	CheckRequested = "requested"
+	CheckRunning   = "running"
+	CheckDone      = "done"
+	CheckError     = "error"
+	CheckCancelled = "cancelled"
+)
+
+// Finished reports whether the check will report nothing more for this
+// push.
+func (c CheckResult) Finished() bool {
+	return c.State == CheckDone || c.State == CheckError || c.State == CheckCancelled
+}
+
+// Finding is one thing a check found.
+type Finding struct {
+	// Key is the builder's stable id for the finding; a dismissal applies
+	// to it while the review is open.
+	Key string `json:"key"`
+	// Severity is "high", "medium" or "low".
+	Severity string `json:"severity"`
+	Path     string `json:"path,omitempty"`
+	Line     int    `json:"line,omitempty"`
+	Message  string `json:"message"`
+	Detail   string `json:"detail,omitempty"`
+	// Dismissed: someone dismissed the finding's key on this review.
+	Dismissed       bool    `json:"dismissed,omitempty"`
+	DismissedBy     *Author `json:"dismissed_by,omitempty"`
+	DismissedReason string  `json:"dismissed_reason,omitempty"`
+}
+
+// PushInput is what push(p) reads: one ref update other than a review.
+type PushInput struct {
+	Ref string `json:"ref"`
+	// Kind is PushBase, PushBranch or PushTag.
+	Kind   string `json:"kind"`
+	Before string `json:"before,omitempty"`
+	SHA    string `json:"sha"`
+	// Pusher is who pushed; for a land, the landing account.
+	Pusher Author `json:"pusher"`
+	Change
+}
+
+// Ref kinds (PushInput.Kind).
+const (
+	PushBase   = "base"
+	PushBranch = "branch"
+	PushTag    = "tag"
+)
 
 // clone copies r deeply, so a memoized Result can't be changed through a
 // copy handed out.
