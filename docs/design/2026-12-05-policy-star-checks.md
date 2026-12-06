@@ -491,11 +491,16 @@ On top of the current stack, landing as one batch:
 16. Docs: the guide, the `policy.star` reference and the configuration
     page.
 
-## Open
+## Decided after the build began
 
-- Where the reference agent lives: a GitHub Action in its own repo is
-  easiest to adopt (`uses:`), a directory in this repo easiest to keep in
-  step with the contract.
+- The reference agent lives in this repo, at `contrib/check-agent/`, so an
+  integration test runs it against the real contract and it can't drift
+  (2026-12-05). A GitHub Action that wraps it can come later.
+- A repo with no builder has every `check()` read "policy broken: no
+  builder"; reported runs never meet a requirement in any repo.
+- The reference agent reads a check's prompt from the review's base (a
+  push's old commit), never the target, so a review can't rewrite the
+  prompt that judges it. It is Apache-2.0, so people can copy it.
 
 ## Later
 
