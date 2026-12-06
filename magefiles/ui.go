@@ -38,9 +38,15 @@ func ui(ctx context.Context) error {
 		return uiBundleCheck(ctx, root)
 	case "dev":
 		return uiDev(ctx, root)
-	case "test":
-		return uiTest(ctx, root)
-	case "e2e":
+	case "test", "e2e":
+		release, err := acquireTestSlot(ctx, root, "mage ui "+sub)
+		if err != nil {
+			return err
+		}
+		defer release()
+		if sub == "test" {
+			return uiTest(ctx, root)
+		}
 		return uiE2E(ctx, root)
 	default:
 		return unknownSub("ui", sub)

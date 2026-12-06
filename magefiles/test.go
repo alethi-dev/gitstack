@@ -41,7 +41,7 @@ const (
 // parallelism: go test defaults to one package or test per CPU, and nearly
 // every package here forks git, gs, or a server per test, so an uncapped run
 // saturates the machine. Several agents or worktrees testing at once multiply
-// that.
+// that, so each run also takes a machine-wide test slot (testslot.go).
 func testAll(ctx context.Context) error {
 	sub, rest := GetConfig(ctx).sub()
 	switch sub {
@@ -56,6 +56,14 @@ func testAll(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if sub != "" && !knownSub("test", sub) {
+		return unknownSub("test", sub)
+	}
+	release, err := acquireTestSlot(ctx, root, strings.TrimSpace("mage test "+sub))
+	if err != nil {
+		return err
+	}
+	defer release()
 	switch sub {
 	case "unit", "":
 		return testUnit(ctx, root, procs, rest)

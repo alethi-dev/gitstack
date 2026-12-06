@@ -180,6 +180,12 @@ rules live in `changelog/changelog.go`; `go test ./changelog/` enforces them.
   integration suite gets 20m, or 5m with `-run`. A hung test fails then
   with every goroutine's stack. `GITSTACK_TEST_TIMEOUT=15m` (or a
   `-timeout` flag of your own) changes it, `0` turns it off.
+- Test slots: `mage test`, `mage ui test` and `mage ui e2e` each take one
+  of two machine-wide slots (a lock file in the user cache folder, shared
+  by every worktree), so a third heavy run waits instead of overloading
+  the machine. A waiting run prints `waiting for a test slot` with the
+  holders' worktrees and pids; don't kill them, they are peers' runs.
+  `GITSTACK_TEST_SLOTS=N` changes the count, `0` turns the slots off.
 - Prefer `mage test` over bare `go test`: it also skips git's fsync, hides your
   `~/.gitconfig` (no commit signing in fixtures, same config as CI), and on
   macOS runs the real git instead of the slower `/usr/bin/git` launcher.
