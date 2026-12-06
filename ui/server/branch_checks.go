@@ -13,6 +13,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/pushpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/ui/views"
 )
 
@@ -65,20 +66,57 @@ func checkDisplayName(c checks.Check) string {
 }
 
 // repoHomeBranchChecks is the ref bar's checks of the shown branch's tip,
-// open when the request asked for the list. Best-effort: a failed read
-// shows none.
-func (s *Server) repoHomeBranchChecks(ctx context.Context, ns, name, sha string, open bool) views.BranchChecks {
+// open when the request asked for the list; a tip with none of its own
+// that a squash or rebase land made shows its land's (landedTipChecks).
+// Best-effort: a failed read shows none.
+func (s *Server) repoHomeBranchChecks(ctx context.Context, rec *registry.Repo, sha string, open bool) views.BranchChecks {
 	if s.opts.Checks == nil || sha == "" {
 		return views.BranchChecks{}
 	}
-	by, err := s.opts.Checks.ChecksForCommits(ctx, ns, name, []string{sha})
+	by, err := s.opts.Checks.ChecksForCommits(ctx, rec.Namespace, rec.Name, []string{sha})
 	if err != nil {
-		log.WarnContext(ctx, "repo home: read the branch tip's checks", "repo", ns+"/"+name, "err", err)
+		log.WarnContext(ctx, "repo home: read the branch tip's checks", "repo", rec.QualifiedName(), "err", err)
 		return views.BranchChecks{}
 	}
-	v := branchChecksView(by[sha], branchChecksListURL(ns, name))
-	v.Open = open
+	cs, from := by[sha], ""
+	if len(cs) == 0 {
+		cs, from = s.landedTipChecks(ctx, rec, sha)
+	}
+	v := branchChecksView(cs, branchChecksListURL(rec.Namespace, rec.Name))
+	v.CarriedFrom, v.Open = from, open
 	return v
+}
+
+// landedTipChecks are the checks of the reviewed tip a squash or rebase
+// land made sha from, and that tip, when sha is a land's commit and has
+// no checks of its own: such a commit was never checked itself, and the
+// land was checked on that tip. A land leaves its base at its top
+// review's commit, so a branch tip's own review was reviewed at the
+// land's top tip, where its batch checks ran. Nothing for any other
+// commit, a fast-forward land's included (it is the reviewed tip).
+// Best-effort: a failed read is none.
+func (s *Server) landedTipChecks(ctx context.Context, rec *registry.Repo, sha string) ([]checks.Check, string) {
+	recs, err := s.reviews().ListReviews(ctx, rec.RepoID(), store.Filter{Repo: rec.QualifiedName(), Status: store.StatusLanded, LandedCommitSHA: sha})
+	if err != nil || len(recs) == 0 {
+		if err != nil {
+			log.WarnContext(ctx, "read the review that landed a branch tip", "repo", rec.QualifiedName(), "err", err)
+		}
+		return nil, ""
+	}
+	ps := recs[0].Review.Patchsets
+	if len(ps) == 0 || ps[len(ps)-1].TipSHA == sha {
+		return nil, ""
+	}
+	tip := ps[len(ps)-1].TipSHA
+	by, err := s.opts.Checks.ChecksForCommits(ctx, rec.Namespace, rec.Name, []string{tip})
+	if err != nil {
+		log.WarnContext(ctx, "read a landed tip's reviewed checks", "repo", rec.QualifiedName(), "err", err)
+		return nil, ""
+	}
+	if len(by[tip]) == 0 {
+		return nil, ""
+	}
+	return by[tip], tip
 }
 
 // dashboardTableChecks gives each visible dashboard row its base branch
@@ -120,10 +158,32 @@ func (s *Server) dashboardTableChecks(ctx context.Context, list *views.Dashboard
 		log.WarnContext(ctx, "dashboard: read the base branches' checks", "err", err)
 		return
 	}
+	// A tip with no checks of its own that a squash or rebase land made
+	// shows its land's (landedTipChecks), each looked up in parallel.
+	carried := make([][]checks.Check, len(idx))
+	from := make([]string, len(idx))
+	g, gctx = errgroup.WithContext(ctx)
+	g.SetLimit(dashboardRepoParallelism)
+	for k, i := range idx {
+		if len(got[k][tips[i]]) > 0 {
+			continue
+		}
+		g.Go(func() error {
+			carried[k], from[k] = s.landedTipChecks(gctx, &recs[i], tips[i])
+			return nil
+		})
+	}
+	_ = g.Wait()
 	byRepo := map[string]views.BranchChecks{}
 	for k, i := range idx {
 		rec := recs[i]
-		byRepo[rec.QualifiedName()] = branchChecksView(got[k][tips[i]], branchChecksListURL(rec.Namespace, rec.Name))
+		cs := got[k][tips[i]]
+		if from[k] != "" {
+			cs = carried[k]
+		}
+		v := branchChecksView(cs, branchChecksListURL(rec.Namespace, rec.Name))
+		v.CarriedFrom = from[k]
+		byRepo[rec.QualifiedName()] = v
 	}
 	for i := range list.Rows {
 		list.Rows[i].Checks = byRepo[list.Rows[i].Namespace+"/"+list.Rows[i].Name]

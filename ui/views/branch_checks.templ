@@ -21,6 +21,10 @@ type BranchChecks struct {
 	// ran on it. The button says so in neutral ink instead of a roll-up,
 	// and the list leads with why; nil when the policy ran.
 	PolicyBroken *PolicyBroken
+	// CarriedFrom is the reviewed tip Checks ran on when a squash or
+	// rebase land made this tip from it and nothing ran on the tip itself
+	// yet: the label names it. "" for the tip's own checks.
+	CarriedFrom string
 }
 
 // BranchCheck is one check of a branch tip.
@@ -37,22 +41,26 @@ type BranchCheck struct {
 	Summary string
 }
 
-// branchChecksLabel spells the roll-up out.
+// branchChecksLabel spells the roll-up out, naming the reviewed tip the
+// checks ran on when they are a land's (CarriedFrom).
 func branchChecksLabel(c BranchChecks) string {
 	n := len(c.Checks)
-	count := strconv.Itoa(n) + " checks"
+	label := strconv.Itoa(n) + " checks"
 	if n == 1 {
-		count = "1 check"
+		label = "1 check"
 	}
 	switch c.State {
 	case "failure":
-		return count + ", failing"
+		label += ", failing"
 	case "pending":
-		return count + ", running"
+		label += ", running"
 	case "success":
-		return count + ", passing"
+		label += ", passing"
 	}
-	return count
+	if c.CarriedFrom != "" {
+		label += " on reviewed tip " + shortSHA(c.CarriedFrom)
+	}
+	return label
 }
 
 // branchChecksTone is the roll-up's text color.

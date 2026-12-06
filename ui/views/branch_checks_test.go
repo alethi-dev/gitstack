@@ -46,6 +46,14 @@ func TestRepoBranchChecks(t *testing.T) {
 		t.Error("Open does not open the list")
 	}
 
+	// A land's checks carried from the reviewed tip name that tip.
+	carried := views.BranchChecks{State: "success", CarriedFrom: "7bbbbbbbbbbbbbbbbbbb", Checks: []views.BranchCheck{{Name: "lint", Outcome: "pass"}}}
+	buf.Reset()
+	_ = views.RepoBranchChecks(carried).Render(context.Background(), &buf)
+	if got := htmltest.Parse(t, buf.String()).One(`summary`).Attr("aria-label"); got != "1 check, passing on reviewed tip 7bbbbbb" {
+		t.Errorf("carried summary label = %q", got)
+	}
+
 	buf.Reset()
 	_ = views.RepoBranchChecks(views.BranchChecks{}).Render(context.Background(), &buf)
 	if strings.TrimSpace(buf.String()) != "" {
