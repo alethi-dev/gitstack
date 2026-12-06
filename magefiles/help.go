@@ -92,7 +92,7 @@ var groups = []group{
 	{"design", "Design-system export for claude.ai/design (ui/designkit).", []sub{
 		{"kit", "[dir]", "render the real templ components into static previews + CSS + fonts (default dev/design-kit)"},
 	}},
-	{"test", "Go tests, capped at half the CPUs ($GITSTACK_TEST_PROCS overrides).", []sub{
+	{"test", "Go tests, capped at half the CPUs ($GITSTACK_TEST_PROCS overrides). Each test binary times out after 5m, the integration suite after 20m (5m with -run); $GITSTACK_TEST_TIMEOUT or a -timeout flag overrides.", []sub{
 		{"unit", "[args]", "unit tests, default ./... (bare `mage test` runs this)"},
 		{"changed", "[args]", "unit tests of the packages this branch changed vs origin/main, 2 at a time"},
 		{"integration", "[args]", "integration suite (build tag integration)"},

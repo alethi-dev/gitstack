@@ -176,6 +176,10 @@ rules live in `changelog/changelog.go`; `go test ./changelog/` enforces them.
 - Integration suite: `mage test integration [-run TestX]` (a few minutes; run it
   once before pushing, never alongside another full suite)
 - Parallelism: `GITSTACK_TEST_PROCS=N` overrides the half-the-CPUs default.
+- Timeouts: each test binary `mage test` runs gets `-timeout 5m`; the
+  integration suite gets 20m, or 5m with `-run`. A hung test fails then
+  with every goroutine's stack. `GITSTACK_TEST_TIMEOUT=15m` (or a
+  `-timeout` flag of your own) changes it, `0` turns it off.
 - Prefer `mage test` over bare `go test`: it also skips git's fsync, hides your
   `~/.gitconfig` (no commit signing in fixtures, same config as CI), and on
   macOS runs the real git instead of the slower `/usr/bin/git` launcher.

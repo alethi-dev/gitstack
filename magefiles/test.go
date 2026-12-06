@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/alethi-dev/gitstack/magefiles/cmd"
 	"github.com/pkg/errors"
@@ -18,6 +19,23 @@ import (
 // testProcsEnv overrides how many test binaries (unit) or tests (integration)
 // run at once.
 const testProcsEnv = "GITSTACK_TEST_PROCS"
+
+// testTimeoutEnv overrides the -timeout every mage go test run gets (a Go
+// duration; 0 turns it off).
+const testTimeoutEnv = "GITSTACK_TEST_TIMEOUT"
+
+// The -timeout mage gives each test binary unless $GITSTACK_TEST_TIMEOUT or
+// a -timeout of the caller's says otherwise. go test's own default is 10m,
+// so a deadlocked test held its run for ten minutes before the stack dump.
+// The slowest unit package (internal/server/httpapi) takes under 2 minutes
+// on CI's 4-CPU runner and about as long locally. The integration suite is
+// one binary of about 8 minutes on CI; a -run subset of it is a few tests
+// plus about 25s of building gs and the server.
+const (
+	unitTestTimeout        = 5 * time.Minute
+	integrationTestTimeout = 20 * time.Minute
+	integrationRunTimeout  = 5 * time.Minute
+)
 
 // testAll dispatches the Go test subcommands. Every one runs with capped
 // parallelism: go test defaults to one package or test per CPU, and nearly
@@ -72,7 +90,12 @@ func testUnit(ctx context.Context, root string, procs int, args []string) error 
 		return err
 	}
 	defer cleanup()
-	goArgs := append([]string{"test", "-p", strconv.Itoa(procs), "-parallel", strconv.Itoa(parallel)}, args...)
+	timeout, err := testTimeoutArgs(unitTestTimeout, args)
+	if err != nil {
+		return err
+	}
+	goArgs := append([]string{"test", "-p", strconv.Itoa(procs), "-parallel", strconv.Itoa(parallel)}, timeout...)
+	goArgs = append(goArgs, args...)
 	return cmd.Run(ctx, cmd.WithDir(root), cmd.WithEnv(env...), cmd.WithCMD("go", goArgs...))
 }
 
@@ -84,8 +107,16 @@ func testIntegration(ctx context.Context, root string, procs int, args []string)
 		return err
 	}
 	defer cleanup()
-	goArgs := append([]string{"test", "-tags", "integration", "-parallel", strconv.Itoa(procs),
-		"./test/integration/"}, args...)
+	def := integrationTestTimeout
+	if hasTestFlag(args, "run") {
+		def = integrationRunTimeout
+	}
+	timeout, err := testTimeoutArgs(def, args)
+	if err != nil {
+		return err
+	}
+	goArgs := append([]string{"test", "-tags", "integration", "-parallel", strconv.Itoa(procs)}, timeout...)
+	goArgs = append(append(goArgs, "./test/integration/"), args...)
 	return cmd.Run(ctx, cmd.WithDir(root), cmd.WithEnv(env...), cmd.WithCMD("go", goArgs...))
 }
 
@@ -197,4 +228,35 @@ func testProcs() (int, error) {
 		return n, nil
 	}
 	return max(2, runtime.NumCPU()/2), nil
+}
+
+// testTimeoutArgs is the -timeout flag for a go test run whose default is
+// def: none when args already set one, $GITSTACK_TEST_TIMEOUT when set,
+// else def.
+func testTimeoutArgs(def time.Duration, args []string) ([]string, error) {
+	if hasTestFlag(args, "timeout") {
+		return nil, nil
+	}
+	if v := os.Getenv(testTimeoutEnv); v != "" {
+		if d, err := time.ParseDuration(v); err != nil || d < 0 {
+			return nil, errors.Errorf("%s=%q: want a Go duration such as 15m (0 turns the timeout off)", testTimeoutEnv, v)
+		}
+		return []string{"-timeout", v}, nil
+	}
+	return []string{"-timeout", def.String()}, nil
+}
+
+// hasTestFlag reports whether args set the go test flag name, as -name,
+// --name, -name=v or --name=v.
+func hasTestFlag(args []string, name string) bool {
+	for _, a := range args {
+		if !strings.HasPrefix(a, "-") {
+			continue
+		}
+		a = strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-")
+		if a == name || strings.HasPrefix(a, name+"=") {
+			return true
+		}
+	}
+	return false
 }
