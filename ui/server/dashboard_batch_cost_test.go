@@ -136,3 +136,38 @@ func TestDashboardQueriesPerRepo(t *testing.T) {
 		}
 	}
 }
+
+// rowsPath is the live row fragment naming the owner's stack in each of k
+// repos made by newDashboardBatchEnv(prefix, k), the rows the Reviews page
+// shows them.
+func rowsPath(prefix string, k int) string {
+	var keys []string
+	for i := range k {
+		keys = append(keys, fmt.Sprintf("s=%s/%s%d:stack", reviewfixture.Namespace, prefix, i))
+	}
+	return "/-/dashboard/review-rows?filter=open&" + strings.Join(keys, "&")
+}
+
+// TestDashboardReviewRowsQueries pins the live row fragment's cost: the
+// same queries for the rows of 2 repos as for 6, cold and warm, and fewer
+// than the Reviews page it redraws rows of, which also reads every repo's
+// table, landings and the like.
+func TestDashboardReviewRowsQueries(t *testing.T) {
+	t.Parallel()
+	small := newDashboardBatchEnv(t, "rfew", 2, 1)
+	large := newDashboardBatchEnv(t, "rmany", 6, 5)
+	for _, pass := range []string{"cold", "warm"} {
+		s1, p1 := small.count(t, rowsPath("rfew", 2))
+		s2, p2 := large.count(t, rowsPath("rmany", 6))
+		t.Logf("rows (%s): %d app + %d review data over 2 repos, %d + %d over 6", pass, s1, p1, s2, p2)
+		if s1 != s2 || p1 != p2 {
+			t.Errorf("rows (%s): %d app + %d review data over 2 repos, %d + %d over 6; want the same", pass, s1, p1, s2, p2)
+		}
+	}
+	pageApp, pagePG := large.count(t, "/"+reviewfixture.OwnerHandle+"?view=reviews&filter=open")
+	rowsApp, rowsPG := large.count(t, rowsPath("rmany", 6))
+	t.Logf("warm: the Reviews page %d app + %d review data, its rows %d + %d", pageApp, pagePG, rowsApp, rowsPG)
+	if rowsApp+rowsPG >= pageApp+pagePG {
+		t.Errorf("rows cost %d queries, the page %d; want fewer", rowsApp+rowsPG, pageApp+pagePG)
+	}
+}

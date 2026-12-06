@@ -34,6 +34,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/clientip"
 	"github.com/alethi-dev/gitstack/internal/server/config"
@@ -64,6 +65,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
 	"github.com/alethi-dev/gitstack/internal/server/review/reviewdb"
+	"github.com/alethi-dev/gitstack/internal/server/review/reviewfixture"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 	"github.com/alethi-dev/gitstack/internal/storage/pgtest"
@@ -111,7 +113,7 @@ func TestReviewViewerE2E(t *testing.T) {
 		"recovery-codes.spec.ts",
 		"boosted-nav-body-class.spec.ts", "boosted-raw-swap.spec.ts", "layout-fit.spec.ts", "site-home.spec.ts", "commit-identity.spec.ts",
 		"browser-errors.spec.ts", "create-repo.spec.ts", "contact-email.spec.ts", "builders.spec.ts", "ready-line.spec.ts", "policy-checks.spec.ts",
-		"issues.spec.ts", "issue-trackers.spec.ts", "repo-rename.spec.ts", "live-checks.spec.ts"})
+		"issues.spec.ts", "issue-trackers.spec.ts", "repo-rename.spec.ts", "live-checks.spec.ts", "live-dashboard.spec.ts"})
 	useReviewData(t)
 
 	root := repocachetest.Root(t)
@@ -214,6 +216,28 @@ func TestReviewViewerE2E(t *testing.T) {
 	contactCookie := randHex(t)
 	sess.Put(t.Context(), contactCookie, sessions.Session{
 		UserULID: erinULID, CSRFToken: randHex(t), ExpiresAt: time.Now().Add(time.Hour), AuthedAt: time.Now(),
+	})
+
+	// olive, for live-dashboard.spec.ts: the owner of acme/live
+	// (reviewfixture.BuildMany), whose dashboard lists her stack on
+	// "stack" and wren's on "solo-1". A policy.star on main requires the
+	// check "live", which the spec reports on her stack's tip.
+	for ulid, handle := range map[string]string{
+		reviewfixture.Owner: reviewfixture.OwnerHandle, reviewfixture.Writer: reviewfixture.WriterHandle,
+		reviewfixture.Reviewer: reviewfixture.ReviewerHandle,
+	} {
+		mustAdd(t, usrs, users.User{ULID: ulid, Handle: handle, DisplayName: handle})
+	}
+	live := reviewfixture.BuildMany(t, root, "live", 1)
+	gittest.WriteCommits(t, live.Bare, gittest.Commit{Ref: "refs/heads/main", Parent: "refs/heads/main", Message: "require the live check",
+		Files: map[string]string{".gitstack/policy.star": "def review(r):\n    return [lgtms(1), check(\"live\")]\n"}})
+	storetest.MarkReady(t, live.Bare, "solo-1", live.Solos[0])
+	if err := rps.Create(t.Context(), live.Rec); err != nil {
+		t.Fatalf("live repo create: %v", err)
+	}
+	liveCookie := randHex(t)
+	sess.Put(t.Context(), liveCookie, sessions.Session{
+		UserULID: reviewfixture.Owner, CSRFToken: randHex(t), ExpiresAt: time.Now().Add(time.Hour), AuthedAt: time.Now(),
 	})
 
 	// Compose the production wiring: JSON API + UI HTML on one router.
@@ -353,6 +377,9 @@ func TestReviewViewerE2E(t *testing.T) {
 		// browser-errors.spec.ts: a native form post the CSRF check
 		// refuses gets the HTML page, as in production.
 		InstallBrowserErrorPage: srv.WithBrowserErrorPage,
+		// live-dashboard.spec.ts: the viewer's own event stream follows
+		// the repos of their dashboard.
+		InstallDashboardRepos: srv.WithDashboardRepos,
 		// create-repo.spec.ts: the create card's GitStack-only create.
 		CreateRepo: srv.CreateRepo,
 		// contact-email.spec.ts: Settings, Account, Contact email.
@@ -400,6 +427,8 @@ func TestReviewViewerE2E(t *testing.T) {
 		"TEST_COMMIT_STALE_SESSION="+commitStaleCookie,
 		"TEST_PLAIN_SESSION="+plainCookie,
 		"TEST_CONTACT_SESSION="+contactCookie,
+		"TEST_LIVE_SESSION="+liveCookie,
+		"TEST_LIVE_REPO="+live.Rec.Namespace+"/"+live.Rec.Name,
 	)
 }
 
@@ -611,12 +640,17 @@ func randHex(t *testing.T) string {
 }
 
 // e2eCheck records the GitHub check "live" on the commit the form's sha
-// names, with the form's outcome, and publishes checks.updated on the
+// names, in the repo the form's repo names ("ns/name", default the
+// harness's repo), with the form's outcome, and publishes checks.updated on the
 // repo's topic, as the server does for a reported check (the server side
 // is httpapi's checks tests); live-checks.spec.ts watches the pages follow.
 func e2eCheck(rps registry.Store, store *checks.Store, bus *events.Bus, ns, name string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		rec, ok := rps.Get(r.Context(), ns, name)
+		repoNS, repoName := ns, name
+		if repo := r.FormValue("repo"); repo != "" {
+			repoNS, repoName, _ = strings.Cut(repo, "/")
+		}
+		rec, ok := rps.Get(r.Context(), repoNS, repoName)
 		sha := r.FormValue("sha")
 		if !ok || sha == "" {
 			http.Error(w, "no such repo or commit", http.StatusBadRequest)
