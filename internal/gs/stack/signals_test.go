@@ -144,7 +144,7 @@ func TestRenderWithoutWarningsHasNoWarningFooter(t *testing.T) {
 	v := view{
 		Branch:       "feat",
 		HeadReviewID: "R1",
-		Reviews:      []reviewRow{{ID: "R1", Title: "model", Tag: "ready", Patch: 1, LGTMCount: fetched(1), OpenThreads: fetched(0)}},
+		Reviews:      []reviewRow{{ID: "R1", Title: "model", Tag: "approved", Patch: 1, LGTMCount: fetched(1), OpenThreads: fetched(0)}},
 	}
 	if out := renderStack(plain(), v); strings.Contains(out, "unknown counts are never zero") {
 		t.Errorf("clean view rendered a warning footer:\n%s", out)
@@ -233,7 +233,7 @@ func TestEmitJSONOmitsWarningsWhenClean(t *testing.T) {
 	var buf bytes.Buffer
 	rd := render.New(&buf, render.Options{JSON: true})
 	v := view{Branch: "feat", HeadReviewID: "R1", Reviews: []reviewRow{
-		{ID: "R1", Title: "model", Tag: "ready", Patch: 1, LGTMCount: fetched(1), OpenThreads: fetched(0)},
+		{ID: "R1", Title: "model", Tag: "approved", Patch: 1, LGTMCount: fetched(1), OpenThreads: fetched(0)},
 	}}
 	if err := emit(rd, v); err != nil {
 		t.Fatal(err)
@@ -247,7 +247,7 @@ func TestEmitJSONOmitsWarningsWhenClean(t *testing.T) {
 // it, and R1's signals never arrived, so the view must not suggest it.
 func TestNextHintSuppressedWhenSignalsUnknown(t *testing.T) {
 	rows := []reviewRow{
-		{ID: "R2", Tag: "ready", ChecksState: "success", LGTMCount: fetched(1), OpenThreads: fetched(0)},
+		{ID: "R2", Tag: "approved", ChecksState: "success", LGTMCount: fetched(1), OpenThreads: fetched(0)},
 		{ID: "R1", Tag: unknownTag, ChecksState: "success", LGTMCount: unknownCount, OpenThreads: unknownCount},
 	}
 	if got := computeNextHint(rows, false, false); strings.HasPrefix(got, "gs submit") {
@@ -268,7 +268,7 @@ func TestNextHintSkipsUnknownCandidate(t *testing.T) {
 // Local pending state is computed without the server, so it still produces a
 // hint even when every signal fetch failed.
 func TestNextHintStillPushesWhenPendingAndUnknown(t *testing.T) {
-	rows := []reviewRow{{ID: "R1", Tag: "wip", LGTMCount: unknownCount, OpenThreads: unknownCount}}
+	rows := []reviewRow{{ID: "R1", Tag: "draft", LGTMCount: unknownCount, OpenThreads: unknownCount}}
 	if got := computeNextHint(rows, true, false); got != "gs push" {
 		t.Fatalf("next hint = %q; want gs push", got)
 	}

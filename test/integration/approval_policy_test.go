@@ -27,12 +27,14 @@ func TestSubmitUnderMinLGTMsSaysWhatIsMissing(t *testing.T) {
 	lgtmAs(t, carolToken, repo, "R1")
 
 	out := mustSubmitFailAs(t, "bob", clone, "R1", "--squash")
-	for _, want := range []string{"R1: needs 1 more LGTM from a writer or owner (has 1 of 2)", "no_lgtm", "next: ask a writer or owner to run gs review approve R1"} {
+	// The refused land still marks R1 ready, so its reviewers hear of it.
+	for _, want := range []string{"R1: needs 1 more LGTM from a writer or owner (has 1 of 2)", "no_lgtm", "next: ask a writer or owner to run gs review approve R1",
+		"R1 and the reviews below it are now ready for review"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("gs submit output lacks %q:\n%s", want, out)
 		}
 	}
-	if stack := mustGSAs(t, "bob", clone, "stack"); !strings.Contains(stack, "needs 1 more LGTM (1 of 2)") || strings.Contains(stack, "[ready]") {
+	if stack := mustGSAs(t, "bob", clone, "stack"); !strings.Contains(stack, "needs 1 more LGTM (1 of 2)") || strings.Contains(stack, "approved") || strings.Contains(stack, "draft") {
 		t.Errorf("gs stack does not say what is missing:\n%s", stack)
 	}
 

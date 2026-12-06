@@ -10,7 +10,7 @@ import (
 func TestDeriveTagFollowsServerApproval(t *testing.T) {
 	base := signals{ServerStatus: "open", OpenThreads: fetched(0), LGTMs: fetched(1)}
 	withApproval := func(a *reviewclient.Approval) signals { s := base; s.Approval = a; return s }
-	if got := deriveTag(withApproval(nil)); got != "ready" {
+	if got := deriveTag(withApproval(nil)); got != "approved" {
 		t.Fatalf("old server, one LGTM = %q; want ready", got)
 	}
 	if got := deriveTag(withApproval(&reviewclient.Approval{BlockedBy: "no_lgtm", LGTMs: 1, LGTMsNeeded: 2})); got != "review" {
@@ -18,7 +18,7 @@ func TestDeriveTagFollowsServerApproval(t *testing.T) {
 	}
 	s := withApproval(&reviewclient.Approval{Approved: true})
 	s.LGTMs = fetched(0)
-	if got := deriveTag(s); got != "ready" {
+	if got := deriveTag(s); got != "approved" {
 		t.Fatalf("min_lgtms 0, approved with no LGTM = %q; want ready", got)
 	}
 }

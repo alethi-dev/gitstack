@@ -365,6 +365,21 @@ func approvalSubmitErr(err error) error {
 	return fmt.Errorf("%w\n%s", err, next)
 }
 
+// noteReadyRaised prints, once per submit, that a refused land request
+// still moved the stack's ready line: asking to land a review marks it
+// and everything below it ready, so its reviewers hear of it while the
+// land waits. A land that goes through needs no note, since the reviews
+// it lands leave the stack.
+func noteReadyRaised(opts Options, err error, noted *bool) {
+	var apiErr *apiResponseError
+	if *noted || !errors.As(err, &apiErr) || apiErr.readyRaised == "" {
+		return
+	}
+	*noted = true
+	r := render.New(opts.Stdout, opts.Render)
+	fmt.Fprintf(opts.Stdout, "%s and the reviews below it are now ready for review\n", r.ID(render.SafeLine(apiErr.readyRaised)))
+}
+
 func runSubmit(ctx context.Context, c *client, opts Options) error {
 	body := map[string]any{
 		"merge_kind":  opts.MergeKind,
@@ -372,8 +387,11 @@ func runSubmit(ctx context.Context, c *client, opts Options) error {
 		"skip_checks": opts.SkipChecks,
 	}
 	var out landResponse
+	noted := false
 	land := func(ctx context.Context) error {
-		return c.do(ctx, "POST", "/repos/"+opts.RepoName+"/reviews/"+opts.ReviewID+"/land", body, &out)
+		err := c.do(ctx, "POST", "/repos/"+opts.RepoName+"/reviews/"+opts.ReviewID+"/land", body, &out)
+		noteReadyRaised(opts, err, &noted)
+		return err
 	}
 	if err := landWaitingForChecks(ctx, c, opts, land); err != nil {
 		if staleErr := mirrorStaleSubmitErr(err); staleErr != nil {
@@ -410,8 +428,11 @@ func runSubmitStack(ctx context.Context, c *client, opts Options) error {
 		"skip_checks": opts.SkipChecks,
 	}
 	var out landResponse
+	noted := false
 	land := func(ctx context.Context) error {
-		return c.do(ctx, "POST", "/repos/"+opts.RepoName+"/reviews/land_stack", body, &out)
+		err := c.do(ctx, "POST", "/repos/"+opts.RepoName+"/reviews/land_stack", body, &out)
+		noteReadyRaised(opts, err, &noted)
+		return err
 	}
 	if err := landWaitingForChecks(ctx, c, opts, land); err != nil {
 		if staleErr := mirrorStaleSubmitErr(err); staleErr != nil {

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 )
@@ -76,26 +77,47 @@ func ReviewIDs(revs []*Review) []string {
 	return ids
 }
 
+// ReadyUndoWindow is how long after a move down of a stack's line a move
+// back up counts as undoing it: the reviews it puts back were ready a
+// moment ago, and notify no one again. It covers an undo toast's life
+// with room to spare.
+const ReadyUndoWindow = 5 * time.Minute
+
 // MarkReadyIn puts branch's line at reviewID, so it and every review
 // below it in order are ready, through w. It returns the line before the
-// move, resolved against order ("" when nothing was ready).
-func MarkReadyIn(ctx context.Context, w Writer, branch string, order []string, reviewID, byULID string) (string, error) {
-	old, err := w.ReadyLine(ctx, branch)
+// move, resolved against order ("" when nothing was ready), and undone,
+// the line a move down took away within ReadyUndoWindow, resolved against
+// order ("" for none): the reviews up to it that this move makes ready
+// again were ready moments ago.
+func MarkReadyIn(ctx context.Context, w Writer, branch string, order []string, reviewID, byULID string) (old, undone string, err error) {
+	if old, err = w.ReadyLine(ctx, branch); err != nil {
+		return "", "", err
+	}
+	from, at, err := w.ReadyLineLowered(ctx, branch)
 	if err != nil {
-		return "", err
+		return "", "", err
+	}
+	if from != "" && time.Since(at) < ReadyUndoWindow {
+		undone = ReadyThrough(order, from)
 	}
 	if err := w.SetReadyLine(ctx, branch, reviewID, byULID); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return ReadyThrough(order, old), nil
+	return ReadyThrough(order, old), undone, nil
 }
 
 // MarkDraftIn moves branch's line to just below reviewID in order, so
 // reviewID and every review above it are not ready, through w. For the
 // bottom review that leaves nothing ready. It returns the line before the
-// move, resolved against order, and the line after it.
+// move, resolved against order, and the line after it. A move down is
+// remembered for ReadyUndoWindow (NoteReadyLineLowered), so MarkReadyIn
+// can tell an undo from a new move.
 func MarkDraftIn(ctx context.Context, w Writer, branch string, order []string, reviewID, byULID string) (old, line string, err error) {
 	if old, err = w.ReadyLine(ctx, branch); err != nil {
+		return "", "", err
+	}
+	prev, at, err := w.ReadyLineLowered(ctx, branch)
+	if err != nil {
 		return "", "", err
 	}
 	if i := slices.Index(order, reviewID); i > 0 {
@@ -104,7 +126,20 @@ func MarkDraftIn(ctx context.Context, w Writer, branch string, order []string, r
 	if err := w.SetReadyLine(ctx, branch, line, byULID); err != nil {
 		return "", "", err
 	}
-	return ReadyThrough(order, old), line, nil
+	old = ReadyThrough(order, old)
+	if ReadyCount(order, line) < ReadyCount(order, old) {
+		// Remembered so a move back up moments later is an undo. Drafts in
+		// a row (R3, then R2) remember the highest line any of them took
+		// away, so one move back up undoes them all.
+		from := old
+		if time.Since(at) < ReadyUndoWindow && ReadyCount(order, prev) > ReadyCount(order, from) {
+			from = prev
+		}
+		if err := w.NoteReadyLineLowered(ctx, branch, from); err != nil {
+			return "", "", err
+		}
+	}
+	return old, line, nil
 }
 
 // RaisesReadyLine reports whether a land request through target moves

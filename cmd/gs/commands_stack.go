@@ -48,6 +48,8 @@ func stackCommand() *cli.Command {
 				Action: stackAutomergeAction,
 			},
 			stackFixesCommand(),
+			stackReadyCommand(),
+			stackDraftCommand(),
 		},
 	}
 }

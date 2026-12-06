@@ -122,6 +122,10 @@ type Reader interface {
 	// ReadyLines returns every ready line of the repo, branch to review
 	// id, in one call.
 	ReadyLines(ctx context.Context) (map[string]string, error)
+	// ReadyLineLowered returns where branch's line was before the last
+	// move down (NoteReadyLineLowered) and when it moved; "" when no move
+	// down is on record since the line last moved up.
+	ReadyLineLowered(ctx context.Context, branch string) (from string, at time.Time, err error)
 
 	// LandJournals returns the id of every pending land journal.
 	LandJournals(ctx context.Context) ([]string, error)
@@ -176,6 +180,11 @@ type Writer interface {
 	// moved it (byULID, "" for a move the server made); reviewID ""
 	// removes it, so nothing on the branch is ready.
 	SetReadyLine(ctx context.Context, branch, reviewID, byULID string) error
+	// NoteReadyLineLowered records that branch's line just moved down from
+	// from, the line before the move, so a move back up moments later can
+	// tell it is an undo (ReadyUndoWindow). Call it after SetReadyLine,
+	// which clears the note whenever it moves the line.
+	NoteReadyLineLowered(ctx context.Context, branch, from string) error
 
 	// AllocateReviewID hands out the repo's next review number (the n of
 	// R<n>), starting at 1.

@@ -40,6 +40,9 @@ type stackJSON struct {
 	AutomergePending bool     `json:"automerge_pending,omitempty"`
 	Warnings         []string `json:"warnings,omitempty"`
 	NextHint         string   `json:"next,omitempty"`
+	// ReadyThrough is the stack's top ready review, "" when nothing is
+	// ready; omitted when the server has no ready lines.
+	ReadyThrough *string `json:"ready_through,omitempty"`
 }
 
 // stackRowJSON mirrors a rendered row. lgtm and open_threads are nullable on
@@ -64,6 +67,10 @@ type stackRowJSON struct {
 	CI         reviewclient.LaneCIState `json:"ci,omitempty"`
 	CIApproval *reviewclient.CIApproval `json:"ci_approval,omitempty"`
 	Head       bool                     `json:"head"`
+	// Ready: the review is at or below the stack's ready line (the text
+	// view tags the others draft); omitted when the server has no ready
+	// lines. State stays the review's approval state either way.
+	Ready *bool `json:"ready,omitempty"`
 	// PolicyWarnings are the repo's policy.star warn() messages.
 	PolicyWarnings []string `json:"policy_warnings,omitempty"`
 	// PolicyNeeds are what the review lacks, when it lacks more than one
@@ -85,13 +92,14 @@ func jsonCount(c signalCount) *int {
 func emit(rd *render.Renderer, v view) error {
 	if rd.JSON() {
 		out := stackJSON{Branch: v.Branch, Lane: v.Lane, Base: v.BaseBranch, Description: v.Description, Head: v.HeadReviewID, Fixes: v.Fixes, IssueRequired: v.IssueRequired, IssueBypass: v.IssueBypass, Warnings: v.Warnings, NextHint: v.NextHint,
-			Automerge: v.Automerge, AutomergePending: v.AutomergePending}
+			Automerge: v.Automerge, AutomergePending: v.AutomergePending, ReadyThrough: v.ReadyThrough}
 		for _, r := range v.Reviews {
 			out.Reviews = append(out.Reviews, stackRowJSON{
 				ID: r.ID, Title: r.Title, State: r.Tag, Patch: r.Patch,
 				LGTMCount: jsonCount(r.LGTMCount), OpenThreads: jsonCount(r.OpenThreads),
 				Head: r.ID == v.HeadReviewID, ChecksState: r.ChecksState, Approval: r.Approval,
 				CI: r.LaneCI, CIApproval: r.CIApproval, PolicyWarnings: r.PolicyWarnings, PolicyNeeds: r.PolicyNeeds,
+				Ready: r.Ready,
 			})
 		}
 		return json.NewEncoder(rd.Out()).Encode(out)
@@ -304,6 +312,7 @@ func Run(ctx context.Context, cfg *config.Config, repo, workdir string, rd *rend
 	}
 	v.Automerge = bm.Automerge
 	v.AutomergePending = automerge.Pending(ctx, workdir, branch)
+	v.ReadyThrough = bm.ReadyThrough
 
 	headSHA, _ := exec.CommandContext(ctx, "git", "-C", workdir, "rev-parse", "HEAD").Output()
 	head := strings.TrimSpace(string(headSHA))
@@ -372,6 +381,7 @@ func Run(ctx context.Context, cfg *config.Config, repo, workdir string, rd *rend
 			ID: mrow.ReviewID, Title: rev.Title, Tag: tag,
 			Patch: patch, LGTMCount: lgtmCount, OpenThreads: open, ChecksState: rev.ChecksState,
 			Approval: approvalNote(rev.Approval), OwnerLand: ownerLands(rev.Approval),
+			Ready: readyOf(bm, rev),
 		}
 		if rev.Status == "open" && rev.Approval != nil {
 			row.PolicyWarnings = rev.Approval.Warnings
@@ -406,6 +416,16 @@ func Run(ctx context.Context, cfg *config.Config, repo, workdir string, rd *rend
 	}
 
 	return emit(rd, v)
+}
+
+// readyOf is whether rev, an open review of bm's stack, is at or below its
+// ready line; nil from a server with no ready lines.
+func readyOf(bm *reviewclient.BranchManifest, rev reviewclient.ReviewSummary) *bool {
+	if bm.ReadyThrough == nil || rev.Ready == nil {
+		return nil
+	}
+	ready := *rev.Ready
+	return &ready
 }
 
 // RunCommits implements `gs stack --commits`. It collects commits from the
@@ -456,11 +476,12 @@ func RunCommits(ctx context.Context, cfg *config.Config, repo, workdir string, r
 			patch, _ := lastPatch(rev)
 			// The commits view is about commit coverage and deliberately does
 			// not spend a request per review on signals, so it labels rows
-			// with the coarse server status only. Deriving wip/ready here
+			// with the coarse server status only. Deriving draft/approved here
 			// would be claiming counts it never fetched.
 			tag := openStateTag(rev.Status)
 			rows = append(rows, reviewRow{
 				ID: mr.ReviewID, Title: rev.Title, Tag: tag, Patch: patch,
+				Ready: readyOf(bm, rev),
 			})
 		}
 	}
@@ -516,7 +537,7 @@ func dispatchHint(rows []reviewRow) string {
 		switch {
 		case r.signalsUnknown():
 			return "gs checks run " + top
-		case r.Tag == "ready":
+		case r.Tag == "approved":
 		case r.Tag == "review" && r.OwnerLand:
 			asOwner = true
 		default:
@@ -549,7 +570,7 @@ func computeNextHint(rows []reviewRow, branchPending, checksDispatch bool) strin
 			break
 		}
 		checksOK := rows[i].ChecksState != "failure" && rows[i].ChecksState != "pending" && rows[i].ChecksState != "missing"
-		if rows[i].Tag == "ready" && checksOK {
+		if rows[i].Tag == "approved" && checksOK {
 			return "gs submit " + rows[i].ID
 		}
 		// No one else can approve it, so the owner's land is the only one.

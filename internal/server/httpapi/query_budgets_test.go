@@ -254,24 +254,30 @@ type budgetStep struct {
 // and writes of the repo's refs in Postgres, noted on its step and in
 // docs/design/2026-10-24-storage-performance.md ("The query budgets on the
 // core"). A change that needs one higher comes with a note in that design
-// saying why.
+// saying why: the ready line's reads (2026-12-05, "The ready line's
+// queries") are the one so far.
 var coreFlows = []budgetStep{
 	// +5: the first read fills the repo's cache, one snapshot of the
 	// truth (begin, repo_state, repo_packs, repo_refs, rollback).
-	{"review read, first", http.MethodGet, "/api/v1/repos/acme/app/reviews/R1", aliceToken, 19, 19, nil, nil},
+	// +1 on each read and page from 2026-12-05: the stack's ready line
+	// (stack_ready_lines), which says whether the review is ready.
+	{"review read, first", http.MethodGet, "/api/v1/repos/acme/app/reviews/R1", aliceToken, 20, 20, nil, nil},
 	// +1 on each read and page: the request's check that the cache is
 	// current (one repo_state read).
-	{"review read", http.MethodGet, "/api/v1/repos/acme/app/reviews/R1", aliceToken, 11, 6, nil, nil},
-	{"review page", http.MethodGet, "/acme/app/reviews/R1", aliceSession, 14, 9, nil, nil},
-	{"review page, admin", http.MethodGet, "/acme/app/reviews/R1", adminSession, 18, 11, nil, adminPageRepeatsUncached},
-	{"repo home", http.MethodGet, "/acme/app", aliceSession, 17, 10, nil, nil},
-	{"review read, warm", http.MethodGet, "/api/v1/repos/acme/app/reviews/R1", aliceToken, 11, 6, nil, nil},
-	{"review page, warm", http.MethodGet, "/acme/app/reviews/R1", aliceSession, 14, 7, nil, nil},
+	{"review read", http.MethodGet, "/api/v1/repos/acme/app/reviews/R1", aliceToken, 12, 7, nil, nil},
+	{"review page", http.MethodGet, "/acme/app/reviews/R1", aliceSession, 15, 10, nil, nil},
+	{"review page, admin", http.MethodGet, "/acme/app/reviews/R1", adminSession, 19, 12, nil, adminPageRepeatsUncached},
+	// The repo home's +1 is the repo's ready lines, one read for every
+	// stack it lists.
+	{"repo home", http.MethodGet, "/acme/app", aliceSession, 18, 11, nil, nil},
+	{"review read, warm", http.MethodGet, "/api/v1/repos/acme/app/reviews/R1", aliceToken, 12, 7, nil, nil},
+	{"review page, warm", http.MethodGet, "/acme/app/reviews/R1", aliceSession, 15, 8, nil, nil},
 	{"repo home, warm", http.MethodGet, "/acme/app", aliceSession, 15, 8, nil, nil},
 	// +7: the write lease taken and given back, the pack's upload record,
 	// and the ref commit (begin and fence, the refs' current values, the
-	// writes, commit).
-	{"land", http.MethodPost, "/api/v1/repos/acme/app/reviews/R1/land", bobToken, 29, 25, nil, nil},
+	// writes, commit). +2 from 2026-12-05: the land request raises the
+	// stack's ready line to what it lands (the line's read, its write).
+	{"land", http.MethodPost, "/api/v1/repos/acme/app/reviews/R1/land", bobToken, 31, 27, nil, nil},
 }
 
 // runCoreFlows serves coreFlows on a new fixture and returns each one's

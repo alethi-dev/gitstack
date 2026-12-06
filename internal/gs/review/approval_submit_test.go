@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/alethi-dev/gitstack/internal/gs/render"
 )
 
 func TestApprovalSubmitErr(t *testing.T) {
@@ -76,5 +78,27 @@ func TestBehindBaseSubmitErr(t *testing.T) {
 	}
 	if behindBaseSubmitErr(errors.New("plain")) != nil {
 		t.Error("plain errors must pass through")
+	}
+}
+
+// A refused land that still raised the stack's ready line says so once,
+// however often the submit retries; a refusal that did not raise it, or
+// another error, says nothing.
+func TestNoteReadyRaised(t *testing.T) {
+	var out strings.Builder
+	opts := Options{Stdout: &out, Render: render.Options{Plain: true}}
+	noted := false
+	raised := apiError(409, []byte(`{"error":{"code":"checks_pending","message":"x","details":{"ready_raised":"R13"}}}`))
+	noteReadyRaised(opts, raised, &noted)
+	noteReadyRaised(opts, raised, &noted)
+	if got := out.String(); got != "R13 and the reviews below it are now ready for review\n" {
+		t.Errorf("note = %q", got)
+	}
+	out.Reset()
+	noted = false
+	noteReadyRaised(opts, apiError(409, []byte(`{"error":{"code":"no_lgtm","message":"x"}}`)), &noted)
+	noteReadyRaised(opts, errors.New("network"), &noted)
+	if out.Len() != 0 {
+		t.Errorf("note without a raise = %q", out.String())
 	}
 }

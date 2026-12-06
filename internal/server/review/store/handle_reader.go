@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"time"
 )
 
 // The Handle's Reader methods: each reads through the handle's backend, and
@@ -178,6 +179,15 @@ func (h *Handle) ReadyLine(ctx context.Context, branch string) (string, error) {
 		return "", err
 	}
 	return r.ReadyLine(ctx, branch)
+}
+
+// ReadyLineLowered implements Reader.
+func (h *Handle) ReadyLineLowered(ctx context.Context, branch string) (string, time.Time, error) {
+	r, err := h.reader()
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	return r.ReadyLineLowered(ctx, branch)
 }
 
 // ReadyLines implements Reader.

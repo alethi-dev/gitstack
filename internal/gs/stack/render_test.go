@@ -21,17 +21,17 @@ func TestRenderHappyPathThreeReviews(t *testing.T) {
 		BaseSHA:      "a1b2c3d",
 		HeadReviewID: "R3",
 		Reviews: []reviewRow{
-			{ID: "R3", Title: "login UI", Tag: "wip", Patch: 2, LGTMCount: fetched(0), OpenThreads: fetched(1)},
+			{ID: "R3", Title: "login UI", Tag: "draft", Patch: 2, LGTMCount: fetched(0), OpenThreads: fetched(1)},
 			{ID: "R2", Title: "login endpoint", Tag: "review", Patch: 2, LGTMCount: fetched(1), OpenThreads: fetched(0)},
-			{ID: "R1", Title: "user model + hashing", Tag: "ready", Patch: 1, LGTMCount: fetched(2), OpenThreads: fetched(0)},
+			{ID: "R1", Title: "user model + hashing", Tag: "approved", Patch: 1, LGTMCount: fetched(2), OpenThreads: fetched(0)},
 		},
 		NextHint: "gs submit R1",
 	}
 	got := renderStack(plain(), v)
 	want := strings.Join([]string{
-		"> R3  wip     login UI              ps2  1 thread",
-		"  R2  review  login endpoint        ps2  LGTM 1",
-		"  R1  ready   user model + hashing  ps1  LGTM 2",
+		"> R3  draft     login UI              ps2  1 thread",
+		"  R2  review    login endpoint        ps2  LGTM 1",
+		"  R1  approved  user model + hashing  ps1  LGTM 2",
 		"next: gs submit R1",
 		"",
 	}, "\n")
@@ -48,15 +48,15 @@ func TestRenderPolicyWarnings(t *testing.T) {
 		Reviews: []reviewRow{
 			{ID: "R2", Title: "login endpoint", Tag: "review", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0),
 				PolicyWarnings: []string{"adds a TODO", "big diff"}},
-			{ID: "R1", Title: "user model", Tag: "ready", Patch: 1, LGTMCount: fetched(1), OpenThreads: fetched(0)},
+			{ID: "R1", Title: "user model", Tag: "approved", Patch: 1, LGTMCount: fetched(1), OpenThreads: fetched(0)},
 		},
 	}
 	got := renderStack(plain(), v)
 	want := strings.Join([]string{
-		"> R2  review  login endpoint  ps1",
+		"> R2  review    login endpoint  ps1",
 		"    warning: adds a TODO",
 		"    warning: big diff",
-		"  R1  ready   user model      ps1  LGTM 1",
+		"  R1  approved  user model      ps1  LGTM 1",
 		"",
 	}, "\n")
 	if got != want {
@@ -174,7 +174,7 @@ func TestRenderOmitsMetricWhenNoThreads(t *testing.T) {
 		Branch: "x", BaseBranch: "main", BaseSHA: "abcdefg",
 		HeadReviewID: "R1",
 		Reviews: []reviewRow{
-			{ID: "R1", Title: "x", Tag: "ready", Patch: 1, LGTMCount: fetched(2), OpenThreads: fetched(0)},
+			{ID: "R1", Title: "x", Tag: "approved", Patch: 1, LGTMCount: fetched(2), OpenThreads: fetched(0)},
 		},
 	}
 	out := renderStack(plain(), v)
@@ -207,7 +207,7 @@ func TestRenderVerboseShowsBase(t *testing.T) {
 	v := view{
 		Branch: "x", BaseBranch: "main", BaseSHA: "abcdefg",
 		HeadReviewID: "R1",
-		Reviews:      []reviewRow{{ID: "R1", Title: "x", Tag: "ready", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0)}},
+		Reviews:      []reviewRow{{ID: "R1", Title: "x", Tag: "approved", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0)}},
 	}
 	out := renderStack(r, v)
 	if !strings.Contains(out, "base main") || !strings.Contains(out, "abcdefg") {
@@ -221,7 +221,7 @@ func TestRenderShowsLinkedIssues(t *testing.T) {
 		BaseBranch:   "main",
 		HeadReviewID: "R1",
 		Reviews: []reviewRow{
-			{ID: "R1", Title: "user model", Tag: "ready", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0)},
+			{ID: "R1", Title: "user model", Tag: "approved", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0)},
 		},
 		Fixes:    []string{"#121", "I122"},
 		NextHint: "gs submit R1",
@@ -253,7 +253,7 @@ func TestRenderOmitsFixesLineWhenNoneDeclared(t *testing.T) {
 	v := view{
 		Branch:       "add-auth",
 		HeadReviewID: "R1",
-		Reviews:      []reviewRow{{ID: "R1", Title: "user model", Tag: "ready", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0)}},
+		Reviews:      []reviewRow{{ID: "R1", Title: "user model", Tag: "approved", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0)}},
 	}
 	got := renderStack(plain(), v)
 	if strings.Contains(got, "fixes") {
@@ -262,7 +262,7 @@ func TestRenderOmitsFixesLineWhenNoneDeclared(t *testing.T) {
 }
 
 func TestRenderShowsCheckBlocker(t *testing.T) {
-	v := view{Branch: "feat", HeadReviewID: "R1", Reviews: []reviewRow{{ID: "R1", Title: "change", Tag: "ready", Patch: 1, ChecksState: "pending", LGTMCount: fetched(0), OpenThreads: fetched(0)}}, NextHint: "wait for checks"}
+	v := view{Branch: "feat", HeadReviewID: "R1", Reviews: []reviewRow{{ID: "R1", Title: "change", Tag: "approved", Patch: 1, ChecksState: "pending", LGTMCount: fetched(0), OpenThreads: fetched(0)}}, NextHint: "wait for checks"}
 	got := renderStack(plain(), v)
 	if !strings.Contains(got, "checks pending") || !strings.Contains(got, "next: wait for checks") {
 		t.Fatalf("got %q", got)
@@ -271,8 +271,8 @@ func TestRenderShowsCheckBlocker(t *testing.T) {
 
 func TestNextHintUsesGreenBatchBoundary(t *testing.T) {
 	rows := []reviewRow{
-		{ID: "R2", Tag: "ready", ChecksState: "success", LGTMCount: fetched(1), OpenThreads: fetched(0)},
-		{ID: "R1", Tag: "ready", ChecksState: "missing", LGTMCount: fetched(1), OpenThreads: fetched(0)},
+		{ID: "R2", Tag: "approved", ChecksState: "success", LGTMCount: fetched(1), OpenThreads: fetched(0)},
+		{ID: "R1", Tag: "approved", ChecksState: "missing", LGTMCount: fetched(1), OpenThreads: fetched(0)},
 	}
 	if got := computeNextHint(rows, false, false); got != "gs submit R2" {
 		t.Fatalf("got %q", got)
@@ -292,10 +292,10 @@ func TestNextHintMissingChecksWithDispatch(t *testing.T) {
 		dispatch bool
 		want     string
 	}{
-		{"ready stack", []reviewRow{row("R2", "ready", false), row("R1", "ready", false)}, true, "gs submit R2  (starts the checks, then lands)"},
+		{"ready stack", []reviewRow{row("R2", "approved", false), row("R1", "approved", false)}, true, "gs submit R2  (starts the checks, then lands)"},
 		{"owner land", []reviewRow{row("R3", "review", true)}, true, "gs submit R3  (as owner; starts the checks, then lands)"},
-		{"awaiting approval", []reviewRow{row("R2", "ready", false), row("R1", "review", false)}, true, "gs checks run R2"},
-		{"no dispatch", []reviewRow{row("R1", "ready", false)}, false, "gs push, then wait for checks"},
+		{"awaiting approval", []reviewRow{row("R2", "approved", false), row("R1", "review", false)}, true, "gs checks run R2"},
+		{"no dispatch", []reviewRow{row("R1", "approved", false)}, false, "gs push, then wait for checks"},
 	} {
 		if got := computeNextHint(tt.rows, false, tt.dispatch); got != tt.want {
 			t.Errorf("%s: got %q, want %q", tt.name, got, tt.want)
@@ -304,7 +304,7 @@ func TestNextHintMissingChecksWithDispatch(t *testing.T) {
 }
 
 func TestRenderNamesAnOffTrunkBase(t *testing.T) {
-	row := reviewRow{ID: "R1", Title: "fix", Tag: "ready", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0)}
+	row := reviewRow{ID: "R1", Title: "fix", Tag: "approved", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0)}
 	v := view{Branch: "hotfix", BaseBranch: "release/1.x", OffTrunk: true, HeadReviewID: "R1", Reviews: []reviewRow{row}}
 	if got := renderStack(plain(), v); !strings.Contains(got, "lands into release/1.x") {
 		t.Fatalf("want the base line for a stack off trunk; got %q", got)
@@ -321,7 +321,7 @@ func TestRenderShowsAutomerge(t *testing.T) {
 		return view{
 			Branch: "add-auth", BaseBranch: "main", HeadReviewID: "R1",
 			Reviews: []reviewRow{
-				{ID: "R1", Title: "user model", Tag: "ready", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0)},
+				{ID: "R1", Title: "user model", Tag: "approved", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0)},
 			},
 		}
 	}
@@ -381,7 +381,7 @@ func TestRenderShowsIssueRequired(t *testing.T) {
 	v := view{
 		Branch:        "add-auth",
 		HeadReviewID:  "R1",
-		Reviews:       []reviewRow{{ID: "R1", Title: "user model", Tag: "ready", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0)}},
+		Reviews:       []reviewRow{{ID: "R1", Title: "user model", Tag: "approved", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0)}},
 		IssueRequired: true,
 	}
 	if got := renderStack(plain(), v); !strings.Contains(got, "needs a linked issue") {
@@ -399,7 +399,7 @@ func TestRenderShowsIssueBypass(t *testing.T) {
 	v := view{
 		Branch:        "add-auth",
 		HeadReviewID:  "R1",
-		Reviews:       []reviewRow{{ID: "R1", Title: "user model", Tag: "ready", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0)}},
+		Reviews:       []reviewRow{{ID: "R1", Title: "user model", Tag: "approved", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0)}},
 		IssueRequired: true,
 		IssueBypass:   true,
 	}
@@ -472,5 +472,54 @@ func TestRenderEscapesServerFields(t *testing.T) {
 	}
 	if len(out.Reviews) != 1 || out.Reviews[0].Approval != approval {
 		t.Errorf("JSON approval = %+v; want the raw %q", out.Reviews, approval)
+	}
+}
+
+// TestRenderDraftAboveReadyLine pins how gs stack draws the ready line: the
+// reviews above it show draft in place of their state, a dashed line
+// parts them from the ones at or below it, which show their state, and
+// JSON keeps the state with a ready flag.
+func TestRenderDraftAboveReadyLine(t *testing.T) {
+	yes, no := true, false
+	line := "R1"
+	v := view{
+		Branch:       "add-auth",
+		HeadReviewID: "R2",
+		ReadyThrough: &line,
+		Reviews: []reviewRow{
+			{ID: "R2", Title: "login endpoint", Tag: "approved", Patch: 1, LGTMCount: fetched(1), OpenThreads: fetched(0), Ready: &no},
+			{ID: "R1", Title: "user model", Tag: "review", Patch: 1, LGTMCount: fetched(0), OpenThreads: fetched(0), Ready: &yes},
+		},
+	}
+	got := renderStack(plain(), v)
+	want := strings.Join([]string{
+		"> R2  draft   login endpoint  ps1  LGTM 1",
+		"  " + strings.Repeat("╌", 39),
+		"  R1  review  user model      ps1",
+		"",
+	}, "\n")
+	if got != want {
+		t.Fatalf("render mismatch.\n--- got ---\n%s\n--- want ---\n%s", got, want)
+	}
+
+	var buf strings.Builder
+	if err := emit(render.New(&buf, render.Options{JSON: true}), v); err != nil {
+		t.Fatal(err)
+	}
+	var out struct {
+		ReadyThrough *string `json:"ready_through"`
+		Reviews      []struct {
+			ID    string `json:"id"`
+			State string `json:"state"`
+			Ready *bool  `json:"ready"`
+		} `json:"reviews"`
+	}
+	if err := json.Unmarshal([]byte(buf.String()), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.ReadyThrough == nil || *out.ReadyThrough != "R1" || len(out.Reviews) != 2 ||
+		out.Reviews[0].State != "approved" || out.Reviews[0].Ready == nil || *out.Reviews[0].Ready ||
+		out.Reviews[1].Ready == nil || !*out.Reviews[1].Ready {
+		t.Errorf("JSON = %s", buf.String())
 	}
 }

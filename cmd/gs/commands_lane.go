@@ -179,12 +179,18 @@ func submitLane(ctx context.Context, c *cli.Command, rc *reviewclient.Client, wd
 		fmt.Fprintf(r.Out(), "pushed %s to your lane; carve it into reviews with gs review create -t \"...\"\n", res.Branch)
 		return nil
 	}
+	top := m.Reviews[len(m.Reviews)-1].ReviewID
+	// A lane's submit asks for review rather than landing, so it raises the
+	// ready line itself, as a land request does on the server: the whole
+	// lane stack is then ready, and maintainers see it.
+	if _, err := reviewclient.SetReadyLine(ctx, rc, repo, top, true); err != nil {
+		fmt.Fprintf(r.Out(), "%s could not mark %s ready for review: %v\n  next: gs stack ready %s\n", r.Bad("warning:"), top, err, top)
+	}
 	base := strings.TrimRight(rc.Cfg.Server, "/")
 	fmt.Fprintf(r.Out(), "sent %s for review from your lane; a maintainer lands it:\n", res.Branch)
 	for _, row := range m.Reviews {
 		fmt.Fprintf(r.Out(), "  %s/%s/reviews/%s\n", base, repo, row.ReviewID)
 	}
-	top := m.Reviews[len(m.Reviews)-1].ReviewID
 	if path, agreed, err := claStanding(ctx, rc, repo, m.Base, top); err == nil && path != "" && !agreed {
 		fmt.Fprintf(r.Out(), "%s asks you to agree to its %s before your stack lands; agree on the review page, or read it and agree with gs cla agree:\n  %s/%s/reviews/%s\n",
 			repo, path, base, repo, top)

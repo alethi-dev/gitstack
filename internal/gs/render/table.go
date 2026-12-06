@@ -109,6 +109,10 @@ func (t *Table) Lines() []string {
 	return lines
 }
 
+// VisibleWidth is s's width on the terminal as a Table measures it:
+// ANSI escapes count for nothing, every other rune for one column.
+func VisibleWidth(s string) int { return visibleWidth(s) }
+
 // visibleWidth counts the rune width of s, skipping ANSI SGR escape sequences
 // (\x1b[...m and friends) so color codes never count toward layout width.
 // Every rune counts as one column: East Asian wide characters and emoji
