@@ -10,9 +10,10 @@ tags: [reference, configuration, files]
 
 The `gs` CLI keeps two kinds of state on disk: your logins, which live in your
 home directory and are shared across every repo, and per-repo bookkeeping, which
-lives in a `.gitstack/` directory inside each clone. One repo file is tracked
-and travels with the repository: `.gitstack/policy.toml`, which sets what a
-review needs before it lands. Who can read, write, and own a repo is not a
+lives in a `.gitstack/` directory inside each clone. Two repo files are tracked
+and travel with the repository: `.gitstack/policy.star`, which sets what a
+review needs before it lands and what runs on it, and `.gitstack/policy.toml`,
+which holds the repo's other settings. Who can read, write, and own a repo is not a
 file; it is set on the repo's settings page (see
 [Repository access](#repository-access)). This page documents each file, its
 schema, and which commands write it.
@@ -173,16 +174,15 @@ lands in a commit, and is never imposed on anyone else who clones the repo.
 The exclude lines are written once and shared across every worktree of the
 clone.
 
-The same directory holds the repo's committed config: `policy.toml`,
-`checks.toml` and `policy.star`. The `*.toml` and `policy.star` exceptions
-keep those visible,
+The same directory holds the repo's committed config: `policy.star` and
+`policy.toml`. The `*.toml` and `policy.star` exceptions keep those visible,
 so you change them like any other file: edit, `gs add .gitstack/policy.toml`,
 commit, and land the review. `gs add` stages config files even in clones
 that ignore the whole directory.
 
 > [!warning] Do not hand-edit the bookkeeping files
 >
-> Everything in `.gitstack/` other than the `.toml` config is gs-owned state.
+> Everything in `.gitstack/` other than the committed config is gs-owned state.
 > gs reads and rewrites it between commands, and the manifest is hashed and
 > pushed verbatim, so a manual edit either gets clobbered or desynchronizes
 > your local view from the server.
@@ -277,33 +277,17 @@ GitStack no longer reads it, so you can delete it.
 
 ## .gitstack/policy.toml
 
-The repo's landing policy: which CI checks must pass and who must approve a
-review before it lands, and what happens when a land turns the default branch
-red. It also lists branches `gs repo prune` must keep. It is tracked, lives on the
-default branch, and changes only through a review that a repo owner approves. The
-policy that applies to a land is the one already on the default branch, never
-the one in the review being landed.
+The repo's settings that are neither rules nor checks: branches
+`gs repo prune` must keep, how the GitHub mirror behaves, what a land needs
+of its issues, and who may push lanes and file issues. What a review needs
+before it lands, and what runs on it, is in
+[`.gitstack/policy.star`](#gitstackpolicystar). The file is tracked, lives
+on the default branch, and changes only through a review that a repo owner
+approves. The policy that applies is the one already on the default
+branch, never the one in the review being landed.
 
 ```toml
 # .gitstack/policy.toml
-[checks]
-enabled = true
-required = ["build-and-test", "lint"]
-
-[approvals]
-min_lgtms = 2
-require_requested_reviewers = true
-owners_bypass = false
-
-[[approvals.rules]]
-paths = ["docs/**", "CHANGELOG.md"]
-min_lgtms = 0
-
-[[approvals.rules]]
-paths = ["src/billing/**"]
-min_lgtms = 3
-owner_lgtm = true
-
 [prune]
 keep = ["staging", "release/*"]
 
@@ -311,52 +295,11 @@ keep = ["staging", "release/*"]
 github_managed = ["production"]
 pull_requests = "import"
 
-[landing]
-on_red = "revert"
-
-[ci]
-branches = ["release/*"]
-tags = ["v*"]
+[issues]
+require_fixes = true
 ```
 
-Every table is optional. Without the file, a review needs no LGTM, owners
-may land anything, and no checks are required. A change to an
-owner-controlled file still needs an owner's LGTM.
-
-`[approvals]`:
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `min_lgtms` | integer, 0 to 10 | `0` | Active LGTMs a review needs from writers or owners other than its author. `0` lets a writer land their own review with no LGTM. |
-| `require_requested_reviewers` | bool | `false` | Every requested reviewer who can approve (a writer or owner other than the author) must LGTM. Readers are skipped. |
-| `owners_bypass` | bool | `true` | Repo owners may land without meeting the rest of the policy. Set it to `false` and owners need the same approvals as everyone, automerge included. |
-
-Site admins can always land, so a repo can't lock itself out. Automerge never
-gets the owner bypass.
-
-`[[approvals.rules]]` set the approvals for the files they match, so review
-effort goes where the risk is:
-
-| Key | Type | Meaning |
-| --- | --- | --- |
-| `paths` | array of globs, required | The files the rule covers. Repo-relative, no leading `/`. `*` stays within one directory; `**` as a whole segment matches any depth, so `docs/**` covers everything under `docs/`. |
-| `min_lgtms` | integer, 0 to 10, required | LGTMs a review changing a matched file needs, in place of the top-level `min_lgtms`. |
-| `owner_lgtm` | bool, default `false` | A review changing a matched file also needs a repo owner's LGTM. |
-
-Each file a review changes takes the last rule that matches it, as in
-CODEOWNERS; files no rule matches take the top-level `min_lgtms`. The review
-needs the most any of its files needs, counting only the review's own
-changes, not the rest of its stack. `gs stack`, `gs submit` and the review
-page name the rule that decided: `needs 1 more LGTM (1 of 3, src/billing/**)`.
-If GitStack can't list a review's files, it applies the strictest rule.
-
-`[checks]`:
-
-| Key | Type | Meaning |
-| --- | --- | --- |
-| `enabled` | bool | Turn the required-checks gate on or off. On a repo with CI (a GitHub mirror, or a connected CI service such as [Buildkite](/docs/ci-with-buildkite)) it defaults to on once `required` names a check. |
-| `required` | array of strings | Check names that must pass on the exact commit being landed. Names match the check runs GitHub reports, or a connected service's checks (a Buildkite pipeline reports one check named after the pipeline, and `<pipeline>/<key>` for each keyed step). A name passes when some service reports it passing and none reports it failing. `kind:name` pins it to one kind of service, so no other can satisfy it: `"buildkite:deploy"`, `"github:test"`. A prefix that is not a service kind is part of the name. |
-| `dispatch` | string | A GitHub Actions workflow file, like `"ci.yml"`, that GitStack starts on a review branch when the required checks have not run on its tip: at land time (`gs submit` waits and lands once they pass), from automerge, or on request with `gs checks run`. The workflow needs a `workflow_dispatch` trigger, and the GitHub App needs the Actions read and write permission. Empty (the default) leaves CI to GitHub's own triggers. |
+Every table is optional, and so is the file.
 
 `[prune]`:
 
@@ -373,62 +316,59 @@ If GitStack can't list a review's files, it applies the strictest rule.
 
 An invalid file counts as `"import"`.
 
-`[landing]`:
+`[issues]`:
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `on_red` | `"revert"` or `"notify"` | `"revert"` | What GitStack does when a land turns a required check red on the branch it landed into. `"revert"` reverts the land that broke it and lands the revert; `"notify"` only comments on the reviews. See [When a land breaks the branch](/docs/landing-and-cleanup#when-a-land-breaks-the-branch). |
+| `require_fixes` | bool | `false` | A stack lands only once it names an issue it fixes (`gs push --fixes`). Owners may land without one. |
 
-An invalid file counts as `"notify"`.
+`[vouch]` keeps a trust list of who may push lane stacks and file issues:
+`require`, `file`, `request` and `denounce_from`. See
+[Vouching for contributors](/docs/vouching-for-contributors).
 
-`[ci]`:
+The file is read strictly. An unknown key, a wrong type, a malformed glob,
+a `pull_requests` other than `"import"` or `"close"`, a `github_managed`
+glob that matches the default branch, or a retired key (below) makes it
+invalid. An invalid policy refuses every land except a repo owner's, so an
+owner can land the fix. It also refuses every prune, since the branches it
+means to keep are unknown. The repo settings page shows the policy in
+force, and flags an invalid file.
 
-| Key | Type | Meaning |
-| --- | --- | --- |
-| `branches` | array of globs | Branches whose pushes the repo's connected CI services build, like `"release/*"`. The default branch and review branches never match: they build through their lands and reviews. |
-| `tags` | array of globs | New tags the connected CI services build, like `"v*"`. |
+### Retired keys
 
-Without `[ci]`, pushes and tags build nothing. The default branch's new
-tip always builds after a land.
+`policy.toml` used to hold the approval and check rules, and a few keys
+that started CI. They now live in `policy.star`, and each one left in
+`policy.toml` makes the policy invalid with a message naming its new
+spelling, such as `.gitstack/policy.toml: [landing] is retired; write
+check(name, on_fail = "revert") in push(p) in .gitstack/policy.star`.
 
-The file is read strictly. A typo like `min_lgtm`, a wrong type, a
-`min_lgtms` outside 0 to 10, a path rule missing `paths` or `min_lgtms`, a
-malformed glob, an `on_red` other than `"revert"` or `"notify"`, a
-`pull_requests` other than `"import"` or `"close"`, or a
-`github_managed` glob that
-matches the default branch makes it invalid, and an invalid policy refuses
-every land except a repo owner's, so an owner can land the fix. It also
-refuses every prune, since the branches it means to keep are unknown. The repo
-settings page shows the policy in force, and flags an invalid file.
+| Retired key | In `policy.star` |
+| --- | --- |
+| `[approvals] min_lgtms` | `lgtms(n)` |
+| `[[approvals.rules]]` | `if r.touches(...):` around the requirement |
+| `owner_lgtm` in a rule | `lgtms(1, by = OWNERS)` |
+| `[approvals] require_requested_reviewers` | `reviewers()` |
+| `[approvals] owners_bypass` | `OWNERS_BYPASS = False` at the top level |
+| `cla` | `signed(path)` |
+| `[checks] required` | `check(name)` |
+| `[checks] enabled` | `check(name)`: a review that asks for a check needs it |
+| `[checks] dispatch` | `check(name, by = "builder")`, with a [builder](/docs/builders) for the workflow |
+| `[ci] branches` | `push(p)` returning checks for `p.kind == "branch"` |
+| `[ci] tags` | `push(p)` returning checks for `p.kind == "tag"` |
+| `[landing]` (`on_red`) | `check(name, on_fail = "revert")` in `push(p)` |
+| `.gitstack/checks.toml` | `check(name)` for each of its checks; then delete the file |
 
-Repo owners can also change the policy from the repo settings page. Like a
-collaborator change, saving does not touch the default branch: it opens (or
-updates) a review on the reserved `settings/policy` branch that edits
-`policy.toml` for you, and the new rules take effect when a repo owner lands
-it.
-
-### Migrating from checks.toml
-
-Repos that set required checks before `policy.toml` existed have a
-`.gitstack/checks.toml` with `enabled` and `required` at the top level. It
-keeps working, and migrating is optional and manual:
-
-1. In a review, add a `[checks]` table to `.gitstack/policy.toml` with the
-   same `enabled` and `required` keys, and have a repo owner approve and land
-   it.
-2. Once it lands, `policy.toml` wins and `checks.toml` is ignored. The repo
-   settings page says so. Delete `checks.toml` in a later review.
-
-A partial migration is safe. A `policy.toml` with only an `[approvals]` table,
-or with an empty `[checks]` table, leaves `checks.toml` in force.
+[Moving from policy.toml](/docs/writing-a-landing-policy#moving-from-policytoml)
+shows each one as code.
 
 ## .gitstack/policy.star
 
-A repo can write its approval and check rules as code instead of
-`[approvals]` keys. `.gitstack/policy.star` is a
-[Starlark](https://github.com/bazelbuild/starlark) file with one function,
-`review(r)`: GitStack calls it with what a review changes and who wrote it,
-and it returns what the review needs before it lands.
+What a review needs before it lands, which checks run on it, and which
+checks run on every other ref update. `.gitstack/policy.star` is a
+[Starlark](https://github.com/bazelbuild/starlark) file. `review(r)` gets
+what a review changes and who wrote it, and returns what it needs;
+`always(r)` adds a floor no check result can reach; `push(p)` names the
+checks for the default branch after a land, tags and other branches.
 
 ```starlark
 # .gitstack/policy.star
@@ -439,15 +379,23 @@ def review(r):
     if r.touches("billing/**"):
         reqs.append(lgtms(1, by = OWNERS, reason = "billing"))
     return reqs
+
+def push(p):
+    if p.kind == "base":
+        return [check("build-and-test", on_fail = "revert")]
+    return []
 ```
 
-Like `policy.toml`, it is read from the base branch and is owner-controlled.
-While it exists, the script decides `min_lgtms`, path rules,
-`require_requested_reviewers`, `[checks] required` and `cla`; setting one of
-them in `policy.toml` as well makes the policy invalid. `owners_bypass`,
-`[checks] enabled` and `dispatch`, and the other tables stay in
-`policy.toml`. `gs policy check` runs the working tree's script on your
-stack before you push it.
+Like `policy.toml`, it is read from the default branch and is
+owner-controlled. Without it, a review needs no LGTM and no checks, and
+owners may land. The checks it names run on the repository's
+[builders](/docs/builders), which a repo owner adds in the repository's
+settings. `gs policy check` runs the working tree's script on your stack
+before you push it.
+
+The repo settings page shows the script read-only, with a link to the file.
+A repo without one is offered starting policies there (Solo, Team, Agents
+and Open source), each opened as a review.
 
 [Writing a landing policy](/docs/writing-a-landing-policy) walks through a
 first policy and recipes to copy; the

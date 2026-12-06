@@ -20,10 +20,10 @@ You need owner access to the repository and a Buildkite organization.
 ## 1. Add the pipeline file
 
 Buildkite reads the steps from a file in the repository. Give each step a
-`key`: GitStack reports each keyed step as its own check, named
-`<pipeline>/<key>`, so these two steps report `api/lint` and `api/test`.
-The `env` block lets the agent clone from GitStack, with the token step 5
-stores:
+`key`: the landing policy names a check by its step's key, so these two
+steps are the checks `lint` and `test`. Each `if:` runs its step only when
+GitStack's request lists it. The `env` block lets the agent clone from
+GitStack, with the token step 5 stores:
 
 ```yaml
 # .buildkite/pipeline.yml
@@ -37,10 +37,12 @@ env:
 steps:
   - label: "Lint"
     key: lint
+    if: build.env("GITSTACK_CHECKS") =~ /"lint"/
     command: make lint
 
   - label: "Test"
     key: test
+    if: build.env("GITSTACK_CHECKS") =~ /"test"/
     command: make test
 ```
 
@@ -85,23 +87,32 @@ If `acme/api` is public, make the pipeline public too (its **Settings**,
 Under your Buildkite user's **API Access Tokens**, make a token for the
 pipeline's organization with the `read_builds` and `write_builds` scopes.
 
-## 4. Connect the pipeline to GitStack
+## 4. Add the builder in GitStack
 
-In GitStack, open the repository's **Settings**, then **CI checks**. Under
-**Connect Buildkite**, enter the organization slug, the pipeline slug
-(`api`) and the API token, then choose **Connect**.
+In GitStack, open the repository's **Settings**, then **Builders**, and
+choose **Add builder**:
 
-GitStack shows three values. Copy all three now, since the fetch token is
-shown only once:
+| Field | Value |
+| --- | --- |
+| Name | `buildkite`, what `policy.star` calls it |
+| Kind | Buildkite |
+| Organization slug | Your Buildkite organization |
+| Pipeline slug | `api` |
+| API token | The token from step 3 |
+| Timeout | 90 minutes, the default |
 
-- **Webhook URL**, `https://gitstack.sh/hooks/buildkite/<id>`
+Choose **Add builder**. GitStack shows two values once, so copy both now:
+
 - **Signing secret**
-- **Fetch token**, which starts with `gsi_`
+- **Token**, which starts with `gsi_`
 
-## 5. Store the fetch token in Buildkite
+The builder's row also shows its **Webhook URL**,
+`https://gitstack.sh/hooks/buildkite/<id>`.
+
+## 5. Store the token in Buildkite
 
 In Buildkite, open **Agents**, then the cluster your hosted agents run in,
-then **Secrets**. Add a secret named `GITSTACK_FETCH_TOKEN` with the fetch
+then **Secrets**. Add a secret named `GITSTACK_FETCH_TOKEN` with the
 token as its value, and give it an access policy that names the `api`
 pipeline. The `env` block reads it whenever git asks for a password, so
 the token never shows in a build's environment or log.
@@ -121,27 +132,29 @@ In Buildkite, open **Settings**, then **Notification Services**, and add a
 
 ## 7. Require the checks
 
-Add the checks to the repository's landing policy. `[checks]` makes landing
-wait for the two steps. `[ci]` is optional: it builds new tags that match
-`v*`, for a release step.
+Name the checks in the repository's landing policy, `.gitstack/policy.star`.
+`review(r)` makes every review wait for the two steps, and `push(p)`
+builds the default branch after each land and reverts a land that turns
+`test` red:
 
-```toml
-# .gitstack/policy.toml
-[checks]
-required = ["buildkite:api/lint", "buildkite:api/test"]
+```starlark
+# .gitstack/policy.star
+def review(r):
+    return [check("lint", by = "buildkite"), check("test", by = "buildkite")]
 
-[ci]
-tags = ["v*"]
+def push(p):
+    if p.kind == "base":
+        return [check("test", by = "buildkite", on_fail = "revert")]
+    return []
 ```
 
-The `buildkite:` prefix pins each check to Buildkite, so no other CI
-service can satisfy it. Land the policy as a review. The policy that applies
-to a land is the one already on the default branch, so this land doesn't
-wait for the checks it adds:
+With one builder in the repository, `by` can be left out. Land the policy
+as a review. The policy that applies to a land is the one already on the
+default branch, so this land doesn't wait for the checks it adds:
 
 ```bash
 gs switch -c require-ci
-gs add .gitstack/policy.toml
+gs add .gitstack/policy.star
 gs commit -m "policy: require the Buildkite checks" --review -t "policy: require the Buildkite checks"
 gs submit
 ```
@@ -159,39 +172,46 @@ gs submit
 
 ## What success looks like
 
-`gs submit` sees that the checks haven't run on the review's commit, asks
-Buildkite to build it, and waits:
+`gs submit` marks the review ready, sees that the checks haven't run on
+its commit, asks Buildkite to build it, and waits:
 
 ```text
-checks started on R12 (a1b2c3d); waiting for buildkite:api/lint, buildkite:api/test (Ctrl-C to stop)
+checks started on R12 (a1b2c3d); waiting for lint, test (Ctrl-C to stop)
 ```
 
 In Buildkite, a new build of the `api` pipeline appears for that commit,
-with `GITSTACK_EVENT=review` in its environment. When both steps pass,
-`gs submit` lands the review:
+with `GITSTACK_EVENT=checks` and `GITSTACK_CHECKS=["lint","test"]` in its
+environment. When both steps pass, `gs submit` lands the review:
 
 ```text
 submitted R12 → main 9f3e2d1c4b5a6d7e8f90a1b2c3d4e5f6a7b8c9d0
 ```
 
 On the review page, the required checks row shows both checks passing,
-each linked to its Buildkite job. Right after the land, Buildkite builds
-the new tip of `main` (`GITSTACK_EVENT=main`). If that build fails a
-required check, GitStack retries the failed jobs once and reverts the land
-when they fail again (see
+each linked to its Buildkite job. Right after the land, `push(p)` asks
+Buildkite to build the new tip of `main` (`GITSTACK_TARGET=push`), and
+`gs checks main` shows that build's checks. If `test` fails there,
+GitStack retries the failed jobs once and reverts the land when they fail
+again (see
 [When the default branch goes red](/docs/ci-with-buildkite#when-the-default-branch-goes-red)).
 
-In **Settings**, **CI checks**, the integration's status reads **ok** once
+In **Settings**, **Builders**, the builder's status reads **ok** once
 the first webhook delivery arrives. If it still reads **no deliveries**,
 check the webhook's URL, token and token mode. If a build fails to clone,
 check the secret's name and its access policy, and that the pipeline's
 own steps carry the `env` block.
+
+In a stack of several reviews, push them as drafts while you work.
+`gs stack ready` marks them ready, and only then does GitStack ask
+Buildkite for their checks.
 
 ## Next
 
 - [CI with Buildkite](/docs/ci-with-buildkite): your own agents, retries
   and cancels, what happens when the default branch goes red, and what
   each Buildkite state means.
+- [Builders](/docs/builders): timeouts, statuses and which results count,
+  for every kind of builder.
 - [Moving from GitHub Actions](/docs/moving-from-github-actions): switch an
   existing repository over without a gap in its required checks.
 - [CI with any builder](/docs/ci-with-any-builder): connect a builder

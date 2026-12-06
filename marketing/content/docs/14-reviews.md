@@ -182,6 +182,48 @@ commit: 4b3316fa1c2e is the review's landed commit
 Commits a land creates also carry a `Reviewed-on:` trailer with the review's
 URL; see [gs submit](/docs/landing-and-cleanup#gs-submit).
 
+## gs checks
+
+Show the checks on a commit: the ones GitStack asked a builder for, their
+state and their links.
+
+```bash
+gs checks [<rev>] [--wait] [--timeout 30m]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--wait` | wait until every requested check finishes; exit non-zero if one failed |
+| `--timeout` | with `--wait`, how long to wait at most (default 30m) |
+| `--repo` | repo name (default: infer from origin) |
+
+`<rev>` is any revision your clone resolves, or a full SHA without a clone,
+and defaults to `HEAD`. It needs no review, so it shows what `push(p)` in
+`.gitstack/policy.star` asked for on the default branch after a land, on a
+tag, or on any other branch:
+
+```
+$ gs checks main
+checks on 4f2a91c
+  passing build-and-test by gha on_fail=revert  https://github.com/acme/api/actions/runs/812
+  running e2e by gha
+  failing deploy-preview (not requested)
+```
+
+Each check reads `requested`, `running`, `passing`, `failing`, `skipped`,
+`error` or `cancelled`. A run no request asked for, such as a workflow's own
+`on: push` trigger, shows `(not requested)`: it never gates a land or starts
+a revert, and `--wait` ignores it. When `push(p)` failed on the commit,
+`gs checks` prints `policy broken on main` with the error and the line of
+the script, and nothing ran. With `--wait`, a policy broken commit exits
+non-zero at once.
+
+The review page shows the same checks for a review, under its status
+button. The button reads **Approved** once the review meets the landing
+policy, and otherwise names what it waits on: **Needs approval**,
+**Checks running**, **1 check failing**, **Waiting on triage** for a verdict
+that depends on a check the policy reads, or **Policy broken**.
+
 ## gs review retitle
 
 Change a review's title. Aliased as `gs review edit`.

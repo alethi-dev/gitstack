@@ -120,13 +120,14 @@ Each takes `--repo <ns>/<name>`, and the write verbs take `--no-automerge`.
 In a clone, Vouch's own `vouch add alice --write` followed by
 `gs commit --review` works too; GitStack writes the file the way Vouch does.
 
-To have an owner approve every vouch, add a path rule:
+To have an owner approve every vouch, add a rule to `.gitstack/policy.star`:
 
-```toml
-[[approvals.rules]]
-paths = [".github/VOUCHED.td"]
-min_lgtms = 0
-owner_lgtm = true
+```starlark
+def review(r):
+    reqs = [lgtms(1)]
+    if r.touches(".github/VOUCHED.td"):
+        reqs.append(lgtms(1, by = OWNERS, reason = "vouch list"))
+    return reqs
 ```
 
 In a lane, the list is owner-controlled whatever the rules say, wherever

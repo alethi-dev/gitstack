@@ -36,8 +36,8 @@ gs add internal/billing/model.go internal/api/billing.go
 ```
 
 `gs add` refuses a path that names gs's own files in `.gitstack/`, such as
-`.gitstack/branch-reviews.json`. The `.toml` config files there
-(`policy.toml`, `checks.toml`) are ordinary committed files, and `gs add`
+`.gitstack/branch-reviews.json`. The config files there
+(`policy.star`, `policy.toml`) are ordinary committed files, and `gs add`
 stages them even in a clone that ignores `.gitstack/`.
 
 ## gs rm and gs mv
@@ -261,6 +261,7 @@ gs push
 | --- | --- |
 | `--force` | force-with-lease the branch (rarely needed) |
 | `--allow-dirty` | push even when the tree has uncommitted or untracked changes |
+| `--wait` | wait for the checks provisional verdicts depend on (at most 10 minutes) |
 
 A single push updates the branch ref and the manifest ref together, and the
 server classifies each patchset in the same transaction. The push is atomic:
@@ -279,12 +280,16 @@ The commits push and the rest stays in your working tree. `gs review create`,
 `gs review split`, `gs review fold`, and `gs commit --review` take the same
 flag for the push they make.
 
-`gs push` prints one line per changed review:
+`gs push` prints one line per changed review, then each open review's
+verdict:
 
 ```
 r1 patchset 3 (revised) gp_a1b2
 r2 patchset 2 (rebased) gp_c3d4
 resolved thread 01H8
+R1  approved
+R2  waiting on triage
+R3  draft
 ```
 
 The kinds map to what happened to the review. `extended` means new commits
@@ -293,6 +298,15 @@ means it was replayed onto a moved base with no content change. Any threads you
 marked with `--resolves` print their own outcome line, and a warning prints when
 the server could not resolve one. A push with nothing new prints
 `branch <name> already up to date`.
+
+The verdicts are the review page's status in lowercase: `approved`,
+`needs an LGTM`, `1 check failing`, `checks running`, `policy broken`, and
+`draft` for a review above the stack's
+[ready line](/docs/stacks-and-navigation#the-ready-line). A verdict that
+waits on a check the landing policy reads, such as `waiting on triage`, is
+provisional. `gs push` returns at once; with `--wait` it keeps reading and
+prints each provisional verdict again once its check reports, for at most
+10 minutes.
 
 Under `--json`, `gs push` prints
 `{"branch", "up_to_date", "patchsets": [{"review_id", "num", "kind"}]}`, and

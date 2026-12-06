@@ -10,23 +10,33 @@ tags: [ci, buildkite, checks, landing]
 
 ## What happens when you land
 
-Before a review lands, GitStack asks Buildkite to build the review's
-commit, and the land waits until the checks your policy requires pass.
-After the land, Buildkite builds the new tip of your default branch, and
-GitStack stops the build of an older tip if one is still running. If a required check fails
-on the default branch, GitStack runs the failed jobs again, and reverts
-the land when they fail a second time. Each build shows on the review as
-checks that link to the build in Buildkite, and the repository's home page
-shows the default branch's checks.
+A Buildkite builder is a pipeline a repo owner adds in the repository's
+settings under a short name, such as `buildkite`. `.gitstack/policy.star`
+names the steps a review needs, and GitStack asks Buildkite to build
+exactly those, on the commit the policy chose:
 
-Pushing a review starts no build. Builds start only when a land needs
-them, when someone presses **Run checks** on the review, or with
-`gs review ci`.
+- **Batch checks**, the default, build once on the tip of the stack's
+  [ready line](/docs/stacks-and-navigation#the-ready-line) and count for
+  every ready review below it. A land below the line builds its own top
+  commit.
+- **Per-review checks** build each ready review's own range.
+- **Push checks**, from `push(p)`, build the default branch after a land,
+  and tags and other branches.
+
+Pushing a draft review starts no build. `gs stack ready` moves the line,
+and `gs submit` moves it up to what it lands. GitStack cancels a build no
+target wants any more, such as an older tip of the default branch. If a
+check with `on_fail = "revert"` fails on the default branch, GitStack runs
+the failed jobs again, and reverts the land when they fail a second time.
+Each build shows on the review as checks that link to the build in
+Buildkite, and the repository's home page shows the default branch's
+checks.
 
 New to this? [Quickstart: CI with Buildkite](/docs/buildkite-quickstart)
 walks through the same steps with an example repository. Moving a
 repository off GitHub Actions? See
 [Moving from GitHub Actions](/docs/moving-from-github-actions).
+[Builders](/docs/builders) covers what every kind of builder shares.
 
 ## Set it up
 
@@ -36,9 +46,10 @@ organization. These steps use Buildkite's
 need nothing installed. With your own agents, step 5 changes (see
 [Your own agents](#your-own-agents)).
 
-1. **Add the pipeline file.** Give each step a `key`: GitStack reports
-   each keyed step as a check of its own. The `env` block lets the agent
-   clone from GitStack (step 5 stores the token it reads):
+1. **Add the pipeline file.** Give each step a `key`: a check in
+   `policy.star` is a step's key. The `if:` runs a step only when the
+   request lists it. The `env` block lets the agent clone from GitStack
+   (step 5 stores the token it reads):
 
    ```yaml
    # .buildkite/pipeline.yml
@@ -52,15 +63,18 @@ need nothing installed. With your own agents, step 5 changes (see
    steps:
      - label: "Lint"
        key: lint
+       if: build.env("GITSTACK_CHECKS") =~ /"lint"/
        command: make lint
 
      - label: "Test"
        key: test
+       if: build.env("GITSTACK_CHECKS") =~ /"test"/
        command: make test
    ```
 
    Write `$$` where you mean `$`, since Buildkite reads a single `$` as a
-   variable when it uploads the file. Land the file as a review. Nothing
+   variable when it uploads the file. `GITSTACK_CHECKS` is a JSON list of
+   the checks the request names, such as `["lint","test"]`. Land the file as a review. Nothing
    requires a check yet, so it lands at once.
 
 2. **Create the pipeline in Buildkite.** Set its repository to the
@@ -90,19 +104,21 @@ need nothing installed. With your own agents, step 5 changes (see
    Tokens**, make one for the pipeline's organization with the
    `read_builds` and `write_builds` scopes.
 
-4. **Connect the pipeline in GitStack.** In the repository's **Settings**,
-   **CI checks**, under **Connect Buildkite**, enter the organization and
-   pipeline slugs from the pipeline's URL
-   (`buildkite.com/<organization>/<pipeline>`) and the API token, then
-   choose **Connect**. GitStack shows three values. Copy all three now,
-   since the fetch token is shown only once:
-   - **Webhook URL**, `https://gitstack.sh/hooks/buildkite/<id>`
+4. **Add the builder in GitStack.** In the repository's **Settings**,
+   **Builders**, choose **Add builder**. Name it (`buildkite`), pick the
+   **Buildkite** kind, and enter the organization and pipeline slugs from
+   the pipeline's URL (`buildkite.com/<organization>/<pipeline>`) and the
+   API token. The timeout defaults to 90 minutes. Choose **Add builder**.
+   GitStack shows two values once, so copy them now:
    - **Signing secret**
-   - **Fetch token**, which starts with `gsi_`
+   - **Token**, which starts with `gsi_`
 
-5. **Store the fetch token in Buildkite.** In the cluster your hosted
+   The builder's row shows its **Webhook URL**,
+   `https://gitstack.sh/hooks/buildkite/<id>`, which step 6 needs.
+
+5. **Store the token in Buildkite.** In the cluster your hosted
    agents run in (**Agents**, then the cluster), open **Secrets** and add
-   one named `GITSTACK_FETCH_TOKEN` with the fetch token as its value.
+   one named `GITSTACK_FETCH_TOKEN` with the token as its value.
    Give it an access policy that names the pipeline. The `env` block
    reads it whenever git asks for a password, so the token never shows in
    a build's environment or log.
@@ -116,23 +132,29 @@ need nothing installed. With your own agents, step 5 changes (see
      `build.finished`, `build.skipped`, `job.started` and `job.finished`.
    - **Pipelines**: the connected pipeline.
 
-   The integration's status in GitStack changes from **no deliveries** to
+   The builder's status in GitStack changes from **no deliveries** to
    **ok** once a delivery arrives.
 
-7. **Require the checks.** Name them under `[checks]` in
-   `.gitstack/policy.toml` and land that change as a review:
+7. **Require the checks.** Name the steps in `.gitstack/policy.star` and
+   land that change as a review:
 
-   ```toml
-   [checks]
-   required = ["buildkite:api/lint", "buildkite:api/test"]
+   ```starlark
+   # .gitstack/policy.star
+   def review(r):
+       return [
+           lgtms(1),
+           check("lint", by = "buildkite"),
+           check("test", by = "buildkite"),
+       ]
    ```
 
-   The policy on the default branch applies to a land, so this land
-   doesn't wait for the checks it adds. The next one does.
+   With one builder in the repository, `by` can be left out. The policy
+   on the default branch applies to a land, so this land doesn't wait for
+   the checks it adds. The next one does.
 
 ## Your own agents
 
-Agents you run take the fetch token from an agent `environment` hook
+Agents you run take the token from an agent `environment` hook
 instead of a Buildkite secret. Leave the `env` block out of the pipeline
 then:
 
@@ -150,36 +172,52 @@ all it does.
 
 ## Landing and running checks
 
-`gs submit` asks Buildkite for any build the land needs and waits for it:
+`gs submit` lands what passed. When the land's checks haven't run on its
+top commit (a land below the ready line), it asks Buildkite for them and
+waits:
 
 ```bash
 gs submit
-# checks started on R12 (a1b2c3d); waiting for buildkite:api/lint, buildkite:api/test (Ctrl-C to stop)
+# checks started on R12 (a1b2c3d); waiting for lint, test (Ctrl-C to stop)
 ```
 
-A failed check refuses the land and names the check. To try again, press
-**Run checks** on the review or run `gs review ci R12`: when the last
-build failed or was cancelled, they retry its failed jobs, and `gs review
-ci` prints `retried`. A job you retry in Buildkite counts the same way. A
-land never retries on its own.
+A failed check refuses the land and names the check. A job you retry in
+Buildkite counts, since it is part of the build GitStack asked for. A
+check that errored or timed out (the builder's timeout passed with no
+result) has **Rerun** on the review page, which asks Buildkite for a new
+build. A land never retries on its own.
 
 Buildkite builds any commit it is asked to, so a lower review of a stack
 can land by itself: `gs submit R12` builds R12's commit. GitStack never
 builds a contributor's lane on its own, since the build runs on your
-agents. A maintainer's land, **Run checks** or `gs review ci` builds it.
+agents. A maintainer's approval of the lane's CI builds it.
 
-To stop a build GitStack started for a review, cancel the review's checks
-with `POST /api/v1/repos/{namespace}/{name}/reviews/{id}/checks/cancel`.
-It cancels only builds GitStack started, and answers with the ones it
-stopped. A cancelled build reads as not reported, so the next land or
-**Run checks** builds the commit again.
+A build GitStack asked for and no longer wants (the review changed, or
+the ready line moved down) is cancelled. A cancelled build reads as no
+result, so the next request builds the commit again.
 
 ## When the default branch goes red
 
-After every land, Buildkite builds the default branch's new tip. When a
-required check fails there, GitStack retries the failed jobs once. If they
-fail again and the commit before the land passed, GitStack reverts the
-land: it opens a `Revert: <title>` review and lands it at once. See
+`push(p)` names the checks the default branch builds after a land. A
+check with `on_fail = "revert"` reverts the land that broke it:
+
+```starlark
+# .gitstack/policy.star
+def review(r):
+    return [lgtms(1), check("lint"), check("test")]
+
+def push(p):
+    if p.kind == "base":
+        return [check("lint"), check("test", on_fail = "revert")]
+    return []
+```
+
+When a revert check fails there, GitStack retries the failed jobs once.
+If they fail again and the commit before the land passed, GitStack
+reverts the land: it opens a `Revert: <title>` review and lands it at
+once. A check without `on_fail` shows red on the branch and reverts
+nothing. A `push(p)` that fails shows "policy broken" on the branch, runs
+nothing and never reverts. See
 [When a land breaks the branch](/docs/landing-and-cleanup#when-a-land-breaks-the-branch)
 for every case.
 
@@ -203,40 +241,54 @@ Three things keep this from reverting a land that wasn't at fault:
 
 ## Builds for branches and tags
 
-Pushes to other branches and new tags build when the policy names them,
-under `[ci]` in `.gitstack/policy.toml`:
+`push(p)` also covers pushes to other branches and new tags. `p.kind` is
+`base`, `branch` or `tag`, and `p.ref` is the full ref:
 
-```toml
-[ci]
-branches = ["release/*"]
-tags = ["v*"]
+```starlark
+# .gitstack/policy.star
+def review(r):
+    return [lgtms(1), check("lint"), check("test")]
+
+def push(p):
+    if p.kind == "base":
+        return [check("test", on_fail = "revert")]
+    if p.kind == "branch" and p.ref.startswith("refs/heads/release/"):
+        return [check("test")]
+    if p.kind == "tag" and p.ref.startswith("refs/tags/v"):
+        return [check("release")]
+    return []
 ```
 
-Review branches and the default branch never build this way: they build
-through their reviews and their lands. A tag builds once, when it is made
-with [gs tag](/docs/landing-and-cleanup#gs-tag), a push or the tags API. It
+A review's branch never builds this way: it builds through its review. A
+tag builds once, when it is made with
+[gs tag](/docs/landing-and-cleanup#gs-tag), a push or the tags API. It
 names a landed commit and never moves, and deleting it builds nothing.
+`gs checks <rev>` shows a commit's checks, with `--wait` to wait for them.
 
 ## Writing back from a build
 
-When you make the fetch token in the repository's settings, you can give
-it more rights, each limited to this repository:
+A Buildkite builder's token can clone and fetch the repository and
+nothing else. **New token** on the builder makes a new one and retires
+the old at once. A token with more rights, each limited to this
+repository, comes from the integrations API,
+`POST /api/v1/repos/{namespace}/{name}/integrations/{id}/fetch_token` with
+`{"scopes": [...], "branches": [...]}`, where `{id}` is the builder's id
+from `GET /api/v1/repos/{namespace}/{name}/builders`:
 
 | Right | Lets the token |
 | --- | --- |
 | `checks` | Post check results with the checks API, `POST /api/v1/repos/{namespace}/{name}/commits/{sha}/checks`. |
 | `tags` | Create tags on landed commits, by push or `POST /api/v1/repos/{namespace}/{name}/tags`. It can never move or delete one. |
 | `branches` | Push the branches matching the patterns you give it. Never the default branch or a review branch. |
-| `comment` | Post a comment on a review, shown as the integration with a bot label. |
+| `comment` | Post a comment on a review, shown as the builder with a bot label. |
 
-**New token** replaces the old one, which stops working at once. Branch
-patterns are globs where `*` stays within one path segment, so
+Branch patterns are globs where `*` stays within one path segment, so
 `release/*` covers `release/1.2` but not `release/1/hot`.
 
 From a build, the token works with git and the API:
 
 ```bash
-# tags right, on a build of the default branch (GITSTACK_EVENT=main):
+# tags right, on a build of the default branch:
 # tag the landed commit and push the tag
 git tag "v1.4.0" "$BUILDKITE_COMMIT"
 git push origin "v1.4.0"
@@ -249,28 +301,28 @@ curl -sS -X POST "https://gitstack.sh/api/v1/repos/$GITSTACK_REPO/reviews/$GITST
 ```
 
 Every push a token makes is recorded in the admin audit log under the
-integration. A branch a token pushes never starts a build on its own
+builder. A branch a token pushes never starts a build on its own
 pipeline, so a job that pushes a branch can't start itself again.
 
 ## Reference
 
 ### Check names
 
-A connected pipeline reports one check named after the pipeline (`api`),
-and one for each command step with a `key`, named `<pipeline>/<key>`
-(`api/lint`). Steps without a key report only through the pipeline's
-check, since their labels can change.
+A check in `policy.star` is a command step's `key` (`lint`), or the
+pipeline's slug (`api`) for the whole build. GitStack reports each keyed
+step as a check, and the whole build as one named after the pipeline.
+Steps without a key report only through the pipeline's check, since
+their labels can change.
 
-| In `required` | Passes when |
+| In `policy.star` | Passes when |
 | --- | --- |
-| `buildkite:api` | The whole build passed. |
-| `buildkite:api/lint` | The `lint` step passed. The land doesn't wait for the rest of the build. |
-| `api` | Any connected CI service reports a passing `api`, and none reports it failing. |
+| `check("api")` | The whole build GitStack asked for passed. |
+| `check("lint")` | The `lint` step of that build passed. The land doesn't wait for the rest of the build. |
 
-The `buildkite:` prefix pins a check to Buildkite, so no other CI service
-can meet it. A step that soft fails counts as passing. See
-[Configuration & files](/docs/configuration-and-files#gitstackpolicytoml)
-for the rest of `[checks]`.
+A result counts only from the builder the check names (or the
+repository's only builder) and from the build GitStack started for the
+request. A step that soft fails counts as passing. See the
+[policy.star reference](/docs/policy-star) for `check()`.
 
 ### Build states
 
@@ -279,30 +331,37 @@ for the rest of `[checks]`.
 | `scheduled`, `running`, `failing`, `waiting`, blocked at a block step | running |
 | `passed` | passing |
 | `failed`, `not_run`, `waiting_failed` | failing |
-| `canceled`, `canceling`, `skipped` | not reported, so the next request builds it again |
+| `canceled`, `canceling`, `skipped` | no result, so the next request builds it again |
 
 A job reads the same way. A job that soft fails is passing, and one that
-never ran (skipped, or broken by a failed dependency) is not reported.
+never ran (skipped, or broken by a failed dependency) has no result. A
+step the request doesn't list and that skips itself with `if:` never runs
+and is never asked for.
 
 ### What a build carries
 
-Each build GitStack starts has these in its environment:
+Each build GitStack asks for has these in its environment:
 
 | Variable | Value |
 | --- | --- |
-| `GITSTACK_EVENT` | `review` (a review's commit), `main` (the default branch after a land), `push` (a branch `[ci] branches` names) or `tag` (a tag `[ci] tags` names) |
-| `GITSTACK_REPO` | The repository, `<namespace>/<name>` |
-| `GITSTACK_REF` | The full ref the build is for, such as `refs/heads/billing` |
-| `GITSTACK_REVIEW` | The review id, on `review` builds only |
-| `GITSTACK_STACK` | The review's branch, on `review` builds only |
-| `GITSTACK_DELIVERY` | The request's id, the same if GitStack asks again |
+| `GITSTACK_EVENT` | `checks` |
+| `GITSTACK_REQUEST` | The request's id. Results name it. |
+| `GITSTACK_CHECKS` | The checks the request lists, as a JSON list of names: `["lint","test"]`. |
+| `GITSTACK_TARGET` | `batch` (the tip at the ready line, or a land's top commit), `review` (one review's range) or `push` (a ref update `push(p)` covers). |
+| `GITSTACK_REPO` | The repository, `<namespace>/<name>`. |
+| `GITSTACK_REF` | The full ref the build is for: the stack's branch, or the pushed branch or tag. |
+| `GITSTACK_REVIEW` | The review id, on `review` targets only. |
+| `GITSTACK_BASE` | The commit a `review` target's range starts from. The build's commit is its end. |
+| `GITSTACK_STACK` | The stack's branch, on `batch` and `review` targets. |
+| `GITSTACK_DELIVERY` | This send's id, the same if GitStack sends it again. |
 
-The build's branch is the review's branch (the tag's name for a tag
-build), and its message is the review's title. Its meta-data holds the
-integration's id, `gitstack_integration`. Only builds that carry it
-report to GitStack: a build you start in Buildkite, by hand or on a
-schedule, shows in Buildkite only, and never gates a land or starts an
-auto-revert. Retrying a job of a build GitStack started still counts.
+The build's branch is the stack's branch (the tag's name for a tag), and
+its message is the review's title for a review target. Its meta-data
+holds the builder's id, `gitstack_integration`, and the request,
+`gitstack_request`. Only the builds GitStack asked for count: a build you
+start in Buildkite, by hand, on a schedule or from a trigger, shows as
+information only, and never gates a land or starts an auto-revert.
+Retrying a job of a build GitStack asked for still counts.
 
 GitStack never sees your agents' secrets, and puts none of its own in a
 build.
@@ -316,7 +375,8 @@ the job events, the steps' results arrive when the build finishes.
 GitStack refuses deliveries that carry the token in plain text, and
 ignores deliveries for other pipelines. It also reads builds still running
 every few minutes, so a delivery that never comes doesn't leave a check
-waiting for good.
+waiting for good. A listed check with no result by the builder's timeout
+(90 minutes unless you change it) is an error.
 
 ### Setup exit status
 
@@ -332,12 +392,12 @@ GitStack uses `read_builds` to find and read its builds, and
 `write_builds` to create, retry and cancel them. It cancels only builds it
 started.
 
-### When the integration breaks
+### When the builder breaks
 
 If Buildkite refuses the API token (it was revoked, or lost its scopes),
-the integration shows as **broken**, its checks read as missing, and a
-land names it. Connect it again with a new token. **Disconnect** removes
-the integration, its fetch token and the checks it reported.
+the builder shows as **broken**, its checks have no result, and a land
+names it. Remove the builder and add it again with a new API token.
+**Remove builder** removes it, its token and the checks it reported.
 
 ### Self-hosting
 

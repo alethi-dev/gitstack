@@ -1,8 +1,8 @@
 ---
 title: Writing a landing policy
-description: Write a repo's landing rules as code in .gitstack/policy.star, try them with gs policy check, and copy recipes for agents, owners, migrations, checks and more.
+description: Write what a review needs and what runs on it as code in .gitstack/policy.star, from LGTMs to CI checks and agent reviews, try it with gs policy check, and copy recipes.
 section: guides
-date: 2026-12-04
+date: 2026-12-05
 tags: [policy, approvals, checks, agents]
 slug: writing-a-landing-policy
 ---
@@ -10,11 +10,12 @@ slug: writing-a-landing-policy
 # Writing a landing policy
 
 A landing policy says what a review needs before it can land: how many
-LGTMs and from whom, which checks must pass, and what is never allowed.
-`.gitstack/policy.toml` covers the common cases with a few keys. When your
-rules depend on what a review changes or who wrote it ("an agent's change
-needs a person's LGTM", "a migration that already ran must not change"),
-write them as code in `.gitstack/policy.star`.
+LGTMs and from whom, which checks must pass, and what is never allowed. It
+also says what runs: every check it names is one GitStack asks a builder
+to run. In GitStack the policy is code, in `.gitstack/policy.star`, so a
+rule can depend on what a review changes or who wrote it ("an agent's
+change needs a person's LGTM", "a migration that already ran must not
+change").
 
 This guide builds a policy step by step and ends with recipes to copy.
 Every builtin, field and limit is in the
@@ -23,7 +24,7 @@ Every builtin, field and limit is in the
 ## How a policy works
 
 `.gitstack/policy.star` is a [Starlark](https://github.com/bazelbuild/starlark)
-file, a small Python-like language, with one function, `review(r)`.
+file, a small Python-like language. Its main function is `review(r)`.
 GitStack calls it for each open review with what the review changes and
 who wrote it, and the function returns a list of requirements:
 
@@ -33,12 +34,19 @@ def review(r):
 ```
 
 GitStack then judges those requirements against the review's LGTMs and
-check results. The script never sees LGTMs or checks itself, only the
-change, so it runs again when the code changes, not when someone approves.
+check results. It runs the script when a ref moves: after each push, for
+every review the push changed, and once more when a check result the
+script reads arrives. An LGTM doesn't run it again.
+
+Checks are the one kind of thing that runs. A CI job and an agent's review
+are both a named check that the script asks for, a
+[builder](/docs/builders) runs, and that reports an outcome, sometimes
+with labels and findings. A check the script returns is required and
+requested at once: nothing else starts CI.
 
 The verdict is the same everywhere: the review page's status button,
-`gs stack`, the dashboard and `gs submit`, which refuses a land that falls
-short and says what is missing.
+`gs stack`, `gs push`, the dashboard and `gs submit`, which refuses a land
+that falls short and says what is missing.
 
 The policy that applies is always the one on the review's base branch. A
 review that edits `policy.star` is judged by the rules already landed, and
@@ -55,35 +63,34 @@ def review(r):
     return [lgtms(1), check("build-and-test")]
 ```
 
-`check("build-and-test")` names a check as your CI reports it: a GitHub
-check run, or a connected service's check (a Buildkite pipeline reports one
-named after the pipeline, and `<pipeline>/<key>` for each keyed step).
+`check("build-and-test")` needs a builder to run it. Add one in the
+repository's **Settings**, **Builders** first (see
+[Builders](/docs/builders)): a GitHub Actions workflow whose job is named
+`build-and-test`, a Buildkite step with that key, or a webhook builder that
+reports it. With one builder, `check()` needs no `by`.
 
 Commit it in a review like any other file:
 
 ```bash
 gs add .gitstack/policy.star
-gs commit -m "policy: landing rules as code" --review -t "policy: move the landing rules to policy.star"
+gs commit -m "policy: landing rules as code" --review -t "policy: landing rules as code"
 ```
 
-Two things to know before you push:
+Three things to know before you push:
 
-- `policy.star` replaces some keys of `policy.toml`: `min_lgtms`, path
-  rules, `require_requested_reviewers`, `cla` and `[checks] required`,
-  and `checks.toml` with them. Remove them in the same review. A policy
-  that sets one in both places is invalid, so no rule is silently
-  ignored: until it's fixed, only a repo owner can land. See
-  [Moving from policy.toml](#moving-from-policytoml).
-- The script replaces `min_lgtms` outright. A policy with no `lgtms()`
-  needs no LGTMs.
-- `policy.star` is owner-controlled, like `policy.toml`. A review that
-  changes it needs an LGTM from a repo owner other than its author.
+- Without `policy.star`, a review needs no LGTM and no checks, and owners
+  may land. A policy with no `lgtms()` needs no LGTMs.
+- `policy.star` is owner-controlled. A review that changes it needs an
+  LGTM from a repo owner other than its author.
+- `policy.toml` no longer holds rules. If yours has `[approvals]`,
+  `[checks]`, `[ci]`, `[landing]` or `cla`, move them in the same review
+  (see [Moving from policy.toml](#moving-from-policytoml)).
 
 ## Try it before you push
 
 `gs policy check` runs the working tree's `policy.star` against each
 review of your current stack, so you see what each one would need before
-anyone else does. It needs no server:
+anyone else does. It needs no server.
 
 With the first policy above plus the
 [migration](#keep-migrations-append-only) and
@@ -104,6 +111,8 @@ R42  repos: show the tagline
 
 - `--agent` runs it as if an agent token pushed the reviews, to try rules
   that use `r.agent`.
+- `--push main` runs `push(p)` for a branch or tag instead (see
+  [Checks on pushes](#checks-on-pushes)).
 - `--json` prints the same as JSON.
 - `print()` in the script shows up under the review, to inspect what the
   script sees:
@@ -117,6 +126,204 @@ def review(r):
 
 It exits 1 when the script doesn't compile or fails on a review, so it
 also works as a CI step for the policy itself.
+
+## Checks
+
+### Asking for a check
+
+```starlark
+check(name,
+      by = "",          # a builder from settings; optional with exactly one
+      per = "batch",    # or "review"
+      labels = [],      # the labels the check may report (per = "review")
+      on_fail = "",     # push(p) only: "revert" on the default branch
+      reason = "")      # shown while the check isn't met
+```
+
+`name` is the check as the builder reports it. `by` names the builder;
+only its results count, so a run from anywhere else can't meet the check.
+In a repository with more than one builder, every check needs a `by`:
+
+```starlark
+def review(r):
+    return [
+        lgtms(1),
+        check("lint", by = "gha"),
+        check("build-and-test", by = "buildkite"),
+    ]
+```
+
+A `by` naming no builder makes the check impossible to meet. The review
+reads "Policy broken" and names the missing builder, and repo owners get
+an **Add builder** link.
+
+### Batch and per-review checks
+
+A check runs either once for a batch of reviews or once for each review:
+
+- **Batch** (`per = "batch"`, the default) runs once, on the tip of the
+  stack's ready line, and counts for every ready review below it. A test
+  suite belongs here: a stack of five ready reviews runs it once, on the
+  commit that would land. A rebase runs it again once, never once a
+  review.
+- **Per review** (`per = "review"`) runs once for each ready review, on
+  the review's own range (its base to its tip). An agent's review belongs
+  here. It runs again on each push that changes the review's diff; a
+  rebase that leaves the diff alone keeps the result.
+
+Only per-review checks are readable in `r.checks`: a batch check's result
+belongs to the commit at the ready line, which moves.
+
+### The ready line
+
+Each stack has a ready line. Reviews below it are ready; reviews above it
+are drafts. Only ready reviews have their checks started, notify their
+requested reviewers and show on other people's dashboards. Nothing is
+ready by default, for people and agents alike:
+
+```bash
+gs stack ready R13   # R13 and everything below it are ready
+gs stack draft R13   # R13 and everything above it are drafts again
+```
+
+`gs submit` moves the line up to what it lands. GitStack still runs the
+script on drafts, so `gs push` prints their verdicts, but asks for none
+of their checks. See [The ready line](/docs/stacks-and-navigation#the-ready-line).
+
+### Reading results
+
+`r.checks[name]` is the result of a per-review check the script asked for.
+It reads as `state = "none"` until the check is requested, then
+`requested`, `running`, and finally `done`, `error` (the builder broke or
+timed out) or `cancelled`. Once done it has an `outcome` (`pass`, `fail`
+or `skipped`), the `labels` it reported and its `findings`.
+
+Labels are words the builder reports about the review. The script
+declares the ones it reads where it asks for the check, they go out in the
+request, and the builder can report only those:
+
+```starlark
+def review(r):
+    reqs = [check("triage", per = "review", labels = ["docs-only"])]
+    if "docs-only" not in r.checks["triage"].labels:
+        reqs.append(lgtms(1))
+    return reqs
+```
+
+Findings are problems the check found, each with a `severity` (`high`,
+`medium` or `low`), a `path` and `line`, a `message` and a `detail`. They
+show on their lines in the review's diff. The script decides which ones
+block:
+
+```starlark
+def review(r):
+    reqs = [lgtms(1), check("security-scan", per = "review")]
+    for f in r.checks["security-scan"].findings:
+        if f.severity == "high" and not f.dismissed:
+            reqs.append(block(f.message, path = f.path, detail = f.detail))
+    return reqs
+```
+
+Any writer can dismiss a finding on the diff, choosing a reason (false
+positive, accepted risk or fixed elsewhere) and adding text if they like.
+The script sees who dismissed it (`f.dismissed_by.handle`, and
+`f.dismissed_by.agent` for an agent token) and the reason as
+`f.dismissed_as`, and decides whether that counts. This one takes
+dismissals from people only, and accepts a risk only from the security
+leads:
+
+```starlark
+LEADS = ["alice", "bob"]
+
+def counts(f):
+    if not f.dismissed or f.dismissed_by.agent:
+        return False
+    if f.dismissed_as == "accepted_risk":
+        return f.dismissed_by.handle in LEADS
+    return True
+
+def review(r):
+    reqs = [lgtms(1), check("security-scan", per = "review")]
+    for f in r.checks["security-scan"].findings:
+        if f.severity == "high" and not counts(f):
+            reqs.append(block(f.message, path = f.path, detail = f.detail))
+    return reqs
+```
+
+A dismissal holds for the finding's key while the review is open, so the
+same finding on a later push comes back dismissed, unless the flagged
+line's code changed.
+
+### Provisional verdicts
+
+When the script reads a check that hasn't finished, the verdict depends on
+a result that isn't in yet. GitStack marks it provisional: the review
+reads "Waiting on triage", with what it needs right now listed under
+"Needs now", and `gs push` prints `waiting on triage`. When the result
+arrives, GitStack runs the script again and the verdict follows.
+`gs push --wait` waits for that.
+
+A land that meets the current needs still goes through. A script that
+relaxes a rule on a check's result, as above, asks for more until the
+check says otherwise, so a provisional verdict is the stricter one.
+
+## A floor no check can reach
+
+`always(r)` is a second function that takes the same review, without
+`r.checks`. What it returns is added to what `review(r)` returns, tagged
+"always" on the review page, and no check result can take it away:
+
+```starlark
+def always(r):
+    reqs = [check("build-and-test")]
+    if r.touches("internal/auth/**", "**/migrations/**"):
+        reqs.append(lgtms(1, by = HUMANS, reason = "auth or schema"))
+    return reqs
+
+def review(r):
+    return [lgtms(1)]
+```
+
+Put a rule in `always(r)` when an agent's labels must never relax it. A
+script can define `always(r)` alone, without `review(r)`.
+
+## Checks on pushes
+
+`push(p)` names the checks for every ref update that isn't a review: the
+default branch after a land, a new tag, or any other branch. It returns
+only checks:
+
+```starlark
+def review(r):
+    return [lgtms(1), check("build-and-test")]
+
+def push(p):
+    if p.kind == "base":
+        return [check("build-and-test", on_fail = "revert"), check("e2e")]
+    if p.kind == "tag" and p.ref.startswith("refs/tags/v"):
+        return [check("release")]
+    return []
+```
+
+`p.kind` is `base` (the default branch), `branch` or `tag`, and `p.ref`
+is the full ref. `on_fail = "revert"` makes GitStack revert a land that
+turns the check red on the default branch: it runs the failed jobs again
+once, to rule out a flaky test, and if they fail again and the commit
+before the land passed, it reverts the land and lands the revert. A check
+without `on_fail` shows red and reverts nothing.
+
+`gs checks <rev>` shows a commit's checks, with `--wait` to wait for them,
+since a push has no review page:
+
+```text
+$ gs checks main
+checks on 4f2a91c
+  passing build-and-test by gha on_fail=revert  https://github.com/acme/api/actions/runs/812
+  running e2e by gha
+```
+
+A `push(p)` that fails runs nothing. The branch shows "policy broken"
+instead of red or green, and nothing reverts until a fix lands.
 
 ## Recipes
 
@@ -141,6 +348,37 @@ An agent's LGTM still counts toward `lgtms(1)`, so a person and an agent
 together meet both. While neither is met, the review lists only "needs an
 LGTM (agent change)": a person's LGTM meets both. To require two people,
 write `lgtms(2, by = HUMANS)`.
+
+### An agent review that relaxes the rules
+
+An agent can review each change and report what it found as a check. Here
+a triage agent on the `triage-bot` builder labels docs-only changes, which
+then need no LGTM, and blocks on its unresolved high-severity findings.
+The `always(r)` floor keeps CI, and a person's LGTM on auth and schema
+changes, whatever the agent says:
+
+```starlark
+def always(r):
+    reqs = [check("build-and-test", by = "gha")]
+    if r.touches("internal/auth/**", "**/migrations/**"):
+        reqs.append(lgtms(1, by = HUMANS, reason = "auth or schema"))
+    return reqs
+
+def review(r):
+    reqs = [check("triage", by = "triage-bot", per = "review", labels = ["docs-only"])]
+    t = r.checks["triage"]
+    if t.state == "done" and "docs-only" in t.labels:
+        return reqs
+    reqs.append(lgtms(1))
+    for f in t.findings:
+        if f.severity == "high" and not f.dismissed:
+            reqs.append(block(f.message, path = f.path, detail = f.detail))
+    return reqs
+```
+
+Until the agent reports, the review needs an LGTM and reads "Waiting on
+triage". [Writing an agent check](/docs/writing-an-agent-check) covers the
+agent's side.
 
 ### Owners for sensitive paths
 
@@ -174,15 +412,15 @@ def review(r):
     return reqs
 ```
 
-With one LGTM from outside security, the review reads `auth: needs an
+With one LGTM from outside security, the review shows `auth: needs an
 LGTM (security) or needs 1 more LGTM (1 of 2)`. A group member's LGTM
 counts only if they can approve the review (a writer, an owner or an org
 member), the same as anyone's.
 
 ### Checks only where they matter
 
-A check is required only when a review asks for it, so a slow suite can
-run where it counts:
+A check runs only when a review asks for it, so a slow suite can run where
+it counts:
 
 ```starlark
 def review(r):
@@ -267,7 +505,7 @@ def review(r):
 ```
 
 `diff()` works on `r.files` only, and a review's diffs together may be up
-to 1 MiB. Rules that need whole files, or more than that, belong in a CI
+to 1 MiB. Rules that need whole files, or more than that, belong in a
 check.
 
 ### Flag large changes
@@ -336,6 +574,29 @@ def review(r):
     return reqs
 ```
 
+### Owners follow the rules too
+
+By default a repo owner may land past the script's LGTMs, requested
+reviewers and blocks. `OWNERS_BYPASS = False` holds owners to them:
+
+```starlark
+OWNERS_BYPASS = False
+
+def review(r):
+    return [lgtms(1)]
+```
+
+Checks and the CLA gate owners either way. A site admin can always land.
+
+## Changing the policy in a review
+
+A review that changes `policy.star` is judged by the landed script, but
+once it is ready, the checks its own script asks for that the landed one
+doesn't also run. They show on the review as "from this review's
+policy.star" and never gate, so you can see a new check work before it is
+required. Only writers' reviews get them: a contributor's lane or a pull
+request's review runs none.
+
 ## Writing messages people can act on
 
 A `block()` or `warn()` shows as one line on the review page: its message
@@ -361,11 +622,12 @@ append-only: add a new one instead.)`. `gs stack` and a refused
 ## When the script breaks
 
 A script that doesn't compile, or fails on a review, refuses every land of
-the reviews it fails on, a repo owner's too. A broken policy never lets
-everything through. The review page shows "Landing policy broken" with the
-file and line beside it, and opening the line shows the error and the line
-of the script that failed, with a link to it. `gs policy check` prints the
-same. This script fails on any commit without a `Ticket` trailer:
+the reviews it fails on, a repo owner's too, and starts none of their
+checks. A broken policy never lets everything through. The review page
+shows "Landing policy broken" with the file and line beside it, and
+opening the line shows the error and the line of the script that failed,
+with a link to it. `gs policy check` prints the same. This script fails on
+any commit without a `Ticket` trailer:
 
 ```starlark {4}
 def review(r):
@@ -399,33 +661,43 @@ Common causes:
   Put them in `review(r)` or a helper.
 - Calling `diff()` on a file from `r.stack_files`. Only `r.files` has
   diffs.
+- Reading `r.checks` in `always(r)`, or `labels` on a check without
+  `per = "review"`.
 - A loop over every line of a large diff. Each run has a budget of ten
   million steps; check cheap things (`f.path`, `f.status`) first.
 
+The [reference](/docs/policy-star#error-messages) lists the error
+messages.
+
 ## Moving from policy.toml
 
-Each `policy.toml` key that `policy.star` replaces has a one-line
-equivalent:
+`policy.toml` used to hold the approval and check rules. Those keys are
+retired: each one makes the policy invalid until it moves, with a message
+naming its `policy.star` spelling. The
+[configuration reference](/docs/configuration-and-files#retired-keys)
+lists every key. The common ones:
 
 | `policy.toml` | `policy.star` |
 | --- | --- |
-| `min_lgtms = 2` | `lgtms(2)` |
+| `[approvals] min_lgtms = 2` | `lgtms(2)` |
 | `[[approvals.rules]]` with `paths = ["billing/**"]`, `owner_lgtm = true` | `if r.touches("billing/**"): reqs.append(lgtms(1, by = OWNERS, reason = "billing"))` |
-| `require_requested_reviewers = true` | `reviewers()` |
+| `[approvals] require_requested_reviewers = true` | `reviewers()` |
+| `[approvals] owners_bypass = false` | `OWNERS_BYPASS = False` |
 | `cla = "CLA.md"` | `if r.is_lane: reqs.append(signed("CLA.md"))` |
 | `[checks] required = ["build", "lint"]` | `check("build")`, `check("lint")` |
+| `[checks] dispatch = "ci.yml"` | A GitHub Actions builder for `ci.yml`, and `check(name, by = "...")` |
+| `[ci] tags = ["v*"]` | `push(p)` returning checks when `p.kind == "tag"` |
+| `[landing] on_red = "revert"` | `check(name, on_fail = "revert")` in `push(p)` for `p.kind == "base"` |
 
-The rest of `policy.toml` stays where it is: `owners_bypass`,
-`[checks] enabled` and `dispatch`, `[landing]`, `[mirror]`, `[prune]`,
-`[vouch]`, `[ci]` and `[issues]`. Make the move in one review that adds
-`policy.star` and removes the replaced keys, and run `gs policy check`
-first: it should show the same needs the old keys gave.
+Make the move in one review that adds `policy.star` and removes the
+retired keys, and run `gs policy check` first. `policy.toml` keeps
+`[prune]`, `[mirror]`, `[issues]` and `[vouch]`.
 
 ## A complete example
 
-GitStack's own repo lands with this policy: three required checks, the
-CLA for lanes, and two rules about the database that a CI run would catch
-too late.
+GitStack's own repo lands with a policy like this one: three required
+checks, the CLA for lanes, two rules about the database that a CI run
+would catch too late, and a revert when a land breaks the build.
 
 ```starlark
 def is_migration(path):
@@ -455,6 +727,11 @@ def review(r):
             reqs.append(warn("Queries changed, no new migration", detail = "No migration in this stack: check the schema already has what the queries need."))
 
     return reqs
+
+def push(p):
+    if p.kind == "base":
+        return [check("build-and-test", on_fail = "revert"), check("integration", on_fail = "revert"), check("lint")]
+    return []
 ```
 
 Next: the [policy.star reference](/docs/policy-star) lists everything the

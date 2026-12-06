@@ -1,90 +1,101 @@
 ---
 title: CI with any builder
-description: Connect a builder GitStack has no connector for with a signed webhook out and the checks API in, so its results gate landing.
+description: Run checks on any service with a webhook builder. GitStack posts a signed request for the checks policy.star asks for, and your service reports each result to the checks API.
 section: guides
-date: 2026-11-22
-tags: [ci, webhooks, checks, api]
+date: 2026-12-05
+tags: [ci, webhooks, checks, api, builders]
 ---
 
 # CI with any builder
 
-GitStack has a named connector for [Buildkite](/docs/ci-with-buildkite).
-Any other builder, including one you wrote, connects through the
-**Webhook** connector. Its contract is fixed:
+GitStack has named [builders](/docs/builders) for GitHub Actions and
+[Buildkite](/docs/ci-with-buildkite). Any other service, including one you
+wrote or an [agent that reviews code](/docs/writing-an-agent-check), runs
+checks as a **webhook** builder. Its contract is fixed:
 
-- **Out:** GitStack sends each build request as a signed `POST` of JSON to
-  a URL you choose.
-- **In:** your builder reports each check to the checks API with the
-  integration's token.
+- **Out:** GitStack sends each request for checks as a signed `POST` of
+  JSON to a URL you choose.
+- **In:** your service reports each check's result to the checks API with
+  the builder's token.
 
-The checks it reports gate landing like any other CI, pinned as
-`webhook:<name>`.
+`.gitstack/policy.star` names the checks and the builder that runs them.
+GitStack asks for exactly those checks, and only results that answer its
+request count toward a land.
 
-## Connect the builder
+## Add the builder
 
-1. Open the repository's **Settings**, then **CI checks**.
-2. Under **Connect Webhook**, enter the **Builder URL**, the HTTPS address
-   GitStack posts build requests to, then **Connect**.
-3. Copy what GitStack shows:
-   - **Signing secret**, to verify each request.
-   - **Checks API**, `https://gitstack.sh/api/v1/repos/<namespace>/<name>/commits/{sha}/checks`.
-   - **Fetch token**, which starts with `gsi_`. It is shown this once. It
-     can clone the repository and post checks.
+1. Open the repository's **Settings**, then **Builders**, and choose
+   **Add builder**.
+2. Enter a **Name**, such as `ci`. It is what `policy.star` calls the
+   builder.
+3. Pick the **Webhook** kind and enter the **Builder URL**, the HTTPS
+   address GitStack posts requests to.
+4. Set the **Timeout**: how long the builder has to report the checks a
+   request lists. The default is 20 minutes, and the most is 24 hours.
+5. Choose **Add builder**, then copy what GitStack shows:
+   - **Signing secret**, to verify each request. It is shown once.
+   - **Token**, which starts with `gsi_`. It is shown once. It can clone
+     the repository and post checks.
+   - **Checks API**,
+     `https://gitstack.sh/api/v1/repos/<namespace>/<name>/commits/{sha}/checks`.
 
-Then require the checks your builder will report in
-`.gitstack/policy.toml`, and land that change as a review:
+Then ask the builder for checks in `.gitstack/policy.star`, and land that
+change as a review:
 
-```toml
-[checks]
-required = ["webhook:lint", "webhook:test"]
+```starlark
+def review(r):
+    return [lgtms(1), check("lint", by = "ci"), check("test", by = "ci")]
 ```
 
-## Build requests
+## Requests
 
-GitStack sends a build request for each of these events:
-
-| `event` | When | `ref` |
-| --- | --- | --- |
-| `review` | A land needs the review's checks, someone presses **Run checks**, or `gs review ci` | `refs/heads/<review branch>` |
-| `main` | After every land, for the default branch's new tip | `refs/heads/<default branch>` |
-| `push` | A push to a branch that `[ci] branches` matches | `refs/heads/<branch>` |
-| `tag` | A new tag that `[ci] tags` matches | `refs/tags/<tag>` |
-| `rerun` | A re-run of one check (see [Re-runs](#re-runs)) | empty |
-| `cancel` | Stop a build GitStack no longer needs (see [Cancels](#cancels)) | empty |
-
-The request is a `POST` with a JSON body:
+GitStack sends a request when a review becomes ready, when the ready line
+moves, after a land, and on any other ref update `push(p)` asks checks
+for (see [When GitStack asks](/docs/builders#when-gitstack-asks)). Each
+request is one target and lists every check wanted from the builder
+there:
 
 ```json
 {
-  "delivery": "01JD3T8Q4K7M2X9N5B6C0VWYZA",
-  "event": "review",
+  "delivery": "01JEK4Q0B9V5X2M7N3C8R6T1WZ",
+  "request": "01JEK4Q0B9F7H1D4S6A2P8Y3KM",
+  "event": "checks",
   "repo": "acme/api",
-  "ref": "refs/heads/billing",
-  "sha": "9f3e2d1c4b5a6d7e8f90a1b2c3d4e5f6a7b8c9d0",
-  "review": "R12",
-  "stack": "billing",
-  "integration": "01JD3SZ6PX0E3J8H1QF2M4R7TN",
-  "clone_url": "https://gitstack.sh/acme/api.git"
+  "target": {
+    "kind": "review",
+    "review": "R12",
+    "base": "4b5a6d7e8f90a1b2c3d4e5f6a7b8c9d09f3e2d1c",
+    "sha": "9f3e2d1c4b5a6d7e8f90a1b2c3d4e5f6a7b8c9d0",
+    "stack": "billing",
+    "ref": "refs/heads/billing"
+  },
+  "checks": [
+    {"name": "lint", "labels": []},
+    {"name": "test", "labels": []}
+  ],
+  "clone_url": "https://gitstack.sh/acme/api.git",
+  "deadline": "2026-12-05T13:20:00Z"
 }
 ```
 
 | Field | Meaning |
 | --- | --- |
-| `delivery` | The request's id. It stays the same when the request is sent again. |
-| `event` | `review`, `main`, `push`, `tag`, `rerun` or `cancel`. |
+| `delivery` | This send's id. It stays the same when the send is tried again. |
+| `request` | The request's id. Every result that answers it names it. |
+| `event` | `checks`, or `cancel` (see [Cancels](#cancels)). |
 | `repo` | The repository, `<namespace>/<name>`. |
-| `ref` | The full ref the event is about. |
-| `sha` | The full commit id to build. |
-| `review` | The review id, on `review` requests only. |
-| `stack` | The review's branch, on `review` requests only. |
-| `integration` | The integration's id. |
-| `clone_url` | Where to clone from, with the fetch token as the git password. |
-| `rerun` | On a re-run, the name of the check to run again. |
-| `failed_only` | On a re-run, `true`: run only what failed. |
-| `cancel` | On a cancel, the `delivery` whose build to stop. |
+| `target.kind` | `batch` (the tip at a stack's ready line), `review` (one review's range) or `push` (a ref update outside a review). |
+| `target.sha` | The full commit id to check. |
+| `target.review` | On a `review` target, the review's id. |
+| `target.base` | On a `review` target, the commit the review's range starts from: check `base..sha`. |
+| `target.stack` | On a `batch` or `review` target, the stack's branch. |
+| `target.ref` | The full ref: the stack's branch, or for a `push` target, the ref that moved, such as `refs/heads/main` or `refs/tags/v1.4.0`. |
+| `target.before` | On a `push` target, the ref's commit before the update. |
+| `checks` | The checks to run, at most 100. Each has a `name` and the `labels` it may report, as `policy.star` declared them. |
+| `clone_url` | Where to clone from, with the token as the git password. |
+| `deadline` | When a listed check with no result becomes an error: the request's time plus the builder's timeout. |
 
-`review`, `stack`, `rerun`, `failed_only` and `cancel` are left out when
-they don't apply. The request's headers:
+Fields that don't apply to a target are left out. The request's headers:
 
 | Header | Value |
 | --- | --- |
@@ -94,9 +105,16 @@ they don't apply. The request's headers:
 | `X-GitStack-Delivery` | The `delivery` field |
 | `X-GitStack-Signature` | `t=<unix seconds>,v1=<hex>` |
 
-Answer with any `2xx` status as soon as you have the request; GitStack
-doesn't read the body. Build afterward, and report what you find through
-the checks API.
+Answer with any `2xx` status as soon as you have the request. GitStack
+gives up on an answer after 10 seconds, follows no redirect and doesn't
+read the body. Run the checks afterward, and report each one through the
+checks API.
+
+`gs review ci` and a maintainer's CI approval on a lane still send the
+older build request: `"event": "review"` with `ref`, `sha`, `review`,
+`stack`, `integration` and `clone_url` at the top level, and no `request`.
+Results for it show on the review as information and never meet a
+requirement.
 
 ## Verify the signature
 
@@ -120,28 +138,46 @@ def verify(header: str, body: bytes, secret: str) -> bool:
     return hmac.compare_digest(mac.hexdigest(), parts.get("v1", ""))
 ```
 
-## Report checks
+## Cancels
 
-Post each check to the checks API with the fetch token:
+When no target wants a request's checks any more, GitStack asks the
+builder to stop. That happens when a push changes what `policy.star`
+returns, when a newer push replaces the review's diff, and when someone
+moves the ready line down, once the move's undo window has passed. A
+request GitStack hasn't sent yet is never sent.
+
+A cancel is the request's envelope again, signed the same way, with
+`"event": "cancel"` and a `delivery` id of its own. The `request` field
+names the request to stop. Stop its run if it still runs. A builder that
+ignores cancels keeps working: the run goes to its end.
+
+## Report results
+
+Post each check's result to the checks API with the token, naming the
+request it answers:
 
 ```bash
 curl -sS -X POST "https://gitstack.sh/api/v1/repos/acme/api/commits/$SHA/checks" \
   -H "Authorization: Bearer $GITSTACK_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"name": "test", "outcome": "running", "url": "https://ci.example.com/runs/812", "external_id": "812"}'
+  -d '{"request": "'"$REQUEST"'", "name": "test", "outcome": "running",
+       "url": "https://ci.example.com/runs/812", "external_id": "812"}'
 ```
 
-`$SHA` is the full, lowercase commit id from the request. Post again with
-the result when the check finishes; the newest report of a check replaces
-the one before.
+`$SHA` is `target.sha` from the request, the full lowercase commit id.
+Post again with the same `request` and `name` when the check finishes: the
+newest report replaces the one before. A result takes at most 20 reports.
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `name` | yes | The check's name, one line of at most 100 characters. The policy requires it as `webhook:<name>`. |
-| `outcome` | yes | `running`, `pass`, `fail`, `cancelled` or `skipped`. |
-| `url` | no | The run's page, an `http` or `https` URL. The review links the check to it. |
-| `external_id` | no | Your id for the run, at most 200 characters. Re-runs need it. |
-| `summary` | no | One line about the result, at most 300 characters, such as `12 failed of 340`. It shows under the check's name on the review and on the repository's home page, as plain text. |
+| `request` | yes, to count | The `request` id this result answers. |
+| `name` | yes | A check the request lists, one line of at most 100 characters. |
+| `outcome` | yes | `running`, `pass`, `fail`, `cancelled`, `skipped`, or `error` when the builder broke rather than the code. |
+| `labels` | no | Labels the check found, from those the request declared for it. |
+| `findings` | no | What the check found, each on a line of the diff (see [Labels and findings](#labels-and-findings)). |
+| `summary` | no | One line about the result, at most 300 characters, such as `12 failed of 340`. It shows under the check's name, as plain text. |
+| `url` | no | The run's page, an `http` or `https` URL. The check links to it. |
+| `external_id` | no | Your id for the run, at most 200 characters. |
 
 What each outcome means for a land:
 
@@ -149,97 +185,161 @@ What each outcome means for a land:
 | --- | --- |
 | `running` | Waits. |
 | `pass` | Counts the check as passing. |
-| `fail` | Refuses, and names the check. |
-| `cancelled` | Counts the check as not reported yet. |
 | `skipped` | Counts the check as passing. |
+| `fail` | Refuses, and names the check. |
+| `error` | Refuses, and reads "1 check errored". **Rerun** on the review sends a new request. |
+| `cancelled` | Counts the check as not reported. |
 
-A check left at `running` keeps the land waiting, since GitStack can't ask
-a webhook builder how a run is going. Always post a final outcome.
+A check still `running` at the request's deadline becomes an error, so
+always post a final outcome.
 
-The API answers `201` with the check it recorded. Errors:
+The API answers `201` with the check it recorded, and `"answered"`:
+`true` when the result answers the request, `false` when it came after
+the deadline. A late result is kept and shows as information only.
+
+A report without `request` is taken only on a commit GitStack sent this
+builder a request for, and it shows as information only: it never meets a
+requirement, and it can't carry labels or findings.
+
+Errors:
 
 | Status | `code` | Why |
 | --- | --- | --- |
-| `400` | `bad_request` | The body isn't JSON, or is over 16 KiB. |
-| `422` | `invalid_check` | A field is out of range: the name, the outcome, the URL, or the length of `summary` or `external_id`. |
+| `400` | `bad_request` | The body isn't JSON, or is over 1 MiB. |
+| `422` | `invalid_check` | A field is out of range: the name, the outcome, the URL, the length of `summary` or `external_id`, `error` without `request`, or labels or findings without `request`. |
+| `422` | `invalid_result` | Labels or findings are over their [limits](#limits), or a finding is malformed. The message names the finding by its index. |
 | `401` | `unauthorized` | The token is missing, or belongs to another repository. |
+| `403` | `token_scope` | The token lacks the `checks` right. |
+| `403` | `forbidden` | A person's token or session. Only a builder's token can post checks. |
+| `404` | `unknown_request` | This builder has no request with that id in the repository. |
 | `404` | `unknown_commit` | The repository has no such commit. |
-| `409` | `not_requested` | GitStack never sent this integration a build request for the commit. |
-| `403` | `token_scope` | The token lacks the `checks` scope. |
-| `403` | `forbidden` | A person's token or session. Only an integration token can post checks. |
+| `409` | `wrong_commit` | The request is for another commit. The message names it. |
+| `409` | `not_listed` | The request doesn't list a check by that name. |
+| `409` | `not_requested` | A report without `request` on a commit GitStack never sent this builder a request for. |
+| `429` | `too_many_updates` | The result already took 20 reports. |
+| `503` | `no_requests` | The server keeps no check results. |
 
-The integration and its kind come from the token, never from the body, so
-a check required as `webhook:test` can only be met by a webhook
-integration. GitStack takes checks only on commits it sent your builder a
-request for, so a build your builder starts on its own never gates a
-land.
+The builder comes from the token, never from the body, so only the builder
+`policy.star` named can meet its check.
 
-## The token's rights
+## Labels and findings
 
-The fetch token can clone and fetch the repository, including review
-commits a plain clone doesn't download, and post checks. Use any username
-with it as the git password. In **Settings**, **CI checks**, **New token**
-makes a token with more rights and replaces the old one:
+A per-review check can tell the script more than pass or fail.
+`policy.star` declares the labels a check may report, and reads them, with
+its findings, as `r.checks[name]`:
 
-| Right | Lets the token |
+```starlark
+def review(r):
+    reqs = [check("triage", by = "ci", per = "review", labels = ["docs-only"])]
+    if "docs-only" not in r.checks["triage"].labels:
+        reqs.append(lgtms(1))
+    return reqs
+```
+
+The request lists each check's declared labels. A result keeps the ones
+the request declared, each once, and drops any other.
+
+A finding is one thing the check found, shown on its line in the review's
+diff:
+
+```json
+{
+  "request": "01JEK4Q0B9F7H1D4S6A2P8Y3KM",
+  "name": "triage",
+  "outcome": "pass",
+  "labels": ["docs-only"],
+  "findings": [
+    {
+      "key": "sqli:db/query.go:9f2c",
+      "severity": "high",
+      "path": "db/query.go",
+      "line": 42,
+      "message": "Query built from user input",
+      "detail": "The id goes into the SQL text. Pass it as a parameter."
+    }
+  ],
+  "summary": "Docs only; one finding"
+}
+```
+
+| Field | Meaning |
 | --- | --- |
-| `checks` | Post checks. A webhook integration's token always has it. |
-| `tags` | Create tags on landed commits (see [gs tag](/docs/landing-and-cleanup#gs-tag) for the rules), by `git push` or `POST /api/v1/repos/<namespace>/<name>/tags` with `{"tag": "v1.4.0", "sha": "<full commit id>"}`. It can never move or delete one. |
-| `branches` | Push the branches that match the patterns you give it, such as `release/*`. Never the default branch or a review branch. |
-| `comment` | Post a comment on a review with `POST /api/v1/repos/<namespace>/<name>/reviews/<review id>/integration_comments` and `{"body": "<markdown>"}`, shown as the integration with a bot label. |
+| `key` | Your stable id for the finding, unique within the result. A dismissal applies to it while the review is open, so make it change when the flagged code does: the rule, the path and a fingerprint of the code. |
+| `severity` | `high`, `medium` or `low`. Map your own levels onto these. |
+| `path` | The file, repo-relative. Optional. |
+| `line` | The line at `target.sha`. A line needs a path. |
+| `message` | The problem in a few words. |
+| `detail` | The rest: the risk, and what to do about it. |
 
-A branch the token pushes never starts a build on its own integration, so
-a job that pushes a branch can't start itself again.
+GitStack cleans findings and summaries as it cleans a script's text:
+control characters become `�`, and line breaks and tabs become spaces,
+in a detail too. Any writer can dismiss a finding, and the script decides whose
+dismissals count (see
+[Writing an agent check](/docs/writing-an-agent-check#dismissals)).
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Checks one request lists | 100 |
+| Labels a check declares, and a result carries | 20, each at most 40 bytes |
+| Findings in one result | 100 |
+| A finding's `key` | 1 to 200 bytes |
+| A finding's `message` | 1 to 300 bytes |
+| A finding's `detail` | 4 KiB |
+| A finding's `path` | 1,000 bytes |
+| Reports of one result | 20 |
+| A report's body | 1 MiB |
+| `summary` | 300 characters |
+| `name` | 100 characters |
+| `external_id` | 200 characters |
+| `url` | 2,000 bytes |
 
 ## Retries and duplicates
 
 When your URL doesn't answer `2xx` within 10 seconds, or the connection
 fails, GitStack sends the request again: after 30 seconds, then waiting
 twice as long each time, up to an hour between attempts, for 24 hours. A
-redirect counts as a failure, since GitStack never follows one.
+redirect counts as a failure. A cancel is tried the same way, 8 times.
 
-A request keeps its `delivery` id on every attempt, and when GitStack asks
-about the same event, ref and commit again (a second land of the same
-review, say). Use it to avoid running one build twice at once: if a
-`delivery` you are still building arrives again, keep the build you have.
-If that build already finished, build again.
+A send keeps its `delivery` id on every attempt. If a `delivery` you are
+already running arrives again, keep the run you have. A new request for
+the same checks (a rerun, or a later push) has a new `request` id, and its
+results answer only it.
 
-When a land asks for a build and the request fails, the land answers that
-starting the checks failed, and the retries continue in the background.
+The builder's timeout runs from when GitStack made the request, retries
+included: a check with no result by the `deadline` is an error.
 
-## Re-runs
+## Test deliveries
 
-GitStack asks your builder to run a check again in two cases:
+**Send test** on the builder in **Settings**, **Builders** posts a signed
+delivery with `"event": "test"` to the builder's URL and shows the status
+it answered:
 
-- **Run checks** or `gs review ci` on a review whose check failed or was
-  cancelled.
-- Auto-revert, when a land turns a required check red on the default
-  branch: it asks for one re-run to rule out a flaky test before it
-  reverts (see
-  [When a land breaks the branch](/docs/landing-and-cleanup#when-a-land-breaks-the-branch)).
+```json
+{
+  "delivery": "01JEK5A2T6W8Y0Z3B5D7F9H1JK",
+  "event": "test",
+  "repo": "acme/api",
+  "clone_url": "https://gitstack.sh/acme/api.git"
+}
+```
 
-A re-run is a new request with its own `delivery` id. Its `event` is
-`rerun`, `rerun` names the check, `sha` is the commit, and `failed_only` is
-`true`. GitStack only asks again about a check that reported an
-`external_id`, so send one with each check. Without it, Run checks sends a
-plain request instead, and auto-revert can't rule out a flaky test, so it
-only comments on the review and reverts nothing.
+Answer it with any `2xx` status. It asks for no checks.
 
-## Cancels
+## The token's rights
 
-GitStack asks your builder to stop a build in two cases:
+The token can clone and fetch the repository, including review commits a
+plain clone doesn't download, and post checks. Use any username with it
+as the git password. **New token** on the builder in **Settings**,
+**Builders** makes a token with more rights and replaces the old one:
 
-- Someone cancels a review's checks (the review page, or the API's
-  `POST .../checks/cancel`).
-- A land moves the default branch past a `main` build that is still
-  running. Auto-revert's own builds are never cancelled (see
-  [When a land breaks the branch](/docs/landing-and-cleanup#when-a-land-breaks-the-branch)).
-
-A cancel is a new request with its own `delivery` id. Its `event` is
-`cancel`, `cancel` is the `delivery` of the build to stop, and `sha` is
-its commit. Stop that build if it still runs, and report its checks as
-usual; a check you report as `cancelled` counts as no result. A builder
-that ignores cancels keeps working: the build just runs to its end.
+| Right | Lets the token |
+| --- | --- |
+| `checks` | Post checks. A webhook builder's token always has it. |
+| `tags` | Create tags on landed commits (see [gs tag](/docs/landing-and-cleanup#gs-tag) for the rules), by `git push` or `POST /api/v1/repos/<namespace>/<name>/tags` with `{"tag": "v1.4.0", "sha": "<full commit id>"}`. It can never move or delete one. |
+| `branches` | Push the branches that match the patterns you give it, such as `release/*`. Never the default branch or a review branch. |
+| `comment` | Post a comment on a review with `POST /api/v1/repos/<namespace>/<name>/reviews/<review id>/integration_comments` and `{"body": "<markdown>"}`, shown as the builder with a bot label. |
 
 ## Addresses GitStack won't deliver to
 

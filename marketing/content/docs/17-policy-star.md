@@ -1,41 +1,51 @@
 ---
 title: policy.star reference
-description: Everything a .gitstack/policy.star script can read and return: the review, its files and commits, requirements, groups, limits, and what happens when it fails.
+description: Everything a .gitstack/policy.star script can read and return: review(r), always(r) and push(p), checks and their results, requirements, groups, limits and error messages.
 section: reference
 order: 17
-date: 2026-12-04
+date: 2026-12-05
 tags: [policy, approvals, checks, reference]
 slug: policy-star
 ---
 
 # policy.star reference
 
-`.gitstack/policy.star` writes a repo's landing rules as code. This page
-lists everything the script can read and return. To learn by example, start
-with [Writing a landing policy](/docs/writing-a-landing-policy).
+`.gitstack/policy.star` decides what runs and what gates in a repository:
+what each review needs before it can land, which checks run on it, and
+which checks run on every other ref update. This page lists everything the
+script can read and return. To learn by example, start with
+[Writing a landing policy](/docs/writing-a-landing-policy).
 
 ## The file
 
 The script is a [Starlark](https://github.com/bazelbuild/starlark) file at
-`.gitstack/policy.star` that defines one function, `review(r)`. GitStack
-calls it for each open review and judges the requirements it returns
-against the review's LGTMs and checks.
+`.gitstack/policy.star` that defines up to three functions:
+
+| Function | Called for | Returns |
+| --- | --- | --- |
+| `review(r)` | Each open review | What the review needs: LGTMs, checks, blocks, warnings. |
+| `always(r)` | Each open review | Requirements no check result can reach. |
+| `push(p)` | Every other ref update: the default branch after a land, tags, other branches | The checks to run on it. |
+
+It must define `review(r)` or `always(r)`. `push(p)` is optional. A review
+needs what `always(r)` returns plus what `review(r)` returns.
 
 - **Read from the base branch.** The landed version is the one that
-  counts. A review that changes the script is judged by the old one.
+  counts. A review that changes the script is judged by the old one, and
+  its own script's extra checks run as [advisory](#advisory-checks).
 - **Owner-controlled.** A review that changes it needs an LGTM from a repo
   owner other than its author.
-- **Replaces some of `policy.toml`.** While the script exists, it decides
-  what `min_lgtms`, `[[approvals.rules]]`, `require_requested_reviewers`,
-  `cla`, `[checks] required` and `checks.toml` decided. Setting any of them
-  beside it makes the policy invalid. The rest of `policy.toml` still
-  applies: `owners_bypass`, `[checks] enabled` and `dispatch`,
-  `[landing]`, `[mirror]`, `[prune]`, `[vouch]`, `[ci]` and `[issues]`.
-- **Cached by change.** The script sees the change and its authors, never
-  LGTMs or checks, so its result is reused until the review's code
-  changes. A new LGTM only re-judges.
+- **The only gate.** Approvals, checks and the CLA live here.
+  `policy.toml` keeps only `[prune]`, `[mirror]`, `[issues]` and
+  `[vouch]`, and its old gate keys make the policy invalid (see
+  [Configuration](/docs/configuration-and-files#retired-keys)).
+- **Run when a ref moves.** GitStack runs the script for every affected
+  review after each push, and again once when a check result or a
+  dismissal it can read arrives. LGTMs never run it again: they only
+  re-judge.
 
-A repo without the file behaves as before.
+A repository without the file gets the defaults: no LGTM, no checks, and
+owners may land.
 
 ## The language
 
@@ -49,7 +59,7 @@ it, with `set()` added:
 - No global reassignment.
 - No file system, network, clock or randomness.
 
-`review(r)` returns a list or tuple of requirements, or `None` for none.
+Each function returns a list or tuple, or `None` for nothing.
 
 ## review(r)
 
@@ -73,13 +83,14 @@ it, with `set()` added:
 | `r.adds(glob, ...)` | bool | An added file, or a rename's new path, matches. |
 | `r.deletes(glob, ...)` | bool | A deleted file, or a rename's old path, matches. |
 | `r.stack_touches(glob, ...)` | bool | As `touches`, over `r.stack_files`. |
+| `r.checks` | checks | The review's per-review check results, by name (see [r.checks](#rchecks)). Not in `always(r)`. |
 
 ### Authors
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `handle` | string | Their GitStack handle; `""` for an unknown account. |
-| `agent` | bool | They pushed one of the review's content patchsets with an agent token. |
+| `agent` | bool | They acted with an agent token: pushed one of the review's content patchsets, pushed the ref (`p.pusher`), or dismissed the finding (`f.dismissed_by`). |
 
 ### Commits
 
@@ -107,9 +118,9 @@ bookkeeping, never to decide who approved.
 | `binary` | bool | Git treats the file as binary. |
 | `diff()` | diff | The file's `added_lines` and `removed_lines`, lists of strings without the `+` or `-`. |
 
-`diff()` works only on files in `r.files`. A review's diffs together may be
-up to 1 MiB; past that, every `diff()` call fails. The script can't read
-whole files: rules that need them belong in a CI check.
+`diff()` works only on files in `r.files` and `p.files`. A review's diffs
+together may be up to 1 MiB; past that, every `diff()` call fails. The
+script can't read whole files: rules that need them belong in a check.
 
 ### Globs
 
@@ -117,6 +128,94 @@ The glob helpers use the same globs as path rules: `*` and `?` match within
 one path segment, `[...]` matches one character from a set, and `**` as a
 whole segment matches any number of directories. `src/**/*.go` matches
 `src/a.go` and `src/x/y/b.go`. A malformed glob fails the script.
+
+### r.checks
+
+`r.checks` holds the results of the per-review checks
+(`check(..., per = "review")`) the review's last run of `review(r)` asked
+for. `r.checks["triage"]` reads a result; a name with no result reads as
+`state = "none"`, so a script can ask for a check and read it in the same
+run. `name in r.checks` and `r.checks.get(name, default)` also work, and
+`for name in r.checks` lists the names that have a result.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `state` | string | Where the check is, from the states table. |
+| `outcome` | string | `"pass"`, `"fail"` or `"skipped"` once `state` is `"done"`; `""` before. |
+| `labels` | list of string | The labels the builder reported, among those the check declared. |
+| `findings` | list of finding | What the check found, from the findings table. |
+| `summary` | string | One line about the result. |
+| `url` | string | A link to the run. |
+
+| `state` | Means |
+| --- | --- |
+| `none` | Not requested yet: the review is a draft, or the check is new. |
+| `requested` | GitStack sent the request; the builder hasn't reported. |
+| `running` | The builder reported it running. |
+| `done` | The builder reported an outcome. |
+| `error` | The builder reported an error, or reported nothing within its timeout. |
+| `cancelled` | The run stopped without an outcome. |
+
+A finding has:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `key` | string | The builder's stable id for the finding. |
+| `severity` | string | `"high"`, `"medium"` or `"low"`. |
+| `path` | string | The file, `""` for none. |
+| `line` | int | The line, 0 for none. |
+| `message` | string | The problem in a few words. |
+| `detail` | string | The rest. |
+| `dismissed` | bool | Someone dismissed it on this review. |
+| `dismissed_by` | author or `None` | Who dismissed it: `.handle`, and `.agent` when they used an agent token. `None` when not dismissed. |
+| `dismissed_as` | string | The dismissal's reason: `"false_positive"`, `"accepted_risk"` or `"fixed_elsewhere"`; `""` when not dismissed. |
+| `dismissed_reason` | string | The text the person added, if any. |
+
+A dismissal applies to the finding's key for as long as the review is
+open, so the same finding on a later push comes back dismissed, unless the
+flagged line's code changed. Any writer can dismiss; the script decides
+whose dismissals count.
+
+Batch checks aren't readable. Their result belongs to the commit at the
+ready line, not to the review.
+
+## always(r)
+
+`always(r)` gets the same `r` as `review(r)`, without `r.checks`: reading
+it fails with `r.checks is not available in always(r)`. Its requirements
+are added to `review(r)`'s and tagged "always", so nothing a check reports
+can remove them. They are never provisional.
+
+## push(p)
+
+`push(p)` runs on every ref update that isn't a review: the default branch
+after a land or a direct push, a new tag, and any other branch. It runs
+the default branch's script. It returns only `check()`s, and never refuses
+a push: who may push which refs is for permissions and `gs tag`.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `p.ref` | string | The full ref: `refs/heads/main`, `refs/tags/v1.4.0`. |
+| `p.kind` | string | `"base"` (the default branch), `"branch"` or `"tag"`. |
+| `p.before` | string | The old commit; `""` for a new ref. |
+| `p.sha` | string | The new commit. |
+| `p.pusher` | author | Who pushed, or who landed. |
+| `p.commits` | list of commit | The update's commits, oldest first. |
+| `p.files` | list of file | The files the update changes. `diff()` works as on reviews. |
+
+A new branch's commits and files are counted from where it leaves the
+default branch. A deleted ref, a stack's own branch, a lane and the
+server's own moves (restacks, reverts) run nothing.
+
+`check(name, on_fail = "revert")` on the default branch reverts the land
+that turned it red: GitStack runs the failed jobs again once, and when
+they fail again and the commit before the land passed, it reverts the
+land and lands the revert. A land whose `push(p)` asked for no such check
+is never reverted.
+
+A `push(p)` that fails runs nothing, and the ref shows "policy broken"
+instead of red or green, on the repository's home page, the dashboard and
+`gs checks`. Auto-revert never fires on it.
 
 ## Requirements
 
@@ -129,29 +228,42 @@ checked, so `lgtms(1)` and `lgtms(2)` together need two.
 | `reviewers(reason = "")` | Everyone requested on the review who can approve has LGTMed. |
 | `any_of(req, ..., reason = "")` | Any one of the nested requirements is met. |
 | `all_of(req, ..., reason = "")` | All of the nested requirements are met. |
-| `check(name, reason = "")` | The check passes on the commit being landed. |
+| `check(name, by = "", per = "batch", labels = [], on_fail = "", reason = "")` | The check passes, as below. |
 | `signed(path, reason = "")` | In a lane, its owner agreed to the file at `path` on the base branch, and every commit is authored with the lane owner's or a writer's email. Always met outside a lane. |
 | `block(message, path = "", detail = "")` | Never: the review can't land. |
 | `warn(message, path = "", detail = "")` | Always. It shows on the review page and in `gs stack`. |
 
-- `by` is a group or a list of groups; a reviewer must be in all of them.
-  `by = [OWNERS, HUMANS]` is an owner approving with a person's token.
+- `by` on `lgtms()` is a group or a list of groups; a reviewer must be in
+  all of them. `by = [OWNERS, HUMANS]` is an owner approving with a
+  person's token.
 - `any_of()` and `all_of()` nest only `lgtms`, `reviewers`, `any_of` and
   `all_of`. `check`, `signed`, `block` and `warn` go at the top level.
-- `check()` names a check as your CI reports it: a GitHub check run, or a
-  connected service's check (a Buildkite pipeline reports one named after
-  the pipeline, and `<pipeline>/<key>` for each keyed step). `kind:name`,
-  such as `"buildkite:deploy"`, pins it to one kind of service. A land
-  needs every check any review in it asks for, judged on the land's top
-  commit, whether or not the repo runs CI on GitStack. `[checks] enabled`
-  in `policy.toml`, when set, still turns the checks gate on or off. A
-  skipped run counts as passing, and a run from a fork never meets a
-  check.
 - `signed()` can name only one file across a review's result.
 - For `block()` and `warn()`, `message` names the problem in a few words
   ("Migration changed"), `path` is the file it's about, and `detail` says
   the rest. The review page shows the message and path on one line and the
   detail when the line is opened.
+
+### check()
+
+A `check()` that `review(r)`, `always(r)` or `push(p)` returns both
+requires the check and asks a [builder](/docs/builders) to run it.
+
+| Argument | Meaning |
+| --- | --- |
+| `name` | The check, as the builder reports it: a GitHub Actions job, a Buildkite step's key (the pipeline's slug for the whole build), or a webhook builder's check. |
+| `by` | The builder's name in the repository's settings. Optional when the repository has exactly one builder. Only results from this builder count. |
+| `per` | `"batch"` (the default): run once on the tip of the stack's ready line, and count for every ready review below it. `"review"`: run once per ready review, on its own range, readable in `r.checks`. |
+| `labels` | The labels a per-review check may report, sent in the request. Any other label is dropped. Needs `per = "review"`. At most 20, of 1 to 40 bytes each. |
+| `on_fail` | `"revert"`, in `push(p)` only: revert the land when the check fails on the default branch. |
+| `reason` | Shown beside the check while it isn't met. |
+
+A result counts only if it answers a request GitStack sent: from the
+named builder, on the requested commit, for a check the request listed.
+A skipped check counts as passing. A land needs every check any review in
+it asks for, judged on the land's top commit. A `by` that names no
+builder, or a check with no `by` in a repository with several builders,
+can't be met, and the review's status is "Policy broken".
 
 ## Groups
 
@@ -169,6 +281,47 @@ not a list: combine groups with `by = [...]`.
 An agent's LGTM counts as its account's, so it meets `WRITERS` and
 `AGENTS` but not `HUMANS`. An agent token of the author's own account never
 approves the author's review.
+
+## Owner bypass
+
+`OWNERS_BYPASS` is a top-level constant. With `OWNERS_BYPASS = True`, or
+when the script doesn't set it, a repo owner may land without meeting the script's
+`lgtms()`, `reviewers()` and `block()` requirements, wherever they came
+from, `always(r)` included, or the self-check of a review that changes
+`policy.star`. `OWNERS_BYPASS = False` holds owners to the same rules as
+everyone. A site admin may always land past them.
+
+- `check()` and `signed()` still gate the land. An owner skips required
+  checks only by asking to, with `gs submit --skip-checks`.
+- The script's warnings still show.
+- The bypass never gets past a script that fails, except an owner's land
+  of its fix (see [Failures](#failures)).
+- Automerge never uses it.
+
+```starlark
+OWNERS_BYPASS = False  # owners need the same LGTMs as everyone
+
+def review(r):
+    return [lgtms(1)]
+```
+
+## Provisional verdicts
+
+When `review(r)` reads a check that hasn't finished (`state` is `none`,
+`requested` or `running`), the verdict is provisional: the review's status
+is "Waiting on triage", and the status popover lists the current needs under
+"Needs now". `gs push` prints `waiting on triage`, and `gs push --wait`
+waits for the result. When the result arrives, GitStack runs the script
+once more and the verdict follows. A land that meets the current needs
+still goes through.
+
+## Advisory checks
+
+A ready review that changes `policy.star` also runs the checks its own new
+script asks for that the base branch's doesn't. They show as "from this
+review's policy.star", in amber when they fail, and never gate. Only
+writers' reviews get them: a contributor's lane or a pull request's review
+gets none, since builders cost money and no owner has read the script yet.
 
 ## How unmet requirements read
 
@@ -199,21 +352,23 @@ The verdict's code is the first unmet requirement's, in this order:
 | Code | From |
 | --- | --- |
 | `policy_blocked` | A `block()`, or a review whose own `policy.star` fails (see [Failures](#failures)). |
-| `owners_approval_required` | An `lgtms()` with `OWNERS` in `by`, or a review that changes `policy.star`, `policy.toml`, `checks.toml` or the `signed()` file, which always needs an owner's LGTM. |
+| `owners_approval_required` | An `lgtms()` with `OWNERS` in `by`, or a review that changes `policy.star`, `policy.toml` or the `signed()` file, which always needs an owner's LGTM. |
 | `no_lgtm` | Any other `lgtms()`, `any_of()` or `all_of()`. |
 | `reviewers_pending` | `reviewers()`. |
 
 `check()` and `signed()` report through the checks and CLA gates, with
-their own codes.
+their own codes: `checks_missing`, `checks_pending` and `checks_failed`.
 
 ## Text from the script
 
-Anyone who can push a review writes that review's own `policy.star`, so
-GitStack cleans what a script returns before showing it anywhere:
+Anyone who can push a review writes that review's own `policy.star`, and
+any builder writes its findings, so GitStack cleans that text before
+showing it anywhere:
 
 - Control characters and text-direction controls become `�`; line breaks
   and tabs become spaces.
-- Each message, path, detail, reason and error is cut at 300 characters.
+- Each message, path, detail, reason and error from the script is cut at
+  300 characters.
 - A review lists at most 20 needs and 20 warnings: past that, 19 of them
   and a line counting the rest.
 - A result of more than 1,000 requirements, nested ones included, fails
@@ -223,21 +378,37 @@ GitStack cleans what a script returns before showing it anywhere:
 
 | Limit | Value |
 | --- | --- |
-| Size of `policy.star` (and of `policy.toml` and `checks.toml`) | 256 KiB |
-| Steps per run (loading the file, and each call of `review(r)`) | 10,000,000 |
+| Size of `policy.star` (and of `policy.toml`) | 256 KiB |
+| Steps per run (loading the file, and each call of `review(r)`, `always(r)` or `push(p)`) | 10,000,000 |
 | Memory | 1 GiB |
 | Time | 3 seconds to load, and 3 seconds per review |
-| Diffs per review | 1 MiB |
+| Diffs per review or push | 1 MiB |
 | `print()` output kept per run | 64 KiB |
 | `n` in `lgtms(n)` | 0 to 10 |
 | Requirements per result, nested ones included | 1,000 |
+| Unfinished checks read per run | 1,000 |
 | Handles in one `group()` | 1,000 |
 | Group handles per result, every requirement's groups counted | 10,000 |
 | Text per result: messages, paths, details, reasons and handles | 256 KiB |
+| Labels a `check()` declares | 20, of 1 to 40 bytes each |
+| Checks in one request to a builder | 100 |
 
-The glob helpers and `diff()` count their own work against the step
-budget. Going over a limit fails the script, as below. A file over its
-size limit makes the policy invalid.
+`always(r)` and `review(r)` share one step budget. The glob helpers,
+`diff()` and reading `r.checks` count their own work against it. Going
+over a limit fails the script, as below. A file over its size limit makes
+the policy invalid.
+
+A builder's results have limits of their own, refused by the checks API:
+
+| Limit | Value |
+| --- | --- |
+| Updates of one result | 20 |
+| Labels per result | 20, of up to 40 bytes |
+| Findings per result | 100 |
+| A finding's message | 300 bytes |
+| A finding's detail | 4 KiB |
+| A finding's key | 200 bytes |
+| A result's summary | 300 characters |
 
 The server runs each script in a separate process, and so does
 `gs policy check`, so a script that runs out of memory or time fails on
@@ -245,15 +416,60 @@ its own. When the server has many reviews of a repo to judge at once, it
 gives their evaluation 10 seconds; a review it doesn't reach in that time
 shows as unavailable and is judged on the next request.
 
+## Error messages
+
+A failure names `.gitstack/policy.star:<line>:<col>` and one of these
+messages, on the review page, in `gs stack`, in a refused `gs submit` and
+in `gs policy check`:
+
+| Message | Cause |
+| --- | --- |
+| `review(r) is not defined` | The file defines neither `review(r)` nor `always(r)`. |
+| `review must take one parameter, review(r)` | A function with the wrong parameters; the same for `always(r)` and `push(p)`. |
+| `review must be a function, got int` | The name is taken by something else. |
+| `OWNERS_BYPASS must be True or False, got string` | `OWNERS_BYPASS = "false"`. |
+| `load is not supported in policy.star` | A `load()` statement. |
+| `the file is over the limit of 256 KiB` | The file is too large. |
+| `review(r) must return a list of requirements or None, got string` | A bad return value. |
+| `review(r) returned string at index 1, want a requirement` | A list item that isn't a requirement. |
+| `r.checks is not available in always(r)` | `always(r)` read `r.checks`. |
+| `checks are named by strings, got int` | `r.checks[0]`. |
+| `check: labels need per = "review"` | `labels` on a batch check. |
+| `check: per is "commit", want "batch" or "review"` | A bad `per`. |
+| `check: on_fail is "notify", want "revert" or none` | A bad `on_fail`. |
+| `check: labels has 21 entries, over the limit of 20` | Too many labels. |
+| `check: labels[0] is 41 bytes, over the limit of 40` | A label too long. |
+| `review(r) returned check("e2e", on_fail = "revert") at index 0; on_fail is only for checks push(p) returns` | `on_fail` outside `push(p)`. |
+| `push(p) returned lgtms at index 0; push(p) returns only checks` | A requirement other than `check()` from `push(p)`. |
+| `push(p) returned check("lint", per = "review") at index 0; a push has no review, so its checks can't be per = "review"` | A per-review check from `push(p)`. |
+| `diff() is only available on r.files` | `diff()` on a file of `r.stack_files`. |
+| `the review's diff is over the 1 MiB policy.star cap` | `diff()` on a review whose diffs are too large. |
+| `step budget exhausted (10000000 steps)` | A loop that does too much. |
+| `the script ran past its time limit (3s)` | A run took too long. |
+| `the script ran out of memory (limit 1024 MiB)` | A run used too much memory. |
+| `review(r) returned 1001 requirements, over the limit of 1000` | Too many requirements; the same for handles and text. |
+
+Starlark's own errors read as Starlark writes them, such as
+`key "Ticket" not in dict`.
+
+A land of a review whose checks no builder can run is refused with
+`checks_missing` and one of these:
+
+| Message | Cause |
+| --- | --- |
+| `policy broken: no builder named triage-bot` | `by = "triage-bot"` names no builder of the repository. |
+| `policy broken: lint names no builder, and the repo has several` | `check("lint")` with no `by`, in a repository with more than one builder. |
+| `policy broken: no builder` | The repository has no builder at all. |
+
 ## Failures
 
 A script that doesn't compile, or that fails on a review, refuses every
 land that includes that review with `policy_invalid`, naming
-`.gitstack/policy.star:<line>:<col>` and the error. That covers a syntax
-error, failing top-level code, a runtime error, a bad return value, an
-exhausted step budget, diffs over the cap, and running out of memory or
-time. It applies to everyone: the owner bypass doesn't skip it, and
-automerge never lands past it.
+`.gitstack/policy.star:<line>:<col>` and the error. It starts no checks
+for that review. That covers a syntax error, failing top-level code, a
+runtime error, a bad return value, an exhausted step budget, diffs over
+the cap, and running out of memory or time. It applies to everyone: the
+owner bypass doesn't skip it, and automerge never lands past it.
 
 The one way past a broken script is its fix: a repo owner's land whose
 reviews change `.gitstack/policy.star` goes through under the default
@@ -265,35 +481,30 @@ version, even when the base branch has none yet. If that fails, the review
 is blocked with `policy_blocked` and "this review's policy.star fails"
 until its script is fixed.
 
-A review whose change can't be read is `policy_unavailable`.
-
-## Owner bypass
-
-With `owners_bypass = true` in `policy.toml` (the default), a repo owner
-may land without meeting the script's `lgtms()`, `reviewers()` and
-`block()` requirements, or the self-check of a review that changes
-`policy.star`. A site admin may too, even with `owners_bypass = false`.
-
-- `check()` and `signed()` still gate the land. An owner skips required
-  checks only by asking to, with `gs submit --skip-checks`.
-- The script's warnings still show.
-- The bypass never gets past a script that fails, except an owner's land
-  of its fix (see [Failures](#failures)).
-- Automerge never uses it.
+A failing `push(p)` makes the ref "policy broken" and runs nothing (see
+[push(p)](#pushp)). A review whose change can't be read is
+`policy_unavailable`.
 
 ## gs policy check
 
 ```bash
-gs policy check           # run the working tree's policy.star on this stack
-gs policy check --agent   # as if an agent token pushed the reviews
-gs policy check --json    # the same, as JSON
+gs policy check               # run the working tree's policy.star on this stack
+gs policy check --agent       # as if an agent token pushed the reviews
+gs policy check --push main   # run push(p) for a local branch or tag
+gs policy check --json        # the same, as JSON
 ```
 
 Runs the working tree's `policy.star`, not the base branch's, against each
 review of the current stack, bottom-up, and any commits above the top
-review. It prints what each review needs, blocks and warns on, and what the
-script printed. It judges nothing (LGTMs and checks live on the server),
-needs no server, and exits 1 when the script fails to compile or fails on
-any review. It runs the script under the server's limits, in a child
-process of its own, so a `policy.star` from someone else's branch can't
-take over your machine either.
+review. It prints what each review needs, blocks and warns on, tagging
+`always(r)`'s requirements `(always)`, and what the script printed. Checks
+read as `state = "none"`, so a script that reads one prints
+`provisional: waits on triage`. With `--push`, it runs `push(p)` for that
+branch or tag against its remote counterpart and prints the checks it
+would run.
+
+It judges nothing (LGTMs and check results live on the server), needs no
+server, and exits 1 when the script fails to compile or fails on any
+review. It runs the script under the server's limits, in a child process
+of its own, so a `policy.star` from someone else's branch can't take over
+your machine either.

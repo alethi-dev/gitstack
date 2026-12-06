@@ -201,19 +201,16 @@ and its settings page warn about such rules before the first land.
 
 ## Checks
 
-GitHub reports results to GitStack by webhook, for the commits GitStack
-pushed. To gate landing on them, a repo lists the check names it requires in
-the `[checks]` table of its `.gitstack/policy.toml`
-([.gitstack/policy.toml](/docs/configuration-and-files#gitstackpolicytoml)).
-A land is refused until those checks pass on the exact commit at the top of
-what it lands, and `gs submit` waits for them.
-
-CI has to run on pushes to the mirrored branches, since a workflow that
-runs only for pull requests never reports on them. Alternatively, set
-`dispatch` in `[checks]` to a workflow GitStack starts when it needs the
-checks. When a land turns a required check red on the default branch,
-GitStack re-runs the failed jobs once, and reverts the land when they fail
-again. The re-run needs the Actions permission
+A repo runs checks on GitHub Actions through a GitHub Actions
+[builder](/docs/builders#github-actions): a workflow with a
+`workflow_dispatch` trigger, which GitStack starts for the checks
+`.gitstack/policy.star` asks for. GitHub reports the results to GitStack by
+webhook, and only runs GitStack started count. A land is refused until its
+checks pass on the exact commit at the top of what it lands, and
+`gs submit` waits for them. Starting the workflow and re-running failed
+jobs needs the App's **Actions: read and write** permission. When a land
+turns a check with `on_fail = "revert"` red on the default branch, GitStack
+re-runs the failed jobs once, and reverts the land when they fail again
 ([When a land breaks the branch](/docs/landing-and-cleanup#when-a-land-breaks-the-branch)).
 
 `gsadmin webhooks stats` shows recent deliveries by event and status, with

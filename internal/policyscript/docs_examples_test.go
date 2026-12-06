@@ -14,6 +14,8 @@ import (
 var docPages = []string{
 	"../../marketing/content/docs/10-writing-a-landing-policy.md",
 	"../../marketing/content/docs/17-policy-star.md",
+	"../../marketing/content/docs/07-builders.md",
+	"../../marketing/content/docs/09-writing-an-agent-check.md",
 }
 
 // policyBlock is a fenced starlark (or python) block: its highlighted
@@ -22,8 +24,9 @@ var policyBlock = regexp.MustCompile("(?s)```(?:starlark|python)(?: \\{(\\d+)[^}
 
 // Every example in the docs that defines review(r) compiles and runs, on a
 // review that takes each recipe's branches and on one that takes none, so
-// the docs can't drift from the engine. An example that highlights a line
-// shows a broken script: it must fail on the busy review at that line.
+// the docs can't drift from the engine; one that also defines push(p) runs
+// it on a land and on a tag. An example that highlights a line shows a
+// broken script: it must fail on the busy review at that line.
 func TestDocsExamplesRun(t *testing.T) {
 	inputs := map[string]Input{"busy": docsBusyInput(), "plain": {ID: "R2", Title: "docs: typo", Base: "main", Branch: "fix"}}
 	n := 0
@@ -58,6 +61,14 @@ func TestDocsExamplesRun(t *testing.T) {
 					t.Errorf("%s example %d returned nothing on the busy review\n%s", page, i+1, src)
 				}
 			}
+			if !strings.Contains(string(src), "def push(") {
+				continue
+			}
+			for _, in := range docsPushInputs() {
+				if _, err := RunPush(context.Background(), src, in); err != nil {
+					t.Errorf("%s example %d on a %s push: %v\n%s", page, i+1, in.Kind, err, src)
+				}
+			}
 		}
 	}
 	if n < 10 {
@@ -65,9 +76,20 @@ func TestDocsExamplesRun(t *testing.T) {
 	}
 }
 
+// docsPushInputs are a land on the default branch and a release tag.
+func docsPushInputs() []PushInput {
+	files := []File{{Path: "internal/auth/session.go", Status: "modified", Added: 3, Size: 900}}
+	return []PushInput{
+		{Ref: "refs/heads/main", Kind: PushBase, Before: "a1", SHA: "b2", Pusher: Author{Handle: "dana"}, Change: Change{Files: files}},
+		{Ref: "refs/tags/v1.4.0", Kind: PushTag, SHA: "b2", Pusher: Author{Handle: "dana", Agent: true}},
+	}
+}
+
 // docsBusyInput is a review that trips every recipe in the guide: an
 // agent's lane review editing a migration, auth, billing, UI and query
-// files, with a TODO, a large binary and a commit without a ticket.
+// files, with a TODO, a large binary and a commit without a ticket, whose
+// triage and security checks reported labels and findings, one dismissed
+// by an agent and one by a person.
 func docsBusyInput() Input {
 	files := []File{
 		{Path: "db/migrations/00012_repos.sql", Status: "modified", Added: 2, Removed: 1, Size: 300},
@@ -95,6 +117,18 @@ func docsBusyInput() Input {
 				"ui/repo_header.go":                    {Added: []string{"// TODO: wrap long taglines"}},
 				"internal/server/db/queries/repos.sql": {Added: []string{"-- name: Tagline (café)"}},
 			},
+		},
+		Checks: map[string]CheckResult{
+			"triage": {State: CheckDone, Outcome: "pass", Labels: []string{"docs-only"}, Findings: []Finding{
+				{Key: "k1", Severity: "high", Path: "internal/auth/session.go", Line: 12, Message: "Session not expired"},
+				{Key: "k2", Severity: "high", Path: "billing/charge.go", Line: 3, Message: "Charge retried twice",
+					Dismissed: true, DismissedBy: &Author{Handle: "dana-bot", Agent: true}, DismissedAs: "false_positive"},
+			}},
+			"security-scan": {State: CheckDone, Outcome: "fail", Findings: []Finding{
+				{Key: "sqli:db/queries/repos.sql:9f2c", Severity: "high", Path: "db/queries/repos.sql", Line: 2, Message: "Query built from user input",
+					Dismissed: true, DismissedBy: &Author{Handle: "carol"}, DismissedAs: "accepted_risk", DismissedReason: "internal only"},
+				{Key: "k3", Severity: "medium", Path: "ui/repo_header.go", Message: "Unescaped tagline"},
+			}},
 		},
 	}
 }

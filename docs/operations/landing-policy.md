@@ -380,47 +380,66 @@ list still applies; only unparseable TOML (or a file that can't be read)
 drops it, and then nothing is treated as managed. The default branch is
 never managed.
 
-## [landing]
+## Auto-revert: push(p) with on_fail = "revert"
 
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `on_red` | `"revert"` or `"notify"` | `"revert"` | What the server does when a land turns a required check red on the base branch. |
+`policy.toml` has no `[landing]` table any more; it is a retired key. What
+happens after a land is in `policy.star`: `push(p)` names the checks that
+run on the base branch's new commit (`p.kind == "base"`), and a check with
+`on_fail = "revert"` is one whose red reverts the land.
 
-A land does not wait for CI on the commit it creates. CI runs on the base
-branch after the land, and a land that turns a required check red is handled
-like this:
+```starlark
+def push(p):
+    if p.kind == "base":
+        return [check("build-and-test", on_fail = "revert"), check("e2e")]
+    return []
+```
 
-1. The server re-runs the failed GitHub Actions jobs once
-   (`rerun-failed-jobs` on their workflow run), to rule out a flake. A
+Moving an existing repo onto builders and `push(p)` is in
+[policy-star-rollout.md](policy-star-rollout.md).
+
+A land does not wait for CI on the commit it creates. After the land the
+server evaluates `push(p)`, reading the script at the new commit, and asks
+the builders for its checks there. Only results that answer those requests
+count. When a land turns one of the `on_fail = "revert"` checks red:
+
+1. The server runs the failed checks again once, to rule out a flake: the
+   failed GitHub Actions jobs (`rerun-failed-jobs` on their workflow run),
+   the failed Buildkite jobs, or a new request to a webhook builder. A
    re-run that passes ends it.
 2. If the retry fails too and the commit before the land passed, that land
-   broke the branch. With `on_red = "revert"` the server reverts it (one
-   `Revert: <title>` review per landed review, on a branch named
-   `autorevert-<review ids>`) and lands the revert at once, without
-   approvals or checks. Each reverted review shows a Reverted strip, and its
-   author gets a comment naming the failing checks and the revert.
+   broke the branch. The server reverts it (one `Revert: <title>` review
+   per landed review, on a branch named `autorevert-<review ids>-<random>`)
+   and lands the revert at once, without approvals or checks. Each reverted
+   review shows a Reverted strip, and its author gets a comment naming the
+   failing checks and the revert.
 3. If the commit before the land has no result (CI was cancelled by a newer
-   land), the server re-runs the cancelled workflow runs of earlier land
-   commits until it finds the last green one. The land just after it is the one
+   land), the server re-runs the cancelled runs of earlier land commits
+   until it finds the last green one. The land just after it is the one
    that broke the branch. Until then it only comments.
 4. When reverting the breaking land alone conflicts with later lands, the
    server reverts those later lands with it. When that conflicts too, it only
    comments.
 
-With `on_red = "notify"` the server does steps 1 and 3 and comments, but
-never reverts. It also only comments when the breaking land is itself a
+It only comments, and reverts nothing, when the breaking land is itself a
 revert, or was not made by a land; when it is a rebase land from before
 lands recorded where their commits start, and its commits on the branch no
-longer match the review's; when the failed checks can't be
-re-run; when a re-run or a probe reports nothing within two hours; and when
-ten lands back are all red.
+longer match the review's; when the failed checks can't be re-run; when a
+re-run or a probe reports nothing within two hours; and when ten lands back
+are all red.
 
-Only required checks count (see [required-checks.md](required-checks.md)): a
-repo with no required checks has nothing to react to.
+A check without `on_fail` shows red on the branch and reverts nothing.
+There is no notify-only setting: a repo that wants a comment without a
+revert leaves `on_fail` off. A base branch whose `push(p)` failed on the
+land's commit (a script error, or a check naming no builder) shows "policy
+broken" instead of red or green, runs nothing, and never reverts, until a
+land fixes the script. `gs checks <rev>` prints the same. A repo with no
+`push(p)`, or none returning `on_fail = "revert"` checks, has nothing to
+react to.
 
 A check that failed while setting up, before it built or tested anything,
-is no result rather than a failure. The server reads the failed GitHub
-Actions job's steps. The failure is in setup only when every step that
+is no result rather than a failure. On Buildkite, a job that exits with
+status `75` failed in setup. On GitHub Actions, the server reads the failed
+job's steps. The failure is in setup only when every step that
 failed is one of these:
 
 - one of the runner's own steps (`Set up job`, `Initialize containers`,
@@ -470,20 +489,16 @@ each one ended, the server waits and asks again (two hours at most, then it
 comments). When it never can (another CI's check, no Actions permission),
 the failure counts as real.
 
-Re-running needs the GitHub App's **Actions: read and write** repository
-permission, and works only for checks that are GitHub Actions jobs. When the
-installation lacks the permission (GitHub answers 403, or the installation's
-permissions say so), when a failing check comes from another CI (another
-app's check run, or a commit status), or when GitHub refuses the re-run, the
-server comments right away, saying why, and reverts nothing: a failure that
-was not confirmed by a re-run is never reverted. So until an owner adds
-Actions read and write to the App and accepts it on the installation, the
-server only comments.
+Re-running a GitHub Actions job needs the GitHub App's **Actions: read and
+write** repository permission. When the installation lacks the permission
+(GitHub answers 403, or the installation's permissions say so), when a
+failing check is a commit status from another CI, when its builder was
+removed, or when the service refuses the re-run, the server comments right
+away, saying why, and reverts nothing: a failure that was not confirmed by
+a re-run is never reverted.
 
-`on_red = "test_first"`, landing only after CI passes on the exact result
-(a merge queue), is not built yet; the file is invalid with a message saying
-so. An invalid `policy.toml` means notify only. The settings page's Landing
-policy form carries the table over unchanged.
+Landing only after CI passes on the exact result (a merge queue) is not
+built yet.
 
 ## [vouch]
 
@@ -588,8 +603,7 @@ def review(r):
 `policy.toml` is decoded strictly. A TOML syntax error, an unknown key or
 table, a wrong type, a retired key (see the table at the top), a malformed
 `[prune]` or `[mirror]` glob, a `github_managed` glob matching the default
-branch, or an `on_red` other than `"revert"` or `"notify"` makes the policy
-invalid, and so does a `checks.toml`. An invalid policy fails closed: every
+branch makes the policy invalid, and so does a `checks.toml`. An invalid policy fails closed: every
 land is refused with `policy_invalid`, which names the file and the error,
 except a repository owner's or site admin's, which proceed under the default
 rules with the checks gate off so an owner can land the fix. A `policy.star`

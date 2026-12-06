@@ -565,8 +565,8 @@ skipped. `--dry-run` shows what would change without changing anything. Only rep
 owners can pull. GitStack also pulls every branch GitHub has moved ahead on its
 own, every 15 minutes.
 
-The default branch is held when GitHub's commits change `.gitstack/policy.toml`
-or `checks.toml`, since those change only with a repo owner's approval. After checking the change on GitHub, a repo owner takes it with
+The default branch is held when GitHub's commits change `.gitstack/policy.star`
+or `.gitstack/policy.toml`, since those change only with a repo owner's approval. After checking the change on GitHub, a repo owner takes it with
 `--accept-owner-files`:
 
 ```bash

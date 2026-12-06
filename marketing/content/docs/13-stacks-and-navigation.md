@@ -35,17 +35,20 @@ review's most pressing metric. States read as:
 
 | State | Meaning |
 | --- | --- |
-| `wip` | has local unpushed commits, unresolved threads, or no reviewer yet |
-| `review` | pushed and waiting on a reviewer |
-| `ready` | has at least one LGTM and can land |
+| `draft` | above the stack's [ready line](#the-ready-line), or has local unpushed commits or unresolved threads |
+| `review` | ready, and waiting on what the landing policy asks for |
+| `approved` | meets the landing policy and can land |
 | `merged` | landed on the base branch |
 | `abandoned` | closed without landing |
 | `unknown` | a signal could not be fetched, so the state is undetermined |
 
-The metric column shows the open thread count when threads are waiting for a
-reply, otherwise the LGTM count. Threads win, because they need your attention
-first. The final line is a `next:` hint: `gs push` when the branch has unpushed
-work, or `gs submit rN` when a ready review can land.
+A dashed line parts the drafts above the ready line from the ready reviews
+below it. The metric column shows the open thread count when threads are
+waiting for a reply, then what the policy still needs, otherwise the LGTM
+count. Threads win, because they need your attention first. A line under a
+review lists each need or `policy.star` warning the metric can't fit. The
+final line is a `next:` hint: `gs push` when the branch has unpushed work,
+or `gs submit rN` when an approved review can land.
 
 The counts come from the server with the stack itself. If the server does not
 report one (an older server, or a review it could not read), the review's state
@@ -61,9 +64,11 @@ warnings are listed in a top-level `warnings` array.
 
 ```bash
 $ gs stack
-> R3  ready   billing: POST /api/billing endpoint  ps2  LGTM 1
-  R2  review  billing: subscription store          ps1
-  R1  merged  billing: subscription model          ps1
+> R4  draft     billing: settings UI                 ps1
+  ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+  R3  approved  billing: POST /api/billing endpoint  ps2  LGTM 1
+  R2  review    billing: subscription store          ps1
+  R1  merged    billing: subscription model          ps1
 next: gs submit R3
 ```
 
@@ -89,15 +94,84 @@ no review covers are labelled `uncovered`.
 
 ```bash
 $ gs stack --commits
-  @ c3  a1b2c3d  billing: POST /api/billing  ──  R3  [ready]   billing: POST endpoint
-    c2  d4e5f6a  billing: subscription store ──  R2  [review]  billing: store
-    c1  9f8e7d6  billing: subscription model ──  R1  [merged]  billing: model
+  @ c3  a1b2c3d  billing: POST /api/billing  ──  R3  [approved]  billing: POST endpoint
+    c2  d4e5f6a  billing: subscription store ──  R2  [review]    billing: store
+    c1  9f8e7d6  billing: subscription model ──  R1  [merged]    billing: model
 
   ═══ main  0011223  origin/main
 ```
 
 Use this view to carve commits into reviews bottom-up. The `cN` labels are the
 endpoints you pass to `gs review create` and `gs checkout`.
+
+## The ready line
+
+Each stack has a ready line. The reviews below it are ready, and only
+ready reviews have their checks started, notify their requested reviewers,
+and show on other people's dashboards. The reviews above it are drafts:
+anyone can still read, comment on and LGTM them, and GitStack still runs
+the landing policy on them, so `gs push` prints their verdicts. A new
+review starts above the line, whoever pushed it, a person or an agent; a
+review imported from a GitHub pull request is always ready. Pushing a
+ready review keeps it ready, and asks for its checks again.
+
+`gs stack` draws the line as a dashed row, and tags each draft `draft`. On
+the web, the stack view and the review page's stack rail show drafts as
+dashed rows tagged **Draft**. There, **Ready through here** on a draft
+moves the line up to it, and **Back to draft** on a ready review moves it
+below. Moving the line down happens at once, with an undo toast; the
+checks it no longer needs are cancelled once the toast is gone, and an
+undo notifies no one again.
+
+`gs submit` moves the line up to the reviews it lands. Anyone who can push
+to the stack can move it, agent tokens included.
+
+## gs stack ready
+
+Mark a review and every review below it ready.
+
+```bash
+gs stack ready [rN]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--repo` | repo name (default: infer from origin) |
+
+With no review, it marks the top of the current stack ready. It prints one
+line; `--verbose` adds one line per review:
+
+```bash
+$ gs stack ready R3 --verbose
+R2 to R3 ready; 1 reviewer notified
+  R2  notified dana
+  R3  no requested reviewers
+```
+
+A review that was ready a moment ago and is ready again within the undo
+window notifies no one again: `--verbose` shows it as
+`ready again, no one notified again`.
+
+## gs stack draft
+
+Make a review and every review above it drafts again, leaving the reviews
+below it ready.
+
+```bash
+gs stack draft rN
+```
+
+| Flag | Description |
+| --- | --- |
+| `--repo` | repo name (default: infer from origin) |
+
+```bash
+$ gs stack draft R3
+R3 to R4 back to draft
+```
+
+GitStack cancels the checks only the drafts needed, and asks for the batch
+checks on the new top of the ready line.
 
 ## gs stack describe
 

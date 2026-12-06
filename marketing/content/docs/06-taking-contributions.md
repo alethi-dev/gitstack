@@ -80,10 +80,14 @@ names that version.
 
 ## Ask for a CLA
 
-Name the agreement in `.gitstack/policy.toml` and land it:
+Require the agreement for lanes in `.gitstack/policy.star` and land it:
 
-```toml
-cla = "CLA.md"
+```starlark
+def review(r):
+    reqs = [lgtms(1)]
+    if r.is_lane:
+        reqs.append(signed("CLA.md"))
+    return reqs
 ```
 
 Contributors agree on their lane's review page, or with `gs cla agree`. A

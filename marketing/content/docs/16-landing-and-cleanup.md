@@ -43,18 +43,16 @@ Reviews land bottom-up. Submitting review `rN` lands the contiguous prefix
 landable when all of the following hold:
 
 - It has a pushed patchset.
-- It meets the repo's approval policy. By default no LGTM is needed. The
-  `[approvals]` table of
-  [`.gitstack/policy.toml`](/docs/configuration-and-files#gitstackpolicytoml)
-  can require LGTMs from non-authors with write access, require every
-  requested reviewer, or hold owners to the same rule, and
-  [`.gitstack/policy.star`](/docs/writing-a-landing-policy) can make the
-  rules depend on what the review changes.
-- If it changes an owner-controlled file (`.gitstack/policy.toml` or
-  `.gitstack/checks.toml`), it also has an LGTM from an
+- It meets the repo's landing policy. By default no LGTM is needed.
+  [`.gitstack/policy.star`](/docs/writing-a-landing-policy) can require
+  LGTMs from non-authors with write access, require every requested
+  reviewer, hold owners to the same rules, and make the rules depend on
+  what the review changes.
+- If it changes an owner-controlled file (`.gitstack/policy.star` or
+  `.gitstack/policy.toml`), it also has an LGTM from an
   [owner](/docs/configuration-and-files#repository-access) other than its
   author, unless an owner lands it under the owner bypass.
-- Its required checks pass, when the repo requires any.
+- The checks its policy asks for pass, on the commit being landed.
 - You are allowed to land it. An owner can land anyone's review; a writer can
   land only their own.
 
@@ -73,6 +71,12 @@ next: ask a writer or owner to run gs review approve R3
 
 `gs stack` shows the same thing on the review's row, for example
 `needs 1 more LGTM (1 of 2)` or `waiting on dev2`.
+
+A land moves the stack's [ready line](/docs/stacks-and-navigation#the-ready-line)
+up to the reviews it lands, so a draft can land without a separate
+`gs stack ready`. When the land's batch checks haven't run on its top commit,
+GitStack asks the builders for them there, and `gs submit` waits for them
+to report.
 
 With no argument, `gs submit` lands the bottom review of the current branch.
 With `--stack` it lands the whole stack as one operation: every review lands,
@@ -118,8 +122,11 @@ commit's own author, and so does the squash of a contributor's lane.
 
 ### When a land breaks the branch
 
-A land does not wait for CI on the commit it creates. When a land turns one of
-the repo's required checks red on the branch it landed into, GitStack:
+A land does not wait for CI on the commit it creates. The default branch's
+new commit runs the checks `push(p)` in
+[`.gitstack/policy.star`](/docs/writing-a-landing-policy#checks-on-pushes)
+asks for. When a land turns one of its checks with `on_fail = "revert"` red,
+GitStack:
 
 1. Waits for the commit's CI to finish, then re-runs the failed jobs once,
    to rule out a flaky test: GitHub Actions jobs (this needs the GitHub
@@ -154,16 +161,15 @@ exception is a land that changes a file CI setup reads: anything under
 Such a land may have broken setup itself, so its
 setup failures count as real failures, and it is reverted like any other.
 
-GitStack only comments, and reverts nothing, when the repo's policy says
-`on_red = "notify"`; when the failed checks can't be re-run (the App lacks
+GitStack only comments, and reverts nothing, when the failed checks can't be re-run (the App lacks
 the Actions permission, or the check comes from another CI); when the land
 that broke the branch is itself a revert; when its
 revert conflicts with later lands; or when CI gives no answer within two
 hours. If a newer commit on the branch passes before the revert lands,
-the branch was fixed forward, and nothing is reverted. A repo with no required checks has
-nothing to react to. To bring a reverted change back, fix it and land it
-again. Set the behavior with the `[landing]` table of
-[`.gitstack/policy.toml`](/docs/configuration-and-files#gitstackpolicytoml).
+the branch was fixed forward, and nothing is reverted. A check without
+`on_fail = "revert"` shows red and reverts nothing, and so does every check
+of a land whose `push(p)` failed ("policy broken"). To bring a reverted
+change back, fix it and land it again.
 
 `gs submit` needs a clean working tree and refuses if you have uncommitted
 changes. After the final review lands, it reconciles your local checkout: the
