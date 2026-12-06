@@ -645,9 +645,7 @@ export function LandGates(props: LandGatesProps) {
               <p class="rv-sp-label">Findings</p>
               <ul class="rv-sp-rows">
                 <Index each={s().findings}>
-                  {(r) => (
-                    <NeedRow row={r()} open={isOpen(r().id)} toggle={() => toggle(r().id)} />
-                  )}
+                  {(r) => <NeedRow row={r()} open={isOpen(r().id)} toggle={() => toggle(r().id)} />}
                 </Index>
               </ul>
               <Show when={s().moreFindings > 0}>
@@ -755,30 +753,30 @@ export function LandGates(props: LandGatesProps) {
                 </div>
               </Show>
             </div>
-            <Show when={s().checks.unrequested.length > 0}>
-              <div class="rv-sp-unreq" data-testid="checks-unrequested">
-                <button
-                  type="button"
-                  class="rv-sp-row rv-sp-fine-row is-unreq"
-                  aria-expanded={isOpen("unreq") ? "true" : "false"}
-                  onClick={() => toggle("unreq")}
-                >
-                  <span class="rv-sp-ico">
-                    <NoneIcon />
-                  </span>
-                  <span class="rv-sp-line rv-sp-tokens">
-                    <span class="rv-sp-tok">
-                      <span class="k">Not requested</span> {s().checks.unrequestedSummary}
-                    </span>
-                  </span>
-                  <RowCaret />
-                </button>
-                <div class="rv-gates" hidden={!isOpen("unreq")}>
-                  <CheckRows rows={s().checks.unrequested} neutral />
-                </div>
-              </div>
-            </Show>
           </div>
+          <Show when={s().checks.unrequested.length > 0}>
+            <div class="rv-sp-unreq" data-testid="checks-unrequested">
+              <button
+                type="button"
+                class="rv-sp-row rv-sp-fine-row is-unreq"
+                aria-expanded={isOpen("unreq") ? "true" : "false"}
+                onClick={() => toggle("unreq")}
+              >
+                <span class="rv-sp-ico">
+                  <NoneIcon />
+                </span>
+                <span class="rv-sp-line rv-sp-tokens">
+                  <span class="rv-sp-tok">
+                    <span class="k">Not requested</span> {s().checks.unrequestedSummary}
+                  </span>
+                </span>
+                <RowCaret />
+              </button>
+              <div class="rv-gates" hidden={!isOpen("unreq")}>
+                <CheckRows rows={s().checks.unrequested} neutral />
+              </div>
+            </div>
+          </Show>
         </div>
         <span class="rv-sp-fade is-top" classList={{ "is-on": fade().top }} aria-hidden="true" />
         <span

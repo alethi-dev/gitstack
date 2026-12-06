@@ -24,8 +24,13 @@ export interface StackCardsProps {
 export function StackCards(props: StackCardsProps & { store: Store }) {
   const [armed, setArmed] = createSignal(false);
   // A move of the ready line swaps the reviews list (shell.js,
-  // gs-ready-regions-swapped): the cards then fill the new rows' slots.
+  // gs-ready-regions-swapped): new entries remount the cards, which then
+  // fill the new rows' slots.
   const [gen, setGen] = createSignal(0);
+  const entries = () => {
+    gen();
+    return props.reviews.map((r) => ({ ...r }));
+  };
   onMount(() => {
     const swapped = () => setGen((g) => g + 1);
     document.body.addEventListener("gs-ready-regions-swapped", swapped);
@@ -44,21 +49,17 @@ export function StackCards(props: StackCardsProps & { store: Store }) {
   });
   return (
     <Show when={armed()}>
-      <Show when={gen() + 1} keyed>
-        {() => (
-          <For each={props.reviews}>
-            {(r) => (
-              <Card
-                store={props.store}
-                repo={props.repo}
-                branch={props.branch}
-                reviewId={r.review_id}
-                patchset={r.patchset}
-              />
-            )}
-          </For>
+      <For each={entries()}>
+        {(r) => (
+          <Card
+            store={props.store}
+            repo={props.repo}
+            branch={props.branch}
+            reviewId={r.review_id}
+            patchset={r.patchset}
+          />
         )}
-      </Show>
+      </For>
     </Show>
   );
 }
