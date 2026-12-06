@@ -3,12 +3,16 @@ package server
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/projection"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
@@ -26,10 +30,13 @@ import (
 // orgMembers are the org members whose LGTM counts (orgApprovers);
 // prAuthors are the accounts of a PR-synced review's GitHub author
 // (readPRAuthors), whose LGTM does not.
+// scripts runs a review's policy.star (factsScripts); nil runs none, so a
+// repo with a script reads every review as policy_unavailable.
 func factsApproval(rec *registry.Repo, facts *repoFacts, lgtm map[string]map[string]projection.LGTM,
 	resolve func(string) (string, string, bool), orgMembers []string, prAuthors map[string][]string,
-	rv *store.Review, caller *reviewpolicy.Approver) reviewpolicy.ApprovalStatus {
+	scripts scriptsOf, rv *store.Review, caller *reviewpolicy.Approver) reviewpolicy.ApprovalStatus {
 	touches := facts != nil && facts.TouchesPolicy[rv.ReviewID]
+	fns := scripts.of(rv)
 	st, _ := reviewpolicy.EvaluateApprovals(facts.landingPolicy(), reviewpolicy.ApprovalInput{
 		Repo: rec, Review: rv, LGTMs: lgtm[rv.ReviewID], ResolveUser: resolve, OrgMembers: orgMembers,
 		PRAuthors:     prAuthors[rv.ReviewID],
@@ -40,11 +47,95 @@ func factsApproval(rec *registry.Repo, facts *repoFacts, lgtm map[string]map[str
 			}
 			return nil, errChangedFilesUnknown
 		},
+		Script:    fns.script,
+		NewScript: fns.newScript,
 	}, caller)
 	return st
 }
 
 var errChangedFilesUnknown = errors.New("changed files not listed")
+
+// reviewScript is one review's policy.star funcs (reviewpolicy.ScriptFuncs).
+type reviewScript struct {
+	script    func() (policyscript.Result, error)
+	newScript func() (policyscript.Result, bool, error)
+}
+
+// scriptsOf gives a review's policy.star funcs; a nil one gives none.
+type scriptsOf func(rv *store.Review) reviewScript
+
+func (f scriptsOf) of(rv *store.Review) reviewScript {
+	if f == nil {
+		return reviewScript{}
+	}
+	return f(rv)
+}
+
+// factsScripts is the scriptsOf of the reviews in facts, for one request:
+// each review's funcs are built once (so its script runs once), its change
+// facts taken from the facts (PolicyChanges). The facts hold them for
+// every open review when the base has a script, and otherwise for those
+// that change an owner-controlled file (TouchesPolicy), which may be
+// policy.star itself; a review they lack reads as policy_unavailable.
+// ctx bounds the runs: the request's, never a shorter-lived one.
+func factsScripts(ctx context.Context, facts *repoFacts, resolve func(string) (string, string, bool), prAuthors map[string][]string) scriptsOf {
+	var mu sync.Mutex
+	memo := map[string]reviewScript{}
+	f := facts.landingPolicy()
+	return func(rv *store.Review) reviewScript {
+		mu.Lock()
+		defer mu.Unlock()
+		if fns, ok := memo[rv.ReviewID]; ok {
+			return fns
+		}
+		var change func() (reviewpolicy.ReviewChange, error)
+		if f.HasScript() || (facts != nil && facts.TouchesPolicy[rv.ReviewID]) {
+			change = func() (reviewpolicy.ReviewChange, error) {
+				pc, ok := facts.policyChange(rv.ReviewID)
+				if !ok {
+					return reviewpolicy.ReviewChange{}, errPolicyChangeUnknown
+				}
+				return reviewpolicy.ReviewChange{Change: pc.Change, TouchesScript: pc.TouchesScript, NewScript: pc.NewScript}, nil
+			}
+		}
+		var fns reviewScript
+		fns.script, fns.newScript = reviewpolicy.ScriptFuncs(ctx, f, rv, change, func() []string { return prAuthors[rv.ReviewID] }, resolve)
+		memo[rv.ReviewID] = fns
+		return fns
+	}
+}
+
+var errPolicyChangeUnknown = errors.New("policy.star change facts not read")
+
+// batchChecksPolicy is the required-checks policy a land of batch (a
+// stack's bottom-up prefix) is gated on: the facts' [checks], or with a
+// policy.star the union of the batch's check(...) names, as the land gate
+// takes it. A review whose script fails adds nothing; its approval shows
+// the failure.
+func batchChecksPolicy(facts *repoFacts, scripts scriptsOf, batch []*store.Review) checkpolicy.Policy {
+	f := facts.landingPolicy()
+	if !f.HasScript() {
+		if facts == nil {
+			return checkpolicy.Policy{}
+		}
+		return facts.Policy
+	}
+	var required []string
+	for _, rv := range batch {
+		fn := scripts.of(rv).script
+		if fn == nil {
+			continue
+		}
+		if res, err := fn(); err == nil {
+			for _, name := range reviewpolicy.RequiredChecks(res) {
+				if !slices.Contains(required, name) {
+					required = append(required, name)
+				}
+			}
+		}
+	}
+	return f.ScriptChecks(required)
+}
 
 // readPRAuthors reads, by review id, the accounts linked to the GitHub
 // author of each review in facts mirrored from a pull request, and the
@@ -151,10 +242,11 @@ func (s *Server) repoHomeApprovals(ctx context.Context, rec *registry.Repo, fact
 	resolve := reviewpolicy.UserResolver(ctx, s.opts.Users)
 	orgMembers := s.orgApprovers(ctx, rec)
 	prAuthors := readPRAuthors(ctx, reviewpolicy.NewPRAuthors(s.opts.Users).WithReviews(s.reviewLoader(rec.RepoID())), facts)
+	scripts := factsScripts(ctx, facts, resolve, prAuthors)
 	out := make(map[string]reviewpolicy.ApprovalStatus, len(ids))
 	for _, stack := range facts.Stacks {
 		for _, rv := range stack.Reviews {
-			out[rv.ReviewID] = factsApproval(rec, facts, states, resolve, orgMembers, prAuthors, rv, nil)
+			out[rv.ReviewID] = factsApproval(rec, facts, states, resolve, orgMembers, prAuthors, scripts, rv, nil)
 		}
 	}
 	return out
@@ -181,7 +273,8 @@ func approvalNote(st reviewpolicy.ApprovalStatus) string {
 
 // approvalStatusShort words an unmet approval policy for the stacks page's
 // status column: "Needs 1 more LGTM", "Waiting on dev2", "Needs owner
-// LGTM", "Unknown pusher", "Invalid policy", "Policy unavailable". "" for the default "needs an LGTM", which the
+// LGTM", "Unknown pusher", "Invalid policy", "Policy unavailable",
+// "Blocked by policy". "" for the default "needs an LGTM", which the
 // column's own "Needs LGTM" already says.
 func approvalStatusShort(st reviewpolicy.ApprovalStatus) string {
 	if st.UnknownPusher && (st.Code == reviewpolicy.CodeNoLGTM || st.Code == reviewpolicy.CodeOwnersApproval) {
@@ -202,6 +295,8 @@ func approvalStatusShort(st reviewpolicy.ApprovalStatus) string {
 		return "Invalid policy"
 	case reviewpolicy.CodePolicyUnavailable:
 		return "Policy unavailable"
+	case reviewpolicy.CodePolicyBlocked:
+		return "Blocked by policy"
 	}
 	return ""
 }

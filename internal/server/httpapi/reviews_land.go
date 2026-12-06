@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/redact"
 	"github.com/alethi-dev/gitstack/internal/reviewid"
 	"github.com/alethi-dev/gitstack/internal/server/checks"
@@ -384,6 +385,11 @@ type landApprovals struct {
 	OrgMembers []string
 	PRAuthors  *reviewpolicy.PRAuthors
 	Facts      map[string]gitserver.LandingReview
+	// Scripts collects, by review id, each judged review's policy.star
+	// func (reviewpolicy.ScriptFuncs), memoized, so the land reads the
+	// results the approvals judged for its checks and CLA (landScriptOf).
+	// Nil collects nothing.
+	Scripts map[string]func() (policyscript.Result, error)
 }
 
 func validateLandPolicy(ctx context.Context, repoRec *registry.Repo, plan *landing.Plan, caller *users.User, ap landApprovals) *landing.LandErr {
@@ -425,7 +431,8 @@ func automergeLandPolicy(ctx context.Context, repoRec *registry.Repo, plan *land
 // approvalLandErr applies the repo's approval policy to one review being
 // landed for approver (nil for automerge), and turns an unmet policy into
 // the land refusal: the code (no_lgtm, reviewers_pending,
-// owners_approval_required, policy_invalid), a message saying what is
+// owners_approval_required, policy_invalid, policy_blocked,
+// policy_unavailable), a message saying what is
 // missing, and details with the have/need counts and who is still to
 // approve. The review's LGTMs and policy file check come from ap.Facts; a
 // read the git side could not make fails the land only when the policy
@@ -442,11 +449,17 @@ func approvalLandErr(ctx context.Context, repoRec *registry.Repo, rev *store.Rev
 		return &landing.LandErr{Status: 500, Code: "pr_author_lookup", Msg: err.Error(),
 			Details: map[string]any{"review_id": rev.ReviewID}}
 	}
+	script, newScript := reviewpolicy.ScriptFuncs(ctx, ap.File, rev, landChange(ap.File, facts), func() []string { return prAuthors }, ap.Resolve)
+	if ap.Scripts != nil {
+		ap.Scripts[rev.ReviewID] = script
+	}
 	st, err := reviewpolicy.EvaluateApprovals(ap.File, reviewpolicy.ApprovalInput{
 		Repo: repoRec, Review: rev, LGTMs: facts.Signals.LGTMs, ResolveUser: ap.Resolve, OrgMembers: ap.OrgMembers,
 		TouchesPolicy: func() (bool, error) { return facts.TouchesConfig, facts.TouchesConfigErr },
 		ChangedFiles:  func() ([]string, error) { return facts.ChangedFiles, facts.ChangedFilesErr },
 		PRAuthors:     prAuthors,
+		Script:        script,
+		NewScript:     newScript,
 	}, approver)
 	if err != nil {
 		return &landing.LandErr{Status: 500, Code: "owners_file_check", Msg: err.Error(),

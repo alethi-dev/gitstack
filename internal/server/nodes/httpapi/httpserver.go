@@ -642,8 +642,8 @@ func run(ctx context.Context) (Output, error) {
 	if ghIn.Poller != nil {
 		githubSyncNow = srv.SyncGitHubNow
 	}
-	agreeCLA := func(ctx context.Context, rec *registry.Repo, base, userULID, blob string) error {
-		_, err := srv.AgreeCLA(ctx, rec, base, userULID, blob)
+	agreeCLA := func(ctx context.Context, rec *registry.Repo, base, userULID, blob, reviewID string) error {
+		_, err := srv.AgreeCLA(ctx, rec, base, userULID, blob, reviewID)
 		if errors.Is(err, httpapi.ErrCLAChanged) {
 			return uiserver.ErrCLAChanged
 		}

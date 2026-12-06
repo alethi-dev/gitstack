@@ -68,6 +68,15 @@ type Aggregate struct {
 	// request; nil when it read none (no repo record). Never sent.
 	OrgApprovers *[]string      `json:"-"`
 	StackLGTMs   map[string]int `json:"stack_lgtms,omitempty"`
+	// PolicyWarnings are the repo's policy.star warn() messages for this
+	// review, while it is open; they never block.
+	PolicyWarnings []string `json:"policy_warnings,omitempty"`
+	// ScriptChecks is, when the base has a policy.star in force, the
+	// check(...) names a land through each open review of the stack needs
+	// (the union over it and the open reviews below it), by review id;
+	// nil without a script. The HTTP layer gates the review's checks and
+	// its land targets on them. Never sent.
+	ScriptChecks map[string][]string `json:"-"`
 	// Checks is the CI on the tip Land is gated on, required and optional,
 	// layered on by the HTTP layer from live check state; nil until then.
 	Checks *Checks `json:"checks,omitempty"`

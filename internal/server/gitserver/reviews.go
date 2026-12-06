@@ -214,6 +214,14 @@ type ReviewSnapshot struct {
 	// review whose files could not be listed is missing, and the approval
 	// policy then holds it to the strictest rule.
 	ChangedFiles map[string][]string
+	// PolicyChanges are, for the review and each open sibling, what its
+	// latest patchset changes for policy.star (ReviewChecks.PolicyChange).
+	// Read only when the base branch has a policy.star, or for a review
+	// that changes an owner-controlled file (TouchesConfig), which may be
+	// policy.star itself and must run its own version (the self-check). A
+	// review whose change could not be read is missing, and the approval
+	// policy then reads it as policy_unavailable.
+	PolicyChanges map[string]PolicyChange
 	// Config is the base branch's .gitstack policy files, read when the
 	// request named a base branch; ConfigErr says why they could not be.
 	Config    ConfigFiles
@@ -278,11 +286,13 @@ type RepoFacts struct {
 	TouchesConfig map[string]bool
 	// ChangedFiles is as in ReviewSnapshot, for every open review.
 	ChangedFiles map[string][]string
+	// PolicyChanges is as in ReviewSnapshot, for every open review.
+	PolicyChanges map[string]PolicyChange
 	// Config and ConfigErr are as in ReviewSnapshot; read only when the
 	// repo has open reviews.
 	Config    ConfigFiles
 	ConfigErr error
-	// Partial: a read behind TouchesConfig, ChangedFiles or Config failed and the
+	// Partial: a read behind TouchesConfig, ChangedFiles, PolicyChanges or Config failed and the
 	// facts assumed the blocked answer, so they must not be cached.
 	Partial bool
 }

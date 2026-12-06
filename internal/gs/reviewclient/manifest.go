@@ -85,6 +85,9 @@ type Approval struct {
 	// UnknownPusher: the review is a pull request's, and the server can't
 	// tell who pushed some of it, so no LGTM counts (Summary says so).
 	UnknownPusher bool `json:"unknown_pusher"`
+	// Warnings are the repo's policy.star warn() messages for the review;
+	// they never block.
+	Warnings []string `json:"warnings"`
 }
 
 type BranchManifest struct {

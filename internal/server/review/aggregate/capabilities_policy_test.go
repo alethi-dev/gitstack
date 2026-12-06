@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
@@ -247,10 +248,20 @@ func TestCapabilitiesFailTowardBlocked(t *testing.T) {
 
 	deps := depsWithPolicy(t, "")
 	deps.touches = map[string]bool{"R1": true}
+	deps.policyChanges = map[string]gitserver.PolicyChange{"R1": {}}
 	rev := policyReview("U_WRITER")
 	caps = computeCapabilities(context.Background(), deps, rev, nil, nil, activeLGTMs("U_REVIEWER"), nil, nil, writer)
 	if caps.LandBlockedBy == nil || *caps.LandBlockedBy != "owners_approval_required" {
 		t.Fatalf("failed policy-file diff: blocked %v; want owners_approval_required", caps.LandBlockedBy)
+	}
+
+	// The snapshot could not read what it changes for policy.star either,
+	// so whether it brings a broken one is unknown: policy_unavailable.
+	deps = depsWithPolicy(t, "")
+	deps.touches = map[string]bool{"R1": true}
+	caps = computeCapabilities(context.Background(), deps, rev, nil, nil, activeLGTMs("U_REVIEWER"), nil, nil, writer)
+	if caps.LandBlockedBy == nil || *caps.LandBlockedBy != "policy_unavailable" {
+		t.Fatalf("unread policy.star change: blocked %v; want policy_unavailable", caps.LandBlockedBy)
 	}
 }
 

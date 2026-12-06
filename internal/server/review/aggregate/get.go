@@ -14,7 +14,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/render/markdown"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
-	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/projection"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
@@ -232,6 +231,8 @@ func GetReview(
 	// them.
 	deps.touches = snap.TouchesConfig
 	deps.changedFiles = snap.ChangedFiles
+	deps.policyChanges = snap.PolicyChanges
+	deps.scripts = map[string]reviewScript{}
 	deps.landedBase = snap.LandedBase
 	rec, hasRepo := effectiveReviewRepoRecord(deps, rev)
 	if hasRepo {
@@ -243,10 +244,14 @@ func GetReview(
 	var approval *Approval
 	var stackApproved map[string]bool
 	var stackLGTMCounts map[string]int
+	var policyWarnings []string
+	var scriptChecks map[string][]string
 	if hasRepo {
 		stackApproved = map[string]bool{}
 		stackLGTMCounts = map[string]int{}
-		for _, r := range stackOpenReviews(rev, siblings) {
+		open := stackOpenReviews(rev, siblings)
+		scriptChecks = stackScriptChecks(ctx, deps, *deps.landingPolicy, open)
+		for _, r := range open {
 			if r.Status != store.StatusOpen {
 				continue
 			}
@@ -261,6 +266,7 @@ func GetReview(
 				approval = &Approval{Approved: st.Approved(), LGTMs: st.LGTMs, LGTMsNeeded: st.Needed,
 					WaitingOn: waiting, OwnerLGTMNeeded: st.OwnerLGTMNeeded, Summary: st.Summary(),
 					Unmeetable: st.Unmeetable, UnknownPusher: st.UnknownPusher}
+				policyWarnings = st.Warnings
 			}
 		}
 	}
@@ -303,6 +309,8 @@ func GetReview(
 		StackApproved:    stackApproved,
 		StackLGTMs:       stackLGTMCounts,
 		OrgApprovers:     deps.orgApprovers,
+		PolicyWarnings:   policyWarnings,
+		ScriptChecks:     scriptChecks,
 	}
 	if resp.Reviewers == nil {
 		resp.Reviewers = []Identity{}
@@ -376,7 +384,7 @@ func snapshotErr(err error) error {
 
 // landingPolicyFromSnapshot is the landing policy on rec's base branch, from
 // the files the snapshot read. When they could not be read (a git failure,
-// not a bad file, which FileFromBodies reports in File.Invalid) it is
+// not a bad file, which FileFromConfig reports in File.Invalid) it is
 // reviewpolicy.UnavailableFile, so the page shows the land blocked
 // (policy_unavailable) instead of guessing the default rules. An invalid
 // checks.toml leaves the approval rules usable.
@@ -385,7 +393,7 @@ func landingPolicyFromSnapshot(snap gitserver.ReviewSnapshot, rec *registry.Repo
 		log.Warn("review capabilities: landing policy unreadable", "repo", rec.QualifiedName(), "err", snap.ConfigErr)
 		return reviewpolicy.UnavailableFile(snap.ConfigErr)
 	}
-	f, _ := reviewpolicy.FileFromBodies(snap.Config[reviewpolicy.PolicyPath], snap.Config[checkpolicy.ConfigPath], rec)
+	f, _ := reviewpolicy.FileFromConfig(snap.Config, rec)
 	return f
 }
 

@@ -239,12 +239,13 @@ type Options struct {
 		ctx context.Context, ns, name, reviewID, viewPatchset, filter, callerULID string,
 	) (*aggregate.Aggregate, string, checkpolicy.Result, error)
 
-	// AgreeCLA records userULID agreeing to rec's CLA as base has it, blob
-	// being the file they read: the review page's Agree, the same record
+	// AgreeCLA records userULID agreeing to rec's CLA as base has it for
+	// review reviewID's land, blob being the file they read: the review
+	// page's Agree, the same record
 	// POST /api/v1/repos/{ns}/{name}/cla/agree makes. Wired from
 	// httpapi.Server.AgreeCLA. Optional: nil shows the strip without
 	// Agree.
-	AgreeCLA func(ctx context.Context, rec *registry.Repo, base, userULID, blob string) error
+	AgreeCLA func(ctx context.Context, rec *registry.Repo, base, userULID, blob, reviewID string) error
 
 	// ContributedRepos are the ids of the repos where userULID's lane has
 	// a review they would still look for (an open one, or one landed in

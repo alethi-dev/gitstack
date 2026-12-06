@@ -5,10 +5,12 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo"
@@ -96,17 +98,21 @@ func (s *Server) handleBranchesManifestGet(w http.ResponseWriter, r *http.Reques
 	for _, rev := range revs {
 		reviews = append(reviews, toAPIReviewWith(r.Context(), rev, ids))
 	}
-	policyFile, err := reviewpolicy.FileFromBodies(bm.Config[reviewpolicy.PolicyPath], bm.Config[checkpolicy.ConfigPath], repoRec)
+	policyFile, err := reviewpolicy.FileFromConfig(bm.Config, repoRec)
 	if err != nil {
 		writeInternalErr(r.Context(), w, "checks_state", err)
 		return
 	}
-	checksPolicy := policyFile.Checks
 	bypass := callerBypasses(r, repoRec, policyFile)
 	orgMembers := s.orgApprovers(r.Context(), repoRec)
 	blocked := s.blockedSet(r.Context(), repoRec)
 	prAuthors := reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(repoRec)))
-	states, stateErr := s.reviewsChecksStates(r.Context(), repoRec, checksPolicy, revs)
+	scripts := s.reviewsScripts(r.Context(), repoRec, policyFile, prAuthors, revs)
+	// With a policy.star, a review's required checks are what landing
+	// through it needs: the check(...) names of it and the open reviews
+	// below it.
+	checksPolicies := scriptChecksPolicies(policyFile, revs, scripts.result)
+	states, stateErr := s.reviewsChecksStates(r.Context(), repoRec, checksPolicies, revs)
 	if stateErr != nil {
 		writeInternalErr(r.Context(), w, "checks_state", stateErr)
 		return
@@ -138,7 +144,7 @@ func (s *Server) handleBranchesManifestGet(w http.ResponseWriter, r *http.Reques
 				reviews[i].NonMemberLGTMCount = &others
 			}
 			reviews[i].OpenThreads = &sig.OpenThreads
-			reviews[i].Approval = s.apiApprovalFor(r.Context(), repoRec, policyFile, orgMembers, bypass, rev, sig.LGTMs, prs)
+			reviews[i].Approval = s.apiApprovalFor(r.Context(), repoRec, policyFile, orgMembers, bypass, rev, sig.LGTMs, prs, scripts[rev.ReviewID])
 		}
 	}
 	resp := map[string]any{
@@ -168,7 +174,7 @@ func (s *Server) handleBranchesManifestGet(w http.ResponseWriter, r *http.Reques
 	}
 	// checks_dispatch tells gs stack that a land starts missing checks
 	// itself ([checks] dispatch), so its hint says to land, not to push.
-	if checksPolicy.Enabled && checksPolicy.Dispatch != "" {
+	if slices.ContainsFunc(checksPolicies, func(p checkpolicy.Policy) bool { return p.Enabled && p.Dispatch != "" }) {
 		resp["checks_dispatch"] = true
 	}
 	// Automerge is per-branch app state, like the description. Omitted when
@@ -230,17 +236,60 @@ func (s *Server) orgApprovers(ctx context.Context, repoRec *registry.Repo) []str
 	return reviewpolicy.OrgApprovers(ctx, repoRec, s.orgMembers.ListByOrg, s.users)
 }
 
+// reviewScripts are, by review id, each review's policy.star funcs
+// (reviewScriptFuncs) and its owner-controlled-file check, shared by its
+// approval and its required checks.
+type reviewScripts map[string]reviewScript
+
+type reviewScript struct {
+	touches   func() (bool, error)
+	script    func() (policyscript.Result, error)
+	newScript func() (policyscript.Result, bool, error)
+}
+
+// result is rev's script result, for scriptChecksPolicies.
+func (rs reviewScripts) result(rev *store.Review) (policyscript.Result, error) {
+	if fn := rs[rev.ReviewID].script; fn != nil {
+		return fn()
+	}
+	return policyscript.Result{}, errors.New(policyscript.Path + " not run")
+}
+
+// reviewsScripts builds the reviewScripts of revs' open reviews under
+// policyFile, reading each one's PR authors through prAuthors when its
+// script runs. Nothing is read until a func is called.
+func (s *Server) reviewsScripts(ctx context.Context, repoRec *registry.Repo, policyFile reviewpolicy.File, prAuthors *reviewpolicy.PRAuthors, revs []*store.Review) reviewScripts {
+	out := reviewScripts{}
+	for _, rev := range revs {
+		if rev == nil || rev.Status != store.StatusOpen {
+			continue
+		}
+		rs := reviewScript{touches: s.onceTouches(ctx, repoRec, rev)}
+		rs.script, rs.newScript = s.reviewScriptFuncs(ctx, repoRec, policyFile, rev, func() []string { return prAuthors.Of(ctx, rev) }, rs.touches)
+		out[rev.ReviewID] = rs
+	}
+	return out
+}
+
 // apiApprovalFor is the approval policy's verdict on an open review, as
 // automerge would see it (no owner bypass), given its LGTMs, the org
-// members whose LGTM counts (orgApprovers) and the accounts of its PR
-// author (reviewpolicy.PRAuthors). nil, logged, when it cannot be
-// evaluated: the row shows it as unknown.
-func (s *Server) apiApprovalFor(ctx context.Context, repoRec *registry.Repo, policyFile reviewpolicy.File, orgMembers []string, bypass bool, rev *store.Review, lgtms map[string]projection.LGTM, prAuthors []string) *apiApproval {
+// members whose LGTM counts (orgApprovers), the accounts of its PR
+// author (reviewpolicy.PRAuthors) and its policy.star funcs (rs, from
+// reviewsScripts; the zero value reads the owner-controlled-file check
+// itself and runs no script). nil, logged, when it cannot be evaluated:
+// the row shows it as unknown.
+func (s *Server) apiApprovalFor(ctx context.Context, repoRec *registry.Repo, policyFile reviewpolicy.File, orgMembers []string, bypass bool, rev *store.Review, lgtms map[string]projection.LGTM, prAuthors []string, rs reviewScript) *apiApproval {
+	touches := rs.touches
+	if touches == nil {
+		touches = s.onceTouches(ctx, repoRec, rev)
+	}
 	st, err := reviewpolicy.EvaluateApprovals(policyFile, reviewpolicy.ApprovalInput{
 		Repo: repoRec, Review: rev, LGTMs: lgtms, ResolveUser: reviewpolicy.UserResolver(ctx, s.users), OrgMembers: orgMembers,
-		TouchesPolicy: func() (bool, error) { return s.reviewWrites.TouchesConfig(ctx, repoID(repoRec), *rev) },
+		TouchesPolicy: touches,
 		ChangedFiles:  func() ([]string, error) { return s.reviewWrites.ChangedFiles(ctx, repoID(repoRec), *rev) },
 		PRAuthors:     prAuthors,
+		Script:        rs.script,
+		NewScript:     rs.newScript,
 	}, nil)
 	if err != nil {
 		log.WarnContext(ctx, "review approval", "review_id", rev.ReviewID, "err", err)
@@ -250,5 +299,6 @@ func (s *Server) apiApprovalFor(ctx context.Context, repoRec *registry.Repo, pol
 		LGTMs: st.LGTMs, LGTMsNeeded: st.Needed, WaitingOn: st.Waiting,
 		OwnerLGTMNeeded: st.OwnerLGTMNeeded, Rule: st.Rule, OwnerRule: st.OwnerRule,
 		ChangedFilesUnknown: st.FilesUnknown, Summary: st.Summary(),
-		Unmeetable: st.Unmeetable, OwnerBypass: bypass && !st.Approved(), UnknownPusher: st.UnknownPusher}
+		Unmeetable: st.Unmeetable, OwnerBypass: bypass && !st.Approved(), UnknownPusher: st.UnknownPusher,
+		Warnings: st.Warnings}
 }

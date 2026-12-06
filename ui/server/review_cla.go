@@ -102,7 +102,7 @@ func (s *Server) handleReviewCLAAgree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target := "/" + ns + "/" + name + "/reviews/" + url.PathEscape(reviewID)
-	if err := s.opts.AgreeCLA(r.Context(), rec, base, user.ULID, r.FormValue("blob")); errors.Is(err, ErrCLAChanged) {
+	if err := s.opts.AgreeCLA(r.Context(), rec, base, user.ULID, r.FormValue("blob"), reviewID); errors.Is(err, ErrCLAChanged) {
 		target += "?cla=changed"
 	} else if err != nil {
 		log.WarnContext(r.Context(), "review CLA agree", "repo", ns+"/"+name, "review", reviewID, "err", err)

@@ -195,7 +195,8 @@
         "R2": false,
         "R3": false
       },
-      "ChangedFiles": null
+      "ChangedFiles": null,
+      "PolicyChanges": null
     }
   },
   "lgtm": {

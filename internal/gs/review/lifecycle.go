@@ -308,7 +308,7 @@ func behindBaseSubmitErr(err error) error {
 }
 
 // approvalSubmitErr adds the next step to a refusal under the repo's
-// approval policy (.gitstack/policy.toml). The server's message already
+// approval policy (.gitstack/policy.toml, or its policy.star). The server's message already
 // says what is missing ("needs 1 more LGTM from a writer or owner (has 1 of
 // 2)", "waiting on requested reviewers: dev2"); this says who can fix it.
 // Returns nil for every other error.
@@ -338,7 +338,19 @@ func approvalSubmitErr(err error) error {
 		}
 		next = fmt.Sprintf("next: ask a repo owner to run gs review approve %s   (%s)", rid, why)
 	case "policy_invalid":
-		next = "next: ask a repo owner to land a fix to .gitstack/policy.toml   (owners can land while it is invalid)"
+		action := "ask a repo owner to land a fix to .gitstack/policy.toml"
+		if apiErr.requiredAction != "" {
+			action = apiErr.requiredAction
+		}
+		next = "next: " + action + "   (owners can land while it is invalid)"
+	case "policy_blocked":
+		// The message is the policy.star block() or the review's own
+		// policy.star failing; the server says what to change.
+		action := "change the review so the landing policy no longer blocks it"
+		if apiErr.requiredAction != "" {
+			action = apiErr.requiredAction
+		}
+		next = "next: " + action + ", then submit again"
 	case "issue_required":
 		next = "next: gs stack fixes add <ref>, then submit again   (a repo owner under owners_bypass may land it without one)"
 	default:

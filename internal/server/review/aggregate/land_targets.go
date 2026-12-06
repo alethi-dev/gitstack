@@ -157,15 +157,16 @@ func (c *Capabilities) ApplyLandTargetCI(m *manifest.Manifest, mirrored bool, re
 	}
 }
 
-// LandTargetCheckResults evaluates policy against each land target's tip (from
-// the branch manifest). checksFor loads the reported checks for a set of
-// commits; it is only called when the policy is enabled, and may be nil when
-// no check source is configured (every enabled target then reads as missing).
+// LandTargetCheckResults evaluates each land target's policy (policyFor, by
+// the target's review id) against its tip (from the branch manifest).
+// checksFor loads the reported checks for a set of commits; it is only
+// called for the targets whose policy is enabled, and may be nil when no
+// check source is configured (every enabled target then reads as missing).
 // It returns the results keyed by target review id, for
 // ApplyLandTargetChecks, and in target order, for response ETags.
 func LandTargetCheckResults(
 	agg *Aggregate,
-	policy checkpolicy.Policy,
+	policyFor func(reviewID string) checkpolicy.Policy,
 	checksFor func(shas []string) (map[string][]checks.Check, error),
 ) (map[string]checkpolicy.Result, []checkpolicy.Result, error) {
 	if agg == nil || len(agg.Capabilities.LandTargets) == 0 {
@@ -179,10 +180,10 @@ func LandTargetCheckResults(
 		}
 	}
 	byCommit := map[string][]checks.Check{}
-	if policy.Enabled && checksFor != nil {
+	if checksFor != nil {
 		var shas []string
 		for _, t := range targets {
-			if tip := tips[t.ReviewID]; tip != "" {
+			if tip := tips[t.ReviewID]; tip != "" && policyFor(t.ReviewID).Enabled {
 				shas = append(shas, tip)
 			}
 		}
@@ -198,6 +199,7 @@ func LandTargetCheckResults(
 	for _, t := range targets {
 		res := checkpolicy.Result{State: checkpolicy.StateDisabled}
 		tip := tips[t.ReviewID]
+		policy := policyFor(t.ReviewID)
 		switch {
 		case !policy.Enabled:
 		case tip == "" || checksFor == nil:

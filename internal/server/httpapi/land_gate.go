@@ -7,13 +7,13 @@ import (
 	"maps"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/account/plans"
 	"github.com/alethi-dev/gitstack/internal/server/gitcallbacks"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver/local"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
-	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/review/landing"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 )
@@ -119,8 +119,9 @@ func (s *Server) landStartGate(ctx context.Context, rec *registry.Repo, lander *
 // no pull request's review (prLandErr), then the landing policy read from
 // the default branch (an invalid checks.toml fails the land closed, except
 // one that skips the check gate: its approvals still apply), who may land
-// and each review's approvals, then the required checks on the batch
-// boundary.
+// and each review's approvals (with a policy.star, its result for the
+// review), the CLA, then the required checks on the batch boundary: with
+// a policy.star, the check(...) names every landing review asks for.
 func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *users.User, plan gitserver.LandPlan) *landing.LandErr {
 	if lerr := prLandErr(plan); lerr != nil {
 		return lerr
@@ -131,14 +132,15 @@ func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *u
 	if lerr := staleTipErr(plan.ExpectedTips, plan.Reviews); lerr != nil {
 		return lerr
 	}
-	policyFile, err := reviewpolicy.FileFromBodies(plan.Config[reviewpolicy.PolicyPath], plan.Config[checkpolicy.ConfigPath], rec)
+	policyFile, err := reviewpolicy.FileFromConfig(plan.Config, rec)
 	var checksErr *reviewpolicy.ChecksConfigError
 	if err != nil && !(plan.SkipChecks && errors.As(err, &checksErr)) {
 		return &landing.LandErr{Status: 500, Code: "landing_policy", Msg: err.Error()}
 	}
 	lp := landingView(plan)
 	ap := landApprovals{File: policyFile, Resolve: reviewpolicy.UserResolver(ctx, s.users), OrgMembers: s.orgApprovers(ctx, rec),
-		PRAuthors: reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(rec))), Facts: map[string]gitserver.LandingReview{}}
+		PRAuthors: reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(rec))), Facts: map[string]gitserver.LandingReview{},
+		Scripts: map[string]func() (policyscript.Result, error){}}
 	for _, lr := range plan.Reviews {
 		ap.Facts[lr.Review.ReviewID] = lr
 	}
@@ -153,7 +155,22 @@ func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *u
 	if lerr != nil {
 		return lerr
 	}
-	if lerr := s.claLandErr(ctx, rec, policyFile, plan); lerr != nil {
+	// With a policy.star, the checks and the CLA come from the landing
+	// reviews' results (landScriptOf), the CLA's blob read here at the
+	// base the land builds on.
+	ls, lerr := landScriptOf(policyFile, ap, plan)
+	if lerr != nil {
+		return lerr
+	}
+	claFile := policyFile
+	if policyFile.HasScript() {
+		claFile.CLA = ls.CLA
+		plan.CLABlob, plan.CLABlobErr = "", nil
+		if ls.CLA != "" {
+			plan.CLABlob, plan.CLABlobErr = s.claBlobAt(ctx, rec, plan.BaseSHA, ls.CLA)
+		}
+	}
+	if lerr := s.claLandErr(ctx, rec, claFile, plan); lerr != nil {
 		return lerr
 	}
 	if lerr := s.issueRequiredErr(ctx, rec, policyFile, lander, plan.Branch, plan.TargetReviewID); lerr != nil {
@@ -162,7 +179,7 @@ func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *u
 	if plan.SkipChecks {
 		return nil
 	}
-	lerr = checksAllowLand(ctx, s.checks, policyFile.Checks, rec.Namespace, rec.Name, lp)
+	lerr = checksAllowLand(ctx, s.checks, ls.Checks, rec.Namespace, rec.Name, lp)
 	if lerr == nil {
 		return nil
 	}
@@ -181,7 +198,7 @@ func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *u
 	s.decorateCIRunnable(rec, plan.BranchSHA, plan.CIRequested, plan.CIRequestedErr, lp, lerr)
 	// Checks that never ran on the branch head can be started; the land's
 	// caller does it once the git side lets go of the repo lock.
-	s.markChecksDispatch(ctx, rec, policyFile.Checks, plan.Branch, plan.BranchSHA, lp, lerr)
+	s.markChecksDispatch(ctx, rec, ls.Checks, plan.Branch, plan.BranchSHA, lp, lerr)
 	return lerr
 }
 

@@ -91,6 +91,9 @@ type apiApproval struct {
 	// UnknownPusher: a pull request's review GitStack can't tell who
 	// pushed to, so no LGTM counts on it (policy.UnknownPusher).
 	UnknownPusher bool `json:"unknown_pusher,omitempty"`
+	// Warnings are the repo's policy.star warn() messages for the review;
+	// they never block.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // apiPatchset mirrors store.Patchset with PushedByULID replaced by

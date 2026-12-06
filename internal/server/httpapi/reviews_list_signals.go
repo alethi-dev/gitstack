@@ -35,7 +35,7 @@ func (s *Server) addListSignals(r *http.Request, repoRec *registry.Repo, page []
 	if err != nil {
 		return fmt.Errorf("read landing policy: %w", err)
 	}
-	policyFile, err := reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], files[checkpolicy.ConfigPath], repoRec)
+	policyFile, err := reviewpolicy.FileFromConfig(files, repoRec)
 	if err != nil {
 		return err
 	}
@@ -44,7 +44,11 @@ func (s *Server) addListSignals(r *http.Request, repoRec *registry.Repo, page []
 	for k, i := range open {
 		openRevs[k] = page[i]
 	}
-	states, err := s.reviewsChecksStates(ctx, repoRec, policyFile.Checks, openRevs)
+	prAuthors := reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(repoRec)))
+	scripts := s.reviewsScripts(ctx, repoRec, policyFile, prAuthors, openRevs)
+	// With a policy.star, the union over the review and the open reviews
+	// below it on the page (scriptChecksPolicies).
+	states, err := s.reviewsChecksStates(ctx, repoRec, scriptChecksPolicies(policyFile, openRevs, scripts.result), openRevs)
 	if err != nil {
 		return err
 	}
@@ -69,7 +73,6 @@ func (s *Server) addListSignals(r *http.Request, repoRec *registry.Repo, page []
 	bypass := callerBypasses(r, repoRec, policyFile)
 	orgMembers := s.orgApprovers(ctx, repoRec)
 	blocked := s.blockedSet(ctx, repoRec)
-	prAuthors := reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(repoRec)))
 	for _, i := range open {
 		rv := page[i]
 		sig := sigs[rv.ReviewID]
@@ -81,7 +84,7 @@ func (s *Server) addListSignals(r *http.Request, repoRec *registry.Repo, page []
 		}
 		threads := sig.OpenThreads
 		rows[i].OpenThreads = &threads
-		rows[i].Approval = s.apiApprovalFor(ctx, repoRec, policyFile, orgMembers, bypass, rv, sig.LGTMs, prs)
+		rows[i].Approval = s.apiApprovalFor(ctx, repoRec, policyFile, orgMembers, bypass, rv, sig.LGTMs, prs, scripts[rv.ReviewID])
 	}
 	return nil
 }

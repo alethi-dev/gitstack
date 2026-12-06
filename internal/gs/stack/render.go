@@ -24,6 +24,9 @@ type reviewRow struct {
 	// OwnerLand: no one else can approve the review, but the caller may
 	// land it as an owner (ownerLands).
 	OwnerLand bool
+	// PolicyWarnings are the repo's policy.star warn() messages for the
+	// review, one "warning:" line each under its row.
+	PolicyWarnings []string
 	// LaneCI is where CI stands on the open top of a contributor's lane,
 	// which runs only on a maintainer's approval, and CIApproval the
 	// newest approval; both unset on any other row.
@@ -127,6 +130,11 @@ func renderStack(rd *render.Renderer, v view) string {
 		sb.WriteString(markers[i])
 		sb.WriteString(ln)
 		sb.WriteByte('\n')
+		for _, w := range v.Reviews[i].PolicyWarnings {
+			sb.WriteString("    ")
+			sb.WriteString(rd.Warn("warning: " + render.SafeLine(w)))
+			sb.WriteByte('\n')
+		}
 	}
 
 	// Missing signals are reported next to the rows they degraded, right where

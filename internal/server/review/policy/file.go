@@ -182,6 +182,9 @@ type File struct {
 	VouchInvalid error
 	// defaultBranch is never GitHub-managed, whatever the globs say.
 	defaultBranch string
+	// checksEnabled is the [checks] enabled key in force, nil when unset:
+	// ScriptChecks keeps an explicit choice.
+	checksEnabled *bool
 	// Invalid is why policy.toml could not be used (a TOML error, an
 	// unknown key, an out-of-range value); nil when it is fine or absent.
 	// An invalid file blocks every land but a repo owner's, whose lands
@@ -418,8 +421,28 @@ func FileFromConfig(bodies map[string][]byte, rec *registry.Repo) (File, error) 
 	}
 	if checksCfg != nil {
 		f.Checks = checksCfg.Policy(hasCI)
+		f.checksEnabled = checksCfg.Enabled
 	}
 	return f, nil
+}
+
+// ScriptChecks is the required-checks policy for a land, or a review's
+// display, whose policy.star results ask for required (the union of
+// RequiredChecks over the reviews that land together): f.Checks when f has
+// no script in force (HasScript). With one, required replaces [checks]
+// required, and [checks] enabled and dispatch keep their meaning: an
+// explicit enabled wins, else the checks are enabled when the script asks
+// for any. A check the script asks for is enforced whether or not the repo
+// has CI, as [checks] enabled = true is: the script asked for it by name.
+func (f File) ScriptChecks(required []string) checkpolicy.Policy {
+	if !f.HasScript() {
+		return f.Checks
+	}
+	enabled := len(required) > 0
+	if f.checksEnabled != nil {
+		enabled = *f.checksEnabled
+	}
+	return checkpolicy.Config{Enabled: &enabled, Required: required, Dispatch: f.Checks.Dispatch}.Policy(false)
 }
 
 // ReadConfigAt reads the landing policy files (ConfigPaths) at rev, in

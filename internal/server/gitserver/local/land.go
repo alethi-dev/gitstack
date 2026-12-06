@@ -399,7 +399,7 @@ func (st *Stacks) approve(ctx context.Context, plan gitserver.LandPlan) *gitserv
 // the app ends up not needing (an owner bypasses approvals) costs no more
 // git processes. The exceptions run git per review, and only when the
 // default branch's policy asks for them: changed files for path rules,
-// and the change facts for a policy.star.
+// and the change facts for a policy.star or a review that may change it.
 func (st *Stacks) landFacts(ctx context.Context, req gitserver.LandRequest, h *store.Handle, bare string, plan *landing.Plan, ids []string, bodies [][]byte) (gitserver.LandPlan, error) {
 	out := gitserver.LandPlan{
 		Stage:          gitserver.LandPlanned,
@@ -453,10 +453,16 @@ func (st *Stacks) landFacts(ctx context.Context, req gitserver.LandRequest, h *s
 		if pathRules {
 			lr.ChangedFiles, lr.ChangedFilesErr = reviewpolicy.ReviewChangedFiles(ctx, bare, rev)
 		}
-		if script {
+		// A review that changes an owner-controlled file may change
+		// policy.star, and then runs its own version on itself, whether or
+		// not the base has one.
+		if script || lr.TouchesConfig || lr.TouchesConfigErr != nil {
 			lr.PolicyChange, lr.PolicyChangeErr = policyChange(ctx, bare, rev)
 		}
-		if claPath != "" && (lane || fromPullRequest(rev)) {
+		// With a policy.star the CLA a land needs comes from its signed(),
+		// which only the app can run, so a lane's commit authors are read
+		// whenever there is a script.
+		if (claPath != "" || script) && (lane || fromPullRequest(rev)) {
 			lr.AuthorEmails, lr.AuthorEmailsErr = authorEmails(r, rev)
 		}
 		out.Reviews = append(out.Reviews, lr)

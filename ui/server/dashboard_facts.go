@@ -61,6 +61,11 @@ type repoFacts struct {
 	// landing policy has path rules; a review missing from it is held to
 	// the strictest rule.
 	ChangedFiles map[string][]string
+	// PolicyChanges are what the open reviews change for policy.star, read
+	// when the base has one, else for the reviews that change an
+	// owner-controlled file (gitserver.RepoFacts.PolicyChanges); a review
+	// missing from it reads as policy_unavailable.
+	PolicyChanges map[string]gitserver.PolicyChange
 	// landingDegraded: a read behind Landing or TouchesPolicy failed and
 	// the facts assumed the blocked answer. They are not cached, so a
 	// transient failure clears on the next view.
@@ -86,6 +91,16 @@ func (f *repoFacts) changedFiles(reviewID string) ([]string, bool) {
 	}
 	files, ok := f.ChangedFiles[reviewID]
 	return files, ok
+}
+
+// policyChange is what a review changes for policy.star as the facts read
+// it; ok is false when they did not.
+func (f *repoFacts) policyChange(reviewID string) (gitserver.PolicyChange, bool) {
+	if f == nil {
+		return gitserver.PolicyChange{}, false
+	}
+	pc, ok := f.PolicyChanges[reviewID]
+	return pc, ok
 }
 
 // stackFacts is one branch's open reviews, bottom-up.
@@ -254,7 +269,7 @@ func repoFactsFrom(ctx context.Context, rf gitserver.RepoFacts, rec *registry.Re
 		facts.landingDegraded = true
 	} else {
 		var err error
-		f, err = reviewpolicy.FileFromBodies(rf.Config[reviewpolicy.PolicyPath], rf.Config[checkpolicy.ConfigPath], rec)
+		f, err = reviewpolicy.FileFromConfig(rf.Config, rec)
 		if err != nil {
 			log.WarnContext(ctx, "dashboard checks policy invalid", "repo", rec.QualifiedName(), "err", err)
 			f.Checks = checkpolicy.Policy{Enabled: true}
@@ -265,6 +280,7 @@ func repoFactsFrom(ctx context.Context, rf gitserver.RepoFacts, rec *registry.Re
 	facts.Landing = &f
 	facts.TouchesPolicy = rf.TouchesConfig
 	facts.ChangedFiles = rf.ChangedFiles
+	facts.PolicyChanges = rf.PolicyChanges
 	if rf.Partial {
 		facts.landingDegraded = true
 	}

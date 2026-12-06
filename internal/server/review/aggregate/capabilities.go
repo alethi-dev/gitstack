@@ -7,6 +7,7 @@ import (
 	"sort"
 
 	"github.com/alethi-dev/gitstack/internal/manifest"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -299,11 +300,14 @@ func computeCapabilities(
 		approval = func(r *store.Review, state map[string]projection.LGTM) reviewpolicy.ApprovalStatus {
 			// TouchesPolicy never errors here (a failed diff reads as "does
 			// not touch"), so neither does the evaluation.
+			fns := scriptFuncsOf(ctx, deps, policyFile, r)
 			st, _ := reviewpolicy.EvaluateApprovals(policyFile, reviewpolicy.ApprovalInput{
 				Repo: rec, Review: r, LGTMs: state, ResolveUser: resolve, OrgMembers: orgMembers,
 				TouchesPolicy: func() (bool, error) { return touchesOrAssume(deps, r), nil },
 				ChangedFiles:  func() ([]string, error) { return changedFilesOf(deps, r) },
 				PRAuthors:     deps.prAuthorsOf(r),
+				Script:        fns.script,
+				NewScript:     fns.newScript,
 			}, approver)
 			return st
 		}
@@ -671,14 +675,83 @@ func reviewPolicyFile(deps Deps, rec *registry.Repo) reviewpolicy.File {
 // (no owner bypass), the same for every viewer: what the review page's LGTM
 // badges and the stack rail mean by approved.
 func reviewApproval(ctx context.Context, deps Deps, rec *registry.Repo, file reviewpolicy.File, r *store.Review, state map[string]projection.LGTM) reviewpolicy.ApprovalStatus {
+	fns := scriptFuncsOf(ctx, deps, file, r)
 	st, _ := reviewpolicy.EvaluateApprovals(file, reviewpolicy.ApprovalInput{
 		Repo: rec, Review: r, LGTMs: state, ResolveUser: reviewpolicy.UserResolver(ctx, deps.Users),
 		OrgMembers:    deps.orgMembers(ctx, rec),
 		TouchesPolicy: func() (bool, error) { return touchesOrAssume(deps, r), nil },
 		ChangedFiles:  func() ([]string, error) { return changedFilesOf(deps, r) },
 		PRAuthors:     deps.prAuthorsOf(r),
+		Script:        fns.script,
+		NewScript:     fns.newScript,
 	}, nil)
 	return st
+}
+
+// reviewScript is one review's policy.star funcs (reviewpolicy.ScriptFuncs).
+type reviewScript struct {
+	script    func() (policyscript.Result, error)
+	newScript func() (policyscript.Result, bool, error)
+}
+
+// scriptFuncsOf is r's policy.star funcs under file, its change facts from
+// the snapshot (PolicyChanges), memoized in deps.scripts. The snapshot
+// reads them for every review when the base has a script, and otherwise
+// for a review that changes an owner-controlled file, as touchesOrAssume
+// reads it; a review it has none for reads as policy_unavailable, so the
+// page shows it blocked rather than approved on a guess (the land gate
+// reads them again and fails closed on its own).
+func scriptFuncsOf(ctx context.Context, deps Deps, file reviewpolicy.File, r *store.Review) reviewScript {
+	if r == nil {
+		return reviewScript{}
+	}
+	if fns, ok := deps.scripts[r.ReviewID]; ok {
+		return fns
+	}
+	var change func() (reviewpolicy.ReviewChange, error)
+	if file.HasScript() || touchesOrAssume(deps, r) {
+		change = func() (reviewpolicy.ReviewChange, error) {
+			pc, ok := deps.policyChanges[r.ReviewID]
+			if !ok {
+				return reviewpolicy.ReviewChange{}, errPolicyChangeUnknown
+			}
+			return reviewpolicy.ReviewChange{Change: pc.Change, TouchesScript: pc.TouchesScript, NewScript: pc.NewScript}, nil
+		}
+	}
+	var fns reviewScript
+	fns.script, fns.newScript = reviewpolicy.ScriptFuncs(ctx, file, r, change, func() []string { return deps.prAuthorsOf(r) }, reviewpolicy.UserResolver(ctx, deps.Users))
+	if deps.scripts != nil {
+		deps.scripts[r.ReviewID] = fns
+	}
+	return fns
+}
+
+var errPolicyChangeUnknown = errors.New("policy.star change facts not read")
+
+// stackScriptChecks is, with a policy.star in force, the check(...)
+// names a land through each open review of the stack needs: the union of
+// reviewpolicy.RequiredChecks over it and the open reviews below it, by
+// review id. Nil without a script. A review whose script fails adds
+// nothing; its approval shows the failure.
+func stackScriptChecks(ctx context.Context, deps Deps, file reviewpolicy.File, open []*store.Review) map[string][]string {
+	if !file.HasScript() {
+		return nil
+	}
+	out := map[string][]string{}
+	var union []string
+	for _, r := range open {
+		if fn := scriptFuncsOf(ctx, deps, file, r).script; fn != nil {
+			if res, err := fn(); err == nil {
+				for _, name := range reviewpolicy.RequiredChecks(res) {
+					if !slices.Contains(union, name) {
+						union = append(union, name)
+					}
+				}
+			}
+		}
+		out[r.ReviewID] = slices.Clone(union)
+	}
+	return out
 }
 
 // landedBase is where rev's landed commits start: the recorded base, else

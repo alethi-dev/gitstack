@@ -79,7 +79,7 @@ func (s *Server) invitePRToCLA(ctx context.Context, ns, name string, change gits
 		if !needed {
 			continue
 		}
-		cla, err := s.CLAState(ctx, rec, rev.BaseBranch, c.ULID)
+		cla, err := s.CLAState(ctx, rec, rev.BaseBranch, c.ULID, rev.ReviewID)
 		if err != nil {
 			log.WarnContext(ctx, "pull request cla invite: cla", "repo", rec.QualifiedName(), "pr", number, "err", err)
 			continue

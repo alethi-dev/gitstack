@@ -229,7 +229,9 @@ type LandPlan struct {
 	// CLABlob is the blob the base's policy.toml cla key names, at the
 	// base the land builds on, for the CLA gate on a lane's land; "" when
 	// policy.toml names no CLA or the file is absent (CLABlobErr says why
-	// it could not be read).
+	// it could not be read). A policy.star's signed() path is known only
+	// once the app runs the script, so the app reads that blob itself
+	// (StatBlob at BaseSHA).
 	CLABlob    string
 	CLABlobErr error
 }
@@ -252,12 +254,16 @@ type LandingReview struct {
 	ChangedFiles    []string
 	ChangedFilesErr error
 	// PolicyChange is what the review changes, for the base's policy.star,
-	// read only when Config has one (policyscript.Path); PolicyChangeErr
-	// is why it could not be read.
+	// read only when Config has one (policyscript.Path), or when the
+	// review changes an owner-controlled file (TouchesConfig, or a failed
+	// check), which may be policy.star itself and must pass its own new
+	// version (the self-check); PolicyChangeErr is why it could not be
+	// read.
 	PolicyChange    PolicyChange
 	PolicyChangeErr error
 	// AuthorEmails are the author emails of the commits in the review's
-	// latest patchset, for a lane's land when policy.toml names a CLA;
+	// latest patchset, for a lane's land when policy.toml names a CLA or
+	// the base has a policy.star (whose signed() names one per review);
 	// AuthorEmailsErr is why they could not be read, which refuses it;
 	// ErrEmptyAuthorEmail for a commit with no author email.
 	AuthorEmails    []string

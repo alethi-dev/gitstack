@@ -25,14 +25,18 @@ func claCommand() *cli.Command {
 		Name:      "cla",
 		Usage:     "Show the repo's contributor license agreement and whether you agreed to it",
 		ArgsUsage: "[<ns>/<name>]",
-		Flags:     []cli.Flag{&cli.StringFlag{Name: "base", Usage: "the branch your stack lands into (default: the current branch's base, else the repo's)"}},
-		Action:    claShowAction,
+		Flags: []cli.Flag{
+			&cli.StringFlag{Name: "base", Usage: "the branch your stack lands into (default: the current branch's base, else the repo's)"},
+			&cli.StringFlag{Name: "review", Usage: "the review whose land the CLA is for, when the repo's policy.star decides it (default: the current stack's top review)"},
+		},
+		Action: claShowAction,
 		Commands: []*cli.Command{{
 			Name:      "agree",
 			Usage:     "Print the CLA, then agree to it as the base branch has it",
 			ArgsUsage: "[<ns>/<name>]",
 			Flags: []cli.Flag{
 				&cli.StringFlag{Name: "base", Usage: "the branch your stack lands into (default: the current branch's base, else the repo's)"},
+				&cli.StringFlag{Name: "review", Usage: "the review whose land the CLA is for, when the repo's policy.star decides it (default: the current stack's top review)"},
 				&cli.BoolFlag{Name: "yes", Aliases: []string{"y"}, Usage: "agree without the prompt (only when you mean to)"},
 			},
 			Action: claAgreeAction,
@@ -47,6 +51,9 @@ type claState struct {
 	Blob   string `json:"blob"`
 	URL    string `json:"url"`
 	Agreed bool   `json:"agreed"`
+	// Review is the review the CLA was read for, which the agreement
+	// names too; "" for none.
+	Review string `json:"-"`
 }
 
 func readCLA(ctx context.Context, c *cli.Command) (*reviewclient.Client, string, string, claState, error) {
@@ -58,22 +65,35 @@ func readCLA(ctx context.Context, c *cli.Command) (*reviewclient.Client, string,
 	if err != nil {
 		return nil, "", "", claState{}, err
 	}
-	base := c.String("base")
-	if base == "" && c.Args().First() == "" {
+	base, review := c.String("base"), c.String("review")
+	if c.Args().First() == "" && (base == "" || review == "") {
 		wd, _ := os.Getwd()
 		if branch, berr := manifest.CurrentBranch(ctx, wd); berr == nil {
 			if m, _ := manifest.LoadForBranch(wd, branch); m != nil {
-				base = m.Base
+				if base == "" {
+					base = m.Base
+				}
+				if review == "" && len(m.Reviews) > 0 {
+					review = m.Reviews[len(m.Reviews)-1].ReviewID
+				}
 			}
 		}
 	}
-	q := ""
+	q := url.Values{}
 	if base != "" {
-		q = "?base=" + url.QueryEscape(base)
+		q.Set("base", base)
+	}
+	if review != "" {
+		q.Set("review", review)
 	}
 	var st claState
 	rc := reviewclient.New(cfg)
-	err = rc.Do(ctx, "GET", "/repos/"+url.PathEscape(ns)+"/"+url.PathEscape(name)+"/cla"+q, nil, &st)
+	path := "/repos/" + url.PathEscape(ns) + "/" + url.PathEscape(name) + "/cla"
+	if len(q) > 0 {
+		path += "?" + q.Encode()
+	}
+	err = rc.Do(ctx, "GET", path, nil, &st)
+	st.Review = review
 	return rc, ns, name, st, err
 }
 
@@ -131,7 +151,7 @@ func claAgreeAction(ctx context.Context, c *cli.Command) error {
 	}
 	var out claState
 	if err := rc.Do(ctx, "POST", "/repos/"+url.PathEscape(ns)+"/"+url.PathEscape(name)+"/cla/agree",
-		map[string]string{"base": st.Base, "blob": st.Blob}, &out); err != nil {
+		map[string]string{"base": st.Base, "blob": st.Blob, "review": st.Review}, &out); err != nil {
 		return err
 	}
 	fmt.Printf("agreed to %s's %s\n", repo, render.SafeLine(st.Path))
