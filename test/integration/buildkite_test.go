@@ -266,6 +266,36 @@ func TestBuildkiteLostWebhookIsPolled(t *testing.T) {
 	}
 }
 
+// A pipeline with no webhook at all reports only through the poll, which
+// reads the build GitStack started from the moment it was sent.
+func TestBuildkiteWithoutWebhookIsPolled(t *testing.T) {
+	repo, clone := newRepoAndCloneWith(t, buildkitePolicy)
+	bk := connectBuildkite(t, repo)
+	setFakeWebhook(t, "", "")
+	t.Cleanup(func() { setFakeWebhook(t, bk.WebhookURL, bk.WebhookSecret) })
+	mustGitIn(t, clone, "checkout", "-q", "-b", "feat")
+	commitNewFile(t, clone, "a.txt", "a\n", "add a")
+	mustGS(t, clone, "push")
+	reviewCreate(t, clone, "HEAD~1..HEAD", "add a")
+	mustGS(t, clone, "push")
+	number := newestBuild(t, landAsksForChecks(t, repo, "R1"))
+	setBuild(t, number, "passed")
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		status, r := landAPI(t, repo, "R1")
+		if status == 200 {
+			break
+		}
+		if r.Error.Code != "checks_pending" || time.Now().After(deadline) {
+			t.Fatalf("land while the poll catches up = %d %+v", status, r)
+		}
+		time.Sleep(time.Second)
+	}
+	if st := reviewStatus(t, repo, "R1"); st != "landed" {
+		t.Fatalf("R1 = %q, want landed", st)
+	}
+}
+
 func TestBuildkiteWebhookRefusesForgedDeliveries(t *testing.T) {
 	repo, _ := newRepoAndCloneWith(t, buildkitePolicy)
 	bk := connectBuildkite(t, repo)

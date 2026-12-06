@@ -238,6 +238,15 @@ func (s *Server) deliverCheckRequest(ctx context.Context, r cirequests.CheckRequ
 	if err := s.ciRequests.FinishCheckRequest(ctx, r.ID, run.ExternalID, run.URL); err != nil {
 		log.WarnContext(ctx, "ci: record a check request", "request", r.ID, "err", err)
 	}
+	// A build the connector names (Buildkite's) is recorded as running,
+	// so the CI poll reads it from its service even when no webhook ever
+	// reports it. Running whatever state it was found in: a build an
+	// earlier attempt started may have finished, and the poll is what
+	// turns its steps into this request's results.
+	if run.CheckName != "" && run.ExternalID != "" {
+		s.recordCheck(ctx, *rec, in, connect.CheckUpdate{CommitSHA: r.SHA, CheckName: run.CheckName, Outcome: checks.OutcomeRunning,
+			URL: run.URL, ExternalID: run.ExternalID, StartedAt: run.StartedAt, UpdatedAt: run.UpdatedAt})
+	}
 	return nil
 }
 
