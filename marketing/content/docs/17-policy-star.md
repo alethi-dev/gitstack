@@ -308,7 +308,10 @@ everyone. A site admin may always land past them.
 
 - `check()` and `signed()` still gate the land. An owner skips required
   checks only by asking to, with `gs submit --skip-checks`.
-- The script's warnings still show.
+- The script's warnings still show. Its blocks don't: a `block()` an owner
+  lands past is left off the review page and `gs stack` for them. For a
+  rule owners should still see, return `warn()` outside lanes (see
+  [Keep migrations append-only](/docs/writing-a-landing-policy#keep-migrations-append-only)).
 - The bypass never gets past a script that fails, except an owner's land
   of its fix (see [Failures](#failures)).
 - Automerge never uses it.

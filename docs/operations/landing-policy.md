@@ -205,7 +205,8 @@ want (see [required-checks.md](required-checks.md)).
 **Stays outside the script.** An owner's LGTM to change `policy.star`,
 `policy.toml` or the `signed()` file (and, from a lane,
 `.github/**` and the trust list); the owner and site-admin bypass, which
-skips the script's judgement but still shows its warnings; automerge never
+skips the script's judgement but still shows its warnings (not its
+blocks, which a bypassing caller never sees); automerge never
 bypassing; vouch; and lane CI approval.
 
 **Fails closed.** A script that does not compile (a syntax error, or

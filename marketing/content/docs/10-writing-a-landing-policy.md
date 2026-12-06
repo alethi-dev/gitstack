@@ -456,13 +456,26 @@ about, and a detail that says what to do:
 def is_migration(path):
     return "/migrations/" in path and path.endswith(".sql")
 
+# Migrations on the base branch that the stack, up to this review,
+# changes, renames or deletes.
+def landed_migrations_changed(r):
+    paths = set()
+    for f in r.stack_files:
+        if f.status in ("modified", "deleted") and is_migration(f.path):
+            paths.add(f.path)
+        elif f.status == "renamed" and is_migration(f.old_path):
+            paths.add(f.old_path)
+    return paths
+
 def review(r):
     reqs = [lgtms(1)]
+    landed = landed_migrations_changed(r)
     for f in r.files:
-        if f.status != "added" and (is_migration(f.path) or is_migration(f.old_path)):
+        path = f.old_path or f.path
+        if f.status != "added" and path in landed:
             reqs.append(block(
                 "Migration changed",
-                path = f.old_path or f.path,
+                path = path,
                 detail = "Migrations are append-only: add a new one instead.",
             ))
     return reqs
@@ -470,6 +483,25 @@ def review(r):
 
 `f.status` is `"added"`, `"modified"`, `"deleted"` or `"renamed"`, so this
 catches edits, deletes and renames of a migration that already exists.
+`r.files` is only the review's own slice. `r.stack_files` runs from the
+base branch to the review's tip, and it shows a migration that a lower
+review added as added. That migration hasn't run anywhere yet, so a review
+higher in the stack may still fix it.
+
+A repo owner who lands past a `block()` never sees it (see
+[Owners follow the rules too](#owners-follow-the-rules-too)). If owners, or
+agents working with an owner's token, should still hear about the rule,
+return `warn()` for them and keep `block()` for contributors' lanes:
+
+```starlark
+def guard(r, message, path, detail):
+    if r.is_lane:
+        return block(message, path = path, detail = detail)
+    return warn(message, path = path, detail = detail)
+```
+
+Then append `guard(r, "Migration changed", path, "...")` in place of the
+`block()`.
 
 ### Rules a stack can't split around
 
@@ -580,7 +612,8 @@ def review(r):
 ### Owners follow the rules too
 
 By default a repo owner may land past the script's LGTMs, requested
-reviewers and blocks. `OWNERS_BYPASS = False` holds owners to them:
+reviewers and blocks. A block an owner lands past doesn't show to them;
+warnings do. `OWNERS_BYPASS = False` holds owners to them:
 
 ```starlark
 OWNERS_BYPASS = False
@@ -589,7 +622,8 @@ def review(r):
     return [lgtms(1)]
 ```
 
-Checks and the CLA gate owners either way. A site admin can always land.
+Checks and the CLA gate owners either way. A site admin can always land,
+even under `OWNERS_BYPASS = False`, and doesn't see the blocks either.
 
 ## Changing the policy in a review
 
@@ -700,7 +734,9 @@ retired keys, and run `gs policy check` first. `policy.toml` keeps
 
 GitStack's own repo lands with a policy like this one: three required
 checks, the CLA for lanes, two rules about the database that a CI run
-would catch too late, and a revert when a land breaks the build.
+would catch too late, and a revert when a land breaks the build. Its
+maintainers are owners, so the database rules warn them and block
+contributors' lanes.
 
 ```starlark
 def is_migration(path):
@@ -712,28 +748,39 @@ def is_query(path):
 def ascii_only(line):
     return len(line) == len(list(line.codepoints()))
 
+def guard(r, message, path, detail):
+    if r.is_lane:
+        return block(message, path = path, detail = detail)
+    return warn(message, path = path, detail = detail)
+
+def landed_migrations_changed(r):
+    paths = set()
+    for f in r.stack_files:
+        if f.status in ("modified", "deleted") and is_migration(f.path):
+            paths.add(f.path)
+        elif f.status == "renamed" and is_migration(f.old_path):
+            paths.add(f.old_path)
+    return paths
+
 def review(r):
     reqs = [check("build-and-test"), check("integration"), check("lint")]
 
     if r.is_lane:
         reqs.append(signed("CLA.md"))
 
+    landed = landed_migrations_changed(r)
     for f in r.files:
-        if f.status != "added" and (is_migration(f.path) or is_migration(f.old_path)):
-            reqs.append(block("Migration changed", path = f.old_path or f.path, detail = "Migrations are append-only: add a new one instead."))
+        path = f.old_path or f.path
+        if f.status != "added" and path in landed:
+            reqs.append(guard(r, "Migration changed", path, "Migrations are append-only: add a new one instead."))
         if is_query(f.path) and not all([ascii_only(l) for l in f.diff().added_lines]):
-            reqs.append(block("Query file not ASCII", path = f.path, detail = "sqlc counts comment offsets in bytes, so multibyte text breaks its generated code."))
-
-    if r.touches("internal/server/db/queries/*.sql"):
-        new_migration = [f for f in r.stack_files if f.status == "added" and is_migration(f.path)]
-        if not new_migration:
-            reqs.append(warn("Queries changed, no new migration", detail = "No migration in this stack: check the schema already has what the queries need."))
+            reqs.append(guard(r, "Query file not ASCII", f.path, "sqlc counts comment offsets in bytes, so multibyte text breaks its generated code."))
 
     return reqs
 
 def push(p):
     if p.kind == "base":
-        return [check("build-and-test", on_fail = "revert"), check("integration", on_fail = "revert"), check("lint")]
+        return [check("build-and-test", on_fail = "revert"), check("integration", on_fail = "revert"), check("lint", on_fail = "revert")]
     return []
 ```
 
