@@ -296,6 +296,11 @@ A failure with `operation not permitted`, `index.lock` or `FETCH_HEAD` on
 one of the rows above is the sandbox, not a bug: rerun that command
 outside it.
 
+Run mage for a worktree from any folder as one command, without `cd`:
+`mage -d <worktree>/magefiles -w <worktree> <target>`. mage then runs the
+targets in that worktree, so its sandbox, port and state are the ones it
+uses, and a harness rule matching `mage *` covers the call.
+
 Integration tests exercise the real product workflow and are the main
 confidence signal. They use local networking, subprocess Git, and temporary
 servers, so run them with appropriate permissions when the sandbox blocks
