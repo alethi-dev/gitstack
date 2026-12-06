@@ -27,7 +27,7 @@ file, a small Python-like language, with one function, `review(r)`.
 GitStack calls it for each open review with what the review changes and
 who wrote it, and the function returns a list of requirements:
 
-```python
+```starlark
 def review(r):
     return [lgtms(1), check("build-and-test")]
 ```
@@ -49,7 +49,7 @@ its new rules apply once it lands.
 Start with the rules you already have. A repo that wants one LGTM and a
 green build writes:
 
-```python
+```starlark
 # .gitstack/policy.star
 def review(r):
     return [lgtms(1), check("build-and-test")]
@@ -108,7 +108,7 @@ R42  repos: show the tagline
 - `print()` in the script shows up under the review, to inspect what the
   script sees:
 
-```python
+```starlark
 def review(r):
     for f in r.files:
         print(f.status, f.path, f.added, f.removed)
@@ -129,7 +129,7 @@ An agent token (`gs login --agent`) marks what it pushes and the LGTMs it
 gives. `r.agent` is true when an agent pushed the review's content, and
 `HUMANS` counts only LGTMs given with a person's token:
 
-```python
+```starlark
 def review(r):
     reqs = [lgtms(1)]
     if r.agent:
@@ -147,7 +147,7 @@ write `lgtms(2, by = HUMANS)`.
 `r.touches` matches the review's files against globs, at their new or old
 path. `OWNERS` is the repo's owners:
 
-```python
+```starlark
 def review(r):
     reqs = [lgtms(1)]
     if r.touches("billing/**", "internal/auth/**"):
@@ -164,7 +164,7 @@ token.
 `group()` names people by handle. `any_of()` is met when any one of its
 choices is:
 
-```python
+```starlark
 SECURITY = group("alice", "bob", name = "security")
 
 def review(r):
@@ -184,7 +184,7 @@ member), the same as anyone's.
 A check is required only when a review asks for it, so a slow suite can
 run where it counts:
 
-```python
+```starlark
 def review(r):
     reqs = [lgtms(1), check("build-and-test")]
     if r.touches("ui/**"):
@@ -201,7 +201,7 @@ commit being landed.
 `gs review reviewers R12 --add dana`, or on the review page) who can
 approve has LGTMed:
 
-```python
+```starlark
 def review(r):
     return [lgtms(1), reviewers()]
 ```
@@ -211,7 +211,7 @@ def review(r):
 `block()` stops a review from landing. Give it a short name, the file it's
 about, and a detail that says what to do:
 
-```python
+```starlark
 def is_migration(path):
     return "/migrations/" in path and path.endswith(".sql")
 
@@ -237,7 +237,7 @@ migration" could be dodged by putting the two in different reviews, so
 look at `r.stack_files`, everything from the base branch to the review's
 tip:
 
-```python
+```starlark
 def review(r):
     reqs = [lgtms(1)]
     if r.touches("db/queries/*.sql"):
@@ -257,7 +257,7 @@ the status button, and in `gs stack`.
 
 `f.diff()` returns a file's added and removed lines:
 
-```python
+```starlark
 def review(r):
     reqs = [lgtms(1)]
     for f in r.files:
@@ -272,7 +272,7 @@ check.
 
 ### Flag large changes
 
-```python
+```starlark
 def review(r):
     reqs = [lgtms(1)]
     added = 0
@@ -290,7 +290,7 @@ def review(r):
 
 Each commit's trailers are a dict from key to a list of values:
 
-```python
+```starlark
 def review(r):
     reqs = [lgtms(1)]
     missing = [c.subject for c in r.commits if not c.trailers.get("Ticket")]
@@ -307,7 +307,7 @@ never to decide who approved.
 
 ### Keep big binaries out
 
-```python
+```starlark
 MAX_BINARY = 5 * 1024 * 1024
 
 def review(r):
@@ -328,7 +328,7 @@ def review(r):
 [lane](/docs/taking-contributions). `signed()` is met once the lane's
 owner agreed to the file:
 
-```python
+```starlark
 def review(r):
     reqs = [lgtms(1)]
     if r.is_lane:
@@ -367,7 +367,7 @@ file and line beside it, and opening the line shows the error and the line
 of the script that failed, with a link to it. `gs policy check` prints the
 same. This script fails on any commit without a `Ticket` trailer:
 
-```python {4}
+```starlark {4}
 def review(r):
     reqs = [lgtms(1)]
     for c in r.commits:
@@ -427,7 +427,7 @@ GitStack's own repo lands with this policy: three required checks, the
 CLA for lanes, and two rules about the database that a CI run would catch
 too late.
 
-```python
+```starlark
 def is_migration(path):
     return "/migrations/" in path and path.endswith(".sql")
 

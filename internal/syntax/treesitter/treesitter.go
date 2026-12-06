@@ -21,6 +21,9 @@ var langAliases = map[string]string{
 	"typescript": "typescript", "ts": "typescript", "tsx": "tsx",
 	"javascript": "javascript", "js": "javascript", "jsx": "javascript",
 	"python": "python", "py": "python",
+	// Starlark (policy.star, Bazel, Tilt) is a Python dialect; Python's
+	// grammar reads it.
+	"starlark": "python", "star": "python", "bzl": "python",
 	"go": "go", "golang": "go",
 	"rust": "rust", "rs": "rust",
 	"json": "json",

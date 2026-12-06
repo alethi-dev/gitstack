@@ -430,7 +430,7 @@ A repo can write its approval and check rules as code instead of
 `review(r)`: GitStack calls it with what a review changes and who wrote it,
 and it returns what the review needs before it lands.
 
-```python
+```starlark
 # .gitstack/policy.star
 def review(r):
     reqs = [lgtms(1), check("build-and-test")]

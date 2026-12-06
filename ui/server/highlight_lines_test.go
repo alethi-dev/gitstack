@@ -42,3 +42,22 @@ func TestHighlightLinesRefusesOverlongLines(t *testing.T) {
 		t.Fatal("blob of many short lines should still highlight")
 	}
 }
+
+// Diffs and search results highlight Starlark files line by line.
+func TestHighlightLinesStarlarkFiles(t *testing.T) {
+	t.Parallel()
+	c := server.NewHighlightCache(8)
+	src := "def review(r):\n    return [lgtms(1)]\n"
+	for _, file := range []string{".gitstack/policy.star", "pkg/BUILD.bazel"} {
+		lines, ok := c.HighlightLines("star-"+file, file, []byte(src))
+		if !ok {
+			t.Fatalf("%s: should highlight", file)
+		}
+		if len(lines) != 2 {
+			t.Fatalf("%s: lines = %d, want 2", file, len(lines))
+		}
+		if !strings.Contains(lines[0], `<span class="ts-function">review</span>`) {
+			t.Errorf("%s: expected token spans on line 1: %q", file, lines[0])
+		}
+	}
+}

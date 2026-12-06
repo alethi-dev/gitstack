@@ -324,6 +324,25 @@ func TestRenderSite_MarkedLinesOtherHighlighters(t *testing.T) {
 	}
 }
 
+// The docs' policy.star examples use starlark fences: highlighted, with
+// the language chip and a marked line.
+func TestRenderSite_StarlarkFence(t *testing.T) {
+	out, err := RenderSite("```starlark {2}\ndef review(r):\n    return [lgtms(1)]\n```\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`<div class="site-code site-code-marks" data-minimap="code">`,
+		`<span class="site-code-lang">starlark</span>`,
+		`<span class="site-code-line"><span class="ts-keyword">def</span> <span class="ts-function">review</span>`,
+		`<span class="site-code-line site-code-line-marked">    <span class="ts-keyword">return</span>`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+}
+
 func TestParseMarkedLines(t *testing.T) {
 	marked := parseMarkedLines("2, 5-7,x,9-8")
 	var got []int
