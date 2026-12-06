@@ -51,6 +51,12 @@ type cancelledRun struct {
 // On a contributor's lane, or a pull request's review, it also withdraws
 // the writer's approval of the tip's CI (laneci, ci_approval_withdrawn),
 // so the tip runs again only on a new approval.
+//
+// It holds the stack's planner lock (lockPlan) throughout and withdraws
+// the approval before it cancels anything. A plan that read the approval
+// before the cancel would otherwise find the cancelled requests gone and
+// ask the builder for the tip's checks again, with no approval left to
+// cover them.
 func (s *Server) handleReviewsChecksCancel(w http.ResponseWriter, r *http.Request) {
 	reviewID := chi.URLParam(r, "review_id")
 	if !reviewid.Valid(reviewID) {
@@ -82,6 +88,25 @@ func (s *Server) handleReviewsChecksCancel(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	tip := rev.Patchsets[len(rev.Patchsets)-1].TipSHA
+	unlock, err := s.lockPlan(ctx, rec, rev.BranchName)
+	if err != nil {
+		writeInternalErr(ctx, w, "lock_plan", err)
+		return
+	}
+	defer unlock()
+	withdrawn := false
+	if refs.IsLaneKey(rev.BranchName) || rev.Origin == "github-pr" {
+		// A lane's cancel takes its CI approval back: the tip needs a
+		// writer's approval to run again. So does a pull request's.
+		by := ""
+		if u := ctxUser(r); u != nil {
+			by = u.ULID
+		}
+		if withdrawn, err = s.laneCI.Cancel(ctx, rec.ID, reviewID, tip, by); err != nil {
+			writeInternalErr(r.Context(), w, "lane_ci_approval", err)
+			return
+		}
+	}
 	var below []string
 	if stack, err := s.reviewWrites.ReadyReviews(ctx, rec.RepoID(), rev.BranchName); err == nil {
 		for _, sr := range stack.Reviews {
@@ -101,22 +126,12 @@ func (s *Server) handleReviewsChecksCancel(w http.ResponseWriter, r *http.Reques
 		cancelled = []cancelledRun{}
 	}
 	if err != nil {
-		writeErrDetails(w, 502, "checks_cancel_failed", "cancelling a check request failed: "+err.Error(),
-			map[string]any{"review_id": reviewID, "tip_sha": tip, "error": err.Error(), "cancelled": cancelled})
+		details := map[string]any{"review_id": reviewID, "tip_sha": tip, "error": err.Error(), "cancelled": cancelled}
+		if withdrawn {
+			details["ci_approval_withdrawn"] = true
+		}
+		writeErrDetails(w, 502, "checks_cancel_failed", "cancelling a check request failed: "+err.Error(), details)
 		return
-	}
-	withdrawn := false
-	if refs.IsLaneKey(rev.BranchName) || rev.Origin == "github-pr" {
-		// A lane's cancel takes its CI approval back: the tip needs a
-		// writer's approval to run again. So does a pull request's.
-		by := ""
-		if u := ctxUser(r); u != nil {
-			by = u.ULID
-		}
-		if withdrawn, err = s.laneCI.Cancel(ctx, rec.ID, reviewID, tip, by); err != nil {
-			writeInternalErr(r.Context(), w, "lane_ci_approval", err)
-			return
-		}
 	}
 	s.publishChecksUpdated(ctx, rec.Namespace, rec.Name, tip)
 	log.InfoContext(ctx, "checks cancelled", "repo", rec.QualifiedName(), "review", reviewID, "tip", tip, "requests", len(cancelled),

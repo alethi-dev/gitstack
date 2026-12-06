@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -433,6 +435,97 @@ func TestLaneCICancelWithdrawsApproval(t *testing.T) {
 	}
 	if again, ok := l.requests(t)[l.c1]; !ok || again.ID == first.ID {
 		t.Fatalf("request after approving again = %+v; want a new one", again)
+	}
+}
+
+// planAnswer is the answer to a request sent under a held plan.
+type planAnswer struct {
+	status int
+	out    map[string]any
+}
+
+// underHeldPlan holds the lane's planner lock (lockPlan), as a plan under
+// way does, posts body to path as tester, and returns once the request
+// waits for that lock, failing the test if it answers first. The answer
+// comes on the channel after the test calls unlock.
+func (l laneCITest) underHeldPlan(t *testing.T, path, body string) (answer <-chan planAnswer, unlock func()) {
+	t.Helper()
+	unlock, err := l.srv.lockPlan(context.Background(), l.rec, l.lane)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(unlock)
+	done := make(chan planAnswer, 1)
+	go func() {
+		req, _ := http.NewRequest("POST", l.ts.URL+path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer test-token")
+		req.Header.Set("Content-Type", "application/json")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			done <- planAnswer{out: map[string]any{"transport_error": err.Error()}}
+			return
+		}
+		defer res.Body.Close()
+		out := map[string]any{}
+		_ = json.NewDecoder(res.Body).Decode(&out)
+		done <- planAnswer{res.StatusCode, out}
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for !l.planLockWaited(t) {
+		select {
+		case a := <-done:
+			t.Fatalf("POST %s answered %d %v while a plan held the lane", path, a.status, a.out)
+		case <-time.After(10 * time.Millisecond):
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("POST %s never waited for the plan", path)
+		}
+	}
+	return done, unlock
+}
+
+// planLockWaited reports whether a session of the test's database waits
+// for an advisory lock, the planner's.
+func (l laneCITest) planLockWaited(t *testing.T) bool {
+	t.Helper()
+	var n int
+	if err := l.db.QueryRow(`SELECT count(*) FROM pg_locks l JOIN pg_database d ON d.oid = l.database
+		WHERE l.locktype = 'advisory' AND NOT l.granted AND d.datname = current_database()`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n > 0
+}
+
+// A cancel waits for a plan of the lane that is under way, and withdraws
+// the approval before it cancels anything, so a plan that read the
+// approval before the cancel can't ask the builder for the tip's checks
+// again once the cancel answers.
+func TestLaneCICancelWaitsForAPlanUnderWay(t *testing.T) {
+	t.Parallel()
+	l := newLaneCITest(t, nil, false)
+	l.connect(t)
+	ctx := context.Background()
+	if status, out := l.approve(t, "test-token", nil); status != 200 {
+		t.Fatalf("approve = %d %v", status, out)
+	}
+	first := l.requests(t)[l.c1]
+	done, unlock := l.underHeldPlan(t, "/api/v1/repos/tester/demo/reviews/R1/checks/cancel", "{}")
+	if a, ok, err := l.srv.laneCI.Get(ctx, l.rec.ID, "R1", l.c1); err != nil || !ok || !a.Live() {
+		t.Fatalf("approval while a plan holds the lane = %+v %v %v; want it untouched", a, ok, err)
+	}
+	if got, ok := l.requests(t)[l.c1]; !ok || got.ID != first.ID {
+		t.Fatalf("request while a plan holds the lane = %+v %v; want %s untouched", got, ok, first.ID)
+	}
+	unlock()
+	if a := <-done; a.status != 200 || a.out["ci_approval_withdrawn"] != true {
+		t.Fatalf("cancel = %d %v; want the approval withdrawn", a.status, a.out)
+	}
+	if a, ok, err := l.srv.laneCI.Get(ctx, l.rec.ID, "R1", l.c1); err != nil || !ok || a.Live() {
+		t.Fatalf("approval after the cancel = %+v %v %v; want it withdrawn", a, ok, err)
+	}
+	l.evaluate(t)
+	if got := l.requests(t); len(got) != 0 {
+		t.Fatalf("a plan after the cancel asks for %+v; want nothing", got)
 	}
 }
 
