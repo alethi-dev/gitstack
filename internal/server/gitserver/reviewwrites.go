@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/review/ops"
 	"github.com/alethi-dev/gitstack/internal/server/review/projection"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
@@ -31,6 +32,21 @@ type ReviewChecks interface {
 	// ChangedFiles lists the files rev's latest patchset changes against
 	// its base, for the landing policy's path rules.
 	ChangedFiles(ctx context.Context, repo RepoID, rev store.Review) ([]string, error)
+	// PolicyChange reads what rev's latest patchset changes, for the
+	// base's policy.star: its files, diffs and commits against its base,
+	// and the files from its base branch to its tip.
+	PolicyChange(ctx context.Context, repo RepoID, rev store.Review) (PolicyChange, error)
+}
+
+// PolicyChange is what a review changes, as its policy.star sees it.
+type PolicyChange struct {
+	policyscript.Change
+	// TouchesScript: the review's latest patchset adds, changes, deletes
+	// or renames policyscript.Path.
+	TouchesScript bool `json:"touches_script,omitempty"`
+	// NewScript is the review's own policy.star, its body at the tip,
+	// when TouchesScript and the file is there; nil otherwise.
+	NewScript []byte `json:"new_script,omitempty"`
 }
 
 var (

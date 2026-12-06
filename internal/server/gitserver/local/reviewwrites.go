@@ -121,6 +121,25 @@ func (s *Server) ChangedFiles(ctx context.Context, repo gitserver.RepoID, rev st
 	})
 }
 
+// PolicyChange implements gitserver.ReviewChecks.
+func (s *Server) PolicyChange(ctx context.Context, repo gitserver.RepoID, rev store.Review) (gitserver.PolicyChange, error) {
+	ctx, endSpan := tracing.Start(ctx, "gitserver.PolicyChange", attribute.String("repo", repo.String()))
+	defer endSpan()
+	return readBare(ctx, s, repo, func(bare string) (gitserver.PolicyChange, error) {
+		return policyChange(ctx, bare, &rev)
+	})
+}
+
+// policyChange is reviewpolicy.ReviewPolicyChange as a
+// gitserver.PolicyChange.
+func policyChange(ctx context.Context, bare string, rev *store.Review) (gitserver.PolicyChange, error) {
+	rc, err := reviewpolicy.ReviewPolicyChange(ctx, bare, rev)
+	if err != nil {
+		return gitserver.PolicyChange{}, err
+	}
+	return gitserver.PolicyChange{Change: rc.Change, TouchesScript: rc.TouchesScript, NewScript: rc.NewScript}, nil
+}
+
 // AppendOps implements gitserver.Reviews. The uniqueness check runs on
 // every CAS attempt against the freshly read ref tip, so two concurrent
 // writers cannot both pass it and then race.

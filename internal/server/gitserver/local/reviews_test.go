@@ -522,4 +522,8 @@ func TestPathRulesListChangedFiles(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(files, []string{"lib.txt"}) {
 		t.Errorf("ChangedFiles(R2) = %v, %v", files, err)
 	}
+	pc, err := s.PolicyChange(ctx, fixtureRepo, snap.Siblings[1].Review)
+	if err != nil || len(pc.Files) != 1 || pc.Files[0].Path != "lib.txt" || len(pc.Commits) == 0 || pc.TouchesScript {
+		t.Errorf("PolicyChange(R2) = %+v, %v", pc, err)
+	}
 }

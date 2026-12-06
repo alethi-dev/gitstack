@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/hooks/socket"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -396,7 +397,9 @@ func (st *Stacks) approve(ctx context.Context, plan gitserver.LandPlan) *gitserv
 // refusal with. LGTMs come from one batched read and the CI request from
 // the review store; the rest is read in process, so asking for an answer
 // the app ends up not needing (an owner bypasses approvals) costs no more
-// git processes.
+// git processes. The exceptions run git per review, and only when the
+// default branch's policy asks for them: changed files for path rules,
+// and the change facts for a policy.star.
 func (st *Stacks) landFacts(ctx context.Context, req gitserver.LandRequest, h *store.Handle, bare string, plan *landing.Plan, ids []string, bodies [][]byte) (gitserver.LandPlan, error) {
 	out := gitserver.LandPlan{
 		Stage:          gitserver.LandPlanned,
@@ -426,6 +429,7 @@ func (st *Stacks) landFacts(ctx context.Context, req gitserver.LandRequest, h *s
 	}
 	lgtms, lgtmErr := projection.LGTMStates(ctx, h, ids)
 	pathRules := reviewpolicy.NeedsChangedFiles(out.Config[reviewpolicy.PolicyPath])
+	script := out.Config[policyscript.Path] != nil
 	// The CLA gate reads a lane's land, and on an owner branch the
 	// reviews imported from a GitHub pull request (their author is a
 	// contributor too): the CLA's blob, and those reviews' commit authors.
@@ -448,6 +452,9 @@ func (st *Stacks) landFacts(ctx context.Context, req gitserver.LandRequest, h *s
 		lr.TouchesConfig, lr.TouchesConfigErr = touchesOwnerControlled(ctx, r, bare, rev, laneFiles)
 		if pathRules {
 			lr.ChangedFiles, lr.ChangedFilesErr = reviewpolicy.ReviewChangedFiles(ctx, bare, rev)
+		}
+		if script {
+			lr.PolicyChange, lr.PolicyChangeErr = policyChange(ctx, bare, rev)
 		}
 		if claPath != "" && (lane || fromPullRequest(rev)) {
 			lr.AuthorEmails, lr.AuthorEmailsErr = authorEmails(r, rev)

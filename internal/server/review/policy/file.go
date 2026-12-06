@@ -12,6 +12,7 @@ import (
 	toml "github.com/pelletier/go-toml/v2"
 
 	"github.com/alethi-dev/gitstack/internal/pathglob"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/repos/gitfile"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
@@ -293,8 +294,9 @@ func LoadFileAt(ctx context.Context, bare string, rec *registry.Repo, rev string
 }
 
 // ConfigPaths are the files the landing policy is read from, for a caller
-// that reads them itself and hands the bodies to FileFromBodies.
-var ConfigPaths = []string{PolicyPath, checkpolicy.ConfigPath}
+// that reads them itself and hands the bodies to FileFromBodies: in this
+// order, policy.toml, checks.toml and policy.star.
+var ConfigPaths = []string{PolicyPath, checkpolicy.ConfigPath, policyscript.Path}
 
 // FileFromBodies is the landing policy from the bodies of policy.toml and
 // checks.toml (nil when a file is absent), with LoadFileAt's errors: an

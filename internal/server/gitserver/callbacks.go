@@ -251,6 +251,11 @@ type LandingReview struct {
 	// rule.
 	ChangedFiles    []string
 	ChangedFilesErr error
+	// PolicyChange is what the review changes, for the base's policy.star,
+	// read only when Config has one (policyscript.Path); PolicyChangeErr
+	// is why it could not be read.
+	PolicyChange    PolicyChange
+	PolicyChangeErr error
 	// AuthorEmails are the author emails of the commits in the review's
 	// latest patchset, for a lane's land when policy.toml names a CLA;
 	// AuthorEmailsErr is why they could not be read, which refuses it;

@@ -3,9 +3,12 @@ package local
 import (
 	"context"
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -15,6 +18,7 @@ import (
 	gogit "github.com/go-git/go-git/v5"
 
 	"github.com/alethi-dev/gitstack/internal/gittest"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
@@ -126,17 +130,25 @@ func gitOutT(t *testing.T, dir string, args ...string) string {
 // test's storage core; bare is its workbench (storeOnCore).
 func landRepo(t *testing.T) (root, bare, base, tip string) {
 	t.Helper()
+	return landRepoWith(t, nil)
+}
+
+// landRepoWith is landRepo with extra files on main.
+func landRepoWith(t *testing.T, mainFiles map[string]string) (root, bare, base, tip string) {
+	t.Helper()
 	onCore(t)
 	root = t.TempDir()
 	if err := repotest.Create(root, "acme", "site"); err != nil {
 		t.Fatal(err)
 	}
 	bare = repotest.Path(root, "acme", "site")
+	files := map[string]string{
+		"m.txt":                 "m\n",
+		reviewpolicy.PolicyPath: "[approvals]\nmin_lgtms = 1\n",
+	}
+	maps.Copy(files, mainFiles)
 	shas := gittest.WriteCommits(t, bare,
-		gittest.Commit{Ref: "refs/heads/main", Message: "base", Files: map[string]string{
-			"m.txt":                 "m\n",
-			reviewpolicy.PolicyPath: "[approvals]\nmin_lgtms = 1\n",
-		}},
+		gittest.Commit{Ref: "refs/heads/main", Message: "base", Files: files},
 		gittest.Commit{Ref: "refs/heads/feat", Parent: ":1", Message: "feat", Files: map[string]string{"f.txt": "f\n"}},
 	)
 	base, tip = shas[0], shas[1]
@@ -213,6 +225,59 @@ func TestLandAsksTheAppAtEachStage(t *testing.T) {
 	size, ok := events[1].(gitserver.RepoSize)
 	if !ok || size.Repo != repotest.RepoID("acme", "site") || size.Deleted || size.Bytes != want {
 		t.Errorf("size event = %+v; want acme/site at %d bytes", events[1], want)
+	}
+}
+
+// The landing reviews carry their policy.star change facts only when the
+// default branch has a policy.star.
+func TestLandPolicyChangeOnlyWithPolicyStar(t *testing.T) {
+	const script = "def review(r):\n    return []\n"
+	for _, withScript := range []bool{false, true} {
+		t.Run(fmt.Sprint("script=", withScript), func(t *testing.T) {
+			var extra map[string]string
+			if withScript {
+				extra = map[string]string{policyscript.Path: script}
+			}
+			root, _, _, tip := landRepoWith(t, extra)
+			cb := &fakeCallbacks{}
+			if _, err := NewStacks(root, StacksConfig{}, cb).Land(context.Background(), landReq()); err != nil {
+				t.Fatal(err)
+			}
+			planned := cb.plans[len(cb.plans)-1]
+			if planned.Stage != gitserver.LandPlanned || len(planned.Reviews) != 1 {
+				t.Fatalf("planned plan = %+v", planned)
+			}
+			lr := planned.Reviews[0]
+			if !withScript {
+				if _, ok := planned.Config[policyscript.Path]; ok {
+					t.Errorf("config carries %s with none on main", policyscript.Path)
+				}
+				if !reflect.DeepEqual(lr.PolicyChange, gitserver.PolicyChange{}) || lr.PolicyChangeErr != nil {
+					t.Errorf("policy change read with no policy.star: %+v, %v", lr.PolicyChange, lr.PolicyChangeErr)
+				}
+				return
+			}
+			if string(planned.Config[policyscript.Path]) != script {
+				t.Errorf("config %s = %q; want main's", policyscript.Path, planned.Config[policyscript.Path])
+			}
+			if lr.PolicyChangeErr != nil {
+				t.Fatal(lr.PolicyChangeErr)
+			}
+			pc := lr.PolicyChange
+			files := []policyscript.File{{Path: "f.txt", Status: policyscript.StatusAdded, Added: 1, Size: 2}}
+			if !reflect.DeepEqual(pc.Files, files) || !reflect.DeepEqual(pc.StackFiles, files) {
+				t.Errorf("files = %+v, stack files = %+v; want %+v", pc.Files, pc.StackFiles, files)
+			}
+			if len(pc.Commits) != 1 || pc.Commits[0].SHA != tip || pc.Commits[0].Subject != "feat" {
+				t.Errorf("commits = %+v", pc.Commits)
+			}
+			if !reflect.DeepEqual(pc.Diffs, map[string]policyscript.Diff{"f.txt": {Added: []string{"f"}}}) {
+				t.Errorf("diffs = %+v", pc.Diffs)
+			}
+			if pc.TouchesScript || pc.NewScript != nil {
+				t.Errorf("touches script = %v, %q", pc.TouchesScript, pc.NewScript)
+			}
+		})
 	}
 }
 
