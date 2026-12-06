@@ -639,9 +639,10 @@ func TestPrints(t *testing.T) {
 	if err == nil || !reflect.DeepEqual(res.Prints, []string{"before"}) {
 		t.Errorf("failing run: prints = %q, err = %v", res.Prints, err)
 	}
-	// And capped.
+	// And capped, each line costing printLineCost beyond its bytes: 63
+	// lines of 1 KiB fit in 64 KiB.
 	res = mustRun(t, "def review(r):\n    for i in range(100):\n        print('x' * 1024)\n", Input{})
-	if n := len(res.Prints); n != 65 || res.Prints[n-1] != "(print output truncated)" {
+	if n := len(res.Prints); n != 64 || res.Prints[n-1] != "(print output truncated)" {
 		t.Errorf("capped prints: %d lines, last %q", n, res.Prints[len(res.Prints)-1])
 	}
 }
@@ -753,15 +754,18 @@ func TestMemoBounded(t *testing.T) {
 	}
 	// Bounded by bytes too: an entry that would pass maxBytes clears the
 	// rest, and a replace counts only its new size.
-	b := newMemo(100, 10, func(v int) int { return v })
-	b.put([32]byte{1}, 4)
-	b.put([32]byte{2}, 4)
-	b.put([32]byte{2}, 5)
-	if _, ok := b.get([32]byte{1}); !ok || b.bytes != 9 {
+	// (Each entry stays within a sixteenth of the bound, which put needs.)
+	b := newMemo(100, 160, func(v int) int { return v })
+	b.put([32]byte{1}, 8)
+	b.put([32]byte{2}, 8)
+	b.put([32]byte{2}, 10)
+	if _, ok := b.get([32]byte{1}); !ok || b.bytes != 18 {
 		t.Fatalf("cleared under the byte bound: %d bytes", b.bytes)
 	}
-	b.put([32]byte{3}, 2)
-	if _, ok := b.get([32]byte{1}); ok || b.bytes != 2 {
+	for k := byte(3); k < 20; k++ {
+		b.put([32]byte{k}, 10)
+	}
+	if _, ok := b.get([32]byte{1}); ok || b.bytes > 160 {
 		t.Errorf("not cleared over the byte bound: %d bytes", b.bytes)
 	}
 }

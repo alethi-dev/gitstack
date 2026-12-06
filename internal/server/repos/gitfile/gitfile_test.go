@@ -270,3 +270,26 @@ func TestReadAtReftableFallsBackToGit(t *testing.T) {
 		t.Fatalf("reftable read = %q", got)
 	}
 }
+
+// A file over MaxBody reads as its first MaxBody+1 bytes, and the paths
+// after it in the same read still read whole: the oversized one never
+// sits in memory, whatever a pushed tip holds.
+func TestReadAtCutsFilesOverMaxBody(t *testing.T) {
+	bare := newBare(t)
+	big := strings.Repeat("#", 3*MaxBody)
+	head := commit(t, bare, "refs/heads/main", map[string]string{"a.toml": "a = 1\n", "big.star": big, "z.toml": "z = 2\n"})
+	for _, rev := range []string{head, "refs/heads/main", "main"} {
+		bodies, err := ReadAt(context.Background(), bare, rev, "a.toml", "big.star", "z.toml", "big.star")
+		if err != nil {
+			t.Fatalf("ReadAt(%s): %v", rev, err)
+		}
+		if string(bodies[0]) != "a = 1\n" || string(bodies[2]) != "z = 2\n" {
+			t.Errorf("ReadAt(%s): small files = %q, %q", rev, bodies[0], bodies[2])
+		}
+		for _, i := range []int{1, 3} {
+			if len(bodies[i]) != MaxBody+1 || string(bodies[i]) != big[:MaxBody+1] {
+				t.Errorf("ReadAt(%s): big file %d is %d bytes, want its first %d", rev, i, len(bodies[i]), MaxBody+1)
+			}
+		}
+	}
+}

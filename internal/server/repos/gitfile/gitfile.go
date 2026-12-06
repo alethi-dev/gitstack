@@ -292,44 +292,95 @@ type object struct {
 	body  []byte
 }
 
+// MaxBody bounds what a read holds of one file: a file over it reads as
+// its first MaxBody+1 bytes, so a caller can tell it is over without the
+// server holding the rest. The files read here are config, a few KiB;
+// anyone who can push a review chooses what its tip holds, and a few MiB
+// of pack can carry a file of gigabytes.
+const MaxBody = 1 << 20
+
 // batch asks one git cat-file --batch for each object name and returns the
-// objects in order; one git cannot find has found=false.
+// objects in order; one git cannot find has found=false. It streams git's
+// output, and at a body over MaxBody it keeps MaxBody+1 bytes, stops git
+// and asks a new one for the names after it.
 func batch(ctx context.Context, bare string, names []string) ([]object, error) {
+	objs := make([]object, len(names))
+	for done := 0; done < len(names); {
+		n, err := batchFrom(ctx, bare, names[done:], objs[done:])
+		if err != nil {
+			return nil, err
+		}
+		done += n
+	}
+	return objs, nil
+}
+
+// batchFrom reads names into objs with one git, and returns how many it
+// read: all of them, or up to and including the first body over MaxBody.
+func batchFrom(ctx context.Context, bare string, names []string, objs []object) (int, error) {
 	var in strings.Builder
 	for _, n := range names {
 		in.WriteString(n + "\n")
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	cmd := gitcmd.Command(ctx, gitcmd.Options{GitDir: bare}, "cat-file", "--batch")
 	cmd.Stdin = strings.NewReader(in.String())
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, fmt.Errorf("read files: %w: %s", err, strings.TrimSpace(stderr.String()))
+		return 0, fmt.Errorf("read files: %w", err)
 	}
-	br := bufio.NewReader(bytes.NewReader(out))
-	objs := make([]object, len(names))
+	if err := cmd.Start(); err != nil {
+		return 0, fmt.Errorf("read files: %w", err)
+	}
+	read, cut, rerr := readObjects(bufio.NewReader(stdout), names, objs)
+	if cut {
+		// git is still writing the oversized body: stop it.
+		cancel()
+		_ = cmd.Wait()
+		return read, rerr
+	}
+	if werr := cmd.Wait(); werr != nil {
+		return 0, fmt.Errorf("read files: %w: %s", werr, strings.TrimSpace(stderr.String()))
+	}
+	return read, rerr
+}
+
+// readObjects reads cat-file --batch output for names into objs. cut
+// reports that it stopped after a body over MaxBody, unread past
+// MaxBody+1 bytes.
+func readObjects(br *bufio.Reader, names []string, objs []object) (read int, cut bool, err error) {
 	for i, n := range names {
 		header, err := br.ReadString('\n')
 		if err != nil {
-			return nil, fmt.Errorf("read %s: cat-file header: %w", n, err)
+			return i, false, fmt.Errorf("read %s: cat-file header: %w", n, err)
 		}
 		fields := strings.Fields(header)
 		if len(fields) == 2 && (fields[1] == "missing" || fields[1] == "ambiguous") {
 			continue
 		}
 		if len(fields) != 3 {
-			return nil, fmt.Errorf("read %s: unexpected cat-file header %q", n, strings.TrimSpace(header))
+			return i, false, fmt.Errorf("read %s: unexpected cat-file header %q", n, strings.TrimSpace(header))
 		}
 		size, err := strconv.Atoi(fields[2])
 		if err != nil {
-			return nil, fmt.Errorf("read %s: cat-file size %q: %w", n, fields[2], err)
+			return i, false, fmt.Errorf("read %s: cat-file size %q: %w", n, fields[2], err)
+		}
+		if size > MaxBody {
+			body := make([]byte, MaxBody+1)
+			if _, err := io.ReadFull(br, body); err != nil {
+				return i, true, fmt.Errorf("read %s: %w", n, err)
+			}
+			objs[i] = object{found: true, typ: fields[1], body: body}
+			return i + 1, true, nil
 		}
 		body := make([]byte, size+1) // trailing newline
 		if _, err := io.ReadFull(br, body); err != nil {
-			return nil, fmt.Errorf("read %s: %w", n, err)
+			return i, false, fmt.Errorf("read %s: %w", n, err)
 		}
 		objs[i] = object{found: true, typ: fields[1], body: body[:size]}
 	}
-	return objs, nil
+	return len(names), false, nil
 }

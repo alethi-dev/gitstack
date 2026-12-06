@@ -26,6 +26,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/gs/gshttp"
 	"github.com/alethi-dev/gitstack/internal/gs/lane"
 	"github.com/alethi-dev/gitstack/internal/gs/login"
+	"github.com/alethi-dev/gitstack/internal/gs/policycheck"
 	"github.com/alethi-dev/gitstack/internal/gs/render"
 	"github.com/alethi-dev/gitstack/internal/gs/repostate"
 	"github.com/alethi-dev/gitstack/internal/gs/repoutil"
@@ -37,9 +38,15 @@ import (
 	"github.com/alethi-dev/gitstack/internal/gs/syncop"
 	"github.com/alethi-dev/gitstack/internal/gs/update"
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 )
 
 func main() {
+	// The child a policy.star runs in (policycheck.UseChildProcess): it
+	// does nothing else, before any of gs's own start-up.
+	if len(os.Args) == 2 && os.Args[1] == policycheck.EvalArg {
+		os.Exit(policyscript.EvalMain(os.Stdin, os.Stdout))
+	}
 	log.Init()
 	config.SetProfileOverride(profileFromArgs(os.Args[1:]))
 	upgradeCredentialHelper()

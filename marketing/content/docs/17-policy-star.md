@@ -223,17 +223,27 @@ GitStack cleans what a script returns before showing it anywhere:
 
 | Limit | Value |
 | --- | --- |
+| Size of `policy.star` (and of `policy.toml` and `checks.toml`) | 256 KiB |
 | Steps per run (loading the file, and each call of `review(r)`) | 10,000,000 |
 | Memory | 1 GiB |
 | Time | 3 seconds to load, and 3 seconds per review |
 | Diffs per review | 1 MiB |
 | `print()` output kept per run | 64 KiB |
 | `n` in `lgtms(n)` | 0 to 10 |
-| Requirements per result | 1,000 |
+| Requirements per result, nested ones included | 1,000 |
+| Handles in one `group()` | 1,000 |
+| Group handles per result, every requirement's groups counted | 10,000 |
+| Text per result: messages, paths, details, reasons and handles | 256 KiB |
 
 The glob helpers and `diff()` count their own work against the step
-budget. The server runs each script in a separate process, so a script
-that runs out of memory or time fails on its own, as below.
+budget. Going over a limit fails the script, as below. A file over its
+size limit makes the policy invalid.
+
+The server runs each script in a separate process, and so does
+`gs policy check`, so a script that runs out of memory or time fails on
+its own. When the server has many reviews of a repo to judge at once, it
+gives their evaluation 10 seconds; a review it doesn't reach in that time
+shows as unavailable and is judged on the next request.
 
 ## Failures
 
@@ -284,4 +294,6 @@ review of the current stack, bottom-up, and any commits above the top
 review. It prints what each review needs, blocks and warns on, and what the
 script printed. It judges nothing (LGTMs and checks live on the server),
 needs no server, and exits 1 when the script fails to compile or fails on
-any review.
+any review. It runs the script under the server's limits, in a child
+process of its own, so a `policy.star` from someone else's branch can't
+take over your machine either.

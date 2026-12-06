@@ -6,9 +6,16 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"golang.org/x/sys/unix"
 )
+
+// childProcAttr has the kernel kill a child when the server that started
+// it dies, so a crashed server leaves no evaluation running.
+func childProcAttr() *syscall.SysProcAttr {
+	return &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+}
 
 // capAddressSpace sets RLIMIT_AS to the process's address space now
 // (VmSize: the runtime reserves a few hundred MiB of it at start, little

@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
 	"github.com/alethi-dev/gitstack/internal/gs/gsstate"
@@ -32,6 +33,25 @@ import (
 // ErrFailed is Run's error when the script failed to compile or failed on
 // a review. The output already says how, so the caller only exits non-zero.
 var ErrFailed = errors.New("policy.star failed")
+
+// EvalArg is gs's hidden child mode: `gs __policy-eval` runs
+// policyscript.EvalMain. A policy.star in a clone may be anyone's (a
+// branch just checked out), so gs runs it as the server does, in a child
+// process capped in memory and time (UseChildProcess).
+const EvalArg = "__policy-eval"
+
+// UseChildProcess sends this process's policy.star evaluations to a
+// child of the gs binary at exe.
+// Each review keeps the server's time limit, but the whole stack shares
+// no budget: policyscript.DefaultBudget protects a shared server's slots,
+// and gs judges one stack for the person who asked.
+func UseChildProcess(exe string) {
+	policyscript.UseEvaluator(&policyscript.Subprocess{Path: exe, Args: []string{EvalArg}, Budget: localBudget})
+}
+
+// localBudget bounds one gs policy check: far more than a stack of sound
+// reviews takes, and the user can stop it sooner.
+const localBudget = 30 * time.Minute
 
 // Options configure one check.
 type Options struct {
@@ -72,8 +92,11 @@ func Run(ctx context.Context, r *render.Renderer, opts Options) error {
 	if err != nil {
 		return err
 	}
-	prog, compileErr := policyscript.Compile(src)
-	if compileErr != nil {
+	if compileErr := policyscript.Check(ctx, src); compileErr != nil {
+		var e *policyscript.Error
+		if !errors.As(compileErr, &e) {
+			return compileErr
+		}
 		return writeCompileError(r, compileErr)
 	}
 	branch, err := manifest.CurrentBranch(ctx, root)
@@ -98,7 +121,7 @@ func Run(ctx context.Context, r *render.Renderer, opts Options) error {
 	}
 	shared := baseInput(ctx, root, branch, base, opts)
 
-	outs := make([]outcome, 0, len(reviews))
+	ins := make([]policyscript.Input, 0, len(reviews))
 	for _, rv := range reviews {
 		change, err := policygit.Build(ctx, gitDir, rv.Base, rv.Tip, stackBase)
 		if err != nil {
@@ -106,11 +129,14 @@ func Run(ctx context.Context, r *render.Renderer, opts Options) error {
 		}
 		in := shared
 		in.ID, in.Title, in.Change = rv.ID, rv.Title, change
-		res, err := prog.Run(ctx, in)
-		if err != nil && ctx.Err() != nil {
+		ins = append(ins, in)
+	}
+	outs := make([]outcome, 0, len(reviews))
+	for i, o := range policyscript.RunAll(ctx, src, ins) {
+		if o.Err != nil && ctx.Err() != nil {
 			return ctx.Err()
 		}
-		outs = append(outs, outcome{review: rv, Result: res, Err: err})
+		outs = append(outs, outcome{review: reviews[i], Result: o.Result, Err: o.Err})
 	}
 	if err := write(r, branch, outs); err != nil {
 		return err

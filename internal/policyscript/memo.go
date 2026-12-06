@@ -45,14 +45,22 @@ func (r ran) size() int {
 	for _, p := range r.res.Prints {
 		n += 16 + len(p)
 	}
-	for _, q := range r.res.Requirements {
-		n += 128 + len(q.Reason) + len(q.Name) + len(q.Message)
+	return n + requirementsSize(r.res.Requirements)
+}
+
+// requirementsSize is what rs holds in memory, nested requirements
+// counted: a string header and its bytes for each word.
+func requirementsSize(rs []Requirement) int {
+	n := 0
+	for _, q := range rs {
+		n += 160 + len(q.Kind) + len(q.Reason) + len(q.Name) + len(q.Message) + len(q.Path) + len(q.Detail)
 		for _, g := range q.By {
-			n += 32 + len(g.Builtin) + len(g.Name)
+			n += 64 + len(g.Builtin) + len(g.Name)
 			for _, h := range g.Handles {
 				n += 16 + len(h)
 			}
 		}
+		n += requirementsSize(q.Children)
 	}
 	return n
 }
@@ -152,6 +160,11 @@ func (m *memo[V]) put(k [32]byte, v V) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	n := m.size(v)
+	// One entry may take a sixteenth of the memo at most: one result must
+	// not empty the memo of everyone else's.
+	if n > m.maxBytes/16 {
+		return
+	}
 	if old, ok := m.m[k]; ok {
 		m.bytes -= m.size(old)
 	} else if len(m.m) >= m.max {

@@ -176,6 +176,9 @@ func groupBuiltin(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, 
 	if len(args) == 0 {
 		return nil, errorf(b, "needs at least one handle")
 	}
+	if len(args) > MaxGroupHandles {
+		return nil, errorf(b, "has %d handles, over the limit of %d", len(args), MaxGroupHandles)
+	}
 	handles := make([]string, 0, len(args))
 	for i, a := range args {
 		h, ok := starlark.AsString(a)

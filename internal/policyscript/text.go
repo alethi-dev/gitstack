@@ -18,6 +18,61 @@ const MaxTextRunes = 300
 // nested ones counted; a result over it is the script's error.
 const MaxRequirements = 1000
 
+// Bounds on what a script can make a process hold. The child process
+// checks a result against them before it encodes it, so the server never
+// decodes more than they allow: a result of many small strings costs far
+// more decoded than encoded.
+const (
+	// MaxScriptBytes caps policy.star itself; a bigger file is a compile
+	// error, and the server never sends it to a child.
+	MaxScriptBytes = 256 << 10
+	// MaxGroupHandles caps one group()'s handles.
+	MaxGroupHandles = 1000
+	// MaxResultHandles caps the group handles of one result, every
+	// requirement's groups counted.
+	MaxResultHandles = 10_000
+	// MaxResultTextBytes caps the bytes of one result's words: messages,
+	// paths, details, reasons, names and handles together.
+	MaxResultTextBytes = 256 << 10
+)
+
+// scriptTooLarge is the compile error of a script over MaxScriptBytes.
+// It names no size: a server reads a file far over the cap cut short.
+func scriptTooLarge() *Error {
+	return &Error{Msg: fmt.Sprintf("the file is over the limit of %d KiB", MaxScriptBytes>>10)}
+}
+
+// bound is the script's error when res is over the result limits, nil
+// when it is within them.
+func bound(reqs []Requirement) *Error {
+	var n, handles, text int
+	var walk func([]Requirement)
+	walk = func(rs []Requirement) {
+		for _, r := range rs {
+			n++
+			text += len(r.Reason) + len(r.Name) + len(r.Message) + len(r.Path) + len(r.Detail)
+			for _, g := range r.By {
+				text += len(g.Name)
+				handles += len(g.Handles)
+				for _, h := range g.Handles {
+					text += len(h)
+				}
+			}
+			walk(r.Children)
+		}
+	}
+	walk(reqs)
+	switch {
+	case n > MaxRequirements:
+		return &Error{Msg: fmt.Sprintf("review(r) returned %d requirements, over the limit of %d", n, MaxRequirements)}
+	case handles > MaxResultHandles:
+		return &Error{Msg: fmt.Sprintf("review(r) returned %d group handles, over the limit of %d", handles, MaxResultHandles)}
+	case text > MaxResultTextBytes:
+		return &Error{Msg: fmt.Sprintf("review(r) returned %d KiB of text, over the limit of %d KiB", text>>10, MaxResultTextBytes>>10)}
+	}
+	return nil
+}
+
 // Text is s fit to show on one line on any surface: invalid UTF-8, the
 // terminal controls (C0, DEL, C1) and the bidi controls that reorder text
 // on screen become U+FFFD, line breaks and tabs become spaces, and past
@@ -54,16 +109,13 @@ func unsafeTextRune(r rune) bool {
 }
 
 // tidy is o with Text applied to every word of its result and error, and a
-// result over MaxRequirements turned into the script's error. Every
+// result over the limits (bound) turned into the script's error. Every
 // outcome passes through it, whichever evaluator made it, before it is
 // memoized or judged; src is the script, for the error's Line.
 func tidy(o Outcome, src []byte) Outcome {
 	o.Err = tidyErr(o.Err, src)
-	if n := countRequirements(o.Result.Requirements); n > MaxRequirements {
-		return Outcome{
-			Result: Result{Prints: o.Result.Prints},
-			Err:    &Error{Msg: fmt.Sprintf("review(r) returned %d requirements, over the limit of %d", n, MaxRequirements)},
-		}
+	if e := bound(o.Result.Requirements); e != nil {
+		return Outcome{Result: Result{Prints: o.Result.Prints}, Err: e}
 	}
 	tidyRequirements(o.Result.Requirements)
 	return o
@@ -126,12 +178,4 @@ func tidyRequirements(rs []Requirement) {
 		}
 		tidyRequirements(r.Children)
 	}
-}
-
-func countRequirements(rs []Requirement) int {
-	n := len(rs)
-	for _, r := range rs {
-		n += countRequirements(r.Children)
-	}
-	return n
 }

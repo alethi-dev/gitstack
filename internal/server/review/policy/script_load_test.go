@@ -44,6 +44,8 @@ func TestFileFromConfigScript(t *testing.T) {
 		invalid []string // substrings of f.Invalid; none: valid
 	}{
 		{name: "script alone", script: good},
+		{name: "script over the size cap", script: good + strings.Repeat("#", MaxConfigBytes), invalid: []string{policyscript.Path + ": the file is over the limit of 256 KiB"}},
+		{name: "policy.toml over the size cap", toml: "# " + strings.Repeat("x", MaxConfigBytes), invalid: []string{PolicyPath + ": the file is over the limit of 256 KiB"}},
 		{name: "syntax error names its place", script: "def review(r):\n    return [lgtms(1)\n", invalid: []string{policyscript.Path + ":3:"}},
 		{name: "top-level runtime error names its place", script: "X = 1 // 0\ndef review(r):\n    return []\n", invalid: []string{policyscript.Path + ":1:", "division by zero"}},
 		{name: "no review function", script: "X = 1\n", invalid: []string{"review(r) is not defined"}},

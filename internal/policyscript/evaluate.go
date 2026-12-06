@@ -141,6 +141,9 @@ func RunAll(ctx context.Context, src []byte, ins []Input) []Outcome {
 // a Subprocess evaluator the compile runs in a child process too: top-level
 // code is the script's as much as review(r) is.
 func Check(ctx context.Context, src []byte) error {
+	if len(src) > MaxScriptBytes {
+		return scriptTooLarge()
+	}
 	key := sha256.Sum256(src)
 	e := currentEvaluator()
 	if e == nil {
@@ -179,6 +182,9 @@ func evaluate(ctx context.Context, src []byte, srcKey [32]byte, ins []Input) []O
 			outs[i] = Outcome{Err: copyErr(err)}
 		}
 		return outs
+	}
+	if len(src) > MaxScriptBytes {
+		return all(scriptTooLarge())
 	}
 	e := currentEvaluator()
 	if e != nil {

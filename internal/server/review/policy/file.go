@@ -304,6 +304,11 @@ func LoadFileAt(ctx context.Context, bare string, rec *registry.Repo, rev string
 	return FileFromConfig(configMap(bodies), rec)
 }
 
+// MaxConfigBytes caps each of the landing policy's files; over it, the
+// policy is invalid. It is policy.star's own cap (policyscript
+// MaxScriptBytes), far above any real config.
+const MaxConfigBytes = policyscript.MaxScriptBytes
+
 // ConfigPaths are the files the landing policy is read from, for a caller
 // that reads them itself and hands the bodies to FileFromConfig: in this
 // order, policy.toml, checks.toml and policy.star.
@@ -353,6 +358,17 @@ func FileFromConfig(bodies map[string][]byte, rec *registry.Repo) (File, error) 
 		cfg       policyConfig
 		perr      error
 	)
+	// A config file over MaxConfigBytes is refused whole: a read cuts one
+	// that is far over (gitfile.MaxBody), and a cut TOML file could parse
+	// with its later rules missing.
+	for _, p := range ConfigPaths {
+		if n := len(bodies[p]); n > MaxConfigBytes {
+			perr = fmt.Errorf("%s: the file is over the limit of %d KiB", p, MaxConfigBytes>>10)
+			f.PolicyExists = policyBody != nil
+			policyBody, checksBody, script = nil, nil, nil
+			break
+		}
+	}
 	if policyBody != nil {
 		f.PolicyExists = true
 		f.Vouch, f.HasVouch, f.VouchInvalid = vouchFromBody(policyBody)
