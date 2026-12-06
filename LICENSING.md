@@ -5,10 +5,12 @@ Copyright 2026 Alethi LLC.
 The GitStack server is licensed under the GNU Affero General Public License,
 version 3 ([LICENSE](LICENSE)). `gs`, the command-line client, is licensed
 under the Apache License, version 2.0 ([LICENSE-APACHE](LICENSE-APACHE)),
-along with every package it is built from:
+along with every package it is built from, and so is the reference check
+agent in `contrib/check-agent`:
 
 <!-- apache-paths: the test in cmd/gs/licensing_test.go reads this list -->
 - `cmd/gs`
+- `contrib/check-agent`
 - `internal/autostack`
 - `internal/buildinfo`
 - `internal/gitcmd`

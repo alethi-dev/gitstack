@@ -20,7 +20,8 @@ GitStack holds no model keys and pays for no model calls. The agent runs
 on your service, with your keys.
 
 A reference agent implements this contract with a prompt from the
-repository: see
+repository, read at the review's base so a review can't rewrite the prompt
+that judges it: see
 [contrib/check-agent](https://github.com/alethi-dev/gitstack/blob/main/contrib/check-agent/README.md)
 for how to run it. This page covers the contract it implements and the
 policy side.
