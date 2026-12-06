@@ -67,6 +67,11 @@ type CheckRow struct {
 	Always   bool   `json:"always,omitempty"`
 	Advisory bool   `json:"advisory,omitempty"`
 	Reason   string `json:"reason,omitempty"`
+	// CarriedFrom is the reviewed commit a landed check's result ran on,
+	// when the row is for a commit the land made from it (a squash or
+	// rebase land's own commit): the result is the land's, not a run on
+	// this commit. "" for a result on the commit itself.
+	CarriedFrom string `json:"carried_from,omitempty"`
 }
 
 // Check row states.
@@ -187,7 +192,7 @@ func summarizeRequested(out *Checks, result checkpolicy.Result, reported []check
 	ran := map[string]bool{}
 	for _, r := range result.Rows {
 		row := CheckRow{Name: r.Label, State: requestedState(r.State), URL: r.URL, Summary: r.Summary,
-			Builder: r.BuilderName, Always: r.Always, Advisory: r.Advisory, Reason: r.Reason}
+			Builder: r.BuilderName, Always: r.Always, Advisory: r.Advisory, Reason: r.Reason, CarriedFrom: r.CarriedFrom}
 		if r.PerReview() {
 			row.Review = r.Review
 		}

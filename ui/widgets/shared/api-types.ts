@@ -411,6 +411,9 @@ export interface CheckRow {
   always?: boolean;
   advisory?: boolean;
   reason?: string;
+  // carried_from: the reviewed tip a landed check's result ran on, when the
+  // row is for a commit a squash or rebase land made from it.
+  carried_from?: string;
 }
 
 // ReviewFindings is aggregate.Findings: the review's per-review checks'

@@ -541,6 +541,17 @@ On top of the current stack, landing as one batch:
 - `p.pusher` stays the account that moved the ref, the landing account
   for a land, and a land's reviews are `p.reviews`, each with `id` and
   `author`; a direct push has none (2026-12-05).
+- A squash or rebase land's commit on main was never checked itself, so
+  its required checks carry the land's results from the reviewed commits
+  they ran on (2026-12-06): batch checks from the land's top tip,
+  per-review checks from the review's own tip. Nothing is copied or
+  stored; the read finds them through the landed review. The commit
+  checks API names the tip on each row as `carried_from`, `gs checks`
+  lists them under "land checks on reviewed tip", and the ref bar and
+  dashboard show the reviewed tip's checks until something runs on the
+  commit itself. push(p)'s checks on the commit stay its own requested
+  rows, and auto-revert reads only those. A fast-forward land's commit is
+  the reviewed tip and carries nothing.
 
 ## Later
 

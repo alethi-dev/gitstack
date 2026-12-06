@@ -83,7 +83,7 @@ func (s *Server) requestedFor(ctx context.Context, rec *registry.Repo, shas []st
 		if p.Requested() {
 			want = true
 			for _, sp := range p.Specs {
-				shas = append(append(shas, sp.Tip), sp.SameDiff...)
+				shas = append(append(append(shas, sp.Tip), sp.SameDiff...), sp.Carried...)
 			}
 		}
 	}

@@ -138,6 +138,56 @@ func TestPolicyStarLandedChecksSurfaces(t *testing.T) {
 	}
 }
 
+// TestCommitChecksPolicyCarriesTheLand: a squash or rebase land's own
+// commit carries its land's checks from the reviewed commits the land was
+// checked on (the land's top tip, then the review's own), a lower
+// review's commit in a batch included; a fast-forward land's top commit is
+// the checked tip and carries nothing, and a lower review's in a
+// fast-forward batch carries the batch's top tip.
+func TestCommitChecksPolicyCarriesTheLand(t *testing.T) {
+	ctx := context.Background()
+	rec := &registry.Repo{ID: "01REPO", Namespace: "acme", Name: "site", DefaultBranch: "main"}
+	ps := func(tips ...string) []store.Patchset {
+		var out []store.Patchset
+		for i, tip := range tips {
+			kind := store.PatchsetKindRebase
+			if i == 0 {
+				kind = store.PatchsetKindInitial
+			}
+			out = append(out, store.Patchset{Num: i + 1, Kind: kind, TipSHA: tip})
+		}
+		return out
+	}
+	landed := func(id, land string, pos int, commit string, tips ...string) store.Review {
+		return store.Review{ReviewID: id, BranchName: "feat", Status: store.StatusLanded, LandID: land, PositionInStack: pos,
+			LandedCommitSHA: commit, LandedChecks: []string{"build"}, Patchsets: ps(tips...)}
+	}
+	lands := fakeLands{landed: []store.Review{
+		landed("R1", "L1", 1, "sq1", "t1"),
+		landed("R2", "L1", 2, "sq2", "t2old", "t2"),
+		landed("R3", "L2", 3, "t3", "t3"),
+		landed("R4", "L3", 4, "t4", "t4"),
+		landed("R5", "L3", 5, "t5", "t5"),
+	}}
+	script := gitserver.ConfigFiles{policyscript.Path: []byte("def review(r):\n    return [check(\"build\")]\n")}
+	s := &Server{settings: fakeConfig{files: script}, reviews: lands}
+	for _, tt := range []struct {
+		sha, review string
+		carried     []string
+	}{
+		{sha: "sq2", review: "R2", carried: []string{"t2", "t2old"}},
+		{sha: "sq1", review: "R1", carried: []string{"t2", "t1"}},
+		{sha: "t3", carried: nil},
+		{sha: "t5", carried: nil},
+		{sha: "t4", review: "R4", carried: []string{"t5"}},
+	} {
+		p, err := s.commitChecksPolicy(ctx, rec, tt.sha)
+		if err != nil || len(p.Specs) != 1 || !p.Specs[0].Landed || p.Specs[0].Review != tt.review || !slices.Equal(p.Specs[0].Carried, tt.carried) {
+			t.Errorf("commit %s: %+v %v; want build carried from %v of %q", tt.sha, p.Specs, err, tt.carried, tt.review)
+		}
+	}
+}
+
 // TestLandScriptOfScriptError: a review whose policy.star fails refuses
 // the land with policy_invalid, so its check() and signed() can't drop
 // out of the gates, except a repo owner's land that changes policy.star

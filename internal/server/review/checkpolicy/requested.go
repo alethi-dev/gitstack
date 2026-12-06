@@ -46,6 +46,15 @@ type Spec struct {
 	// from the builder that request went to: the builder the script named
 	// when it was sent.
 	Landed bool
+	// Carried are the reviewed commits a Landed spec's land was checked
+	// on, when the commit it is judged on is one the land made (a squash
+	// or rebase land's own commit, or a lower review's in a batch): the
+	// land's top tip, then Review's own tip and the earlier tips with its
+	// diff. When no request on the commit itself answers the spec, a
+	// batch request on one of them does, or a per-review request of
+	// Review, and the row names the commit it ran on (Row.CarriedFrom).
+	// A push(p) request never answers it.
+	Carried []string
 }
 
 // PerReview reports whether s gates on its review's own tip.
@@ -85,6 +94,10 @@ type Row struct {
 	// RequestID is the request the row reads, "" when none lists it: a
 	// rerun sends that request's check again.
 	RequestID string
+	// CarriedFrom is the reviewed commit a Landed spec's result ran on
+	// when it is not the commit the row judges (Spec.Carried), "" when the
+	// result is the commit's own.
+	CarriedFrom string
 }
 
 // Rerunnable reports whether a rerun of r may send its request again: it
@@ -170,23 +183,52 @@ func RowOf(s Spec, br checks.BuilderRequests, top string) Row {
 // landedRow is a Landed spec's row: the request on top that lists it, of
 // the first builder with one (builders come in id order, each one's
 // newest request first), and that request's result. A builder that broke
-// since counts for nothing.
+// since counts for nothing. With none on top, it is the result the land
+// carried from the reviewed commits it was checked on (Spec.Carried): a
+// batch request on one, or a per-review request of the spec's review, in
+// the order Carried lists them.
 func landedRow(row Row, br checks.BuilderRequests, top string) Row {
+	if top != "" {
+		if got, ok := landedAnswer(row, br, func(r checks.Requested) bool {
+			return r.SHA == top && (r.Target == connect.TargetBatch || r.Target == connect.TargetReview)
+		}); ok {
+			return got
+		}
+	}
+	for _, sha := range row.Carried {
+		if sha == "" || sha == top {
+			continue
+		}
+		got, ok := landedAnswer(row, br, func(r checks.Requested) bool {
+			return r.SHA == sha && (r.Target == connect.TargetBatch || (r.Target == connect.TargetReview && r.Review == row.Review))
+		})
+		if ok {
+			got.CarriedFrom = sha
+			return got
+		}
+	}
+	return row
+}
+
+// landedAnswer is row read from the first request match takes that lists
+// it and was not cancelled, from a builder of the repo; false when there
+// is none.
+func landedAnswer(row Row, br checks.BuilderRequests, match func(checks.Requested) bool) (Row, bool) {
 	for _, r := range br.Requests {
-		if r.SHA != top || top == "" || r.Cancelled || (r.Target != connect.TargetBatch && r.Target != connect.TargetReview) || !r.Lists(row.Name) {
+		if r.Cancelled || !r.Lists(row.Name) || !match(r) {
 			continue
 		}
 		for _, b := range br.Builders {
 			if b.ID == r.IntegrationID {
 				row.BuilderID, row.BuilderName = b.ID, b.Name
 				if !b.Active {
-					return row
+					return row, true
 				}
-				return answered(row, r)
+				return answered(row, r), true
 			}
 		}
 	}
-	return row
+	return row, false
 }
 
 // answered is row read from req, the request that lists its check, and
@@ -298,14 +340,15 @@ func boolKey(b bool) string {
 
 // RequestedTips are the commits p's Specs gate on besides top: each
 // per-review check's review tip and its earlier tips with the same diff,
-// for the read of their requests.
+// and the reviewed commits a landed check carries, for the read of their
+// requests.
 func RequestedTips(p Policy, top string) []string {
 	out := []string{}
 	if top != "" {
 		out = append(out, top)
 	}
 	for _, s := range p.Specs {
-		for _, sha := range append([]string{s.Tip}, s.SameDiff...) {
+		for _, sha := range append(append([]string{s.Tip}, s.SameDiff...), s.Carried...) {
 			if sha != "" && !slices.Contains(out, sha) {
 				out = append(out, sha)
 			}

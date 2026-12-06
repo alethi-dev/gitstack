@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/go-chi/chi/v5"
 
@@ -26,7 +27,7 @@ import (
 // token can already fetch the code). gs checks reads it.
 //
 //	{"sha": "...", "state": "success|pending|failure|missing|disabled",
-//	 "required": [{"name", "state", "url", "summary"}], "optional": [...],
+//	 "required": [{"name", "state", "url", "summary", "carried_from"}], "optional": [...],
 //	 "requested": [{"name", "builder", "request", "target", "ref", "review",
 //	   "state", "outcome", "summary", "url", "on_fail"}],
 //	 "policy_broken": [{"ref", "sha", "error", "line", "source", "path",
@@ -46,7 +47,11 @@ import (
 // commit's are those of the land it came in through (the landed review's
 // LandedChecks, commitChecksPolicy), each met only by a requested result
 // on the commit (decision 8); a commit no land brought in has none. A run
-// no request asked for is an optional row, information only.
+// no request asked for is an optional row, information only. A squash or
+// rebase land's commit was never checked itself: its required rows carry
+// the land's results from the reviewed tip they ran on, each naming that
+// commit as carried_from, while requested lists only what ran on the
+// commit itself (a push(p)'s checks), so the two never mix.
 
 func (s *Server) handleCommitChecks(w http.ResponseWriter, r *http.Request) {
 	sha := chi.URLParam(r, "sha")
@@ -227,7 +232,12 @@ func policyBrokenView(e pushpolicy.Evaluation, current bool) policyBrokenJSON {
 // commitChecksPolicy is the required-checks policy commit sha is judged
 // by: the defaults, or with a policy.star the checks the land that
 // brought sha onto its base branch was held to, pinned to requested
-// results (File.LandedChecks; none when no land did).
+// results (File.LandedChecks; none when no land did). When sha is the
+// landed review's own commit but not the commit the land was checked on
+// (a squash or rebase land made it, or it is a lower review's in a
+// batch), each check carries the land's result from the reviewed commits
+// (landCarried), marked as such; a fast-forward land's top commit is the
+// checked tip itself and carries nothing.
 func (s *Server) commitChecksPolicy(ctx context.Context, rec *registry.Repo, sha string) (checkpolicy.Policy, error) {
 	f, err := s.loadPolicyFile(ctx, rec)
 	if err != nil || !f.HasScript() {
@@ -240,5 +250,63 @@ func (s *Server) commitChecksPolicy(ctx context.Context, rec *registry.Repo, sha
 	case err != nil:
 		return checkpolicy.Policy{}, err
 	}
-	return f.LandedChecks(cr.Record.Review.LandedChecks), nil
+	rev := cr.Record.Review
+	p := f.LandedChecks(rev.LandedChecks)
+	if !cr.Exact || !p.Requested() {
+		return p, nil
+	}
+	carried, err := s.landCarried(ctx, rec, rev)
+	if err != nil {
+		return checkpolicy.Policy{}, err
+	}
+	if carried = slices.DeleteFunc(carried, func(c string) bool { return c == sha }); len(carried) == 0 {
+		return p, nil
+	}
+	for i := range p.Specs {
+		p.Specs[i].Review, p.Specs[i].Carried = rev.ReviewID, carried
+	}
+	return p, nil
+}
+
+// landCarried are the reviewed commits rev's land was checked on, in the
+// order a landed check reads them (checkpolicy.Spec.Carried): the land's
+// top tip, where its batch checks ran (the reviewed tip of the highest
+// review it landed), then rev's own reviewed tip and the earlier tips
+// whose diff it kept, where its per-review checks ran.
+func (s *Server) landCarried(ctx context.Context, rec *registry.Repo, rev store.Review) ([]string, error) {
+	top := rev
+	if rev.LandID != "" {
+		recs, err := s.reviews.ListReviews(ctx, repoID(rec), store.Filter{Repo: rec.QualifiedName(), Branch: rev.BranchName, Status: store.StatusLanded})
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range recs {
+			if r.Review.LandID == rev.LandID && r.Review.PositionInStack > top.PositionInStack {
+				top = r.Review
+			}
+		}
+	}
+	var out []string
+	add := func(shas ...string) {
+		for _, sha := range shas {
+			if sha != "" && !slices.Contains(out, sha) {
+				out = append(out, sha)
+			}
+		}
+	}
+	add(reviewedTip(top))
+	if own := reviewedTip(rev); own != "" {
+		add(own)
+		add(store.SameDiffTips(&rev, own)...)
+	}
+	return out, nil
+}
+
+// reviewedTip is rev's latest patchset tip, the commit it was reviewed
+// and checked at; "" for a review with none.
+func reviewedTip(rev store.Review) string {
+	if n := len(rev.Patchsets); n > 0 {
+		return rev.Patchsets[n-1].TipSHA
+	}
+	return ""
 }
