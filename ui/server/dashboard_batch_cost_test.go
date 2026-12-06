@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/identity/sessions"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
@@ -45,6 +46,9 @@ func newDashboardBatchEnv(t *testing.T, prefix string, k, members int) *dashboar
 	t.Helper()
 	router, _, opts := testutil.NewTestServerWithDB(t, func(o *server.Options, db *sql.DB) {
 		o.Issues = githubinbound.NewSQLiteStore(db)
+		// The repo table's base branch checks, and the lands behind the
+		// tips with none, are read too.
+		o.Checks = checks.NewStore(db)
 	})
 	ctx := context.Background()
 	for ulid, handle := range map[string]string{
@@ -97,6 +101,12 @@ func newDashboardBatchEnv(t *testing.T, prefix string, k, members int) *dashboar
 // production (httpapi's telemetryMW starts it): the reads of one request
 // share the core's check of each repo's cache.
 func (e *dashboardBatchEnv) count(t *testing.T, path string) (app, pg int) {
+	app, pg, _ = e.countBody(t, path)
+	return app, pg
+}
+
+// countBody is count, also returning the response's size in bytes.
+func (e *dashboardBatchEnv) countBody(t *testing.T, path string) (app, pg, size int) {
 	t.Helper()
 	ctx, totals := requesttally.With(reqmemo.With(context.Background()))
 	ctx, queries := reviewdbtest.CountQueries(ctx)
@@ -113,7 +123,7 @@ func (e *dashboardBatchEnv) count(t *testing.T, path string) (app, pg int) {
 			t.Logf("  %s: %.140s", path, l)
 		}
 	}
-	return int(totals.Count(requesttally.Postgres)) - len(q), len(q)
+	return int(totals.Count(requesttally.Postgres)) - len(q), len(q), rec.Body.Len()
 }
 
 // TestDashboardQueriesPerRepo loads the queue count and the dashboard over
@@ -169,5 +179,41 @@ func TestDashboardReviewRowsQueries(t *testing.T) {
 	t.Logf("warm: the Reviews page %d app + %d review data, its rows %d + %d", pageApp, pagePG, rowsApp, rowsPG)
 	if rowsApp+rowsPG >= pageApp+pagePG {
 		t.Errorf("rows cost %d queries, the page %d; want fewer", rowsApp+rowsPG, pageApp+pagePG)
+	}
+}
+
+// repoRowsPath is the live repo row fragment naming each of the k repos
+// made by newDashboardBatchEnv(prefix, k), the rows the Repositories page
+// shows them.
+func repoRowsPath(prefix string, k int) string {
+	var keys []string
+	for i := range k {
+		keys = append(keys, fmt.Sprintf("r=%s/%s%d", reviewfixture.Namespace, prefix, i))
+	}
+	return "/-/dashboard/repo-rows?" + strings.Join(keys, "&")
+}
+
+// TestDashboardRepoRowsQueries pins the live repo row fragment's cost: the
+// same queries for the rows of 2 repos as for 6, cold and warm (facts,
+// stack chips, base branch checks and the lands behind tips with none,
+// each one read), and fewer than the Repositories page it redraws rows
+// of, which also reads the whole queue.
+func TestDashboardRepoRowsQueries(t *testing.T) {
+	t.Parallel()
+	small := newDashboardBatchEnv(t, "pfew", 2, 1)
+	large := newDashboardBatchEnv(t, "pmany", 6, 5)
+	for _, pass := range []string{"cold", "warm"} {
+		s1, p1, b1 := small.countBody(t, repoRowsPath("pfew", 2))
+		s2, p2, b2 := large.countBody(t, repoRowsPath("pmany", 6))
+		t.Logf("repo rows (%s): %d app + %d review data over 2 repos (%d bytes), %d + %d over 6 (%d bytes)", pass, s1, p1, b1, s2, p2, b2)
+		if s1 != s2 || p1 != p2 {
+			t.Errorf("repo rows (%s): %d app + %d review data over 2 repos, %d + %d over 6; want the same", pass, s1, p1, s2, p2)
+		}
+	}
+	pageApp, pagePG := large.count(t, "/"+reviewfixture.OwnerHandle+"?view=repos")
+	rowsApp, rowsPG := large.count(t, repoRowsPath("pmany", 6))
+	t.Logf("warm: the Repositories page %d app + %d review data, its rows %d + %d", pageApp, pagePG, rowsApp, rowsPG)
+	if rowsApp+rowsPG >= pageApp+pagePG {
+		t.Errorf("repo rows cost %d queries, the page %d; want fewer", rowsApp+rowsPG, pageApp+pagePG)
 	}
 }

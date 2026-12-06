@@ -235,6 +235,19 @@ func TestReviewViewerE2E(t *testing.T) {
 	if err := rps.Create(t.Context(), live.Rec); err != nil {
 		t.Fatalf("live repo create: %v", err)
 	}
+	// olive/home, in her own namespace, so her Repositories view lists it
+	// (acme/live is in no namespace of hers): its main's checks are the
+	// row's badge.
+	if err := repotest.Create(root, reviewfixture.OwnerHandle, "home"); err != nil {
+		t.Fatalf("home repo: %v", err)
+	}
+	gittest.WriteCommits(t, repotest.Path(root, reviewfixture.OwnerHandle, "home"), gittest.Commit{Ref: "refs/heads/main", Message: "initial",
+		Files: map[string]string{"README.md": "home\n"}})
+	liveHome := registry.Repo{ID: repotest.ID(reviewfixture.OwnerHandle, "home"), Namespace: reviewfixture.OwnerHandle, Name: "home",
+		OwnerULID: reviewfixture.Owner, DefaultBranch: "main", CreatedAt: "2026-05-20T00:00:00Z", Visibility: registry.VisibilityPrivate}
+	if err := rps.Create(t.Context(), liveHome); err != nil {
+		t.Fatalf("home repo create: %v", err)
+	}
 	liveCookie := randHex(t)
 	sess.Put(t.Context(), liveCookie, sessions.Session{
 		UserULID: reviewfixture.Owner, CSRFToken: randHex(t), ExpiresAt: time.Now().Add(time.Hour), AuthedAt: time.Now(),
@@ -429,6 +442,7 @@ func TestReviewViewerE2E(t *testing.T) {
 		"TEST_CONTACT_SESSION="+contactCookie,
 		"TEST_LIVE_SESSION="+liveCookie,
 		"TEST_LIVE_REPO="+live.Rec.Namespace+"/"+live.Rec.Name,
+		"TEST_LIVE_HOME_REPO="+liveHome.Namespace+"/"+liveHome.Name,
 	)
 }
 

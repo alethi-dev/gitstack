@@ -613,6 +613,49 @@ func TestDashboardQueueRepos(t *testing.T) {
 	}
 }
 
+// TestDashboardStreamCoversRepoTable: every repo the viewer's repo table
+// lists (their namespaces' and the ones they contribute to) is among the
+// repos their own event stream follows (dashboardWorkRepos), so a live
+// Repositories row hears its checks with no list of its own; the stream
+// adds only the repos granted outside their namespaces.
+func TestDashboardStreamCoversRepoTable(t *testing.T) {
+	t.Parallel()
+	viewer := &users.User{ULID: qAlice, Handle: "alice", IsAdmin: true, OrgMemberships: map[string]string{"acme": registry.OrgRoleMember}}
+	namespaces := []dashboardNamespace{{Handle: "alice", Scope: "mine"}, {Handle: "acme", Scope: "acme"}}
+	all := []registry.Repo{
+		{ID: repotest.ID("acme", "api"), Namespace: "acme", Name: "api", OwnerULID: qBob, Visibility: registry.VisibilityPrivate},
+		{ID: repotest.ID("alice", "site"), Namespace: "alice", Name: "site", OwnerULID: qAlice, Visibility: registry.VisibilityPrivate},
+		{ID: repotest.ID("bob", "granted"), Namespace: "bob", Name: "granted", OwnerULID: qBob, Visibility: registry.VisibilityPrivate, WriteCollabs: []string{qAlice}},
+		{ID: repotest.ID("bob", "lane"), Namespace: "bob", Name: "lane", OwnerULID: qBob, Visibility: registry.VisibilityPublic},
+		{ID: repotest.ID("carol", "private"), Namespace: "carol", Name: "private", OwnerULID: qCarol, Visibility: registry.VisibilityPrivate},
+	}
+	contributed := []registry.Repo{all[3]}
+	names := func(rs []registry.Repo) string {
+		var out []string
+		for _, r := range rs {
+			out = append(out, r.QualifiedName())
+		}
+		return strings.Join(out, ",")
+	}
+	table := withContributed(all, dashboardHomeRepos(all, viewer, namespaces), contributed)
+	stream := dashboardWorkRepos(all, viewer, namespaces, contributed)
+	if got, want := names(table), "acme/api,alice/site,bob/lane"; got != want {
+		t.Fatalf("repo table = %s; want %s", got, want)
+	}
+	if got, want := names(stream), "acme/api,alice/site,bob/granted,bob/lane"; got != want {
+		t.Fatalf("stream repos = %s; want %s", got, want)
+	}
+	followed := map[string]bool{}
+	for _, r := range stream {
+		followed[r.QualifiedName()] = true
+	}
+	for _, r := range table {
+		if !followed[r.QualifiedName()] {
+			t.Errorf("the repo table lists %s, which the stream does not follow", r.QualifiedName())
+		}
+	}
+}
+
 // TestDashboardEvaluationReadsGit runs the queue over a real bare repo: a
 // two-review stack with one commit pushed above it, owned by the viewer.
 func TestDashboardEvaluationReadsGit(t *testing.T) {

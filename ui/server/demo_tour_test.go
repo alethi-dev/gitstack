@@ -70,6 +70,9 @@ func TestDemoNamespaceHome_DashboardForAnon(t *testing.T) {
 	for _, unwanted := range []string{
 		`href="/-/import/github"`,
 		`data-testid="readonly-banner"`,
+		// The demo's rows are static: no live stream.
+		`data-dashboard-live`,
+		`dashboard-live.js`,
 	} {
 		if strings.Contains(body, unwanted) {
 			t.Errorf("GET /demo body unexpectedly contains %q", unwanted)

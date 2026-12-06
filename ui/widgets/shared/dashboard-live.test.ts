@@ -36,6 +36,18 @@ function renderReviews() {
     </div>`;
 }
 
+// The Repositories region as dashboard.templ renders it, reduced to what
+// the script reads: alice/pay with its base tip, a carried tip and a
+// chip's tip, and acme/web.
+function renderRepos() {
+  document.body.innerHTML = `
+    <div id="dashboard-repos" data-dashboard-live="/api/v1/me/events" data-dashboard-live-kind="repo"
+         data-dashboard-rows-url="/-/dashboard/repo-rows">
+      <div id="repo-pay" data-dashboard-repo="alice/pay" data-dashboard-repo-tips="main1 reviewed chip1"></div>
+      <div id="repo-web" data-dashboard-repo="acme/web" data-dashboard-repo-tips="main2"></div>
+    </div>`;
+}
+
 const row = (id: string) => document.getElementById(id)!;
 
 describe("dashboard-live.js", () => {
@@ -111,5 +123,77 @@ describe("dashboard-live.js", () => {
     expect(badge.textContent).toBe("1");
     expect(badge.classList.contains("bg-console-blue")).toBe(true);
     expect(badge.classList.contains("bg-console-bg-3")).toBe(false);
+  });
+
+  describe("Repositories rows", () => {
+    beforeEach(() => {
+      // Settle any redraw an earlier test left under way.
+      return Promise.resolve().then(renderRepos);
+    });
+
+    it("matches a check on a row's base, carried or chip tip in its repo only", () => {
+      const ev = (sha: string, repo = "alice/pay") => ({
+        commit_shas: [sha],
+        topics: [`repo:${repo}`],
+      });
+      expect(live().matches("checks.updated", ev("main1"), row("repo-pay"))).toBe(true);
+      expect(live().matches("checks.updated", ev("reviewed"), row("repo-pay"))).toBe(true);
+      expect(live().matches("checks.updated", ev("chip1"), row("repo-pay"))).toBe(true);
+      expect(live().matches("checks.updated", ev("other"), row("repo-pay"))).toBe(false);
+      expect(live().matches("checks.updated", ev("main1", "acme/web"), row("repo-web"))).toBe(
+        false,
+      );
+    });
+
+    it("matches every review event of its repo", () => {
+      const landed = { review_id: "R9", branch: "feat", topics: ["repo:alice/pay"] };
+      expect(live().matches("review.landed", landed, row("repo-pay"))).toBe(true);
+      expect(live().matches("review.landed", landed, row("repo-web"))).toBe(false);
+    });
+
+    it("fetches just the matched rows from the repo fragment", () => {
+      live().onEvent("checks.updated", {
+        data: JSON.stringify({ commit_shas: ["main1"], topics: ["repo:alice/pay"] }),
+      });
+      live().refresh();
+      expect(ajax).toHaveBeenCalledTimes(1);
+      const u = new URL(ajax.mock.calls[0][1], "http://x");
+      expect(u.pathname).toBe("/-/dashboard/repo-rows");
+      expect(u.searchParams.getAll("r")).toEqual(["alice/pay"]);
+      expect(u.searchParams.has("filter")).toBe(false);
+      expect(u.searchParams.has("s")).toBe(false);
+    });
+
+    it("refetches a row whose base moved while its redraw was under way", async () => {
+      let finish: () => void = () => {};
+      ajax.mockReturnValueOnce(new Promise<void>((r) => (finish = r)));
+      live().onEvent("review.landed", {
+        data: JSON.stringify({ review_id: "R9", topics: ["repo:alice/pay"] }),
+      });
+      live().refresh();
+      expect(ajax).toHaveBeenCalledTimes(1);
+      // The new base tip's first check, before the redraw names it.
+      live().onEvent("checks.updated", {
+        data: JSON.stringify({ commit_shas: ["main9"], topics: ["repo:alice/pay"] }),
+      });
+      finish();
+      await Promise.resolve();
+      await Promise.resolve();
+      live().refresh();
+      expect(ajax).toHaveBeenCalledTimes(2);
+      expect(new URL(ajax.mock.calls[1][1], "http://x").searchParams.getAll("r")).toEqual([
+        "alice/pay",
+      ]);
+      // Settled, an unknown commit matches nothing again.
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(
+        live().matches(
+          "checks.updated",
+          { commit_shas: ["main9"], topics: ["repo:alice/pay"] },
+          row("repo-pay"),
+        ),
+      ).toBe(false);
+    });
   });
 });

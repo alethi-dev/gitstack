@@ -11,6 +11,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/identity/sessions"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
+	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 	"github.com/alethi-dev/gitstack/ui/htmltest"
 	uiserver "github.com/alethi-dev/gitstack/ui/server"
@@ -98,13 +99,48 @@ func TestDashboard_ReviewRowsAreLive(t *testing.T) {
 	}
 }
 
-// The live rows are off where the page is not the viewer's own home.
-func TestDashboard_DemoReviewRowsAreStatic(t *testing.T) {
+// The Repositories region follows the same stream: it names the stream
+// and its row fragment, and each row names its repo and the commits whose
+// checks it shows, its base branch's tip first, then its chips' tips.
+func TestDashboard_RepoRowsAreLive(t *testing.T) {
 	t.Parallel()
 	base, sid, _, _ := rowsFixture(t)
 	_, html := dashboardGet(t, base+"/alice?view=repos", sid, nil)
-	if strings.Contains(html, "data-dashboard-live") {
-		t.Error("the Repositories view carries the live stream; only the Reviews region follows it")
+	doc := htmltest.Parse(t, html)
+	region := doc.One("#dashboard-repos")
+	if got := region.Attr("data-dashboard-live"); got != views.DashboardEventsURL {
+		t.Errorf("data-dashboard-live = %q; want %q", got, views.DashboardEventsURL)
+	}
+	if got := region.Attr("data-dashboard-live-kind"); got != "repo" {
+		t.Errorf("data-dashboard-live-kind = %q; want repo", got)
+	}
+	if got := region.Attr("data-dashboard-rows-url"); got != views.DashboardRepoRowsPath {
+		t.Errorf("data-dashboard-rows-url = %q", got)
+	}
+	if !strings.Contains(html, `src="/static/dashboard-live.js`) {
+		t.Error("the dashboard does not load dashboard-live.js")
+	}
+	row := doc.One(`[data-dashboard-repo="alice/repo00"]`)
+	if got, want := row.Attr("id"), views.DashboardRepoRowID("alice", "repo00"); got != want {
+		t.Errorf("row id = %q; want %q", got, want)
+	}
+	// The base tip and the stack's two review tips.
+	tips := strings.Fields(row.Attr("data-dashboard-repo-tips"))
+	if len(tips) != 3 {
+		t.Fatalf("row tips = %v; want the base tip and R1's and R2's", tips)
+	}
+	for _, sha := range tips {
+		if len(sha) != 40 {
+			t.Errorf("row tip %q is not a commit id", sha)
+		}
+	}
+	if row.Attr("hx-swap-oob") != "" {
+		t.Error("a page's row carries hx-swap-oob")
+	}
+	// A table navigation's region keeps them.
+	_, frag := dashboardGet(t, base+"/alice?view=repos&page=1", sid, map[string]string{"HX-Request": "true", "HX-Target": "dashboard-repos"})
+	if got := htmltest.Parse(t, frag).One("#dashboard-repos").Attr("data-dashboard-live"); got != views.DashboardEventsURL {
+		t.Errorf("a table page's region has data-dashboard-live = %q", got)
 	}
 }
 
@@ -187,6 +223,103 @@ func TestDashboard_ReviewRowsNeedSignIn(t *testing.T) {
 	t.Parallel()
 	base, _, _, _ := rowsFixture(t)
 	resp, err := http.Get(base + views.DashboardReviewRowsPath + "?s=alice/repo00:stack")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("anonymous rows = %d; want 401", resp.StatusCode)
+	}
+}
+
+// repoRowsTips reads row's tips from a fragment or page.
+func repoRowsTips(t *testing.T, doc htmltest.Node, ns, name string) []string {
+	t.Helper()
+	return strings.Fields(doc.One("#" + views.DashboardRepoRowID(ns, name)).Attr("data-dashboard-repo-tips"))
+}
+
+// The repo row fragment answers each named repo of the viewer's repo
+// table with its whole row as the table draws it now, swapped out of band
+// by id: a check on the base branch's tip moves its badge, running, then
+// passed, then failed, and a check on a chip's tip moves the chip. A repo
+// the viewer cannot read, one readable but not on their table, and a
+// malformed name get nothing.
+func TestDashboard_RepoRowsFragment(t *testing.T) {
+	t.Parallel()
+	base, sid, opts, store := rowsFixture(t)
+	ctx := context.Background()
+	// Public, so alice can read it, but in no namespace of hers.
+	public := testutil.MustRegisterRepo(t, opts, "charlie", "public", "01HX0000000000000000000CHR")
+	fixtures.SeedBranchStackWithUncoveredTip(t, public)
+	if err := opts.Repos.SetVisibility(ctx, "charlie", "public", registry.VisibilityPublic); err != nil {
+		t.Fatal(err)
+	}
+	rowsURL := base + views.DashboardRepoRowsPath + "?r=alice/repo00&r=alice/repo01&r=charlie/secret&r=charlie/public&r=bogus&r=alice/&r=alice/repo00/x"
+
+	resp, frag := dashboardGet(t, rowsURL, sid, nil)
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Cache-Control") != "no-store" {
+		t.Errorf("status %d, Cache-Control = %q", resp.StatusCode, resp.Header.Get("Cache-Control"))
+	}
+	if n := strings.Count(frag, `hx-swap-oob="true"`); n != 2 {
+		t.Fatalf("rows = %d; want 2 (alice's two repos only)\n%s", n, frag)
+	}
+	if strings.Contains(frag, "charlie") {
+		t.Error("a row leaked from a repo not on alice's table")
+	}
+	doc := htmltest.Parse(t, frag)
+	id := views.DashboardRepoRowID("alice", "repo00")
+	before := doc.One("#" + id)
+	if before.Attr("data-dashboard-repo") != "alice/repo00" {
+		t.Errorf("row = %s", before.HTML())
+	}
+	if before.Has("[data-dashboard-checks]") {
+		t.Fatal("a checks badge before any check")
+	}
+	tips := repoRowsTips(t, doc, "alice", "repo00")
+	if len(tips) != 3 {
+		t.Fatalf("tips = %v", tips)
+	}
+	_, page := dashboardGet(t, base+"/alice?view=repos", sid, nil)
+	if got := repoRowsTips(t, htmltest.Parse(t, page), "alice", "repo00"); strings.Join(got, " ") != strings.Join(tips, " ") {
+		t.Errorf("fragment tips %v; the page's %v", tips, got)
+	}
+	chipBefore := before.One("[data-dashboard-stack]").Attr("data-dashboard-stack")
+
+	rec, _ := opts.Repos.Get(ctx, "alice", "repo00")
+	report := func(sha string, outcome checks.Outcome) {
+		t.Helper()
+		if err := store.Upsert(ctx, checks.Check{RepoID: rec.ID, CommitSHA: sha, Integration: checks.KindGitHub, Kind: checks.KindGitHub,
+			CheckName: "build", Outcome: outcome, UpdatedAt: checks.Stamp(time.Now())}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, step := range []struct {
+		outcome checks.Outcome
+		state   string
+	}{{checks.OutcomeRunning, "pending"}, {checks.OutcomePass, "success"}, {checks.OutcomeFail, "failure"}} {
+		report(tips[0], step.outcome)
+		_, frag = dashboardGet(t, rowsURL, sid, nil)
+		doc = htmltest.Parse(t, frag)
+		if got := doc.One("#" + id).One("[data-dashboard-checks]").Attr("data-dashboard-checks"); got != step.state {
+			t.Errorf("badge after a %s check = %q; want %q", step.outcome, got, step.state)
+		}
+		if doc.One("#" + views.DashboardRepoRowID("alice", "repo01")).Has("[data-dashboard-checks]") {
+			t.Error("repo01's row picked up repo00's base check")
+		}
+	}
+
+	report(tips[2], checks.OutcomeFail)
+	_, frag = dashboardGet(t, rowsURL, sid, nil)
+	if got := htmltest.Parse(t, frag).One("#" + id).One("[data-dashboard-stack]").Attr("data-dashboard-stack"); got == chipBefore {
+		t.Errorf("chip stayed %q after its stack's tip failed", got)
+	}
+}
+
+// Signed out, the repo row fragment answers nothing.
+func TestDashboard_RepoRowsNeedSignIn(t *testing.T) {
+	t.Parallel()
+	base, _, _, _ := rowsFixture(t)
+	resp, err := http.Get(base + views.DashboardRepoRowsPath + "?r=alice/repo00")
 	if err != nil {
 		t.Fatal(err)
 	}
