@@ -1,0 +1,92 @@
+package policyscript
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+func TestText(t *testing.T) {
+	long := strings.Repeat("é", MaxTextRunes+5)
+	for _, tt := range []struct{ name, in, want string }{
+		{"plain", "Key material committed", "Key material committed"},
+		{"ESC sequences", "\x1b[2J\x1b]0;pwned\x07done", "\uFFFD[2J\uFFFD]0;pwned\uFFFDdone"},
+		{"C1 CSI and DEL", "a\u009b31mb\x7f", "a\uFFFD31mb\uFFFD"},
+		{"line breaks and tabs", "one\ntwo\r\tthree", "one two  three"},
+		{"bidi override", "admin\u202egnp.exe", "admin\uFFFDgnp.exe"},
+		{"bidi isolate", "a\u2066b\u2069", "a\uFFFDb\uFFFD"},
+		{"invalid UTF-8", "a\xffb", "a\uFFFDb"},
+		{"right-to-left text stays", "שלום", "שלום"},
+		{"over the cap", long, strings.Repeat("é", MaxTextRunes-1) + "…"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Text(tt.in); got != tt.want {
+				t.Fatalf("Text(%q) = %q; want %q", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+// A review's own policy.star is written by whoever pushes it, so what its
+// result says is tidied before anything judges or shows it.
+func TestRunTidiesResult(t *testing.T) {
+	src := []byte(`def review(r):
+    return [
+        block("\x1b[2J" + "x" * 1000),
+        warn("line\nbreak"),
+        lgtms(1, by = group("dev\x1b[0m", name = "\u202eevil"), reason = "\x1b]8;;https://x.test\x07why"),
+    ]
+`)
+	res, err := Run(context.Background(), src, Input{ID: "R1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqs := res.Requirements
+	if m := reqs[0].Message; !strings.HasPrefix(m, "\uFFFD[2Jxxx") || utf8.RuneCountInString(m) != MaxTextRunes || !strings.HasSuffix(m, "…") {
+		t.Errorf("block message = %q", m)
+	}
+	if m := reqs[1].Message; m != "line break" {
+		t.Errorf("warn message = %q", m)
+	}
+	g := reqs[2].By[0]
+	if g.Handles[0] != "dev\uFFFD[0m" || g.Name != "\uFFFDevil" || reqs[2].Reason != "\uFFFD]8;;https://x.test\uFFFDwhy" {
+		t.Errorf("lgtms = %+v reason %q", g, reqs[2].Reason)
+	}
+}
+
+func TestRunTidiesErrors(t *testing.T) {
+	for _, tt := range []struct{ name, src, want string }{
+		{"fail()", "def review(r):\n    fail(\"\\x1b]0;pwned\\x07\" + \"y\" * 1000)\n", "\uFFFD]0;pwned\uFFFDyyy"},
+		{"top level", "fail(\"\\x1b[2Jtop\")\ndef review(r):\n    return []\n", "\uFFFD[2Jtop"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Run(context.Background(), []byte(tt.src), Input{ID: "R1"})
+			var e *Error
+			if !errors.As(err, &e) {
+				t.Fatalf("err = %v; want an *Error", err)
+			}
+			if !strings.Contains(e.Msg, tt.want) || strings.ContainsRune(e.Msg, 0x1b) || utf8.RuneCountInString(e.Msg) > MaxTextRunes {
+				t.Fatalf("Msg = %q; want it to hold %q, with no ESC, at most %d runes", e.Msg, tt.want, MaxTextRunes)
+			}
+			if tt.name == "top level" {
+				if err := Check(context.Background(), []byte(tt.src)); err == nil || strings.ContainsRune(err.Error(), 0x1b) {
+					t.Fatalf("Check = %q; want the tidied error", err)
+				}
+			}
+		})
+	}
+}
+
+func TestRunCapsRequirements(t *testing.T) {
+	src := []byte("def review(r):\n    return [any_of(*[lgtms(1) for _ in range(600)]), any_of(*[lgtms(1) for _ in range(600)])]\n")
+	_, err := Run(context.Background(), src, Input{ID: "R1"})
+	if err == nil || !strings.Contains(err.Error(), "review(r) returned 1202 requirements, over the limit of 1000") {
+		t.Fatalf("err = %v", err)
+	}
+	ok := []byte("def review(r):\n    return [warn(\"w\") for _ in range(1000)]\n")
+	if _, err := Run(context.Background(), ok, Input{ID: "R1"}); err != nil {
+		t.Fatalf("1000 requirements: %v", err)
+	}
+}

@@ -20,6 +20,7 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/gs/cleanup"
 	"github.com/alethi-dev/gitstack/internal/gs/config"
+	"github.com/alethi-dev/gitstack/internal/gs/render"
 	"github.com/alethi-dev/gitstack/internal/gs/stackbase"
 	"github.com/alethi-dev/gitstack/internal/gs/trunk"
 	"github.com/alethi-dev/gitstack/internal/manifest"
@@ -141,7 +142,7 @@ func Add(ctx context.Context, opts AddOptions) error {
 		}
 		_, _ = fmt.Fprintf(out, "reviews on %s will land into %s (change it with --base on the first gs review create)\n", opts.Branch, stackBase)
 	} else if err := stackbase.ClearPending(opts.Workdir, opts.Branch); err != nil {
-		_, _ = fmt.Fprintf(out, "warning: could not clear a stale stack base for %s: %v\n", opts.Branch, err)
+		_, _ = fmt.Fprintf(out, "warning: could not clear a stale stack base for %s: %s\n", opts.Branch, render.Safe(err.Error()))
 	}
 	_, _ = fmt.Fprintf(out, "next: cd %s\n", path)
 	return nil

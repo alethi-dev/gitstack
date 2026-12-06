@@ -8,6 +8,7 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/alethi-dev/gitstack/internal/gs/automerge"
+	"github.com/alethi-dev/gitstack/internal/gs/render"
 	"github.com/alethi-dev/gitstack/internal/gs/reviewclient"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
@@ -104,7 +105,7 @@ func automergeOn(ctx context.Context, client *reviewclient.Client, wd, repo, bra
 			return err
 		}
 		if err := automerge.ClearPending(ctx, wd, branch); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: %v\n", err)
+			fmt.Fprintf(os.Stderr, "warning: %s\n", render.Safe(err.Error()))
 		}
 		fmt.Printf("automerge on for %s: %s\n", branch, automergeOnNote)
 		return nil
@@ -179,12 +180,12 @@ func applyPendingAutomerge(ctx context.Context, client *reviewclient.Client, wd,
 			fmt.Fprintf(os.Stderr, "warning: automerge was not turned on: this server does not support it\n")
 			return
 		}
-		fmt.Fprintf(os.Stderr, "warning: the push succeeded, but turning on automerge failed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "warning: the push succeeded, but turning on automerge failed: %s\n", render.Safe(err.Error()))
 		fmt.Fprintf(os.Stderr, "  automerge is retried on the next push; or run: gs stack automerge on\n")
 		return
 	}
 	if err := automerge.ClearPending(ctx, wd, branch); err != nil {
-		fmt.Fprintf(os.Stderr, "warning: %v\n", err)
+		fmt.Fprintf(os.Stderr, "warning: %s\n", render.Safe(err.Error()))
 	}
 	fmt.Printf("automerge on: %s\n", automergeOnNote)
 }
@@ -205,7 +206,7 @@ func requestCreateAutomerge(ctx context.Context, c *cli.Command, client *reviewc
 		}
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "warning: the review was created, but setting automerge failed: %v\n", err)
+		fmt.Fprintf(os.Stderr, "warning: the review was created, but setting automerge failed: %s\n", render.Safe(err.Error()))
 		fmt.Fprintf(os.Stderr, "  next: gs stack automerge %s\n", onOff(c.Bool("automerge")))
 	}
 }

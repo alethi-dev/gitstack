@@ -265,7 +265,7 @@ func run(ctx context.Context, opts Options, sync syncFunc, fetchReviews reviewsF
 	// can't hide the deletion that already happened. A pending stack base
 	// (gs worktree add --base) goes too, for the same reason.
 	if err := stackbase.ClearPending(wd, branch); err != nil {
-		_, _ = fmt.Fprintf(out, "%s could not clear the pending stack base for %s: %v\n", p.Warn("warning:"), branch, err)
+		_, _ = fmt.Fprintf(out, "%s could not clear the pending stack base for %s: %s\n", p.Warn("warning:"), branch, render.Safe(err.Error()))
 	}
 	return manifest.RemovePendingForce(wd, branch)
 }

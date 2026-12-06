@@ -127,7 +127,8 @@ func RunAll(ctx context.Context, src []byte, ins []Input) []Outcome {
 	}
 	got := evaluate(ctx, src, srcKey, missed)
 	for k, i := range miss {
-		outs[i] = got[k]
+		outs[i] = tidy(got[k])
+		got[k] = outs[i]
 		if keyed[i] && memoizable(got[k].Err) {
 			results.put(keys[i], ran{res: got[k].Result.clone(), err: got[k].Err})
 		}
@@ -144,7 +145,7 @@ func Check(ctx context.Context, src []byte) error {
 	e := currentEvaluator()
 	if e == nil {
 		if c, ok := programs.get(key); ok {
-			return copyErr(c.err)
+			return tidyErr(c.err)
 		}
 	} else if c, ok := checked.get(key); ok {
 		return copyErr(c.err)
@@ -156,14 +157,15 @@ func Check(ctx context.Context, src []byte) error {
 	defer release()
 	if e == nil {
 		_, err := program(src, key)
-		return err
+		return tidyErr(err)
 	}
 	ev, err := e.Evaluate(ctx, src, nil)
 	if err != nil {
 		return err
 	}
-	checked.put(key, compileCheck{err: ev.Compile, size: 256 + errLen(ev.Compile)})
-	return copyErr(ev.Compile)
+	compileErr := tidyErr(ev.Compile)
+	checked.put(key, compileCheck{err: compileErr, size: 256 + errLen(compileErr)})
+	return copyErr(compileErr)
 }
 
 // evaluate runs src on ins, which are not memoized, under an evaluation

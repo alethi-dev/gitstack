@@ -67,11 +67,11 @@ func repoRenameAction(ctx context.Context, c *cli.Command) error {
 	}
 	url, err := movedRemoteURL(wd, "origin", newName)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "could not point origin at %s: %v\n", renamed, err)
+		fmt.Fprintf(os.Stderr, "could not point origin at %s: %s\n", renamed, render.Safe(err.Error()))
 		return nil
 	}
 	if err := exec.CommandContext(ctx, "git", "-C", wd, "remote", "set-url", "origin", url).Run(); err != nil {
-		fmt.Fprintf(os.Stderr, "could not point origin at %s: %v\n", renamed, err)
+		fmt.Fprintf(os.Stderr, "could not point origin at %s: %s\n", renamed, render.Safe(err.Error()))
 		return nil
 	}
 	fmt.Println(render.SafeLine("origin now points at " + url))

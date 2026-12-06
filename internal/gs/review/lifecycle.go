@@ -194,7 +194,7 @@ func runCreate(ctx context.Context, c *client, opts Options) error {
 	if firstReview {
 		// The manifest carries the base from here on.
 		if err := stackbase.ClearPending(wd, branch); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: could not clear the pending stack base for %s: %v\n", branch, err)
+			fmt.Fprintf(os.Stderr, "warning: could not clear the pending stack base for %s: %s\n", branch, render.Safe(err.Error()))
 		}
 	}
 	baseNote := ""

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/gs/lane"
+	"github.com/alethi-dev/gitstack/internal/gs/render"
 	"github.com/alethi-dev/gitstack/internal/gs/repostate"
 	"github.com/alethi-dev/gitstack/internal/gs/reviewclient"
 	"github.com/alethi-dev/gitstack/internal/manifest"
@@ -44,7 +45,7 @@ func syncManifestFromServer(ctx context.Context, c *client, workdir, repo, branc
 		// if their ref drifted. Tests run without an origin and rely on this.
 		// Surface the error inline so the user knows the local ref didn't
 		// move, but don't abort the sync.
-		fmt.Fprintf(os.Stderr, "warning: git fetch origin %s failed: %v\n", branch, err)
+		fmt.Fprintf(os.Stderr, "warning: git fetch origin %s failed: %s\n", branch, render.Safe(err.Error()))
 	}
 	bm, err := reviewclient.FetchBranch(ctx, reviewclient.New(c.cfg), repo, branch)
 	if err != nil {
