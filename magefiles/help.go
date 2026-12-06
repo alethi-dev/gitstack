@@ -50,6 +50,7 @@ var groups = []group{
 		{"reload", "[--localhost|--no-localhost]", "rebuild binaries and restart"},
 		{"reset", "", "wipe all sandbox state and re-seed from scratch (keeps --localhost)"},
 		{"destroy", "", "stop and remove the sandbox and its gs auth profiles (run before removing the worktree)"},
+		{"gc", "[--dry-run]", "remove the databases, bucket prefixes, gs auth profiles and git credential helpers of sandboxes whose worktree or env file is gone (any worktree of this clone, or the env file a database records); --dry-run only lists them"},
 		{"status", "", "show server state, login URL, users, and token paths"},
 		{"logs", "", "tail -f the server log"},
 		{"adduser", "<handle> [role]", "add a user (role defaults to writer)"},

@@ -74,6 +74,7 @@ func TestSweepLeftovers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer admin.Close(ctx)
+	dropForeignLeftovers(t, admin)
 	now := time.Now()
 	stamp := func(prefix string, at time.Time) string {
 		return fmt.Sprintf("%s_t%d_%08x", prefix, at.Unix(), rand.Uint32())
@@ -115,6 +116,34 @@ func TestSweepLeftovers(t *testing.T) {
 	for _, name := range []string{busy, fresh, foreign} {
 		if !exists(name) {
 			t.Errorf("the sweep dropped %s", name)
+		}
+	}
+}
+
+// dropForeignLeftovers drops the notgst_sweeptest_ databases earlier runs
+// of TestSweepLeftovers left when they were killed before their cleanup:
+// the sweep must never touch them, so nothing else ever would. One made in
+// the last hour may be a concurrent run's (another worktree's), so only
+// older ones go, judged by the folder's last change, which needs a
+// superuser (as mage db up's and CI's users are); without one this does
+// nothing.
+func dropForeignLeftovers(t *testing.T, admin *pgx.Conn) {
+	ctx := context.Background()
+	rows, err := admin.Query(ctx, `SELECT datname FROM pg_database
+		WHERE datname LIKE 'notgst\_sweeptest\_%'
+		AND (pg_stat_file('base/' || oid)).modification < now() - interval '1 hour'`)
+	if err != nil {
+		t.Logf("skip dropping old foreign leftovers: %v", err)
+		return
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Logf("skip dropping old foreign leftovers: %v", err)
+		return
+	}
+	for _, name := range names {
+		if _, err := admin.Exec(ctx, "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize()); err != nil {
+			t.Logf("drop foreign leftover %s: %v", name, err)
 		}
 	}
 }

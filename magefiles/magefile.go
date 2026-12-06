@@ -55,7 +55,7 @@ func finish(start time.Time, err error) {
 
 // Sandbox manages the ephemeral, no-auth, multi-user sandbox.
 //
-//	mage sandbox up|down|reload|reset|status|logs|adduser <h>|rmuser <h>|agent <h>|users|perf|fixture
+//	mage sandbox up|down|reload|reset|destroy|gc|status|logs|adduser <h>|rmuser <h>|agent <h>|users|perf|fixture
 func Sandbox() error { return withBoilerplate(sandbox) }
 
 // Dev manages the persistent dev environment (real dev GitHub App).

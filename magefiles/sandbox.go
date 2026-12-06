@@ -29,8 +29,11 @@ func sandbox(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if sub == "firstboot" {
+	switch sub {
+	case "firstboot":
 		return sandboxFirstBoot(ctx, root, rest)
+	case "gc":
+		return sandboxGC(ctx, root, rest)
 	}
 	p, err := resolveProfile("sandbox", root)
 	if err != nil {

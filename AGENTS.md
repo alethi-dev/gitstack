@@ -406,6 +406,12 @@ Local dev is driven by `mage` (see `magefiles/`). Install once with
   editing overlay. A server without dev auth ignores the variable.
 - Teardown: `mage sandbox destroy` stops the server and removes `dev/sandbox/`
   plus its gs auth profiles; run it before `gs worktree remove`.
+  `mage sandbox gc [--dry-run]` removes what sandboxes that are gone left
+  behind (databases, bucket prefixes, auth profiles, git credential
+  helpers): a port no worktree's env file names, with nothing listening
+  on it and no client on its database. Each sandbox database records its
+  env file, so a sandbox of another clone survives a gc run here once it
+  has been up since that record existed.
 - `mage sandbox firstboot` starts a self-host on its first boot, apart from
   the sandbox: empty database, no users, GitHub's local stand-in, so every
   page goes to the setup wizard. It prints the URL (localhost, for passkeys)

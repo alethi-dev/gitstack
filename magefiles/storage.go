@@ -195,9 +195,16 @@ func setEnvBlock(path, marker string, keys []string, lines [][2]string) error {
 }
 
 // ensureSandboxDB creates the sandbox's database on gitstack-pg; the
-// server makes its tables.
+// server makes its tables. It records the env file that owns the database
+// in the database's comment, so `mage sandbox gc` can tell a live
+// sandbox's database from an orphan's, even one from another clone.
 func ensureSandboxDB(ctx context.Context, p Profile) error {
-	return ensureDatabase(ctx, sandboxStorageDB(p))
+	if err := ensureDatabase(ctx, sandboxStorageDB(p)); err != nil {
+		return err
+	}
+	comment := "'" + strings.ReplaceAll(sandboxOwnerComment(p.EnvFile), "'", "''") + "'"
+	return docker(ctx, "exec", dbContainer, "psql", "-U", dbUser, "-d", dbUser, "-qc",
+		"COMMENT ON DATABASE "+sandboxStorageDB(p)+" IS "+comment)
 }
 
 // ensureDatabase creates the database name on gitstack-pg unless it is
