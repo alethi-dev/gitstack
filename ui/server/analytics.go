@@ -42,6 +42,8 @@ func (s *Server) page(next http.HandlerFunc) http.HandlerFunc {
 			if signedIn {
 				info.UserULID = u.ULID
 				info.UserHandle = u.Handle
+			} else {
+				info.Country = analytics.VisitorCountry(r)
 			}
 			ctx = views.WithAnalytics(ctx, info)
 		}

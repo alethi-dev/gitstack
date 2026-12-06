@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { highlight, stopTour } from "./index";
+import { highlight, startTour, stopTour } from "./index";
+import { registerTour } from "./registry";
 
 // jsdom has no ResizeObserver or scrollIntoView; frames are queued by hand so
 // a test can tell "scheduled" from "measured".
@@ -26,6 +27,7 @@ beforeEach(() => {
 
 afterEach(() => {
   stopTour();
+  delete window.gsEvents;
   document.body.replaceChildren();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -69,6 +71,31 @@ describe("ui-tour", () => {
     document.dispatchEvent(new Event("htmx:afterSwap"));
     expect(disconnect).not.toHaveBeenCalled();
     expect(document.querySelector("[data-ui-tour-host]")).not.toBeNull();
+  });
+
+  it("records which step a named tour was closed on, and whether it was the last", async () => {
+    const target = document.createElement("div");
+    target.id = "tour-target";
+    document.body.append(target);
+    registerTour({
+      id: "test-tour",
+      steps: [
+        { target: "#tour-target", body: "one" },
+        { target: "#tour-target", body: "two" },
+      ],
+    });
+    startTour("test-tour");
+    await new Promise((r) => setTimeout(r, 150));
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(window.gsEvents).toEqual([
+      ["tour_closed", { tour: "test-tour", step: 0, steps: 2, finished: false }],
+    ]);
+  });
+
+  it("records nothing for a highlight that isn't a tour", async () => {
+    await highlightTarget();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(window.gsEvents).toBeUndefined();
   });
 
   it("measures the target at most once per frame while scrolling", async () => {

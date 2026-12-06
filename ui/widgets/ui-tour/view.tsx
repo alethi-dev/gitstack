@@ -39,13 +39,15 @@ export interface TourProps {
   steps: TourStep[];
   // chapters names the steps' chapters (TourStep.chapter indexes it).
   chapters?: string[];
-  onClose: () => void;
+  // onClose gets the step the card showed when the visitor closed it, and
+  // whether that was the last one (the tour_closed event, index.ts).
+  onClose: (at: { step: number; finished: boolean }) => void;
   startAt?: number;
   tourId: string;
 }
 
 export function Tour(props: TourProps) {
-  const { steps, onClose } = props;
+  const { steps } = props;
 
   const { index, next, back } = makeDriver(steps.length, props.startAt ?? 0);
   // shown is the step the card shows, and ready whether it is on screen.
@@ -198,7 +200,7 @@ export function Tour(props: TourProps) {
             if (i < steps.length - 1) {
               next();
             } else {
-              onClose();
+              close();
             }
           }
           return;
@@ -240,9 +242,10 @@ export function Tour(props: TourProps) {
 
   const isLast = () => shown() === steps.length - 1;
   const isFirst = () => shown() === 0;
+  const close = () => props.onClose({ step: Math.max(shown(), 0), finished: isLast() });
   const advance = () => {
     if (!ready()) return;
-    if (isLast()) onClose();
+    if (isLast()) close();
     else next();
   };
   const retreat = () => {
@@ -252,7 +255,7 @@ export function Tour(props: TourProps) {
   // Keyboard navigation.
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape") {
-      onClose();
+      close();
     } else if (e.key === "ArrowRight") {
       advance();
     } else if (e.key === "ArrowLeft") {
@@ -296,7 +299,7 @@ export function Tour(props: TourProps) {
         <div
           class="fixed inset-0 bg-black/55 transition-opacity duration-200"
           style={{ "z-index": String(Z_COACH - 1), opacity: ready() ? "1" : "0" }}
-          onClick={onClose}
+          onClick={close}
           aria-hidden="true"
         />
       </Show>
@@ -327,7 +330,7 @@ export function Tour(props: TourProps) {
             <button
               type="button"
               class="gs-btn gs-btn-ghost gs-btn-sm -mr-2 px-2"
-              onClick={onClose}
+              onClick={close}
               title="Close tour (Esc)"
               aria-label="Close tour"
             >
@@ -389,7 +392,7 @@ export function Tour(props: TourProps) {
             <button
               type="button"
               class="gs-btn gs-btn-ghost gs-btn-sm -ml-2 px-2 text-console-ink-50"
-              onClick={isLast() ? retreat : onClose}
+              onClick={isLast() ? retreat : close}
             >
               {isLast() ? "Back" : "Skip tour"}
             </button>
@@ -397,7 +400,7 @@ export function Tour(props: TourProps) {
             <Show
               when={!isLast()}
               fallback={
-                <button type="button" class="gs-btn gs-btn-secondary gs-btn-sm" onClick={onClose}>
+                <button type="button" class="gs-btn gs-btn-secondary gs-btn-sm" onClick={close}>
                   Done
                 </button>
               }

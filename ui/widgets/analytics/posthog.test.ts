@@ -1,17 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { init, identify, register, reset } = vi.hoisted(() => ({
+const { init, identify, register, reset, capture } = vi.hoisted(() => ({
   init: vi.fn(),
   identify: vi.fn(),
   register: vi.fn(),
   reset: vi.fn(),
+  capture: vi.fn(),
 }));
 vi.mock("posthog-js", () => ({
-  default: { init, identify, register, reset },
+  default: { init, identify, register, reset, capture },
 }));
 
 import { initAnalytics } from "./posthog";
 import { scrubEvent } from "./scrub";
+import { track } from "./track";
 
 function setHead(html: string) {
   document.head.innerHTML = html;
@@ -21,6 +23,7 @@ function setHead(html: string) {
 describe("initAnalytics", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    delete window.gsEvents;
   });
 
   it("does nothing without a posthog-key meta", () => {
@@ -113,11 +116,33 @@ describe("initAnalytics", () => {
     expect(event.properties.page_route).toBe("/{ns}/{repo}/reviews/{id}");
   });
 
-  it("uses PostHog's default persistence on console pages", () => {
-    setHead(`<meta name="posthog-key" content="phc_x"/>`);
+  it("uses PostHog's default persistence for signed-in visitors on console pages", () => {
+    setHead(`<meta name="posthog-key" content="phc_x"/><meta name="posthog-user" content="01H"/>`);
     initAnalytics();
     expect(init.mock.calls[0][1]).not.toHaveProperty("persistence");
     expect(init.mock.calls[0][1]).not.toHaveProperty("cookieless_mode");
+  });
+
+  it("hashes anonymous visitors on console pages too, so the demo and the site are one visitor", () => {
+    setHead(
+      `<meta name="posthog-key" content="phc_x"/><meta name="posthog-country" content="FR"/>`,
+    );
+    initAnalytics();
+    expect(init.mock.calls[0][1]).toMatchObject({
+      persistence: "memory",
+      cookieless_mode: "always",
+    });
+    expect(register).toHaveBeenCalledWith({ $geoip_country_code: "FR" });
+  });
+
+  it("sends events queued before PostHog loaded, then later ones as they happen", () => {
+    track("tour_started", { tour: "onboarding" });
+    setHead(`<meta name="posthog-key" content="phc_x"/>`);
+    initAnalytics();
+    expect(capture).toHaveBeenCalledWith("tour_started", { tour: "onboarding" });
+    track("email_subscribed", { list: "subscribers" });
+    expect(capture).toHaveBeenCalledWith("email_subscribed", { list: "subscribers" });
+    expect(capture).toHaveBeenCalledTimes(2);
   });
 
   it("registers the server build as the app_build super property", () => {

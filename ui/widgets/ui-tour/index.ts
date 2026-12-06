@@ -11,6 +11,7 @@ import { render } from "solid-js/web";
 import { Tour } from "./view";
 import { getTour } from "./registry";
 import { createAutoplay } from "./autoplay";
+import { track } from "../analytics/track";
 import type { TourStep, Placement, Tour as TourDef } from "./types";
 
 // Importing the tour catalog runs its registerTour() side effects, so any tour
@@ -65,7 +66,17 @@ function mountTour(steps: TourStep[], startAt = 0, tourId = "") {
         chapters: def?.chapters,
         startAt,
         tourId,
-        onClose: closeTour,
+        onClose: (at) => {
+          if (tourId) {
+            track("tour_closed", {
+              tour: tourId,
+              step: at.step,
+              steps: steps.length,
+              finished: at.finished,
+            });
+          }
+          closeTour();
+        },
       }),
     el,
   );
@@ -166,7 +177,12 @@ if (typeof window !== "undefined") {
     } else if (rawChapter != null && def?.autoplay) {
       opts = { startAt: chapterStartStep(def, Math.max(0, parseInt(rawChapter, 10) || 0)) };
     }
-    const launch = () => startTour(tourId, opts);
+    const launch = () => {
+      // A tour that hops pages reloads with ?step=; only the first page
+      // counts as a start.
+      if (rawStep == null && def) track("tour_started", { tour: tourId });
+      startTour(tourId, opts);
+    };
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", launch, { once: true });
     } else {

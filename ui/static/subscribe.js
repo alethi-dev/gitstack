@@ -83,6 +83,12 @@
             button.hidden = true;
             if (done) done.hidden = false;
             form.setAttribute("data-success", "true");
+            // For the site funnel (ui/widgets/analytics/track.ts); the
+            // address itself never goes to analytics.
+            (window.gsEvents = window.gsEvents || []).push([
+              "email_subscribed",
+              { list: body.list || "", source: body.source || "" },
+            ]);
           });
       })
       .catch(function (err) {

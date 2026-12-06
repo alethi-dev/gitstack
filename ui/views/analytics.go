@@ -11,7 +11,7 @@ type AnalyticsInfo struct {
 	UserULID   string // empty for anonymous requests
 	UserHandle string
 	Route      string // matched chi route pattern, so events group by page
-	Country    string // anonymous site visitors' country code, for cookieless events
+	Country    string // anonymous visitors' country code, for cookieless events
 }
 
 type analyticsCtxKey struct{}
