@@ -66,8 +66,8 @@ var groups = []group{
 	}},
 	{"db", "Local Postgres (postgres:17 container gitstack-pg under Colima docker) for the storage core tests.", []sub{
 		{"up", "", "start the container on 127.0.0.1:5432, creating it and its volume on first use"},
-		{"down", "", "stop and remove the container, keeping its volume"},
-		{"reset", "", "remove the container and its volume, then start a fresh one"},
+		{"down", "[--force]", "stop and remove the container, keeping its volume; refuses while other worktrees' tests or sandboxes are connected unless --force"},
+		{"reset", "[--force]", "remove the container and its volume, then start a fresh one; refuses as down does"},
 	}},
 	{"minio", "Local S3 (MinIO container gitstack-minio under Colima docker) for the S3 backend's tests.", []sub{
 		{"up", "", "start the container on 127.0.0.1:9000, creating it and its volume on first use"},

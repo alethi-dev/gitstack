@@ -193,7 +193,10 @@ rules live in `changelog/changelog.go`; `go test ./changelog/` enforces them.
   touches review data need Postgres: `mage db up` starts a `postgres:17`
   container (`gitstack-pg`) under the owner's Colima docker (run it outside
   the agent sandbox). Each test package makes a database of its own on it;
-  `GITSTACK_TEST_DATABASE_URL` points tests elsewhere. CI runs the same
+  `GITSTACK_TEST_DATABASE_URL` points tests elsewhere. Every worktree
+  shares the container, so `mage db down` and `mage db reset` refuse while
+  clients other than this worktree's own sandbox are connected; never pass
+  `--force` to fix your own database. CI runs the same
   image as a service container (`.github/workflows/ci.yml`). Colima's clock stops while the Mac sleeps
   and jumps ahead on wake, so a storage test refused with a lease
   that "expired <minutes> ago by the database's clock" in a run spanning a sleep
