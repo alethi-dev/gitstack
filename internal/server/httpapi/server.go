@@ -563,6 +563,10 @@ type Server struct {
 	// server misses is cheap: at most one extra run.
 	checksStarted *ttlstore.Memory[time.Time]
 
+	// checksNotify gathers each repo's check changes for one
+	// checks.updated (publishChecksUpdated).
+	checksNotify checksNotifier
+
 	// sharedState is the backend of the sign-in state every server
 	// shares (WithSharedState); nil keeps it in memory.
 	sharedState *ttlstore.Postgres

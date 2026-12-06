@@ -3,6 +3,9 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"slices"
+	"sync"
+	"time"
 
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/server/events"
@@ -49,18 +52,80 @@ func (s *Server) publishReviewEventOnBranch(repo gitserver.RepoID, branch, revie
 	s.bus.Publish(events.Event{Name: eventName, Payload: body}, topics...)
 }
 
+// checksNotifyDelay is how long publishChecksUpdated gathers a repo's check
+// changes before it publishes them: a CI run reports many checks within a
+// second, and every open page answers each checks.updated with a request.
+const checksNotifyDelay = 250 * time.Millisecond
+
+// checksNotifier holds each repo's check changes not yet published, by
+// "<ns>/<name>". It is this server's own: each server folds the changes
+// it records, and the bus carries the one event it publishes to the
+// others.
+type checksNotifier struct {
+	mu      sync.Mutex
+	pending map[string]*pendingChecks
+}
+
+// pendingChecks is one repo's gathered commits, in the order they came.
+type pendingChecks struct {
+	ctx  context.Context
+	shas []string
+}
+
 // publishChecksUpdated tells subscribers that CI results changed for the
 // given commits. A check names a commit, not a review, so it goes to the repo
-// topic (the stacks page) and to the branch topic of every stack with an open
-// review at one of those commits, which every review page on that stack
-// subscribes to. Non-blocking and best-effort: a failed review lookup still
-// reaches the repo topic, and a repo that is not registered publishes
-// nothing.
+// topic (the stacks page, the repo home) and to the branch topic of every
+// stack with an open review at one of those commits, which every review page
+// and the stack overview subscribe to. Every path that changes a check
+// (a result, a request, its cancel or deadline) calls it.
+//
+// The changes of one repo within checksNotifyDelay go out as one event
+// naming all their commits. Non-blocking and best-effort: a failed review
+// lookup still reaches the repo topic, and a repo that is not registered
+// publishes nothing.
 func (s *Server) publishChecksUpdated(ctx context.Context, ns, name string, commitSHAs ...string) {
 	repoQual := repoQualFromRec(ns, name)
 	if s.bus == nil || repoQual == "" || len(commitSHAs) == 0 {
 		return
 	}
+	n := &s.checksNotify
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	p := n.pending[repoQual]
+	if p == nil {
+		if n.pending == nil {
+			n.pending = map[string]*pendingChecks{}
+		}
+		p = &pendingChecks{ctx: context.WithoutCancel(ctx)}
+		n.pending[repoQual] = p
+		time.AfterFunc(checksNotifyDelay, func() { s.flushChecksUpdated(ns, name) })
+	}
+	for _, sha := range commitSHAs {
+		if !slices.Contains(p.shas, sha) {
+			p.shas = append(p.shas, sha)
+		}
+	}
+}
+
+// flushChecksUpdated publishes what publishChecksUpdated gathered for
+// ns/name.
+func (s *Server) flushChecksUpdated(ns, name string) {
+	n := &s.checksNotify
+	n.mu.Lock()
+	p := n.pending[ns+"/"+name]
+	delete(n.pending, ns+"/"+name)
+	n.mu.Unlock()
+	if p == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(p.ctx, 10*time.Second)
+	defer cancel()
+	s.sendChecksUpdated(ctx, ns, name, p.shas)
+}
+
+// sendChecksUpdated publishes one checks.updated for commitSHAs of ns/name.
+func (s *Server) sendChecksUpdated(ctx context.Context, ns, name string, commitSHAs []string) {
+	repoQual := repoQualFromRec(ns, name)
 	body, err := json.Marshal(map[string]any{"commit_shas": commitSHAs})
 	if err != nil {
 		return

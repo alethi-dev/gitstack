@@ -90,6 +90,8 @@ func (s *Server) RequestChecks(ctx context.Context, rec *registry.Repo, builderI
 		return cirequests.CheckRequest{}, err
 	}
 	s.wakeCIDelivery()
+	// Its checks now read as asked for.
+	s.publishChecksUpdated(ctx, rec.Namespace, rec.Name, r.SHA)
 	return r, nil
 }
 
@@ -129,7 +131,16 @@ func (s *Server) CancelChecks(ctx context.Context, id string) (cirequests.CheckR
 		// while it waited for the mirror.
 		s.dropGitHubCheckRef(ctx, r)
 	}
+	s.publishRequestChecks(ctx, r)
 	return r, nil
+}
+
+// publishRequestChecks tells r's pages that its checks changed
+// (publishChecksUpdated).
+func (s *Server) publishRequestChecks(ctx context.Context, r cirequests.CheckRequest) {
+	if rec, ok := s.repoByID(ctx, r.RepoID); ok {
+		s.publishChecksUpdated(ctx, rec.Namespace, rec.Name, r.SHA)
+	}
 }
 
 // deliverCheckRequests sends every due check request and cancel it can
@@ -219,6 +230,9 @@ func (s *Server) deliverCheckRequest(ctx context.Context, r cirequests.CheckRequ
 	}
 	if err != nil {
 		_ = s.ciRequests.RetryCheckRequest(ctx, r, err, final)
+		if final {
+			s.publishRequestChecks(ctx, r)
+		}
 		return err
 	}
 	req := s.connectCheckRequest(ctx, rec, r)
@@ -227,8 +241,12 @@ func (s *Server) deliverCheckRequest(ctx context.Context, r cirequests.CheckRequ
 	if err != nil {
 		s.noteConnectorErr(ctx, in, err)
 		var ce *connect.Error
-		if rerr := s.ciRequests.RetryCheckRequest(ctx, r, err, errors.As(err, &ce) && ce.Broken); rerr != nil {
+		final := errors.As(err, &ce) && ce.Broken
+		if rerr := s.ciRequests.RetryCheckRequest(ctx, r, err, final); rerr != nil {
 			log.WarnContext(ctx, "ci: record a failed check request", "request", r.ID, "err", rerr)
+		}
+		if final {
+			s.publishChecksUpdated(ctx, rec.Namespace, rec.Name, r.SHA)
 		}
 		log.WarnContext(ctx, "ci: deliver a check request", "repo", rec.QualifiedName(), "builder", in.Name,
 			"request", r.ID, "attempt", r.Attempt, "err", err)
@@ -517,6 +535,7 @@ func (s *Server) expireCheckRequests(ctx context.Context, now time.Time) {
 				log.WarnContext(ctx, "ci: mark a check request expired", "request", r.ID, "err", err)
 				return
 			}
+			s.publishRequestChecks(ctx, r)
 		}
 		if len(batch) < checkDeadlineBatch {
 			return
