@@ -387,6 +387,14 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* Where a landed check's result ran when it is not this commit (a lower
+     review's batch check, run on the land's top tip), under its name. */
+  .page-review .rv-check-row .carried {
+    grid-column: 2 / -1;
+    color: var(--color-console-ink-50);
+    font-size: 11px;
+    line-height: 1.4;
+  }
   /* A check's reason (the CLA check's), under its name. */
   .page-review .rv-check-row .detail {
     grid-column: 2 / -1;

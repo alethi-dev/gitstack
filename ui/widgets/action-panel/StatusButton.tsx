@@ -59,7 +59,9 @@ const STATE_WORD: Record<CheckRow["state"], string> = {
 // missingWord, when set, is what a check that has not reported reads as
 // instead ("not run", "cancelled" on a contributor's lane). Each row names
 // the builder it is pinned to; an advisory check never gates, so its
-// failure is amber. rerun is an errored check's Rerun, null for none.
+// failure is amber. A landed check whose result ran on another commit (a
+// lower review's batch check, run on the land's top tip) names that tip.
+// rerun is an errored check's Rerun, null for none.
 function CheckRows(props: {
   rows: CheckRow[];
   missingWord?: string;
@@ -92,6 +94,13 @@ function CheckRows(props: {
             <span class="state">{word(c.state)}</span>
             <Show when={c.detail}>
               <span class="detail">{c.detail}</span>
+            </Show>
+            <Show when={c.carried_from}>
+              {(sha) => (
+                <span class="carried">
+                  ran on {c.carried_review ? `${c.carried_review} tip` : "tip"} {sha().slice(0, 7)}
+                </span>
+              )}
             </Show>
             <Show when={c.summary}>
               <span class="summary" title={c.summary}>
@@ -487,8 +496,9 @@ export function StatusButton(props: LandGatesProps) {
 // overview's card for each review, which passes no actions.
 export function LandGates(props: LandGatesProps) {
   const s = () => props.status;
-  // A group's rows show only while something in it is not passing.
-  const settled = (rows: CheckRow[]) => rows.every((r) => r.state === "passing");
+  // A group's rows show only while something in it is not passing, or a
+  // landed check's result ran on another commit, which its row names.
+  const settled = (rows: CheckRow[]) => rows.every((r) => r.state === "passing" && !r.carried_from);
   // Which rows are open, by row id: kept across live re-renders.
   const [opened, setOpened] = createSignal<Record<string, boolean>>({});
   const isOpen = (id: string) => opened()[id] === true;

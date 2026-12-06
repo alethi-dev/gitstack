@@ -121,6 +121,42 @@ describe("StatusButton, a check's summary", () => {
   });
 });
 
+describe("StatusButton, a landed check carried from the land's top tip", () => {
+  it("names the review and tip the result ran on, and nothing on its own result", () => {
+    const status = reviewStatus(
+      {
+        review_id: "R7",
+        status: "landed",
+        checks: {
+          state: "success",
+          required: [
+            {
+              name: "test",
+              state: "passing",
+              builder: "ci",
+              carried_from: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+              carried_review: "R8",
+            },
+            { name: "lint", state: "passing", builder: "ci" },
+          ],
+          optional: [],
+        },
+      } as unknown as AggregateReview,
+      {} as Capabilities,
+      "R7",
+    );
+    const pop = render(() => (
+      <StatusButton status={status} people={[]} personAction={() => null} busy={false} />
+    )).container;
+    expect(pop.querySelector('[data-testid="gate-checks"] .n')?.textContent).toBe("2 of 2 passing");
+    // Every check passed, yet the rows show, since one ran elsewhere.
+    const row = pop.querySelector('[data-check="test"]');
+    expect(row?.querySelector(".state")?.textContent).toBe("passing");
+    expect(row?.querySelector(".carried")?.textContent).toBe("ran on R8 tip 1a2b3c4");
+    expect(pop.querySelector('[data-check="lint"] .carried')).toBeNull();
+  });
+});
+
 describe("StatusButton, the landing policy's rows", () => {
   const blocked = (needs: PolicyNeed[]) => ({
     approval: {
