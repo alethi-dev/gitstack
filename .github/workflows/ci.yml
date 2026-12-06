@@ -534,7 +534,7 @@ jobs:
         if: ${{ !cancelled() && github.event_name == 'schedule' }}
         run: bash .github/git-probes.sh --newer
 
-  # Deliberately non-blocking (not in .gitstack/policy.toml [checks]): a new upstream
+  # Deliberately non-blocking (no check() in .gitstack/policy.star): a new upstream
   # advisory must not wedge landing. Scheduled + on-demand only, never per push.
   # On demand means a manual run on main: GitStack starts this workflow on a
   # review branch when a land needs checks (policy.toml [checks] dispatch), and
