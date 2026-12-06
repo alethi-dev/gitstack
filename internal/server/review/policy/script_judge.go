@@ -329,13 +329,18 @@ func (j *scriptJudge) count(by []policyscript.Group) int {
 	return n
 }
 
-// available counts the approvers other than the authors with no active
-// LGTM who could still give one that counts for by: whether it would be a
-// human's or an agent's is unknown, so HUMANS and AGENTS admit anyone.
+// available counts the approvers other than the authors, and other than
+// those count already counted, who could still give an LGTM that counts for
+// by: whether it would be a human's or an agent's is unknown, so HUMANS and
+// AGENTS admit anyone. An LGTM that doesn't count (an agent's where HUMANS
+// is asked) leaves its reviewer available: they can give it again.
 func (j *scriptJudge) available(by []policyscript.Group) int {
 	n := 0
 	for _, ulid := range Approvers(j.in.Repo, j.in.OrgMembers) {
-		if containsULID(j.authors, ulid) || j.in.LGTMs[ulid].Status == "active" {
+		if containsULID(j.authors, ulid) {
+			continue
+		}
+		if l, ok := j.in.LGTMs[ulid]; ok && l.Status == "active" && l.ClientKind != clientKindSystem && j.inGroups(by, ulid, &l) {
 			continue
 		}
 		if j.inGroups(by, ulid, nil) {

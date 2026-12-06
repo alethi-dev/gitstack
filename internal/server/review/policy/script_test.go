@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/policyscript"
+	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/projection"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
@@ -132,6 +133,39 @@ func TestEvaluateApprovalsScript(t *testing.T) {
 			}
 			if st.Approved() != (tt.code == "") {
 				t.Fatalf("Approved = %v with code %q", st.Approved(), st.Code)
+			}
+		})
+	}
+}
+
+// An approver whose LGTM doesn't count for a requirement can still give
+// one that does: the owner who approved from an agent token can approve
+// again as a person, so a review that needs a human's LGTM is not
+// unmeetable while they are the only other approver.
+func TestScriptUnmeetableCountsUncountedLGTMs(t *testing.T) {
+	repo := &registry.Repo{OwnerULID: "owner", WriteCollabs: []string{"author"}}
+	for _, tt := range []struct {
+		name   string
+		reqs   string
+		lgtm   projection.LGTM
+		unmeet bool
+	}{
+		{"an agent's LGTM, HUMANS asked", "lgtms(1, by = HUMANS)", lg("agent"), false},
+		{"a person's LGTM, AGENTS asked", "lgtms(1, by = AGENTS)", lg("human"), false},
+		{"a counted LGTM, a second asked", "lgtms(2)", lg("human"), true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := fileWith(t, "", scriptOf(tt.reqs))
+			rev := &store.Review{ReviewID: "R1", AuthorULID: "author", BaseBranch: "main", BranchName: "fix"}
+			in := judgeInput(f, rev, map[string]projection.LGTM{"owner": tt.lgtm})
+			in.Repo = repo
+			in.ScriptPaths = func() ([]string, error) { return nil, nil }
+			st, err := EvaluateApprovals(f, in, &Approver{ULID: "author"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if st.Approved() || st.Unmeetable != tt.unmeet {
+				t.Fatalf("approved %v unmeetable %v; want unapproved, unmeetable %v (%+v)", st.Approved(), st.Unmeetable, tt.unmeet, st)
 			}
 		})
 	}
