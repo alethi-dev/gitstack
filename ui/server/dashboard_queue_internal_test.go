@@ -656,6 +656,36 @@ func TestDashboardStreamCoversRepoTable(t *testing.T) {
 	}
 }
 
+// TestByLastPushPutsTheTableTopFirst: the stream's cap keeps the head of
+// its list, so the list leads with the repos the Repositories table shows
+// first by default, newest push first, with unknown push times last.
+func TestByLastPushPutsTheTableTopFirst(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	repos := []registry.Repo{
+		{Namespace: "a", Name: "old"},
+		{Namespace: "b", Name: "nofacts"},
+		{Namespace: "c", Name: "newest"},
+		{Namespace: "d", Name: "never"},
+		{Namespace: "e", Name: "mid"},
+		{Namespace: "f", Name: "tied"},
+	}
+	facts := map[string]*repoFacts{
+		"a/old":    {LastPush: now.Add(-3 * time.Hour)},
+		"c/newest": {LastPush: now.Add(-time.Minute)},
+		"d/never":  {},
+		"e/mid":    {LastPush: now.Add(-time.Hour)},
+		"f/tied":   {LastPush: now.Add(-time.Hour)},
+	}
+	var got []string
+	for _, r := range byLastPush(repos, facts) {
+		got = append(got, r.QualifiedName())
+	}
+	if want := "c/newest,e/mid,f/tied,a/old,b/nofacts,d/never"; strings.Join(got, ",") != want {
+		t.Fatalf("order = %s; want %s", strings.Join(got, ","), want)
+	}
+}
+
 // TestDashboardEvaluationReadsGit runs the queue over a real bare repo: a
 // two-review stack with one commit pushed above it, owned by the viewer.
 func TestDashboardEvaluationReadsGit(t *testing.T) {

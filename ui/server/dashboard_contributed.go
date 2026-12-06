@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"sort"
+	"time"
 
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
@@ -66,11 +68,30 @@ func dashboardWorkRepos(all []registry.Repo, viewer *users.User, namespaces []da
 // dashboardStreamRepos is the viewer's dashboardWorkRepos, read as their
 // dashboard reads them: the repos their own event stream follows
 // (Options.InstallDashboardRepos), so a row the Reviews view shows can
-// follow its checks.
+// follow its checks. They come newest push first (byLastPush), the
+// Repositories table's default order, so a viewer past the stream's cap
+// still hears the repos at the top of their table.
 func (s *Server) dashboardStreamRepos(ctx context.Context, viewer *users.User) []registry.Repo {
 	if viewer == nil {
 		return nil
 	}
 	all := s.sortedHydratedRepos(ctx)
-	return dashboardWorkRepos(all, viewer, s.dashboardNamespaces(ctx, viewer), s.contributedRepos(ctx, all, viewer))
+	work := dashboardWorkRepos(all, viewer, s.dashboardNamespaces(ctx, viewer), s.contributedRepos(ctx, all, viewer))
+	return byLastPush(work, s.loadRepoFactsAll(ctx, work))
+}
+
+// byLastPush orders repos newest push first, as the Repositories table
+// sorts by default: a repo with no push time (no facts, or no branches)
+// goes last, and ties keep the order they came in.
+func byLastPush(repos []registry.Repo, facts map[string]*repoFacts) []registry.Repo {
+	pushed := func(r *registry.Repo) time.Time {
+		if f := facts[r.QualifiedName()]; f != nil {
+			return f.LastPush
+		}
+		return time.Time{}
+	}
+	sort.SliceStable(repos, func(i, j int) bool {
+		return pushed(&repos[i]).After(pushed(&repos[j]))
+	})
+	return repos
 }

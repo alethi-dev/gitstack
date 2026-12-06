@@ -10,9 +10,9 @@ import (
 
 // maxUserEventRepos bounds the repos one viewer's stream follows. The
 // dashboard's own list has no bound, so a viewer in more repos than this
-// hears only the first this many, in the dashboard's order (hello says
-// "capped"); each repo is one topic on the bus for as long as the page
-// stays open.
+// hears only the first this many, in the dashboard's order, which puts the
+// newest push first (hello says "capped"); each repo is one topic on the
+// bus for as long as the page stays open.
 const maxUserEventRepos = 100
 
 // handleMeEvents serves GET /api/v1/me/events: one stream on the repo
