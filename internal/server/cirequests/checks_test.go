@@ -182,3 +182,28 @@ func TestCheckRequestLimitsAndLookups(t *testing.T) {
 		t.Fatal("not sent after a try")
 	}
 }
+
+func TestLastDelivery(t *testing.T) {
+	ctx := context.Background()
+	s, now, repoID := seed(t)
+	if _, ok, err := s.LastDelivery(ctx, "01BK"); ok || err != nil {
+		t.Fatalf("before any delivery = %v %v", ok, err)
+	}
+	r, _ := s.EnqueueCheckRequest(ctx, reviewRequest(repoID))
+	claimed, _, _ := s.ClaimCheckRequest(ctx, r.ID)
+	if err := s.RetryCheckRequest(ctx, claimed, errors.New("connection refused"), false); err != nil {
+		t.Fatal(err)
+	}
+	d, ok, err := s.LastDelivery(ctx, "01BK")
+	if err != nil || !ok || !d.Failed || d.Error != "connection refused" || !d.At.Equal(*now) {
+		t.Fatalf("after a failure = %+v %v %v", d, ok, err)
+	}
+	*now = now.Add(time.Hour)
+	_, _, _ = s.ClaimCheckRequest(ctx, r.ID)
+	if err := s.FinishCheckRequest(ctx, r.ID, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if d, _, _ := s.LastDelivery(ctx, "01BK"); d.Failed || !d.At.Equal(*now) {
+		t.Fatalf("after a send = %+v", d)
+	}
+}

@@ -186,4 +186,19 @@ func TestActionsCheckRunAnswersItsRequest(t *testing.T) {
 	if err != nil || !ok || res.Outcome != checks.OutcomePass || res.ExternalID != "2000" || res.IntegrationID != id {
 		t.Fatalf("result = %+v %v %v", res, ok, err)
 	}
+	// What review(r) reads: the newest request's result, per check.
+	read, err := c.srv.ReviewCheckResults(ctx, rec, "R7", main, nil)
+	if err != nil || len(read) != 1 || read["triage"].State != "done" || read["triage"].Outcome != "pass" {
+		t.Fatalf("review check results = %+v %v", read, err)
+	}
+	if _, err := c.srv.RequestChecks(ctx, rec, id, connect.Target{Kind: connect.TargetReview, Review: "R7", SHA: main, Stack: "dana/x"},
+		[]connect.CheckSpec{{Name: "triage"}}); err != nil {
+		t.Fatal(err)
+	}
+	if read, _ := c.srv.ReviewCheckResults(ctx, rec, "R7", main, nil); read["triage"].State != "requested" {
+		t.Fatalf("after a new request = %+v", read)
+	}
+	if read, _ := c.srv.ReviewCheckResults(ctx, rec, "R7", "0000", nil); len(read) != 0 {
+		t.Fatalf("another tip = %+v", read)
+	}
 }

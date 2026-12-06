@@ -172,7 +172,7 @@ evaluation asked for, and reads as `state = "none"` until requested:
 | `state` | `none`, `requested`, `running`, `done`, `error` (the builder broke or timed out), `cancelled` |
 | `outcome` | `pass`, `fail` or `skipped` once `done`; empty before |
 | `labels` | Declared labels the builder reported |
-| `findings` | Each with `key`, `severity` (`high`, `medium`, `low`), `path`, `line`, `message`, `detail`, `dismissed`, `dismissed_by` (`.handle`, `.agent`), `dismissed_reason` |
+| `findings` | Each with `key`, `severity` (`high`, `medium`, `low`), `path`, `line`, `message`, `detail`, `dismissed`, `dismissed_by` (`.handle`, `.agent`), `dismissed_as` (`false_positive`, `accepted_risk`, `fixed_elsewhere`), `dismissed_reason` |
 | `summary`, `url` | One line, and a link to the full run |
 
 Batch checks are not readable. Their result belongs to the ready line's

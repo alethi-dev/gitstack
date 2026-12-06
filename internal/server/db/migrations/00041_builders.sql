@@ -7,7 +7,8 @@
 -- refers to it, unique per repo among CI integrations; a CI integration
 -- from before builders is named after its kind ("buildkite", then
 -- "buildkite-2", ...). timeout_seconds is how long a builder has to
--- report the checks a request lists (default an hour).
+-- report the checks a request lists (by default an hour, 90 minutes for
+-- Buildkite, 20 minutes for a webhook).
 --
 -- check_requests holds one request per builder per target: a batch tip,
 -- a review's range, or a pushed ref. It lists the checks wanted (with the
@@ -40,6 +41,8 @@ FROM (
     FROM integrations WHERE job = 'ci'
 ) n
 WHERE i.id = n.id;
+UPDATE integrations SET timeout_seconds = CASE kind WHEN 'buildkite' THEN 5400 WHEN 'webhook' THEN 1200 ELSE 3600 END
+WHERE job = 'ci';
 -- backfill end
 
 CREATE UNIQUE INDEX integrations_builder_name ON integrations (repo_id, name) WHERE job = 'ci' AND name <> '';

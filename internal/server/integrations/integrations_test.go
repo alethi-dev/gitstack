@@ -320,7 +320,7 @@ func TestBuilderNamesAndTimeouts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Name != "buildkite" || got.Name != "buildkite-2" || first.Timeout != integrations.DefaultTimeout {
+	if first.Name != "buildkite" || got.Name != "buildkite-2" || first.Timeout != 90*time.Minute {
 		t.Fatalf("names %q %q, timeout %v", first.Name, got.Name, first.Timeout)
 	}
 	// A name another builder has is refused, on create and on rename.

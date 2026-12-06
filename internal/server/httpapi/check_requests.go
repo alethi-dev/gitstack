@@ -76,7 +76,7 @@ func (s *Server) RequestChecks(ctx context.Context, rec *registry.Repo, builderI
 	}
 	timeout := in.Timeout
 	if timeout == 0 {
-		timeout = integrations.DefaultTimeout
+		timeout = integrations.DefaultTimeoutFor(in.Kind)
 	}
 	r, err := s.ciRequests.EnqueueCheckRequest(ctx, cirequests.CheckRequest{RepoID: rec.ID, IntegrationID: in.ID, Target: target.Kind,
 		Ref: ref, Before: target.Before, SHA: target.SHA, Base: target.Base, ReviewID: target.Review, Stack: target.Stack,

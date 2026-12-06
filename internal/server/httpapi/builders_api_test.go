@@ -3,9 +3,15 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/server/cirequests"
+	"github.com/alethi-dev/gitstack/internal/server/connect"
 	"github.com/alethi-dev/gitstack/internal/server/connect/webhook"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 )
@@ -70,7 +76,7 @@ func TestBuildersAPI(t *testing.T) {
 	status, got = c.do(t, "POST", "test-token", base, map[string]any{"name": "bk", "kind": "buildkite",
 		"settings": map[string]string{"organization": "acme", "pipeline": "api", "api_token": "bkua_test"}})
 	if status != 201 || !strings.HasPrefix(got["builder"].(map[string]any)["webhook_url"].(string), "https://gitstack.test/hooks/buildkite/") ||
-		got["builder"].(map[string]any)["timeout_minutes"] != float64(60) {
+		got["builder"].(map[string]any)["timeout_minutes"] != float64(90) {
 		t.Fatalf("buildkite create = %d %v", status, got)
 	}
 	if status, got := c.do(t, "POST", "test-token", base, map[string]any{"name": "bk", "kind": "webhook",
@@ -129,5 +135,105 @@ func TestBuildersAPI(t *testing.T) {
 	}
 	if rec, _ := c.srv.repos.Get(context.Background(), "tester", "demo"); rec.CIIntegrations != 2 {
 		t.Fatalf("CIIntegrations = %d, want 2", rec.CIIntegrations)
+	}
+}
+
+func TestChecksByBuilder(t *testing.T) {
+	t.Parallel()
+	src := []byte(`
+def review(r):
+    reqs = [check("triage", by = "triage-bot", per = "review"), check(name = "lint", by = "bk"), check("test", by = "bk")]
+    for n in ["a", "b"]:
+        reqs.append(check(n, by = "bk"))  # computed names are not seen
+    reqs.append(check("triage", by = "triage-bot"))
+    reqs.append(check("plain"))
+    return reqs
+`)
+	got := checksByBuilder(src)
+	if fmt.Sprint(got) != "map[bk:[lint test] triage-bot:[triage]]" {
+		t.Fatalf("checks by builder = %v", got)
+	}
+	if got := checksByBuilder([]byte("def review(r:\n")); got != nil {
+		t.Fatalf("a script that does not parse = %v", got)
+	}
+}
+
+func TestBuilderStatusTestAndUsedBy(t *testing.T) {
+	t.Parallel()
+	c := newCITestServer(t)
+	c.srv.WithCIRequests(cirequests.NewStore(c.db, c.db))
+	ctx := context.Background()
+	answer := 204
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-GitStack-Event") != "test" {
+			t.Errorf("event = %q", r.Header.Get("X-GitStack-Event"))
+		}
+		w.WriteHeader(answer)
+	}))
+	t.Cleanup(hook.Close)
+	c.srv.ciConnectors["webhook"] = webhook.CI{PublicURL: "https://gitstack.test", AllowPrivate: true, AllowLoopback: true}
+	const base = "/api/v1/repos/tester/demo/builders"
+	status, got := c.do(t, "POST", "test-token", base, map[string]any{"name": "triage-bot", "kind": "webhook",
+		"settings": map[string]string{"url": hook.URL + "/hook"}})
+	if status != 201 {
+		t.Fatalf("create = %d %v", status, got)
+	}
+	b := got["builder"].(map[string]any)
+	if b["delivery"] != "no_deliveries" || b["timeout_minutes"] != float64(20) || fmt.Sprint(b["used_by"]) != "[]" {
+		t.Fatalf("new webhook builder = %v", b)
+	}
+	c.connect(t) // a Buildkite builder, named "buildkite"
+
+	// The test delivery answers what the URL answered.
+	if status, got := c.do(t, "POST", "test-token", base+"/triage-bot/test", nil); status != 200 || got["ok"] != true || got["status"] != float64(204) {
+		t.Fatalf("test = %d %v", status, got)
+	}
+	answer = 500
+	if status, got := c.do(t, "POST", "test-token", base+"/triage-bot/test", nil); status != 200 || got["ok"] != false || got["status"] != float64(500) {
+		t.Fatalf("test of a failing URL = %d %v", status, got)
+	}
+	if status, _ := c.do(t, "POST", "dev2-token", base+"/triage-bot/test", nil); status != 403 {
+		t.Fatalf("reader test = %d, want 403", status)
+	}
+	if status, got := c.do(t, "POST", "test-token", base+"/buildkite/test", nil); status != 422 {
+		t.Fatalf("test of a Buildkite builder = %d %v", status, got)
+	}
+
+	// A delivery that failed shows with its error and time.
+	rec, _ := c.srv.repos.Get(ctx, "tester", "demo")
+	in, _ := c.srv.RepoBuilder(ctx, rec, "triage-bot")
+	r, err := c.srv.RequestChecks(ctx, rec, in.ID, connect.Target{Kind: connect.TargetBatch, SHA: testSHA, Stack: "x"}, []connect.CheckSpec{{Name: "triage"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimed, _, _ := c.srv.ciRequests.ClaimCheckRequest(ctx, r.ID)
+	if err := c.srv.ciRequests.RetryCheckRequest(ctx, claimed, errors.New("the builder answered 500"), false); err != nil {
+		t.Fatal(err)
+	}
+
+	// used_by reads the base branch's policy.star.
+	bare := registeredBare(t, c.srv, "tester", "demo")
+	baseSHA, _, _, _ := seedTwoCommits(t, bare)
+	main := commitFile(t, bare, baseSHA, ".gitstack/policy.star",
+		"def review(r):\n    return [check(\"triage\", by = \"triage-bot\", per = \"review\"), check(\"security\", by = \"triage-bot\")]\n")
+	mustUpdateRef(t, bare, "refs/heads/main", main)
+	status, list := c.do(t, "GET", "test-token", base, nil)
+	items, _ := list["builders"].([]any)
+	if status != 200 || len(items) != 2 {
+		t.Fatalf("list = %d %v", status, list)
+	}
+	for _, it := range items {
+		v := it.(map[string]any)
+		switch v["name"] {
+		case "triage-bot":
+			if v["delivery"] != "last_delivery_failed" || v["delivery_error"] != "the builder answered 500" || v["delivery_at"] == nil ||
+				fmt.Sprint(v["used_by"]) != "[security triage]" {
+				t.Errorf("triage-bot = %v", v)
+			}
+		case "buildkite":
+			if v["delivery"] != "no_deliveries" || fmt.Sprint(v["used_by"]) != "[]" {
+				t.Errorf("buildkite = %v", v)
+			}
+		}
 	}
 }

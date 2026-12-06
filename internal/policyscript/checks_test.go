@@ -16,7 +16,7 @@ func checksInput() Input {
 			State: CheckDone, Outcome: "pass", Labels: []string{"docs-only"},
 			Findings: []Finding{
 				{Key: "sqli:db/q.go:9f", Severity: "high", Path: "db/q.go", Line: 42, Message: "Query built from input", Detail: "use a parameter"},
-				{Key: "nit:a.go", Severity: "low", Message: "Nit", Dismissed: true, DismissedReason: "fine",
+				{Key: "nit:a.go", Severity: "low", Message: "Nit", Dismissed: true, DismissedAs: "accepted_risk", DismissedReason: "fine",
 					DismissedBy: &Author{Handle: "bob", Agent: true}},
 			},
 			Summary: "Docs only; one finding", URL: "https://ci.test/1",
@@ -41,6 +41,7 @@ func TestChecksFields(t *testing.T) {
 		{`str(r.checks["triage"].findings[0].dismissed_by)`, "None"},
 		{`str(r.checks["triage"].findings[1].dismissed)`, "True"},
 		{`r.checks["triage"].findings[1].dismissed_reason`, "fine"},
+		{`r.checks["triage"].findings[1].dismissed_as`, "accepted_risk"},
 		{`r.checks["triage"].findings[1].dismissed_by.handle`, "bob"},
 		{`str(r.checks["triage"].findings[1].dismissed_by.agent)`, "True"},
 		{`type(r.checks["triage"].findings[0])`, "finding"},

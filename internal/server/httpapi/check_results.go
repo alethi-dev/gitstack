@@ -12,6 +12,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/cirequests"
 	"github.com/alethi-dev/gitstack/internal/server/connect"
 	"github.com/alethi-dev/gitstack/internal/server/connect/githubactions"
+	"github.com/alethi-dev/gitstack/internal/server/findings"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -262,4 +263,67 @@ func (s *Server) recordActionsResult(ctx context.Context, ns, name string, ck gi
 		}
 		return
 	}
+}
+
+// maxReviewRequests caps the check requests ReviewCheckResults reads.
+const maxReviewRequests = 200
+
+// ReviewCheckResults is what review(r) reads as r.checks for review
+// reviewID of rec at tip sha: for each check a per-review request on sha
+// listed, the newest such request's result (findings.ScriptResult), its
+// findings' dismissals filled in (a dismissal applies while the flagged
+// line's text at sha is unchanged: LineReader). A check no request on sha
+// lists is absent (policyscript.CheckNone to the caller).
+func (s *Server) ReviewCheckResults(ctx context.Context, rec *registry.Repo, reviewID, sha string, handleOf func(ulid string) string) (map[string]policyscript.CheckResult, error) {
+	out := map[string]policyscript.CheckResult{}
+	if s.ciRequests == nil || s.checkResults() == nil || rec == nil {
+		return out, nil
+	}
+	reqs, err := s.ciRequests.CheckRequestsForReview(ctx, rec.ID, reviewID, maxReviewRequests)
+	if err != nil {
+		return nil, err
+	}
+	newest := map[string]cirequests.CheckRequest{}
+	var ids []string
+	for _, r := range reqs {
+		if r.SHA != sha {
+			continue
+		}
+		used := false
+		for _, c := range r.Checks {
+			if _, ok := newest[c.Name]; !ok {
+				newest[c.Name], used = r, true
+			}
+		}
+		if used {
+			ids = append(ids, r.ID)
+		}
+	}
+	if len(newest) == 0 {
+		return out, nil
+	}
+	results, err := s.checkResults().ResultsForRequests(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	var idx findings.Index
+	lines := s.LineReader(ctx, rec, sha)
+	if s.dismissals != nil {
+		ds, err := s.dismissals.ForReview(ctx, rec.ID, reviewID)
+		if err != nil {
+			return nil, err
+		}
+		idx = findings.NewIndex(ds)
+	}
+	for name, r := range newest {
+		var res checks.Result
+		found := false
+		for _, x := range results[r.ID] {
+			if x.CheckName == name {
+				res, found = x, true
+			}
+		}
+		out[name] = findings.ScriptResult(r, name, res, found, idx, handleOf, lines)
+	}
+	return out, nil
 }

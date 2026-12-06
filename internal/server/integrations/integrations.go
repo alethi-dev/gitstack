@@ -162,7 +162,7 @@ type Integration struct {
 	// integration an older server connected.
 	Name string
 	// Timeout is how long the builder has to report the checks a request
-	// lists; zero is DefaultTimeout.
+	// lists; zero is DefaultTimeoutFor its kind.
 	Timeout time.Duration
 }
 
@@ -181,11 +181,24 @@ type Token struct {
 }
 
 // Builder timeouts: how long a builder has to report a request's checks.
+// DefaultTimeout is for a kind DefaultTimeoutFor does not name.
 const (
 	DefaultTimeout = time.Hour
 	MinTimeout     = time.Minute
 	MaxTimeout     = 24 * time.Hour
 )
+
+// DefaultTimeoutFor is the timeout a new builder of kind gets: an hour for
+// GitHub Actions, 90 minutes for Buildkite, 20 minutes for a webhook.
+func DefaultTimeoutFor(kind string) time.Duration {
+	switch kind {
+	case "buildkite":
+		return 90 * time.Minute
+	case "webhook":
+		return 20 * time.Minute
+	}
+	return DefaultTimeout
+}
 
 // MaxNameLen caps a builder's name.
 const MaxNameLen = 32
@@ -284,14 +297,15 @@ func (s *Store) fromRow(r db.Integration) (Integration, error) {
 // Create adds in to its repo and returns it as stored, with a new ID. The
 // repo's CI integration count moves in the same transaction. A CI
 // integration with no Name gets the first free one of its kind ("webhook",
-// "webhook-2", ...), and one with no Timeout gets DefaultTimeout.
+// "webhook-2", ...), and one with no Timeout gets DefaultTimeoutFor its
+// kind.
 // ErrNameTaken when another CI integration of the repo has in.Name.
 func (s *Store) Create(ctx context.Context, in Integration) (Integration, error) {
 	if in.RepoID == "" || in.Kind == "" || in.Job == "" {
 		return Integration{}, fmt.Errorf("integrations: create needs a repo, kind and job")
 	}
 	if in.Timeout == 0 {
-		in.Timeout = DefaultTimeout
+		in.Timeout = DefaultTimeoutFor(in.Kind)
 	}
 	if in.Job == JobCI && in.Name == "" {
 		name, err := s.freeName(ctx, in.RepoID, in.Kind)

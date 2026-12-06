@@ -207,6 +207,35 @@ func (c CI) CancelChecks(ctx context.Context, in connect.Integration, req connec
 	return c.post(ctx, in, d.Event, d.Delivery, d)
 }
 
+// EventTest is a test delivery's event: an owner checking the builder's
+// URL and secret. It asks the builder to run nothing.
+const EventTest = "test"
+
+// TestDelivery is a test delivery's body.
+type TestDelivery struct {
+	Delivery string `json:"delivery"`
+	Event    string `json:"event"`
+	Repo     string `json:"repo"`
+	CloneURL string `json:"clone_url"`
+}
+
+// Test sends in's builder a signed test delivery (event "test") and
+// answers the HTTP status it answered; an error when it could not be
+// reached (or the URL is refused by the SSRF rules), whatever the status.
+func (c CI) Test(ctx context.Context, in connect.Integration, delivery string) (int, error) {
+	raw, err := json.Marshal(TestDelivery{Delivery: delivery, Event: EventTest, Repo: in.Repo.QualifiedName(),
+		CloneURL: strings.TrimRight(c.PublicURL, "/") + "/" + in.Repo.QualifiedName() + ".git"})
+	if err != nil {
+		return 0, err
+	}
+	res, err := c.sender().Post(ctx, Post{URL: in.Settings[SettingURL], Secret: in.Secrets[connect.WebhookSecret],
+		Event: EventTest, Delivery: delivery, Body: raw, Timeout: Timeout})
+	if err != nil {
+		return 0, err
+	}
+	return res.Status, nil
+}
+
 func (c CI) checksDelivery(in connect.Integration, req connect.CheckRequest, event string) ChecksDelivery {
 	cs := make([]connect.CheckSpec, 0, len(req.Checks))
 	for _, ch := range req.Checks {

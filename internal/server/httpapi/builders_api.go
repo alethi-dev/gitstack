@@ -17,6 +17,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	"github.com/alethi-dev/gitstack/internal/ulid"
 )
 
 // Builders (docs/design/2026-12-05-policy-star-checks.md, decision 6): a
@@ -30,6 +31,7 @@ import (
 //	POST   /api/v1/repos/{ns}/{name}/builders            {"name": "gha", "kind": "github", "settings": {"workflow": "ci.yml"}, "timeout_minutes": 60}
 //	PATCH  /api/v1/repos/{ns}/{name}/builders/{builder}  {"name": "...", "settings": {...}, "timeout_minutes": 30}
 //	DELETE /api/v1/repos/{ns}/{name}/builders/{builder}
+//	POST   /api/v1/repos/{ns}/{name}/builders/{builder}/test  (webhook builders: a signed test delivery)
 //
 // Creating one answers its signing secret (buildkite, webhook) and its
 // token, the only time they are shown; the integrations API's
@@ -39,6 +41,7 @@ func (s *Server) registerBuilderRoutes(r chi.Router) {
 	r.With(s.requireAuthPerm(authz.PermAdmin)).Post("/builders", s.handleBuildersCreate)
 	r.With(s.requireAuthPerm(authz.PermAdmin)).Patch("/builders/{builder}", s.handleBuildersUpdate)
 	r.With(s.requireAuthPerm(authz.PermAdmin)).Delete("/builders/{builder}", s.handleBuildersDelete)
+	r.With(s.requireAuthPerm(authz.PermAdmin)).Post("/builders/{builder}/test", s.handleBuildersTest)
 }
 
 // builderConnector is the connector a builder of kind runs on: the
@@ -65,7 +68,7 @@ type BuilderSpec struct {
 	// Settings are the connector's setup fields (connect.Field), secret
 	// ones included.
 	Settings map[string]string
-	// Timeout is zero for integrations.DefaultTimeout.
+	// Timeout is zero for integrations.DefaultTimeoutFor the kind.
 	Timeout time.Duration
 }
 
@@ -90,19 +93,37 @@ type BuilderView struct {
 	TimeoutMinutes int               `json:"timeout_minutes"`
 	Status         string            `json:"status"`
 	StatusDetail   string            `json:"status_detail,omitempty"`
-	LastEventAt    string            `json:"last_event_at,omitempty"`
-	WebhookURL     string            `json:"webhook_url,omitempty"`
-	TokenAt        string            `json:"token_created_at,omitempty"`
-	TokenUsedAt    string            `json:"token_last_used_at,omitempty"`
-	TokenScopes    []string          `json:"token_scopes,omitempty"`
-	CreatedAt      string            `json:"created_at"`
+	// Delivery is how GitStack's requests to the builder went: ok,
+	// no_deliveries or last_delivery_failed (with DeliveryError and
+	// DeliveryAt). Integration tokens never expire, so no status says a
+	// token did.
+	Delivery      string   `json:"delivery"`
+	DeliveryError string   `json:"delivery_error,omitempty"`
+	DeliveryAt    string   `json:"delivery_at,omitempty"`
+	LastEventAt   string   `json:"last_event_at,omitempty"`
+	WebhookURL    string   `json:"webhook_url,omitempty"`
+	TokenAt       string   `json:"token_created_at,omitempty"`
+	TokenUsedAt   string   `json:"token_last_used_at,omitempty"`
+	TokenScopes   []string `json:"token_scopes,omitempty"`
+	// UsedBy is the checks the base branch's policy.star asks this
+	// builder for (check(name, by = ...) with literal names), so a delete
+	// can say what it leaves without a runner.
+	UsedBy    []string `json:"used_by"`
+	CreatedAt string   `json:"created_at"`
 }
+
+// A builder's delivery statuses (BuilderView.Delivery).
+const (
+	deliveryOK     = "ok"
+	deliveryNone   = "no_deliveries"
+	deliveryFailed = "last_delivery_failed"
+)
 
 // builderView is in as an owner sees it.
 func (s *Server) builderView(ctx context.Context, ci connect.CI, in integrations.Integration) BuilderView {
 	timeout := in.Timeout
 	if timeout == 0 {
-		timeout = integrations.DefaultTimeout
+		timeout = integrations.DefaultTimeoutFor(in.Kind)
 	}
 	v := BuilderView{ID: in.ID, Name: in.Name, Kind: in.Kind, Label: ci.Label(), Remote: in.RemoteID, Settings: in.Settings,
 		TimeoutMinutes: int(timeout / time.Minute), Status: in.Status, StatusDetail: in.StatusDetail, LastEventAt: in.LastEventAt,
@@ -110,8 +131,18 @@ func (s *Server) builderView(ctx context.Context, ci connect.CI, in integrations
 	if v.Settings == nil {
 		v.Settings = map[string]string{}
 	}
+	v.UsedBy = []string{}
 	if hasOwnWebhook(in.Kind) {
 		v.WebhookURL = s.ciWebhookURL(in)
+	}
+	v.Delivery = deliveryNone
+	if s.ciRequests != nil {
+		if d, ok, err := s.ciRequests.LastDelivery(ctx, in.ID); err == nil && ok {
+			v.Delivery, v.DeliveryAt = deliveryOK, d.At.UTC().Format(time.RFC3339)
+			if d.Failed {
+				v.Delivery, v.DeliveryError = deliveryFailed, d.Error
+			}
+		}
 	}
 	if tok, ok, err := s.integrations.TokenOf(ctx, in.ID, integrations.TokenFetch); err == nil && ok {
 		v.TokenAt, v.TokenUsedAt, v.TokenScopes = tok.CreatedAt, tok.LastUsedAt, tok.Scopes
@@ -130,9 +161,14 @@ func (s *Server) Builders(ctx context.Context, rec *registry.Repo) ([]BuilderVie
 		return nil, err
 	}
 	out := make([]BuilderView, 0, len(all))
+	uses := s.builderUses(ctx, rec)
 	for _, in := range all {
 		if ci, ok := s.builderConnector(in.Kind); ok {
-			out = append(out, s.builderView(ctx, ci, in))
+			v := s.builderView(ctx, ci, in)
+			if names := uses[in.Name]; names != nil {
+				v.UsedBy = names
+			}
+			out = append(out, v)
 		}
 	}
 	return out, nil
@@ -451,4 +487,42 @@ func (s *Server) handleBuildersDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// builderTester sends a webhook builder a test delivery (webhook.CI).
+type builderTester interface {
+	Test(ctx context.Context, in connect.Integration, delivery string) (int, error)
+}
+
+// TestBuilder sends rec's webhook builder named name a signed test
+// delivery (event "test") and answers the status its URL answered, or why
+// it could not be reached. A builder of any other kind is refused.
+func (s *Server) TestBuilder(ctx context.Context, rec *registry.Repo, name string) (int, error) {
+	in, err := s.RepoBuilder(ctx, rec, name)
+	if err != nil {
+		return 0, err
+	}
+	ci, _ := s.ciConnector(in.Kind)
+	tester, ok := ci.(builderTester)
+	if in.Kind != kindWebhook || !ok {
+		return 0, builderErr(422, "not_testable", "Only a webhook builder takes a test delivery.", "")
+	}
+	delivery, err := ulid.New()
+	if err != nil {
+		return 0, err
+	}
+	return tester.Test(ctx, connectIntegration(*rec, in), delivery)
+}
+
+func (s *Server) handleBuildersTest(w http.ResponseWriter, r *http.Request) {
+	status, err := s.TestBuilder(r.Context(), ctxRepo(r), chi.URLParam(r, "builder"))
+	var ce *CIConnectError
+	switch {
+	case errors.As(err, &ce), errors.Is(err, integrations.ErrNotFound):
+		writeBuilderErr(w, r, err)
+	case err != nil:
+		writeJSON(w, 200, map[string]any{"ok": false, "error": err.Error()})
+	default:
+		writeJSON(w, 200, map[string]any{"ok": status/100 == 2, "status": status})
+	}
 }

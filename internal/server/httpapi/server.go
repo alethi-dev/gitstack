@@ -37,6 +37,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/errcount"
 	"github.com/alethi-dev/gitstack/internal/server/events"
 	"github.com/alethi-dev/gitstack/internal/server/feedback"
+	"github.com/alethi-dev/gitstack/internal/server/findings"
 	"github.com/alethi-dev/gitstack/internal/server/gitcallbacks"
 	"github.com/alethi-dev/gitstack/internal/server/githubapp"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
@@ -241,6 +242,8 @@ type Server struct {
 	// checks is the neutral CI results every check read goes through
 	// (WithChecks); nil reads as no checks reported.
 	checks checks.Reader
+	// dismissals keeps the finding dismissals (WithFindingDismissals).
+	dismissals *findings.Store
 	// integrations is the repos' integrations and their tokens
 	// (WithIntegrations); nil turns integration tokens away.
 	integrations *integrations.Store
