@@ -23,9 +23,9 @@ export interface StackCardsProps {
 
 export function StackCards(props: StackCardsProps & { store: Store }) {
   const [armed, setArmed] = createSignal(false);
-  // A move of the ready line swaps the reviews list (shell.js,
-  // gs-ready-regions-swapped): new entries remount the cards, which then
-  // fill the new rows' slots.
+  // A redraw swaps the reviews list (gs-ready-regions-swapped: shell.js
+  // after a move of the ready line, stacks.js after a stack event): new
+  // entries remount the cards, which then fill the new rows' slots.
   const [gen, setGen] = createSignal(0);
   const entries = () => {
     gen();

@@ -140,7 +140,7 @@ templ checkOutcomeIcon(outcome, cls string) {
 // list leads with why.
 templ RepoBranchChecks(c BranchChecks) {
 	if c.PolicyBroken != nil {
-		<details class="group/checks relative shrink-0" data-testid="repo-branch-checks" data-branch-checks="policy-broken" data-console-menu open?={ c.Open }>
+		<details id="repo-branch-checks" class="group/checks relative shrink-0" data-testid="repo-branch-checks" data-branch-checks="policy-broken" data-console-menu open?={ c.Open }>
 			<summary class={ repoButtonClass(false) + " list-none [&::-webkit-details-marker]:hidden text-console-ink-80" } data-policy-broken>
 				@icoFileX("w-3.5 h-3.5 text-console-ink-65")
 				<span>Policy broken</span>
@@ -157,7 +157,7 @@ templ RepoBranchChecks(c BranchChecks) {
 			</div>
 		</details>
 	} else if len(c.Checks) > 0 {
-		<details class="group/checks relative shrink-0" data-testid="repo-branch-checks" data-branch-checks={ c.State } data-console-menu open?={ c.Open }>
+		<details id="repo-branch-checks" class="group/checks relative shrink-0" data-testid="repo-branch-checks" data-branch-checks={ c.State } data-console-menu open?={ c.Open }>
 			<summary class={ repoButtonClass(false) + " list-none [&::-webkit-details-marker]:hidden" } title={ branchChecksLabel(c) } aria-label={ branchChecksLabel(c) }>
 				<span class={ "inline-flex " + branchChecksTone(c.State) } aria-hidden="true">
 					@branchChecksIcon(c.State, "w-3.5 h-3.5")

@@ -236,7 +236,7 @@ func RepoBranchChecks(c BranchChecks) templ.Component {
 		}
 		ctx = templ.ClearChildren(ctx)
 		if c.PolicyBroken != nil {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<details class=\"group/checks relative shrink-0\" data-testid=\"repo-branch-checks\" data-branch-checks=\"policy-broken\" data-console-menu")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<details id=\"repo-branch-checks\" class=\"group/checks relative shrink-0\" data-testid=\"repo-branch-checks\" data-branch-checks=\"policy-broken\" data-console-menu")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -303,14 +303,14 @@ func RepoBranchChecks(c BranchChecks) templ.Component {
 				return templ_7745c5c3_Err
 			}
 		} else if len(c.Checks) > 0 {
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<details class=\"group/checks relative shrink-0\" data-testid=\"repo-branch-checks\" data-branch-checks=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 9, "<details id=\"repo-branch-checks\" class=\"group/checks relative shrink-0\" data-testid=\"repo-branch-checks\" data-branch-checks=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var6 string
 			templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(c.State)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `ui/views/branch_checks.templ`, Line: 160, Col: 111}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `ui/views/branch_checks.templ`, Line: 160, Col: 135}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 			if templ_7745c5c3_Err != nil {

@@ -1,6 +1,9 @@
 package views
 
-import "github.com/alethi-dev/gitstack/ui/components"
+import (
+	"github.com/alethi-dev/gitstack/ui"
+	"github.com/alethi-dev/gitstack/ui/components"
+)
 
 // StackOverview renders /:ns/:name/branches/:branch: the stack's
 // description and every review in it, in the review page's shell. The rail
@@ -8,6 +11,9 @@ import "github.com/alethi-dev/gitstack/ui/components"
 // like a review's, "Stack" where the review's id sits; each review row
 // carries the status chip its own page shows, and hovering the chip opens
 // the review bar's land gates for that review (the stack-overview island).
+// stacks.js follows the stack's events and redraws the [data-stacks-region]
+// elements (the rail, the reviews and the bar), so a chip moves with its
+// review's checks and approvals without a reload.
 templ StackOverview(data StackOverviewData) {
 	@ConsoleShell(ConsoleShellData{
 		Title:     stackOverviewTitle(data),
@@ -19,7 +25,13 @@ templ StackOverview(data StackOverviewData) {
 	}) {
 		@ReviewStylesheet()
 		@components.ModulePreloads(data.ModulePreloads)
-		<main class="c__rv c__so" data-review-css-gate data-testid="stack-overview">
+		<main
+			class="c__rv c__so"
+			data-review-css-gate
+			data-testid="stack-overview"
+			data-stacks-live
+			data-stacks-events={ stackEventsURL(data.Namespace, data.Name, data.BranchName) }
+		>
 			<details class="c__rv-rail" role="navigation" aria-label="Stack navigation" open>
 				<summary class="c__rv-rail-panel-head">
 					<span class="label">Navigate</span>
@@ -28,7 +40,7 @@ templ StackOverview(data StackOverviewData) {
 				<div class="c__rv-rail-body">
 					// The ready line's controls (shell.js, [data-ready-move]) redraw
 					// the [data-ready-region] elements after a move.
-					<details id="rv-rail-stack" class="c__rv-rail-section" open data-rail-section="stack" data-ready-region>
+					<details id="rv-rail-stack" class="c__rv-rail-section" open data-rail-section="stack" data-ready-region data-stacks-region>
 						@reviewRailStackHead(stackOverviewRail(data))
 						@reviewRailStack(stackOverviewRail(data), true)
 					</details>
@@ -84,19 +96,21 @@ templ StackOverview(data StackOverviewData) {
 						@stackOverviewReviews(data)
 					}
 				</div>
-				if data.Next != "" {
-					<footer class="c__rv-bar c__so-bar" aria-label="Stack actions" data-testid="stack-overview-bar">
-						<div class="rv-bar-row">
-							<span class="rv-bar-grow"></span>
-							<div class="rv-bar-actions">
-								<a class="rv-primary c__so-next" href={ templ.URL(stackOverviewReviewHref(data, data.Next)) } data-testid="stack-overview-next">
-									{ data.NextLabel }
-									@icoArrowRight("rv-i")
-								</a>
+				<div id="so-bar" class="contents" data-stacks-region>
+					if data.Next != "" {
+						<footer class="c__rv-bar c__so-bar" aria-label="Stack actions" data-testid="stack-overview-bar">
+							<div class="rv-bar-row">
+								<span class="rv-bar-grow"></span>
+								<div class="rv-bar-actions">
+									<a class="rv-primary c__so-next" href={ templ.URL(stackOverviewReviewHref(data, data.Next)) } data-testid="stack-overview-next">
+										{ data.NextLabel }
+										@icoArrowRight("rv-i")
+									</a>
+								</div>
 							</div>
-						</div>
-					</footer>
-				}
+						</footer>
+					}
+				</div>
 			</section>
 			if len(data.StackOverviewProps.Reviews) > 0 {
 				@components.WidgetMount("stack-overview", "so-1", data.StackOverviewSrc, data.StackOverviewProps)
@@ -105,6 +119,7 @@ templ StackOverview(data StackOverviewData) {
 		if data.BootstrapSrc != "" {
 			<script type="module" src={ data.BootstrapSrc }></script>
 		}
+		<script src={ ui.AssetURL("stacks.js") } defer></script>
 	}
 }
 
@@ -190,7 +205,7 @@ templ stackOverviewDescriptionForm(data StackOverviewData) {
 // stackOverviewReviews is the box listing the stack's reviews, bottom first,
 // then any commits no review covers yet.
 templ stackOverviewReviews(data StackOverviewData) {
-	<section id="so-reviews" class="c__rv-section c__so-section" aria-label="Reviews" data-ready-region>
+	<section id="so-reviews" class="c__rv-section c__so-section" aria-label="Reviews" data-ready-region data-stacks-region>
 		<div class="review-comments c__so-box">
 			<header class="review-comments-head">
 				<h3>Reviews</h3>

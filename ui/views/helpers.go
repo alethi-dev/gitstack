@@ -63,3 +63,15 @@ func shortSHA(sha string) string {
 	}
 	return sha
 }
+
+// repoEventsURL is the repo's event stream, which carries every review and
+// branch event on it (stacks.js on the repo home).
+func repoEventsURL(ns, name string) string {
+	return "/api/v1/repos/" + url.PathEscape(ns) + "/" + url.PathEscape(name) + "/events?repo=1"
+}
+
+// stackEventsURL is the event stream of the stack on branch (stacks.js on
+// the stack overview).
+func stackEventsURL(ns, name, branch string) string {
+	return "/api/v1/repos/" + url.PathEscape(ns) + "/" + url.PathEscape(name) + "/events?branch=" + url.QueryEscape(branch)
+}

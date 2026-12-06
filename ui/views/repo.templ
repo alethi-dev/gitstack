@@ -7,12 +7,15 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alethi-dev/gitstack/ui"
 	"github.com/alethi-dev/gitstack/ui/components"
 )
 
 // RepoHome renders the repository landing page. It mirrors the prototype's
 // README-first layout while keeping every displayed field backed by server
-// data.
+// data. stacks.js follows the repo's events and redraws the ref bar (the
+// shown branch's tip and its checks), the open stacks and the recent lands
+// ([data-stacks-region]) without a reload.
 templ RepoHome(data RepoHomeData) {
 	@ConsoleShell(ConsoleShellData{
 		Title:     data.Namespace + "/" + data.Name,
@@ -143,7 +146,7 @@ templ RepoHome(data RepoHomeData) {
 						// issues come before the README, the secondary panels after it.
 						// No overflow-hidden: the new-review popover hangs out of the
 						// header. The last row rounds its own bottom corners instead.
-						<section id={ RepoStacksAnchor } class="scroll-mt-8 border border-console-line-strong rounded-lg bg-console-bg-1 max-console:order-1 max-console:scroll-mt-6" data-tour="demo-branches" data-testid="repo-stacks">
+						<section id={ RepoStacksAnchor } class="scroll-mt-8 border border-console-line-strong rounded-lg bg-console-bg-1 max-console:order-1 max-console:scroll-mt-6" data-tour="demo-branches" data-testid="repo-stacks" data-stacks-live data-stacks-events={ repoEventsURL(data.Namespace, data.Name) } data-stacks-region>
 							<div class="relative flex items-center gap-2 px-4 py-3">
 								@icoStack("w-4 h-4 shrink-0 text-console-blue")
 								<h2 class="m-0 whitespace-nowrap text-console-ink-95 font-sans text-[15px] font-semibold"><a class="hover:text-console-blue" href={ templ.URL(RepoStacksURL(data.Namespace, data.Name)) } title="View all stacks">Open stacks</a></h2>
@@ -200,28 +203,31 @@ templ RepoHome(data RepoHomeData) {
 								<a class={ repoCardFootClass } href={ templ.URL("/" + data.Namespace + "/" + data.Name + "/issues") }><span>View all issues</span>@icoArrowRight("w-3 h-3")</a>
 							</details>
 						}
-						if len(data.RecentlyLanded) > 0 {
-							// Open by default: what just landed is the first thing people
-							// check after the open stacks.
-							<details class={ "group/landed max-console:order-3 " + repoCardClass() } open data-testid="repo-landed">
-								<summary class={ repoCardSummaryClass }>
-									@icoMerge("w-4 h-4 shrink-0 text-console-landed")
-									<h2 class={ repoCardTitleClass }>Recently landed</h2>
-									if data.LandedToday > 0 {
-										<span class={ repoCountClass }>{ strconv.Itoa(data.LandedToday) } today</span>
+						<div id="repo-landed-live" class="contents" data-stacks-region>
+							if len(data.RecentlyLanded) > 0 {
+								// Open by default: what just landed is the first thing people
+								// check after the open stacks.
+								<details id="repo-landed" class={ "group/landed max-console:order-3 " + repoCardClass() } open data-testid="repo-landed">
+									<summary class={ repoCardSummaryClass }>
+										@icoMerge("w-4 h-4 shrink-0 text-console-landed")
+										<h2 class={ repoCardTitleClass }>Recently landed</h2>
+										if data.LandedToday > 0 {
+											<span class={ repoCountClass }>{ strconv.Itoa(data.LandedToday) } today</span>
+										}
+										@repoCardToggle("group-open/landed:hidden", "group-open/landed:inline-flex")
+									</summary>
+									for _, landing := range data.RecentlyLanded {
+										@repoLandingRow(landing)
 									}
-									@repoCardToggle("group-open/landed:hidden", "group-open/landed:inline-flex")
-								</summary>
-								for _, landing := range data.RecentlyLanded {
-									@repoLandingRow(landing)
-								}
-								<a class={ repoCardFootClass } href={ templ.URL(data.HistoryURL) } data-testid="repo-landed-link"><span>View history</span>@icoArrowRight("w-3 h-3")</a>
-							</details>
-						}
+									<a class={ repoCardFootClass } href={ templ.URL(data.HistoryURL) } data-testid="repo-landed-link"><span>View history</span>@icoArrowRight("w-3 h-3")</a>
+								</details>
+							}
+						</div>
 						if len(data.Lanes) > 0 {
 							@repoLanesCard(data.Lanes)
 						}
 					</aside>
+					<script src={ ui.AssetURL("stacks.js") } defer></script>
 		}
 	}
 }
@@ -299,7 +305,7 @@ func commitURL(data RepoHomeData) string {
 // shows: the branch switcher, the branch's latest commit (message and short
 // SHA both open the commit), the commit history, and Browse files.
 templ repoRefBar(data RepoHomeData) {
-	<div class="c__rp-refbar col-span-2 flex flex-wrap items-center gap-x-3 gap-y-2 px-2.5 py-2 border border-console-line-strong rounded-lg bg-console-bg-1 max-console:col-span-1" data-testid="repo-refbar">
+	<div id="repo-refbar" class="c__rp-refbar col-span-2 flex flex-wrap items-center gap-x-3 gap-y-2 px-2.5 py-2 border border-console-line-strong rounded-lg bg-console-bg-1 max-console:col-span-1" data-testid="repo-refbar" data-stacks-region>
 		if current, ok := currentBranch(data.BranchGroups); ok {
 			@repoBranchSwitcher(data, current, otherBranches(data.BranchGroups))
 		} else {
