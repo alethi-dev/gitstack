@@ -15,7 +15,7 @@ import (
 func TestAutomergeOnCreateLandsOncePushed(t *testing.T) {
 	t.Parallel()
 	repo, clone := newRepoAndCloneWith(t, map[string]string{
-		".gitstack/policy.toml": "[approvals]\nmin_lgtms = 1\n",
+		".gitstack/policy.star": starOf("lgtms(1)"),
 	})
 	mustGitIn(t, clone, "checkout", "-q", "-b", "feat")
 	commitNewFile(t, clone, "a.txt", "a\n", "A")
@@ -56,7 +56,7 @@ func TestAutomergeOnCreateLandsOncePushed(t *testing.T) {
 func TestStackAutomergeOnOff(t *testing.T) {
 	t.Parallel()
 	_, clone := newRepoAndCloneWith(t, map[string]string{
-		".gitstack/policy.toml": "[approvals]\nmin_lgtms = 1\n",
+		".gitstack/policy.star": starOf("lgtms(1)"),
 	})
 	mustGitIn(t, clone, "checkout", "-q", "-b", "feat")
 	writeFile(t, clone, "a.txt", "a\n")

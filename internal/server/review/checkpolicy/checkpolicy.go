@@ -7,16 +7,13 @@ import (
 	"sort"
 	"strings"
 
-	toml "github.com/pelletier/go-toml/v2"
-
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 )
 
-// ConfigPath is the original required-checks file. The [checks] table of
-// .gitstack/policy.toml supersedes it when present.
-const ConfigPath = ".gitstack/checks.toml"
-
+// Policy is the required-checks gate of a land: the check() names of the
+// landing reviews' policy.star results, with the [checks] enabled and
+// dispatch keys of .gitstack/policy.toml (internal/server/review/policy).
 type Policy struct {
 	Enabled  bool
 	Required []string
@@ -50,16 +47,6 @@ type Result struct {
 	NoResult []string
 }
 
-// Config is the required-checks configuration: the whole of
-// .gitstack/checks.toml, or the [checks] table of .gitstack/policy.toml
-// (loaded by internal/server/review/policy.LoadFile, which reads both from
-// the base branch).
-type Config struct {
-	Enabled  *bool    `toml:"enabled"`
-	Required []string `toml:"required"`
-	Dispatch string   `toml:"dispatch"`
-}
-
 // dispatchRe is a bare workflow file name: no directory, no spaces.
 var dispatchRe = regexp.MustCompile(`^[A-Za-z0-9_.-]*[A-Za-z0-9_-]\.ya?ml$`)
 
@@ -76,16 +63,12 @@ func ValidateDispatch(name string) error {
 	return nil
 }
 
-// Policy resolves cfg for a repo. A repo with CI (HasCI) defaults to
-// enabled only once the config names required checks; with no required
-// names there is nothing to enforce, so a repo without CI is not blocked
-// from landing. An explicit `enabled = true` opts in regardless and fails
-// closed until required names are added. A repo with no CI remains
-// disabled unless the config enables checks.
-func (c Config) Policy(hasCI bool) Policy {
-	p := Policy{}
+// NewPolicy is the Policy enabled or not, with required trimmed,
+// deduplicated and sorted, and dispatch.
+func NewPolicy(enabled bool, required []string, dispatch string) Policy {
+	p := Policy{Enabled: enabled, Dispatch: dispatch}
 	seen := map[string]bool{}
-	for _, name := range c.Required {
+	for _, name := range required {
 		name = strings.TrimSpace(name)
 		if name != "" && !seen[name] {
 			seen[name] = true
@@ -93,28 +76,7 @@ func (c Config) Policy(hasCI bool) Policy {
 		}
 	}
 	sort.Strings(p.Required)
-	p.Dispatch = c.Dispatch
-	if c.Enabled != nil {
-		p.Enabled = *c.Enabled
-	} else {
-		p.Enabled = hasCI && len(p.Required) > 0
-	}
 	return p
-}
-
-// Parse decodes a checks.toml body.
-func Parse(body []byte) (Config, error) {
-	var cfg Config
-	if err := toml.Unmarshal(body, &cfg); err != nil {
-		return Config{}, fmt.Errorf("parse %s: %w", ConfigPath, err)
-	}
-	if err := ValidateDispatch(cfg.Dispatch); err != nil {
-		return Config{}, fmt.Errorf("parse %s: %w", ConfigPath, err)
-	}
-	if err := ValidateRequired(cfg.Required); err != nil {
-		return Config{}, fmt.Errorf("parse %s: %w", ConfigPath, err)
-	}
-	return cfg, nil
 }
 
 // HasCI reports whether rec has any CI to report checks, which is what an
@@ -193,17 +155,6 @@ func Matches(required string, c checks.Check) bool {
 func Reports(name string, c checks.Check) bool {
 	kind, check := checks.ParseName(name)
 	return c.CheckName == check && (kind == "" || c.Kind == kind)
-}
-
-// ValidateRequired checks the required names: a name pinned to a
-// connector kind must name a check after the colon.
-func ValidateRequired(names []string) error {
-	for _, n := range names {
-		if kind, name := checks.ParseName(strings.TrimSpace(n)); kind != "" && strings.TrimSpace(name) == "" {
-			return fmt.Errorf("checks.required: %q names no check after %q; write it as \"%s:<check name>\"", n, kind+":", kind)
-		}
-	}
-	return nil
 }
 
 // RequiredOutcome is the verdict on one required name from every

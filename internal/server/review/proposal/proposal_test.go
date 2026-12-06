@@ -132,7 +132,7 @@ func TestProposeWritesAndDeletesPaths(t *testing.T) {
 	if err != nil || !ok || len(pending.Patchsets) != 2 || pending.Title != "test: edit" || pending.BranchName != branch {
 		t.Fatalf("pending = %+v, %v, %v", pending, ok, err)
 	}
-	if _, ok, _ := PendingReview(ctx, gitFor(bare), fixtureRepo(), PolicyBranch); ok {
-		t.Fatal("a settings/test proposal shows up as a policy proposal")
+	if _, ok, _ := PendingReview(ctx, gitFor(bare), fixtureRepo(), VouchBranch("dev")); ok {
+		t.Fatal("a settings/test proposal shows up as a vouch proposal")
 	}
 }

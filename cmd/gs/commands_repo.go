@@ -142,7 +142,7 @@ func repoCommand() *cli.Command {
 				Flags: []cli.Flag{
 					&cli.StringSliceFlag{Name: "force", Usage: "branch to set to GitHub's version even though the two sides differ (repeatable)"},
 					&cli.BoolFlag{Name: "dry-run", Usage: "show what would change; change nothing"},
-					&cli.BoolFlag{Name: "accept-owner-files", Usage: "let the default branch take GitHub commits that change .gitstack/policy.toml or checks.toml (repo owners only)"},
+					&cli.BoolFlag{Name: "accept-owner-files", Usage: "let the default branch take GitHub commits that change .gitstack/policy.toml or policy.star (repo owners only)"},
 					&cli.BoolFlag{Name: "tags", Usage: "also create every tag GitHub has and GitStack lacks; a tag the two sides disagree on stays as GitStack has it"},
 				},
 				Action: repoPullGitHubAction,

@@ -144,7 +144,7 @@ func syncAction(ctx context.Context, c *cli.Command) error {
 func submitCommand() *cli.Command {
 	return &cli.Command{
 		Name:      "submit",
-		Usage:     "Submit the bottom review by default, or an explicit tested stack boundary (approvals and checks follow the repo's .gitstack/policy.toml)",
+		Usage:     "Submit the bottom review by default, or an explicit tested stack boundary (approvals and checks follow the repo's .gitstack/policy.star)",
 		ArgsUsage: "[<review-id>]",
 		Flags: []cli.Flag{
 			&cli.BoolFlag{Name: "stack", Usage: "submit all reviews in the stack"},

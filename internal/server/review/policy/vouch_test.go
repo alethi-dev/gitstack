@@ -13,11 +13,7 @@ import (
 
 func vouchOf(t *testing.T, body string) File {
 	t.Helper()
-	f, err := FileFromBodies([]byte(body), nil, unlinkedRepo)
-	if err != nil {
-		t.Fatalf("FileFromBodies: %v", err)
-	}
-	return f
+	return FileFromBodies([]byte(body), nil, unlinkedRepo)
 }
 
 func TestVouchTable(t *testing.T) {
@@ -105,7 +101,7 @@ func TestVouchPaths(t *testing.T) {
 	}
 }
 
-// The settings form rewrites policy.toml from what it read; [vouch] must
+// A vouch proposal rewrites policy.toml from what it read; [vouch] must
 // come back as it was, and an invalid one as the closed gate.
 func TestRenderKeepsVouch(t *testing.T) {
 	for _, body := range []string{
@@ -116,7 +112,7 @@ func TestRenderKeepsVouch(t *testing.T) {
 	} {
 		src := vouchOf(t, body)
 		v := src.Vouch
-		out := Render(src.Approvals, nil, nil, Kept{Vouch: &v})
+		out := Render(Kept{Vouch: &v})
 		back := vouchOf(t, string(out))
 		if back.Invalid != nil || back.VouchInvalid != nil || !back.HasVouch {
 			t.Fatalf("%q rendered to an unusable file:\n%s\n%v", body, out, back.Invalid)

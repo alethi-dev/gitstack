@@ -46,7 +46,7 @@ type Result struct {
 	ReviewID string
 	Created  bool // false when an existing open proposal was updated
 	// Branch is the reserved branch the proposal lives on, e.g.
-	// PolicyBranch.
+	// VouchBranch(handle).
 	Branch       string
 	OldBranchTip string
 	NewBranchTip string

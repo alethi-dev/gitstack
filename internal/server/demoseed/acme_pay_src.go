@@ -47,14 +47,11 @@ go 1.24
 require github.com/jackc/pgx/v5 v5.7.1
 `,
 	"cmd/server/main.go": serverMainV1,
-	".gitstack/policy.toml": `# Landing rules for acme-pay.
-[approvals]
-min_lgtms = 1
-owners_bypass = false
+	".gitstack/policy.star": `# Landing rules for acme-pay.
+OWNERS_BYPASS = False
 
-[checks]
-enabled = true
-required = ["test", "lint"]
+def review(r):
+    return [lgtms(1), check("test"), check("lint")]
 `,
 }
 

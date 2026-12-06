@@ -46,10 +46,7 @@ func TestReviewAuthorsCountsContentPushers(t *testing.T) {
 // the approvers left are counted without them. A rebase they pushed is not
 // new content and leaves their LGTM counting.
 func TestPusherCannotApproveTheirPush(t *testing.T) {
-	one := DefaultFile()
-	one.Approvals.MinLGTMs, one.HasApprovals = 1, true
-	strict := one
-	strict.Approvals.RequireRequestedReviewers = true
+	one, strict := minFile(t, 1, false), minFile(t, 1, true)
 
 	for _, tt := range []struct {
 		name       string
@@ -93,7 +90,7 @@ func TestPusherCannotApproveTheirPush(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.rev.ReviewerULIDs = tt.requested
 			in := ApprovalInput{Repo: approvalsRepo, Review: tt.rev, LGTMs: lgtms(tt.lgtms...), ResolveUser: resolveTest, TouchesPolicy: touches(tt.touches)}
-			st, err := EvaluateApprovals(tt.file, in, nil)
+			st, err := EvaluateApprovals(tt.file, scripted(tt.file, in, false), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -109,8 +106,7 @@ func TestPusherCannotApproveTheirPush(t *testing.T) {
 // repo stands (Unmeetable), so the hint offers the owner's land instead of
 // waiting on them. Their rebase leaves them able to approve.
 func TestPusherUnmeetable(t *testing.T) {
-	f := DefaultFile()
-	f.Approvals.MinLGTMs, f.HasApprovals = 1, true
+	f := minFile(t, 1, false)
 	repo := &registry.Repo{OwnerULID: "owner", WriteCollabs: []string{"w1"}}
 	for _, tt := range []struct {
 		name string
@@ -122,7 +118,7 @@ func TestPusherUnmeetable(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			rev := pushedReview("owner", [2]string{store.PatchsetKindInitial, "owner"}, [2]string{tt.kind, "w1"})
-			st, err := EvaluateApprovals(f, ApprovalInput{Repo: repo, Review: rev}, nil)
+			st, err := EvaluateApprovals(f, scripted(f, ApprovalInput{Repo: repo, Review: rev}, false), nil)
 			if err != nil {
 				t.Fatal(err)
 			}

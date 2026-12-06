@@ -21,7 +21,7 @@ import (
 func TestLaneContributionEndToEnd(t *testing.T) {
 	t.Parallel()
 	repo, _ := newRepoAndCloneWith(t, map[string]string{
-		".gitstack/policy.toml": "cla = \"CLA.md\"\n", "CLA.md": "I license my contributions to alice.\n"})
+		".gitstack/policy.star": starOf(`signed("CLA.md")`), "CLA.md": "I license my contributions to alice.\n"})
 	apiCall(t, "PATCH", aliceToken, "/repos/"+repo, map[string]any{"visibility": "public"}, nil)
 
 	// eve clones: gs sees she can only push lanes.
@@ -67,7 +67,7 @@ func TestLaneContributionEndToEnd(t *testing.T) {
 	if status, body := apiCallRaw(t, "POST", bobToken, "/repos/"+repo+"/reviews/"+reviewID+"/land", map[string]any{"merge_kind": "squash", "message": "fix"}); status != 409 || !strings.Contains(body, "cla_required") {
 		t.Fatalf("land before eve agreed = %d %s; want 409 cla_required", status, body)
 	}
-	apiCall(t, "POST", eveToken, "/repos/"+repo+"/cla/agree", map[string]any{}, nil)
+	apiCall(t, "POST", eveToken, "/repos/"+repo+"/cla/agree", map[string]any{"review": reviewID}, nil)
 	if out := mustGSAs(t, "eve", eve, "submit"); strings.Contains(out, "agree to its") {
 		t.Fatalf("gs submit still asks eve to agree after she did:\n%s", out)
 	}
@@ -135,7 +135,7 @@ func TestLaneContributionEndToEnd(t *testing.T) {
 func TestLaneCLAGate(t *testing.T) {
 	t.Parallel()
 	repo, _ := newRepoAndCloneWith(t, map[string]string{
-		".gitstack/policy.toml": "cla = \"CLA.md\"\n", "CLA.md": "I license my contributions to alice.\n"})
+		".gitstack/policy.star": starOf(`signed("CLA.md")`), "CLA.md": "I license my contributions to alice.\n"})
 	apiCall(t, "PATCH", aliceToken, "/repos/"+repo, map[string]any{"visibility": "public"}, nil)
 	parent := t.TempDir()
 	mustGSAs(t, "eve", parent, "clone", repo, "eve")
@@ -414,7 +414,7 @@ func TestLaneAfterItsStackLanded(t *testing.T) {
 func TestLaneAPICommitIsTheContributors(t *testing.T) {
 	t.Parallel()
 	repo, _ := newRepoAndCloneWith(t, map[string]string{
-		".gitstack/policy.toml": "cla = \"CLA.md\"\n", "CLA.md": "I license my contributions to alice.\n"})
+		".gitstack/policy.star": starOf(`signed("CLA.md")`), "CLA.md": "I license my contributions to alice.\n"})
 	apiCall(t, "PATCH", aliceToken, "/repos/"+repo, map[string]any{"visibility": "public"}, nil)
 	bare := suiteBare(t, repo)
 	status, body := apiCallRaw(t, "POST", eveToken, "/repos/"+repo+"/commits", map[string]any{
@@ -437,7 +437,7 @@ func TestLaneAPICommitIsTheContributors(t *testing.T) {
 	if got := strings.TrimSpace(cacheGit(t, bare, "log", "-1", "--format=%ae", res.Commit)); got != "eve@users.noreply.127.0.0.1" {
 		t.Errorf("eve's lane commit is authored as %q; want her noreply address", got)
 	}
-	if status, body := apiCallRaw(t, "POST", eveToken, "/repos/"+repo+"/cla/agree", nil); status != 200 {
+	if status, body := apiCallRaw(t, "POST", eveToken, "/repos/"+repo+"/cla/agree", map[string]any{"review": res.Review.ReviewID}); status != 200 {
 		t.Fatalf("eve agrees to the CLA = %d %s", status, body)
 	}
 	if status, body := apiCallRaw(t, "POST", bobToken, "/repos/"+repo+"/reviews/"+res.Review.ReviewID+"/land",

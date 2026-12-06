@@ -28,9 +28,8 @@ import (
 func strPtr(s string) *string { return &s }
 
 // loadChecksPolicy is the required-checks policy in force on rec's base
-// branch: policy.toml's [checks] table, else checks.toml. With a
-// policy.star it names no required checks (they are per review; see
-// aggChecksPolicy).
+// branch with no review in mind: it names no required checks, since a
+// policy.star's are per review (see aggChecksPolicy).
 func (s *Server) loadChecksPolicy(ctx context.Context, rec *registry.Repo) (checkpolicy.Policy, error) {
 	f, err := s.loadPolicyFile(ctx, rec)
 	if err != nil {
@@ -40,7 +39,7 @@ func (s *Server) loadChecksPolicy(ctx context.Context, rec *registry.Repo) (chec
 }
 
 // loadPolicyFile is the landing policy in force on rec's base branch, its
-// policy.star included; an invalid checks.toml in force is an error.
+// policy.star included.
 func (s *Server) loadPolicyFile(ctx context.Context, rec *registry.Repo) (reviewpolicy.File, error) {
 	if rec == nil {
 		return reviewpolicy.DefaultFile(), nil
@@ -49,7 +48,7 @@ func (s *Server) loadPolicyFile(ctx context.Context, rec *registry.Repo) (review
 	if err != nil {
 		return reviewpolicy.File{}, fmt.Errorf("read landing policy: %w", err)
 	}
-	return reviewpolicy.FileFromConfig(files, rec)
+	return reviewpolicy.FileFromConfig(files, rec), nil
 }
 
 // aggChecksPolicy is the required-checks policy for a land through review

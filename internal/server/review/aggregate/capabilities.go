@@ -34,7 +34,7 @@ type Capabilities struct {
 	LandReviewCount int           `json:"land_review_count"`
 
 	// CanBypassApprovals: the caller is a repo owner (or site admin) whom
-	// the landing policy lets land without its LGTMs (owners_bypass), and
+	// the landing policy lets land without its LGTMs (the owner bypass), and
 	// CanSkipChecks: one who may land past its required checks
 	// (skip_checks). The review bar offers them only as an explicit "land
 	// anyway", never as the plain Land. CanLand already counts the approval
@@ -194,7 +194,7 @@ type CIFile struct {
 }
 
 // LandApproval is the approval policy's verdict on the review that blocks a
-// land: its LGTMs against min_lgtms, the requested reviewers still to
+// land: its LGTMs against what it needs, the requested reviewers still to
 // approve, and whether it needs an owner's LGTM. The UI words the blocker
 // from it ("needs 1 more LGTM", "waiting on dev2").
 type LandApproval struct {
@@ -302,10 +302,10 @@ func computeCapabilities(
 		policyFile := reviewPolicyFile(deps, rec)
 		approver := &reviewpolicy.Approver{ULID: caller.ULID, IsAdmin: caller.IsAdmin}
 		if canWrite && statusOpen && callerIsOwner {
-			c.CanBypassApprovals = reviewpolicy.Bypasses(policyFile, rec, approver)
+			c.CanBypassApprovals = reviewpolicy.Bypasses(policyFile, rec, approver, scriptFuncsOf(ctx, deps, policyFile, rev).Script)
 			c.CanSkipChecks = true
 		}
-		resolve := reviewpolicy.UserResolver(ctx, deps.Users)
+		resolve := deps.resolveUser(ctx)
 		orgMembers := deps.orgMembers(ctx, rec)
 		approval = func(r *store.Review, state map[string]projection.LGTM, batch []*store.Review) reviewpolicy.ApprovalStatus {
 			// TouchesPolicy never errors here (a failed diff reads as "does
@@ -314,7 +314,6 @@ func computeCapabilities(
 			st, _ := reviewpolicy.EvaluateApprovals(policyFile, fns.Into(reviewpolicy.ApprovalInput{
 				Repo: rec, Review: r, LGTMs: state, ResolveUser: resolve, OrgMembers: orgMembers,
 				TouchesPolicy: func() (bool, error) { return touchesOrAssume(deps, r), nil },
-				ChangedFiles:  func() ([]string, error) { return changedFilesOf(deps, r) },
 				PRAuthors:     deps.prAuthorsOf(r),
 				ScriptFix:     batchFixesScript(deps, batch),
 			}), approver)
@@ -706,21 +705,6 @@ func touchesOrAssume(deps Deps, rev *store.Review) bool {
 	return touches || !ok
 }
 
-// changedFilesOf is rev's changed files as the snapshot listed them. A
-// review the snapshot has no list for reads as unknown, which holds it to
-// the strictest path rule (the land gate lists them again and fails
-// closed on its own).
-func changedFilesOf(deps Deps, rev *store.Review) ([]string, error) {
-	if rev != nil {
-		if files, ok := deps.changedFiles[rev.ReviewID]; ok {
-			return files, nil
-		}
-	}
-	return nil, errChangedFilesUnknown
-}
-
-var errChangedFilesUnknown = errors.New("changed files not listed")
-
 // reviewPolicyFile is the landing policy on rec's base branch, as the
 // snapshot GetReview built from read it; the default policy when there is
 // none.
@@ -737,10 +721,9 @@ func reviewPolicyFile(deps Deps, rec *registry.Repo) reviewpolicy.File {
 func reviewApproval(ctx context.Context, deps Deps, rec *registry.Repo, file reviewpolicy.File, r *store.Review, state map[string]projection.LGTM) reviewpolicy.ApprovalStatus {
 	fns := scriptFuncsOf(ctx, deps, file, r)
 	st, _ := reviewpolicy.EvaluateApprovals(file, fns.Into(reviewpolicy.ApprovalInput{
-		Repo: rec, Review: r, LGTMs: state, ResolveUser: reviewpolicy.UserResolver(ctx, deps.Users),
+		Repo: rec, Review: r, LGTMs: state, ResolveUser: deps.resolveUser(ctx),
 		OrgMembers:    deps.orgMembers(ctx, rec),
 		TouchesPolicy: func() (bool, error) { return touchesOrAssume(deps, r), nil },
-		ChangedFiles:  func() ([]string, error) { return changedFilesOf(deps, r) },
 		PRAuthors:     deps.prAuthorsOf(r),
 	}), nil)
 	return st
@@ -779,7 +762,7 @@ func scriptFuncsOf(ctx context.Context, deps Deps, file reviewpolicy.File, r *st
 			return rc, nil
 		}
 	}
-	fns := reviewpolicy.ScriptFuncs(ctx, file, r, change, func() []string { return deps.prAuthorsOf(r) }, reviewpolicy.UserResolver(ctx, deps.Users))
+	fns := reviewpolicy.ScriptFuncs(ctx, file, r, change, func() []string { return deps.prAuthorsOf(r) }, deps.resolveUser(ctx))
 	if deps.scripts != nil {
 		deps.scripts[r.ReviewID] = fns
 	}

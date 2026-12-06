@@ -1,8 +1,8 @@
 # Checks
 
 A review's checks are the GitHub checks reported on its latest tip. The
-required ones come from `[checks]` in `.gitstack/policy.toml` (or
-`checks.toml`) on the base branch, and they gate landing. On a repo that
+required ones are the `check()` names `.gitstack/policy.star` on the base
+branch returns, and they gate landing. On a repo that
 mirrors to GitHub through the GitStack App, GitStack can start CI itself:
 with `dispatch` set under `[checks]` it runs that workflow on the review's
 branch (a land whose checks never ran, automerge, Run checks), and `gs

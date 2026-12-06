@@ -39,7 +39,7 @@ func (s *Server) GitHubMirrorRemoval(ctx context.Context, rec *registry.Repo) (u
 	}
 	// The [mirror] table as mirrorPolicy reads it; the policy.star only
 	// decides where the required checks come from.
-	f, _ := reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], files[checkpolicy.ConfigPath], rec)
+	f := reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], files[reviewpolicy.ChecksTomlPath], rec)
 	out.ManagedBranches = append([]string(nil), f.GitHubManagedGlobs...)
 	if s.reviews != nil {
 		open, err := s.reviews.ListReviews(ctx, rec.RepoID(), store.Filter{Status: store.StatusOpen})
@@ -52,8 +52,8 @@ func (s *Server) GitHubMirrorRemoval(ctx context.Context, rec *registry.Repo) (u
 			}
 		}
 	}
-	required := f.Checks
-	if full, _ := reviewpolicy.FileFromConfig(files, rec); full.HasScript() {
+	required := f.ScriptChecks(nil)
+	if full := reviewpolicy.FileFromConfig(files, rec); full.HasScript() {
 		if required, err = s.recentLandChecks(ctx, rec, full); err != nil {
 			return out, err
 		}

@@ -200,54 +200,12 @@ func assertCanLand(t *testing.T, res *http.Response, want bool, blocker string) 
 	}
 }
 
+// commitChecksPolicy commits onto parent a policy.star that holds every
+// review to required, a list of check names written as a list literal
+// (`["build"]`).
 func commitChecksPolicy(t *testing.T, bare, parent, required string) string {
 	t.Helper()
-	hashObject := newGitCmd(bare, "hash-object", "-w", "--stdin")
-	hashObject.Stdin = strings.NewReader("enabled = true\nrequired = " + required + "\n")
-	blob, err := hashObject.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var checksEntries []string
-	if existing, err := newGitCmd(bare, "ls-tree", parent+":.gitstack").Output(); err == nil {
-		for _, line := range strings.Split(strings.TrimSpace(string(existing)), "\n") {
-			parts := strings.SplitN(line, "\t", 2)
-			if len(parts) == 2 && parts[1] != "checks.toml" {
-				checksEntries = append(checksEntries, line)
-			}
-		}
-	}
-	checksEntries = append(checksEntries, "100644 blob "+strings.TrimSpace(string(blob))+"\tchecks.toml")
-	checksTreeCmd := newGitCmd(bare, "mktree")
-	checksTreeCmd.Stdin = strings.NewReader(strings.Join(checksEntries, "\n") + "\n")
-	checksTree, err := checksTreeCmd.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var rootEntries []string
-	if existing, err := newGitCmd(bare, "ls-tree", parent).Output(); err == nil {
-		for _, line := range strings.Split(strings.TrimSpace(string(existing)), "\n") {
-			parts := strings.SplitN(line, "\t", 2)
-			if len(parts) == 2 && parts[1] != ".gitstack" {
-				rootEntries = append(rootEntries, line)
-			}
-		}
-	}
-	rootEntries = append(rootEntries, "040000 tree "+strings.TrimSpace(string(checksTree))+"\t.gitstack")
-	rootTreeCmd := newGitCmd(bare, "mktree")
-	rootTreeCmd.Stdin = strings.NewReader(strings.Join(rootEntries, "\n") + "\n")
-	rootTree, err := rootTreeCmd.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	commit := newGitCmd(bare, "commit-tree", strings.TrimSpace(string(rootTree)), "-p", parent, "-m", "checks policy")
-	commit.Env = append(commit.Environ(),
-		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@x", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@x")
-	out, err := commit.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return strings.TrimSpace(string(out))
+	return commitGitstackFile(t, bare, parent, "policy.star", "def review(r):\n    return [check(n) for n in "+required+"]\n")
 }
 
 func writeTestManifest(t *testing.T, bare, branch, tip, reviewID string) {

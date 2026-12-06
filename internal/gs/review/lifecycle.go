@@ -308,7 +308,7 @@ func behindBaseSubmitErr(err error) error {
 }
 
 // approvalSubmitErr adds the next step to a refusal under the repo's
-// approval policy (.gitstack/policy.toml, or its policy.star). The server's message already
+// approval policy (.gitstack/policy.star). The server's message already
 // says what is missing ("needs 1 more LGTM from a writer or owner (has 1 of
 // 2)", "waiting on requested reviewers: dev2"); this says who can fix it.
 // Returns nil for every other error.
@@ -332,18 +332,15 @@ func approvalSubmitErr(err error) error {
 		}
 		next = fmt.Sprintf("next: ask %s to run gs review approve %s\n  or: gs review reviewers %s --remove <reviewer>   (if they no longer need to review it)", who, rid, rid)
 	case "owners_approval_required":
-		why := "it changes an owner-controlled .gitstack file"
-		if apiErr.ownerLGTMRule != "" {
-			why = "the policy.toml rule for " + apiErr.ownerLGTMRule + " asks for one"
-		}
-		next = fmt.Sprintf("next: ask a repo owner to run gs review approve %s   (%s)", rid, why)
+		next = fmt.Sprintf("next: ask a repo owner to run gs review approve %s", rid)
 	case "policy_invalid":
-		action := "ask a repo owner to land a fix to .gitstack/policy.toml"
+		action := "ask a repo owner to land a fix to the landing policy"
 		if apiErr.requiredAction != "" {
 			action = apiErr.requiredAction
 		}
-		// A broken policy.toml lets owners land under the defaults; a
-		// failing policy.star lets through only the land that fixes it.
+		// A broken policy.toml (or a retired checks.toml) lets owners land under
+		// the defaults; a failing policy.star lets through only the land
+		// that fixes it.
 		why := "owners can land while it is invalid"
 		if strings.Contains(action, ".gitstack/policy.star") {
 			why = "nothing else lands until then"
@@ -358,7 +355,7 @@ func approvalSubmitErr(err error) error {
 		}
 		next = "next: " + action + ", then submit again"
 	case "issue_required":
-		next = "next: gs stack fixes add <ref>, then submit again   (a repo owner under owners_bypass may land it without one)"
+		next = "next: gs stack fixes add <ref>, then submit again   (a repo owner may land it without one, unless policy.star sets OWNERS_BYPASS = False)"
 	default:
 		return nil
 	}

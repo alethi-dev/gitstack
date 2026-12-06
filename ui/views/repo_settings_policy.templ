@@ -1,20 +1,10 @@
 package views
 
-import (
-	"strconv"
-	"strings"
-)
-
-// The repo settings page's Landing policy section (#296): what every land
-// needs under .gitstack/policy.toml on the default branch, the approval
-// rules and the required checks, and where each comes from. A viewer who
-// manages access edits it through a form whose save proposes the change as
-// a review on the reserved settings/policy branch; it takes effect only
-// when a repo owner lands that review.
-//
-// When the branch has a .gitstack/policy.star, the script decides
-// approvals and required checks: the section links to it, and the form
-// edits only the rules that stay in policy.toml.
+// The repo settings page's Landing policy section: what every land needs,
+// read only. With a .gitstack/policy.star on the default branch, the
+// script decides approvals and required checks and the section links to
+// it; without one the defaults apply. Changing either is a review a repo
+// owner approves.
 
 // RepoSettingsPolicy is the Landing policy section's view-model.
 type RepoSettingsPolicy struct {
@@ -23,94 +13,27 @@ type RepoSettingsPolicy struct {
 	// PolicyFileURL opens .gitstack/policy.toml; "" when the branch has none.
 	PolicyFileURL string
 	// ScriptFileURL opens .gitstack/policy.star; "" when the branch has
-	// none. With one, approvals and required checks come from it.
+	// none, and the defaults apply.
 	ScriptFileURL string
 	// Invalid is why the policy can't be used; "" when it is fine. Lands
 	// then need a repo owner, under the default rules. InvalidFile names
 	// the file at fault.
 	Invalid     string
 	InvalidFile string
-	// The approval rules in force.
-	MinLGTMs                  int
-	RequireRequestedReviewers bool
-	OwnersBypass              bool
-	// PathRules counts policy.toml's [[approvals.rules]], which set the
-	// LGTMs for matching files. The form does not edit them.
-	PathRules int
-	// ChecksEnabled and Checks are the required checks; ChecksFile names
-	// the file they come from and ChecksFileURL opens it.
-	ChecksEnabled bool
-	Checks        []string
-	ChecksFile    string
-	ChecksFileURL string
-	// ChecksTomlIgnored: policy.toml's [checks] table supersedes
-	// .gitstack/checks.toml, which is still on the branch.
-	ChecksTomlIgnored bool
-	// RequireFixes is [issues] require_fixes: a stack must name an issue.
+	// RequireFixes is policy.toml's [issues] require_fixes: a stack must
+	// name an issue.
 	RequireFixes bool
-
-	// Editable renders the form (posting to Action) instead of the
-	// read-only rows.
-	Editable bool
-	Action   string
-	// Form is what the form shows: the open proposal's rules when there is
-	// one, else the rules in force above.
-	Form RepoSettingsPolicyForm
-	// PendingReviewID/URL point at the open settings/policy review; a save
-	// updates it rather than stacking a second one.
-	PendingReviewID  string
-	PendingReviewURL string
-	// ProposedID/URL name the review a save just proposed (?proposed=).
-	ProposedID  string
-	ProposedURL string
-	// Error is a refused save's message.
-	Error string
 }
-
-// RepoSettingsPolicyForm is the Landing policy form's field values.
-type RepoSettingsPolicyForm struct {
-	MinLGTMs                  int
-	RequireRequestedReviewers bool
-	OwnersBypass              bool
-	ChecksEnabled             bool
-	Checks                    []string
-	RequireFixes              bool
-}
-
-// policyLGTMChoices are the select's options, 0 through policy.MaxMinLGTMs.
-var policyLGTMChoices = []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
 
 templ repoPolicySection(d RepoSettingsData) {
 	{{ p := d.Policy }}
 	@settingsSection("policy") {
 		@settingsSectionHead("policy", "Landing policy") {
 			if p.ScriptFileURL != "" {
-				What a review needs before it lands. Approvals and required checks come from <span class="font-console-mono text-console-ink-80">.gitstack/policy.star</span> on <span class="font-console-mono text-console-ink-80">{ p.Branch }</span>, the other rules from <span class="font-console-mono text-console-ink-80">.gitstack/policy.toml</span>. Changing either takes a review a repo owner approves.
+				What a review needs before it lands comes from <span class="font-console-mono text-console-ink-80">.gitstack/policy.star</span> on <span class="font-console-mono text-console-ink-80">{ p.Branch }</span>. Changing it takes a review a repo owner approves.
 			} else {
-				What a review needs before it lands. It lives in <span class="font-console-mono text-console-ink-80">.gitstack/policy.toml</span> on <span class="font-console-mono text-console-ink-80">{ p.Branch }</span>, and changing it takes a review a repo owner approves.
+				There is no <span class="font-console-mono text-console-ink-80">.gitstack/policy.star</span> on <span class="font-console-mono text-console-ink-80">{ p.Branch }</span>, so the defaults apply.
 			}
-		}
-		if p.ProposedID != "" {
-			<div class={ setCalloutClass(ToneBlue) + " items-center max-console:flex-wrap" } role="status" data-policy-notice>
-				@icoCheck("size-3.5 flex-none text-console-blue")
-				<span class="min-w-0 flex-1">Landing policy change proposed as <span class="font-console-mono text-console-ink-95">{ p.ProposedID }</span>. An owner needs to LGTM and land it before it takes effect.</span>
-				<a href={ templ.SafeURL(p.ProposedURL) } class={ setBtnClass("neutral", true) }>{ "Open " + p.ProposedID }</a>
-			</div>
-		}
-		if p.PendingReviewID != "" && p.PendingReviewID != p.ProposedID {
-			<div class={ setCalloutClass(ToneAmber) + " items-center max-console:flex-wrap" } data-pending-policy-review>
-				@settingsClockIcon("text-console-amber")
-				<span class="min-w-0 flex-1">A landing policy change is waiting in <span class="font-console-mono text-console-ink-95">{ p.PendingReviewID }</span>. The form shows it; saving again updates the same review.</span>
-				<a href={ templ.SafeURL(p.PendingReviewURL) } class={ setBtnClass("neutral", true) }>{ "Open " + p.PendingReviewID }</a>
-			</div>
-		}
-		if p.Error != "" {
-			<div class={ setCalloutClass(ToneRed) + " items-center" } role="alert" data-policy-error>
-				<span class="text-console-del">
-					@settingsAlertIcon()
-				</span>
-				<span class="min-w-0 flex-1">{ p.Error }</span>
-			</div>
 		}
 		if p.Invalid != "" {
 			<div class={ setCalloutClass(ToneRed) + " items-start" } role="alert" data-policy-invalid>
@@ -120,156 +43,27 @@ templ repoPolicySection(d RepoSettingsData) {
 				<span class="min-w-0 flex-1"><span class="font-medium text-console-ink-95">{ p.InvalidFile } is invalid: </span>{ p.Invalid }. Until a fix lands, only repo owners can land reviews, under the default rules.</span>
 			</div>
 		}
-		if p.Editable {
-			@repoPolicyForm(p)
-		} else {
-			@settingsCard() {
-				if p.ScriptFileURL != "" {
-					@repoPolicyScriptRow(p)
-				} else {
-					@repoPolicyRow("LGTMs", policyLGTMsText(p.MinLGTMs), "data-policy-lgtms")
-					@repoPolicyRow("Requested reviewers", policyRequestedText(p.RequireRequestedReviewers), "data-policy-requested")
-				}
-				@repoPolicyRow("Repo owners", policyOwnersText(p.OwnersBypass), "data-policy-owners")
-				if p.ScriptFileURL == "" {
-					@repoPolicyRow("Required checks", policyChecksText(p), "data-policy-checks")
-				}
-				@repoPolicyRow("Linked issue", policyFixesText(p.RequireFixes), "data-policy-fixes")
-			}
-		}
-		if p.ChecksTomlIgnored && p.ScriptFileURL == "" {
-			<div class={ setCalloutClass(ToneAmber) + " items-start" } data-policy-checks-toml-ignored>
-				<span class="text-console-amber">
-					@settingsAlertIcon()
-				</span>
-				<span class="min-w-0 flex-1"><span class="font-console-mono text-console-ink-95">.gitstack/checks.toml</span> is ignored: the <span class="font-console-mono text-console-ink-95">[checks]</span> table in <span class="font-console-mono text-console-ink-95">.gitstack/policy.toml</span> sets the required checks. You can delete <span class="font-console-mono text-console-ink-95">checks.toml</span> in a review.</span>
-			</div>
-		}
-		<div class="flex items-center gap-3 text-[12.5px] leading-[1.5] text-console-ink-50 max-console:flex-wrap" data-policy-files>
-			if p.PolicyFileURL == "" {
-				<span class="min-w-0 flex-1">No <span class="font-console-mono">.gitstack/policy.toml</span> yet, so these are the defaults.</span>
-			} else {
-				<span class="min-w-0 flex-1">
-					if p.PathRules > 0 {
-						<span data-policy-path-rules>{ policyPathRulesText(p.PathRules) }</span>
-					}
-					if !p.OwnersBypass {
-						Site admins can always land, so a repo can't lock itself out.
-					}
-				</span>
-				<a href={ templ.SafeURL(p.PolicyFileURL) } class="whitespace-nowrap font-console-mono text-[11.5px] text-console-blue no-underline hover:underline" data-policy-file-link>View policy.toml</a>
-			}
-			if p.ChecksFileURL != "" && p.ChecksFile != ".gitstack/policy.toml" && p.ScriptFileURL == "" {
-				<a href={ templ.SafeURL(p.ChecksFileURL) } class="whitespace-nowrap font-console-mono text-[11.5px] text-console-blue no-underline hover:underline" data-policy-checks-link>View checks.toml</a>
-			}
-		</div>
-	}
-}
-
-// repoPolicyForm is the editable policy: one row per rule, each control
-// prefilled from Form, with the rule in force as its help text. It posts
-// through htmx like the Access forms (the shared configRequest hook adds the
-// CSRF header) and needs no script of its own: the switches are styled
-// checkboxes.
-templ repoPolicyForm(p *RepoSettingsPolicy) {
-	{{ f := p.Form }}
-	{{ pending := p.PendingReviewID != "" }}
-	<form method="post" action={ templ.URL(p.Action) } hx-post={ p.Action } class="m-0 flex flex-col gap-3" data-policy-form>
 		@settingsCard() {
 			if p.ScriptFileURL != "" {
-				<div class={ setRowClass() } data-policy-script>
-					<div class="flex min-w-0 flex-col gap-[3px]">
-						<span class="text-[14px] font-medium text-console-ink-95">Approvals and required checks</span>
-						<span class="text-[13px] leading-[1.5] text-console-ink-65">Set by <span class="font-console-mono">.gitstack/policy.star</span></span>
-					</div>
-					<a href={ templ.SafeURL(p.ScriptFileURL) } class={ setBtnClass("neutral", true) }>View policy.star</a>
+				<div class="flex items-center gap-4 border-b border-console-line px-4 py-3 last:border-b-0 max-console:flex-col max-console:items-start max-console:gap-1" data-policy-script>
+					<span class="w-[180px] flex-none text-[13px] text-console-ink-65 max-console:w-auto">Approvals and required checks</span>
+					<span class="min-w-0 flex-1 text-[13px] leading-[1.5] text-console-ink-95">
+						Set by <a href={ templ.SafeURL(p.ScriptFileURL) } class="font-console-mono text-console-blue no-underline hover:underline">.gitstack/policy.star</a>
+					</span>
 				</div>
-				@repoPolicySwitchRow("policy-owners-bypass", "owners_bypass", "Repo owners can land without approval", policyInForce(pending, policyOwnersText(p.OwnersBypass)), f.OwnersBypass, "data-policy-owners")
 			} else {
-				@repoPolicyRuleRows(p)
+				@repoPolicyRow("LGTMs", "None needed", "data-policy-lgtms")
+				@repoPolicyRow("Required checks", "None", "data-policy-checks")
+				@repoPolicyRow("Repo owners", "Can land without approval", "data-policy-owners")
 			}
-			@repoPolicySwitchRow("policy-require-fixes", "require_fixes", "Stacks must name an issue", policyInForce(pending, policyFixesText(p.RequireFixes)), f.RequireFixes, "data-policy-fixes")
+			@repoPolicyRow("Linked issue", policyFixesText(p.RequireFixes), "data-policy-fixes")
 		}
-		<div class="flex items-center gap-3 max-console:flex-col max-console:items-stretch">
-			<span class="min-w-0 flex-1 text-[12.5px] leading-[1.5] text-console-ink-50">
-				if pending {
-					Saving updates { p.PendingReviewID } on <span class="font-console-mono">settings/policy</span>. Nothing changes until a repo owner approves and lands it.
-				} else {
-					Saving opens a review on <span class="font-console-mono">settings/policy</span>. Nothing changes until a repo owner approves and lands it.
-				}
-			</span>
-			<button type="submit" class={ setBtnClass("primary", false) } data-policy-submit>Propose change</button>
-		</div>
-	</form>
-}
-
-// repoPolicyScriptRow is the read-only row saying the branch's
-// policy.star decides approvals and required checks, linking to it.
-templ repoPolicyScriptRow(p *RepoSettingsPolicy) {
-	<div class="flex items-center gap-4 border-b border-console-line px-4 py-3 last:border-b-0 max-console:flex-col max-console:items-start max-console:gap-1" data-policy-script>
-		<span class="w-[180px] flex-none text-[13px] text-console-ink-65 max-console:w-auto">Approvals and required checks</span>
-		<span class="min-w-0 flex-1 text-[13px] leading-[1.5] text-console-ink-95">
-			Set by <a href={ templ.SafeURL(p.ScriptFileURL) } class="font-console-mono text-console-blue no-underline hover:underline">.gitstack/policy.star</a>
-		</span>
-	</div>
-}
-
-// repoPolicyRuleRows are the form's rows for the rules policy.toml holds
-// when there is no policy.star: LGTMs, requested reviewers, owners and
-// required checks.
-templ repoPolicyRuleRows(p *RepoSettingsPolicy) {
-	{{ f := p.Form }}
-	{{ pending := p.PendingReviewID != "" }}
-	<div class={ setRowClass() } data-policy-lgtms>
-		<div class="flex min-w-0 flex-col gap-[3px]">
-			<label for="policy-min-lgtms" class="text-[14px] font-medium text-console-ink-95">LGTMs</label>
-			<span id="policy-min-lgtms-help" class="text-[13px] leading-[1.5] text-console-ink-65">{ policyInForce(pending, policyLGTMsText(p.MinLGTMs)) }</span>
-		</div>
-		<select id="policy-min-lgtms" name="min_lgtms" aria-describedby="policy-min-lgtms-help" class={ settingsSelectClass() + " w-[72px]" }>
-			for _, n := range policyLGTMChoices {
-				<option value={ strconv.Itoa(n) } selected?={ n == f.MinLGTMs }>{ strconv.Itoa(n) }</option>
-			}
-		</select>
-	</div>
-	@repoPolicySwitchRow("policy-requested", "require_requested_reviewers", "Requested reviewers must approve", policyInForce(pending, policyRequestedText(p.RequireRequestedReviewers)), f.RequireRequestedReviewers, "data-policy-requested")
-	@repoPolicySwitchRow("policy-owners-bypass", "owners_bypass", "Repo owners can land without approval", policyInForce(pending, policyOwnersText(p.OwnersBypass)), f.OwnersBypass, "data-policy-owners")
-	<div class={ setRowClass() } data-policy-checks>
-		<div class="flex min-w-0 flex-col gap-[3px]">
-			<label for="policy-checks-enabled" class="text-[14px] font-medium text-console-ink-95">Require checks</label>
-			<span id="policy-checks-enabled-help" class="text-[13px] leading-[1.5] text-console-ink-65">{ policyInForce(pending, policyChecksText(p)) }</span>
-			<label for="policy-checks" class="sr-only">Required check names</label>
-			<input
-				id="policy-checks"
-				name="checks_required"
-				value={ strings.Join(f.Checks, ", ") }
-				autocomplete="off"
-				spellcheck="false"
-				placeholder="Check names, comma separated: build, lint"
-				class={ setInputClass() + " mt-2 max-w-[480px]" }
-			/>
-		</div>
-		@settingsCheckSwitch("policy-checks-enabled", "checks_enabled", "on", f.ChecksEnabled, templ.Attributes{"aria-describedby": "policy-checks-enabled-help"})
-	</div>
-}
-
-// repoPolicySwitchRow is one on/off rule: its label and help, and a switch.
-templ repoPolicySwitchRow(id, name, label, help string, on bool, attr string) {
-	<div class={ setRowClass() } { templ.Attributes{attr: true}... }>
-		<div class="flex min-w-0 flex-col gap-[3px]">
-			<label for={ id } class="text-[14px] font-medium text-console-ink-95">{ label }</label>
-			<span id={ id + "-help" } class="text-[13px] leading-[1.5] text-console-ink-65">{ help }</span>
-		</div>
-		@settingsCheckSwitch(id, name, "on", on, templ.Attributes{"aria-describedby": id + "-help"})
-	</div>
-}
-
-// policyInForce is a rule's help text: what is in force, labelled so while
-// a proposal fills the form with something else.
-func policyInForce(pending bool, text string) string {
-	if pending {
-		return "In force: " + text
+		if p.PolicyFileURL != "" {
+			<div class="flex items-center justify-end text-[12.5px] leading-[1.5] text-console-ink-50" data-policy-files>
+				<a href={ templ.SafeURL(p.PolicyFileURL) } class="whitespace-nowrap font-console-mono text-[11.5px] text-console-blue no-underline hover:underline" data-policy-file-link>View policy.toml</a>
+			</div>
+		}
 	}
-	return text
 }
 
 // repoPolicyRow is one rule: its name and what it requires.
@@ -280,51 +74,9 @@ templ repoPolicyRow(label, value, attr string) {
 	</div>
 }
 
-func policyLGTMsText(n int) string {
-	switch n {
-	case 0:
-		return "None needed: a writer can land their own review"
-	case 1:
-		return "1 from a writer or owner other than the author"
-	}
-	return strconv.Itoa(n) + " from writers or owners other than the author"
-}
-
-func policyPathRulesText(n int) string {
-	rules := "1 path rule sets"
-	if n != 1 {
-		rules = strconv.Itoa(n) + " path rules set"
-	}
-	return rules + " the LGTMs for matching files; edit them in policy.toml."
-}
-
-func policyRequestedText(required bool) string {
-	if required {
-		return "Every requested writer or owner must approve"
-	}
-	return "Not required to approve"
-}
-
 func policyFixesText(required bool) string {
 	if required {
 		return "A stack lands only once it names one with --fixes"
 	}
 	return "Not required"
-}
-
-func policyOwnersText(bypass bool) string {
-	if bypass {
-		return "Can land without approval"
-	}
-	return "Need the same approvals as everyone"
-}
-
-func policyChecksText(p *RepoSettingsPolicy) string {
-	if !p.ChecksEnabled {
-		return "None"
-	}
-	if len(p.Checks) == 0 {
-		return "Enabled with no check names, so every land is refused until " + p.ChecksFile + " names some"
-	}
-	return strings.Join(p.Checks, ", ") + " (from " + p.ChecksFile + ")"
 }

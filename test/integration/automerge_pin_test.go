@@ -51,7 +51,7 @@ func serverTips(t *testing.T, repo string, ids ...string) map[string]string {
 func twoReviewStack(t *testing.T) (repo, clone string) {
 	t.Helper()
 	repo, clone = newRepoAndCloneWith(t, map[string]string{
-		".gitstack/policy.toml": "[approvals]\nmin_lgtms = 1\n",
+		".gitstack/policy.star": starOf("lgtms(1)"),
 	})
 	mustGitIn(t, clone, "checkout", "-q", "-b", "feat")
 	commitNewFile(t, clone, "a.txt", "a\n", "A")

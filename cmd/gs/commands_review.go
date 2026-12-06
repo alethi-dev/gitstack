@@ -259,7 +259,7 @@ func reviewCommand() *cli.Command {
 			},
 			{
 				Name:      "reviewers",
-				Usage:     "List or update reviewers on a review (the repo's .gitstack/policy.toml can require their LGTM to land)",
+				Usage:     "List or update reviewers on a review (the repo's .gitstack/policy.star can require their LGTM to land with reviewers())",
 				ArgsUsage: "<review-id>",
 				Flags: []cli.Flag{
 					&cli.StringSliceFlag{Name: "add", Usage: "reviewer handle (or ULID) to add (repeatable)"},

@@ -52,7 +52,7 @@ type ReviewSummary struct {
 	LGTMCount   *int `json:"lgtm_count"`
 	OpenThreads *int `json:"open_threads"`
 	// Approval is the repo's approval policy verdict, sent with the signals
-	// by servers that have .gitstack/policy.toml support; nil otherwise.
+	// by servers that have landing policy support; nil otherwise.
 	Approval *Approval `json:"approval"`
 	// Ready: the open review is at or below its stack's ready line. nil
 	// from a server too old to have ready lines.
@@ -76,19 +76,16 @@ type Approval struct {
 	LGTMsNeeded     int      `json:"lgtms_needed"`
 	WaitingOn       []string `json:"waiting_on"`
 	OwnerLGTMNeeded bool     `json:"owner_lgtm_needed"`
-	// Rule names the .gitstack/policy.toml path rule that set LGTMsNeeded
-	// (its first glob), "" when the top-level min_lgtms did.
-	// ChangedFilesUnknown: the server could not list the review's files and
-	// held it to the strictest rule.
-	Rule                string `json:"rule"`
-	ChangedFilesUnknown bool   `json:"changed_files_unknown"`
+	// Rule is the label of the policy.star lgtms() requirement that set
+	// LGTMsNeeded (its reason, else its groups).
+	Rule string `json:"rule"`
 	// Summary says what is missing ("needs 1 more LGTM (1 of 2); waiting
 	// on dev2"); "" when approved.
 	Summary string `json:"summary"`
 	// Unmeetable: only the author could give what the review lacks, so it
 	// can't be approved as the repo stands. OwnerBypass: the review is not
-	// approved, but the caller may land it anyway, as a repo owner under
-	// owners_bypass or a site admin. Both false from a server too old to
+	// approved, but the caller may land it anyway, as a repo owner (unless
+	// policy.star sets OWNERS_BYPASS = False) or a site admin. Both false from a server too old to
 	// send them.
 	Unmeetable  bool `json:"unmeetable"`
 	OwnerBypass bool `json:"owner_bypass"`
@@ -126,7 +123,8 @@ type BranchManifest struct {
 	// issue ([issues] require_fixes), and it names none yet.
 	IssueRequired bool `json:"issue_required"`
 	// IssueBypass: the caller may land the stack without the issue anyway,
-	// as a repo owner under owners_bypass or a site admin.
+	// as a repo owner (unless policy.star sets OWNERS_BYPASS = False) or a
+	// site admin.
 	IssueBypass bool `json:"issue_bypass"`
 	// ReadyThrough is the stack's top ready review, "" when nothing is
 	// ready; nil from a server too old to have ready lines, where gs

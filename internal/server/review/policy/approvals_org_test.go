@@ -85,23 +85,14 @@ func TestOrgApprovers(t *testing.T) {
 }
 
 // On an org repo an org member's LGTM counts like a write collaborator's:
-// toward min_lgtms (top level and path rules), as a requested reviewer
-// under require_requested_reviewers, and toward who could still approve.
+// toward lgtms(n), as a requested reviewer under reviewers(), and toward
+// who could still approve.
 // It never stands in for an owner's LGTM, org owners and admins included,
 // and it never lets the author approve their own review.
 func TestEvaluateApprovalsOrgMembers(t *testing.T) {
 	members := OrgApprovers(context.Background(), orgRepo, listAcme, orgUsers{})
-	withApprovals := func(a Approvals, rules ...ApprovalRule) File {
-		f := DefaultFile()
-		f.Approvals, f.ApprovalRules, f.HasApprovals = a, rules, true
-		return f
-	}
-	one := withApprovals(Approvals{MinLGTMs: 1, OwnersBypass: true})
-	two := withApprovals(Approvals{MinLGTMs: 2, OwnersBypass: true})
-	strict := withApprovals(Approvals{MinLGTMs: 1, RequireRequestedReviewers: true, OwnersBypass: true})
-	ruled := withApprovals(Approvals{MinLGTMs: 0, OwnersBypass: true},
-		ApprovalRule{Paths: []string{"src/**"}, MinLGTMs: 2},
-		ApprovalRule{Paths: []string{"deploy/**"}, OwnerLGTM: true})
+	one, two, strict := minFile(t, 1, false), minFile(t, 2, false), minFile(t, 1, true)
+	owners := fileWith(t, "", scriptOf("lgtms(1, by = OWNERS)"))
 
 	for _, tt := range []struct {
 		name       string
@@ -110,7 +101,6 @@ func TestEvaluateApprovalsOrgMembers(t *testing.T) {
 		author     string
 		lgtms      []string
 		requested  []string
-		files      []string
 		touches    bool
 		code       string
 		have       int
@@ -130,19 +120,17 @@ func TestEvaluateApprovalsOrgMembers(t *testing.T) {
 		{name: "requested member must approve", file: strict, orgMembers: members, author: "m2", lgtms: []string{"lead"}, requested: []string{"m1"}, have: 1, code: CodeReviewersPending, waiting: []string{"m1"}},
 		{name: "requested member approved", file: strict, orgMembers: members, author: "m2", lgtms: []string{"m1"}, requested: []string{"m1"}, have: 1},
 		{name: "requested outsider and disabled member skipped", file: strict, orgMembers: members, author: "m2", lgtms: []string{"m1"}, requested: []string{"outsider", "gone"}, have: 1},
-		{name: "path rule counts members", file: ruled, orgMembers: members, author: "m2", lgtms: []string{"m1", "admin"}, files: []string{"src/a.go"}, have: 2},
-		{name: "path rule short a member", file: ruled, orgMembers: members, author: "m2", lgtms: []string{"m1"}, files: []string{"src/a.go"}, have: 1, code: CodeNoLGTM},
-		{name: "owner_lgtm: org owner and admin are not repo owners", file: ruled, orgMembers: members, author: "m2", lgtms: []string{"lead", "admin"}, files: []string{"deploy/x"}, have: 2, code: CodeOwnersApproval, ownerNeed: true},
-		{name: "owner_lgtm: the creator's LGTM", file: ruled, orgMembers: members, author: "m2", lgtms: []string{"creator"}, files: []string{"deploy/x"}, have: 1},
-		{name: "owner_lgtm on the creator's review: no other owner", file: ruled, orgMembers: members, author: "creator", lgtms: []string{"lead"}, files: []string{"deploy/x"}, have: 1, code: CodeOwnersApproval, ownerNeed: true, unmeetable: true},
+		{name: "two short a member", file: two, orgMembers: members, author: "m2", lgtms: []string{"m1"}, have: 1, code: CodeNoLGTM},
+		{name: "OWNERS: org owner and admin are not repo owners", file: owners, orgMembers: members, author: "m2", lgtms: []string{"lead", "admin"}, code: CodeOwnersApproval, ownerNeed: true},
+		{name: "OWNERS: the creator's LGTM", file: owners, orgMembers: members, author: "m2", lgtms: []string{"creator"}, have: 1},
+		{name: "OWNERS on the creator's review: no other owner", file: owners, orgMembers: members, author: "creator", lgtms: []string{"lead"}, code: CodeOwnersApproval, ownerNeed: true, unmeetable: true},
 		{name: "policy change: members do not stand in for an owner", file: one, orgMembers: members, author: "m2", lgtms: []string{"lead", "admin"}, touches: true, have: 2, code: CodeOwnersApproval, ownerNeed: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			rev := &store.Review{ReviewID: "R1", AuthorULID: tt.author, ReviewerULIDs: tt.requested}
 			in := ApprovalInput{Repo: orgRepo, Review: rev, LGTMs: lgtms(tt.lgtms...), OrgMembers: tt.orgMembers,
-				ResolveUser: func(e string) (string, string, bool) { return e, e, true }, TouchesPolicy: touches(tt.touches),
-				ChangedFiles: func() ([]string, error) { return tt.files, nil }}
-			got, err := EvaluateApprovals(tt.file, in, nil)
+				ResolveUser: func(e string) (string, string, bool) { return e, e, true }, TouchesPolicy: touches(tt.touches)}
+			got, err := EvaluateApprovals(tt.file, scripted(tt.file, in, false), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -162,7 +150,7 @@ func TestBypassesOrgRoles(t *testing.T) {
 		caller string
 		want   bool
 	}{{"creator", true}, {"lead", false}, {"admin", false}, {"m1", false}} {
-		if got := Bypasses(DefaultFile(), orgRepo, &Approver{ULID: tt.caller}); got != tt.want {
+		if got := Bypasses(DefaultFile(), orgRepo, &Approver{ULID: tt.caller}, nil); got != tt.want {
 			t.Errorf("%s: Bypasses = %v; want %v", tt.caller, got, tt.want)
 		}
 	}
@@ -172,11 +160,10 @@ func TestBypassesOrgRoles(t *testing.T) {
 // repo does not count without a grant.
 func TestEvaluateApprovalsPersonalRepoUnchanged(t *testing.T) {
 	personal := &registry.Repo{Namespace: "creator", Name: "app", OwnerULID: "creator"}
-	one := DefaultFile()
-	one.Approvals, one.HasApprovals = Approvals{MinLGTMs: 1, OwnersBypass: true}, true
+	one := minFile(t, 1, false)
 	in := ApprovalInput{Repo: personal, Review: &store.Review{AuthorULID: "creator"}, LGTMs: lgtms("m1"),
 		OrgMembers: OrgApprovers(context.Background(), personal, listAcme, orgUsers{})}
-	st, err := EvaluateApprovals(one, in, nil)
+	st, err := EvaluateApprovals(one, scripted(one, in, false), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

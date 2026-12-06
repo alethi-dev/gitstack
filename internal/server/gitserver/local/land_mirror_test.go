@@ -150,7 +150,7 @@ func TestLandConflictingWithGitHubIsBehindBase(t *testing.T) {
 // taken into the default branch by a land: it refuses, moving nothing.
 func TestLandRefusesGitHubOwnerFileChange(t *testing.T) {
 	m := newMirroredLand(t)
-	held := commitOnMain(t, m.gh, map[string]string{reviewpolicy.PolicyPath: "[approvals]\nmin_lgtms = 0\n"})
+	held := commitOnMain(t, m.gh, map[string]string{reviewpolicy.PolicyPath: "[landing]\non_red = \"later\"\n"})
 
 	_, err := m.land(t)
 	se := wantRefusal(t, err, "mirror_owner_files")

@@ -157,13 +157,13 @@ func normalizeIDs(s string) string {
 
 // charStack seeds main and an n-review stack on feat authored by author,
 // each review adding its own file, with the manifest and branch ref in
-// step. policy, when set, is .gitstack/policy.toml on main. It returns
+// step. policy, when set, is the .gitstack policy on main (gitstackFiles). It returns
 // main and the review tips.
 func (c *charRepo) charStack(t *testing.T, author string, n int, policy string) (string, []string) {
 	t.Helper()
 	base := commitFile(t, c.bare, "", "m.txt", "m\n")
 	if policy != "" {
-		base = commitGitstackFile(t, c.bare, base, "policy.toml", policy)
+		base = commitPolicy(t, c.bare, base, policy)
 	}
 	mustUpdateRef(t, c.bare, "refs/heads/main", base)
 	var tips []string
@@ -235,7 +235,7 @@ func (f charChecks) ChecksForCommits(_ context.Context, _, _ string, shas []stri
 	return out, nil
 }
 
-const checksPolicy = "[checks]\nenabled = true\nrequired = [\"build\"]\n"
+var checksPolicy = star(`check("build")`)
 
 // TestCharacterizeStackOps cannot be parallel: its counted scenarios put
 // a git wrapper on PATH (repolocktest.CountGit). Its other scenarios run in
@@ -294,31 +294,31 @@ func TestCharacterizeStackOps(t *testing.T) {
 		c.post(t, aliceT, "reviews/land_stack", `{"branch":"feat"}`)
 	})
 	counted("land/writer_approved", func(t *testing.T, c *charRepo) {
-		c.charStack(t, c.bob.ULID, 2, "[approvals]\nmin_lgtms = 1\n")
+		c.charStack(t, c.bob.ULID, 2, star("lgtms(1)"))
 		seedLGTM(t, c.bare, "R1", c.alice.ULID)
 		seedLGTM(t, c.bare, "R2", c.alice.ULID)
 	}, func(t *testing.T, c *charRepo) {
 		c.post(t, bobT, "reviews/R2/land", `{"message":"ship it"}`)
 	})
 	counted("land/no_lgtm", func(t *testing.T, c *charRepo) {
-		c.charStack(t, c.bob.ULID, 3, "[approvals]\nmin_lgtms = 1\n")
+		c.charStack(t, c.bob.ULID, 3, star("lgtms(1)"))
 	}, func(t *testing.T, c *charRepo) {
 		c.post(t, bobT, "reviews/R3/land", `{}`)
 	})
 	counted("land/no_lgtm_upper", func(t *testing.T, c *charRepo) {
-		c.charStack(t, c.bob.ULID, 3, "[approvals]\nmin_lgtms = 1\n")
+		c.charStack(t, c.bob.ULID, 3, star("lgtms(1)"))
 		seedLGTM(t, c.bare, "R1", c.alice.ULID)
 	}, func(t *testing.T, c *charRepo) {
 		c.post(t, bobT, "reviews/R3/land", `{}`)
 	})
 	run("land/reviewers_pending", func(t *testing.T, c *charRepo) {
-		c.charStack(t, c.bob.ULID, 1, "[approvals]\nrequire_requested_reviewers = true\n")
+		c.charStack(t, c.bob.ULID, 1, star("reviewers()"))
 		c.mutate(t, "R1", func(r *store.Review) { r.ReviewerULIDs = []string{"alice"} })
 		c.post(t, bobT, "reviews/R1/land", `{}`)
 	})
 	counted("land/owners_approval_required", func(t *testing.T, c *charRepo) {
 		base, _ := c.charStack(t, c.bob.ULID, 0, "")
-		tip := commitGitstackFile(t, c.bare, base, "checks.toml", "enabled = false\n")
+		tip := commitGitstackFile(t, c.bare, base, "policy.toml", "[checks]\nenabled = false\n")
 		r := openReviewWithPatchsetTree(t, c.bare, "R1", "feat", 1, base, tip)
 		r.Repo, r.AuthorULID = "alice/demo", c.bob.ULID
 		if _, err := storetest.SaveReview(context.Background(), c.bare, r, ""); err != nil {
@@ -590,12 +590,12 @@ func TestCharacterizeStackOps(t *testing.T) {
 		})
 	}
 	automergeRun("automerge/lands", func(t *testing.T, c *charRepo) {
-		c.charStack(t, c.bob.ULID, 2, "[approvals]\nmin_lgtms = 1\n")
+		c.charStack(t, c.bob.ULID, 2, star("lgtms(1)"))
 		seedLGTM(t, c.bare, "R1", c.alice.ULID)
 		seedLGTM(t, c.bare, "R2", c.alice.ULID)
 	})
 	automergeRun("automerge/unapproved", func(t *testing.T, c *charRepo) {
-		c.charStack(t, c.bob.ULID, 2, "[approvals]\nmin_lgtms = 1\n")
+		c.charStack(t, c.bob.ULID, 2, star("lgtms(1)"))
 		seedLGTM(t, c.bare, "R1", c.alice.ULID)
 	})
 	automergeRun("automerge/uncovered", func(t *testing.T, c *charRepo) {
@@ -604,7 +604,7 @@ func TestCharacterizeStackOps(t *testing.T) {
 	})
 	automergeRun("automerge/owner_file_needs_owner", func(t *testing.T, c *charRepo) {
 		base, _ := c.charStack(t, c.alice.ULID, 0, "")
-		tip := commitGitstackFile(t, c.bare, base, "policy.toml", "[approvals]\nmin_lgtms = 0\n")
+		tip := commitGitstackFile(t, c.bare, base, "policy.star", star(""))
 		r := openReviewWithPatchsetTree(t, c.bare, "R1", "feat", 1, base, tip)
 		r.Repo, r.AuthorULID = "alice/demo", c.alice.ULID
 		if _, err := storetest.SaveReview(context.Background(), c.bare, r, ""); err != nil {

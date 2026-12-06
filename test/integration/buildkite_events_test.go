@@ -15,7 +15,10 @@ import (
 
 // eventsPolicy requires buildkite:ci and builds release/* pushes and v*
 // tags.
-var eventsPolicy = map[string]string{".gitstack/policy.toml": "[checks]\nrequired = [\"buildkite:ci\"]\n\n[ci]\nbranches = [\"release/*\"]\ntags = [\"v*\"]\n"}
+var eventsPolicy = map[string]string{
+	".gitstack/policy.star": starOf(`check("buildkite:ci")`),
+	".gitstack/policy.toml": "[ci]\nbranches = [\"release/*\"]\ntags = [\"v*\"]\n",
+}
 
 type fakeBuildRow struct {
 	Number   int64             `json:"number"`

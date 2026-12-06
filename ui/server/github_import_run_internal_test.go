@@ -119,12 +119,12 @@ func TestImportLandingFor(t *testing.T) {
 		t.Fatalf("rule lines = %+v", b)
 	}
 	if len(b.Fix) != 3 || b.Fix[0].Mono != "main-protection" || b.Fix[0].Href != "https://github.com/alice/site/settings/rules" ||
-		b.Fix[1].Href != "https://github.com/alice/site/settings/branches" || b.Fix[2].Mono != ".gitstack/policy.toml" ||
+		b.Fix[1].Href != "https://github.com/alice/site/settings/branches" || b.Fix[2].Mono != ".gitstack/policy.star" ||
 		strings.HasPrefix(b.Fix[2].Before, "Or") {
 		t.Fatalf("fix steps = %+v", b.Fix)
 	}
-	if !strings.Contains(b.ChecksToml, `"build",`) || !strings.Contains(b.ChecksToml, `"lint",`) || !strings.Contains(b.ChecksToml, "[checks]") {
-		t.Fatalf("checks snippet = %q", b.ChecksToml)
+	if !strings.Contains(b.ChecksScript, `check("build"),`) || !strings.Contains(b.ChecksScript, `check("lint"),`) || !strings.Contains(b.ChecksScript, "def review(r):") {
+		t.Fatalf("checks snippet = %q", b.ChecksScript)
 	}
 }
 

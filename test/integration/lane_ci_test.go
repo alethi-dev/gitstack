@@ -37,7 +37,7 @@ func TestLaneCIApprovalThroughGS(t *testing.T) {
 		return deliveries
 	}
 
-	repo, _ := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.toml": "[checks]\nrequired = [\"webhook:test\"]\n"})
+	repo, _ := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.star": starOf(`check("webhook:test")`)})
 	apiCall(t, "PATCH", aliceToken, "/repos/"+repo, map[string]any{"visibility": "public"}, nil)
 	apiPost(t, aliceToken, repoBase(repo)+"/integrations", map[string]any{"kind": "webhook", "settings": map[string]string{"url": builder.URL + "/build"}}, nil)
 

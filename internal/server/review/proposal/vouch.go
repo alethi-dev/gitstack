@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,7 +13,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
-	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	trustdown "github.com/alethi-dev/gitstack/internal/vouch"
 )
@@ -225,8 +225,7 @@ func ProposeVouchEdit(ctx context.Context, git gitserver.Settings, rec *registry
 // says it is: its path and lines (none for a list that does not exist yet).
 func readVouchList(ctx context.Context, git gitserver.Settings, rec *registry.Repo, rev, baseTip string) (string, []trustdown.Line, error) {
 	f, err := policyFileAt(ctx, git, rec, baseTip)
-	var checksErr *reviewpolicy.ChecksConfigError
-	if err != nil && !errors.As(err, &checksErr) {
+	if err != nil {
 		return "", nil, fmt.Errorf("proposal: read landing policy: %w", err)
 	}
 	paths := reviewpolicy.VouchDefaultPaths
@@ -310,13 +309,12 @@ func describeAgainstBase(ctx context.Context, git gitserver.Settings, rec *regis
 	}
 	c := describeLists(ctx, base, next, name)
 	basePolicy, err := policyFileAt(ctx, git, rec, baseTip)
-	var checksErr *reviewpolicy.ChecksConfigError
-	if err != nil && !errors.As(err, &checksErr) {
+	if err != nil {
 		return VouchChange{}, fmt.Errorf("proposal: read landing policy: %w", err)
 	}
 	if !basePolicy.HasVouch && rev != baseTip {
 		revPolicy, err := policyFileAt(ctx, git, rec, rev)
-		if err != nil && !errors.As(err, &checksErr) {
+		if err != nil {
 			return VouchChange{}, fmt.Errorf("proposal: read landing policy: %w", err)
 		}
 		if revPolicy.HasVouch {
@@ -431,9 +429,9 @@ func ProposeVouchOn(ctx context.Context, git gitserver.Settings, rec *registry.R
 		}
 	}
 	return proposeAs(ctx, git, rec, VouchBranch(author.Handle), author.ULID, true, func(sourceRev, baseTip string) ([]FileChange, string, error) {
-		src, _, err := loadPolicyAt(ctx, git, rec, sourceRev)
+		src, err := policyFileAt(ctx, git, rec, sourceRev)
 		if err != nil {
-			return nil, "", err
+			return nil, "", fmt.Errorf("proposal: read landing policy: %w", err)
 		}
 		if src.HasVouch {
 			return nil, "", ErrVouchOn
@@ -441,14 +439,9 @@ func ProposeVouchOn(ctx context.Context, git gitserver.Settings, rec *registry.R
 		if src.Invalid != nil {
 			return nil, "", ErrPolicyInvalid
 		}
-		var table *checkpolicy.Policy
-		if src.ChecksSource == reviewpolicy.PolicyPath {
-			c := src.Checks
-			table = &c
-		}
 		k := kept(src, rec.BaseBranch())
 		k.Vouch = &v
-		changes := []FileChange{{Path: reviewpolicy.PolicyPath, Body: reviewpolicy.Render(src.Approvals, src.ApprovalRules, table, k)}}
+		changes := []FileChange{{Path: reviewpolicy.PolicyPath, Body: reviewpolicy.Render(k)}}
 		path, lines, err := readVouchList(ctx, git, rec, sourceRev, sourceRev)
 		if err != nil {
 			return nil, "", err
@@ -490,4 +483,56 @@ func requireList(require []string) string {
 		return "nothing (denounces only)"
 	}
 	return strings.Join(parts, " and ")
+}
+
+// kept is what a rewrite of the source policy.toml carries over: its
+// [checks] enabled and dispatch, its [prune] globs, its [mirror] table,
+// its [landing] on_red (only when the source set it, so a default is not
+// written out), its [vouch] table and its [issues] require_fixes.
+func kept(src reviewpolicy.File, defaultBranch string) reviewpolicy.Kept {
+	k := reviewpolicy.Kept{
+		ChecksEnabled: src.ChecksEnabledKey(),
+		Dispatch:      src.Checks.Dispatch,
+		PruneKeep:     src.PruneKeep,
+		GitHubManaged: renderableManaged(src.GitHubManagedGlobs, defaultBranch),
+		RequireFixes:  src.RequireFixes,
+	}
+	if src.HasPullRequests {
+		k.PullRequests = src.PullRequests
+	}
+	if src.HasLanding {
+		k.OnRed = src.OnRed
+	}
+	if src.HasVouch {
+		// An invalid [vouch] table gates both surfaces; written back as
+		// that closed gate, so an edit elsewhere never opens it.
+		v := src.Vouch
+		k.Vouch = &v
+	}
+	return k
+}
+
+// renderableManaged drops github_managed globs that match the default
+// branch, which make policy.toml invalid.
+func renderableManaged(globs []string, defaultBranch string) []string {
+	var out []string
+	for _, g := range globs {
+		if ok, _ := path.Match(g, defaultBranch); !ok {
+			out = append(out, g)
+		}
+	}
+	return out
+}
+
+// policyFileAt is reviewpolicy.LoadFileAt read through the git side,
+// policy.star included.
+func policyFileAt(ctx context.Context, git gitserver.Settings, rec *registry.Repo, rev string) (reviewpolicy.File, error) {
+	if rec == nil {
+		return reviewpolicy.DefaultFile(), nil
+	}
+	files, err := git.ReadConfig(ctx, repoID(rec), rev, reviewpolicy.ConfigPaths)
+	if err != nil {
+		return reviewpolicy.File{}, fmt.Errorf("read landing policy: %w", err)
+	}
+	return reviewpolicy.FileFromConfig(files, rec), nil
 }

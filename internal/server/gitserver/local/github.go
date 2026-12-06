@@ -282,12 +282,8 @@ func (s *Server) PruneMerged(ctx context.Context, req gitserver.PruneRequest) (_
 		log.WarnContext(ctx, "github prune: branch not caught up; keeping it", "repo", req.Repo.String(), "branch", branch, "err", cerr)
 	}
 
-	// Only [prune] matters here, so a broken checks.toml (the error the
-	// policy read returns with the rest of the policy filled in) does not
-	// block a prune.
 	policy, err := prunePolicy(ctx, bare, req.BaseBranch)
-	var checksErr *reviewpolicy.ChecksConfigError
-	if err != nil && !errors.As(err, &checksErr) {
+	if err != nil {
 		return gitserver.PruneResult{}, &gitserver.StepError{Step: "load_policy", Err: err}
 	}
 	if policy.Invalid != nil {
@@ -344,14 +340,14 @@ func (s *Server) PruneMerged(ctx context.Context, req gitserver.PruneRequest) (_
 }
 
 // prunePolicy reads the landing policy on baseBranch for its [prune] keep
-// globs. The repo record only decides the linked-mirror default of the
-// checks, which a prune never reads, so an empty one stands in.
+// globs. Only its default branch is read of the repo record, so an empty
+// one stands in.
 func prunePolicy(ctx context.Context, bare, baseBranch string) (reviewpolicy.File, error) {
 	bodies, err := reviewpolicy.ReadConfigAt(ctx, bare, "refs/heads/"+baseBranch)
 	if err != nil {
 		return reviewpolicy.File{}, err
 	}
-	return reviewpolicy.FileFromBodies(bodies[0], bodies[1], &registry.Repo{DefaultBranch: baseBranch})
+	return reviewpolicy.FileFromBodies(bodies[0], bodies[1], &registry.Repo{DefaultBranch: baseBranch}), nil
 }
 
 // FollowBranchDelete implements gitserver.GitHub: it deletes the forge copy

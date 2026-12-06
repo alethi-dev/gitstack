@@ -69,7 +69,8 @@ type apiReview struct {
 }
 
 // apiApproval is the approval policy's verdict on one review: whether it is
-// approved, its LGTMs against min_lgtms, the requested reviewers still to
+// approved, its LGTMs against what its policy.star asks, the requested
+// reviewers still to
 // approve, and whether it needs an owner's LGTM. BlockedBy is the land
 // code it would be refused with ("" when approved); Summary says what is
 // missing in words.
@@ -80,19 +81,16 @@ type apiApproval struct {
 	LGTMsNeeded     int      `json:"lgtms_needed"`
 	WaitingOn       []string `json:"waiting_on,omitempty"`
 	OwnerLGTMNeeded bool     `json:"owner_lgtm_needed,omitempty"`
-	// Rule is the path rule (its first glob) that set LGTMsNeeded, "" when
-	// the top-level min_lgtms did; OwnerRule names the rule that needs the
-	// owner LGTM. ChangedFilesUnknown: the review's files could not be
-	// listed, so the strictest rule applies.
-	Rule                string `json:"rule,omitempty"`
-	OwnerRule           string `json:"owner_rule,omitempty"`
-	ChangedFilesUnknown bool   `json:"changed_files_unknown,omitempty"`
-	Summary             string `json:"summary,omitempty"`
+	// Rule is the label (its reason, else its groups) of the policy.star
+	// lgtms() requirement that set LGTMsNeeded.
+	Rule    string `json:"rule,omitempty"`
+	Summary string `json:"summary,omitempty"`
 	// Unmeetable: only the author could give what the review lacks, so it
 	// can't be approved as the repo stands (policy.ApprovalStatus).
 	Unmeetable bool `json:"unmeetable,omitempty"`
 	// OwnerBypass: the review is not approved, but the caller may land it
-	// anyway, as a repo owner under owners_bypass or a site admin.
+	// anyway, as a repo owner (unless policy.star sets OWNERS_BYPASS =
+	// False) or a site admin.
 	OwnerBypass bool `json:"owner_bypass,omitempty"`
 	// UnknownPusher: a pull request's review GitStack can't tell who
 	// pushed to, so no LGTM counts on it (policy.UnknownPusher).

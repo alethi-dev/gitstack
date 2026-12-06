@@ -14,7 +14,7 @@
         "Status": "landed",
         "LatestPatchset": 1,
         "LatestKind": "initial",
-        "TipSHA": "3f65b7411701929b0a5be525453a603c36f7ff26",
+        "TipSHA": "13af62dc836a60ac7d42f9b60f238e40bd2403d0",
         "UpdatedAt": "2026-05-20T10:06:00Z",
         "DiffSummary": {
           "Added": 1,
@@ -38,9 +38,9 @@
     ],
     "Uncovered": {
       "BranchName": "landed-top",
-      "BaseSHA": "3f65b7411701929b0a5be525453a603c36f7ff26",
-      "TipSHA": "593dd6afadf7375adeb0252acb8b01350e66ac66",
-      "ShortSHA": "593dd6a",
+      "BaseSHA": "13af62dc836a60ac7d42f9b60f238e40bd2403d0",
+      "TipSHA": "41ef19a81b29c201e6db1b62f4b287032b21a7c5",
+      "ShortSHA": "41ef19a",
       "CommitCount": 1,
       "LatestSubject": "top: after land",
       "LatestCommitBy": ""
@@ -81,7 +81,7 @@
         "Status": "open",
         "LatestPatchset": 1,
         "LatestKind": "initial",
-        "TipSHA": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+        "TipSHA": "9115ea7997cb3bc11f4a4ad6702bf98911d76fc3",
         "UpdatedAt": "2026-05-20T10:05:00Z",
         "DiffSummary": {
           "Added": 1,
@@ -131,7 +131,7 @@
         "Status": "open",
         "LatestPatchset": 2,
         "LatestKind": "force_push",
-        "TipSHA": "4e2473f7926aaf1e88e76bebce30c9deb605fdd5",
+        "TipSHA": "804221533aa47b50f03411bd29305d96bb739de4",
         "UpdatedAt": "2026-05-20T10:02:00Z",
         "DiffSummary": {
           "Added": 0,
@@ -163,7 +163,7 @@
         "Status": "open",
         "LatestPatchset": 1,
         "LatestKind": "initial",
-        "TipSHA": "934712b6384db402289c53e4ad8bef17414eb83f",
+        "TipSHA": "0ded29df02550c313fa022f525391d9d92a9c883",
         "UpdatedAt": "2026-05-20T10:03:00Z",
         "DiffSummary": {
           "Added": 1,
@@ -187,9 +187,9 @@
     ],
     "Uncovered": {
       "BranchName": "stack",
-      "BaseSHA": "934712b6384db402289c53e4ad8bef17414eb83f",
-      "TipSHA": "82eb2ba020278c60b00b7df51546f7918e4a288c",
-      "ShortSHA": "82eb2ba",
+      "BaseSHA": "0ded29df02550c313fa022f525391d9d92a9c883",
+      "TipSHA": "c4eef77eef773ce2541b6de5a181558b760464c6",
+      "ShortSHA": "c4eef77",
       "CommitCount": 1,
       "LatestSubject": "notes: wip",
       "LatestCommitBy": ""
@@ -243,7 +243,7 @@
         "created_at": "2026-05-20T10:00:00Z",
         "landed_at": "2026-05-20T10:09:00Z",
         "landed_merge_kind": "squash",
-        "landed_commit_sha": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+        "landed_commit_sha": "9115ea7997cb3bc11f4a4ad6702bf98911d76fc3",
         "landed_by_ulid": "01HX0000000000000000000001",
         "land_id": "land-2",
         "default_merge_kind": "squash",
@@ -265,7 +265,7 @@
         "created_at": "2026-05-20T10:06:00Z",
         "landed_at": "2026-05-20T10:08:00Z",
         "landed_merge_kind": "squash",
-        "landed_commit_sha": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+        "landed_commit_sha": "50ade58c3045d48bc469097d9bc489bb8a31170f",
         "landed_by_ulid": "01HX0000000000000000000001",
         "land_id": "land-1",
         "default_merge_kind": "squash",
@@ -285,9 +285,9 @@
       "Automerge": false
     },
     "Subject": "initial",
-    "SHA": "db9ae617aacf6c4b8605c0ac45c298bed7d32706",
-    "ShortSHA": "db9ae617",
-    "CommitURL": "/acme/site/commit/db9ae617aacf6c4b8605c0ac45c298bed7d32706",
+    "SHA": "50ade58c3045d48bc469097d9bc489bb8a31170f",
+    "ShortSHA": "50ade58c",
+    "CommitURL": "/acme/site/commit/50ade58c3045d48bc469097d9bc489bb8a31170f",
     "ReviewID": "R4",
     "ReviewURL": "/acme/site/reviews/R4",
     "When": "",
@@ -302,9 +302,9 @@
       "Automerge": false
     },
     "Subject": "solo: add",
-    "SHA": "96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
-    "ShortSHA": "96bd7b08",
-    "CommitURL": "/acme/site/commit/96bd7b0857678b1e8ae7d8ea7a3d48554afca1b5",
+    "SHA": "9115ea7997cb3bc11f4a4ad6702bf98911d76fc3",
+    "ShortSHA": "9115ea79",
+    "CommitURL": "/acme/site/commit/9115ea7997cb3bc11f4a4ad6702bf98911d76fc3",
     "ReviewID": "R5",
     "ReviewURL": "/acme/site/reviews/R5",
     "When": "",
@@ -320,18 +320,18 @@
   "repo_home_uncovered": {
     "landed-top": {
       "BranchName": "landed-top",
-      "BaseSHA": "3f65b7411701929b0a5be525453a603c36f7ff26",
-      "TipSHA": "593dd6afadf7375adeb0252acb8b01350e66ac66",
-      "ShortSHA": "593dd6a",
+      "BaseSHA": "13af62dc836a60ac7d42f9b60f238e40bd2403d0",
+      "TipSHA": "41ef19a81b29c201e6db1b62f4b287032b21a7c5",
+      "ShortSHA": "41ef19a",
       "CommitCount": 1,
       "LatestSubject": "top: after land",
       "LatestCommitBy": ""
     },
     "stack": {
       "BranchName": "stack",
-      "BaseSHA": "934712b6384db402289c53e4ad8bef17414eb83f",
-      "TipSHA": "82eb2ba020278c60b00b7df51546f7918e4a288c",
-      "ShortSHA": "82eb2ba",
+      "BaseSHA": "0ded29df02550c313fa022f525391d9d92a9c883",
+      "TipSHA": "c4eef77eef773ce2541b6de5a181558b760464c6",
+      "ShortSHA": "c4eef77",
       "CommitCount": 1,
       "LatestSubject": "notes: wip",
       "LatestCommitBy": ""

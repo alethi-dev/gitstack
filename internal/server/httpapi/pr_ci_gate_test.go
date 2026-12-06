@@ -6,15 +6,16 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/cirequests"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/auth"
 	"github.com/alethi-dev/gitstack/internal/server/identity/devices"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/review/cirun"
 	"github.com/alethi-dev/gitstack/internal/server/review/landing"
-	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 	"github.com/alethi-dev/gitstack/internal/ulid"
@@ -95,10 +96,8 @@ func TestPRCIApprovalOnAnActionsOnlyRepoMeetsRequiredChecks(t *testing.T) {
 	ctx := context.Background()
 	gate := func() *landing.LandErr {
 		t.Helper()
-		policy, err := l.srv.loadChecksPolicy(ctx, l.rec)
-		if err != nil {
-			t.Fatal(err)
-		}
+		// The policy.star's check("build"), as the land gate reads it.
+		policy := checkpolicy.NewPolicy(true, []string{"build"}, "")
 		rev, _, err := storetest.LoadReview(ctx, l.bare, "R1")
 		if err != nil {
 			t.Fatal(err)
@@ -153,7 +152,7 @@ func TestPRMergeAfterCIApprovalOnAnActionsOnlyRepo(t *testing.T) {
 	l := newPRCITest(t, nil, true)
 	ctx := context.Background()
 	mustUpdateRef(t, l.bare, "refs/heads/main",
-		commitFile(t, l.bare, l.base, reviewpolicy.PolicyPath, "[approvals]\nmin_lgtms = 1\n"))
+		commitFile(t, l.bare, l.base, policyscript.Path, star(`lgtms(1), check("build")`)))
 	if err := l.srv.repos.SetGitHubLink(ctx, "tester", "demo", registry.GitHubLink{
 		Owner: "tester", Repo: "demo", InstallationID: 1, MirrorEnabled: true, AllowSquashMerge: true,
 	}); err != nil {

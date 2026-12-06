@@ -18,58 +18,43 @@ func renderRepoPolicySection(t *testing.T, p RepoSettingsPolicy) string {
 	return buf.String()
 }
 
-// A policy the viewer can't edit keeps the read-only rows; an editable one
-// is a form prefilled from Form, with the rules in force as help text.
-func TestRepoPolicySectionReadOnlyVsEditable(t *testing.T) {
-	p := RepoSettingsPolicy{Branch: "main", MinLGTMs: 1, OwnersBypass: true, ChecksEnabled: true, Checks: []string{"build"}, ChecksFile: ".gitstack/checks.toml"}
-	ro := renderRepoPolicySection(t, p)
-	for _, want := range []string{"data-policy-lgtms", "1 from a writer or owner other than the author", "build (from .gitstack/checks.toml)"} {
-		if !strings.Contains(ro, want) {
-			t.Errorf("read-only section missing %q", want)
+// Without a policy.star the section shows the defaults; with one it links
+// to the script. Neither renders a control.
+func TestRepoPolicySectionReadOnly(t *testing.T) {
+	def := renderRepoPolicySection(t, RepoSettingsPolicy{Branch: "main"})
+	for _, want := range []string{"so the defaults apply", "data-policy-lgtms", "None needed", "data-policy-checks", "Can land without approval"} {
+		if !strings.Contains(def, want) {
+			t.Errorf("default section missing %q", want)
 		}
 	}
-	if strings.Contains(ro, "<form") || strings.Contains(ro, "<select") || strings.Contains(ro, "<input") {
-		t.Error("read-only section renders controls")
+	if strings.Contains(def, "data-policy-script") || strings.Contains(def, "data-policy-file-link") {
+		t.Error("default section links a policy file")
 	}
 
-	p.Editable, p.Action = true, "/a/b/settings/policy"
-	p.PendingReviewID, p.PendingReviewURL = "R9", "/a/b/reviews/R9"
-	p.Form = RepoSettingsPolicyForm{MinLGTMs: 3, RequireRequestedReviewers: true, ChecksEnabled: true, Checks: []string{"build", "lint"}}
-	ed := renderRepoPolicySection(t, p)
-	form := htmltest.Parse(t, ed).One(`[hx-post="/a/b/settings/policy"]`)
-	form.Assert(
-		`select option[value="3"][selected]`,
-		`input[name="require_requested_reviewers"][value="on"][checked]`,
-		`input[value="build, lint"]`,
-		// Owners bypass is off in the pending form.
-		`input[name="owners_bypass"][value="on"]:not([checked])`,
+	script := renderRepoPolicySection(t, RepoSettingsPolicy{Branch: "main", RequireFixes: true,
+		ScriptFileURL: "/a/b/blob/main/.gitstack/policy.star", PolicyFileURL: "/a/b/blob/main/.gitstack/policy.toml"})
+	doc := htmltest.Parse(t, script)
+	doc.Assert(
+		`[data-policy-script] a[href="/a/b/blob/main/.gitstack/policy.star"]`,
+		`[data-policy-file-link][href="/a/b/blob/main/.gitstack/policy.toml"]`,
 	)
-	for _, want := range []string{
-		"In force: 1 from a writer or owner other than the author",
-		"In force: Can land without approval",
-		"A landing policy change is waiting in",
-		"Saving updates R9 on",
-	} {
-		if !strings.Contains(ed, want) {
-			t.Errorf("editable section missing %q", want)
-		}
+	if strings.Contains(script, "data-policy-lgtms") || !strings.Contains(script, "A stack lands only once it names one") {
+		t.Error("script section shows the default rows or drops the linked-issue row")
 	}
-	if strings.Contains(ed, "<script") || strings.ContainsRune(ed, '—') {
-		t.Error("policy section carries a script or an em dash")
+	for _, out := range []string{def, script} {
+		if strings.Contains(out, "<form") || strings.Contains(out, "<select") || strings.Contains(out, "<input") {
+			t.Error("policy section renders controls")
+		}
+		if strings.Contains(out, "<script") || strings.ContainsRune(out, '—') {
+			t.Error("policy section carries a script or an em dash")
+		}
 	}
 }
 
-// Path rules are not on the form; the section says they exist and where to
-// edit them.
-func TestRepoPolicySectionPathRules(t *testing.T) {
-	p := RepoSettingsPolicy{Branch: "main", MinLGTMs: 1, OwnersBypass: true, PolicyFileURL: "/a/b/blob/main/.gitstack/policy.toml"}
-	if got := renderRepoPolicySection(t, p); strings.Contains(got, "data-policy-path-rules") {
-		t.Error("path rules line without rules")
-	}
-	for n, want := range map[int]string{1: "1 path rule sets the LGTMs for matching files; edit them in policy.toml.", 3: "3 path rules set the LGTMs"} {
-		p.PathRules = n
-		if got := renderRepoPolicySection(t, p); !strings.Contains(got, "data-policy-path-rules") || !strings.Contains(got, want) {
-			t.Errorf("%d rules: section missing %q", n, want)
-		}
+// An invalid policy names the file at fault.
+func TestRepoPolicySectionInvalid(t *testing.T) {
+	got := renderRepoPolicySection(t, RepoSettingsPolicy{Branch: "main", Invalid: "approvals.min_lgtms is retired", InvalidFile: ".gitstack/policy.toml"})
+	if !strings.Contains(got, "data-policy-invalid") || !strings.Contains(got, ".gitstack/policy.toml is invalid: ") {
+		t.Errorf("invalid section = %s", got)
 	}
 }

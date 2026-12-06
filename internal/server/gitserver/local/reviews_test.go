@@ -244,14 +244,11 @@ func TestRepoFacts(t *testing.T) {
 	if reviewIDs(f.OpenReviews) != "R1,R2,R3" || f.LastPushAt.IsZero() {
 		t.Errorf("open = %s, last push %v", reviewIDs(f.OpenReviews), f.LastPushAt)
 	}
-	if string(f.Config[reviewpolicy.PolicyPath]) != "[approvals]\nmin_lgtms = 1\n" || len(f.Config) != 1 {
+	if string(f.Config[policyscript.Path]) != "def review(r):\n    return [lgtms(1)]\n" || len(f.Config) != 1 {
 		t.Errorf("config = %q", f.Config)
 	}
 	if len(f.TouchesConfig) != 3 || f.TouchesConfig["R1"] {
 		t.Errorf("touches = %v", f.TouchesConfig)
-	}
-	if f.ChangedFiles != nil {
-		t.Errorf("changed files listed for a policy without path rules: %v", f.ChangedFiles)
 	}
 	var lines []string
 	for _, l := range f.Stacks {
@@ -310,11 +307,8 @@ func TestSnapshot(t *testing.T) {
 	if d := snap.Display[reviewfixture.LineComment]; d.Status != "outdated" || d.StartLine != 2 {
 		t.Errorf("line comment display = %+v; want outdated at line 2", d)
 	}
-	if len(snap.TouchesConfig) != 2 || snap.ConfigErr != nil || snap.Config[reviewpolicy.PolicyPath] == nil {
+	if len(snap.TouchesConfig) != 2 || snap.ConfigErr != nil || snap.Config[policyscript.Path] == nil {
 		t.Errorf("touches %v, config %q (%v)", snap.TouchesConfig, snap.Config, snap.ConfigErr)
-	}
-	if snap.ChangedFiles != nil {
-		t.Errorf("changed files listed for a policy without path rules: %v", snap.ChangedFiles)
 	}
 
 	agent, err := s.Snapshot(ctx, gitserver.SnapshotRequest{Repo: fixtureRepo, ReviewID: "R1", Filter: "agent"})
@@ -458,7 +452,7 @@ func TestSnapshotETagMoves(t *testing.T) {
 		t.Error("ETag unchanged across a sibling retitle")
 	}
 	gittest.WriteCommits(t, fx.Bare, gittest.Commit{Ref: "refs/heads/main", Parent: fx.Commits["main"], Message: "policy",
-		Files: map[string]string{".gitstack/policy.toml": "[approvals]\nmin_lgtms = 2\n"}})
+		Files: map[string]string{".gitstack/policy.toml": "[landing]\non_red = \"revert\"\n"}})
 	sendToCore(t, fx.Bare, "refs/heads/main")
 	if etag() == retitled {
 		t.Error("ETag unchanged across a landing policy change")
@@ -496,28 +490,14 @@ func git(t *testing.T, bare string, args ...string) {
 	}
 }
 
-// A policy with path rules makes the facts and the snapshot list each
-// open review's own changed files, for the approval evaluator.
-func TestPathRulesListChangedFiles(t *testing.T) {
-	s, fx, _ := newReviewFixture(t)
+// ChangedFiles lists a review's own changed files, and PolicyChange the
+// change facts its policy.star runs on.
+func TestReviewChangedFilesAndPolicyChange(t *testing.T) {
+	s, _, _ := newReviewFixture(t)
 	ctx := context.Background()
-	gittest.WriteCommits(t, fx.Bare, gittest.Commit{Ref: "refs/heads/main", Parent: fx.Commits["main"], Message: "path rules",
-		Files: map[string]string{reviewpolicy.PolicyPath: "[approvals]\nmin_lgtms = 1\n\n[[approvals.rules]]\npaths = [\"lib.txt\"]\nmin_lgtms = 2\n"}})
-	sendToCore(t, fx.Bare, "refs/heads/main")
-	got, err := s.RepoFacts(ctx, []gitserver.RepoFactsRequest{{Repo: fixtureRepo, BaseBranch: "main"}})
-	if err != nil || got[0].Err != nil || got[0].Partial {
-		t.Fatalf("facts = %+v, %v", got[0], err)
-	}
-	want := map[string][]string{"R1": {"app.txt"}, "R2": {"lib.txt"}, "R3": {"solo.txt"}}
-	if !reflect.DeepEqual(got[0].ChangedFiles, want) {
-		t.Errorf("facts changed files = %v; want %v", got[0].ChangedFiles, want)
-	}
 	snap, err := s.Snapshot(ctx, gitserver.SnapshotRequest{Repo: fixtureRepo, ReviewID: "R1", BaseBranch: "main"})
 	if err != nil {
 		t.Fatal(err)
-	}
-	if want := (map[string][]string{"R1": {"app.txt"}, "R2": {"lib.txt"}}); !reflect.DeepEqual(snap.ChangedFiles, want) {
-		t.Errorf("snapshot changed files = %v; want %v", snap.ChangedFiles, want)
 	}
 	files, err := s.ChangedFiles(ctx, fixtureRepo, snap.Siblings[1].Review)
 	if err != nil || !reflect.DeepEqual(files, []string{"lib.txt"}) {
@@ -536,8 +516,8 @@ func TestPolicyChangesOfSkipsReviewsThatKeepPolicyStar(t *testing.T) {
 	bare := t.TempDir()
 	git(t, bare, "init", "--bare", "-q")
 	shas := gittest.WriteCommits(t, bare,
-		gittest.Commit{Ref: "refs/heads/main", Message: "base", Files: map[string]string{reviewpolicy.PolicyPath: "[approvals]\nmin_lgtms = 1\n"}},
-		gittest.Commit{Ref: "refs/heads/toml", Parent: ":1", Message: "toml", Files: map[string]string{reviewpolicy.PolicyPath: "[approvals]\nmin_lgtms = 2\n"}},
+		gittest.Commit{Ref: "refs/heads/main", Message: "base", Files: map[string]string{reviewpolicy.PolicyPath: "[landing]\non_red = \"revert\"\n"}},
+		gittest.Commit{Ref: "refs/heads/toml", Parent: ":1", Message: "toml", Files: map[string]string{reviewpolicy.PolicyPath: "[landing]\non_red = \"notify\"\n"}},
 		gittest.Commit{Ref: "refs/heads/star", Parent: ":1", Message: "star", Files: map[string]string{policyscript.Path: "def review(r):\n    return []\n"}},
 	)
 	rev := func(id, tip string) *store.Review {

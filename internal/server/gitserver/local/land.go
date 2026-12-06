@@ -219,7 +219,7 @@ func (st *Stacks) Land(ctx context.Context, req gitserver.LandRequest) (out gits
 		// A GitHub-managed branch follows GitHub; landing into it here would
 		// be overwritten by the next pull (and never mirrored out).
 		if baseBranch != "" {
-			if f, _ := reviewpolicy.FileFromBodies(bodies[0], bodies[1], &registry.Repo{DefaultBranch: req.DefaultBranch}); f.GitHubManaged(baseBranch) {
+			if f := reviewpolicy.FileFromBodies(bodies[0], bodies[1], &registry.Repo{DefaultBranch: req.DefaultBranch}); f.GitHubManaged(baseBranch) {
 				return gitserver.LandResult{}, stackErr(409, store.BaseGitHubManaged,
 					store.ManagedBaseMsg(req.Branch, baseBranch),
 					map[string]any{"base_branch": baseBranch})
@@ -417,8 +417,8 @@ func (st *Stacks) approve(ctx context.Context, plan gitserver.LandPlan) (gitserv
 // the review store; the rest is read in process, so asking for an answer
 // the app ends up not needing (an owner bypasses approvals) costs no more
 // git processes. The exceptions run git per review, and only when the
-// default branch's policy asks for them: changed files for path rules,
-// and the change facts for a policy.star or a review that may change it.
+// default branch's policy asks for them: the change facts for a
+// policy.star or a review that may change it.
 func (st *Stacks) landFacts(ctx context.Context, req gitserver.LandRequest, h *store.Handle, bare string, plan *landing.Plan, ids []string, bodies [][]byte) (gitserver.LandPlan, error) {
 	out := gitserver.LandPlan{
 		Stage:          gitserver.LandPlanned,
@@ -447,19 +447,11 @@ func (st *Stacks) landFacts(ctx context.Context, req gitserver.LandRequest, h *s
 		return out, fmt.Errorf("open repo: %w", err)
 	}
 	lgtms, lgtmErr := projection.LGTMStates(ctx, h, ids)
-	pathRules := reviewpolicy.NeedsChangedFiles(out.Config[reviewpolicy.PolicyPath])
 	script := out.Config[policyscript.Path] != nil
 	// The CLA gate reads a lane's land, and on an owner branch the
 	// reviews imported from a GitHub pull request (their author is a
-	// contributor too): the CLA's blob, and those reviews' commit authors.
+	// contributor too): those reviews' commit authors.
 	lane := refs.IsLaneKey(req.Branch)
-	claPath := ""
-	if lane || slices.ContainsFunc(plan.Landing, fromPullRequest) {
-		claPath = reviewpolicy.CLAPath(out.Config[reviewpolicy.PolicyPath])
-	}
-	if claPath != "" {
-		out.CLABlob, out.CLABlobErr = treeBlob(r, plan.BaseSnapshot, claPath)
-	}
 	// In a lane, the trust list is owner-controlled too: the root one, and
 	// the one the base's [vouch] file names.
 	laneFiles := reviewpolicy.LaneOwnerControlledFiles(out.Config[reviewpolicy.PolicyPath])
@@ -469,9 +461,6 @@ func (st *Stacks) landFacts(ctx context.Context, req gitserver.LandRequest, h *s
 			lr.Signals = gitserver.ReviewSignals{LGTMs: lgtms[rev.ReviewID]}
 		}
 		lr.TouchesConfig, lr.TouchesConfigErr = touchesOwnerControlled(ctx, r, bare, rev, laneFiles)
-		if pathRules {
-			lr.ChangedFiles, lr.ChangedFilesErr = reviewpolicy.ReviewChangedFiles(ctx, bare, rev)
-		}
 		// A review that changes policy.star runs its own version on
 		// itself, whether or not the base has one. Without a script in
 		// force only such a review needs its change facts, and only one
@@ -486,10 +475,10 @@ func (st *Stacks) landFacts(ctx context.Context, req gitserver.LandRequest, h *s
 		if needChange {
 			lr.PolicyChange, lr.PolicyChangeErr = policyChange(ctx, bare, rev, refTip(r, "refs/heads/"+rev.BaseBranch))
 		}
-		// With a policy.star the CLA a land needs comes from its signed(),
-		// which only the app can run, so a lane's commit authors are read
+		// The CLA a land needs comes from policy.star's signed(), which
+		// only the app can run, so a lane's commit authors are read
 		// whenever there is a script.
-		if (claPath != "" || script) && (lane || fromPullRequest(rev)) {
+		if script && (lane || fromPullRequest(rev)) {
 			lr.AuthorEmails, lr.AuthorEmailsErr = authorEmails(r, rev)
 		}
 		out.Reviews = append(out.Reviews, lr)
@@ -610,15 +599,6 @@ func stackFullyCovered(ctx context.Context, bare, branch string, top *store.Revi
 		return false
 	}
 	return branchTip == topTip
-}
-
-// treeBlob is the blob at path in commit sha's tree, "" when there is none.
-func treeBlob(r *gogit.Repository, sha, path string) (string, error) {
-	entry, ok, err := entryAt(r, sha, path)
-	if err != nil || !ok || !entry.Mode.IsFile() {
-		return "", err
-	}
-	return entry.Hash.String(), nil
 }
 
 // authorEmails are the author emails of the commits in rev's latest

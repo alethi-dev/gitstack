@@ -111,12 +111,8 @@ provider "aws" {
 }
 `,
 	"variables.tf": infraVariablesV1,
-	".gitstack/policy.toml": `[approvals]
-min_lgtms = 1
-
-[checks]
-enabled = true
-required = ["plan"]
+	".gitstack/policy.star": `def review(r):
+    return [lgtms(1), check("plan")]
 `,
 }
 

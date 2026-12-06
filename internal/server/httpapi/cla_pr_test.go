@@ -22,7 +22,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
-	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/internal/ulid"
 )
@@ -83,7 +82,9 @@ func newPRCLAFixture(t *testing.T, policy string) prCLAFixture {
 	}
 	files := map[string]string{"README.md": "base\n", "CLA.md": "Agree.\n"}
 	if policy != "" {
-		files[reviewpolicy.PolicyPath] = policy
+		for name, body := range gitstackFiles(policy) {
+			files[".gitstack/"+name] = body
+		}
 	}
 	pullRef := "refs/pull/" + strconv.Itoa(number) + "/head"
 	shas := gittest.WriteCommits(t, source,
@@ -146,17 +147,13 @@ func (f prCLAFixture) addUser(t *testing.T, handle, email string, githubID int64
 // reads for it.
 func (f prCLAFixture) land(t *testing.T) string {
 	t.Helper()
-	file, err := f.srv.mirrorPolicy(context.Background(), f.rec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cla, err := f.srv.CLAState(context.Background(), f.rec, "main", "", "")
+	cla, err := f.srv.CLAState(context.Background(), f.rec, "main", "", "R1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	plan := gitserver.LandPlan{Branch: f.rev.BranchName, TargetReviewID: "R1", CLABlob: cla.Blob,
 		Reviews: []gitserver.LandingReview{{Review: f.rev, AuthorEmails: []string{"eve@example.com"}}}}
-	if lerr := f.srv.claLandErr(context.Background(), f.rec, file, plan); lerr != nil {
+	if lerr := f.srv.claLandErr(context.Background(), f.rec, cla.Path, plan); lerr != nil {
 		return lerr.Code + ": " + lerr.Msg
 	}
 	return ""
@@ -196,7 +193,7 @@ func (f prCLAFixture) page(t *testing.T, viewer string) *aggregate.Aggregate {
 // request once, when it is first imported.
 func TestPRCLAGate(t *testing.T) {
 	t.Parallel()
-	f := newPRCLAFixture(t, "cla = \"CLA.md\"\n")
+	f := newPRCLAFixture(t, star(`signed("CLA.md")`))
 	if f.rev.OriginAuthorID != 77 {
 		t.Fatalf("R1's pull request author id = %d; want 77", f.rev.OriginAuthorID)
 	}
@@ -255,7 +252,7 @@ func TestPRCLAGate(t *testing.T) {
 	if c := f.page(t, eve.ULID).CLA; c == nil || !c.CanAgree || c.State != aggregate.CheckFailing {
 		t.Fatalf("eve's view = %+v; want can_agree, failing", c)
 	}
-	if _, err := f.srv.AgreeCLA(context.Background(), f.rec, "main", eve.ULID, "", ""); err != nil {
+	if _, err := f.srv.AgreeCLA(context.Background(), f.rec, "main", eve.ULID, "", "R1"); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.land(t); got != "" {
@@ -275,7 +272,7 @@ func TestPRCLAGate(t *testing.T) {
 func TestPRCLAGateWritersAndNoCLA(t *testing.T) {
 	t.Parallel()
 	t.Run("writer", func(t *testing.T) {
-		f := newPRCLAFixture(t, "cla = \"CLA.md\"\n")
+		f := newPRCLAFixture(t, star(`signed("CLA.md")`))
 		f.prov.comments = nil
 		root, ok := f.srv.users.ByULID(context.Background(), f.rec.OwnerULID)
 		if !ok {
@@ -317,7 +314,7 @@ func TestPRCLAGateWritersAndNoCLA(t *testing.T) {
 // are private to their account.
 func TestCLAMismatchNamesTheEmailsOnlyToTheContributor(t *testing.T) {
 	t.Parallel()
-	f := newPRCLAFixture(t, "cla = \"CLA.md\"\n")
+	f := newPRCLAFixture(t, star(`signed("CLA.md")`))
 	// The pull request's commit is authored as eve@example.com, which is
 	// not on eve's account.
 	eve := f.addUser(t, "eve", "eve@private.test", 77)
@@ -335,18 +332,14 @@ func TestCLAMismatchNamesTheEmailsOnlyToTheContributor(t *testing.T) {
 		}
 	}
 
-	file, err := f.srv.mirrorPolicy(context.Background(), f.rec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cla, err := f.srv.CLAState(context.Background(), f.rec, "main", "", "")
+	cla, err := f.srv.CLAState(context.Background(), f.rec, "main", "", "R1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	land := func(lander string) map[string]any {
 		plan := gitserver.LandPlan{Branch: f.rev.BranchName, TargetReviewID: "R1", CLABlob: cla.Blob, LanderULID: lander,
 			Reviews: []gitserver.LandingReview{{Review: f.rev, AuthorEmails: []string{"eve@example.com"}}}}
-		lerr := f.srv.claLandErr(context.Background(), f.rec, file, plan)
+		lerr := f.srv.claLandErr(context.Background(), f.rec, cla.Path, plan)
 		if lerr == nil || lerr.Code != "cla_author_mismatch" {
 			t.Fatalf("land by %q = %+v; want cla_author_mismatch", lander, lerr)
 		}
@@ -392,7 +385,7 @@ func TestPRAuthorKey(t *testing.T) {
 // native land is held to their agreement too.
 func TestPRCLAGateEjected(t *testing.T) {
 	t.Parallel()
-	f := newPRCLAFixture(t, "cla = \"CLA.md\"\n")
+	f := newPRCLAFixture(t, star(`signed("CLA.md")`))
 	post := func(path string) (int, string) {
 		t.Helper()
 		res := authedPost(t, f.ts.URL+"/api/v1/repos/root/site/reviews/R1/"+path, `{}`)
@@ -416,7 +409,7 @@ func TestPRCLAGateEjected(t *testing.T) {
 	if status, code := post("land"); status != 409 || code != "cla_required" {
 		t.Fatalf("land before eve agrees = %d %s; want 409 cla_required", status, code)
 	}
-	if _, err := f.srv.AgreeCLA(context.Background(), f.rec, "main", eve.ULID, "", ""); err != nil {
+	if _, err := f.srv.AgreeCLA(context.Background(), f.rec, "main", eve.ULID, "", "R1"); err != nil {
 		t.Fatal(err)
 	}
 	if status, code := post("land"); status != 200 {

@@ -13,15 +13,12 @@ import (
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/account/plans"
-	"github.com/alethi-dev/gitstack/internal/server/githubapp"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	gsrepo "github.com/alethi-dev/gitstack/internal/server/repos/repo"
-	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
-	"github.com/alethi-dev/gitstack/internal/server/review/proposal"
 	"github.com/alethi-dev/gitstack/ui/views"
 )
 
@@ -97,32 +94,8 @@ func (s *Server) repoAccessManager(w http.ResponseWriter, r *http.Request) (rec 
 	return rec, viewer, true
 }
 
-// enqueueProposalMirror tells the GitHub mirror about a proposal's branch
-// move. The proposal moved refs/heads/<res.Branch> with no client push and
-// no hook, so nothing else will (issue #243). A creation ("" old tip)
-// carries the zero-SHA pre-image, matching what a hook-observed branch
-// creation would. This enqueue runs outside the repolock that ordered the
-// ref move, so two racing proposals could enqueue out of order and coalesce
-// to the older tip; accepted, since mirror-status reports it and the next
-// proposal, land, or resync heals it.
-func (s *Server) enqueueProposalMirror(ctx context.Context, rec *registry.Repo, res proposal.Result) {
-	if s.opts.Mirror == nil {
-		return
-	}
-	old := res.OldBranchTip
-	if old == "" {
-		old = githubapp.ZeroSHA
-	}
-	repoCopy := *rec
-	s.opts.Mirror.EnqueueRepo(ctx, repoCopy, []githubapp.RefUpdate{{
-		Old: old,
-		New: res.NewBranchTip,
-		Ref: "refs/heads/" + res.Branch,
-	}})
-}
-
-// reviewIDRe validates the Landing policy section's ?proposed= query param
-// before echoing it into its success banner.
+// reviewIDRe validates a review id from a settings section's query param
+// (the vouch list's ?opened=) before echoing it into its success banner.
 var reviewIDRe = regexp.MustCompile(`^R[0-9]+$`)
 
 // handleRepoSettings renders GET /{ns}/{name}/settings: the Access section
@@ -195,10 +168,10 @@ func (s *Server) repoSettingsData(ctx context.Context, effective *registry.Repo,
 		}
 	}
 
-	// An outcome routed to the Landing policy section is not the Access
-	// section's to show.
+	// An outcome routed to another section is not the Access section's to
+	// show.
 	errCode := q.Get("err")
-	if q.Get("section") == policySection || q.Get("section") == blockedSection || q.Get("section") == githubSection || q.Get("section") == vouchSection || q.Get("section") == profileSection {
+	if q.Get("section") == blockedSection || q.Get("section") == githubSection || q.Get("section") == vouchSection || q.Get("section") == profileSection {
 		errCode = ""
 	}
 	switch {
@@ -216,7 +189,7 @@ func (s *Server) repoSettingsData(ctx context.Context, effective *registry.Repo,
 	default:
 		data.AddError = repoSettingsErrMessage(errCode)
 	}
-	if q.Get("section") != policySection && q.Get("section") != blockedSection && q.Get("section") != githubSection && q.Get("section") != vouchSection && q.Get("section") != profileSection {
+	if q.Get("section") != blockedSection && q.Get("section") != githubSection && q.Get("section") != vouchSection && q.Get("section") != profileSection {
 		data.Notice = accessNotice(data.Collaborators, q.Get("granted"), q.Get("removed"))
 	}
 	data.Rail = []views.SettingsRailItem{repoProfileRailItem(data.Profile), accessRailItem(data)}
@@ -233,7 +206,6 @@ func (s *Server) repoSettingsData(ctx context.Context, effective *registry.Repo,
 		} else {
 			policy = &f
 			data.Policy = repoSettingsPolicy(ns, name, effective.BaseBranch(), f)
-			s.fillRepoPolicyForm(ctx, data.Policy, effective, q)
 			data.Rail = append(data.Rail, policyRailItem(data.Policy))
 		}
 	}
@@ -529,23 +501,9 @@ func collabRoleRank(role string) int {
 // repoSettingsPolicy is the Landing policy section for the policy files on
 // branch.
 func repoSettingsPolicy(ns, name, branch string, f reviewpolicy.File) *views.RepoSettingsPolicy {
-	p := &views.RepoSettingsPolicy{
-		Branch:                    branch,
-		MinLGTMs:                  f.Approvals.MinLGTMs,
-		RequireRequestedReviewers: f.Approvals.RequireRequestedReviewers,
-		OwnersBypass:              f.Approvals.OwnersBypass,
-		PathRules:                 len(f.ApprovalRules),
-		ChecksEnabled:             f.Checks.Enabled,
-		Checks:                    f.Checks.Required,
-		ChecksFile:                f.ChecksSource,
-		ChecksTomlIgnored:         f.ChecksTomlIgnored,
-		RequireFixes:              f.RequireFixes,
-	}
+	p := &views.RepoSettingsPolicy{Branch: branch, RequireFixes: f.RequireFixes}
 	if f.PolicyExists {
 		p.PolicyFileURL = repoBlobURL(ns, name, branch, reviewpolicy.PolicyPath)
-	}
-	if f.ChecksSource != "" {
-		p.ChecksFileURL = repoBlobURL(ns, name, branch, f.ChecksSource)
 	}
 	if f.Script != nil {
 		p.ScriptFileURL = repoBlobURL(ns, name, branch, policyscript.Path)
@@ -560,10 +518,13 @@ func repoSettingsPolicy(ns, name, branch string, f reviewpolicy.File) *views.Rep
 // and why: ".gitstack/policy.star", "line 3:9: got newline, want ')'".
 func policyInvalid(err error) (file, why string) {
 	msg := err.Error()
-	for _, path := range []string{policyscript.Path, checkpolicy.ConfigPath, reviewpolicy.PolicyPath} {
+	for _, path := range []string{policyscript.Path, reviewpolicy.ChecksTomlPath, reviewpolicy.PolicyPath} {
 		rest, ok := strings.CutPrefix(msg, path+":")
 		if !ok {
-			continue
+			// "<path> is retired; ...": the file at fault, and the rest.
+			if rest, ok = strings.CutPrefix(msg, path+" is "); !ok {
+				continue
+			}
 		}
 		rest = strings.TrimSpace(rest)
 		if rest != "" && rest[0] >= '0' && rest[0] <= '9' {

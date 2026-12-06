@@ -37,9 +37,9 @@ func TestScriptChecksPolicies(t *testing.T) {
 		return res, nil
 	}
 
-	star, err := reviewpolicy.FileFromConfig(map[string][]byte{policyscript.Path: []byte("def review(r):\n    return []\n")}, rec)
-	if err != nil || !star.HasScript() {
-		t.Fatalf("script file: %v", err)
+	star := reviewpolicy.FileFromConfig(map[string][]byte{policyscript.Path: []byte("def review(r):\n    return []\n")}, rec)
+	if !star.HasScript() {
+		t.Fatalf("script file: %+v", star)
 	}
 	got := scriptChecksPolicies(star, revs, result)
 	for i, want := range [][]string{{"build", "lint"}, {"build"}, {"build", "e2e"}} {
@@ -48,13 +48,10 @@ func TestScriptChecksPolicies(t *testing.T) {
 		}
 	}
 
-	toml, err := reviewpolicy.FileFromConfig(map[string][]byte{reviewpolicy.PolicyPath: []byte("[checks]\nenabled = true\nrequired = [\"ci\"]\n")}, rec)
-	if err != nil {
-		t.Fatal(err)
-	}
+	toml := reviewpolicy.FileFromConfig(map[string][]byte{reviewpolicy.PolicyPath: []byte("[checks]\nenabled = true\n")}, rec)
 	for i, p := range scriptChecksPolicies(toml, revs, result) {
-		if !slices.Equal(p.Required, []string{"ci"}) {
-			t.Errorf("%s under policy.toml: %+v; want [checks]", revs[i].ReviewID, p)
+		if p.Enabled || len(p.Required) != 0 {
+			t.Errorf("%s without a policy.star: %+v; want no required checks", revs[i].ReviewID, p)
 		}
 	}
 }
@@ -99,7 +96,7 @@ func (f fakeLands) ReviewForCommit(_ context.Context, _ gitserver.RepoID, sha st
 // TestPolicyStarLandedChecksSurfaces: under a policy.star a commit's
 // required checks are its land's (commitChecksPolicy, none for a commit no
 // land brought in), and the mirror removal warns about the GitHub checks
-// recent lands were held to; under policy.toml both read [checks].
+// recent lands were held to; without a policy.star neither has any.
 func TestPolicyStarLandedChecksSurfaces(t *testing.T) {
 	ctx := context.Background()
 	rec := &registry.Repo{ID: "01REPO", Namespace: "acme", Name: "site", DefaultBranch: "main"}
@@ -108,7 +105,7 @@ func TestPolicyStarLandedChecksSurfaces(t *testing.T) {
 		{ReviewID: "R2", Status: store.StatusLanded, LandedCommitSHA: "c2", LandedChecks: []string{"buildkite:ci", "e2e"}},
 	}}
 	script := gitserver.ConfigFiles{policyscript.Path: []byte("def review(r):\n    return [check(\"build\")]\n")}
-	toml := gitserver.ConfigFiles{reviewpolicy.PolicyPath: []byte("[checks]\nenabled = true\nrequired = [\"ci\"]\n")}
+	toml := gitserver.ConfigFiles{reviewpolicy.PolicyPath: []byte("[checks]\nenabled = true\n")}
 
 	s := &Server{settings: fakeConfig{files: script}, reviews: lands}
 	for sha, want := range map[string][]string{"c1": {"build"}, "c2": {"buildkite:ci", "e2e"}, "c9": nil} {
@@ -123,11 +120,11 @@ func TestPolicyStarLandedChecksSurfaces(t *testing.T) {
 	}
 
 	s.settings = fakeConfig{files: toml}
-	if p, err := s.commitChecksPolicy(ctx, rec, "c2"); err != nil || !slices.Equal(p.Required, []string{"ci"}) {
-		t.Errorf("commit under policy.toml: %+v %v; want [checks]", p, err)
+	if p, err := s.commitChecksPolicy(ctx, rec, "c2"); err != nil || p.Enabled || len(p.Required) != 0 {
+		t.Errorf("commit without a policy.star: %+v %v; want no required checks", p, err)
 	}
-	if m, err := s.GitHubMirrorRemoval(ctx, rec); err != nil || !slices.Equal(m.GitHubOnlyChecks, []string{"ci"}) {
-		t.Errorf("mirror removal under policy.toml: %+v %v; want ci", m, err)
+	if m, err := s.GitHubMirrorRemoval(ctx, rec); err != nil || len(m.GitHubOnlyChecks) != 0 {
+		t.Errorf("mirror removal without a policy.star: %+v %v; want no checks", m, err)
 	}
 }
 
@@ -138,9 +135,9 @@ func TestPolicyStarLandedChecksSurfaces(t *testing.T) {
 // ran; a fix through a contributor's lane is refused too.
 func TestLandScriptOfScriptError(t *testing.T) {
 	rec := &registry.Repo{Namespace: "acme", Name: "site", DefaultBranch: "main"}
-	f, err := reviewpolicy.FileFromConfig(map[string][]byte{policyscript.Path: []byte("def review(r):\n    return []\n")}, rec)
-	if err != nil || !f.HasScript() {
-		t.Fatalf("script file: %v", err)
+	f := reviewpolicy.FileFromConfig(map[string][]byte{policyscript.Path: []byte("def review(r):\n    return []\n")}, rec)
+	if !f.HasScript() {
+		t.Fatalf("script file: %+v", f)
 	}
 	broken := func() (policyscript.Result, error) {
 		return policyscript.Result{}, &policyscript.Error{Pos: "2:5", Msg: "boom"}

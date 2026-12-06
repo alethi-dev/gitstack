@@ -19,8 +19,8 @@ const maxReviewerCandidateQuery = 100
 // admin-only collaborator list. A candidate is someone whose LGTM the
 // approval policy counts (reviewpolicy.Approvers: the owner, owner
 // collaborators, writers and, on an org repo, the org's members), so a
-// requested reviewer from this list can both meet min_lgtms and satisfy
-// require_requested_reviewers. Disabled accounts and grants naming no user
+// requested reviewer from this list can both meet lgtms(n) and satisfy
+// reviewers() in a policy.star. Disabled accounts and grants naming no user
 // are left out. The caller is included;
 // a client hides them (or a review's author) itself.
 //

@@ -52,7 +52,7 @@ func TestRepoHomeBranchGroupsStackRows(t *testing.T) {
 	uncovered := map[string]views.UncoveredCommitSegment{"wip": {BranchName: "wip", CommitCount: 2}}
 	groups := repoHomeBranchGroups("ns", "name", "main", "main", branchRows, agg, map[string]reviewpolicy.ApprovalStatus{
 		"R3": {LGTMs: 1, Needed: 1},
-		"R4": {Code: reviewpolicy.CodeNoLGTM, LGTMs: 1, Needed: 2},
+		"R4": {Code: reviewpolicy.CodeNoLGTM, LGTMs: 1, Needed: 2, Script: true, Unmet: []reviewpolicy.UnmetRequirement{{Code: reviewpolicy.CodeNoLGTM, Phrase: "needs 1 more LGTM (1 of 2)"}}},
 	}, uncovered)
 
 	var order []string

@@ -124,8 +124,9 @@ export type LandBlockedBy = string | null;
 
 // LandApproval details an approval blocker (no_lgtm, reviewers_pending,
 // owners_approval_required, policy_invalid, policy_blocked) under the repo's
-// landing policy (.gitstack/policy.toml or policy.star): the blocking review's LGTMs against min_lgtms, the
-// requested reviewers still to approve, and whether it needs an owner's LGTM.
+// landing policy (.gitstack/policy.star): the blocking review's LGTMs against
+// what its lgtms() asks for, the requested reviewers still to approve, and
+// whether it needs an owner's LGTM.
 // summary spells out everything missing. Null for any other blocker.
 export interface LandApproval {
   review_id: string;
@@ -181,7 +182,7 @@ export interface Capabilities {
   land_approval?: LandApproval | null;
   land_review_count: number;
   // The owner bypass: the caller is a repo owner (or site admin) the policy
-  // lets land without its LGTMs (owners_bypass), and one who may land past
+  // lets land without its LGTMs (OWNERS_BYPASS), and one who may land past
   // required checks (skip_checks). can_land already counts the LGTM bypass;
   // the bar offers either only as an explicit "land anyway". Optional for
   // old fixtures.
@@ -343,8 +344,8 @@ export interface BranchManifest {
 
 // ReviewApproval is the repo's approval-policy verdict on an open review, the
 // same for every viewer (no owner bypass): LGTMs from writers or owners
-// against min_lgtms, requested reviewers still to approve, whether an
-// owner's LGTM is needed, and a summary of what is missing.
+// against what lgtms() asks for, requested reviewers still to approve,
+// whether an owner's LGTM is needed, and a summary of what is missing.
 export interface ReviewApproval {
   approved: boolean;
   lgtms: number;
@@ -433,7 +434,7 @@ export interface AggregateReview {
   // The repo's approval-policy verdict on this open review, the same for
   // every viewer (no owner bypass); null when the review is not open. The
   // page's LGTM marks show when it is approved with at least one LGTM
-  // (approval.lgtms): under min_lgtms = 0 an unreviewed review is approved.
+  // (approval.lgtms): with no lgtms() an unreviewed review is approved.
   approval?: ReviewApproval | null;
   // Per open review of the stack (this one included): meets the approval
   // policy the same way, and how many LGTMs from writers or owners it

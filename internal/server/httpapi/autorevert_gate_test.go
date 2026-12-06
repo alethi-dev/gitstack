@@ -55,7 +55,7 @@ func autorevertPlan(stage gitserver.LandStage, branchSHA, author string) gitserv
 		BaseBranch: "main", AutoRevert: true, BranchSHA: branchSHA,
 		Reviews: []gitserver.LandingReview{{Review: rev}},
 		Config: gitserver.ConfigFiles{reviewpolicy.PolicyPath: []byte(
-			"[approvals]\nmin_lgtms = 2\nowners_bypass = false\n\n[checks]\nenabled = true\nrequired = [\"build\"]\n")},
+			starStrict(`lgtms(2), check("build")`))},
 	}
 }
 

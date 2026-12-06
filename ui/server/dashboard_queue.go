@@ -140,9 +140,10 @@ type stackView struct {
 	WaitingOn []string
 	Requested bool
 	// Bypass: the stack is the viewer's, some review is unapproved, and the
-	// viewer may land past the approval policy (a repo owner under
-	// owners_bypass, or a site admin), so its approvals do not hold it back
-	// for them; its status follows its checks.
+	// viewer may land past the approval policy (a repo owner, unless the
+	// policy.star sets OWNERS_BYPASS = False, or a site admin), so its
+	// approvals do not hold it back for them; its status follows its
+	// checks.
 	Bypass bool
 }
 
@@ -211,7 +212,7 @@ func evaluateDashboardRepo(viewer *users.User, st dashboardRepoState, handleOf f
 	canWrite := authz.CanWrite(viewer, rec)
 	ownsRepo := reviewpolicy.IsRepoOwner(rec, viewer.ULID, false)
 	approver := &reviewpolicy.Approver{ULID: viewer.ULID, IsAdmin: viewer.IsAdmin}
-	bypasses := signedIn && canWrite && reviewpolicy.Bypasses(st.Facts.landingPolicy(), rec, approver)
+	policy := st.Facts.landingPolicy()
 
 	var items []queueItem
 	var stacks []stackView
@@ -225,6 +226,9 @@ func evaluateDashboardRepo(viewer *users.User, st dashboardRepoState, handleOf f
 			continue
 		}
 		title := dashboardStackTitle(stack)
+		// OWNERS_BYPASS is the same for every review, so the bottom
+		// review's script run answers for the stack.
+		bypasses := signedIn && canWrite && reviewpolicy.Bypasses(policy, rec, approver, st.Scripts.of(reviews[0]).Script)
 		// approved is the approval policy's verdict with no owner bypass,
 		// the same for every viewer: what a chip's fill and the approved
 		// counts show.
@@ -426,7 +430,7 @@ func readyPrefix(stack stackFacts) []*store.Review {
 // they were asked to review it and haven't approved, it changed since they
 // approved, or it has sat unreviewed in a repo they own. approved is the
 // approval policy's verdict on rv: a review the policy already approves
-// (min_lgtms = 0, the default) never counts as waiting on an owner's review.
+// (no policy.star, the default) never counts as waiting on an owner's review.
 func reviewerQueueItem(viewer *users.User, st dashboardRepoState, rv *store.Review, ownsRepo, canWrite, approved bool, approvedLabel string, handleOf func(string) string, now time.Time) (queueItem, bool) {
 	reviewURL := dashboardReviewURL(st.Rec, rv.ReviewID)
 	title := rv.Title

@@ -43,18 +43,10 @@ func factsApproval(rec *registry.Repo, facts *repoFacts, lgtm map[string]map[str
 		Repo: rec, Review: rv, LGTMs: lgtm[rv.ReviewID], ResolveUser: resolve, OrgMembers: orgMembers,
 		PRAuthors:     prAuthors[rv.ReviewID],
 		TouchesPolicy: func() (bool, error) { return touches, nil },
-		ChangedFiles: func() ([]string, error) {
-			if files, ok := facts.changedFiles(rv.ReviewID); ok {
-				return files, nil
-			}
-			return nil, errChangedFilesUnknown
-		},
-		ScriptFix: scriptFix,
+		ScriptFix:     scriptFix,
 	}), caller)
 	return st
 }
-
-var errChangedFilesUnknown = errors.New("changed files not listed")
 
 // scriptsOf gives a review's policy.star funcs; a nil one gives none.
 type scriptsOf func(rv *store.Review) reviewpolicy.ScriptFns
@@ -271,7 +263,9 @@ func (s *Server) repoHomeApprovals(ctx context.Context, rec *registry.Repo, fact
 		log.WarnContext(ctx, "repo home lgtm state", "err", err)
 		return nil
 	}
-	resolve := reviewpolicy.UserResolver(ctx, s.opts.Users)
+	// The stacks' people in one read, for the approvals and the scripts'
+	// input both.
+	resolve := s.loadDashboardUsers(ctx, []*repoFacts{facts}, []map[string]map[string]projection.LGTM{states}).resolve
 	orgMembers := s.orgApprovers(ctx, rec)
 	prAuthors := readPRAuthors(ctx, reviewpolicy.NewPRAuthors(s.opts.Users).WithReviews(s.reviewLoader(rec.RepoID())), facts)
 	scripts := factsScripts(ctx, facts, resolve, prAuthors, s.fullPolicyChange(ctx, rec.RepoID()))
@@ -287,9 +281,9 @@ func (s *Server) repoHomeApprovals(ctx context.Context, rec *registry.Repo, fact
 
 // approvalNote is what a review still needs, for a stack card or a status
 // tooltip: "" when approved, and "" for the plain "needs an LGTM" of the
-// default policy, which the LGTM icon already says (one a path rule asks
-// for names the rule, so it shows, as does a pull request whose pusher is
-// unknown, which no LGTM meets).
+// policy, which the LGTM icon already says (one with a reason names it, so
+// it shows, as does a pull request whose pusher is unknown, which no LGTM
+// meets).
 func approvalNote(st reviewpolicy.ApprovalStatus) string {
 	if st.Approved() {
 		return ""
@@ -298,7 +292,7 @@ func approvalNote(st reviewpolicy.ApprovalStatus) string {
 		return st.Summary()
 	}
 	if st.Code == reviewpolicy.CodeNoLGTM && st.LGTMs == 0 && st.Needed == 1 && len(st.Waiting) == 0 && !st.OwnerLGTMNeeded &&
-		st.Rule == "" && !st.FilesUnknown {
+		st.Rule == "" {
 		return ""
 	}
 	return st.Summary()

@@ -91,9 +91,9 @@ type ImportBlocking struct {
 	// disclosure button to them.
 	Fix   []ImportFixStep
 	FixID string
-	// ChecksToml is a ready-to-paste .gitstack/policy.toml [checks] table
-	// requiring the status checks GitHub requires; "" when it requires none.
-	ChecksToml string
+	// ChecksScript is a ready-to-paste .gitstack/policy.star requiring the
+	// status checks GitHub requires; "" when it requires none.
+	ChecksScript string
 }
 
 // ImportRuleLine is one blocking rule: where it lives (Kind, "Ruleset" or

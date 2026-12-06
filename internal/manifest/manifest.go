@@ -824,10 +824,10 @@ const IssueTemplatesDir = "issue_templates"
 const PolicyScriptName = "policy.star"
 
 // IsConfigPath reports whether p (repo-relative, slash-separated) is
-// committed repo config in Dir (policy.toml, checks.toml, policy.star, and
-// the issue templates in issue_templates/ and that folder itself) rather than
-// machine-local bookkeeping. Config lives on the base branch and changes
-// through reviews like any other file.
+// committed repo config in Dir (policy.toml, policy.star, the retired
+// checks.toml, and the issue templates in issue_templates/ and that folder
+// itself) rather than machine-local bookkeeping. Config lives on the base
+// branch and changes through reviews like any other file.
 func IsConfigPath(p string) bool {
 	name, ok := strings.CutPrefix(p, Dir+"/")
 	if !ok || name == "" {

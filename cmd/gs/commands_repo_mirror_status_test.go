@@ -347,7 +347,7 @@ func TestPrintPullReportGuards(t *testing.T) {
 		"main2 skipped: the default branch is never overwritten",
 		"land a revert",
 		"feat skipped: it has open reviews",
-		"main3 held: GitHub's commits change .gitstack/policy.toml or checks.toml",
+		"main3 held: GitHub's commits change .gitstack/policy.toml or policy.star",
 		"a repo owner takes it with: gs repo pull-github --accept-owner-files",
 	} {
 		if !strings.Contains(out, want) {

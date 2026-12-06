@@ -151,7 +151,7 @@ func TestOrgHome_QueueIsTheOrgsSlice(t *testing.T) {
 		fixtures.SeedBranchStackWithUncoveredTip(t, bare)
 		storetest.MarkReady(t, bare, "stack", "R2") // out for review
 		// The default policy needs no LGTM, which never nudges an owner.
-		commitOnMain(t, bare, map[string]string{".gitstack/policy.toml": "[approvals]\nmin_lgtms = 1\n"})
+		commitOnMain(t, bare, map[string]string{".gitstack/policy.star": "def review(r):\n    return [lgtms(1)]\n"})
 	}
 	// A bare org home opens Repositories.
 	if _, bare := dashboardGet(t, base+"/acme", sid, nil); !strings.Contains(bare, `data-dashboard-view="repos"`) {

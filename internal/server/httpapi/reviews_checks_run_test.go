@@ -93,7 +93,7 @@ func TestReviewsChecksRunRefusals(t *testing.T) {
 		setup func(t *testing.T, f dispatchLandFixture)
 		code  string
 	}{
-		{name: "no dispatch", pol: "[checks]\nrequired = [\"ci\"]\n", code: "checks_dispatch_off"},
+		{name: "no dispatch", pol: star(`check("ci")`), code: "checks_dispatch_off"},
 		{name: "not the branch head", pol: dispatchPolicy, code: "not_branch_head", setup: func(t *testing.T, f dispatchLandFixture) {
 			head := commitFile(t, f.bare, f.tip, "b.txt", "b\n")
 			mustUpdateRef(t, f.bare, "refs/heads/feat", head)

@@ -158,7 +158,7 @@ func TestLandMirrorPendingStartsChecksOnArrival(t *testing.T) {
 // and its arrival starts nothing.
 func TestLandMirrorPendingWithoutDispatch(t *testing.T) {
 	t.Parallel()
-	f := seedDispatchLand(t, "[checks]\nrequired = [\"ci\"]\n")
+	f := seedDispatchLand(t, star(`check("ci")`))
 	git := &gatedMirrorGit{gate: make(chan struct{}), heads: map[string]string{}}
 	m := queueFeatPush(t, f, git)
 	if status, e := postLand(t, f, `{}`); status != 409 || e.Code != "mirror_pending" {

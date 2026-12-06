@@ -30,7 +30,7 @@ type ReviewChecks interface {
 	// file that needs an owner's LGTM.
 	TouchesConfig(ctx context.Context, repo RepoID, rev store.Review) (bool, error)
 	// ChangedFiles lists the files rev's latest patchset changes against
-	// its base, for the landing policy's path rules.
+	// its base: whether a review with no policy.star in force adds one.
 	ChangedFiles(ctx context.Context, repo RepoID, rev store.Review) ([]string, error)
 }
 

@@ -35,7 +35,7 @@ func TestWebhookBuilderEndToEnd(t *testing.T) {
 	}))
 	t.Cleanup(builder.Close)
 
-	repo, clone := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.toml": "[checks]\nrequired = [\"webhook:test\"]\n"})
+	repo, clone := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.star": starOf(`check("webhook:test")`)})
 	var conn struct {
 		ID            string `json:"id"`
 		WebhookSecret string `json:"webhook_secret"`
@@ -100,13 +100,15 @@ func TestWebhookBuilderEndToEnd(t *testing.T) {
 	if status, out := apiCallRaw(t, "POST", conn.FetchToken, checks, map[string]string{"name": "test", "outcome": "pass", "summary": "340 passed"}); status != 201 {
 		t.Fatalf("pass = %d %s", status, out)
 	}
-	if status, r := landAPI(t, repo, "R1"); status != 200 {
-		t.Fatalf("land after the pass = %d %+v", status, r)
+	// A rebase land puts the reported tip itself on main.
+	if status, out := apiCallRaw(t, "POST", aliceToken, repoBase(repo)+"/reviews/R1/land", map[string]any{"merge_kind": "rebase"}); status != 200 {
+		t.Fatalf("land after the pass = %d %s", status, out)
 	}
 
 	// The commit's checks read back, by a person who reads the repo and by
 	// the integration's own token (what cmd/proddeploy does before it
-	// deploys).
+	// deploys). Under a policy.star they are the checks its land was held
+	// to.
 	type commitChecks struct {
 		State    string `json:"state"`
 		Required []struct {

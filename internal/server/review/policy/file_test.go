@@ -2,7 +2,6 @@ package policy
 
 import (
 	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
-	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
@@ -20,6 +19,8 @@ var (
 	linkedRepo   = &registry.Repo{DefaultBranch: "main", GitHubLink: registry.GitHubLink{Owner: "acme", Repo: "demo", InstallationID: 1, MirrorEnabled: true}}
 )
 
+// A repo with no policy files gets the defaults: no script, so no LGTM
+// and no required check, and owners land past the policy.
 func TestLoadFileNoFilesIsDefault(t *testing.T) {
 	bare := initBare(t)
 	// Unborn base branch.
@@ -27,98 +28,109 @@ func TestLoadFileNoFilesIsDefault(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadFile unborn: %v", err)
 	}
-	if f.Checks.Enabled || f.ChecksSource != "" || f.PolicyExists || f.Invalid != nil || f.Approvals != DefaultApprovals() {
+	if f.Checks.Enabled || f.PolicyExists || f.Invalid != nil || f.HasScript() {
 		t.Fatalf("unborn branch policy = %+v; want defaults", f)
 	}
 	commitFile(t, bare, "README.md", "hi\n")
 	f, err = LoadFile(context.Background(), bare, linkedRepo)
-	if err != nil || f.Checks.Enabled || f.PolicyExists || f.Approvals != DefaultApprovals() {
+	if err != nil || f.Checks.Enabled || f.PolicyExists || f.HasScript() {
 		t.Fatalf("no files = %+v, %v; want defaults", f, err)
 	}
-	if d := DefaultApprovals(); d.MinLGTMs != 0 || d.RequireRequestedReviewers || !d.OwnersBypass {
-		t.Fatalf("DefaultApprovals = %+v; want no LGTM needed, owners bypass", d)
+	if c := f.ScriptChecks(nil); c.Enabled || len(c.Required) != 0 {
+		t.Fatalf("default checks = %+v; want none", c)
+	}
+	if !Bypasses(f, approvalsRepo, &Approver{ULID: "owner"}, nil) {
+		t.Fatal("default policy: the owner does not bypass")
 	}
 }
 
-func TestLoadFileChecksTomlFallback(t *testing.T) {
+// .gitstack/checks.toml is retired: a branch with one has an invalid
+// policy, whatever it says, until the file is deleted.
+func TestLoadFileChecksTomlIsRetired(t *testing.T) {
 	bare := initBare(t)
-	commitFile(t, bare, checkpolicy.ConfigPath, "required = [\"build\", \"test\"]\n")
-	f, err := LoadFile(context.Background(), bare, linkedRepo)
-	if err != nil || !f.Checks.Enabled || strings.Join(f.Checks.Required, ",") != "build,test" || f.ChecksSource != checkpolicy.ConfigPath {
-		t.Fatalf("checks.toml only = %+v, %v", f, err)
-	}
-	if f, _ := LoadFile(context.Background(), bare, unlinkedRepo); f.Checks.Enabled {
-		t.Fatalf("unlinked with required but no enabled key = %+v", f.Checks)
-	}
-	// policy.toml without [checks] keeps checks.toml in force.
-	commitFile(t, bare, PolicyPath, "[approvals]\nmin_lgtms = 2\n")
-	f, err = LoadFile(context.Background(), bare, linkedRepo)
-	if err != nil || f.ChecksSource != checkpolicy.ConfigPath || f.ChecksTomlIgnored || !f.Checks.Enabled {
-		t.Fatalf("policy.toml without [checks] = %+v, %v", f, err)
-	}
-	if !f.HasApprovals || f.Approvals.MinLGTMs != 2 || !f.Approvals.OwnersBypass || f.Approvals.RequireRequestedReviewers {
-		t.Fatalf("approvals = %+v; want min 2, other keys default", f.Approvals)
-	}
-}
-
-func TestLoadFilePolicyChecksWin(t *testing.T) {
-	bare := initBare(t)
-	commitFile(t, bare, checkpolicy.ConfigPath, "enabled = true\nrequired = [\"old\"]\n")
-	commitFile(t, bare, PolicyPath, "[checks]\nenabled = true\nrequired = [\"lint\", \"build-and-test\"]\n")
-	f, err := LoadFile(context.Background(), bare, unlinkedRepo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if f.ChecksSource != PolicyPath || !f.ChecksTomlIgnored || strings.Join(f.Checks.Required, ",") != "build-and-test,lint" {
-		t.Fatalf("both files = %+v; want policy.toml checks, checks.toml ignored", f)
-	}
-	if f.HasApprovals || f.Approvals != DefaultApprovals() {
-		t.Fatalf("no [approvals] table = %+v; want defaults", f.Approvals)
-	}
-	// An explicit disable in policy.toml turns checks.toml's gate off.
-	commitFile(t, bare, PolicyPath, "[checks]\nenabled = false\n")
-	if f, _ := LoadFile(context.Background(), bare, unlinkedRepo); f.Checks.Enabled || f.ChecksSource != PolicyPath {
-		t.Fatalf("policy.toml disable = %+v", f)
-	}
-}
-
-func TestLoadFileEmptyChecksTableIsAbsent(t *testing.T) {
-	bare := initBare(t)
-	commitFile(t, bare, checkpolicy.ConfigPath, "required = [\"build\"]\n")
-	commitFile(t, bare, PolicyPath, "[checks]\n\n[approvals]\nmin_lgtms = 1\n")
+	commitFile(t, bare, ChecksTomlPath, "required = [\"build\", \"test\"]\n")
+	commitFile(t, bare, PolicyPath, "[checks]\nenabled = true\n")
 	f, err := LoadFile(context.Background(), bare, linkedRepo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f.ChecksSource != checkpolicy.ConfigPath || f.ChecksTomlIgnored || !f.Checks.Enabled || strings.Join(f.Checks.Required, ",") != "build" {
-		t.Fatalf("empty [checks] table = %+v; want checks.toml still in force", f)
+	want := ".gitstack/checks.toml is retired; move its checks into check() in .gitstack/policy.star and delete the file"
+	if f.Invalid == nil || !strings.Contains(f.Invalid.Error(), want) {
+		t.Fatalf("Invalid = %v; want %q", f.Invalid, want)
 	}
-	// Setting either key makes the table count.
-	commitFile(t, bare, PolicyPath, "[checks]\nrequired = []\n")
-	if f, _ := LoadFile(context.Background(), bare, linkedRepo); f.ChecksSource != PolicyPath || !f.ChecksTomlIgnored || f.Checks.Enabled {
-		t.Fatalf("[checks] with required = [] = %+v; want policy.toml in force (no required names, so off)", f)
+	if strings.ContainsRune(f.Invalid.Error(), '—') {
+		t.Errorf("em dash in %q", f.Invalid)
 	}
 }
 
-// [checks] dispatch names the workflow GitStack starts; it counts as a key
-// that makes the table supersede checks.toml, and a value that is not a
-// bare workflow file name makes policy.toml invalid.
+// Each retired gate key makes policy.toml invalid, and the message names
+// the policy.star spelling that replaces it.
+func TestLoadFileRetiredKeys(t *testing.T) {
+	for _, tt := range []struct{ name, body, want string }{
+		{"min_lgtms", "[approvals]\nmin_lgtms = 1\n",
+			".gitstack/policy.toml: approvals.min_lgtms is retired; write lgtms(n) in .gitstack/policy.star"},
+		{"path rules", "[[approvals.rules]]\npaths = [\"src/**\"]\nmin_lgtms = 2\n",
+			".gitstack/policy.toml: approvals.rules is retired; write if r.touches(...) in .gitstack/policy.star"},
+		{"require_requested_reviewers", "[approvals]\nrequire_requested_reviewers = true\n",
+			".gitstack/policy.toml: approvals.require_requested_reviewers is retired; write reviewers() in .gitstack/policy.star"},
+		{"owners_bypass", "[approvals]\nowners_bypass = false\n",
+			".gitstack/policy.toml: approvals.owners_bypass is retired; write OWNERS_BYPASS = False in .gitstack/policy.star"},
+		{"empty approvals table", "[approvals]\n",
+			".gitstack/policy.toml: [approvals] is retired; write lgtms(n) in .gitstack/policy.star"},
+		{"cla", "cla = \"CLA.md\"\n",
+			".gitstack/policy.toml: cla is retired; write signed(path) in .gitstack/policy.star"},
+		{"required checks", "[checks]\nenabled = true\nrequired = [\"build\"]\n",
+			".gitstack/policy.toml: checks.required is retired; write check(name) in .gitstack/policy.star"},
+		{"several", "cla = \"CLA.md\"\n[approvals]\nmin_lgtms = 1\n[[approvals.rules]]\npaths = [\"deploy/**\"]\nowner_lgtm = true\n",
+			".gitstack/policy.toml: these keys are retired; write them in .gitstack/policy.star: approvals.min_lgtms as lgtms(n), approvals.rules as if r.touches(...), approvals.rules.owner_lgtm as lgtms(1, by = OWNERS), cla as signed(path)"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, script := range []string{"", scriptOf("lgtms(1)")} {
+				bodies := map[string][]byte{PolicyPath: []byte(tt.body)}
+				if script != "" {
+					bodies[policyscript.Path] = []byte(script)
+				}
+				f := FileFromConfig(bodies, unlinkedRepo)
+				if f.Invalid == nil || f.Invalid.Error() != tt.want {
+					t.Fatalf("script %v: Invalid = %v; want %q", script != "", f.Invalid, tt.want)
+				}
+				if strings.ContainsRune(f.Invalid.Error(), '—') {
+					t.Errorf("em dash in %q", f.Invalid)
+				}
+			}
+		})
+	}
+}
+
+// [checks] keeps enabled and dispatch. dispatch names the workflow
+// GitStack starts; a value that is not a bare workflow file name makes
+// policy.toml invalid.
 func TestLoadFileChecksDispatch(t *testing.T) {
 	bare := initBare(t)
-	commitFile(t, bare, PolicyPath, "[checks]\nrequired = [\"build\"]\ndispatch = \"ci.yml\"\n")
+	commitFile(t, bare, PolicyPath, "[checks]\nenabled = true\ndispatch = \"ci.yml\"\n")
 	f, err := LoadFile(context.Background(), bare, linkedRepo)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f.Invalid != nil || f.Checks.Dispatch != "ci.yml" || !f.Checks.Enabled {
+	if f.Invalid != nil || f.Checks.Dispatch != "ci.yml" || f.ChecksEnabledKey() == nil || !*f.ChecksEnabledKey() {
 		t.Fatalf("dispatch = %+v; want ci.yml with checks on", f)
 	}
-	commitFile(t, bare, checkpolicy.ConfigPath, "required = [\"old\"]\n")
-	commitFile(t, bare, PolicyPath, "[checks]\ndispatch = \"ci.yml\"\n")
-	if f, _ := LoadFile(context.Background(), bare, linkedRepo); f.ChecksSource != PolicyPath || !f.ChecksTomlIgnored || f.Checks.Dispatch != "ci.yml" {
-		t.Fatalf("dispatch-only [checks] = %+v; want policy.toml in force", f)
+	if f.Checks.Enabled {
+		t.Fatal("no policy.star: checks on with nothing required")
 	}
-	commitFile(t, bare, PolicyPath, "[checks]\nrequired = [\"build\"]\ndispatch = \".github/workflows/ci.yml\"\n")
+	if c := f.ScriptChecks([]string{"build"}); c.Enabled || c.Dispatch != "ci.yml" {
+		t.Fatalf("ScriptChecks without a script = %+v; want off, dispatch ci.yml", c)
+	}
+	commitFile(t, bare, policyscript.Path, scriptOf(""))
+	f, _ = LoadFile(context.Background(), bare, linkedRepo)
+	if c := f.ScriptChecks([]string{"build"}); !c.Enabled || c.Dispatch != "ci.yml" || !reflect.DeepEqual(c.Required, []string{"build"}) {
+		t.Fatalf("ScriptChecks beside a script = %+v; want build, enabled, dispatch ci.yml", c)
+	}
+	commitFile(t, bare, PolicyPath, "[checks]\nenabled = false\n")
+	if f, _ := LoadFile(context.Background(), bare, linkedRepo); f.ScriptChecks([]string{"build"}).Enabled {
+		t.Fatal("[checks] enabled = false: the script's checks are still enforced")
+	}
+	commitFile(t, bare, PolicyPath, "[checks]\ndispatch = \".github/workflows/ci.yml\"\n")
 	f, err = LoadFile(context.Background(), bare, linkedRepo)
 	if err != nil {
 		t.Fatal(err)
@@ -128,55 +140,9 @@ func TestLoadFileChecksDispatch(t *testing.T) {
 	}
 }
 
-// A required name may be pinned to a connector kind; one that names the
-// kind and no check makes policy.toml invalid.
-func TestLoadFileChecksPinnedNames(t *testing.T) {
-	bare := initBare(t)
-	commitFile(t, bare, PolicyPath, "[checks]\nrequired = [\"test\", \"buildkite:deploy\"]\n")
-	f, err := LoadFile(context.Background(), bare, linkedRepo)
-	if err != nil || f.Invalid != nil {
-		t.Fatalf("LoadFile = %+v, %v", f, err)
-	}
-	if got := strings.Join(f.Checks.Required, ","); got != "buildkite:deploy,test" {
-		t.Fatalf("required = %q", got)
-	}
-	commitFile(t, bare, PolicyPath, "[checks]\nrequired = [\"buildkite:\"]\n")
-	if f, _ := LoadFile(context.Background(), bare, linkedRepo); f.Invalid == nil || !strings.Contains(f.Invalid.Error(), "names no check") {
-		t.Fatalf("Invalid = %v; want a names-no-check error", f.Invalid)
-	}
-}
-
-// A repo with a CI integration and no GitHub mirror has checks on by
-// default once required names are set, as a mirrored repo does.
-func TestLoadFileChecksDefaultOnWithCIIntegration(t *testing.T) {
-	bare := initBare(t)
-	commitFile(t, bare, PolicyPath, "[checks]\nrequired = [\"buildkite:deploy\"]\n")
-	withCI := *unlinkedRepo
-	withCI.CIIntegrations = 1
-	if f, err := LoadFile(context.Background(), bare, &withCI); err != nil || !f.Checks.Enabled {
-		t.Fatalf("with a CI integration: checks = %+v, %v; want enabled", f.Checks, err)
-	}
-	if f, err := LoadFile(context.Background(), bare, unlinkedRepo); err != nil || f.Checks.Enabled {
-		t.Fatalf("with no CI: checks = %+v, %v; want disabled", f.Checks, err)
-	}
-}
-
-func TestLoadFileApprovals(t *testing.T) {
-	bare := initBare(t)
-	commitFile(t, bare, PolicyPath, "[approvals]\nmin_lgtms = 0\nrequire_requested_reviewers = true\nowners_bypass = false\n")
-	f, err := LoadFile(context.Background(), bare, unlinkedRepo)
-	if err != nil || f.Invalid != nil {
-		t.Fatalf("LoadFile = %+v, %v", f, err)
-	}
-	want := Approvals{MinLGTMs: 0, RequireRequestedReviewers: true, OwnersBypass: false}
-	if f.Approvals != want || f.ChecksSource != "" || f.Checks.Enabled {
-		t.Fatalf("approvals = %+v, checks %+v; want %+v and no checks", f.Approvals, f.Checks, want)
-	}
-}
-
 func TestLoadFilePruneKeep(t *testing.T) {
 	bare := initBare(t)
-	commitFile(t, bare, PolicyPath, "[approvals]\nmin_lgtms = 1\n")
+	commitFile(t, bare, PolicyPath, "[landing]\non_red = \"notify\"\n")
 	f, err := LoadFile(context.Background(), bare, unlinkedRepo)
 	if err != nil || f.PruneKeep != nil || f.PruneKeeps("staging") {
 		t.Fatalf("no [prune] table = %+v, %v; want nothing kept", f, err)
@@ -185,9 +151,6 @@ func TestLoadFilePruneKeep(t *testing.T) {
 	f, err = LoadFile(context.Background(), bare, unlinkedRepo)
 	if err != nil || f.Invalid != nil || strings.Join(f.PruneKeep, ",") != "staging,release/*" {
 		t.Fatalf("[prune] table = %+v, %v", f, err)
-	}
-	if f.HasApprovals || f.Approvals != DefaultApprovals() {
-		t.Fatalf("a [prune]-only file changed approvals: %+v", f.Approvals)
 	}
 	for branch, want := range map[string]bool{
 		"staging":        true,
@@ -206,11 +169,8 @@ func TestLoadFileInvalidPolicy(t *testing.T) {
 	for _, tt := range []struct {
 		name, body, wantErr string
 	}{
-		{"toml syntax", "[approvals\nmin_lgtms = 2\n", "line 1"},
-		{"out of range", "[approvals]\nmin_lgtms = 11\n", "between 0 and 10"},
-		{"negative", "[approvals]\nmin_lgtms = -1\n", "between 0 and 10"},
-		{"wrong type", "[approvals]\nmin_lgtms = \"2\"\n", PolicyPath},
-		{"float", "[approvals]\nmin_lgtms = 1.5\n", PolicyPath},
+		{"toml syntax", "[landing\non_red = \"notify\"\n", "line 1"},
+		{"wrong type", "[landing]\non_red = 2\n", PolicyPath},
 		{"unknown key", "[approvals]\nmin_lgtm = 2\n", "unknown key approvals.min_lgtm"},
 		{"unknown table", "[paths]\nprotected = [\"x\"]\n", "unknown key paths"},
 		{"unknown prune key", "[prune]\nprotect = [\"staging\"]\n", "unknown key prune.protect"},
@@ -222,7 +182,6 @@ func TestLoadFileInvalidPolicy(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			bare := initBare(t)
-			commitFile(t, bare, checkpolicy.ConfigPath, "enabled = true\nrequired = [\"build\"]\n")
 			commitFile(t, bare, PolicyPath, tt.body)
 			f, err := LoadFile(context.Background(), bare, unlinkedRepo)
 			if err != nil {
@@ -231,32 +190,13 @@ func TestLoadFileInvalidPolicy(t *testing.T) {
 			if f.Invalid == nil || !strings.Contains(f.Invalid.Error(), tt.wantErr) || !strings.Contains(f.Invalid.Error(), PolicyPath) {
 				t.Fatalf("Invalid = %v; want it to name %s and mention %q", f.Invalid, PolicyPath, tt.wantErr)
 			}
-			if f.Approvals != DefaultApprovals() || f.ChecksSource != checkpolicy.ConfigPath || !f.Checks.Enabled || f.PruneKeep != nil {
-				t.Fatalf("invalid policy = %+v; want default approvals and checks.toml checks", f)
+			if f.PruneKeep != nil {
+				t.Fatalf("invalid policy = %+v; want no prune globs", f)
 			}
 			if f.OnRed != OnRedNotify || f.HasLanding {
 				t.Fatalf("invalid policy on_red = %q (has %v); want notify, so nothing is reverted on a rule nobody can read", f.OnRed, f.HasLanding)
 			}
 		})
-	}
-}
-
-func TestLoadFileInvalidChecksTomlFailsClosed(t *testing.T) {
-	bare := initBare(t)
-	commitFile(t, bare, checkpolicy.ConfigPath, "enabled = definitely\n")
-	commitFile(t, bare, PolicyPath, "[approvals]\nmin_lgtms = 2\n")
-	f, err := LoadFile(context.Background(), bare, unlinkedRepo)
-	var ce *ChecksConfigError
-	if !errors.As(err, &ce) {
-		t.Fatalf("LoadFile with invalid checks.toml = %v; want a ChecksConfigError", err)
-	}
-	if f.Approvals.MinLGTMs != 2 || f.Checks.Enabled {
-		t.Fatalf("policy returned with the checks error = %+v; want approvals filled, checks off", f)
-	}
-	// policy.toml's [checks] supersedes it, so the broken file is not read.
-	commitFile(t, bare, PolicyPath, "[checks]\nenabled = false\n")
-	if _, err := LoadFile(context.Background(), bare, unlinkedRepo); err != nil {
-		t.Fatalf("LoadFile with superseded broken checks.toml: %v", err)
 	}
 }
 
@@ -271,7 +211,7 @@ func TestLoadFileAbsentConfigWithFileInCwd(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(cwd, ".gitstack"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{checkpolicy.ConfigPath, PolicyPath} {
+	for _, p := range []string{ChecksTomlPath, PolicyPath} {
 		if err := os.WriteFile(filepath.Join(cwd, p), []byte("[checks]\nenabled = true\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -281,25 +221,29 @@ func TestLoadFileAbsentConfigWithFileInCwd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadFile with config in cwd but not in rev: %v", err)
 	}
-	if f.Checks.Enabled || f.PolicyExists || f.ChecksSource != "" {
+	if f.Checks.Enabled || f.PolicyExists || f.Invalid != nil {
 		t.Fatalf("policy leaked from on-disk file: %+v", f)
 	}
 }
 
-// The landing policy files are owner-controlled; owners.toml no longer is,
-// since grants are database rows and the file grants nothing.
+// The landing policy files are owner-controlled: policy.toml and
+// policy.star. owners.toml no longer is, since grants are database rows,
+// and neither is the retired checks.toml, which only makes the policy
+// invalid.
 func TestReviewTouchesOwnersFileCoversPolicyToml(t *testing.T) {
 	controlled := map[string]bool{}
 	for _, q := range OwnerControlledPaths {
 		controlled[q] = true
 	}
-	for _, p := range []string{PolicyPath, checkpolicy.ConfigPath} {
+	for _, p := range []string{PolicyPath, policyscript.Path} {
 		if !controlled[p] {
 			t.Errorf("OwnerControlledPaths is missing %s", p)
 		}
 	}
-	if controlled[LegacyOwnersPath] {
-		t.Errorf("OwnerControlledPaths still holds %s", LegacyOwnersPath)
+	for _, p := range []string{LegacyOwnersPath, ChecksTomlPath} {
+		if controlled[p] {
+			t.Errorf("OwnerControlledPaths still holds %s", p)
+		}
 	}
 }
 
@@ -344,7 +288,7 @@ func TestReviewTouchesOwnersFileDetectsPolicyToml(t *testing.T) {
 	base := revParse(t, bare, "refs/heads/main")
 	commitFile(t, bare, "src/main.go", "package main\n")
 	plain := revParse(t, bare, "refs/heads/main")
-	commitFile(t, bare, PolicyPath, "[approvals]\nmin_lgtms = 2\n")
+	commitFile(t, bare, PolicyPath, "[landing]\non_red = \"notify\"\n")
 	withPolicy := revParse(t, bare, "refs/heads/main")
 	ctx := context.Background()
 	for _, tt := range []struct {
@@ -402,7 +346,7 @@ func TestLoadFileGitHubManagedInvalid(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			bare := initBare(t)
-			commitFile(t, bare, PolicyPath, "[approvals]\nmin_lgtms = 2\n"+tt.body)
+			commitFile(t, bare, PolicyPath, "[landing]\non_red = \"revert\"\n"+tt.body)
 			f, err := LoadFile(context.Background(), bare, unlinkedRepo)
 			if err != nil {
 				t.Fatal(err)
@@ -410,7 +354,7 @@ func TestLoadFileGitHubManagedInvalid(t *testing.T) {
 			if f.Invalid == nil || !strings.Contains(f.Invalid.Error(), tt.wantErr) {
 				t.Fatalf("Invalid = %v; want it to mention %q", f.Invalid, tt.wantErr)
 			}
-			if f.Approvals != DefaultApprovals() {
+			if f.HasLanding {
 				t.Fatalf("invalid policy kept rules: %+v", f)
 			}
 			if f.GitHubManaged("main") {
@@ -429,7 +373,7 @@ func TestLoadFileGitHubManagedSurvivesInvalidFile(t *testing.T) {
 		managed    bool
 	}{
 		{"unknown key elsewhere", "[approvals]\nmin_lgtm = 2\n\n[mirror]\ngithub_managed = [\"production\"]\n", true},
-		{"out of range", "[approvals]\nmin_lgtms = 99\n\n[mirror]\ngithub_managed = [\"production\"]\n", true},
+		{"retired key elsewhere", "[approvals]\nmin_lgtms = 1\n\n[mirror]\ngithub_managed = [\"production\"]\n", true},
 		{"bad glob beside", "[mirror]\ngithub_managed = [\"production\", \"deploy/[\"]\n", true},
 		{"default branch beside", "[mirror]\ngithub_managed = [\"main\", \"production\"]\n", true},
 		{"unparseable", "[mirror\ngithub_managed = [\"production\"]\n", false},
@@ -454,85 +398,6 @@ func TestLoadFileGitHubManagedSurvivesInvalidFile(t *testing.T) {
 	}
 }
 
-func TestFileApprovalRules(t *testing.T) {
-	body := `[approvals]
-min_lgtms = 1
-
-[[approvals.rules]]
-paths = ["docs/**", "marketing/content/changelog/**"]
-min_lgtms = 0
-
-[[approvals.rules]]
-paths = ["internal/server/review/**"]
-min_lgtms = 2
-owner_lgtm = true
-`
-	f, err := FileFromBodies([]byte(body), nil, unlinkedRepo)
-	if err != nil || f.Invalid != nil {
-		t.Fatalf("FileFromBodies = %+v, %v", f, err)
-	}
-	want := []ApprovalRule{
-		{Paths: []string{"docs/**", "marketing/content/changelog/**"}, MinLGTMs: 0},
-		{Paths: []string{"internal/server/review/**"}, MinLGTMs: 2, OwnerLGTM: true},
-	}
-	if f.Approvals.MinLGTMs != 1 || !reflect.DeepEqual(f.ApprovalRules, want) {
-		t.Fatalf("approvals = %+v, rules %+v; want min 1, rules %+v", f.Approvals, f.ApprovalRules, want)
-	}
-	if !HasPathRules([]byte(body)) {
-		t.Fatal("HasPathRules = false for a file with rules")
-	}
-	if f, _ := FileFromBodies([]byte("[approvals]\nmin_lgtms = 1\n"), nil, unlinkedRepo); f.ApprovalRules != nil {
-		t.Fatalf("no rules read as %+v", f.ApprovalRules)
-	}
-	for _, b := range []string{"", "[approvals]\nmin_lgtms = 1\n", "[[approvals.rules]]\npaths = []\nmin_lgtms = 1\n", "not toml ["} {
-		if HasPathRules([]byte(b)) {
-			t.Errorf("HasPathRules(%q) = true", b)
-		}
-	}
-	if HasPathRules(nil) {
-		t.Error("HasPathRules(nil) = true")
-	}
-}
-
-// A bad rule makes the whole policy invalid, like any other bad key: a
-// rule that silently matched nothing would weaken the policy unnoticed.
-func TestFileApprovalRulesInvalid(t *testing.T) {
-	for _, tt := range []struct{ name, rule, wantErr string }{
-		{"no paths", "min_lgtms = 1\n", "approvals.rules #1: paths must list at least one glob"},
-		{"empty paths", "paths = []\nmin_lgtms = 1\n", "paths must list at least one glob"},
-		{"no min_lgtms", "paths = [\"docs/**\"]\n", "min_lgtms is required"},
-		{"min_lgtms too high", "paths = [\"docs/**\"]\nmin_lgtms = 11\n", "min_lgtms must be between 0 and 10, got 11"},
-		{"min_lgtms negative", "paths = [\"docs/**\"]\nmin_lgtms = -1\n", "min_lgtms must be between 0 and 10, got -1"},
-		{"leading slash", "paths = [\"/docs/**\"]\nmin_lgtms = 1\n", "drop the leading /"},
-		{"trailing slash", "paths = [\"docs/\"]\nmin_lgtms = 1\n", "empty path segment"},
-		{"double star in segment", "paths = [\"docs/**.md\"]\nmin_lgtms = 1\n", "must be a whole path segment"},
-		{"bad class", "paths = [\"docs/[\"]\nmin_lgtms = 1\n", `malformed glob "docs/["`},
-		{"empty glob", "paths = [\"\"]\nmin_lgtms = 1\n", "malformed glob"},
-		{"unknown key", "paths = [\"docs/**\"]\nmin_lgtms = 1\nowner = true\n", "unknown key approvals.rules.owner"},
-		{"wrong type", "paths = \"docs/**\"\nmin_lgtms = 1\n", "line"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			body := "[approvals]\nmin_lgtms = 1\n\n[[approvals.rules]]\npaths = [\"ok/**\"]\nmin_lgtms = 0\n\n[[approvals.rules]]\n" + tt.rule
-			if tt.name == "no paths" {
-				body = "[approvals]\nmin_lgtms = 1\n\n[[approvals.rules]]\n" + tt.rule
-			}
-			f, err := FileFromBodies([]byte(body), nil, unlinkedRepo)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if f.Invalid == nil || !strings.Contains(f.Invalid.Error(), tt.wantErr) {
-				t.Fatalf("Invalid = %v; want it to mention %q", f.Invalid, tt.wantErr)
-			}
-			if f.ApprovalRules != nil || f.Approvals != DefaultApprovals() {
-				t.Fatalf("invalid policy kept rules: %+v", f)
-			}
-			if HasPathRules([]byte(body)) {
-				t.Fatal("HasPathRules = true for an invalid file")
-			}
-		})
-	}
-}
-
 func TestLoadFileLanding(t *testing.T) {
 	bare := initBare(t)
 	commitFile(t, bare, "README.md", "hi\n")
@@ -540,7 +405,7 @@ func TestLoadFileLanding(t *testing.T) {
 	if err != nil || f.OnRed != OnRedRevert || f.HasLanding {
 		t.Fatalf("no policy.toml: on_red = %q (has %v), %v; want revert by default", f.OnRed, f.HasLanding, err)
 	}
-	commitFile(t, bare, PolicyPath, "[approvals]\nmin_lgtms = 1\n")
+	commitFile(t, bare, PolicyPath, "[prune]\nkeep = [\"staging\"]\n")
 	if f, _ = LoadFile(context.Background(), bare, linkedRepo); f.OnRed != OnRedRevert || f.HasLanding {
 		t.Fatalf("no [landing] table: on_red = %q (has %v); want revert", f.OnRed, f.HasLanding)
 	}
@@ -580,7 +445,7 @@ func TestLoadFilePullRequests(t *testing.T) {
 	if f, _ = LoadFile(context.Background(), bare, linkedRepo); f.Invalid == nil || f.PullRequests != PullRequestsImport {
 		t.Fatalf("pull_requests = redirect: got %q, invalid %v; want invalid, read as import", f.PullRequests, f.Invalid)
 	}
-	commitFile(t, bare, PolicyPath, "[mirror]\npull_requests = \"close\"\n\n[approvals]\nmin_lgtms = 99\n")
+	commitFile(t, bare, PolicyPath, "[mirror]\npull_requests = \"close\"\n\n[approvals]\nmin_lgtms = 1\n")
 	if f, _ = LoadFile(context.Background(), bare, linkedRepo); f.Invalid == nil || f.PullRequests != PullRequestsImport {
 		t.Fatalf("close in an invalid file: got %q, invalid %v; want import", f.PullRequests, f.Invalid)
 	}
@@ -607,7 +472,7 @@ func TestLoadFileCI(t *testing.T) {
 	if f, _ := LoadFile(context.Background(), bare, linkedRepo); f.Invalid == nil || !strings.Contains(f.Invalid.Error(), "ci.tags") {
 		t.Fatalf("Invalid = %v, want a ci.tags error", f.Invalid)
 	}
-	commitFile(t, bare, PolicyPath, "[approvals]\nmin_lgtms = 0\n")
+	commitFile(t, bare, PolicyPath, "[landing]\non_red = \"notify\"\n")
 	if f, _ := LoadFile(context.Background(), bare, linkedRepo); f.CIBuildsBranch("release/1") || f.CIBuildsTag("v1") {
 		t.Fatal("no [ci] table still builds pushes")
 	}
@@ -628,20 +493,19 @@ func TestRequireFixes(t *testing.T) {
 		if body != "" {
 			b = []byte(body)
 		}
-		f, err := FileFromBodies(b, nil, rec)
-		if err != nil || f.Invalid != nil || f.RequireFixes != want {
-			t.Errorf("%q: RequireFixes %v, invalid %v, err %v; want %v", body, f.RequireFixes, f.Invalid, err, want)
+		f := FileFromBodies(b, nil, rec)
+		if f.Invalid != nil || f.RequireFixes != want {
+			t.Errorf("%q: RequireFixes %v, invalid %v; want %v", body, f.RequireFixes, f.Invalid, want)
 		}
 	}
-	if f, _ := FileFromBodies([]byte("[issues]\nrequire = true\n"), nil, rec); f.Invalid == nil {
+	if f := FileFromBodies([]byte("[issues]\nrequire = true\n"), nil, rec); f.Invalid == nil {
 		t.Error("an unknown [issues] key was accepted")
 	}
-	out := Render(DefaultApprovals(), nil, nil, Kept{RequireFixes: true})
-	f, err := FileFromBodies(out, nil, rec)
-	if err != nil || f.Invalid != nil || !f.RequireFixes {
-		t.Fatalf("render round trip:\n%s\n%+v %v", out, f.Invalid, err)
+	out := Render(Kept{RequireFixes: true})
+	if f := FileFromBodies(out, nil, rec); f.Invalid != nil || !f.RequireFixes {
+		t.Fatalf("render round trip:\n%s\n%+v", out, f.Invalid)
 	}
-	if out := Render(DefaultApprovals(), nil, nil, Kept{}); strings.Contains(string(out), "[issues]") {
+	if out := Render(Kept{}); strings.Contains(string(out), "[issues]") {
 		t.Errorf("an [issues] table without require_fixes:\n%s", out)
 	}
 }

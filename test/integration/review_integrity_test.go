@@ -33,7 +33,7 @@ func TestPushRefusesMergeInReview(t *testing.T) {
 
 // TestPusherLGTMDoesNotCount: carol, a writer, commits into bob's review
 // (here through the commit API), then approves it. Her LGTM does not count
-// toward min_lgtms = 1: no one but the code's own authors has looked at it.
+// toward lgtms(1): no one but the code's own authors has looked at it.
 // gs stack and gs submit say so, and alice's LGTM lands it.
 func TestPusherLGTMDoesNotCount(t *testing.T) {
 	t.Parallel()

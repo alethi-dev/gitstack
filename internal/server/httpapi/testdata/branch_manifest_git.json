@@ -1,11 +1,11 @@
 {
-  "based": 6,
+  "based": 12,
   "garbled": 3,
   "landed-top": 3,
   "main-no-manifest": 2,
   "missing-branch": 1,
-  "solo-signals": 6,
-  "stack": 6,
+  "solo-signals": 11,
+  "stack": 18,
   "stack-signals": 7,
   "stray": 3
 }

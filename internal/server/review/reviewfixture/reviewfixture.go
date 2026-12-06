@@ -87,7 +87,7 @@ func Build(t testing.TB, root string) Repo {
 			Files: map[string]string{
 				"README.md":             "hello\n",
 				"app.txt":               "line1\nline2\nline3\nline4\n",
-				".gitstack/policy.toml": "[approvals]\nmin_lgtms = 1\n",
+				".gitstack/policy.star": "def review(r):\n    return [lgtms(1)]\n",
 			}},
 		gittest.Commit{Parent: gittest.Mark(1), When: at.Add(time.Minute), Ident: ident, Message: "app: shout line two (first try)",
 			Files: map[string]string{"app.txt": "line1\nline2!\nline3\nline4\n"}},

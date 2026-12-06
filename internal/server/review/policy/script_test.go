@@ -351,23 +351,22 @@ func TestEvaluateApprovalsScriptBypass(t *testing.T) {
 	writer, owner := &Approver{ULID: "author"}, &Approver{ULID: "owner"}
 	admin := &Approver{ULID: "someone", IsAdmin: true}
 	rev := &store.Review{ReviewID: "R1", AuthorULID: "author"}
-	bypassOff := "[approvals]\nowners_bypass = false\n"
 	for _, tt := range []struct {
 		name     string
-		toml     string
+		off      bool
 		caller   *Approver
 		bypassed bool
 		code     string
 	}{
 		{name: "owner bypasses", caller: owner, bypassed: true},
-		{name: "site admin bypasses", toml: bypassOff, caller: admin, bypassed: true},
-		{name: "owner judged with owners_bypass off", toml: bypassOff, caller: owner, code: CodePolicyBlocked},
+		{name: "site admin bypasses", off: true, caller: admin, bypassed: true},
+		{name: "owner judged with OWNERS_BYPASS = False", off: true, caller: owner, code: CodePolicyBlocked},
 		{name: "writer judged", caller: writer, code: CodePolicyBlocked},
 		{name: "automerge never bypasses", caller: nil, code: CodePolicyBlocked},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			f := fileWith(t, tt.toml, scriptOf(`block("no"), warn("w")`))
-			in := judgeInput(f, rev, nil)
+			f := fileWith(t, "", scriptOf(`block("no"), warn("w")`))
+			in := scripted(f, judgeInput(f, rev, nil), tt.off)
 			in.NewScript = func() (policyscript.Result, bool, error) { return policyscript.Result{}, true, errors.New("broken") }
 			st, err := EvaluateApprovals(f, in, tt.caller)
 			if err != nil || st.Bypassed != tt.bypassed || st.Code != tt.code || !reflect.DeepEqual(st.Warnings, []string{"w"}) {
@@ -379,7 +378,6 @@ func TestEvaluateApprovalsScriptBypass(t *testing.T) {
 
 func TestEvaluateApprovalsScriptErrors(t *testing.T) {
 	writer, owner := &Approver{ULID: "author"}, &Approver{ULID: "owner"}
-	bypassOff := "[approvals]\nowners_bypass = false\n"
 	broken := "def review(r):\n    return [lgtms(r.nope)]\n"
 	uncompiled := "def review(r)\n"
 	canceledCtx, cancel := context.WithCancel(context.Background())
@@ -402,9 +400,9 @@ func TestEvaluateApprovalsScriptErrors(t *testing.T) {
 		{name: "runtime error refuses automerge", script: broken, caller: nil, code: CodePolicyInvalid, invalid: "has no .nope field"},
 		{name: "runtime error refuses automerge landing a fix", script: broken, caller: nil, fix: true, code: CodePolicyInvalid, invalid: "has no .nope field"},
 		{name: "runtime error: the owner bypass does not skip it", script: broken, caller: owner, code: CodePolicyInvalid, invalid: "has no .nope field"},
-		{name: "runtime error: the owner's land that does not fix it", toml: bypassOff, script: broken, caller: owner, code: CodePolicyInvalid, invalid: "has no .nope field"},
+		{name: "runtime error: the owner's land that does not fix it", script: broken, caller: owner, code: CodePolicyInvalid, invalid: "has no .nope field"},
 		{name: "runtime error: a site admin's land that does not fix it", script: broken, caller: &Approver{ULID: "someone", IsAdmin: true}, code: CodePolicyInvalid, invalid: "has no .nope field"},
-		{name: "runtime error: the owner lands the fix under the defaults", toml: bypassOff, script: broken, caller: owner, fix: true, bypassed: true},
+		{name: "runtime error: the owner lands the fix under the defaults", script: broken, caller: owner, fix: true, bypassed: true},
 		{name: "runtime error: a site admin lands the fix", script: broken, caller: &Approver{ULID: "someone", IsAdmin: true}, fix: true, bypassed: true},
 		{name: "runtime error: no fix through a lane", script: broken, caller: owner, fix: true, branch: "@01CONTRIB/fix", code: CodePolicyInvalid, invalid: "has no .nope field"},
 		{name: "runtime error: no fix through a pull request's review", script: broken, caller: owner, fix: true, origin: prOrigin, code: CodePolicyInvalid, invalid: "has no .nope field"},
@@ -416,7 +414,7 @@ func TestEvaluateApprovalsScriptErrors(t *testing.T) {
 					return ScriptRequirements(canceledCtx, f, ScriptInput(rev, policyscript.Change{Commits: []policyscript.Commit{{SHA: "canceled"}}}, nil, nil))
 				}
 			}},
-		{name: "a canceled run is unavailable to the owner too", toml: bypassOff, script: scriptOf("lgtms(1)"), caller: owner, code: CodePolicyUnavailable,
+		{name: "a canceled run is unavailable to the owner too", script: scriptOf("lgtms(1)"), caller: owner, code: CodePolicyUnavailable,
 			run: func(File, *store.Review) func() (policyscript.Result, error) {
 				return func() (policyscript.Result, error) { return policyscript.Result{}, context.DeadlineExceeded }
 			}},
@@ -428,17 +426,17 @@ func TestEvaluateApprovalsScriptErrors(t *testing.T) {
 		{name: "compile error refuses automerge", script: uncompiled, caller: nil, code: CodePolicyInvalid, invalid: "got newline"},
 		{name: "compile error refuses automerge landing a fix", script: uncompiled, caller: nil, fix: true, code: CodePolicyInvalid, invalid: "got newline"},
 		{name: "compile error: the owner bypass does not skip it", script: uncompiled, caller: owner, code: CodePolicyInvalid, invalid: "got newline"},
-		{name: "compile error: the owner's land that does not fix it", toml: bypassOff, script: uncompiled, caller: owner, code: CodePolicyInvalid, invalid: "got newline"},
+		{name: "compile error: the owner's land that does not fix it", script: uncompiled, caller: owner, code: CodePolicyInvalid, invalid: "got newline"},
 		{name: "compile error: a site admin's land that does not fix it", script: uncompiled, caller: &Approver{ULID: "someone", IsAdmin: true}, code: CodePolicyInvalid, invalid: "got newline"},
-		{name: "compile error: the owner lands the fix under the defaults", toml: bypassOff, script: uncompiled, caller: owner, fix: true, bypassed: true},
+		{name: "compile error: the owner lands the fix under the defaults", script: uncompiled, caller: owner, fix: true, bypassed: true},
 		{name: "compile error: a site admin lands the fix", script: uncompiled, caller: &Approver{ULID: "someone", IsAdmin: true}, fix: true, bypassed: true},
 		{name: "compile error: no fix through a lane", script: uncompiled, caller: owner, fix: true, branch: "@01CONTRIB/fix", code: CodePolicyInvalid, invalid: "got newline"},
 		{name: "compile error: no fix through a pull request's review", script: uncompiled, caller: owner, fix: true, origin: prOrigin, code: CodePolicyInvalid, invalid: "got newline"},
 		{name: "top-level runtime error refuses the owner", script: "X = 1 // 0\ndef review(r):\n    return []\n", caller: owner, code: CodePolicyInvalid, invalid: policyscript.Path + ":1:7: floored division by zero"},
-		// A rule policy.star replaces, set beside it, is policy.toml's
-		// mistake: the owner lands under the defaults as before.
+		// A retired key in policy.toml is policy.toml's mistake: the owner
+		// lands under the defaults as before.
 		{name: "a rule beside the script: the owner lands", toml: "[approvals]\nmin_lgtms = 1\n", script: scriptOf("lgtms(1)"), caller: owner, bypassed: true},
-		{name: "a rule beside the script refuses a writer", toml: "[approvals]\nmin_lgtms = 1\n", script: scriptOf("lgtms(1)"), caller: writer, code: CodePolicyInvalid, invalid: "approvals.min_lgtms is set beside"},
+		{name: "a rule beside the script refuses a writer", toml: "[approvals]\nmin_lgtms = 1\n", script: scriptOf("lgtms(1)"), caller: writer, code: CodePolicyInvalid, invalid: "approvals.min_lgtms is retired"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := fileWith(t, tt.toml, tt.script)
@@ -509,7 +507,6 @@ func TestEvaluateApprovalsSelfCheck(t *testing.T) {
 // Without a script the judge never asks for one.
 func TestEvaluateApprovalsNoScriptIgnoresScriptInput(t *testing.T) {
 	f := DefaultFile()
-	f.Approvals.MinLGTMs, f.HasApprovals = 1, true
 	in := ApprovalInput{Repo: approvalsRepo, Review: &store.Review{ReviewID: "R1", AuthorULID: "author"}, LGTMs: lgtms("w1"),
 		Script: func() (policyscript.Result, error) {
 			t.Fatal("Script called without a script")

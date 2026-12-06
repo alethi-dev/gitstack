@@ -4,7 +4,7 @@
 // `git add -p` etc. work unchanged.
 //
 // Two additions over plain git. Paths naming repo config in .gitstack/
-// (policy.toml, checks.toml) are staged with -f: gs ignores the
+// (policy.toml, policy.star) are staged with -f: gs ignores the
 // bookkeeping beside them, and older clones (or a repo .gitignore listing
 // /.gitstack/) ignore the whole directory, so plain `git add` would refuse
 // the file and send people reaching for raw `git add -f`. And a path naming

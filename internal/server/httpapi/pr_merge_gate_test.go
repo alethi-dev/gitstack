@@ -78,7 +78,7 @@ func (f prCLAFixture) canMergePR(t *testing.T, token string) bool {
 // The review page offers the merge only when the gate would let it go.
 func TestPRMergeHeldToApprovalPolicy(t *testing.T) {
 	t.Parallel()
-	f := newPRCLAFixture(t, "[approvals]\nmin_lgtms = 1\n")
+	f := newPRCLAFixture(t, star("lgtms(1)"))
 	prov := f.wb
 	wes, wesToken := f.addPRWriter(t, "wes")
 	lex, _ := f.addPRWriter(t, "lex")
@@ -163,7 +163,7 @@ func (f prCLAFixture) linkGitHubID(t *testing.T, u users.User, id int64) {
 // account the push's webhook names, linked to theirs.
 func TestPRMergeWriterWhoPushedCannotApprove(t *testing.T) {
 	t.Parallel()
-	f := newPRCLAFixture(t, "[approvals]\nmin_lgtms = 1\n")
+	f := newPRCLAFixture(t, star("lgtms(1)"))
 	wes, wesToken := f.addPRWriter(t, "wes")
 	lex, lexToken := f.addPRWriter(t, "lex")
 	f.linkGitHubID(t, wes, 501)
@@ -192,7 +192,7 @@ func TestPRMergeWriterWhoPushedCannotApprove(t *testing.T) {
 // the pull request merge; a repo owner still lands it past the policy.
 func TestPRMergeUnknownPusherNeedsOwner(t *testing.T) {
 	t.Parallel()
-	f := newPRCLAFixture(t, "[approvals]\nmin_lgtms = 1\n")
+	f := newPRCLAFixture(t, star("lgtms(1)"))
 	wes, wesToken := f.addPRWriter(t, "wes")
 	lex, lexToken := f.addPRWriter(t, "lex")
 	bare := registeredBare(t, f.srv, "root", "site")
@@ -218,7 +218,7 @@ func TestPRMergeUnknownPusherNeedsOwner(t *testing.T) {
 // passing run lets a writer merge.
 func TestPRMergeHeldToRequiredChecks(t *testing.T) {
 	t.Parallel()
-	f := newPRCLAFixture(t, "[checks]\nenabled = true\nrequired = [\"build\"]\n")
+	f := newPRCLAFixture(t, star(`check("build")`))
 	f.srv.WithChecks(ghCheckReader{f.gstore})
 	prov := f.wb
 	_, wesToken := f.addPRWriter(t, "wes")

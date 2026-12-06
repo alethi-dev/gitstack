@@ -175,7 +175,7 @@ func buildLaneRepo(t *testing.T, bare, owner string) []laneFixture {
 	}
 	git("init", "-q", "-b", "main")
 	writeFile(t, work, "README.md", "# lane fixture\n")
-	writeFile(t, work, ".gitstack/checks.toml", "enabled = true\nrequired = [\"buildkite:ci\"]\n")
+	writeFile(t, work, ".gitstack/policy.star", "def review(r):\n    return [check(\"buildkite:ci\")]\n")
 	git("add", "-A")
 	git("commit", "-q", "-m", "base")
 	base := git("rev-parse", "HEAD")

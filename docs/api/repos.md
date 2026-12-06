@@ -48,7 +48,7 @@ A candidate is someone whose LGTM the repo's approval policy counts: the
 repo's owner, its owner collaborators, its write collaborators, and, on a
 repo in an organization, every member of the organization (any org role:
 membership grants write). So a reviewer picked from this list can meet
-`min_lgtms` and, under `require_requested_reviewers`, is someone the land
+a policy.star's `lgtms()` and, under `reviewers()`, is someone the land
 waits on. Read collaborators who are not org members are not listed (their
 LGTM never counts), nor are disabled accounts. Site admin is not an approver
 grant, so a site admin without a grant or membership is not listed either.

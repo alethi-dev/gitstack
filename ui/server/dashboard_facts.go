@@ -51,9 +51,10 @@ type repoFacts struct {
 	// Uncovered maps a branch to its commits above the top manifest review
 	// (the repo-home "not in review" segment), for branches that have one.
 	Uncovered map[string]uncoveredFacts
-	// Policy is the repo's required-check policy (the [checks] table of
-	// .gitstack/policy.toml, else .gitstack/checks.toml, on the base branch).
-	// Only loaded when the repo has open reviews.
+	// Policy is the repo's [checks] table of .gitstack/policy.toml on the
+	// base branch, with no required checks: those come from each review's
+	// policy.star result (batchChecksPolicy). Only loaded when the repo
+	// has open reviews.
 	Policy checkpolicy.Policy
 	// Landing is the whole landing policy Policy came from, for the
 	// approval rules; nil (read as the default policy) when not loaded.
@@ -61,10 +62,6 @@ type repoFacts struct {
 	// TouchesPolicy marks the open reviews that change an owner-controlled
 	// .gitstack file, which need an owner's LGTM to land.
 	TouchesPolicy map[string]bool
-	// ChangedFiles are the open reviews' changed files, listed when the
-	// landing policy has path rules; a review missing from it is held to
-	// the strictest rule.
-	ChangedFiles map[string][]string
 	// PolicyChanges are what the open reviews change for policy.star, read
 	// when the base has one, else for the reviews that change an
 	// owner-controlled file (gitserver.RepoFacts.PolicyChanges); a review
@@ -88,11 +85,6 @@ func (f *repoFacts) size() int {
 		n += 256 + 1024*len(st.Reviews)
 	}
 	n += 256 * (len(f.lines) + len(f.Uncovered) + len(f.TouchesPolicy))
-	for _, files := range f.ChangedFiles {
-		for _, p := range files {
-			n += 16 + len(p)
-		}
-	}
 	for _, pc := range f.PolicyChanges {
 		n += pc.Size() + len(pc.NewScript)
 	}
@@ -105,16 +97,6 @@ func (f *repoFacts) landingPolicy() reviewpolicy.File {
 		return reviewpolicy.DefaultFile()
 	}
 	return *f.Landing
-}
-
-// changedFiles is a review's changed files as the facts listed them; ok is
-// false when they were not listed.
-func (f *repoFacts) changedFiles(reviewID string) ([]string, bool) {
-	if f == nil {
-		return nil, false
-	}
-	files, ok := f.ChangedFiles[reviewID]
-	return files, ok
 }
 
 // policyChange is what a review changes for policy.star as the facts read
@@ -238,7 +220,7 @@ func (s *Server) loadRepoFactsBatch(ctx context.Context, recs []registry.Repo) (
 		case rf.Unchanged && held[i].facts != nil:
 			out[i] = held[i].facts
 		default:
-			facts := repoFactsFrom(ctx, rf, rec)
+			facts := repoFactsFrom(rf, rec)
 			if !facts.landingDegraded {
 				repoFactsCache.put(reqs[i].Repo, repoFactsEntry{fingerprint: rf.Fingerprint, extras: repoFactsExtras(rec), facts: facts, size: facts.size()})
 			}
@@ -258,11 +240,10 @@ func (s *Server) loadRepoFacts(ctx context.Context, rec *registry.Repo) (*repoFa
 // open reviews grouped into stacks bottom-up, uncovered segments, and the
 // landing policy parsed under rec. A policy that could not be read is
 // reviewpolicy.UnavailableFile (every review not approved, required checks
-// that can't pass); an invalid checks.toml fails the checks closed but keeps
-// the approval rules. Either, or a failed policy-file check (which the git
-// side reports as touching one), marks the facts degraded so they are not
-// cached and the next view retries.
-func repoFactsFrom(ctx context.Context, rf gitserver.RepoFacts, rec *registry.Repo) *repoFacts {
+// that can't pass). That, or a failed policy-file check (which the git side
+// reports as touching one), marks the facts degraded so they are not cached
+// and the next view retries.
+func repoFactsFrom(rf gitserver.RepoFacts, rec *registry.Repo) *repoFacts {
 	facts := &repoFacts{LastPush: rf.LastPushAt, lines: rf.Stacks}
 	byBranch := map[string][]*store.Review{}
 	for i := range rf.OpenReviews {
@@ -311,18 +292,11 @@ func repoFactsFrom(ctx context.Context, rf gitserver.RepoFacts, rec *registry.Re
 		f = reviewpolicy.UnavailableFile(rf.ConfigErr)
 		facts.landingDegraded = true
 	} else {
-		var err error
-		f, err = reviewpolicy.FileFromConfig(rf.Config, rec)
-		if err != nil {
-			log.WarnContext(ctx, "dashboard checks policy invalid", "repo", rec.QualifiedName(), "err", err)
-			f.Checks = checkpolicy.Policy{Enabled: true}
-			facts.landingDegraded = true
-		}
+		f = reviewpolicy.FileFromConfig(rf.Config, rec)
 	}
 	facts.Policy = f.Checks
 	facts.Landing = &f
 	facts.TouchesPolicy = rf.TouchesConfig
-	facts.ChangedFiles = rf.ChangedFiles
 	facts.PolicyChanges = rf.PolicyChanges
 	if rf.Partial {
 		facts.landingDegraded = true

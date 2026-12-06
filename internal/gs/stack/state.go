@@ -81,7 +81,7 @@ func deriveTag(s signals) string {
 // approvalNote is what the row says an unapproved review still needs, when
 // that is more than the plain one LGTM a row's empty metric already implies:
 // "needs 1 more LGTM (1 of 2)", "waiting on dev2", "needs an owner's LGTM",
-// one LGTM a path rule asks for ("needs an LGTM (src/**)"), or a pull
+// one LGTM of a kind ("needs an LGTM (humans)"), or a pull
 // request no LGTM can approve because its pusher is unknown.
 func approvalNote(a *reviewclient.Approval) string {
 	const plainLGTMNeeded = "needs an LGTM"

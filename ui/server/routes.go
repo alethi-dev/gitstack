@@ -210,7 +210,6 @@ func RegisterRoutes(r chi.Router, opts Options) error {
 		r.Post("/{ns}/{name}/settings/collaborators", s.handleRepoCollabAdd)
 		r.Post("/{ns}/{name}/settings/collaborators/{handle}/role", s.handleRepoCollabSetRole)
 		r.Post("/{ns}/{name}/settings/collaborators/{handle}/remove", s.handleRepoCollabRemove)
-		r.Post("/{ns}/{name}/settings/policy", s.handleRepoPolicyPropose)
 		r.Post("/{ns}/{name}/settings/blocks", s.handleRepoBlock)
 		r.Post("/{ns}/{name}/settings/vouch", s.handleRepoVouch)
 		r.Post("/{ns}/{name}/settings/vouch/on", s.handleRepoVouchOn)

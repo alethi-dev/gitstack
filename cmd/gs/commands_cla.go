@@ -18,7 +18,7 @@ import (
 )
 
 // claCommand reads and agrees to a repo's contributor license agreement:
-// the file its policy.toml names (cla = "CLA.md"). A contributor's lane
+// the file its policy.star names (signed("CLA.md")). A contributor's lane
 // lands only once they agree to it as the base branch has it.
 func claCommand() *cli.Command {
 	return &cli.Command{

@@ -293,10 +293,8 @@ func TestDecorateCheckCapabilityUsesExactTip(t *testing.T) {
 	srv := withLocalGit(&Server{cfg: &config.Config{RepoRoot: root}, ghInbound: gh, checks: ghCheckReader{gh}})
 	agg := &aggregate.Aggregate{ReviewID: "R1", PositionInStack: 1, Status: store.StatusOpen,
 		Patchsets: []aggregate.Patchset{{Num: 1, TipSHA: tip}}, Manifest: &manifest.Manifest{Reviews: []manifest.ManifestRow{{ReviewID: "R1", TipSHA: tip}}}, Capabilities: aggregate.Capabilities{CanLand: true}}
-	policy, err := srv.loadChecksPolicy(context.Background(), rec)
-	if err != nil {
-		t.Fatal(err)
-	}
+	// The policy.star's check("build"), as aggChecksPolicy reads it.
+	policy := checkpolicy.NewPolicy(true, []string{"build"}, "")
 	if _, err := srv.decorateCheckCapability(context.Background(), rec, policy, agg); err != nil {
 		t.Fatal(err)
 	}

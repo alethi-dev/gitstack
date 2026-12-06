@@ -354,7 +354,7 @@ func TestGitHubManagedProductionFollowsGitHub(t *testing.T) {
 func TestPullHoldsOwnerFileChangesOnDefaultBranch(t *testing.T) {
 	t.Parallel()
 	ts, srv, rec, forge, gh, mainTip, _ := deployBranchFixture(t)
-	weakened := commitFile(t, gh, mainTip, ".gitstack/policy.toml", "[approvals]\nmin_lgtms = 0\n")
+	weakened := commitFile(t, gh, mainTip, ".gitstack/policy.star", "def review(r):\n    return []\n")
 	mustUpdateRef(t, gh, "refs/heads/main", weakened)
 
 	srv.syncBranchFromGitHub(context.Background(), "tester", "app", "refs/heads/main")

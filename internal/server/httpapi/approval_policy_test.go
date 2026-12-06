@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/manifest"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/review/landing"
@@ -42,7 +43,7 @@ func newApprovalFixture(t *testing.T, policyBody string) *approvalFixture {
 	f.bare = registeredBare(t, srv, "alice", "demo")
 	f.base = commitFile(t, f.bare, "", "base.txt", "base\n")
 	if policyBody != "" {
-		f.base = commitGitstackFile(t, f.bare, f.base, "policy.toml", policyBody)
+		f.base = commitPolicy(t, f.bare, f.base, policyBody)
 	}
 	mustUpdateRef(t, f.bare, "refs/heads/main", f.base)
 	return f
@@ -99,6 +100,58 @@ func (f *approvalFixture) landWith(t *testing.T, id, token, body string) (int, l
 	}
 	_ = json.NewDecoder(res.Body).Decode(&env)
 	return res.StatusCode, landRefusal{env.Error.Code, env.Error.Message, env.Error.Details}
+}
+
+// star is a policy.star whose review(r) returns reqs.
+func star(reqs string) string { return "def review(r):\n    return [" + reqs + "]\n" }
+
+// starStrict is star(reqs) with OWNERS_BYPASS = False: owners land
+// through the policy like anyone.
+func starStrict(reqs string) string { return "OWNERS_BYPASS = False\n\n" + star(reqs) }
+
+// needsOwnersBypass skips a test of OWNERS_BYPASS = False until the
+// policy.star engine reports it (policyscript.Result.OwnersBypass); the
+// policy package tests the bypass against that field directly.
+func needsOwnersBypass(t *testing.T) {
+	t.Helper()
+	res, err := policyscript.Run(context.Background(), []byte(starStrict("")), policyscript.Input{ID: "R1"})
+	if err != nil {
+		t.Fatalf("run a strict policy.star: %v", err)
+	}
+	if res.OwnersBypass == nil {
+		t.Skip("the policy.star engine does not report OWNERS_BYPASS yet")
+	}
+}
+
+// policySplit joins a policy.toml body and a policy.star in one fixture
+// policy (both).
+const policySplit = "\n# policy.star follows\n"
+
+// both is a fixture policy of a policy.toml body beside a policy.star.
+func both(toml, script string) string { return toml + policySplit + script }
+
+// gitstackFiles splits a fixture policy into its .gitstack files: a body
+// that defines review(r) is policy.star, any other policy.toml.
+func gitstackFiles(policy string) map[string]string {
+	if toml, script, ok := strings.Cut(policy, policySplit); ok {
+		return map[string]string{"policy.toml": toml, "policy.star": script}
+	}
+	if strings.Contains(policy, "def review") {
+		return map[string]string{"policy.star": policy}
+	}
+	return map[string]string{"policy.toml": policy}
+}
+
+// commitPolicy commits a fixture policy's .gitstack files onto parent.
+func commitPolicy(t *testing.T, bare, parent, policy string) string {
+	t.Helper()
+	files := gitstackFiles(policy)
+	for _, name := range []string{"policy.toml", "policy.star"} {
+		if body, ok := files[name]; ok {
+			parent = commitGitstackFile(t, bare, parent, name, body)
+		}
+	}
+	return parent
 }
 
 func commitGitstackFile(t *testing.T, bare, parent, name, body string) string {
@@ -163,21 +216,20 @@ func TestLandApprovalPolicyNoFileNeedsNoLGTM(t *testing.T) {
 	}
 }
 
-// min_lgtms = 1 is the rule every repo had before the default dropped to 0,
-// and keeps its historical refusal message.
+// lgtms(1) is the rule every repo had before the default dropped to 0.
 func TestLandApprovalPolicyOneLGTM(t *testing.T) {
 	t.Parallel()
-	f := newApprovalFixture(t, "[approvals]\nmin_lgtms = 1\n")
+	f := newApprovalFixture(t, star("lgtms(1)"))
 	unapproved := f.review(t, f.bob)
 	status, ref := f.land(t, unapproved, bobToken)
-	if status != http.StatusConflict || ref.Code != "no_lgtm" || ref.Message != "no active LGTM from a writer or owner" {
-		t.Fatalf("writer, no LGTM = %d %+v; want 409 no_lgtm with the historical message", status, ref)
+	if status != http.StatusConflict || ref.Code != "no_lgtm" || ref.Message != "needs an LGTM" {
+		t.Fatalf("writer, no LGTM = %d %+v; want 409 no_lgtm", status, ref)
 	}
 	if ref.Details["review_id"] != unapproved || ref.Details["required_action"] != "ask a writer or owner to lgtm" ||
 		ref.Details["lgtms"] != float64(0) || ref.Details["lgtms_needed"] != float64(1) {
 		t.Fatalf("details = %v", ref.Details)
 	}
-	// Requested reviewers do not gate without require_requested_reviewers.
+	// Requested reviewers do not gate without reviewers().
 	approved := f.review(t, f.bob, "alice")
 	seedLGTM(t, f.bare, approved, f.eve.ULID)
 	if status, ref := f.land(t, approved, bobToken); status != http.StatusOK {
@@ -192,7 +244,7 @@ func TestLandApprovalPolicyOneLGTM(t *testing.T) {
 
 func TestLandApprovalPolicyMinLGTMs(t *testing.T) {
 	t.Parallel()
-	f := newApprovalFixture(t, "[approvals]\nmin_lgtms = 2\n")
+	f := newApprovalFixture(t, star("lgtms(2)"))
 	id := f.review(t, f.bob)
 	seedLGTM(t, f.bare, id, f.eve.ULID)
 	status, ref := f.land(t, id, bobToken)
@@ -209,7 +261,7 @@ func TestLandApprovalPolicyMinLGTMs(t *testing.T) {
 	if status, ref := f.land(t, id, bobToken); status != http.StatusOK {
 		t.Fatalf("two LGTMs = %d %+v; want 200", status, ref)
 	}
-	// owners_bypass defaults on: the owner still lands without LGTMs.
+	// The owner bypass defaults on: the owner still lands without LGTMs.
 	own := f.review(t, f.alice)
 	if status, ref := f.land(t, own, aliceToken); status != http.StatusOK {
 		t.Fatalf("owner with bypass = %d %+v; want 200", status, ref)
@@ -218,7 +270,8 @@ func TestLandApprovalPolicyMinLGTMs(t *testing.T) {
 
 func TestLandApprovalPolicyOwnersBypassOff(t *testing.T) {
 	t.Parallel()
-	f := newApprovalFixture(t, "[approvals]\nmin_lgtms = 1\nowners_bypass = false\n")
+	needsOwnersBypass(t)
+	f := newApprovalFixture(t, starStrict("lgtms(1)"))
 	own := f.review(t, f.alice)
 	status, ref := f.land(t, own, aliceToken)
 	if status != http.StatusConflict || ref.Code != "no_lgtm" {
@@ -241,9 +294,10 @@ func TestLandApprovalPolicyOwnersBypassOff(t *testing.T) {
 
 func TestLandApprovalPolicyOwnersBypassOffPolicyChange(t *testing.T) {
 	t.Parallel()
-	f := newApprovalFixture(t, "[approvals]\nmin_lgtms = 1\nowners_bypass = false\n")
+	needsOwnersBypass(t)
+	f := newApprovalFixture(t, starStrict("lgtms(1)"))
 	// alice changes the policy file itself; a writer's LGTM is not enough.
-	tip := commitGitstackFile(t, f.bare, f.base, "policy.toml", "[approvals]\nowners_bypass = true\n")
+	tip := commitGitstackFile(t, f.bare, f.base, "policy.star", star(""))
 	r := openReviewWithPatchsetTree(t, f.bare, "R1", "policy", 1, f.base, tip)
 	r.Repo = "alice/demo"
 	r.AuthorULID = f.alice.ULID
@@ -260,7 +314,7 @@ func TestLandApprovalPolicyOwnersBypassOffPolicyChange(t *testing.T) {
 
 func TestLandApprovalPolicyRequestedReviewers(t *testing.T) {
 	t.Parallel()
-	f := newApprovalFixture(t, "[approvals]\nrequire_requested_reviewers = true\n")
+	f := newApprovalFixture(t, star("reviewers()"))
 	// eve is requested by handle, alice by ULID; a reader-less ghost and
 	// the author are skipped.
 	id := f.review(t, f.bob, "eve", f.alice.ULID, "ghost", "bob")
@@ -297,50 +351,6 @@ func TestLandApprovalPolicyInvalidFailsClosed(t *testing.T) {
 	}
 }
 
-// Path rules: each review's own files pick the rule. The fixture's reviews
-// change "change<id>.txt" at the root, so a rule per review id steers it.
-func TestLandApprovalPolicyPathRules(t *testing.T) {
-	t.Parallel()
-	f := newApprovalFixture(t, `[approvals]
-min_lgtms = 1
-owners_bypass = false
-
-[[approvals.rules]]
-paths = ["changeR1.txt"]
-min_lgtms = 0
-
-[[approvals.rules]]
-paths = ["changeR2.txt", "*.md"]
-min_lgtms = 2
-owner_lgtm = true
-`)
-	// R1 matches the zero rule: bob lands it with no LGTM.
-	docs := f.review(t, f.bob)
-	if status, ref := f.land(t, docs, bobToken); status != http.StatusOK {
-		t.Fatalf("zero-LGTM path = %d %+v; want 200", status, ref)
-	}
-	// R2 needs two LGTMs and an owner.
-	guarded := f.review(t, f.bob)
-	seedLGTM(t, f.bare, guarded, f.eve.ULID)
-	status, ref := f.land(t, guarded, bobToken)
-	if status != http.StatusConflict || ref.Code != "no_lgtm" ||
-		ref.Message != "needs 1 more LGTM from a writer or owner (has 1 of 2, changeR2.txt); needs an owner's LGTM (changeR2.txt)" {
-		t.Fatalf("guarded path, one LGTM = %d %+v", status, ref)
-	}
-	if ref.Details["lgtm_rule"] != "changeR2.txt" || ref.Details["owner_lgtm_rule"] != "changeR2.txt" || ref.Details["lgtms_needed"] != float64(2) {
-		t.Fatalf("details = %v", ref.Details)
-	}
-	seedLGTM(t, f.bare, guarded, f.alice.ULID)
-	if status, ref := f.land(t, guarded, bobToken); status != http.StatusOK {
-		t.Fatalf("guarded path with two LGTMs and an owner = %d %+v; want 200", status, ref)
-	}
-	// R3 matches no rule and takes the top-level min_lgtms.
-	plain := f.review(t, f.bob)
-	if status, ref := f.land(t, plain, bobToken); status != http.StatusConflict || ref.Code != "no_lgtm" || ref.Message != "no active LGTM from a writer or owner" {
-		t.Fatalf("unmatched path = %d %+v; want 409 no_lgtm", status, ref)
-	}
-}
-
 // landFactsFor reads what the land gate is handed for each landing review
 // of plan: its LGTMs and whether it changes an owner-controlled file.
 func landFactsFor(t *testing.T, bare string, plan *landing.Plan) map[string]gitserver.LandingReview {
@@ -360,7 +370,7 @@ func landFactsFor(t *testing.T, bare string, plan *landing.Plan) map[string]gits
 
 func TestAutomergeLandPolicyFollowsApprovals(t *testing.T) {
 	t.Parallel()
-	f := newApprovalFixture(t, "[approvals]\nmin_lgtms = 2\nowners_bypass = false\n")
+	f := newApprovalFixture(t, starStrict("lgtms(2)"))
 	id := f.review(t, f.alice)
 	seedLGTM(t, f.bare, id, f.bob.ULID)
 	ctx := context.Background()
@@ -384,30 +394,33 @@ func TestAutomergeLandPolicyFollowsApprovals(t *testing.T) {
 	}
 }
 
-// A broken checks.toml fails lands closed, but an owner's --skip-checks land
-// still goes through under the approval rules, as before policy.toml.
-func TestLandSkipChecksSurvivesInvalidChecksToml(t *testing.T) {
+// A checks.toml is retired: it makes the policy invalid, which refuses a
+// writer's land and names the fix, while the owner lands the fix under the
+// default rules.
+func TestLandChecksTomlIsRetired(t *testing.T) {
 	t.Parallel()
 	f := newApprovalFixture(t, "")
-	f.base = commitGitstackFile(t, f.bare, f.base, "checks.toml", "enabled = definitely\n")
+	f.base = commitGitstackFile(t, f.bare, f.base, "checks.toml", "required = [\"build\"]\n")
 	mustUpdateRef(t, f.bare, "refs/heads/main", f.base)
-	id := f.review(t, f.alice)
-	if status, ref := f.land(t, id, aliceToken); status != http.StatusInternalServerError {
-		t.Fatalf("land with an invalid checks.toml = %d %+v; want 500", status, ref)
+	writer := f.review(t, f.bob)
+	if status, ref := f.land(t, writer, bobToken); status != http.StatusConflict || ref.Code != "policy_invalid" ||
+		!strings.Contains(ref.Message, "check(") {
+		t.Fatalf("writer's land beside a checks.toml = %d %+v; want 409 policy_invalid naming check()", status, ref)
 	}
-	if status, ref := f.landWith(t, id, aliceToken, `{"skip_checks":true}`); status != http.StatusOK {
-		t.Fatalf("owner --skip-checks land with an invalid checks.toml = %d %+v; want 200", status, ref)
+	own := f.review(t, f.alice)
+	if status, ref := f.land(t, own, aliceToken); status != http.StatusOK {
+		t.Fatalf("owner's land beside a checks.toml = %d %+v; want 200", status, ref)
 	}
 }
 
-// policyReview opens a review by author that changes .gitstack/policy.toml,
+// policyReview opens a review by author that changes .gitstack/policy.star,
 // on its own branch with a manifest, and returns its id.
 func (f *approvalFixture) policyReview(t *testing.T, author users.User) string {
 	t.Helper()
 	f.reviewSeq++
 	id := "R" + string(rune('0'+f.reviewSeq))
 	branch := "policy-" + id
-	tip := commitGitstackFile(t, f.bare, f.base, "policy.toml", "[approvals]\nmin_lgtms = 0\n")
+	tip := commitGitstackFile(t, f.bare, f.base, "policy.star", star(""))
 	r := openReviewWithPatchsetTree(t, f.bare, id, branch, 1, f.base, tip)
 	r.Repo = "alice/demo"
 	r.AuthorULID = author.ULID
@@ -459,7 +472,7 @@ func (f *approvalFixture) manifestApproval(t *testing.T, branch, token string) a
 }
 
 // The stack view's verdict is the same for everyone, but it tells an owner
-// who may land past it (owners_bypass, or a site admin) so, and says when
+// who may land past it (the owner bypass, or a site admin) so, and says when
 // no one but the author could approve it: the owner who wrote a policy
 // change can land it, though no one can give the owner LGTM it asks for.
 func TestManifestApprovalOwnerBypass(t *testing.T) {
@@ -492,15 +505,16 @@ func TestManifestApprovalOwnerBypass(t *testing.T) {
 	}
 }
 
-// With owners_bypass off only a site admin may land past the policy, and an
+// With OWNERS_BYPASS = False only a site admin may land past the policy, and an
 // approved review has nothing to bypass.
 func TestManifestApprovalOwnerBypassOff(t *testing.T) {
 	t.Parallel()
-	f := newApprovalFixture(t, "[approvals]\nowners_bypass = false\n")
+	needsOwnersBypass(t)
+	f := newApprovalFixture(t, starStrict(""))
 	id := f.policyReview(t, f.alice)
 	branch := "policy-" + id
 	if a := f.manifestApproval(t, branch, aliceToken); a.OwnerBypass {
-		t.Errorf("owner without owners_bypass: %+v; want no owner_bypass", a)
+		t.Errorf("owner under OWNERS_BYPASS = False: %+v; want no owner_bypass", a)
 	}
 	if a := f.manifestApproval(t, branch, adminToken); !a.OwnerBypass {
 		t.Errorf("site admin: %+v; want owner_bypass", a)

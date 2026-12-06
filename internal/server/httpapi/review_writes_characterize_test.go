@@ -265,7 +265,7 @@ func characterizeReviewWrites(t *testing.T) (results map[string]any) {
 	})
 	run("submit/owners_file_lgtm", func(t *testing.T, c *charRepo, eve users.User) {
 		base, _ := c.charStack(t, c.bob.ULID, 0, "")
-		tip := commitGitstackFile(t, c.bare, base, "policy.toml", "[approvals]\nmin_lgtms = 0\n")
+		tip := commitGitstackFile(t, c.bare, base, "policy.star", star(""))
 		r := openReviewWithPatchsetTree(t, c.bare, "R1", "feat", 1, base, tip)
 		r.Repo, r.AuthorULID = "alice/demo", c.bob.ULID
 		if _, err := storetest.SaveReview(context.Background(), c.bare, r, ""); err != nil {

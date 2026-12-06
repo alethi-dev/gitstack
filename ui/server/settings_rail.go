@@ -301,9 +301,9 @@ func dangerRailItem(archived bool) views.SettingsRailItem {
 	return views.SettingsRailItem{Key: "danger", Label: "Danger zone", Status: "Rename, archive, delete", Tone: views.ToneGray}
 }
 
-// policyRailItem is the Landing policy section's rail entry: the LGTMs and
-// checks every land needs, or that the policy file is broken, and whether a
-// policy change is waiting to land.
+// policyRailItem is the Landing policy section's rail entry: whether the
+// rules come from policy.star or are the defaults, or that a policy file
+// is broken.
 func policyRailItem(p *views.RepoSettingsPolicy) views.SettingsRailItem {
 	it := views.SettingsRailItem{Key: "policy", Label: "Landing policy", Tone: views.ToneGreen}
 	if p.Invalid != "" {
@@ -316,31 +316,8 @@ func policyRailItem(p *views.RepoSettingsPolicy) views.SettingsRailItem {
 	}
 	if p.ScriptFileURL != "" {
 		it.Status = "Rules in policy.star"
-		if p.PendingReviewID != "" {
-			it.Status += ", 1 change pending"
-			it.Tone = views.ToneAmber
-		}
 		return it
 	}
-	lgtms := strconv.Itoa(p.MinLGTMs) + " LGTMs"
-	if p.MinLGTMs == 1 {
-		lgtms = "1 LGTM"
-	}
-	checks := "no checks"
-	switch n := len(p.Checks); {
-	case !p.ChecksEnabled:
-	case n == 1:
-		checks = "1 check"
-	default:
-		checks = strconv.Itoa(n) + " checks"
-	}
-	it.Status = lgtms + ", " + checks
-	if p.PolicyFileURL == "" {
-		it.Tone = views.ToneGray
-	}
-	if p.PendingReviewID != "" {
-		it.Status += ", 1 change pending"
-		it.Tone = views.ToneAmber
-	}
+	it.Status, it.Tone = "Defaults", views.ToneGray
 	return it
 }

@@ -74,7 +74,7 @@ func prAuthorKey(rev store.Review) string {
 // reviews' commits must be authored as them or a writer, as on a lane.
 // Reviews not imported from a pull request were pushed by a writer and
 // need nothing.
-func (s *Server) claPRLandErr(ctx context.Context, rec *registry.Repo, file reviewpolicy.File, plan gitserver.LandPlan) *landing.LandErr {
+func (s *Server) claPRLandErr(ctx context.Context, rec *registry.Repo, cla string, plan gitserver.LandPlan) *landing.LandErr {
 	var keys []string
 	groups := map[string][]gitserver.LandingReview{}
 	for _, lr := range plan.Reviews {
@@ -98,7 +98,7 @@ func (s *Server) claPRLandErr(ctx context.Context, rec *registry.Repo, file revi
 			continue
 		}
 		if c.ULID == "" {
-			return claNeedsAccount(file.CLA, c.Login, plan.TargetReviewID, s.reviewPageURL(rec, reviews[0].Review.ReviewID))
+			return claNeedsAccount(cla, c.Login, plan.TargetReviewID, s.reviewPageURL(rec, reviews[0].Review.ReviewID))
 		}
 		who, err := s.claEmails(ctx, rec, c.ULID)
 		if err != nil {
@@ -106,7 +106,7 @@ func (s *Server) claPRLandErr(ctx context.Context, rec *registry.Repo, file revi
 				Details: map[string]any{"review_id": plan.TargetReviewID}}
 		}
 		if lerr := (claGate{
-			Path: file.CLA, Blob: plan.CLABlob, BlobErr: plan.CLABlobErr,
+			Path: cla, Blob: plan.CLABlob, BlobErr: plan.CLABlobErr,
 			Owner: c.ULID, OwnerHandle: s.resolveIdentity(ctx, c.ULID).Handle, TargetID: plan.TargetReviewID, Reviews: reviews,
 			Owns: who.owns, Writer: who.writer, OwnerEmails: who.shownTo(plan.LanderULID, c.ULID),
 			Agreed: func(user, blob string) (bool, error) {

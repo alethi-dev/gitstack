@@ -55,8 +55,11 @@ func newRepoAndCloneWith(t *testing.T, files map[string]string) (string, string)
 }
 
 // oneLGTMPolicy is main's landing policy for tests of the LGTM gate: the
-// default policy needs no LGTM, so they pin the old rule, min_lgtms = 1.
-var oneLGTMPolicy = map[string]string{".gitstack/policy.toml": "[approvals]\nmin_lgtms = 1\n"}
+// default policy needs no LGTM, so they pin the old rule, lgtms(1).
+var oneLGTMPolicy = map[string]string{".gitstack/policy.star": starOf("lgtms(1)")}
+
+// starOf is a policy.star whose review(r) returns reqs.
+func starOf(reqs string) string { return "def review(r):\n    return [" + reqs + "]\n" }
 
 // seedMainWithFiles pushes the bootstrap commit to the new, empty repo's
 // main through the server, as alice: the base file plus files (path to

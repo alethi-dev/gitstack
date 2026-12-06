@@ -187,7 +187,7 @@ type landScript struct {
 
 // landScriptOf reads the landing reviews' script results (the funcs
 // approvalLandErr ran, memoized) for the land's checks and CLA. Without a
-// script in force they are f's [checks] and cla. A review whose script
+// script in force there are none. A review whose script
 // failed refuses the land with policy_invalid (as the approvals already
 // did), unless owner (the lander is a repo owner or site admin) lands the
 // fix: the land changes policy.star (ap.ScriptFix) and is no
@@ -197,7 +197,7 @@ type landScript struct {
 // unknown.
 func landScriptOf(f reviewpolicy.File, ap landApprovals, plan gitserver.LandPlan, owner bool) (landScript, *landing.LandErr) {
 	if !f.HasScript() {
-		return landScript{Checks: f.Checks, CLA: f.CLA}, nil
+		return landScript{Checks: f.ScriptChecks(nil)}, nil
 	}
 	var required []string
 	cla := ""

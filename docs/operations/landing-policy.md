@@ -1,32 +1,28 @@
 # Landing policy
 
-A repository's landing rules live in `.gitstack/policy.toml` on its default
-branch. The file has two landing tables: `[checks]` (required CI checks, see
-[required-checks.md](required-checks.md)) and `[approvals]` (who has to approve
-a review before it lands). A third, `[prune]`, names branches `gs repo prune`
-never deletes, a fourth, `[mirror]`, names branches GitHub owns, a fifth,
-`[landing]`, says what happens when a land turns the base branch red, and a
-sixth, `[vouch]`, says who may push lane stacks and file issues (see below).
+A repository's landing rules live in `.gitstack/policy.star` on its default
+branch: who has to approve a review, which CI checks must pass, and which
+lanes must sign a CLA (next section). `.gitstack/policy.toml` holds the
+settings that are not rules: `[checks]` (whether the checks gate is on, and
+`dispatch`, see [required-checks.md](required-checks.md)), `[ci]`, `[prune]`
+(branches `gs repo prune` never deletes), `[mirror]` (branches GitHub owns),
+`[landing]` (what happens when a land turns the base branch red), `[issues]`
+and `[vouch]` (who may push lane stacks and file issues). Both files are
+optional.
+
+```python
+# .gitstack/policy.star
+def review(r):
+    reqs = [lgtms(1), check("build-and-test"), check("lint")]
+    if r.touches("internal/server/review/**"):
+        reqs.append(lgtms(1, by = OWNERS, reason = "review engine"))
+    return reqs
+```
 
 ```toml
 # .gitstack/policy.toml
 [checks]
-enabled = true
-required = ["build-and-test", "lint"]
-
-[approvals]
-min_lgtms = 2                       # LGTMs from writers or owners other than the author
-require_requested_reviewers = true  # every requested reviewer must approve
-owners_bypass = false               # owners need the same approvals as everyone
-
-[[approvals.rules]]                 # docs need no LGTM
-paths = ["docs/**", "CHANGELOG.md"]
-min_lgtms = 0
-
-[[approvals.rules]]                 # the land gate needs 3 and an owner
-paths = ["internal/server/review/**"]
-min_lgtms = 3
-owner_lgtm = true
+dispatch = "ci.yml"                 # start CI on a review branch that has none
 
 [prune]
 keep = ["staging", "release/*"]     # gs repo prune never deletes these
@@ -38,14 +34,26 @@ github_managed = ["production"]     # GitHub owns these; GitStack follows them
 on_red = "revert"                   # revert a land that breaks the base branch
 ```
 
-With no `policy.toml` (and no `checks.toml`), a review needs no LGTM, owners
-bypass, and no checks are required. A review that changes an owner-controlled
-file still needs an owner's LGTM (see below). Both tables are optional; a
-missing table or key takes its default. Before the default dropped to 0,
-every repo needed one LGTM; set `min_lgtms = 1` to keep that rule.
+With no `policy.star` the defaults apply: a review needs no LGTM, no checks
+are required, and repo owners may land without approval. A review that
+changes an owner-controlled file still needs an owner's LGTM (see below).
+Before the default dropped to 0, every repo needed one LGTM; a `policy.star`
+returning `[lgtms(1)]` keeps that rule.
 
-A repo can instead write its approval and check rules as code, in
-`.gitstack/policy.star` (next section).
+**Retired keys.** `policy.toml` used to hold the approval and check rules
+too. Those keys are retired, and each one makes the policy invalid with a
+message naming its `policy.star` spelling:
+
+| Retired | Write instead, in `policy.star` |
+| --- | --- |
+| `[approvals] min_lgtms` | `lgtms(n)` |
+| `[[approvals.rules]]` | `if r.touches(...):` around the requirement |
+| `owner_lgtm` in a rule | `lgtms(1, by = OWNERS)` |
+| `[approvals] require_requested_reviewers` | `reviewers()` |
+| `[approvals] owners_bypass = false` | `OWNERS_BYPASS = False` at the top level |
+| top-level `cla` | `signed(path)` |
+| `[checks] required` | `check(name)` |
+| `.gitstack/checks.toml` | `check(name)` for each of its checks, then delete the file |
 
 ## .gitstack/policy.star
 
@@ -84,16 +92,9 @@ def review(r):
     return reqs
 ```
 
-**What it replaces.** It is read from the review's base branch, like
-`policy.toml`. While it exists, `[approvals]` keeps only `owners_bypass`, and
-`min_lgtms`, `[[approvals.rules]]`, `require_requested_reviewers`, `cla`,
-`[checks] required` and `checks.toml` move into the script. Setting one of
-them beside the script makes the policy invalid ("... set beside
-.gitstack/policy.star, which replaces it; move it into policy.star"), so no
-rule is silently ignored. Everything else stays in `policy.toml`:
-`owners_bypass`, `[checks] enabled` and `dispatch`, `[prune]`, `[mirror]`,
-`[landing]`, `[ci]`, `[issues]` and `[vouch]`. A repo without `policy.star`
-behaves as before.
+**Where it is read.** It is read from the review's base branch, like
+`policy.toml`. A top-level `OWNERS_BYPASS = False` stops repo owners landing
+past the script's requirements; without it they may (site admins always may).
 
 **The language.** Starlark as `go.starlark.net` runs it, plus `set()`: no
 `while`, no recursion, no `if` or `for` at the top level, no global
@@ -138,18 +139,23 @@ on `r.files`. The diffs of one review's slice together may not exceed 1 MiB;
 over that, every `diff()` call is an error. Full file contents are not
 available: rules that need them are CI checks.
 
-Globs are the path-rule globs above (`*`, `?`, `[...]` within a segment,
-`**` as a whole segment); a malformed glob is an error.
+Globs are repo-relative, with no leading `/`. `*`, `?` and `[...]` match
+within one path segment, as in Go's `path.Match`; `**` as a whole segment
+matches any number of segments, none included. `docs/**` matches `docs/a.md`
+and `docs/guide/b.md`; `*.md` matches only `README.md` at the root, while
+`**/*.md` matches Markdown at any depth. A trailing `/`, an empty segment, or
+`**` inside a segment (`a**b`) is malformed, and a malformed glob is an
+error.
 
 ### Requirements
 
 | Builtin | Code when unmet | Met when |
 | --- | --- | --- |
 | `lgtms(n, by = WRITERS, reason = "")` | `no_lgtm`, or `owners_approval_required` when `by` includes `OWNERS` | `n` (0 to 10) active LGTMs from approvers in `by`, authors excluded. `by` is a group or a list of groups, all of which a reviewer must be in: `[OWNERS, HUMANS]` is a human owner. |
-| `reviewers(reason = "")` | `reviewers_pending` | every requested reviewer who can approve has LGTMed (`require_requested_reviewers`) |
+| `reviewers(reason = "")` | `reviewers_pending` | every requested reviewer who can approve has LGTMed |
 | `any_of(req, ..., reason = "")`, `all_of(req, ..., reason = "")` | `no_lgtm` | any / all of the nested requirements. They nest only `lgtms`, `reviewers`, `any_of` and `all_of`. |
 | `check(name, reason = "")` | the checks gate's codes | the check is green on the land batch's top tip |
-| `signed(path, reason = "")` | the CLA gate's codes | in a lane, the lane's owner agreed to the file at `path` (repo-relative) on the base branch, and its commits are authored by them, as `cla` below. On an owner branch, always. |
+| `signed(path, reason = "")` | the CLA gate's codes | in a lane, the lane's owner agreed to the file at `path` (repo-relative) on the base branch, and its commits are authored by them (see [CLA](#cla)). On an owner branch, always. |
 | `block(message, path = "", detail = "")` | `policy_blocked` | never: the review can't land. `message` names the problem in a few words ("Migration edited"), `path` is the file it is about, `detail` says the rest; the review page lists the message and path on one line and shows the detail when the line is opened |
 | `warn(message, path = "", detail = "")` | none | always; shown as `block` shows it, on the review page and in `gs stack` |
 
@@ -192,7 +198,7 @@ than `WRITERS` (and `OWNERS`, for an owner's LGTM):
 
 The land gate, automerge, the review page, the dashboard, the stacks page,
 the repo home and `gs stack` all show the same verdict. `check(...)` names
-replace `[checks] required`: a land needs the union of the names its batch's
+are the required checks: a land needs the union of the names its batch's
 reviews ask for on the batch's top tip, and a review's page lists the union
 over it and the open reviews below it. A check the script names is enforced
 whether or not the repo has CI. `[checks] enabled`, when set, still turns the
@@ -200,7 +206,7 @@ gate on or off; unset, the gate is on when some review asks for a check.
 `dispatch` keeps starting CI.
 
 **Stays outside the script.** An owner's LGTM to change `policy.star`,
-`policy.toml`, `checks.toml` or the `signed()` file (and, from a lane,
+`policy.toml` or the `signed()` file (and, from a lane,
 `.github/**` and the trust list); the owner and site-admin bypass, which
 skips the script's judgement but still shows its warnings; automerge never
 bypassing; vouch; and lane CI approval.
@@ -240,8 +246,8 @@ read or decoded:
 - **The file.** Config reads (`gitfile.ReadAt`) stream `git cat-file` and
   stop at a body over 1 MiB, keeping its first MiB and a byte so the
   caller sees it is over; a few MiB of pack can carry a file of GiBs, and
-  anyone who can push a review chooses its tip. A `policy.star`,
-  `policy.toml` or `checks.toml` over 256 KiB makes the policy invalid
+  anyone who can push a review chooses its tip. A `policy.star` or
+  `policy.toml` over 256 KiB makes the policy invalid
   (`MaxConfigBytes`), and a script over it is a compile error that never
   reaches a child (`policyscript.MaxScriptBytes`).
 - **The result.** The child checks a result before encoding it: 1,000
@@ -281,76 +287,29 @@ fails on any review.
 
 ## Where it is read from
 
-The server reads the file from the base branch with one `git cat-file`, so
+The server reads the files from the base branch with one `git cat-file`, so
 only the landed version counts. The policy that applies to a land is always
 the one already on the base branch, never the one in the review being landed:
-a review that raises `min_lgtms` is itself judged by the old rule.
+a review that raises `lgtms(n)` is itself judged by the old rule.
 
-`policy.toml` is owner-controlled, like `checks.toml`. A
-review that changes it needs an LGTM from a repo owner other than its author,
-and only owners can give that LGTM. With `owners_bypass = true` an owner can
-still land such a review without one, as they always could. When no other
-owner could approve it, `gs stack` suggests that land to them
+`policy.star` and `policy.toml` are owner-controlled. A review that changes
+either needs an LGTM from a repo owner other than its author, and only owners
+can give that LGTM. Unless `policy.star` sets `OWNERS_BYPASS = False`, an
+owner can still land such a review without one, as they always could. When
+no other owner could approve it, `gs stack` suggests that land to them
 (`next: gs submit R3  (as owner, lands without the approval)`), and the review
 page offers it as Land as owner.
 
 On a repo mirrored to GitHub, the default branch never takes a commit made on
-GitHub that changes `policy.toml` or `checks.toml`: the webhook
-sync, the 15-minute reconcile, and `gs repo pull-github` hold the branch and
-report it `held-owner-files`. After checking the change on GitHub, a repo
-owner takes it with `gs repo pull-github --accept-owner-files`, which is
-audited.
+GitHub that changes `policy.toml` or `policy.star`: the webhook sync, the
+15-minute reconcile, and `gs repo pull-github` hold the branch and report it
+`held-owner-files`. After checking the change on GitHub, a repo owner takes
+it with `gs repo pull-github --accept-owner-files`, which is audited.
 
-## [approvals]
+## Approvals
 
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `min_lgtms` | integer 0 to 10 | `0` | Active LGTMs a review needs from writers or owners other than its author. `0` lets a writer land their own review with no LGTM. |
-| `require_requested_reviewers` | bool | `false` | Every requested reviewer (`gs review reviewers --add`) who can approve must hold an active LGTM. |
-| `owners_bypass` | bool | `true` | A repo owner may land without meeting the rest of the policy. |
-
-### Path rules
-
-`[[approvals.rules]]` entries set the approvals for the files they match,
-so human review goes to the risky parts of a repo and the easy parts can
-land with less.
-
-| Key | Type | Default | Meaning |
-| --- | --- | --- | --- |
-| `paths` | array of globs | required | The files the rule covers. At least one. |
-| `min_lgtms` | integer 0 to 10 | required | LGTMs a review changing a matched file needs. It replaces the top-level `min_lgtms` for those files; it is not added to it. |
-| `owner_lgtm` | bool | `false` | A review changing a matched file also needs an LGTM from a repo owner other than its author. |
-
-How a review's requirement is worked out:
-
-- The files are the review's own slice: what its latest patchset changes
-  against its base, not the whole stack. A rename counts both the old and the
-  new path, so moving a file out of a guarded directory is still guarded.
-- Each file takes the last rule with a glob that matches it, as in
-  CODEOWNERS. A file no rule matches takes the top-level `min_lgtms`.
-- The review needs the largest `min_lgtms` of its files, and an owner's LGTM
-  if any file's rule sets `owner_lgtm`. A review that changes no files takes
-  the top level.
-- An owner's LGTM counts toward `min_lgtms` like any writer's, so
-  `min_lgtms = 2` with `owner_lgtm = true` is met by one owner and one writer.
-- If the server can't list the review's files (a git failure), the review is
-  held to the strictest rule: the largest `min_lgtms` anywhere in the table,
-  and an owner's LGTM if any rule asks for one. The verdict says `changed
-  files unknown`.
-
-Globs are repo-relative, with no leading `/`. `*`, `?` and `[...]` match
-within one path segment, as in Go's `path.Match`; `**` as a whole segment
-matches any number of segments, none included. `docs/**` matches `docs/a.md`
-and `docs/guide/b.md`; `*.md` matches only `README.md` at the root, while
-`**/*.md` matches Markdown at any depth. A trailing `/`, an empty segment, or
-`**` inside a segment (`a**b`) is malformed.
-
-When a rule decides, the verdict names it by its first glob: `needs 1 more
-LGTM (1 of 2, internal/server/review/**)`, `needs an owner's LGTM
-(internal/server/review/**)`. The bypasses, requested reviewers, and the
-owner LGTM for owner-controlled files apply as before, on top of the rules.
-
-Rules the table does not change:
+What a review needs comes from `policy.star`'s `lgtms()`, `reviewers()`,
+`any_of()` and `all_of()`. These rules hold whatever the script says:
 
 - Only an LGTM from a current writer or owner counts. A reader's LGTM, the
   author's own, and a withdrawn one never do. On a review synced from a
@@ -365,31 +324,29 @@ Rules the table does not change:
   LGTM never counts. Organization owners and admins manage the repo's
   settings but are not repo owners here: their LGTM is a writer's, it does
   not meet an owner LGTM, and they get no owner bypass.
-- A requested reviewer counts toward `require_requested_reviewers` only while
-  they resolve to a writer or owner of the repo. Readers, unknown handles, and
-  the author are skipped, so they can never block a land forever. Reviewers
-  are named by handle (`gs review reviewers R3 --add dana`) or ULID; both
-  resolve, and `--remove` takes either spelling.
+- A requested reviewer counts toward `reviewers()` only while they resolve
+  to a writer or owner of the repo. Readers, unknown handles, and the author
+  are skipped, so they can never block a land forever. Reviewers are named
+  by handle (`gs review reviewers R3 --add dana`) or ULID; both resolve, and
+  `--remove` takes either spelling.
 - LGTMs from requested reviewers are ordinary LGTMs: the sticky-LGTM reset on
   a revising push clears them like any other.
 - A writer can land only their own reviews; an owner can land anyone's.
-- Site admins always bypass the approval policy, even with
-  `owners_bypass = false`, so a repository can't lock itself out.
-- Automerge never gets the owner bypass. It lands only when every review meets
-  `min_lgtms` (path rules included), the requested reviewers, and the owner
-  LGTMs for policy files and `owner_lgtm` rules.
-- With `owners_bypass = false`, an owner's change to an owner-controlled file
-  still needs an LGTM from another owner.
+- Site admins always bypass the approval policy, even under
+  `OWNERS_BYPASS = False`, so a repository can't lock itself out.
+- Automerge never gets the owner bypass. It lands only when every review
+  meets the script's requirements and the owner LGTMs for policy files.
+- Under `OWNERS_BYPASS = False`, an owner's change to an owner-controlled
+  file still needs an LGTM from another owner.
 
 ## [checks]
 
-The `[checks]` table has the keys and meaning of `.gitstack/checks.toml`
-(`enabled`, `required`), plus `dispatch`. When `policy.toml` has no
-`[checks]` table, `checks.toml` still applies. When both define checks,
-`policy.toml` wins and the repo settings page says `checks.toml` is ignored.
+The required checks are the `check()` names `policy.star` returns. The
+`[checks]` table keeps two keys:
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
+| `enabled` | bool | unset | Turns the checks gate on or off. Unset, it is on when some review's script asks for a check. |
 | `dispatch` | workflow file name | `""` (off) | The GitHub Actions workflow GitStack starts on a review branch when the required checks have not run on its tip, like `"ci.yml"`. A bare `.yml` or `.yaml` file name in `.github/workflows`, with a `workflow_dispatch` trigger. |
 
 With `dispatch` set, a review branch gets CI when GitStack asks for it rather
@@ -403,10 +360,6 @@ GitHub App has the Actions read and write permission, and GitHub's copy of
 the branch must already be at the tip. A boundary below the top of its stack
 still needs `gs review ci`. Pending and failing checks are refused as before.
 
-An empty `[checks]` table (the header with no keys) counts as absent, so
-`checks.toml` still applies. That keeps a half-finished migration from turning
-a mirrored repository's required checks off.
-
 ## [prune]
 
 | Key | Type | Default | Meaning |
@@ -415,8 +368,7 @@ a mirrored repository's required checks off.
 
 The server applies the list to every prune, whoever runs it, on top of any
 `--keep` globs the caller passes. Kept branches show in the plan as
-`kept-policy`. The settings page's Landing policy form does not edit this
-table, and carries it over unchanged when it rewrites the file.
+`kept-policy`.
 
 An invalid `policy.toml` (a malformed glob counts) refuses the prune with
 `policy_invalid`: the branches it means to keep are unknown, and a deleted
@@ -450,8 +402,7 @@ Changing the list is a reviewed `policy.toml` edit like any other policy
 change. If `policy.toml` is invalid for another reason, its `github_managed`
 list still applies; only unparseable TOML (or a file that can't be read)
 drops it, and then nothing is treated as managed. The default branch is
-never managed. The settings page's Landing policy form carries the table over
-unchanged.
+never managed.
 
 ## [landing]
 
@@ -597,8 +548,8 @@ denounce_from = ["acme/shared-trust"]  # public repos on this server whose denou
   (`LaneOwnerControlledPaths`) and the path `file` names on the base branch
   (`LaneOwnerControlledFiles`, checked in `ReviewTouchesOwnersFile` and the
   land's `touchesOwnerControlled`). On owner branches the list is an
-  ordinary file: add a path rule with `owner_lgtm = true` to want an owner
-  on every vouch.
+  ordinary file: have `policy.star` return `lgtms(1, by = OWNERS)` when
+  `r.touches("VOUCHED.td")` to want an owner on every vouch.
 - `denounce_from` reads each listed repo's own `[vouch] file` (else the
   default places) from its default branch and applies only its `-`
   entries. A missing, private or unreadable repo is skipped and the
@@ -612,14 +563,15 @@ denounce_from = ["acme/shared-trust"]  # public repos on this server whose denou
   `policy.toml` change in it still needs another owner's LGTM, or an owner
   lands it past the rules.
 
-## cla
+## CLA
 
 A public repository can ask contributors to agree to a contributor
-license agreement before their lanes land. The top-level `cla` key names
-the agreement's file in the repository:
+license agreement before their lanes land. `policy.star`'s `signed(path)`
+names the agreement's file in the repository:
 
-```toml
-cla = "CLA.md"
+```python
+def review(r):
+    return [signed("CLA.md")] if r.is_lane else []
 ```
 
 - The file is owner-controlled, like `policy.toml`: a review that changes
@@ -628,8 +580,8 @@ cla = "CLA.md"
   button, and shows everyone else that the land waits on them. `gs submit`
   in a contributor's clone prints the page's link. Agents agree with
   `POST /api/v1/repos/{ns}/{name}/cla/agree` (optional body
-  `{"base": "main", "blob": "<sha>"}`, the blob from
-  `GET /api/v1/repos/{ns}/{name}/cla`).
+  `{"base": "main", "blob": "<sha>", "review": "<id>"}`, the blob from
+  `GET /api/v1/repos/{ns}/{name}/cla?review=<id>`).
 - An agreement is to the file's blob on the base branch. A land of a lane
   checks the blob the base has at land time, so editing the file asks
   every contributor to agree again (`cla_required`).
@@ -646,32 +598,28 @@ cla = "CLA.md"
   email, refuses the land (`cla_author_mismatch`, with the owner's
   accepted emails, their noreply address among them, in its details). The contributor recommits with one of them
   (`gs amend --reset-author`).
-- Owner branches are never gated, and a repository without the key is
-  not either.
-- With a `.gitstack/policy.star`, the script's `signed(path)` names the file
-  in place of the key (which is then invalid). The land gate reads it from
-  the landing reviews' results at the land's base, so the script decides per
-  review whether a lane needs it. The agree page and
-  `GET /api/v1/repos/{ns}/{name}/cla?review=<id>` (and `"review"` in the
-  agree body) read it from that review's result; without `review`, a repo
-  with a script reports no CLA. `gs cla` and `gs cla agree` pass the
+- Owner branches are never gated, and a repository whose script asks for
+  no `signed()` is not either.
+- The land gate reads the file from the landing reviews' results at the
+  land's base, so the script decides per review whether a lane needs it.
+  The agree page and `GET /api/v1/repos/{ns}/{name}/cla?review=<id>` (and
+  `"review"` in the agree body) read it from that review's result; without
+  `review`, the API reports no CLA. `gs cla` and `gs cla agree` pass the
   current stack's top review, or `--review <id>`.
 
 ## Invalid files
 
-The file is decoded strictly. A TOML syntax error, an unknown key or table (a
-misspelled `min_lgtm`, say), a wrong type, `min_lgtms` outside 0 to 10, a
-path rule without `paths` or `min_lgtms`, a malformed path rule, `[prune]` or
-`[mirror]` glob, a `github_managed` glob matching the default branch, or an
-`on_red` other than `"revert"` or `"notify"` makes the policy invalid. So
-does a rule `policy.star` replaces set beside it in `policy.toml` (or a
-`checks.toml` beside it). An invalid policy fails closed: every land is
-refused with `policy_invalid`, which names the file and the error, except a
-repository owner's or site admin's, which proceed under the default rules so
-an owner can land the fix. Required checks then fall back to `checks.toml`.
-A `policy.star` that does not compile, or that fails on a review, refuses
-every land of the reviews it fails on, an owner's too, unless the land
-changes `policy.star` (see [.gitstack/policy.star](#gitstackpolicystar)).
+`policy.toml` is decoded strictly. A TOML syntax error, an unknown key or
+table, a wrong type, a retired key (see the table at the top), a malformed
+`[prune]` or `[mirror]` glob, a `github_managed` glob matching the default
+branch, or an `on_red` other than `"revert"` or `"notify"` makes the policy
+invalid, and so does a `checks.toml`. An invalid policy fails closed: every
+land is refused with `policy_invalid`, which names the file and the error,
+except a repository owner's or site admin's, which proceed under the default
+rules with the checks gate off so an owner can land the fix. A `policy.star`
+that does not compile, or that fails on a review, refuses every land of the
+reviews it fails on, an owner's too, unless the land changes `policy.star`
+(see [.gitstack/policy.star](#gitstackpolicystar)).
 
 ## Where the verdict shows
 
@@ -704,48 +652,18 @@ all (a git failure), the review page shows the land blocked with
 `policy_unavailable` ("can't read the landing policy, try again") and the
 dashboard, stacks page, and repo home show the reviews as not approved; a
 policy-file diff that fails counts as touching one, so the review needs an
-owner's LGTM, and a review whose files can't be listed is held to the
-strictest path rule. The land gate re-reads everything and fails the land
-closed. The server lists a review's files only when the policy has path
-rules, so a repo without them does no extra git work.
+owner's LGTM. The land gate re-reads everything and fails the land closed.
 
-The repo settings page's Landing policy section shows the rules in force and
-where the required checks come from. Anyone who can manage access (repo
-owners, and on an org repo the organization's owners and admins) can edit
-it there, but saving never writes the base branch: like a
-collaborator change, it materializes a review on the reserved
-`settings/policy` branch, authored by GitStack, that a repo owner LGTMs and
-lands. Further saves update that same review (a new patchset, retitled to
-describe the whole pending change) until it lands, and the form shows the
-pending values beside the ones in force. The review always carries the whole
-`[approvals]` table. It writes a `[checks]` table only when `policy.toml`
-already has one or the checks change, and then deletes `checks.toml` in the
-same commit, so nothing is left ignored. The form does not edit path rules:
-it carries them over, and the section says how many there are. Saving from
-an invalid `policy.toml` replaces it, which is how the page fixes a broken
-file.
-
-With a `policy.star` on the default branch, the section says approvals and
-required checks come from it and links to it, and the form edits only
-`owners_bypass` and `[issues] require_fixes`. Its review writes `[approvals]`
-with `owners_bypass` alone and carries `[checks] enabled` and `dispatch` over
-as they were. The server refuses a save that sets LGTMs, requested reviewers
-or required checks beside the script, whatever the form sent, and any save
-while the script does not compile (policy.toml can't be read then).
+The repo settings page's Landing policy section shows the rules in force,
+read only: with a `policy.star` on the default branch it links to it, and
+without one it lists the defaults. Changing either file is a review a repo
+owner approves.
 
 Refusal codes: `no_lgtm` (not enough LGTMs), `reviewers_pending` (a requested
-reviewer has not approved), `owners_approval_required` (a policy-file change,
-or a file under an `owner_lgtm` rule, without an owner LGTM),
+reviewer has not approved), `owners_approval_required` (a policy-file change, or an
+`lgtms(..., by = OWNERS)`, without an owner LGTM),
 `policy_blocked` (a `policy.star` `block()`, or the review's own `policy.star`
 failing on it), and `policy_invalid`. Their details carry `lgtms`, `lgtms_needed`, `waiting_on`,
-and `owner_lgtm_needed`, plus `lgtm_rule`, `owner_lgtm_rule`, and
-`changed_files_unknown` when a path rule decided; see
+and `owner_lgtm_needed`, plus `lgtm_rule` (the label of the `lgtms()` that
+set `lgtms_needed`); see
 [../api/error-codes.md](../api/error-codes.md).
-
-## Migrating from checks.toml
-
-Nothing forces a migration: `checks.toml` keeps working. To move, land a review
-that adds a `[checks]` table with the same keys to `policy.toml` (an owner must
-approve it). Once it lands, `checks.toml` is ignored and can be deleted in a
-later review. Adding only an `[approvals]` table leaves `checks.toml` in force,
-so a partial migration is safe.

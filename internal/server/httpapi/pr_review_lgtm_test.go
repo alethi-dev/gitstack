@@ -74,7 +74,7 @@ func (f prCLAFixture) lgtmStatus(t *testing.T, u users.User) string {
 // merge from GitStack. Request changes takes the LGTM back.
 func TestPRApproveRecordsNativeLGTM(t *testing.T) {
 	t.Parallel()
-	f := newPRCLAFixture(t, "[approvals]\nmin_lgtms = 1\n")
+	f := newPRCLAFixture(t, star("lgtms(1)"))
 	wes, wesToken := f.addPRWriter(t, "wes")
 	f.connectGitHub(t, wes)
 
@@ -111,7 +111,7 @@ func TestPRApproveRecordsNativeLGTM(t *testing.T) {
 // approval but the LGTM is refused, and the answer says so in lgtm_error.
 func TestPRApproveLGTMRefusedWhenHeadMovesDuringGitHubCall(t *testing.T) {
 	t.Parallel()
-	f := newPRCLAFixture(t, "[approvals]\nmin_lgtms = 1\n")
+	f := newPRCLAFixture(t, star("lgtms(1)"))
 	wes, wesToken := f.addPRWriter(t, "wes")
 	f.connectGitHub(t, wes)
 
@@ -158,7 +158,7 @@ func TestPRApproveLGTMRefusedWhenHeadMovesDuringGitHubCall(t *testing.T) {
 // A second Approve by a writer whose LGTM is already on goes to GitHub and leaves the LGTM as it is.
 func TestPRApproveAgainKeepsLGTM(t *testing.T) {
 	t.Parallel()
-	f := newPRCLAFixture(t, "[approvals]\nmin_lgtms = 1\n")
+	f := newPRCLAFixture(t, star("lgtms(1)"))
 	wes, wesToken := f.addPRWriter(t, "wes")
 	f.connectGitHub(t, wes)
 
@@ -193,7 +193,7 @@ func TestPRApproveAgainKeepsLGTM(t *testing.T) {
 // being asked did what the viewer wanted, so it answers no lgtm_error.
 func TestPRRequestChangesAfterLGTMWithdrawnIsQuiet(t *testing.T) {
 	t.Parallel()
-	f := newPRCLAFixture(t, "[approvals]\nmin_lgtms = 1\n")
+	f := newPRCLAFixture(t, star("lgtms(1)"))
 	wes, wesToken := f.addPRWriter(t, "wes")
 	f.connectGitHub(t, wes)
 
@@ -227,7 +227,7 @@ func TestPRRequestChangesAfterLGTMWithdrawnIsQuiet(t *testing.T) {
 // the approval is refused before GitHub is asked.
 func TestPRApproveRefusesCommitOffLatestPatchset(t *testing.T) {
 	t.Parallel()
-	f := newPRCLAFixture(t, "[approvals]\nmin_lgtms = 1\n")
+	f := newPRCLAFixture(t, star("lgtms(1)"))
 	wes, wesToken := f.addPRWriter(t, "wes")
 	f.connectGitHub(t, wes)
 	ctx := context.Background()

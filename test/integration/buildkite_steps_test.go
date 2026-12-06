@@ -13,7 +13,7 @@ import (
 // without a retry; gs review ci retries the failed job, and the land goes
 // through once the retry passes.
 func TestBuildkiteStepChecksGateTheLand(t *testing.T) {
-	repo, clone := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.toml": "[checks]\nrequired = [\"buildkite:ci/lint\"]\n"})
+	repo, clone := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.star": starOf(`check("buildkite:ci/lint")`)})
 	connectBuildkite(t, repo)
 	mustGitIn(t, clone, "checkout", "-q", "-b", "feat")
 	commitNewFile(t, clone, "a.txt", "a\n", "add a")

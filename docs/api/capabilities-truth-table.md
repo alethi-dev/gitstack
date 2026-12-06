@@ -19,18 +19,16 @@ patchset, does not need rebase, meets the repository's approval policy for
 the caller, and can be landed by the caller. Owners can land anyone's review;
 writers can land only their own review.
 
-The approval policy is `[approvals]` in `.gitstack/policy.toml` on the base
-branch (see `docs/operations/landing-policy.md`), judged by
+The approval policy is `.gitstack/policy.star` on the base branch (see
+`docs/operations/landing-policy.md`), judged by
 `reviewpolicy.EvaluateApprovals`, the same evaluator as the land gate. By
-default a review needs no LGTM, and an owner caller bypasses the policy. The
-policy can require LGTMs from writers or owners other than the author
-(`min_lgtms`), require every requested reviewer who can approve
-(`require_requested_reviewers`), or take the bypass away from owners
-(`owners_bypass = false`; site admins keep it). Path rules
-(`[[approvals.rules]]`) change `min_lgtms` for the files they match and can
-ask for an owner's LGTM; a review whose files can't be listed is held to the
-strictest rule. If any review in the prefix
-changes an owner-controlled file (`checks.toml` or `policy.toml`), a
+default (no `policy.star`) a review needs no LGTM, and an owner caller
+bypasses the policy. The script can require LGTMs from writers or owners
+other than the author (`lgtms(n)`, scoped to paths with `r.touches(...)`),
+require every requested reviewer who can approve (`reviewers()`), ask for an
+owner's LGTM (`lgtms(1, by = OWNERS)`), or take the bypass away from owners
+(`OWNERS_BYPASS = False`; site admins keep it). If any review in the prefix
+changes an owner-controlled file (`policy.toml` or `policy.star`), a
 caller without the bypass also needs an active non-author
 LGTM from an owner on it. On a review synced from a GitHub pull request
 (and on one ejected from it, which keeps the PR's author) the author is the
@@ -197,8 +195,8 @@ Source: implicit in `reviews_submit.go` (verdict=lgtm) +
 | open   | no               | no               | —                   | —               | absent                | false    |
 | !open  | —                | —                | —                   | —               | —                     | false    |
 
-"Owners file changed" means any owner-controlled file: `.gitstack/checks.toml`
-or `.gitstack/policy.toml`.
+"Owners file changed" means any owner-controlled file: `.gitstack/policy.toml`
+or `.gitstack/policy.star`.
 "Caller is author" includes the PR author of a PR-synced or ejected review:
 a caller linked to the GitHub account that wrote the PR (matched by GitHub
 user id, or by login without case where no id was recorded).
@@ -326,14 +324,14 @@ every `can_*` returns false; every list field returns an empty list.
 
 ## can_bypass_approvals and can_skip_checks
 
-Source: `land_gate.go` (`userLandPolicy` applies `owners_bypass`;
+Source: `land_gate.go` (`userLandPolicy` applies the owner bypass;
 `canSkipChecks` allows `skip_checks`). The review bar offers either only
 as an explicit owner bypass ("Land anyway"), never as the plain Land.
 
-| status | caller write | caller is repo owner | owners_bypass | PR-synced | can_bypass_approvals | can_skip_checks |
+| status | caller write | caller is repo owner | owner bypass | PR-synced | can_bypass_approvals | can_skip_checks |
 |--------|--------------|----------------------|---------------|-----------|----------------------|-----------------|
 | open   | yes          | yes                  | true          | no        | true                 | true            |
-| open   | yes          | yes                  | false         | no        | false (site admin: true) | true        |
+| open   | yes          | yes                  | false (`OWNERS_BYPASS = False`) | no        | false (site admin: true) | true        |
 | open   | yes          | no                   | —             | no        | false                | false           |
 | !open  | —            | —                    | —             | —         | false                | false           |
 | —      | —            | —                    | —             | yes       | false                | false           |
@@ -353,7 +351,7 @@ left out. A caller with no linked GitHub account gets it; a missing token is
 answered at click time (`github_user_auth_required`), not here. An approval
 is also the caller's LGTM when `can_lgtm` is true (a writer who is none of
 the review's authors), and Request changes withdraws it, so a writer's
-Approve counts toward `min_lgtms` and `can_merge_pr`.
+Approve counts toward `lgtms()` and `can_merge_pr`.
 
 | status | caller write | PR-synced | caller's GitHub account wrote the PR   | can_review_pr |
 |--------|--------------|-----------|----------------------------------------|---------------|
@@ -368,7 +366,7 @@ Approve counts toward `min_lgtms` and `can_merge_pr`.
 Source: `pr_merge_gate.go` (`POST .../pr/merge`). Merge the pull request a
 PR-synced review mirrors, on GitHub. The merge is held to the landing policy
 a land of the review meets, so the flag asks the same approval evaluator as
-`can_land`, with the owner bypass (`owners_bypass`) counted. The HTTP layer
+`can_land`, with the owner bypass counted. The HTTP layer
 then clears it while the review's required checks block a land or its CLA
 waits. Any writer may merge, as any writer may land a contributor's lane.
 `issue_required` never clears it: `[issues] require_fixes` does not apply to a

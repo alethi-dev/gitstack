@@ -367,7 +367,7 @@ func (g *Gate) readAt(ctx context.Context, rec *registry.Repo, commit string, al
 	if err != nil {
 		return nil, fmt.Errorf("vouch: read policy: %w", err)
 	}
-	f, _ := reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], nil, rec)
+	f := reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], nil, rec)
 	if !f.HasVouch && !always {
 		return nil, nil
 	}
@@ -469,7 +469,7 @@ func (g *Gate) importList(ctx context.Context, name string) Import {
 	if files, err := g.cfg.Settings.ReadConfig(ctx, rec.RepoID(), commit, []string{reviewpolicy.PolicyPath}); err != nil {
 		imp.Skipped = "could not be read"
 		return imp
-	} else if f, _ := reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], nil, rec); f.HasVouch && f.VouchInvalid == nil {
+	} else if f := reviewpolicy.FileFromBodies(files[reviewpolicy.PolicyPath], nil, rec); f.HasVouch && f.VouchInvalid == nil {
 		paths = f.Vouch.Paths()
 	}
 	path, _, lines, err := g.readList(ctx, rec, commit, paths)
