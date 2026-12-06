@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
-	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 )
 
 func TestEvaluate(t *testing.T) {
@@ -114,21 +113,6 @@ func TestNewPolicy(t *testing.T) {
 	p = NewPolicy(true, nil)
 	if got := Evaluate(p, githubinbound.Neutral([]githubinbound.Check{{CheckName: "build", Status: "completed", Conclusion: "success"}})); got.State != StateMissing {
 		t.Fatalf("enabled policy without required names evaluated as %+v, want missing", got)
-	}
-}
-
-func TestHasCI(t *testing.T) {
-	if HasCI(nil) || HasCI(&registry.Repo{}) {
-		t.Fatal("repo with no CI reported CI")
-	}
-	if HasCI(&registry.Repo{GitHubLink: registry.GitHubLink{Owner: "acme", Repo: "demo", InstallationID: 1}}) {
-		t.Fatal("mirror-disabled repo reported CI")
-	}
-	if !HasCI(&registry.Repo{GitHubLink: registry.GitHubLink{Owner: "acme", Repo: "demo", InstallationID: 1, MirrorEnabled: true}}) {
-		t.Fatal("mirrored repo reported no CI")
-	}
-	if !HasCI(&registry.Repo{CIIntegrations: 1}) {
-		t.Fatal("repo with a CI integration reported no CI")
 	}
 }
 

@@ -23,8 +23,7 @@ import (
 // required check, and the other checks reported on it, the way the review
 // bar shows a review's tip. Anyone who can read the repo may call it, and
 // so may any of the repo's integration tokens, whatever their scopes (a
-// token can already fetch the code): cmd/proddeploy reads a main commit's
-// checks this way before it deploys.
+// token can already fetch the code). gs checks reads it.
 //
 //	{"sha": "...", "state": "success|pending|failure|missing|disabled",
 //	 "required": [{"name", "state", "url", "summary"}], "optional": [...],
@@ -45,7 +44,9 @@ import (
 //
 // With a policy.star on the base, required checks are per review, so a
 // commit's are those of the land it came in through (the landed review's
-// LandedChecks, commitChecksPolicy); a commit no land brought in has none.
+// LandedChecks, commitChecksPolicy), each met only by a requested result
+// on the commit (decision 8); a commit no land brought in has none. A run
+// no request asked for is an optional row, information only.
 
 func (s *Server) handleCommitChecks(w http.ResponseWriter, r *http.Request) {
 	sha := chi.URLParam(r, "sha")
@@ -224,8 +225,9 @@ func policyBrokenView(e pushpolicy.Evaluation, current bool) policyBrokenJSON {
 }
 
 // commitChecksPolicy is the required-checks policy commit sha is judged
-// by: the base's [checks], or with a policy.star the checks the land that
-// brought sha onto its base branch was held to (none when no land did).
+// by: the defaults, or with a policy.star the checks the land that
+// brought sha onto its base branch was held to, pinned to requested
+// results (File.LandedChecks; none when no land did).
 func (s *Server) commitChecksPolicy(ctx context.Context, rec *registry.Repo, sha string) (checkpolicy.Policy, error) {
 	f, err := s.loadPolicyFile(ctx, rec)
 	if err != nil || !f.HasScript() {
@@ -238,5 +240,5 @@ func (s *Server) commitChecksPolicy(ctx context.Context, rec *registry.Repo, sha
 	case err != nil:
 		return checkpolicy.Policy{}, err
 	}
-	return f.ScriptChecks(cr.Record.Review.LandedChecks), nil
+	return f.LandedChecks(cr.Record.Review.LandedChecks), nil
 }

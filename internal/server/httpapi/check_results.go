@@ -20,6 +20,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
 // Results that answer check requests
@@ -364,7 +365,7 @@ const maxReviewRequests = 200
 // dismissals filled in (a
 // dismissal applies while the flagged line's text at sha is unchanged:
 // LineReader). A request on an earlier tip whose diff every push since
-// kept (only rebases followed, the rule LGTMs follow: sameDiffTips)
+// kept (only rebases followed, the rule LGTMs follow: store.SameDiffTips)
 // counts as one on sha, so a rebase keeps the results. A check no such
 // request lists is absent (policyscript.CheckNone to the caller).
 //
@@ -402,7 +403,7 @@ func (s *Server) reviewCheckResults(ctx context.Context, rec *registry.Repo, rev
 	tips := []string{sha}
 	if slices.ContainsFunc(reqs, func(r cirequests.CheckRequest) bool { return r.SHA != sha }) && s.reviews != nil {
 		if loaded, err := s.reviews.Review(ctx, repoID(rec), reviewID); err == nil {
-			tips = append(tips, sameDiffTips(&loaded.Review, sha)...)
+			tips = append(tips, store.SameDiffTips(&loaded.Review, sha)...)
 		}
 	}
 	newest := map[string]cirequests.CheckRequest{}

@@ -202,7 +202,7 @@ an unknown `encoding`, over 1000 files) and `forbidden` (a reader):
 | `github_managed`              | 400    | `POST .../mirror/retry` refused: `force` names a GitHub-managed branch. Remove it from `[mirror] github_managed` first. | `{branches}` |
 | `github_unreadable`           | 502    | `POST .../mirror/retry`: GitHub's branches could not be read, so nothing was pushed. Transient; retry. | |
 | `github_credentials`          | 502    | `POST .../mirror/retry`: no credentials for the mirror (the GitHub App's access may be suspended or revoked). Nothing was pushed. | |
-| `checks_missing`              | 409    | Required checks have not reported for the exact batch-boundary tip.                              | `{review_id, checks, required_action, tested_boundary_review_id?}` |
+| `checks_missing`              | 409    | Required checks have not reported for the exact batch-boundary tip.                              | `{review_id, checks, required_action}` |
 | `checks_pending`              | 409    | Required checks for the exact batch-boundary tip are still running.                              | `{review_id, checks, required_action}` |
 | `checks_failed`               | 409    | One or more required checks for the exact batch-boundary tip failed.                              | `{review_id, checks, required_action}` |
 | `actions_forbidden`           | 409    | `POST .../checks/cancel` ([checks.md](checks.md#cancel-checks)): the GitStack GitHub App lacks the Actions read and write permission on the mirror. Nothing was cancelled. | `{review_id, tip_sha, required_action, run_id?, cancelled?}` |

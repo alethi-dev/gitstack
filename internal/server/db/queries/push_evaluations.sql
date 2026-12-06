@@ -60,3 +60,11 @@ ORDER BY created_at DESC, id DESC LIMIT 20;
 SELECT DISTINCT ON (repo_id) * FROM push_evaluations
 WHERE repo_id IN (SELECT json_array_elements_text(sqlc.arg(repo_ids)::json)) AND kind = 'base' AND state IN ('done', 'broken')
 ORDER BY repo_id, created_at DESC, id DESC;
+
+-- name: SupersededPushEvaluation :many
+-- A ref's newest update to one object that was superseded: a newer update
+-- of the ref was evaluated first, so it asked for nothing. The auto-revert
+-- search evaluates it on demand when it reaches that commit.
+SELECT * FROM push_evaluations
+WHERE repo_id = sqlc.arg(repo_id) AND ref = sqlc.arg(ref) AND sha = sqlc.arg(sha) AND state = 'superseded'
+ORDER BY created_at DESC, id DESC LIMIT 1;

@@ -67,12 +67,32 @@ type Request struct {
 // Store is the queue on the app database.
 type Store struct {
 	q, qw *db.Queries
+	wdb   *sql.DB
 	now   func() time.Time
 }
 
 // NewStore binds the queue to the app database's read and write pools.
 func NewStore(readDB, writeDB *sql.DB) *Store {
-	return &Store{q: db.New(readDB), qw: db.New(writeDB), now: time.Now}
+	return &Store{q: db.New(readDB), qw: db.New(writeDB), wdb: writeDB, now: time.Now}
+}
+
+// LockStack takes the check planner's lock on repoID's stack, waiting
+// while another holder, on this server or another, has it: the planner
+// reads a stack, decides and sends under it, so no plan made from a stack
+// read before another's sends can cancel what that plan asked for, and
+// no two plans ask for the same checks. unlock lets it go; it is a
+// Postgres advisory lock held by an open transaction, so a server that
+// dies lets it go with its connection.
+func (s *Store) LockStack(ctx context.Context, repoID, stack string) (unlock func(), err error) {
+	tx, err := s.wdb.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.qw.WithTx(tx).LockCheckStack(ctx, "check-plan:"+repoID+":"+stack); err != nil {
+		_ = tx.Rollback()
+		return nil, err
+	}
+	return func() { _ = tx.Rollback() }, nil
 }
 
 // WithClock sets the store's clock, for tests.

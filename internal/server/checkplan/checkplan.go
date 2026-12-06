@@ -82,9 +82,12 @@ type Request struct {
 	Review string
 	SHA    string
 	Checks []string
-	// Finished: every check it lists has a final result, or its deadline
-	// passed. A finished request is never cancelled.
+	// Finished: every check it lists has a final result, its deadline
+	// passed, or it Failed. A finished request is never cancelled.
 	Finished bool
+	// Failed: its send failed for good, so the builder never took it. It
+	// asks for nothing, and its checks are sent again.
+	Failed bool
 }
 
 // Stack is what the planner reads of one stack.
@@ -249,13 +252,17 @@ func merge(sends, more []Send) []Send {
 }
 
 // sendsFor are the requests that ask w of each builder on target, less
-// what a request in asked already lists for that builder and target.
+// what a request in asked already lists for that builder and target. A
+// request whose send failed for good asked nothing, so its checks are
+// sent again.
 func sendsFor(w wants, target connect.Target, asked func(builder string) []Request) []Send {
 	var out []Send
 	for _, b := range w.order {
 		var have []string
 		for _, r := range asked(b) {
-			have = append(have, r.Checks...)
+			if !r.Failed {
+				have = append(have, r.Checks...)
+			}
 		}
 		var missing []connect.CheckSpec
 		for _, s := range w.specs[b] {

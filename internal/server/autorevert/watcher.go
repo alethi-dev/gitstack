@@ -123,6 +123,12 @@ type PushChecks interface {
 	RevertChecks(ctx context.Context, repoID, ref, sha string) (names []string, broken, found bool, err error)
 	// BaseBroken reports whether ref's newest evaluated update failed.
 	BaseBroken(ctx context.Context, repoID, ref string) (bool, error)
+	// Probe evaluates push(p) on demand on the base branch's update to
+	// sha that was superseded, and so asked for nothing: the search's
+	// commit with no run to re-run gets one, as a cancelled request is
+	// run again. asked is false when there was nothing to evaluate or it
+	// asked for no checks.
+	Probe(ctx context.Context, rec *registry.Repo, sha string) (asked bool, err error)
 	// RequestedRows are, per commit of shas, the rows of its base
 	// branch's push(p) checks with on_fail = "revert", each read only
 	// from the results of its own requests (RequestedRows, the function).
@@ -946,6 +952,27 @@ func (w *Watcher) search(ctx context.Context, rec *registry.Repo, red Red) (Red,
 		}
 	}
 	step, reason := judgeCursor(in)
+	if step == cursorGiveUp && reason == ReasonNoProbe && w.d.Push != nil {
+		// No run to re-run: the commit's push(p) evaluation was
+		// superseded and asked for nothing. Ask for its checks now.
+		asked, err := w.d.Push.Probe(ctx, rec, cursor)
+		if err != nil {
+			return red, false, err
+		}
+		if asked {
+			red.Data.Probed, red.Data.CursorAsked, red.Data.AskedAt, red.Data.WaitUntil = cursor, nil, now, time.Time{}
+			tell := !red.Data.SearchNotified
+			red.Data.SearchNotified = true
+			if _, err := w.d.Store.Update(ctx, red, now); err != nil {
+				return red, false, err
+			}
+			log.InfoContext(ctx, "autorevert: asking for an earlier commit's checks", "repo", rec.QualifiedName(), "top", red.TopSHA, "commit", cursor)
+			if tell {
+				w.notifyReviews(ctx, rec, red.Data.ReviewIDs, searchBody(red))
+			}
+			return red, false, nil
+		}
+	}
 	switch step {
 	case cursorWait:
 		return red, false, nil

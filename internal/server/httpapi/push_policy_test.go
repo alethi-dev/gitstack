@@ -342,3 +342,56 @@ func gitDeleteFile(t *testing.T, bare, parent, path string) string {
 	run("update-index", "--force-remove", path)
 	return run("commit-tree", run("write-tree"), "-p", parent, "-m", "drop "+path)
 }
+
+// The revert search's probe of a superseded update: push(p) runs on it on
+// demand and asks for its checks, the ref's newest evaluation stays the
+// newest, nothing the newer update runs is cancelled, and a commit with a
+// finished evaluation is never asked again.
+func TestPushPolicyProbesASupersededUpdate(t *testing.T) {
+	t.Parallel()
+	p := newPushTest(t)
+	base, _, _, _ := seedTwoCommits(t, p.bare)
+	main := commitFile(t, p.bare, base, policyscript.Path, pushScript)
+	mustUpdateRef(t, p.bare, "refs/heads/main", main)
+	first := commitFile(t, p.bare, main, "one.txt", "1\n")
+	second := commitFile(t, p.bare, first, "two.txt", "2\n")
+	ctx := context.Background()
+
+	p.move(t, gitserver.BranchesMoved{Cause: gitserver.CausePush, Moves: []gitserver.BranchMove{{Branch: "main", Old: first, New: second}}})
+	newer := p.latest(t, "refs/heads/main")
+	late, err := p.c.srv.pushPolicy.Enqueue(ctx, pushpolicy.Evaluation{RepoID: p.rec.ID, Ref: "refs/heads/main", Kind: policyscript.PushBase,
+		Cause: pushpolicy.CauseLand, Before: main, SHA: first})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.c.db.ExecContext(ctx, `UPDATE push_evaluations SET created_at = created_at - interval '1 hour' WHERE id = $1`, late.ID); err != nil {
+		t.Fatal(err)
+	}
+	p.c.srv.evaluatePushes(ctx)
+	if evals, _ := p.c.srv.pushPolicy.ForCommit(ctx, p.rec.ID, first); len(evals) != 0 {
+		t.Fatalf("the superseded update has evaluations %+v", evals)
+	}
+
+	probe := autorevertPush{s: p.c.srv}
+	if asked, err := probe.Probe(ctx, p.rec, first); err != nil || !asked {
+		t.Fatalf("Probe = %v %v; want first's checks asked for", asked, err)
+	}
+	evals, err := p.c.srv.pushPolicy.ForCommit(ctx, p.rec.ID, first)
+	if err != nil || len(evals) != 1 || evals[0].ID != late.ID || evals[0].State != pushpolicy.StateDone ||
+		checkNames(evals[0].Checks) != "build!revert,e2e" {
+		t.Fatalf("first's evaluation = %+v %v", evals, err)
+	}
+	rows, err := probe.RequestedRows(ctx, p.rec, []string{first})
+	if err != nil || len(rows[first]) != 1 || rows[first][0].CheckName != "build" {
+		t.Fatalf("the search's rows on first = %+v %v; want build, requested", rows, err)
+	}
+	if e := p.latest(t, "refs/heads/main"); e.ID != newer.ID {
+		t.Fatalf("main's newest evaluation = %+v; want the newer update's", e)
+	}
+	if r, _, _ := p.c.srv.ciRequests.GetCheckRequest(ctx, newer.Checks[0].Request); r.Cancelled() {
+		t.Fatal("the probe cancelled the newer update's checks")
+	}
+	if asked, err := probe.Probe(ctx, p.rec, first); err != nil || asked {
+		t.Fatalf("a second Probe = %v %v; want nothing asked", asked, err)
+	}
+}

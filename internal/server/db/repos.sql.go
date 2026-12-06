@@ -672,7 +672,6 @@ func (q *Queries) SetRepoArchived(ctx context.Context, arg SetRepoArchivedParams
 
 const setRepoGitHubLink = `-- name: SetRepoGitHubLink :execrows
 UPDATE repos SET
-    checks_gate_kept = checks_gate_kept OR (gh_owner <> '' AND gh_mirror_enabled AND $1 = ''),
     gh_owner = $1, gh_repo = $2, gh_repo_id = $3, gh_installation_id = $4,
     gh_mirror_enabled = $5, gh_last_mirror_ref = $6, gh_last_mirror_sha = $7,
     gh_last_mirror_at = $8, gh_last_mirror_error = $9,
@@ -697,8 +696,6 @@ type SetRepoGitHubLinkParams struct {
 	Name              string
 }
 
-// Clearing a link that mirrored keeps the repo's required-check gate on
-// (checks_gate_kept); the right side reads the row before the update.
 func (q *Queries) SetRepoGitHubLink(ctx context.Context, arg SetRepoGitHubLinkParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setRepoGitHubLink,
 		arg.GHOwner,

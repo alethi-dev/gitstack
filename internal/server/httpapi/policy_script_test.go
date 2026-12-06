@@ -43,9 +43,12 @@ func TestScriptChecksPolicies(t *testing.T) {
 	}
 	got := scriptChecksPolicies(star, revs, result)
 	for i, want := range [][]string{{"build", "lint"}, {"build"}, {"build", "e2e"}} {
-		if !got[i].Enabled || !slices.Equal(got[i].Required, want) {
-			t.Errorf("%s: %+v; want enabled, %v", revs[i].ReviewID, got[i], want)
+		if !got[i].Enabled || !slices.Equal(got[i].Required, want) || !got[i].Requested() {
+			t.Errorf("%s: %+v; want enabled, %v, on requested results", revs[i].ReviewID, got[i], want)
 		}
+	}
+	if sp := got[0].Specs; len(sp) != 2 || !sp[0].Landed || !sp[1].Landed {
+		t.Errorf("the landed review's specs = %+v; want each landed", sp)
 	}
 
 	toml := reviewpolicy.FileFromConfig(map[string][]byte{reviewpolicy.PolicyPath: []byte("[prune]\nkeep = [\"staging\"]\n")}, rec)
@@ -110,8 +113,15 @@ func TestPolicyStarLandedChecksSurfaces(t *testing.T) {
 	s := &Server{settings: fakeConfig{files: script}, reviews: lands}
 	for sha, want := range map[string][]string{"c1": {"build"}, "c2": {"buildkite:ci", "e2e"}, "c9": nil} {
 		p, err := s.commitChecksPolicy(ctx, rec, sha)
-		if err != nil || p.Enabled != (want != nil) || !slices.Equal(p.Required, want) {
+		if err != nil || p.Enabled != (want != nil) || !slices.Equal(p.Required, want) || len(p.Specs) != len(want) {
 			t.Errorf("commit %s under a script: %+v %v; want %v", sha, p, err, want)
+		}
+		// Only requested results count (decision 8): each name is a
+		// landed spec, so EvaluateFor never reads reported runs.
+		for _, sp := range p.Specs {
+			if !sp.Landed || !p.Requested() {
+				t.Errorf("commit %s: spec %+v; want a landed spec", sha, sp)
+			}
 		}
 	}
 	m, err := s.GitHubMirrorRemoval(ctx, rec)

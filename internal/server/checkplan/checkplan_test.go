@@ -156,6 +156,17 @@ func TestCompute(t *testing.T) {
 			want: Plan{Sends: []Send{{Builder: gha.ID, Target: batchTarget("R2-tip"), Checks: specs("e2e")}}},
 		},
 		{
+			name: "a request whose send failed for good asked for nothing, so its checks are sent again",
+			st: Stack{Reviews: []Review{r1, r2}, Ready: 2, Builders: builders, Requested: []Request{
+				{ID: "q2", Builder: gha.ID, Target: connect.TargetBatch, SHA: "R2-tip", Checks: []string{"lint", "e2e"}, Finished: true, Failed: true},
+				{ID: "q3", Builder: triage.ID, Target: connect.TargetReview, Review: "R2", SHA: "R2-tip", Checks: []string{"triage"}, Finished: true, Failed: true},
+			}},
+			want: Plan{Sends: []Send{
+				{Builder: gha.ID, Target: batchTarget("R2-tip"), Checks: specs("lint", "e2e")},
+				{Builder: triage.ID, Target: reviewTarget(r2), Checks: []connect.CheckSpec{{Name: "triage", Labels: []string{"docs-only"}}}},
+			}},
+		},
+		{
 			name: "a review whose script failed asks for nothing and loses nothing",
 			st: Stack{Reviews: []Review{r1, {ID: "R2", Base: "R2-base", Tip: "R2-tip", Failed: true}}, Ready: 2, Builders: builders,
 				Requested: []Request{
@@ -236,6 +247,10 @@ func TestLandBelowTheLine(t *testing.T) {
 	requested = append(requested, Request{ID: "q2", Builder: gha.ID, Target: connect.TargetBatch, SHA: "R2-tip", Checks: []string{"lint", "e2e"}})
 	if again := Land("dana/tagline", []Review{r1, r2}, builders, requested); again != nil {
 		t.Errorf("Land asked again: %+v", again)
+	}
+	failed := []Request{{ID: "q2", Builder: gha.ID, Target: connect.TargetBatch, SHA: "R2-tip", Checks: []string{"lint", "e2e"}, Finished: true, Failed: true}}
+	if again := Land("dana/tagline", []Review{r1, r2}, builders, failed); !reflect.DeepEqual(again, want) {
+		t.Errorf("Land after a send that failed for good = %+v; want %+v", again, want)
 	}
 	plan := Compute(Stack{Name: "dana/tagline", Reviews: []Review{r1, r2, r3}, Ready: 3, Builders: builders, Requested: requested})
 	if len(plan.Sends) != 0 || len(plan.Cancels) != 0 {

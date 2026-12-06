@@ -3,7 +3,6 @@ package httpapi
 import (
 	"cmp"
 	"context"
-	"hash/fnv"
 	"slices"
 	"sync"
 	"time"
@@ -122,12 +121,12 @@ func (s *Server) runPolicyEvals(ctx context.Context) {
 	}
 }
 
-// planLock is the lock that keeps the job and a land from planning one
-// stack at once, so neither asks for what the other just did.
-func (s *Server) planLock(repoID, branch string) *sync.Mutex {
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(repoID + "\x00" + branch))
-	return &s.planLocks[h.Sum32()%uint32(len(s.planLocks))]
+// lockPlan takes the planner's lock on branch of rec, on every server
+// (cirequests.Store.LockStack): the policy-eval job, a land's request of
+// its checks and the Run checks and gs review ci endpoints plan a stack
+// one at a time, each from the stack as it stands once it holds the lock.
+func (s *Server) lockPlan(ctx context.Context, rec *registry.Repo, branch string) (func(), error) {
+	return s.ciRequests.LockStack(ctx, rec.ID, branch)
 }
 
 // maxStackRequests caps the check requests one plan reads of a stack.
@@ -154,6 +153,13 @@ func (s *Server) planStack(ctx context.Context, rec *registry.Repo, branch strin
 	if rec == nil || rec.Archived() || s.reviewWrites == nil || s.ciRequests == nil || s.integrations == nil {
 		return nil, time.Time{}, nil
 	}
+	// The stack is read, its scripts run and the plan sent under one lock,
+	// so a plan never cancels what a plan of a newer read asked for.
+	unlock, err := s.lockPlan(ctx, rec, branch)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	defer unlock()
 	f, err := s.loadPolicyFile(ctx, rec)
 	if err != nil || f.Invalid != nil || f.Unavailable != nil {
 		return nil, time.Time{}, err
@@ -174,31 +180,31 @@ func (s *Server) planStack(ctx context.Context, rec *registry.Repo, branch strin
 	if gated || ready != plan.Ready {
 		plan.Ready, plan.Held = ready, ready
 	}
+	var scripts reviewScripts
 	if f.HasScript() {
 		prAuthors := reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(rec)))
-		scripts := s.reviewsScripts(ctx, rec, f, prAuthors, revs)
+		scripts = s.reviewsScripts(ctx, rec, f, prAuthors, revs)
 		scripts.prime(ctx, f, revs)
-		for i, rev := range revs {
-			res, err := scripts.result(rev)
-			pr := planReview(rev, res, err)
-			if i < max(plan.Ready, plan.Held) && !pr.Failed && !gated {
-				pr.Advisory = advisoryRequirements(s.AdvisoryChecks(ctx, rec, rev))
-			}
-			plan.Reviews = append(plan.Reviews, pr)
+	}
+	for i, rev := range revs {
+		// Without a script on the base nothing is wanted, but a ready
+		// review that adds the first policy.star asks for its checks as
+		// advisory (decision 17).
+		res, err := policyscript.Result{}, error(nil)
+		if f.HasScript() {
+			res, err = scripts.result(rev)
 		}
-	} else {
-		for _, rev := range revs {
-			plan.Reviews = append(plan.Reviews, planReview(rev, policyscript.Result{}, nil))
+		pr := planReview(rev, res, err)
+		if i < max(plan.Ready, plan.Held) && !pr.Failed && !gated {
+			pr.Advisory = advisoryRequirements(s.AdvisoryChecks(ctx, rec, rev))
 		}
+		plan.Reviews = append(plan.Reviews, pr)
 	}
 	for i, rev := range revs {
 		if pr := &plan.Reviews[i]; pr.Base == "" && pr.Tip != "" {
 			pr.Base = s.reviewDiffBase(ctx, rec, rev, pr.Tip)
 		}
 	}
-	mu := s.planLock(rec.ID, branch)
-	mu.Lock()
-	defer mu.Unlock()
 	if plan.Builders, err = s.planBuilders(ctx, rec); err != nil {
 		return nil, time.Time{}, err
 	}
@@ -269,7 +275,7 @@ func planReview(rev *store.Review, res policyscript.Result, err error) checkplan
 	if n := len(rev.Patchsets); n > 0 {
 		ps := rev.Patchsets[n-1]
 		out.Base, out.Tip = ps.BaseSHA, ps.TipSHA
-		out.SameDiff = sameDiffTips(rev, ps.TipSHA)
+		out.SameDiff = store.SameDiffTips(rev, ps.TipSHA)
 	} else {
 		out.Failed = true
 	}
@@ -316,22 +322,6 @@ func advisoryRequirements(specs []checkpolicy.Spec) []policyscript.Requirement {
 	return out
 }
 
-// sameDiffTips are the tips of rev's patchsets before the one at sha
-// whose diff every patchset since kept: only rebases followed, by the
-// rule LGTMs follow (store.ResetsLGTMs). A per-review result on one of
-// them still counts at sha.
-func sameDiffTips(rev *store.Review, sha string) []string {
-	i := slices.IndexFunc(rev.Patchsets, func(p store.Patchset) bool { return p.TipSHA == sha })
-	var out []string
-	for k := i; k > 0; k-- {
-		if store.ResetsLGTMs(rev.Patchsets[k].Kind) {
-			break
-		}
-		out = append(out, rev.Patchsets[k-1].TipSHA)
-	}
-	return out
-}
-
 // planBuilders are rec's builders as the planner names them.
 func (s *Server) planBuilders(ctx context.Context, rec *registry.Repo) ([]checkplan.Builder, error) {
 	ins, err := s.integrations.Builders(ctx, rec.ID)
@@ -346,8 +336,9 @@ func (s *Server) planBuilders(ctx context.Context, rec *registry.Repo) ([]checkp
 }
 
 // planRequested are branch's check requests that were not cancelled, each
-// marked finished when its deadline passed, its send failed for good, or
-// every check it lists has a final result.
+// marked finished when its deadline passed, its send failed for good (and
+// then failed too: it asked nothing), or every check it lists has a final
+// result.
 func (s *Server) planRequested(ctx context.Context, rec *registry.Repo, branch string) ([]checkplan.Request, error) {
 	reqs, err := s.ciRequests.CheckRequestsForStack(ctx, rec.ID, branch, maxStackRequests)
 	if err != nil {
@@ -368,7 +359,7 @@ func (s *Server) planRequested(ctx context.Context, rec *registry.Repo, branch s
 	out := make([]checkplan.Request, 0, len(reqs))
 	for _, r := range reqs {
 		pr := checkplan.Request{ID: r.ID, Builder: r.IntegrationID, Target: r.Target, Review: r.ReviewID, SHA: r.SHA,
-			Finished: !slices.Contains(open, r.ID)}
+			Finished: !slices.Contains(open, r.ID), Failed: r.State == cirequests.StateFailed}
 		done := 0
 		for _, c := range r.Checks {
 			pr.Checks = append(pr.Checks, c.Name)
@@ -429,9 +420,12 @@ func (s *Server) requestLandChecks(ctx context.Context, rec *registry.Repo, f re
 		landing = append(landing, planReview(rev, res, err))
 	}
 	top := landing[len(landing)-1]
-	mu := s.planLock(rec.ID, lp.Branch)
-	mu.Lock()
-	defer mu.Unlock()
+	unlock, err := s.lockPlan(ctx, rec, lp.Branch)
+	if err != nil {
+		log.WarnContext(ctx, "land: lock the stack's plan", "repo", rec.QualifiedName(), "err", err)
+		return
+	}
+	defer unlock()
 	builders, err := s.planBuilders(ctx, rec)
 	if err != nil {
 		log.WarnContext(ctx, "land: read builders", "repo", rec.QualifiedName(), "err", err)

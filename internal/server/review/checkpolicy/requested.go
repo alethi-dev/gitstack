@@ -29,6 +29,10 @@ type Spec struct {
 	// check has no Tip: it gates on the land's top tip.
 	Review string
 	Tip    string
+	// SameDiff are the review's earlier tips whose diff every later push
+	// kept (store.SameDiffTips): a per-review request on one still counts
+	// at Tip, as the planner and the script's r.checks read it.
+	SameDiff []string
 	// Always: always(r) asked for it, so no check result can reach it.
 	Always bool
 	// Advisory: a review's own new policy.star asks for it and the base's
@@ -36,6 +40,12 @@ type Spec struct {
 	Advisory bool
 	// Labels are check()'s labels=, the labels a request lets it report.
 	Labels []string
+	// Landed: a check a land was held to, which the land recorded by name
+	// alone (store.Review.LandedChecks). It is met only by a result that
+	// answers a batch or per-review request GitStack sent on the commit,
+	// from the builder that request went to: the builder the script named
+	// when it was sent.
+	Landed bool
 }
 
 // PerReview reports whether s gates on its review's own tip.
@@ -124,10 +134,15 @@ func builderOf(s Spec, br checks.BuilderRequests) (checks.Builder, string) {
 	return checks.Builder{}, s.Name + " names no builder, and the repo has several"
 }
 
-// RowOf is spec s's row: the newest request of its builder on its commit
-// (s.Tip, else top) that lists it, and that request's result.
+// RowOf is spec s's row: the newest request of its builder that lists
+// it, and that request's result. A batch check reads its requests on top,
+// a per-review check its review's requests on s.Tip or one of the earlier
+// tips with the same diff (s.SameDiff), so a rebase keeps the result.
 func RowOf(s Spec, br checks.BuilderRequests, top string) Row {
 	row := Row{Spec: s, Label: s.Name, State: RowMissing}
+	if s.Landed {
+		return landedRow(row, br, top)
+	}
 	b, reason := builderOf(s, br)
 	if reason != "" {
 		row.Reason = reason
@@ -139,21 +154,53 @@ func RowOf(s Spec, br checks.BuilderRequests, top string) Row {
 		// integration's checks do: the check reads as never reported.
 		return row
 	}
-	sha := s.Tip
-	if sha == "" {
-		sha = top
-	}
-	target := connect.TargetBatch
+	var req checks.Requested
+	var ok bool
 	if s.PerReview() {
-		target = connect.TargetReview
+		req, ok = br.NewestForReview(b.ID, s.Review, append([]string{s.Tip}, s.SameDiff...), s.Name)
+	} else if top != "" {
+		req, ok = br.Newest(b.ID, top, connect.TargetBatch, s.Name)
 	}
-	req, ok := br.Newest(b.ID, sha, target, s.Name)
-	if !ok || sha == "" {
+	if !ok {
 		return row
 	}
+	return answered(row, req)
+}
+
+// landedRow is a Landed spec's row: the request on top that lists it, of
+// the first builder with one (builders come in id order, each one's
+// newest request first), and that request's result. A builder that broke
+// since counts for nothing.
+func landedRow(row Row, br checks.BuilderRequests, top string) Row {
+	for _, r := range br.Requests {
+		if r.SHA != top || top == "" || r.Cancelled || (r.Target != connect.TargetBatch && r.Target != connect.TargetReview) || !r.Lists(row.Name) {
+			continue
+		}
+		for _, b := range br.Builders {
+			if b.ID == r.IntegrationID {
+				row.BuilderID, row.BuilderName = b.ID, b.Name
+				if !b.Active {
+					return row
+				}
+				return answered(row, r)
+			}
+		}
+	}
+	return row
+}
+
+// answered is row read from req, the request that lists its check, and
+// the result that answers it.
+func answered(row Row, req checks.Requested) Row {
 	row.RequestID = req.ID
-	res, ok := req.Results[s.Name]
-	if !ok {
+	res, ok := req.Results[row.Name]
+	switch {
+	case !ok && req.Failed:
+		// The builder never took the request: errored now, not pending
+		// until its deadline, and a rerun sends it again.
+		row.State = RowErrored
+		return row
+	case !ok:
 		row.State = RowRequested
 		return row
 	}
@@ -250,15 +297,18 @@ func boolKey(b bool) string {
 }
 
 // RequestedTips are the commits p's Specs gate on besides top: each
-// per-review check's review tip, for the read of their requests.
+// per-review check's review tip and its earlier tips with the same diff,
+// for the read of their requests.
 func RequestedTips(p Policy, top string) []string {
 	out := []string{}
 	if top != "" {
 		out = append(out, top)
 	}
 	for _, s := range p.Specs {
-		if s.Tip != "" && !slices.Contains(out, s.Tip) {
-			out = append(out, s.Tip)
+		for _, sha := range append([]string{s.Tip}, s.SameDiff...) {
+			if sha != "" && !slices.Contains(out, sha) {
+				out = append(out, sha)
+			}
 		}
 	}
 	return out

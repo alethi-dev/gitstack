@@ -257,6 +257,16 @@ func (s *Store) Latest(ctx context.Context, repoID, ref string) (Evaluation, boo
 	return fromRow(rows[0]), true, nil
 }
 
+// Superseded is ref's newest update to sha in repoID that was superseded
+// (StateSuperseded): it asked for nothing. False when there is none.
+func (s *Store) Superseded(ctx context.Context, repoID, ref, sha string) (Evaluation, bool, error) {
+	rows, err := s.q.SupersededPushEvaluation(ctx, db.SupersededPushEvaluationParams{RepoID: repoID, Ref: ref, SHA: sha})
+	if err != nil || len(rows) == 0 {
+		return Evaluation{}, false, err
+	}
+	return fromRow(rows[0]), true, nil
+}
+
 // ForCommit is the evaluated updates that moved a ref of repoID to the
 // commit sha, newest first.
 func (s *Store) ForCommit(ctx context.Context, repoID, sha string) ([]Evaluation, error) {

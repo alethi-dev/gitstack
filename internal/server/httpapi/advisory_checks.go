@@ -17,16 +17,20 @@ import (
 // never gating. The check planner asks for them while rev is ready
 // (planStack, checkplan.Review.Advisory), once per review, tip and check.
 //
+// A review that adds the repo's first policy.star, on a base with none,
+// has every check its script asks for as advisory.
+//
 // Writers only: nil for a contributor's lane or a pull request's review
 // (builders cost money, and no owner has looked at the script yet), and
 // for a review that is not open, does not change policy.star, or whose
-// scripts fail, and in a repo with no builder.
+// scripts fail, in a repo with no builder, and where the base's policy
+// can't be read or is invalid.
 func (s *Server) AdvisoryChecks(ctx context.Context, rec *registry.Repo, rev *store.Review) []checkpolicy.Spec {
 	if !advisoryAllowed(rec, rev) {
 		return nil
 	}
 	f, err := s.loadPolicyFile(ctx, rec)
-	if err != nil || !f.HasScript() {
+	if err != nil || f.Invalid != nil || f.Unavailable != nil {
 		return nil
 	}
 	fns := s.reviewScriptFuncs(ctx, rec, f, rev, func() []string { return nil }, s.onceTouches(ctx, rec, rev))

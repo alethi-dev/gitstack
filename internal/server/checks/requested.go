@@ -3,6 +3,7 @@ package checks
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/alethi-dev/gitstack/internal/server/db"
 )
@@ -32,12 +33,17 @@ type Requested struct {
 	// Target is the request's target kind: connect.TargetBatch,
 	// TargetReview or TargetPush.
 	Target string
+	// Review is a per-review request's review, "" for any other.
+	Review string
 	// Checks are the check names the request lists.
 	Checks []string
 	// Cancelled: the request was cancelled; its checks left the target,
 	// and a result it got counts for nothing.
 	Cancelled bool
-	Results   map[string]Result
+	// Failed: sending the request failed for good, so the builder never
+	// took it; a check it lists that has no result is errored.
+	Failed  bool
+	Results map[string]Result
 }
 
 // Lists reports whether r lists the check name.
@@ -80,6 +86,22 @@ func (b BuilderRequests) Newest(id, sha, target, name string) (Requested, bool) 
 	return Requested{}, false
 }
 
+// targetReview is connect.TargetReview, which this package can't import.
+const targetReview = "review"
+
+// NewestForReview is the newest per-review request of builder id for
+// review on any of shas (its tip, and the earlier tips whose diff it kept:
+// store.SameDiffTips) that lists name and was not cancelled; false when
+// there is none.
+func (b BuilderRequests) NewestForReview(id, review string, shas []string, name string) (Requested, bool) {
+	for _, r := range b.Requests {
+		if r.IntegrationID == id && r.Target == targetReview && r.Review == review && slices.Contains(shas, r.SHA) && !r.Cancelled && r.Lists(name) {
+			return r, true
+		}
+	}
+	return Requested{}, false
+}
+
 // BuilderRequests reads the builders of the repo ns/name, each one's
 // check requests on any of shas and the results that answer them.
 func (s *Store) BuilderRequests(ctx context.Context, ns, name string, shas []string) (BuilderRequests, error) {
@@ -103,7 +125,7 @@ func (s *Store) BuilderRequests(ctx context.Context, ns, name string, shas []str
 		}
 		i, ok := at[r.RequestID]
 		if !ok {
-			req := Requested{ID: r.RequestID, IntegrationID: r.BuilderID, SHA: r.RequestSha, Target: r.RequestTarget, Cancelled: r.RequestCancelled, Results: map[string]Result{}}
+			req := Requested{ID: r.RequestID, IntegrationID: r.BuilderID, SHA: r.RequestSha, Target: r.RequestTarget, Review: r.RequestReviewID, Cancelled: r.RequestCancelled, Failed: r.RequestFailed, Results: map[string]Result{}}
 			var specs []struct {
 				Name string `json:"name"`
 			}

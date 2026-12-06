@@ -275,3 +275,46 @@ func TestAdvisoryCheckNeverReplacesTheBaseResult(t *testing.T) {
 		t.Fatalf("second finding = %v; want gha's, marked advisory", second)
 	}
 }
+
+// A review that adds the repo's first policy.star lists its own checks'
+// findings, marked advisory and never blocking: the base has no script to
+// judge it by.
+func TestFirstPolicyStarListsAdvisoryFindings(t *testing.T) {
+	t.Parallel()
+	c := newCITestServer(t)
+	c.srv.WithCIRequests(cirequests.NewStore(c.db, c.db))
+	c.srv.WithFindingDismissals(findings.NewStore(c.db, c.db))
+	ctx := context.Background()
+	bare := registeredBare(t, c.srv, "tester", "demo")
+	base, _, _, _ := seedTwoCommits(t, bare)
+	tip := commitFiles(t, bare, base, map[string]string{
+		".gitstack/policy.star": "def review(r):\n    return [check(\"security\", by = \"gha\", per = \"review\")]\n",
+	})
+	if _, err := storetest.SaveReview(ctx, bare, &store.Review{ReviewID: "R1", Repo: "tester/demo", BranchName: "feat-R1",
+		BaseBranch: "main", PositionInStack: 1, Status: store.StatusOpen, DefaultMergeKind: "squash", CreatedAt: "2026-12-05T10:00:00Z",
+		AuthorULID: testerULID(t, c.srv), Patchsets: []store.Patchset{{Num: 1, Kind: "initial", TipSHA: tip, BaseSHA: base,
+			CommitSHAs: []string{tip}, CreatedAt: "2026-12-05T10:01:00Z"}}}, ""); err != nil {
+		t.Fatal(err)
+	}
+	gha, _ := webhookBuilder(t, c, "gha")
+	rec, _ := c.srv.repos.Get(ctx, "tester", "demo")
+	req, err := c.srv.RequestChecks(ctx, rec, gha, connect.Target{Kind: connect.TargetReview, Review: "R1", SHA: tip, Stack: "feat-R1"},
+		[]connect.CheckSpec{{Name: "security"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.srv.checkResults().RecordResult(ctx, checks.Result{RequestID: req.ID, CheckName: "security", RepoID: rec.ID,
+		IntegrationID: gha, CommitSHA: tip, Outcome: checks.OutcomeFail,
+		Findings: []checks.Finding{{Key: "style", Severity: "high", Message: "Long line"}}}); err != nil {
+		t.Fatal(err)
+	}
+
+	status, got := c.do(t, "GET", "test-token", "/api/v1/repos/tester/demo/reviews/R1/findings", nil)
+	list, _ := got["findings"].([]any)
+	if status != 200 || len(list) != 1 {
+		t.Fatalf("findings = %d %v; want gha's one finding", status, got)
+	}
+	if f, _ := list[0].(map[string]any); f["key"] != "style" || f["advisory"] != true || f["blocking"] == true {
+		t.Fatalf("finding = %v; want it advisory and not blocking", f)
+	}
+}

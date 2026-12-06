@@ -216,7 +216,8 @@ func ScriptResult(r cirequests.CheckRequest, check string, res checks.Result, fo
 	switch {
 	case r.Cancelled():
 		return policyscript.CheckResult{State: policyscript.CheckCancelled}
-	case !found && !r.ExpiredAt.IsZero():
+	case !found && (!r.ExpiredAt.IsZero() || r.State == cirequests.StateFailed):
+		// Past its deadline, or never taken: its send failed for good.
 		return policyscript.CheckResult{State: policyscript.CheckError}
 	case !found:
 		return policyscript.CheckResult{State: policyscript.CheckRequested}

@@ -22,10 +22,7 @@ DELETE FROM repos WHERE namespace = $1 AND name = $2;
 UPDATE repos SET visibility = $1 WHERE namespace = $2 AND name = $3;
 
 -- name: SetRepoGitHubLink :execrows
--- Clearing a link that mirrored keeps the repo's required-check gate on
--- (checks_gate_kept); the right side reads the row before the update.
 UPDATE repos SET
-    checks_gate_kept = checks_gate_kept OR (gh_owner <> '' AND gh_mirror_enabled AND $1 = ''),
     gh_owner = $1, gh_repo = $2, gh_repo_id = $3, gh_installation_id = $4,
     gh_mirror_enabled = $5, gh_last_mirror_ref = $6, gh_last_mirror_sha = $7,
     gh_last_mirror_at = $8, gh_last_mirror_error = $9,

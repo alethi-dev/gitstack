@@ -200,26 +200,6 @@ func TestChecksAllowLand(t *testing.T) {
 		}
 	})
 
-	t.Run("bare lower boundary refuses and identifies tested upper boundary", func(t *testing.T) {
-		barePlan := &landing.Plan{
-			Landing: []*store.Review{reviewAtTip("R1", "shaA")},
-			Uppers:  []*store.Review{reviewAtTip("R2", "shaB")},
-		}
-		r := fakeChecksReader{checks: map[string][]githubinbound.Check{
-			"shaB": {checkSuccess},
-		}}
-		lerr := checksAllowLand(context.Background(), ghCheckReader{r}, buildPolicy, "ns", "name", barePlan)
-		if lerr == nil || lerr.Code != "checks_missing" {
-			t.Fatalf("bare lower boundary should refuse, got %+v", lerr)
-		}
-		if got := lerr.Details["review_id"]; got != "R1" {
-			t.Fatalf("review_id = %v; want R1", got)
-		}
-		if got := lerr.Details["tested_boundary_review_id"]; got != "R2" {
-			t.Fatalf("tested boundary = %v; want R2", got)
-		}
-	})
-
 	t.Run("explicit upper boundary lands the prefix after one exact-tip check", func(t *testing.T) {
 		explicitUpper := &landing.Plan{Landing: []*store.Review{
 			reviewAtTip("R1", "shaA"),

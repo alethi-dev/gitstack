@@ -524,13 +524,7 @@ func checksAllowLand(ctx context.Context, reported checks.Reader, policy checkpo
 	if tip == "" {
 		return nil
 	}
-	checkTips := []string{tip}
-	for _, upper := range plan.Uppers {
-		if len(upper.Patchsets) > 0 {
-			checkTips = append(checkTips, upper.Patchsets[len(upper.Patchsets)-1].TipSHA)
-		}
-	}
-	byCommit, err := reported.ChecksForCommits(ctx, ns, name, checkTips)
+	byCommit, err := reported.ChecksForCommits(ctx, ns, name, []string{tip})
 	var br checks.BuilderRequests
 	if err == nil && policy.Requested() {
 		// Under a policy.star only requested results gate, each from the
@@ -598,21 +592,6 @@ func checksAllowLand(ctx context.Context, reported checks.Reader, policy checkpo
 		}
 		if rev.Origin == "github-pr" {
 			details["required_action"] = "checks from a fork's own workflows never count: a writer approves CI on " + rev.ReviewID + " (gs review ci " + rev.ReviewID + ") to run the repo's own CI on its tip"
-		}
-		// A mirrored stacked branch normally runs CI only at its branch head.
-		// If an upper exact tip is already green, tell the CLI which explicit
-		// batch boundary is known to be tested. Bare submit still targets only
-		// the bottom review and never expands the landing batch implicitly.
-		for i := len(plan.Uppers) - 1; i >= 0; i-- {
-			upper := plan.Uppers[i]
-			if len(upper.Patchsets) == 0 {
-				continue
-			}
-			upperTip := upper.Patchsets[len(upper.Patchsets)-1].TipSHA
-			if !result.Requested && checkpolicy.Evaluate(policy, byCommit[upperTip]).State == checkpolicy.StateSuccess {
-				details["tested_boundary_review_id"] = upper.ReviewID
-				break
-			}
 		}
 		return &landing.LandErr{Status: 409, Code: "checks_missing", Msg: "required checks have not reported for this review tip", Details: details}
 	}

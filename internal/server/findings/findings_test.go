@@ -111,6 +111,11 @@ func TestDismissFillAndUndismiss(t *testing.T) {
 	if r := findings.ScriptResult(req, "security", res, true, idx, handle, nil); r.State != policyscript.CheckError {
 		t.Fatalf("error = %+v", r)
 	}
+	failed := req
+	failed.State = cirequests.StateFailed
+	if r := findings.ScriptResult(failed, "security", checks.Result{}, false, idx, handle, nil); r.State != policyscript.CheckError {
+		t.Fatalf("a send that failed for good = %+v; want error", r)
+	}
 	req.ExpiredAt = now
 	if r := findings.ScriptResult(req, "security", checks.Result{}, false, idx, handle, nil); r.State != policyscript.CheckError {
 		t.Fatalf("expired with no result = %+v", r)

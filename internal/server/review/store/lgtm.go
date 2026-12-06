@@ -3,6 +3,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/alethi-dev/gitstack/internal/server/review/ops"
 )
@@ -12,6 +13,27 @@ import (
 // change what reviewers approved, initial and rebase do not.
 func ResetsLGTMs(kind string) bool {
 	return kind == PatchsetKindFastForward || kind == PatchsetKindForcePush
+}
+
+// SameDiffTips are the tips of rev's patchsets before the one at sha whose
+// diff every patchset since kept: only rebases followed, by the rule LGTMs
+// follow (ResetsLGTMs), newest first. A per-review check request made on
+// one still counts at sha, so a rebase keeps its result. The check
+// planner, the script's r.checks and the checks gate all read this one
+// definition. Nil when sha is no patchset's tip or the first one's.
+func SameDiffTips(rev *Review, sha string) []string {
+	if rev == nil {
+		return nil
+	}
+	i := slices.IndexFunc(rev.Patchsets, func(p Patchset) bool { return p.TipSHA == sha })
+	var out []string
+	for k := i; k > 0; k-- {
+		if ResetsLGTMs(rev.Patchsets[k].Kind) {
+			break
+		}
+		out = append(out, rev.Patchsets[k-1].TipSHA)
+	}
+	return out
 }
 
 // ErrLGTMOutdated refuses an LGTM given on a patchset that a later

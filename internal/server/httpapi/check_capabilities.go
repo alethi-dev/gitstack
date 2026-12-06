@@ -40,19 +40,25 @@ func (s *Server) loadPolicyFile(ctx context.Context, rec *registry.Repo) (review
 }
 
 // aggChecksPolicy is the required-checks policy for a land through review
-// reviewID of agg's stack: f.Checks, or with a policy.star the check(...)
-// names the aggregate collected for it (Aggregate.ScriptChecks), and for
-// an open review the specs behind them (Aggregate.ScriptSpecs), so only
-// requested results gate.
+// reviewID of agg's stack: f.Checks, or with a policy.star the specs the
+// aggregate collected for an open review (Aggregate.ScriptSpecs), and for
+// a landed one the names its land was held to (Aggregate.ScriptChecks,
+// File.LandedChecks), so only requested results gate.
 func aggChecksPolicy(f reviewpolicy.File, agg *aggregate.Aggregate, reviewID string) checkpolicy.Policy {
-	if !f.HasScript() || agg == nil {
+	if agg == nil {
 		return f.Checks
 	}
 	if specs, ok := agg.ScriptSpecs[reviewID]; ok {
 		// An open review: each check pinned to its builder and commit.
+		// Without a script, only the advisory checks of a review that adds
+		// the first policy.star.
 		return f.ScriptSpecs(specs)
 	}
-	return f.ScriptChecks(agg.ScriptChecks[reviewID])
+	if !f.HasScript() {
+		return f.Checks
+	}
+	// A landed review: the checks its land was held to, by name.
+	return f.LandedChecks(agg.ScriptChecks[reviewID])
 }
 
 // reviewsChecksStates is the required-check verdict on each of revs' tips

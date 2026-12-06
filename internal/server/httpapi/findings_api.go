@@ -170,9 +170,13 @@ func (s *Server) handleReviewFindings(w http.ResponseWriter, r *http.Request) {
 			writeInternalErr(r.Context(), w, "policy_read", err)
 			return
 		}
-		if f.HasScript() {
+		if f.Invalid == nil && f.Unavailable == nil {
+			// A base with no script pins nothing, but a review that adds
+			// the repo's first policy.star still has advisory checks.
 			fns := s.reviewScriptFuncs(r.Context(), rec, f, &rv, func() []string { return nil }, s.onceTouches(r.Context(), rec, &rv))
-			basePins = fns.Pins
+			if f.HasScript() {
+				basePins = fns.Pins
+			}
 			if advisoryAllowed(rec, &rv) {
 				advisory = fns.Advisory(&rv)
 			}

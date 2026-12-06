@@ -79,12 +79,12 @@ func waitableChecks(err error) (*apiResponseError, bool) {
 
 // unreportedChecks reports whether err is a checks_missing refusal for the
 // branch head with nothing else to say: no check has reported on the tip
-// yet. A lower boundary (tested_boundary_review_id, ci_runnable) has its own
-// remedies and is not waited on.
+// yet. A lower boundary (ci_runnable) has its own remedies and is not
+// waited on.
 func unreportedChecks(err error) (*apiResponseError, bool) {
 	var apiErr *apiResponseError
 	if !errors.As(err, &apiErr) || apiErr.code != "checks_missing" || apiErr.reviewID == "" ||
-		apiErr.mirrorStale || apiErr.testedBoundaryReviewID != "" || apiErr.ciRunnable || apiErr.ciRequested {
+		apiErr.mirrorStale || apiErr.ciRunnable || apiErr.ciRequested {
 		return nil, false
 	}
 	return apiErr, true

@@ -65,31 +65,6 @@ func TestRunSubmitSurfacesServerError(t *testing.T) {
 	}
 }
 
-func TestRunSubmitMissingLowerChecksSuggestsTestedBoundary(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/api/v1/repos/demo/reviews/R1/land", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusConflict)
-		w.Write([]byte(`{"error":{"code":"checks_missing","message":"required checks have not reported for this review tip","details":{"review_id":"R1","tested_boundary_review_id":"R2"}}}`))
-	})
-	cfg, _ := newStub(t, mux)
-	err := Run(context.Background(), cfg, Options{
-		RepoName: "demo", Submit: true, ReviewID: "R1", Stdout: io.Discard,
-	})
-	if err == nil {
-		t.Fatal("submit succeeded; want checks_missing refusal")
-	}
-	for _, want := range []string{
-		"CI did not test R1",
-		"combined stack through R2",
-		"gs submit R2",
-		"gs submit --stack",
-	} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q missing %q", err, want)
-		}
-	}
-}
-
 func TestRunSubmitSendsSkipChecks(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/repos/demo/reviews/R2/land", func(w http.ResponseWriter, r *http.Request) {

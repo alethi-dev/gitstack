@@ -90,14 +90,6 @@ func TestRunSubmitUntestedBoundaryPointsAtReviewCI(t *testing.T) {
 			},
 			notWant: "gs review ci",
 		},
-		{
-			name:    "tested boundary above",
-			details: `"ci_runnable":true,"tested_boundary_review_id":"R3"`,
-			want: []string{
-				"next: gs submit R3   (land through the tested boundary)",
-				"or: gs review ci R2, then gs submit R2 once checks pass   (land only through R2)",
-			},
-		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := `{"error":{"code":"checks_missing","message":"required checks have not reported for this review tip",` +

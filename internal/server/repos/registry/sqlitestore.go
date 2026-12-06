@@ -37,7 +37,7 @@ func repoFromRow(r db.Repo) Repo {
 	rp := Repo{
 		ID: r.ID, Namespace: r.Namespace, Name: r.Name, OwnerULID: r.OwnerULID,
 		CreatedAt: r.CreatedAt, Visibility: Visibility(r.Visibility),
-		DefaultBranch: r.DefaultBranch, CIIntegrations: int(r.CIIntegrations), ChecksGateKept: r.ChecksGateKept,
+		DefaultBranch: r.DefaultBranch, CIIntegrations: int(r.CIIntegrations),
 		Tagline: r.Tagline, IconVersion: r.IconVersion,
 		ArchivedAt: r.ArchivedAt, ArchivedBy: r.ArchivedBy,
 		GitHubLink: GitHubLink{

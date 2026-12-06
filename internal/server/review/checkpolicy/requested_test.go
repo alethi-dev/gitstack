@@ -24,6 +24,11 @@ func TestEvaluateRequested(t *testing.T) {
 		return r
 	}
 	target := func(kind string, r checks.Requested) checks.Requested { r.Target = kind; return r }
+	forReview := func(review string, r checks.Requested) checks.Requested {
+		r.Target, r.Review = connect.TargetReview, review
+		return r
+	}
+	triagePass := map[string]checks.Outcome{"triage": checks.OutcomePass}
 	pass := map[string]checks.Outcome{"build": checks.OutcomePass}
 	reportedPass := []checks.Check{{CommitSHA: top, Integration: "github", Kind: checks.KindGitHub, CheckName: "build", Outcome: checks.OutcomePass}}
 	forkPass := []checks.Check{{CommitSHA: top, Integration: "github", Kind: checks.KindGitHub, CheckName: "build", Outcome: checks.OutcomePass, FromFork: true}}
@@ -36,6 +41,7 @@ func TestEvaluateRequested(t *testing.T) {
 		state    State
 		missing  []string
 		broken   []string
+		errored  []string
 		reason   string
 	}{
 		{name: "one builder with no by passes on its result",
@@ -65,13 +71,36 @@ func TestEvaluateRequested(t *testing.T) {
 			state:    StateMissing, missing: []string{"build"}, broken: []string{"build"}, reason: "build names no builder, and the repo has several"},
 		{name: "a per-review check gates on its review's tip",
 			specs: []Spec{{Name: "triage", Builder: "triage-bot", Review: "R1", Tip: lower}}, builders: []checks.Builder{gha, bot},
-			requests: []checks.Requested{target(connect.TargetReview, req("q1", bot, lower, map[string]checks.Outcome{"triage": checks.OutcomePass}, "triage"))}, state: StateSuccess},
+			requests: []checks.Requested{forReview("R1", req("q1", bot, lower, triagePass, "triage"))}, state: StateSuccess},
+		{name: "a rebase keeps a per-review result on an earlier tip with the same diff",
+			specs:    []Spec{{Name: "triage", Builder: "triage-bot", Review: "R2", Tip: top, SameDiff: []string{lower}}},
+			builders: []checks.Builder{gha, bot},
+			requests: []checks.Requested{forReview("R2", req("q1", bot, lower, triagePass, "triage"))}, state: StateSuccess},
+		{name: "a per-review result on a tip whose diff changed since never counts",
+			specs: []Spec{{Name: "triage", Builder: "triage-bot", Review: "R2", Tip: top}}, builders: []checks.Builder{gha, bot},
+			requests: []checks.Requested{forReview("R2", req("q1", bot, lower, triagePass, "triage"))}, state: StateMissing, missing: []string{"triage"}},
+		{name: "another review's per-review request never counts",
+			specs:    []Spec{{Name: "triage", Builder: "triage-bot", Review: "R2", Tip: top, SameDiff: []string{lower}}},
+			builders: []checks.Builder{gha, bot},
+			requests: []checks.Requested{forReview("R1", req("q1", bot, lower, triagePass, "triage"))}, state: StateMissing, missing: []string{"triage"}},
+		{name: "the newest same-diff request decides, and a cancelled one is skipped",
+			specs:    []Spec{{Name: "triage", Builder: "triage-bot", Review: "R2", Tip: top, SameDiff: []string{lower}}},
+			builders: []checks.Builder{gha, bot},
+			requests: []checks.Requested{
+				func() checks.Requested {
+					r := forReview("R2", req("q3", bot, top, nil, "triage"))
+					r.Cancelled = true
+					return r
+				}(),
+				forReview("R2", req("q2", bot, top, map[string]checks.Outcome{"triage": checks.OutcomeFail}, "triage")),
+				forReview("R2", req("q1", bot, lower, triagePass, "triage")),
+			}, state: StateFailure},
 		{name: "a push(p) request on the land's top never answers a batch check",
 			specs: []Spec{{Name: "build"}}, builders: []checks.Builder{gha},
 			requests: []checks.Requested{target(connect.TargetPush, req("q2", gha, top, nil, "build")), req("q1", gha, top, pass, "build")}, state: StateSuccess},
 		{name: "a batch request on a review's tip never answers its per-review check",
 			specs: []Spec{{Name: "triage", Builder: "triage-bot", Review: "R1", Tip: lower}}, builders: []checks.Builder{gha, bot},
-			requests: []checks.Requested{req("q1", bot, lower, map[string]checks.Outcome{"triage": checks.OutcomePass}, "triage")}, state: StateMissing, missing: []string{"triage"}},
+			requests: []checks.Requested{req("q1", bot, lower, triagePass, "triage")}, state: StateMissing, missing: []string{"triage"}},
 		{name: "a request with no result yet is pending",
 			specs: []Spec{{Name: "build"}}, builders: []checks.Builder{gha},
 			requests: []checks.Requested{req("q1", gha, top, nil, "build")}, state: StatePending},
@@ -86,6 +115,10 @@ func TestEvaluateRequested(t *testing.T) {
 		{name: "a broken builder's result counts for nothing",
 			specs: []Spec{{Name: "build"}}, builders: []checks.Builder{{ID: gha.ID, Name: gha.Name, Kind: gha.Kind}},
 			requests: []checks.Requested{req("q1", gha, top, pass, "build")}, state: StateMissing, missing: []string{"build"}},
+		{name: "a request whose send failed for good is errored at once",
+			specs: []Spec{{Name: "build"}}, builders: []checks.Builder{gha},
+			requests: []checks.Requested{func() checks.Requested { r := req("q1", gha, top, nil, "build"); r.Failed = true; return r }()},
+			state:    StateFailure, errored: []string{"build"}},
 		{name: "an errored check fails",
 			specs: []Spec{{Name: "build"}}, builders: []checks.Builder{gha},
 			requests: []checks.Requested{req("q1", gha, top, map[string]checks.Outcome{"build": checks.OutcomeError}, "build")}, state: StateFailure},
@@ -98,7 +131,8 @@ func TestEvaluateRequested(t *testing.T) {
 			p := Policy{Enabled: true, Specs: tt.specs}
 			got := EvaluateFor(p, tt.reported, checks.BuilderRequests{Builders: tt.builders, Requests: tt.requests}, top)
 			if got.State != tt.state || strings.Join(got.Missing, ",") != strings.Join(tt.missing, ",") ||
-				strings.Join(got.Broken, ",") != strings.Join(tt.broken, ",") {
+				strings.Join(got.Broken, ",") != strings.Join(tt.broken, ",") ||
+				(tt.errored != nil && strings.Join(got.Errored, ",") != strings.Join(tt.errored, ",")) {
 				t.Fatalf("EvaluateFor = %+v; want state %s missing %v broken %v", got, tt.state, tt.missing, tt.broken)
 			}
 			if tt.reason != "" && (len(got.Rows) == 0 || got.Rows[0].Reason != tt.reason) {
@@ -136,5 +170,76 @@ func TestEvaluateForWithoutBuilders(t *testing.T) {
 	legacy := Policy{Enabled: true, Required: []string{"build"}}
 	if got := EvaluateFor(legacy, reported, checks.BuilderRequests{}, "tip"); got.State != StateSuccess || got.Requested {
 		t.Fatalf("named policy = %+v; want the reported pass", got)
+	}
+}
+
+// The commits a policy's specs gate on include each per-review check's
+// earlier tips with the same diff, so the read finds their requests.
+func TestRequestedTipsIncludeSameDiffTips(t *testing.T) {
+	p := Policy{Enabled: true, Specs: []Spec{{Name: "build"}, {Name: "triage", Review: "R2", Tip: "t2", SameDiff: []string{"t1"}}}}
+	if got := strings.Join(RequestedTips(p, "top"), ","); got != "top,t2,t1" {
+		t.Fatalf("RequestedTips = %s", got)
+	}
+}
+
+// A check whose request's send failed for good can be rerun: the row
+// names the request, errored.
+func TestFailedRequestIsRerunnable(t *testing.T) {
+	b := checks.Builder{ID: "b", Name: "ci", Active: true}
+	row := RowOf(Spec{Name: "build"}, checks.BuilderRequests{Builders: []checks.Builder{b}, Requests: []checks.Requested{
+		{ID: "q1", IntegrationID: "b", SHA: "top", Target: connect.TargetBatch, Checks: []string{"build"}, Failed: true, Results: map[string]checks.Result{}},
+	}}, "top")
+	if row.State != RowErrored || row.RequestID != "q1" || !row.Rerunnable() {
+		t.Fatalf("row = %+v; want errored and rerunnable", row)
+	}
+}
+
+// A check a land was held to, recorded by name alone, is met only by a
+// result answering a batch or per-review request on the commit, from the
+// builder that request went to (decision 8): a reported run, a push(p)
+// request, a cancelled request or a builder that broke since count for
+// nothing.
+func TestLandedSpecsReadRequestedResults(t *testing.T) {
+	gha := checks.Builder{ID: "b-gha", Name: "gha", Active: true}
+	bot := checks.Builder{ID: "b-bot", Name: "bot", Active: true}
+	req := func(b checks.Builder, target string, o checks.Outcome) checks.Requested {
+		r := checks.Requested{ID: "q-" + b.Name + "-" + target, IntegrationID: b.ID, SHA: "c1", Target: target, Checks: []string{"build"}, Results: map[string]checks.Result{}}
+		if o != "" {
+			r.Results["build"] = checks.Result{CheckName: "build", Outcome: o, URL: "https://ci/" + r.ID}
+		}
+		return r
+	}
+	p := Policy{Enabled: true, Required: []string{"build"}, Specs: []Spec{{Name: "build", Landed: true}}}
+	reported := []checks.Check{{CommitSHA: "c1", Integration: "github", Kind: checks.KindGitHub, CheckName: "build", Outcome: checks.OutcomePass}}
+	for _, tt := range []struct {
+		name     string
+		builders []checks.Builder
+		requests []checks.Requested
+		state    State
+		builder  string
+	}{
+		{name: "a reported run no request asked for", builders: []checks.Builder{gha, bot}, state: StateMissing},
+		{name: "a batch request's pass, from either builder", builders: []checks.Builder{gha, bot},
+			requests: []checks.Requested{req(bot, connect.TargetBatch, checks.OutcomePass)}, state: StateSuccess, builder: "bot"},
+		{name: "a per-review request's failure", builders: []checks.Builder{gha},
+			requests: []checks.Requested{req(gha, connect.TargetReview, checks.OutcomeFail)}, state: StateFailure, builder: "gha"},
+		{name: "a push(p) request", builders: []checks.Builder{gha},
+			requests: []checks.Requested{req(gha, connect.TargetPush, checks.OutcomePass)}, state: StateMissing},
+		{name: "a cancelled request", builders: []checks.Builder{gha},
+			requests: []checks.Requested{func() checks.Requested {
+				r := req(gha, connect.TargetBatch, checks.OutcomePass)
+				r.Cancelled = true
+				return r
+			}()},
+			state: StateMissing},
+		{name: "a builder that broke since", builders: []checks.Builder{{ID: gha.ID, Name: gha.Name}},
+			requests: []checks.Requested{req(gha, connect.TargetBatch, checks.OutcomePass)}, state: StateMissing, builder: "gha"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := EvaluateFor(p, reported, checks.BuilderRequests{Builders: tt.builders, Requests: tt.requests}, "c1")
+			if got.State != tt.state || len(got.Rows) != 1 || got.Rows[0].BuilderName != tt.builder || got.Rows[0].Reason != "" {
+				t.Fatalf("EvaluateFor = %+v; want %s from %q", got, tt.state, tt.builder)
+			}
+		})
 	}
 }

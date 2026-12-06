@@ -57,10 +57,6 @@ type Repo struct {
 	// and the like; the GitHub mirror is not one of them yet), kept by the
 	// integration store as it adds and removes them.
 	CIIntegrations int
-	// ChecksGateKept: the repo's GitHub mirror was removed, and its
-	// required-check gate stays on without CI (checkpolicy.HasCI), so
-	// checks only GitHub reported fail closed until the policy changes.
-	ChecksGateKept bool
 	// Tagline is the repo's one-line description as its owners set it
 	// (NormalizeTagline); "" for none.
 	Tagline string

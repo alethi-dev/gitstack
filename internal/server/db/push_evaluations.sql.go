@@ -376,3 +376,64 @@ func (q *Queries) RetryPushEvaluation(ctx context.Context, arg RetryPushEvaluati
 	)
 	return err
 }
+
+const supersededPushEvaluation = `-- name: SupersededPushEvaluation :many
+SELECT id, repo_id, ref, kind, cause, before_sha, sha, commit_sha, actor, agent, state, checks_json, error, error_pos, error_line, policy_sha, review_id, attempt, last_error, next_at, created_at, updated_at FROM push_evaluations
+WHERE repo_id = $1 AND ref = $2 AND sha = $3 AND state = 'superseded'
+ORDER BY created_at DESC, id DESC LIMIT 1
+`
+
+type SupersededPushEvaluationParams struct {
+	RepoID string
+	Ref    string
+	SHA    string
+}
+
+// A ref's newest update to one object that was superseded: a newer update
+// of the ref was evaluated first, so it asked for nothing. The auto-revert
+// search evaluates it on demand when it reaches that commit.
+func (q *Queries) SupersededPushEvaluation(ctx context.Context, arg SupersededPushEvaluationParams) ([]PushEvaluation, error) {
+	rows, err := q.db.QueryContext(ctx, supersededPushEvaluation, arg.RepoID, arg.Ref, arg.SHA)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PushEvaluation{}
+	for rows.Next() {
+		var i PushEvaluation
+		if err := rows.Scan(
+			&i.ID,
+			&i.RepoID,
+			&i.Ref,
+			&i.Kind,
+			&i.Cause,
+			&i.BeforeSHA,
+			&i.SHA,
+			&i.CommitSHA,
+			&i.Actor,
+			&i.Agent,
+			&i.State,
+			&i.ChecksJSON,
+			&i.Error,
+			&i.ErrorPos,
+			&i.ErrorLine,
+			&i.PolicySHA,
+			&i.ReviewID,
+			&i.Attempt,
+			&i.LastError,
+			&i.NextAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -229,12 +229,6 @@ func issueRefList(refs []string) string {
 // received the branch tip, so waiting for CI cannot succeed and --skip-checks
 // would land commits GitHub never built. Returns nil for every other error so
 // the callers' existing handling runs.
-//
-// A refusal can carry a tested boundary alongside mirror_stale (CI passed a
-// lower boundary tip, then a server-side move left only the branch tip
-// stale). Landing through that boundary is actionable right now and the land
-// path re-mirrors the restacked branch, so the boundary hint leads and resync
-// stays as the alternative.
 func mirrorStaleSubmitErr(err error) error {
 	var apiErr *apiResponseError
 	if !errors.As(err, &apiErr) || apiErr.code != "checks_missing" || !apiErr.mirrorStale {
@@ -245,10 +239,6 @@ func mirrorStaleSubmitErr(err error) error {
 		mirrorAt = shortSHA(apiErr.mirrorSHA)
 	}
 	next := "next: gs repo resync-github   (pushes what GitHub is missing, then CI can run)"
-	if apiErr.testedBoundaryReviewID != "" {
-		next = fmt.Sprintf("next: gs submit %s   (CI already passed through this boundary; landing re-mirrors the branch)\n  or: gs repo resync-github   (pushes what GitHub is missing, then CI can run)",
-			apiErr.testedBoundaryReviewID)
-	}
 	failed := ""
 	switch {
 	case apiErr.mirrorPushErr != "":
@@ -262,10 +252,9 @@ func mirrorStaleSubmitErr(err error) error {
 
 // untestedBoundarySubmitErr renders a checks_missing refusal for a boundary
 // CI never ran on: a lower review's tip is not the branch head, so its checks
-// never report by themselves. The remedies are landing through an upper
-// boundary CI already passed (tested_boundary_review_id), or running CI on
-// this review (ci_runnable: the repo mirrors to GitHub) and landing once it
-// passes. Returns nil when the refusal offers neither.
+// never report by themselves. The remedy is running CI on this review
+// (ci_runnable: the repo mirrors to GitHub) and landing once it passes.
+// Returns nil when the refusal offers none.
 func untestedBoundarySubmitErr(err error, reviewID string) error {
 	var apiErr *apiResponseError
 	if !errors.As(err, &apiErr) || apiErr.code != "checks_missing" {
@@ -276,12 +265,6 @@ func untestedBoundarySubmitErr(err error, reviewID string) error {
 		ciNext = fmt.Sprintf("wait for the CI run on %s to report, then gs submit %s", reviewID, reviewID)
 	}
 	switch {
-	case apiErr.testedBoundaryReviewID != "" && apiErr.ciRunnable:
-		return fmt.Errorf("%w\nCI did not test %s; it passed for the combined stack through %s.\nnext: gs submit %s   (land through the tested boundary)\n  or: %s   (land only through %s)",
-			err, reviewID, apiErr.testedBoundaryReviewID, apiErr.testedBoundaryReviewID, ciNext, reviewID)
-	case apiErr.testedBoundaryReviewID != "":
-		return fmt.Errorf("%w\nCI did not test %s; it passed for the combined stack through %s.\nnext: gs submit %s   (land through the tested boundary)\n  or: gs submit --stack   (land the whole tested stack)",
-			err, reviewID, apiErr.testedBoundaryReviewID, apiErr.testedBoundaryReviewID)
 	case apiErr.ciRequested:
 		return fmt.Errorf("%w\nCI was requested for %s and has not reported yet.\nnext: %s", err, reviewID, ciNext)
 	case apiErr.ciRunnable:

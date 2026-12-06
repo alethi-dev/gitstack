@@ -341,22 +341,49 @@ func (f File) ScriptChecks(required []string) checkpolicy.Policy {
 	return checkpolicy.NewPolicy(len(required) > 0, required)
 }
 
+// LandedChecks is the required-checks policy of a landed review, or of a
+// commit a land brought in, whose land was held to names (its
+// store.Review.LandedChecks): with a script in force, each name is a
+// Landed spec, met only by a requested result on the commit, from the
+// builder the request went to (decision 8); a run no request asked for
+// never counts. Without a script, or with an unreadable policy, it is
+// f.Checks.
+func (f File) LandedChecks(names []string) checkpolicy.Policy {
+	p := f.ScriptChecks(names)
+	if f.Unavailable != nil || !f.HasScript() {
+		return p
+	}
+	for _, name := range p.Required {
+		p.Specs = append(p.Specs, checkpolicy.Spec{Name: name, Landed: true})
+	}
+	return p
+}
+
 // ScriptSpecs is ScriptChecks for a land, or a review's display, whose
 // policy.star results ask for specs (CheckSpecs over the reviews that
 // land together, and any advisory checks): its required names are the
 // specs' that gate, and with a script in force it carries the specs, so
 // only requested results from each spec's builder gate
 // (checkpolicy.EvaluateRequested). Advisory specs alone enable nothing.
+// Without a script it carries only the advisory specs, those of a review
+// that adds the repo's first policy.star (decision 17).
 func (f File) ScriptSpecs(specs []checkpolicy.Spec) checkpolicy.Policy {
 	var names []string
+	var advisory []checkpolicy.Spec
 	for _, s := range specs {
-		if !s.Advisory && !slices.Contains(names, s.Name) {
+		if s.Advisory {
+			advisory = append(advisory, s)
+		} else if !slices.Contains(names, s.Name) {
 			names = append(names, s.Name)
 		}
 	}
 	p := f.ScriptChecks(names)
-	if f.Unavailable == nil && f.HasScript() && len(specs) > 0 {
+	switch {
+	case f.Unavailable != nil:
+	case f.HasScript() && len(specs) > 0:
 		p.Specs = slices.Clone(specs)
+	case !f.HasScript() && len(advisory) > 0:
+		p.Specs = advisory
 	}
 	return p
 }

@@ -182,3 +182,51 @@ func TestPushChecksTestTheLandedCommit(t *testing.T) {
 		}
 	}
 }
+
+// A rebase keeps a per-review check's result (decision 5): R1's triage
+// passes on its first tip; main moves on and R1 is rebased onto it, the
+// same diff. The planner asks for nothing new, and R1 lands on the result
+// it already has.
+func TestPerReviewResultSurvivesARebase(t *testing.T) {
+	url, mu, deliveries := recordingBuilder(t)
+	repo, clone := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.star": "def review(r):\n" +
+		"    if r.touches(\"src/**\"):\n        return [check(\"triage\", per = \"review\")]\n    return []\n"})
+	var conn struct {
+		FetchToken string `json:"fetch_token"`
+	}
+	apiPost(t, aliceToken, repoBase(repo)+"/integrations", map[string]any{"kind": "webhook", "settings": map[string]string{"url": url}}, &conn)
+	mustGitIn(t, clone, "checkout", "-q", "-b", "feat")
+	commitNewFile(t, clone, "src/a.txt", "a\n", "add a")
+	mustGS(t, clone, "push")
+	reviewCreate(t, clone, "HEAD~1..HEAD", "add a")
+	mustGS(t, clone, "push")
+	t1 := serverReviewTip(t, repo, "R1")
+
+	mustGS(t, clone, "stack", "ready")
+	d := waitDeliveries(t, mu, deliveries, 1)[0]
+	if d.Event != "checks" || d.Target.Kind != "review" || d.Target.SHA != t1 {
+		t.Fatalf("ready asked for %+v; want triage on R1's tip %s", d, t1)
+	}
+	if status, body := apiCallRaw(t, "POST", conn.FetchToken, "/repos/"+repo+"/commits/"+t1+"/checks",
+		map[string]string{"request": d.Request, "name": "triage", "outcome": "pass"}); status != 201 {
+		t.Fatalf("pass = %d %s", status, body)
+	}
+
+	landOnMainFromSecondClone(t, repo, "other.txt")
+	mustGS(t, clone, "review", "rebase", "--stack", "--onto", "main")
+	if t2 := serverReviewTip(t, repo, "R1"); t2 == t1 {
+		t.Fatalf("R1 is still at %s after the rebase", t1)
+	}
+	time.Sleep(4 * time.Second) // a pass of the policy-eval job
+	mu.Lock()
+	for _, d := range *deliveries {
+		if d.Event == "checks" && d.Target.Kind == "review" && d.Target.SHA != t1 {
+			mu.Unlock()
+			t.Fatalf("the rebase asked for triage again: %+v", d)
+		}
+	}
+	mu.Unlock()
+	if status, r := landAPI(t, repo, "R1"); status != 200 {
+		t.Fatalf("land R1 after the rebase = %d %+v; want the triage pass on its first tip to count", status, r)
+	}
+}

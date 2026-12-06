@@ -933,6 +933,18 @@ func (q *Queries) ListOpenPushCheckRequests(ctx context.Context, arg ListOpenPus
 	return items, nil
 }
 
+const lockCheckStack = `-- name: LockCheckStack :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
+// Takes the planner's lock on one stack until the transaction ends: an
+// advisory lock on the stack's key, so the check planner on every server
+// plans a stack one at a time.
+func (q *Queries) LockCheckStack(ctx context.Context, stackKey string) error {
+	_, err := q.db.ExecContext(ctx, lockCheckStack, stackKey)
+	return err
+}
+
 const markCheckRequestExpired = `-- name: MarkCheckRequestExpired :exec
 UPDATE check_requests SET expired_at = $1, updated_at = $1 WHERE id = $2
 `

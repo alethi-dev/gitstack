@@ -80,8 +80,10 @@ SELECT i.id AS builder_id, i.name AS builder_name, i.kind AS builder_kind, i.sta
        COALESCE(q.id, '')::text AS request_id,
        COALESCE(q.sha, '')::text AS request_sha,
        COALESCE(q.target, '')::text AS request_target,
+       COALESCE(q.review_id, '')::text AS request_review_id,
        COALESCE(q.checks_json, '[]')::text AS request_checks_json,
        (q.id IS NOT NULL AND (q.state = 'cancelled' OR q.cancel_state <> ''))::boolean AS request_cancelled,
+       (q.id IS NOT NULL AND q.state = 'failed')::boolean AS request_failed,
        COALESCE(r.check_name, '')::text AS result_check,
        COALESCE(r.outcome, '')::text AS result_outcome,
        COALESCE(r.summary, '')::text AS result_summary,
@@ -110,8 +112,10 @@ type ListBuilderRequestsForCommitsRow struct {
 	RequestID         string
 	RequestSha        string
 	RequestTarget     string
+	RequestReviewID   string
 	RequestChecksJson string
 	RequestCancelled  bool
+	RequestFailed     bool
 	ResultCheck       string
 	ResultOutcome     string
 	ResultSummary     string
@@ -142,8 +146,10 @@ func (q *Queries) ListBuilderRequestsForCommits(ctx context.Context, arg ListBui
 			&i.RequestID,
 			&i.RequestSha,
 			&i.RequestTarget,
+			&i.RequestReviewID,
 			&i.RequestChecksJson,
 			&i.RequestCancelled,
+			&i.RequestFailed,
 			&i.ResultCheck,
 			&i.ResultOutcome,
 			&i.ResultSummary,

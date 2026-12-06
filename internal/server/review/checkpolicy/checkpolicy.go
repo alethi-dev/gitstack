@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/server/checks"
-	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 )
 
 // Policy is the required-checks gate of a land: the check() names of the
@@ -71,15 +70,6 @@ func NewPolicy(enabled bool, required []string) Policy {
 	}
 	sort.Strings(p.Required)
 	return p
-}
-
-// HasCI reports whether rec has any CI to report checks, which is what an
-// unset enabled key defaults on: a GitHub mirror (GitHub Actions runs on
-// what it pushes), a CI integration, or a removed mirror's kept gate
-// (registry.Repo.ChecksGateKept), so checks only GitHub reported fail
-// closed rather than stop counting.
-func HasCI(rec *registry.Repo) bool {
-	return rec != nil && ((rec.GitHubLink.Configured() && rec.GitHubLink.MirrorEnabled) || rec.CIIntegrations > 0 || rec.ChecksGateKept)
 }
 
 // Evaluate is the required-check verdict for one commit's checks, each

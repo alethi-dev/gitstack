@@ -413,7 +413,8 @@ func RequiredChecks(res policyscript.Result) []string {
 // CheckSpecs are the check(...) requirements res asks of rev, each once
 // by name and builder, in the order the script gave them, as the
 // requested-results gate reads them (checkpolicy.Spec): a per-review
-// check gates on rev's latest tip, a batch check on the land's top tip.
+// check gates on rev's latest tip, or an earlier one with the same diff
+// (store.SameDiffTips), a batch check on the land's top tip.
 func CheckSpecs(res policyscript.Result, rev *store.Review) []checkpolicy.Spec {
 	var out []checkpolicy.Spec
 	for _, r := range res.Requirements {
@@ -425,6 +426,7 @@ func CheckSpecs(res policyscript.Result, rev *store.Review) []checkpolicy.Spec {
 			s.Review = rev.ReviewID
 			if r.Per == policyscript.PerReview && len(rev.Patchsets) > 0 {
 				s.Tip = rev.Patchsets[len(rev.Patchsets)-1].TipSHA
+				s.SameDiff = store.SameDiffTips(rev, s.Tip)
 			}
 		}
 		if !slices.ContainsFunc(out, func(o checkpolicy.Spec) bool { return o.Name == s.Name && o.Builder == s.Builder }) {
@@ -457,18 +459,22 @@ func AdvisorySpecs(base, own policyscript.Result, rev *store.Review) []checkpoli
 
 // Advisory is rev's advisory checks from fns, its script funcs
 // (AdvisorySpecs): nil when it does not change policy.star, or either
-// script fails.
+// script fails. Where the base has no script (fns.Script is nil), the
+// review adds the repo's first policy.star, and every check it asks for
+// is advisory.
 func (fns ScriptFns) Advisory(rev *store.Review) []checkpolicy.Spec {
-	if fns.Script == nil || fns.NewScript == nil {
+	if fns.NewScript == nil {
 		return nil
 	}
 	own, has, err := fns.NewScript()
 	if !has || err != nil {
 		return nil
 	}
-	base, err := fns.Script()
-	if err != nil {
-		return nil
+	var base policyscript.Result
+	if fns.Script != nil {
+		if base, err = fns.Script(); err != nil {
+			return nil
+		}
 	}
 	return AdvisorySpecs(base, own, rev)
 }

@@ -268,11 +268,9 @@ type Server struct {
 	ciQueue    *cievents.Queue
 	// policyEvals is the queue of stacks whose policy.star the
 	// policy-eval job runs again (WithPolicyEvals); policyEvalWake runs
-	// the job early, and planLocks keep the job and a land's request of
-	// one stack from asking the same checks twice (check_planner.go).
+	// the job early.
 	policyEvals    *policyevals.Store
 	policyEvalWake chan struct{}
-	planLocks      [64]sync.Mutex
 	// planNow is the planner's clock, for the ready line's undo window;
 	// nil is time.Now (tests set it).
 	planNow func() time.Time

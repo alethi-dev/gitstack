@@ -792,8 +792,7 @@ func (c *Callbacks) kickCommitIndex(ctx context.Context, e gitserver.BranchesMov
 // serverActor is the pusher the server's own patchsets record.
 const serverActor = "server"
 
-// mirrorEnabled reports whether rec mirrors to GitHub (the GitHub half of
-// checkpolicy.HasCI).
+// mirrorEnabled reports whether rec mirrors to GitHub.
 func mirrorEnabled(rec *registry.Repo) bool {
 	return rec.GitHubLink.Configured() && rec.GitHubLink.MirrorEnabled
 }

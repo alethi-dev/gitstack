@@ -207,3 +207,49 @@ func TestLastDelivery(t *testing.T) {
 		t.Fatalf("after a send = %+v", d)
 	}
 }
+
+// The planner's lock on a stack is one holder at a time across servers
+// (each taker holds its own connection, as two servers would): a second
+// taker waits until the first lets go, or gives up with its context.
+// Another stack's lock is free meanwhile.
+func TestLockStackOneHolderAtATime(t *testing.T) {
+	ctx := context.Background()
+	a, _, repoID := seed(t)
+	unlock, err := a.LockStack(ctx, repoID, "feat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := a.LockStack(ctx, repoID, "other")
+	if err != nil {
+		t.Fatalf("another stack's lock: %v", err)
+	}
+	other()
+
+	short, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+	defer cancel()
+	if _, err := a.LockStack(short, repoID, "feat"); err == nil {
+		t.Fatal("a second holder took a held stack's lock")
+	}
+
+	got := make(chan struct{})
+	go func() {
+		defer close(got)
+		u, err := a.LockStack(ctx, repoID, "feat")
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		u()
+	}()
+	select {
+	case <-got:
+		t.Fatal("the waiter took the lock before it was let go")
+	case <-time.After(200 * time.Millisecond):
+	}
+	unlock()
+	select {
+	case <-got:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the waiter never took the lock after it was let go")
+	}
+}

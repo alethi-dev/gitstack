@@ -148,3 +148,9 @@ SELECT * FROM check_requests
 WHERE repo_id = sqlc.arg(repo_id) AND stack = sqlc.arg(stack) AND target IN ('batch', 'review')
   AND state <> 'cancelled' AND cancel_state = ''
 ORDER BY created_at DESC, id DESC LIMIT sqlc.arg(max_rows);
+
+-- name: LockCheckStack :exec
+-- Takes the planner's lock on one stack until the transaction ends: an
+-- advisory lock on the stack's key, so the check planner on every server
+-- plans a stack one at a time.
+SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(stack_key)::text, 0));

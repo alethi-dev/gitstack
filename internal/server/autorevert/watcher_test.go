@@ -41,8 +41,12 @@ type world struct {
 	// unrequested are the runs ("<sha> <check>") no push(p) request asked
 	// for: reported, but never what RequestedRows answers.
 	unrequested map[string]bool
-	checks      map[string][]githubinbound.Check
-	nextID      int64
+	// superseded are the commits whose push(p) evaluation was superseded,
+	// asking for nothing, until Probe evaluates one (probes).
+	superseded map[string]bool
+	probes     []string
+	checks     map[string][]githubinbound.Check
+	nextID     int64
 
 	reruns   []string // "<sha>:<check>:<failed|all>"
 	comments map[string][]string
@@ -100,6 +104,7 @@ func newWorld(t *testing.T) *world {
 		pushBroken:  map[string]bool{},
 		unevaluated: map[string]bool{},
 		unrequested: map[string]bool{},
+		superseded:  map[string]bool{},
 		checks:      map[string][]githubinbound.Check{},
 		history:     map[string][]githubinbound.Check{},
 		runOf:       map[int64]int64{},
@@ -330,6 +335,19 @@ func (w *world) RequestedRows(_ context.Context, _ *registry.Repo, shas []string
 		}
 	}
 	return out, nil
+}
+
+// Probe implements PushChecks: a superseded commit's push(p) is
+// evaluated once, and its run then reports through report.
+func (w *world) Probe(_ context.Context, _ *registry.Repo, sha string) (bool, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.superseded[sha] {
+		return false, nil
+	}
+	delete(w.superseded, sha)
+	w.probes = append(w.probes, sha)
+	return true, nil
 }
 
 // BaseBroken implements PushChecks.
@@ -904,6 +922,57 @@ func TestWatcherSearchesPastAParentWithNoResult(t *testing.T) {
 	}
 	if _, found, _ := st.RevertedReview(context.Background(), "acme", "site", "R3"); found {
 		t.Fatal("the innocent land above the break was reverted")
+	}
+}
+
+// A commit whose push(p) evaluation was superseded asked for nothing, so
+// the search has no run to re-run there: it asks for the commit's checks
+// on demand (Probe), and judges the commit by them.
+func TestWatcherSearchAsksASupersededCommit(t *testing.T) {
+	w := newWorld(t)
+	wa, st := w.watcher()
+	c1 := w.land("good")
+	w.report(c1, "build", "success")
+	c2 := w.land("the real break, superseded")
+	w.superseded[c2] = true
+	c3 := w.land("innocent")
+	w.report(c3, "build", "failure")
+	w.on(wa, c3)
+	w.report(c3, "build", "failure")
+	w.on(wa, c3)
+
+	got := w.red(t, st, c3)
+	if got.State != StateSearching || got.Data.Probed != c2 || len(w.probes) != 1 || w.probes[0] != c2 {
+		t.Fatalf("state %s (%s) probed %q probes %v; want c2's checks asked for", got.State, got.Data.Reason, got.Data.Probed, w.probes)
+	}
+	w.on(wa, c2)
+	if got := w.red(t, st, c3); got.State != StateSearching || len(w.probes) != 1 {
+		t.Fatalf("while c2's checks run: state %s probes %v; want the search waiting", got.State, w.probes)
+	}
+	w.report(c2, "build", "failure")
+	w.on(wa, c2)
+	w.report(c2, "build", "failure")
+	w.on(wa, c2)
+	if got := w.red(t, st, c3); got.State != StateReverted || len(w.reverts) != 1 || w.reverts[0].Targets[0].ReviewID != "R2" {
+		t.Fatalf("state %s (%s) reverts %+v; want R2, the superseded break, reverted", got.State, got.Data.Reason, w.reverts)
+	}
+}
+
+// Without a superseded evaluation to run, a commit with no run at all
+// still ends the search.
+func TestWatcherSearchGivesUpWithNothingToAsk(t *testing.T) {
+	w := newWorld(t)
+	wa, st := w.watcher()
+	c1 := w.land("good")
+	w.report(c1, "build", "success")
+	c2 := w.land("no run, nothing superseded")
+	c3 := w.land("innocent")
+	w.report(c3, "build", "failure")
+	w.on(wa, c3)
+	w.report(c3, "build", "failure")
+	w.on(wa, c3)
+	if got := w.red(t, st, c3); got.State == StateSearching || got.Data.Reason != ReasonNoProbe || len(w.probes) != 0 {
+		t.Fatalf("state %s reason %q probes %v; want the search to give up at %s", got.State, got.Data.Reason, w.probes, c2)
 	}
 }
 

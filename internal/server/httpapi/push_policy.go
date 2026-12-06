@@ -148,6 +148,19 @@ func (s *Server) runPushPolicy(ctx context.Context, e pushpolicy.Evaluation) (pu
 		e.State = pushpolicy.StateSuperseded
 		return e, nil
 	}
+	return s.pushOutcome(ctx, rec, e, false)
+}
+
+// pushOutcome runs push(p) on e, an update of rec, and requests the checks
+// it returns. onDemand is an evaluation of a superseded update the
+// auto-revert search asked for (autorevertPush.Probe): it cancels nothing
+// a newer update of the ref runs.
+func (s *Server) pushOutcome(ctx context.Context, rec *registry.Repo, e pushpolicy.Evaluation, onDemand bool) (pushpolicy.Evaluation, error) {
+	cancelOlder := func(keep []string) {
+		if !onDemand {
+			s.cancelOlderPushes(ctx, rec, e, keep)
+		}
+	}
 	repo := rec.RepoID()
 	commit, err := s.history.ResolveCommit(ctx, repo, e.SHA)
 	if errors.Is(err, gitserver.ErrUnknownRev) {
@@ -166,7 +179,7 @@ func (s *Server) runPushPolicy(ctx context.Context, e pushpolicy.Evaluation) (pu
 	if src == nil {
 		// No policy.star: nothing runs, and the ref is not broken.
 		e.State, e.Checks = pushpolicy.StateDone, nil
-		s.cancelOlderPushes(ctx, rec, e, nil)
+		cancelOlder(nil)
 		return e, nil
 	}
 	in, err := s.pushInput(ctx, rec, e)
@@ -183,7 +196,7 @@ func (s *Server) runPushPolicy(ctx context.Context, e pushpolicy.Evaluation) (pu
 		e.State = pushpolicy.StateBroken
 		e.Broken = pushpolicy.Broken{Error: perr.Error(), Pos: perr.Pos, Line: perr.Line}
 		e.ReviewID = s.scriptReview(ctx, rec, policySHA)
-		s.cancelOlderPushes(ctx, rec, e, nil)
+		cancelOlder(nil)
 		return e, nil
 	case err != nil:
 		return e, err
@@ -196,7 +209,7 @@ func (s *Server) runPushPolicy(ctx context.Context, e pushpolicy.Evaluation) (pu
 			ids = append(ids, c.Request)
 		}
 	}
-	s.cancelOlderPushes(ctx, rec, e, ids)
+	cancelOlder(ids)
 	return e, nil
 }
 
@@ -499,6 +512,36 @@ func (a autorevertPush) RevertChecks(ctx context.Context, repoID, ref, sha strin
 		return nil, false, false, nil
 	}
 	return a.s.pushPolicy.RevertChecks(ctx, repoID, ref, sha)
+}
+
+// Probe runs push(p) on demand on the base branch's update to sha that
+// was superseded (a newer update was evaluated first, so it asked for
+// nothing), as a cancelled request is run again, so the revert search has
+// a result to read there. It records the evaluation in place, so the
+// ref's newest evaluation stays the newest, and cancels nothing a newer
+// update runs. asked is false when sha has a finished evaluation already,
+// none was superseded, or push(p) asked for nothing.
+func (a autorevertPush) Probe(ctx context.Context, rec *registry.Repo, sha string) (bool, error) {
+	if a.s.pushPolicy == nil {
+		return false, nil
+	}
+	ref := "refs/heads/" + rec.BaseBranch()
+	evals, err := a.s.pushPolicy.ForCommit(ctx, rec.ID, sha)
+	if err != nil || slices.ContainsFunc(evals, func(e pushpolicy.Evaluation) bool { return e.Ref == ref }) {
+		return false, err
+	}
+	e, ok, err := a.s.pushPolicy.Superseded(ctx, rec.ID, ref, sha)
+	if err != nil || !ok {
+		return false, err
+	}
+	out, err := a.s.pushOutcome(ctx, rec, e, true)
+	if err != nil {
+		return false, err
+	}
+	if err := a.s.pushPolicy.Finish(ctx, out); err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(out.Checks, func(c pushpolicy.Check) bool { return c.Request != "" }), nil
 }
 
 func (a autorevertPush) BaseBroken(ctx context.Context, repoID, ref string) (bool, error) {

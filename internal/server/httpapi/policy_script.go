@@ -105,7 +105,8 @@ func (s *Server) onceTouches(ctx context.Context, rec *registry.Repo, rev *store
 // shown with: f.Checks without a script in force, else f.ScriptSpecs of
 // the union of CheckSpecs over the review and the open reviews of revs
 // below it on its branch, which is what landing through it needs,
-// and for a landed review the checks its land was held to (LandedChecks).
+// and for a landed review the checks its land was held to, pinned to
+// requested results (File.LandedChecks).
 // result is a review's script result; one that fails adds nothing (its
 // approval already shows the failure).
 func scriptChecksPolicies(f reviewpolicy.File, revs []*store.Review, result func(*store.Review) (policyscript.Result, error)) []checkpolicy.Policy {
@@ -128,7 +129,7 @@ func scriptChecksPolicies(f reviewpolicy.File, revs []*store.Review, result func
 	}
 	for i, rev := range revs {
 		if rev != nil && rev.Status == store.StatusLanded {
-			out[i] = f.ScriptChecks(rev.LandedChecks)
+			out[i] = f.LandedChecks(rev.LandedChecks)
 			continue
 		}
 		var specs []checkpolicy.Spec

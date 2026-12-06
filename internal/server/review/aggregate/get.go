@@ -270,6 +270,10 @@ func GetReview(
 			// A ready review that changes policy.star shows its own
 			// script's extra checks, which never gate (decision 17).
 			if adv := scriptFuncsOf(ctx, deps, *deps.landingPolicy, rev).Advisory(rev); len(adv) > 0 {
+				if scriptSpecs == nil {
+					// No script on the base: the review adds the first.
+					scriptSpecs = map[string][]checkpolicy.Spec{}
+				}
 				scriptSpecs[rev.ReviewID] = append(slices.Clone(scriptSpecs[rev.ReviewID]), adv...)
 			}
 		}

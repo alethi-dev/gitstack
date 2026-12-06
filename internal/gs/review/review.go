@@ -244,11 +244,10 @@ func apiError(status int, raw []byte) error {
 			Code    string `json:"code"`
 			Message string `json:"message"`
 			Details struct {
-				ReviewID               string `json:"review_id"`
-				TestedBoundaryReviewID string `json:"tested_boundary_review_id"`
-				MirrorStale            bool   `json:"mirror_stale"`
-				MirrorSHA              string `json:"mirror_sha"`
-				ForgeSHA               string `json:"forge_sha"`
+				ReviewID    string `json:"review_id"`
+				MirrorStale bool   `json:"mirror_stale"`
+				MirrorSHA   string `json:"mirror_sha"`
+				ForgeSHA    string `json:"forge_sha"`
 				// MirrorPush and MirrorError come with mirror_stale and say
 				// why no push is on its way: "failed" (with the push's
 				// error) or "none".
@@ -288,7 +287,6 @@ func apiError(status int, raw []byte) error {
 		code, message := envelope.Error.Code, render.Safe(envelope.Error.Message)
 		apiErr.code = code
 		apiErr.reviewID = envelope.Error.Details.ReviewID
-		apiErr.testedBoundaryReviewID = envelope.Error.Details.TestedBoundaryReviewID
 		apiErr.mirrorStale = envelope.Error.Details.MirrorStale
 		apiErr.mirrorSHA = envelope.Error.Details.MirrorSHA
 		apiErr.forgeSHA = envelope.Error.Details.ForgeSHA
@@ -339,8 +337,7 @@ type apiResponseError struct {
 	code, message, reviewID string
 	// readyRaised is the review a refused land request moved the stack's
 	// ready line up to, "" when it did not move it.
-	readyRaised            string
-	testedBoundaryReviewID string
+	readyRaised string
 	// mirrorStale (with the two SHAs) is a checks_missing enrichment: the
 	// GitHub mirror never received the branch tip, so CI cannot report.
 	mirrorStale         bool
