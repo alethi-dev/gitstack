@@ -1,6 +1,7 @@
 package schemaver
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -60,6 +61,25 @@ func TestMigrationsRollbackSafe(t *testing.T) {
 			for _, d := range found {
 				t.Errorf("%s/%s: %s breaks the build before it on a rollback: stop using it in a review that deploys first, then add `-- contract: R<that review>` to this migration's header", set.dir, f.name, d)
 			}
+		}
+	}
+}
+
+// TestMigrationVersionsUnique fails a set where two migrations share a
+// version, such as two stacks that each added the next number. goose
+// refuses such a set when the server starts.
+func TestMigrationVersionsUnique(t *testing.T) {
+	for _, set := range migrationSets {
+		seen := map[int64]string{}
+		for v, name := range goMigrations(t, filepath.Dir(set.dir)) {
+			seen[v] = name
+		}
+		for _, f := range readSet(t, set.dir) {
+			if other, ok := seen[f.version]; ok {
+				t.Errorf("%s: %s and %s are both version %d: renumber the newer one after the set's highest", set.dir, other, f.name, f.version)
+				continue
+			}
+			seen[f.version] = f.name
 		}
 	}
 }
@@ -167,6 +187,9 @@ var (
 	contractMarkerRE = regexp.MustCompile(`(?m)^--\s*contract:\s*R\d+\b`)
 	// fileRE is goose's migration file name: the version, then a name.
 	fileRE = regexp.MustCompile(`^(\d+)_[^/]+\.sql$`)
+	// goMigrationRE is a goose migration written in Go, numbered among the
+	// SQL files (reviewdb's 00004).
+	goMigrationRE = regexp.MustCompile(`goose\.NewGoMigration\(\s*(\d+)\s*,`)
 	// skipSQLRE is what the lint does not read: comments and string
 	// literals. Dollar-quoted bodies are read: a DO block can drop too.
 	skipSQLRE = regexp.MustCompile(`(?s)--[^\n]*|/\*.*?\*/|'(?:[^']|'')*'`)
@@ -210,6 +233,34 @@ func readSet(t *testing.T, dir string) []migrationFile {
 	}
 	if len(out) == 0 {
 		t.Fatalf("%s: no migrations found", dir)
+	}
+	return out
+}
+
+// goMigrations is the version of each goose Go migration declared in the
+// package at dir, with the file that declares it.
+func goMigrations(t *testing.T, dir string) map[int64]string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(repoRoot, dir, "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[int64]string{}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range goMigrationRE.FindAllSubmatch(b, -1) {
+			v, err := strconv.ParseInt(string(m[1]), 10, 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[v] = fmt.Sprintf("the Go migration in %s", filepath.Base(f))
+		}
 	}
 	return out
 }
