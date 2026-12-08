@@ -116,6 +116,21 @@ func TestSiteLayout_Theme(t *testing.T) {
 	doc.AssertNone(`html[data-palette]`)
 }
 
+// Legal pages ship no HTML comments: templ renders them into the page
+// source, where a maintainer's note (such as the DMCA registration to-do)
+// would be public. Such notes belong in Go comments above the component.
+func TestLegalPages_NoHTMLComments(t *testing.T) {
+	for _, p := range views.LegalPages {
+		var sb strings.Builder
+		if err := views.LegalPage(p, views.SiteIslands{}).Render(context.Background(), &sb); err != nil {
+			t.Fatalf("%s: %v", p.Path, err)
+		}
+		if i := strings.Index(sb.String(), "<!--"); i >= 0 {
+			t.Errorf("%s renders an HTML comment: %.80q", p.Path, sb.String()[i:])
+		}
+	}
+}
+
 // Analytics on the site carries the posthog-site flag, which keeps the
 // client cookieless; the console's head does not.
 func TestSiteHead_Analytics(t *testing.T) {
