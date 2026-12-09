@@ -9,7 +9,7 @@ run:
 linters:
   default: standard
   enable:
-    # The git boundary (#303, docs/design/2026-09-30-scale-out.md): app
+    # The git boundary (docs/design/2026-09-30-scale-out.md): app
     # code (internal/server, ui/server, cmd/gitstack-server) reaches repos
     # only through the internal/server/gitserver operations, by RepoID. The
     # git side (internal/server/gitserver/local, internal/server/hooks) and
@@ -19,7 +19,7 @@ linters:
     # out of app imports; forbidigo bans the path-taking entry points of
     # the libraries app code still imports for their types.
     #
-    # Scale-out state (#312): with more than one server, a background loop
+    # Scale-out state: with more than one server, a background loop
     # on its own ticker runs on every server, and a process-local map of
     # cross-request state is invisible to the others. forbidigo bans
     # time.NewTicker, time.Tick and sync.Map in app code, sending loops
@@ -52,17 +52,17 @@ linters:
             - "!**/internal/server/config/**"
           deny:
             - pkg: github.com/alethi-dev/gitstack/internal/server/repos/repolock
-              desc: "app code reaches repos through internal/server/gitserver; the git side takes the repo lock (#303)"
+              desc: "app code reaches repos through internal/server/gitserver; the git side takes the repo lock (git boundary)"
             - pkg: github.com/alethi-dev/gitstack/internal/server/repos/gitfile
-              desc: "app code reaches repos through internal/server/gitserver (#303)"
+              desc: "app code reaches repos through internal/server/gitserver (git boundary)"
             - pkg: github.com/alethi-dev/gitstack/internal/gitcmd
-              desc: "app code reaches repos through internal/server/gitserver; only the git side runs git (#303)"
+              desc: "app code reaches repos through internal/server/gitserver; only the git side runs git (git boundary)"
             - pkg: github.com/alethi-dev/gitstack/internal/policyscript/policygit
-              desc: "app code reads policy.star change facts through gitserver.ReviewChecks.PolicyChange; only the git side runs git (#303)"
+              desc: "app code reads policy.star change facts through gitserver.ReviewChecks.PolicyChange; only the git side runs git (git boundary)"
             - pkg: github.com/go-git/go-git/v5
-              desc: "app code reaches repos through internal/server/gitserver; only the git side opens repos (#303)"
+              desc: "app code reaches repos through internal/server/gitserver; only the git side opens repos (git boundary)"
             - pkg: github.com/alethi-dev/gitstack/internal/storage/repocache
-              desc: "app code reaches repos through internal/server/gitserver; the repo cache is the git side's (#303)"
+              desc: "app code reaches repos through internal/server/gitserver; the repo cache is the git side's (git boundary)"
         # Core reads neutral check results only
         # (docs/design/2026-10-03-connectors.md, Rules that keep core
         # agnostic, rule 1): the required-check policy, the review bar's
@@ -121,43 +121,43 @@ linters:
       forbid:
         - pattern: ^repo\.(Dir|Create|CreateWithOptions|PruneForeignRefs)$
           pkg: ^github\.com/alethi/gitstack/internal/server/repos/repo$
-          msg: "app code names a repo by gitserver.RepoID; a name check is repo.Validate (#303)"
+          msg: "app code names a repo by gitserver.RepoID; a name check is repo.Validate (git boundary)"
         - pattern: ^access\.(ApplyDefaultBranchOwners|ApplyOwnersAt|BareOwners|EffectiveRepo|HydrateDefaultBranchOwners|ReadDefaultBranchOwners|ReadOwnersAt)$
           pkg: ^github\.com/alethi/gitstack/internal/server/repos/access$
-          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+          msg: "app code reaches repos through internal/server/gitserver, never by path (git boundary)"
         - pattern: ^diskusage\.(RepoBytes|DirBytes)$
           pkg: ^github\.com/alethi/gitstack/internal/server/repos/diskusage$
-          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+          msg: "app code reaches repos through internal/server/gitserver, never by path (git boundary)"
         - pattern: ^mirrorgit\.(FetchCommit|PruneMerged|PullFromGitHub|PushMirrorMove)$
           pkg: ^github\.com/alethi/gitstack/internal/server/repos/mirrorgit$
-          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+          msg: "app code reaches repos through internal/server/gitserver, never by path (git boundary)"
         - pattern: ^scratch\.(IsRepoScratch|RepoScratch|RemoveClone)$
           pkg: ^github\.com/alethi/gitstack/internal/server/repos/scratch$
-          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+          msg: "app code reaches repos through internal/server/gitserver, never by path (git boundary)"
         - pattern: ^socket\.(CatchUpBranch|CommitReviewPush|DeleteManifestRef|FinishPush|ForceRewriteManifestRef|ForgetBranchManifest|ForgetRepo|ReconcileBranchPushState|ReconcileRepoPushState|RecordPusher|RecordServerManifest|RewriteManifestRef|RewriteManifestRefUnrecorded|SkipPush|ValidateReviewPush)$
           pkg: ^github\.com/alethi/gitstack/internal/server/hooks/socket$
-          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+          msg: "app code reaches repos through internal/server/gitserver, never by path (git boundary)"
         - pattern: ^stubs\.(InstallBareStubs)$
           pkg: ^github\.com/alethi/gitstack/internal/server/hooks/stubs$
-          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+          msg: "app code reaches repos through internal/server/gitserver, never by path (git boundary)"
         - pattern: ^aggregate\.(PatchsetRefs|ReviewSignals)$
           pkg: ^github\.com/alethi/gitstack/internal/server/review/aggregate$
-          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+          msg: "app code reaches repos through internal/server/gitserver, never by path (git boundary)"
         - pattern: ^landing\.(ApplyJournal|BuildLandedCommit|BuildLandedCommitWithOptions|BuildLandedHistoryWithOptions|BuildPlan|BuildPlanWithMergeKind|BuildSquashFromBehindWithOptions|CommitLand|CommitTreeMessageWithOptions|CommitTreeTwoParentsWithOptions|DefaultSquashMessage|GitIsAncestor|HasPending|RebaseReview|RebaseSliceOntoWithOptions|ReconcilePending|RestackUppersWithOptions|TryRebaseSliceWithOptions|UpdateRefCAS|WriteJournal)$
           pkg: ^github\.com/alethi/gitstack/internal/server/review/landing$
-          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+          msg: "app code reaches repos through internal/server/gitserver, never by path (git boundary)"
         - pattern: ^policy\.(LoadFile|LoadFileAt|ReadConfigAt|ReviewTouchesOwnersFile|ReviewTouchesPath)$
           pkg: ^github\.com/alethi/gitstack/internal/server/review/policy$
-          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+          msg: "app code reaches repos through internal/server/gitserver, never by path (git boundary)"
         - pattern: ^projection\.(LGTMState|LGTMStates|LookupCommentByID|OpenThreadCounts|ProjectReview|ReReviewRequests|ResolutionState|SignalStates|WalkChangeRefs|WalkReviewRefs|WalkUserRef)$
           pkg: ^github\.com/alethi/gitstack/internal/server/review/projection$
-          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+          msg: "app code reaches repos through internal/server/gitserver, never by path (git boundary)"
         - pattern: ^refs\.(CommitTree|DeleteRef|ForceUpdateRef|GitOut|HashObject|MakeTree|ReadTip|UpdateRef)$
           pkg: ^github\.com/alethi/gitstack/internal/server/review/refs$
-          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+          msg: "app code reaches repos through internal/server/gitserver, never by path (git boundary)"
         - pattern: ^store\.(AppendPatchset|AuditReviews|BranchHasOpenReviews|CanonicalManifest|CheckStackBase|CheckStackHome|CheckStoredBase|CompactOpenPositions|DeleteBranchDescription|DeleteReview|DependentStacks|FindDanglingPatchsets|ListReviews|LoadBranchDescription|Mutate|MutateRecord|NextOpenPosition|Open|OpenStack|PruneInvalidReviews|RepairDanglingPatchsets|SaveBranchDescription|SaveReview|SetBranchDescription|StoredStackBase|WritePatchsetPin)$
           pkg: ^github\.com/alethi/gitstack/internal/server/review/store$
-          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+          msg: "app code reaches repos through internal/server/gitserver, never by path (git boundary)"
         # The review data store (docs/design/2026-10-20-review-data-in-postgres.md,
         # Code shape): store.Open is the only way an operation gets a
         # handle, from the Chooser the server installs. NewHandle serves a
@@ -191,13 +191,13 @@ linters:
           msg: "local.SetPushSpoolMax is a test hook; only tests call it"
         - pattern: ^codesearch\.(Engine\.(File|Listing|References|ReferencesAt|Search|SymbolSearch))$
           pkg: ^github\.com/alethi/gitstack/internal/codesearch$
-          msg: "app code reaches repos through internal/server/gitserver, never by path (#303)"
+          msg: "app code reaches repos through internal/server/gitserver, never by path (git boundary)"
         - pattern: ^time\.(NewTicker|Tick)$
           pkg: ^time$
-          msg: "a background loop is a jobs.Job started on the jobs.Runner, which owns the ticker and declares where the job runs (#312)"
+          msg: "a background loop is a jobs.Job started on the jobs.Runner, which owns the ticker and declares where the job runs (scale-out state)"
         - pattern: ^sync\.Map$
           pkg: ^sync$
-          msg: "cross-request state goes in an internal/server/ttlstore store, not a process-local map (#312)"
+          msg: "cross-request state goes in an internal/server/ttlstore store, not a process-local map (scale-out state)"
         # Cloud storage rule 6 (docs/design/2026-10-17-cloud-storage.md):
         # under a write lease every git command runs the commit step's
         # hooks. Only the repo cache's own sync and integrity check turn
@@ -210,12 +210,12 @@ linters:
     paths:
       - ".*_templ\\.go$"
     rules:
-      # The git boundary (#303) and the scale-out state rules (#312) hold
+      # The git boundary and the scale-out state rules hold
       # app code only: the git side, the libraries it runs, fixtures and
       # tests reach repos directly.
       - linters: [forbidigo]
         path-except: "^(internal/server|ui/server|cmd/gitstack-server)/"
-        text: "\\(#(303|312)\\)"
+        text: "\\((git boundary|scale-out state)\\)"
       # The repo cache is the one place hooks go off under a lease (and
       # gitcmd, which defines the policy).
       - linters: [forbidigo]
@@ -223,16 +223,16 @@ linters:
         text: "cloud storage rule 6"
       - linters: [forbidigo]
         path: "^(internal/server/(gitserver/local|hooks|review|repos)|ui/server/internal/fixtures)/"
-        text: "\\(#303\\)"
+        text: "\\(git boundary\\)"
       # The git side keeps its per-repo state (locks, caches) in process: it
-      # is the one place that state lives, sharded by repo (#307).
+      # is the one place that state lives, sharded by repo.
       - linters: [forbidigo]
         path: "^(internal/server/(gitserver/local|hooks|review|repos)|ui/server/internal/fixtures)/"
         text: "process-local map"
-      # The runner owns the ticker; the TTL store owns the maps (#312).
+      # The runner owns the ticker; the TTL store owns the maps.
       - linters: [forbidigo]
         path: "^internal/server/(jobs|ttlstore)/"
-        text: "\\(#312\\)"
+        text: "\\(scale-out state\\)"
       # The store itself and its contract suite build handles from
       # backends.
       - linters: [forbidigo]

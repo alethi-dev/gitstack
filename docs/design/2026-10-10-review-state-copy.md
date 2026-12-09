@@ -1,6 +1,6 @@
 # Review-state copy for the dashboard and lists
 
-Issue: #305. Part of wave 1 of [2026-09-30-scale-out.md](2026-09-30-scale-out.md).
+Part of wave 1 of [2026-09-30-scale-out.md](2026-09-30-scale-out.md).
 
 ## Status
 
@@ -93,8 +93,8 @@ the viewer:
 
 ### Tables
 
-Two tables, keyed by the stable repo id from #304, so a rename never
-touches them and wave 4's placement uses the same key. Both reference
+Two tables, keyed by the stable repo id, so a rename never touches them
+and wave 4's placement uses the same key. Both reference
 `repos(id)` with `ON DELETE CASCADE`, so deleting a repo deletes its rows
 in the same transaction. Every write that refreshes the copy runs on a
 registered repo. Repo create, import and delete do not refresh: create
@@ -321,8 +321,8 @@ its own repos.
 - Live updates. SSE keeps its current events. A later change could
   publish from `refreshCopy`, since it is now the one place every write
   passes through.
-- The rename catch from #304: review records in git carry the name they
-  were written under. The copy is keyed by id, so it is unaffected.
+- The rename catch: review records in git carry the name they were
+  written under. The copy is keyed by id, so it is unaffected.
 
 ## Rejected
 

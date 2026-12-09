@@ -1,7 +1,5 @@
 # Horizontal scaling: what it would actually take
 
-Issue: #137
-
 ## Status
 
 Not planned. This note exists so the cost of "just add a replica" is

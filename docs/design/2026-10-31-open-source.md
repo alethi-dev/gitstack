@@ -94,7 +94,7 @@ and `git-upgrade.md`, edited to drop Railway specifics.
 - `GITSTACK_DEV_AUTH=true` mints a session for any handle, and readers of the
   source will know it. The server refuses it unless `GITSTACK_PUBLIC_URL` is
   loopback.
-- The git-surface audit issues (#254 to #261) are closed.
+- The git-surface security audit findings are closed.
 
 **Fresh history.** The public repo starts from one `Initial public release`
 commit. The current repo keeps its 3,018 commits and its issues, archived
@@ -450,8 +450,8 @@ the land policy and the CLA. So:
 - The mirror carries a `CONTRIBUTING.md` and a PR template that point to
   lanes, and the GitHub App closes new PRs with a comment linking the lane
   instructions.
-- Maintainers never merge on GitHub: the docs ship a ruleset (the #297
-  snippet) that lets only the GitStack App push the base branch.
+- Maintainers never merge on GitHub: the docs ship a ruleset snippet
+  that lets only the GitStack App push the base branch.
 - Bug reports stay as GitHub issues on the mirror; `--fixes` keeps closing
   them there.
 

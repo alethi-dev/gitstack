@@ -154,7 +154,7 @@ in notes that fresh agents never see.
 ### A wrong working directory drives the wrong worktree
 
 gs resolves its state from the working directory rather than the
-repository top level (#195), mage's `repoRoot` uses the working
+repository top level, mage's `repoRoot` uses the working
 directory's top level, and the sandbox port comes from it too. A Bash
 tool whose working directory drifted can silently drive another agent's
 sandbox or branch.
@@ -260,5 +260,5 @@ Ranked by agent independence gained over effort.
 | MinIO | One container, a prefix per sandbox | gc (6); the guard for minio is future work |
 | CPU and memory | Half the CPUs per run, no limit across runs | Test slots (4), ui caps (3), offload (15) |
 | Go and lint caches | Shared, which is what makes builds fast | Keep them shared; run mage without `cd` (2) |
-| Working directory | One per agent shell | Absolute-path mage (2), gs resolving from the top level (#195) |
+| Working directory | One per agent shell | Absolute-path mage (2), gs resolving from the top level |
 | Migration numbers | Picked by hand | A pre-land warning (5); main already reverts |

@@ -110,7 +110,7 @@ nfpms:
 # GoReleaser is phasing `brews` toward `homebrew_casks`, but we stay on the
 # formula deliberately: casks quarantine unsigned binaries under Gatekeeper,
 # which breaks `gs` until macOS notarization lands. Revisit this once
-# notarization is in place (see the deferred signing work in #148).
+# notarization is in place.
 brews:
   - name: gs
     ids:

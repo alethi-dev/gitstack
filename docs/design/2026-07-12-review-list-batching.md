@@ -1,7 +1,5 @@
 # Review listing: batched reads and latency targets
 
-Issue: #142
-
 ## Problem
 
 `store.ListReviews` enumerated every `refs/gitstack/reviews/R<n>/meta` ref
@@ -84,4 +82,4 @@ Regression budgets for the two endpoints the issue calls out, at up to
 If `BenchmarkListReviews` shows a shape scaling super-linearly with review
 count, a listing exceeding the budgets above, or any implementation change
 reintroducing per-review subprocesses (cost growing by ~2 processes per
-accumulated review), treat it as a regression of #142.
+accumulated review), treat it as a regression.

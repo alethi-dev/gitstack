@@ -112,7 +112,7 @@ growing. Hot means read or written on most requests or pushes.
 
 | Table | Rows (from the code) | Queries | Prod / test call sites | Hot? | SQLite-isms |
 |---|---|---|---|---|---|
-| `users` | capped by the signup user cap (#249) | 13 in `users.sql`, 4 in `user_activity.sql`, joins in `repo_grants.sql` and `invites.sql` | 26 / 21 | Read on every authenticated request (`auth_middleware.go:57`) | `BOOLEAN` columns; `lower(email) = lower(?)` |
+| `users` | capped by the signup user cap | 13 in `users.sql`, 4 in `user_activity.sql`, joins in `repo_grants.sql` and `invites.sql` | 26 / 21 | Read on every authenticated request (`auth_middleware.go:57`) | `BOOLEAN` columns; `lower(email) = lower(?)` |
 | `devices` | few | 10, plus 1 in `admin_activity.sql` | 10 / 4 | `ByTokenHash` on every API and git call; `Touch` debounced | correlated subquery in a `GROUP BY` (`devices.sql:16`) |
 | `sessions` | few (7-day TTL, swept every 5 minutes) | 6 | 8 / 2 | Writes on login and renewal; reads from an in-memory map loaded at boot | `expires_at` is unix seconds |
 | `repos` | one row per repo | 12 of `repos.sql`, `HandOffOrgRepos`, `ListReposWithoutSize` | 27 / 14 | Read on every repo request | `id` added with `DEFAULT ''` and made unique in Go (00033, 00034) |
@@ -145,7 +145,7 @@ Totals: 233 queries, 286 call sites in production code and 73 in tests.
 Five queries had no production caller at `3cbfd5a9`
 (`DeleteDevicesByUser`, `ListGitHubChecksForCommit`, `GetImportBatchItem`,
 `CountReposInNamespace`, and `CountUsers`). `CountUsers` has one since
-(the signup user cap, #249), so step 1.1 deleted the other four.
+(the signup user cap), so step 1.1 deleted the other four.
 
 The two biggest tables are `webhook_events` and `gh_checks`. They decide
 how long the copy takes; nothing else is likely to pass a few thousand
@@ -320,7 +320,7 @@ From `config/runtime.go:247-394` and every writer under the data dir:
 
 Not on the volume, and not this step: `ttlstore` (in memory: OAuth
 states, CLI handshakes, rate limits) and the in-process `jobs` runner
-are step 7's (#312). The sessions store keeps its in-memory map with
+are step 7's. The sessions store keeps its in-memory map with
 write-through; that is fine on one server and is step 7's too. Boot
 sweeps that assume one process (`ResetRunningImportBatchItems`,
 `FailInterruptedInviteDeliveries`, the session load) stay correct while
@@ -446,7 +446,7 @@ an 11-minute outage. So:
 - **A closed gate is visible.** `server_health` cannot report while the
   database is down (its readings go through the app), so the health body
   carries the gate's state, the step it waits on and since when (the
-  step's error stays in the log: the probe is public, #143), and a
+  step's error stays in the log: the probe is public), and a
   closed gate past 5 minutes raises an alert that does not depend on the
   database: an Error-level log each minute, which PostHog already
   captures as an exception (`analytics/slog.go`), with a PostHog alert on
@@ -1161,7 +1161,7 @@ After review (2026-11-03), in the same reviews:
   the same file and database refuse alike and each try copies the whole
   file. A failure of the moment (Postgres gone mid-copy) retries with the
   gate's backoff. The reason stays in the log and the gate's status, not
-  in the public health check, which names only the step (#143).
+  in the public health check, which names only the step.
   `GITSTACK_APP_IMPORT=manual` turns it off (`check-config` validates
   it), and `app_import.method` records `boot`, `command` or `fresh`. The
   stale and missing-file states stay by hand.

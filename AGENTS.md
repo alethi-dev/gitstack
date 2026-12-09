@@ -74,8 +74,8 @@ stack state, and independently mergeable reviews on one branch.
   (`exec.CommandContext`), never go-git. go-git is used only for
   read-only object access on the git side (`internal/server/gitserver/local`).
   Do not introduce go-git writes.
-- The server is split into app code and a git side (#303,
-  `docs/design/2026-09-30-scale-out.md`). App code (`internal/server/**`,
+- The server is split into app code and a git side
+  (`docs/design/2026-09-30-scale-out.md`). App code (`internal/server/**`,
   `ui/server`, `cmd/gitstack-server`) reaches repos only through the
   `internal/server/gitserver` operations: plain data and streams keyed by
   `RepoID`, never a repo path, a lock or a git command. A name check is

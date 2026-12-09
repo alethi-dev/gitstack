@@ -368,5 +368,5 @@ A version is never reused once anything of it is public.
 - Once `sign` has published the release: ship the fix as the next patch
   release.
 
-Deferred distribution work (WinGet, macOS notarization, Linux container
-install tests) is tracked in the closing comments of issue #148.
+Distribution work still deferred: WinGet, macOS notarization, and Linux
+container install tests.

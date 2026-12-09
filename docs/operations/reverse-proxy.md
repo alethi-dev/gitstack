@@ -1,6 +1,6 @@
 # Reverse-proxy limits for a public GitStack server
 
-GitStack enforces application-level resource governance (#135), but a
+GitStack enforces application-level resource governance, but a
 public deployment should ALSO shape traffic at the reverse proxy: the
 proxy sees connections before Go does, terminates TLS, and can shed load
 far more cheaply. This page lists what the application already enforces,

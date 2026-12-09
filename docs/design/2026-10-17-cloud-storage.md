@@ -927,7 +927,7 @@ under the storage core:
 | `gc`, the temp and scratch sweeps, the layout migration | `local/gcjob.go`, `scratchsweep.go`, `layoutmigration.go` | Volume, under `AcquireVolume`; replaced or removed at the flip |
 | The shadow's read and copy, `Inventory` (volume against registry), the hook backfill at boot (walks the repo root, installs stubs, sweeps `refs/for/`), the health check's stat of the root, the disk guard | `local/shadow`, `local/inventory.go`, `hooks/backfill`, `httpapi` | Volume: work about the volume itself, gone at step 7 |
 | `gsadmin --data-dir` (`DirBytes`, `storage rebuild --compare`) | `cmd/gsadmin` | Volume, an operator's offline view |
-| App code, `ui/server`, `gs repo` routes, jobs (commit index, automerge, autorevert, size backfill) | `httpapi`, `ui/server`, `nodes` | Through `gitserver` operations only (#303), so covered by the rows above |
+| App code, `ui/server`, `gs repo` routes, jobs (commit index, automerge, autorevert, size backfill) | `httpapi`, `ui/server`, `nodes` | Through `gitserver` operations only, so covered by the rows above |
 
 **Tests** (all with the core installed): `repocache/readview_test.go`, `freshness_test.go` and
 `fault_read_test.go` (reads across another server's writes with eviction
@@ -1432,8 +1432,8 @@ time, with no change to stored data and no change to the app. Three
 layers make that possible.
 
 **1. The `gitserver` contract (exists).** About 100 operations, plain data
-only, and lint already keeps app code away from git (#303). The app keeps
-seeing only this.
+only, and lint already keeps app code away from git. The app keeps seeing
+only this.
 
 **2. Storage seams (new).** Only these packages know about the bucket and
 Postgres:
@@ -1470,11 +1470,11 @@ directly (see [Large repos](#large-repos)).
 
 Rules that keep the seams real:
 
-1. A lint rule (depguard, like #303's) bans the Postgres driver outside
-   `refstore`, and a test keeps the ref tables' SQL inside it and ref-row
-   writes inside `refstore.Commit` (plus tombstone cleanup and purge,
-   which only drop rows). The S3 client is `objstore`'s own code, with no
-   SDK, so there is no package to ban.
+1. A lint rule (depguard, like the `gitserver` boundary's) bans the
+   Postgres driver outside `refstore`, and a test keeps the ref tables'
+   SQL inside it and ref-row writes inside `refstore.Commit` (plus
+   tombstone cleanup and purge, which only drop rows). The S3 client is
+   `objstore`'s own code, with no SDK, so there is no package to ban.
 2. The truth format is git's: packs in the bucket, ref rows in Postgres.
    Replacing git's programs changes no stored data. Leaving git's object
    format would be a data migration and is out of scope.
@@ -1493,8 +1493,8 @@ Rules that keep the seams real:
 | Detached `gc --auto` | Off everywhere from step 2 (rule 7): a scheduled `gc` job while the volume is the truth, compaction after the flip |
 | Quota from a disk walk (`diskusage`) | Sum of `repo_packs.bytes` for live packs |
 | Low-disk guard (statfs) | Cache eviction budget |
-| `jobs` cluster-scope jobs in-process | Leased runner (planned in #312) |
-| `ttlstore` in memory | Postgres-backed store (planned in #312) |
+| `jobs` cluster-scope jobs in-process | Leased runner (planned) |
+| `ttlstore` in memory | Postgres-backed store (planned) |
 | App caches invalidated by local events | Keyed by repo version, or invalidated over Redis |
 
 ## Large repos

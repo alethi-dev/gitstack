@@ -1,7 +1,7 @@
 # Per-path approval rules
 
-Reopens one scope call from #296: per-path rules were left out of the
-first `.gitstack/policy.toml`. This adds them to `[approvals]`.
+Reopens one scope call: per-path rules were left out of the first
+`.gitstack/policy.toml`. This adds them to `[approvals]`.
 
 ## Problem
 

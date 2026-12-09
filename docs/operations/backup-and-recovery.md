@@ -103,7 +103,7 @@ moment before the store's copy, and follow
   commitments (the hosted service's are in its privacy policy).
 - Account deletion refuses while the account's namespace still holds
   repositories (`409 owns_repos`), so a freed handle can never carry
-  orphaned repos forward to a later claimant (#133). To offboard a user
+  orphaned repos forward to a later claimant. To offboard a user
   together with their repositories, pass the explicit cascade:
   `DELETE /api/v1/admin/users/<handle>?repos=delete` removes each repo
   (registry row, with collaborator grants and any projected GitHub

@@ -1,7 +1,5 @@
 # `gs revert`: forward-revert for landed reviews
 
-Issue: #204
-
 ## Problem
 
 Once a review (or stack of reviews) lands on the base branch, there is no

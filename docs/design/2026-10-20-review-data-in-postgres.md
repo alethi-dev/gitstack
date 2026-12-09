@@ -534,11 +534,11 @@ that cover them must read and write records through the backend:
   (`hooks/socket/reconcile.go:63-91`) and by `Repair`.
 - A record that fails validation, or a review whose meta is unreadable:
   `AuditReviews` and `PruneInvalidReviews` (`store/audit.go:107,270-358`).
-- A branch or manifest out of step with the records after a server move
-  (the #242 invariant): `advanceLandedBranch`, `healServerMovedStack` and
+- A branch or manifest out of step with the records after a server
+  move: `advanceLandedBranch`, `healServerMovedStack` and
   `syncManifestToStore` (`stackheal.go:41-173`), and `Repair`'s
   `restore_base` (`gitserver/lifecycle.go:238`).
-- A record with no manifest row (the #301 stray, also left by a create
+- A record with no manifest row (a stray, also left by a create
   that died between its record and its manifest): `create.go:300`'s
   rollback today, the audit after.
 - A server manifest write that died between the ref move and setting
@@ -806,11 +806,11 @@ records as of the last catch-up until the push's post-receive, the next
 operation or the minute job records it.
 
 The parked review-state copy for the dashboard
-([2026-10-10-review-state-copy.md](2026-10-10-review-state-copy.md),
-#305) loses most of its reason: the review half of `RepoFacts`, `Signals`
+([2026-10-10-review-state-copy.md](2026-10-10-review-state-copy.md))
+loses most of its reason: the review half of `RepoFacts`, `Signals`
 and `ReviewIndex` becomes plain queries. Only the git half (manifests,
 uncovered commits, policy files) would need a copy at step 7. Rewrite
-#305 after this lands.
+that design after this lands.
 
 ## When Postgres is down
 
@@ -2119,7 +2119,7 @@ Notes from building the steps:
   owed: the owed branches are read a second time and only those still
   owed are reported. Only the kinds that put data at risk (`unpinned`,
   `orphan_pin`, `counter`; `AuditReport.DriftAtRisk`) make gsadmin exit
-  non-zero; `manifest` drift, the #301 stray included, and `catch_up`
+  non-zero; `manifest` drift, strays included, and `catch_up`
   drift are listed and exit 0, unless something else was found. It costs
   one for-each-ref, one cat-file over the manifests, the recorded
   manifests and the next number, and a second for-each-ref and recorded

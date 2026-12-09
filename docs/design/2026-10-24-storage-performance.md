@@ -1270,8 +1270,7 @@ they are estimates until production reads them back.
      through any decorated store clears the whole memo; reads hand out
      copies, since callers change the user they get
      (`auth_middleware.go:24`). Nothing is kept between requests, so
-     none of the invalidation that the plan caches needed (#231, #235)
-     comes back.
+     none of the invalidation that the plan caches needed comes back.
    - Size: 1 new package and its test; 4 decorators over interfaces that
      exist (users 2 of 13 methods memoized, registry 2 of 16, org
      members 2 of 13, the resolver 1), the rest passing through; wired at

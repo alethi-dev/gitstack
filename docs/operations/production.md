@@ -327,8 +327,7 @@ time" setting (`drainingSeconds` in Railway's config; gitstack.sh sets
 150), or the `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` variable; on
 Kubernetes it is `terminationGracePeriodSeconds`. A window shorter than
 the drain turns every deploy back into the failure this exists to
-prevent: a push killed between its hooks and its ref commit
-(issue #263).
+prevent: a push killed between its hooks and its ref commit.
 
 Any push still running when the 120-second grace expires is logged as
 `git drain grace expired; killing in-flight git subprocess` with the

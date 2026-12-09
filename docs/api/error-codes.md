@@ -226,9 +226,9 @@ an unknown `encoding`, over 1000 files) and `forbidden` (a reader):
 | `ref_contention`              | 409    | CAS retries exhausted (concurrent writes to the same ref).                                      | —       |
 | `already_exists`              | 409    | `POST /repos` against an existing namespace/name.                                               | —       |
 | `conflict`                    | 409    | Generic conflict (currently: server-side rebase deferred).                                      | `{required_action}` when present |
-| `owns_repos`                  | 409    | User delete refused while the handle's namespace still holds repos (#133). Retry after moving/deleting them, or pass `?repos=delete` on the admin endpoint. | `{owned_repos}` |
+| `owns_repos`                  | 409    | User delete refused while the handle's namespace still holds repos. Retry after moving/deleting them, or pass `?repos=delete` on the admin endpoint. | `{owned_repos}` |
 | `sole_org_owner`              | 409    | User delete refused while the user is the only owner of an org that has other members. Make someone else an owner first. | `{orgs}` |
-| `org_namespace_occupied`      | 409    | GitHub org import refused: the org login matches a namespace that still holds a deleted account's repos (#133). | —       |
+| `org_namespace_occupied`      | 409    | GitHub org import refused: the org login matches a namespace that still holds a deleted account's repos. | —       |
 
 ### LGTM domain
 
@@ -359,8 +359,8 @@ name after a rename.
 
 | code                       | status | when                                                                                     | details |
 |----------------------------|--------|------------------------------------------------------------------------------------------|---------|
-| `create_import_overloaded` | 503    | Repo create or GitHub import shed by the bounded create/import admission pool (#199). `Retry-After` header is set. | — |
-| `server_overloaded`        | 503    | A discussion mutation (comment, reply, resolve, LGTM, submit bundle) hit the server-side deadline (#168). `Retry-After` header is set. `details.saved` says whether the op was durably appended before the deadline; retry only when `saved` is false. | `{saved}` |
+| `create_import_overloaded` | 503    | Repo create or GitHub import shed by the bounded create/import admission pool. `Retry-After` header is set. | — |
+| `server_overloaded`        | 503    | A discussion mutation (comment, reply, resolve, LGTM, submit bundle) hit the server-side deadline. `Retry-After` header is set. `details.saved` says whether the op was durably appended before the deadline; retry only when `saved` is false. | `{saved}` |
 | `review_storage_unavailable` | 503  | Review data the request needs is in Postgres and Postgres cannot answer: unreachable, past its deadline, or a review data setting in error. Any handler's internal error that is this condition answers with this code instead of its own. `Retry-After` header is set. | — |
 
 ### Server-side

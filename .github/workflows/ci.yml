@@ -310,9 +310,8 @@ jobs:
   # build-and-test on a runner of its own. As a step after the unit tests
   # it added its 2.5 minutes to every run; as a job it pays its own setup
   # (about a minute) but finishes alongside them. A runner of its own also
-  # keeps #227's co-tenant load away: it never shares CPUs with the unit
-  # packages. Restore-only: build-and-test is the single writer of both
-  # Go caches.
+  # keeps co-tenant load away: it never shares CPUs with the unit packages.
+  # Restore-only: build-and-test is the single writer of both Go caches.
   integration:
     if: contains(fromJSON(inputs.checks || '[]'), 'integration') || (github.event_name == 'workflow_dispatch' && !inputs.checks)
     runs-on: blacksmith-4vcpu-ubuntu-2404

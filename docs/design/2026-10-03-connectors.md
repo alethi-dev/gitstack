@@ -247,7 +247,7 @@ to remove them too.
   github.com/acme-inc", set only by the connection's install callback.
 - **Org creation abuse.** Free creation takes names from the shared handle
   space: orgs per user are capped per plan and creation is rate-limited, as
-  signups are (#201).
+  signups are.
 - **Seats.** Unchanged: a seat is an org member (`CountByOrg`), which is
   what Stripe bills. Repo grants to non-members count toward the
   separate collaborator cap, as today; both caps share `MaxMembers`.
