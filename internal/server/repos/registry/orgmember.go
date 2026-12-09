@@ -16,6 +16,14 @@ const (
 	OrgRoleMember = "member"
 )
 
+// OrgRoleOwnsRepos reports whether role makes its holder an owner of the
+// org's repos: the owner and admin roles do, member does not. authz's
+// admin on an org repo and the landing policy's repo owners
+// (review/policy.IsRepoOwner) both read it.
+func OrgRoleOwnsRepos(role string) bool {
+	return role == OrgRoleOwner || role == OrgRoleAdmin
+}
+
 // Org member sources: who put a membership row there. GitHub may remove
 // only its own rows (RemoveGitHubSourced): the ones the GitHub sync added
 // and no owner or admin has changed since.

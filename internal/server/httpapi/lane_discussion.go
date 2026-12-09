@@ -107,7 +107,7 @@ func (s *Server) laneResolveAllowed(ctx context.Context, w http.ResponseWriter, 
 // the rest, which are shown but never drive a status. On a pull request
 // whose pusher GitStack can't name (reviewpolicy.UnknownPusher) the policy
 // counts none.
-func countedLGTMs(rec *registry.Repo, orgMembers []string, lgtms map[string]projection.LGTM, rev *store.Review, prAuthors []string, blocked map[string]bool) (counted, others int) {
+func countedLGTMs(rec *registry.Repo, orgMembers []registry.OrgMember, lgtms map[string]projection.LGTM, rev *store.Review, prAuthors []string, blocked map[string]bool) (counted, others int) {
 	approvers := reviewpolicy.Approvers(rec, orgMembers)
 	authors := reviewpolicy.ReviewAuthors(rev, prAuthors)
 	unknownPusher := reviewpolicy.UnknownPusher(rev)

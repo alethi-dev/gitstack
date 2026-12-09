@@ -3,6 +3,7 @@ package aggregate
 import (
 	"github.com/alethi-dev/gitstack/internal/manifest"
 	"github.com/alethi-dev/gitstack/internal/server/automerge"
+	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	"github.com/alethi-dev/gitstack/internal/server/review/diffmap"
 	"github.com/alethi-dev/gitstack/internal/server/review/ops"
@@ -68,8 +69,8 @@ type Aggregate struct {
 	// OrgApprovers is reviewpolicy.OrgApprovers for the review's repo as
 	// GetReview read it, for the HTTP layer's own checks on the same
 	// request; nil when it read none (no repo record). Never sent.
-	OrgApprovers *[]string      `json:"-"`
-	StackLGTMs   map[string]int `json:"stack_lgtms,omitempty"`
+	OrgApprovers *[]registry.OrgMember `json:"-"`
+	StackLGTMs   map[string]int        `json:"stack_lgtms,omitempty"`
 	// Ready says whether this review, while open, is at or below its
 	// stack's ready line (docs/design/2026-12-05-policy-star-checks.md, The
 	// ready line); ReadyThrough is the stack's top ready review, "" when

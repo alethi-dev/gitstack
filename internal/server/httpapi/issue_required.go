@@ -45,7 +45,7 @@ func (s *Server) issueRequiredErr(ctx context.Context, rec *registry.Repo, file 
 	if !file.RequireFixes {
 		return nil
 	}
-	if lander != nil && reviewpolicy.Bypasses(file, rec, &reviewpolicy.Approver{ULID: lander.ULID, IsAdmin: lander.IsAdmin}, script) {
+	if lander != nil && reviewpolicy.Bypasses(file, rec, reviewpolicy.ApproverOf(lander), script) {
 		return nil
 	}
 	ok, err := s.stackNamesIssue(ctx, rec, branch)

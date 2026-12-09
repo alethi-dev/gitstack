@@ -163,7 +163,7 @@ func judgeScript(st ApprovalStatus, in ApprovalInput, res policyscript.Result, a
 	}
 	st.Lane = in.Review != nil && refs.IsLaneKey(in.Review.BranchName)
 	unmet := st.Unmet
-	if st.PolicyFileChange && (st.UnknownPusher || !HasActiveOwnerLGTM(in.LGTMs, in.Repo, authors)) {
+	if st.PolicyFileChange && (st.UnknownPusher || !HasActiveOwnerLGTM(in.LGTMs, in.Repo, in.OrgMembers, authors)) {
 		st.OwnerLGTMNeeded = true
 		lead := "changes to owner-controlled .gitstack policy require an owner LGTM"
 		if st.Lane {
@@ -171,7 +171,7 @@ func judgeScript(st ApprovalStatus, in ApprovalInput, res policyscript.Result, a
 		}
 		unmet = append(unmet, UnmetRequirement{
 			Code: CodeOwnersApproval, Phrase: "needs an owner's LGTM", lead: lead,
-			unmeetable: st.UnknownPusher || !hasOtherOwner(in.Repo, authors),
+			unmeetable: st.UnknownPusher || !hasOtherOwner(in.Repo, in.OrgMembers, authors),
 		})
 	}
 	j := &scriptJudge{in: in, authors: authors, unknownPusher: st.UnknownPusher, members: map[string][]string{}}
@@ -438,7 +438,7 @@ func (j *scriptJudge) inGroups(by []policyscript.Group, reviewer string, l *proj
 		case policyscript.GroupWriters:
 			// Every counted approver is a writer.
 		case policyscript.GroupOwners:
-			if !isOwnerULID(j.in.Repo, reviewer) {
+			if !isOwnerULID(j.in.Repo, j.in.OrgMembers, reviewer) {
 				return false
 			}
 		case policyscript.GroupHumans:

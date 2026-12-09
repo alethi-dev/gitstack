@@ -553,7 +553,7 @@ func accessKey(ctx context.Context, deps Deps, rec *registry.Repo, callerULID st
 	}
 	return "archived:" + rec.ArchivedAt + "|" + rec.OwnerULID + "|" + strings.Join(rec.OwnerCollabs, ",") + "|" +
 		strings.Join(rec.WriteCollabs, ",") + "|" + strings.Join(rec.ReadCollabs, ",") + "|" + role + "|" +
-		strings.Join(deps.orgMembers(ctx, rec), ",")
+		reviewpolicy.OrgMembersKey(deps.orgMembers(ctx, rec))
 }
 
 // callerKey is what of the caller the body's capabilities read: who they

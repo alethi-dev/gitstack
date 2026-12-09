@@ -165,7 +165,7 @@ type dashboardRepoState struct {
 	ResolveUser func(entry string) (ulid, handle string, ok bool)
 	// OrgMembers are the members of the org that owns the repo whose LGTM
 	// the approval policy counts (orgApprovers); nil for a personal repo.
-	OrgMembers []string
+	OrgMembers []registry.OrgMember
 	// PRAuthors lists, by review id, the accounts linked to a PR-synced
 	// review's GitHub author (readPRAuthors): its authors with AuthorULID,
 	// whose LGTM does not count on it.
@@ -214,8 +214,10 @@ func evaluateDashboardRepo(viewer *users.User, st dashboardRepoState, handleOf f
 	signedIn := viewer.ULID != ""
 	rec := st.Rec
 	canWrite := authz.CanWrite(viewer, rec)
-	ownsRepo := reviewpolicy.IsRepoOwner(rec, viewer.ULID, false)
-	approver := &reviewpolicy.Approver{ULID: viewer.ULID, IsAdmin: viewer.IsAdmin}
+	// A site admin's queue is not every repo's: only owning the repo
+	// lists its unreviewed reviews.
+	ownsRepo := reviewpolicy.IsRepoOwner(rec, &users.User{ULID: viewer.ULID, OrgMemberships: viewer.OrgMemberships})
+	approver := reviewpolicy.ApproverOf(viewer)
 	policy := st.Facts.landingPolicy()
 
 	var items []queueItem
@@ -284,7 +286,7 @@ func evaluateDashboardRepo(viewer *users.User, st dashboardRepoState, handleOf f
 		landable := 0
 		okPlain, okFix, fix := true, true, false
 		for i, rv := range reviews {
-			ok := !rv.NeedsRebase && reviewpolicy.CanLandReview(rec, rv, viewer.ULID, viewer.IsAdmin, canWrite)
+			ok := !rv.NeedsRebase && reviewpolicy.CanLandReview(rec, rv, viewer, canWrite)
 			plain, withFix := false, false
 			if ok {
 				st0 := factsApproval(rec, st.Facts, st.LGTM, st.ResolveUser, st.OrgMembers, st.PRAuthors, st.Scripts, rv, approver, false)
@@ -790,7 +792,7 @@ func (s *Server) loadDashboardStates(ctx context.Context, viewer *users.User, re
 	}
 	people := s.loadDashboardUsers(ctx, facts, lgtms)
 	// An org's members, once for all of its repos.
-	orgMembers := map[string][]string{}
+	orgMembers := map[string][]registry.OrgMember{}
 	for _, i := range sigAt {
 		ns := recs[i].Namespace
 		if _, ok := orgMembers[ns]; !ok {

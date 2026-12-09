@@ -290,18 +290,18 @@ func computeCapabilities(
 	canRead := hasRepo && authz.CanRead(callerUser, rec)
 	canWrite := hasRepo && authz.CanWrite(callerUser, rec)
 	c.CanWrite = canWrite
-	callerIsOwner := hasRepo && reviewpolicy.IsRepoOwner(rec, caller.ULID, caller.IsAdmin)
+	callerIsOwner := hasRepo && reviewpolicy.IsRepoOwner(rec, callerUser)
 	callerLGTM := lgtms[caller.ULID]
 
 	canLandReview := func(r *store.Review) bool {
-		return reviewpolicy.CanLandReview(rec, r, caller.ULID, caller.IsAdmin, canWrite)
+		return reviewpolicy.CanLandReview(rec, r, callerUser, canWrite)
 	}
 	// Every land capability asks the same approval evaluator the land gate
 	// does, with the landing policy read from the base branch.
 	var approval approvalFunc
 	if hasRepo {
 		policyFile := reviewPolicyFile(deps, rec)
-		approver := &reviewpolicy.Approver{ULID: caller.ULID, IsAdmin: caller.IsAdmin}
+		approver := reviewpolicy.ApproverOf(callerUser)
 		if canWrite && statusOpen && callerIsOwner {
 			c.CanBypassApprovals = reviewpolicy.Bypasses(policyFile, rec, approver, scriptFuncsOf(ctx, deps, policyFile, rev).Script)
 			c.CanSkipChecks = true

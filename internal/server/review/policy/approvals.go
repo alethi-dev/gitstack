@@ -44,6 +44,27 @@ const (
 type Approver struct {
 	ULID    string
 	IsAdmin bool
+	// OrgRoles are the approver's org roles by org handle
+	// (users.User.OrgMemberships): an owner or admin of the org that owns
+	// the repo owns it.
+	OrgRoles map[string]string
+}
+
+// ApproverOf is u as an Approver, nil for nil (signed out).
+func ApproverOf(u *users.User) *Approver {
+	if u == nil {
+		return nil
+	}
+	return &Approver{ULID: u.ULID, IsAdmin: u.IsAdmin, OrgRoles: u.OrgMemberships}
+}
+
+// owns reports whether a owns rec (ownsRepo), or is a site admin, who may
+// do what an owner may.
+func (a *Approver) owns(rec *registry.Repo) bool {
+	if a == nil || rec == nil || a.ULID == "" {
+		return false
+	}
+	return a.IsAdmin || ownsRepo(rec, a.ULID, a.OrgRoles[rec.Namespace])
 }
 
 // ApprovalInput is one review as the approval policy sees it.
@@ -57,10 +78,11 @@ type ApprovalInput struct {
 	// typed, usually a handle. Nil treats every entry as a ULID.
 	ResolveUser func(entry string) (ulid, handle string, ok bool)
 	// OrgMembers are the members of the org that owns Repo whose LGTM
-	// counts (OrgApprovers): an org member can write to the org's repos,
-	// so the policy counts them as it does a write collaborator. Nil for a
+	// counts (OrgApprovers), with their roles: an org member can write to
+	// the org's repos, so the policy counts them as it does a write
+	// collaborator, and an org owner or admin owns them. Nil for a
 	// personal repo.
-	OrgMembers []string
+	OrgMembers []registry.OrgMember
 	// TouchesPolicy reports whether the review changes an owner-controlled
 	// file (ReviewTouchesOwnersFile). It is called at most once, and only
 	// when the answer matters. Nil means it does not touch one.
@@ -517,7 +539,7 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 	if f.Unavailable != nil {
 		return ApprovalStatus{Code: CodePolicyUnavailable}, nil
 	}
-	callerIsOwner := caller != nil && IsRepoOwner(in.Repo, caller.ULID, caller.IsAdmin)
+	callerIsOwner := caller.owns(in.Repo)
 	if f.Invalid != nil {
 		switch {
 		case f.ScriptInvalid() && (!callerIsOwner || !in.ScriptFix || ContributorReview(in.Review)):
@@ -585,9 +607,9 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 		st.PolicyFileChange = touches
 	}
 	st.Lane = in.Review != nil && refs.IsLaneKey(in.Review.BranchName)
-	if st.PolicyFileChange && (st.UnknownPusher || !HasActiveOwnerLGTM(in.LGTMs, in.Repo, authors)) {
+	if st.PolicyFileChange && (st.UnknownPusher || !HasActiveOwnerLGTM(in.LGTMs, in.Repo, in.OrgMembers, authors)) {
 		st.OwnerLGTMNeeded = true
-		st.Unmeetable = st.UnknownPusher || !hasOtherOwner(in.Repo, authors)
+		st.Unmeetable = st.UnknownPusher || !hasOtherOwner(in.Repo, in.OrgMembers, authors)
 	}
 	switch {
 	case len(st.Unmet) > 0:
@@ -622,7 +644,7 @@ func ContributorReview(rev *store.Review) bool {
 // called only for an owner who is not a site admin under a script in
 // force; nil there, or a run that fails, is no bypass.
 func Bypasses(f File, rec *registry.Repo, caller *Approver, script func() (policyscript.Result, error)) bool {
-	if f.Unavailable != nil || caller == nil || !IsRepoOwner(rec, caller.ULID, caller.IsAdmin) {
+	if f.Unavailable != nil || !caller.owns(rec) {
 		return false
 	}
 	if caller.IsAdmin || !f.HasScript() {
@@ -638,7 +660,7 @@ func Bypasses(f File, rec *registry.Repo, caller *Approver, script func() (polic
 // counts reports whether the policy counts ulid's LGTM on in.Repo: a
 // writer or owner of the repo, or a member of the org that owns it.
 func (in ApprovalInput) counts(ulid string) bool {
-	return isWriterOrOwnerULID(in.Repo, ulid) || (ulid != "" && containsULID(in.OrgMembers, ulid))
+	return isWriterOrOwnerULID(in.Repo, ulid) || orgRoleOf(in.OrgMembers, ulid) != ""
 }
 
 var errNoChangedFiles = errors.New("changed files not provided")
@@ -671,8 +693,10 @@ func waitingReviewers(in ApprovalInput, authors []string) []string {
 }
 
 // hasOtherOwner reports whether the repo has an owner other than the
-// authors, someone who could give the review an owner's LGTM.
-func hasOtherOwner(rec *registry.Repo, authors []string) bool {
+// authors, someone who could give the review an owner's LGTM: its recorded
+// owner, an owner collaborator, or an owner or admin of its org among
+// orgMembers.
+func hasOtherOwner(rec *registry.Repo, orgMembers []registry.OrgMember, authors []string) bool {
 	if rec == nil {
 		return false
 	}
@@ -681,6 +705,11 @@ func hasOtherOwner(rec *registry.Repo, authors []string) bool {
 	}
 	for _, ulid := range rec.OwnerCollabs {
 		if ulid != "" && !containsULID(authors, ulid) {
+			return true
+		}
+	}
+	for _, m := range orgMembers {
+		if m.UserULID != "" && registry.OrgRoleOwnsRepos(m.Role) && !containsULID(authors, m.UserULID) {
 			return true
 		}
 	}

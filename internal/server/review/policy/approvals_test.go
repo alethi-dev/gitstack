@@ -341,6 +341,15 @@ func TestEvaluateApprovalsUnavailablePolicyBlocksEveryone(t *testing.T) {
 	}
 }
 
+// orgMembers lists ulids as plain members of the repo's org.
+func orgMembers(ulids ...string) []registry.OrgMember {
+	out := make([]registry.OrgMember, len(ulids))
+	for i, u := range ulids {
+		out[i] = registry.OrgMember{UserULID: u, Role: registry.OrgRoleMember}
+	}
+	return out
+}
+
 func TestApprovalStatusRuleDetail(t *testing.T) {
 	if d := (ApprovalStatus{Code: CodeOwnersApproval, Needed: 2, Rule: "a/**"}).Details(); d["lgtm_rule"] != "a/**" {
 		t.Fatalf("Details = %v", d)
@@ -356,13 +365,13 @@ func TestApprovers(t *testing.T) {
 		t.Errorf("Approvers = %v; want %v", got, want)
 	}
 	dup := &registry.Repo{OwnerULID: "o", OwnerCollabs: []string{"o", "b"}, WriteCollabs: []string{"b", ""}}
-	if got := Approvers(dup, []string{"m", "b", "o", ""}); !reflect.DeepEqual(got, []string{"o", "b", "m"}) {
+	if got := Approvers(dup, orgMembers("m", "b", "o", "")); !reflect.DeepEqual(got, []string{"o", "b", "m"}) {
 		t.Errorf("Approvers with repeats = %v; want [o b m]", got)
 	}
-	if got := Approvers(nil, []string{"m"}); got != nil {
+	if got := Approvers(nil, orgMembers("m")); got != nil {
 		t.Errorf("Approvers(nil) = %v; want nil", got)
 	}
-	in := ApprovalInput{Repo: approvalsRepo, OrgMembers: []string{"m1"}}
+	in := ApprovalInput{Repo: approvalsRepo, OrgMembers: orgMembers("m1")}
 	for _, ulid := range Approvers(approvalsRepo, in.OrgMembers) {
 		if !in.counts(ulid) {
 			t.Errorf("%s is listed but its LGTM would not count", ulid)

@@ -18,24 +18,34 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
-// IsRepoOwner reports whether a caller has owner/admin authority on rec.
-func IsRepoOwner(rec *registry.Repo, callerULID string, callerIsSiteAdmin bool) bool {
-	if rec == nil || callerULID == "" {
+// IsRepoOwner reports whether u owns rec: a site admin, rec's recorded
+// owner, an owner collaborator, or an owner or admin of the org that owns
+// rec (u.OrgMemberships, which the caller loads with u). Every question of
+// the landing policy and the land rights about whether someone owns a repo
+// is answered by ownsRepo: here for a signed-in user, and through the
+// org's member list (OrgApprovers) for anyone else.
+func IsRepoOwner(rec *registry.Repo, u *users.User) bool {
+	return ApproverOf(u).owns(rec)
+}
+
+// ownsRepo is the rule for who owns rec: its recorded owner, an owner
+// collaborator, or someone whose role in the org that owns rec (orgRole,
+// "" for none) is owner or admin. Site admin is not an owner grant; the
+// callers that let a site admin act as one say so.
+func ownsRepo(rec *registry.Repo, ulid, orgRole string) bool {
+	if rec == nil || ulid == "" {
 		return false
 	}
-	if callerIsSiteAdmin || callerULID == rec.OwnerULID {
-		return true
-	}
-	return containsULID(rec.OwnerCollabs, callerULID)
+	return ulid == rec.OwnerULID || containsULID(rec.OwnerCollabs, ulid) || registry.OrgRoleOwnsRepos(orgRole)
 }
 
 // CanLandReview implements the repo role rule for landing an individual
 // review: owners can land anyone's review; writers can land their own.
-func CanLandReview(rec *registry.Repo, rev *store.Review, callerULID string, callerIsSiteAdmin bool, callerCanWrite bool) bool {
-	if rec == nil || rev == nil || callerULID == "" || !callerCanWrite {
+func CanLandReview(rec *registry.Repo, rev *store.Review, u *users.User, callerCanWrite bool) bool {
+	if rec == nil || rev == nil || u == nil || u.ULID == "" || !callerCanWrite {
 		return false
 	}
-	if IsRepoOwner(rec, callerULID, callerIsSiteAdmin) {
+	if IsRepoOwner(rec, u) {
 		return true
 	}
 	// A contributor's lane is landed by a maintainer, never its author (who has
@@ -44,18 +54,20 @@ func CanLandReview(rec *registry.Repo, rev *store.Review, callerULID string, cal
 	if refs.IsLaneKey(rev.BranchName) {
 		return true
 	}
-	return rev.AuthorULID == callerULID
+	return rev.AuthorULID == u.ULID
 }
 
 // HasActiveOwnerLGTM reports whether state has an active LGTM from a repo
 // owner who is none of the review's authors (ReviewAuthors). This is
 // required for changes to the landing policy files (OwnerControlledPaths).
-func HasActiveOwnerLGTM(state map[string]projection.LGTM, rec *registry.Repo, authors []string) bool {
+// orgMembers are the members of the org that owns rec (OrgApprovers), whose
+// owners and admins own it.
+func HasActiveOwnerLGTM(state map[string]projection.LGTM, rec *registry.Repo, orgMembers []registry.OrgMember, authors []string) bool {
 	for reviewer, l := range state {
 		if containsULID(authors, reviewer) || l.Status != "active" {
 			continue
 		}
-		if isOwnerULID(rec, reviewer) {
+		if isOwnerULID(rec, orgMembers, reviewer) {
 			return true
 		}
 	}
@@ -68,35 +80,41 @@ func HasActiveOwnerLGTM(state map[string]projection.LGTM, rec *registry.Repo, au
 // of the org that owns rec, nil for a personal repo). A review's author is
 // among them but never counts on their own review. Site admin is not an
 // approver grant, so it puts no one here.
-func Approvers(rec *registry.Repo, orgMembers []string) []string {
+func Approvers(rec *registry.Repo, orgMembers []registry.OrgMember) []string {
 	if rec == nil {
 		return nil
 	}
 	var out []string
 	seen := map[string]bool{"": true}
-	for _, list := range [][]string{{rec.OwnerULID}, rec.OwnerCollabs, rec.WriteCollabs, orgMembers} {
-		for _, ulid := range list {
-			if !seen[ulid] {
-				seen[ulid] = true
-				out = append(out, ulid)
-			}
+	add := func(ulid string) {
+		if !seen[ulid] {
+			seen[ulid] = true
+			out = append(out, ulid)
 		}
+	}
+	for _, list := range [][]string{{rec.OwnerULID}, rec.OwnerCollabs, rec.WriteCollabs} {
+		for _, ulid := range list {
+			add(ulid)
+		}
+	}
+	for _, m := range orgMembers {
+		add(m.UserULID)
 	}
 	return out
 }
 
 // OrgApprovers lists the members of the org that owns rec whose LGTM the
-// approval policy counts (ApprovalInput.OrgMembers): every member, whatever
-// their org role, whose account exists and is not disabled. Any org role
-// grants write on the org's repos (authz.CanWrite), and the policy counts a
-// writer's LGTM. Org roles do not make anyone a repo owner here: owner
-// LGTMs and the owner bypass stay with the repo's owner and owner
-// collaborators (IsRepoOwner). A personal repo's namespace is never an org
-// handle, so it lists no one. listMembers is the org membership store's
-// ListByOrg; with it or us nil, no one is listed. The members' accounts
-// are read in one query (users.Store.ByULIDs), however many there are; if
-// that read fails, no member is listed, as a failed read of each did.
-func OrgApprovers(ctx context.Context, rec *registry.Repo, listMembers func(ctx context.Context, orgHandle string) []registry.OrgMember, us users.Store) []string {
+// approval policy counts (ApprovalInput.OrgMembers), each with their org
+// role: every member whose account exists and is not disabled. Any org
+// role grants write on the org's repos (authz.CanWrite), and the policy
+// counts a writer's LGTM; an owner or admin of the org also owns its repos
+// (ownsRepo), so their LGTM is an owner's. A personal repo's namespace is
+// never an org handle, so it lists no one. listMembers is the org
+// membership store's ListByOrg; with it or us nil, no one is listed. The
+// members' accounts are read in one query (users.Store.ByULIDs), however
+// many there are; if that read fails, no member is listed, as a failed
+// read of each did.
+func OrgApprovers(ctx context.Context, rec *registry.Repo, listMembers func(ctx context.Context, orgHandle string) []registry.OrgMember, us users.Store) []registry.OrgMember {
 	if rec == nil || listMembers == nil || us == nil {
 		return nil
 	}
@@ -115,29 +133,48 @@ func OrgApprovers(ctx context.Context, rec *registry.Repo, listMembers func(ctx 
 		log.WarnContext(ctx, "approval policy: read org members' accounts", "org", rec.Namespace, "err", err)
 		return nil
 	}
-	var out []string
-	for _, ulid := range ulids {
-		if u := accounts[ulid]; u != nil && !u.Disabled {
-			out = append(out, ulid)
+	var out []registry.OrgMember
+	for _, m := range members {
+		if u := accounts[m.UserULID]; m.UserULID != "" && u != nil && !u.Disabled {
+			out = append(out, m)
 		}
 	}
 	return out
 }
 
+// OrgMembersKey is orgMembers as a string, each member's ULID and role, for
+// a cache key: a role change changes it, as an owner's LGTM may then count.
+func OrgMembersKey(orgMembers []registry.OrgMember) string {
+	parts := make([]string, len(orgMembers))
+	for i, m := range orgMembers {
+		parts[i] = m.UserULID + ":" + m.Role
+	}
+	return strings.Join(parts, ",")
+}
+
+// orgRoleOf is ulid's role in orgMembers, "" when they are not listed.
+func orgRoleOf(orgMembers []registry.OrgMember, ulid string) string {
+	for _, m := range orgMembers {
+		if m.UserULID == ulid && ulid != "" {
+			return m.Role
+		}
+	}
+	return ""
+}
+
 // isWriterOrOwnerULID reports whether rec grants ulid write or owner. An
 // org member's write comes from the org instead (ApprovalInput.counts).
 func isWriterOrOwnerULID(rec *registry.Repo, ulid string) bool {
-	if isOwnerULID(rec, ulid) {
+	if ownsRepo(rec, ulid, "") {
 		return true
 	}
 	return rec != nil && containsULID(rec.WriteCollabs, ulid)
 }
 
-func isOwnerULID(rec *registry.Repo, ulid string) bool {
-	if rec == nil || ulid == "" {
-		return false
-	}
-	return ulid == rec.OwnerULID || containsULID(rec.OwnerCollabs, ulid)
+// isOwnerULID reports whether ulid owns rec, reading their org role from
+// orgMembers (OrgApprovers).
+func isOwnerULID(rec *registry.Repo, orgMembers []registry.OrgMember, ulid string) bool {
+	return ownsRepo(rec, ulid, orgRoleOf(orgMembers, ulid))
 }
 
 // OwnerControlledPaths are the files only a repo owner may change: a

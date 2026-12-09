@@ -25,7 +25,8 @@ import (
 //     stack exists already (only its owner opens one, newLaneRefusal);
 //   - any other ref (refs/heads/*, refs/tags/*, an owner manifest) needs
 //     write, and deleting a tag needs owner access (reviewpolicy.IsRepoOwner:
-//     the owner, an owner collaborator or a site admin);
+//     the owner, an owner collaborator, an owner or admin of the repo's org,
+//     or a site admin);
 //   - private repos have no lanes, for writers either;
 //   - a lane push passes the repo's vouch gate (vouch.Gate), when its
 //     policy has a [vouch] table.
@@ -79,7 +80,7 @@ func (c *Callbacks) refAccess(ctx context.Context, ns, name string, req gitserve
 		if refusal := newLaneRefusal(req); refusal != nil {
 			return refusal
 		}
-		if len(req.TagDeletes) > 0 && !reviewpolicy.IsRepoOwner(rec, u.ULID, u.IsAdmin) {
+		if len(req.TagDeletes) > 0 && !reviewpolicy.IsRepoOwner(rec, u) {
 			return refuse("tag_delete_owner", fmt.Sprintf(
 				"remote: error: tag_delete_owner: deleting a tag (%s) needs owner access on %s/%s; writers can create tags, not delete them\n",
 				strings.TrimPrefix(req.TagDeletes[0], "refs/tags/"), ns, name))

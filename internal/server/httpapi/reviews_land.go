@@ -378,7 +378,7 @@ func writeLandErr(ctx context.Context, w http.ResponseWriter, e *landing.LandErr
 }
 
 func canSkipChecks(rec *registry.Repo, caller *users.User) bool {
-	return caller != nil && reviewpolicy.IsRepoOwner(rec, caller.ULID, caller.IsAdmin)
+	return caller != nil && reviewpolicy.IsRepoOwner(rec, caller)
 }
 
 // landApprovals is what the approval rule needs beyond the plan: the
@@ -389,7 +389,7 @@ func canSkipChecks(rec *registry.Repo, caller *users.User) bool {
 type landApprovals struct {
 	File       reviewpolicy.File
 	Resolve    func(entry string) (ulid, handle string, ok bool)
-	OrgMembers []string
+	OrgMembers []registry.OrgMember
 	PRAuthors  *reviewpolicy.PRAuthors
 	Facts      map[string]gitserver.LandingReview
 	// Scripts collects, by review id, each judged review's policy.star
@@ -430,9 +430,9 @@ func validateLandPolicy(ctx context.Context, repoRec *registry.Repo, plan *landi
 	if repoRec == nil || plan == nil || caller == nil || !authz.CanWrite(caller, repoRec) {
 		return &landing.LandErr{Status: 403, Code: "forbidden", Msg: "write access required to land reviews"}
 	}
-	approver := &reviewpolicy.Approver{ULID: caller.ULID, IsAdmin: caller.IsAdmin}
+	approver := reviewpolicy.ApproverOf(caller)
 	for _, rev := range plan.Landing {
-		if !reviewpolicy.CanLandReview(repoRec, rev, caller.ULID, caller.IsAdmin, authz.CanWrite(caller, repoRec)) {
+		if !reviewpolicy.CanLandReview(repoRec, rev, caller, authz.CanWrite(caller, repoRec)) {
 			return &landing.LandErr{Status: 403, Code: "forbidden", Msg: "writers may only land their own reviews",
 				Details: map[string]any{"review_id": rev.ReviewID}}
 		}

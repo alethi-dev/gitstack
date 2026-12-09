@@ -112,11 +112,7 @@ func isOrgMember(u *users.User, r *registry.Repo) bool {
 }
 
 // isOrgAdmin reports whether u's org role also carries admin on the org's
-// repos: only the stored owner/admin roles do.
+// repos: only the stored owner/admin roles do (registry.OrgRoleOwnsRepos).
 func isOrgAdmin(u *users.User, r *registry.Repo) bool {
-	switch orgRole(u, r) {
-	case registry.OrgRoleOwner, registry.OrgRoleAdmin:
-		return true
-	}
-	return false
+	return registry.OrgRoleOwnsRepos(orgRole(u, r))
 }

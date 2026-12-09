@@ -74,7 +74,7 @@ type Deps struct {
 	// orgApprovers is reviewpolicy.OrgApprovers for the review's repo, as
 	// GetReview read it once for the capabilities, the approval verdicts
 	// and the cache key. Nil outside GetReview: orgMembers reads it then.
-	orgApprovers *[]string
+	orgApprovers *[]registry.OrgMember
 	// touches is the snapshot's TouchesConfig: which reviews change an
 	// owner-controlled .gitstack file.
 	touches map[string]bool
@@ -203,7 +203,7 @@ func (d Deps) reviewAuthors(r *store.Review) []string {
 
 // orgMembers is the members of rec's org whose LGTM the approval policy
 // counts: the list GetReview read, else read now.
-func (d Deps) orgMembers(ctx context.Context, rec *registry.Repo) []string {
+func (d Deps) orgMembers(ctx context.Context, rec *registry.Repo) []registry.OrgMember {
 	if d.orgApprovers != nil {
 		return *d.orgApprovers
 	}

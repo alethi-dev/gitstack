@@ -124,7 +124,7 @@ func (s *Server) handleBranchesManifestGet(w http.ResponseWriter, r *http.Reques
 		rev := &bm.Reviews[i]
 		state := states[i]
 		if rev.Status == store.StatusOpen {
-			mayLand := user != nil && reviewpolicy.CanLandReview(repoRec, rev, user.ULID, user.IsAdmin, authz.CanWrite(user, repoRec))
+			mayLand := user != nil && reviewpolicy.CanLandReview(repoRec, rev, user, authz.CanWrite(user, repoRec))
 			reviews[i].MayLand = &mayLand
 		}
 		if state.State != checkpolicy.StateDisabled {
@@ -270,13 +270,13 @@ func callerApprover(r *http.Request) *reviewpolicy.Approver {
 	if u == nil {
 		return nil
 	}
-	return &reviewpolicy.Approver{ULID: u.ULID, IsAdmin: u.IsAdmin}
+	return reviewpolicy.ApproverOf(u)
 }
 
 // orgApprovers lists the members of the org that owns repoRec whose LGTM
 // the approval policy counts (reviewpolicy.OrgApprovers); nil for a
 // personal repo, or when the server has no org membership store.
-func (s *Server) orgApprovers(ctx context.Context, repoRec *registry.Repo) []string {
+func (s *Server) orgApprovers(ctx context.Context, repoRec *registry.Repo) []registry.OrgMember {
 	if s.orgMembers == nil {
 		return nil
 	}
@@ -390,7 +390,7 @@ func (s *Server) usersResolver(ctx context.Context, named []string) func(string)
 // reviewsScripts; the zero value reads the owner-controlled-file check
 // itself and runs no script). nil, logged, when it cannot be evaluated:
 // the row shows it as unknown.
-func (s *Server) apiApprovalFor(ctx context.Context, repoRec *registry.Repo, policyFile reviewpolicy.File, orgMembers []string, caller *reviewpolicy.Approver, rev *store.Review, lgtms map[string]projection.LGTM, prAuthors []string, rs reviewScript) *apiApproval {
+func (s *Server) apiApprovalFor(ctx context.Context, repoRec *registry.Repo, policyFile reviewpolicy.File, orgMembers []registry.OrgMember, caller *reviewpolicy.Approver, rev *store.Review, lgtms map[string]projection.LGTM, prAuthors []string, rs reviewScript) *apiApproval {
 	touches := rs.touches
 	if touches == nil {
 		touches = s.onceTouches(ctx, repoRec, rev)

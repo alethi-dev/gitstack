@@ -35,7 +35,7 @@ import (
 // the land rv is judged in changes policy.star
 // (reviewpolicy.ApprovalInput.ScriptFix).
 func factsApproval(rec *registry.Repo, facts *repoFacts, lgtm map[string]map[string]projection.LGTM,
-	resolve func(string) (string, string, bool), orgMembers []string, prAuthors map[string][]string,
+	resolve func(string) (string, string, bool), orgMembers []registry.OrgMember, prAuthors map[string][]string,
 	scripts scriptsOf, rv *store.Review, caller *reviewpolicy.Approver, scriptFix bool) reviewpolicy.ApprovalStatus {
 	touches := facts != nil && facts.TouchesPolicy[rv.ReviewID]
 	fns := scripts.of(rv)
@@ -241,7 +241,7 @@ func (s *Server) reviewLoader(repo gitserver.RepoID) func(ctx context.Context, r
 // orgApprovers lists the members of the org that owns rec whose LGTM the
 // approval policy counts (reviewpolicy.OrgApprovers); nil for a personal
 // repo, or when the server has no org membership store.
-func (s *Server) orgApprovers(ctx context.Context, rec *registry.Repo) []string {
+func (s *Server) orgApprovers(ctx context.Context, rec *registry.Repo) []registry.OrgMember {
 	if s.opts.OrgMembers == nil {
 		return nil
 	}

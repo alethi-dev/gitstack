@@ -79,10 +79,10 @@ func (s *Server) prMergeGate(ctx context.Context, rec *registry.Repo, caller *us
 		Checks:    func(rev *store.Review) reviewpolicy.CheckReader { return s.ScriptCheckReader(ctx, rec, rev) },
 		PRAuthors: reviewpolicy.NewPRAuthors(s.users), Facts: map[string]gitserver.LandingReview{rev.ReviewID: facts},
 		Scripts: map[string]func() (policyscript.Result, error){}, ScriptFix: landFixesScript([]gitserver.LandingReview{facts})}
-	if lerr := approvalLandErr(ctx, rec, &rev, ap, &reviewpolicy.Approver{ULID: caller.ULID, IsAdmin: caller.IsAdmin}); lerr != nil {
+	if lerr := approvalLandErr(ctx, rec, &rev, ap, reviewpolicy.ApproverOf(caller)); lerr != nil {
 		return "", lerr
 	}
-	ls, lerr := landScriptOf(policyFile, ap, gitserver.LandPlan{Reviews: []gitserver.LandingReview{facts}}, reviewpolicy.IsRepoOwner(rec, caller.ULID, caller.IsAdmin))
+	ls, lerr := landScriptOf(policyFile, ap, gitserver.LandPlan{Reviews: []gitserver.LandingReview{facts}}, reviewpolicy.IsRepoOwner(rec, caller))
 	if lerr != nil {
 		return "", lerr
 	}

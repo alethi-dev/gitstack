@@ -144,26 +144,51 @@ func TestLandApprovalPolicyOrgRequestedMember(t *testing.T) {
 	}
 }
 
-// Org roles never stand in for the repo owner: an org admin's LGTM does
-// not meet the owner LGTM a policy change needs, and an org admin does not
-// land past the policy. The repo's recorded owner does both.
-func TestLandApprovalPolicyOrgRolesAreNotOwners(t *testing.T) {
+// An org owner or admin owns the org's repos: an org admin's LGTM meets
+// the owner LGTM a policy change needs, which a plain member's does not;
+// an org admin lands past the policy (the owner bypass) and lands other
+// people's reviews, which a plain member may not.
+func TestLandApprovalPolicyOrgOwnersAreRepoOwners(t *testing.T) {
 	t.Parallel()
 	f := newOrgApprovalFixture(t, star("lgtms(1)"))
-	id := f.review(t, f.bob, true)
-	seedLGTM(t, f.bare, id, f.eve.ULID)
-	status, ref := f.land(t, id, bobToken)
-	if status != http.StatusConflict || ref.Code != "owners_approval_required" {
-		t.Fatalf("policy change with an org admin's LGTM = %d %+v; want 409 owners_approval_required", status, ref)
+	byMember := f.review(t, f.bob, true)
+	if status, ref := f.land(t, byMember, bobToken); status != http.StatusConflict || ref.Code != "owners_approval_required" {
+		t.Fatalf("a member's policy change with no LGTM = %d %+v; want 409 owners_approval_required", status, ref)
 	}
-	seedLGTM(t, f.bare, id, f.alice.ULID)
-	if status, ref := f.land(t, id, bobToken); status != http.StatusOK {
-		t.Fatalf("policy change with the owner's LGTM = %d %+v; want 200", status, ref)
+	seedLGTM(t, f.bare, byMember, f.eve.ULID)
+	if status, ref := f.land(t, byMember, bobToken); status != http.StatusOK {
+		t.Fatalf("a member's policy change with an org admin's LGTM = %d %+v; want 200", status, ref)
 	}
 
-	own := f.review(t, f.eve, false)
-	if status, ref := f.land(t, own, eveToken); status != http.StatusConflict || ref.Code != "no_lgtm" {
-		t.Fatalf("org admin's own unapproved review = %d %+v; want 409 no_lgtm (no owner bypass)", status, ref)
+	// The policy is lgtms(2) now.
+	byAdmin := f.review(t, f.eve, false)
+	if status, ref := f.land(t, byAdmin, bobToken); status != http.StatusForbidden {
+		t.Fatalf("a member landing an org admin's review = %d %+v; want 403", status, ref)
+	}
+	if status, ref := f.land(t, byAdmin, eveToken); status != http.StatusOK {
+		t.Fatalf("org admin landing their own unapproved review = %d %+v; want 200 (owner bypass)", status, ref)
+	}
+	other := f.review(t, f.bob, false)
+	if status, ref := f.land(t, other, eveToken); status != http.StatusOK {
+		t.Fatalf("org admin landing a member's unapproved review = %d %+v; want 200 (owner bypass)", status, ref)
+	}
+}
+
+// Under OWNERS_BYPASS = False an org admin's LGTM meets lgtms(1, by =
+// OWNERS); a plain member's does not.
+func TestLandApprovalPolicyOrgAdminMeetsOwnersRule(t *testing.T) {
+	t.Parallel()
+	needsOwnersBypass(t)
+	f := newOrgApprovalFixture(t, starStrict("lgtms(1, by = OWNERS)"))
+	byAdmin := f.review(t, f.eve, false)
+	seedLGTM(t, f.bare, byAdmin, f.bob.ULID)
+	if status, ref := f.land(t, byAdmin, eveToken); status != http.StatusConflict || ref.Code != "owners_approval_required" {
+		t.Fatalf("a member's LGTM = %d %+v; want 409 owners_approval_required", status, ref)
+	}
+	id := f.review(t, f.bob, false)
+	seedLGTM(t, f.bare, id, f.eve.ULID)
+	if status, ref := f.land(t, id, bobToken); status != http.StatusOK {
+		t.Fatalf("an org admin's LGTM under lgtms(1, by = OWNERS) = %d %+v; want 200", status, ref)
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
+	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/projection"
@@ -232,7 +233,7 @@ func TestEvaluateDashboardRepoCountsOrgMembers(t *testing.T) {
 	if _, stacks := evaluateDashboardRepo(bob, st, qhandle, queueNow); stacks[0].Ready || stacks[0].Approved != 0 {
 		t.Fatalf("no org members = %+v; want carol's LGTM not counted", stacks[0])
 	}
-	st.OrgMembers = []string{qCarol}
+	st.OrgMembers = []registry.OrgMember{{UserULID: qCarol, Role: registry.OrgRoleMember}}
 	if _, stacks := evaluateDashboardRepo(bob, st, qhandle, queueNow); !stacks[0].Ready || stacks[0].Approved != 1 {
 		t.Fatalf("carol an org member = %+v; want ready and approved", stacks[0])
 	}

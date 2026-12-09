@@ -371,7 +371,7 @@ func (s *Server) lgtmNeedsOwner(ctx context.Context, repoRec *registry.Repo, rev
 	if err != nil || !touchesOwners {
 		return false, err
 	}
-	return caller == nil || !reviewpolicy.IsRepoOwner(repoRec, authorULID, caller.IsAdmin), nil
+	return caller == nil || !reviewpolicy.IsRepoOwner(repoRec, caller), nil
 }
 
 // apiRefusal is a client error a shared helper hands back for its caller

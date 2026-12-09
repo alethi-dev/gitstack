@@ -37,7 +37,7 @@ func (s *Server) handleRepoPull(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad_request", "invalid JSON")
 		return
 	}
-	if caller := ctxUser(r); req.AcceptOwnerFiles && (caller == nil || !reviewpolicy.IsRepoOwner(repoRec, caller.ULID, caller.IsAdmin)) {
+	if caller := ctxUser(r); req.AcceptOwnerFiles && (caller == nil || !reviewpolicy.IsRepoOwner(repoRec, caller)) {
 		writeErr(w, 403, "owner_required", "only a repo owner can accept changes to owner-controlled .gitstack files")
 		return
 	}

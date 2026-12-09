@@ -127,7 +127,7 @@ func (s *Server) markLGTMs(ctx context.Context, rec *registry.Repo, agg *aggrega
 		return
 	}
 	// The org's members as the aggregate read them, on this request.
-	var members []string
+	var members []registry.OrgMember
 	if agg.OrgApprovers != nil {
 		members = *agg.OrgApprovers
 	} else {

@@ -61,11 +61,11 @@ func (orgUsers) ByHandle(ctx context.Context, h string) (*users.User, bool) {
 	return orgUsers{}.ByULID(ctx, h)
 }
 
-// TestOrgApprovers: every org member with a live account, whatever their
+// TestOrgApprovers: every org member with a live account, with their
 // role; no one for a personal repo or without the stores.
 func TestOrgApprovers(t *testing.T) {
 	got := OrgApprovers(context.Background(), orgRepo, listAcme, orgUsers{})
-	want := []string{"creator", "lead", "admin", "m1", "m2"}
+	want := acmeMembers[:5]
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("OrgApprovers = %v; want %v (disabled and deleted members left out)", got, want)
 	}
@@ -87,8 +87,9 @@ func TestOrgApprovers(t *testing.T) {
 // On an org repo an org member's LGTM counts like a write collaborator's:
 // toward lgtms(n), as a requested reviewer under reviewers(), and toward
 // who could still approve.
-// It never stands in for an owner's LGTM, org owners and admins included,
-// and it never lets the author approve their own review.
+// An org owner's or admin's LGTM is a repo owner's: it meets OWNERS and the
+// owner LGTM a policy change needs. A plain member's never does, and no
+// LGTM lets the author approve their own review.
 func TestEvaluateApprovalsOrgMembers(t *testing.T) {
 	members := OrgApprovers(context.Background(), orgRepo, listAcme, orgUsers{})
 	one, two, strict := minFile(t, 1, false), minFile(t, 2, false), minFile(t, 1, true)
@@ -97,7 +98,7 @@ func TestEvaluateApprovalsOrgMembers(t *testing.T) {
 	for _, tt := range []struct {
 		name       string
 		file       File
-		orgMembers []string
+		orgMembers []registry.OrgMember
 		author     string
 		lgtms      []string
 		requested  []string
@@ -121,10 +122,16 @@ func TestEvaluateApprovalsOrgMembers(t *testing.T) {
 		{name: "requested member approved", file: strict, orgMembers: members, author: "m2", lgtms: []string{"m1"}, requested: []string{"m1"}, have: 1},
 		{name: "requested outsider and disabled member skipped", file: strict, orgMembers: members, author: "m2", lgtms: []string{"m1"}, requested: []string{"outsider", "gone"}, have: 1},
 		{name: "two short a member", file: two, orgMembers: members, author: "m2", lgtms: []string{"m1"}, have: 1, code: CodeNoLGTM},
-		{name: "OWNERS: org owner and admin are not repo owners", file: owners, orgMembers: members, author: "m2", lgtms: []string{"lead", "admin"}, code: CodeOwnersApproval, ownerNeed: true},
+		{name: "OWNERS: an org owner's LGTM", file: owners, orgMembers: members, author: "m2", lgtms: []string{"lead"}, have: 1},
+		{name: "OWNERS: an org admin's LGTM", file: owners, orgMembers: members, author: "m2", lgtms: []string{"admin"}, have: 1},
+		{name: "OWNERS: a member's LGTM", file: owners, orgMembers: members, author: "m2", lgtms: []string{"m1"}, code: CodeOwnersApproval, ownerNeed: true},
 		{name: "OWNERS: the creator's LGTM", file: owners, orgMembers: members, author: "m2", lgtms: []string{"creator"}, have: 1},
-		{name: "OWNERS on the creator's review: no other owner", file: owners, orgMembers: members, author: "creator", lgtms: []string{"lead"}, code: CodeOwnersApproval, ownerNeed: true, unmeetable: true},
-		{name: "policy change: members do not stand in for an owner", file: one, orgMembers: members, author: "m2", lgtms: []string{"lead", "admin"}, touches: true, have: 2, code: CodeOwnersApproval, ownerNeed: true},
+		{name: "OWNERS on the creator's review: an org owner approves", file: owners, orgMembers: members, author: "creator", lgtms: []string{"lead"}, have: 1},
+		{name: "OWNERS on an org owner's review: the other owners remain", file: owners, orgMembers: members, author: "lead", lgtms: []string{"m1"}, code: CodeOwnersApproval, ownerNeed: true},
+		{name: "OWNERS without the member list: only the creator owns it", file: owners, author: "creator", lgtms: []string{"lead"}, code: CodeOwnersApproval, ownerNeed: true, unmeetable: true},
+		{name: "policy change: an org admin's LGTM is an owner's", file: one, orgMembers: members, author: "m2", lgtms: []string{"admin"}, touches: true, have: 1},
+		{name: "policy change: an org owner's LGTM is an owner's", file: one, orgMembers: members, author: "m2", lgtms: []string{"lead"}, touches: true, have: 1},
+		{name: "policy change: a member does not stand in for an owner", file: one, orgMembers: members, author: "m2", lgtms: []string{"m1"}, touches: true, have: 1, code: CodeOwnersApproval, ownerNeed: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			rev := &store.Review{ReviewID: "R1", AuthorULID: tt.author, ReviewerULIDs: tt.requested}
@@ -143,15 +150,53 @@ func TestEvaluateApprovalsOrgMembers(t *testing.T) {
 	}
 }
 
-// Org roles grant no owner bypass: only the repo's owner (the creator) and
-// site admins land past the policy, as IsRepoOwner has it.
+// An org owner or admin owns the org's repos: they land past the policy
+// as the repo's recorded owner (the creator) does. A plain member does
+// not, nor does an owner of another org.
 func TestBypassesOrgRoles(t *testing.T) {
 	for _, tt := range []struct {
 		caller string
+		roles  map[string]string
 		want   bool
-	}{{"creator", true}, {"lead", false}, {"admin", false}, {"m1", false}} {
-		if got := Bypasses(DefaultFile(), orgRepo, &Approver{ULID: tt.caller}, nil); got != tt.want {
+	}{
+		{"creator", map[string]string{"acme": registry.OrgRoleMember}, true},
+		{"lead", map[string]string{"acme": registry.OrgRoleOwner}, true},
+		{"admin", map[string]string{"acme": registry.OrgRoleAdmin}, true},
+		{"m1", map[string]string{"acme": registry.OrgRoleMember}, false},
+		{"other", map[string]string{"globex": registry.OrgRoleOwner}, false},
+	} {
+		if got := Bypasses(DefaultFile(), orgRepo, &Approver{ULID: tt.caller, OrgRoles: tt.roles}, nil); got != tt.want {
 			t.Errorf("%s: Bypasses = %v; want %v", tt.caller, got, tt.want)
+		}
+	}
+}
+
+// IsRepoOwner: a site admin, the recorded owner, an owner collaborator,
+// and an owner or admin of the org that owns the repo. A plain member, a
+// writer, an owner of another org and someone signed out are not.
+func TestIsRepoOwner(t *testing.T) {
+	rec := &registry.Repo{Namespace: "acme", Name: "app", OwnerULID: "creator", OwnerCollabs: []string{"oc"}, WriteCollabs: []string{"w"}}
+	personal := &registry.Repo{Namespace: "creator", Name: "app", OwnerULID: "creator"}
+	for _, tt := range []struct {
+		name string
+		rec  *registry.Repo
+		u    *users.User
+		want bool
+	}{
+		{"site admin", rec, &users.User{ULID: "root", IsAdmin: true}, true},
+		{"recorded owner", rec, &users.User{ULID: "creator"}, true},
+		{"owner collaborator", rec, &users.User{ULID: "oc"}, true},
+		{"org owner", rec, &users.User{ULID: "lead", OrgMemberships: map[string]string{"acme": registry.OrgRoleOwner}}, true},
+		{"org admin", rec, &users.User{ULID: "admin", OrgMemberships: map[string]string{"acme": registry.OrgRoleAdmin}}, true},
+		{"org member", rec, &users.User{ULID: "m1", OrgMemberships: map[string]string{"acme": registry.OrgRoleMember}}, false},
+		{"write collaborator", rec, &users.User{ULID: "w"}, false},
+		{"owner of another org", rec, &users.User{ULID: "x", OrgMemberships: map[string]string{"globex": registry.OrgRoleOwner}}, false},
+		{"personal repo ignores org roles", personal, &users.User{ULID: "lead", OrgMemberships: map[string]string{"acme": registry.OrgRoleOwner}}, false},
+		{"signed out", rec, nil, false},
+		{"no repo", nil, &users.User{ULID: "creator"}, false},
+	} {
+		if got := IsRepoOwner(tt.rec, tt.u); got != tt.want {
+			t.Errorf("%s: IsRepoOwner = %v; want %v", tt.name, got, tt.want)
 		}
 	}
 }

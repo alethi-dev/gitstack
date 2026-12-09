@@ -156,7 +156,7 @@ func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *u
 	// With a policy.star, the checks and the CLA come from the landing
 	// reviews' results (landScriptOf), the CLA's blob read here at the
 	// base the land builds on.
-	ls, lerr := landScriptOf(policyFile, ap, plan, lander != nil && reviewpolicy.IsRepoOwner(rec, lander.ULID, lander.IsAdmin))
+	ls, lerr := landScriptOf(policyFile, ap, plan, lander != nil && reviewpolicy.IsRepoOwner(rec, lander))
 	if lerr != nil {
 		return lerr
 	}

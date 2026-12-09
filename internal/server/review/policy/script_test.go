@@ -38,7 +38,7 @@ func TestEvaluateApprovalsScript(t *testing.T) {
 		reqs      string
 		lgtms     map[string]projection.LGTM
 		requested []string
-		org       []string
+		org       []registry.OrgMember
 		touches   bool
 		files     []string
 		code      string
@@ -57,7 +57,7 @@ func TestEvaluateApprovalsScript(t *testing.T) {
 		{name: "lgtms(1), a reader's", reqs: "lgtms(1)", lgtms: map[string]projection.LGTM{"rd": lg("")}, code: CodeNoLGTM, missing: []string{"needs an LGTM"}, needed: 1},
 		{name: "lgtms(1), withdrawn", reqs: "lgtms(1)", lgtms: map[string]projection.LGTM{"w1": {Status: "withdrawn"}}, code: CodeNoLGTM, missing: []string{"needs an LGTM"}, needed: 1},
 		{name: "lgtms(1), a system LGTM", reqs: "lgtms(1)", lgtms: map[string]projection.LGTM{"w1": lg("system")}, code: CodeNoLGTM, missing: []string{"needs an LGTM"}, needed: 1},
-		{name: "lgtms(1), an org member's", reqs: "lgtms(1)", lgtms: map[string]projection.LGTM{"om": lg("")}, org: []string{"om"}, have: 1, needed: 1},
+		{name: "lgtms(1), an org member's", reqs: "lgtms(1)", lgtms: map[string]projection.LGTM{"om": lg("")}, org: orgMembers("om"), have: 1, needed: 1},
 		{name: "lgtms(2), one", reqs: "lgtms(2)", lgtms: map[string]projection.LGTM{"w1": lg("")}, code: CodeNoLGTM, missing: []string{"needs 1 more LGTM (1 of 2)"}, have: 1, needed: 2},
 		{name: "lgtms(0) asks nothing", reqs: "lgtms(0)"},
 

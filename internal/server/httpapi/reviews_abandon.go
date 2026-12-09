@@ -178,5 +178,5 @@ func (s *Server) openStackOf(ctx context.Context, repoRec *registry.Repo, review
 // callerOwnsRepo reports whether u owns the repo (an owner, an owner
 // collaborator, or a site admin).
 func callerOwnsRepo(rec *registry.Repo, u *users.User) bool {
-	return u != nil && reviewpolicy.IsRepoOwner(rec, u.ULID, u.IsAdmin)
+	return u != nil && reviewpolicy.IsRepoOwner(rec, u)
 }
