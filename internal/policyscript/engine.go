@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
 
 	"go.starlark.net/resolve"
@@ -40,6 +42,8 @@ type Program struct {
 	ownersBypass         *bool
 	agentsBypass         *bool
 	prints               []string
+	// groups are the named group()s of the top level, by name.
+	groups []Group
 }
 
 // bypassName is the top-level constant that turns the owner bypass on or
@@ -92,6 +96,7 @@ func Compile(src []byte) (*Program, error) {
 	if p.agentsBypass, err = boolConstant(file, globals, agentsBypassName); err != nil {
 		return nil, err
 	}
+	p.groups = topGroups(globals)
 	return p, nil
 }
 
@@ -197,7 +202,8 @@ func (p *Program) Run(ctx context.Context, in Input) (Result, error) {
 	// A failed run reports no pending checks: there is no verdict to be
 	// provisional, and what it read may be over the limits.
 	pending := reportable(checks.pendingNames(), reqs)
-	if e := bound(p.label(), reqs, pending); e != nil {
+	groups := namedGroups(p.groups, reqs)
+	if e := bound(p.label(), reqs, pending, groups); e != nil {
 		fn := p.review
 		if fn == nil {
 			fn = p.always
@@ -209,6 +215,7 @@ func (p *Program) Run(ctx context.Context, in Input) (Result, error) {
 		res.Requirements = reqs
 	}
 	res.Pending = pending
+	res.Groups = groups
 	if p.ownersBypass != nil {
 		res.OwnersBypass = new(*p.ownersBypass)
 	}
@@ -246,7 +253,7 @@ func (p *Program) RunPush(ctx context.Context, in PushInput) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	if e := bound("push(p)", reqs, nil); e != nil {
+	if e := bound("push(p)", reqs, nil, nil); e != nil {
 		e.Pos = posString(p.push.Position())
 		return res, e
 	}
@@ -482,5 +489,41 @@ func reportable(pending []string, reqs []Requirement) []string {
 	if len(out) == 0 {
 		return nil
 	}
+	return out
+}
+
+// topGroups are the named group()s globals holds, in name order of their
+// group names, each name once (the first global, by global name, wins).
+func topGroups(globals starlark.StringDict) []Group {
+	var out []Group
+	for _, k := range globals.Keys() {
+		g, ok := globals[k].(*groupValue)
+		if !ok || g.g.Name == "" || slices.ContainsFunc(out, func(o Group) bool { return o.Name == g.g.Name }) {
+			continue
+		}
+		out = append(out, Group{Name: g.g.Name, Handles: append([]string(nil), g.g.Handles...)})
+	}
+	slices.SortFunc(out, func(a, b Group) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+// namedGroups are top and the named groups reqs use, nested ones
+// included, each name once (top's first), in name order.
+func namedGroups(top []Group, reqs []Requirement) []Group {
+	out := cloneGroups(top)
+	var walk func([]Requirement)
+	walk = func(rs []Requirement) {
+		for _, r := range rs {
+			for _, g := range r.By {
+				if g.Builtin != "" || g.Name == "" || slices.ContainsFunc(out, func(o Group) bool { return o.Name == g.Name }) {
+					continue
+				}
+				out = append(out, Group{Name: g.Name, Handles: append([]string(nil), g.Handles...)})
+			}
+			walk(r.Children)
+		}
+	}
+	walk(reqs)
+	slices.SortFunc(out, func(a, b Group) int { return strings.Compare(a.Name, b.Name) })
 	return out
 }

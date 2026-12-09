@@ -13,6 +13,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/checks"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
@@ -262,7 +263,8 @@ func evaluateDashboardRepo(viewer *users.User, st dashboardRepoState, handleOf f
 				if approvalNoteText == "" {
 					approvalNoteText = rv.ReviewID + ": " + approvals[i].Summary()
 					approvalShort = approvalStatusShort(approvals[i])
-					waitingOn = pendingReviewers(rv, st.authors(rv), st.LGTM[rv.ReviewID], st.ResolveUser, handleOf)
+					waitingOn = append(pendingReviewers(rv, st.authors(rv), st.LGTM[rv.ReviewID], st.ResolveUser, handleOf),
+						pendingGroups(st, rv)...)
 				}
 			}
 			if at := reviewLatestAt(rv); at.After(latestAt) {
@@ -454,7 +456,7 @@ func reviewerQueueItem(viewer *users.User, st dashboardRepoState, rv *store.Revi
 	mine, hasMine := state[viewer.ULID]
 	latest := reviewLatestNum(rv)
 	switch {
-	case isRequestedReviewer(rv, viewer) && (!hasMine || mine.Status != "active"):
+	case (isRequestedReviewer(rv, viewer) && (!hasMine || mine.Status != "active")) || groupWaitsOnViewer(st, rv, viewer):
 		item.Reason = reasonRequested
 		item.Detail = "from " + queueAuthor(rv, handleOf) + " · " + approvedLabel
 		item.Action = "Review " + rv.ReviewID
@@ -519,6 +521,47 @@ func pendingReviewers(rv *store.Review, authors []string, lgtms map[string]proje
 		}
 		seen[id] = true
 		out = append(out, handle)
+	}
+	return out
+}
+
+// requestedGroups judges the groups rv requests (reviewpolicy.GroupRequests),
+// their members read from its policy.star run when the base has one.
+func requestedGroups(st dashboardRepoState, rv *store.Review) []reviewpolicy.GroupRequest {
+	if len(rv.ReviewerGroups) == 0 {
+		return nil
+	}
+	var groups []policyscript.Group
+	if fn := st.Scripts.of(rv).Script; fn != nil {
+		if res, err := fn(); err == nil {
+			groups = res.Groups
+		}
+	}
+	gin := reviewpolicy.GroupsInput{Repo: st.Rec, OrgMembers: st.OrgMembers, Resolve: st.ResolveUser, Groups: groups}
+	return reviewpolicy.GroupRequests(gin, rv, st.LGTM[rv.ReviewID], st.authors(rv))
+}
+
+// groupWaitsOnViewer reports whether a group rv requests waits on viewer,
+// one of its members who could meet it: every member has the review in
+// their queue until one member's LGTM meets the request, and again once a
+// content patchset clears that LGTM.
+func groupWaitsOnViewer(st dashboardRepoState, rv *store.Review, viewer *users.User) bool {
+	for _, g := range requestedGroups(st, rv) {
+		if g.Waits() && slices.Contains(g.Eligible, viewer.ULID) {
+			return true
+		}
+	}
+	return false
+}
+
+// pendingGroups names the groups rv requests that no member's LGTM has
+// met yet.
+func pendingGroups(st dashboardRepoState, rv *store.Review) []string {
+	var out []string
+	for _, g := range requestedGroups(st, rv) {
+		if g.Waits() {
+			out = append(out, g.Name)
+		}
 	}
 	return out
 }

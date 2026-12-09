@@ -1023,3 +1023,28 @@ func BenchmarkRunMemoHit(b *testing.B) {
 		})
 	}
 }
+
+// TestResultGroups: a run lists every named group the script defines at
+// its top level, used or not, and the named groups its requirements use;
+// a group with no name is not listed.
+func TestResultGroups(t *testing.T) {
+	src := `
+SEC = group("alice", "bob", name = "security")
+PAY = group("carol", name = "payments")
+ANON = group("dave")
+def review(r):
+    return [lgtms(1, by = SEC), any_of(lgtms(1, by = group("erin", name = "infra")), lgtms(1, by = ANON))]
+`
+	res := mustRun(t, src, Input{})
+	want := []Group{
+		{Name: "infra", Handles: []string{"erin"}},
+		{Name: "payments", Handles: []string{"carol"}},
+		{Name: "security", Handles: []string{"alice", "bob"}},
+	}
+	if !reflect.DeepEqual(res.Groups, want) {
+		t.Errorf("groups = %s, want %s", js(res.Groups), js(want))
+	}
+	if g, ok := res.NamedGroup("payments"); !ok || g.Handles[0] != "carol" {
+		t.Errorf("NamedGroup(payments) = %v, %v", g, ok)
+	}
+}

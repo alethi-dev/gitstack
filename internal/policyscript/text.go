@@ -47,10 +47,17 @@ func scriptTooLarge() *Error {
 // and pending is over the result limits, nil when it is within them.
 // pending is bounded as requirements are: a readable check is one the
 // script asked for.
-func bound(fn string, reqs []Requirement, pending []string) *Error {
+func bound(fn string, reqs []Requirement, pending []string, groups []Group) *Error {
 	var n, handles, text int
 	for _, p := range pending {
 		text += len(p)
+	}
+	for _, g := range groups {
+		text += len(g.Name)
+		handles += len(g.Handles)
+		for _, h := range g.Handles {
+			text += len(h)
+		}
 	}
 	var walk func([]Requirement)
 	walk = func(rs []Requirement) {
@@ -126,7 +133,7 @@ func unsafeTextRune(r rune) bool {
 // memoized or judged; src is the script, for the error's Line.
 func tidy(o Outcome, src []byte, fn string) Outcome {
 	o.Err = tidyErr(o.Err, src)
-	if e := bound(fn, o.Result.Requirements, o.Result.Pending); e != nil {
+	if e := bound(fn, o.Result.Requirements, o.Result.Pending, o.Result.Groups); e != nil {
 		return Outcome{Result: Result{Prints: o.Result.Prints}, Err: e}
 	}
 	tidyRequirements(o.Result.Requirements)

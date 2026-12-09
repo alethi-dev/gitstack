@@ -696,9 +696,12 @@ var errNoChangedFiles = errors.New("changed files not provided")
 
 // waitingReviewers lists the requested reviewers who can approve (a
 // writer, org member, or owner other than the authors) and have no active
-// LGTM. A reader, an unknown handle, or an author is skipped: they could
-// never approve, so they must not block the land forever.
-func waitingReviewers(in ApprovalInput, authors []string) []string {
+// LGTM, then the requested groups no member's LGTM has met, by name. A
+// reader, an unknown handle, or an author is skipped: they could never
+// approve, so they must not block the land forever. So is a group the
+// policy no longer defines, or one with no member who can approve.
+// groups are the named groups of the review's policy.star run.
+func waitingReviewers(in ApprovalInput, authors []string, groups []policyscript.Group) []string {
 	var waiting []string
 	seen := map[string]bool{}
 	for _, entry := range in.Review.ReviewerULIDs {
@@ -717,6 +720,12 @@ func waitingReviewers(in ApprovalInput, authors []string) []string {
 			handle = entry
 		}
 		waiting = append(waiting, handle)
+	}
+	gin := GroupsInput{Repo: in.Repo, OrgMembers: in.OrgMembers, Resolve: in.ResolveUser, Groups: groups}
+	for _, g := range GroupRequests(gin, in.Review, in.LGTMs, authors) {
+		if g.Waits() {
+			waiting = append(waiting, g.Name)
+		}
 	}
 	return waiting
 }

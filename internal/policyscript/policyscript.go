@@ -342,6 +342,21 @@ type Result struct {
 	// (the default, true). False takes the owner bypass and the
 	// skip-checks override from agent tokens.
 	AgentsBypass *bool `json:"agents_bypass,omitempty"`
+	// Groups are the named group()s the script defines at its top level
+	// and those its requirements use, each once by name, in name order:
+	// the groups a reviewer picker offers and a review can request. Empty
+	// for push(p).
+	Groups []Group `json:"groups,omitempty"`
+}
+
+// NamedGroup is the group of r named name; ok is false when it has none.
+func (r Result) NamedGroup(name string) (Group, bool) {
+	for _, g := range r.Groups {
+		if g.Name == name {
+			return g, true
+		}
+	}
+	return Group{}, false
 }
 
 // CheckResult is what the server holds for one per-review check of a
@@ -432,11 +447,25 @@ const (
 func (r Result) clone() Result {
 	out := Result{Prints: append([]string(nil), r.Prints...), Pending: append([]string(nil), r.Pending...)}
 	out.Requirements = cloneReqs(r.Requirements)
+	out.Groups = cloneGroups(r.Groups)
 	if r.OwnersBypass != nil {
 		out.OwnersBypass = new(*r.OwnersBypass)
 	}
 	if r.AgentsBypass != nil {
 		out.AgentsBypass = new(*r.AgentsBypass)
+	}
+	return out
+}
+
+// cloneGroups copies gs deeply; an empty list is nil.
+func cloneGroups(gs []Group) []Group {
+	if len(gs) == 0 {
+		return nil
+	}
+	out := make([]Group, len(gs))
+	for i, g := range gs {
+		out[i] = g
+		out[i].Handles = append([]string(nil), g.Handles...)
 	}
 	return out
 }

@@ -364,6 +364,32 @@ func TestEvaluateDashboardRepoQueueReasons(t *testing.T) {
 			wantStatus: []string{"you"},
 		},
 		{
+			name:   "review requested from a group the viewer is in",
+			viewer: alice,
+			state: func() dashboardRepoState {
+				rv := qreview("R5", "bobs", 1, qBob)
+				rv.ReviewerGroups = []string{"owners"}
+				return qstate(qrepo(), stackFacts{Branch: "bobs", Reviews: []*store.Review{rv}})
+			},
+			wantQueue:  []string{"requested|title R5|from bob · 0 of 1 approved|Review R5|/alice/site/reviews/R5"},
+			wantStatus: []string{"you"},
+		},
+		{
+			name:   "a group request a member met waits on no one",
+			viewer: alice,
+			state: func() dashboardRepoState {
+				rec := qrepo()
+				rec.OwnerCollabs = []string{qCarol}
+				rv := qreview("R5", "bobs", 1, qBob)
+				rv.ReviewerGroups = []string{"owners"}
+				st := qstate(rec, stackFacts{Branch: "bobs", Reviews: []*store.Review{rv}})
+				st.LGTM["R5"] = map[string]projection.LGTM{qCarol: qactive(1)}
+				return st
+			},
+			wantQueue:  nil,
+			wantStatus: []string{"ready"},
+		},
+		{
 			name:   "a reviewer added by handle (as gs review reviewers stores it)",
 			viewer: alice,
 			state: func() dashboardRepoState {

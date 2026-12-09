@@ -141,6 +141,8 @@ type scriptJudge struct {
 	selfApproved []string
 	// members caches custom groups' ULIDs by their handles.
 	members map[string][]string
+	// groups are the script's named groups, which a review can request.
+	groups []policyscript.Group
 	waiting []string
 	waited  bool
 }
@@ -185,7 +187,7 @@ func judgeScript(st ApprovalStatus, in ApprovalInput, res policyscript.Result, a
 			unmeetable: st.UnknownPusher || onlyAuthorsOwn(in.Repo, in.OrgMembers, in.OrgMembersUnread, authors),
 		})
 	}
-	j := &scriptJudge{in: in, authors: authors, unknownPusher: st.UnknownPusher, members: map[string][]string{},
+	j := &scriptJudge{in: in, authors: authors, unknownPusher: st.UnknownPusher, members: map[string][]string{}, groups: res.Groups,
 		agentOnly: AgentOnlyAuthors(in.Review, in.PRAuthors)}
 	maxN := 0
 	for i := range res.Requirements {
@@ -511,7 +513,7 @@ func (j *scriptJudge) waitingOn() []string {
 	if !j.waited {
 		j.waited = true
 		if j.in.Review != nil && !j.unknownPusher {
-			j.waiting = waitingReviewers(j.in, j.authors)
+			j.waiting = waitingReviewers(j.in, j.authors, j.groups)
 		}
 	}
 	return j.waiting
