@@ -92,6 +92,9 @@ def review(r):
 **Where it is read.** It is read from the review's base branch, like
 `policy.toml`. A top-level `OWNERS_BYPASS = False` stops repo owners landing
 past the script's requirements; without it they may (site admins always may).
+A top-level `AGENTS_BYPASS = False` stops agent tokens using that bypass or
+`skip_checks`, an owner's and a site admin's alike; without it an agent
+token may do whatever its account may.
 
 **The language.** Starlark as `go.starlark.net` runs it, plus `set()`: no
 `while`, no recursion, no `if` or `for` at the top level, no global
@@ -176,6 +179,18 @@ by the server, and each patchset records whether an agent pushed it. An
 agent's LGTM counts as its account's, so it meets `WRITERS` and `AGENTS` but
 not `HUMANS`, and an agent token of the author's own account never approves
 the author's review. `mage sandbox agent <handle>` mints one in the sandbox.
+
+**Self-approval.** `lgtms(n, by = HUMANS, self = True)` also counts an
+author's own LGTM when every content patchset of the review (not a server
+rebase, not an abandon's absorb) was pushed with that author's agent token
+and the LGTM's `client_kind` is not `agent` or `system`. One content
+patchset the author pushed with a person token ends it for that review; an
+author who is also the review's pull request author never gets it. `self`
+needs `HUMANS` in `by` (a script error otherwise), and a self requirement
+is never dropped as implied by a plain one. The verdict lists those
+accounts (`ApprovalStatus.SelfApproved`); the review page and `gs stack`
+mark the LGTM "self, agent-written". The design is
+[2026-12-08-agent-authored-reviews.md](../design/2026-12-08-agent-authored-reviews.md).
 
 **Verdicts.** Unmet requirements are ordered by code, `policy_blocked`,
 `owners_approval_required`, `no_lgtm`, `reviewers_pending`, and the first is
@@ -305,7 +320,8 @@ file without it. The rest of the script still applies (its `lgtms()`,
 checks and blocks), and writers may LGTM the change to meet it. The land is
 logged. Like the fix to a failing script, the only owner's land never
 covers a contributor's lane or a pull request's review, and automerge never
-lands this way. `gs stack` tells the owner
+lands this way; under `AGENTS_BYPASS = False` neither does the owner's agent
+token. `gs stack` tells the owner
 (`next: gs submit R3  (as the only owner, lands without another owner's LGTM)`).
 
 On a repo mirrored to GitHub, the default branch never takes a commit made on
@@ -340,7 +356,11 @@ What a review needs comes from `policy.star`'s `lgtms()`, `reviewers()`,
   a revising push clears them like any other.
 - A writer can land only their own reviews; an owner can land anyone's.
 - Site admins always bypass the approval policy, even under
-  `OWNERS_BYPASS = False`, so a repository can't lock itself out.
+  `OWNERS_BYPASS = False`, so a repository can't lock itself out. With an
+  agent token they bypass only while `AGENTS_BYPASS` is on.
+- Under `AGENTS_BYPASS = False` a land or pull request merge with an agent
+  token gets no bypass, and its `skip_checks` is refused
+  `agent_cannot_skip_checks` (403).
 - Automerge never gets the owner bypass. It lands only when every review
   meets the script's requirements and the owner LGTMs for policy files.
 - Under `OWNERS_BYPASS = False`, an owner's change to an owner-controlled

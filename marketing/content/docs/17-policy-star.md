@@ -240,7 +240,7 @@ checked, so `lgtms(1)` and `lgtms(2)` together need two.
 
 | Builtin | Met when |
 | --- | --- |
-| `lgtms(n, by = WRITERS, reason = "")` | `n` LGTMs (0 to 10) from reviewers in every group of `by`, the review's authors excluded. |
+| `lgtms(n, by = WRITERS, reason = "", self = False)` | `n` LGTMs (0 to 10) from reviewers in every group of `by`, the review's authors excluded unless `self = True` lets them in (see [Self-approval](#self-approval)). |
 | `reviewers(reason = "")` | Everyone requested on the review who can approve has LGTMed. |
 | `any_of(req, ..., reason = "")` | Any one of the nested requirements is met. |
 | `all_of(req, ..., reason = "")` | All of the nested requirements are met. |
@@ -252,6 +252,7 @@ checked, so `lgtms(1)` and `lgtms(2)` together need two.
 - `by` on `lgtms()` is a group or a list of groups; a reviewer must be in
   all of them. `by = [OWNERS, HUMANS]` is an owner approving with a
   person's token.
+- `self = True` needs `HUMANS` in `by`.
 - `any_of()` and `all_of()` nest only `lgtms`, `reviewers`, `any_of` and
   `all_of`. `check`, `signed`, `block` and `warn` go at the top level.
 - `signed()` can name only one file across a review's result.
@@ -296,7 +297,35 @@ not a list: combine groups with `by = [...]`.
 
 An agent's LGTM counts as its account's, so it meets `WRITERS` and
 `AGENTS` but not `HUMANS`. An agent token of the author's own account never
-approves the author's review.
+approves the author's review, `self = True` or not.
+
+## Self-approval
+
+A review an agent pushes with your agent token is yours: you are its
+author, so your own LGTM doesn't count on it, and working alone you need
+a second reviewer or the owner bypass to land it. `self = True` counts it
+when the review is your agent's work:
+
+- every patchset that changed the review's content was pushed with an
+  agent token of yours, and
+- you gave the LGTM with a person's token: the web, or `gs` logged in
+  without `--agent`.
+
+A content push of your own, with a person's token, ends it for that
+review for good: from then on it needs someone else's LGTM. A server
+rebase isn't a push of yours. Like every LGTM, yours must be on the
+review's latest patchset, and a change to the review's content resets it.
+
+```starlark
+def review(r):
+    # Your agent's work needs your LGTM or anyone else's; your own work
+    # needs someone else's.
+    return [lgtms(1, by = HUMANS, self = True)]
+```
+
+The review page lists such an LGTM as "dana (self, agent-written)", and
+`gs stack` says `approved by dana (self, agent-written)` under the row,
+so a later reader can see that no second person approved it.
 
 ## Owner bypass
 
@@ -330,6 +359,30 @@ OWNERS_BYPASS = False  # owners need the same LGTMs as everyone
 
 def review(r):
     return [lgtms(1)]
+```
+
+## Agent bypass
+
+`AGENTS_BYPASS` is a top-level constant too. With `AGENTS_BYPASS = True`,
+or when the script doesn't set it, an agent token lands past the rules and
+skips required checks wherever its account may: an owner's agent under the
+owner bypass, a site admin's always. `AGENTS_BYPASS = False` holds every
+agent token to the script:
+
+- an owner's or site admin's agent needs the same LGTMs as anyone's;
+- the only owner's agent can't land their change to `policy.star`,
+  `policy.toml` or the `signed()` file without another owner's LGTM;
+- `gs submit --skip-checks` with an agent token is refused
+  `agent_cannot_skip_checks`.
+
+The person keeps all of these with their own token. Pair it with `self = True`
+so an agent's work still lands once its person approves it:
+
+```starlark
+AGENTS_BYPASS = False  # agents land only what the policy approves
+
+def review(r):
+    return [lgtms(1, by = HUMANS, self = True)]
 ```
 
 ## Provisional verdicts
@@ -460,7 +513,8 @@ in `gs policy check`:
 | `review(r) is not defined` | The file defines neither `review(r)` nor `always(r)`. |
 | `review must take one parameter, review(r)` | A function with the wrong parameters; the same for `always(r)` and `push(p)`. |
 | `review must be a function, got int` | The name is taken by something else. |
-| `OWNERS_BYPASS must be True or False, got string` | `OWNERS_BYPASS = "false"`. |
+| `OWNERS_BYPASS must be True or False, got string` | `OWNERS_BYPASS = "false"`; the same for `AGENTS_BYPASS`. |
+| `lgtms: self = True needs HUMANS in by` | `self = True` with a `by` that leaves out `HUMANS`. |
 | `load is not supported in policy.star` | A `load()` statement. |
 | `the file is over the limit of 256 KiB` | The file is too large. |
 | `review(r) must return a list of requirements or None, got string` | A bad return value. |

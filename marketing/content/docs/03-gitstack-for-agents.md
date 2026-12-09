@@ -113,9 +113,12 @@ What the agent token changes:
 - **Its LGTMs are an agent's.** They count for `AGENTS` and `WRITERS`,
   never for `HUMANS`.
 - **It is still your account.** The reviews it opens are yours, so your
-  own LGTM doesn't count on them, as on any review you wrote. Someone else
-  with write access approves them. If you own the repository, the agent can
-  land what you can land.
+  own LGTM doesn't count on them, as on any review you wrote, unless the
+  policy says `self = True` (see
+  [Approve your agent's work yourself](#approve-your-agents-work-yourself)).
+  Otherwise someone else with write access approves them. If you own the
+  repository, the agent can land what you can land, unless the policy sets
+  `AGENTS_BYPASS = False`.
 
 The token shows under **Devices** in your settings with an **Agent** tag,
 and **Revoke** there signs out that one token. `gs logout` revokes every
@@ -287,34 +290,49 @@ An agent's review reads `needs an LGTM (agent change)` in `gs stack`
 until someone approves it with a person's token. An agent's LGTM counts
 toward `lgtms(1)` but never toward the second rule. The person has to be
 someone else with write access, since the agent's reviews are authored by
-your account. To ask for a person on every review, whoever pushed it,
-return `lgtms(1, by = HUMANS)` alone.
+your account; the next recipe lets it be you. To ask for a person on every
+review, whoever pushed it, return `lgtms(1, by = HUMANS)` alone.
 
 A repository without a policy offers a version of this as the **Agents**
 starting policy, under **Landing policy** in its settings, with **Open as
 review** to propose it.
 
+### Approve your agent's work yourself
+
+Working alone, no one else can approve your agent's reviews. `self = True`
+lets your own LGTM count on them, given with your own login (the web, or
+gs under your profile), never with the agent's token:
+
+```starlark
+def review(r):
+    return [lgtms(1, by = HUMANS, self = True)]
+```
+
+Your LGTM counts while every change to the review's content came from one
+of your agent tokens. Push a change to it yourself and the review needs
+someone else from then on, since part of it is now yours. Like any LGTM,
+it must be on the latest patchset, and a later change to the review
+resets it. `gs stack` shows `approved by dana (self, agent-written)` under
+the row, and the review page marks the LGTM the same way.
+
 ### Hold owners to it too
 
 By default a repository owner may land past the policy's LGTMs and
-blocks. An agent token on an owner's account is that owner, so it can
-too. `OWNERS_BYPASS = False` holds owners, and their agents, to the
-rules:
+blocks, and skip required checks with `gs submit --skip-checks`. An agent
+token on an owner's account can do both. `AGENTS_BYPASS = False` takes
+them away from agent tokens and leaves them to you:
 
 ```starlark
-OWNERS_BYPASS = False
+AGENTS_BYPASS = False
 
 def review(r):
-    reqs = [lgtms(1)]
-    if r.agent:
-        reqs.append(lgtms(1, by = HUMANS, reason = "agent change"))
-    return reqs
+    return [lgtms(1, by = HUMANS, self = True)]
 ```
 
-If you are the only person with write access, no one else can give that
-LGTM. Keep the bypass on instead and land your agent's reviews yourself,
-as `gs stack` suggests with
-`next: gs submit R12  (as owner, lands without the approval)`.
+Under this policy your agent lands a review only once you have approved
+it, and its `--skip-checks` is refused `agent_cannot_skip_checks`. You
+keep the bypass under your own login. `OWNERS_BYPASS = False` goes
+further and holds owners themselves to the rules, agents included.
 
 ### Owners approve sensitive paths
 

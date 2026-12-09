@@ -54,6 +54,7 @@ across multiple handlers — the row says *when* the code fires.
 | `unauthorized`  | 401    | Missing or invalid bearer token / basic auth.                              | —                      |
 | `forbidden`     | 403    | Authenticated reader lacking write or admin permission for the repo / op. Callers who cannot read a private repo get `not_found` instead, so 403 always implies the repo exists. | —                      |
 | `checks_override_forbidden` | 403 | A non-owner attempted to bypass required checks while landing or merging a pull request (`skip_checks`). | — |
+| `agent_cannot_skip_checks` | 403 | An agent token asked to bypass required checks (`skip_checks`) under a base-branch `policy.star` that sets `AGENTS_BYPASS = False`. Its person may, with their own token. | `review_id`, `required_action` |
 | `owner_required` | 403 | A non-owner asked a GitHub pull to accept changes to owner-controlled `.gitstack` files (`accept_owner_files`). | — |
 | `owners_approval_required` | 403 | Non-owner attempted to LGTM a review that changes an owner-controlled file (`.gitstack/policy.toml` or `.gitstack/policy.star`). | —                      |
 
@@ -240,7 +241,7 @@ an unknown `encoding`, over 1000 files) and `forbidden` (a reader):
 | `addressee_no_active_lgtm`        | 400    | request_re_review specifies an addressee who never LGTM'd or has withdrawn.           | `{addressee}` |
 | `no_lgtm_to_withdraw`             | 400    | Withdraw called when the caller has no active LGTM on this review.                    | —       |
 | `nothing_to_lgtm`                 | 409    | `reviews/{id}/lgtm_stack` called when the stack has no review the caller may LGTM (the capability `stack_lgtm_ids` is empty): each is their own, already has their LGTM, or needs an owner's. | —       |
-| `lgtm_outdated`                   | 409    | An LGTM names a patchset that a later patchset replaced with new code (a `fast_forward` or `force_push` patchset, which resets LGTMs). Only repos whose review data is in Postgres check it. The message names both patchsets. It refuses the whole submit bundle, comments and resolves sent with the LGTM included. | —       |
+| `lgtm_outdated`                   | 409    | An LGTM names a patchset that a later patchset replaced with new code (a `fast_forward` or `force_push` patchset, which resets LGTMs). The message names both patchsets. It refuses the whole submit bundle, comments and resolves sent with the LGTM included. | —       |
 | `invalid_lgtm_op`                 | 400    | An `lgtm_given` or `lgtm_withdrawn` op is malformed, or a submit with a verdict names a `view_patchset` below 1 ("view_patchset must be 1 or more for a verdict"), or the review has no patchset to approve yet. | —       |
 
 ### Pull request reviews

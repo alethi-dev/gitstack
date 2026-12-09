@@ -353,6 +353,22 @@ together meet both. While neither is met, the review lists only "needs an
 LGTM (agent change)": a person's LGTM meets both. To require two people,
 write `lgtms(2, by = HUMANS)`.
 
+### Approve your own agent's work
+
+Your agent's reviews are authored by your account, so your LGTM doesn't
+count on them. Working alone, `self = True` lets it, while what you write
+by hand still needs someone else:
+
+```starlark
+def review(r):
+    return [lgtms(1, by = HUMANS, self = True)]
+```
+
+Your LGTM counts when every content patchset came from one of your agent
+tokens and you gave it with a person's token. Push a change to the review
+yourself and it needs another person from then on. See
+[Self-approval](/docs/policy-star#self-approval).
+
 ### An agent review that relaxes the rules
 
 An agent can review each change and report what it found as a check. Here
@@ -634,6 +650,23 @@ script's other rules still apply, so under the example above someone else
 still has to LGTM the change. In an organization, its owners and admins are
 repo owners too, so if the org has an owner or admin besides you, the change
 needs their LGTM.
+
+### Agents follow the rules too
+
+An owner's agent token lands past the rules and skips checks as the owner
+does. `AGENTS_BYPASS = False` takes both away from agent tokens, and the
+only owner's land of their own policy change with them, and leaves them to
+the person:
+
+```starlark
+AGENTS_BYPASS = False
+
+def review(r):
+    return [lgtms(1, by = HUMANS, self = True)]
+```
+
+The agent lands once you approve its review, and `gs submit
+--skip-checks` from its token is refused `agent_cannot_skip_checks`.
 
 ## Changing the policy in a review
 

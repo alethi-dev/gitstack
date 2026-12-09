@@ -298,7 +298,9 @@ def review(r):
 - With it `False`, a land or a verdict for an agent token is judged as
   automerge's is: an owner's or site admin's agent gets no bypass of the
   approval rules or of `issue_required`, and `gs stack` and the review
-  page do not offer it the bypass.
+  page do not offer it the bypass. Nor does it get the only owner's
+  waiver on their own change to an owner-controlled file
+  (`ApprovalStatus.SoleOwnerFix`), which is an owner's like the bypass.
 - With it `False`, `--skip-checks` with an agent token is refused as
   `403 agent_cannot_skip_checks`. The refusal comes where the land reads
   the policy (`landPlanGate`), since the earlier gate
@@ -330,8 +332,8 @@ profile away from places where agents run unattended.
 
 ### What people see
 
-- **Review page.** A self-approval reads "dana (self, agent-written)" in
-  the people panel's approval line
+- **Review page.** A self-approval reads "LGTM on patch 3 (self,
+  agent-written)" beside dana in the people panel
   (`ui/widgets/action-panel/people.ts`), so a later reader can see that
   no second person approved the review.
 - **`gs stack`.** A review whose approval rests on a self-approval says
