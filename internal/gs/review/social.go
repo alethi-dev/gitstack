@@ -191,11 +191,36 @@ func runLGTM(ctx context.Context, c *client, opts Options) error {
 	if opts.Patchset > 0 {
 		body["view_patchset"] = opts.Patchset
 	}
-	if err := c.do(ctx, "POST", "/repos/"+opts.RepoName+"/reviews/"+opts.ReviewID+"/submit", body, nil); err != nil {
+	var out struct {
+		LGTM *struct {
+			Counts bool   `json:"counts"`
+			Reason string `json:"reason"`
+		} `json:"lgtm"`
+	}
+	if err := c.do(ctx, "POST", "/repos/"+opts.RepoName+"/reviews/"+opts.ReviewID+"/submit", body, &out); err != nil {
 		return err
 	}
-	fmt.Fprintf(opts.Stdout, "approved %s\n", opts.ReviewID)
+	note := ""
+	if out.LGTM != nil && !out.LGTM.Counts {
+		note = " (" + uncountedLGTM(out.LGTM.Reason) + ")"
+	}
+	fmt.Fprintf(opts.Stdout, "approved %s%s\n", opts.ReviewID, note)
 	return nil
+}
+
+// uncountedLGTM says that an LGTM the server recorded does not count
+// toward landing, and why. Anyone who can read a public repo may LGTM;
+// only a writer's or owner's LGTM counts, and none on a pull request
+// whose pusher the server can't tell.
+func uncountedLGTM(reason string) string {
+	const msg = "doesn't count toward landing"
+	switch reason {
+	case "no_write":
+		return msg + ": you have read access"
+	case "unknown_pusher":
+		return msg + ": no one can tell who pushed this pull request"
+	}
+	return msg
 }
 
 // runLGTMStack approves every review of opts.ReviewID's stack the caller

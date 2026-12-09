@@ -261,3 +261,37 @@ func TestFormatLandResultMirrorStates(t *testing.T) {
 		t.Errorf("pending output missing hint:\n%s", got)
 	}
 }
+
+// An LGTM the landing policy does not count says so, and why; one that
+// counts, or an answer from a server too old to say, is a plain approved.
+func TestRunLGTMSaysWhenItDoesNotCount(t *testing.T) {
+	for _, tt := range []struct {
+		name, body, want string
+	}{
+		{"reader", `{"review_id":"R5","lgtm":{"counts":false,"reason":"no_write"}}`,
+			"approved R5 (doesn't count toward landing: you have read access)\n"},
+		{"pull request", `{"review_id":"R5","lgtm":{"counts":false,"reason":"unknown_pusher"}}`,
+			"approved R5 (doesn't count toward landing: no one can tell who pushed this pull request)\n"},
+		{"reason gs does not know", `{"review_id":"R5","lgtm":{"counts":false,"reason":"something_new"}}`,
+			"approved R5 (doesn't count toward landing)\n"},
+		{"writer", `{"review_id":"R5","lgtm":{"counts":true}}`, "approved R5\n"},
+		{"older server", `{"review_id":"R5"}`, "approved R5\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.HandleFunc("/api/v1/repos/demo/reviews/R5/submit", func(w http.ResponseWriter, r *http.Request) {
+				w.Write([]byte(tt.body))
+			})
+			cfg, _ := newStub(t, mux)
+			var out bytes.Buffer
+			if err := Run(context.Background(), cfg, Options{
+				RepoName: "demo", LGTM: true, ReviewID: "R5", Stdout: &out,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if got := out.String(); got != tt.want {
+				t.Errorf("stdout = %q; want %q", got, tt.want)
+			}
+		})
+	}
+}

@@ -18,6 +18,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo"
+	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
 	"github.com/alethi-dev/gitstack/internal/server/review/ops"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
@@ -263,7 +264,51 @@ func (s *Server) handleReviewsSubmit(w http.ResponseWriter, r *http.Request) {
 		"resolves": len(req.Resolves),
 	})
 	mutationPhase(ctx, "aggregate")
-	writeAggregateResponse(w, r, s, repoRec.Namespace, repoRec.Name, reviewID, 200)
+	if lgtmOpID == "" {
+		writeAggregateResponse(w, r, s, repoRec.Namespace, repoRec.Name, reviewID, 200)
+		return
+	}
+	writeAggregateResponseAs(w, r, s, repoRec.Namespace, repoRec.Name, reviewID, 200, func(a *aggregate.Aggregate) any {
+		return reviewsSubmitResp{Aggregate: a, LGTM: submittedLGTM(a, authorULID)}
+	})
+}
+
+// reviewsSubmitResp is a submit's answer when it gives an LGTM: the
+// review's aggregate, as every review mutation answers, plus whether the
+// landing policy counts the LGTM.
+type reviewsSubmitResp struct {
+	*aggregate.Aggregate
+	LGTM *submitLGTM `json:"lgtm,omitempty"`
+}
+
+// submitLGTM says whether the landing policy counts the LGTM a submit
+// gave. Anyone who can read a public repo may LGTM its reviews; the LGTM
+// shows on the review but counts only from a writer or owner, and none
+// counts on a pull request whose pusher is unknown. Reason says which:
+// "no_write" or "unknown_pusher"; "" when it counts.
+type submitLGTM struct {
+	Counts bool   `json:"counts"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// submittedLGTM reads whether a counts the LGTM giver just gave, from
+// the marks the aggregate's LGTMs carry (markLGTMs); nil when a holds no
+// LGTM of theirs (a hidden account's).
+func submittedLGTM(a *aggregate.Aggregate, giver string) *submitLGTM {
+	for _, l := range a.LGTMs {
+		if l.Reviewer.ULID != giver {
+			continue
+		}
+		switch {
+		case !l.NonMember:
+			return &submitLGTM{Counts: true}
+		case a.Approval != nil && a.Approval.UnknownPusher:
+			return &submitLGTM{Reason: "unknown_pusher"}
+		default:
+			return &submitLGTM{Reason: "no_write"}
+		}
+	}
+	return nil
 }
 
 // resolveOldSideAnchors fills in commit_sha on each new comment's old-side

@@ -2146,6 +2146,9 @@
           "created_at": "\u003ctime\u003e",
           "default_merge_kind": "squash",
           "deletions": 0,
+          "lgtm": {
+            "counts": true
+          },
           "lgtms": [
             {
               "client_kind": "human",
@@ -2897,6 +2900,9 @@
           "created_at": "\u003ctime\u003e",
           "default_merge_kind": "squash",
           "deletions": 0,
+          "lgtm": {
+            "counts": true
+          },
           "lgtms": [
             {
               "client_kind": "human",
@@ -3254,6 +3260,9 @@
           "created_at": "\u003ctime\u003e",
           "default_merge_kind": "squash",
           "deletions": 0,
+          "lgtm": {
+            "counts": true
+          },
           "lgtms": [
             {
               "client_kind": "human",
@@ -3749,6 +3758,9 @@
           "created_at": "\u003ctime\u003e",
           "default_merge_kind": "squash",
           "deletions": 0,
+          "lgtm": {
+            "counts": true
+          },
           "lgtms": [
             {
               "client_kind": "human",
@@ -6067,6 +6079,9 @@
           "created_at": "\u003ctime\u003e",
           "default_merge_kind": "squash",
           "deletions": 0,
+          "lgtm": {
+            "counts": true
+          },
           "lgtms": [
             {
               "client_kind": "human",
@@ -6947,6 +6962,9 @@
           "created_at": "\u003ctime\u003e",
           "default_merge_kind": "squash",
           "deletions": 0,
+          "lgtm": {
+            "counts": true
+          },
           "lgtms": [
             {
               "client_kind": "human",
@@ -7987,6 +8005,9 @@
           "created_at": "\u003ctime\u003e",
           "default_merge_kind": "squash",
           "deletions": 0,
+          "lgtm": {
+            "counts": true
+          },
           "lgtms": [
             {
               "client_kind": "human",

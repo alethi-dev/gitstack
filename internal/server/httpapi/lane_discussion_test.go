@@ -525,3 +525,37 @@ func TestLaneStackURL(t *testing.T) {
 		t.Fatalf("lane stack URL = %q; want R3's review page", agg.Stack.URL)
 	}
 }
+
+// An LGTM's answer says whether the landing policy counts it, so a
+// non-member's gs review approve can say it does not and why.
+func TestSubmitLGTMSaysWhetherItCounts(t *testing.T) {
+	t.Parallel()
+	d := newLaneDiscussion(t)
+	lgtm := func(tok string) (int, map[string]any) {
+		res := doAuthPOST(t, d.ts, "/api/v1/repos/acme/site/reviews/R2/submit", `{"verdict":"lgtm","ops":[]}`, tok)
+		defer res.Body.Close()
+		var out struct {
+			LGTM map[string]any `json:"lgtm"`
+		}
+		if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
+			t.Fatal(err)
+		}
+		return res.StatusCode, out.LGTM
+	}
+	if status, got := lgtm(eveToken); status != http.StatusOK || got["counts"] != false || got["reason"] != "no_write" {
+		t.Errorf("non-member LGTM = %d %v; want counts false, reason no_write", status, got)
+	}
+	if status, got := lgtm(aliceToken); status != http.StatusOK || got["counts"] != true || got["reason"] != nil {
+		t.Errorf("owner LGTM = %d %v; want counts true, no reason", status, got)
+	}
+	if res := doAuthPOST(t, d.ts, "/api/v1/repos/acme/site/reviews/R2/submit", commentBody("01HY0000000000000000000C77"), aliceToken); res.StatusCode != http.StatusOK {
+		t.Fatalf("comment = %d", res.StatusCode)
+	} else {
+		var out map[string]any
+		_ = json.NewDecoder(res.Body).Decode(&out)
+		res.Body.Close()
+		if _, ok := out["lgtm"]; ok {
+			t.Errorf("a submit with no LGTM answers lgtm %v; want none", out["lgtm"])
+		}
+	}
+}
