@@ -322,6 +322,10 @@ func promoteUncoveredToReview(ctx context.Context, bare string, h *store.Handle,
 			PushedByULID: authorULID,
 		}},
 	}
+	// A new review starts from the stack's reviewer list.
+	if err := store.SeedReviewers(ctx, h, rec); err != nil {
+		return nil, "", err
+	}
 	m.Reviews = append(m.Reviews, manifest.ManifestRow{ReviewID: reviewID, TipSHA: seg.tipSHA})
 	m.BranchTip = seg.tipSHA
 	version, err := saveReviewWithManifest(ctx, h, bare, rec, branch, m, oldBlob)

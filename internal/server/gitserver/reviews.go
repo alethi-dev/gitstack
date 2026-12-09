@@ -42,6 +42,40 @@ type Reviews interface {
 	// ErrReviewNotFound when the review does not exist, a *Refusal
 	// (not_open) when it is not open in its stack.
 	SetReadyLine(ctx context.Context, req ReadyLineRequest) (ReadyLineResult, error)
+	// EditReviewers changes the requested reviewers of req.ReviewID's
+	// stack or of the review alone (store.EditReviewers), under the repo
+	// lock. ErrReviewNotFound when the review does not exist,
+	// store.ErrReviewNotOpen when it is not open in its stack, a
+	// *store.ErrRemoveRefused for a review-scope removal it may not make.
+	EditReviewers(ctx context.Context, req EditReviewersRequest) (EditReviewersResult, error)
+}
+
+// EditReviewersRequest is one change to requested reviewers
+// (store.ReviewerEdit), made on ReviewID as ActorULID. The app decides
+// who may remove reviewers from which review, since that takes the
+// review's policy: RemoveAny lets every removal through, and otherwise
+// only the reviews of MayRemoveOn lose reviewers; the rest are skipped
+// (stack scope) or refused (review scope).
+type EditReviewersRequest struct {
+	Repo        RepoID
+	ReviewID    string
+	ActorULID   string
+	Scope       string
+	Add, Remove []string
+	Spellings   map[string][]string
+	Reset       bool
+	RemoveAny   bool
+	MayRemoveOn []string
+}
+
+// EditReviewersResult is what an EditReviewers did: the records it
+// changed, the reviews it left as they were, each with why, and the
+// record of the review the change was made on.
+type EditReviewersResult struct {
+	Branch  string
+	Changed []ReviewRecord
+	Skipped []store.SkippedReviewer
+	Review  ReviewRecord
 }
 
 // ReadyLineRequest moves a stack's ready line to ReviewID: through it

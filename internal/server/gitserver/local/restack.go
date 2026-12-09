@@ -346,6 +346,10 @@ func (st *Stacks) SplitReview(ctx context.Context, req gitserver.SplitRequest) (
 			CreatedAt:        src.CreatedAt,
 			DefaultMergeKind: mergeKind,
 		}
+		// The review split off starts from the stack's reviewer list.
+		if err := store.SeedReviewers(ctx, w, newRec); err != nil {
+			return unitStep("reviewers", err)
+		}
 		if version, err = w.SaveReview(ctx, newRec, ""); err != nil {
 			return unitStep("save_new", err)
 		}

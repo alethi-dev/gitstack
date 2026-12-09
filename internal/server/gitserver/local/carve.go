@@ -123,6 +123,10 @@ func carveLocked(ctx context.Context, bare string, h *store.Handle, req gitserve
 			CreatedAt:        time.Now().UTC().Format(time.RFC3339),
 			DefaultMergeKind: mergeKind,
 		}
+		// A new review starts from the stack's reviewer list.
+		if err := store.SeedReviewers(ctx, w, rec); err != nil {
+			return unitStep("reviewers", err)
+		}
 		if version, err = w.SaveReview(ctx, rec, ""); err != nil {
 			return unitStep("save", err)
 		}

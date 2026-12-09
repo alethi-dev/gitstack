@@ -427,3 +427,74 @@ func newlyReady(stack []*store.Review, before, after string) []gitserver.ReviewR
 	}
 	return out
 }
+
+// EditReviewers implements gitserver.Reviews. The stack is read after the
+// catch-up, in manifest order, inside the unit of work that changes it, so
+// the records it saves compare on the versions it read.
+func (s *Server) EditReviewers(ctx context.Context, req gitserver.EditReviewersRequest) (_ gitserver.EditReviewersResult, err error) {
+	ctx, endSpan := tracing.Start(ctx, "gitserver.EditReviewers", attribute.String("repo", req.Repo.String()))
+	defer endSpan()
+	bare, err := s.path(req.Repo)
+	if err != nil {
+		return gitserver.EditReviewersResult{}, err
+	}
+	defer s.touchSize(req.Repo, bare)
+	var owed []gitserver.Event
+	defer func() { s.publishOwed(ctx, owed) }()
+	wl, err := lockRepo(ctx, req.Repo, bare)
+	if err != nil {
+		return gitserver.EditReviewersResult{}, err
+	}
+	defer endWrite(ctx, wl, &err)
+	ctx, bare = wl.Context(ctx), wl.Dir()
+	h, err := store.Open(ctx, store.Repo{ID: req.Repo.ID, Bare: bare})
+	if err != nil {
+		return gitserver.EditReviewersResult{}, err
+	}
+	defer h.Close()
+	rev, _, err := h.LoadReview(ctx, req.ReviewID)
+	if errors.Is(err, store.ErrNotFound) {
+		return gitserver.EditReviewersResult{}, gitserver.ErrReviewNotFound
+	}
+	if err != nil {
+		return gitserver.EditReviewersResult{}, err
+	}
+	if rev.Status != store.StatusOpen {
+		return gitserver.EditReviewersResult{}, store.ErrReviewNotOpen
+	}
+	branch := rev.BranchName
+	if owed, err = catchUpFirst(ctx, h, req.Repo, bare, "", branch); err != nil {
+		return gitserver.EditReviewersResult{}, catchUpRefusal(err)
+	}
+	edit := store.ReviewerEdit{
+		ReviewID: req.ReviewID, Scope: req.Scope, Add: req.Add, Remove: req.Remove,
+		Spellings: req.Spellings, Reset: req.Reset, ActorULID: req.ActorULID,
+	}
+	if !req.RemoveAny {
+		edit.MayRemove = func(r *store.Review) bool { return slices.Contains(req.MayRemoveOn, r.ReviewID) }
+	}
+	res := gitserver.EditReviewersResult{Branch: branch}
+	var out store.ReviewerEditResult
+	var stack []store.Record
+	if err := store.Apply(ctx, h, func(w store.Writer) error {
+		var err error
+		stack, _, err = store.OpenStackRecords(ctx, w, bare, req.Repo.String(), branch)
+		if err != nil {
+			return err
+		}
+		out, err = store.EditReviewers(ctx, w, stack, edit)
+		return err
+	}); err != nil {
+		return gitserver.EditReviewersResult{}, err
+	}
+	res.Skipped = out.Skipped
+	for _, r := range stack {
+		if slices.Contains(out.Changed, r.Review.ReviewID) {
+			res.Changed = append(res.Changed, gitserver.ReviewRecord{Review: *r.Review, Version: r.Version})
+		}
+		if r.Review.ReviewID == req.ReviewID {
+			res.Review = gitserver.ReviewRecord{Review: *r.Review, Version: r.Version}
+		}
+	}
+	return res, nil
+}
