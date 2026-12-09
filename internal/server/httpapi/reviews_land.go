@@ -49,6 +49,9 @@ func (s *Server) handleReviewsLand(w http.ResponseWriter, r *http.Request) {
 		// review on it (the web's "Delete branch" box).
 		DeleteBranch bool              `json:"delete_branch"`
 		ExpectedTips map[string]string `json:"expected_tips"`
+		// ConfirmCIFiles confirms the CI setup files a contributor's
+		// lane changes, when the land starts its CI (startLaneCI).
+		ConfirmCIFiles bool `json:"confirm_ci_files"`
 	}
 	// An empty body lands with the defaults, as it always has. A body that
 	// is not JSON is refused rather than read as empty: it could drop an
@@ -90,7 +93,8 @@ func (s *Server) handleReviewsLand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.landThroughEngine(w, r, landArgs{branch: target.Review.BranchName, targetID: reviewID, mergeKind: req.MergeKind,
-		message: req.Message, skipChecks: req.SkipChecks, deleteBranch: req.DeleteBranch, expectedTips: req.ExpectedTips})
+		message: req.Message, skipChecks: req.SkipChecks, deleteBranch: req.DeleteBranch, expectedTips: req.ExpectedTips,
+		confirmCIFiles: req.ConfirmCIFiles})
 }
 
 // handleReviewsLandStack serves POST /api/v1/reviews/land_stack. It lands the
@@ -102,6 +106,8 @@ func (s *Server) handleReviewsLandStack(w http.ResponseWriter, r *http.Request) 
 		MergeKind    string            `json:"merge_kind"`
 		SkipChecks   bool              `json:"skip_checks"`
 		ExpectedTips map[string]string `json:"expected_tips"`
+		// ConfirmCIFiles: as on handleReviewsLand.
+		ConfirmCIFiles bool `json:"confirm_ci_files"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, 400, "bad_request", "invalid JSON")
@@ -120,7 +126,7 @@ func (s *Server) handleReviewsLandStack(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.landThroughEngine(w, r, landArgs{branch: req.Branch, mergeKind: req.MergeKind, skipChecks: req.SkipChecks,
-		expectedTips: req.ExpectedTips})
+		expectedTips: req.ExpectedTips, confirmCIFiles: req.ConfirmCIFiles})
 }
 
 // validExpectedTips checks a land body's expected_tips: review ids to
@@ -141,10 +147,12 @@ func validExpectedTips(w http.ResponseWriter, tips map[string]string) bool {
 }
 
 // landArgs is a land request as landThroughEngine takes it. targetID ""
-// lands the whole stack.
+// lands the whole stack. confirmCIFiles confirms the CI setup files of a
+// contributor's lane whose CI the land starts.
 type landArgs struct {
 	branch, targetID, mergeKind, message string
 	skipChecks, deleteBranch             bool
+	confirmCIFiles                       bool
 	expectedTips                         map[string]string
 }
 
@@ -184,7 +192,7 @@ func (s *Server) landThroughEngine(w http.ResponseWriter, r *http.Request, a lan
 	s.publishReadyRaised(repoRec, branch, res, err)
 	if err != nil {
 		// A lane's CI approval, when one is due, answers the land.
-		if lerr := s.startLaneCI(r.Context(), repoRec, branch, lander.ULID, err); lerr != nil {
+		if lerr := s.startLaneCI(r.Context(), repoRec, branch, lander.ULID, a.confirmCIFiles, err); lerr != nil {
 			writeLandErr(r.Context(), w, lerr)
 			return
 		}

@@ -368,6 +368,9 @@ func runSubmit(ctx context.Context, c *client, opts Options) error {
 		return err
 	}
 	if err := landWaitingForChecks(ctx, c, opts, land); err != nil {
+		if ciErr := landCIFilesErr(err, opts, c.cfg.Server); ciErr != nil {
+			return ciErr
+		}
 		if staleErr := mirrorStaleSubmitErr(err); staleErr != nil {
 			return staleErr
 		}
@@ -409,6 +412,9 @@ func runSubmitStack(ctx context.Context, c *client, opts Options) error {
 		return err
 	}
 	if err := landWaitingForChecks(ctx, c, opts, land); err != nil {
+		if ciErr := landCIFilesErr(err, opts, c.cfg.Server); ciErr != nil {
+			return ciErr
+		}
 		if staleErr := mirrorStaleSubmitErr(err); staleErr != nil {
 			return staleErr
 		}

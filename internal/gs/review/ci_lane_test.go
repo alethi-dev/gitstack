@@ -505,3 +505,56 @@ func TestRunCICancelJSON(t *testing.T) {
 		t.Errorf("output = %q", got)
 	}
 }
+
+// A land that would start the CI of a lane that changes CI setup files is
+// refused as gs review ci refuses it: the warning and the files print,
+// the refusal names the approval to give before submitting again, and
+// the tip is recorded for --allow-ci-changes.
+func TestRunSubmitCIFilesChanged(t *testing.T) {
+	for _, stack := range []bool{false, true} {
+		name := "review"
+		if stack {
+			name = "stack"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			mux := http.NewServeMux()
+			path := "/api/v1/repos/demo/reviews/R12/land"
+			if stack {
+				path = "/api/v1/repos/demo/reviews/land_stack"
+			}
+			var req map[string]any
+			mux.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
+				json.NewDecoder(r.Body).Decode(&req)
+				w.WriteHeader(http.StatusConflict)
+				w.Write([]byte(ciFilesChangedBody))
+			})
+			cfg, _ := newStub(t, mux)
+			var out bytes.Buffer
+			opts := Options{RepoName: "demo", Submit: true, ReviewID: "R12", Stack: stack, Branch: "lane/x", Stdout: &out}
+			err := Run(context.Background(), cfg, opts)
+			if err == nil {
+				t.Fatal("submit succeeded on a lane that changes CI files")
+			}
+			if _, ok := req["confirm_ci_files"]; ok {
+				t.Errorf("land body %v confirms CI files", req)
+			}
+			wantOut := "warning: this review changes the CI you are about to run\n" +
+				"  .github/workflows/ci.yml  +3\n" +
+				"  .buildkite/pipeline.yml   +2 -1\n"
+			if out.String() != wantOut {
+				t.Errorf("output:\n%s\nwant:\n%s", out.String(), wantOut)
+			}
+			wantErr := "CI not approved; nothing landed\nnext: gs review diff R12, then gs review ci R12 --allow-ci-changes, then gs submit"
+			if err.Error() != wantErr {
+				t.Errorf("err = %q; want %q", err, wantErr)
+			}
+			if code := clierr.Code(err); code != "ci_files_changed" {
+				t.Errorf("code = %q; want ci_files_changed", code)
+			}
+			if tip := ciShownTip(cfg.Server, "demo", "R12"); tip != "3f9c2a1b5d000000000000000000000000000000" {
+				t.Errorf("recorded tip = %q; want the refusal's", tip)
+			}
+		})
+	}
+}

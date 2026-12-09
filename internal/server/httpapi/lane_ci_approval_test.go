@@ -726,7 +726,7 @@ func TestLaneLandRunsOnlyTheTipItChecked(t *testing.T) {
 	}
 
 	// The land checked l.base; the review's latest tip is now l.c1.
-	lerr := l.srv.startLaneCI(ctx, rec, l.lane, tester.ULID, missing(l.base))
+	lerr := l.srv.startLaneCI(ctx, rec, l.lane, tester.ULID, false, missing(l.base))
 	if lerr == nil || lerr.Status != 409 || lerr.Code != "tip_moved" {
 		t.Fatalf("lane land whose tip moved = %+v; want 409 tip_moved", lerr)
 	}
@@ -737,7 +737,7 @@ func TestLaneLandRunsOnlyTheTipItChecked(t *testing.T) {
 		t.Fatalf("a land whose tip moved asked for %+v", got)
 	}
 
-	lerr = l.srv.startLaneCI(ctx, rec, l.lane, tester.ULID, missing(l.c1))
+	lerr = l.srv.startLaneCI(ctx, rec, l.lane, tester.ULID, false, missing(l.c1))
 	if lerr == nil || lerr.Code != "checks_started" || lerr.Details["tip_sha"] != l.c1 {
 		t.Fatalf("lane land at its tip = %+v; want checks_started at %s", lerr, l.c1)
 	}
@@ -747,8 +747,74 @@ func TestLaneLandRunsOnlyTheTipItChecked(t *testing.T) {
 	if _, ok := l.requests(t)[l.c1]; !ok {
 		t.Fatalf("requests = %+v; want one on %s", l.requests(t), l.c1)
 	}
-	if lerr := l.srv.startLaneCI(ctx, rec, "feat", tester.ULID, missing(l.c1)); lerr != nil {
+	if lerr := l.srv.startLaneCI(ctx, rec, "feat", tester.ULID, false, missing(l.c1)); lerr != nil {
 		t.Errorf("an owner stack took the lane path: %+v", lerr)
+	}
+}
+
+// A land that would start a lane's CI is held to what Approve CI asks: when
+// the lane changes files CI setup reads, the land answers ci_files_changed
+// with the files and the tip, records nothing and asks for nothing, until
+// the land confirms them with confirm_ci_files. A repo owner is asked too.
+// Both land routes take the confirmation.
+func TestLaneLandCIFilesNeedConfirm(t *testing.T) {
+	t.Parallel()
+	for _, route := range []string{"land", "land_stack"} {
+		t.Run(route, func(t *testing.T) {
+			t.Parallel()
+			l := newLaneCITest(t, map[string]string{".github/workflows/ci.yml": "on: push\njobs: {}\n", "a.txt": "a\n"}, false)
+			l.connect(t)
+			land := func(body map[string]any) (int, map[string]any) {
+				t.Helper()
+				if route == "land_stack" {
+					body["branch"] = l.lane
+					return l.do(t, "POST", "test-token", "/api/v1/repos/tester/demo/reviews/land_stack", body)
+				}
+				return l.do(t, "POST", "test-token", "/api/v1/repos/tester/demo/reviews/R1/land", body)
+			}
+			status, out := land(map[string]any{})
+			e, _ := out["error"].(map[string]any)
+			details, _ := e["details"].(map[string]any)
+			files, _ := details["files"].([]any)
+			if status != 409 || e["code"] != "ci_files_changed" || e["message"] != "R1 changes the CI you are about to run" ||
+				details["review_id"] != "R1" || details["tip_sha"] != l.c1 || len(files) != 1 {
+				t.Fatalf("land without confirm = %d %v; want 409 ci_files_changed naming R1 at %s and one file", status, out, l.c1)
+			}
+			if f, _ := files[0].(map[string]any); f["path"] != ".github/workflows/ci.yml" {
+				t.Errorf("listed file = %v; want .github/workflows/ci.yml", files[0])
+			}
+			if _, ok, _ := l.srv.laneCI.Get(context.Background(), l.rec.ID, "R1", l.c1); ok {
+				t.Fatal("an unconfirmed land recorded an approval")
+			}
+			if got := l.requests(t); len(got) != 0 {
+				t.Fatalf("an unconfirmed land asked for %+v", got)
+			}
+
+			status, out = land(map[string]any{"confirm_ci_files": true})
+			if status != 409 || outErrCode(out) != "checks_started" {
+				t.Fatalf("land with confirm_ci_files = %d %v; want checks_started", status, out)
+			}
+			if ok, _ := l.srv.laneCI.Live(context.Background(), l.rec.ID, "R1", l.c1); !ok {
+				t.Fatal("the confirmed land recorded no approval")
+			}
+			if _, ok := l.requests(t)[l.c1]; !ok {
+				t.Fatal("the confirmed land asked for nothing")
+			}
+		})
+	}
+}
+
+// A tip whose CI a writer already approved, CI files and all, needs no
+// second confirmation from the land: it waits on the approved checks.
+func TestLaneLandAfterApprovalOfCIFiles(t *testing.T) {
+	t.Parallel()
+	l := newLaneCITest(t, map[string]string{"go.mod": "module x\n", "a.txt": "a\n"}, false)
+	l.connect(t)
+	if status, out := l.approve(t, "test-token", map[string]any{"confirm_ci_files": true}); status != 200 {
+		t.Fatalf("approve = %d %v", status, out)
+	}
+	if status, out := l.do(t, "POST", "test-token", "/api/v1/repos/tester/demo/reviews/R1/land", map[string]any{}); status != 409 || outErrCode(out) != "checks_pending" {
+		t.Fatalf("land after the approval = %d %v; want checks_pending", status, out)
 	}
 }
 

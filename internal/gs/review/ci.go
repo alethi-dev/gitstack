@@ -244,20 +244,7 @@ func ciRefusalErr(err error, opts Options, server string) error {
 	id := opts.ReviewID
 	switch apiErr.code {
 	case "ci_files_changed":
-		const warning = "this review changes the CI you are about to run"
-		next := fmt.Sprintf("next: gs review diff %s, then gs review ci %s --allow-ci-changes", id, id)
-		if werr := recordCIShown(server, opts.RepoName, id, apiErr.tipSHA); werr != nil && apiErr.tipSHA != "" {
-			// --allow-ci-changes alone would refuse again: name the tip.
-			next = fmt.Sprintf("warning: gs could not save which version it warned you about (%v)\n%s --tip %s", werr, next, shortSHA(apiErr.tipSHA))
-		}
-		files := ciFileLines(apiErr.ciFiles)
-		r := render.New(opts.Stdout, opts.Render)
-		if r.JSON() {
-			// stdout holds JSON only: the files go in the error's message.
-			return &ciRefusal{err: apiErr, text: warning + ":\n" + files + "CI not approved\n" + next}
-		}
-		fmt.Fprintf(opts.Stdout, "%s %s\n%s", r.Warn("warning:"), warning, files)
-		return &ciRefusal{err: apiErr, text: "CI not approved\n" + next}
+		return ciFilesChangedErr(apiErr, opts, server, id, "CI not approved", "")
 	case "lane_ci_approval":
 		return &ciRefusal{err: apiErr, text: "a maintainer approves CI for a contributor's lane"}
 	case "tip_moved":
@@ -305,4 +292,40 @@ func ciFileLines(files []reviewclient.CIFile) string {
 		fmt.Fprintf(&b, "  %s%s  %s\n", paths[i], pad, strings.Join(counts, " "))
 	}
 	return b.String()
+}
+
+// ciFilesChangedErr words a ci_files_changed refusal of review id: it
+// prints the warning and the CI setup files the change touches, records
+// the tip it named for --allow-ci-changes, and returns refused with the
+// next step, which then continues with then. Under --json the files go in
+// the error's message, since stdout holds JSON only.
+func ciFilesChangedErr(apiErr *apiResponseError, opts Options, server, id, refused, then string) error {
+	const warning = "this review changes the CI you are about to run"
+	next := fmt.Sprintf("next: gs review diff %s, then gs review ci %s --allow-ci-changes", id, id)
+	if werr := recordCIShown(server, opts.RepoName, id, apiErr.tipSHA); werr != nil && apiErr.tipSHA != "" {
+		// --allow-ci-changes alone would refuse again: name the tip.
+		next = fmt.Sprintf("warning: gs could not save which version it warned you about (%v)\n%s --tip %s", werr, next, shortSHA(apiErr.tipSHA))
+	}
+	next += then
+	files := ciFileLines(apiErr.ciFiles)
+	r := render.New(opts.Stdout, opts.Render)
+	if r.JSON() {
+		return &ciRefusal{err: apiErr, text: warning + ":\n" + files + refused + "\n" + next}
+	}
+	fmt.Fprintf(opts.Stdout, "%s %s\n%s", r.Warn("warning:"), warning, files)
+	return &ciRefusal{err: apiErr, text: refused + "\n" + next}
+}
+
+// landCIFilesErr words a land's ci_files_changed refusal: the land would
+// have started the CI of a contributor's lane that changes CI setup files.
+// It names the review the server named, the land's boundary, which a
+// maintainer approves with gs review ci before submitting again. Returns
+// nil for every other error.
+func landCIFilesErr(err error, opts Options, server string) error {
+	var apiErr *apiResponseError
+	if !errors.As(err, &apiErr) || apiErr.code != "ci_files_changed" {
+		return nil
+	}
+	id := cmp.Or(apiErr.reviewID, opts.ReviewID)
+	return ciFilesChangedErr(apiErr, opts, server, id, "CI not approved; nothing landed", ", then gs submit")
 }

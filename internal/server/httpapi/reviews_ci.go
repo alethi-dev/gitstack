@@ -161,10 +161,13 @@ func (s *Server) ciJSON(rev *store.Review, sent []cirequests.CheckRequest) map[s
 // (approvedReady), and answers checks_started, so gs submit waits and
 // lands once the checks pass. It approves only the tip the land checked
 // (tip_sha in the refusal): a review a push moved since answers tip_moved,
-// saying to land again. It returns nil for any other error, a stack that
-// is not a lane, or a repo with no builder. Automerge never calls it: a
-// person starts a lane's land.
-func (s *Server) startLaneCI(ctx context.Context, rec *registry.Repo, branch, lander string, err error) *landing.LandErr {
+// saying to land again. Like gs review ci, it runs a change to files CI
+// setup reads only when the land confirms them (confirmCIFiles), and
+// otherwise answers ci_files_changed with them; a tip whose approval
+// stands was confirmed when it was approved. It returns nil for any other
+// error, a stack that is not a lane, or a repo with no builder. Automerge
+// never calls it: a person starts a lane's land.
+func (s *Server) startLaneCI(ctx context.Context, rec *registry.Repo, branch, lander string, confirmCIFiles bool, err error) *landing.LandErr {
 	var se *gitserver.StackError
 	if !refs.IsLaneKey(branch) || !errors.As(err, &se) || se.Code != "checks_missing" || se.Details["lane"] != true ||
 		!s.ciAvailable(rec) || s.laneCI == nil || lander == "" {
@@ -184,6 +187,9 @@ func (s *Server) startLaneCI(ctx context.Context, rec *registry.Repo, branch, la
 		return &landing.LandErr{Status: 409, Code: "tip_moved",
 			Msg: reviewID + " has a new patchset since this land was checked; look at it, then land again", Details: map[string]any{"review_id": reviewID}}
 	}
+	if lerr := s.laneLandCIFiles(ctx, rec, &rev, confirmCIFiles); lerr != nil {
+		return lerr
+	}
 	if _, fresh, aerr := s.laneCI.Approve(ctx, rec.ID, reviewID, tip, lander); aerr != nil {
 		log.WarnContext(ctx, "lane land: approve CI", "repo", rec.QualifiedName(), "review_id", reviewID, "err", aerr)
 		return &landing.LandErr{Status: 502, Code: "ci_request_failed", Msg: "starting CI for " + reviewID + " failed: " + aerr.Error(),
@@ -200,4 +206,30 @@ func (s *Server) startLaneCI(ctx context.Context, rec *registry.Repo, branch, la
 		"required_action": "wait for the checks to pass, then land again"}
 	return &landing.LandErr{Status: 409, Code: "checks_started",
 		Msg: "the lane's required checks had not run; asked the builders for them", Details: details}
+}
+
+// laneLandCIFiles is startLaneCI's CI setup file check of rev, the land's
+// boundary review at the tip it checked: nil when its approval stands,
+// when the change reads no CI setup file, or when the land confirmed them;
+// otherwise the ci_files_changed refusal approveLaneCI gives.
+func (s *Server) laneLandCIFiles(ctx context.Context, rec *registry.Repo, rev *store.Review, confirm bool) *landing.LandErr {
+	if confirm {
+		return nil
+	}
+	tip := rev.Patchsets[len(rev.Patchsets)-1].TipSHA
+	if live, err := s.laneCI.Live(ctx, rec.ID, rev.ReviewID, tip); err != nil {
+		return &landing.LandErr{Status: 500, Code: "lane_ci_approval", Msg: err.Error()}
+	} else if live {
+		return nil
+	}
+	files, err := s.laneCIFiles(ctx, rec, rev)
+	if err != nil {
+		return &landing.LandErr{Status: 500, Code: "ci_files", Msg: err.Error()}
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	return &landing.LandErr{Status: 409, Code: "ci_files_changed", Msg: rev.ReviewID + " changes the CI you are about to run",
+		Details: map[string]any{"review_id": rev.ReviewID, "tip_sha": tip, "files": files,
+			"required_action": "read the change to these files, then approve CI on " + rev.ReviewID + " (gs review ci " + rev.ReviewID + " --allow-ci-changes) and land again"}}
 }
