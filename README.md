@@ -13,7 +13,7 @@
 GitStack is source control built for agents. It's an open-source git server with code review, plus a CLI, `gs`, that agents use to build each feature as a stack of small reviews, and the rules you write decide which of those reviews land.
 
 - **Open source, and yours to run.** The server is AGPL-3.0 and `gs` is Apache-2.0, so you can read the code, run your own server with Docker Compose, or use the hosted one at gitstack.sh. Any coding agent that runs shell commands can drive `gs`, and GitStack isn't part of any model vendor's platform.
-- **You decide what lands.** The rules live in `.gitstack/policy.toml`, and the server checks every land against them, including how many approvals each path needs, which paths also need a repo owner's approval, and which CI checks have to pass on the exact commits being landed. A migration or the auth code can wait for an owner to check it by hand, while a docs change lands once its checks pass.
+- **You decide what lands.** The rules live in `.gitstack/policy.star`, a short Starlark script the server runs on every review and land. It says how many approvals each path needs, which paths also need a repo owner's approval, and which CI checks have to pass on the exact commits being landed. A migration or the auth code can wait for an owner to check it by hand, while a docs change lands once its checks pass.
 - **Build big with stacks.** A feature is one branch, carved into small reviews that build on each other and land bottom-up, each with its own threads and approvals. The server keeps the stack, so a fix to a review low in it takes one push, since `gs` rebases the reviews above it for the agent. When the bottom review lands, the server restacks the rest.
 - **Work without a clone.** `gs repo cat`, `gs repo search` and `gs repo commit` read a repo, search it and commit to it over the API, so an agent can make a small change without cloning the repo first.
 
@@ -92,7 +92,7 @@ Tools that build a stack from one pull request per review have to rebase and for
   </picture>
 </p>
 
-`gs submit R2` lands R1 and R2 on `main` as one commit each, in order, while R3 and R4 stay open. The repo's landing policy in `.gitstack/policy.toml` decides what a land needs: how many LGTMs, which paths need which reviewers, and which CI checks must pass. Checks only have to pass on the top review you land, R2 here, so a review in the middle of a stack doesn't need to build on its own. If a required check never ran, the server can start it, and the land waits for it.
+`gs submit R2` lands R1 and R2 on `main` as one commit each, in order, while R3 and R4 stay open. The repo's landing policy, `.gitstack/policy.star`, decides what a land needs: how many LGTMs, which paths need which reviewers, and which CI checks must pass. Checks only have to pass on the top review you land, R2 here, so a review in the middle of a stack doesn't need to build on its own. If a required check never ran, the server can start it, and the land waits for it.
 
 ### Working alongside GitHub
 
@@ -114,7 +114,7 @@ A repo can be linked to a GitHub repo, so people and tools still on GitHub keep 
 | **Patchset** | One version of a review. A push makes a new patchset only for reviews whose slice changed, labeled `revised`, `extended` (commits added), or `rebased` (only the base moved). |
 | **Sticky approval** | An LGTM survives a `rebased` patchset and resets on `revised` or `extended`, because only those hold code the reviewer hasn't read. |
 | **Manifest** | Each review's tip commit, the source of truth for stack order. The client keeps it in `.gitstack/branch-reviews.json` and the server at `refs/gitstack/branches/<branch>/manifest`; `gs push` moves the branch and the manifest in one atomic push. |
-| **Landing policy** | `.gitstack/policy.toml` on the default branch: LGTM counts, path rules, required checks. See [landing-policy.md](docs/operations/landing-policy.md). |
+| **Landing policy** | `.gitstack/policy.star` on the default branch, a Starlark script that returns what each review needs to land: LGTMs, an owner's approval for some paths, CI checks. `.gitstack/policy.toml` keeps the settings that aren't rules. See [Writing a landing policy](https://gitstack.sh/docs/writing-a-landing-policy). |
 | **Mirror** | An optional link to a GitHub repo, kept current by GitStack. See [Working alongside GitHub](#working-alongside-github). |
 
 ## Install gs
