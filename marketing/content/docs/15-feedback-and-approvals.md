@@ -67,12 +67,15 @@ gs review comment [r<n>] -m "..." [--file F --line N[:M] [--side old]]
 | `--file <path>` | Anchor the thread to a file, relative to the repo root. |
 | `--line <N or N:M>` | Anchor to a single line or a range. Requires `--file`. |
 | `--side <new or old>` | Which side of the diff `--line` counts on. Default is `new`. Use `old` to comment on a removed line. |
-| `--commit <sha>` | Commit the anchor refers to. Default is HEAD, or with `--side old` the base the review's diff is drawn against. |
-| `--patchset N` | Patchset to attach to. Default is the latest. |
+| `--patchset N` | Patchset the line numbers count in. Default is the latest. |
+| `--commit <sha>` | Commit the line numbers count in, instead of the patchset. Needs a clone that has the commit. |
 | `--repo <name>` | Repo name. Default is inferred from origin. |
 
 Leave off `--file` for a review-level thread. Add `--file` and `--line` to pin the thread
-to a specific spot in the diff.
+to a specific spot in the diff. The line numbers are the file's lines in the review's latest
+patchset (or the one `--patchset` names), the `+` side of `gs review diff`, whatever your
+own checkout holds. So the thread lands on the line the review page shows, and you can
+comment from any folder: outside a clone, add `--repo <ns>/<name>`.
 
 ```bash
 gs review comment r2 --file internal/billing/proration.go --line 42 \
@@ -82,7 +85,8 @@ gs review comment r2 --file internal/billing/proration.go --line 42 \
 > [!note] --line needs --file
 >
 > A line anchor only makes sense against a file, so `--line` without `--file` is an error.
-> Ranges use `N:M`, for example `--line 42:57`.
+> Ranges use `N:M`, for example `--line 42:57`. gs refuses a line past the end of the file,
+> or a file the patchset does not have, before it posts anything.
 
 To comment on a line the review removes, give its line number in the file as it was
 before the review, the `-` side of `gs review diff`:
