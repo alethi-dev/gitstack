@@ -5,6 +5,7 @@ package integration_test
 import (
 	"net/url"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -260,6 +261,55 @@ func TestCommentLineAnchorsToTheReview(t *testing.T) {
 	}
 	if after := len(listComments(t, repo, "R1", 0)); after != before {
 		t.Errorf("a refused comment was posted: %d comments, want %d", after, before)
+	}
+}
+
+// TestCommentOnAnotherStacksReview comments on, replies to and resolves a
+// thread of a review that is not in the current branch's stack: a reviewer
+// can be on any branch, since the anchor comes from the server.
+func TestCommentOnAnotherStacksReview(t *testing.T) {
+	t.Parallel()
+	repo, clone := newSingleReviewClone(t, "foo.go", "a\nb\nc\n")
+	tip := revParse(t, clone, "HEAD")
+	mustGitIn(t, clone, "checkout", "-q", "-b", "other", "origin/main")
+	commitNewFile(t, clone, "bar.go", "x\n", "add bar.go")
+	mustGS(t, clone, "push")
+	reviewCreate(t, clone, "HEAD~1..HEAD", "R2")
+	mustGS(t, clone, "push")
+
+	// R1's number is also position 1 of this branch's stack, so gs warns
+	// in case the stack's first review was meant, and goes ahead.
+	out := mustGS(t, clone, "review", "comment", "R1", "--file", "foo.go", "--line", "2", "-m", "from another stack")
+	if !strings.Contains(out, "warning: R1 is not on the current branch other (stack: R2); did you mean R2?") {
+		t.Errorf("gs review comment output = %q; want the stack-position warning", out)
+	}
+	m := regexp.MustCompile(`(?m)^comment (\S+) on R1$`).FindStringSubmatch(out)
+	if len(m) < 2 {
+		t.Fatalf("could not parse comment id from gs output: %q", out)
+	}
+	thread := m[1]
+	mustGS(t, clone, "review", "reply", "R1", thread, "-m", "a reply from another stack")
+	mustGS(t, clone, "review", "resolve", "R1", thread)
+
+	c := findComment(listComments(t, repo, "R1", 0), thread)
+	if c == nil {
+		t.Fatalf("comment %s missing on R1", thread)
+	}
+	anchor, _ := c["anchor"].(map[string]any)
+	if anchor["commit_sha"] != tip || anchor["start_line"] != float64(2) {
+		t.Errorf("anchor = %v; want line 2 at R1's tip %s", anchor, tip)
+	}
+	if th, _ := c["thread"].(map[string]any); th["resolved"] != true {
+		t.Errorf("thread = %v; want resolved", c["thread"])
+	}
+	replies := 0
+	for _, r := range listComments(t, repo, "R1", 0) {
+		if r["parent_id"] == thread {
+			replies++
+		}
+	}
+	if replies != 1 {
+		t.Errorf("replies on the thread = %d; want 1", replies)
 	}
 }
 

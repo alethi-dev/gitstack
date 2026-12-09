@@ -48,10 +48,11 @@ unique among that review's threads, so you copy the short prefix straight into `
 
 > [!tip] Off-branch reviews
 >
-> `r1` reads like a stack position, but review ids are global. If `r1` is not on your
-> current branch, `gs review comments` prints a warning naming the branch and stack it
-> found, then still shows the threads. The mutating commands below refuse instead of
-> warning.
+> `r1` reads like a stack position, but review ids are global. You can read and comment on
+> any review of the repo from any branch. If `r1` is not on your current branch,
+> `gs review comments` prints a warning naming the branch and stack it found, then still
+> shows the threads. `comment`, `reply` and `resolve` print the same warning when the
+> number is also a position in your stack, in case you meant that review, then go ahead.
 
 ## gs review comment
 

@@ -108,6 +108,17 @@ func TestCheckReviewOnBranch(t *testing.T) {
 	if err := checkReviewOnBranch(ctx, t.TempDir(), "R1"); err != nil {
 		t.Errorf("no-manifest dir should defer (nil); got %v", err)
 	}
+
+	// Comment, reply and resolve act on any review, but warn when the id's
+	// number is a position in this stack: r1 may mean the stack's first.
+	if w := positionLikeWarning(ctx, dir, "R1"); !strings.Contains(w, "did you mean R29?") {
+		t.Errorf("positionLikeWarning(R1) = %q; want the did-you-mean warning", w)
+	}
+	for _, id := range []string{"R4", "R30", "R100"} {
+		if w := positionLikeWarning(ctx, dir, id); w != "" {
+			t.Errorf("positionLikeWarning(%s) = %q; want none (on the stack, or not a position)", id, w)
+		}
+	}
 }
 
 func TestBottomMostReviewIDKeepsBareSubmitIncremental(t *testing.T) {

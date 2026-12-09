@@ -1100,9 +1100,9 @@ func isAncestor(ctx context.Context, wd, a, b string) bool {
 // checkReviewOnBranch returns a descriptive error when id (a resolved global
 // review id like "R1") is not on the current branch's stack. Review ids are
 // global, but `r<n>` reads like a stack position, so `gs review comment r1` can
-// silently target an unrelated review R1 on another branch. This guard catches
-// that and names the branch, its stack, and the review the user most likely
-// meant. It returns nil whenever the review is on the branch or the check can't
+// silently target an unrelated review R1 on another branch. Callers warn with
+// it (gs review comments; positionLikeWarning for the writes), naming the
+// branch, its stack, and the review the user most likely meant. It returns nil whenever the review is on the branch or the check can't
 // be made (HEAD detached, no manifest, or a manifest written for another
 // branch), so non-stack usage is never blocked. When id's number is a stack
 // position, the suggestion points at that position.
@@ -1130,6 +1130,37 @@ func checkReviewOnBranch(ctx context.Context, wd, id string) error {
 		id, branch, strings.Join(ids, ", "), suggestion)
 }
 
+// positionLikeWarning is checkReviewOnBranch's message when id is off the
+// current branch's stack and its number is a position in that stack, so
+// `r2` may have meant the stack's second review rather than the repo's R2;
+// "" otherwise. Comment, reply and resolve act on any review the caller can
+// read, wherever they stand, so this only warns.
+func positionLikeWarning(ctx context.Context, wd, id string) string {
+	err := checkReviewOnBranch(ctx, wd, id)
+	if err == nil {
+		return ""
+	}
+	branch, berr := manifest.CurrentBranch(ctx, wd)
+	if berr != nil {
+		return ""
+	}
+	m, merr := manifest.LoadForBranch(wd, branch)
+	if merr != nil || m == nil {
+		return ""
+	}
+	if n, _ := strconv.Atoi(strings.TrimPrefix(id, "R")); n < 1 || n > len(m.Reviews) {
+		return ""
+	}
+	return err.Error()
+}
+
+// warnPositionLike prints positionLikeWarning's message, if any, to stderr.
+func warnPositionLike(ctx context.Context, wd, id string) {
+	if w := positionLikeWarning(ctx, wd, id); w != "" {
+		fmt.Fprintf(os.Stderr, "warning: %s\n", w)
+	}
+}
+
 func expandThreadPrefix(ctx context.Context, cfg *config.Config, repoName, reviewID, prefix string) (string, error) {
 	threads, err := fetchReviewThreadRoots(ctx, cfg, repoName, reviewID)
 	if err != nil {
@@ -1155,9 +1186,7 @@ func reviewCommentAction(ctx context.Context, c *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	if err := checkReviewOnBranch(ctx, wd, id); err != nil {
-		return err
-	}
+	warnPositionLike(ctx, wd, id)
 	body, err := valueOrEditor(ctx, wd, c.String("message"), "message", "-m")
 	if err != nil {
 		return err
@@ -1279,9 +1308,7 @@ func reviewReplyAction(ctx context.Context, c *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	if err := checkReviewOnBranch(ctx, wd, reviewID); err != nil {
-		return err
-	}
+	warnPositionLike(ctx, wd, reviewID)
 	body, err := valueOrEditor(ctx, wd, c.String("message"), "message", "-m")
 	if err != nil {
 		return err
@@ -1320,9 +1347,7 @@ func reviewResolveAction(ctx context.Context, c *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	if err := checkReviewOnBranch(ctx, wd, reviewID); err != nil {
-		return err
-	}
+	warnPositionLike(ctx, wd, reviewID)
 	threadID, err := expandThreadPrefix(ctx, cfg, repoName, reviewID, c.Args().Get(1))
 	if err != nil {
 		return err
