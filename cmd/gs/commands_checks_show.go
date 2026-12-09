@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -35,8 +36,10 @@ func checksShowFlags() []cli.Flag {
 	}
 }
 
-// commitChecksResponse is the commit checks API's answer, which gs checks
-// --json prints as it is.
+// commitChecksResponse is the commit checks API's answer: the fields the
+// text view and --wait read, and Raw, the body as the server sent it,
+// which gs checks --json prints. Printing Raw rather than these fields
+// keeps every field the server sends, including ones newer than this gs.
 type commitChecksResponse struct {
 	SHA          string              `json:"sha"`
 	State        string              `json:"state"`
@@ -44,6 +47,7 @@ type commitChecksResponse struct {
 	Optional     []commitCheckRow    `json:"optional"`
 	Requested    []requestedCheckRow `json:"requested"`
 	PolicyBroken []policyBrokenRow   `json:"policy_broken"`
+	Raw          json.RawMessage     `json:"-"`
 }
 
 // commitCheckRow is a required or optional check as reported: state is
@@ -163,7 +167,7 @@ func checksShowAction(ctx context.Context, c *cli.Command) error {
 		return err
 	}
 	if r.JSON() {
-		if err := json.NewEncoder(r.Out()).Encode(res); err != nil {
+		if err := printCommitChecksJSON(r.Out(), res); err != nil {
 			return err
 		}
 	} else {
@@ -270,10 +274,15 @@ func fetchCommitChecks(ctx context.Context, server, token, ns, name, sha string)
 	default:
 		return nil, fmt.Errorf("gs checks: server returned %d", res.StatusCode)
 	}
-	var out commitChecksResponse
-	if err := json.NewDecoder(res.Body).Decode(&out); err != nil {
-		return nil, err
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		return nil, gshttp.WrapConnErr(err, server, "GET commit checks")
 	}
+	var out commitChecksResponse
+	if err := json.Unmarshal(body, &out); err != nil {
+		return nil, fmt.Errorf("gs checks: the server's answer is not JSON: %w", err)
+	}
+	out.Raw = body
 	return &out, nil
 }
 
@@ -325,6 +334,13 @@ func waitCommitChecks(ctx context.Context, fetch func(context.Context) (*commitC
 		case <-time.After(commitChecksPoll):
 		}
 	}
+}
+
+// printCommitChecksJSON prints the server's answer as it sent it, one
+// line: every field, whether or not this gs knows it.
+func printCommitChecksJSON(out io.Writer, res *commitChecksResponse) error {
+	_, err := fmt.Fprintln(out, strings.TrimSpace(string(res.Raw)))
+	return err
 }
 
 // printCommitChecks prints res: each requested check (state, name,

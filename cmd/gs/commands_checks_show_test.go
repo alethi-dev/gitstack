@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -156,6 +157,38 @@ func TestWaitCommitChecks(t *testing.T) {
 	ts, _ := fakeChecks(t, passed)
 	if _, err := fetchCommitChecks(context.Background(), ts.URL, "tok", "acme", "web", checksSHA); err == nil || !strings.Contains(err.Error(), "has no commit 0123456") {
 		t.Fatalf("unknown commit: %v", err)
+	}
+}
+
+// gs checks --json prints the server's answer as it came, so fields this
+// gs does not define (a newer server's) survive, while the text view and
+// --wait still read the ones it does.
+func TestCommitChecksJSONKeepsTheServersAnswer(t *testing.T) {
+	body := `{"sha":"` + checksSHA + `","state":"success",` +
+		`"required":[{"name":"build","state":"passing","builder":"gha","carried_from":"abc","carried_review":"R7","added_later":true}],` +
+		`"optional":[],"requested":[],"policy_broken":[],"note":"from a newer server"}`
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/repos/acme/api/commits/"+checksSHA+"/checks" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, body+"\n")
+	}))
+	t.Cleanup(ts.Close)
+
+	res, err := fetchCommitChecks(context.Background(), ts.URL, "tok", "acme", "api", checksSHA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.State != "success" || len(res.Required) != 1 || res.Required[0].CarriedFrom != "abc" {
+		t.Fatalf("decoded = %+v; want the known fields read", res)
+	}
+	var out bytes.Buffer
+	if err := printCommitChecksJSON(&out, res); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != body+"\n" {
+		t.Fatalf("--json printed %q; want the server's answer %q", out.String(), body+"\n")
 	}
 }
 
