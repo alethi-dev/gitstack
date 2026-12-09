@@ -535,7 +535,8 @@ denounce_from = ["acme/shared-trust"]  # public repos on this server whose denou
   comments. Codes: `vouch_required`, `vouch_denounced`,
   `vouch_unavailable` (the policy or list could not be read, or the list is
   over 1 MiB: the gate fails closed).
-- In a lane, the trust list is owner-controlled, as `.github/` already is,
+- In a lane, the trust list is owner-controlled, as `.github/`, `.buildkite/`
+  and Buildkite's other pipeline files already are,
   so a contributor cannot vouch for themselves: a root `VOUCHED.td`
   (`LaneOwnerControlledPaths`) and the path `file` names on the base branch
   (`LaneOwnerControlledFiles`, checked in `ReviewTouchesOwnersFile` and the

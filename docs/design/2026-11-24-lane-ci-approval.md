@@ -59,9 +59,11 @@ files, because approving runs the contributor's version of them.
 5. **Reruns.** A failed run on an approved tip can be run again without a
    new approval: same code, already approved. `gs review ci` already
    retries a failed or cancelled build.
-6. **Land.** Unchanged. Before approval, Land keeps today's path (start
-   CI, land when green). After approval with passing checks, Land lands
-   at once.
+6. **Land.** Before approval, Land keeps today's path (start CI, land
+   when green), held to the same CI files check as Approve CI (item 8):
+   when the change touches CI files, the land needs `confirm_ci_files`
+   or it answers `ci_files_changed`. After approval with passing checks,
+   Land lands at once.
 7. **LGTM stays separate.** Approving the code does not approve running
    it.
 8. **CI files.** The server lists the lane's changed files that
@@ -155,7 +157,14 @@ Each lands alone; 1 before 2 and 3.
   broken, since its stream refused the lane's branch topic.
 - The review page offers Open patch N on Approve CI's `tip_moved` and on
   Land's `stale_tip`.
-- Land and LGTM work as before.
+- LGTM works as before. Land, at first unchanged, later got the CI files
+  check too (`startLaneCI`): it answers `ci_files_changed` unless the land
+  sends `confirm_ci_files` or an approval of the tip stands. The review
+  page's Land warns like Approve CI and its press confirms; `gs submit`
+  prints the files and points at `gs review ci --allow-ci-changes`.
+- In a lane, `.buildkite/` and Buildkite's other pipeline files are
+  owner-controlled like `.github/`, so a writer's land of a lane that
+  changes them needs an owner's LGTM.
 
 ## Not in this plan
 

@@ -27,8 +27,11 @@ gs submit
 ```
 
 Any writer can land a lane. Its required checks run as part of the land: the
-land pushes the lane to the GitHub mirror's CI branch, waits for the checks,
-then lands. A lane that changes `.github/` needs an owner's LGTM.
+land approves CI on the lane's latest version, asks the repository's builders
+for the checks, waits for them, then lands. A lane that changes anything under
+`.github/` or `.buildkite/`, or a Buildkite pipeline file (`buildkite.yml`,
+`.yaml` or `.json` at the root, or `buildkite/pipeline.yml`, `.yaml` or
+`.json`), needs an owner's LGTM.
 
 An LGTM from someone without write access shows on the review and never
 counts toward the landing policy.
@@ -77,6 +80,13 @@ contributor pushed since, gs refuses, and a plain `gs review ci R123` lists
 the new version's files. When gs could not save which version it warned you
 about, it says so and prints the command with `--tip <sha>` added, which
 names that version.
+
+Landing such a lane starts its CI too, so Land warns the same way. On the
+review page, **Land** turns amber and its hover card lists the files;
+pressing it runs CI on that version. `gs submit` prints the warning and the
+files, lands nothing, and points at `gs review diff R123`, then
+`gs review ci R123 --allow-ci-changes`, then `gs submit` again. Once CI is
+approved on a version, landing it asks nothing more.
 
 ## Ask for a CLA
 
