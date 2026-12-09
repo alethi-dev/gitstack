@@ -90,7 +90,12 @@ templ pinnedStatusLine(t PinnedTile) {
 					@stackChipPR(top)
 				</span>
 				<span class="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-sans text-[12.5px] text-console-ink-95 group-hover/pinline:text-console-blue">{ stackTopTitle(top, a.Stack) }</span>
-				<span class={ "flex-none font-sans text-[12px] font-medium " + pinnedStatusClass(a.Status) }>{ DashboardStackLabel(a.Status) }</span>
+				// The chip already shows CI failing and ready; only needing
+				// the viewer's review has no mark on it, so only that is
+				// spelled out.
+				if a.Status == DashboardStackNeedsYou {
+					<span class="flex-none font-sans text-[12px] font-medium text-console-blue" data-pinned-needs-you>{ DashboardStackLabel(a.Status) }</span>
+				}
 			</a>
 		}
 	} else if l := t.Landed; l != nil {
@@ -242,21 +247,6 @@ func pinnedReviewsClass(n int) string {
 		return "text-console-blue"
 	}
 	return ""
-}
-
-// pinnedStatusClass tints an owner tile's status label like the
-// dashboard's legend dots.
-func pinnedStatusClass(status string) string {
-	switch status {
-	case DashboardStackNeedsYou:
-		return "text-console-blue"
-	case DashboardStackFailing:
-		return "text-console-del"
-	case DashboardStackReady:
-		return "text-console-add"
-	default:
-		return "text-console-ink-65"
-	}
 }
 
 func githubStarsTitle(n int) string {
