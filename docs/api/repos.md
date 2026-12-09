@@ -53,24 +53,101 @@ waits on. Read collaborators who are not org members are not listed (their
 LGTM never counts), nor are disabled accounts. Site admin is not an approver
 grant, so a site admin without a grant or membership is not listed either.
 
-The caller is included when they qualify. Hide them, and a review's
-author, in the client: nobody's LGTM counts on their own review.
+The caller is included when they qualify. With `review`, that review's
+author is left out (nobody's LGTM counts on their own review); without it,
+hide them in the client.
 
 | Query | Meaning |
 |---|---|
-| `q` | Optional. Keeps candidates whose handle or display name starts with it, ignoring case. At most 100 characters. |
+| `q` | Optional. Keeps people whose handle or display name contains it, and groups whose name does, ignoring case. At most 100 characters. |
+| `review` | Optional. A review id to rank for: people the review's policy.star groups name come first (reason `policy`), then those who most often approved its author's last 20 reviews (reason `author_reviewer`), then everyone else by handle. The groups list then includes the policy.star's named groups. |
+| `group` | Optional. A group key (`owners`, `policy:<name>`): list that group's members instead, with no groups. `404 unknown_reviewer` for a group the policy does not define. |
+| `limit` | Optional. People per page, default 8, at most 100. |
+| `offset` | Optional. People to skip, default 0. |
 
 ```jsonc
-[
-  { "ulid": "01J...", "handle": "alice", "name": "Alice", "avatar_url": "https://avatars.githubusercontent.com/u/1" },
-  { "ulid": "01J...", "handle": "bob",   "name": "Bob",   "avatar_url": "" }
-]
+{
+  "total": 12,
+  "groups": [
+    { "key": "owners", "name": "owners", "size": 2 },
+    { "key": "policy:security", "name": "security", "size": 3 }
+  ],
+  "people": [
+    { "ulid": "01J...", "handle": "dana", "name": "Dana", "avatar_url": "",
+      "role": "writer", "reason": { "kind": "policy", "text": "in security" } },
+    { "ulid": "01J...", "handle": "bob", "name": "Bob", "avatar_url": "", "role": "owner" }
+  ]
+}
 ```
 
-Sorted by handle; an empty list is `[]`. These four fields are all a
-candidate carries: no email, no role. `avatar_url` is empty for an account
-with no GitHub avatar. Request a candidate with
-`POST .../reviews/{id}/reviewers` and `{"reviewer_ulid": "<ulid>"}`.
+`total` counts the people who match before `limit` and `offset`.
+`role` is `owner`, `writer` or `member` (an organization member), and `""`
+for a group member whose LGTM would not count. `reason` is absent when
+there is none. A group's `key` is what `POST .../reviews/{id}/reviewers`
+takes.
+
+## Reviewers of a review
+
+A stack has one list of reviewers, which every open review of it requests,
+reviews carved later included. A review can also add or remove a reviewer
+for itself alone (an override), which it keeps when the stack's list
+changes. A reviewer is a person or a group: `owners` (the repo's owners)
+or `policy:<name>` (a `group()` with that `name` in the review's
+policy.star). A group request is met by an active LGTM from any one member
+who can approve.
+
+`POST /api/v1/repos/{ns}/{name}/reviews/{id}/reviewers` (write access)
+adds one:
+
+```jsonc
+{ "reviewer": "dana", "scope": "stack" }
+```
+
+`reviewer` is a handle, a ULID, a group key, or a group's bare name
+(`security`). `reviewer_ulid` is its older name. `scope` is `stack` (the
+stack's list, and every open review of the stack that does not remove the
+reviewer itself) or `review` (this review alone); it defaults to `review`.
+A name that is no user and no group is `404 unknown_reviewer`.
+
+`DELETE .../reviews/{id}/reviewers/{reviewer}?scope=stack|review` removes
+one. A repo admin may remove anyone. The review's author may, unless the
+review's policy.star returns `reviewers()`: then the requested reviewers
+are part of what it must meet, and a review-scope removal is
+`403 reviewers_policy`. Nobody removes a reviewer GitHub requested on the
+pull request the review mirrors (`409 github_reviewer`). A stack-scope
+removal applies this per review and skips the reviews it may not change.
+
+`DELETE .../reviews/{id}/reviewer-overrides` drops the review's overrides,
+so it requests its stack's list again. Dropping its own addition is a
+removal, allowed as above.
+
+Each answers:
+
+```jsonc
+{
+  "ok": true,
+  "reviewer": "01J...",
+  "changed": ["R3", "R4"],
+  "skipped": [{ "review_id": "R5", "reviewer": "01J...", "reason": "override" }]
+}
+```
+
+A skip's `reason` is `override` (the review sets the reviewer itself),
+`reviewers_policy` or `github`. On a review that landed or was abandoned,
+each is `409 review_not_open`.
+
+`GET .../reviews/{id}` lists the requested reviewers and anyone else
+holding an LGTM in `reviewer_states`, each with `key`, `kind` (`person` or
+`group`), `person` or `group` (`{key, name, size}`), `requested`, `state`
+(`approved`, `cleared`, `commented`, `waiting`, `cannot_approve`),
+`lgtm_patchset` and `lgtm_client_kind`, `open_threads`, `source` (`github`
+or `gitstack`), `override` (`add`, `remove` or absent) and, for a met
+group, `met_by`. `policy_reviewers` says the review's policy.star returns
+`reviewers()`.
+
+`PUT /api/v1/me/reviewer-scope` `{"scope": "stack" | "review"}` keeps the
+scope the caller last picked, and `GET /api/v1/me` returns it as
+`reviewer_scope` (`stack` until they pick).
 
 ## GET /api/v1/repos/{ns}/{name}/vouch
 

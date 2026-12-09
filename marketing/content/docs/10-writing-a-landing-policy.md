@@ -458,7 +458,8 @@ commit being landed.
 
 `reviewers()` is met when everyone requested on the review (with
 `gs review reviewers R12 --add dana`, or on the review page) who can
-approve has LGTMed:
+approve has LGTMed, and each requested group (`owners`, or a `group()`
+with a `name`) has an LGTM from one of its members:
 
 ```starlark
 def review(r):

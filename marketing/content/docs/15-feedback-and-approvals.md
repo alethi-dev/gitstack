@@ -236,32 +236,54 @@ gs review unapprove r1
 
 ## gs review reviewers
 
-List the reviewers on a review, or add and remove them.
+List the reviewers on a review, or add and remove them for its whole stack or for that review
+alone.
 
 ```bash
-gs review reviewers <r<n>> [--add <user>] [--remove <user>]
+gs review reviewers <r<n>> [--add <who>] [--remove <who>] [--only] [--reset]
 ```
 
 | Flag | Description |
 | --- | --- |
-| `--add <user>` | Reviewer to add, by handle (or ULID). Repeatable. |
-| `--remove <user>` | Reviewer to remove, by handle or ULID. Repeatable. |
+| `--add <who>` | Reviewer to add: a handle, or a group. Repeatable. |
+| `--remove <who>` | Reviewer to remove, by handle or group. Repeatable. |
+| `--only` | Change only this review, not the rest of its stack. |
+| `--reset` | Drop this review's own additions and removals, so it asks its stack's reviewers again. |
 | `--repo <name>` | Repo name. Default is inferred from origin. |
 
-The bare form lists the current reviewers. Pass `--add` or `--remove` (each repeatable, and
-you can mix both in one call) to change the set. Name reviewers by handle; a ULID works too.
-`--remove` drops the reviewer whichever spelling you or they were added with.
+The bare form lists the review's requested reviewers and where each stands: approved,
+cleared (a new patchset reset their LGTM), commented, waiting, or cannot approve.
 
-Requested reviewers put the review in their queue. They gate landing only when the repo's
-landing policy returns `reviewers()`: then every requested reviewer who
-can approve (anyone other than the author who can write to the repo, organization members
-included) must LGTM before the review lands, and
-`gs submit` names who it is waiting on. A requested reviewer who can only read the repo is
-skipped, so they never block a land.
+A stack has one list of reviewers. `--add` and `--remove` change that list, and with it every
+open review of the stack, including reviews you carve later. `--only` makes the change on the
+named review alone; the review keeps it when the stack's list changes, until `--reset`. A
+review whose own change kept a reviewer is listed as skipped, with the reason.
+
+A reviewer can be a person or a group. `owners` is the repo's owners, and any `group()` with a
+`name` in the repo's `.gitstack/policy.star` can be named the same way:
+
+```starlark
+SECURITY = group("dana", "sam", name = "security")
+```
+
+A group request puts the review in every member's queue and is met by an LGTM from any one
+member who can approve. When a new patchset clears that LGTM, the request waits again.
+
+Requested reviewers gate landing only when the repo's landing policy returns `reviewers()`:
+then every requested reviewer who can approve (anyone other than the author who can write to
+the repo, organization members included) must LGTM before the review lands, and each
+requested group needs one member's LGTM. `gs submit` names who it is waiting on. A requested
+reviewer who can only read the repo is skipped, so they never block a land.
+
+The review's author may remove its reviewers, unless its policy returns `reviewers()`; then
+only a repo admin can. Nobody removes a reviewer GitHub requested on a mirrored pull request
+from GitStack; change it on GitHub.
 
 ```bash
 gs review reviewers r1
-gs review reviewers r1 --add dana --remove sam
+gs review reviewers r1 --add dana --add security
+gs review reviewers r3 --remove sam --only
+gs review reviewers r3 --reset
 ```
 
 For the wider review lifecycle (create, split, land) see [reviews](/docs/reviews) and
