@@ -127,6 +127,15 @@ type Reader interface {
 	// down is on record since the line last moved up.
 	ReadyLineLowered(ctx context.Context, branch string) (from string, at time.Time, err error)
 
+	// StackReviewers returns branch's stack reviewer list (reviewers.go),
+	// in the order its entries were added; empty when it has none.
+	StackReviewers(ctx context.Context, branch string) ([]StackReviewer, error)
+	// FrequentReviewers reads who approved authorULID's most recent n
+	// reviews in the repo, by review number: how many reviews it read,
+	// and per reviewer (the author left out) on how many of them they
+	// hold an LGTM, withdrawn ones included.
+	FrequentReviewers(ctx context.Context, authorULID string, n int) (FrequentReviewers, error)
+
 	// LandJournals returns the id of every pending land journal.
 	LandJournals(ctx context.Context) ([]string, error)
 	// LandJournal returns the body of the land journal id; ErrNotFound
@@ -179,6 +188,17 @@ type Writer interface {
 	// tell it is an undo (ReadyUndoWindow). Call it after SetReadyLine,
 	// which clears the note whenever it moves the line.
 	NoteReadyLineLowered(ctx context.Context, branch, from string) error
+
+	// AddStackReviewer adds key to branch's stack reviewer list, noting
+	// who added it (byULID, "" for the server); a key already there
+	// stays as it was.
+	AddStackReviewer(ctx context.Context, branch, key, byULID string) error
+	// RemoveStackReviewer takes key off branch's stack reviewer list;
+	// removing an absent key is not an error.
+	RemoveStackReviewer(ctx context.Context, branch, key string) error
+	// DeleteStackReviewers removes branch's whole stack reviewer list,
+	// with the stack; deleting none is not an error.
+	DeleteStackReviewers(ctx context.Context, branch string) error
 
 	// AllocateReviewID hands out the repo's next review number (the n of
 	// R<n>), starting at 1.

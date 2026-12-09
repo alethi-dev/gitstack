@@ -103,6 +103,22 @@ type Review struct {
 	// took from the PR's requested reviewers on GitHub. The PR sync may
 	// remove only these; every other entry was added in GitStack.
 	GitHubReviewerULIDs []string `json:"github_reviewer_ulids,omitempty"`
+	// ReviewerGroups are the groups requested to review it, by group key
+	// (GroupKeyOwners, or PolicyGroupKey of a named group() in the
+	// repo's policy.star). An LGTM from any one member who can approve
+	// meets a group's request. Like ReviewerULIDs, it is the stack's list
+	// with this review's overrides applied (reviewers.go).
+	ReviewerGroups []string `json:"reviewer_groups,omitempty"`
+	// ReviewerOverrides are this review's departures from its stack's
+	// reviewer list, by reviewer key (a user's ULID or a group key):
+	// OverrideAdd for a reviewer requested on this review only,
+	// OverrideRemove for one the stack's list names that this review
+	// leaves out.
+	ReviewerOverrides map[string]string `json:"reviewer_overrides,omitempty"`
+	// ReviewerRequestedAt is when each requested reviewer key was asked to
+	// review this review (RFC 3339, UTC); keys requested before it was
+	// kept have none.
+	ReviewerRequestedAt map[string]string `json:"reviewer_requested_at,omitempty"`
 	// LandedChecks are the required checks the land gate held the review's
 	// land to when the base had a policy.star: the union of check(...) over
 	// the landing reviews, the same on each of them. Nil for a land under
@@ -270,6 +286,21 @@ func checkRecordText(r *Review) error {
 	}
 	for _, rv := range r.ReviewerULIDs {
 		if err := ops.CheckString("reviewer", rv); err != nil {
+			return err
+		}
+	}
+	for _, g := range r.ReviewerGroups {
+		if !ValidGroupKey(g) {
+			return fmt.Errorf("reviewstore: invalid reviewer group %q", g)
+		}
+	}
+	for k, op := range r.ReviewerOverrides {
+		if !ValidReviewerKey(k) || (op != OverrideAdd && op != OverrideRemove) {
+			return fmt.Errorf("reviewstore: invalid reviewer override %q: %q", k, op)
+		}
+	}
+	for k := range r.ReviewerRequestedAt {
+		if err := ops.CheckString("reviewer", k); err != nil {
 			return err
 		}
 	}

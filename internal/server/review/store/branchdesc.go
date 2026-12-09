@@ -107,10 +107,14 @@ func setBranchDescription(ctx context.Context, w Writer, branch, description, up
 }
 
 // DeleteBranchDescription removes branch's description through h, as a
-// unit of work of its own. An absent record is not an error (clearing an
-// unset description is a no-op).
+// unit of work of its own, with the stack's reviewer list: every caller
+// clears them when the stack goes away. An absent record is not an error
+// (clearing an unset description is a no-op).
 func DeleteBranchDescription(ctx context.Context, h *Handle, branch string) error {
 	return Apply(ctx, h, func(w Writer) error {
-		return w.DeleteBranchDescription(ctx, branch)
+		if err := w.DeleteBranchDescription(ctx, branch); err != nil {
+			return err
+		}
+		return w.DeleteStackReviewers(ctx, branch)
 	})
 }

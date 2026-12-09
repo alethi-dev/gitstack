@@ -199,6 +199,24 @@ func (h *Handle) ReadyLines(ctx context.Context) (map[string]string, error) {
 	return r.ReadyLines(ctx)
 }
 
+// StackReviewers implements Reader.
+func (h *Handle) StackReviewers(ctx context.Context, branch string) ([]StackReviewer, error) {
+	r, err := h.reader()
+	if err != nil {
+		return nil, err
+	}
+	return r.StackReviewers(ctx, branch)
+}
+
+// FrequentReviewers implements Reader.
+func (h *Handle) FrequentReviewers(ctx context.Context, authorULID string, n int) (FrequentReviewers, error) {
+	r, err := h.reader()
+	if err != nil {
+		return FrequentReviewers{}, err
+	}
+	return r.FrequentReviewers(ctx, authorULID, n)
+}
+
 // LandJournals implements Reader.
 func (h *Handle) LandJournals(ctx context.Context) ([]string, error) {
 	r, err := h.reader()

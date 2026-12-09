@@ -45,7 +45,7 @@ func (db *DB) deleteRepo(ctx context.Context, key string) error {
 			return fmt.Errorf("reviewdb: lock repo: %w", err)
 		}
 		for _, t := range []string{"review_ops", "review_summaries", "review_lgtms",
-			"reviews", "review_patchsets", "review_reviewers", "stack_descriptions", "stack_ready_lines", "land_journals",
+			"reviews", "review_patchsets", "review_reviewers", "stack_descriptions", "stack_ready_lines", "stack_reviewers", "land_journals",
 			"review_pushes", "review_branches", "review_repos"} {
 			if _, err := tx.Exec(ctx, `DELETE FROM `+t+` WHERE repo_id = $1`, key); err != nil {
 				return fmt.Errorf("reviewdb: delete the repo's %s: %w", t, err)

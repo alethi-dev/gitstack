@@ -675,3 +675,43 @@ func (w lazyWriter) PrunePushes(ctx context.Context, now time.Time, current map[
 	}
 	return rw.PrunePushes(ctx, now, current)
 }
+
+func (w lazyWriter) StackReviewers(ctx context.Context, branch string) ([]store.StackReviewer, error) {
+	rw, err := w.records.writer()
+	if err != nil {
+		return nil, err
+	}
+	return rw.StackReviewers(ctx, branch)
+}
+
+func (w lazyWriter) FrequentReviewers(ctx context.Context, authorULID string, n int) (store.FrequentReviewers, error) {
+	rw, err := w.records.writer()
+	if err != nil {
+		return store.FrequentReviewers{}, err
+	}
+	return rw.FrequentReviewers(ctx, authorULID, n)
+}
+
+func (w lazyWriter) AddStackReviewer(ctx context.Context, branch, key, byULID string) error {
+	rw, err := w.records.writer()
+	if err != nil {
+		return err
+	}
+	return rw.AddStackReviewer(ctx, branch, key, byULID)
+}
+
+func (w lazyWriter) RemoveStackReviewer(ctx context.Context, branch, key string) error {
+	rw, err := w.records.writer()
+	if err != nil {
+		return err
+	}
+	return rw.RemoveStackReviewer(ctx, branch, key)
+}
+
+func (w lazyWriter) DeleteStackReviewers(ctx context.Context, branch string) error {
+	rw, err := w.records.writer()
+	if err != nil {
+		return err
+	}
+	return rw.DeleteStackReviewers(ctx, branch)
+}
