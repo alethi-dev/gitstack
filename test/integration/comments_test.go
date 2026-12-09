@@ -211,6 +211,58 @@ func TestCommentRangeAnchorViaCLI(t *testing.T) {
 	}
 }
 
+// TestCommentLineAnchorsToTheReview drives `gs review comment --file F
+// --line N` against the review rather than the local checkout: from a
+// clone whose HEAD has moved past the review, and from a folder that is no
+// clone at all, the line anchors to the review's latest patchset tip and
+// shows on that line. A line past the file's end at the patchset is refused
+// before anything is posted.
+func TestCommentLineAnchorsToTheReview(t *testing.T) {
+	t.Parallel()
+	repo, clone := newSingleReviewClone(t, "foo.go", "a\nb\nc\nd\ne\n")
+	tip := revParse(t, clone, "HEAD")
+	// Local work above the review shifts foo.go's lines in the checkout.
+	writeFile(t, clone, "foo.go", "x\ny\na\nb\nc\nd\ne\n")
+	mustGitIn(t, clone, "commit", "-qam", "local work")
+	nowhere := t.TempDir()
+
+	for _, tc := range []struct {
+		name, dir string
+		args      []string
+	}{
+		{"in a moved clone", clone, nil},
+		{"with no clone", nowhere, []string{"--repo", repo}},
+	} {
+		args := append([]string{"review", "comment", "R1", "--file", "foo.go", "--line", "5", "-m", "on e " + tc.name}, tc.args...)
+		out := mustGS(t, tc.dir, args...)
+		m := commentIDRe.FindStringSubmatch(strings.TrimSpace(out))
+		if len(m) < 2 {
+			t.Fatalf("%s: could not parse comment id from gs output: %q", tc.name, out)
+		}
+		c := findComment(listComments(t, repo, "R1", 0), m[1])
+		if c == nil {
+			t.Fatalf("%s: comment %s missing", tc.name, m[1])
+		}
+		anchor, _ := c["anchor"].(map[string]any)
+		if anchor["commit_sha"] != tip || anchor["start_line"] != float64(5) {
+			t.Errorf("%s: anchor = %v; want line 5 at the review tip %s", tc.name, anchor, tip)
+		}
+		display, _ := c["display"].(map[string]any)
+		if display["status"] != "active" || display["start_line"] != float64(5) {
+			t.Errorf("%s: display = %v; want active on line 5", tc.name, display)
+		}
+	}
+
+	before := len(listComments(t, repo, "R1", 0))
+	out, err := runGS(nowhere, "review", "comment", "R1", "--repo", repo, "--file", "foo.go", "--line", "6:7", "-m", "past the end")
+	if err == nil || !strings.Contains(out, "--line 6:7: foo.go has 5 lines in R1 patchset 1") {
+		t.Errorf("--line past the end: err %v, output %q; want the line-count refusal", err, out)
+	}
+	if after := len(listComments(t, repo, "R1", 0)); after != before {
+		t.Errorf("a refused comment was posted: %d comments, want %d", after, before)
+	}
+}
+
 // TestCommentProjectionExposesDisplayField verifies the projection includes a
 // `display` field (whose exact semantics are server-version dependent).
 func TestCommentProjectionExposesDisplayField(t *testing.T) {

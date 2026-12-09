@@ -117,13 +117,12 @@ type Options struct {
 
 	// Anchor fields (used by Comment). Empty AnchorFile → review-level
 	// anchor (no file, no line). AnchorFile set, AnchorLine empty →
-	// file-level. Both set → line-level. AnchorCommit optional, defaults
-	// to HEAD; only used when AnchorFile is set. AnchorSide "old" puts
-	// the line on the diff's base (a removed line): AnchorCommit then
-	// names the base. An old-side anchor without AnchorCommit names the
-	// base `gs review diff` draws the patchset's diff against (the
-	// patchset's recorded base, or the merge-base with the base branch at
-	// the bottom of the stack).
+	// file-level. Both set → line-level. AnchorCommit is optional and
+	// only used when AnchorFile is set; without it the anchor names the
+	// tip of the patchset (Patchset, else the latest), as the review page
+	// does. AnchorSide "old" puts the line on the diff's base (a removed
+	// line): AnchorCommit then names the base, and without it the anchor
+	// names the base the review page draws the patchset's diff against.
 	AnchorFile   string
 	AnchorLine   string // "N" or "N:M"
 	AnchorCommit string

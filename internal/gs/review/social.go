@@ -1,13 +1,19 @@
 package review
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"os/exec"
 	"strconv"
 	"strings"
 
+	"github.com/alethi-dev/gitstack/internal/gs/gshttp"
+	"github.com/alethi-dev/gitstack/internal/gs/objectid"
 	"github.com/alethi-dev/gitstack/internal/gs/render"
 	"github.com/alethi-dev/gitstack/internal/ulid"
 )
@@ -25,13 +31,13 @@ import (
 //   - AnchorSide "old" on a line or range adds side:"old": the lines are
 //     lines of the diff's base, which is how a removed line is named
 //
-// AnchorCommit defaults to HEAD when AnchorFile is set and AnchorCommit
-// isn't explicit. An old-side anchor without AnchorCommit names the base
-// `gs review diff` draws the patchset's diff against (the patchset's
-// recorded base, or the merge-base with the base branch at the bottom of the
-// stack).
+// Without AnchorCommit, a file or line anchor names what the review page
+// names for a comment on the patchset it shows (Patchset, else the
+// latest): the patchset's tip, or for an old-side line the base the page
+// draws that patchset's diff against. The server says which, so the
+// comment needs no clone and never depends on the local checkout.
 func runComment(ctx context.Context, c *client, opts Options) error {
-	anchor, err := buildCommentAnchor(ctx, c, opts)
+	anchor, viewPS, err := buildCommentAnchor(ctx, c, opts)
 	if err != nil {
 		return err
 	}
@@ -47,8 +53,8 @@ func runComment(ctx context.Context, c *client, opts Options) error {
 			{"op": "comment_created", "comment_id": cmtID, "body": opts.Message, "anchor": anchor},
 		},
 	}
-	if opts.Patchset > 0 {
-		body["view_patchset"] = opts.Patchset
+	if viewPS > 0 {
+		body["view_patchset"] = viewPS
 	}
 	if err := c.do(ctx, "POST", "/repos/"+opts.RepoName+"/reviews/"+opts.ReviewID+"/submit", body, nil); err != nil {
 		return err
@@ -57,15 +63,17 @@ func runComment(ctx context.Context, c *client, opts Options) error {
 	return nil
 }
 
-// buildCommentAnchor constructs the anchor map from opts. Returns an error
-// for bad inputs (--line without --file, malformed line spec, rev-parse of
-// AnchorCommit fails).
-func buildCommentAnchor(ctx context.Context, c *client, opts Options) (map[string]any, error) {
+// buildCommentAnchor constructs the anchor map from opts, and the
+// patchset the comment views (opts.Patchset, or the one the anchor was
+// resolved on; 0 sends none). Returns an error for bad inputs (--line
+// without --file, malformed line spec, rev-parse of AnchorCommit fails,
+// a line or file the patchset does not have).
+func buildCommentAnchor(ctx context.Context, c *client, opts Options) (map[string]any, int, error) {
 	if opts.AnchorFile == "" {
 		if opts.AnchorLine != "" {
-			return nil, fmt.Errorf("--line requires --file")
+			return nil, 0, fmt.Errorf("--line requires --file")
 		}
-		return map[string]any{"kind": "review"}, nil
+		return map[string]any{"kind": "review"}, opts.Patchset, nil
 	}
 
 	old := false
@@ -73,43 +81,38 @@ func buildCommentAnchor(ctx context.Context, c *client, opts Options) (map[strin
 	case "", "new":
 	case "old":
 		if opts.AnchorLine == "" {
-			return nil, fmt.Errorf("--side old needs --line: only a line of the diff has an old side")
+			return nil, 0, fmt.Errorf("--side old needs --line: only a line of the diff has an old side")
 		}
 		old = true
 	default:
-		return nil, fmt.Errorf("--side %q: want new or old", opts.AnchorSide)
+		return nil, 0, fmt.Errorf("--side %q: want new or old", opts.AnchorSide)
 	}
 
-	commit := opts.AnchorCommit
-	switch {
-	case commit == "" && old:
-		agg, err := fetchAggregate(ctx, c, opts)
-		if err != nil {
-			return nil, fmt.Errorf("--side old: %w", err)
+	var start, end int
+	if opts.AnchorLine != "" {
+		var err error
+		if start, end, err = parseLineSpec(opts.AnchorLine); err != nil {
+			return nil, 0, err
 		}
-		ps, err := selectPatchset(agg, opts.Patchset)
+	}
+
+	commit, viewPS := opts.AnchorCommit, opts.Patchset
+	if commit == "" {
+		target, err := patchsetAnchorTarget(ctx, c, opts, old)
 		if err != nil {
-			return nil, fmt.Errorf("--side old: %w", err)
+			return nil, 0, err
 		}
-		wd, err := workdir(opts)
-		if err != nil {
-			return nil, fmt.Errorf("--side old: %w", err)
+		if end > 0 {
+			if err := target.checkLines(ctx, c, opts, end); err != nil {
+				return nil, 0, err
+			}
 		}
-		commit, err = resolveDiffBase(ctx, wd, agg, ps)
-		if err != nil {
-			return nil, fmt.Errorf("--side old: %w", err)
-		}
-	case commit == "":
-		out, err := exec.CommandContext(ctx, "git", "rev-parse", "HEAD").Output()
-		if err != nil {
-			return nil, fmt.Errorf("rev-parse HEAD for anchor: %w", err)
-		}
-		commit = strings.TrimSpace(string(out))
-	default:
+		commit, viewPS = target.commit, target.patchset
+	} else {
 		// Resolve user-provided commit-ish to a full SHA.
 		out, err := exec.CommandContext(ctx, "git", "rev-parse", "--verify", commit+"^{commit}").Output()
 		if err != nil {
-			return nil, fmt.Errorf("rev-parse %q: %w", commit, err)
+			return nil, 0, fmt.Errorf("rev-parse %q: %w", commit, err)
 		}
 		commit = strings.TrimSpace(string(out))
 	}
@@ -119,12 +122,7 @@ func buildCommentAnchor(ctx context.Context, c *client, opts Options) (map[strin
 			"kind":       "file",
 			"commit_sha": commit,
 			"file":       opts.AnchorFile,
-		}, nil
-	}
-
-	start, end, err := parseLineSpec(opts.AnchorLine)
-	if err != nil {
-		return nil, err
+		}, viewPS, nil
 	}
 	anchor := map[string]any{
 		"kind":       lineAnchorKind(start, end),
@@ -136,7 +134,119 @@ func buildCommentAnchor(ctx context.Context, c *client, opts Options) (map[strin
 	if old {
 		anchor["side"] = "old"
 	}
-	return anchor, nil
+	return anchor, viewPS, nil
+}
+
+// anchorTarget is the commit a comment's lines count in, on one patchset.
+type anchorTarget struct {
+	commit   string
+	patchset int
+	reviewID string
+	old      bool
+}
+
+// patchsetAnchorTarget asks the server for the commit the review page
+// anchors a comment to on opts.Patchset (else the latest): the
+// patchset's tip, or with old the base the page draws its diff against.
+func patchsetAnchorTarget(ctx context.Context, c *client, opts Options, old bool) (anchorTarget, error) {
+	agg, err := fetchAggregate(ctx, c, opts)
+	if err != nil {
+		return anchorTarget{}, err
+	}
+	ps, err := selectPatchset(agg, opts.Patchset)
+	if err != nil {
+		return anchorTarget{}, err
+	}
+	t := anchorTarget{commit: ps.TipSHA, patchset: ps.Num, reviewID: opts.ReviewID, old: old}
+	if !old {
+		return t, nil
+	}
+	// The review diff of one file names the base the page draws it
+	// against, as it does for the page's own old-side comments.
+	q := url.Values{"file": {opts.AnchorFile}, "patchset": {strconv.Itoa(ps.Num)}}
+	var fd struct {
+		BaseSHA string `json:"base_sha"`
+	}
+	err = c.do(ctx, "GET", "/repos/"+opts.RepoName+"/reviews/"+opts.ReviewID+"/diff?"+q.Encode(), nil, &fd)
+	var apiErr *apiResponseError
+	if errors.As(err, &apiErr) && apiErr.code == "file_not_in_diff" {
+		return anchorTarget{}, fmt.Errorf("--side old: %s does not change %s, so its diff has no old side for it", t.where(), render.SafeLine(opts.AnchorFile))
+	}
+	if err != nil {
+		return anchorTarget{}, fmt.Errorf("--side old: %w", err)
+	}
+	if err := objectid.FromServer("the diff base of "+t.where(), fd.BaseSHA); err != nil {
+		return anchorTarget{}, err
+	}
+	t.commit = fd.BaseSHA
+	return t, nil
+}
+
+// where names the target's patchset for a message.
+func (t anchorTarget) where() string {
+	return fmt.Sprintf("%s patchset %d", t.reviewID, t.patchset)
+}
+
+// checkLines refuses a line span ending at end that opts.AnchorFile does
+// not reach at the target commit, or a file the commit does not have:
+// the server would take the anchor and show it on no line.
+func (t anchorTarget) checkLines(ctx context.Context, c *client, opts Options, end int) error {
+	file := render.SafeLine(opts.AnchorFile)
+	body, err := c.blob(ctx, opts.RepoName, t.commit, opts.AnchorFile)
+	var apiErr *apiResponseError
+	if errors.As(err, &apiErr) && (apiErr.code == "path_not_found" || apiErr.code == "not_a_blob") {
+		if t.old {
+			return fmt.Errorf("--file %s: the base of %s's diff has no such file (--side old counts lines of the file before the change)", file, t.where())
+		}
+		return fmt.Errorf("--file %s: %s has no such file", file, t.where())
+	}
+	if err != nil {
+		return fmt.Errorf("read %s at %s: %w", file, t.where(), err)
+	}
+	if n := countLines(body); end > n {
+		if t.old {
+			return fmt.Errorf("--line %s: %s has %d lines in the base of %s's diff (--side old)", opts.AnchorLine, file, n, t.where())
+		}
+		return fmt.Errorf("--line %s: %s has %d lines in %s", opts.AnchorLine, file, n, t.where())
+	}
+	return nil
+}
+
+// countLines counts the lines of a file's content: a last line without a
+// newline counts too.
+func countLines(b []byte) int {
+	n := bytes.Count(b, []byte("\n"))
+	if len(b) > 0 && b[len(b)-1] != '\n' {
+		n++
+	}
+	return n
+}
+
+// blob reads the raw bytes of path at commit in repo (ns/name).
+func (c *client) blob(ctx context.Context, repo, commit, path string) ([]byte, error) {
+	segs := strings.Split(path, "/")
+	for i, s := range segs {
+		segs[i] = url.PathEscape(s)
+	}
+	endpoint := c.cfg.Server + "/api/v1/repos/" + repo + "/blob/" + url.PathEscape(commit) + "/" + strings.Join(segs, "/") + "?raw=1"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.cfg.Token)
+	res, err := gshttp.Client().Do(req)
+	if err != nil {
+		return nil, gshttp.WrapConnErr(err, c.cfg.Server, "GET blob")
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode >= 400 {
+		return nil, apiError(res.StatusCode, body)
+	}
+	return body, nil
 }
 
 // lineAnchorKind picks the server anchor kind for a parsed line spec. The
