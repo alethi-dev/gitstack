@@ -34,6 +34,24 @@
       "avatar_url": ""
     },
     "reviewers": [],
+    "reviewer_states": [
+      {
+        "key": "01HX0000000000000000000003",
+        "kind": "person",
+        "person": {
+          "ulid": "01HX0000000000000000000003",
+          "handle": "rhea",
+          "name": "RHEA",
+          "avatar_url": ""
+        },
+        "requested": false,
+        "state": "cannot_approve",
+        "lgtm_patchset": 2,
+        "open_threads": 1,
+        "source": "gitstack"
+      }
+    ],
+    "policy_reviewers": false,
     "patchsets": [
       {
         "num": 1,
@@ -327,6 +345,24 @@
       "avatar_url": ""
     },
     "reviewers": [],
+    "reviewer_states": [
+      {
+        "key": "01HX0000000000000000000003",
+        "kind": "person",
+        "person": {
+          "ulid": "01HX0000000000000000000003",
+          "handle": "rhea",
+          "name": "RHEA",
+          "avatar_url": ""
+        },
+        "requested": false,
+        "state": "cannot_approve",
+        "lgtm_patchset": 2,
+        "open_threads": 1,
+        "source": "gitstack"
+      }
+    ],
+    "policy_reviewers": false,
     "patchsets": [
       {
         "num": 1,
@@ -572,6 +608,24 @@
       "avatar_url": ""
     },
     "reviewers": [],
+    "reviewer_states": [
+      {
+        "key": "01HX0000000000000000000003",
+        "kind": "person",
+        "person": {
+          "ulid": "01HX0000000000000000000003",
+          "handle": "rhea",
+          "name": "RHEA",
+          "avatar_url": ""
+        },
+        "requested": false,
+        "state": "cannot_approve",
+        "lgtm_patchset": 2,
+        "open_threads": 1,
+        "source": "gitstack"
+      }
+    ],
+    "policy_reviewers": false,
     "patchsets": [
       {
         "num": 1,
@@ -770,6 +824,8 @@
       "avatar_url": ""
     },
     "reviewers": [],
+    "reviewer_states": [],
+    "policy_reviewers": false,
     "patchsets": [
       {
         "num": 1,
@@ -958,6 +1014,8 @@
       "avatar_url": ""
     },
     "reviewers": [],
+    "reviewer_states": [],
+    "policy_reviewers": false,
     "patchsets": [
       {
         "num": 1,
@@ -1166,6 +1224,23 @@
         "avatar_url": ""
       }
     ],
+    "reviewer_states": [
+      {
+        "key": "01HX0000000000000000000001",
+        "kind": "person",
+        "person": {
+          "ulid": "01HX0000000000000000000001",
+          "handle": "olive",
+          "name": "OLIVE",
+          "avatar_url": ""
+        },
+        "requested": true,
+        "state": "waiting",
+        "open_threads": 0,
+        "source": "gitstack"
+      }
+    ],
+    "policy_reviewers": false,
     "patchsets": [
       {
         "num": 1,
@@ -1307,6 +1382,8 @@
       "avatar_url": ""
     },
     "reviewers": [],
+    "reviewer_states": [],
+    "policy_reviewers": false,
     "patchsets": [
       {
         "num": 1,

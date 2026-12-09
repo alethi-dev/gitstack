@@ -314,6 +314,19 @@ func GetReview(
 		}
 	}
 
+	var policyGroups []policyscript.Group
+	var policyReviewers bool
+	var stateMembers []registry.OrgMember
+	if hasRepo {
+		stateMembers, _ = deps.orgMembers(ctx, rec)
+		if fn := scriptFuncsOf(ctx, deps, *deps.landingPolicy, rev).Script; fn != nil && deps.landingPolicy.HasScript() && rev.Status == store.StatusOpen {
+			if res, err := fn(); err == nil {
+				policyGroups, policyReviewers = res.Groups, reviewpolicy.ReturnsReviewers(res)
+			}
+		}
+	}
+	reviewerStateList := reviewerStates(ctx, deps, rec, stateMembers, rev, proj.LGTMs, comments, effective, policyGroups)
+
 	resp := &Aggregate{
 		ReviewID:         rev.ReviewID,
 		Repo:             rev.Repo,
@@ -341,6 +354,8 @@ func GetReview(
 		OriginAuthorID:   rev.OriginAuthorID,
 		Author:           resolveIdentity(ctx, deps, rev.AuthorULID),
 		Reviewers:        ResolveReviewers(ctx, deps, rev.ReviewerULIDs),
+		ReviewerStates:   reviewerStateList,
+		PolicyReviewers:  policyReviewers,
 		Patchsets:        toAPIPatchsets(ctx, deps, rev.Patchsets),
 		Comments:         apiComments,
 		LGTMs:            lgtms,

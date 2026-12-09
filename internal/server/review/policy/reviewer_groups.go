@@ -165,3 +165,26 @@ func ReturnsReviewers(res policyscript.Result) bool {
 	}
 	return walk(res.Requirements)
 }
+
+// Reviewer roles (ApproverRole).
+const (
+	RoleOwner  = "owner"
+	RoleWriter = "writer"
+	RoleMember = "member"
+)
+
+// ApproverRole is ulid's role on rec as a reviewer picker shows it:
+// RoleOwner (the repo's owner, an owner collaborator, or an owner or admin
+// of its org), RoleWriter (a write collaborator), RoleMember (another
+// member of its org); "" for anyone whose LGTM the policy does not count.
+func ApproverRole(rec *registry.Repo, orgMembers []registry.OrgMember, ulid string) string {
+	switch {
+	case isOwnerULID(rec, orgMembers, ulid):
+		return RoleOwner
+	case isWriterOrOwnerULID(rec, ulid):
+		return RoleWriter
+	case orgRoleOf(orgMembers, ulid) != "":
+		return RoleMember
+	}
+	return ""
+}

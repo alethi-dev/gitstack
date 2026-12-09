@@ -43,10 +43,17 @@ type Aggregate struct {
 	// OriginAuthor and OriginAuthorID are the GitHub author of the pull
 	// request the review was imported from (store.Review's, kept after an
 	// eject), for the CLA check; not part of the API.
-	OriginAuthor     string             `json:"-"`
-	OriginAuthorID   int64              `json:"-"`
-	Author           Identity           `json:"author"`
-	Reviewers        []Identity         `json:"reviewers"`
+	OriginAuthor   string     `json:"-"`
+	OriginAuthorID int64      `json:"-"`
+	Author         Identity   `json:"author"`
+	Reviewers      []Identity `json:"reviewers"`
+	// ReviewerStates are the review's requested people and groups, and
+	// anyone else holding an LGTM, with where each stands
+	// (reviewerStates); PolicyReviewers says the review's policy.star
+	// returns reviewers(), so its requested reviewers gate the land and
+	// only a repo admin removes them.
+	ReviewerStates   []ReviewerState    `json:"reviewer_states"`
+	PolicyReviewers  bool               `json:"policy_reviewers"`
 	Patchsets        []Patchset         `json:"patchsets"`
 	Comments         []Comment          `json:"comments"`
 	LGTMs            []LGTM             `json:"lgtms"`

@@ -142,7 +142,7 @@ type scriptJudge struct {
 	// members caches custom groups' ULIDs by their handles.
 	members map[string][]string
 	// groups are the script's named groups, which a review can request.
-	groups []policyscript.Group
+	groups  []policyscript.Group
 	waiting []string
 	waited  bool
 }
