@@ -10,6 +10,8 @@ tags: [onboarding, cli]
 
 GitStack keeps fast-moving work split into small, ordered reviews on a single
 branch. This guide takes you from a fresh install to your first landed stack.
+[How GitStack works](/docs/how-gitstack-works) explains the ideas behind the
+commands.
 
 ## Install the CLI
 
@@ -156,20 +158,44 @@ Check the result. The stack should read like a story:
 gs stack
 ```
 
+## Ask for review
+
+A new review starts as a draft, so no one is asked to look at it yet. When the
+stack is worth a reviewer's time, describe it, name a reviewer, and mark it
+ready:
+
+```bash
+gs stack describe -m "Adds billing: the subscription model, then the endpoint that changes a plan."
+gs review reviewers r1 --add dana
+gs stack ready
+```
+
+Reviewers read the description before any single review. `gs stack ready`
+marks every review in the stack ready: requested reviewers are notified, the
+reviews show on teammates' dashboards, and their checks start. Working alone?
+Skip this step. `gs submit` marks the reviews it lands ready.
+
 ## Respond to review feedback
 
-Comments live on reviews. Read the unresolved threads, fix, and push:
+Comments live on reviews. Read the unresolved threads on R1, move to R1's tip,
+fix, and push:
 
 ```bash
 gs review comments r1 --unresolved
 
+gs checkout r1
 gs add internal/billing/model.go
 gs amend --no-edit --resolves 01H8
 gs push
+gs top
 ```
 
-Editing a mid-stack review is safe because `gs amend` rewrites that review's
-commit and rebases everything above it for you.
+`01H8` is a thread id from the `gs review comments` output, and
+`--resolves` resolves that thread when you push. `gs amend` rewrites R1's
+commit and rebases R2 onto it for you. R1 gets a new patchset and needs a new
+LGTM, while R2 only moved and keeps its approvals. `gs top` takes you back to
+the top of the stack. For feedback on the top review, stay where you are and
+amend or commit there.
 
 ## Land it
 
@@ -193,7 +219,7 @@ gs cleanup
 | `gs stack` | show the stack top-to-bottom with review state |
 | `gs status` | working tree plus where HEAD sits in the stack |
 | `gs review list` | your open reviews across branches |
-| `gs ui` | open the local web viewer |
+| `gs ui` | open the server's web UI in your browser |
 
 > [!info] Keyboard shortcuts on this site
 >
