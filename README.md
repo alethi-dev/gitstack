@@ -182,6 +182,7 @@ gs submit --stack                                # land every review, bottom-up
 | State | Meaning | Fix |
 |---|---|---|
 | rebase in progress | A `gs commit` or `gs amend` paused on a conflict. | Resolve, then `gs commit --continue` (or `--abort`). |
+| sync in progress | A `gs sync` paused on a conflict with the moved base. | Resolve, `gs add` the files, then `gs sync --continue` (or `--abort`). |
 | last push rejected | The server refused your last `gs push`. | `gs sync` |
 | manifest diverged | Someone else pushed since you last synced. | `gs sync` |
 | HEAD not at a review tip | Committing here would split a review. | `gs top` |

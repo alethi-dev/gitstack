@@ -140,9 +140,16 @@ func pickPaused(workdir string) bool {
 func (s State) MustBeClean() error {
 	switch {
 	case s.InFlight:
+		// Name the paused operation: its next: line resumes that verb.
+		// Commit and amend pause in the rebase of the reviews above them.
 		msg, code := "rebase in progress", "rebase_in_progress"
-		if s.InFlightOp == "pick" {
+		switch s.InFlightOp {
+		case "pick":
 			msg, code = "pick in progress", "pick_in_progress"
+		case "sync":
+			msg, code = "sync in progress", "sync_in_progress"
+		case "revert":
+			msg, code = "revert in progress", "revert_in_progress"
 		}
 		return &Recovery{
 			Msg:  msg + atReview(s.InFlightReviewID),

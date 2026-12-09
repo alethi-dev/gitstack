@@ -43,4 +43,10 @@ func TestDetectRevertBannerNamesRevertContinue(t *testing.T) {
 	if !strings.Contains(err.Error(), "gs revert --continue") || !strings.Contains(err.Error(), "gs revert --abort") {
 		t.Fatalf("banner = %q, want it to name gs revert --continue/--abort", err.Error())
 	}
+	if !strings.HasPrefix(err.Error(), "revert in progress") {
+		t.Fatalf("banner = %q, want it to say revert in progress", err.Error())
+	}
+	if code := err.(*Recovery).Code; code != "revert_in_progress" {
+		t.Fatalf("code = %q, want revert_in_progress", code)
+	}
 }

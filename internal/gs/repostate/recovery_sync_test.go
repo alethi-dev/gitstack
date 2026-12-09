@@ -43,4 +43,10 @@ func TestDetectSyncRestackBannerNamesSyncContinue(t *testing.T) {
 	if !strings.Contains(err.Error(), "gs sync --continue") || !strings.Contains(err.Error(), "gs sync --abort") {
 		t.Fatalf("banner = %q, want it to name gs sync --continue/--abort", err.Error())
 	}
+	if !strings.HasPrefix(err.Error(), "sync in progress") {
+		t.Fatalf("banner = %q, want it to say sync in progress", err.Error())
+	}
+	if code := err.(*Recovery).Code; code != "sync_in_progress" {
+		t.Fatalf("code = %q, want sync_in_progress", code)
+	}
 }

@@ -466,6 +466,7 @@ gs detects broken states, refuses destructive verbs, and **prints the fix**. Tru
 | Banner / error | Fix |
 |---|---|
 | rebase in progress | resolve conflicts → `gs commit --continue` (or `--abort`) |
+| sync in progress | resolve conflicts → `gs add <files>` → `gs sync --continue` (or `--abort`) |
 | revert in progress | resolve conflicts → `gs add <files>` → `gs revert --continue` (or `--abort`) |
 | pick in progress | resolve conflicts (or fix what the hook reported) → `gs add <files>` → `gs pick --continue` (or `gs pick --abort` to undo the whole pick) |
 | bisect in progress | `gs bisect reset` (returns to the branch the bisect started on) |

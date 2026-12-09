@@ -167,7 +167,7 @@ func TestRevertConflictContinue(t *testing.T) {
 		t.Fatalf("expected a conflict + continue hint; got:\n%s", out)
 	}
 	// The recovery banner surfaces via gs status.
-	if st := mustGS(t, clone, "status"); !strings.Contains(st, "gs revert --continue") {
+	if st := mustGS(t, clone, "status"); !strings.Contains(st, "! revert in progress") || !strings.Contains(st, "gs revert --continue") {
 		t.Errorf("gs status missing revert recovery banner; got:\n%s", st)
 	}
 
