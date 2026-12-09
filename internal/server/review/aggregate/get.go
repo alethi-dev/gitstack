@@ -375,7 +375,13 @@ func GetReview(
 		}
 		etag = reviewETag(snap.ETag, shownPatchset(rev, viewPS), filter, etagAccess+"|"+checksKey)
 	}
-	if len(deps.prAuthors) == 0 {
+	// A build its request's cancellation cut short is served but not kept:
+	// a read that failed for that reason can fail closed (a killed git diff
+	// reads as a change to an owner-controlled file) or open (a policy
+	// script that could not run shows no checks), and the cache would serve
+	// that to every later view until the snapshot ETag moves. htmx cancels
+	// a review page's refresh whenever a newer one starts.
+	if len(deps.prAuthors) == 0 && ctx.Err() == nil {
 		putCachedReviewAggregate(cacheKey, resp, snap.ETag, etag, checksKey, openIDs)
 	}
 	return resp, etag, nil

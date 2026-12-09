@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/alethi-dev/gitstack/internal/server/db/dbtest"
+	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
@@ -119,6 +120,45 @@ func TestGetReviewUsesETagKeyedCache(t *testing.T) {
 	}
 	if agg3.Title != "changed title" {
 		t.Fatalf("Title = %q, want changed title", agg3.Title)
+	}
+}
+
+// hangUpAfterSnapshot is the review reads of a request whose client goes
+// away while its aggregate is built: the snapshot is read, then the
+// request's context is cancelled.
+type hangUpAfterSnapshot struct {
+	gitserver.ReviewReads
+	cancel context.CancelFunc
+}
+
+func (h hangUpAfterSnapshot) Snapshot(ctx context.Context, req gitserver.SnapshotRequest) (gitserver.ReviewSnapshot, error) {
+	snap, err := h.ReviewReads.Snapshot(ctx, req)
+	h.cancel()
+	return snap, err
+}
+
+// An aggregate built while its request was cancelled is never cached: a
+// read the cancellation cut short may have failed closed (a killed git
+// diff reads as a change to an owner-controlled file) or open (a policy
+// script that could not run shows no checks), and a cached copy would
+// show that to every later view of the review until its next push.
+func TestGetReviewDoesNotCacheACancelledBuild(t *testing.T) {
+	resetReviewAggregateCacheForTests()
+	t.Cleanup(resetReviewAggregateCacheForTests)
+	deps, callerULID := newDeps(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	hangUp := deps
+	hangUp.Reviews = hangUpAfterSnapshot{ReviewReads: deps.reviewReads(), cancel: cancel}
+	_, _, _ = GetReview(ctx, hangUp, "tester", "demo", "R1", "", "", callerULID)
+	if got := reviewAggregateCacheSizeForTests(); got != 0 {
+		t.Fatalf("cache size = %d after a cancelled build; want 0", got)
+	}
+	if _, _, err := GetReview(context.Background(), deps, "tester", "demo", "R1", "", "", callerULID); err != nil {
+		t.Fatalf("GetReview: %v", err)
+	}
+	if got := reviewAggregateCacheSizeForTests(); got != 1 {
+		t.Fatalf("cache size = %d after a whole build; want 1", got)
 	}
 }
 
