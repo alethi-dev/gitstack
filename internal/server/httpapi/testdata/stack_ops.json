@@ -135,12 +135,14 @@
               "tip_tree_sha": "\u003csha5\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -279,12 +281,14 @@
               "tip_tree_sha": "\u003csha3\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -476,12 +480,14 @@
               "tip_tree_sha": "\u003csha3\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 2,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R2",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -1595,6 +1601,7 @@
           "error": {
             "code": "reviewers_pending",
             "details": {
+              "can_remove_reviewers": false,
               "lgtms": 0,
               "lgtms_needed": 0,
               "owner_lgtm_needed": false,

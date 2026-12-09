@@ -184,12 +184,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -373,12 +375,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -701,12 +705,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -950,12 +956,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -1108,12 +1116,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -2198,12 +2208,31 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [
+            {
+              "key": "\u003culid2\u003e",
+              "kind": "person",
+              "lgtm_client_kind": "human",
+              "lgtm_patchset": 1,
+              "open_threads": 0,
+              "person": {
+                "avatar_url": "",
+                "handle": "alice",
+                "name": "Alice",
+                "ulid": "\u003culid2\u003e"
+              },
+              "requested": false,
+              "source": "gitstack",
+              "state": "approved"
+            }
+          ],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -2375,6 +2404,7 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [
             {
@@ -2399,6 +2429,24 @@
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [
+            {
+              "key": "\u003culid2\u003e",
+              "kind": "person",
+              "lgtm_client_kind": "human",
+              "lgtm_patchset": 1,
+              "open_threads": 0,
+              "person": {
+                "avatar_url": "",
+                "handle": "alice",
+                "name": "Alice",
+                "ulid": "\u003culid2\u003e"
+              },
+              "requested": false,
+              "source": "gitstack",
+              "state": "approved"
+            }
+          ],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -2662,6 +2710,7 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [
             {
@@ -2685,6 +2734,7 @@
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -2952,12 +3002,31 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [
+            {
+              "key": "\u003culid2\u003e",
+              "kind": "person",
+              "lgtm_client_kind": "human",
+              "lgtm_patchset": 1,
+              "open_threads": 0,
+              "person": {
+                "avatar_url": "",
+                "handle": "alice",
+                "name": "Alice",
+                "ulid": "\u003culid2\u003e"
+              },
+              "requested": false,
+              "source": "gitstack",
+              "state": "approved"
+            }
+          ],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -3003,7 +3072,7 @@
             "details": {
               "addressee": "\u003culid5\u003e"
             },
-            "message": "addressee has no active lgtm on this review"
+            "message": "addressee has no active or cleared lgtm on this review"
           }
         },
         "request": "POST lgtms/request_re_review {\"review_id\":\"R1\",\"addressee\":\"\u003culid5\u003e\"}",
@@ -3312,12 +3381,31 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [
+            {
+              "key": "\u003culid2\u003e",
+              "kind": "person",
+              "lgtm_client_kind": "human",
+              "lgtm_patchset": 1,
+              "open_threads": 0,
+              "person": {
+                "avatar_url": "",
+                "handle": "alice",
+                "name": "Alice",
+                "ulid": "\u003culid2\u003e"
+              },
+              "requested": false,
+              "source": "gitstack",
+              "state": "approved"
+            }
+          ],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -3485,12 +3573,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -3810,12 +3900,31 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [
+            {
+              "key": "\u003culid2\u003e",
+              "kind": "person",
+              "lgtm_client_kind": "human",
+              "lgtm_patchset": 1,
+              "open_threads": 0,
+              "person": {
+                "avatar_url": "",
+                "handle": "alice",
+                "name": "Alice",
+                "ulid": "\u003culid2\u003e"
+              },
+              "requested": false,
+              "source": "gitstack",
+              "state": "approved"
+            }
+          ],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -3983,12 +4092,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -4305,19 +4416,25 @@
         "name": "reviewer.added",
         "payload": {
           "review_id": "R1",
-          "reviewer": "eve"
+          "reviewer": "\u003culid1\u003e",
+          "scope": "review"
         },
         "topics": [
-          "review:\u003culid1\u003e:R1",
-          "repo:\u003culid1\u003e",
-          "branch:\u003culid1\u003e:feat"
+          "review:\u003culid2\u003e:R1",
+          "repo:\u003culid2\u003e",
+          "branch:\u003culid2\u003e:feat"
         ]
       }
     ],
     "exchanges": [
       {
         "body": {
-          "ok": true
+          "changed": [
+            "R1"
+          ],
+          "ok": true,
+          "reviewer": "\u003culid1\u003e",
+          "skipped": []
         },
         "request": "POST reviews/R1/reviewers {\"reviewer_ulid\":\"eve\"}",
         "status": 200
@@ -4329,7 +4446,7 @@
         "description": null,
         "reviews": [
           {
-            "author_ulid": "\u003culid2\u003e",
+            "author_ulid": "\u003culid3\u003e",
             "base_branch": "main",
             "branch_name": "feat",
             "created_at": "\u003ctime\u003e",
@@ -4352,14 +4469,20 @@
             "position_in_stack": 1,
             "repo": "alice/demo",
             "review_id": "R1",
+            "reviewer_overrides": {
+              "\u003culid1\u003e": "add"
+            },
+            "reviewer_requested_at": {
+              "\u003culid1\u003e": "\u003ctime\u003e"
+            },
             "reviewer_ulids": [
-              "\u003culid3\u003e"
+              "\u003culid1\u003e"
             ],
             "status": "open",
             "title": "review R1"
           },
           {
-            "author_ulid": "\u003culid2\u003e",
+            "author_ulid": "\u003culid3\u003e",
             "base_branch": "main",
             "branch_name": "feat",
             "created_at": "\u003ctime\u003e",
@@ -4394,171 +4517,128 @@
         "name": "reviewer.added",
         "payload": {
           "review_id": "R1",
-          "reviewer": "eve"
+          "reviewer": "\u003culid1\u003e",
+          "scope": "review"
         },
         "topics": [
-          "review:\u003culid1\u003e:R1",
-          "repo:\u003culid1\u003e",
-          "branch:\u003culid1\u003e:feat"
+          "review:\u003culid2\u003e:R1",
+          "repo:\u003culid2\u003e",
+          "branch:\u003culid2\u003e:feat"
         ]
       },
       {
         "name": "reviewer.added",
         "payload": {
           "review_id": "R1",
-          "reviewer": "eve"
+          "reviewer": "\u003culid3\u003e",
+          "scope": "review"
         },
         "topics": [
-          "review:\u003culid1\u003e:R1",
-          "repo:\u003culid1\u003e",
-          "branch:\u003culid1\u003e:feat"
-        ]
-      },
-      {
-        "name": "reviewer.added",
-        "payload": {
-          "review_id": "R1",
-          "reviewer": "EVE"
-        },
-        "topics": [
-          "review:\u003culid1\u003e:R1",
-          "repo:\u003culid1\u003e",
-          "branch:\u003culid1\u003e:feat"
-        ]
-      },
-      {
-        "name": "reviewer.added",
-        "payload": {
-          "review_id": "R1",
-          "reviewer": "\u003culid2\u003e"
-        },
-        "topics": [
-          "review:\u003culid1\u003e:R1",
-          "repo:\u003culid1\u003e",
-          "branch:\u003culid1\u003e:feat"
-        ]
-      },
-      {
-        "name": "reviewer.added",
-        "payload": {
-          "review_id": "R1",
-          "reviewer": "bob"
-        },
-        "topics": [
-          "review:\u003culid1\u003e:R1",
-          "repo:\u003culid1\u003e",
-          "branch:\u003culid1\u003e:feat"
-        ]
-      },
-      {
-        "name": "reviewer.added",
-        "payload": {
-          "review_id": "R1",
-          "reviewer": "ghost"
-        },
-        "topics": [
-          "review:\u003culid1\u003e:R1",
-          "repo:\u003culid1\u003e",
-          "branch:\u003culid1\u003e:feat"
+          "review:\u003culid2\u003e:R1",
+          "repo:\u003culid2\u003e",
+          "branch:\u003culid2\u003e:feat"
         ]
       },
       {
         "name": "reviewer.removed",
         "payload": {
           "review_id": "R1",
-          "reviewer": "\u003culid2\u003e"
+          "reviewer": "\u003culid1\u003e",
+          "scope": "review"
         },
         "topics": [
-          "review:\u003culid1\u003e:R1",
-          "repo:\u003culid1\u003e",
-          "branch:\u003culid1\u003e:feat"
+          "review:\u003culid2\u003e:R1",
+          "repo:\u003culid2\u003e",
+          "branch:\u003culid2\u003e:feat"
         ]
       },
       {
         "name": "reviewer.removed",
         "payload": {
           "review_id": "R1",
-          "reviewer": "Bob"
+          "reviewer": "\u003culid3\u003e",
+          "scope": "review"
         },
         "topics": [
-          "review:\u003culid1\u003e:R1",
-          "repo:\u003culid1\u003e",
-          "branch:\u003culid1\u003e:feat"
-        ]
-      },
-      {
-        "name": "reviewer.removed",
-        "payload": {
-          "review_id": "R1",
-          "reviewer": "ghost"
-        },
-        "topics": [
-          "review:\u003culid1\u003e:R1",
-          "repo:\u003culid1\u003e",
-          "branch:\u003culid1\u003e:feat"
-        ]
-      },
-      {
-        "name": "reviewer.removed",
-        "payload": {
-          "review_id": "R1",
-          "reviewer": "nobody"
-        },
-        "topics": [
-          "review:\u003culid1\u003e:R1",
-          "repo:\u003culid1\u003e",
-          "branch:\u003culid1\u003e:feat"
+          "review:\u003culid2\u003e:R1",
+          "repo:\u003culid2\u003e",
+          "branch:\u003culid2\u003e:feat"
         ]
       }
     ],
     "exchanges": [
       {
         "body": {
-          "ok": true
+          "changed": [
+            "R1"
+          ],
+          "ok": true,
+          "reviewer": "\u003culid1\u003e",
+          "skipped": []
         },
         "request": "POST reviews/R1/reviewers {\"reviewer_ulid\":\"eve\"}",
         "status": 200
       },
       {
         "body": {
-          "ok": true
+          "changed": [],
+          "ok": true,
+          "reviewer": "\u003culid1\u003e",
+          "skipped": []
         },
         "request": "POST reviews/R1/reviewers {\"reviewer_ulid\":\"eve\"}",
         "status": 200
       },
       {
         "body": {
-          "ok": true
+          "changed": [],
+          "ok": true,
+          "reviewer": "\u003culid1\u003e",
+          "skipped": []
         },
         "request": "POST reviews/R1/reviewers {\"reviewer_ulid\":\"EVE\"}",
         "status": 200
       },
       {
         "body": {
-          "ok": true
+          "changed": [],
+          "ok": true,
+          "reviewer": "\u003culid1\u003e",
+          "skipped": []
         },
-        "request": "POST reviews/R1/reviewers {\"reviewer_ulid\":\"\u003culid2\u003e\"}",
+        "request": "POST reviews/R1/reviewers {\"reviewer_ulid\":\"\u003culid1\u003e\"}",
         "status": 200
       },
       {
         "body": {
-          "ok": true
+          "changed": [
+            "R1"
+          ],
+          "ok": true,
+          "reviewer": "\u003culid3\u003e",
+          "skipped": []
         },
         "request": "POST reviews/R1/reviewers {\"reviewer_ulid\":\"bob\"}",
         "status": 200
       },
       {
         "body": {
-          "ok": true
+          "error": {
+            "code": "unknown_reviewer",
+            "details": {
+              "reviewer": "ghost"
+            },
+            "message": "no user or group named ghost"
+          }
         },
         "request": "POST reviews/R1/reviewers {\"reviewer_ulid\":\"ghost\"}",
-        "status": 200
+        "status": 404
       },
       {
         "body": {
           "error": {
             "code": "bad_request",
-            "message": "review_id, reviewer_ulid required"
+            "message": "review_id, reviewer required"
           }
         },
         "request": "POST reviews/R1/reviewers {\"reviewer_ulid\":\"\"}",
@@ -4611,10 +4691,17 @@
             "position_in_stack": 1,
             "repo": "alice/demo",
             "review_id": "R1",
+            "reviewer_overrides": {
+              "\u003culid1\u003e": "add",
+              "\u003culid3\u003e": "add"
+            },
+            "reviewer_requested_at": {
+              "\u003culid1\u003e": "\u003ctime\u003e",
+              "\u003culid3\u003e": "\u003ctime\u003e"
+            },
             "reviewer_ulids": [
-              "\u003culid2\u003e",
-              "\u003culid3\u003e",
-              "ghost"
+              "\u003culid1\u003e",
+              "\u003culid3\u003e"
             ],
             "status": "open",
             "title": "review R1"
@@ -4649,9 +4736,14 @@
       },
       {
         "body": {
-          "ok": true
+          "changed": [
+            "R1"
+          ],
+          "ok": true,
+          "reviewer": "\u003culid1\u003e",
+          "skipped": []
         },
-        "request": "DELETE reviews/R1/reviewers/\u003culid2\u003e ",
+        "request": "DELETE reviews/R1/reviewers/\u003culid1\u003e ",
         "status": 200
       },
       {
@@ -4681,9 +4773,14 @@
             "position_in_stack": 1,
             "repo": "alice/demo",
             "review_id": "R1",
+            "reviewer_overrides": {
+              "\u003culid3\u003e": "add"
+            },
+            "reviewer_requested_at": {
+              "\u003culid3\u003e": "\u003ctime\u003e"
+            },
             "reviewer_ulids": [
-              "\u003culid3\u003e",
-              "ghost"
+              "\u003culid3\u003e"
             ],
             "status": "open",
             "title": "review R1"
@@ -4718,24 +4815,41 @@
       },
       {
         "body": {
-          "ok": true
+          "changed": [
+            "R1"
+          ],
+          "ok": true,
+          "reviewer": "\u003culid3\u003e",
+          "skipped": []
         },
         "request": "DELETE reviews/R1/reviewers/Bob ",
         "status": 200
       },
       {
         "body": {
-          "ok": true
+          "error": {
+            "code": "unknown_reviewer",
+            "details": {
+              "reviewer": "ghost"
+            },
+            "message": "no user or group named ghost"
+          }
         },
         "request": "DELETE reviews/R1/reviewers/ghost ",
-        "status": 200
+        "status": 404
       },
       {
         "body": {
-          "ok": true
+          "error": {
+            "code": "unknown_reviewer",
+            "details": {
+              "reviewer": "nobody"
+            },
+            "message": "no user or group named nobody"
+          }
         },
         "request": "DELETE reviews/R1/reviewers/nobody ",
-        "status": 200
+        "status": 404
       },
       {
         "body": {
@@ -4749,13 +4863,13 @@
       },
       {
         "body": {
-          "error": {
-            "code": "forbidden",
-            "message": ""
-          }
+          "changed": [],
+          "ok": true,
+          "reviewer": "\u003culid1\u003e",
+          "skipped": []
         },
         "request": "DELETE reviews/R1/reviewers/eve ",
-        "status": 403
+        "status": 200
       },
       {
         "ops": null
@@ -5032,12 +5146,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -5250,12 +5366,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -5522,12 +5640,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -5853,12 +5973,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -6131,12 +6253,31 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [
+            {
+              "key": "\u003culid2\u003e",
+              "kind": "person",
+              "lgtm_client_kind": "human",
+              "lgtm_patchset": 1,
+              "open_threads": 0,
+              "person": {
+                "avatar_url": "",
+                "handle": "alice",
+                "name": "Alice",
+                "ulid": "\u003culid2\u003e"
+              },
+              "requested": false,
+              "source": "gitstack",
+              "state": "approved"
+            }
+          ],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -6544,12 +6685,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -6760,12 +6903,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -7014,12 +7159,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -7243,12 +7390,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -7398,6 +7547,7 @@
               "tip_tree_sha": "\u003csha5\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 2,
           "re_review_requests": [
             {
@@ -7421,6 +7571,7 @@
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R2",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -7871,12 +8022,14 @@
               "tip_tree_sha": "\u003csha3\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -8053,12 +8206,31 @@
               "tip_tree_sha": "\u003csha3\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [
+            {
+              "key": "\u003culid5\u003e",
+              "kind": "person",
+              "lgtm_client_kind": "human",
+              "lgtm_patchset": 1,
+              "open_threads": 0,
+              "person": {
+                "avatar_url": "",
+                "handle": "alice",
+                "name": "Alice",
+                "ulid": "\u003culid5\u003e"
+              },
+              "requested": false,
+              "source": "gitstack",
+              "state": "approved"
+            }
+          ],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -8547,12 +8719,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -8758,12 +8932,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -8972,12 +9148,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -9183,12 +9361,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -9430,12 +9610,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -9861,12 +10043,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -10072,12 +10256,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -10396,12 +10582,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -10607,12 +10795,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -10961,12 +11151,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",
@@ -11143,12 +11335,14 @@
               "tip_tree_sha": "\u003csha4\u003e"
             }
           ],
+          "policy_reviewers": false,
           "position_in_stack": 1,
           "re_review_requests": [],
           "ready": false,
           "ready_through": "",
           "repo": "alice/demo",
           "review_id": "R1",
+          "reviewer_states": [],
           "reviewers": [],
           "stack": {
             "base": "main",

@@ -25,6 +25,8 @@
       "avatar_url": ""
     }
   ],
+  "reviewer_states": [],
+  "policy_reviewers": false,
   "patchsets": [
     {
       "num": 1,

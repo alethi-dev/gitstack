@@ -554,9 +554,12 @@ func runResetReviewers(ctx context.Context, c *client, opts Options) error {
 	if err := c.do(ctx, "DELETE", "/repos/"+opts.RepoName+"/reviews/"+opts.ReviewID+"/reviewer-overrides", nil, &out); err != nil {
 		return err
 	}
-	if len(out.Changed) == 0 {
+	switch {
+	case len(out.Changed) == 0 && len(out.Skipped) > 0:
+		fmt.Fprintf(opts.Stdout, "%s keeps reviewers of its own that it may not drop\n", opts.ReviewID)
+	case len(out.Changed) == 0:
 		fmt.Fprintf(opts.Stdout, "%s already follows its stack's reviewers\n", opts.ReviewID)
-	} else {
+	default:
 		fmt.Fprintf(opts.Stdout, "%s follows its stack's reviewers again\n", opts.ReviewID)
 	}
 	printSkipped(opts, out)
@@ -570,6 +573,8 @@ func printReviewerEdit(opts Options, verb, prep string, out reviewerEdit) {
 	switch {
 	case out.Changed == nil:
 		fmt.Fprintf(opts.Stdout, "%s reviewer %s %s %s\n", verb, who, prep, opts.ReviewID)
+	case len(out.Changed) == 0 && len(out.Skipped) > 0:
+		fmt.Fprintf(opts.Stdout, "%s reviewer %s %s no review\n", verb, who, prep)
 	case len(out.Changed) == 0:
 		fmt.Fprintf(opts.Stdout, "no change: %s\n", who)
 	default:
@@ -589,6 +594,7 @@ func printSkipped(opts Options, out reviewerEdit) {
 		case "override":
 			why = "it sets this reviewer itself (gs review reviewers " + s.ReviewID + " --reset)"
 		}
-		fmt.Fprintf(opts.Stdout, "skipped %s: %s\n", render.SafeLine(s.ReviewID), render.SafeLine(why))
+		who := strings.TrimPrefix(s.Reviewer, "policy:")
+		fmt.Fprintf(opts.Stdout, "skipped %s for %s: %s\n", render.SafeLine(s.ReviewID), render.SafeLine(who), render.SafeLine(why))
 	}
 }

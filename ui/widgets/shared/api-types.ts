@@ -109,6 +109,38 @@ export interface LGTM {
   non_member?: boolean;
 }
 
+/** A group a review can request: the repo's owners, or a named group()
+ * of its policy.star. */
+export interface ReviewerGroup {
+  /** "owners" or "policy:<name>". */
+  key: string;
+  name: string;
+  size: number;
+}
+
+/** One requested reviewer, or someone else holding an LGTM, and where
+ * they stand (aggregate.ReviewerState). */
+export interface ReviewerState {
+  /** A user's ULID, a group key, or a requested handle naming no user. */
+  key: string;
+  kind: "person" | "group";
+  person?: Identity;
+  group?: ReviewerGroup;
+  /** On the review's reviewer list; false for an unrequested LGTM. */
+  requested: boolean;
+  state: "approved" | "cleared" | "commented" | "waiting" | "cannot_approve";
+  /** The patchset and client of the LGTM behind approved or cleared. */
+  lgtm_patchset?: number;
+  lgtm_client_kind?: string;
+  /** Unresolved threads they started (a group: the member who met it). */
+  open_threads: number;
+  source: "github" | "gitstack";
+  /** The review's own change, apart from its stack's list. */
+  override?: "add" | "remove";
+  /** The member whose LGTM met a group request. */
+  met_by?: Identity;
+}
+
 export interface ReReviewRequest {
   addressee: Identity;
   author: Identity;
@@ -470,6 +502,11 @@ export interface AggregateReview {
   abandoned_reason?: string;
   author: Identity;
   reviewers: Identity[];
+  /** Requested people and groups, and anyone else holding an LGTM. */
+  reviewer_states: ReviewerState[];
+  /** The review's policy.star returns reviewers(): its requested
+   * reviewers gate the land, and only a repo admin removes them. */
+  policy_reviewers: boolean;
   patchsets: Patchset[];
   comments: Comment[];
   lgtms: LGTM[];

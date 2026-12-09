@@ -17,6 +17,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo"
+	"github.com/alethi-dev/gitstack/internal/server/review/ops"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/internal/ulid"
@@ -50,7 +51,7 @@ type reviewerEditResponse struct {
 	// Reviewer is the key the request named, resolved.
 	Reviewer string `json:"reviewer,omitempty"`
 	// Changed are the reviews whose reviewers changed; Skipped those a
-	// stack-scope change left as they were, each with why
+	// change left as they were, each with why
 	// (store.SkipReviewersPolicy, store.SkipGitHub, store.SkipOverride).
 	Changed []string                `json:"changed"`
 	Skipped []store.SkippedReviewer `json:"skipped"`
@@ -105,6 +106,10 @@ func (s *Server) editReviewers(w http.ResponseWriter, r *http.Request, body revi
 	reset := strings.HasSuffix(r.URL.Path, "/reviewer-overrides")
 	if !reviewid.Valid(reviewID) || (spelled == "" && !reset) {
 		writeErr(w, 400, "bad_request", "review_id, reviewer required")
+		return
+	}
+	if err := ops.CheckString("reviewer", spelled); err != nil {
+		writeErr(w, 400, ops.ErrCodeInvalidText, ops.TextRefusal(err))
 		return
 	}
 	scope := body.Scope
@@ -217,9 +222,17 @@ func (s *Server) editReviewers(w http.ResponseWriter, r *http.Request, body revi
 		s.publishReviewEventOnBranch(rec.RepoID(), res.Branch, c.Review.ReviewID, event,
 			map[string]any{"review_id": c.Review.ReviewID, "reviewer": key, "scope": scope})
 	}
+	// A review the change skipped is not reported as changed, though its
+	// record may have moved (it now keeps the reviewer as its own).
 	out := reviewerEditResponse{OK: true, Reviewer: key, Changed: []string{}, Skipped: res.Skipped}
+	skipped := map[string]bool{}
+	for _, sk := range res.Skipped {
+		skipped[sk.ReviewID] = true
+	}
 	for _, c := range res.Changed {
-		out.Changed = append(out.Changed, c.Review.ReviewID)
+		if !skipped[c.Review.ReviewID] || key == "" {
+			out.Changed = append(out.Changed, c.Review.ReviewID)
+		}
 	}
 	if out.Skipped == nil {
 		out.Skipped = []store.SkippedReviewer{}
