@@ -30,7 +30,7 @@ type Store interface {
 	SetGitHubLink(ctx context.Context, ns, name string, link GitHubLink) error
 	// SetGitHubMirrorStatus records the repo-level "most recent mirror push
 	// attempt" tuple. It is last-write-wins across refs by design; per-ref
-	// health lives in the mirror-ref rows below (#151).
+	// health lives in the mirror-ref rows below.
 	SetGitHubMirrorStatus(ctx context.Context, ns, name, ref, sha, when, errMsg string) error
 	// SetGitHubStats records the linked GitHub repository's star count and
 	// public flag, as GitHub reported them at when (RFC3339 UTC).

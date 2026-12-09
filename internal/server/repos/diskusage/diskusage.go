@@ -31,7 +31,7 @@ import (
 )
 
 // RepoBytes sums regular-file sizes under root, the measurement storage
-// quota charges (account/storage, #197 and #215).
+// quota charges (account/storage).
 //
 // BEST EFFORT, AND THAT DIRECTION IS DELIBERATE: unreadable entries are
 // skipped rather than failing the walk, so a permission hiccup degrades to
@@ -95,7 +95,7 @@ func RepoBytes(root string) int64 {
 // cannot swallow a ref or a file that merely shares a name shape.
 //
 // The rule itself lives in repos/scratch, which is also what the server-side
-// sweeper (#230) deletes. Sharing it is the point: the bytes this function
+// sweeper deletes. Sharing it is the point: the bytes this function
 // declines to charge and the bytes the sweeper is allowed to remove must be
 // the same set, or we would either charge a user for bytes we then delete or
 // delete bytes we are charging for.

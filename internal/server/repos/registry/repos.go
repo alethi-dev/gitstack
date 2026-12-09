@@ -41,7 +41,7 @@ func ValidVisibility(v Visibility) bool {
 
 // Repo is the canonical authorization record for one repository.
 type Repo struct {
-	// ID is the repo's stable id (#304): a ULID minted when the repo is
+	// ID is the repo's stable id: a ULID minted when the repo is
 	// created (NewID) and never changed. The git side places the repo on
 	// disk by it, so a rename is a row update, and a repo deleted and
 	// created again under the same name gets a new one.

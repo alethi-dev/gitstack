@@ -563,7 +563,7 @@ func signInFacts(ctx context.Context, q *db.Queries, sessions map[string]session
 // The repo-level gh_last_mirror_* columns are not used: they are written only
 // by a push GitStack makes, so a repo found already in sync reads as never
 // mirrored, and they keep only the latest push, so a later success on one
-// branch hides a failure on another (#151).
+// branch hides a failure on another.
 type mirrorHealth struct {
 	// Refs counts the branches with a status row; zero means nothing has
 	// been confirmed on GitHub yet.

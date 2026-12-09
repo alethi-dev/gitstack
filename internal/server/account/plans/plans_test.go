@@ -96,7 +96,7 @@ func TestAllowsMemberCount(t *testing.T) {
 	}
 }
 
-// TestFor_StorageEntitlements pins the published storage table (#215):
+// TestFor_StorageEntitlements pins the published storage table:
 // marketing/content/docs/03-limits.md advertises 1 GB / 20 GB pooled per
 // namespace and 500 MB / 2 GB per repo, Enterprise custom. These are the
 // contract; a drift here is a drift from the site.

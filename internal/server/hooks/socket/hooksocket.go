@@ -6,7 +6,7 @@
 // auto-reset and resolve processing, then publishes the push's events. See
 // allocate.go for why the writes live on the post-receive side.
 //
-// This is git-side code (issue #303): it reaches the app (plans, billing,
+// This is git-side code: it reaches the app (plans, billing,
 // users, the registry, GitHub, metering, live updates) only through
 // gitserver.Callbacks, never by importing those packages.
 package socket
@@ -180,7 +180,7 @@ const TraceparentEnv = "GITSTACK_TRACEPARENT"
 // RepoIDEnv and RepoNameEnv carry the pushed repo's RepoID into both
 // hooks: its stable id and its "ns/name". The transport sets them from the
 // request it serves, so the hooks never work out which repo they run in
-// from its path (#304).
+// from its path.
 const (
 	RepoIDEnv   = "GITSTACK_REPO_ID"
 	RepoNameEnv = "GITSTACK_REPO_NAME"
@@ -457,7 +457,7 @@ func (s *server) validateLocked(ctx context.Context, req Request, batch Batch, b
 	}
 	// Repair what an earlier push that never landed may have left on this
 	// branch (a patchset row at a missing object) before judging this one
-	// against it (issue #266). Best-effort: a
+	// against it. Best-effort: a
 	// failure here is logged and the push is judged on the state as found.
 	if _, err := ReconcileBranchPushState(ctx, h, req.RepoPath, batch.BranchOf); err != nil {
 		log.WarnContext(ctx, "pre-receive: reconcile branch push state", "repo", req.RepoPath, "branch", batch.BranchOf, "err", err)
@@ -563,7 +563,7 @@ func (s *server) openReviewData(ctx context.Context, req Request) (*store.Handle
 // the batch (plan gates, base-branch protection, ref allowlist, manifest
 // shape, ancestry, open-review rows) and returns 0 or 1.
 // It writes nothing durable: git has not committed the refs yet, so anything
-// written here would outlive a push that never lands (issue #263). Every
+// written here would outlive a push that never lands. Every
 // write, including the metering and the gs-patchset lines, happens in
 // handlePostReceive.
 func (s *server) handlePreReceive(w http.ResponseWriter, r *http.Request) {

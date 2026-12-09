@@ -30,7 +30,7 @@ func (s *Server) collectHealth(ctx context.Context) health.Snapshot {
 		Build:               buildinfo.Version,
 		UptimeSeconds:       int64(time.Since(s.startedAt).Seconds()),
 		Goroutines:          runtime.NumGoroutine(),
-		GitHubRateRemaining: -1, // -1 until a GitHub response is observed (#200)
+		GitHubRateRemaining: -1, // -1 until a GitHub response is observed
 	}
 
 	// GitHub API budget, from the provider's last-seen rate-limit reading.
@@ -59,7 +59,7 @@ func (s *Server) collectHealth(ctx context.Context) health.Snapshot {
 		snap.DiskInodesTotal = total
 		snap.DiskInodesFree = free
 	}
-	// That disk's block I/O (#306): two small procfs/cgroupfs reads, no
+	// That disk's block I/O: two small procfs/cgroupfs reads, no
 	// DB work.
 	vio := health.ReadVolumeIO(disk)
 	snap.VolumeReadOpsTotal = vio.ReadOps
@@ -83,14 +83,14 @@ func (s *Server) collectHealth(ctx context.Context) health.Snapshot {
 	snap.GitRejectedTotal = gm.Rejected
 	snap.GitCompletedTotal = gm.Completed
 	snap.GitCompletedMSTotal = gm.TotalDurationMS
-	// Git CPU (#306): every child this process reaps is git, so the
+	// Git CPU: every child this process reaps is git, so the
 	// children's rusage is git's CPU, the scheduled gc included (see
 	// health.ChildCPU). One getrusage call.
 	if cpu, err := health.ChildCPU(); err == nil {
 		snap.GitCPUMSTotal = uint64(cpu.Milliseconds())
 	}
 
-	// Repo create/import admission pool (#199).
+	// Repo create/import admission pool.
 	cim := s.createImportGov.metrics()
 	snap.CreateImportActive = cim.Active
 	snap.CreateImportQueued = cim.Queued
@@ -174,7 +174,7 @@ func (s *Server) collectHealth(ctx context.Context) health.Snapshot {
 		}
 	}
 
-	// Sync metering (#216). Process-local counters, nil-safe: no query runs
+	// Sync metering. Process-local counters, nil-safe: no query runs
 	// here, so the 60s tick stays free of DB work.
 	//
 	// NOTE this node's recorded count is PARTIAL. Pushes are metered on

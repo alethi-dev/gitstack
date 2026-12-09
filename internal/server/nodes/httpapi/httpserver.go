@@ -243,7 +243,7 @@ func run(ctx context.Context) (Output, error) {
 	billingClient := billing.NewClient(cfg.Config.Stripe)
 	billingStore := billing.NewStore(dbn.DB)
 	inviteSvc := invites.NewServiceRW(dbn.Read, dbn.DB)
-	// Startup-only sweep (#171): any 'pending' delivery row is a send
+	// Startup-only sweep: any 'pending' delivery row is a send
 	// goroutine that died with the previous process; mark it failed so the
 	// settings UI offers re-send. Must run before any sends fire, which the
 	// gate ensures: sends come from requests.
@@ -257,7 +257,7 @@ func run(ctx context.Context) (Output, error) {
 		}
 		return nil
 	})
-	// Outbound email (#171). One client per process; with no API key it is
+	// Outbound email. One client per process; with no API key it is
 	// a valid log-only client, so invite flows keep working in dev — the
 	// rendered email lands in the log instead of an inbox. The warning is
 	// deliberately once-at-startup, not per-send.
@@ -350,7 +350,7 @@ func run(ctx context.Context) (Output, error) {
 		WithPlanChanged(srv.InvalidatePlanEntitlements))
 	srv.WithInvites(inviteSvc)
 	// Cheap cached total-account count backing the signup user cap and
-	// the admin overview's signups-open flag (#249).
+	// the admin overview's signups-open flag.
 	srv.WithUserCount(db.New(dbn.Read).CountUsers)
 	srv.StartAutomergeSweep(ctx)
 	srv.StartAutorevertSweep(ctx)

@@ -43,7 +43,7 @@ func ManagedBaseMsg(branch, base string) string {
 func (e *BaseError) Error() string { return e.Msg }
 
 // StoredStackBase returns the base branch the open reviews on branch already
-// target: the bottom review's BaseBranch. Strays (issue #301) are skipped, and
+// target: the bottom review's BaseBranch. Strays are skipped, and
 // a carve still waiting for its first push counts. Returns "" when the branch
 // has no open review. The records are read through rd, the manifest from
 // the git repo at bare.

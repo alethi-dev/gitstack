@@ -311,7 +311,7 @@ func TestLowDiskSkipsAutomergeLand(t *testing.T) {
 
 // TestGitHubImportRefusedWhenReportedSizeWontFit: an import whose reported
 // size cannot fit above the volume's low-water mark is refused with 507
-// before a byte of it is cloned, leaving nothing on disk (#198). The volume
+// before a byte of it is cloned, leaving nothing on disk. The volume
 // is NOT yet below the mark here (the entry gate passes); only the repo's
 // own reported size makes it unfittable.
 func TestGitHubImportRefusedWhenReportedSizeWontFit(t *testing.T) {

@@ -343,7 +343,7 @@ func (st *Stacks) Land(ctx context.Context, req gitserver.LandRequest) (out gits
 		moves := []gitserver.BranchMove{baseMove}
 		// Move the branch onto the rebased reviews above the landed prefix,
 		// then make the manifest match: drop the landed rows and carry the
-		// restacked tips, as the author's next gs sync would (issue #295).
+		// restacked tips, as the author's next gs sync would.
 		if mv := advanceLandedBranch(sctx, h, bare, repoQual, req.Branch); mv != nil {
 			moves = append(moves, *mv)
 		}

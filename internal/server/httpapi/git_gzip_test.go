@@ -50,7 +50,7 @@ func rpc(t *testing.T, url, token, service string, body io.Reader, headers map[s
 	return res.StatusCode, string(out)
 }
 
-// TestUploadPackDecodesGzippedLsRefs is issue #270's shape: a protocol v2
+// TestUploadPackDecodesGzippedLsRefs covers a gzipped request: a protocol v2
 // ls-refs with enough ref-prefixes to cross git's 1 KiB gzip threshold. Before
 // the fix the gzip bytes reached upload-pack as pkt-lines, it died with exit
 // 128, and the client got an empty 200.
@@ -145,7 +145,7 @@ func TestRPCRefusesUnknownContentEncoding(t *testing.T) {
 	}
 }
 
-// TestFullCloneOfManyRefRepoSucceeds is the end-to-end form of #270: a real
+// TestFullCloneOfManyRefRepoSucceeds is the end-to-end gzip case: a real
 // git clone of a repository advertising enough refs that the want list
 // exceeds 1 KiB, so remote-curl gzips the request. Full clones of
 // alethi-dev/gitstack failed this way until the decode landed.

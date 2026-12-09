@@ -79,7 +79,7 @@ func TestSignupGateAllowlistFromAuthConfig(t *testing.T) {
 }
 
 // TestSignupCapReachedAndSignupsOpen pins the httpapi glue around the
-// user cap (#249): the n >= limit threshold in signupCapReached, its
+// user cap: the n >= limit threshold in signupCapReached, its
 // fail-open edges (no cap, unwired cache, erroring fetch), and the
 // signupsOpen branches the admin overview reports.
 func TestSignupCapReachedAndSignupsOpen(t *testing.T) {

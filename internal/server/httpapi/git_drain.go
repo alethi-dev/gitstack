@@ -9,7 +9,7 @@ import (
 // Shutdown and in-flight git subprocesses.
 //
 // A deploy on a volume-backed service is a hard restart: the platform sends
-// SIGTERM, waits a bounded drain window, then SIGKILLs. Before issue #263 the
+// SIGTERM, waits a bounded drain window, then SIGKILLs. Previously the
 // server answered SIGTERM with a five-second http.Server.Shutdown, after
 // which it force-closed every connection, cancelling the request contexts
 // that receive-pack and upload-pack subprocesses run under. A push caught in

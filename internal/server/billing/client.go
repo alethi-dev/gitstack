@@ -90,7 +90,7 @@ func (c *Client) PriceID(interval string) (id string, ok bool) {
 
 // VerifyWebhook validates a Stripe webhook delivery's signature and parses
 // it into an Event. Keeps the stripe-go webhook package's HMAC verification
-// inside this package so httpapi never imports the SDK directly (#182).
+// inside this package so httpapi never imports the SDK directly.
 // Safe to call on a nil *Client: always fails closed with an error.
 func (c *Client) VerifyWebhook(payload []byte, sigHeader string) (stripe.Event, error) {
 	if c == nil {

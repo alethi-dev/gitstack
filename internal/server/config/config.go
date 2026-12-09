@@ -122,7 +122,7 @@ type Config struct {
 	// Limits bounds how much of the shared data volume individual git
 	// operations may consume. The repo caches and git scratch live on the
 	// data volume, so an unbounded push or import can fill the disk and take
-	// the server down (#197).
+	// the server down.
 	Limits LimitsConfig
 
 	// Stripe configures the Stripe billing integration. Billing is disabled
@@ -322,7 +322,7 @@ type LimitsConfig struct {
 	// unlimited (GITSTACK_MAX_REPO_BYTES).
 	MaxRepoBytes int64
 	// MinFreeBytes is the low-water mark for free space on the data
-	// volume (#198): when free space drops below it, the server degrades
+	// volume: when free space drops below it, the server degrades
 	// to read-only and refuses pushes, review landing, and imports with a
 	// clear message instead of letting git writes hit a full disk. Reads
 	// (clone/fetch, the whole UI) keep working, and writes resume on
@@ -547,14 +547,14 @@ type AuthConfig struct {
 	// account can be taken by someone else.
 	AdminGitHubIDs []int64
 	AdminULIDs     []string
-	// SignupHourlyCap bounds account creation when SignupMode is "open"
-	// (#201): a global token bucket admitting this many new accounts per
+	// SignupHourlyCap bounds account creation when SignupMode is "open":
+	// a global token bucket admitting this many new accounts per
 	// hour, with burst capacity of the same value. 0 disables the cap.
 	// Modes other than "open" are unaffected — closed and allowlist
 	// admissions are operator-bounded, and invite redemptions ride the
 	// invite quota. Sourced from GITSTACK_SIGNUP_HOURLY_CAP (default 60).
 	SignupHourlyCap int
-	// SignupUserCap is the total-account capacity gate (#249): once the
+	// SignupUserCap is the total-account capacity gate: once the
 	// server holds this many user accounts, signups the mode would
 	// otherwise admit are refused and public surfaces swap their CTAs to
 	// the waitlist. 0 disables the cap. Invites keep admitting past it,

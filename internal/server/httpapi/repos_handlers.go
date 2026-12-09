@@ -82,7 +82,7 @@ func (s *Server) CreateRepo(ctx context.Context, req uiserver.RepoCreateRequest)
 			return registry.Repo{}, refusal
 		}
 	}
-	// Admission gate (#199): the git-subprocess work below (init --bare plus
+	// Admission gate: the git-subprocess work below (init --bare plus
 	// the seeding plumbing) runs inside the bounded create/import pool so a
 	// burst of first-repo creates queues and backpressures instead of
 	// fork-bombing the host.

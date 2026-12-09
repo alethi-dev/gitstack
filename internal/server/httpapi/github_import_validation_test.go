@@ -35,7 +35,7 @@ func (p *recordingFindRepoProvider) CreateRepo(context.Context, string, githubap
 	return githubapp.RepoInfo{}, githubapp.ErrRepoAlreadyExists
 }
 
-// TestGitHubRepoImportRejectsMalformedOwnerRepo covers the API half of #260:
+// TestGitHubRepoImportRejectsMalformedOwnerRepo covers the API side:
 // an owner or repo that is not a GitHub-shaped name is a 400 and the provider
 // is never consulted, so a local-mode provider cannot be pointed outside its
 // root by the request.

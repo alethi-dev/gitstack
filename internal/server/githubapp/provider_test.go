@@ -291,7 +291,7 @@ func TestGitHubProviderCreateRepoSurfacesForbiddenBody(t *testing.T) {
 // TestRepoInfoFromGitHubJSONParsesSize: GitHub's repo API reports size in
 // kibibytes as the "size" field; repoInfoFromGitHubJSON must carry it into
 // RepoInfo.SizeKB so the import handler can refuse an oversized repo before
-// cloning it (#197). A response with no "size" field (older fixtures, or a
+// cloning it. A response with no "size" field (older fixtures, or a
 // GitHub API omitting it) must leave SizeKB at its zero value rather than
 // erroring.
 func TestRepoInfoFromGitHubJSONParsesSize(t *testing.T) {

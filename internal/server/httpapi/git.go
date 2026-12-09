@@ -66,7 +66,7 @@ func (s *Server) handleInfoRefs(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// Monthly sync-operation ceiling (#216): same posture and same step as
+	// Monthly sync-operation ceiling: same posture and same step as
 	// the read-only check above -- refuse at the advertise, before any pack
 	// transfer. Never gates upload-pack, so an over-quota namespace can still
 	// be cloned and fetched.
@@ -75,7 +75,7 @@ func (s *Server) handleInfoRefs(w http.ResponseWriter, r *http.Request) {
 		s.writeSyncQuotaExceeded(w, repoRec.Namespace)
 		return
 	}
-	// Low-disk read-only mode (#198): refuse pushes at the advertise step,
+	// Low-disk read-only mode: refuse pushes at the advertise step,
 	// before any pack transfer, while the data volume is below its free-space
 	// low-water mark. Upload-pack (clone/fetch) is never gated, and there is
 	// no admin bypass: the limit is physical, not policy.
@@ -93,7 +93,7 @@ func (s *Server) handleInfoRefs(w http.ResponseWriter, r *http.Request) {
 	}
 	// No size-cap fast-fail at the advertise step: a repo at its cap must
 	// still advertise so a deletion-only push (branch pruning) can negotiate.
-	// The RPC handler refuses anything beyond that tiny allowance (#197).
+	// The RPC handler refuses anything beyond that tiny allowance.
 
 	release, ok := s.acquireGitSlot(w, r, repoRec, service)
 	if !ok {
@@ -135,7 +135,7 @@ func (s *Server) handleRPC(service string) http.HandlerFunc {
 				return
 			}
 		}
-		// Monthly sync-operation ceiling (#216), re-checked here for the same
+		// Monthly sync-operation ceiling, re-checked here for the same
 		// reason: a client reusing a connection can reach the RPC without a
 		// fresh advertise. Never gates upload-pack.
 		if ownerGated && !s.isSiteAdmin(r) && s.syncQuotaExceeded(r.Context(), repoRec.Namespace) {
@@ -143,7 +143,7 @@ func (s *Server) handleRPC(service string) http.HandlerFunc {
 			s.writeSyncQuotaExceeded(w, repoRec.Namespace)
 			return
 		}
-		// Low-disk read-only mode (#198), re-checked here for clients that
+		// Low-disk read-only mode, re-checked here for clients that
 		// skip a fresh advertise. Never gates upload-pack.
 		if service == "git-receive-pack" && !s.storageWritable() {
 			writeStorageReadOnly(w)
@@ -165,13 +165,13 @@ func (s *Server) handleRPC(service string) http.HandlerFunc {
 		}
 		// git's HTTP client gzips any request body over 1 KiB and marks it
 		// Content-Encoding: gzip; a hand-rolled transport has to decode that
-		// itself before the bytes reach the subprocess (issue #270). Decoding
+		// itself before the bytes reach the subprocess. Decoding
 		// happens BEFORE the size caps below so that they measure the pack
 		// git will actually receive, never the compressed length.
 		if !decodeRequestBody(w, r) {
 			return
 		}
-		// Size caps (#197): refuse up front when the declared body size
+		// Size caps: refuse up front when the declared body size
 		// exceeds the effective per-push cap, and pass the cap to
 		// receive-pack itself (below) so the pack stream of a chunked upload
 		// with no Content-Length is still cut off at the limit. A repo
@@ -264,7 +264,7 @@ func (s *Server) handleRPC(service string) http.HandlerFunc {
 		}
 		if service == "git-receive-pack" {
 			// The push may have grown (or, for deletions, changed) the repo;
-			// drop the cached size so the next admission re-measures (#197).
+			// drop the cached size so the next admission re-measures.
 			s.storageCounter().Invalidate(repoRec.Namespace, repoRec.Name)
 		}
 	}

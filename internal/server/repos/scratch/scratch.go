@@ -3,8 +3,8 @@
 // gone untouched long enough that nothing owns it?
 //
 // Two callers ask it and have to agree: the account storage meter
-// (diskusage), which decides what NOT to charge a user's storage quota
-// (#215), and the repo cache's stale-scratch set-aside
+// (diskusage), which decides what NOT to charge a user's storage quota,
+// and the repo cache's stale-scratch set-aside
 // (internal/storage/repocache/cachescratch.go), which decides what to delete.
 // If the two ever disagreed we would either charge a user for bytes we then
 // deleted, or delete bytes we were charging for. So the classification lives
@@ -213,7 +213,7 @@ func measure(anchor, p string, kind Kind) Entry {
 // retryAfter. The failure mode is narrow and self-clearing: when an import is
 // canceled, gitcmd's WaitDelay force-closes the clone's pipes while a stalled
 // git-remote-https or index-pack helper may still be exiting, and an
-// os.RemoveAll racing that exit fails partway with ENOTEMPTY (#210). Waiting
+// os.RemoveAll racing that exit fails partway with ENOTEMPTY. Waiting
 // out the same window and trying again clears it.
 //
 // Nothing is returned, and the retry cannot be waited on: whatever survives it

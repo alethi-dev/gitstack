@@ -227,7 +227,7 @@ func (s *Server) WithPlans(store *plans.Store) {
 	s.plans = store
 }
 
-// WithSyncMeter wires the monthly sync-operation counter (#216). When unset,
+// WithSyncMeter wires the monthly sync-operation counter. When unset,
 // syncQuotaExceeded is always false and every increment is a no-op, so a
 // server without it behaves exactly as it did before metering existed.
 func (s *Server) WithSyncMeter(m *syncmeter.Meter) {
@@ -254,7 +254,7 @@ func (s *Server) WithBilling(c *billing.Client) {
 	s.billing = c
 }
 
-// WithBillingResolver wires the effective-plan resolver (#180) that
+// WithBillingResolver wires the effective-plan resolver that
 // namespaceTier, entitlementsForNamespace, the read-only checks and the
 // trial gates ask. Unset, every namespace reads as free and writable.
 func (s *Server) WithBillingResolver(r *billing.Resolver) {
@@ -262,8 +262,8 @@ func (s *Server) WithBillingResolver(r *billing.Resolver) {
 }
 
 // WithBillingStore wires the billing data store (customers, subscriptions,
-// webhook events) consumed by POST /hooks/stripe (#182), StartCheckout
-// (#181), and StartPortal/BillingState (#183). Called by the serve graft
+// webhook events) consumed by POST /hooks/stripe, StartCheckout,
+// and StartPortal/BillingState. Called by the serve graft
 // node; when unset the webhook handler returns 503, checkout fails closed,
 // StartPortal returns billing.ErrNoBillingCustomer, and BillingState reports
 // no customer/subscription.
@@ -271,14 +271,14 @@ func (s *Server) WithBillingStore(store *billing.Store) {
 	s.billingStore = store
 }
 
-// WithBillingApplier wires the Stripe webhook event processor (#182) that
+// WithBillingApplier wires the Stripe webhook event processor that
 // POST /hooks/stripe delegates to after verifying a delivery's signature and
 // recording it in billing_events. Called by the serve graft node.
 func (s *Server) WithBillingApplier(applier *billing.Applier) {
 	s.billingApplier = applier
 }
 
-// WithInvites wires the user-to-user invite service (#170). Called by the
+// WithInvites wires the user-to-user invite service. Called by the
 // serve graft node; when unset /invite/{token} bounces to the login page
 // with err=invite_invalid and the OAuth callback ignores invite cookies.
 func (s *Server) WithInvites(svc *invites.Service) {
@@ -294,7 +294,7 @@ func (s *Server) WithNotices(n *notices.Notifier) {
 }
 
 // WithUserCount wires the cheap total-account count probe backing the
-// signup user cap (#249) and the admin overview's signups-open flag. fetch
+// signup user cap and the admin overview's signups-open flag. fetch
 // is db.Queries.CountUsers in production; the server caches the result for
 // userCountTTL so gate checks never materialize user rows or hammer the store. Called by the serve graft
 // node; when unset the cap check fails open (mode-only gate behavior).
@@ -590,7 +590,7 @@ func (s *Server) newWebhookReceiver() *githubinbound.Receiver {
 	recv.WithRepoStats(s.recordGitHubStats)
 	// A repository renamed or transferred on GitHub: the link follows it.
 	recv.WithRepositoryMoved(s.followGitHubRepoName)
-	// SYNC OPERATION 2 of 2 (#216): one inbound GitHub mirror event.
+	// SYNC OPERATION 2 of 2: one inbound GitHub mirror event.
 	//
 	// Hung off WithApplied, not off resolve. resolve runs before every branch's
 	// store write, so a delivery whose write kept failing was metered once per
@@ -652,7 +652,7 @@ func (s *Server) admitInboundFetch(ctx context.Context, ns, name, what string) e
 	if rec, ok := s.repos.Get(ctx, ns, name); ok && rec.Archived() {
 		return fmt.Errorf("%s/%s is archived, so it is read-only", ns, name)
 	}
-	// Per-repo size cap (#197): skip rather than grow a repo already at
+	// Per-repo size cap: skip rather than grow a repo already at
 	// its cap; the operator raising the cap or shrinking the repo is
 	// what unblocks it, and the next webhook or reconcile retries.
 	if _, over := s.receivePackCap(ctx, ns, name, false); over != nil {
@@ -661,7 +661,7 @@ func (s *Server) admitInboundFetch(ctx context.Context, ns, name, what string) e
 			"limit", over.limit, "used", over.used)
 		return fmt.Errorf("repository %s/%s: %s", ns, name, repoOverCapAPIMsg(s, over))
 	}
-	// Low-disk read-only mode (#198): the fetch writes objects, so it
+	// Low-disk read-only mode: the fetch writes objects, so it
 	// must not run while the volume is below its free-space low-water
 	// mark. The next webhook or reconcile retries once space frees.
 	if !s.storageWritable() {
@@ -702,7 +702,7 @@ func (s *Server) WithGitHubMaterializer(prs gitserver.PullRequests, cb *gitcallb
 		return s.admitInboundFetch(ctx, ns, name, "pr materialize")
 	})
 	// After every fetch attempt, drop the cached repo size so the next push
-	// admission re-measures (#197): the gate above just SEEDED the cache,
+	// admission re-measures: the gate above just SEEDED the cache,
 	// and the fetch may have written objects, even when it failed. Same
 	// placement rationale as the invalidates after PullFromGitHub in
 	// repos_pull.go.

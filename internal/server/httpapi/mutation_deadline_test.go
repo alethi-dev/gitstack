@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// TestBoundedMutationTimeoutReturns503 is the #168 acceptance shape: a
+// TestBoundedMutationTimeoutReturns503 is the core acceptance shape: a
 // mutation that stalls past the deadline fails loudly, promptly, and
 // retryably instead of hanging.
 func TestBoundedMutationTimeoutReturns503(t *testing.T) {

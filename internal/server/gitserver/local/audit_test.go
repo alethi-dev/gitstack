@@ -48,7 +48,7 @@ func TestReviewAuditDrift(t *testing.T) {
 	// Healthy states that read as drift without care, and one stray. A
 	// carve waiting for its first push is an open review with no patchset,
 	// which no manifest lists yet: on stack, and on a new branch with no
-	// manifest at all. The stray (#301: a create that died between its
+	// manifest at all. The stray (a create that died between its
 	// record and its manifest) is an open review with a patchset that the
 	// manifest of stack does not list; it is reported, but nothing in it
 	// is data at risk.

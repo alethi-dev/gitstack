@@ -24,7 +24,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/tracing"
 )
 
-// Repo sizes (#303). The git side measures a repo after every operation
+// Repo sizes. The git side measures a repo after every operation
 // that changes its size and publishes a gitserver.RepoSize event; the app
 // sums the latest reports for storage quota instead of walking every repo
 // folder in a namespace on each push.

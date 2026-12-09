@@ -92,7 +92,7 @@ func TestCallbackInviteAdmitsNewUserPastClosedGate(t *testing.T) {
 }
 
 func TestCallbackInviteAdmitsNewUserPastUserCap(t *testing.T) {
-	// The user cap (#249) closes an open gate, but a valid invite is the
+	// The user cap closes an open gate, but a valid invite is the
 	// operator's past-the-cap admission path, exactly like closed mode.
 	// The signup throttle must not be consulted on the invite path.
 	red := &fakeRedeemer{inviteULID: "01INVITE", inviterULID: "01ALICE"}

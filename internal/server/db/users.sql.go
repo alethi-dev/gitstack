@@ -38,7 +38,7 @@ SELECT COUNT(*) FROM users
 `
 
 // CountUsers is the cheap total-account probe backing the signup user
-// cap (#249): a bare COUNT so per-request gate checks never materialize
+// cap: a bare COUNT so per-request gate checks never materialize
 // user rows the way ListUsers does. Callers cache the result.
 func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countUsers)

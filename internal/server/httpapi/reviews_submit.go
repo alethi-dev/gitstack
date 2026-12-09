@@ -319,8 +319,8 @@ const (
 // lgtmNeedsOwner reports whether an LGTM on rev must be refused because rev
 // changes an owner-controlled .gitstack file and the caller is not a repo
 // owner. The check reads rev as the caller loaded it; a push can land a
-// patchset in between, as it always could (#303 note 9: AppendOps takes no
-// repo lock, so no check here can close that window).
+// patchset in between, as it always could (AppendOps takes no repo lock,
+// so no check here can close that window).
 func (s *Server) lgtmNeedsOwner(ctx context.Context, repoRec *registry.Repo, rev store.Review, caller *users.User, authorULID string) (bool, error) {
 	touchesOwners, err := s.reviewWrites.TouchesConfig(ctx, repoID(repoRec), rev)
 	if err != nil || !touchesOwners {

@@ -41,7 +41,7 @@ const proposeAttempts = 5
 // endpoints of the refs/heads/<Branch> move this proposal performed
 // (OldBranchTip is "" when the branch was created): the move happens entirely
 // server-side — no client push, no hook — so callers on GitHub-mirrored repos
-// must enqueue it to the mirror themselves (issue #243).
+// must enqueue it to the mirror themselves.
 type Result struct {
 	ReviewID string
 	Created  bool // false when an existing open proposal was updated

@@ -52,7 +52,7 @@ const maxEventTopics = 8
 // branch event on the repo (the stacks list page watches it).
 // Every topic passes the same validation it would alone, and one bad topic
 // rejects the whole request. Browsers cap HTTP/1.1 connections per host,
-// so a page shares one stream across all its topics (#273).
+// so a page shares one stream across all its topics.
 //
 // On connect, the client receives a `hello` event with the resolved
 // subscription params. Subsequent events arrive as the bus dispatches

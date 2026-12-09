@@ -45,7 +45,7 @@ type CaptureFunc func(distinctID, event string, props map[string]any)
 // PlanChangedFunc is notified with the plan OWNER handle whenever an applier
 // action may have changed the handle's EFFECTIVE entitlements, so caches
 // keyed on that handle can drop their entry (httpapi's API-rate entitlements
-// cache, #244). That includes skipped stored-tier writes: a ClearGrace on
+// cache). That includes skipped stored-tier writes: a ClearGrace on
 // invoice.paid changes the effective answer without touching the row, and
 // writePlan then takes a skip branch. The sink is an idempotent cache
 // delete, so spurious fires are free. Matches
@@ -117,9 +117,8 @@ func (a *Applier) Apply(ctx context.Context, event stripe.Event) error {
 //
 // The checkout session's embedded subscription reference is unexpanded (an
 // ID only) unless the Checkout Session was created with expand=[subscription]
-// -- issue #181 (checkout flow) may or may not do that, so this fetches the
-// subscription fresh via the Stripe API rather than assuming expansion,
-// per the issue spec ("fetch the subscription (session.Subscription)").
+// -- the checkout flow may or may not do that, so this fetches the
+// subscription fresh via the Stripe API rather than assuming expansion.
 // customer.subscription.created typically arrives around the same time and
 // would otherwise populate the same row; fetching here means the plan flips
 // to pro off this event alone even if that sibling event is delayed or lost.
@@ -347,7 +346,7 @@ func (a *Applier) applyInvoicePaid(ctx context.Context, event stripe.Event) erro
 }
 
 // namespaceForSubscription resolves a subscription event's namespace: prefer
-// the "namespace" metadata key stamped at Checkout creation (issue #181),
+// the "namespace" metadata key stamped at Checkout creation,
 // falling back to the billing_customers mapping recorded by an earlier
 // checkout.session.completed (or subscription) event -- e.g. a subscription
 // edited directly in the Stripe dashboard won't carry our metadata. Returns

@@ -19,7 +19,7 @@ import (
 const missingObject = "feedfacefeedfacefeedfacefeedfacefeedface"
 
 // plantDanglingPatchset gives review id a patchset row at a missing object
-// and (withPin) a loose pin ref for it, the state issue #263 left behind.
+// and (withPin) a loose pin ref for it, the state a killed push used to leave behind.
 func plantDanglingPatchset(t *testing.T, bare, id string, num int, withPin bool) {
 	t.Helper()
 	ctx := context.Background()
@@ -45,8 +45,8 @@ func plantDanglingPatchset(t *testing.T, bare, id string, num int, withPin bool)
 	}
 }
 
-// TestPreReceiveReconcilesBranchPushState: a branch carrying the #263
-// aftermath (a phantom patchset row, its dangling pin already deleted by an
+// TestPreReceiveReconcilesBranchPushState: a branch carrying a killed
+// push's aftermath (a phantom patchset row, its dangling pin already deleted by an
 // operator, as on R754) is repaired by the next push's pre-receive, and that
 // push's patchset continues from the last real one.
 func TestPreReceiveReconcilesBranchPushState(t *testing.T) {

@@ -13,7 +13,7 @@ import (
 )
 
 // A dangling patchset is one whose tip commit the repository does not have.
-// Issue #263 produced them: a receive-pack killed after the pre-receive hook
+// The old pre-receive produced them: a receive-pack killed after the pre-receive hook
 // had appended a patchset row and written its GC pin, but before git migrated
 // the pushed objects out of quarantine. The pin then pointed at nothing, and
 // because receive-pack's connectivity check walks every ref, one such pin

@@ -4,8 +4,8 @@ import (
 	"errors"
 )
 
-// RepoID names a repo across the boundary. ID is the repo's stable id
-// (#304), minted when the repo is created and never changed: the git side
+// RepoID names a repo across the boundary. ID is the repo's stable id,
+// minted when the repo is created and never changed: the git side
 // places the repo by it alone, so a rename is the app's row update and
 // touches no files. Namespace and Name are the repo's current name, for
 // the review records, messages and logs the git side writes; they never

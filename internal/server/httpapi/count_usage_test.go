@@ -37,7 +37,7 @@ func freeRepoServer(t *testing.T, n int) *Server {
 }
 
 // TestNamespaceCounts_MatchTheMemberGate is the guarantee the settings member
-// row rests on (#241): the figure shown is the SAME count the collaborator
+// row rests on: the figure shown is the SAME count the collaborator
 // gate acted on, not a second estimate.
 //
 // The fixture puts alice's namespace exactly at Pro's 10-member ceiling, which
@@ -174,7 +174,7 @@ func TestNamespaceCounts_RoomToSpare(t *testing.T) {
 }
 
 // TestNamespaceCounts_UnreadableTierHasNoCap guards the denominator, the same
-// way the storage row does (#229). The resolver degrades an
+// way the storage row does. The resolver degrades an
 // unreadable tier to FREE so every gate stays fail-closed, which is correct
 // for a gate and a lie for a display: a Pro namespace holding 40 repos would
 // render "40 of 5" with a full amber meter and a refusal notice on the

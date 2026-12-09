@@ -58,7 +58,7 @@ func hideTarget(t *testing.T, target string) func() {
 	}
 }
 
-// The incident shape from #248: the first push of a brand-new branch fails
+// The incident shape: the first push of a brand-new branch fails
 // transiently, leaving a failing per-ref row that nothing retries. RetryFailing
 // must re-push the branch and clear the row once the transient passes.
 func TestRetryFailingRepushesNewBranchAfterTransientFailure(t *testing.T) {

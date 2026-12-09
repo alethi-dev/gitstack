@@ -49,7 +49,7 @@ func (p *flakyProvider) attempts() int {
 
 // A push that fails transiently retries in place and succeeds without ever
 // recording a failure: the caller's ticket resolves ok and the per-ref row is
-// clean, so the mirror-failing banner never shows for a blip (#248).
+// clean, so the mirror-failing banner never shows for a blip.
 func TestMirrorPushRetriesTransientFailureInPlace(t *testing.T) {
 	m, rec, source, target, base := leaseRepo(t)
 	setMirrorRetryDelays(t, []time.Duration{0, 0})

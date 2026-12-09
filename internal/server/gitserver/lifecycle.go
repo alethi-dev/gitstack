@@ -241,7 +241,7 @@ const (
 	// The report's Bytes is the measurement.
 	RepairRemeasure RepairKind = "remeasure"
 	// RepairPushState runs the push-state repair a receive-pack advertise
-	// runs (issue #263: patchset pins left at missing objects), for a repo
+	// runs (patchset pins left at missing objects), for a repo
 	// nobody is pushing to. Changed reports a
 	// repair. Like the advertise's, it takes the repo lock itself and
 	// reports no size.

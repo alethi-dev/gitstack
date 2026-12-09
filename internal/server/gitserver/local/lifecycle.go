@@ -97,7 +97,7 @@ func (s *Server) ImportRepo(ctx context.Context, req gitserver.ImportRepoRequest
 	// This RemoveAll is the one that fails partway on an aborted import: the
 	// WaitDelay below force-closes the clone's pipes while a stalled
 	// git-remote-https or index-pack helper may still be exiting, and the
-	// removal races that exit (#210). RemoveClone retries once past the same
+	// removal races that exit. RemoveClone retries once past the same
 	// window, and the periodic scratch sweeper is the backstop for whatever
 	// still will not go, so an orphan is bounded in time as well as in size.
 	defer scratch.RemoveClone(tmp, importCloneWaitDelay, func(err error) {
@@ -138,7 +138,7 @@ func (s *Server) ImportRepo(ctx context.Context, req gitserver.ImportRepoRequest
 	_ = gitcmd.Command(ctx, gitcmd.Options{GitDir: tmpBare}, "remote", "remove", "origin").Run()
 	// The mirror clone copied every ref namespace the source had, including
 	// any refs/gitstack/* a writer on the source pushed ahead of the import;
-	// only branches and tags are the source's to give us (#253).
+	// only branches and tags are the source's to give us.
 	pruned, err := gsrepo.PruneForeignRefs(ctx, tmpBare)
 	if err != nil {
 		return gitserver.ImportResult{}, fmt.Errorf("import: prune foreign refs: %w", err)
@@ -160,8 +160,8 @@ func (s *Server) importScratch(repo gitserver.RepoID) (string, error) {
 }
 
 // watchImportCap polls while a clone into tmpBare runs and calls cancel the
-// moment the clone's on-disk size exceeds maxBytes (#197) or lowDisk
-// reports the volume below its free-space low-water mark (#198), reporting
+// moment the clone's on-disk size exceeds maxBytes or lowDisk
+// reports the volume below its free-space low-water mark, reporting
 // the reason on the returned channel. maxBytes <= 0 and a nil lowDisk each
 // disable their check. The channel always receives exactly once (nil if the
 // watch stopped without tripping: ctx done because the clone finished,

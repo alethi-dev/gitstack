@@ -228,9 +228,10 @@ func TestNamespaceMemberCount_SkipsPublicAndOtherNamespaces(t *testing.T) {
 
 // mustCountMembers is the namespace member count through the real counter.
 // It used to be reached via httpapi.Server.NamespaceMemberCount, which
-// existed only to satisfy billing.UsageSource; #223 removed the count from
+// existed only to satisfy billing.UsageSource; the count has since left
 // that interface, so the tests call the counter directly. Counter.Count went
-// with the cache in #237, so the set is measured rather than counted for us.
+// with the member-count cache, so the set is measured rather than counted
+// for us.
 func mustCountMembers(t *testing.T, srv *Server, ns string) int {
 	t.Helper()
 	set, err := srv.memberCounter().NamespaceMembers(context.Background(), ns)
@@ -244,7 +245,7 @@ func mustCountMembers(t *testing.T, srv *Server, ns string) int {
 // fake, which is precisely why the dead per-repo count survived review. This
 // one drives the namespace-wide cap over a real registry and real bare repos.
 //
-// The ASSERTION here inverted with #223: 11 union members on a Pro namespace
+// The ASSERTION here inverted: 11 union members on a Pro namespace
 // used to make it read-only, and now must not. The count itself is unchanged,
 // and so is the refusal it produces at the member-add gate — only the blast
 // radius moved. The push-still-works half of the same rule is
@@ -262,7 +263,7 @@ func TestOverProMemberCapRefusesTheAddNotTheWholeNamespace(t *testing.T) {
 		t.Fatalf("member count = %d; want 11", got)
 	}
 	if !srv.NamespaceWritable(ctx, "alice") {
-		t.Error("a Pro namespace with 11 union members must stay writable (#223)")
+		t.Error("a Pro namespace with 11 union members must stay writable")
 	}
 	if !srv.collabQuotaExceeded(ctx, hydratedRepo(t, srv, "alice", "repob"), collabUser(11).ULID) {
 		t.Error("the member cap must still refuse a 12th account")

@@ -53,8 +53,7 @@ func (s *Server) followGitHubBranchDelete(ctx context.Context, ns, name, ref, be
 		AllowFetch: allowFetch,
 	})
 	if allowFetch {
-		// A fetch may have written objects: drop the cached repo size
-		// (#197).
+		// A fetch may have written objects: drop the cached repo size.
 		s.storageCounter().Invalidate(ns, name)
 	}
 	return outcome

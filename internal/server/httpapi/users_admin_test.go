@@ -101,10 +101,11 @@ func (failingUsersAll) All(ctx context.Context) ([]users.User, error) {
 	return nil, errors.New("db: injected failure")
 }
 
-// TestFreedHandleGrantsNoAccessToOrphanedRepos is the #133 authz regression:
-// even on a pre-fix deployment where a deleted user's repos were left behind,
-// a NEW registrant claiming the freed handle must gain no access — user
-// grants are keyed on ULID, never on the handle/namespace string.
+// TestFreedHandleGrantsNoAccessToOrphanedRepos is the orphaned-repo authz
+// regression: even on a pre-fix deployment where a deleted user's repos were
+// left behind, a NEW registrant claiming the freed handle must gain no
+// access — user grants are keyed on ULID, never on the handle/namespace
+// string.
 func TestFreedHandleGrantsNoAccessToOrphanedRepos(t *testing.T) {
 	t.Parallel()
 	admin := adminUser()

@@ -663,14 +663,14 @@ func (s *Server) ImportGitHubRepo(ctx context.Context, req uiserver.GitHubImport
 		return registry.Repo{}, githubRepoRefusalDetails(http.StatusServiceUnavailable, "github_app_disabled",
 			"GitHub App access is not configured.", map[string]any{"install_url": "/github/install/start"})
 	}
-	// Low-disk read-only mode (#198): an import is the largest single write
+	// Low-disk read-only mode: an import is the largest single write
 	// the server performs, so refuse before any GitHub-side work.
 	if !s.storageWritable() {
 		return registry.Repo{}, storageReadOnlyRefusal()
 	}
 	// Shape-check the pair before any provider call: in local mode the
 	// provider turns it into a filesystem path, and in github mode into API
-	// and clone URL paths, so garbage is refused here rather than there (#260).
+	// and clone URL paths, so garbage is refused here rather than there.
 	if err := githubapp.ValidateRepoRef(req.Owner, req.Repo); err != nil {
 		return registry.Repo{}, githubRepoRefusal(http.StatusBadRequest, "invalid_github_repo",
 			"github_owner and github_repo must be a GitHub account and repository name")
@@ -746,7 +746,7 @@ func (s *Server) ImportGitHubRepo(ctx context.Context, req uiserver.GitHubImport
 	if info.Visibility == "" {
 		info.Visibility = registry.VisibilityPrivate
 	}
-	// Per-repo size cap (#197), checked against GitHub's own reported
+	// Per-repo size cap, checked against GitHub's own reported
 	// repository size before any namespace/org work or clone: an obviously
 	// oversized import is refused with zero bytes written to the shared data
 	// volume. SizeKB is 0 when the provider doesn't report a size (e.g. local
@@ -763,7 +763,7 @@ func (s *Server) ImportGitHubRepo(ctx context.Context, req uiserver.GitHubImport
 			"GitHub reports this repository as %s, which is over this server's repository size limit of %s",
 			billing.FormatBytes(info.SizeKB*1024), billing.FormatBytes(s.cfg.Limits.MaxRepoBytes)))
 	}
-	// Free-space headroom, part two of the low-disk guard (#198): the entry
+	// Free-space headroom, part two of the low-disk guard: the entry
 	// check above only proves the volume is not already below the mark. A
 	// repo whose reported size alone would drive it below the mark must be
 	// refused here, before a byte of it is cloned, not discovered at ENOSPC
@@ -849,7 +849,7 @@ func (s *Server) ImportGitHubRepo(ctx context.Context, req uiserver.GitHubImport
 			return registry.Repo{}, refusal
 		}
 	}
-	// STORAGE QUOTAS ON THE IMPORT PATH (#215). ns is final here (an org
+	// STORAGE QUOTAS ON THE IMPORT PATH. ns is final here (an org
 	// import reassigned it above), so this is the first point at which the
 	// governing plan is known, and it is still before any clone.
 	//
@@ -873,7 +873,7 @@ func (s *Server) ImportGitHubRepo(ctx context.Context, req uiserver.GitHubImport
 	if msg, over := s.importOverNamespacePool(ctx, ns, info.SizeKB*1024, adminBypass); over {
 		return registry.Repo{}, githubRepoRefusal(http.StatusRequestEntityTooLarge, "namespace_storage_exhausted", msg)
 	}
-	// Admission gate (#199): the full clone --mirror below is the heaviest
+	// Admission gate: the full clone --mirror below is the heaviest
 	// git subprocess the server spawns, so it runs inside the bounded
 	// create/import pool. Acquired after the GitHub-side lookups so API
 	// latency never holds a slot.
@@ -883,8 +883,8 @@ func (s *Server) ImportGitHubRepo(ctx context.Context, req uiserver.GitHubImport
 	}
 	defer releaseSlot()
 	// The git side clones under the effective per-repo cap, killing the
-	// clone the moment it passes it (#197) or the volume drops below its
-	// free-space mark (#198), and leaves nothing behind when it fails. It
+	// clone the moment it passes it or the volume drops below its
+	// free-space mark, and leaves nothing behind when it fails. It
 	// also points HEAD at GitHub's default branch and installs the hooks.
 	repoID := rec.RepoID()
 	if _, err := s.lifecycle.ImportRepo(ctx, gitserver.ImportRepoRequest{
@@ -898,12 +898,12 @@ func (s *Server) ImportGitHubRepo(ctx context.Context, req uiserver.GitHubImport
 		var step *gitserver.StepError
 		switch {
 		case errors.As(err, &tooLarge):
-			// Same cap the push path enforces (#197): an import must not be
+			// Same cap the push path enforces: an import must not be
 			// able to blow the limit a push respects.
 			return registry.Repo{}, githubRepoRefusal(http.StatusRequestEntityTooLarge, "repo_too_large",
 				importCeiling.tooLarge(tooLarge.Size).Error())
 		case errors.Is(err, gitserver.ErrLowDisk):
-			// Same posture as the entry gate (#198): the volume crossed the
+			// Same posture as the entry gate: the volume crossed the
 			// low-water mark while the clone ran, and the partial clone has
 			// been removed.
 			return registry.Repo{}, githubRepoRefusal(http.StatusServiceUnavailable, "storage_readonly", errImportAbortedLowDisk.Error())
@@ -1188,7 +1188,7 @@ const githubProtectionTimeout = 5 * time.Second
 
 // githubProtectionWarnings reads GitHub's rules on the newly linked repo's
 // base branch and, when they would refuse GitStack's pushes, says so and
-// where the details live (#297). Best-effort: a failed read warns nothing.
+// where the details live. Best-effort: a failed read warns nothing.
 func (s *Server) githubProtectionWarnings(r *http.Request, ns, name string, link registry.GitHubLink, branch string) []string {
 	if s.ghAppProvider == nil || !link.Configured() || !link.MirrorEnabled || branch == "" {
 		return nil
@@ -1301,7 +1301,7 @@ func (s *Server) CreateGitHubRepo(ctx context.Context, req uiserver.GitHubCreate
 	if refusal != nil {
 		return registry.Repo{}, false, refusal
 	}
-	// Admission gate (#199): acquired before the GitHub-side create so an
+	// Admission gate: acquired before the GitHub-side create so an
 	// overload rejection cannot orphan a repo on GitHub. The slot spans the
 	// GitHub API call plus the local bare init; that couples a little
 	// network latency to the pool, which is acceptable for a surge gate.
@@ -1501,8 +1501,9 @@ func (s *Server) createGitStackRepoLinkedToGitHub(ctx context.Context, ns, name,
 			_ = s.repos.Delete(ctx, ns, name)
 			// Never delete a directory this request did not create: on
 			// ErrRepoExists the path holds leftover data (crashed deletion,
-			// pre-#133 orphan) that the operator must inspect; destroying
-			// it here would be as bad as adopting it.
+			// a repo orphaned by an old user deletion) that the operator
+			// must inspect; destroying it here would be as bad as adopting
+			// it.
 			if dirPreexisting {
 				return
 			}
@@ -1640,12 +1641,12 @@ func (s *Server) handleGitHubMirrorRetry(w http.ResponseWriter, r *http.Request)
 }
 
 // handleGitHubMirrorStatus serves GET /repos/{ns}/{name}/mirror/status: the
-// per-ref mirror push outcomes (source of truth for mirror health, #151) next
+// per-ref mirror push outcomes (source of truth for mirror health) next
 // to the repo-level link summary. Backs `gs repo mirror-status`.
 //
 // Persisted outcomes alone can lie: a server-side ref move that never enqueued
-// a mirror push leaves the last outcome "ok" while GitHub serves a stale tip
-// (issue #243). So each row also carries forge_sha — what the forge's branch
+// a mirror push leaves the last outcome "ok" while GitHub serves a stale tip.
+// So each row also carries forge_sha — what the forge's branch
 // actually points at — and branches that exist on the forge with no status row
 // (never pushed) get a row of their own instead of being invisible. The
 // forge_sha enrichment is additive (ref/sha/at/error are unchanged for older
@@ -1822,7 +1823,7 @@ func (s *Server) forgeBranchTips(ctx context.Context, rec *registry.Repo) (map[s
 }
 
 // errImportAbortedLowDisk aborts an in-flight import clone when the data
-// volume drops below its free-space low-water mark mid-clone (#198): letting
+// volume drops below its free-space low-water mark mid-clone: letting
 // the clone run on to ENOSPC is exactly the shared-volume outage the guard
 // exists to prevent.
 var errImportAbortedLowDisk = errors.New(

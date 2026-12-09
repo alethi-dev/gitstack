@@ -22,7 +22,7 @@ func shrinkWatchInterval(t *testing.T) {
 
 // TestWatchImportCapTripsOnOversizedDir: watchImportCap must cancel and
 // report a *RepoTooLargeError the first time it polls a directory already
-// over the cap, without needing a real git clone to drive it (#197).
+// over the cap, without needing a real git clone to drive it.
 func TestWatchImportCapTripsOnOversizedDir(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "big"), make([]byte, 2048), 0o644); err != nil {
@@ -85,7 +85,7 @@ func TestWatchImportCapDisabledWhenCapZero(t *testing.T) {
 }
 
 // TestWatchImportCapTripsOnLowDisk: the watch must abort the clone the
-// moment the volume crosses the free-space low-water mark mid-clone (#198),
+// moment the volume crosses the free-space low-water mark mid-clone,
 // even with the size cap disabled entirely: an import that passed the
 // entry checks can still be the write that fills the volume.
 func TestWatchImportCapTripsOnLowDisk(t *testing.T) {

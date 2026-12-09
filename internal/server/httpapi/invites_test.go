@@ -115,7 +115,7 @@ func cookieValue(res *http.Response, name string) (string, bool) {
 }
 
 // TestInviteLandingRendersOnboardingAndStashesToken: the landing renders the
-// #176 onboarding page (inviter, pitch, continue button) instead of a blind
+// onboarding page (inviter, pitch, continue button) instead of a blind
 // OAuth redirect, stashes the raw token in the invite cookie, and stays
 // peek-only — reloading the page any number of times never burns the invite.
 func TestInviteLandingRendersOnboardingAndStashesToken(t *testing.T) {
@@ -194,7 +194,7 @@ func TestInviteLandingDeadTokenShowsErrorPage(t *testing.T) {
 	}
 }
 
-// TestInviteOnboardingContinueFlowClaims drives the whole #176 entry path:
+// TestInviteOnboardingContinueFlowClaims drives the whole entry path:
 // land on the onboarding page, take the stashed cookie, follow the continue
 // action into OAuth, and finish the callback — the invite is claimed and the
 // new user admitted.
@@ -414,7 +414,7 @@ func getInvitesTree(t *testing.T, ts *httptest.Server) adminInviteTree {
 }
 
 // TestAdminInvitesTreeReturns500OnStoreError is the regression test for
-// #175's other consumer: a users.Store.All() read failure must surface as a
+// another users.Store.All() consumer: an All() read failure must surface as a
 // 500 from the invite-forest endpoint too, not the misleading empty forest
 // ({"total_invited":0,"roots":[]}) All() used to serve by swallowing the
 // error.
@@ -428,7 +428,7 @@ func TestAdminInvitesTreeReturns500OnStoreError(t *testing.T) {
 	}
 }
 
-// TestAdminUserInvitesTransitiveCountAndTree seeds the #172 acceptance
+// TestAdminUserInvitesTransitiveCountAndTree seeds an acceptance
 // forest — alice invited bea and cal, bea invited dana — and checks both the
 // per-user support endpoint's stats and the forest dump, including the
 // deleted-inviter orphan case.

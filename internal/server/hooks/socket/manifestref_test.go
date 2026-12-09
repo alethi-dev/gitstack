@@ -81,8 +81,8 @@ func applyUpdateRefs(t *testing.T, bare string, updates []Update) {
 	}
 }
 
-// TestAbandonedRowReinstatementRejected is the regression test for issue
-// #167 part 2: after a server-side abandon rewrites only the manifest (the
+// TestAbandonedRowReinstatementRejected is a regression test: after a
+// server-side abandon rewrites only the manifest (the
 // branch ref is untouched), an unsynced client re-pushing its pre-abandon
 // stack passes the branch lease (tip unchanged) and receive-pack's
 // advertisement-echo CAS (raw-force manifest refspec). Without content-level
@@ -187,7 +187,7 @@ func TestAbandonedRowReinstatementRejected(t *testing.T) {
 }
 
 // TestRewriteManifestRefClassifiesDiskCASRefusal pins the manifest-rewrite
-// race (issue #167): a concurrent write lands on disk between the caller's
+// race: a concurrent write lands on disk between the caller's
 // read and the rewrite, so the on-disk old-oid CAS refuses. That refusal must classify as
 // ErrManifestContention (so the HTTP call sites map it to a retriable 409
 // instead of a 500) and leave the on-disk ref at the concurrent writer's

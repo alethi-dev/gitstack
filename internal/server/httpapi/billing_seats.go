@@ -110,7 +110,7 @@ func (s *Server) seatSyncSubscription(ctx context.Context, updater seatUpdater, 
 	if exists && managedBy == plans.ManagedManual {
 		return
 	}
-	// CountByOrg surfaces DB errors (#203) instead of collapsing them into 0:
+	// CountByOrg surfaces DB errors instead of collapsing them into 0:
 	// treating a transient read failure as a real empty org would floor the
 	// seat count to 1 and trigger a spurious Stripe reduction, corrected only
 	// on the next tick. Skip this subscription entirely on error and let the

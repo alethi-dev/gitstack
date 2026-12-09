@@ -1,7 +1,7 @@
 package httpapi
 
-// The namespace storage pool figure the console settings pages render
-// (#229). #215 gave the CLI-facing refusals a number; this gives the web
+// The namespace storage pool figure the console settings pages render.
+// The CLI-facing refusals already carry a number; this gives the web
 // console one BEFORE the refusal, so a user can see the pool filling instead
 // of discovering it from a failed push.
 
@@ -54,7 +54,7 @@ func (s *Server) NamespaceStorage(ctx context.Context, ns string) (views.Storage
 		// and an unverifiable ceiling renders like NO ceiling, never like the
 		// free ceiling -- printing "40.0 GiB of 2.0 GiB" with a red meter and
 		// an upgrade CTA at a Pro namespace whose tier read hiccupped is the
-		// wrong-but-plausible number #229 exists to refuse.
+		// wrong-but-plausible number this guard exists to refuse.
 		return u, nil
 	}
 	u.Limit = billing.FormatBytes(max)
@@ -67,7 +67,7 @@ func (s *Server) NamespaceStorage(ctx context.Context, ns string) (views.Storage
 
 // storageCap is entitlementsForNamespace's MaxStorageBytes plus the one
 // bit that seam swallows: whether the tier behind it was actually read.
-// A cap we could not verify is not rendered as a denominator (#229).
+// A cap we could not verify is not rendered as a denominator.
 func (s *Server) storageCap(ctx context.Context, ns string) (int64, bool) {
 	ent, known := s.entitlementsForDisplay(ctx, ns)
 	return ent.MaxStorageBytes, known

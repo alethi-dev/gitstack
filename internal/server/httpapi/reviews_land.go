@@ -208,7 +208,7 @@ func (s *Server) landThroughEngine(w http.ResponseWriter, r *http.Request, a lan
 		}
 	}
 	if ticket := s.mirrorTickets.Take(res.MoveEvents, "refs/heads/"+res.BaseBranch); ticket != nil {
-		// Additive field: older gs clients ignore it (#151).
+		// Additive field: older gs clients ignore it.
 		st := mirrorPushStatus(r.Context(), ticket)
 		if st["state"] == "pending" && res.MirrorPushErr != "" {
 			// The land's own push already failed; what is still running is
@@ -632,7 +632,7 @@ const mirrorPendingMsg = "GitHub has not received this commit yet; the push is o
 // the remedy. Otherwise (the last push failed, or nothing is queued) it
 // stays checks_missing, which older clients key on, with additive details
 // (mirror_stale, mirror_sha, forge_sha, mirror_push "failed" or "none",
-// mirror_error) and gs repo resync-github as the required_action (#243).
+// mirror_error) and gs repo resync-github as the required_action.
 // Any read failure leaves the refusal untouched: this is advice
 // enrichment, never a new failure mode.
 func decorateMirrorStale(ctx context.Context, repos registry.Store, pending pendingPushes, rec *registry.Repo, forgeSHA, branch string, lerr *landing.LandErr) {

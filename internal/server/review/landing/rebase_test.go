@@ -18,7 +18,7 @@ import (
 // popped, the needs-rebase flags are restored, and the patchset pin is
 // deleted. The race window itself (ref moving between the pre-check and the
 // CAS inside one RebaseReview call) has no injection seam, so the surgery is
-// tested directly (issue #242).
+// tested directly.
 func TestRollbackRebasePersist(t *testing.T) {
 	bare := t.TempDir() + "/" + repotest.ID("acme", "land") + ".git" // named for a repo id: its records are on Postgres (reviewdbtest)
 	if err := exec.Command("git", "--git-dir", bare, "init", "--bare").Run(); err != nil {

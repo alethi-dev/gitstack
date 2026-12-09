@@ -43,7 +43,7 @@
 //     an event stream) reads the database every time.
 //
 // The cache is process-local on purpose: with several servers, each keeps
-// its own and each listens for the others' writes (the #312 rule is about
+// its own and each listens for the others' writes (ttlstore's rule is about
 // state the servers share, which this is not).
 package entitycache
 

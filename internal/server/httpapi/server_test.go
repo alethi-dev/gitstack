@@ -189,7 +189,7 @@ func TestHealthChecksConfiguredHookSocket(t *testing.T) {
 	}
 }
 
-// TestHealthFailureHidesInternalDetail pins #143: the unauthenticated health
+// TestHealthFailureHidesInternalDetail pins that the unauthenticated health
 // endpoint reports component status plus a generic reason only — never raw
 // driver errors or filesystem/socket paths.
 func TestHealthFailureHidesInternalDetail(t *testing.T) {
@@ -250,7 +250,7 @@ func TestHealthFailureHidesInternalDetail(t *testing.T) {
 		t.Errorf("error = %q; want the generic %q", out["error"], "component unavailable")
 	}
 	// The response shape is closed: exactly the stable keys, nothing else.
-	// The disk_* keys (#198) are bare volume numbers for external alerting;
+	// The disk_* keys are bare volume numbers for external alerting;
 	// they carry no paths or driver detail. via_trusted_proxy is a yes or
 	// no about the asking request alone.
 	for k := range out {

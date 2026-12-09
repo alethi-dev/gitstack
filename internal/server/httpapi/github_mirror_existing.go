@@ -94,8 +94,8 @@ func (s *Server) MirrorRepoToGitHub(ctx context.Context, req uiserver.GitHubMirr
 			"%s already mirrors to GitHub repository %s/%s.", rec.QualifiedName(), link.Owner, link.Repo),
 			map[string]any{"owner": link.Owner, "repo": link.Repo})
 	}
-	// The same per-repo ceiling an import of this repository would get
-	// (#197, #215): pushing it to GitHub reads the whole repository.
+	// The same per-repo ceiling an import of this repository would get:
+	// pushing it to GitHub reads the whole repository.
 	limit := s.effectiveImportCap(ctx, ns, caller.IsAdmin)
 	if size := s.storageCounter().RepoBytesAt(ctx, ns, rec.Name); limit.bytes > 0 && size > limit.bytes {
 		return none, githubRepoRefusal(http.StatusRequestEntityTooLarge, "repo_too_large", limit.tooLarge(size).Error())

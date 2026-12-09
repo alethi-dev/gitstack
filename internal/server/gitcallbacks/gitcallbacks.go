@@ -2,7 +2,7 @@
 // questions (gitserver.Callbacks): who may push, what the registry knows
 // about a repo, and what to do after a push. It delegates to the same
 // billing, plans, storage, users, registry and GitHub code the hook server
-// called directly before the boundary existed (issue #303), so the git
+// called directly before the boundary existed, so the git
 // side imports none of them.
 //
 // The contract says the decision callbacks fail closed: an error refuses.
@@ -169,7 +169,7 @@ type Callbacks struct {
 	// GITSTACK_PLAN_ENFORCE, admin-bypassed, fail-open) and both directions
 	// self-heal within one TTL.
 	//
-	// With Deps.Sizes wired (#303) the gate reads the sizes the git side
+	// With Deps.Sizes wired the gate reads the sizes the git side
 	// reports, fresh on every check, and this cache serves only the repos
 	// with no report yet, so the lag above is gone for every reported repo.
 	storageCache *storage.Cache
@@ -666,7 +666,7 @@ func (c *Callbacks) pushPolicyRefsMoved(ctx context.Context, e gitserver.Branche
 }
 
 // recordPushSyncOp meters ONE sync operation for one accepted push against
-// the namespace's monthly ceiling (#216).
+// the namespace's monthly ceiling.
 //
 // SYNC OPERATION 1 of 2: one push. Metered here and nowhere else, because
 // only the git side's post-receive knows whether a push was accepted, and

@@ -15,7 +15,7 @@ import (
 // TestReviewTouchesPathPrefixesDashLeadingBaseBranch pins the merge-base
 // fallback to the refs/heads/ prefix: a base branch named like a git option
 // must still resolve as a ref, and an option-shaped name that is not a
-// branch must fail without git ever reading it as an option (issue #255).
+// branch must fail without git ever reading it as an option.
 func TestReviewTouchesPathPrefixesDashLeadingBaseBranch(t *testing.T) {
 	bare := filepath.Join(t.TempDir(), "a.git")
 	if err := exec.Command("git", "--git-dir", bare, "init", "--bare").Run(); err != nil {

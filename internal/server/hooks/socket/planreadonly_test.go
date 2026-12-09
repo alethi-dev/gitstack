@@ -32,8 +32,8 @@ const (
 // and one admin user. Callers POST to srv.router() directly, mirroring
 // TestServerEchoesPreReceive.
 //
-// THE FIXTURE IS STORAGE, not the repo count it used to be: since #223 a
-// count overage refuses the offending action and never freezes anything, so
+// THE FIXTURE IS STORAGE, not the repo count it used to be: a count
+// overage now refuses the offending action and never freezes anything, so
 // a count-based fixture would leave every assertion below testing a path the
 // hook can no longer take.
 type planReadOnlyFixture struct {
@@ -118,7 +118,7 @@ func (f planReadOnlyFixture) preReceive(t *testing.T, gitEnv map[string]string) 
 }
 
 // TestPreReceiveRejectsOverQuotaNamespace pins the authoritative hook-level
-// reject (#184): a namespace over its plan limits gets ExitCode 1 with the
+// reject: a namespace over its plan limits gets ExitCode 1 with the
 // gs-plan-readonly marker and the fair-use contact remedy, for a
 // plain branch push with no manifest update — i.e. it catches the update
 // even though the "pure branch push, no manifest" path normally accepts
@@ -134,7 +134,7 @@ func TestPreReceiveRejectsOverQuotaNamespace(t *testing.T) {
 	}
 	// The fixture is 2 GiB over the free pool, so the reject must name the
 	// storage quota and quote the overage, not fall back to the generic
-	// "over its plan limits" (#215/R541).
+	// "over its plan limits" (R541).
 	if !strings.Contains(out.Stderr, "over its plan storage quota") {
 		t.Errorf("Stderr = %q; want the human message naming the storage quota", out.Stderr)
 	}

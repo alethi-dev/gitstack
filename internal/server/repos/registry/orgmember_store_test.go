@@ -304,7 +304,7 @@ func TestOrgMemberStore_ListByOrgAndHandlesFor(t *testing.T) {
 
 // TestOrgMemberStore_CountByOrgSurfacesReadErrors is the reason CountByOrg
 // returns an error: a swallowed-to-0 read failure is billing-authoritative
-// input for seat sync (#203) and must not be mistaken for a genuinely empty
+// input for seat sync and must not be mistaken for a genuinely empty
 // org. Same injection recipe as registry's
 // TestSQLiteListByNamespaceSurfacesReadErrors: close the DB out from under
 // the store.

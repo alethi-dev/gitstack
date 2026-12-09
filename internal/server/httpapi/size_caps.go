@@ -1,6 +1,6 @@
 package httpapi
 
-// Server-side size caps for the git transport (#197). The SQLite database and
+// Server-side size caps for the git transport. The SQLite database and
 // every bare repository share one data volume, so pack size cannot be left to
 // the reverse proxy alone: an oversized push or import fills the volume and
 // takes sessions, signup, and every other SQLite write down with it. Both caps
@@ -24,7 +24,7 @@ import (
 )
 
 // storageCounter is this server's storage counter: one number for the
-// operator cap here and the per-tier plan caps (#215), so they can never
+// operator cap here and the per-tier plan caps, so they can never
 // disagree about a repository's size. The value is rebuilt per call (it is
 // just its dependencies) but carries the server's one sizeCache, so the TTL
 // and every Invalidate apply across the whole server rather than per
@@ -33,7 +33,7 @@ import (
 // and the pool rather than leaving the wider gate stale for a TTL. Mirrors
 // memberCounter.
 //
-// Since #303 the gates read the sizes the git side reports
+// The gates read the sizes the git side reports
 // (storage.Counter.Reported); the git side measures (Lifecycle.MeasureRepo)
 // only the repos with no report yet, and the cache serves those, so every
 // invalidation below still matters for them.
@@ -50,7 +50,7 @@ func (s *Server) storageCounter() storage.Counter {
 
 // deleteOnlyPushAllowance is the most receive-pack input still admitted when
 // a repository is at or over its size cap, so deletion-only pushes keep
-// working and a capped repo's branches can still be pruned (#197). A
+// working and a capped repo's branches can still be pruned. A
 // delete-only push carries ref-update commands and no pack data, far under
 // this. Fitting inside the allowance is necessary but NOT sufficient:
 // handleRPC buffers the body and admits it only when deleteOnlyCommands
@@ -150,7 +150,7 @@ func isZeroObjectID(b []byte) bool {
 // overRepoCap says a repository is at or over a per-repo ceiling, and which
 // one.
 //
-// TWO CAPS, ONE BUDGET (#215). Two independent per-repo ceilings apply and
+// TWO CAPS, ONE BUDGET. Two independent per-repo ceilings apply and
 // the TIGHTER one binds:
 //
 //   - The OPERATOR cap (GITSTACK_MAX_REPO_BYTES) protects this server's
@@ -210,7 +210,7 @@ func (s *Server) planRepoCapBytes(ctx context.Context, ns string, adminBypass bo
 // granted) plus one storage.TTL of cache staleness before admissions see it
 // over cap and refuse. Reserving budget up front would need the declared
 // body size, which chunked pushes do not send. The overshoot is bounded and
-// accepted; the free-space low-water mark (#198) backstops the volume
+// accepted; the free-space low-water mark backstops the volume
 // itself.
 func (s *Server) receivePackCap(ctx context.Context, ns, name string, adminBypass bool) (capBytes int64, over *overRepoCap) {
 	capBytes = s.cfg.Limits.MaxPackBytes
@@ -344,7 +344,7 @@ func (e *repoTooLargeError) Error() string {
 // repoOverReportedSize reports whether a GitHub-reported repository size
 // (sizeKB, in kibibytes as returned by GitHub's repo API) is already over
 // maxRepoBytes, so an oversized GitHub import can be refused before any
-// clone touches the shared data volume (#197). sizeKB <= 0 means the
+// clone touches the shared data volume. sizeKB <= 0 means the
 // provider did not report a size (e.g. local/dev mode, or GitHub rounding a
 // sub-KiB repo down to zero); the check is skipped and importBareRepo's own
 // checks remain the backstop. maxRepoBytes <= 0 means the cap is disabled.
@@ -385,7 +385,8 @@ func (c importCap) tooLargeReported(size int64) *repoTooLargeError {
 // per-repo cap. Both default to 0 = unlimited, so an unset GITSTACK_MAX_REPO_
 // BYTES (the shipping default) leaves the plan cap in force rather than
 // disabling everything, which is exactly the bypass this closes: before
-// #215's enforcement, an import was bounded by the operator cap alone.
+// the per-tier plan caps applied here, an import was bounded by the
+// operator cap alone.
 //
 // adminBypass waives only the PLAN half; the operator cap is physical and
 // keeps no bypass here, matching receivePackCap.

@@ -15,14 +15,14 @@ import (
 // The manifest is the source of truth for stack membership and order, so an
 // open review on the branch that it does not list is not in the stack: a
 // carve still waiting for its first push, or a stray left over from an
-// earlier stack whose row a push dropped (issue #301). Land plans and "the
+// earlier stack whose row a push dropped. Land plans and "the
 // top of the stack" read the stack from here, so a stray is never landed
 // with it or taken for its top.
 //
 // hasManifest is false when the branch has no manifest ref (reviews made
 // outside a gs push, such as seeded fixtures or stacks from before the
 // manifest existed). The stack is then every open review on the branch in
-// PositionInStack order, the rule before issue #301.
+// PositionInStack order, the rule before the manifest decided membership.
 //
 // The records are read through rd (a Handle, or a unit of work's Writer);
 // the manifest is read from the git repo at bare.

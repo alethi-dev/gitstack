@@ -1,6 +1,6 @@
 package httpapi
 
-// Tests for the apiRateBudget tier-resolution cache (#244): resolver
+// Tests for the apiRateBudget tier-resolution cache: resolver
 // hit/miss accounting against an instrumented state source, TTL expiry,
 // invalidation from the manual plan-write seam, the fail-toward-free error
 // path staying UNCACHED, and the cache map bound. The behavioral limiter

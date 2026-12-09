@@ -155,7 +155,7 @@ func TestCreateOrg_HandleCollision(t *testing.T) {
 }
 
 // TestCreateOrg_OccupiedNamespace verifies the orphan-repo occupancy guard
-// (#133) still fires through CreateOrg: a login matching a deleted account's
+// still fires through CreateOrg: a login matching a deleted account's
 // leftover repos is refused with ErrNamespaceOccupied.
 func TestCreateOrg_OccupiedNamespace(t *testing.T) {
 	ons := newStoreOrgNS()

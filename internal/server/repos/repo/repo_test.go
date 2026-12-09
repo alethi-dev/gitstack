@@ -117,7 +117,7 @@ func TestCreateWithOptionsAttemptsSigning(t *testing.T) {
 // TestCreateRefusesExistingDir pins the leftover-dir guard: `git init --bare`
 // on an existing repository is non-destructive, so without the refusal a
 // create over a leftover directory would silently adopt the old
-// repository's entire history (#133).
+// repository's entire history.
 func TestCreateRefusesExistingDir(t *testing.T) {
 	root := t.TempDir()
 	if err := Create(root, testID); err != nil {

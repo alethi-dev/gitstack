@@ -25,7 +25,7 @@ type Store interface {
 	// expected outcome reported via ok=false), a store-read failure here is
 	// surfaced as an error rather than an empty slice: callers that list
 	// users for an admin view must be able to tell "no users" apart from
-	// "the read failed" (#175).
+	// "the read failed".
 	All(ctx context.Context) ([]User, error)
 	Add(ctx context.Context, u User) error
 	// Update writes the user's profile from u: Handle, DisplayName, Email

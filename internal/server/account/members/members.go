@@ -20,7 +20,7 @@ import (
 // A Counter is a value with no state of its own, so building one per call is
 // as cheap as passing one around.
 //
-// THERE IS NO CACHE, DELIBERATELY (#237). One used to sit behind a Count
+// THERE IS NO CACHE, DELIBERATELY. One used to sit behind a Count
 // method, but the surviving member path is NamespaceMembersWith, which
 // bypasses a cache on purpose: it asks what the count WOULD be with a given
 // repo record folded in, and a cache keyed on the namespace alone answers

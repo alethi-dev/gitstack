@@ -655,7 +655,7 @@ func TestMaterializeEjectDetachesAndIsIrreversible(t *testing.T) {
 // TestMaterializeRejectsNonHexBaseSHA: a projection row whose base_sha is
 // not a full hex object id is refused before anything is fetched or
 // persisted. pr.BaseSHA is stored verbatim as Patchset.BaseSHA and later
-// fed to git positionally, so the boundary applies the store's rule (#253).
+// fed to git positionally, so the boundary applies the store's rule.
 func TestMaterializeRejectsNonHexBaseSHA(t *testing.T) {
 	for _, tc := range []struct{ name, base, head string }{
 		{"option-shaped base", "--exec=touch pwned", ""},

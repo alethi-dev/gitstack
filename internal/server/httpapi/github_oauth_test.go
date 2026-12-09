@@ -407,7 +407,7 @@ func TestGitHubOAuthCallbackForGSLoginLeavesHandshakePending(t *testing.T) {
 }
 
 // TestGitHubOAuthCallbackSignupThrottled proves the open-mode account-
-// creation velocity cap end to end (#201): the signup over the cap is
+// creation velocity cap end to end: the signup over the cap is
 // told on the handle picker to retry later and creates no account, while
 // an existing user's login is untouched.
 func TestGitHubOAuthCallbackSignupThrottled(t *testing.T) {
@@ -463,7 +463,7 @@ func TestGitHubOAuthCallbackSignupThrottled(t *testing.T) {
 }
 
 // TestGitHubOAuthCallbackServerFullAndInvalidate proves the user cap
-// (#249) end to end: with cap 2 and an hour-long count TTL, the second
+// end to end: with cap 2 and an hour-long count TTL, the second
 // new signup can only be refused if the NewUser -> Invalidate hook
 // refreshed the cached count, so this one flow pins the n >= limit
 // threshold, the ErrServerFull -> /login?err=server_full redirect, and
@@ -527,7 +527,7 @@ func TestGitHubOAuthCallbackServerFullAndInvalidate(t *testing.T) {
 
 // TestGitHubOAuthStartOverloadedReturns503 proves OAuth initiation
 // returns an explicit overload response when the pending-state store is
-// at its cap (#135).
+// at its cap.
 func TestGitHubOAuthStartOverloadedReturns503(t *testing.T) {
 	t.Parallel()
 	srv := newTestServerWithSeed(t)

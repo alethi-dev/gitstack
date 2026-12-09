@@ -67,10 +67,10 @@ func TestHandleTakenIncludesOrgNamespaces(t *testing.T) {
 }
 
 // TestSQLiteStoreByGitHubIDSurfacesReadErrors is the reason ByGitHubID
-// returns an error: before #201's follow-up, a failed read silently
-// collapsed to "not found", which the OAuth callback then treated as a
-// NEW user, spending signup-throttle budget on (or refusing the login
-// of) someone who already has an account.
+// returns an error: a failed read used to collapse silently to "not found",
+// which the OAuth callback then treated as a NEW user, spending
+// signup-throttle budget on (or refusing the login of) someone who already
+// has an account.
 func TestSQLiteStoreByGitHubIDSurfacesReadErrors(t *testing.T) {
 	sqlDB := dbtest.Open(t)
 	store := NewSQLiteStore(sqlDB)
@@ -83,7 +83,7 @@ func TestSQLiteStoreByGitHubIDSurfacesReadErrors(t *testing.T) {
 }
 
 // TestSQLiteStoreAllSurfacesReadErrors is the reason All() returns an error:
-// before #175, a failed read silently collapsed to an empty slice, which the
+// a failed read used to collapse silently to an empty slice, which the
 // admin list/tree endpoints then served as a misleading 200 ("no users").
 // Same DB-close injection recipe as registry's
 // TestSQLiteListByNamespaceSurfacesReadErrors.

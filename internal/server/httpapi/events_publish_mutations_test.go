@@ -22,7 +22,7 @@ import (
 
 // These tests pin that every review-mutating handler fans out an SSE event,
 // so review pages (and other tabs / observers) can revalidate instead of
-// staying stale until reload (issue #126).
+// staying stale until reload.
 
 // awaitEvent reads sub until an event named name arrives, failing the test
 // after a short deadline. Publishes are synchronous onto the subscription's

@@ -62,7 +62,7 @@ type Snapshot struct {
 	AppPool        PoolStat
 	AppReadPool    PoolStat
 
-	// Block I/O of the device under the cache disk (#306), cumulative
+	// Block I/O of the device under the cache disk, cumulative
 	// since the device appeared. The names are from when it was the data
 	// volume's, which Railway capped at 3,000 read and 3,000 write IOPS.
 	// VolumeIOSource is one of the IOSource* constants; IOSourceNone (or
@@ -78,11 +78,11 @@ type Snapshot struct {
 	GitCompletedTotal   uint64 // cumulative
 	GitCompletedMSTotal uint64 // cumulative subprocess wall-clock
 	// GitCPUMSTotal is the user+sys CPU of every exited git subprocess and
-	// its helpers, the scheduled gc included (#306, ChildCPU). Its rate,
+	// its helpers, the scheduled gc included (ChildCPU). Its rate,
 	// git_cpu_cores, is the trigger for moving git onto its own servers.
 	GitCPUMSTotal uint64 // cumulative
 
-	// Repo create/import admission pool (#199).
+	// Repo create/import admission pool.
 	CreateImportActive           int
 	CreateImportQueued           int
 	CreateImportRejectedTotal    uint64 // cumulative
@@ -108,17 +108,17 @@ type Snapshot struct {
 	// Auth admission.
 	AuthRateLimitedTotal uint64 // cumulative
 	// APIRateLimitedTotal counts JSON API requests refused by the
-	// per-account token-credential rate limiter (#216,
-	// plans.Entitlements.APIRequestsPerMinute). Necessarily 0 while
+	// per-account token-credential rate limiter
+	// (plans.Entitlements.APIRequestsPerMinute). Necessarily 0 while
 	// GITSTACK_PLAN_ENFORCE is off; a rising delta after the flip means a
 	// real account is hitting its published rate.
 	APIRateLimitedTotal uint64 // cumulative
 	// SignupThrottledTotal counts new-account admissions refused by the
-	// open-mode account-creation velocity cap (#201). A rising delta is
+	// open-mode account-creation velocity cap. A rising delta is
 	// the signup-flood signal.
 	SignupThrottledTotal uint64 // cumulative
 
-	// Sync metering (#216). Both cumulative since process start; the
+	// Sync metering. Both cumulative since process start; the
 	// PERSISTED monthly counts live in sync_usage and are deliberately not
 	// read here, because collectHealth must not put a table scan on the
 	// single write connection every tick.

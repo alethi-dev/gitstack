@@ -6,7 +6,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/log"
 )
 
-// REPORTED SIZES (#303). The git side measures a repo after every operation
+// REPORTED SIZES. The git side measures a repo after every operation
 // that changes its size, with RepoBytes, and reports it; the app keeps the
 // latest report per repo (account/reposizes). A Counter given those reports
 // reads a repo's size from its report instead of walking it, so a push

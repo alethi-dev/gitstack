@@ -119,7 +119,7 @@ func TestServerRebaseConflictFlagsReview(t *testing.T) {
 // BEFORE persisting anything. The old behavior appended the rebase patchset,
 // saved the record, and only then failed the branch CAS — leaving the review
 // store pointing at rebased tips the branch ref never adopted, which the
-// manifest GET then served to every client (issue #242).
+// manifest GET then served to every client.
 func TestServerRebaseTopBranchRefDivergedPersistsNothing(t *testing.T) {
 	t.Parallel()
 	ts, srv := newTestServer(t)
@@ -215,7 +215,7 @@ func TestServerRebaseValidatesOntoBeforeGit(t *testing.T) {
 	}
 }
 
-// TestServerRebaseStackSyncsManifest pins the rebase sibling of issue #295:
+// TestServerRebaseStackSyncsManifest pins the rebase case of a stale manifest:
 // rebasing the top review advances the branch, so the manifest must follow
 // (it kept the pre-rebase branch_tip, and an abandon of the top was then
 // refused branch_ref_diverged). Mid-loop, with only the bottom rebased, the

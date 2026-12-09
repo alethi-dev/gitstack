@@ -9,7 +9,7 @@ import (
 	gsrepo "github.com/alethi-dev/gitstack/internal/server/repos/repo"
 )
 
-// Dangling patchset pins (issue #263) refuse every push to a repository at
+// Dangling patchset pins refuse every push to a repository at
 // receive-pack's connectivity check, which runs before any hook. The
 // receive-pack advertise repairs the repository it is about to push to
 // (gitserver.Transport.AdvertiseRefs); the reconcile poll runs the same pass

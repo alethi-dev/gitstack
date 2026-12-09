@@ -168,7 +168,7 @@ func storeErr(err error) error {
 // a package-level constant so handler tests can reference it.
 const TTL = 10 * time.Minute
 
-// MaxPending bounds the store globally (#135). Begin is public,
+// MaxPending bounds the store globally. Begin is public,
 // so without a cap a request flood grows the map for the life of the
 // process. Rows are one-shot and expire after TTL (10 minutes). At 512
 // about a hundred addresses could fill it and lock everyone out of gs

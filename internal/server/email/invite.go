@@ -8,7 +8,7 @@ import (
 )
 
 // Invite carries everything the invite email renders. It deliberately takes
-// plain values instead of the invites data model: the invite system (#170)
+// plain values instead of the invites data model: the invite system
 // builds the row and the full URL ({GITSTACK_PUBLIC_URL}/invite/<token>) and
 // hands them over here.
 type Invite struct {

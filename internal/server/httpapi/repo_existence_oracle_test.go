@@ -12,7 +12,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
 )
 
-// The private-repo existence oracle (#254): a caller who cannot read a
+// The private-repo existence oracle: a caller who cannot read a
 // private repo must get the same response for it as for a repo that does
 // not exist, on both the JSON API and the git smart-HTTP transport.
 // Otherwise the 404-vs-401/403 split confirms which private names exist

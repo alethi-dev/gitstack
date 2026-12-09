@@ -136,9 +136,10 @@ func TestPropertiesIncludesGaugesAndDeltas(t *testing.T) {
 	}
 }
 
-// TestSyncOpsCountersDeltaAndProperties covers the #216 counters end to end:
-// they diff like every other cumulative counter, clamp on a process restart,
-// and reach the server_health event payload under stable property names.
+// TestSyncOpsCountersDeltaAndProperties covers the sync metering counters end
+// to end: they diff like every other cumulative counter, clamp on a process
+// restart, and reach the server_health event payload under stable property
+// names.
 func TestSyncOpsCountersDeltaAndProperties(t *testing.T) {
 	prev := Snapshot{
 		SyncOpsRecordedTotal: 1200, SyncOpsRecordedPushTotal: 900,

@@ -12,7 +12,7 @@ import (
 )
 
 // seedFrozenNamespace registers r0 and r1 under alice and inflates r0 past
-// the free storage pool, which is what puts a namespace read-only (#223: a
+// the free storage pool, which is what puts a namespace read-only (a
 // repo-count overage, which this fixture used to use, refuses new repos and
 // nothing else). Enforces plans and wires the resolver.
 func seedFrozenNamespace(t *testing.T) (*Server, *httptest.Server) {
@@ -38,8 +38,8 @@ func seedFrozenNamespace(t *testing.T) (*Server, *httptest.Server) {
 	return srv, ts
 }
 
-// TestRepoDeleteAllowedWhenNamespaceReadOnly pins the delete carve-out
-// (#184): NamespaceWritable must never block DELETE /api/v1/repos/{ns}/{name}
+// TestRepoDeleteAllowedWhenNamespaceReadOnly pins the delete carve-out:
+// NamespaceWritable must never block DELETE /api/v1/repos/{ns}/{name}
 // — data must always stay exportable/deletable even when a namespace is
 // over its plan limits.
 func TestRepoDeleteAllowedWhenNamespaceReadOnly(t *testing.T) {
@@ -55,7 +55,7 @@ func TestRepoDeleteAllowedWhenNamespaceReadOnly(t *testing.T) {
 }
 
 // TestRepoSetVisibilityAllowedWhenNamespaceReadOnly pins the visibility
-// carve-out (#184): flipping a repo's visibility is never blocked by
+// carve-out: flipping a repo's visibility is never blocked by
 // NamespaceWritable, in either direction.
 func TestRepoSetVisibilityAllowedWhenNamespaceReadOnly(t *testing.T) {
 	t.Parallel()

@@ -11,7 +11,7 @@ import (
 )
 
 // TestProjectionRowsDieWithTheRegistryRow pins the schema-level guarantee the
-// user-deletion cascade (#133) depends on: every gh_* projection table
+// user-deletion cascade depends on: every gh_* projection table
 // carries FOREIGN KEY (namespace, name) REFERENCES repos ON DELETE CASCADE,
 // and db.Open runs with PRAGMA foreign_keys(1), so deleting the registry row
 // purges the projected issues, comments, checks, review links, PRs, PR

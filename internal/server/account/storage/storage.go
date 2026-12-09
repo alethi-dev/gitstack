@@ -1,12 +1,12 @@
 // Package storage answers two questions: how many bytes does one repository
 // occupy on disk, and how many does a whole namespace occupy? The first is
 // the per-repo storage cap, the second is the namespace storage pool
-// (plans.Entitlements.MaxRepoStorageBytes and MaxStorageBytes, #215).
+// (plans.Entitlements.MaxRepoStorageBytes and MaxStorageBytes).
 //
 // It lives in its own package rather than in httpapi for the same reason
 // account/members does: more than one caller needs the number, and it is the
 // SINGLE measurement behind both the plan caps and the operator-side
-// per-repo size cap (#197). One measurement means the operator cap and the
+// per-repo size cap. One measurement means the operator cap and the
 // plan cap can never disagree about how big a repository is.
 //
 // The measurement is the git side's (repos/diskusage, which says why it is
@@ -29,7 +29,7 @@
 // itself takes no context. See rollupCeiling in cache.go for the exact worst
 // case.
 //
-// REPORTED SIZES (#303). The git side now runs this same walk after every
+// REPORTED SIZES. The git side now runs this same walk after every
 // operation that changes a repo and reports the number; a Counter given
 // those reports (Counter.Reported) reads them instead of walking, and the
 // walk and its caches above serve only repos with no report yet. See
@@ -121,13 +121,13 @@ type Counter struct {
 }
 
 // RepoBytes is the cached on-disk size of ns/name, measured by the git side
-// on a miss. It is the same seam the #197 per-repo size cap reads.
+// on a miss. It is the same seam the per-repo size cap reads.
 func (c Counter) RepoBytes(ctx context.Context, ns, name string) int64 {
 	key := RepoKey(ns, name)
 	if n, ok := c.Cache.repo(key); ok {
 		return n
 	}
-	// Capture the key's generation BEFORE the walk starts (#231). An
+	// Capture the key's generation BEFORE the walk starts. An
 	// Invalidate landing anywhere between here and the put moves the
 	// generation, and the put is dropped — otherwise this walk's
 	// pre-invalidation number would overwrite the invalidation and sit in
@@ -165,7 +165,7 @@ func (c Counter) RepoBytes(ctx context.Context, ns, name string) int64 {
 // loses writes; this matches members.NamespaceMembers and httpapi's
 // NamespaceWritable, which already fail open.
 //
-// CONCURRENT MISSES COLLAPSE (#228). A cache miss is routine rather than
+// CONCURRENT MISSES COLLAPSE. A cache miss is routine rather than
 // exceptional — the TTL is 30s, so any namespace idle that long is cold, and
 // every restart and deploy empties both levels — and this sits on the push
 // admission path UPSTREAM of the git slot governor, where nothing else bounds
@@ -197,10 +197,10 @@ func (c Counter) NamespaceBytes(ctx context.Context, ns string) (int64, error) {
 		// picks at random: this makes an already-canceled call deterministic.
 		return 0, err
 	}
-	// One walk per namespace per miss, however many callers miss at once
-	// (#228). The flight key is the same namespace key the cache is keyed
-	// by, so a collapse and a cache hit can never disagree about which
-	// namespace they are talking about.
+	// One walk per namespace per miss, however many callers miss at once. The
+	// flight key is the same namespace key the cache is keyed by, so a
+	// collapse and a cache hit can never disagree about which namespace they
+	// are talking about.
 	return c.Cache.collapse(ctx, key, func() (int64, error) {
 		return c.measureNamespace(ctx, key, ns)
 	})
@@ -231,7 +231,7 @@ func (c Counter) measureNamespace(ctx context.Context, key, ns string) (int64, e
 		return n, nil
 	}
 	// Capture the key's generation BEFORE any measuring starts — the
-	// registry read included (#231). An Invalidate landing anywhere
+	// registry read included. An Invalidate landing anywhere
 	// between here and the put below moves the generation and the put is
 	// dropped, so a rollup of pre-invalidation state cannot pin itself
 	// for a TTL, whatever order competing flights finish in. Captured
@@ -271,8 +271,9 @@ func (c Counter) measureNamespace(ctx context.Context, key, ns string) (int64, e
 //
 // The per-repo cache under this loop is what keeps the collapsed walk cheap
 // in the steady state; the per-repo level itself is NOT collapsed, because
-// duplicating one repo's walk costs one repo's walk, which is the pre-#197
-// status quo and not the amplification #228 is about.
+// duplicating one repo's walk costs one repo's walk, which is what an
+// uncached walk always cost and not the amplification the collapse exists
+// to stop.
 func (c Counter) namespaceBytes(ctx context.Context, ns string) (int64, error) {
 	if c.Repos == nil || c.Measure == nil {
 		return 0, nil
@@ -320,7 +321,7 @@ func (c Counter) namespaceBytes(ctx context.Context, ns string) (int64, error) {
 // radius.
 //
 // An invalidation also outruns any measurement already in flight: every
-// cache put is generation-guarded (#231), so a walk that started before this
+// cache put is generation-guarded, so a walk that started before this
 // call cannot write its pre-invalidation number back afterwards. That closes
 // the one staleness window in this design that OVER-counts — a repo DELETE
 // racing a rollup — where a stale total REFUSES a user who just did what the

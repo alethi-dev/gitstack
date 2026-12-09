@@ -82,7 +82,7 @@ func (s *Server) startGitHubOAuth(w http.ResponseWriter, r *http.Request, p gith
 // oauthStartFailed answers a GitHub round trip that could not start.
 func (s *Server) oauthStartFailed(w http.ResponseWriter, err error) {
 	if errors.Is(err, githuboauth.ErrStoreFull) {
-		// Pending map at its global cap (#135). Entries expire on the
+		// Pending map at its global cap. Entries expire on the
 		// janitor's TTL sweep, so this self-heals; surface an explicit
 		// overload instead of growing without bound.
 		w.Header().Set("Retry-After", "60")
@@ -188,7 +188,7 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 		Users:     s.users,
 		Admission: s.signupAdmission(r.Context()),
 	}
-	// Invite redemption (#170): hand the stashed token to the callback
+	// Invite redemption: hand the stashed token to the callback
 	// core and expire the cookie unconditionally: whether the claim
 	// succeeds, fails, or is skipped, a spent/dead token must not shadow
 	// a later invite link in the same browser.
@@ -255,7 +255,7 @@ func (s *Server) signupRefused(w http.ResponseWriter, r *http.Request, err error
 	case errors.Is(err, signup.ErrNotAllowed):
 		http.Redirect(w, r, loginErrorURL("not_allowed", next), http.StatusFound)
 	case errors.Is(err, signup.ErrServerFull):
-		// User cap reached (#249): the login page pitches the
+		// User cap reached: the login page pitches the
 		// waitlist for this code, same as signup_closed/not_allowed.
 		http.Redirect(w, r, loginErrorURL("server_full", next), http.StatusFound)
 	case errors.Is(err, signup.ErrInviteInvalid):
@@ -265,7 +265,7 @@ func (s *Server) signupRefused(w http.ResponseWriter, r *http.Request, err error
 		// it signs no one in and makes no second account.
 		http.Redirect(w, r, loginErrorURL("github_not_sign_in", next), http.StatusFound)
 	case errors.Is(err, signup.ErrSignupThrottled):
-		// Operator-visible flood signal (#201): the refusal is counted
+		// Operator-visible flood signal: the refusal is counted
 		// in signup_throttled_total; the log line carries the source IP
 		// so a single-origin flood is diagnosable from the log alone.
 		log.WarnContext(r.Context(), "signup throttled: account-creation velocity cap reached",
@@ -295,7 +295,7 @@ func (s *Server) finishSignIn(w http.ResponseWriter, r *http.Request, u *users.U
 // finishSignInBy is finishSignIn after a provider round trip of the
 // sign_in_method method (signInGitHub, signInOIDC).
 func (s *Server) finishSignInBy(w http.ResponseWriter, r *http.Request, method string, u *users.User, newUser bool, next string, utm map[string]string, landingReferrer string) {
-	// A fresh account moves the server toward its user cap (#249): drop
+	// A fresh account moves the server toward its user cap: drop
 	// the cached count so a server at cap-1 closes the gate on the next
 	// check instead of a TTL later.
 	if newUser {

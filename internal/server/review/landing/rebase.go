@@ -20,7 +20,7 @@ import (
 // flag, so the caller emits an event to refresh subscribers. BranchAdvanced is
 // true when the rebase moved refs/heads/<branch> (only a clean top-of-stack
 // rebase does); OldBranchTip is then the pre-rebase tip the CAS expected, so
-// the caller can mirror the ref move with an accurate pre-image (issue #243).
+// the caller can mirror the ref move with an accurate pre-image.
 type RebaseResult struct {
 	ReviewID       string
 	NewTip         string
@@ -73,7 +73,7 @@ func ontoRevSpec(target string) (spec string, ok bool) {
 // goes through.
 func RebaseReview(ctx context.Context, h *store.Handle, bare, repoQual, branch, reviewID, onto, landsInto string, opts gitcmd.CommitOptions) (*RebaseResult, *LandErr) {
 	// The review below is the one below in the stack the manifest lists; a
-	// stray (issue #301) is never a rebase base.
+	// stray is never a rebase base.
 	open, _, err := store.OpenStack(ctx, h, bare, repoQual, branch)
 	if err != nil {
 		return nil, &LandErr{500, "list", err.Error(), nil}
@@ -135,8 +135,8 @@ func RebaseReview(ctx context.Context, h *store.Handle, bare, repoQual, branch, 
 	// the ref is where this rebase expects it BEFORE rewriting anything: the
 	// old flow persisted the rebase patchset first and only then failed the
 	// branch CAS, leaving the review store on rebased tips the branch never
-	// adopted — a self-inconsistent server every client then hydrated
-	// (issue #242). The final CAS below still guards the remaining window.
+	// adopted — a self-inconsistent server every client then hydrated.
+	// The final CAS below still guards the remaining window.
 	isTop := idx == len(open)-1
 	if isTop {
 		cur, err := refs.ReadTip(ctx, bare, refs.StackTipRef(branch))
@@ -239,7 +239,7 @@ func RebaseReview(ctx context.Context, h *store.Handle, bare, repoQual, branch, 
 	// branch tip): receive-pack writes branch refs after the pre-receive hook
 	// releases repolock, so an unguarded update could clobber a concurrent raw push.
 	// A CAS loss rolls the record and pin back — the persisted patchset must never
-	// outlive the ref move it described (issue #242).
+	// outlive the ref move it described.
 	if isTop {
 		if err := UpdateRefCAS(ctx, bare, refs.StackTipRef(branch), newTip, ps.TipSHA); err != nil {
 			rollbackRebasePersist(ctx, h, bare, reviewID, newNum, rebaseFlags{
@@ -297,7 +297,7 @@ type rebaseFlags struct {
 // needs-rebase flags, and drop the patchset pin. The pin is deleted only after
 // the record no longer references the patchset — the reverse order would leave
 // a referenced commit unpinned and gc-able. A failed rollback leaves exactly
-// the record-ahead-of-ref state this exists to prevent (issue #242), so it is
+// the record-ahead-of-ref state this exists to prevent, so it is
 // loudly logged: the 409 the caller returns says "retry", and a retry against
 // the phantom patchset can never succeed.
 func rollbackRebasePersist(ctx context.Context, h *store.Handle, bare, reviewID string, num int, orig rebaseFlags) {

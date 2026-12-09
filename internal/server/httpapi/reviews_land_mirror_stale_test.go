@@ -54,7 +54,7 @@ func mirrorStaleFixture(t *testing.T) (bare, tip string, rec *registry.Repo, rep
 // A checks_missing refusal on a mirrored repo whose forge tip was never
 // successfully mirrored must be enriched with the real cause: GitHub never
 // received the commits, so waiting for CI (or worse, --skip-checks) is the
-// wrong advice — the remedy is gs repo resync-github (issue #243). The code
+// wrong advice — the remedy is gs repo resync-github. The code
 // stays checks_missing so older clients keep working.
 func TestDecorateMirrorStaleEnrichesChecksMissing(t *testing.T) {
 	t.Parallel()

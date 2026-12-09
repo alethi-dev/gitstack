@@ -49,7 +49,7 @@ func (s *Server) handleRepoPull(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 409, "github_disabled", "GitHub App is not configured on this server")
 		return
 	}
-	// Low-disk read-only mode (#198): a pull fetches objects into the bare
+	// Low-disk read-only mode: a pull fetches objects into the bare
 	// repo just like a push does (even a dry run writes them; only the ref
 	// update is skipped), so it gates the same way while the volume is below
 	// its free-space low-water mark.
@@ -61,7 +61,7 @@ func (s *Server) handleRepoPull(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "repo_not_found", err.Error())
 		return
 	}
-	// Per-repo size cap (#197): a GitHub pull fetches objects into the bare
+	// Per-repo size cap: a GitHub pull fetches objects into the bare
 	// repo exactly like a push does (PullFromGitHub's git fetch writes them
 	// even in DryRun mode, which only skips the ref update), so a repo
 	// already at its cap must refuse a pull the same way it refuses a push.
@@ -89,7 +89,7 @@ func (s *Server) handleRepoPull(w http.ResponseWriter, r *http.Request) {
 	})
 	// The fetch may have written objects (it does even for a dry run, and
 	// can even when it errors), so drop the cached repo size and let the
-	// next admission re-measure (#197), exactly as handleRPC does after a
+	// next admission re-measure, exactly as handleRPC does after a
 	// receive-pack. Without this the pre-fetch cap check above SEEDS the
 	// cache, and every write here would hide behind that stale reading for
 	// a full repoSizeTTL.
@@ -224,7 +224,7 @@ func (s *Server) pullBranch(ctx context.Context, rec *registry.Repo, branch stri
 		req.Force = []string{branch}
 	}
 	actions, err := s.github.Pull(ctx, req)
-	// Fetched objects invalidate the cached repo size (#197); see
+	// Fetched objects invalidate the cached repo size; see
 	// handleRepoPull for why this must happen even on error.
 	s.storageCounter().Invalidate(rec.Namespace, rec.Name)
 	if err != nil {
@@ -284,7 +284,7 @@ func (s *Server) pullAllBranchesFromGitHub(ctx context.Context, rec *registry.Re
 	}
 	mark := s.mirror.MarkOutcomes(ctx, *rec)
 	actions, err := s.github.Pull(ctx, req)
-	// Fetched objects invalidate the cached repo size (#197); see
+	// Fetched objects invalidate the cached repo size; see
 	// handleRepoPull for why this must happen even on error.
 	s.storageCounter().Invalidate(rec.Namespace, rec.Name)
 	if err != nil {

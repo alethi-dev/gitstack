@@ -9,7 +9,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/log"
 )
 
-// Throttle is the account-creation velocity cap (#201): one global token
+// Throttle is the account-creation velocity cap: one global token
 // bucket admitting hourlyCap new accounts per hour with a burst of the same
 // size. It is global, not per-IP, so a distributed flood is bounded too; the
 // per-IP limits on the sign-in routes are a separate, complementary bound.
@@ -72,7 +72,7 @@ func (t *Throttle) Rejected() uint64 {
 	return t.rejected.Load()
 }
 
-// Cap is the total-account capacity gate (#249): once the server holds
+// Cap is the total-account capacity gate: once the server holds
 // Limit accounts, the gate refuses signups the mode would otherwise admit.
 type Cap struct {
 	// Limit is GITSTACK_SIGNUP_USER_CAP; 0 disables the cap.

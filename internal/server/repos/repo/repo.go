@@ -44,7 +44,7 @@ func Validate(ns, name string) error {
 }
 
 // IDDir is the directory under the repo root that holds every repo, by
-// stable id (#304). It cannot be a namespace: those never start with "@".
+// stable id. It cannot be a namespace: those never start with "@".
 const IDDir = "@id"
 
 // Dir returns the bare-repo path of the repo with stable id under root:
@@ -92,8 +92,8 @@ type CreateOptions struct {
 // ErrDirExists is returned by CreateWithOptions when the bare-repo path is
 // already occupied. `git init --bare` on an existing repository is
 // non-destructive — it would silently ADOPT whatever history sits there —
-// so creating over a leftover directory (a crashed deletion, an orphan from
-// before #133, a manual copy) must refuse instead of handing the old
+// so creating over a leftover directory (a crashed deletion, an older
+// orphan, a manual copy) must refuse instead of handing the old
 // content to the new repo's owner. Recovery is operator-side: inspect and
 // delete or move the directory.
 var ErrDirExists = errors.New("bare repo directory already exists")

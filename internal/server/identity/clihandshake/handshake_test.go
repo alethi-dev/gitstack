@@ -306,7 +306,7 @@ func TestStartSweepRunsOnInterval(t *testing.T) {
 }
 
 // TestBeginRejectsWhenStoreFullAndRecoversAfterExpiry proves the public
-// begin surface is bounded (#135): at MaxPending in-flight rows Begin
+// begin surface is bounded: at MaxPending in-flight rows Begin
 // returns ErrStoreFull, and once the janitor expires rows the store
 // accepts new handshakes again.
 func TestBeginRejectsWhenStoreFullAndRecoversAfterExpiry(t *testing.T) {

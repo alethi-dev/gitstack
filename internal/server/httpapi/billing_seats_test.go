@@ -61,7 +61,7 @@ func (f *webhookShapedUpdater) UpdateSubscriptionQuantity(ctx context.Context, s
 
 // fakeOrgMemberCount overrides only CountByOrg, so a test can force a seat
 // count (or a read error) the real store would never produce -- e.g. zero to
-// exercise the floor-of-1 rule, or a non-nil err to exercise #203's
+// exercise the floor-of-1 rule, or a non-nil err to exercise the
 // skip-on-error path -- without seeding actual org_members rows.
 type fakeOrgMemberCount struct {
 	registry.OrgMemberStore
@@ -389,7 +389,7 @@ func TestSeatSyncFloorOfOne(t *testing.T) {
 	}
 }
 
-// TestSeatSyncSkipsOnCountByOrgError is the regression test for #203: before
+// TestSeatSyncSkipsOnCountByOrgError is a regression test: before
 // the fix, CountByOrg swallowed a DB error into 0, which floored to 1 and (if
 // that differed from the stored quantity) drove a real Stripe call treating a
 // transient read failure as a genuinely empty org. With the error surfaced,

@@ -172,7 +172,7 @@ func TestRuntimePublicURLProvenance(t *testing.T) {
 
 // TestLoadRuntimeSignupHourlyCapDefaults pins the fail-safe default: an
 // operator who never heard of the knob still gets a bounded open-mode
-// signup rate (#201). Explicit 0 is the documented opt-out.
+// signup rate. Explicit 0 is the documented opt-out.
 func TestLoadRuntimeSignupHourlyCapDefaults(t *testing.T) {
 	clearRuntimeEnv(t)
 	dir := t.TempDir()

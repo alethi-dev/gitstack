@@ -35,7 +35,7 @@ func (s *Server) registerRoutes(r chi.Router) {
 		// with a larger cap of its own (POST .../commits) sets it with
 		// ownBodyLimit.
 		r.Use(limitBody(maxAPIBodyBytes))
-		// Per-account rate limit for token-credentialed callers (#216, the
+		// Per-account rate limit for token-credentialed callers (the
 		// half deferred from the sync-op wave). Mounted on the /api/v1 tree
 		// only: the git transport lives on its own tree; the SSE events
 		// route IS on this tree and is limited for token credentials (one
@@ -101,17 +101,17 @@ func (s *Server) registerGitHubAuthRoutes(r chi.Router) {
 	// route trees (JSON under /api/v1/*, HTML everywhere else).
 
 	// OAuth initiation mints pending state without credentials, so it is
-	// rate-limited per client IP (#135). The callback is the endpoint that
+	// rate-limited per client IP. The callback is the endpoint that
 	// actually upserts accounts and mints sessions, so it carries its own
-	// bucket at the same tier (#201) — separate from start's so a normal
+	// bucket at the same tier — separate from start's so a normal
 	// sign-in (one start followed by one callback) does not spend two
 	// tokens from a single budget.
 	r.Get("/auth/github/start", s.rateLimitByIP(s.oauthStartLimiter, s.handleGitHubStart))
 	r.Get("/auth/github/callback", s.rateLimitByIP(s.oauthCallbackLimiter, s.handleGitHubCallback))
-	// Invite redemption landing (#170): anonymous by design (it IS an
+	// Invite redemption landing: anonymous by design (it IS an
 	// admission path) and rate-limited per IP because each hit costs a
 	// token lookup an unauthenticated caller could otherwise spam. Renders
-	// the #176 onboarding page; the claim itself happens in the callback.
+	// the onboarding page; the claim itself happens in the callback.
 	r.Get("/invite/{token}", s.rateLimitByIP(s.oauthStartLimiter, s.handleInviteLanding))
 	// Signup (sign-in plan stack 5): the page, and its live handle check,
 	// which answers only a visitor who may sign up and is limited at the
@@ -212,7 +212,7 @@ func (s *Server) registerAccountRoutes(r chi.Router) {
 
 // registerCLIAuthRoutes mounts the Phase F CLI browser handshake. Both routes
 // are PUBLIC — no auth gate — because they ARE the auth path, so each carries
-// a per-IP rate limit (#135). Claim's budget is wider than begin's:
+// a per-IP rate limit. Claim's budget is wider than begin's:
 // `gs login` polls it every 2 seconds until the browser side completes. See
 // internal/server/identity/clihandshake/handshake.go.
 func (s *Server) registerCLIAuthRoutes(r chi.Router) {
@@ -391,7 +391,7 @@ func (s *Server) registerReviewRoutes(r chi.Router) {
 		r.With(s.requirePerm(authz.PermRead)).Get("/commits", s.handleReviewCommits)
 		r.With(s.requirePerm(authz.PermRead)).Get("/patch", s.handleReviewPatch)
 		// The submit bundle is the gs CLI's comment/LGTM/resolve path;
-		// bounded like the per-op discussion routes (#168).
+		// bounded like the per-op discussion routes.
 		r.With(s.requireAuthPerm(authz.PermRead)).Post("/submit", s.boundedMutation(s.handleReviewsSubmit))
 		// The caller's LGTM on every review of the stack they may LGTM.
 		r.With(s.requirePerm(authz.PermWrite)).Post("/lgtm_stack", s.boundedMutation(s.handleReviewsLGTMStack))
@@ -449,7 +449,7 @@ func (s *Server) registerEventRoutes(r chi.Router) {
 }
 
 // registerDiscussionRoutes mounts comment/thread/LGTM mutations on the
-// per-repo subtree. Every handler runs under boundedMutation (#168) so a
+// per-repo subtree. Every handler runs under boundedMutation so a
 // discussion mutation either completes or fails loudly within the deadline
 // instead of hanging silently under load.
 func (s *Server) registerDiscussionRoutes(r chi.Router) {

@@ -21,12 +21,12 @@ var ErrInviteNotClaimable = errors.New("invite not claimable")
 
 // ErrSignupThrottled is returned by Admission.Admit when a new account would
 // be admitted by the open gate but the account-creation velocity cap is
-// exhausted (#201). The HTTP layer maps it to signup_throttled; retrying
+// exhausted. The HTTP layer maps it to signup_throttled; retrying
 // later succeeds once the cap refills. Existing users, invited users, and
 // non-open signup modes are never throttled.
 var ErrSignupThrottled = errors.New("signup throttled")
 
-// Throttler bounds the rate of account creation in open signup mode (#201).
+// Throttler bounds the rate of account creation in open signup mode.
 // Consulted only for genuinely new users admitted by the open gate: existing
 // users just sign in, invite redemptions ride the invite path's own per-user
 // quota, and closed/allowlist admissions are operator-bounded already.
@@ -133,7 +133,7 @@ func (a Admission) Admit(ctx context.Context, req Request, inviteToken string) (
 		return Admitted{}, gateErr
 	}
 
-	// Account-creation velocity cap (#201). Runs after the gate and the
+	// Account-creation velocity cap. Runs after the gate and the
 	// invite claim so only signups admitted by the OPEN gate are subject to
 	// it: closed and allowlist modes are operator-bounded, and an invited
 	// user is on the invite path's own per-user quota.

@@ -76,7 +76,7 @@ func (s *Server) ApproveLand(ctx context.Context, plan gitserver.LandPlan) (gits
 // landStartGate is the gate before anything is planned. A land by a user:
 // a namespace over its plan limits is read-only (landing writes a merge
 // commit just like a push, and site admins bypass every plan gate), a
-// low-disk volume is read-only (#198, no bypass: the limit is physical),
+// low-disk volume is read-only (no bypass: the limit is physical),
 // and only an owner or site admin may skip required checks, a logged and
 // audited override. Automerge re-confirms its flag under the lock instead:
 // it may have been turned off since the trigger fired.
@@ -186,8 +186,8 @@ func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *u
 	// checks_missing on a mirrored repo whose branch has not reached GitHub
 	// is not "wait for CI": CI cannot report on commits the mirror does not
 	// have. A push on its way answers mirror_pending; a stuck mirror keeps
-	// checks_missing with the divergence evidence and the real remedy
-	// (issue #243), never the stock --skip-checks escalation.
+	// checks_missing with the divergence evidence and the real remedy,
+	// never the stock --skip-checks escalation.
 	decorateMirrorStale(ctx, s.repos, s.mirror, rec, plan.BranchSHA, plan.Branch, lerr)
 	// Missing checks are asked of their builders on the land's top tip,
 	// which a land below the ready line is the first to want.

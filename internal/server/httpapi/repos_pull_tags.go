@@ -45,7 +45,7 @@ func (s *Server) syncTagFromGitHub(ctx context.Context, ns, name, tag, after str
 func (s *Server) pullTags(ctx context.Context, rec *registry.Repo, tags []string, reported map[string]string, dryRun bool) ([]gitserver.TagAction, error) {
 	mark := s.mirror.MarkOutcomes(ctx, *rec)
 	acts, err := s.github.PullTags(ctx, gitserver.PullTagsRequest{Repo: rec.RepoID(), Tags: tags, Reported: reported, DryRun: dryRun})
-	// Fetched objects invalidate the cached repo size (#197); see
+	// Fetched objects invalidate the cached repo size; see
 	// handleRepoPull for why this must happen even on error.
 	s.storageCounter().Invalidate(rec.Namespace, rec.Name)
 	if err != nil {

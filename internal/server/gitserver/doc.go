@@ -1,11 +1,11 @@
 // Package gitserver is the boundary between the app (pages, API, accounts,
 // billing, GitHub projections) and the git side that owns repos on disk
-// (issue #303, docs/design/2026-09-30-scale-out.md).
+// (docs/design/2026-09-30-scale-out.md).
 //
 // Calls run in-process today. Wave 3 puts the same interfaces on the
 // network, so everything that crosses obeys one rule in both directions:
 // plain data only. No file paths, *exec.Cmd, go-git types or Go closures.
-// Repos are named by a RepoID, never a path: the repo's stable id (#304),
+// Repos are named by a RepoID, never a path: the repo's stable id,
 // which alone places it, plus its current name for records and logs. File, pack and diff
 // bodies cross as streams (io.Reader / io.Writer).
 //

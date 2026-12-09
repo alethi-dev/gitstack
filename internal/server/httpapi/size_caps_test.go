@@ -78,8 +78,8 @@ func TestReceivePackCapArithmetic(t *testing.T) {
 	for _, c := range cases {
 		s := withLocalGit(&Server{cfg: &config.Config{RepoRoot: root, Limits: c.limits}, repos: reg})
 		// Plan enforcement is off here (no Plans.Enforce, no plan store), so
-		// only the operator cap is in play: this case table is the #197
-		// arithmetic, unchanged by #215.
+		// only the operator cap is in play: this case table is the
+		// operator-cap arithmetic, unchanged by the per-tier plan caps.
 		capBytes, over := s.receivePackCap(context.Background(), "alice", "demo", false)
 		if capBytes != c.wantCap || (over != nil) != c.wantOver {
 			t.Errorf("%s: receivePackCap = (%d, %v); want (%d, over=%v)",
@@ -148,7 +148,7 @@ func seedOversizedUpstream(t *testing.T, upstream string) {
 // TestGitHubImportOverReportedSizeRefusedBeforeClone: an import whose
 // reported repository size already exceeds the per-repo cap is refused with
 // 413 before importBareRepo ever runs, so no ".import-*" temp clone
-// directory appears on disk at all (#197). The post-clone measurement that
+// directory appears on disk at all. The post-clone measurement that
 // backstops an unreported or under-reported size is covered by
 // TestImportBareRepoOverCapRefusedAfterClone.
 func TestGitHubImportOverReportedSizeRefusedBeforeClone(t *testing.T) {
@@ -230,7 +230,7 @@ func TestReceivePackRPCOverPackCapRejectedUpFront(t *testing.T) {
 // allowance) at the RPC step with the operator knob named, while both the
 // receive-pack advertise and upload-pack (clone/fetch) keep working. The
 // advertise must succeed even at the cap: refusing it would also block
-// deletion-only pushes, which need it to negotiate (#197; see
+// deletion-only pushes, which need it to negotiate (see
 // TestReceivePackDeleteOnlyPushAllowedAtSizeCap for that path).
 func TestReceivePackRepoAtSizeCapRefusesContentPush(t *testing.T) {
 	t.Parallel()
@@ -285,8 +285,8 @@ func TestReceivePackRepoAtSizeCapRefusesContentPush(t *testing.T) {
 }
 
 // TestReceivePackDeleteOnlyPushAllowedAtSizeCap: a repository at its size
-// cap must still accept a deletion-only push so its branches can be pruned
-// (#197). A delete-only push carries ref-update commands and no pack data,
+// cap must still accept a deletion-only push so its branches can be pruned.
+// A delete-only push carries ref-update commands and no pack data,
 // well under deleteOnlyPushAllowance. Driven by a real git client so the
 // whole advertise + RPC flow is exercised.
 func TestReceivePackDeleteOnlyPushAllowedAtSizeCap(t *testing.T) {
@@ -316,7 +316,7 @@ func pktLine(s string) string { return fmt.Sprintf("%04x%s", len(s)+4, s) }
 // TestDeleteOnlyCommands pins the admission parser behind the at-cap
 // allowance: only a well-formed command section made purely of ref
 // deletions may pass. Everything ambiguous fails closed, because a false
-// positive here reopens the growth path the cap exists to close (#197).
+// positive here reopens the growth path the cap exists to close.
 func TestDeleteOnlyCommands(t *testing.T) {
 	t.Parallel()
 	const (

@@ -33,7 +33,7 @@ import (
 // successful push, so an untested increment here would be an untested single
 // point of truth for the whole published ceiling.
 //
-// Since #263 the meter runs in post-receive, which git invokes exactly once
+// The meter runs in post-receive, which git invokes exactly once
 // per push that committed at least one ref, and never for a push pre-receive
 // rejected. So the table below is: every accept path meters one, every
 // rejection meters nothing.
@@ -67,7 +67,7 @@ func (c *meterClock) now() time.Time {
 
 // newMeterFixture wires the server with acme/proj registered and real on
 // disk. poolBytes inflates acme/proj past the free storage pool, which is what
-// makes a namespace read-only (#223: a repo-count overage, which this
+// makes a namespace read-only (a repo-count overage, which this
 // fixture used to seed, refuses a repo create and never a push). Pass 0 for
 // a namespace that is nowhere near its pool.
 func newMeterFixture(t *testing.T, poolBytes int64, enforce bool) *meterFixture {

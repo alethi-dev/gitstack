@@ -295,7 +295,7 @@ func TestEnsureOrg_ReservedAndInvalidLogins(t *testing.T) {
 
 // TestEnsureOrg_RefusesOccupiedNamespace verifies EnsureOrg fails closed when
 // the org login matches a namespace that still holds repos but resolves to
-// neither a user nor an org — a deleted account's residue (#133). Claiming it
+// neither a user nor an org — a deleted account's residue. Claiming it
 // would key every org member's read+write (and the seeded owner's admin) onto
 // the leftover repos.
 func TestEnsureOrg_RefusesOccupiedNamespace(t *testing.T) {

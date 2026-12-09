@@ -114,7 +114,7 @@ func newBenchBare(b *testing.B) string {
 //   - branch_open: Branch+Status filter (review page siblings, landing,
 //     automerge, create — the hottest shape)
 //
-// Regression guard for issue #142: latency must stay flat-ish as landed
+// Regression guard: latency must stay flat-ish as landed
 // history accumulates, not grow by two subprocesses per accumulated review.
 func BenchmarkListReviews(b *testing.B) {
 	ctx := context.Background()

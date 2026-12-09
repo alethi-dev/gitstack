@@ -11,8 +11,8 @@ import (
 // unlandable. Two reviews sharing a position is a real ordering conflict, so
 // that stack is left untouched for the gates to refuse. Strays hold no
 // position (see isStray): they are neither renumbered nor counted, so one
-// sharing a slot with a stack review cannot block the compaction (issue
-// #301). The manifest is read from the git repo at bare first; then the
+// sharing a slot with a stack review cannot block the compaction.
+// The manifest is read from the git repo at bare first; then the
 // records are read and renumbered through h in one unit of work, so on
 // Postgres a stack is renumbered whole or not at all. The caller must hold
 // the repo lock.

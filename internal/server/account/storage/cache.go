@@ -17,7 +17,7 @@ import (
 // attempt is an easy way to burn server CPU. A short TTL keeps admissions
 // O(1) between writes.
 //
-// 30s carries over from the #197 repo-size cache this replaces, and the
+// 30s carries over from the repo-size cache this replaces, and the
 // reasoning is unchanged: it collapses a push burst while keeping a real
 // size change visible within a rebuild cycle. Staleness is tolerable because
 // every consumer is advisory — off unless GITSTACK_PLAN_ENFORCE is set,
@@ -32,7 +32,7 @@ var ttl = TTL
 
 // SetTTLForTest overrides the cache TTL and returns a restore func. It is a
 // test seam for the git-transport size-cap tests, which need an admission to
-// re-measure immediately; it carries the same job the #197 repoSizeTTL var
+// re-measure immediately; it carries the same job the repoSizeTTL var
 // did, exported only because those tests live in another package.
 func SetTTLForTest(d time.Duration) func() {
 	prev := ttl
@@ -60,8 +60,7 @@ func SetTTLForTest(d time.Duration) func() {
 // ceiling PLUS one repository's full walk, and that second term is
 // unbounded: one repo with a pathological file count, or one on a
 // stalled mount, holds the flight for as long as it takes. Tightening
-// that means a ctx-aware walk inside the #197 per-repo measurement;
-// tracked in #232.
+// that means a ctx-aware walk inside the per-repo measurement.
 //
 // 10s is a BACKSTOP, not a routine limit, and it has to be: a rollup that
 // trips it returns an error, and errored totals are never cached, so a
@@ -113,7 +112,7 @@ type Cache struct {
 	repos      map[string]entry
 	namespaces map[string]entry
 	// repoGens and nsGens are per-key generation counters, bumped by
-	// Invalidate and consulted by put (#231). Measurement and cache write
+	// Invalidate and consulted by put. Measurement and cache write
 	// are deliberately not atomic — the walk is O(files) and must not run
 	// under mu — so an Invalidate can land between a measurement's start
 	// and its put. The generation is what keeps that ordering honest: a
@@ -240,7 +239,7 @@ func (c *Cache) put(l level, key string, n int64, gen uint64) {
 
 // collapse runs fn for key, sharing one execution with every other caller
 // that is already waiting on the same key. It is the cache-stampede guard for
-// the namespace rollup (#228): without it, N simultaneous pushes into a cold
+// the namespace rollup: without it, N simultaneous pushes into a cold
 // namespace each started a full walk of every repo in it, upstream of the git
 // slot governor, so a burst multiplied a 200-repo walk by the burst size.
 //
@@ -312,7 +311,7 @@ func (c *Cache) Invalidate(path string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.repos, path)
-	// Bump the generation alongside the delete (#231). The delete evicts
+	// Bump the generation alongside the delete. The delete evicts
 	// what is CACHED; the bump outruns what is still MEASURING: any walk
 	// that captured its generation before this line has its put dropped,
 	// so a measurement of pre-invalidation state can never land in the map

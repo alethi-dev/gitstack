@@ -61,8 +61,8 @@ func (st *Stacks) Abandon(ctx context.Context, req gitserver.AbandonRequest) (_ 
 		return gitserver.StackChange{}, e
 	}
 	// A stack a server-side land or rebase moved before the manifest was kept
-	// in step (issue #295) still carries the pre-move branch_tip and tips;
-	// the abandon below trusts both, so heal first.
+	// in step still carries the pre-move branch_tip and tips; the abandon
+	// below trusts both, so heal first.
 	//
 	// The review counts as completing its stack for the fixes autoclose only
 	// when it holds a manifest row: a stray whose row a push dropped belongs to
@@ -78,7 +78,7 @@ func (st *Stacks) Abandon(ctx context.Context, req gitserver.AbandonRequest) (_ 
 	case errors.Is(err, store.ErrNotFound):
 		return gitserver.StackChange{}, stackErr(404, "unknown_review_id", "no such review", nil)
 	case errors.Is(err, socket.ErrManifestContention):
-		// Manifest contention (issue #167): the rewrite raced a concurrent
+		// Manifest contention: the rewrite raced a concurrent
 		// manifest write. Nothing was mutated, so this is cleanly retriable.
 		return gitserver.StackChange{}, stackErr(409, "manifest_contention", "the branch's reviews changed concurrently; retry the abandon in a moment", nil)
 	case errors.Is(err, errBranchRefDiverged):
@@ -92,7 +92,7 @@ func (st *Stacks) Abandon(ctx context.Context, req gitserver.AbandonRequest) (_ 
 	}
 	// The abandon moved refs/heads/<branch> down to the new branch_tip: the
 	// mirror must follow, or GitHub keeps serving the abandoned slice as the
-	// branch head (issue #243). The app mirrors it under this lock, so
+	// branch head. The app mirrors it under this lock, so
 	// mirror order tracks ref-move order, and retires stale CI requests.
 	var moves []gitserver.BranchMove
 	if result.BranchRefMoved {
@@ -250,7 +250,7 @@ func rewriteManifestForAbandon(ctx context.Context, bare string, h *store.Handle
 	// in the same repolock'd operation. The push hook enforces
 	// manifest.branch_tip == refs/heads/<branch> on every push; rewriting only
 	// the manifest left the server self-inconsistent and every later push was
-	// rejected with "manifest branch_tip != actual branch tip" (issue #242).
+	// rejected with "manifest branch_tip != actual branch tip".
 	// The CAS against the old tip refuses when the ref isn't where the
 	// manifest says (a receive-pack ref write landing in the repolock lag
 	// window, or pre-existing damage) — moving it from an unexpected value

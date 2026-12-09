@@ -165,7 +165,7 @@ func TestEjectHandlerDetachesPRSyncedReview(t *testing.T) {
 	srv, ts, gstore, serverBare, reviewID := f.srv, f.ts, f.gstore, f.serverBare, f.reviewID
 	ctx := context.Background()
 
-	// Observers on the review topic must hear about the eject (issue #126).
+	// Observers on the review topic must hear about the eject.
 	evSub := srv.bus.Subscribe(events.ReviewTopic(repotest.ID("root", "site"), reviewID))
 	defer evSub.Close()
 

@@ -84,14 +84,14 @@ WHERE ulid = $1 AND status = 'accepted' AND redeemed_by = '';
 UPDATE invites SET status = 'revoked'
 WHERE ulid = $1 AND inviter_ulid = $2 AND status = 'pending';
 
--- Email delivery state (#171). Values are the reserved set from migration
+-- Email delivery state. Values are the reserved set from migration
 -- 00016: none | pending | sent | failed. Unconditional by ULID: the send
 -- path writes 'pending' synchronously before firing the async send, and the
 -- send's done callback is the only other writer, so last write wins.
 -- name: SetInviteDeliveryStatus :execrows
 UPDATE invites SET delivery_status = $1, delivery_error = $2 WHERE ulid = $3;
 
--- Token rotation for re-send (#171). Only the token's hash is stored, so a
+-- Token rotation for re-send. Only the token's hash is stored, so a
 -- re-send cannot reuse the original link: it mints a fresh token and
 -- repoints the row at its hash, killing the old link the moment this
 -- commits. Guarded like RevokeInvite (own live pending invites only) plus
@@ -114,7 +114,7 @@ WHERE ulid = sqlc.arg(ulid) AND inviter_ulid = sqlc.arg(inviter_ulid)
   AND delivery_status IN ('failed', 'none')
   AND email != '';
 
--- Invite stats (#172). Direct counts come straight off the invites table:
+-- Invite stats. Direct counts come straight off the invites table:
 -- sent is every invite ever issued, accepted only the redeemed ones
 -- (pending, revoked, and expired rows are excluded by the status filter).
 -- Two scalar queries instead of one FILTER/CASE aggregate keeps sqlc's
@@ -125,7 +125,7 @@ SELECT COUNT(*) FROM invites WHERE inviter_ulid = $1;
 -- name: CountAcceptedInvitesByInviter :one
 SELECT COUNT(*) FROM invites WHERE inviter_ulid = $1 AND status = 'accepted';
 
--- Transitive descendant count (#172): every account in the root's invite
+-- Transitive descendant count: every account in the root's invite
 -- subtree at any depth (direct invitees included). The walk is over
 -- users.invited_by, which is set exactly once at provisioning time, so a
 -- users row in the subtree IS an accepted (provisioned) account -- pending,
@@ -144,7 +144,7 @@ WITH RECURSIVE descendants(ulid) AS (
 )
 SELECT COUNT(*) FROM descendants;
 
--- Startup-only sweep (#171): a 'pending' delivery row can only outlive its
+-- Startup-only sweep: a 'pending' delivery row can only outlive its
 -- send goroutine via process death, so at startup every 'pending' row is
 -- provably dead and flips to 'failed'. Calling this while sends are in
 -- flight would falsely fail them.

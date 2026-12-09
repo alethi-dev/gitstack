@@ -35,10 +35,10 @@ func TestRepoCreateSeedMakesUsableRepo(t *testing.T) {
 	}
 }
 
-// TestRepoCreateNeverAdoptsLeftoverDir: a folder left at the name's
-// pre-#304 place (a repo deleted before the move to stable ids) is never
-// adopted. The create mints a fresh id and gets a fresh folder, and the
-// leftover stays, untouched, for the operator.
+// TestRepoCreateNeverAdoptsLeftoverDir: a folder left at the name's old
+// place (a repo deleted before the move to stable ids) is never adopted.
+// The create mints a fresh id and gets a fresh folder, and the leftover
+// stays, untouched, for the operator.
 func TestRepoCreateNeverAdoptsLeftoverDir(t *testing.T) {
 	t.Parallel()
 	srv, ts := newServerWithUsersAndRepos(t, []users.User{aliceUser()}, nil)

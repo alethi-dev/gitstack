@@ -24,7 +24,7 @@ import (
 // signed commits, ...) refuses every land's mirror push, and the push never
 // recovers: the commits a land creates are new, so GitHub never has checks
 // for them. Reading the rules up front lets GitStack warn before the first
-// land instead of after the mirror is already failing (#297).
+// land instead of after the mirror is already failing.
 //
 // Rulesets are read with the Metadata permission every GitHub App has, and
 // each ruleset reports whether this app may bypass it. Classic branch

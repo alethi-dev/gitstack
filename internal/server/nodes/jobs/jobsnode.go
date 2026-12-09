@@ -1,4 +1,4 @@
-// Package jobsnode wires the process-wide background job runner (#312) as a
+// Package jobsnode wires the process-wide background job runner as a
 // graft dependency, so every node that starts a background job shares one
 // Runner: jobs.Leased, which runs a cluster job only on the server holding
 // its lease in the app database, so the two servers a deploy runs together

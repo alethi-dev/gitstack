@@ -79,7 +79,7 @@ func (f *stackFixture) position(id string) int {
 	return r.PositionInStack
 }
 
-// TestOpenStackFollowsManifestRows pins issue #301's stack membership: the
+// TestOpenStackFollowsManifestRows pins stack membership: the
 // stack is the open reviews the manifest lists, in row order, so a stray
 // (pushed, row dropped) and a carve still waiting for its first push are
 // both outside it, whatever positions they hold.

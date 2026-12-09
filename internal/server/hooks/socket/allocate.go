@@ -68,7 +68,7 @@ type AllocatedPatchset struct {
 //     up to its manifest (CatchUpBranch): every durable write the push
 //     implies, and the gs-patchset / gs-resolved lines the client parses.
 //
-// Before issue #263 both halves ran in pre-receive, and a receive-pack
+// Both halves used to run in pre-receive, and a receive-pack
 // killed between the hook returning 0 and the ref transaction left pins at
 // objects the server never received; receive-pack's connectivity check
 // then refused every push to the repo.
@@ -123,7 +123,7 @@ func ValidateReviewPush(ctx context.Context, h *store.Handle, bare string, b Bat
 	// an unsynced client re-pushing its pre-abandon stack passes the branch
 	// lease and would silently reinstate the abandoned review's row while the store
 	// still says abandoned -- an inconsistent projection with no error
-	// anywhere (issue #167). A missing meta record stays accepted: the first
+	// anywhere. A missing meta record stays accepted: the first
 	// push of a fresh carve legitimately precedes the meta (see the
 	// auto-create path in the catch-up).
 	if err := rejectNonOpenReviewRows(ctx, h, b.BranchOf, mNew); err != nil {
@@ -139,8 +139,8 @@ func ValidateReviewPush(ctx context.Context, h *store.Handle, bare string, b Bat
 // client never held its row: a clone that checked the branch out without
 // syncing and carved on top, or an old client. Accepting that push left the
 // review open with no row, a stray the land plan and gs cleanup still
-// counted (issue #301). This is #167's guard in the other direction:
-// rejectNonOpenReviewRows keeps a push from reinstating a closed review.
+// counted. This is rejectNonOpenReviewRows's guard in the other direction:
+// that one keeps a push from reinstating a closed review.
 func rejectDroppedOpenRows(ctx context.Context, h *store.Handle, bare string, env map[string]string, oldBlob, stack string, mNew *manifest.Manifest) error {
 	if oldBlob == "" || oldBlob == zeroSHA {
 		return nil
@@ -880,7 +880,7 @@ func newGitTreeOracle(bare string, env map[string]string) *gitTreeOracle {
 }
 
 // SliceDiff returns the base..tip patch normalized by normalizeSliceDiff so
-// the bytes are stable under clean rebases (issue #246: raw diff output
+// the bytes are stable under clean rebases (raw diff output
 // embeds base-tree blob SHAs and absolute hunk offsets, which shift when a
 // lower review edits the same file above this slice's hunks).
 func (o *gitTreeOracle) SliceDiff(ctx context.Context, baseSHA, tipSHA string) ([]byte, error) {

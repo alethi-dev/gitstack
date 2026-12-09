@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Git subprocess governance (#135). Every smart-HTTP request spawns a git
+// Git subprocess governance. Every smart-HTTP request spawns a git
 // subprocess that can run for up to local.SubprocessTimeout (10 minutes) and
 // hold a core plus pack-generation memory for its lifetime. Anonymous
 // fetches of public repos reach this path, so without caps a single

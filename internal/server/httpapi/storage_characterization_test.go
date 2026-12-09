@@ -385,7 +385,8 @@ func noteStorageWrite(t *testing.T, srv *Server, ns, name string) {
 }
 
 // testSizeFallback, when set, builds the test servers without reported
-// sizes, so every storage reading walks the disk as before #303.
+// sizes, so every storage reading walks the disk as it did before the git
+// side reported sizes.
 var testSizeFallback bool
 
 // wireTestSizes gives a test server the reported-sizes table over its DB.

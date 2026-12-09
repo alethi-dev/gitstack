@@ -17,7 +17,7 @@ import (
 	"github.com/alethi-dev/gitstack/ui/views"
 )
 
-// Invite redemption entry point (#170, onboarding page #176). GET
+// Invite redemption entry point. GET
 // /invite/<token> renders a welcoming page for a live token — stashing the
 // raw token in a short-lived cookie so the "Continue with GitHub" link can
 // enter the normal GitHub OAuth flow; the OAuth callback consumes the
@@ -34,7 +34,7 @@ const inviteCookieName = "gs_invite"
 const inviteCookieTTL = time.Hour
 
 // handleInviteLanding serves GET /invite/{token}. A currently claimable
-// token renders the onboarding page (#176): who invited you, what GitStack
+// token renders the onboarding page: who invited you, what GitStack
 // is, the expiry, and a "Continue with GitHub" link into /auth/github/start.
 // Anything else renders a clear dead-link page (404) instead of a bare
 // redirect. The landing only peeks — the single-use claim happens in the
@@ -45,7 +45,7 @@ const inviteCookieTTL = time.Hour
 // invite's point of view (peek + an idempotent cookie write), which keeps
 // reloads safe, and it lets the continue button be a plain same-origin link
 // — no extra token-carrying endpoint, no redirect parameter to validate,
-// and an OAuth state handoff identical to the pre-#176 flow.
+// and an OAuth state handoff identical to the old direct-redirect flow.
 func (s *Server) handleInviteLanding(w http.ResponseWriter, r *http.Request) {
 	// Invite links are secret-bearing URLs; make sure a crawler that finds
 	// one anyway does not index it.
@@ -251,7 +251,7 @@ func (s *Server) handleAdminUserInvites(w http.ResponseWriter, r *http.Request) 
 		"invite_quota": rep.Quota,
 		"remaining":    rep.Remaining,
 		"unlimited":    rep.Unlimited,
-		// Impact stats (#172): sent/accepted are the direct numbers,
+		// Impact stats: sent/accepted are the direct numbers,
 		// transitive_accepted the size of the whole invite subtree.
 		"sent":                rep.Sent,
 		"accepted":            rep.Accepted,

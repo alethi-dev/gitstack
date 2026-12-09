@@ -18,7 +18,7 @@ const (
 	// namespace past its member cap. Also a COUNT cap, same as above.
 	FeaturePrivateCollaborators Feature = "private_collaborators"
 	// FeatureNamespaceWritable: the namespace is READ-ONLY because it is over
-	// a limit that freezes writes. Since #223 only the storage pool freezes
+	// a limit that freezes writes. Only the storage pool freezes
 	// anything, so this is never a count cap, and copy built from it must not
 	// claim one. See ui/views.CountUsage for the canonical statement of the
 	// count-versus-freeze split.

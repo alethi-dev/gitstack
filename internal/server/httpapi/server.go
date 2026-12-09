@@ -393,7 +393,7 @@ type Server struct {
 	// plans resolves a namespace's billing tier. Wired via WithPlans by the
 	// serve node; when nil, plan enforcement is inert (fail-open).
 	plans *plans.Store
-	// syncMeter counts sync operations per namespace per month (#216). Wired
+	// syncMeter counts sync operations per namespace per month. Wired
 	// via WithSyncMeter by the serve node; nil is inert, so a server without
 	// it behaves exactly as it did before metering existed. The hook-socket
 	// node builds its own Meter over the same *sql.DB -- the meter is a
@@ -418,28 +418,28 @@ type Server struct {
 	commitIndex *activity.CommitIndex
 	// billing is the Stripe client wrapper, wired via WithBilling by the
 	// serve node. Disabled (billing.Client.Enabled() false) when no Stripe
-	// secret key is configured. Consulted by POST /hooks/stripe (#182).
+	// secret key is configured. Consulted by POST /hooks/stripe.
 	billing *billing.Client
-	// resolver is the effective-plan resolver (#180) that namespaceTier,
+	// resolver is the effective-plan resolver that namespaceTier,
 	// entitlementsForNamespace, the read-only checks and the trial gates
 	// ask, wired via WithBillingResolver. Nil reads every namespace as free
 	// and writable.
 	resolver *billing.Resolver
 	// billingStore reads/writes billing_customers, billing_subscriptions,
 	// and billing_events. Wired via WithBillingStore by the serve node;
-	// consumed by POST /hooks/stripe (#182), StartCheckout (#181), and
-	// StartPortal/BillingState (#183). Nil in tests that exercise none of
+	// consumed by POST /hooks/stripe, StartCheckout, and
+	// StartPortal/BillingState. Nil in tests that exercise none of
 	// them; StartPortal then returns billing.ErrNoBillingCustomer and
 	// BillingState renders as if no customer/subscription exists.
 	billingStore *billing.Store
 	// billingApplier applies verified Stripe webhook events to local plan
-	// and subscription state. Wired via WithBillingApplier (#182); the
+	// and subscription state. Wired via WithBillingApplier; the
 	// webhook handler treats it (like billingStore) as part of the same
 	// disabled/nil check as s.billing, since production wiring always sets
 	// all three together.
 	billingApplier *billing.Applier
 	// billingSubscriptionFetch overrides the Stripe subscription fetch used
-	// by the admin billing reconcile handler (#189). nil in production,
+	// by the admin billing reconcile handler. nil in production,
 	// which falls back to s.billing.GetSubscription; tests in this package
 	// set it directly to a canned billing.SubscriptionFetcher so reconcile
 	// tests never make a live Stripe call, mirroring billing.Applier's own
@@ -470,23 +470,23 @@ type Server struct {
 	gitGov *gitGovernor
 
 	// disk watches free space on the data volume and degrades the server
-	// to read-only below the configured low-water mark (#198). Always
+	// to read-only below the configured low-water mark. Always
 	// constructed in New (nil-safe regardless); tests swap in canned
 	// statfs readings.
 	disk *diskGuard
 
-	// createImportGov bounds repo create and GitHub import concurrency
-	// (#199), a separate pool so heavy imports never occupy transport
+	// createImportGov bounds repo create and GitHub import concurrency,
+	// a separate pool so heavy imports never occupy transport
 	// slots. Always constructed in New with defaultCreateImportLimits;
 	// tests swap it for a smaller-capped one.
 	createImportGov *gitGovernor
 
-	// mutationTimeout bounds one discussion mutation end to end (#168).
+	// mutationTimeout bounds one discussion mutation end to end.
 	// Zero (the production value) means defaultReviewMutationTimeout;
 	// tests shrink it to exercise the deadline path.
 	mutationTimeout time.Duration
 
-	// Per-IP token buckets for the public auth surfaces (#135, #201). Always
+	// Per-IP token buckets for the public auth surfaces. Always
 	// constructed in New; the route registrations capture them, so tests
 	// exercise limits by sending requests, not by swapping the fields.
 	cliBeginLimiter      *ipRateLimiter
@@ -509,12 +509,12 @@ type Server struct {
 	apiLimiter *accountRateLimiter
 
 	// apiEntCache memoizes apiRateBudget's per-account tier resolution for
-	// a short TTL (#244), so an enforced deploy does not pay two database
+	// a short TTL, so an enforced deploy does not pay two database
 	// reads per token API request. Always constructed in New; entCache is
 	// additionally nil-receiver safe for struct-literal test servers.
 	apiEntCache *entCache
 
-	// signupThrottle is the global account-creation velocity cap (#201),
+	// signupThrottle is the global account-creation velocity cap,
 	// consulted by the OAuth callback for open-mode signups. Nil when the
 	// operator disabled it (GITSTACK_SIGNUP_HOURLY_CAP=0); the nil
 	// receiver admits everything.
@@ -539,12 +539,12 @@ type Server struct {
 	entityCache *entitycache.Cache
 
 	// userCount is the TTL-cached total-account count backing the signup
-	// user cap (#249) and the admin overview's signups-open flag, wired via
+	// user cap and the admin overview's signups-open flag, wired via
 	// WithUserCount. Nil when unwired (tests, minimal embedders): the cap
 	// check then fails open and the gate falls back to mode-only behavior.
 	userCount *userCountCache
 
-	// sizeReports is the table of repo sizes the git side reports (#303),
+	// sizeReports is the table of repo sizes the git side reports,
 	// wired by WithRepoSizes. Nil keeps every storage reading on the git
 	// side's measurement.
 	sizeReports *reposizes.Store
@@ -591,7 +591,7 @@ type Server struct {
 	// through WithDashboardRepos, nil until then.
 	dashboardRepos func(ctx context.Context, viewer *users.User) []registry.Repo
 
-	// invites is the user-to-user invite service (#170), wired via
+	// invites is the user-to-user invite service, wired via
 	// WithInvites. When nil, /invite/{token} bounces to the login page
 	// and the OAuth callback ignores invite cookies.
 	invites *invites.Service
@@ -783,7 +783,7 @@ func ownBodyLimit(max int64) func(http.Handler) http.Handler {
 // and for a receive-pack that exited 128, so 2xx here means "the transport
 // finished", not "the push was accepted". Sync-operation metering therefore
 // lives on the pre-receive hook socket, which is the only component that
-// knows the outcome (#216).
+// knows the outcome.
 func (s *Server) withPushEvent(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		rw := &statusRecorder{ResponseWriter: w, status: 200}
@@ -843,7 +843,7 @@ func wantsUIError(r *http.Request) bool {
 }
 
 // redactedPath returns r.URL.Path with secret-bearing segments scrubbed:
-// /invite/<token> carries a raw, still-redeemable invite token (#170) that
+// /invite/<token> carries a raw, still-redeemable invite token that
 // must never reach logs — the DB stores only its hash.
 func redactedPath(r *http.Request) string {
 	if strings.HasPrefix(r.URL.Path, "/invite/") {

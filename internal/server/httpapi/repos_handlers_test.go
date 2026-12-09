@@ -422,7 +422,7 @@ func TestGitHubRepoImportLocalProvider(t *testing.T) {
 	must(t, exec.Command("git", "--git-dir", upstream, "symbolic-ref", "HEAD", "refs/heads/trunk"))
 	// Refs a writer on the source could have pushed ahead of the import. A
 	// review meta ref among them would otherwise be read as a live review
-	// once the mirror clone is served (#253); only heads and tags may
+	// once the mirror clone is served; only heads and tags may
 	// survive the import.
 	for _, ref := range []string{
 		"refs/gitstack/reviews/R1/meta", "refs/pull/1/head", "refs/remotes/origin/trunk", "refs/tags/v1",

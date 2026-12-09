@@ -89,7 +89,7 @@ func (s *Server) handleAdminRepoSetGitHubLink(w http.ResponseWriter, r *http.Req
 	}
 	// A non-empty pair must be GitHub-shaped: the poller splices Owner/Repo
 	// into API paths, and this is the one link writer not fed by a provider
-	// RepoInfo (#260). An all-empty pair stays allowed: it clears the link.
+	// RepoInfo. An all-empty pair stays allowed: it clears the link.
 	if (req.Owner != "" || req.Repo != "") && githubapp.ValidateRepoRef(req.Owner, req.Repo) != nil {
 		writeErr(w, http.StatusBadRequest, "invalid_github_repo", "owner and repo must be a GitHub account and repository name, or both empty to clear the link")
 		return

@@ -157,7 +157,7 @@ func handlePending(ctx context.Context, in CallbackInput, pending Pending) (Call
 		return CallbackResult{User: u, Next: pending.Next}, nil
 	}
 
-	// A new person: would admission let them in (#170, #249)? Nothing is
+	// A new person: would admission let them in? Nothing is
 	// spent yet; CompleteSignup admits for real once they pick a handle.
 	req := signup.Request{Method: signup.MethodGitHub, GitHubLogin: gh.Login}
 	if err := in.Admission.Check(ctx, req, in.InviteToken); err != nil {

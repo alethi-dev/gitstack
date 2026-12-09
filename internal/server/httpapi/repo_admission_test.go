@@ -19,7 +19,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 )
 
-// TestCreateImportPoolBoundsConcurrency is the #199 acceptance invariant at
+// TestCreateImportPoolBoundsConcurrency is the acceptance invariant at
 // the pool level: N simultaneous create/import admissions never run more
 // than MaxProcesses at once, and with queueing enabled the excess waits and
 // completes instead of being rejected.
@@ -215,7 +215,7 @@ func TestGitHubImportOverloadReturns503AndRecovers(t *testing.T) {
 	}
 }
 
-// TestAdminStatusIncludesCreateImportPoolMetrics pins the #199 observability
+// TestAdminStatusIncludesCreateImportPoolMetrics pins the observability
 // surface: the admin status endpoint carries the pool's gauges and counters
 // alongside the transport governor's.
 func TestAdminStatusIncludesCreateImportPoolMetrics(t *testing.T) {

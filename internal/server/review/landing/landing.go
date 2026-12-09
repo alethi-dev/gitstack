@@ -88,7 +88,7 @@ type Author struct {
 // (repolock.Acquire), with bare its write's Dir.
 func BuildPlan(ctx context.Context, h *store.Handle, bare, repoQual, branch, targetID string) (*Plan, *LandErr) {
 	// The stack is what the branch manifest lists (store.OpenStack), so an
-	// open review whose row is gone (a stray, issue #301) is never swept into
+	// open review whose row is gone (a stray) is never swept into
 	// the plan, and its position cannot make the stack look non-contiguous.
 	open, hasManifest, err := store.OpenStackRecords(ctx, h, bare, repoQual, branch)
 	if err != nil {

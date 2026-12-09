@@ -9,7 +9,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/account/syncmeter"
 )
 
-// The monthly sync-operation ceiling (#216), published on /docs/limits:
+// The monthly sync-operation ceiling, published on /docs/limits:
 // Free 10,000, Pro 200,000, Enterprise custom. This file holds the read side
 // (is ns over its ceiling?) and the write side (record what a namespace just
 // spent). The counter itself lives in account/syncmeter.

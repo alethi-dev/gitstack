@@ -103,9 +103,9 @@ func TestBranchDescriptionTooLong(t *testing.T) {
 	}
 }
 
-// TestBranchDescriptionSurvivesReorder pins the core requirement from issue
-// #104: the stack description is independent of the individual reviews, so
-// restructuring the stack must not lose it.
+// TestBranchDescriptionSurvivesReorder pins the core requirement: the stack
+// description is independent of the individual reviews, so restructuring the
+// stack must not lose it.
 func TestBranchDescriptionSurvivesReorder(t *testing.T) {
 	t.Parallel()
 	ts, srv := newTestServer(t)

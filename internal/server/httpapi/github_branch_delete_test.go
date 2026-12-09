@@ -92,7 +92,7 @@ func saveBranchReview(t *testing.T, bare, id, branch, status string) {
 	}
 }
 
-// TestGitHubBranchDeleteRemovesFinishedForgeBranch is issue #298: a branch
+// TestGitHubBranchDeleteRemovesFinishedForgeBranch: a branch
 // merged and deleted on GitHub, whose GitStack reviews are all landed or
 // abandoned and whose forge tip is exactly what GitHub deleted, goes from the
 // forge too, and takes its stack description with it the way a forge-side

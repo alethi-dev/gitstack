@@ -10,7 +10,7 @@ import (
 )
 
 // Short-TTL memoization of the per-namespace tier resolutions apiRateBudget
-// performs (#244). Without it, every token-credentialed /api/v1 request pays
+// performs. Without it, every token-credentialed /api/v1 request pays
 // resolver.Effective -- two database reads plus an optional grace-row read --
 // once GITSTACK_PLAN_ENFORCE flips on, and token traffic (the gs CLI, agent
 // tokens) is exactly the high-frequency surface the limiter covers.
@@ -20,7 +20,7 @@ import (
 // gates (syncQuotaExceeded, the count caps) keep resolving per check: they
 // fire on rare mutations, not on every API request, and a cached answer at a
 // WIDENING gate would be a new place for the invalidation bugs the storage
-// and members caches spent #231/#235 paying down.
+// and members caches had to pay down.
 
 const (
 	// apiEntCacheTTL bounds how stale a cached budget can be. 30s is the
@@ -48,8 +48,9 @@ const (
 // write's Invalidate, pinning the old budget for at most one TTL. That
 // bounded-staleness race is accepted here rather than guarded with
 // generations: this value feeds a rate limit, not an access decision, and
-// the #231 discussion is what over-clever invalidation costs. Do not add
-// generation counters without a stronger reason than this cache has.
+// the storage cache's generation guard shows what over-clever invalidation
+// costs. Do not add generation counters without a stronger reason than this
+// cache has.
 type entCache struct {
 	now func() time.Time
 	ttl time.Duration

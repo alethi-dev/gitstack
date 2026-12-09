@@ -8,7 +8,7 @@ import (
 )
 
 // TestServerRebaseTopMirrorsBranchAdvance guards the mirror half of a
-// server-side stack rebase (issue #243). Rebasing the TOP review advances
+// server-side stack rebase. Rebasing the TOP review advances
 // refs/heads/<branch>, and a GitHub-mirrored repo must enqueue that advance —
 // otherwise GitHub serves the stale tip, CI never runs on the rebased commits,
 // and the later submit dead-ends in checks_missing. A LOWER-review rebase

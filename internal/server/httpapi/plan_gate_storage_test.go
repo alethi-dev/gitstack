@@ -217,7 +217,7 @@ func TestOverPerRepoCapStillAdvertisesAndClones(t *testing.T) {
 	}
 	// receive-pack advertise is NOT refused by the per-repo cap: the namespace
 	// is inside its pool, and a capped repo must still be able to negotiate a
-	// branch deletion (#197). The RPC handler is what refuses content.
+	// branch deletion. The RPC handler is what refuses content.
 	res, body = gitAdvertise(t, ts, "git-receive-pack", aliceToken)
 	if res != http.StatusOK {
 		t.Fatalf("receive-pack advertise status = %d; want 200 so deletions can negotiate\n%s",
@@ -356,7 +356,7 @@ func TestPlanEnforceUnsetChangesNothing(t *testing.T) {
 	}
 }
 
-// The operator cap (#197) is NOT a plan gate and must keep firing with plan
+// The operator cap is NOT a plan gate and must keep firing with plan
 // enforcement off, or this stack would have quietly widened the hardening
 // wave's limit.
 func TestOperatorRepoCapStillFiresWithPlanEnforcementOff(t *testing.T) {
@@ -520,8 +520,8 @@ func postImport(t *testing.T, ts *httptest.Server, owner, name, tok string) (int
 	return res.StatusCode, string(b)
 }
 
-// The per-repo plan cap must bound an import. Before #215's enforcement
-// reached this path, the import was bounded by the OPERATOR cap alone, and
+// The per-repo plan cap must bound an import. Before the per-tier storage
+// quotas reached this path, the import was bounded by the OPERATOR cap alone, and
 // that cap ships unset, so a Free namespace could import an arbitrarily large
 // repository and blow the 500 MiB per-repo cap the push path enforces. The
 // comment at the import call site asserts exactly the invariant this pins:

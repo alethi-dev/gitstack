@@ -11,7 +11,7 @@ import (
 )
 
 // GET /mirror/status returns the per-ref mirror outcomes so a failing ref is
-// visible even after successes on other refs (#151), with credentials
+// visible even after successes on other refs, with credentials
 // redacted from stored errors.
 func TestMirrorStatusEndpoint(t *testing.T) {
 	t.Parallel()

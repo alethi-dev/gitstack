@@ -31,7 +31,7 @@ const (
 	// (usageping.DefaultURL); GITSTACK_USAGE_PING_URL replaces it.
 	DefaultUsagePingURL = "https://usage.alethi.dev/v1/ping/gitstack"
 
-	// defaultMinFreeBytes is the default low-disk read-only threshold (#198):
+	// defaultMinFreeBytes is the default low-disk read-only threshold:
 	// refuse writes while the data volume has less than 512 MiB free.
 	defaultMinFreeBytes = 512 << 20
 	// The lane caps' defaults (LimitsConfig).
@@ -87,11 +87,11 @@ type envRuntime struct {
 	AdminAccounts []string `envconfig:"GITSTACK_ADMIN_ACCOUNTS"`
 	// LegacyAdminHandles is read only to warn that it is ignored.
 	LegacyAdminHandles string `envconfig:"GITSTACK_ADMIN_HANDLES"`
-	// SignupHourlyCap bounds account creation in open signup mode (#201).
+	// SignupHourlyCap bounds account creation in open signup mode.
 	// 0 disables the cap; see config.AuthConfig.SignupHourlyCap.
 	SignupHourlyCap int `envconfig:"GITSTACK_SIGNUP_HOURLY_CAP" default:"60"`
 	// SignupUserCap closes signup once the server holds this many user
-	// accounts (#249). 0 disables; see config.AuthConfig.SignupUserCap.
+	// accounts. 0 disables; see config.AuthConfig.SignupUserCap.
 	SignupUserCap int `envconfig:"GITSTACK_SIGNUP_USER_CAP" default:"0"`
 	// SeedDemo and PlanEnforce default to Hosted (hostedFromEnv), so they
 	// are read as strings: unset has to be told apart from false.
@@ -102,7 +102,7 @@ type envRuntime struct {
 	// (or false, or 0) turns it off at startup; anything else leaves it on.
 	EntityCache string `envconfig:"GITSTACK_ENTITY_CACHE"`
 
-	// Data-volume limits (#197, #198). Parsed as byte sizes ("1073741824",
+	// Data-volume limits. Parsed as byte sizes ("1073741824",
 	// "1GiB", "512M"; binary units) so operators aren't forced to count
 	// zeros. Kept as strings here because envconfig's int64 parsing does
 	// not accept unit suffixes; MinFreeBytes additionally needs unset

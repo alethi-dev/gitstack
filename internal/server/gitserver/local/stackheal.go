@@ -106,7 +106,7 @@ func syncManifestAfterServerMove(ctx context.Context, h *store.Handle, bare, bra
 // syncManifestToStore rewrites branch's stored manifest to the canonical view
 // of the review records (store.CanonicalManifest) after a server-side write
 // moved review tips and the branch ref without a client push: a partial land
-// (issue #295) or a server rebase of the top review. Before this the manifest
+// or a server rebase of the top review. Before this the manifest
 // kept the pre-move branch_tip, tips, and landed rows until the author's next
 // gs push, so an abandon of the top was refused as branch_ref_diverged, an
 // abandon mid-stack built its absorb patchset from the pre-land commits, and

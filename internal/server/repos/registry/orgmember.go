@@ -97,8 +97,8 @@ type OrgMemberStore interface {
 	MembershipsFor(ctx context.Context, userULID string) map[string]string
 	// CountByOrg reports orgHandle's member count. Like CountOwners, it
 	// surfaces store errors rather than collapsing a read failure into 0:
-	// callers that treat the count as billing-authoritative (seat sync,
-	// #203) must be able to tell "genuinely empty org" apart from "the read
+	// callers that treat the count as billing-authoritative (seat sync)
+	// must be able to tell "genuinely empty org" apart from "the read
 	// failed".
 	CountByOrg(ctx context.Context, orgHandle string) (int, error)
 	// CountOwners reports how many owner-role members the org has. Unlike the

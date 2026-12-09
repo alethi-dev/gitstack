@@ -259,7 +259,7 @@ func TestWebGitHubImportRefusedWhenLowDisk(t *testing.T) {
 	assertNotImported(t, srv, "alice", "small")
 }
 
-// The clone runs inside the bounded create/import pool (#199): with the pool
+// The clone runs inside the bounded create/import pool: with the pool
 // full, the form is turned away before anything is cloned.
 func TestWebGitHubImportRefusedWhenPoolFull(t *testing.T) {
 	t.Parallel()

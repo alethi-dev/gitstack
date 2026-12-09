@@ -14,8 +14,8 @@ import (
 // production.
 const defaultSignupHourlyCap = 60
 
-// signupThrottleFromConfig resolves the operator's account-creation cap
-// (#201). A nil cfg (tests) uses the same default as the env knob; an
+// signupThrottleFromConfig resolves the operator's account-creation cap.
+// A nil cfg (tests) uses the same default as the env knob; an
 // explicit 0 disables.
 func signupThrottleFromConfig(cfg *config.Config) *signup.Throttle {
 	hourly := defaultSignupHourlyCap
@@ -43,7 +43,7 @@ func (s *Server) signupAdmission(ctx context.Context) signup.Admission {
 
 // signupGate builds the per-request signup gate: the operator's mode
 // (signupMode) and allowlist (cfg.Auth), plus whether the user cap is
-// currently reached (#249).
+// currently reached.
 func (s *Server) signupGate(ctx context.Context) signup.Gate {
 	g := signup.Gate{
 		Mode: s.signupMode(),
@@ -68,7 +68,7 @@ func (s *Server) signupCapReached(ctx context.Context) bool {
 
 // signupsOpen reports whether an arbitrary new visitor could sign up
 // right now: GitHub OAuth is configured, the signup mode admits unknown
-// users (open), and the user cap has headroom (#249). The admin overview
+// users (open), and the user cap has headroom. The admin overview
 // reports it. Allowlist and closed modes report false because a random
 // visitor cannot sign up.
 func (s *Server) signupsOpen(ctx context.Context) bool {

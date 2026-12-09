@@ -83,8 +83,8 @@ func gatedCounter(root string, rows []registry.Repo, err error) (Counter, *count
 	return Counter{Measure: diskMeasurer(root), Repos: repos, Cache: NewCache()}, repos, gate
 }
 
-// THE #228 TEST. N simultaneous pushes into a cold namespace must perform
-// exactly one walk between them, not one each.
+// THE SINGLEFLIGHT TEST. N simultaneous pushes into a cold namespace must
+// perform exactly one walk between them, not one each.
 //
 // Without the singleflight this fails loudly rather than subtly: every one of
 // the 16 callers reaches the store, so the count is 16. That is the shape of

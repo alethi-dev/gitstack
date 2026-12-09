@@ -19,14 +19,14 @@ import (
 // deliveries GitHub dropped or that exhausted the async worker's retries.
 // Each due repo also gets a push-state reconcile pass (push_state.go), so
 // dangling patchset state on a repo no one is pushing to is repaired on the
-// same cadence (issue #266).
+// same cadence.
 // Rather than re-sync every linked repo on a fixed 15m tick (cost linear in
 // repo count, a thundering herd at the tick, and quota burn that competes with
 // live user traffic), each repo carries its own next-due time and poll
 // interval. A fast tick processes only the repos that are due, staggered, then
 // reschedules each by whether its last sync found activity: active repos stay
 // hot at the base interval, quiet repos back off toward a cap. Steady-state
-// work then scales with churn, not total repo count. Issue #200.
+// work then scales with churn, not total repo count.
 
 // reconcileBaseInterval is the poll interval for an active repo (one whose last
 // sync found changes) and the initial interval for a newly-seen repo.
@@ -175,7 +175,7 @@ func (s *Server) reconcileRepo(ctx context.Context, rec registry.Repo) bool {
 
 // reconcileRetryMirror re-enqueues leased mirror pushes for the repo's failing
 // per-ref outcomes, so a transient push failure self-heals on the same backstop
-// cadence that already covers dropped webhooks (#248). Enqueue-only: the pushes
+// cadence that already covers dropped webhooks. Enqueue-only: the pushes
 // drain on the repo's serialized mirror queue with their own bounded contexts,
 // so a slow or dead GitHub never stalls the reconcile cycle, and drain logs any
 // outcome that fails again. A genuine revocation keeps failing under its lease

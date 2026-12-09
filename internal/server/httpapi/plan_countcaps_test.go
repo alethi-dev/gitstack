@@ -15,7 +15,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
 )
 
-// THE #223 TABLE, asserted where the user meets it.
+// THE OVERAGE TABLE, asserted where the user meets it.
 //
 //	over this  | what is refused        | pinned by
 //	-----------+------------------------+--------------------------------
@@ -26,8 +26,8 @@ import (
 //	members    | adding another member  | TestPushAllowedWhenNamespaceOver
 //	           | -- pushes go through   | MemberCap, below
 //
-// Both tests below fail against the pre-#223 code, where ANY overage froze
-// the namespace and the advertise came back 403. Each asserts BOTH halves in
+// Both tests below fail against the older code, where ANY overage froze the
+// namespace and the advertise came back 403. Each asserts BOTH halves in
 // one test on purpose: "the push works" alone would also pass if someone
 // deleted the count cap entirely, and "the add is refused" alone would pass
 // with the namespace still frozen.
@@ -50,7 +50,7 @@ func pushableRepo(t *testing.T, srv *Server, ownerULID string) {
 }
 
 // Over the repo cap, the namespace keeps pushing and only repo CREATION is
-// refused. Before #223 the same fixture returned 403 from the advertise: a
+// refused. The same fixture used to return 403 from the advertise: a
 // namespace that had outgrown its tier lost the ability to push to the repos
 // it already had, which is ejection rather than a growth cap.
 func TestPushAllowedWhenNamespaceOverRepoCap(t *testing.T) {
@@ -108,7 +108,7 @@ func TestPushAllowedWhenNamespaceOverRepoCap(t *testing.T) {
 }
 
 // Over the member cap, the namespace keeps pushing and only the next member
-// ADD is refused. This is the case #223 was filed on: a team that adds an
+// ADD is refused. This is the motivating case: a team that adds an
 // 11th member should be told it cannot add an 11th member, not lose the
 // ability to push.
 //
@@ -163,11 +163,11 @@ func TestPushAllowedWhenNamespaceOverMemberCap(t *testing.T) {
 	}
 }
 
-// #234, through the whole server: a namespace whose PLAN could not be read
+// Through the whole server, a namespace whose PLAN could not be read
 // keeps pushing, while every gate that would let it GROW still refuses.
 //
 // The fixture is a namespace 3 GiB into its pool. That is comfortably inside
-// Pro's 50 GiB and well over free's 2 GiB, so the pre-#234 behaviour (a
+// Pro's 50 GiB and well over free's 2 GiB, so the old behaviour (a
 // failed lookup degrades to free, and free freezes at 2 GiB) produced a 403
 // here -- with a message quoting free-tier numbers at a namespace whose tier
 // we never actually established.
@@ -194,8 +194,8 @@ func TestUnreadablePlanKeepsWritesButStillRefusesGrowth(t *testing.T) {
 	}
 
 	// ...but the WIDENING gates still fail closed to free. This is the guard
-	// that #234 was not over-applied: a lookup failure must never become a
-	// way to exceed a cap.
+	// that keeping writes open was not over-applied: a lookup failure must
+	// never become a way to exceed a cap.
 	ent := srv.entitlementsForNamespace(ctx, "alice")
 	if ent.MaxRepos != plans.For(plans.TierFree).MaxRepos {
 		t.Errorf("MaxRepos = %d; a failed plan read must still gate like free", ent.MaxRepos)

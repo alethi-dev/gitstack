@@ -58,7 +58,7 @@ func TestPendingStoreSweepRemovesExpired(t *testing.T) {
 }
 
 // TestPendingStorePutRejectsWhenFullAndRecovers proves the public OAuth
-// initiation surface is bounded (#135): at MaxPending entries Put returns
+// initiation surface is bounded: at MaxPending entries Put returns
 // ErrStoreFull, and capacity recovers via Take (normal completion) and
 // Sweep (TTL expiry).
 func TestPendingStorePutRejectsWhenFullAndRecovers(t *testing.T) {

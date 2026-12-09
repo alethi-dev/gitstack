@@ -12,11 +12,12 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
-// Push-state reconciliation (issue #266) repairs what a push that never
-// landed can leave behind: a patchset pin at an object the server never
-// received, and a patchset row for that pin. Since #264 a killed push writes none of
-// these, so this is the belt to those braces, and the only thing that heals
-// repositories damaged before it.
+// Push-state reconciliation repairs what a push that never landed can
+// leave behind: a patchset pin at an object the server never received, and
+// a patchset row for that pin. Pre-receive no longer writes anything
+// durable, so a killed push writes none of these: this is the belt to those
+// braces, and the only thing that heals repositories damaged before that
+// change.
 //
 // Three callers, three scopes:
 //

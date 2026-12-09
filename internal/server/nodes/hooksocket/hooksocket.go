@@ -121,7 +121,7 @@ func run(ctx context.Context) (Output, error) {
 	if _, err := exec.LookPath("curl"); err != nil {
 		log.Warn("hook socket: curl is not on PATH; the pre-receive and post-receive hooks start the server binary instead")
 	}
-	// The plan resolver backs the namespace-read-only reject (#184); the
+	// The plan resolver backs the namespace-read-only reject; the
 	// users store backs the site-admin exemption. Both are cheap wrappers
 	// around the shared dbnode pool (Cacheable, so this is the same *sql.DB
 	// the httpapi node's own resolver uses). A second Resolver here is

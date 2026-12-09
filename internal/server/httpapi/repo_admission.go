@@ -8,7 +8,7 @@ import (
 	uiserver "github.com/alethi-dev/gitstack/ui/server"
 )
 
-// Repo create/import admission (#199). Repo creation and GitHub import spawn
+// Repo create/import admission. Repo creation and GitHub import spawn
 // git subprocesses entirely outside the smart-HTTP transport governor: create
 // runs `git init --bare` plus mktree/commit-tree/update-ref when seeding, and
 // a GitHub import runs a full `git clone --mirror` that can hold a core, pack

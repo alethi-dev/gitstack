@@ -65,7 +65,7 @@ func seedPartialLandStack(t *testing.T, url, bare string) (newMain, r2Restacked,
 	return newMain, r2Restacked, r3Restacked
 }
 
-// TestAbandonTopAfterPartialLand pins issue #295 (top case): after a web
+// TestAbandonTopAfterPartialLand pins the top case: after a web
 // partial land the server manifest still carries the pre-land branch_tip, so
 // abandoning the new top must not be refused as branch_ref_diverged, and the
 // branch must drop to R2's land-restacked tip, not its pre-land one.
@@ -87,7 +87,7 @@ func TestAbandonTopAfterPartialLand(t *testing.T) {
 	}
 }
 
-// TestAbandonMidAfterPartialLand pins issue #295 (mid case): abandoning R2
+// TestAbandonMidAfterPartialLand pins the mid case: abandoning R2
 // after a partial land folds R2 into R3, and R3's new patchset must stay on
 // top of the new main rather than rewinding to the pre-land commits the
 // stale manifest still names.
@@ -114,7 +114,7 @@ func TestAbandonMidAfterPartialLand(t *testing.T) {
 	}
 }
 
-// TestPartialLandSyncsManifest pins the land-time half of issue #295: a
+// TestPartialLandSyncsManifest pins the land-time side: a
 // partial land moves the branch onto the restacked uppers, so the manifest
 // must follow in the same operation. It becomes exactly what gs sync hands
 // the client (landed rows dropped, restacked tips, branch_tip on the moved
@@ -255,7 +255,7 @@ func TestPartialLandWithFlaggedUpperKeepsManifest(t *testing.T) {
 }
 
 // TestAbandonTopHealsLegacyStaleManifest covers stacks partially landed
-// before the land kept the manifest in step (issue #295), and before it moved
+// before the land kept the manifest in step, and before it moved
 // the branch: the manifest and refs/heads/feat still name the pre-land
 // commits. Abandoning the top heals both first, so it succeeds and the branch
 // drops to R2's land-restacked tip.

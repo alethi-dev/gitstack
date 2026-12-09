@@ -113,7 +113,7 @@ func TestAdminUserDelete(t *testing.T) {
 }
 
 // TestAdminUserDeleteRefusesWhileOwningRepos proves the admin delete endpoint
-// cannot orphan repos under a freed handle (#133): while the target's
+// cannot orphan repos under a freed handle: while the target's
 // namespace still holds repos, the delete is refused with the owned list.
 func TestAdminUserDeleteRefusesWhileOwningRepos(t *testing.T) {
 	t.Parallel()

@@ -268,7 +268,7 @@ func TestReviewsAbandonTopMovesSliceToUncoveredTip(t *testing.T) {
 }
 
 // TestReviewsAbandonTopMovesBranchRef guards the branch-ref half of the
-// abandon-of-top rewrite (issue #242). Dropping the top review moves the
+// abandon-of-top rewrite. Dropping the top review moves the
 // manifest's branch_tip down to the review below; the branch ref must move
 // with it, because the push hook enforces manifest.branch_tip ==
 // refs/heads/<branch> on every push. Leaving the ref at the abandoned tip

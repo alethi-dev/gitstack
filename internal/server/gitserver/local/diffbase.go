@@ -279,7 +279,7 @@ func shortSHA(sha string) string {
 // stack below moved between the pushes (a lower review revised/extended,
 // or the branch rebased), so a naive diff of the tips renders that drift
 // (the lower reviews' changes) instead of this review's own evolution
-// (issue #107). When the bases differ, replay the prior patchset's own
+// When the bases differ, replay the prior patchset's own
 // delta onto the current patchset's base and diff against the resulting
 // tree instead. On any failure (e.g. the drift overlaps the prior
 // patchset's changes) the naive prior-tip base is kept. Only the selected

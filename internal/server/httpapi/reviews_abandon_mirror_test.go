@@ -38,7 +38,7 @@ func seedAbandonStack(t *testing.T, srv *Server, bare string) (baseSHA, c1, c2 s
 }
 
 // TestReviewsAbandonTopMirrorsBranchMove guards the mirror half of an
-// abandon-of-top (issue #243). The rewrite moves refs/heads/<branch> down to
+// abandon-of-top. The rewrite moves refs/heads/<branch> down to
 // the new branch_tip; a GitHub-mirrored repo must enqueue that move, or the
 // mirror keeps serving the abandoned slice's commits as the branch head.
 func TestReviewsAbandonTopMirrorsBranchMove(t *testing.T) {

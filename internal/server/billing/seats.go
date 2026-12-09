@@ -14,8 +14,8 @@ import (
 // invoice, a mid-cycle seat removal credits it back. This method never
 // changes that behavior.
 //
-// The subscription has exactly one item, the Pro seat price, by construction
-// (#181), so the first item returned by Stripe is always the seat item. The
+// The subscription has exactly one item, the Pro seat price, by construction,
+// so the first item returned by Stripe is always the seat item. The
 // item id itself is not stored locally (billing.Subscription tracks the
 // subscription id, not its item id), so this fetches the subscription fresh
 // to resolve it rather than assuming a cached value is still current.

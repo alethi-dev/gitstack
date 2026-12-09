@@ -294,7 +294,7 @@ func TestStartBillingSweepRunsLeadingSweepImmediately(t *testing.T) {
 }
 
 // TestBillingSweepFiresPlanChangedOnDemotion pins the sweep-side half of the
-// #244 invalidation contract: a real grace-expiry demotion (SetManaged to
+// invalidation contract: a real grace-expiry demotion (SetManaged to
 // free) must fire the planChanged sink with the owner handle so the API-rate
 // entitlements cache drops any stale pro-shaped budget right away instead of
 // after a TTL.

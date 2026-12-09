@@ -15,7 +15,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 )
 
-// TestReviewRoutesMalformedIDIsClientError pins #294 for the JSON API: every
+// TestReviewRoutesMalformedIDIsClientError pins, for the JSON API, that every
 // /reviews/{review_id} route answers a malformed id with a 400 JSON error
 // envelope carrying a pinned code (invalid_review, or bad_request on the
 // /reviewers routes), never a 5xx. The GitHub-backed routes are wired (inbound

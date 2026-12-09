@@ -18,8 +18,8 @@ func (s *Server) planEnforced() bool {
 	return s.cfg != nil && s.cfg.Plans.Enforce && s.plans != nil
 }
 
-// namespaceTier is a namespace's effective tier from the billing resolver
-// (#180): a user's own plan, or for an org namespace the org's own plan row
+// namespaceTier is a namespace's effective tier from the billing resolver:
+// a user's own plan, or for an org namespace the org's own plan row
 // (it never inherits its creator's), free for an unknown namespace and on
 // any lookup failure. Free carries the most restrictive caps, so a lookup
 // failure gates like a free account rather than skipping enforcement:
@@ -58,7 +58,7 @@ func (s *Server) entitlementsForNamespace(ctx context.Context, ns string) plans.
 
 // entitlementsForDisplay is the tier's entitlements for ns plus the one bit a
 // gate has no use for: whether the tier behind the numbers was actually READ.
-// It asks the billing resolver (#180), so a namespace in a grace period
+// It asks the billing resolver, so a namespace in a grace period
 // keeps its pre-downgrade entitlements. With no resolver wired it is free's
 // entitlements, not read.
 //
@@ -82,9 +82,9 @@ func (s *Server) entitlementsForDisplay(ctx context.Context, ns string) (plans.E
 // ns is the namespace the refusal is about and feature is the gate that fired.
 // Both ride the upgrade URL as query params (plans.UpgradeURL) so /buy can
 // preselect the right namespace and lead with the right next step instead of
-// showing a bare Pro purchase form to someone whose namespace is already paid
-// (#224). The "feature" detail keeps its own copy of the gate name because API
-// clients already route on that field; the URL param is additive.
+// showing a bare Pro purchase form to someone whose namespace is already
+// paid. The "feature" detail keeps its own copy of the gate name because
+// API clients already route on that field; the URL param is additive.
 func writePlanRequired(w http.ResponseWriter, ns string, feature plans.Feature, msg string) {
 	writeErrDetails(w, http.StatusPaymentRequired, "plan_required", msg, planRequiredDetails(ns, feature))
 }
@@ -114,7 +114,7 @@ const fairUseRemedy = "email " + plans.ContactEmail + " to raise the limit"
 
 // memberCounter is this server's namespace member counter. The value is
 // rebuilt per call because it is nothing but its dependencies: the counter
-// holds no state and no cache (#237), so there is nothing to keep alive
+// holds no state and no cache, so there is nothing to keep alive
 // between calls.
 func (s *Server) memberCounter() members.Counter {
 	return members.Counter{
@@ -267,7 +267,7 @@ func (s *Server) SeatQuotaExceededFunc() func(ctx context.Context, ns string) bo
 // public repo occupies the same volume as a private one.
 //
 // This runs on every git push via NamespaceWritable, so it reads the sizes
-// the git side reports (#303), falling back for a repo with no report to the
+// the git side reports, falling back for a repo with no report to the
 // counter's TTL cache (and the per-repo cache under it, which pushes already
 // invalidate). An incomplete measurement returns 0 — the fail-open answer at
 // this seam: the only consumer is the read-only downgrade, and a failed
@@ -304,8 +304,8 @@ func (s *Server) namespaceReadOnlyReason(ctx context.Context, ns string) *billin
 // pattern as SeatQuotaExceededFunc, so it can be wired before WithPlans runs.
 //
 // The UI seam takes the REASON rather than the bool NamespaceWritable
-// returns (#229): the banner has to name which quota was hit and by how
-// much, and a bool cannot carry that. Nil still means writable, so the
+// returns: the banner has to name which quota was hit and by how much, and
+// a bool cannot carry that. Nil still means writable, so the
 // caller's branch reads the same as before.
 func (s *Server) NamespaceReadOnlyReasonFunc() func(ctx context.Context, ns string) *billing.ReadOnlyReason {
 	return s.namespaceReadOnlyReason
@@ -396,10 +396,10 @@ func (s *Server) captureReadOnlyRejection(r *http.Request, ns string, reason *bi
 	}
 	props := map[string]any{"namespace_kind": s.namespaceKind(r.Context(), ns)}
 	if reason != nil {
-		// Which limit produced the freeze. Since #223 only the storage pool
-		// can, so this is "storage" on every event today. It is still
-		// recorded rather than assumed, so the funnel keeps working if a
-		// future limit ever freezes a namespace and so a nil reason stays
+		// Which limit produced the freeze. Only the storage pool can, so
+		// this is "storage" on every event today. It is still recorded
+		// rather than assumed, so the funnel keeps working if a future
+		// limit ever freezes a namespace and so a nil reason stays
 		// distinguishable (no property at all). Count overages are refused
 		// at the action and never reach this event.
 		props["limit"] = string(reason.Limit)

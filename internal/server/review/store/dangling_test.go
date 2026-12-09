@@ -41,7 +41,7 @@ func realCommit(t *testing.T, bare, marker string) string {
 
 // plantLooseRef writes ref as a loose file, which is the only way to point a
 // ref at an object the repository does not have: update-ref refuses. It is
-// what the pre-#263 hook did from inside the quarantine, and what a killed
+// what the old pre-receive hook did from inside the quarantine, and what a killed
 // push left behind.
 func plantLooseRef(t *testing.T, bare, ref, sha string) {
 	t.Helper()
@@ -93,7 +93,7 @@ func TestFindDanglingPatchsetsCleanRepo(t *testing.T) {
 	}
 }
 
-// TestFindDanglingPatchsetsShapes covers the three shapes #263 left behind:
+// TestFindDanglingPatchsetsShapes covers the three shapes a killed push left behind:
 // pin and row (the killed push as found), row only (an operator deleted the
 // pin by hand, as on R754), and pin only (the record was rewritten).
 func TestFindDanglingPatchsetsShapes(t *testing.T) {

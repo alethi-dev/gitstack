@@ -307,7 +307,7 @@ func TestProcessReviewPushInitial3Reviews(t *testing.T) {
 }
 
 // TestProcessReviewPushRejectsNonOpenReviewRows pins the content-level
-// validation from issue #167: a pushed manifest row referencing an abandoned
+// validation: a pushed manifest row referencing an abandoned
 // or landed review is rejected with an actionable error naming the review and
 // suggesting gs sync, before any patchset is allocated. A row with no meta
 // record (fresh carve, first push) must not trip the check.
@@ -366,7 +366,7 @@ func TestProcessReviewPushRejectsNonOpenReviewRows(t *testing.T) {
 	}
 }
 
-// TestProcessReviewPushRejectsDroppedOpenRows pins issue #301's guard: a push
+// TestProcessReviewPushRejectsDroppedOpenRows pins the dropped-row guard: a push
 // whose manifest leaves out a review the replaced manifest listed is refused
 // while that review is open (it would stay open with no row, a stray), and
 // accepted once the review is closed, which is how abandon, fold and land
@@ -571,7 +571,7 @@ func TestProcessReviewPushManifestStructuralInvalid(t *testing.T) {
 }
 
 // TestProcessReviewPushReportsResolveOutcomes pins the structured resolve
-// outcome lines (issue #169): a manifest-borne resolve that succeeds emits
+// outcome lines: a manifest-borne resolve that succeeds emits
 // `gs-resolved <id>`, a failing one emits `gs-resolve-failed <id> <reason>`
 // without rejecting the push, and the resolved thread actually carries a
 // thread_resolved op afterwards.
@@ -624,7 +624,7 @@ func TestProcessReviewPushReportsResolveOutcomes(t *testing.T) {
 }
 
 // TestProcessReviewPushResolveRejectsForgedLine pins the emission gate for
-// client-controlled resolve ids (issue #169 follow-up): a non-ULID id — here
+// client-controlled resolve ids: a non-ULID id — here
 // one carrying an embedded newline that tries to forge a `remote: gs-resolved`
 // line — must be reported as gs-resolve-failed with the id sanitized, and must
 // never produce a gs-resolved line.
@@ -885,7 +885,7 @@ func TestProcessReviewPushReportsContention(t *testing.T) {
 	}
 }
 
-// TestValidateReviewPushWritesNothing pins the #263 invariant: pre-receive's
+// TestValidateReviewPushWritesNothing pins the write-nothing invariant: pre-receive's
 // half of a review push leaves no durable trace. A receive-pack killed after
 // the hook returned 0 must leave no pin, no review record, no push id and
 // no resolve behind, so nothing can point at objects the server never

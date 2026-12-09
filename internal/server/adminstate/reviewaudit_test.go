@@ -16,7 +16,7 @@ import (
 const testSHA = "0123456789abcdef0123456789abcdef01234567"
 
 // plantReview writes a review record straight into the bare repo, bypassing
-// SaveReview's validation, the way a --mirror import before #253 did.
+// SaveReview's validation, the way an older --mirror import did.
 func plantReview(t *testing.T, bare, id, baseSHA string) {
 	t.Helper()
 	ctx := context.Background()

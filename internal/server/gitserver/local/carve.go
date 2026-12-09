@@ -101,7 +101,7 @@ func carveLocked(ctx context.Context, bare string, h *store.Handle, req gitserve
 			return unitStep("compact_positions", err)
 		}
 		// The new review goes on top of the stack. Strays (open reviews whose
-		// manifest row a push dropped, issue #301) hold no position, so they
+		// manifest row a push dropped) hold no position, so they
 		// never push it up.
 		position, err := store.NextOpenPositionIn(ctx, w, rows, repoQual, req.Branch)
 		if err != nil {

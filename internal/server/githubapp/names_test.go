@@ -65,7 +65,7 @@ func TestValidRepoName(t *testing.T) {
 	}
 }
 
-// TestLocalProviderRejectsPathEscapes covers #260: every local-provider
+// TestLocalProviderRejectsPathEscapes: every local-provider
 // entry point that turns owner/repo into a filesystem path must refuse a
 // pair that could leave the provider root, before touching the disk.
 func TestLocalProviderRejectsPathEscapes(t *testing.T) {

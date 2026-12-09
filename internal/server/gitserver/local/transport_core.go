@@ -247,7 +247,7 @@ func leaseHooks(ctx context.Context, opts gitcmd.Options) gitcmd.Options {
 // advertiseReceivePackUnderCore is AdvertiseRefs for a push under the
 // storage core: the refs of the repo's cache, synced to the truth, so the
 // client's push starts from the truth's values. It first looks, in a read
-// view, for dangling patchset pins (issue #266), which receive-pack's
+// view, for dangling patchset pins, which receive-pack's
 // connectivity check would refuse the push on before any hook could
 // repair them. The pins are hidden from the push (receivePackHideConfig),
 // but git 2.39's check walks hidden refs too (gitbehavior's

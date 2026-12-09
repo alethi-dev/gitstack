@@ -16,8 +16,8 @@ import (
 // --- normalizeSliceDiff unit tests -------------------------------------------
 
 func TestNormalizeSliceDiffHunkOffsetShift(t *testing.T) {
-	// Identical patch content applied at different absolute offsets (the #246
-	// shape: a lower review inserted lines above this slice's hunk) must
+	// Identical patch content applied at different absolute offsets (a lower
+	// review inserted lines above this slice's hunk) must
 	// normalize equal. Section headings after the second @@ differ too.
 	oldDiff := "diff --git a/f.go b/f.go\n" +
 		"index 1111111..2222222 100644\n" +
@@ -109,7 +109,7 @@ func TestNormalizeSliceDiffContentAndModeLinesUntouched(t *testing.T) {
 	}
 }
 
-// --- real-git Classify regression tests (issue #246) -------------------------
+// --- real-git Classify regression tests -------------------------------------
 
 func writeWorkFile(t *testing.T, tr *testRepo, name string, content []byte) {
 	t.Helper()
@@ -147,8 +147,8 @@ func rawGitDiff(t *testing.T, tr *testRepo, base, tip string) []byte {
 	return out
 }
 
-// TestClassifyRebaseShiftedHunksRealGit is the regression test for issue
-// #246: a lower review's amend inserts lines above this slice's hunk, the
+// TestClassifyRebaseShiftedHunksRealGit is a regression test: a lower
+// review's amend inserts lines above this slice's hunk, the
 // slice rebases cleanly with byte-identical patch content, but the raw diff
 // bytes differ in index blob SHAs and @@ start offsets. Classify must call
 // this a rebase so LGTMs stick.
@@ -197,7 +197,7 @@ func TestClassifyRebaseShiftedHunksRealGit(t *testing.T) {
 		t.Fatal(err)
 	}
 	if k != store.PatchsetKindRebase {
-		t.Errorf("kind = %s, want rebase (issue #246: content-identical slice after clean rebase)", k)
+		t.Errorf("kind = %s, want rebase (content-identical slice after clean rebase)", k)
 	}
 }
 

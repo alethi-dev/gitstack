@@ -12,7 +12,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
 )
 
-// TestCacheTTLAndInvalidate is the #197 repo-size cache test, moved here with
+// TestCacheTTLAndInvalidate is the repo-size cache test, moved here with
 // the code it covers: the measurement is a full repo walk, so it is cached
 // (the walk otherwise ran unthrottled on every advertise and RPC). Within the
 // TTL the cached reading is returned; Invalidate (what handleRPC does after a
@@ -106,7 +106,7 @@ func TestNamespaceDirOfPath(t *testing.T) {
 	}
 }
 
-// THE #231 TEST, repo level. An Invalidate that lands between a
+// THE GENERATION-GUARD TEST, repo level. An Invalidate that lands between a
 // measurement's start and its cache write must win: the put is dropped, the
 // cache holds NOTHING afterwards, and the next reader re-measures. Without
 // the generation guard the older walk's number overwrites the invalidation
@@ -147,7 +147,7 @@ func TestInvalidateMidMeasurementDropsRepoPut(t *testing.T) {
 
 // hookedRepos runs onList inside the rollup, after the namespace generation
 // is captured and before any measuring happens — the deterministic
-// interleave point for the namespace-level #231 test.
+// interleave point for the namespace-level generation-guard test.
 type hookedRepos struct {
 	fakeRepos
 	calls  atomic.Int64
@@ -162,12 +162,12 @@ func (r *hookedRepos) ListByNamespace(ctx context.Context, ns string) ([]registr
 	return r.fakeRepos.ListByNamespace(ctx, ns)
 }
 
-// THE #231 TEST, namespace level. Same invariant as the repo level, driven
-// through the real rollup path: singleflight, detached walk context, and the
-// registry read all sit between the generation capture and the put, and the
-// invalidation lands inside that window. This is the shape Forget alone
-// cannot close — the forgotten flight still finishes and still attempts its
-// put; the generation is what keeps that put out of the map.
+// THE GENERATION-GUARD TEST, namespace level. Same invariant as the repo
+// level, driven through the real rollup path: singleflight, detached walk
+// context, and the registry read all sit between the generation capture and
+// the put, and the invalidation lands inside that window. This is the shape
+// Forget alone cannot close — the forgotten flight still finishes and still
+// attempts its put; the generation is what keeps that put out of the map.
 func TestInvalidateMidRollupDropsNamespacePut(t *testing.T) {
 	root := t.TempDir()
 	dir := makeRepo(t, root, "alice", "demo", 1000)

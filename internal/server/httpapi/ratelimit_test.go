@@ -274,7 +274,7 @@ func TestAuthRateLimitPrivatePeerCannotForgeItsKey(t *testing.T) {
 
 // TestOAuthCallbackRateLimited429: the callback is the endpoint that
 // actually upserts accounts and mints sessions, so it carries the same
-// per-IP bound as start (#201) — on its own bucket, so a callback flood
+// per-IP bound as start — on its own bucket, so a callback flood
 // neither consumes nor depends on start's budget.
 func TestOAuthCallbackRateLimited429(t *testing.T) {
 	t.Parallel()

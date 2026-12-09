@@ -102,7 +102,7 @@ func TestCollabGrantAndRevokeTakeEffectAtOnce(t *testing.T) {
 }
 
 // Who may change grants: repo admins (the owner, a site admin), never a
-// stranger, who cannot even see the private repo (#254). The repo's owner
+// stranger, who cannot even see the private repo. The repo's owner
 // holds every role and cannot be granted one.
 func TestCollabAddPermissions(t *testing.T) {
 	t.Parallel()

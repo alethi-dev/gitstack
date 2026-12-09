@@ -588,8 +588,8 @@ func landCapabilityForStack(
 
 // stackMembers narrows siblings to the reviews the branch manifest lists, the
 // stack the land path plans from (store.OpenStack). An open review without a
-// row, a stray a push left behind or a carve awaiting its first push (issue
-// #301), must not gate the stack's land, join it, or be offered for a fold.
+// row, a stray a push left behind or a carve awaiting its first push,
+// must not gate the stack's land, join it, or be offered for a fold.
 // inStack reports whether rev holds a row. Without a manifest every sibling
 // is in the stack, the land path's rule for such a branch.
 func stackMembers(rev *store.Review, siblings []*store.Review, m *manifest.Manifest) (members []*store.Review, inStack bool) {

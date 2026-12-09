@@ -19,7 +19,7 @@ var ErrNotAllowed = errors.New("not on allowlist")
 
 // ErrServerFull is returned by Gate.Decide when the mode would admit the new
 // user but the server has reached its configured user cap
-// (GITSTACK_SIGNUP_USER_CAP, #249). Distinct from ErrSignupClosed so the
+// (GITSTACK_SIGNUP_USER_CAP). Distinct from ErrSignupClosed so the
 // login page can pitch the waitlist as "at capacity" rather than "not
 // accepting signups".
 var ErrServerFull = errors.New("server at user cap")
@@ -49,7 +49,7 @@ type Gate struct {
 	Mode      string   // "" | "open" | "allowlist" | "closed". "" is treated as "open".
 	Allowlist []string // GitHub logins; compared lowercased.
 
-	// Full reports the server has reached its configured user cap (#249),
+	// Full reports the server has reached its configured user cap,
 	// computed per request from a cached user count; always false when no
 	// cap is configured. A full server refuses signups the mode would
 	// otherwise admit, open and allowlist alike: the cap bounds total
@@ -61,7 +61,7 @@ type Gate struct {
 }
 
 // OpenMode reports whether the mode admits any new user: "open", or ""
-// which Decide treats as open. The account-creation throttle (#201)
+// which Decide treats as open. The account-creation throttle
 // applies only in this posture; closed and allowlist admissions are
 // operator-bounded already.
 func (g Gate) OpenMode() bool {

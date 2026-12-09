@@ -66,7 +66,7 @@ func ValidateRepoRef(owner, name string) error {
 // against GitHub's naming rules and then asserts the absolute result still
 // sits below the root with a separator boundary, mirroring repo.Path, so a
 // request-supplied ".." or absolute segment can never point clone --mirror
-// at an arbitrary repository on disk (#260).
+// at an arbitrary repository on disk.
 func (p *localProvider) repoPath(owner, name string) (string, error) {
 	if err := ValidateRepoRef(owner, name); err != nil {
 		return "", err

@@ -212,7 +212,7 @@ func runStoreContract(t *testing.T, newStore func(t *testing.T) Store) {
 			t.Fatalf("Create: %v", err)
 		}
 		// A failure on main followed by a success on another ref must not
-		// clear main's failure (#151: the repo-level slot masked this).
+		// clear main's failure (the repo-level slot masked this).
 		if err := s.SetGitHubMirrorRefStatus(context.Background(), "alice", "site", "refs/heads/main", "aaa", "2026-07-14T00:00:00Z", "push rejected"); err != nil {
 			t.Fatalf("Set(main failure): %v", err)
 		}

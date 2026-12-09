@@ -52,8 +52,8 @@ func (s *Server) reviewAuditor(ctx context.Context, repo gitserver.RepoID) (*sto
 // handleAdminReviewAudit serves GET /api/v1/admin/repos/{ns}/{name}/review-audit,
 // the read-only listing of review records the store refuses to load (and
 // any foreign refs) in one repo. It is how an operator sees what a repo
-// imported before #253 was left holding, since every other read path on
-// such a repo fails closed.
+// imported before imports validated review records was left holding, since
+// every other read path on such a repo fails closed.
 func (s *Server) handleAdminReviewAudit(w http.ResponseWriter, r *http.Request) {
 	rep, err := s.AdminReviewAudit(r.Context(), chi.URLParam(r, "ns"), chi.URLParam(r, "name"))
 	if err != nil {

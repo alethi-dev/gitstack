@@ -12,7 +12,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/ttlstore"
 )
 
-// Per-IP rate limiting for the public authentication surfaces (#135, #201):
+// Per-IP rate limiting for the public authentication surfaces:
 // POST /api/v1/auth/cli/begin, POST /api/v1/auth/cli/claim,
 // GET /auth/github/start, and GET /auth/github/callback are all reachable
 // without credentials, so they need an application-level request-rate

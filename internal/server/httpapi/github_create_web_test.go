@@ -39,7 +39,7 @@ func assertNotCreated(t *testing.T, srv *Server, upstreamRoot, ns, owner, name s
 	}
 }
 
-// With the create/import pool full (#199), the form is turned away before
+// With the create/import pool full, the form is turned away before
 // any GitHub-side work, so no GitHub repo is orphaned.
 func TestWebGitHubCreateRefusedWhenPoolFull(t *testing.T) {
 	t.Parallel()

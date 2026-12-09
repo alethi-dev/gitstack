@@ -18,7 +18,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
 )
 
-// The reconcile backstop must also retry failing mirror pushes (#248): a
+// The reconcile backstop must also retry failing mirror pushes: a
 // transient push failure leaves a failing per-ref row that nothing else
 // re-attempts, so the poll re-enqueues it and the mirror converges without a
 // manual resync.

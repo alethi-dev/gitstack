@@ -46,7 +46,7 @@ func (s *Server) handleAdminSetPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	// The manual plan-write seam: drop the cached API rate budget so a
 	// comped (or fraud-frozen) account runs at its new tier on its next
-	// request rather than after the cache TTL (#244).
+	// request rather than after the cache TTL.
 	s.apiEntCache.Invalidate(owner.Handle)
 	s.recordAudit(r.Context(), "plan.set", "namespace", owner.Handle, map[string]any{"tier": req.Tier, "namespace": ns})
 	writeJSON(w, http.StatusOK, planPayload(ns, owner, tier))

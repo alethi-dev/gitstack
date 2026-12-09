@@ -15,7 +15,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/billing"
 )
 
-// Operator tooling for money (#189): "what does GitStack think, does it
+// Operator tooling for money: "what does GitStack think, does it
 // match Stripe, and where do I click in Stripe to act". Money mutations
 // themselves (refunds, comps, cancellations) never happen here -- they
 // happen in the Stripe dashboard, or via `gsadmin plan set` for comps.
@@ -139,7 +139,7 @@ func (s *Server) handleAdminGetBilling(w http.ResponseWriter, r *http.Request) {
 // seatsForOwner is the namespace's current member count: a seat is a
 // distinct org member, and a personal namespace is one seat -- same
 // convention as BillingState (billing_portal.go). Surfaces CountByOrg's
-// error (#203) rather than folding a read failure into a display 0; the
+// error rather than folding a read failure into a display 0; the
 // caller logs and degrades, this being a diagnostic read, not a billing
 // write.
 func (s *Server) seatsForOwner(ctx context.Context, owner plans.Owner) (int, error) {

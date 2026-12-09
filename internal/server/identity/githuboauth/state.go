@@ -16,7 +16,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/ttlstore"
 )
 
-// MaxPending bounds the store globally (#135). /auth/github/start
+// MaxPending bounds the store globally. /auth/github/start
 // is unauthenticated, so without a cap a request flood grows the map for
 // the life of the process. Full ⇒ Put returns ErrStoreFull rather than
 // evicting: eviction on a public endpoint would let a flood cancel

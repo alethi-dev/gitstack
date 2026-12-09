@@ -213,7 +213,7 @@ func (s *Server) handleRepoCommit(w http.ResponseWriter, r *http.Request) {
 	name, email := users.ResolveCommitIdentity(r.Context(), s.users, ctxUser(r), s.cfg.NoreplyHost())
 	// Whatever the outcome, the attempt may have written into the repo
 	// (a refused commit's quarantine, a kept review record): the next
-	// admission re-measures it (#197).
+	// admission re-measures it.
 	defer s.storageCounter().Invalidate(ns, repoRec.Name)
 	res, err := s.gitStacks().CommitFiles(r.Context(), gitserver.CommitFilesRequest{
 		Repo:          repoID(repoRec),

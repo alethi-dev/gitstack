@@ -1,13 +1,14 @@
 package httpapi
 
-// The namespace COUNT figures the console settings pages render (#241).
+// The namespace COUNT figures the console settings pages render.
 //
-// #223 split the read-only response by limit type: a count overage no longer
-// freezes a namespace, it refuses only the offending action. That removed a
-// banner that was lying, and left nothing in its place -- a namespace at its
-// repo or member ceiling learned about it by trying to create a repo or add a
-// member and getting a 402. This is the passive surface that fills the gap,
-// built the same way the storage row was (storage_usage.go).
+// Splitting the read-only response by limit type meant a count overage no
+// longer freezes a namespace, it refuses only the offending action. That
+// removed a banner that was lying, and left nothing in its place -- a
+// namespace at its repo or member ceiling learned about it by trying to
+// create a repo or add a member and getting a 402. This is the passive
+// surface that fills the gap, built the same way the storage row was
+// (storage_usage.go).
 //
 // ONE RULE GOVERNS EVERY RAIL HERE: a row inherits the gate's COUNT and
 // never the gate's error policy. A gate may answer an unreadable read with

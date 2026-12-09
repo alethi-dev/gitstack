@@ -78,7 +78,7 @@ func acceptInvite(t *testing.T, svc *Service, inviter *users.User, redeemedBy st
 	}
 }
 
-// TestStatsMultiLevelTree covers the #172 acceptance tree: root invited A
+// TestStatsMultiLevelTree covers an acceptance tree: root invited A
 // and B, A invited C — root sees direct 2/2 and a transitive count of 3 —
 // plus non-accepted invites excluded from accepted counts, leaf and
 // zero-invite users seeing zeros, and a user outside any tree.
@@ -259,7 +259,7 @@ func TestCreateRejectsLongLabelAndDisabledInviter(t *testing.T) {
 	}
 }
 
-// TestCreateWithoutEmailIsLinkOnly covers link-first invites (#176): the
+// TestCreateWithoutEmailIsLinkOnly covers link-first invites: the
 // email is optional, an all-whitespace address normalizes to empty, and the
 // resulting row is a normal claimable pending invite with delivery 'none'.
 func TestCreateWithoutEmailIsLinkOnly(t *testing.T) {

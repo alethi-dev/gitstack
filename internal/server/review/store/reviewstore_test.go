@@ -111,7 +111,7 @@ func TestLoadNotFound(t *testing.T) {
 	}
 }
 
-// TestLoadMalformedIDIsNotFound pins #294: a malformed id names no review, so
+// TestLoadMalformedIDIsNotFound: a malformed id names no review, so
 // it classifies as ErrNotFound (a caller's 404) rather than an opaque error
 // that surfaces as a 500.
 func TestLoadMalformedIDIsNotFound(t *testing.T) {

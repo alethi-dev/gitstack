@@ -1,5 +1,5 @@
-// Package jobs runs the server's background jobs (#312,
-// docs/design/2026-09-30-scale-out.md). Every periodic loop goes through a
+// Package jobs runs the server's background jobs
+// (docs/design/2026-09-30-scale-out.md). Every periodic loop goes through a
 // Runner rather than its own ticker, and every job declares its Scope, so
 // that once there is more than one server each job runs in the right place:
 // a cluster job on one holder, a per-repo job next to the repos, a

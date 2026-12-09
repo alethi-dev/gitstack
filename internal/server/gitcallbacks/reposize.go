@@ -7,7 +7,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 )
 
-// repoSize records a size the git side reported (#303), or drops the row
+// repoSize records a size the git side reported, or drops the row
 // of a repo it removed. Storage quota reads these rows (account/storage).
 // No store wired means sizes are not kept and quota keeps measuring on
 // disk.

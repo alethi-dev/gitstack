@@ -11,7 +11,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 )
 
-// seedStrayAndStack seeds tester/demo for issue #301: main at a base commit,
+// seedStrayAndStack seeds tester/demo with a stray: main at a base commit,
 // and on feat two open, LGTM'd reviews branching from it (ids above what the
 // allocator hands out first). R11 is a stray, a
 // review pushed under an earlier stack whose manifest row a push dropped

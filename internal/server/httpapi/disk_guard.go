@@ -1,6 +1,6 @@
 package httpapi
 
-// Low-disk read-only degrade (#198). Every write to a repo runs in its
+// Low-disk read-only degrade. Every write to a repo runs in its
 // cache on the disk of the storage core's folder
 // (config.StorageConfig.CoreFolder); when that disk fills, pushes, lands
 // and imports fail with no warning. The diskGuard watches free space on
@@ -95,7 +95,7 @@ func (s *Server) storageWritable() bool {
 // canFit reports whether roughly n more bytes can land on the cache disk
 // without dropping free space below the low-water mark. Used to refuse a
 // GitHub import whose reported size clearly cannot fit before a byte of it
-// is cloned (#198). n <= 0 (size unknown) reports true, and a failed statfs
+// is cloned. n <= 0 (size unknown) reports true, and a failed statfs
 // fails open like low(): this is a best-effort early refusal, and the entry
 // low() check plus the in-flight clone watch still stand behind it.
 func (g *diskGuard) canFit(n int64) bool {

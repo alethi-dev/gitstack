@@ -148,7 +148,7 @@ func TestApplyLandTargetCI(t *testing.T) {
 	}
 }
 
-// TestLandCapabilityIgnoresStray pins issue #301 on the review page: an open
+// TestLandCapabilityIgnoresStray pins the stray rule on the review page: an open
 // review the branch manifest does not list (a stray) neither gates the
 // stack's land nor appears as a land target or fold partner, and the stray's
 // own page says it is not in the stack instead of offering a land the server

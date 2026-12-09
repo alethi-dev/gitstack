@@ -11,7 +11,7 @@ import (
 	"github.com/alethi-dev/gitstack/ui/cspnonce"
 )
 
-// securityHeadersWith is the centralized browser security-header policy (#140).
+// securityHeadersWith is the centralized browser security-header policy.
 // Every response gets sniffing/referrer/permissions hardening; HTML routes get
 // a strict nonce-based CSP and machine routes (JSON API, git smart-HTTP,
 // webhooks) get a deny-everything CSP. Handlers that need a *different* policy

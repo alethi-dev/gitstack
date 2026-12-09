@@ -20,7 +20,7 @@ const (
 	// same rule LoadReview and ListReviews enforce.
 	AuditKindValidation = "validation"
 	// AuditKindPin: a patchset pin, or a patchset row on an otherwise valid
-	// record, names a tip object the repository does not have (issue #263).
+	// record, names a tip object the repository does not have.
 	// The record loads, so nothing else reports it, but the pin refuses
 	// every push to the repository and the row breaks the review's
 	// historical patchset views. See FindDanglingPatchsets.
@@ -39,7 +39,7 @@ const (
 	// AuditKindManifest: a live branch's manifest and the records disagree:
 	// a row naming a review with no record or with another branch, an open
 	// review whose latest patchset is not the row's tip, an open review on
-	// the branch the manifest does not list (a #301 stray), or a manifest
+	// the branch the manifest does not list (a stray), or a manifest
 	// that does not parse. An open review with no patchset (a carve not yet
 	// pushed) is not one.
 	AuditKindManifest = "manifest"
@@ -90,7 +90,7 @@ type AuditReport struct {
 	Invalid []AuditFinding `json:"invalid"`
 	// ForeignRefs lists every ref outside the namespaces this forge owns
 	// (refs/heads, refs/tags, refs/gitstack, refs/reviews, refs/for), such
-	// as refs/pull/* left behind by an import that predates #253. They are
+	// as refs/pull/* left behind by an older import. They are
 	// informational: the review store never reads them, and whether they
 	// should go is an operator's call.
 	ForeignRefs []string `json:"foreign_refs"`
@@ -142,7 +142,7 @@ func isNativeRef(ref string) bool {
 // patchset whose tip object is missing (FindDanglingPatchsets) and every
 // ref of the repo at bare outside the forge's own namespaces, and the
 // drift between the records and git (auditDrift). It is the read side of PruneInvalidReviews and the only way
-// to see what a repo imported before #253 was left holding: ListReviews on
+// to see what an older import left a repo holding: ListReviews on
 // such a repo fails closed, which is precisely what makes the bad records
 // invisible to every other read path.
 func AuditReviews(ctx context.Context, h *Handle, bare string) (*AuditReport, error) {

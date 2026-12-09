@@ -21,7 +21,7 @@ import (
 // health endpoint ever returns. Raw driver errors and filesystem/socket
 // paths stay in the structured server log (and the authenticated
 // /api/v1/admin/status surface) — the public probe is anonymous, so it must
-// not leak internal layout (#143).
+// not leak internal layout.
 const healthUnavailableReason = "component unavailable"
 
 // healthPath is the public health check and readyPath the ready check, the
@@ -81,7 +81,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	// request gets a 503, and this check still answers 200 so the platform
 	// keeps the server rather than restart it into the same wait. It says
 	// which boot step the gate waits on and since when; the step's error
-	// stays in the log, since this probe is public (#143). The database is
+	// stays in the log, since this probe is public. The database is
 	// not probed while the gate waits on it.
 	gateClosed := false
 	if s.ready != nil {
@@ -128,9 +128,9 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 			out["hooks"] = "ok"
 		}
 	}
-	// The cache disk's usage (#198): reported on the public probe so an
+	// The cache disk's usage: reported on the public probe so an
 	// external uptime check or platform alert can fire BEFORE it fills. Bare
-	// numbers only, no paths (#143). "low" means the free-space low-water
+	// numbers only, no paths. "low" means the free-space low-water
 	// mark tripped and writes are refused; it deliberately does NOT flip the
 	// probe to 503, because the server still serves every read and a
 	// platform restart cannot free disk space.

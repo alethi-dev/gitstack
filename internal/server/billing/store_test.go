@@ -324,7 +324,7 @@ func TestEventReplay(t *testing.T) {
 // TestEventProcessed exercises the three states the webhook handler needs to
 // distinguish: unknown, successfully processed (true replay), and received
 // but not (yet) successfully processed -- a retry worth reprocessing rather
-// than a fake no-op 200 (#182).
+// than a fake no-op 200.
 func TestEventProcessed(t *testing.T) {
 	ctx := context.Background()
 	store := billing.NewStore(dbtest.Open(t))

@@ -118,7 +118,7 @@ func TestDiffContext_BlockMode(t *testing.T) {
 	// the block does not reach into the requested range 1-2 and the gap holds
 	// no block of its own (package clause + blank line), so block mode
 	// degrades to the full requested reveal with block=false — never an empty
-	// no-op (issue #129).
+	// no-op.
 	url := fmt.Sprintf("%s/api/v1/repos/tester/demo/diff-context?path=multi_hunk.go&sha=%s&start=1&end=2&mode=block&anchor=3",
 		ts.URL, fx.Patchset2TipSHA)
 	res := authedGet(t, url)

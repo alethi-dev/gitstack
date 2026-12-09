@@ -20,7 +20,7 @@ import (
 const auditTestSHA = "0123456789abcdef0123456789abcdef01234567"
 
 // plantReviewRecord writes a review record into the repo behind the admin
-// fixture without SaveReview's validation, as a pre-#253 import did, as a
+// fixture without SaveReview's validation, as an older import did, as a
 // row. Returns its version.
 func plantReviewRecord(t *testing.T, repoRoot, id, baseSHA string) string {
 	t.Helper()

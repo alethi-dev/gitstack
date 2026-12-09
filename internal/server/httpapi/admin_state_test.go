@@ -159,7 +159,7 @@ func TestAdminStatusIncludesDiskAndRuntime(t *testing.T) {
 }
 
 // TestAdminStatusIncludesReconcileAndQuota asserts the reconcile-backstop timing
-// and GitHub-quota fields (#200) are surfaced. No cycle has run in this fixture,
+// and GitHub-quota fields are surfaced. No cycle has run in this fixture,
 // so the counters are zero and the budget is unknown (-1).
 func TestAdminStatusIncludesReconcileAndQuota(t *testing.T) {
 	t.Parallel()

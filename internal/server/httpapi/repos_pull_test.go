@@ -120,7 +120,7 @@ func newBranchSyncFixture(t *testing.T) (s *Server, rec registry.Repo, gsBare, g
 }
 
 // TestRepoPullOverSizeCapRefused: the explicit repair pull (POST .../pull)
-// refuses at the per-repo size cap the same way a push does (#197).
+// refuses at the per-repo size cap the same way a push does.
 // PullFromGitHub's git fetch writes objects into the bare repo even for a
 // dry run (only the ref update is skipped), so both modes must refuse
 // up front rather than only the real sync.
@@ -163,7 +163,7 @@ func TestRepoPullOverSizeCapRefused(t *testing.T) {
 }
 
 // TestPullDefaultBranchSkipsRepoOverSizeCap: the push-webhook fast path's
-// background sync (#197) must skip a repo already at its size cap instead of
+// background sync must skip a repo already at its size cap instead of
 // growing it further, and must not error (best-effort: the next webhook or
 // reconcile cycle retries once the cap is raised or the repo shrinks). GitHub's
 // main is advanced ahead of local first, so a real (non-skipped) sync would
@@ -254,7 +254,7 @@ func TestReconcilePollChecksOnlyBranchesOnGitHub(t *testing.T) {
 }
 
 // TestReconcilePollSkipsRepoOverSizeCap: the same reconcile poll backstop
-// (#197) must skip a repo already at its size cap, so a repo sitting at the
+// must skip a repo already at its size cap, so a repo sitting at the
 // cap does not keep re-growing on every 15-minute cycle. Reuses the
 // gitstack#152 fixture above: with the cap engaged, "feature" must stay
 // absent from the local mirror instead of being synced in.
@@ -281,7 +281,7 @@ func TestReconcilePollSkipsRepoOverSizeCap(t *testing.T) {
 // TestRepoPullLowDiskRefused: the explicit repair pull (POST .../pull)
 // writes fetched objects into the bare repo like a push, so while the
 // volume is below the free-space low-water mark it returns the same
-// storage_readonly refusal as every other write path (#198).
+// storage_readonly refusal as every other write path.
 func TestRepoPullLowDiskRefused(t *testing.T) {
 	t.Parallel()
 	ts, srv := newTestServer(t)
@@ -313,7 +313,7 @@ func TestRepoPullLowDiskRefused(t *testing.T) {
 
 // TestPullDefaultBranchSkipsOnLowDisk: the push-webhook fast path's
 // background sync must skip while the volume is below the low-water mark
-// (#198) instead of writing fetched objects into it, and must not error
+// instead of writing fetched objects into it, and must not error
 // (best-effort: the next webhook or reconcile cycle retries once space
 // frees). GitHub's main is advanced ahead of local first, so a real sync
 // would fast-forward local main; an unchanged ref proves the skip.
@@ -342,7 +342,7 @@ func TestPullDefaultBranchSkipsOnLowDisk(t *testing.T) {
 }
 
 // TestReconcilePollSkipsOnLowDisk: the reconcile poll's branch-sync backstop
-// must also skip while the volume is below the mark (#198), so the
+// must also skip while the volume is below the mark, so the
 // 15-minute cycle does not keep writing into a nearly full volume. With the
 // guard tripped, "feature" must stay absent from the local mirror.
 func TestReconcilePollSkipsOnLowDisk(t *testing.T) {

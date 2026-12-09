@@ -15,7 +15,7 @@ import (
 	gsrepo "github.com/alethi-dev/gitstack/internal/server/repos/repo"
 )
 
-// WithRepoSizes wires the table of repo sizes the git side reports (#303).
+// WithRepoSizes wires the table of repo sizes the git side reports.
 // The server's own git side (the one New builds, for servers wired without
 // the shared one) reports into it.
 func (s *Server) WithRepoSizes(st *reposizes.Store) { s.sizeReports = st }
@@ -33,7 +33,7 @@ func (p sizePublisher) Publish(ctx context.Context, ev gitserver.Event) error {
 }
 
 // StartSizeBackfill asks the git side, once and in the background, to
-// measure every registered repo it has never reported (#303): the repos
+// measure every registered repo it has never reported: the repos
 // that predate the sizes table, or whose report was lost. Until a repo is
 // reported, the quota readers measure it on disk exactly as before, so the
 // backfill changes no number; it only moves those repos off the walk.

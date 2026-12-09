@@ -77,7 +77,7 @@ func (s *Server) handleCLIBegin(w http.ResponseWriter, r *http.Request) {
 	id, userCode, err := s.cliHandshakes.Begin(r.Context(), body.CodeChallenge, body.DeviceName, clientIP(r),
 		clihandshake.BeginOptions{CodeOptional: old, Agent: body.Agent})
 	if errors.Is(err, clihandshake.ErrStoreFull) {
-		// Explicit overload response (#135): the pending map is at its
+		// Explicit overload response: the pending map is at its
 		// global cap. Rows expire on the janitor's TTL sweep, so the
 		// condition self-heals; tell the CLI when to come back.
 		w.Header().Set("Retry-After", "60")

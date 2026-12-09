@@ -26,7 +26,7 @@ const mirrorPushTimeout = 3 * time.Minute
 // mirrorRetryDelays is the in-queue retry schedule for a transiently failing
 // push: one entry per retry, slept before that attempt. GitHub returns
 // "Repository not found" for any flaky access to a private repo, so a one-shot
-// push cannot tell a blip from a revocation (#248); a couple of quick retries
+// push cannot tell a blip from a revocation; a couple of quick retries
 // absorb the blip before any failure is recorded, and a real outage or
 // revocation still fails (and shows) after the last attempt. Sleeping holds
 // only this repo's serialized queue, where coalescing keeps the backlog to at
@@ -93,7 +93,7 @@ func (t *PushTicket) Wait(ctx context.Context) (PushOutcome, bool) {
 // goroutine per ref update (the old design) made a stack land of N reviews
 // race N pushes of the same branch with N different point-in-time leases —
 // any out-of-order arrival was rejected `stale info` with no retry, leaving
-// the mirror silently behind (#151). The queue also coalesces pending updates
+// the mirror silently behind. The queue also coalesces pending updates
 // for the same ref, so a submit batch results in one mirror push (and one
 // mirror CI run) instead of N.
 //
@@ -118,7 +118,7 @@ type Mirror struct {
 	// Pending holds a PendingPush marker for each branch with a push queued
 	// or running, so a land can tell a push on its way from a mirror that is
 	// stuck. It is a ttlstore.Store so the markers can move to a shared
-	// backend with the rest of the cross-request state (#312). Nil: an
+	// backend with the rest of the cross-request state. Nil: an
 	// in-memory store, made on first use.
 	Pending ttlstore.Store[PendingPush]
 	// RetryDelays, when not nil, replaces mirrorRetryDelays for this
@@ -723,7 +723,7 @@ func (m *Mirror) RecordInSync(ctx context.Context, rec registry.Repo, tips map[s
 
 // RetryFailing re-enqueues a mirror push for every ref whose last recorded
 // outcome is a failure, so a transient push failure self-heals instead of
-// waiting for a manual resync (#248). Every retry is strict: it leases on the
+// waiting for a manual resync. Every retry is strict: it leases on the
 // tip last confirmed on GitHub (absent when none is known), so a genuine
 // revocation or a change made on GitHub keeps failing and the health surfaces
 // stay honest. A failing ref that no longer exists locally retries as a

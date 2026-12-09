@@ -46,7 +46,7 @@ func TestRepoCtxResolves(t *testing.T) {
 
 // TestRequirePermBlocksStranger: a stranger on a private repo is answered
 // like a missing repo (404, from repoCtx's read gate), never 403, so the
-// response does not confirm the repo exists (#254).
+// response does not confirm the repo exists.
 func TestRequirePermBlocksStranger(t *testing.T) {
 	t.Parallel()
 	alice := aliceUser()

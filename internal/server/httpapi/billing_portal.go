@@ -52,7 +52,7 @@ func (s *Server) NamespaceGrace(ctx context.Context, ns string) (inGrace bool, e
 	return true, eff.GraceEnds.Format(billingDateFormat)
 }
 
-// BillingState composes the effective-plan resolver (#180), the plans
+// BillingState composes the effective-plan resolver, the plans
 // store's managed_by, and the billing store's customer/subscription rows
 // into the SSR view model consumed by the settings billing pages. It never
 // calls Stripe -- portal sessions are created only by StartPortal in

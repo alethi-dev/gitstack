@@ -75,7 +75,7 @@ var ErrHandleCollision = errors.New("handle already belongs to a user")
 
 // ErrNamespaceOccupied is returned by EnsureOrg when the org login matches a
 // namespace that still holds repos but belongs to no user and no org — the
-// residue of a deleted account (#133). Claiming it would hand every synced
+// residue of a deleted account. Claiming it would hand every synced
 // org member namespace-keyed access to the leftover repos, so EnsureOrg
 // fails closed and the operator must delete or move the repos first.
 var ErrNamespaceOccupied = errors.New("namespace still holds repos from a deleted account")
@@ -196,7 +196,7 @@ func EnsureOrg(ctx context.Context, ons registry.OrgNamespaceStore, oms registry
 	// in the registry is a deleted account's residue. Refuse to claim it:
 	// authz keys org grants purely on the namespace string, so creating the
 	// org here would grant its members read+write — and the seeded owner
-	// admin — over the dead account's leftover repos (#133). A failed read
+	// admin — over the dead account's leftover repos. A failed read
 	// fails the claim too (fail closed): "could not check" must never pass
 	// for "no repos".
 	leftover, err := rps.ListByNamespace(ctx, handle)

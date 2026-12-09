@@ -217,7 +217,7 @@ func TestCLIHandshakeClaimHappyPathReturnsTokenAndUser(t *testing.T) {
 
 // TestCLIHandshakeBeginOverloadedReturns503AndRecovers proves the public
 // begin endpoint returns an explicit overload response at the store cap
-// (#135) and serves again once rows expire.
+// and serves again once rows expire.
 func TestCLIHandshakeBeginOverloadedReturns503AndRecovers(t *testing.T) {
 	t.Parallel()
 	srv := newTestServerWithSeed(t)

@@ -7,10 +7,10 @@ import (
 )
 
 // userCountTTL bounds how long a cached total-user count is served
-// before it is refetched. The count backs the signup user cap (#249) and
+// before it is refetched. The count backs the signup user cap and
 // the admin overview's signups-open flag, both of which tolerate a briefly
 // stale value: the cap can overshoot by at most the signups admitted in
-// one TTL window (itself bounded by the signup throttle, #201), and a
+// one TTL window (itself bounded by the signup throttle), and a
 // successful signup invalidates the cache anyway, so in practice the
 // stale window only matters when users are deleted.
 const userCountTTL = 30 * time.Second

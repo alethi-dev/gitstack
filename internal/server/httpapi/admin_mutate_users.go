@@ -70,7 +70,7 @@ func (s *Server) orgsForUserDelete(ctx context.Context, userULID string) (userDe
 // user merely imported into an org that stays are excluded on purpose: they
 // are governed by org membership, not by the importer's account.
 //
-// The read error is surfaced, never swallowed (#133): this backs deletion
+// The read error is surfaced, never swallowed: this backs deletion
 // safety gates, and an uncertain read treated as "no repos" would let the
 // delete proceed and orphan the namespace. Callers must abort on error.
 func (s *Server) reposForUserDelete(ctx context.Context, handle string, orgs userDeleteOrgs) ([]registry.Repo, error) {
@@ -293,7 +293,7 @@ func (s *Server) handleAdminUserLogout(w http.ResponseWriter, r *http.Request) {
 // handleAdminUserDelete serves DELETE /api/v1/admin/users/{handle} —
 // delete a user (audited), with the same self/last-admin protection.
 //
-// Repo disposition (#133): by default the delete is refused while the
+// Repo disposition: by default the delete is refused while the
 // handle's namespace still holds repos, so a freed handle can never carry
 // orphaned repos forward to a later claimant. Passing ?repos=delete opts
 // into the cascade: every repo under the namespace is removed (registry
@@ -341,7 +341,7 @@ func (s *Server) handleAdminUserDelete(w http.ResponseWriter, r *http.Request) {
 	// An org must keep an owner: refuse while the user is the only owner of
 	// an org that has other members. An org they are the only member of
 	// goes with them, its repos joining the personal ones.
-	// Refuse while the handle still owns repos (#133) unless the caller
+	// Refuse while the handle still owns repos unless the caller
 	// explicitly opted into the cascade: deleting the user row would orphan
 	// the repos under a freed handle that a later registrant — or a GitHub
 	// org claiming the namespace — could shadow. Keyed on target.Handle, the
@@ -358,7 +358,7 @@ func (s *Server) handleAdminUserDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	// Re-list AFTER revocation: the gate above ran while the target could
 	// still create repos, so a repo racing the delete would escape both the
-	// refusal and the cascade and end up orphaned — the exact #133 state.
+	// refusal and the cascade and end up orphaned anyway.
 	// With credentials gone the target cannot start new requests; only a
 	// request already in flight can still slip through, an accepted residual
 	// window of one request latency. If repos appeared and no cascade was

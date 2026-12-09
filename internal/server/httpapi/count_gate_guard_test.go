@@ -12,16 +12,17 @@ import (
 	"testing"
 )
 
-// TestCountGrowingCallSitesAreGated is the guard for #240: every write path
+// TestCountGrowingCallSitesAreGated is a guard test: every write path
 // that grows a capped count must call the gate for that count, and a new call
 // site fails here by default so a human has to either gate it or justify it in
 // the allowlist below.
 //
 // It exists because the count caps have no single chokepoint. Freezing used to
-// be one gate in billing.ReadOnlyReason; since #223 enforcement is spread
-// across repoQuotaExceeded, seatQuotaExceeded and collabQuotaExceeded, each
-// wired separately into the JSON API handlers and the SSR handlers. Today the
-// pairing is correct. This test is about keeping it correct.
+// be one gate in billing.ReadOnlyReason; now that a count overage refuses only
+// the offending action, enforcement is spread across repoQuotaExceeded,
+// seatQuotaExceeded and collabQuotaExceeded, each wired separately into the
+// JSON API handlers and the SSR handlers. Today the pairing is correct. This
+// test is about keeping it correct.
 //
 // WHAT IT CANNOT SEE. Read this before trusting it, because a guard test that
 // is over-trusted is worse than no guard test:
@@ -49,11 +50,12 @@ import (
 //     reachable from a user request, and gating it would delete the demo
 //     rather than enforce a cap.
 //
-// IT WOULD NOT HAVE CAUGHT #239, and that is the sharpest statement of its
-// limits. The member set grows when an owners.toml edit LANDS, which is not a
-// call to any of the functions below; it is a git ref moving. No amount of
-// call-site pairing finds a hole of that shape, which is why #239 has its own
-// behavioural test (land_member_gate_test.go) rather than being folded in here.
+// IT DOES NOT COVER THE MEMBER SET GROWING ON A LAND, and that is the sharpest
+// statement of its limits. The member set grows when an owners.toml edit
+// LANDS, which is not a call to any of the functions below; it is a git ref
+// moving. No amount of call-site pairing finds a hole of that shape, which is
+// why that case has its own behavioural test (land_member_gate_test.go)
+// rather than being folded in here.
 func TestCountGrowingCallSitesAreGated(t *testing.T) {
 	t.Parallel()
 	pkgs := map[string]string{

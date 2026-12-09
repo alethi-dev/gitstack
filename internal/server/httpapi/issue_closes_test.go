@@ -703,7 +703,7 @@ func TestStackFixesAbandonStrayDoesNotCloseReusedStack(t *testing.T) {
 }
 
 // TestStackFixesLandStrayDoesNotCloseReusedStack: the stray R2 is not in the
-// branch's stack, so landing it is refused (issue #301) and cannot count as
+// branch's stack, so landing it is refused and cannot count as
 // completing the new stack either.
 func TestStackFixesLandStrayDoesNotCloseReusedStack(t *testing.T) {
 	t.Parallel()

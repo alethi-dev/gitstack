@@ -83,7 +83,7 @@ func newMaterializeGateFixture(t *testing.T) (s *Server, m func(ctx context.Cont
 }
 
 // TestMaterializePRFetchSkipsRepoOverSizeCap: a PR webhook (or the backfill
-// poller) must not fetch objects into a repo already at its size cap (#197);
+// poller) must not fetch objects into a repo already at its size cap;
 // the other inbound fetch paths skip, and without this gate a PR head fetch
 // could pull arbitrarily large objects past the cap. Raising the cap must
 // unblock the same PR on the next cycle, proving the refusal is the gate and
@@ -122,8 +122,8 @@ func TestMaterializePRFetchSkipsRepoOverSizeCap(t *testing.T) {
 }
 
 // TestMaterializePRFetchSkipsOnLowDisk: the same gate must refuse the
-// PR-head fetch while the data volume is below its free-space low-water mark
-// (#198); without it, a PR webhook keeps writing fetched objects into a
+// PR-head fetch while the data volume is below its free-space low-water mark;
+// without it, a PR webhook keeps writing fetched objects into a
 // volume the rest of the server has already stopped writing to.
 func TestMaterializePRFetchSkipsOnLowDisk(t *testing.T) {
 	t.Parallel()

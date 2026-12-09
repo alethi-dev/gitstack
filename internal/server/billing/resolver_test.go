@@ -36,12 +36,12 @@ func (f *fakeState) PlanState(ctx context.Context, ns string) (PlanState, error)
 
 // fakeUsage is a scriptable UsageSource keyed by namespace.
 //
-// IT CAN ONLY REPORT STORAGE, and that is the point: since #223 the
-// read-only verdict is a pure function of the storage pool, so a fake that
-// could hand the resolver a repo or member count would be handing it a
-// number the production interface no longer carries. Re-adding a count
-// branch to ReadOnlyReason cannot compile against this fake without widening
-// UsageSource first, which is exactly the review the change deserves.
+// IT CAN ONLY REPORT STORAGE, and that is the point: the read-only verdict is
+// a pure function of the storage pool, so a fake that could hand the resolver
+// a repo or member count would be handing it a number the production
+// interface no longer carries. Re-adding a count branch to ReadOnlyReason
+// cannot compile against this fake without widening UsageSource first, which
+// is exactly the review the change deserves.
 type fakeUsage struct {
 	storage map[string]int64
 }
@@ -108,8 +108,8 @@ func TestEffective_WithoutGraceIgnoresTheDeadline(t *testing.T) {
 // TestEffective_TierUnknown separates the two things a TierFree result can
 // mean. Every gate treats them alike and must keep doing so -- Ent stays free
 // in all three cases below -- but a DISPLAY cannot: printing the free cap for
-// a tier the server never read renders a paying namespace as over quota
-// (#229). TierUnknown is the one bit that tells them apart.
+// a tier the server never read renders a paying namespace as over quota.
+// TierUnknown is the one bit that tells them apart.
 //
 // The last two cases are the free-user-keeps-the-row guard: an unprovisioned
 // namespace and an unowned one are both KNOWN free, not failures, so a
@@ -150,7 +150,7 @@ func TestEffective_TierUnknown(t *testing.T) {
 	})
 }
 
-// A COUNT OVERAGE IS NOT A FREEZE (#223). The repo and member caps are
+// A COUNT OVERAGE IS NOT A FREEZE. The repo and member caps are
 // enforced at the action that grows them, so the resolver's verdict must not
 // depend on either count -- which is why the counts are not on UsageSource
 // at all. This asserts the consequence at the seam that can still express
@@ -190,7 +190,7 @@ func TestReadOnly_UnderQuotaIsWritable(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Storage pool (#215)
+// Storage pool
 // ---------------------------------------------------------------------------
 
 func TestReadOnly_StorageOverPoolTriggers(t *testing.T) {
@@ -254,14 +254,14 @@ func TestReadOnly_UnmeasurableStorageFailsOpen(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// An unreadable plan must not freeze a namespace (#234)
+// An unreadable plan must not freeze a namespace
 // ---------------------------------------------------------------------------
 
-// THE FIXTURE IS DELIBERATELY OVER THE FREE POOL. Effective degrades a
-// failed read to TierFree, so before #234 this namespace was measured against the
-// free 1 GiB pool and frozen -- with a refusal quoting free-tier numbers at
-// what may well be a Pro customer. A test whose storage sat under the free
-// cap would pass with the fix reverted.
+// THE FIXTURE IS DELIBERATELY OVER THE FREE POOL. Effective degrades a failed
+// read to TierFree, so this namespace used to be measured against the free
+// 1 GiB pool and frozen -- with a refusal quoting free-tier numbers at what
+// may well be a Pro customer. A test whose storage sat under the free cap
+// would pass with the fix reverted.
 func TestReadOnlyReason_UnreadablePlanDoesNotFreeze(t *testing.T) {
 	overFree := fakeUsage{storage: map[string]int64{"alice": 3 << 30}} // free pool is 1 GiB
 
@@ -299,8 +299,8 @@ func TestReadOnlyReason_UnreadablePlanDoesNotFreeze(t *testing.T) {
 // The WIDENING side must not inherit the fix. Effective still reports free
 // entitlements on a failed lookup, so every gate that asks "may this
 // namespace grow?" keeps refusing -- an unreadable plan is not a licence to
-// exceed a cap. #234 narrows exactly one caller, and this is the guard that
-// says so at the seam those gates read.
+// exceed a cap. The fix narrows exactly one caller, and this is the guard
+// that says so at the seam those gates read.
 func TestEffective_UnreadablePlanStillGatesLikeFree(t *testing.T) {
 	r := NewResolver(&fakeState{err: errors.New("db down")}, true)
 	eff := r.Effective(context.Background(), "alice")

@@ -126,9 +126,9 @@ func (st *Stacks) Rebase(ctx context.Context, req gitserver.RebaseRequest) (_ gi
 	}
 	// The rebase advanced refs/heads/<branch> (top of stack): the mirror must
 	// hear about the move like the land path's, or GitHub serves the stale tip
-	// and CI never runs on the rebased commits (issue #243). Rebasing the top
+	// and CI never runs on the rebased commits. Rebasing the top
 	// moved the branch onto the rebased stack; the manifest must follow or it
-	// keeps the pre-rebase branch_tip (issue #295).
+	// keeps the pre-rebase branch_tip.
 	if res.BranchAdvanced && !res.NoOp {
 		out.Moves = []gitserver.BranchMove{{Branch: branch, Old: res.OldBranchTip, New: res.NewTip}}
 		syncManifestAfterServerMove(ctx, h, bare, branch)

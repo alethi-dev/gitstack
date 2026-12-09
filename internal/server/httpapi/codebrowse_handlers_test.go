@@ -398,7 +398,7 @@ func TestRawContentType(t *testing.T) {
 	}
 }
 
-// TestLooksSafeInlineSVG pins the decoded-token safety check (#257). The
+// TestLooksSafeInlineSVG pins the decoded-token safety check. The
 // unsafe cases include character-reference spellings that a byte-level scan
 // of the raw markup would miss but an XML parser decodes before the browser
 // ever sees the attribute value.
@@ -565,7 +565,7 @@ func seedBlobBranch(t *testing.T, bare, branch, name string, body []byte) {
 	run(nil, "update-ref", "refs/heads/"+branch, commit)
 }
 
-// TestBlobRawSVGHeaders pins the response headers on an inline SVG (#257):
+// TestBlobRawSVGHeaders pins the response headers on an inline SVG:
 // the middleware's frame-ancestors 'none' must survive the handler's CSP
 // amendment, the sandbox directive must be present, img-src must not admit
 // https: (so a missed external href cannot beacon), and nosniff stays set.

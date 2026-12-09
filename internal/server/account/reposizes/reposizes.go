@@ -1,5 +1,5 @@
 // Package reposizes keeps the latest on-disk size the git side reported for
-// each repo (#303). The git side measures a repo after every operation that
+// each repo. The git side measures a repo after every operation that
 // changes its size and publishes a gitserver.RepoSize event; the app records
 // it here, and storage quota sums these rows instead of walking every repo
 // folder in a namespace on each push (account/storage).

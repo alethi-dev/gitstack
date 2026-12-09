@@ -1,7 +1,7 @@
 // Package ttlstore holds short-lived state that one request writes and a
 // later request reads: OAuth state tokens, CLI login handshakes, GitHub App
-// install bounces and rate-limit buckets (#312,
-// docs/design/2026-09-30-scale-out.md).
+// install bounces and rate-limit buckets
+// (docs/design/2026-09-30-scale-out.md).
 //
 // Callers reach that state through Store, never through a map of their own.
 // Memory keeps it in this process; Shared keeps it in the app database's

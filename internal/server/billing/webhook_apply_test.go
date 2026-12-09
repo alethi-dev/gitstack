@@ -696,7 +696,7 @@ func TestApplyNoAnalyticsOnManualGrant(t *testing.T) {
 }
 
 // TestWritePlanFiresPlanChangedSinkOnWritesAndSkips pins the invalidation
-// contract the API-rate entitlements cache depends on (#244): the sink fires
+// contract the API-rate entitlements cache depends on: the sink fires
 // with the plan OWNER handle whenever writePlan MAY have changed the
 // handle's effective entitlements -- on a real stored-tier write, on the
 // already-correct no-op (an invoice.paid ClearGrace changes the effective

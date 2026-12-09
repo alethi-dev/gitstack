@@ -11,7 +11,7 @@ import (
 )
 
 // TestNamespaceStorage_MatchesTheGateCounter is the guarantee the settings
-// storage row rests on (#229): the figure shown to the user is the SAME
+// storage row rests on: the figure shown to the user is the SAME
 // measurement the read-only gate acted on, not a second estimate.
 //
 // It asserts identity three ways on one namespace that is genuinely over its
@@ -116,7 +116,7 @@ func (failingState) PlanState(ctx context.Context, ns string) (billing.PlanState
 }
 
 // TestNamespaceStorage_UnreadableTierHasNoCap is the wrong-but-plausible
-// number guard (#229). The resolver degrades an unreadable tier to FREE so
+// number guard. The resolver degrades an unreadable tier to FREE so
 // every gate stays fail-closed, which is correct for a gate and a lie for a
 // display: a Pro namespace holding 3 GiB would render "3.0 GiB of 2.0 GiB"
 // with a full red meter and an upgrade CTA on the strength of a tier the

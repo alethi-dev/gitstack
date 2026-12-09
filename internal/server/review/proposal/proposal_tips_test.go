@@ -7,7 +7,7 @@ import (
 
 // The Result must surface the proposal branch's ref move (old and new tips)
 // so callers can mirror the entirely server-side branch write to a linked
-// GitHub repo (issue #243): "" -> tip on create, previous tip -> new tip on
+// GitHub repo: "" -> tip on create, previous tip -> new tip on
 // update.
 func TestProposeReportsBranchTips(t *testing.T) {
 	ctx := context.Background()

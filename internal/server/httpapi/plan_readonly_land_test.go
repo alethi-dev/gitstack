@@ -19,8 +19,8 @@ import (
 // TestRepoOwnerCanLandWithoutLGTM) once past the read-only gate.
 //
 // The fixture seeds STORAGE rather than the extra repos it used to, because
-// since #223 a repo-count overage no longer freezes anything and would leave
-// this test asserting a 402 that could never happen.
+// a repo-count overage no longer freezes anything and would leave this test
+// asserting a 402 that could never happen.
 func newReadOnlyLandTestServer(t *testing.T, poolBytes int64) (*Server, *httptest.Server) {
 	t.Helper()
 	alice := aliceUser()
@@ -54,7 +54,7 @@ func newReadOnlyLandTestServer(t *testing.T, poolBytes int64) (*Server, *httptes
 	return srv, ts
 }
 
-// TestReviewsLandBlockedWhenNamespaceReadOnly pins the land gate (#184): a
+// TestReviewsLandBlockedWhenNamespaceReadOnly pins the land gate: a
 // namespace over its storage pool gets a 402 plan_required for the repo
 // owner, before the land engine touches the repo.
 func TestReviewsLandBlockedWhenNamespaceReadOnly(t *testing.T) {

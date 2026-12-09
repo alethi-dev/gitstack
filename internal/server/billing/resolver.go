@@ -55,9 +55,9 @@ type Effective struct {
 	//
 	// TWO CALLERS DO CONSULT IT, and both are cases where a free-shaped
 	// answer would be a confident lie rather than a safe default: a DISPLAY
-	// declines to print a cap the server could not verify (#229), and
+	// declines to print a cap the server could not verify, and
 	// ReadOnlyReason declines to freeze a namespace whose plan it could not
-	// read (#234).
+	// read.
 	TierUnknown bool
 }
 
@@ -218,13 +218,13 @@ func withGrace(tier plans.Tier, graceEnds time.Time) Effective {
 //
 // IT CARRIES ONE MEASUREMENT, NOT THREE. It used to also report the repo
 // count and the namespace member count, back when any over-cap condition
-// froze the namespace. Since #223 only the storage pool does (see
+// froze the namespace. Now only the storage pool does (see
 // ReadOnlyReason), so a count on this interface would be a number nothing
 // reads. The count caps are enforced where the offending action is taken,
 // against the registry and the member set directly.
 type UsageSource interface {
 	// NamespaceStorageBytes is the namespace's storage pool consumption: the
-	// on-disk bytes of every repo under it, public and private alike (#215).
+	// on-disk bytes of every repo under it, public and private alike.
 	// Implementations return 0 rather than an error when the measurement
 	// cannot be completed, so a failed directory read can never freeze a
 	// namespace.
@@ -233,7 +233,7 @@ type UsageSource interface {
 
 // Limit names the entitlement a namespace has outrun.
 //
-// Storage is the only limit that freezes a whole namespace (#223); the
+// Storage is the only limit that freezes a whole namespace; the
 // trial freezes only its private repos (trial.go). A future "your growth is
 // capped" notice is a different fact from "this is frozen" and wants its
 // own type, not a count value added here.
@@ -258,7 +258,7 @@ type ReadOnlyReason struct {
 	// and when it ended.
 	Namespace  string
 	TrialEnded time.Time
-	// Used and Max are in the limit's natural unit. Since #223 storage is
+	// Used and Max are in the limit's natural unit. Storage is
 	// the only limit that freezes a namespace, so that unit is always
 	// bytes. Rendering (and byte formatting) belongs to the caller.
 	Used int64
@@ -356,7 +356,7 @@ func (r *Resolver) ReadOnly(ctx context.Context, ns string, u UsageSource) bool 
 // ReadOnlyReason is ReadOnly with the offending limit named. Nil means
 // writable.
 //
-// ONLY THE STORAGE POOL FREEZES A NAMESPACE (#223). Being over a COUNT cap
+// ONLY THE STORAGE POOL FREEZES A NAMESPACE. Being over a COUNT cap
 // refuses the action that would grow the count, not every write:
 //
 //	over this  | what is refused
@@ -379,7 +379,7 @@ func (r *Resolver) ReadOnly(ctx context.Context, ns string, u UsageSource) bool 
 // and the member set directly, and are deliberately absent from UsageSource.
 func (r *Resolver) ReadOnlyReason(ctx context.Context, ns string, u UsageSource) *ReadOnlyReason {
 	eff := r.Effective(ctx, ns)
-	// A PLAN WE COULD NOT READ NEVER FREEZES A NAMESPACE (#234). Effective
+	// A PLAN WE COULD NOT READ NEVER FREEZES A NAMESPACE. Effective
 	// degrades to free entitlements when the tier lookup fails, which is the
 	// right default for a WIDENING decision -- an unreadable plan must not
 	// let someone create a 6th repo or add an 11th member -- but it is the
@@ -398,7 +398,7 @@ func (r *Resolver) ReadOnlyReason(ctx context.Context, ns string, u UsageSource)
 		log.WarnContext(ctx, "billing: tier unreadable; read-only check fails open", "ns", ns)
 		return nil
 	}
-	// Storage pool (#215). Uses the entitlement's own predicate so the
+	// Storage pool. Uses the entitlement's own predicate so the
 	// at-the-number semantics match the plans package rather than being
 	// re-derived here.
 	if n := u.NamespaceStorageBytes(ctx, ns); !eff.Ent.AllowsStorageBytes(n) {

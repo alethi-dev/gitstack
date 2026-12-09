@@ -75,7 +75,7 @@ SELECT COUNT(*) FROM users WHERE is_admin = TRUE AND disabled = FALSE AND ulid <
 UPDATE users SET is_admin = $1, disabled = $2 WHERE ulid = $3;
 
 -- CountUsers is the cheap total-account probe backing the signup user
--- cap (#249): a bare COUNT so per-request gate checks never materialize
+-- cap: a bare COUNT so per-request gate checks never materialize
 -- user rows the way ListUsers does. Callers cache the result.
 -- name: CountUsers :one
 SELECT COUNT(*) FROM users;

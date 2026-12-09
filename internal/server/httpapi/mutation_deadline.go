@@ -12,7 +12,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/log"
 )
 
-// Bounded discussion mutations (#168). Review comment POSTs were observed
+// Bounded discussion mutations. Review comment POSTs were observed
 // hanging server-side for more than 30s under concurrent load, with the
 // client stuck on "Sending" and no error ever surfaced.
 //
@@ -27,12 +27,12 @@ import (
 const (
 	// defaultReviewMutationTimeout bounds one discussion mutation end to
 	// end. The healthy path is tens of milliseconds; 15s is far above any
-	// legitimate mutation but well under the >30s silent hangs #168
-	// documents (and under typical proxy write timeouts).
+	// legitimate mutation but well under the >30s silent hangs
+	// observed (and under typical proxy write timeouts).
 	defaultReviewMutationTimeout = 15 * time.Second
 	// slowMutationLogThreshold is the elapsed time past which a mutation
 	// that still completed logs its phase timings. The instrumentation
-	// half of #168: stalls short of the deadline stay visible.
+	// half of the fix: stalls short of the deadline stay visible.
 	slowMutationLogThreshold = 2 * time.Second
 )
 
@@ -176,7 +176,7 @@ func (b *bufferedMutationResponse) flushTo(w http.ResponseWriter) {
 	_, _ = w.Write(b.body.Bytes())
 }
 
-// boundedMutation wraps a discussion-mutation handler with the #168
+// boundedMutation wraps a discussion-mutation handler with a
 // deadline: the handler runs on its own goroutine against a buffered
 // response, and when the deadline fires first the client gets an explicit
 // 503 + Retry-After instead of an open-ended hang. Panics are re-raised on
@@ -252,7 +252,7 @@ func (s *Server) boundedMutation(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// writeMutationOverloaded emits the #168 overload envelope: 503 +
+// writeMutationOverloaded emits the overload envelope: 503 +
 // Retry-After, with details.saved telling the client whether the op was
 // durably appended before the deadline (a saved op must not be blindly
 // retried; an unsaved one can be). Also logs the phase trace, which is the

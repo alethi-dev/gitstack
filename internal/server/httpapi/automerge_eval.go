@@ -88,7 +88,7 @@ func (s *Server) evaluateAutomerge(ctx context.Context, ns, name, branch string)
 	if !ok || repoRec.Archived() {
 		return
 	}
-	// Low-disk read-only mode (#198): an automerge land writes merge commits
+	// Low-disk read-only mode: an automerge land writes merge commits
 	// like any other land, so check here too. Skip quietly; the next trigger
 	// (or sweep) re-evaluates once space frees.
 	if !s.storageWritable() {

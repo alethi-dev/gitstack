@@ -1,4 +1,4 @@
-// Package invites owns user-to-user signup invites (#170): issuance with
+// Package invites owns user-to-user signup invites: issuance with
 // per-user quotas, single-use hashed tokens, revocation, expiry, and the
 // redemption surface the GitHub OAuth callback drives.
 //
@@ -6,7 +6,7 @@
 // consume a slot; revoking a pending invite or letting it expire refunds it.
 // Site admins bypass the quota check entirely.
 //
-// Email delivery itself lives in internal/server/email (#171): creating an
+// Email delivery itself lives in internal/server/email: creating an
 // invite never blocks on delivery. This package persists the delivery
 // outcome (delivery_status/delivery_error) and rotates tokens for re-sends.
 package invites
@@ -34,7 +34,7 @@ const (
 	StatusExpired  = "expired"
 )
 
-// Email delivery statuses as stored in invites.delivery_status (#171).
+// Email delivery statuses as stored in invites.delivery_status.
 // DeliverySent must only ever be persisted when the email client reports
 // Enabled() == true: in log-only dev mode a "send" succeeds without any
 // mail going out, and that stays DeliveryNone.
@@ -74,7 +74,7 @@ var (
 	ErrInviterDisabled = errors.New("disabled accounts cannot send invites")
 	// ErrLabelTooLong is returned by Create when the email/label value
 	// exceeds maxLabelBytes. It is the only shape check left on the field:
-	// the invite flow is link-first (#176) and the value is optional
+	// the invite flow is link-first and the value is optional
 	// record-keeping — an email address when email-shaped, a free-form
 	// label otherwise.
 	ErrLabelTooLong = errors.New("invite label too long")
@@ -193,7 +193,7 @@ func inviteFromRow(r db.Invite) Invite {
 // (and the link built from it) — the row stores its hash, so the caller
 // must surface the link immediately.
 //
-// email is OPTIONAL (#176, link-first invites) and free-form: empty means a
+// email is OPTIONAL (link-first invites) and free-form: empty means a
 // link-only invite, an email-shaped value (per IsEmail) is an invitee
 // address that email delivery applies to, and anything else is a plain
 // label for the inviter's own records ("meetup", "Sarah's roommate").
@@ -526,7 +526,7 @@ func (s *Service) FailInterruptedDeliveries(ctx context.Context) (int64, error) 
 	return s.qw.FailInterruptedInviteDeliveries(ctx)
 }
 
-// Stats is one user's invite impact (#172): the direct numbers off their
+// Stats is one user's invite impact: the direct numbers off their
 // invites plus the size of their whole invite subtree.
 type Stats struct {
 	// Sent is every invite the user ever issued, regardless of outcome.

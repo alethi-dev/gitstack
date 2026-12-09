@@ -55,7 +55,7 @@ func TestWritePlanRequired(t *testing.T) {
 		t.Errorf("feature = %v; want private_collaborators", env.Error.Details["feature"])
 	}
 	// The URL carries the namespace and the gate that fired, so /buy can lead
-	// with the right next step instead of a bare purchase form (#224). It is
+	// with the right next step instead of a bare purchase form. It is
 	// asserted against the literal rather than against plans.UpgradeURL so a
 	// change to the builder has to be made deliberately on both sides.
 	if got, want := env.Error.Details["upgrade_url"], "/buy?ns=acme&reason=private_collaborators"; got != want {
@@ -235,7 +235,7 @@ func collabULIDs(n int) []string {
 
 // Pro no longer grants unlimited private-repo collaborators: the access gate
 // caps a private repo at the same 10 members the billing seam counts. This is
-// the behavior change in #214, so it is pinned at both edges of the cap.
+// a behavior change, so it is pinned at both edges of the cap.
 func TestCollabQuotaExceeded_ProCapsAtTenMembers(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -337,7 +337,8 @@ func TestNamespaceWritable_EnforcementOff(t *testing.T) {
 }
 
 // Nil resolver also fails open even with enforcement on, so partially wired
-// servers (WithPlans but not WithBillingResolver) behave like before #180.
+// servers (WithPlans but not WithBillingResolver) behave as they did before
+// the billing resolver existed.
 func TestNamespaceWritable_NilResolverFailsOpen(t *testing.T) {
 	t.Parallel()
 	s := &Server{cfg: &config.Config{Plans: config.PlanConfig{Enforce: true}}, plans: plans.New(dbtest.Open(t))}
@@ -347,13 +348,13 @@ func TestNamespaceWritable_NilResolverFailsOpen(t *testing.T) {
 }
 
 // End to end: with enforcement on and a resolver wired, a namespace over its
-// free REPO cap is still writable (#223 -- the cap refuses a new repo, not
-// every push), and so is one comfortably under quota. The read-only side of
-// this seam is driven by the storage pool and is pinned in
+// free REPO cap is still writable (the cap refuses a new repo, not every
+// push), and so is one comfortably under quota. The read-only side of this
+// seam is driven by the storage pool and is pinned in
 // plan_gate_storage_test.go.
 //
-// This assertion inverted with #223. Before it, a repo-count overage on free
-// froze the namespace.
+// This assertion inverted: a repo-count overage on free used to freeze the
+// namespace.
 func TestNamespaceWritable_ResolverWired(t *testing.T) {
 	t.Parallel()
 	sqlDB := dbtest.Open(t)

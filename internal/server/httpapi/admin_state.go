@@ -58,7 +58,7 @@ type AdminStatusReport struct {
 	GitCompletedTotal       uint64 `json:"git_completed_total"`
 	GitCompletedMSTotal     uint64 `json:"git_completed_duration_ms_total"`
 
-	// Repo create/import admission pool (#199).
+	// Repo create/import admission pool.
 	CreateImportActive      int    `json:"create_import_active"`
 	CreateImportQueued      int    `json:"create_import_queued"`
 	CreateImportRejected    uint64 `json:"create_import_rejected_total"`
@@ -66,8 +66,8 @@ type AdminStatusReport struct {
 	CreateImportCompletedMS uint64 `json:"create_import_completed_duration_ms_total"`
 
 	// The disk the repo caches are on, runtime, and queue depths.
-	// DiskMinFreeBytes / DiskReadOnly surface the low-disk degrade state
-	// (#198): the configured low-water mark and whether writes are
+	// DiskMinFreeBytes / DiskReadOnly surface the low-disk degrade state:
+	// the configured low-water mark and whether writes are
 	// currently refused. CacheBytes and CacheBudgetBytes are the storage
 	// core's repo caches and their budget (GITSTACK_STORAGE_CACHE_BUDGET);
 	// both 0 before the core reports.
@@ -87,7 +87,7 @@ type AdminStatusReport struct {
 	WebhookQueueDepth int   `json:"webhook_queue_depth"`
 	MirrorQueueDepth  int   `json:"mirror_queue_depth"`
 
-	// Reconcile backstop + GitHub quota (#200).
+	// Reconcile backstop + GitHub quota.
 	ReconcileLastRunUnix    int64 `json:"reconcile_last_run_unix"`
 	ReconcileLastDurationMS int64 `json:"reconcile_last_duration_ms"`
 	ReconcileReposDue       int   `json:"reconcile_repos_due"`
@@ -116,7 +116,7 @@ func (s *Server) AdminStatus(ctx context.Context) (*AdminStatusReport, error) {
 	}
 	snap := s.collectHealth(ctx)
 
-	// Reconcile backstop timing (#200). Zero-valued times are emitted as 0
+	// Reconcile backstop timing. Zero-valued times are emitted as 0
 	// rather than the epoch-negative zero-time Unix value.
 	rec := s.reconcileStatus()
 	var reconcileLastRunUnix int64

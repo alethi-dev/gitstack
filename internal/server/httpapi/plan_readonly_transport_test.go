@@ -19,9 +19,9 @@ import (
 // namespace over its pool and freezes it), wires enforcement + the billing
 // resolver, and points PublicURL at a fake host.
 //
-// THE FREEZE IS A STORAGE FREEZE, and since #223 it is the only kind there
-// is: being over the repo count -- which is what this fixture used to seed --
-// refuses new repos and leaves pushes alone. Testing the transport gate
+// THE FREEZE IS A STORAGE FREEZE, and it is the only kind there is: being
+// over the repo count -- which is what this fixture used to seed -- refuses
+// new repos and leaves pushes alone. Testing the transport gate
 // through a count would now be testing a path that cannot fire.
 func newReadOnlyGitTestServer(t *testing.T, poolBytes int64) (*Server, *httptest.Server) {
 	t.Helper()
@@ -61,7 +61,7 @@ func TestInfoRefsReceivePackReadOnlyNamespaceReturns403(t *testing.T) {
 	if res.StatusCode != http.StatusForbidden {
 		t.Fatalf("status = %d; want 403. body=%s", res.StatusCode, body)
 	}
-	// The refusal names WHICH quota was hit and by how much (#215).
+	// The refusal names WHICH quota was hit and by how much.
 	if !strings.Contains(string(body), "over its plan storage quota") {
 		t.Errorf("body = %q; want the refusal to name the storage quota", body)
 	}

@@ -10,7 +10,7 @@ import (
 )
 
 // GET /mirror/status must report what the forge actually has next to the
-// persisted push outcomes (issue #243): a forge_sha per row, plus rows for
+// persisted push outcomes: a forge_sha per row, plus rows for
 // branches that exist on the forge but were never pushed — previously those
 // were invisible, so a branch the mirror never received still read as "ok".
 func TestMirrorStatusReportsForgeTips(t *testing.T) {

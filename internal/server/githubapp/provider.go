@@ -65,7 +65,7 @@ type RepoInfo struct {
 	Visibility     registry.Visibility
 	// SizeKB is the repository's size in kibibytes as GitHub's repo API
 	// reports it (its "size" field), used to refuse an obviously oversized
-	// GitHub import before a byte is cloned (#197). 0 means unknown/unset:
+	// GitHub import before a byte is cloned. 0 means unknown/unset:
 	// the local/dev provider that isn't backed by the real GitHub API leaves
 	// it 0, and GitHub itself rounds a sub-KiB repo down to 0.
 	SizeKB int64
@@ -1495,7 +1495,7 @@ func repoInfoFromGitHubJSON(body []byte) (RepoInfo, error) {
 		Name          string `json:"name"`
 		Private       bool   `json:"private"`
 		// Size is GitHub's reported repository size in kibibytes, used to
-		// refuse an oversized import before it is cloned (#197).
+		// refuse an oversized import before it is cloned.
 		Size  int64 `json:"size"`
 		Owner struct {
 			Login     string `json:"login"`

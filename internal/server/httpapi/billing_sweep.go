@@ -67,7 +67,7 @@ func (s *Server) billingSweepOnce(ctx context.Context) {
 // dependencies as explicit parameters so a test can substitute fakes
 // (R389/01KXTNYX) -- same split as seatSyncOnce/seatSyncOnceWithUpdater
 // (billing_seats.go). planChanged is the API-rate entitlements cache
-// invalidation sink (Server.InvalidatePlanEntitlements in production, #244);
+// invalidation sink (Server.InvalidatePlanEntitlements in production);
 // nil is safe (no-op). readOnly is the read-only warning
 // (Server.graceReadOnlyNotice), called for each namespace the grace expiry
 // leaves on Free; nil sends none.
@@ -168,7 +168,7 @@ func billingSweepRow(ctx context.Context, bs sweepGraceStore, pr sweepPlanReader
 		return
 	}
 	// A real stored-tier demotion: invalidate the API-rate entitlements cache
-	// right after the write, same placement as writePlan's fire (#244).
+	// right after the write, same placement as writePlan's fire.
 	if planChanged != nil {
 		planChanged(owner.Handle)
 	}
