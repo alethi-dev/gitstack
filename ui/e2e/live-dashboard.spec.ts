@@ -11,7 +11,8 @@ import { requireEnv, requireServer } from "./harness";
 // builder's report; its policy.star requires "live".
 //
 // The harness in ui/e2e/e2e_test.go exports TEST_LIVE_SESSION (olive),
-// TEST_LIVE_REPO (acme/live) and TEST_LIVE_HOME_REPO (olive/home).
+// TEST_LIVE_REPO (acme/live), TEST_LIVE_HOME_REPO (olive/home) and
+// TEST_LIVE_GRANTED_REPO (wren/shared, which grants olive write).
 
 const BASE = process.env.BASE_URL ?? "";
 
@@ -89,60 +90,66 @@ test.describe("live dashboard rows", () => {
   });
 
   // The Repositories view's rows follow their base branch's checks the
-  // same way: main's CI on olive/home goes running, then passed, then
-  // failed, and the row's badge follows each through repo row fragment
-  // requests only.
-  test("a repo's row follows its base branch's checks without a reload", async ({
-    page,
-    context,
-  }) => {
-    const sid = requireEnv("TEST_LIVE_SESSION");
-    const repo = requireEnv("TEST_LIVE_HOME_REPO");
-    await context.addCookies([{ name: "gs_session", value: sid, url: BASE }]);
-    const errors: string[] = [];
-    page.on("pageerror", (e) => errors.push(e.message));
-    const documents: string[] = [];
-    const fragments: string[] = [];
-    page.on("request", (r) => {
-      if (r.resourceType() === "document") documents.push(r.url());
-      if (r.url().includes("/-/dashboard/repo-rows")) fragments.push(r.url());
+  // same way: main's CI goes running, then passed, then failed, and the
+  // row's badge follows each through repo row fragment requests only. Her
+  // own repo's row does, and so does the row of a repo in wren's namespace
+  // that grants her write, tagged Collaborator.
+  for (const [name, env] of [
+    ["her own repo's row", "TEST_LIVE_HOME_REPO"],
+    ["a granted repo's row", "TEST_LIVE_GRANTED_REPO"],
+  ] as const) {
+    test(`${name} follows its base branch's checks without a reload`, async ({ page, context }) => {
+      const sid = requireEnv("TEST_LIVE_SESSION");
+      const repo = requireEnv(env);
+      await context.addCookies([{ name: "gs_session", value: sid, url: BASE }]);
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      const documents: string[] = [];
+      const fragments: string[] = [];
+      page.on("request", (r) => {
+        if (r.resourceType() === "document") documents.push(r.url());
+        if (r.url().includes("/-/dashboard/repo-rows")) fragments.push(r.url());
+      });
+
+      const stream = page.waitForResponse((r) => r.url().endsWith("/api/v1/me/events"));
+      await page.goto(`${BASE}/olive?view=repos`, { waitUntil: "domcontentloaded" });
+      await stream;
+      await page.evaluate(() => ((window as unknown as { gsLiveMark: number }).gsLiveMark = 1));
+      const loads = documents.length;
+
+      const row = page.locator(`[data-dashboard-repo="${repo}"]`);
+      await expect(row).toBeVisible();
+      await expect(row.locator("[data-dashboard-collaborator]")).toHaveCount(
+        env === "TEST_LIVE_GRANTED_REPO" ? 1 : 0,
+      );
+      // The base branch's tip comes first.
+      const sha = ((await row.getAttribute("data-dashboard-repo-tips")) ?? "").split(" ")[0];
+      expect(sha).toMatch(/^[0-9a-f]{40}$/);
+      const badge = row.locator("[data-dashboard-checks]");
+      await expect(badge).toHaveCount(0);
+      const report = async (outcome: string) => {
+        const res = await page.request.post(`${BASE}/_e2e/check`, { form: { repo, sha, outcome } });
+        expect(res.status()).toBe(204);
+      };
+      await page.mouse.move(2, 2);
+
+      await report("running");
+      await expect(badge).toHaveAttribute("data-dashboard-checks", "pending");
+      await report("pass");
+      await expect(badge).toHaveAttribute("data-dashboard-checks", "success");
+      await report("fail");
+      await expect(badge).toHaveAttribute("data-dashboard-checks", "failure");
+      await expect(badge).toHaveAttribute("aria-label", /failing/);
+
+      expect(fragments.length).toBeGreaterThanOrEqual(3);
+      for (const url of fragments) {
+        expect(new URL(url).searchParams.getAll("r")).toEqual([repo]);
+      }
+      expect(documents.length).toBe(loads);
+      expect(
+        await page.evaluate(() => (window as unknown as { gsLiveMark?: number }).gsLiveMark),
+      ).toBe(1);
+      expect(errors).toEqual([]);
     });
-
-    const stream = page.waitForResponse((r) => r.url().endsWith("/api/v1/me/events"));
-    await page.goto(`${BASE}/olive?view=repos`, { waitUntil: "domcontentloaded" });
-    await stream;
-    await page.evaluate(() => ((window as unknown as { gsLiveMark: number }).gsLiveMark = 1));
-    const loads = documents.length;
-
-    const row = page.locator(`[data-dashboard-repo="${repo}"]`);
-    await expect(row).toBeVisible();
-    // The base branch's tip comes first.
-    const sha = ((await row.getAttribute("data-dashboard-repo-tips")) ?? "").split(" ")[0];
-    expect(sha).toMatch(/^[0-9a-f]{40}$/);
-    const badge = row.locator("[data-dashboard-checks]");
-    await expect(badge).toHaveCount(0);
-    const report = async (outcome: string) => {
-      const res = await page.request.post(`${BASE}/_e2e/check`, { form: { repo, sha, outcome } });
-      expect(res.status()).toBe(204);
-    };
-    await page.mouse.move(2, 2);
-
-    await report("running");
-    await expect(badge).toHaveAttribute("data-dashboard-checks", "pending");
-    await report("pass");
-    await expect(badge).toHaveAttribute("data-dashboard-checks", "success");
-    await report("fail");
-    await expect(badge).toHaveAttribute("data-dashboard-checks", "failure");
-    await expect(badge).toHaveAttribute("aria-label", /failing/);
-
-    expect(fragments.length).toBeGreaterThanOrEqual(3);
-    for (const url of fragments) {
-      expect(new URL(url).searchParams.getAll("r")).toEqual([repo]);
-    }
-    expect(documents.length).toBe(loads);
-    expect(
-      await page.evaluate(() => (window as unknown as { gsLiveMark?: number }).gsLiveMark),
-    ).toBe(1);
-    expect(errors).toEqual([]);
-  });
+  }
 });

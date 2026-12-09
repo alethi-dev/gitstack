@@ -248,6 +248,21 @@ func TestReviewViewerE2E(t *testing.T) {
 	if err := rps.Create(t.Context(), liveHome); err != nil {
 		t.Fatalf("home repo create: %v", err)
 	}
+	// wren/shared, wren's private repo that grants olive write: her
+	// Repositories view lists it, live like her own.
+	if err := repotest.Create(root, reviewfixture.WriterHandle, "shared"); err != nil {
+		t.Fatalf("shared repo: %v", err)
+	}
+	gittest.WriteCommits(t, repotest.Path(root, reviewfixture.WriterHandle, "shared"), gittest.Commit{Ref: "refs/heads/main", Message: "initial",
+		Files: map[string]string{"README.md": "shared\n"}})
+	liveShared := registry.Repo{ID: repotest.ID(reviewfixture.WriterHandle, "shared"), Namespace: reviewfixture.WriterHandle, Name: "shared",
+		OwnerULID: reviewfixture.Writer, DefaultBranch: "main", CreatedAt: "2026-05-20T00:00:00Z", Visibility: registry.VisibilityPrivate}
+	if err := rps.Create(t.Context(), liveShared); err != nil {
+		t.Fatalf("shared repo create: %v", err)
+	}
+	if err := rps.SetGrant(t.Context(), liveShared.Namespace, liveShared.Name, reviewfixture.Owner, registry.RoleWrite, reviewfixture.Writer); err != nil {
+		t.Fatalf("shared repo grant: %v", err)
+	}
 	liveCookie := randHex(t)
 	sess.Put(t.Context(), liveCookie, sessions.Session{
 		UserULID: reviewfixture.Owner, CSRFToken: randHex(t), ExpiresAt: time.Now().Add(time.Hour), AuthedAt: time.Now(),
@@ -443,6 +458,7 @@ func TestReviewViewerE2E(t *testing.T) {
 		"TEST_LIVE_SESSION="+liveCookie,
 		"TEST_LIVE_REPO="+live.Rec.Namespace+"/"+live.Rec.Name,
 		"TEST_LIVE_HOME_REPO="+liveHome.Namespace+"/"+liveHome.Name,
+		"TEST_LIVE_GRANTED_REPO="+liveShared.Namespace+"/"+liveShared.Name,
 	)
 }
 

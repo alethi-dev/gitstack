@@ -315,6 +315,28 @@ func TestDashboard_RepoRowsFragment(t *testing.T) {
 	}
 }
 
+// A repo in someone else's namespace that grants the viewer a role is on
+// their table, live like their own: the page's row and the fragment's
+// redraw of it carry the Collaborator tag and the same tips.
+func TestDashboard_RepoRowsIncludeGrantedRepos(t *testing.T) {
+	t.Parallel()
+	base, sid, opts, _ := rowsFixture(t)
+	if err := opts.Repos.SetGrant(context.Background(), "charlie", "secret", fixtureAuthor, registry.RoleWrite, "01HX0000000000000000000CHR"); err != nil {
+		t.Fatalf("SetGrant: %v", err)
+	}
+	_, page := dashboardGet(t, base+"/alice?view=repos", sid, nil)
+	row := htmltest.Parse(t, page).One(`[data-dashboard-repo="charlie/secret"]`)
+	row.AssertText(`[data-dashboard-collaborator]`, "Collaborator")
+
+	_, frag := dashboardGet(t, base+views.DashboardRepoRowsPath+"?r=charlie/secret", sid, nil)
+	doc := htmltest.Parse(t, frag)
+	live := doc.One("#" + views.DashboardRepoRowID("charlie", "secret"))
+	live.AssertText(`[data-dashboard-collaborator]`, "Collaborator")
+	if got, want := strings.Join(repoRowsTips(t, doc, "charlie", "secret"), " "), row.Attr("data-dashboard-repo-tips"); got != want || got == "" {
+		t.Errorf("fragment tips %q; the page's %q", got, want)
+	}
+}
+
 // Signed out, the repo row fragment answers nothing.
 func TestDashboard_RepoRowsNeedSignIn(t *testing.T) {
 	t.Parallel()

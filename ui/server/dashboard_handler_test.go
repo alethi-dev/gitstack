@@ -466,10 +466,10 @@ func TestDashboard_ReviewRequested(t *testing.T) {
 			t.Errorf("reviews missing %q", want)
 		}
 	}
-	// charlie's repo is not one of alice's namespaces: it feeds the
-	// Reviews view but never the repo table.
-	if _, repos := dashboardGet(t, base+"/alice?view=repos", sid, nil); strings.Contains(repos, `data-dashboard-repo="charlie/queue"`) {
-		t.Error("granted repo leaked into the repo table")
+	// charlie's repo is in no namespace of alice's, but her grant puts it
+	// on her repo table too.
+	if _, repos := dashboardGet(t, base+"/alice?view=repos", sid, nil); !strings.Contains(repos, `data-dashboard-repo="charlie/queue"`) {
+		t.Error("the granted repo is missing from the repo table")
 	}
 }
 
@@ -717,4 +717,59 @@ func TestDashboard_ContributedReposAreListed(t *testing.T) {
 	if _, html := dashboardGet(t, base+"/alice?view=reviews&filter=mine", sid, nil); !strings.Contains(html, `/bob/oss/reviews/R7`) {
 		t.Error("her Reviews tab (Mine) lacks her lane review R7")
 	}
+}
+
+// A collaborator finds the repos in other people's namespaces that grant
+// them access among their repositories, marked Collaborator, with the
+// header counting them; someone without the grant does not, and a private
+// repo with no grant stays out.
+func TestDashboard_GrantedReposAreListed(t *testing.T) {
+	t.Parallel()
+	base, sid, opts := dashboardFixture(t, 1, 0)
+	ctx := t.Context()
+	alice, _ := opts.Users.ByHandle(ctx, "alice")
+	bobID, _ := ulid.New()
+	daveID, _ := ulid.New()
+	for _, u := range []users.User{
+		{ULID: bobID, Handle: "bob", CreatedAt: "2026-05-22T00:00:00Z"},
+		{ULID: daveID, Handle: "dave", CreatedAt: "2026-05-22T00:00:00Z"},
+	} {
+		if err := opts.Users.Add(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"shared", "secret"} {
+		testutil.MustRegisterRepo(t, opts, "bob", name, bobID)
+	}
+	if err := opts.Repos.SetGrant(ctx, "bob", "shared", alice.ULID, registry.RoleWrite, bobID); err != nil {
+		t.Fatalf("SetGrant: %v", err)
+	}
+
+	_, html := dashboardGet(t, base+"/alice?view=repos", sid, nil)
+	page := htmltest.Parse(t, html)
+	row := page.One(`[data-dashboard-repo="bob/shared"]`)
+	row.AssertText(`[data-dashboard-collaborator]`, "Collaborator")
+	if row.Count(`[data-dashboard-contributor]`) != 0 {
+		t.Error("a granted repo is marked Contributor")
+	}
+	page.AssertNone(`[data-dashboard-repo="bob/secret"]`)
+	if page.One(`[data-dashboard-repo="alice/repo00"]`).Count(`[data-dashboard-collaborator]`) != 0 {
+		t.Error("her own repo is marked Collaborator")
+	}
+	if !strings.Contains(html, `2 repositories`) {
+		t.Error("the header does not count the granted repo")
+	}
+	// She may pin it, and its tile names it in full.
+	status, frag := postPins(t, base, "alice", sid, repoID(t, opts, "bob", "shared"))
+	if status != http.StatusOK {
+		t.Fatalf("POST pins = %d\n%s", status, frag)
+	}
+	if got := pinnedNames(frag); strings.Join(got, ",") != "bob/shared" {
+		t.Errorf("pinned tiles = %v; want bob/shared", got)
+	}
+
+	daveSID := randID(t)
+	opts.Sessions.Put(ctx, daveSID, sessions.Session{UserULID: daveID, CSRFToken: "csrf", ExpiresAt: time.Now().Add(time.Hour)})
+	_, html = dashboardGet(t, base+"/dave?view=repos", daveSID, nil)
+	htmltest.Parse(t, html).AssertNone(`[data-dashboard-repo="bob/shared"]`, `[data-dashboard-repo="bob/secret"]`)
 }
