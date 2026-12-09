@@ -559,6 +559,21 @@
   "changelog/2026-10-04-pull-github-managed-branches.md": [],
   "changelog/2026-10-04-review-markdown-preview.md": [],
   "changelog/2026-10-04-svg-embedded-fonts.md": [],
+  "marketing/content/docs/03-a-stack-start-to-finish.md": [
+    "before-you-start",
+    "commit-in-steps",
+    "carve-the-reviews",
+    "ask-for-review",
+    "the-first-round-of-review",
+    "fix-a-review-in-the-middle",
+    "split-a-review-that-grew",
+    "land-the-bottom-first",
+    "land-after-main-moves",
+    "fix-a-conflict-with-main",
+    "land-the-rest",
+    "undo-a-land",
+    "where-to-go-next"
+  ],
   "marketing/content/docs/10-writing-a-landing-policy.md": [
     "how-a-policy-works",
     "your-first-policy",
