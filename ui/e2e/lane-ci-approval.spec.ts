@@ -23,9 +23,17 @@ async function openAs(browser: Browser, session: string | undefined, review: str
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   // A refused event stream (a lane's branch topic once was) shows only
-  // here, and leaves the page without live updates.
+  // here, and leaves the page without live updates. htmx logs a header
+  // refresh that a newer one replaced (hx-sync="this:replace") as
+  // sendAbort and its afterRequest; on a slow server two refreshes overlap.
   page.on("console", (m) => {
-    if (m.type() === "error" && !m.text().includes("favicon")) errors.push(m.text());
+    const t = m.text();
+    if (
+      m.type() === "error" &&
+      !t.includes("favicon") &&
+      !/^htmx:(sendAbort|afterRequest)\b/.test(t)
+    )
+      errors.push(t);
   });
   await page.goto(`${BASE}/${REPO}/reviews/${review}`);
   await expect(page.locator('[data-widget="action-panel"][data-widget-mounted]')).toBeAttached();
@@ -175,9 +183,8 @@ test.describe("approving CI on a contributor's lane", () => {
     await expect(bob.page.getByTestId("action-panel-error")).toHaveCount(0);
     await action(bob.page, "cancel-ci").click();
     await expect(land).toHaveClass(/\brv-ci-warn\b/);
-    // A land that starts the checks answers 409 checks_started, and the
-    // refresh after it cuts short a fragment request htmx then logs.
-    expect(bob.errors.filter((e) => !/409|htmx:(sendAbort|afterRequest)/.test(e))).toEqual([]);
+    // A land that starts the checks answers 409 checks_started.
+    expect(bob.errors.filter((e) => !e.includes("409"))).toEqual([]);
     await bob.close();
   });
 });
