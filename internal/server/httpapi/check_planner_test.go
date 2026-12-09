@@ -317,3 +317,52 @@ func TestFirstPolicyStarGetsAdvisoryChecks(t *testing.T) {
 		t.Fatalf("checks = %v; want lint advisory and nothing required", cs)
 	}
 }
+
+// GET /commits/{sha}/checks on an open review's tip reads the checks a
+// land through the review needs, as its review page does: lint is
+// required on R1's and R2's tips, missing until the stack is ready, then
+// pending on R2's tip once the planner asks the builder for it. A commit
+// no land or open review brought in has none.
+func TestCommitChecksOpenReviewTip(t *testing.T) {
+	t.Parallel()
+	c, _, c1, c2 := plannerStack(t)
+	ctx := context.Background()
+	rec, _ := c.srv.repos.Get(ctx, "tester", "demo")
+	checksOf := func(sha string) (string, []any) {
+		t.Helper()
+		status, got := c.do(t, "GET", "test-token", "/api/v1/repos/tester/demo/commits/"+sha+"/checks", nil)
+		if status != http.StatusOK {
+			t.Fatalf("checks of %s = %d %v", sha, status, got)
+		}
+		required, _ := got["required"].([]any)
+		state, _ := got["state"].(string)
+		return state, required
+	}
+	requiredLint := func(sha, wantState, wantRow string) {
+		t.Helper()
+		state, required := checksOf(sha)
+		var row map[string]any
+		if len(required) == 1 {
+			row, _ = required[0].(map[string]any)
+		}
+		if state != wantState || row == nil || row["name"] != "lint" || row["state"] != wantRow {
+			t.Errorf("checks of %s = %s %v; want %s with lint %s", sha, state, required, wantState, wantRow)
+		}
+	}
+
+	requiredLint(c1, "missing", "missing")
+	requiredLint(c2, "missing", "missing")
+
+	if status, got := c.do(t, "POST", "test-token", "/api/v1/repos/tester/demo/reviews/R2/ready", map[string]any{"ready": true}); status != http.StatusOK {
+		t.Fatalf("ready R2 = %d %v", status, got)
+	}
+	if _, err := c.srv.EvaluateStack(ctx, rec, "feat"); err != nil {
+		t.Fatal(err)
+	}
+	requiredLint(c2, "pending", "running")
+
+	main := mustRevParse(t, registeredBare(t, c.srv, "tester", "demo"), "refs/heads/main")
+	if state, required := checksOf(main); state != "disabled" || len(required) != 0 {
+		t.Errorf("checks of main = %s %v; want disabled, nothing required", state, required)
+	}
+}

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 
@@ -46,12 +47,15 @@ import (
 // With a policy.star on the base, required checks are per review, so a
 // commit's are those of the land it came in through (the landed review's
 // LandedChecks, commitChecksPolicy), each met only by a requested result
-// on the commit (decision 8); a commit no land brought in has none. A run
-// no request asked for is an optional row, information only. A squash or
-// rebase land's commit was never checked itself: its required rows carry
-// the land's results from the reviewed tip they ran on, each naming that
-// commit as carried_from, while requested lists only what ran on the
-// commit itself (a push(p)'s checks), so the two never mix.
+// on the commit (decision 8). A commit no land brought in that is an open
+// review's latest tip is judged as its review page judges it, by the
+// checks a land through the review needs; any other has none, and its
+// state is disabled. A run no request asked for is an optional row,
+// information only. A squash or rebase land's commit was never checked
+// itself: its required rows carry the land's results from the reviewed
+// tip they ran on, each naming that commit as carried_from, while
+// requested lists only what ran on the commit itself (a push(p)'s
+// checks), so the two never mix.
 
 func (s *Server) handleCommitChecks(w http.ResponseWriter, r *http.Request) {
 	sha := chi.URLParam(r, "sha")
@@ -232,12 +236,14 @@ func policyBrokenView(e pushpolicy.Evaluation, current bool) policyBrokenJSON {
 // commitChecksPolicy is the required-checks policy commit sha is judged
 // by: the defaults, or with a policy.star the checks the land that
 // brought sha onto its base branch was held to, pinned to requested
-// results (File.LandedChecks; none when no land did). When sha is the
-// landed review's own commit but not the commit the land was checked on
-// (a squash or rebase land made it, or it is a lower review's in a
-// batch), each check carries the land's result from the reviewed commits
-// (carryLand); a fast-forward land's top commit is the
-// checked tip itself and carries nothing.
+// results (File.LandedChecks). A commit no land brought in that is an
+// open review's latest tip has the checks a land through that review
+// needs, as its review page shows them (reviewChecksPolicy); any other
+// has none. When sha is the landed review's own commit but not the commit
+// the land was checked on (a squash or rebase land made it, or it is a
+// lower review's in a batch), each check carries the land's result from
+// the reviewed commits (carryLand); a fast-forward land's top commit is
+// the checked tip itself and carries nothing.
 func (s *Server) commitChecksPolicy(ctx context.Context, rec *registry.Repo, sha string) (checkpolicy.Policy, error) {
 	f, err := s.loadPolicyFile(ctx, rec)
 	if err != nil || !f.HasScript() {
@@ -246,7 +252,11 @@ func (s *Server) commitChecksPolicy(ctx context.Context, rec *registry.Repo, sha
 	cr, err := s.reviews.ReviewForCommit(ctx, repoID(rec), sha)
 	switch {
 	case errors.Is(err, gitserver.ErrReviewNotFound):
-		return f.ScriptChecks(nil), nil
+		open, err := s.openReviewAtTip(ctx, rec, sha)
+		if err != nil || open == nil {
+			return f.ScriptChecks(nil), err
+		}
+		return s.reviewChecksPolicy(ctx, rec, open)
 	case err != nil:
 		return checkpolicy.Policy{}, err
 	}
@@ -322,6 +332,22 @@ func (s *Server) landCarried(ctx context.Context, rec *registry.Repo, rev store.
 		add(rev.ReviewID, store.SameDiffTips(&rev, own)...)
 	}
 	return tips, reviews, nil
+}
+
+// openReviewAtTip is the open review whose latest patchset tip is sha, nil
+// when there is none: an earlier patchset's tip is no longer what a land
+// through the review would land.
+func (s *Server) openReviewAtTip(ctx context.Context, rec *registry.Repo, sha string) (*store.Review, error) {
+	open, err := s.reviews.ListReviews(ctx, repoID(rec), store.Filter{Repo: rec.QualifiedName(), Status: store.StatusOpen})
+	if err != nil {
+		return nil, fmt.Errorf("list open reviews: %w", err)
+	}
+	for i := range open {
+		if reviewedTip(open[i].Review) == sha {
+			return &open[i].Review, nil
+		}
+	}
+	return nil, nil
 }
 
 // reviewedTip is rev's latest patchset tip, the commit it was reviewed
