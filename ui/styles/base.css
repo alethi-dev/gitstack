@@ -175,7 +175,7 @@
     white-space: nowrap;
     border: 0;
   }
-  /* Shared keyboard-focus treatment (#146): one visible outline for every
+  /* Shared keyboard-focus treatment: one visible outline for every
    * interactive control on console pages. Components that need a tighter
    * offset (dense diff controls) keep their own focus-visible utilities,
    * which override via their later position in the utilities layer. */

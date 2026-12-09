@@ -14,7 +14,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/account/plans"
 )
 
-// The /buy page (#181): namespace + interval picker that starts a Stripe
+// The /buy page: namespace + interval picker that starts a Stripe
 // Checkout session, and its success confirmation. Checkout only ever CREATES
 // a session here -- the plan itself flips when the webhook (a sibling issue)
 // processes checkout.session.completed, never on this page or its redirect.
@@ -66,7 +66,7 @@ type BuyPageData struct {
 	// (?err=checkout).
 	Error string
 	// EnterpriseLead flips the page from "here is the Pro purchase form" to
-	// "here is how to raise your limits" (#224). The server sets it when the
+	// "here is how to raise your limits". The server sets it when the
 	// namespace this visit is about is ALREADY on a paid tier, so Pro is not
 	// the answer and the Enterprise contact path is: without it, a Pro
 	// customer bounced here by a limit refusal saw a purchase form with their
@@ -304,10 +304,10 @@ func Buy(d BuyPageData) templ.Component {
 
 // buyEnterpriseLead is the page's lead element when the namespace in question
 // is already on a paid tier: what happened, what raises the limit, and the way
-// to ask for it. This is the whole point of #224 -- the same contact address
-// used to live only in footer text, so the one visitor who needed it most, a
-// paying customer bounced here by a limit refusal, was the least likely to see
-// it.
+// to ask for it. This is the whole point of the element -- the same contact
+// address used to live only in footer text, so the one visitor who needed it
+// most, a paying customer bounced here by a limit refusal, was the least likely
+// to see it.
 func buyEnterpriseLead(d BuyPageData) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

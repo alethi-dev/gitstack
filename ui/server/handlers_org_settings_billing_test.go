@@ -160,7 +160,7 @@ func TestOrgSettingsBillingPortal_NoCustomerRedirectsWithNotice(t *testing.T) {
 }
 
 // TestOrgSettings_RendersStorageUsage proves the org settings page carries
-// the same storage row as the personal billing page (#229). An org's pool is
+// the same storage row as the personal billing page. An org's pool is
 // the one a team is most likely to fill, and its owners are the people who
 // can act on it.
 func TestOrgSettings_RendersStorageUsage(t *testing.T) {

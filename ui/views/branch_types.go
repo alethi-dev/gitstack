@@ -11,7 +11,7 @@ type BranchStack struct {
 	Uncovered   UncoveredCommitSegment
 	HasManifest bool
 	// Description is the stack-level description for this branch's review
-	// stack (issue #104): raw markdown plus its sanitized rendering. It is
+	// stack: raw markdown plus its sanitized rendering. It is
 	// branch-scoped server state, independent of any single review, so
 	// split/fold/reorder never lose it.
 	Description     string

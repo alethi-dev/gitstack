@@ -16,7 +16,7 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-describe("per-review pref pruning (#283)", () => {
+describe("per-review pref pruning", () => {
   it("caps the number of per-review pref keys, dropping the least recently used", () => {
     for (let n = 0; n < MAX_REVIEW_PREFS + 5; n++) {
       saveCollapsedFiles(collapsedKey(n), new Set(["a.go"]));

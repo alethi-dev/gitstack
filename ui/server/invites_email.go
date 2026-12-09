@@ -10,7 +10,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 )
 
-// InviteSender is the async invite-email seam (#171), satisfied by
+// InviteSender is the async invite-email seam, satisfied by
 // *email.Client. Enabled reports whether real sending is configured: in
 // log-only dev mode SendInviteAsync's done callback receives nil WITHOUT any
 // mail going out, which is why persisted delivery state is gated on Enabled
@@ -39,7 +39,7 @@ const deliveryWriteTimeout = 10 * time.Second
 // is already committed and email is best-effort by design. Status-write
 // failures are logged and otherwise swallowed.
 //
-// Invites without an email address on record — link-only rows (#176, empty
+// Invites without an email address on record — link-only rows (empty
 // inv.Email) and free-form label rows alike — are a full no-op: there is no
 // recipient, so nothing fires — not even the log-only dev send — and
 // delivery_status keeps the 'none' the row was inserted with.

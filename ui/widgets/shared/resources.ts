@@ -40,7 +40,7 @@ export const PR_COMMENT_EVENTS: readonly SSEEventName[] = [
 ];
 
 // The mirrored GitHub comments live outside the native aggregate, so the
-// aggregate refetch never sees them: only comment events (#282) refresh them.
+// aggregate refetch never sees them: only comment events refresh them.
 export const prComments = (repo: string, id: string) =>
   resource<Comment[]>({
     url: prCommentsURL(repo, id),

@@ -208,7 +208,7 @@ func (s *Server) namespaceExportCommand(r *http.Request, ns string) string {
 // reposPageItemNames extracts the repo names already loaded for the
 // namespace home's repo list, so the read-only banner's export disclosure
 // can hint at real repo names next to its "<repo>" placeholder command
-// without issuing a new query (#187).
+// without issuing a new query.
 func reposPageItemNames(items []views.ReposPageItem) []string {
 	names := make([]string, len(items))
 	for i, it := range items {

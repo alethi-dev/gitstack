@@ -262,7 +262,7 @@ func TestHandleNamespace_GitHubImportLocalProvider(t *testing.T) {
 	seed := seedBareGitRepo(t, upstream)
 	// Refs a writer on the source could have pushed ahead of the import. A
 	// review meta ref among them would otherwise be read as a live review
-	// once the mirror clone is served (#253); only heads and tags may
+	// once the mirror clone is served; only heads and tags may
 	// survive the import.
 	for _, ref := range []string{
 		"refs/gitstack/reviews/R1/meta", "refs/pull/1/head", "refs/remotes/origin/trunk", "refs/tags/v1",
@@ -1180,7 +1180,7 @@ func TestHandleNamespace_OrgPrivateRepoHiddenFromNonMember(t *testing.T) {
 	}
 }
 
-// TestHandleNamespace_SurfacesOwnedOrgNamespaceRepos pins issue #115: a user's
+// TestHandleNamespace_SurfacesOwnedOrgNamespaceRepos pins that a user's
 // own home lists the repos in the org namespaces they own, so imported org
 // repos are discoverable without knowing their URL. A namespace the viewer does
 // NOT own must not become its own group, even when it holds a readable repo.
@@ -1375,7 +1375,7 @@ func TestHandleNamespace_OwnedNamespaceGroupsOnlyOnOwnHome(t *testing.T) {
 }
 
 // TestHandleNamespace_SurfacesMemberOrgNamespaceRepos pins the non-creator
-// half of issue #115: EnsureOrg stamps CreatedByULID with the FIRST importer
+// case: EnsureOrg stamps CreatedByULID with the FIRST importer
 // only, so a later org member who imports into the existing namespace is not
 // its creator. Their home must still surface the namespace via their stored
 // org membership (the same signal authz uses). A user with no membership

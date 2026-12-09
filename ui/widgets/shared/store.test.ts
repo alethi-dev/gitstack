@@ -433,7 +433,7 @@ describe("store: SSE-driven refetch", () => {
   });
 });
 
-describe("store: eviction (#281)", () => {
+describe("store: eviction", () => {
   const okFetcher: StoreFetcher = async (url) => jsonRes({ url }, `e:${url}`);
   const r = (url: string) =>
     resource<{ v: number }>({ url, repo: "r/n", topics: ["review:r/n:R1"] });

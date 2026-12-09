@@ -211,7 +211,7 @@ func githubImportFormError(e *GitHubRepoError) string {
 	case "already_exists":
 		return "A GitStack repository with that name already exists."
 	case "org_namespace_occupied":
-		// Operator-actionable refusal (#133): the org login matches a deleted
+		// Operator-actionable refusal: the org login matches a deleted
 		// account's namespace that still holds repos.
 		return "This organization name matches a GitStack namespace that still holds repositories from a deleted account. Ask the server operator to delete or move them first."
 	case "org_handle_collision", "ensure_org", "org_member_sync":

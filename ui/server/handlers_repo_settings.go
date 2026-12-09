@@ -182,7 +182,7 @@ func (s *Server) repoSettingsData(ctx context.Context, effective *registry.Repo,
 		// through the SAME builder as the API's 402 upgrade_url detail
 		// (httpapi's writePlanRequired) rather than restated here: this line
 		// used to be a hand-written "/buy" kept aligned by comment, which is
-		// how the two drifted apart in the first place (#224).
+		// how the two drifted apart in the first place.
 		data.PlanLimit = true
 		data.ErrorUpgradeURL = plans.UpgradeURL(ns, plans.FeaturePrivateCollaborators)
 	case q.Get("collaborator") != "" && markCollaborator(data.Collaborators, q.Get("collaborator"), repoSettingsErrMessage(errCode)):

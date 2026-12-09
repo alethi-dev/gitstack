@@ -187,7 +187,7 @@ func laneRows(agg *views.OpenReviewsByBranch) []views.RepoHomeBranch {
 	return out
 }
 
-// loadStackDescriptions fills each group's stack description (issue #104),
+// loadStackDescriptions fills each group's stack description,
 // which titles the stack row and opens its card, from the facts' stack
 // lines, or each group's stack when the facts could not be read.
 // Best-effort: a stack whose description failed to load shows none.

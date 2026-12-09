@@ -72,8 +72,8 @@ func consoleShellMode(fixed bool) string {
 func consoleShellClass(fixed bool) string {
 	// grid-cols-[minmax(0,1fr)]: without an explicit column, the implicit
 	// track sizes to the rows' min-content and the header's intrinsic width
-	// becomes a page-width floor — narrow viewports then scroll horizontally
-	// (#136). minmax(0,1fr) pins the column to the viewport and lets the
+	// becomes a page-width floor — narrow viewports then scroll horizontally.
+	// minmax(0,1fr) pins the column to the viewport and lets the
 	// rows' own min-w-0 handling do the shrinking.
 	if fixed {
 		return "grid h-dvh overflow-hidden grid-cols-[minmax(0,1fr)] grid-rows-[var(--spacing-console-topbar)_minmax(0,1fr)] bg-console-bg-0"
@@ -166,7 +166,7 @@ templ ConsoleBannerKicker() {
 	</span>
 }
 
-// ReadOnlyBannerData configures the over-quota read-only banner (#187),
+// ReadOnlyBannerData configures the over-quota read-only banner,
 // rendered at the top of the namespace home and repo home pages for viewers
 // who can act (see canActOnBillingBanner in ui/server): the namespace owner,
 // an org owner/admin, or a site admin. ExportCommand is the git-clone-mirror
@@ -177,7 +177,7 @@ templ ConsoleBannerKicker() {
 // page already loaded for its own repo list (no new query).
 //
 // LimitClause and LimitDetail name the quota that froze the namespace and by
-// how much it is over (#229). BOTH ARE RENDERED VERBATIM AND NEITHER IS
+// how much it is over. BOTH ARE RENDERED VERBATIM AND NEITHER IS
 // COMPOSED HERE: ui/server fills them from billing.ReadOnlyReason.Clause()
 // and .Detail(), the same two methods the git transport 403, the pre-receive
 // rejection and the landing 402 quote, so the console and the CLI cannot
@@ -207,7 +207,7 @@ func exportRepoList(names []string) string {
 // one sentence naming the quota that was hit, an optional line quantifying
 // the overage, then three affordances -- email us, export (a per-repo
 // mirror-clone command with a copy button), and delete guidance. The delete
-// flow itself already works on read-only namespaces (#184); this only links
+// flow itself already works on read-only namespaces; this only links
 // to it, it does not duplicate it.
 templ ReadOnlyBanner(d ReadOnlyBannerData) {
 	@ConsoleBanner() {
@@ -317,7 +317,7 @@ templ TrialWarningBanner(d TrialWarningBannerData) {
 	}
 }
 
-// GraceBannerData configures the payment-grace ("dunning") banner (#187):
+// GraceBannerData configures the payment-grace ("dunning") banner:
 // same pages, same visibility rule as ReadOnlyBannerData. The server never
 // returns both a ReadOnlyBannerData and a GraceBannerData for the same
 // request -- read-only wins when both would apply -- but the render sites

@@ -197,7 +197,7 @@ type RepoHomeData struct {
 	// the notice.
 	GitHubSyncNotice string
 
-	// ReadOnlyBanner shows the over-quota read-only banner (#187): upgrade,
+	// ReadOnlyBanner shows the over-quota read-only banner: upgrade,
 	// export, and delete guidance. nil hides it. Populated only for viewers
 	// who can act (namespace owner, org owner/admin, site admin); mutually
 	// exclusive with GraceBanner -- read-only wins when both would apply.
@@ -212,7 +212,7 @@ type RepoHomeData struct {
 	// it ends. Same visibility rule; the banners above win over it.
 	TrialWarning *TrialWarningBannerData
 
-	// GraceBanner shows the payment-grace ("dunning") banner (#187), same
+	// GraceBanner shows the payment-grace ("dunning") banner, same
 	// visibility rule as ReadOnlyBanner. nil hides it.
 	GraceBanner *GraceBannerData
 }
@@ -405,7 +405,7 @@ type RepoHomeBranchGroup struct {
 	// "" when the branch has no reviews.
 	LastActivity string
 	// Description is the stack-level description for this branch's review
-	// stack (issue #104). Its first line is the stack row's title; "" when
+	// stack. Its first line is the stack row's title; "" when
 	// unset.
 	Description string
 	// Uncovered is this branch's commits-not-in-review segment (CommitCount 0

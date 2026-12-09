@@ -13,7 +13,7 @@ import (
 )
 
 // TestSettingsBilling_RendersCountUsage proves the count seam reaches the
-// rendered personal billing page (#241). Before this, a namespace at its repo
+// rendered personal billing page. Before this, a namespace at its repo
 // ceiling learned about it from a 402 on the create form and nowhere else.
 func TestSettingsBilling_RendersCountUsage(t *testing.T) {
 	t.Parallel()
@@ -55,7 +55,7 @@ func TestSettingsBilling_RendersCountUsage(t *testing.T) {
 }
 
 // TestSettingsBilling_NoCountSeamShowsNoRows covers a deployment with no count
-// seam wired: the page looks exactly as it did before #241 rather than
+// seam wired: the page shows no count rows rather than
 // claiming a namespace owns zero repos.
 func TestSettingsBilling_NoCountSeamShowsNoRows(t *testing.T) {
 	t.Parallel()

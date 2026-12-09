@@ -88,7 +88,7 @@ func TestMirrorAlertRedactsToken(t *testing.T) {
 }
 
 // The banner must fire on ANY failing ref — a healthy push of another branch
-// after main's failure is exactly the masking #151 removed — and it must
+// after main's failure must not mask it — and it must
 // prefer the default branch's failure when several refs fail.
 func TestMirrorAlertNotMaskedAndPrefersDefaultBranch(t *testing.T) {
 	t.Parallel()

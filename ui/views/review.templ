@@ -26,8 +26,8 @@ templ Review(data ReviewPageData) {
 					<span class="meta">{ itoa(len(data.FileRows)) } files</span>
 				</summary>
 				if !data.HideDetails {
-					// One-click maximize of the left rail into a wide reading mode
-					// (issue #132), also on the M shortcut. It sits in the Navigate
+					// One-click maximize of the left rail into a wide reading mode,
+					// also on the M shortcut. It sits in the Navigate
 					// row beside that row's collapse control, since it resizes the
 					// whole rail. Rendered as a sibling of <summary>, not nested
 					// inside it: a real <button> descendant of <summary> trips axe's

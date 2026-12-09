@@ -85,14 +85,14 @@ func (s *Server) handleRepoHome(w http.ResponseWriter, r *http.Request) {
 	if data.CanCreateReview {
 		refs, lerr := s.opts.Repos.ListGitHubMirrorRefStatus(ctx, ns, name)
 		if lerr != nil {
-			// The banner quietly disappearing on a status-read failure is the
-			// same masking #151 removed — make the read failure observable.
+			// The banner quietly disappearing on a status-read failure would
+			// mask the failure again — make the read failure observable.
 			log.WarnContext(r.Context(), "mirror ref status read failed", "repo", ns+"/"+name, "err", lerr)
 		}
 		data.MirrorAlert = mirrorAlert(rec.GitHubLink, rec.BaseBranch(), refs)
 		if data.MirrorAlert == nil {
 			// Nothing has failed yet; warn when GitHub's rules will refuse
-			// the next land's push (#297).
+			// the next land's push.
 			data.MirrorAlert = s.protectionAlert(rec)
 		}
 		if data.MirrorAlert != nil && data.MirrorAlert.Protected && data.CanManageAccess {
@@ -150,7 +150,7 @@ func (s *Server) handleRepoHome(w http.ResponseWriter, r *http.Request) {
 	data.CloneURL = scheme + "://" + r.Host + "/" + ns + "/" + name + ".git"
 	// The read-only banner's export command reuses CloneURL verbatim (rather
 	// than re-deriving scheme+host) so it never disagrees with the clone
-	// menu's own https command shown elsewhere on this same page (#187).
+	// menu's own https command shown elsewhere on this same page.
 	pctx, endSpan = tracing.Start(ctx, "repohome.billing")
 	data.ReadOnlyBanner, data.GraceBanner = s.billingBanners(pctx, user, ns, "git clone --mirror "+data.CloneURL, nil)
 	if data.ReadOnlyBanner == nil {
@@ -225,8 +225,8 @@ func applyStackTopChecks(groups []views.RepoHomeBranchGroup, byCommit map[string
 // mirrorAlert builds the repo-home banner from the per-ref mirror statuses:
 // it fires when ANY branch's last mirror push failed and clears only when
 // that ref succeeds — the repo-level last_mirror_* slot is last-write-wins
-// across refs, so a success on an unrelated branch used to hide a wedged main
-// (#151). When several refs fail, the default branch's failure is shown.
+// across refs, so a success on an unrelated branch used to hide a wedged main.
+// When several refs fail, the default branch's failure is shown.
 // Returns nil when mirroring is off or every ref is healthy. The stored error
 // is always run through redact so a token that predates the log-scrubbing fix
 // can never surface on the page.

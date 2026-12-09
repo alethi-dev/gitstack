@@ -54,7 +54,7 @@
     grid-template-columns: 42px minmax(0, 1fr);
   }
 
-  /* ── Focus mode (issue #130) ────────────────────────────────────────────
+  /* ── Focus mode ─────────────────────────────────────────────────────────
      A full-screen presentation mode toggled by the diff-viewer island: it sets
      `is-focus` on this grid. The chrome (drag handle and review header) is
      stripped so the diff fills a single full-width column with no side

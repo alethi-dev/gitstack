@@ -8,7 +8,7 @@ package views
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
-// The repo settings page's GitHub section (#297): where the repo mirrors
+// The repo settings page's GitHub section: where the repo mirrors
 // to, whether the base branch's last mirror push failed, and what GitHub's
 // branch protection and rulesets on that branch will do to GitStack's
 // pushes, with the two ways out when they will refuse them.

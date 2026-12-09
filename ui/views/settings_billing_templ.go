@@ -35,7 +35,7 @@ type SettingsBillingData struct {
 	// private collaborators, 1.0 GiB of storage."), built by the server from
 	// the plan catalog so the page cannot drift from the real limits.
 	FreeSummary string
-	// Storage is the namespace's storage pool usage (#229). Zero value
+	// Storage is the namespace's storage pool usage. Zero value
 	// (Known false) renders no storage row -- which is also what a server
 	// with no storage seam wired gets.
 	Storage StorageUsage
@@ -43,7 +43,7 @@ type SettingsBillingData struct {
 	// its storage pool: over the cap AND the server enforcing plans. Only
 	// then may the page say repos are read only.
 	ReadOnly bool
-	// Counts is the namespace's repo, member, and sync usage (#241). Each
+	// Counts is the namespace's repo, member, and sync usage. Each
 	// row's zero value renders nothing, so an unwired seam degrades to fewer
 	// rows rather than to zeroes. Seats is never a usage row: a personal
 	// namespace has no org membership rows, and an org's seats sit in the

@@ -14,7 +14,7 @@ import (
 
 // TestRepoHomeStackRowNamesTopReview pins that a stack row names and opens
 // its top review, while the stack description's opening paragraph moves to
-// the row's hover card (issue #104's summary, now off the row itself).
+// the row's hover card (the summary is now off the row itself).
 func TestRepoHomeStackRowNamesTopReview(t *testing.T) {
 	data := views.RepoHomeData{
 		Namespace:     "dev",
@@ -434,7 +434,7 @@ func TestRepoHomeIssuesHeaderShowsOpenCount(t *testing.T) {
 	summary.AssertText(`[data-issue-count]`, "0 open")
 }
 
-// TestRepoHomeReadOnlyBanner proves the read-only banner (#187) renders when
+// TestRepoHomeReadOnlyBanner proves the read-only banner renders when
 // ReadOnlyBanner is set and is entirely absent otherwise.
 func TestRepoHomeReadOnlyBanner(t *testing.T) {
 	base := views.RepoHomeData{

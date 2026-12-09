@@ -190,7 +190,7 @@ func TestReviewPageRendersStackOverviewRow(t *testing.T) {
 }
 
 // TestReviewPageRendersRailMaximizeControl pins the rail maximize button
-// (issue #132) into the Navigate row, beside the rail's own collapse control
+// into the Navigate row, beside the rail's own collapse control
 // (as a sibling of that row's <summary>, never inside it), keeps the Stack
 // section header down to just "Stack", and confirms the button is gated by
 // HideDetails the same way as the rest of the review-only chrome.

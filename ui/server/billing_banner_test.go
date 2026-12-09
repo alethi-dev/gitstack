@@ -9,7 +9,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 )
 
-// TestCanActOnBillingBanner pins the visibility rule (#187): the namespace's
+// TestCanActOnBillingBanner pins the visibility rule: the namespace's
 // personal owner (handle match), an org owner/admin, or a site admin may act
 // on the banners; every other viewer -- including a plain org member, a
 // differently-handled user, and an anonymous visitor -- may not.
@@ -91,7 +91,7 @@ func TestBillingBanners_VisibilityAndPrecedence(t *testing.T) {
 	outsider := &users.User{Handle: "mallory"}
 
 	noReason := func(context.Context, string) *billing.ReadOnlyReason { return nil }
-	// Storage is the only overage that can freeze a namespace (#223), so it
+	// Storage is the only overage that can freeze a namespace, so it
 	// is the only reason this seam can be handed.
 	overPool := func(context.Context, string) *billing.ReadOnlyReason {
 		return &billing.ReadOnlyReason{Limit: billing.LimitStorage, Used: 3 << 30, Max: 2 << 30}

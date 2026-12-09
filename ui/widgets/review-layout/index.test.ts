@@ -1,5 +1,5 @@
 // Tests for the review-layout island's one-click maximize/restore of the
-// rail (issue #132). Drag-resize itself relies on PointerEvent, which this
+// rail. Drag-resize itself relies on PointerEvent, which this
 // project's jsdom test environment does not implement, so those paths stay
 // untested here; the maximize/restore/persist logic below is reachable
 // through plain click() and KeyboardEvent, which jsdom supports.

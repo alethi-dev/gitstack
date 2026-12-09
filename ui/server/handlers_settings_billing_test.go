@@ -204,7 +204,7 @@ func containsAll(body string, substrs ...string) bool {
 }
 
 // TestSettingsBilling_RendersStorageUsage proves the storage seam reaches the
-// rendered page (#229): a web-only user frozen on storage can now read the
+// rendered page: a web-only user frozen on storage can now read the
 // number from the console instead of inferring it from a failed git push.
 func TestSettingsBilling_RendersStorageUsage(t *testing.T) {
 	t.Parallel()

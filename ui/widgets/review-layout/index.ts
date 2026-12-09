@@ -1,6 +1,6 @@
 // review-layout widget. A tiny vanilla-TS island (no Solid) that makes the
 // review page's left "Navigate" rail drag-resizable, adds a one-click
-// maximize/restore of the rail into a wide reading mode (issue #132), and
+// maximize/restore of the rail into a wide reading mode, and
 // installs the review bar's popover controller (popovers.ts), its fit
 // check (barFit.ts) and the sticky strip's show/hide (stickyStrip.ts).
 //
@@ -164,7 +164,7 @@ export function mount(el: HTMLElement): () => void {
     });
   });
 
-  // One-click maximize/restore of the rail (issue #132). The button lives on
+  // One-click maximize/restore of the rail. The button lives on
   // the Stack section header (ui/views/review.templ), rendered only when the
   // resizers/this widget are also present, so it is never a dead control.
   const maximizeBtn = grid.querySelector<HTMLButtonElement>(

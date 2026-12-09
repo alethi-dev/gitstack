@@ -230,7 +230,7 @@ func TestLoginPageOffersTheLinkUnderARefusal(t *testing.T) {
 }
 
 // TestLoginPageRendersRetryBannerWhenSignupThrottled pins the
-// account-creation velocity cap bounce (#201): the banner tells the
+// account-creation velocity cap bounce: the banner tells the
 // user the condition is temporary, and the GitHub sign-in button stays
 // so retrying is one click.
 func TestLoginPageRendersRetryBannerWhenSignupThrottled(t *testing.T) {

@@ -48,7 +48,7 @@ export function saveFocus(on: boolean) {
 
 // Per-review prefs (file collapse per review/patchset/base, the review-comments
 // collapse per review) mint a key for every review a reader opens, so they are
-// tracked in a small LRU index and pruned past a count or age cap (#283). A
+// tracked in a small LRU index and pruned past a count or age cap. A
 // pruned pref just falls back to its default. Keys written before the index
 // existed are adopted by one scan the first time it is created.
 const REVIEW_PREFS_INDEX_KEY = "gs:review-prefs-index:v1";

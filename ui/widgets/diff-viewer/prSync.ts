@@ -6,7 +6,7 @@
 //
 // The mirrored list is the prComments store resource: the store dedupes
 // concurrent refetches, conditions them on the endpoint's ETag, and the
-// viewer listens for comment events only (#282).
+// viewer listens for comment events only.
 import type { AnchorSide } from "../shared/api-types";
 import { getToken } from "../shared/csrf";
 import { apiErrorFrom } from "../shared/http";

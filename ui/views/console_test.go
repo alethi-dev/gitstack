@@ -116,7 +116,7 @@ func TestConsoleShellFixedVariant(t *testing.T) {
 	htmltest.Parse(t, buf.String()).Assert(`[data-console-shell="scroll"]`)
 }
 
-// The read-only / grace banner (#187) golden snapshots below pin their
+// The read-only / grace banner golden snapshots below pin their
 // rendered markup independent of any page chrome (the pages themselves are
 // pinned by the repo/repos snapshot-less content tests). Run with -update to
 // (re)generate testdata/snapshots/{readonly,grace}_banner_*.html; review the
@@ -218,7 +218,7 @@ func TestReadOnlyBannerConcreteCommand(t *testing.T) {
 	}
 }
 
-// TestReadOnlyBannerNamesTheLimit is the #229 guarantee: the banner says
+// TestReadOnlyBannerNamesTheLimit pins that the banner says
 // WHICH quota froze the namespace and by how much, for each of the three
 // limits, instead of the old fixed "over its plan limits" copy. The expected
 // strings are the literal output of billing.ReadOnlyReason.Clause()/Detail()
@@ -373,8 +373,8 @@ func TestGraceBannerRendersDateAndLink(t *testing.T) {
 }
 
 // TestGraceBannerOmitsLinkWhenPaymentURLEmpty pins the no-reachable-billing-
-// page case (a site admin viewing someone else's personal namespace, #187
-// review follow-up): the informational copy still renders, but the "Update
+// page case (a site admin viewing someone else's personal
+// namespace): the informational copy still renders, but the "Update
 // payment" link/button is entirely absent rather than pointing at a URL
 // that would 404.
 func TestGraceBannerOmitsLinkWhenPaymentURLEmpty(t *testing.T) {

@@ -21,7 +21,7 @@ import (
 const settingsProtectionTimeout = 4 * time.Second
 
 // repoSettingsGitHub builds the settings page's GitHub section for a repo
-// that mirrors to GitHub (#297): the base branch's mirror health and what
+// that mirrors to GitHub: the base branch's mirror health and what
 // GitHub's rules on it will do to GitStack's pushes. nil when the repo
 // doesn't mirror. policy is the landing policy on the base branch; nil when it could not
 // be read.

@@ -33,12 +33,12 @@ type ReposPageData struct {
 	// org namespace home when the viewer may manage the org (org owner/admin
 	// or site admin). Empty hides the link.
 	OrgSettingsURL string
-	// ReadOnlyBanner shows the over-quota read-only banner (#187): upgrade,
+	// ReadOnlyBanner shows the over-quota read-only banner: upgrade,
 	// export, and delete guidance. nil hides it. Populated only for viewers
 	// who can act (namespace owner, org owner/admin, site admin); mutually
 	// exclusive with GraceBanner -- read-only wins when both would apply.
 	ReadOnlyBanner *ReadOnlyBannerData
-	// GraceBanner shows the payment-grace ("dunning") banner (#187), same
+	// GraceBanner shows the payment-grace ("dunning") banner, same
 	// visibility rule as ReadOnlyBanner. nil hides it.
 	GraceBanner *GraceBannerData
 	// Contributions is the namespace user's contribution chart, nil for

@@ -28,7 +28,7 @@ const pending = new Map<string, PendingWrite>();
 
 // In-memory mirror of every persisted draft, so listForReview (run on each
 // draft-changed nudge, i.e. per debounced keystroke) never walks and parses
-// all of localStorage (#283). One scan builds it on first use; this module's
+// all of localStorage. One scan builds it on first use; this module's
 // writes and clears keep it current, and so do other tabs' writes (storage
 // events). localStorage stays the source of truth: load() reads it directly.
 let index: Map<string, Draft> | null = null;

@@ -63,7 +63,7 @@ test.describe("review viewer + ActionPanel", () => {
     const lgtm = page.locator('[data-action="lgtm"]');
     await expect(lgtm).toBeVisible();
     // The status popover lists the LGTM holders from the shared snapshot
-    // store the mutations save to (issue #157): the mutation's prime must
+    // store the mutations save to: the mutation's prime must
     // update it with no reload and no SSE round-trip dependence. The SSE
     // revalidation path is blocked below to prove it.
     const lgtmRows = page.locator('[data-testid="status-popover"] .rv-person[data-state="lgtm"]');
@@ -162,7 +162,7 @@ test.describe("review viewer + ActionPanel", () => {
     expect(await railWidth()).toBe("284px");
   });
 
-  // Live updates share one stream per page (#273). This harness serves plain
+  // Live updates share one stream per page. This harness serves plain
   // HTTP/1.1, where Chromium allows six connections per host: with a stream
   // per topic, three review tabs held all six and a fourth never loaded.
   test("a review page opens exactly one live-update stream", async ({ page }) => {

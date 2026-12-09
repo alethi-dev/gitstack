@@ -313,7 +313,7 @@ func TestHandleOrgCreate_HandleCollision(t *testing.T) {
 }
 
 // TestHandleOrgCreate_OccupiedNamespace: the org login matches a deleted
-// account's leftover repos (#133); creation fails closed with the operator
+// account's leftover repos; creation fails closed with the operator
 // message and no namespace row.
 func TestHandleOrgCreate_OccupiedNamespace(t *testing.T) {
 	t.Parallel()

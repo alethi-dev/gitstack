@@ -8,7 +8,7 @@
    * be expressed as pure utilities, and the unit + e2e suites select on these
    * exact class names, so the rules live here, scoped to the .diff-viewer-slot
    * host wrapper (present on every page that mounts the widget — review and
-   * commit detail — so the panel styles travel with the widget, issue #116)
+   * commit detail — so the panel styles travel with the widget)
    * and rewritten against the --color-console-* tokens. Same token mapping as
    * the 2j-i shell block above (--bg-{0-3} → --color-console-bg-{0-3}, etc.). */
   .diff-viewer-slot .diff-viewer {

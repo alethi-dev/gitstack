@@ -24,7 +24,7 @@ type AdminUserInvites struct {
 	Remaining int
 	Unlimited bool
 	// Sent/Accepted are the direct numbers; TransitiveAccepted is the size
-	// of the whole invite subtree (#172).
+	// of the whole invite subtree.
 	Sent               int
 	Accepted           int
 	TransitiveAccepted int

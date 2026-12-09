@@ -19,8 +19,8 @@ type BillingState struct {
 	HasCustomer bool   // portal available
 }
 
-// StorageUsage is the namespace storage pool figure the settings pages show
-// (#229). A repo-count or member-count freeze is self-evident from lists the
+// StorageUsage is the namespace storage pool figure the settings pages show.
+// A repo-count or member-count freeze is self-evident from lists the
 // console already renders; a storage freeze is invisible, so without this the
 // only way to learn how full the pool is was to attempt a git push and read
 // stderr.
@@ -58,7 +58,7 @@ type StorageUsage struct {
 	Over bool
 }
 
-// NamespaceCounts is the count half of the settings usage rows (#241): the
+// NamespaceCounts is the count half of the settings usage rows: the
 // repo, private-repo-member, and org-seat figures a namespace is measured
 // against by the gates that refuse a repo create or a member add.
 //
@@ -104,12 +104,12 @@ type NamespaceCounts struct {
 // already refused the next one. Hence AtLimit rather than Over.
 //
 // It differs in what reaching the ceiling MEANS, too, and this is the
-// canonical statement of that: since #223 a count overage refuses the
-// offending action (a repo create, a member add) and leaves the namespace
-// writable. Storage is the only limit that still freezes anything. So nothing
+// canonical statement of that: a count overage refuses the offending action
+// (a repo create, a member add) and leaves the namespace writable. Storage is
+// the only limit that still freezes anything. So nothing
 // on this surface -- no row, no note, no test asserting either -- may borrow
-// the read-only banner's vocabulary. #223 removed that banner from the count
-// path precisely because it was false.
+// the read-only banner's vocabulary. The count path stopped showing that
+// banner precisely because it was false.
 type CountUsage struct {
 	// Known is false when the count could not be completed, or when the rail
 	// does not apply to this namespace (seats on a personal namespace). The
@@ -225,8 +225,7 @@ func (b BillingState) IsStripeManaged() bool { return b.ManagedBy == "stripe" }
 // so there is no limit to name.
 //
 // Delegates to plans.UpgradeURL, the single builder every /buy link on the
-// product goes through, so this can never disagree with the refusal path's URL
-// (#224).
+// product goes through, so this can never disagree with the refusal path's URL.
 func billingUpgradeURL(ns string) string {
 	return plans.UpgradeURL(ns, "")
 }

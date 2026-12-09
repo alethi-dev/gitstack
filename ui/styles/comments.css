@@ -193,7 +193,7 @@
    * enables comments; other diff-viewer hosts (commit detail) mount with
    * CommentsDisabled, so these never render there. If a new host page enables
    * comments, rescope these to .diff-viewer-slot the way the diff-viewer widget
-   * block was (issue #116) or its threads will render unstyled. */
+   * block was, or its threads will render unstyled. */
   .page-review .comment-thread,
   .page-review .diff-outdated {
     margin: 10px 12px 12px 0;

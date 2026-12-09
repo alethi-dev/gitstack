@@ -16,7 +16,7 @@ import (
 
 // handleBranchDescriptionUpdate serves POST
 // /:ns/:name/branches/:branch/description — the web edit path for the
-// stack-level description (issue #104). An empty submission clears it.
+// stack-level description. An empty submission clears it.
 // It mirrors the JSON API endpoint (handleBranchesDescriptionSet): same
 // PermWrite authz (not author-only), same branch-existence 404, same size
 // cap, same repo-lock serialization (git side) against lifecycle edits and

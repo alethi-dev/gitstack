@@ -127,10 +127,10 @@ func renderBuy(t *testing.T, d BuyPageData) string {
 	return buf.String()
 }
 
-// TestBuyEnterpriseLead pins the #224 shape: the Enterprise contact path is
-// the lead element, it names the limit that was hit, and the footer contact
-// line does not repeat it. The purchase form is still there because acme is
-// paid but alice is not.
+// TestBuyEnterpriseLead pins the Enterprise-first shape: the Enterprise
+// contact path is the lead element, it names the limit that was hit, and the
+// footer contact line does not repeat it. The purchase form is still there
+// because acme is paid but alice is not.
 func TestBuyEnterpriseLead(t *testing.T) {
 	out := renderBuy(t, BuyPageData{
 		CSRF: "csrf-token",
@@ -170,7 +170,7 @@ func TestBuyEnterpriseLead(t *testing.T) {
 // TestBuyEnterpriseLeadHidesUnusableForm pins that a viewer whose namespaces
 // are ALL paid gets no purchase form: every radio would be disabled, so
 // submitting it posts an empty ns and 404s. That is a dead end of exactly the
-// kind #224 is about, not a form kept "reachable".
+// kind the Enterprise lead exists to remove, not a form kept "reachable".
 func TestBuyEnterpriseLeadHidesUnusableForm(t *testing.T) {
 	out := renderBuy(t, BuyPageData{
 		CSRF:           "csrf-token",
@@ -189,7 +189,7 @@ func TestBuyEnterpriseLeadHidesUnusableForm(t *testing.T) {
 // TestBuyLimitSentence pins the reason-to-copy mapping, including the one
 // entry that is NOT a count cap. namespace_writable is a write freeze
 // (storage), and copy that called it a count limit would repeat the false
-// "upgrade for more members" wording #214 had to remove.
+// "upgrade for more members" wording that had to be removed.
 func TestBuyLimitSentence(t *testing.T) {
 	for _, tc := range []struct {
 		reason plans.Feature

@@ -1,10 +1,10 @@
 import { test, expect } from "@playwright/test";
 import { requireServer, signIn } from "./harness";
 
-// Regression coverage for issue #153 (part 1): htmx boost used to swap the
+// Regression coverage: htmx boost used to swap the
 // whole document on every navigation, which reset the code-browse tree
-// sidebar's scroll position on every click. Since #156, code-browse
-// navigation is scoped (hx-target/hx-select="#cb-pane" with an out-of-band
+// sidebar's scroll position on every click. Code-browse navigation
+// is now scoped (hx-target/hx-select="#cb-pane" with an out-of-band
 // #cb-sidebar refresh, see ui/views/tree.templ): the <aside> scroll
 // container is never replaced, so its scrollTop survives navigation
 // natively, with no capture/restore script.

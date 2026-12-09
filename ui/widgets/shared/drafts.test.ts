@@ -179,7 +179,7 @@ describe("drafts.listForReview", () => {
   });
 });
 
-describe("drafts.listForReview index (#283)", () => {
+describe("drafts.listForReview index", () => {
   const k = (id: string) => keyForReply("acme/foo", "R5", 3, id);
   const draftFor = (key: string, body = "x"): Draft => ({
     ...replyDraft(key, body),

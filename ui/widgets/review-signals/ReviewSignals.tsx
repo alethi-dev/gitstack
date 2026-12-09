@@ -7,7 +7,7 @@ import { subscribePageRefresh } from "./pageRefresh";
 import { createRailRefresher } from "./railRefresh";
 
 // ReviewSignals keeps the review page's server HTML in step with the live
-// review (issue #126): the main pane's LGTM, landed and abandoned classes,
+// review: the main pane's LGTM, landed and abandoned classes,
 // the page refresh of the header and Stack rail when the stack moves, and
 // the Comments rail when threads change. It renders nothing itself: the
 // review bar's status button (the action-panel island) shows approvals and

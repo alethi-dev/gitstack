@@ -351,7 +351,7 @@ func TestTreeSidebarHeaderExpandsDirs(t *testing.T) {
 	}
 }
 
-// Scoped code-browse navigation (#156): boosted links in the sidebar and
+// Scoped code-browse navigation: boosted links in the sidebar and
 // the content pane swap only #cb-pane and refresh #cb-sidebar (and the top
 // bar search's rev field) out-of-band,
 // leaving the <aside> scroll container (and the narrow-screen drawer

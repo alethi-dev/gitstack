@@ -52,7 +52,7 @@ type OrgMembersData struct {
 	// Org is the org handle the forms post to.
 	Org  string
 	Rows []OrgSettingsMember
-	// Seats is org membership against the plan's member ceiling (#241).
+	// Seats is org membership against the plan's member ceiling.
 	// Known false renders "unavailable" rather than a "0" no gate agrees with.
 	Seats CountUsage
 	// CanManageOwners is true when the viewer is an org owner or a site

@@ -16,7 +16,7 @@ import (
 	"github.com/alethi-dev/gitstack/ui/views"
 )
 
-// The buy page (#181): a signed-in user picks a namespace and billing
+// The buy page: a signed-in user picks a namespace and billing
 // interval, we create a Stripe Checkout Session, they pay on Stripe, and
 // land back on /buy/success. The plan itself flips only when the webhook (a
 // sibling issue) processes checkout.session.completed -- nothing here ever
@@ -62,7 +62,7 @@ func (s *Server) handleBuy(w http.ResponseWriter, r *http.Request) {
 	}
 	// ?reason= is an untrusted query param: it is validated against the known
 	// gate vocabulary here and DROPPED if it is anything else, so only a fixed
-	// sentence chosen in ui/views can ever reach the page (#224).
+	// sentence chosen in ui/views can ever reach the page.
 	d.LimitReason, _ = plans.ParseFeature(r.URL.Query().Get("reason"))
 	if d.LimitReason == plans.FeaturePrivateTrial && !s.opts.ServerSettings.PrivateTrialOn() {
 		// The trial is switched off: nothing is held to it.

@@ -48,7 +48,7 @@ type SettingsInvitesData struct {
 	// CreatedLink is the full invite URL, set only on the response to a
 	// successful create (or re-send, which rotates the token). The raw
 	// token is never stored, so this is the one chance to copy it.
-	// CreatedEmail is empty for a link-only invite (#176).
+	// CreatedEmail is empty for a link-only invite.
 	CreatedLink  string
 	CreatedEmail string
 	// CreatedEmailed is true when the new invite is being emailed: the
@@ -73,7 +73,7 @@ type SettingsInvitesData struct {
 	Error string
 
 	// TransitiveCount is everyone who joined through the viewer's invites
-	// at any depth (#172). Deeper descendants reach the template only as
+	// at any depth. Deeper descendants reach the template only as
 	// this count; direct invitees appear by handle in the accepted list,
 	// but the page model never carries names from further down the tree,
 	// so strangers' accounts cannot be enumerated here.
@@ -1399,7 +1399,7 @@ func settingsInviteWho(row SettingsInviteRow) templ.Component {
 }
 
 // settingsInviteWhoText names an invite: its email or label, or "No label"
-// for a link-only invite (#176: the field is optional record-keeping).
+// for a link-only invite (the field is optional record-keeping).
 func settingsInviteWhoText(row SettingsInviteRow) string {
 	if row.Email == "" {
 		return "No label"

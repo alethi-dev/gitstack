@@ -68,7 +68,7 @@ func getNoRedirect(t *testing.T, url, sid string) (*http.Response, string) {
 	return resp, string(body)
 }
 
-// TestReviewPagesMalformedIDRenderNotFound pins #294: a review id that is not
+// TestReviewPagesMalformedIDRenderNotFound pins that a review id that is not
 // R<n> (and a well-formed id with no stored review) renders the standard
 // not-found page on both review page routes rather than a 500.
 func TestReviewPagesMalformedIDRenderNotFound(t *testing.T) {

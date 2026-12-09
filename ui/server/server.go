@@ -194,7 +194,7 @@ type Options struct {
 	// Mirror is the same GitHub mirror push queue the JSON API uses. SSR
 	// handlers that move branch refs entirely server-side (the landing
 	// policy proposal flow) enqueue the move through it so a linked GitHub repo does
-	// not serve a stale tip (issue #243). Optional — nil skips mirroring, and
+	// not serve a stale tip. Optional — nil skips mirroring, and
 	// Enqueue is itself nil-safe.
 	Mirror *githubapp.Mirror
 
@@ -388,22 +388,22 @@ type Options struct {
 
 	// NamespaceReadOnlyReason names the plan limit that currently freezes ns,
 	// or nil when ns may accept writes. The namespace home and repo home
-	// pages use it to show the read-only banner (#187) with upgrade/export/
+	// pages use it to show the read-only banner with upgrade/export/
 	// delete guidance to viewers who can act, and the banner quotes the
 	// returned reason so it names the same limit and overage the git
-	// transport 403 does (#229).
+	// transport 403 does.
 	//
 	// IN PRACTICE THAT LIMIT IS ALWAYS THE STORAGE POOL, because storage is the
 	// only one that freezes a namespace (see views.CountUsage). A count ceiling
 	// produces no reason and no banner; its passive surface is the settings
-	// usage rows instead, fed by NamespaceCounts below (#241) -- deliberately
+	// usage rows instead, fed by NamespaceCounts below -- deliberately
 	// not this banner, which may only ever speak for a real freeze. The banner
 	// still renders whatever clause it is handed rather than assuming storage:
 	// the wording is single-sourced in billing.ReadOnlyReason, and a reason
 	// recorded before its limit was identified must still read. Wired from
 	// httpapi.Server.NamespaceReadOnlyReasonFunc, the reason-carrying form of
-	// the NamespaceWritable seam git receive-pack and the JSON API consult
-	// (#184). Optional — nil means always writable, matching that seam's own
+	// the NamespaceWritable seam git receive-pack and the JSON API consult.
+	// Optional — nil means always writable, matching that seam's own
 	// fail-open default when enforcement is off or no resolver is wired.
 	NamespaceReadOnlyReason func(ctx context.Context, ns string) *billing.ReadOnlyReason
 
@@ -460,8 +460,8 @@ type Options struct {
 	NamespaceGrace func(ctx context.Context, ns string) (inGrace bool, ends string)
 
 	// NamespaceStorage reports ns's storage pool consumption against its
-	// plan's cap, for the storage row on the personal and org settings pages
-	// (#229). Wired from httpapi.Server.NamespaceStorage, which measures with
+	// plan's cap, for the storage row on the personal and org settings pages.
+	// Wired from httpapi.Server.NamespaceStorage, which measures with
 	// the SAME account/storage.Counter the read-only gate consults -- a
 	// second estimate would be a number the user could not act on. An error
 	// means the measurement could not be completed; callers log it and render
@@ -471,7 +471,7 @@ type Options struct {
 
 	// NamespaceCounts reports ns's repo, private-repo-member, org-seat, and
 	// monthly sync-operation counts against its plan's ceilings, for the
-	// count rows on the personal and org settings pages (#241). Wired from
+	// count rows on the personal and org settings pages. Wired from
 	// httpapi.Server.NamespaceCounts, which counts with the SAME expressions
 	// the repo, collaborator, and seat gates compare -- a figure the gate did
 	// not agree with would send a user to delete the wrong thing.
@@ -479,7 +479,7 @@ type Options struct {
 	// It returns no error: each row carries its own Known and an unreadable
 	// count renders as an absent row rather than blanking its siblings.
 	// Optional -- nil renders no count rows at all, which is also what the
-	// page looked like before #241.
+	// page looked like before count rows existed.
 	NamespaceCounts func(ctx context.Context, ns string) views.NamespaceCounts
 
 	// StartPortal opens a Stripe Billing Portal session for ns and returns
@@ -488,7 +488,7 @@ type Options struct {
 	// on a GET render.
 	StartPortal func(ctx context.Context, ns, returnURL string) (string, error)
 
-	// Invites is the user-to-user invite service (#170) backing the
+	// Invites is the user-to-user invite service backing the
 	// /settings/invites page. Optional — nil makes the invites settings
 	// routes 404, matching a deployment without the invites table.
 	Invites *invites.Service
@@ -505,7 +505,7 @@ type Options struct {
 	// with no public host.
 	NoreplyHost string
 
-	// InviteEmail delivers invite emails asynchronously (#171); satisfied
+	// InviteEmail delivers invite emails asynchronously; satisfied
 	// by *email.Client (which is log-only when GITSTACK_RESEND_API_KEY is
 	// unset). Optional — nil disables delivery entirely: invites stay
 	// link-copy only and the re-send route 404s.

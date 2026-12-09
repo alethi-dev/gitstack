@@ -142,7 +142,7 @@ func TestReviewCSSVersionedAndImmutable(t *testing.T) {
 // .diff-viewer-slot host wrapper rather than the review page body class. The
 // widget is mounted on multiple pages (review, commit detail); scoping its
 // rules to .page-review left every other host page rendering the diff as an
-// unstyled text dump (issue #116).
+// unstyled text dump.
 func TestReviewCSSDiffViewerScopedToSlot(t *testing.T) {
 	t.Parallel()
 	requireBuiltCSS(t)

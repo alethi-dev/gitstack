@@ -1347,7 +1347,7 @@ func icoCircleDashed(cls string) templ.Component {
 	})
 }
 
-// icoLock is the padlock glyph for the read-only-namespace banner (#187)
+// icoLock is the padlock glyph for the read-only-namespace banner
 // and the private-repo marker in the dashboard repo table.
 func icoLock(cls string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {

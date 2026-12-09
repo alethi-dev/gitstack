@@ -300,7 +300,7 @@ func acceptInviteFrom(t *testing.T, opts server.Options, inviter *users.User, re
 	}
 }
 
-// TestSettingsInvites_StatsBlockCounts covers the #172 invite-tree count:
+// TestSettingsInvites_StatsBlockCounts covers the invite-tree count:
 // alice invited bea and cal (both accepted) plus one still-pending invite,
 // and bea invited dana. Alice must see 2 accepted and 3 people in her
 // subtree, with dana aggregated into the count but never named.

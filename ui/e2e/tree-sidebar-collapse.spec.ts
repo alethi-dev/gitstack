@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { requireServer, signIn } from "./harness";
 
-// Regression coverage for issue #153 (part 2): the code-browse tree
+// Regression coverage: the code-browse tree
 // sidebar had no client-side expand/collapse state at all — a directory's
 // "expanded" glyph was purely derived from whether it was an ancestor of
 // the current path, and clicking it just navigated. Fixed by giving

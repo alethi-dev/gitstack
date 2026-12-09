@@ -43,7 +43,7 @@ type ActionPanelProps struct {
 }
 
 // ReviewSignalsProps seeds the review-signals island, which keeps the review
-// page's server HTML in step with the live review over SSE (issue #126): the
+// page's server HTML in step with the live review over SSE: the
 // main pane's LGTM, landed and abandoned classes and the header, Stack and
 // Comments rail refreshes. The island revalidates the shared aggregate cache
 // on review/branch events.

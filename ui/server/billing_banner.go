@@ -14,11 +14,11 @@ import (
 )
 
 // canActOnBillingBanner reports whether viewer may act on ns's read-only or
-// grace billing banners (#187): the namespace's personal owner (handle
+// grace billing banners: the namespace's personal owner (handle
 // match), an org owner/admin of an org namespace (viewer.OrgMemberships), or
 // a site admin. Every other viewer -- including a plain org member or an
 // anonymous visitor -- sees no banner regardless of billing state. The
-// sync-paused banner (#185) has its own broader visibility rule and is
+// sync-paused banner has its own broader visibility rule and is
 // untouched by this check.
 func canActOnBillingBanner(viewer *users.User, ns string) bool {
 	if viewer == nil {
@@ -32,8 +32,7 @@ func canActOnBillingBanner(viewer *users.User, ns string) bool {
 }
 
 // billingPaymentURL is where the grace banner's "Update payment" link points
-// -- both reachable destinations host the Stripe portal button wired in
-// #183:
+// -- both reachable destinations host the Stripe portal button:
 //   - ns is the viewer's own handle: the personal settings billing page.
 //   - otherwise, ns is a registered org (isOrg): the namespace's org
 //     settings page.
@@ -99,7 +98,7 @@ func (s *Server) billingBanners(ctx context.Context, viewer *users.User, ns, exp
 				RepoNames:     repoNames,
 				// Quoted, never re-worded: these are the same two methods the
 				// git transport 403, the pre-receive rejection and the landing
-				// 402 compose, so the console cannot drift from the CLI (#229).
+				// 402 compose, so the console cannot drift from the CLI.
 				LimitClause: reason.Clause(),
 				LimitDetail: reason.Detail(),
 			}, nil

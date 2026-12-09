@@ -315,7 +315,7 @@ func TestResolveReviewDiffTargetPRSyncedUsesMergeBase(t *testing.T) {
 }
 
 // TestResolveReviewDiffTargetPriorPatchsetIsolatesReviewDelta covers the
-// stacked-review base selector (issue #107): comparing patchset 2 of a
+// stacked-review base selector: comparing patchset 2 of a
 // mid-stack review against its own patchset 1 must show how *this review's*
 // change evolved, not the base drift from the reviews below. The seed mimics a
 // revise of the bottom review (R1) that rebases the top review (R2) untouched:

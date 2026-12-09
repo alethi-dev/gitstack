@@ -50,8 +50,8 @@ func TestRepoHome_GraceBanner(t *testing.T) {
 	}
 }
 
-// TestRepoHome_GraceBanner_SiteAdminOnForeignPersonalNamespace proves the gap
-// closed alongside #187's review: canActOnBillingBanner lets a site admin
+// TestRepoHome_GraceBanner_SiteAdminOnForeignPersonalNamespace proves a closed
+// gap: canActOnBillingBanner lets a site admin
 // act on any namespace, including someone else's PERSONAL namespace, but
 // /{ns}/-/settings 404s for a personal handle (orgSettingsAccess is
 // org-only) so there is no reachable billing page for ns. The banner still

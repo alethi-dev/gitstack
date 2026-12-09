@@ -323,7 +323,7 @@ func TestRepoSettings_PlanGateRefusal(t *testing.T) {
 		t.Error("plan_limit banner missing the upgrade link")
 	}
 	// The link carries the namespace and the gate that fired, so /buy can lead
-	// with the Enterprise path when rowan is already on a paid tier (#224).
+	// with the Enterprise path when rowan is already on a paid tier.
 	if want := `href="/buy?ns=rowan&amp;reason=private_collaborators"`; !strings.Contains(html, want) {
 		t.Errorf("upgrade link missing %s", want)
 	}

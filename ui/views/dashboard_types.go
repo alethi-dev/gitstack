@@ -200,7 +200,7 @@ type DashboardPageData struct {
 	GitHubImport    ReposPageGitHubImport
 	CanCreateGitHub bool
 	GitHubCreate    ReposPageGitHubCreate
-	// ReadOnlyBanner and GraceBanner carry the billing banners (#187); at
+	// ReadOnlyBanner and GraceBanner carry the billing banners; at
 	// most one is non-nil.
 	ReadOnlyBanner *ReadOnlyBannerData
 	GraceBanner    *GraceBannerData
@@ -253,7 +253,7 @@ type OrgHomePageData struct {
 	GitHubImport    ReposPageGitHubImport
 	CanCreateGitHub bool
 	GitHubCreate    ReposPageGitHubCreate
-	// ReadOnlyBanner and GraceBanner carry the billing banners (#187); at
+	// ReadOnlyBanner and GraceBanner carry the billing banners; at
 	// most one is non-nil.
 	ReadOnlyBanner *ReadOnlyBannerData
 	GraceBanner    *GraceBannerData

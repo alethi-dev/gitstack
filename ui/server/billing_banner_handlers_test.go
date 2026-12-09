@@ -26,7 +26,7 @@ func TestRepoHome_ReadOnlyBanner(t *testing.T) {
 		o.NamespaceReadOnlyReason = func(context.Context, string) *billing.ReadOnlyReason {
 			// Storage: the freeze a web-only user cannot diagnose from any
 			// list the console already shows, so it is the one the banner
-			// most has to name (#229).
+			// most has to name.
 			return &billing.ReadOnlyReason{Limit: billing.LimitStorage, Used: 3 << 30, Max: 2 << 30}
 		}
 	})
@@ -93,7 +93,7 @@ func TestNamespaceHome_BannerVisibilityByRole(t *testing.T) {
 			if ns != "acme" {
 				return nil
 			}
-			// Storage: since #223 it is the only overage that can freeze a
+			// Storage: it is the only overage that can freeze a
 			// namespace, so it is the only reason this seam can ever be
 			// handed. A member or repo count over its cap refuses the add or
 			// the create and renders no banner at all.

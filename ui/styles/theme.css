@@ -56,7 +56,7 @@
   --shadow-btn-fill: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 2px rgba(0, 0, 0, 0.55);
   --shadow-btn-raised: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 2px rgba(0, 0, 0, 0.5);
   --shadow-btn-pressed: inset 0 1px 2px rgba(0, 0, 0, 0.35);
-  /* Console chrome measurements (issue #145). The topbar height feeds the
+  /* Console chrome measurements. The topbar height feeds the
    * shared shell grid; the breakpoint powers the `console:`/`max-console:`
    * variants (820px — the point where console pages collapse to one column);
    * the container widths are the standard centered content columns. */

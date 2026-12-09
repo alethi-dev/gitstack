@@ -17,12 +17,12 @@ import (
 	"github.com/alethi-dev/gitstack/ui/views"
 )
 
-// The Invites section of /settings (#170): a user's invite quota, the create
+// The Invites section of /settings: a user's invite quota, the create
 // form, and their pending/accepted invites. The create response renders the invite
 // link inline exactly once — only the token's hash is stored, so there is
-// no later page that could show it again. The flow is link-first (#176):
+// no later page that could show it again. The flow is link-first:
 // the email/label field is optional record-keeping — an email address also
-// fires the invite email asynchronously (#171, see invites_email.go), any
+// fires the invite email asynchronously (see invites_email.go), any
 // other string is kept as a plain label; the copyable link is the primary
 // delivery mechanism either way.
 
@@ -58,7 +58,7 @@ func (s *Server) handleSettingsInviteCreate(w http.ResponseWriter, r *http.Reque
 			case err == nil:
 				createdLink = inviteLink(base, raw)
 				createdEmail = inv.Email
-				// Fire-and-forget email delivery (#171). The invite row is
+				// Fire-and-forget email delivery. The invite row is
 				// already committed; the send can neither fail nor block
 				// creation, and delivery state is tracked on the row.
 				s.sendInviteEmail(r.Context(), user, inv, createdLink)
@@ -182,7 +182,7 @@ func (s *Server) renderInvitesResult(w http.ResponseWriter, r *http.Request, use
 	_ = views.SettingsInvitesFragment(d).Render(r.Context(), w)
 }
 
-// settingsInvitesData assembles the section: quota numbers, the #172 invite
+// settingsInvitesData assembles the section: quota numbers, the invite
 // tree count, and the pending and accepted invite rows (newest first, per
 // the service). Privacy boundary: only the tree COUNT crosses into the view
 // model; direct invitees are named via the accepted rows below, but nothing

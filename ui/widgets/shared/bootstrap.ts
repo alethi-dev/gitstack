@@ -100,7 +100,7 @@ export async function bootstrap(
 // swap/settle events can't double-mount the same element.
 //
 // This is the widget mount contract under ANY swap regime, not a
-// compensation for full-body swaps specifically (#156): widgets are page
+// compensation for full-body swaps specifically: widgets are page
 // content, so a scoped swap (e.g. the code browser's #cb-pane) orphans and
 // introduces mounts exactly like a body swap does, and hx-preserve is no
 // substitute — it would keep an old island alive with stale props. Scoping
@@ -110,7 +110,7 @@ export async function bootstrap(
 export interface DriverOptions extends BootstrapOptions {
   /** Held from the moment a run is requested until it settles; returns the
    *  release. The page wires the SSE bus here so the islands a run mounts
-   *  share one stream opened after they all subscribe (#273). */
+   *  share one stream opened after they all subscribe. */
   hold?(): () => void;
 }
 

@@ -559,7 +559,7 @@ document.addEventListener(
 //   "load"  a fresh tree (page load, drawer opening): move unless the row
 //           is fully clear of the pinned headers.
 //   "nav"   a scoped navigation, where the aside and its scrollTop survive
-//           on purpose (#153): move only when the row is entirely outside
+//           on purpose: move only when the row is entirely outside
 //           the scroller, i.e. the navigation came from somewhere other
 //           than the tree (a crumb, a directory listing, the search).
 //   "force" the header's Reveal button: always center.

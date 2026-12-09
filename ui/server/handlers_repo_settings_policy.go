@@ -17,7 +17,7 @@ import (
 
 // enqueueProposalMirror tells the GitHub mirror about a proposal's branch
 // move. The proposal moved refs/heads/<res.Branch> with no client push and
-// no hook, so nothing else will (issue #243). A creation ("" old tip)
+// no hook, so nothing else will. A creation ("" old tip)
 // carries the zero-SHA pre-image, matching what a hook-observed branch
 // creation would.
 func (s *Server) enqueueProposalMirror(ctx context.Context, rec *registry.Repo, res proposal.Result) {

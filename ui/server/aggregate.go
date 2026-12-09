@@ -188,8 +188,8 @@ func uncoveredSegmentView(branch string, seg *gitserver.Segment) views.Uncovered
 	}
 }
 
-// loadStackDescription reads the branch's stack-level description (issue
-// #104) and renders it to sanitized HTML. Absent description returns ("",
+// loadStackDescription reads the branch's stack-level description and
+// renders it to sanitized HTML. Absent description returns ("",
 // "", nil); a genuine store or render failure surfaces as an error.
 func loadStackDescription(ctx context.Context, reviews gitserver.ReviewReads, repo gitserver.RepoID, branch string) (raw, html string, err error) {
 	ns, name := repo.Namespace, repo.Name

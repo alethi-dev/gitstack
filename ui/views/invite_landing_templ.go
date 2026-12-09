@@ -8,7 +8,7 @@ package views
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
-// Invite onboarding page (#176). GET /invite/<token> renders this instead of
+// Invite onboarding page. GET /invite/<token> renders this instead of
 // blind-bouncing the recipient into GitHub OAuth: it says who invited them
 // and when the invite expires, on the sign-in page's panel
 // (auth_panel.templ). The "Continue with GitHub"

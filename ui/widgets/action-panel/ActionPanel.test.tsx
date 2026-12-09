@@ -1654,7 +1654,7 @@ function makeCapturingSSE() {
   return { bus, fire };
 }
 
-describe("ActionPanel — SSE revalidation (issue #126)", () => {
+describe("ActionPanel — SSE revalidation", () => {
   it("renders another island's saved aggregate immediately (no SSE echo needed)", async () => {
     // Another island's mutation (e.g. a thread resolve in the diff viewer)
     // saves fresh capabilities to the shared store. Since the panel renders

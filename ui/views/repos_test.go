@@ -26,7 +26,7 @@ func baseReposPageData() views.ReposPageData {
 }
 
 // TestReposReadOnlyBanner proves the namespace home's read-only banner
-// (#187) renders the "<repo>" placeholder command plus the already-loaded
+// renders the "<repo>" placeholder command plus the already-loaded
 // repo-name hint, and is absent when ReadOnlyBanner is nil.
 func TestReposReadOnlyBanner(t *testing.T) {
 	base := baseReposPageData()

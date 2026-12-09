@@ -165,7 +165,7 @@ func TestInviteCreate_LogOnlyModeStaysNone(t *testing.T) {
 	}
 }
 
-// TestInviteCreate_LinkOnlyNeverSends covers link-first invites (#176): a
+// TestInviteCreate_LinkOnlyNeverSends covers link-first invites: a
 // create with no email produces a normal one-time link but fires NO send —
 // even with a fully enabled email client — and the row stays 'none' ("link
 // only" badge) with no re-send button.

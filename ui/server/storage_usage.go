@@ -8,7 +8,7 @@ import (
 )
 
 // namespaceStorageUsage is the storage pool figure the settings pages render
-// for ns (#229), or the zero value (Known false, renders nothing) when there
+// for ns, or the zero value (Known false, renders nothing) when there
 // is no number worth showing.
 //
 // The zero value covers both ways that happens, and they are treated the same
@@ -35,7 +35,7 @@ func (s *Server) namespaceStorageUsage(ctx context.Context, ns string) views.Sto
 }
 
 // namespaceCountUsage is the repo/member/seat count figures the settings pages
-// render for ns (#241), or the zero value (every row Known false, so every row
+// render for ns, or the zero value (every row Known false, so every row
 // renders nothing) when no seam is wired.
 //
 // There is no error to handle here, unlike the storage seam above: the counts

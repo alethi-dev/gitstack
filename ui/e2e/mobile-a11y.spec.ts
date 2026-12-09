@@ -2,10 +2,10 @@ import { test, expect } from "@playwright/test";
 import { requireServer, signIn } from "./harness";
 import AxeBuilder from "@axe-core/playwright";
 
-// #136 / #146 coverage: core pages must not scroll horizontally at phone and
-// tablet widths (horizontal scrolling belongs only inside code/diff
-// containers), and axe must not find serious/critical WCAG A/AA violations in
-// either theme.
+// Mobile overflow and accessibility coverage: core pages must not scroll
+// horizontally at phone and tablet widths (horizontal scrolling belongs only
+// inside code/diff containers), and axe must not find serious/critical WCAG
+// A/AA violations in either theme.
 //
 // Runs against the in-process daemon from e2e_test.go, like the other specs.
 
@@ -105,9 +105,9 @@ test.describe("mobile overflow + axe", () => {
         const results = await new AxeBuilder({ page })
           .withTags(["wcag2a", "wcag2aa"])
           // Contrast on the dense console palette is a design-token question
-          // tracked in #146's documented exceptions, not a per-page bug.
+          // tracked in the documented exceptions, not a per-page bug.
           .disableRules(["color-contrast"])
-          // Documented exception (#146): the repo rail's branch groups nest
+          // Documented exception: the repo rail's branch groups nest
           // the branch link inside the <summary> on purpose — the row toggles,
           // the name navigates, and both stay keyboard-reachable. axe flags
           // the nesting as nested-interactive.

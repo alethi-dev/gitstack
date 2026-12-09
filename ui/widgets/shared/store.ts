@@ -6,7 +6,7 @@
 // changed. Islands render straight from the store instead of each keeping its
 // own copy, so a mutation saved by one island re-renders every island that
 // reads the resource, and no island needs its own defence against a refetch
-// racing a mutation (the issue #126 staleness class):
+// racing a mutation (the SSE staleness class):
 //
 //  - use(resource, {seed, fallback}) is the live read. It seeds the data
 //    once from server-rendered props, listens on the resource's topics while
@@ -29,7 +29,7 @@
 //    on every htmx navigation), and one SSE event costs one request per
 //    resource however many of its topics it matched. Data survives the last
 //    reader for the next mount.
-//  - Memory is bounded (#281). Data outlives its islands so a revisit (back
+//  - Memory is bounded. Data outlives its islands so a revisit (back
 //    to a review after a boosted navigation) renders at once and revalidates
 //    with a cheap 304, but only within a budget: an entry nobody holds (no
 //    reader, no listener, no overlay, no request in flight) is evicted least
@@ -252,7 +252,7 @@ export function createStore(opts: StoreOptions = {}): Store {
 
   // One request loop per entry. Retries whenever the generation token
   // moved after the request started: the response may predate the
-  // write or refetch, so it must not apply (#126). The retry conditions
+  // write or refetch, so it must not apply. The retry conditions
   // on the entry's current ETag, so already-current data settles
   // with a 304.
   async function run<T>(e: Entry): Promise<T> {

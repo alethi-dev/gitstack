@@ -50,7 +50,7 @@ import (
 templ LoginPage(next, campaign, errCode, errMsg, oidc string, githubOAuth, passkeys, signupOpen, devAuth, linkGitHub bool) {
 	@authPage("Sign in", "page-console page-login") {
 		// Every "you cannot sign up right now" refusal pitches the waitlist:
-		// allowlist miss, closed signups, and the user cap (#249). Transient
+		// allowlist miss, closed signups, and the user cap. Transient
 		// refusals (cancelled, throttled) keep the sign-in button instead so
 		// retrying stays one click away.
 		if loginWaitlist(errCode) {

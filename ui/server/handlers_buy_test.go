@@ -378,7 +378,7 @@ func (f *buyFixture) getBuy(t *testing.T, handle, query string) (int, string, st
 	return resp.StatusCode, resp.Header.Get("Location"), string(body)
 }
 
-// TestBuyEnterpriseLeadTrigger pins the whole trigger rule for the #224
+// TestBuyEnterpriseLeadTrigger pins the whole trigger rule for the
 // Enterprise-first state: a paid ?ns= the viewer manages, or nothing left to
 // buy, and today's purchase form in every other case.
 //
@@ -530,7 +530,7 @@ func TestBuyEnterpriseLeadDoesNotNameAnUnrelatedNamespace(t *testing.T) {
 	}
 }
 
-// TestBuyReasonIsUntrusted proves criterion D of #224: ?reason= is a query
+// TestBuyReasonIsUntrusted proves that ?reason= is a query
 // param anyone can craft, so an unrecognized value must produce generic copy
 // and must never appear in the rendered page in any form.
 //
@@ -577,7 +577,7 @@ func TestBuyReasonIsUntrusted(t *testing.T) {
 
 // TestBuyRecognizedReasonNamesTheLimit pins that a reason from the real gate
 // vocabulary does reach the page as product copy -- the positive control for
-// the test above, and criterion C of #224.
+// the test above.
 func TestBuyRecognizedReasonNamesTheLimit(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ reason, want string }{

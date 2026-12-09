@@ -9,7 +9,7 @@ import (
 
 // TestSettingsBilling_RendersCountRows proves the rows are actually mounted on
 // the personal billing page, not merely renderable in isolation, and that an
-// unwired seam leaves the page exactly as it was before #241 rather than
+// unwired seam leaves the page without count rows rather than
 // showing a pair of zeroes.
 func TestSettingsBilling_RendersCountRows(t *testing.T) {
 	d := SettingsBillingData{

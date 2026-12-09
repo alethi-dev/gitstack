@@ -2,7 +2,7 @@
 // ref-counts subscribers and keeps ONE EventSource per repo whose URL
 // carries the union of subscribed topics. Browsers cap HTTP/1.1
 // connections at six per host, so a stream per topic let three review
-// tabs starve every other request (#273).
+// tabs starve every other request.
 //
 // The server tags each event's JSON payload with the subscribed topics it
 // matched (`topics`), and the bus fans it out to those topics' handlers,
@@ -21,7 +21,7 @@
 // reconnect, on that hello (the server subscribes before it writes it, so
 // nothing after it is missed). An `error` alone delivers nothing: the
 // browser fires one per failed retry, and revalidating then only fired
-// doomed requests at a server that is down (#282). A stream the browser
+// doomed requests at a server that is down. A stream the browser
 // gave up on (readyState CLOSED, e.g. a proxy's 502 during a deploy) is
 // reopened here with backoff.
 //
