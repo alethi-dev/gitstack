@@ -296,8 +296,10 @@ can't be met, and the review's status is "Policy broken".
 not a list: combine groups with `by = [...]`.
 
 An agent's LGTM counts as its account's, so it meets `WRITERS` and
-`AGENTS` but not `HUMANS`. An agent token of the author's own account never
-approves the author's review, `self = True` or not.
+`AGENTS` but not `HUMANS`. An agent token can't approve a review its own
+account wrote (`agent_own_review`), `self = True` or not, and can't approve
+over or withdraw an LGTM its account gave with a person's token
+(`person_lgtm`).
 
 ## Self-approval
 

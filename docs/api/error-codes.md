@@ -54,6 +54,8 @@ across multiple handlers — the row says *when* the code fires.
 | `unauthorized`  | 401    | Missing or invalid bearer token / basic auth.                              | —                      |
 | `forbidden`     | 403    | Authenticated reader lacking write or admin permission for the repo / op. Callers who cannot read a private repo get `not_found` instead, so 403 always implies the repo exists. | —                      |
 | `checks_override_forbidden` | 403 | A non-owner attempted to bypass required checks while landing or merging a pull request (`skip_checks`). | — |
+| `agent_own_review` | 403 | An agent token gave an LGTM (a verdict, an `lgtm_given` op or a stack approval) on a review its own account wrote, as the approval policy counts authors. The account's person may approve it with their own token. | `review_id`, `required_action` |
+| `person_lgtm` | 403 | An agent token tried to give or withdraw an LGTM while its account has an active LGTM given with a person's token, which it would replace or take back. The person may change it with their own token. | `review_id`, `required_action` |
 | `agent_cannot_skip_checks` | 403 | An agent token asked to bypass required checks (`skip_checks`) under a base-branch `policy.star` that sets `AGENTS_BYPASS = False`. Its person may, with their own token. | `review_id`, `required_action` |
 | `owner_required` | 403 | A non-owner asked a GitHub pull to accept changes to owner-controlled `.gitstack` files (`accept_owner_files`). | — |
 | `owners_approval_required` | 403 | Non-owner attempted to LGTM a review that changes an owner-controlled file (`.gitstack/policy.toml` or `.gitstack/policy.star`). | —                      |

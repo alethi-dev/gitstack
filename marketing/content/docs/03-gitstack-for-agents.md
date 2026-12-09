@@ -111,7 +111,9 @@ What the agent token changes:
 - **Its pushes are an agent's.** In `.gitstack/policy.star`, `r.agent` is
   true for a review whose content an agent token pushed.
 - **Its LGTMs are an agent's.** They count for `AGENTS` and `WRITERS`,
-  never for `HUMANS`.
+  never for `HUMANS`. It can't approve a review your account wrote, and
+  it can't approve over or withdraw an LGTM you gave yourself; gs tells
+  it to ask you instead.
 - **It is still your account.** The reviews it opens are yours, so your
   own LGTM doesn't count on them, as on any review you wrote, unless the
   policy says `self = True` (see

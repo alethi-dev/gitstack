@@ -177,8 +177,11 @@ group is not a list: combine groups with `by = [...]`.
 marks it Agent). Every op written with it is stamped `client_kind = "agent"`
 by the server, and each patchset records whether an agent pushed it. An
 agent's LGTM counts as its account's, so it meets `WRITERS` and `AGENTS` but
-not `HUMANS`, and an agent token of the author's own account never approves
-the author's review. `mage sandbox agent <handle>` mints one in the sandbox.
+not `HUMANS`. The server refuses an agent token's LGTM on a review its own
+account wrote (`agent_own_review`, the authors as the approval policy counts
+them) and its LGTM or withdrawal over its account's active person LGTM
+(`person_lgtm`), on the submit, stack LGTM and withdraw endpoints alike.
+`mage sandbox agent <handle>` mints one in the sandbox.
 
 **Self-approval.** `lgtms(n, by = HUMANS, self = True)` also counts an
 author's own LGTM when every content patchset of the review (not a server

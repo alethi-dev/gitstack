@@ -237,3 +237,18 @@ func TestBuildCommentAnchorOldSide(t *testing.T) {
 		}
 	}
 }
+
+// An LGTM refused for an agent token prints the server's next step; any
+// other refusal is left as it is.
+func TestAgentLGTMNext(t *testing.T) {
+	body := `{"error":{"code":"person_lgtm","message":"carol approved R1 with a person's token, and an agent token can't replace that LGTM","details":{"review_id":"R1","required_action":"leave carol's LGTM, or ask carol to change it in the browser or with their own gs profile"}}}`
+	got := agentLGTMNext(apiError(403, []byte(body))).Error()
+	want := "R1: carol approved R1 with a person's token, and an agent token can't replace that LGTM (person_lgtm)\nnext: leave carol's LGTM, or ask carol to change it in the browser or with their own gs profile"
+	if got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+	other := apiError(409, []byte(`{"error":{"code":"lgtm_outdated","message":"old","details":{"required_action":"x"}}}`))
+	if agentLGTMNext(other) != other {
+		t.Errorf("lgtm_outdated was changed: %v", agentLGTMNext(other))
+	}
+}

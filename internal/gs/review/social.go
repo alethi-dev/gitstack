@@ -308,7 +308,7 @@ func runLGTM(ctx context.Context, c *client, opts Options) error {
 		} `json:"lgtm"`
 	}
 	if err := c.do(ctx, "POST", "/repos/"+opts.RepoName+"/reviews/"+opts.ReviewID+"/submit", body, &out); err != nil {
-		return err
+		return agentLGTMNext(err)
 	}
 	note := ""
 	if out.LGTM != nil && !out.LGTM.Counts {
@@ -316,6 +316,18 @@ func runLGTM(ctx context.Context, c *client, opts Options) error {
 	}
 	fmt.Fprintf(opts.Stdout, "approved %s%s\n", opts.ReviewID, note)
 	return nil
+}
+
+// agentLGTMNext adds the server's next step to an LGTM write refused for
+// an agent token: agent_own_review (its own account wrote the review) or
+// person_lgtm (it would replace or withdraw its person's LGTM). Any other
+// error is returned as it is.
+func agentLGTMNext(err error) error {
+	var apiErr *apiResponseError
+	if !errors.As(err, &apiErr) || (apiErr.code != "agent_own_review" && apiErr.code != "person_lgtm") || apiErr.requiredAction == "" {
+		return err
+	}
+	return fmt.Errorf("%w\nnext: %s", err, apiErr.requiredAction)
 }
 
 // uncountedLGTM says that an LGTM the server recorded does not count
@@ -374,7 +386,7 @@ func runLGTMStack(ctx context.Context, c *client, opts Options) error {
 func runNoLGTM(ctx context.Context, c *client, opts Options) error {
 	body := map[string]any{"review_id": opts.ReviewID}
 	if err := c.do(ctx, "POST", "/repos/"+opts.RepoName+"/lgtms/withdraw", body, nil); err != nil {
-		return err
+		return agentLGTMNext(err)
 	}
 	fmt.Fprintf(opts.Stdout, "unapproved %s\n", opts.ReviewID)
 	return nil

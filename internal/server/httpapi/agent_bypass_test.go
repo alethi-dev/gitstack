@@ -68,12 +68,9 @@ func TestLandAgentsBypass(t *testing.T) {
 		if status, ref := f.land(t, id, agent); status != http.StatusConflict || ref.Code != "no_lgtm" {
 			t.Fatalf("owner's agent, unapproved: %d %+v; want 409 no_lgtm", status, ref)
 		}
-		// The agent's own LGTM is its account's, never its person's.
-		if st := f.post(t, "/reviews/"+id+"/submit", agent, `{"verdict":"lgtm"}`); st != http.StatusOK {
-			t.Fatalf("agent's LGTM = %d", st)
-		}
-		if status, ref := f.land(t, id, agent); status != http.StatusConflict || ref.Code != "no_lgtm" {
-			t.Fatalf("owner's agent, its own LGTM: %d %+v; want 409 no_lgtm", status, ref)
+		// The agent can't approve its own account's review.
+		if st := f.post(t, "/reviews/"+id+"/submit", agent, `{"verdict":"lgtm"}`); st != http.StatusForbidden {
+			t.Fatalf("agent's LGTM = %d; want 403 agent_own_review", st)
 		}
 		if st := f.post(t, "/reviews/"+id+"/submit", aliceToken, `{"verdict":"lgtm"}`); st != http.StatusOK {
 			t.Fatalf("person's LGTM = %d", st)

@@ -86,6 +86,13 @@ func (s *Server) handleReviewsSubmit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, "lane_self_approve", "you cannot approve your own lane")
 		return
 	}
+	if refusal, err := s.agentLGTMRefusal(ctx, repoRec, rev, ctxUser(r), authorULID, submitIncludesLGTM(req), submitWithdrawsLGTM(req)); err != nil {
+		writeInternalErr(r.Context(), w, "agent_lgtm_check", err)
+		return
+	} else if refusal != nil {
+		writeRefusal(w, refusal)
+		return
+	}
 	if submitIncludesLGTM(req) {
 		if refused, err := s.lgtmNeedsOwner(ctx, repoRec, *rev, ctxUser(r), authorULID); err != nil {
 			writeInternalErr(r.Context(), w, "owners_file_check", err)
@@ -462,6 +469,16 @@ func submitIncludesLGTM(req reviewsSubmitReq) bool {
 	for _, op := range req.Ops {
 		kind, _ := op["op"].(string)
 		if kind == "lgtm_given" {
+			return true
+		}
+	}
+	return false
+}
+
+// submitWithdrawsLGTM reports whether req takes back the caller's LGTM.
+func submitWithdrawsLGTM(req reviewsSubmitReq) bool {
+	for _, op := range req.Ops {
+		if kind, _ := op["op"].(string); kind == "lgtm_withdrawn" {
 			return true
 		}
 	}

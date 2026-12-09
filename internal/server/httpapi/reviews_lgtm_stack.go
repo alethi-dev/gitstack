@@ -109,7 +109,7 @@ func (s *Server) handleReviewsLGTMStack(w http.ResponseWriter, r *http.Request) 
 	if len(result.Given) == 0 {
 		var refusal *apiRefusal
 		if errors.As(firstErr, &refusal) {
-			writeErr(w, refusal.status, refusal.code, ids[0]+": "+refusal.msg)
+			writeErrDetails(w, refusal.status, refusal.code, ids[0]+": "+refusal.msg, refusalDetails(firstErr))
 		} else {
 			writeInternalErr(r.Context(), w, "lgtm", firstErr)
 		}
@@ -150,6 +150,11 @@ func (s *Server) lgtmLatest(ctx context.Context, repoRec *registry.Repo, caller 
 	latest := rev.Patchsets[len(rev.Patchsets)-1]
 	if tip != "" && latest.TipSHA != tip {
 		return &apiRefusal{409, codeLGTMOutdated, "the review has a newer patchset than the one approved"}
+	}
+	if refusal, err := s.agentLGTMRefusal(ctx, repoRec, &rev, caller, authorULID, true, false); err != nil {
+		return err
+	} else if refusal != nil {
+		return refusal
 	}
 	if refused, err := s.lgtmNeedsOwner(ctx, repoRec, rev, caller, authorULID); err != nil {
 		return err

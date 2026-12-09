@@ -175,6 +175,15 @@ system actor in the same unit of work (`store.ResetsLGTMs`,
 6. **The rule that protects the rules stays as it is.** Self-approval
    never meets the hard-coded owner LGTM for owner-controlled files, nor
    `reviewers()`.
+7. **Two LGTM guards for agent tokens.** On every LGTM write (a
+   verdict, a raw op, a stack approval, a withdrawal) the server refuses
+   an agent token's LGTM on a review its own account wrote (the authors
+   the approval policy counts), `403 agent_own_review`, and its LGTM or
+   withdrawal over its account's active person LGTM, `403 person_lgtm`.
+   The person can still replace or withdraw their own, and a person's
+   LGTM still replaces the agent's. gs answers both with a `next:` that
+   names the person. (Listed as undecided under Later; Joel chose to
+   build both.)
 
 ## Design
 
@@ -506,6 +515,3 @@ person says so without `self = True`.
 - Restructuring without new content: a split, fold or reorder by the
   person whose resulting commits are exactly ones the agent already
   pushed could keep the agent-only status.
-- The LGTM guards: refuse an agent token's LGTM on its own account's
-  review (`agent_own_review`), and its LGTM or withdrawal over its
-  person's active LGTM (`person_lgtm`). Not decided.

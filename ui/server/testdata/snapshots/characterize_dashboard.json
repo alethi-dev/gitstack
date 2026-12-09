@@ -575,7 +575,9 @@
       "ScriptFailed": false,
       "Unmeetable": false,
       "UnknownPusher": false,
+      "SelfApproved": null,
       "OwnersBypass": true,
+      "AgentsBypass": true,
       "Script": true,
       "Unmet": [],
       "Warnings": null,
@@ -597,7 +599,9 @@
       "ScriptFailed": false,
       "Unmeetable": false,
       "UnknownPusher": false,
+      "SelfApproved": null,
       "OwnersBypass": true,
+      "AgentsBypass": true,
       "Script": true,
       "Unmet": [
         {
@@ -633,7 +637,9 @@
       "ScriptFailed": false,
       "Unmeetable": false,
       "UnknownPusher": false,
+      "SelfApproved": null,
       "OwnersBypass": true,
+      "AgentsBypass": true,
       "Script": true,
       "Unmet": [
         {

@@ -46,7 +46,7 @@ func (s *Server) handleLGTMWithdraw(w http.ResponseWriter, r *http.Request) {
 	if err := s.withdrawLGTM(ctx, repoRec, authorULID, req.ReviewID, time.Now()); err != nil {
 		var refusal *apiRefusal
 		if errors.As(err, &refusal) {
-			writeErr(w, refusal.status, refusal.code, refusal.msg)
+			writeErrDetails(w, refusal.status, refusal.code, refusal.msg, refusalDetails(err))
 		} else {
 			writeAppendErr(r.Context(), w, err)
 		}
@@ -68,6 +68,18 @@ func (s *Server) withdrawLGTM(ctx context.Context, repoRec *registry.Repo, autho
 	cur, ok := state[authorULID]
 	if !ok || cur.Status != "active" {
 		return &apiRefusal{400, ops.ErrCodeNoLGTMToWithdraw, "no active lgtm to withdraw on this change"}
+	}
+	if AgentToken(ctx) && cur.ClientKind != "agent" {
+		loaded, err := s.reviews.Review(ctx, repoID(repoRec), reviewID)
+		if err != nil {
+			return err
+		}
+		if refusal, err := s.agentLGTMRefusal(ctx, repoRec, &loaded.Review, s.callerByULID(ctx, authorULID), authorULID, false, true); err != nil || refusal != nil {
+			if refusal != nil {
+				return refusal
+			}
+			return err
+		}
 	}
 
 	opJSON, _ := json.Marshal(map[string]any{"op": "lgtm_withdrawn"})
