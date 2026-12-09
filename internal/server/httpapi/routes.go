@@ -486,10 +486,10 @@ func (s *Server) registerGitTransportRoutes(r chi.Router) {
 			r.Use(s.gitRepoCtx)
 			r.With(s.requirePerm(authz.PermRead), s.withGoMirrorFetch).Get("/info/refs", s.handleInfoRefs)
 			r.With(s.requirePerm(authz.PermRead)).Post("/git-upload-pack", s.handleRPC("git-upload-pack"))
-			// PermLanePush: a writer, or a signed-in user pushing into their own
-			// lane on a public repo. Pre-receive refuses a non-writer any ref
-			// beyond their lane (gitcallbacks.AuthorizePush).
-			r.With(s.requirePerm(authz.PermLanePush)).Post("/git-receive-pack", s.withPushEvent(s.handleRPC("git-receive-pack")))
+			// PermLanePush (requirePush): a writer, or a signed-in user pushing
+			// into their own lane on a public repo. Pre-receive refuses a
+			// non-writer any ref beyond their lane (gitcallbacks.AuthorizePush).
+			r.With(s.requirePush).Post("/git-receive-pack", s.withPushEvent(s.handleRPC("git-receive-pack")))
 		})
 	})
 }

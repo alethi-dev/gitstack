@@ -508,3 +508,37 @@ func TestLaneOnlyTheContributorOpensIt(t *testing.T) {
 		t.Fatalf("bob's API commit opening a second lane branch under eve's id = %d %s; want 403 lane_not_yours", status, body)
 	}
 }
+
+// A reader of a private repo, where there are no lanes, who pushes is told
+// they need write: git prints the server's remote: lines instead of
+// "Authentication failed", gs push names the repo and who can grant
+// write, and nothing reaches the server.
+func TestReaderPushToPrivateRepoSaysWriteIsNeeded(t *testing.T) {
+	t.Parallel()
+	repo, _ := newRepoAndClone(t)
+	grantCollab(t, repo, eveULID, "read")
+	parent := t.TempDir()
+	mustGSAs(t, "eve", parent, "clone", repo, "eve")
+	eve := filepath.Join(parent, "eve")
+	mustGitIn(t, eve, "config", "user.email", "eve@gitstack.test")
+	mustGitIn(t, eve, "config", "user.name", "eve")
+	mustGSAs(t, "eve", eve, "switch", "-c", "fix")
+	writeFile(t, eve, "fix.txt", "a fix\n")
+	mustGSAs(t, "eve", eve, "add", "fix.txt")
+	mustGSAs(t, "eve", eve, "commit", "-m", "fix: the bug")
+
+	want := "remote: error: you have read access to " + repo + ", but pushing to it needs write access."
+	out, err := runGitAs(t, "eve", eve, "push", "origin", "HEAD:refs/heads/fix")
+	if err == nil || !strings.Contains(out, want) || !strings.Contains(out, "remote: Ask an owner of "+repo+" for write access.") ||
+		strings.Contains(out, "Authentication failed") {
+		t.Fatalf("raw git push by a reader: err %v\n%s", err, out)
+	}
+	out, err = runGSAs(t, "eve", eve, "push")
+	if err == nil || !strings.Contains(out, "push rejected: you have read access to "+repo+", but pushing to it needs write access") ||
+		!strings.Contains(out, "ask an owner of "+repo+" for write access") {
+		t.Fatalf("gs push by a reader: err %v\n%s", err, out)
+	}
+	if refExists(suiteBare(t, repo), "refs/heads/fix") {
+		t.Fatal("a reader's push reached the server")
+	}
+}

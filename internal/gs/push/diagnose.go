@@ -89,6 +89,18 @@ func Diagnose(stderr, server string) *Diagnosis {
 		// Transient: nothing diverged, so no latch makes the next push
 		// wait on a gs sync; once unarchived, the same push goes through.
 		return &Diagnosis{Msg: msg, Next: next, Code: "repo_archived", Transient: true}
+	// A reader of a private repo (where there are no lanes) pushed: the
+	// transport refuses receive-pack with a 403 naming the repo
+	// (httpapi's refusePush). Transient: nothing diverged, and once an
+	// owner grants write the same push goes through.
+	case strings.Contains(s, "but pushing to it needs write access"):
+		repo := readerRepo(stderr)
+		return &Diagnosis{
+			Msg:       "push rejected: you have read access to " + repo + ", but pushing to it needs write access",
+			Next:      "ask an owner of " + repo + " for write access",
+			Code:      "forbidden",
+			Transient: true,
+		}
 	// A repo that took over a renamed repo's name refuses branches with
 	// history unrelated to its own: the clone likely still points at the
 	// old name. The refusal names the clone URL to point it at.
@@ -372,6 +384,21 @@ func taggedRepo(stderr, tag string) string {
 		return ""
 	}
 	return fields[0]
+}
+
+// readerRepo is the repo a reader's push refusal names ("you have read
+// access to ns/name, but ..."), or "the repo" when it names none.
+func readerRepo(stderr string) string {
+	const marker = "read access to "
+	i := strings.Index(stderr, marker)
+	if i < 0 {
+		return "the repo"
+	}
+	rest := stderr[i+len(marker):]
+	if j := strings.Index(rest, ", but"); j > 0 && strings.Count(rest[:j], "/") == 1 {
+		return rest[:j]
+	}
+	return "the repo"
 }
 
 // setURLTarget is the URL a refusal's "gs remote set-url origin <url>"

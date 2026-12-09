@@ -34,13 +34,14 @@ func (s *Server) handleInfoRefs(w http.ResponseWriter, r *http.Request) {
 	// info/refs is a single GET endpoint that advertises capabilities for
 	// either upload-pack (clone/fetch) or receive-pack (push). The route is
 	// gated by requirePerm(PermRead) so public repos let anonymous fetch
-	// through; push needs an explicit check here so the git CLI gets a
-	// Basic challenge at the negotiation step instead of being told the
-	// push is allowed and then failing later. It is the receive-pack
-	// route's PermLanePush: a writer, or a signed-in user who may push into
-	// their own lane, whose refs pre-receive then checks.
+	// through; push needs an explicit check here so the git CLI is
+	// refused at the negotiation step (refusePush: a Basic challenge, or a
+	// reader's message) instead of being told the push is allowed and
+	// then failing later. It is the receive-pack route's PermLanePush: a
+	// writer, or a signed-in user who may push into their own lane, whose
+	// refs pre-receive then checks.
 	if service == "git-receive-pack" && !authz.Allows(authz.PermLanePush, ctxUser(r), repoRec) && !integrationPushes(r, repoRec) {
-		s.deny(w, r)
+		s.refusePush(w, r, repoRec)
 		return
 	}
 	// An archived repo takes no push from anyone; refusing at the
@@ -110,6 +111,40 @@ func (s *Server) handleInfoRefs(w http.ResponseWriter, r *http.Request) {
 		log.ErrorContext(r.Context(), "info/refs", "err", err, "service", service)
 		writeGitFailure(ww, r, err)
 	}
+}
+
+// requirePush gates the receive-pack RPC as requirePerm(PermLanePush)
+// would, answering a refused caller as handleInfoRefs does (refusePush).
+func (s *Server) requirePush(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		repoRec := ctxRepo(r)
+		if authz.Allows(authz.PermLanePush, ctxUser(r), repoRec) || integrationPushes(r, repoRec) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		s.refusePush(w, r, repoRec)
+	})
+}
+
+// refusePush answers a push its caller may not make. A signed-in reader
+// (of a private repo, where there are no lanes) gets a 403 whose
+// plain-text body git prints as remote: lines: a 401 would tell git the
+// credentials are wrong, so it would report a failed sign-in and have
+// its credential helpers erase a good token. Anyone else gets deny's
+// 401 and Basic challenge, so git asks its helpers for credentials.
+func (s *Server) refusePush(w http.ResponseWriter, r *http.Request, rec *registry.Repo) {
+	u := ctxUser(r)
+	switch {
+	case u == nil:
+		s.deny(w, r)
+		return
+	case !authz.CanRead(u, rec):
+		writeErr(w, http.StatusForbidden, "forbidden", "")
+		return
+	}
+	name := rec.QualifiedName()
+	http.Error(w, "error: you have read access to "+name+", but pushing to it needs write access.\n"+
+		"Ask an owner of "+name+" for write access.", http.StatusForbidden)
 }
 
 func (s *Server) handleRPC(service string) http.HandlerFunc {

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/server/account/plans"
@@ -38,6 +39,52 @@ func TestReceivePackAdmitsLaneContributorOnPublicRepo(t *testing.T) {
 		}
 		if res := sendProbe(t, ts, p, "priv", "", eveToken); res.status != http.StatusNotFound {
 			t.Errorf("%s %s on a private repo, stranger: status %d; want 404", p.method, p.path, res.status)
+		}
+	}
+}
+
+// A reader of a private repo has no lane there, so the transport refuses
+// their push. The refusal is a 403 with a plain-text body, which git
+// prints as remote: lines, saying they can read but not write: a 401
+// would read as a bad password to git, which then erases the credential.
+// Anonymous and bad-token pushes keep the 401 and its Basic challenge,
+// so credential helpers still run.
+func TestReceivePackTellsAPrivateRepoReaderTheyNeedWrite(t *testing.T) {
+	t.Parallel()
+	alice, eve := aliceUser(), eveUser()
+	srv, ts := newServerWithUsersAndRepos(t,
+		[]users.User{alice, eve},
+		[]registry.Repo{
+			{ID: repotest.ID("alice", "priv"), Namespace: "alice", Name: "priv", OwnerULID: alice.ULID,
+				CreatedAt: "2026-10-31T00:00:00Z", Visibility: registry.VisibilityPrivate},
+		},
+	)
+	mustSeedGrants(t, srv, "alice", "priv", `readers = ["eve"]`)
+	advertise := probe{method: "GET", path: "/alice/{repo}.git/info/refs?service=git-receive-pack"}
+	rpc := probe{method: "POST", path: "/alice/{repo}.git/git-receive-pack", body: "0000"}
+	const want = "error: you have read access to alice/priv, but pushing to it needs write access.\nAsk an owner of alice/priv for write access.\n"
+	for _, p := range []probe{advertise, rpc} {
+		res := sendProbe(t, ts, p, "priv", "", eveToken)
+		if res.status != http.StatusForbidden {
+			t.Errorf("%s %s, reader: status %d; want 403", p.method, p.path, res.status)
+		}
+		if res.body != want {
+			t.Errorf("%s %s, reader: body %q; want %q", p.method, p.path, res.body, want)
+		}
+		if !strings.HasPrefix(res.contentType, "text/plain") {
+			t.Errorf("%s %s, reader: Content-Type %q; want text/plain, which git prints", p.method, p.path, res.contentType)
+		}
+		if res.challenge != "" {
+			t.Errorf("%s %s, reader: WWW-Authenticate %q; want none (the credentials are good)", p.method, p.path, res.challenge)
+		}
+		for _, who := range []struct{ name, token string }{{"anonymous", ""}, {"bad token", "not-a-token"}} {
+			res := sendProbe(t, ts, p, "priv", "", who.token)
+			if res.status != http.StatusUnauthorized || !strings.Contains(res.challenge, "Basic") {
+				t.Errorf("%s %s, %s: status %d, challenge %q; want 401 with a Basic challenge", p.method, p.path, who.name, res.status, res.challenge)
+			}
+		}
+		if res := sendProbe(t, ts, p, "priv", "", aliceToken); res.status == http.StatusForbidden || res.status == http.StatusUnauthorized {
+			t.Errorf("%s %s, owner: status %d; want admitted", p.method, p.path, res.status)
 		}
 	}
 }
