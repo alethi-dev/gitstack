@@ -9,6 +9,22 @@
     "land-it",
     "where-to-go-next"
   ],
+  "marketing/content/docs/02-how-gitstack-works.md": [
+    "the-parts",
+    "a-stack-is-one-branch-of-small-reviews",
+    "a-review-is-a-slice-of-commits",
+    "patchsets-and-approvals-that-stick",
+    "the-manifest-and-why-gs-is-the-only-write-path",
+    "drafts-and-the-ready-line",
+    "landing",
+    "the-landing-policy-decides-what-lands",
+    "lanes-contributing-without-write-access",
+    "working-alongside-github",
+    "agents-use-the-same-workflow",
+    "where-data-lives",
+    "words-youll-see",
+    "where-to-go-next"
+  ],
   "marketing/content/docs/02-billing-and-plans.md": [
     "plans-at-a-glance",
     "the-trial-of-private-repos",
