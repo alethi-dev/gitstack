@@ -163,7 +163,8 @@ different files is invalid: a lane agrees to one file.
 
 **Groups.** `WRITERS` is everyone whose LGTM the approval policy counts (the
 owner, owner and write collaborators, org members). `OWNERS` is the repo
-owner and owner collaborators. `HUMANS` is an LGTM given with a token that is
+owner, owner collaborators, and the owners and admins of the org that owns
+the repo. `HUMANS` is an LGTM given with a token that is
 not an agent's; `AGENTS` one given with an agent token. `group("alice", "bob",
 name = "security")` is those handles; a handle with no account matches no
 one, and `name` labels the group in messages (without it, its handles do). A
@@ -298,6 +299,15 @@ no other owner could approve it, `gs stack` suggests that land to them
 (`next: gs submit R3  (as owner, lands without the approval)`), and the review
 page offers it as Land as owner.
 
+Under `OWNERS_BYPASS = False` a repo with one owner has no one to give that
+LGTM, so its only owner may land their own change to an owner-controlled
+file without it. The rest of the script still applies (its `lgtms()`,
+checks and blocks), and writers may LGTM the change to meet it. The land is
+logged. Like the fix to a failing script, the only owner's land never
+covers a contributor's lane or a pull request's review, and automerge never
+lands this way. `gs stack` tells the owner
+(`next: gs submit R3  (as the only owner, lands without another owner's LGTM)`).
+
 On a repo mirrored to GitHub, the default branch never takes a commit made on
 GitHub that changes `policy.toml` or `policy.star`: the webhook sync, the
 15-minute reconcile, and `gs repo pull-github` hold the branch and report it
@@ -315,13 +325,12 @@ What a review needs comes from `policy.star`'s `lgtms()`, `reviewers()`,
   the GitHub account that wrote the PR (matched by GitHub user id, or by
   login without case where no id was recorded; never by handle), so their
   LGTM does not count either and they are skipped as a requested reviewer.
-- The owners are the repo's recorded owner (whoever created or imported it)
-  and its owner collaborators; the writers are its write collaborators and,
-  on a repo in an organization, every member of the organization, whatever
-  their org role, since membership alone grants write. A disabled account's
-  LGTM never counts. Organization owners and admins manage the repo's
-  settings but are not repo owners here: their LGTM is a writer's, it does
-  not meet an owner LGTM, and they get no owner bypass.
+- The owners are the repo's recorded owner (whoever created or imported it),
+  its owner collaborators and, on a repo in an organization, the
+  organization's owners and admins. An org owner's or admin's LGTM is an
+  owner's, they get the owner bypass, and they land anyone's review. The writers are its write
+  collaborators and every other member of the organization, since
+  membership alone grants write. A disabled account's LGTM never counts.
 - A requested reviewer counts toward `reviewers()` only while they resolve
   to a writer or owner of the repo. Readers, unknown handles, and the author
   are skipped, so they can never block a land forever. Reviewers are named
@@ -335,7 +344,8 @@ What a review needs comes from `policy.star`'s `lgtms()`, `reviewers()`,
 - Automerge never gets the owner bypass. It lands only when every review
   meets the script's requirements and the owner LGTMs for policy files.
 - Under `OWNERS_BYPASS = False`, an owner's change to an owner-controlled
-  file still needs an LGTM from another owner.
+  file still needs an LGTM from another owner, unless the repo has no other
+  owner (see [Where it is read from](#where-it-is-read-from)).
 
 ## [prune]
 

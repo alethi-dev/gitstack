@@ -267,9 +267,10 @@ who has access.
 | read | Read-only access. |
 
 The person who created the repo is always an owner and is not listed. In an
-organization, members reach every repo through their org role as well. Repo
-owners, org owners and admins can add someone by handle, change a role, or
-remove someone. A change takes effect right away and is recorded in the audit
+organization, every member can write to its repos, and its owners and admins
+are owners of every repo in it, for the landing policy too. Repo owners, org
+owners and admins can add someone by handle, change a role, or remove
+someone. A change takes effect right away and is recorded in the audit
 log.
 
 Repos created with an older GitStack may still have a `.gitstack/owners.toml`.
@@ -283,8 +284,9 @@ of its issues, and who may push lanes and file issues. What a review needs
 before it lands, and what runs on it, is in
 [`.gitstack/policy.star`](#gitstackpolicystar). The file is tracked, lives
 on the default branch, and changes only through a review that a repo owner
-approves. The policy that applies is the one already on the default
-branch, never the one in the review being landed.
+approves, or that the repo's only owner lands. The policy that applies is
+the one already on the default branch, never the one in the review being
+landed.
 
 ```toml
 # .gitstack/policy.toml

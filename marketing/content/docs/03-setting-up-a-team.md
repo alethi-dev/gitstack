@@ -53,14 +53,14 @@ handle.
 | Org role | In the organization | On the organization's repos |
 | --- | --- | --- |
 | member | No settings | Write |
-| admin | Manages members and admins | Write, and each repo's settings |
-| owner | Manages everything, including other owners | Write, and each repo's settings |
+| admin | Manages members and admins | Owner |
+| owner | Manages everything, including other owners | Owner |
 
-An organization's owners and admins manage its repos' settings, but they
-are not owners of those repos when it comes to landing. Their LGTM doesn't
-count as an owner's, and they can't land a review that falls short of the
-policy. A repo's owners are the member who created it and anyone given the
-owner role on it (see [Give people access](#give-people-access)).
+An organization's owners and admins are owners of every repo in it. Their
+LGTM counts as an owner's, they can land anyone's review, and by default
+they can land past the policy's LGTMs, as any owner can. A repo's other
+owners are the member who created it and anyone given the owner role on it
+(see [Give people access](#give-people-access)).
 
 Members count toward the organization's plan, which allows 3 members on a
 Free organization's private repos and 10 on Pro (see
@@ -130,10 +130,11 @@ the policy:
 - **The policy files.** `.gitstack/policy.star` and `.gitstack/policy.toml`
   are owner-controlled. Anyone with write can propose a change to them in a
   review, but it lands only with the LGTM of a repo owner other than its
-  author.
+  author. On a repo with a single owner, nobody else can give that LGTM, so
+  that owner lands their own changes to the policy files without it.
 
-Give the owner role to a second person early. With one owner, nobody else
-can approve a change to the policy files.
+Give the owner role to a second person early, so that changes to the policy
+files get a second owner's review.
 
 ## Write a first landing policy
 
@@ -210,9 +211,13 @@ hold owners to the same rules, add this line at the top of `policy.star`:
 OWNERS_BYPASS = False
 ```
 
-Give the owner role to a second person before you land it. With the bypass
-off, every change to `policy.star` needs the LGTM of an owner other than
-its author, so a repo with one owner can no longer change its policy.
+With the bypass off, a change to `policy.star` needs the LGTM of an owner
+other than its author. If you are the repo's only owner, nobody can give it,
+so you can still land your own policy changes once they meet the rest of
+the policy, such as a writer's LGTM under `lgtms(1)`. `gs stack` then
+offers `next: gs submit R8  (as the only owner, lands without another owner's LGTM)`.
+Give the owner role to a second person if you want another owner to review
+each policy change.
 
 ### Or start from the settings page
 

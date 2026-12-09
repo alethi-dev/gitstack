@@ -34,7 +34,8 @@ needs what `always(r)` returns plus what `review(r)` returns.
   counts. A review that changes the script is judged by the old one, and
   its own script's extra checks run as [advisory](#advisory-checks).
 - **Owner-controlled.** A review that changes it needs an LGTM from a repo
-  owner other than its author.
+  owner other than its author. A repo's only owner may land their own
+  change without one (see [Owner bypass](#owner-bypass)).
 - **The only gate.** Approvals, checks and the CLA live here.
   `policy.toml` keeps only `[prune]`, `[mirror]`, `[issues]` and
   `[vouch]`, and its old gate keys make the policy invalid (see
@@ -285,7 +286,7 @@ can't be met, and the review's status is "Policy broken".
 | Group | Who |
 | --- | --- |
 | `WRITERS` | Everyone whose LGTM counts: the owner, owner and write collaborators, and org members. The default `by`. |
-| `OWNERS` | The repo's owner and owner collaborators. |
+| `OWNERS` | The repo's owner, owner collaborators, and the owners and admins of the organization that owns it. |
 | `HUMANS` | An LGTM given with a person's token. |
 | `AGENTS` | An LGTM given with an agent token (`gs login --agent`). |
 | `group("alice", "bob", name = "security")` | Those handles, among the people who can approve the review: a member who is a reader counts for no one. A handle with no account matches no one. |
@@ -315,6 +316,14 @@ everyone. A site admin may always land past them.
 - The bypass never gets past a script that fails, except an owner's land
   of its fix (see [Failures](#failures)).
 - Automerge never uses it.
+
+`OWNERS_BYPASS = False` still lets a repo's only owner land their own
+change to `policy.star`, `policy.toml` or the `signed()` file without
+another owner's LGTM, since no one else could give it. The rest of the
+script still applies, and `gs stack` tells them
+(`gs submit R3  (as the only owner, lands without another owner's LGTM)`).
+The only owner's land never covers a contributor's lane or a pull request,
+and automerge never lands this way.
 
 ```starlark
 OWNERS_BYPASS = False  # owners need the same LGTMs as everyone
@@ -375,7 +384,7 @@ The verdict's code is the first unmet requirement's, in this order:
 | Code | From |
 | --- | --- |
 | `policy_blocked` | A `block()`, or a review whose own `policy.star` fails (see [Failures](#failures)). |
-| `owners_approval_required` | An `lgtms()` with `OWNERS` in `by`, or a review that changes `policy.star`, `policy.toml` or the `signed()` file, which always needs an owner's LGTM. |
+| `owners_approval_required` | An `lgtms()` with `OWNERS` in `by`, or a review that changes `policy.star`, `policy.toml` or the `signed()` file, which needs an owner's LGTM unless the repo's only owner lands their own change. |
 | `no_lgtm` | Any other `lgtms()`, `any_of()` or `all_of()`. |
 | `reviewers_pending` | `reviewers()`. |
 

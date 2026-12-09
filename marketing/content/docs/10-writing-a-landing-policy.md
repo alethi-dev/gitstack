@@ -81,7 +81,8 @@ Three things to know before you push:
 - Without `policy.star`, a review needs no LGTM and no checks, and owners
   may land. A policy with no `lgtms()` needs no LGTMs.
 - `policy.star` is owner-controlled. A review that changes it needs an
-  LGTM from a repo owner other than its author.
+  LGTM from a repo owner other than its author. If you are the repo's only
+  owner, you can land your own change without one.
 - `policy.toml` no longer holds rules. If yours has `[approvals]`,
   `[checks]`, `[ci]`, `[landing]` or `cla`, move them in the same review
   (see [Moving from policy.toml](#moving-from-policytoml)).
@@ -386,7 +387,8 @@ agent's side.
 ### Owners for sensitive paths
 
 `r.touches` matches the review's files against globs, at their new or old
-path. `OWNERS` is the repo's owners:
+path. `OWNERS` is the repo's owners, which in an organization include its
+owners and admins:
 
 ```starlark
 def review(r):
@@ -624,6 +626,14 @@ def review(r):
 
 Checks and the CLA gate owners either way. A site admin can always land,
 even under `OWNERS_BYPASS = False`, and doesn't see the blocks either.
+
+A change to `policy.star`, `policy.toml` or the `signed()` file needs an
+owner's LGTM other than its author's. If the repo has only one owner, no
+one can give it, so that owner may land their own change without it. The
+script's other rules still apply, so under the example above someone else
+still has to LGTM the change. In an organization, its owners and admins are
+repo owners too, so if the org has an owner or admin besides you, the change
+needs their LGTM.
 
 ## Changing the policy in a review
 
