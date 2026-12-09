@@ -89,3 +89,34 @@ func TestApproveHint(t *testing.T) {
 		}
 	}
 }
+
+// CI runs on the branch head, so the lower reviews' own tips report no
+// checks. Their "missing" must not hide what the head's checks say: a
+// failure is the next thing to look at, and running checks are waited on,
+// never started again.
+func TestNextHintHeadChecksOutrankLowerMissing(t *testing.T) {
+	rows := func(head string) []reviewRow {
+		return []reviewRow{
+			{ID: "R3", Tag: "approved", ChecksState: head, LGTMCount: fetched(1), OpenThreads: fetched(0)},
+			{ID: "R2", Tag: "approved", ChecksState: "missing", LGTMCount: fetched(1), OpenThreads: fetched(0)},
+			{ID: "R1", Tag: "approved", ChecksState: "missing", LGTMCount: fetched(1), OpenThreads: fetched(0)},
+		}
+	}
+	failed := "gs checks R3  (see what failed; fix and push, or rerun if flaky)"
+	for _, tt := range []struct {
+		name     string
+		head     string
+		dispatch bool
+		want     string
+	}{
+		{"failed, dispatch", "failure", true, failed},
+		{"failed, no dispatch", "failure", false, failed},
+		{"running, dispatch", "pending", true, "wait for checks"},
+		{"running, no dispatch", "pending", false, "wait for checks"},
+		{"not started, dispatch", "missing", true, "gs submit R3  (starts the checks, then lands)"},
+	} {
+		if got := computeNextHint(rows(tt.head), false, tt.dispatch); got != tt.want {
+			t.Errorf("%s: next = %q; want %q", tt.name, got, tt.want)
+		}
+	}
+}

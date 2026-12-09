@@ -595,20 +595,34 @@ func computeNextHint(rows []reviewRow, branchPending, checksDispatch bool) strin
 			break
 		}
 	}
-	for i := len(rows) - 1; i >= 0; i-- {
-		switch rows[i].ChecksState {
-		case "missing":
-			if checksDispatch {
-				return dispatchHint(rows)
-			}
-			return "gs push, then wait for checks"
-		case "pending":
-			return "wait for checks"
-		case "failure":
-			return "fix failing checks and push"
+	// CI runs on the branch head, so the lower reviews' tips usually report
+	// no checks of their own. Their "missing" must not hide a verdict
+	// above them: a failure anywhere comes first, then checks still
+	// running, and only then checks no one has started.
+	if id := lowestWithChecks(rows, "failure"); id != "" {
+		return "gs checks " + id + "  (see what failed; fix and push, or rerun if flaky)"
+	}
+	if lowestWithChecks(rows, "pending") != "" {
+		return "wait for checks"
+	}
+	if lowestWithChecks(rows, "missing") != "" {
+		if checksDispatch {
+			return dispatchHint(rows)
 		}
+		return "gs push, then wait for checks"
 	}
 	return approve
+}
+
+// lowestWithChecks is the lowest review in rows (top first) whose checks
+// are in state, "" for none.
+func lowestWithChecks(rows []reviewRow, state string) string {
+	for i := len(rows) - 1; i >= 0; i-- {
+		if rows[i].ChecksState == state {
+			return rows[i].ID
+		}
+	}
+	return ""
 }
 
 // issueHint is the next step for a stack the landing policy refuses until
