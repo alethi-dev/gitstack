@@ -411,7 +411,7 @@ ancestry checks that squash-landing defeats. These subcommands keep both inside
 the gs model.
 
 ```bash
-gs worktree add <branch> [--path <dir>]
+gs worktree add <branch> [--path <dir>] [--base <ref>]
 gs worktree remove <branch|path> [--force]
 gs worktree list
 ```
@@ -421,14 +421,19 @@ gs worktree list
 Create a branch and a linked worktree for it in one step.
 
 ```bash
-gs worktree add [--path <dir>] <branch>
+gs worktree add [--path <dir>] [--base <ref>] <branch>
 ```
 
 | Flag | Description |
 | --- | --- |
 | `--path` | worktree location (default: `<repo>/.worktrees/<branch>`) |
+| `--base` | start the new branch at this ref instead of the remote's default branch |
 
-The branch is created with the same semantics as `gs switch -c`. By default the
+gs fetches first and starts a new branch at the remote's default branch as it
+is now, so the worktree begins current even when your local `main` is behind.
+`--base` starts it somewhere else. A base other than the default branch, such
+as `origin/release/1.x`, also becomes the branch the stack lands into (see
+[`--base` on review create](/docs/reviews#gs-review-create)). By default the
 worktree lands at `<repo>/.worktrees/<branch>`, which gs adds to the repo's
 machine-local `info/exclude` so it never shows up as an untracked path. Pass
 `--path` to put it somewhere else. If the branch already exists, gs checks it out
@@ -436,7 +441,7 @@ into the new worktree instead of creating it.
 
 ```bash
 gs worktree add reference-docs
-# created worktree /repo/.worktrees/reference-docs on branch reference-docs
+# created worktree /repo/.worktrees/reference-docs on new branch reference-docs from refs/remotes/origin/main
 # next: cd /repo/.worktrees/reference-docs
 ```
 

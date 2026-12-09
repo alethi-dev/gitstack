@@ -192,6 +192,7 @@
   "marketing/content/docs/10-cli-conventions.md": [
     "global-flags",
     "json-output-and-errors",
+    "exit-status",
     "git-passthrough-commands",
     "gs-remote",
     "gs-version",
@@ -243,6 +244,7 @@
   ],
   "marketing/content/docs/14-reviews.md": [
     "gs-review-create",
+    "stacks-that-land-into-another-branch",
     "gs-review-split",
     "gs-review-show",
     "gs-review-diff",

@@ -38,6 +38,7 @@ gs review create [options] [range]
 | `--title`, `-t` | Review title. For a single-commit range it defaults to the commit subject; for a multi-commit range a title is required. |
 | `--last N` | Use the last N uncovered commits as the range instead of a positional argument. |
 | `--fixes <ref>` | Issue this stack fixes, as a reference (`I12`, `#12`; repeatable). The issue closes when every review on the branch is landed or abandoned. Add or remove one later with [gs stack fixes](/docs/stacks-and-navigation#gs-stack-fixes). |
+| `--base <branch>` | Branch the stack lands into, when it is not the repo's default branch. Only on a branch's first review. See [Stacks that land into another branch](#stacks-that-land-into-another-branch). |
 | `--automerge` | Land the whole stack automatically once every review is approved and CI is green. Turns on when the stack is pushed; `--automerge=false` turns it off. See [gs stack automerge](/docs/stacks-and-navigation#gs-stack-automerge). |
 | `--no-push` | Carve the review locally without pushing. Push when ready. |
 | `--allow-dirty` | Push even when the tree has uncommitted or untracked changes. They stay local. |
@@ -86,6 +87,30 @@ review is created either way. Under `--json`, `create` prints
 > An unpushed carve lives only in the local manifest. If you `gs checkout r1`
 > or switch branches before pushing, the deferred carves can be dropped. Push
 > the manifest (`gs push`, or the final `create`) before any `gs checkout rN`.
+
+### Stacks that land into another branch
+
+A stack lands into the repo's default branch unless its first review names
+another with `--base`, such as a release branch:
+
+```bash
+gs worktree add fix-1.x --base origin/release/1.x
+gs review create -t "auth: reject empty passwords" --base release/1.x
+```
+
+Start the branch on the base, as `gs worktree add --base` does. A branch built
+on the default branch is refused, since its reviews would carry the default
+branch's commits into the base. Later reviews inherit the base, `gs submit`
+lands into it, `gs sync` restacks onto it, and `gs stack` prints
+`lands into release/1.x`.
+
+The base must exist on the server and cannot be the stack's own branch, a
+branch with an open stack of its own, or a branch GitHub manages
+(`[mirror] github_managed` in `.gitstack/policy.toml`). `--base` on a branch that already has
+reviews is refused; move an existing stack with
+[`gs review rebase --stack --onto`](#gs-review-rebase). Every machine that
+touches the stack needs gs 0.7.0 or newer, since an older gs fails on the
+manifest with `unknown field "base"`.
 
 ## gs review split
 
