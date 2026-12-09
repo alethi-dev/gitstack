@@ -53,7 +53,7 @@ gs write verb refuses with the paused command's `next:` line.
 | --- | --- | --- |
 | `rebase paused on conflict` (`rebase_conflict`) | A [`gs commit`](/docs/commits-and-syncing#gs-commit) or [`gs amend`](/docs/commits-and-syncing#gs-amend) in the middle of the stack rebased the reviews above it and hit a conflict. | Resolve the files, `gs add <files>`, then `gs commit --continue` or `gs amend --continue`, as the `next:` line says. `--abort` puts the stack back. |
 | `rebasing the stack onto main hit a conflict` | A [`gs sync`](/docs/commits-and-syncing#gs-sync) replayed your stack onto the moved base, and a commit conflicts with it. | Resolve, `gs add <files>`, `gs sync --continue`. `gs sync --abort` restores the branch. |
-| `rebase in progress` (`rebase_in_progress`) | You ran another write verb while a commit, amend, sync or revert is paused. | Run the command on the `next:` line. It names the paused one: `gs commit --continue`, `gs amend --continue`, `gs sync --continue` or `gs revert --continue`. |
+| `rebase in progress` (`rebase_in_progress`), `sync in progress` (`sync_in_progress`), `revert in progress` (`revert_in_progress`) | You ran another write verb while a commit, amend, sync or revert is paused. A paused commit or amend says `rebase in progress`; sync and revert name themselves. | Run the command on the `next:` line: `gs commit --continue`, `gs amend --continue`, `gs sync --continue` or `gs revert --continue`. |
 | `conflict resolution is not staged: two.txt` | You ran `--continue` before staging a resolved file. | `gs add` the files it names, then `--continue` again. |
 | `picking 1a2b3c4 hit a conflict in api.go` (`pick_conflict`), or `pick in progress` (`pick_in_progress`) | A [`gs pick`](/docs/commits-and-syncing#gs-pick) paused on a conflict or on a commit hook that refused the commit. | Resolve, `gs add <files>`, `gs pick --continue`. `gs pick --abort` puts the branch back as it was before the pick. |
 | `reverting R3 hit a conflict (later work changed the same lines)` | `gs revert` could not undo a landed review cleanly. | Resolve, `gs add <files>`, `gs revert --continue`, or `gs revert --abort`. |
@@ -75,6 +75,7 @@ gs write verb refuses with the paused command's `next:` line.
 | --- | --- | --- |
 | `uncommitted changes are not pushed` (`uncommitted_changes`) | [`gs push`](/docs/commits-and-syncing#gs-push) pushes commits, and the tree has changes that aren't in one. | Commit them first. If they are meant to stay local, run `gs push --allow-dirty`: it pushes the commits and leaves the files as they are. |
 | `local manifest diverged from server` (`manifest_diverged`) | Another clone, a teammate or an agent changed this stack on the server since this clone last pushed or synced. | `gs sync`. See [The stack changed somewhere else](#the-stack-changed-somewhere-else) when it refuses. |
+| `you have read access to dana/payments, but pushing to it needs write access` (`forbidden`) | Your account can read this private repo and can't push to it. | Ask an owner of the repo for write access. |
 | `last push was rejected; local and remote are out of sync` (`push_rejected`) | The server refused the last push, and gs holds back further writes until the clone is reconciled. | `gs sync`, then push again. |
 | `remote moved under you`, `force-with-lease rejected: remote ref changed` (`remote_moved`) | The branch moved on the server after this clone fetched it. | `gs sync`, then push again. |
 | `1 commit above R4 is in no review, and the server takes a change to the stack only when every commit on the branch is in one; nothing was pushed` (`uncovered_above_stack`) | You changed the stack (an amend, a split, a restack) while commits above the top review were not carved yet. | `gs review create -t "<title>"` carves them into a review on top and pushes everything. |
@@ -93,19 +94,25 @@ nothing the server lacks. When this clone does have commits the server
 never saw, sync refuses rather than drop them:
 
 ```text
-gs: refusing to reset ts-feature to 261f8b3ceecd: it would discard 1 committed local commit(s) not on the server (no review covers them):
+gs: refusing to reset ts-feature to 261f8b3ceecd: it would discard 1 committed local commit(s) not on the server:
   156218f add four
+  next: gs sync --take-remote   (takes the server's stack; your commits are kept under refs/gitstack/backup/ts-feature/)
 ```
 
-Take the server's stack and keep your commits aside, then bring them back
-on top:
+The list names only commits the server has no record of, so older versions
+of your reviews, which the server keeps, never show up in it. Take the
+server's stack, then pick the listed commits back on top:
 
 ```bash
 gs sync --take-remote
 # took the server's stack; your local commits are kept at refs/gitstack/backup/ts-feature/1796768254
-gs pick refs/gitstack/backup/ts-feature/1796768254
+# next: gs pick 156218f, then gs push
+gs pick 156218f
 gs push
 ```
+
+Copy the `gs pick` line that sync prints. It lists every commit to bring
+back, in order.
 
 A split, fold or reorder that you never pushed reads differently:
 `your stack has a change the server has not seen (adds R9)`.
@@ -151,6 +158,7 @@ then it prints `R4 and the reviews below it are now ready for review`.
 | What you see | What it means | What to do |
 | --- | --- | --- |
 | `needs 2 more LGTMs (0 of 2)` (`no_lgtm`) | The [landing policy](/docs/writing-a-landing-policy) asks for more approvals than the review has. | Ask a writer or owner other than the author to [`gs review approve`](/docs/feedback-and-approvals#gs-review-approve) it. |
+| `approved R5 (doesn't count toward landing: you have read access)` | On a public repo anyone may LGTM, and the review page shows it, but only a writer's or owner's LGTM counts toward the policy. | Nothing is wrong. Ask a writer or owner to approve. |
 | `waiting on requested reviewers: dev2` (`reviewers_pending`) | The policy asks every requested reviewer to approve. | Ask them to approve, or drop one who no longer needs to with `gs review reviewers R<n> --remove dev2` ([reviewers](/docs/feedback-and-approvals#gs-review-reviewers)). |
 | `changes to owner-controlled .gitstack policy require an owner LGTM` (`owners_approval_required`) | The review changes `.gitstack/policy.star`, `.gitstack/policy.toml` or the CLA file, or the policy asks for an owner. | A repo owner other than the author approves it. |
 | `policy_invalid` | `.gitstack/policy.star` or `.gitstack/policy.toml` on the base branch is broken, and the message names the file and line. | A repo owner lands the fix. See [Failures](/docs/policy-star#failures). |
@@ -165,7 +173,7 @@ then it prints `R4 and the reviews below it are now ready for review`.
 | `@eve hasn't agreed to CLA.md` (`cla_required`) | The repo asks contributors to agree to a CLA, and this one hasn't. | The contributor agrees on the review page or with `gs cla agree`. See [Agree to the CLA](/docs/contributing-through-a-lane#agree-to-the-cla). |
 | `a commit is authored ..., which isn't the contributor's or a maintainer's` (`cla_author_mismatch`) | A commit's author email isn't one of the contributor's accounts. | The contributor fixes the email with `gs amend --reset-author --no-edit` and pushes. |
 | `only a repository owner or site admin may skip required checks` (`checks_override_forbidden`) | `--skip-checks` is an owner's emergency override. | Get the checks green, or ask a repo owner. |
-| `submit landed, but updating your local checkout failed: you have uncommitted changes; commit or stash, then gs sync` | The land went through. Bringing your clone up to date afterwards needs a clean tree. | Commit or stash, then `gs sync`. Don't submit again. |
+| `landed; your local checkout was not updated (uncommitted changes)` | The land went through, and gs exits 0. Bringing your clone up to date afterwards needs a clean tree. | Commit or stash, then `gs sync`. Don't submit again. |
 
 ### Conflicts with the base
 

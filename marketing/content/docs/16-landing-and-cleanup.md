@@ -65,7 +65,7 @@ When a review falls short of the approval policy, `gs submit` refuses and says
 what is missing and who can fix it:
 
 ```
-gs: R3: needs 1 more LGTM from a writer or owner (has 1 of 2) (no_lgtm)
+gs: R3: needs 1 more LGTM (1 of 2) (no_lgtm)
 next: ask a writer or owner to run gs review approve R3
 ```
 
@@ -171,11 +171,14 @@ the branch was fixed forward, and nothing is reverted. A check without
 of a land whose `push(p)` failed ("policy broken"). To bring a reverted
 change back, fix it and land it again.
 
-`gs submit` needs a clean working tree and refuses if you have uncommitted
-changes. After the final review lands, it reconciles your local checkout: the
+After the final review lands, `gs submit` reconciles your local checkout: the
 branch resets to the new base tip and the manifest refreshes, so you do not have
 to run `gs sync` by hand. If a landed review rebased the reviews above it, the
-reconcile surfaces any that now need a rebase.
+reconcile surfaces any that now need a rebase. The reconcile needs a clean
+working tree. With uncommitted changes the land still goes through: gs exits 0,
+prints `landed; your local checkout was not updated (uncommitted changes)`,
+and leaves the checkout as it was. Commit or stash the changes, then run
+`gs sync`.
 
 ## gs cleanup
 
