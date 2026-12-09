@@ -402,10 +402,12 @@ jobs:
         if: steps.scope.outputs.code != 'false'
         # Every server the suite boots keeps its app tables and review data
         # in this Postgres; pgtest fails the run, never skips it, when the
-        # database cannot be reached.
+        # database cannot be reached. The suite runs close to go test's
+        # default 10 minute timeout, so it gets 20; the job's own limit
+        # stays the backstop.
         env:
           GITSTACK_TEST_DATABASE_URL: postgres://gitstack:gitstack@127.0.0.1:5432/gitstack?sslmode=disable
-        run: go test -count=1 -tags integration ./test/integration/...
+        run: go test -count=1 -timeout 20m -tags integration ./test/integration/...
 
   # mage db compat (docs/operations/production.md, "Schema changes:
   # expand, then contract"): the build production runs, given this tree's
