@@ -98,7 +98,7 @@ func (s *Server) serveOrgHome(w http.ResponseWriter, r *http.Request, p orgHomeP
 	// site admin reads repos outside their own queue).
 	var queueRepos []registry.Repo
 	if member {
-		queueRepos = dashboardQueueRepos(p.Repos, p.Viewer, []dashboardNamespace{org})
+		queueRepos = dashboardHomeRepos(p.Repos, p.Viewer, []dashboardNamespace{org})
 	}
 	inQueue := map[string]bool{}
 	evalRepos := append([]registry.Repo(nil), queueRepos...)

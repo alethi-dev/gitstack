@@ -35,8 +35,7 @@ func (s *Server) serveDashboard(w http.ResponseWriter, r *http.Request, viewer *
 	now := time.Now()
 	base := "/" + url.PathEscape(viewer.Handle)
 	namespaces := s.dashboardNamespaces(ctx, viewer)
-	contributed := s.contributedRepos(ctx, all, viewer)
-	home := withContributed(all, dashboardHomeRepos(all, viewer, namespaces), contributed)
+	home := dashboardWorkRepos(all, viewer, namespaces, s.contributedRepos(ctx, all, viewer))
 	entries := s.dashboardRepoEntries(ctx, home, namespaces)
 	q := parseDashboardRepoQuery(r.URL.Query())
 	q.View = views.DashboardViewRepos
@@ -59,9 +58,10 @@ func (s *Server) serveDashboard(w http.ResponseWriter, r *http.Request, viewer *
 	}
 	view := dashboardViewOf(r)
 
-	// The queue walks every repo the viewer works in; the Reviews view and
-	// the table's chips come out of the same evaluation.
-	queueRepos := dashboardWorkRepos(all, viewer, namespaces, contributed)
+	// The queue walks every repo the viewer works in, the table's repos;
+	// the Reviews view and the table's chips come out of the same
+	// evaluation.
+	queueRepos := home
 	ev := s.evaluateDashboard(ctx, viewer, queueRepos)
 	// The top bar's queue badge counts the same queue: hand it this
 	// evaluation rather than letting the bar fetch its own.

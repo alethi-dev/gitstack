@@ -180,18 +180,25 @@ type dashboardRepoEntry struct {
 	Facts    *repoFacts
 }
 
-// dashboardHomeRepos returns the repos in namespaces the viewer can read,
-// in the order of all (the caller passes a name-sorted list).
+// dashboardHomeRepos returns every repo the viewer works in, in the order
+// of all (the caller passes a name-sorted list): the repos they can read
+// (as themselves, without site-admin reach) in their own or member-org
+// namespaces, plus repos elsewhere that name them owner or grant them a
+// role (repo_grants, already on each record). Strangers' public repos are
+// left out: the viewer holds no role there.
 func dashboardHomeRepos(all []registry.Repo, viewer *users.User, namespaces []dashboardNamespace) []registry.Repo {
-	byHandle := map[string]bool{}
+	home := map[string]bool{}
 	for _, ns := range namespaces {
-		byHandle[ns.Handle] = true
+		home[ns.Handle] = true
 	}
 	reader := dashboardViewer(viewer)
 	var out []registry.Repo
 	for i := range all {
 		rec := &all[i]
-		if byHandle[rec.Namespace] && authz.CanRead(reader, rec) {
+		if !authz.CanRead(reader, rec) {
+			continue
+		}
+		if home[rec.Namespace] || rec.OwnerULID == viewer.ULID || rec.GrantRole(viewer.ULID) != "" {
 			out = append(out, *rec)
 		}
 	}
@@ -431,7 +438,7 @@ func agoLabel(t, now time.Time) string {
 // stack chips included.
 func (s *Server) dashboardRepoList(ctx context.Context, viewer *users.User, all []registry.Repo, q dashboardRepoQuery) views.DashboardRepoList {
 	namespaces := s.dashboardNamespaces(ctx, viewer)
-	home := withContributed(all, dashboardHomeRepos(all, viewer, namespaces), s.contributedRepos(ctx, all, viewer))
+	home := dashboardWorkRepos(all, viewer, namespaces, s.contributedRepos(ctx, all, viewer))
 	entries := s.dashboardRepoEntries(ctx, home, namespaces)
 	list := buildDashboardRepoList("/"+url.PathEscape(viewer.Handle), namespaces, entries, q, time.Now())
 	s.dashboardTableStacks(ctx, viewer, &list, home)

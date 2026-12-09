@@ -58,11 +58,12 @@ func withContributed(all, repos, contributed []registry.Repo) []registry.Repo {
 	return out
 }
 
-// dashboardWorkRepos are the repos whose stacks the dashboard's Reviews
-// view and queue show: every repo the viewer works in
-// (dashboardQueueRepos) plus the public ones they contribute to.
+// dashboardWorkRepos are the repos the dashboard's Repositories table
+// lists and whose stacks its Reviews view and queue show: every repo the
+// viewer works in (dashboardHomeRepos) plus the public ones they
+// contribute to.
 func dashboardWorkRepos(all []registry.Repo, viewer *users.User, namespaces []dashboardNamespace, contributed []registry.Repo) []registry.Repo {
-	return withContributed(all, dashboardQueueRepos(all, viewer, namespaces), contributed)
+	return withContributed(all, dashboardHomeRepos(all, viewer, namespaces), contributed)
 }
 
 // dashboardStreamRepos is the viewer's dashboardWorkRepos, read as their

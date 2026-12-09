@@ -243,7 +243,7 @@ func (s *Server) visitorPinnedTiles(ctx context.Context, owner, viewer *users.Us
 		return nil
 	}
 	var visible []registry.Repo
-	for _, rec := range withContributed(all, dashboardHomeRepos(all, owner, s.dashboardNamespaces(ctx, owner)), s.contributedRepos(ctx, all, owner)) {
+	for _, rec := range dashboardWorkRepos(all, owner, s.dashboardNamespaces(ctx, owner), s.contributedRepos(ctx, all, owner)) {
 		if authz.CanRead(viewer, &rec) {
 			visible = append(visible, rec)
 		}

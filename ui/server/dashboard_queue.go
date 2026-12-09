@@ -694,34 +694,6 @@ func sortQueue(items []queueItem) {
 	})
 }
 
-// dashboardQueueRepos is the set of repos the queue walks: every repo the
-// viewer can read (as themselves, without site-admin reach) in their own or
-// member-org namespaces, plus repos elsewhere that grant them access by
-// name (owner or an owners-file grant). Strangers' public repos are left
-// out: the viewer holds no role there that a review could be waiting on.
-func dashboardQueueRepos(all []registry.Repo, viewer *users.User, namespaces []dashboardNamespace) []registry.Repo {
-	home := map[string]bool{}
-	for _, ns := range namespaces {
-		home[ns.Handle] = true
-	}
-	reader := dashboardViewer(viewer)
-	var out []registry.Repo
-	for i := range all {
-		rec := &all[i]
-		if !authz.CanRead(reader, rec) {
-			continue
-		}
-		granted := rec.OwnerULID == viewer.ULID ||
-			slices.Contains(rec.OwnerCollabs, viewer.ULID) ||
-			slices.Contains(rec.WriteCollabs, viewer.ULID) ||
-			slices.Contains(rec.ReadCollabs, viewer.ULID)
-		if home[rec.Namespace] || granted {
-			out = append(out, *rec)
-		}
-	}
-	return out
-}
-
 // loadDashboardStates reads each repo's facts (one batched RepoFacts call)
 // plus the LGTM and CI state of its open reviews. However many repos there
 // are, the LGTMs of every repo's open reviews are one read (SignalsOf), the

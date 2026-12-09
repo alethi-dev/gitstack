@@ -180,7 +180,7 @@ func queuePerStack(items []queueItem) []queueItem {
 func (s *Server) evaluateViewerQueue(ctx context.Context, viewer *users.User) navQueueEntry {
 	namespaces := s.dashboardNamespaces(ctx, viewer)
 	all := s.sortedHydratedRepos(ctx)
-	recs := withContributed(all, dashboardQueueRepos(all, viewer, namespaces), s.contributedRepos(ctx, all, viewer))
+	recs := dashboardWorkRepos(all, viewer, namespaces, s.contributedRepos(ctx, all, viewer))
 	return s.rememberQueue(ctx, viewer, s.evaluateDashboard(ctx, viewer, recs).Queue)
 }
 

@@ -593,7 +593,11 @@ func TestSortQueueByPriorityThenRecency(t *testing.T) {
 	}
 }
 
-func TestDashboardQueueRepos(t *testing.T) {
+// TestDashboardHomeRepos: the viewer works in what they can read in their
+// own and their orgs' namespaces plus what grants them a role elsewhere;
+// strangers' public repos and private repos with no grant stay out, and a
+// site admin's reach does not count.
+func TestDashboardHomeRepos(t *testing.T) {
 	t.Parallel()
 	viewer := &users.User{ULID: qAlice, Handle: "alice", IsAdmin: true, OrgMemberships: map[string]string{"acme": registry.OrgRoleMember}}
 	namespaces := []dashboardNamespace{{Handle: "alice", Scope: "mine"}, {Handle: "acme", Scope: "acme"}}
@@ -605,20 +609,20 @@ func TestDashboardQueueRepos(t *testing.T) {
 		{ID: repotest.ID("carol", "private"), Namespace: "carol", Name: "private", OwnerULID: qCarol, Visibility: registry.VisibilityPrivate},
 	}
 	var got []string
-	for _, r := range dashboardQueueRepos(all, viewer, namespaces) {
+	for _, r := range dashboardHomeRepos(all, viewer, namespaces) {
 		got = append(got, r.QualifiedName())
 	}
 	if want := "acme/api,alice/site,bob/granted"; strings.Join(got, ",") != want {
-		t.Errorf("queue repos = %v; want %s (no strangers' public repos, no admin reach)", got, want)
+		t.Errorf("home repos = %v; want %s (no strangers' public repos, no admin reach)", got, want)
 	}
 }
 
-// TestDashboardStreamCoversRepoTable: every repo the viewer's repo table
-// lists (their namespaces' and the ones they contribute to) is among the
-// repos their own event stream follows (dashboardWorkRepos), so a live
-// Repositories row hears its checks with no list of its own; the stream
-// adds only the repos granted outside their namespaces.
-func TestDashboardStreamCoversRepoTable(t *testing.T) {
+// TestDashboardWorkRepos: the viewer's repo table, pins and event stream
+// read one list (dashboardWorkRepos): their namespaces' repos, the ones
+// granted to them elsewhere, and the public ones they contribute to; a
+// private repo with no grant stays out. So a live Repositories row, a
+// granted one included, hears its checks with no list of its own.
+func TestDashboardWorkRepos(t *testing.T) {
 	t.Parallel()
 	viewer := &users.User{ULID: qAlice, Handle: "alice", IsAdmin: true, OrgMemberships: map[string]string{"acme": registry.OrgRoleMember}}
 	namespaces := []dashboardNamespace{{Handle: "alice", Scope: "mine"}, {Handle: "acme", Scope: "acme"}}
@@ -629,30 +633,12 @@ func TestDashboardStreamCoversRepoTable(t *testing.T) {
 		{ID: repotest.ID("bob", "lane"), Namespace: "bob", Name: "lane", OwnerULID: qBob, Visibility: registry.VisibilityPublic},
 		{ID: repotest.ID("carol", "private"), Namespace: "carol", Name: "private", OwnerULID: qCarol, Visibility: registry.VisibilityPrivate},
 	}
-	contributed := []registry.Repo{all[3]}
-	names := func(rs []registry.Repo) string {
-		var out []string
-		for _, r := range rs {
-			out = append(out, r.QualifiedName())
-		}
-		return strings.Join(out, ",")
+	var got []string
+	for _, r := range dashboardWorkRepos(all, viewer, namespaces, []registry.Repo{all[3]}) {
+		got = append(got, r.QualifiedName())
 	}
-	table := withContributed(all, dashboardHomeRepos(all, viewer, namespaces), contributed)
-	stream := dashboardWorkRepos(all, viewer, namespaces, contributed)
-	if got, want := names(table), "acme/api,alice/site,bob/lane"; got != want {
-		t.Fatalf("repo table = %s; want %s", got, want)
-	}
-	if got, want := names(stream), "acme/api,alice/site,bob/granted,bob/lane"; got != want {
-		t.Fatalf("stream repos = %s; want %s", got, want)
-	}
-	followed := map[string]bool{}
-	for _, r := range stream {
-		followed[r.QualifiedName()] = true
-	}
-	for _, r := range table {
-		if !followed[r.QualifiedName()] {
-			t.Errorf("the repo table lists %s, which the stream does not follow", r.QualifiedName())
-		}
+	if want := "acme/api,alice/site,bob/granted,bob/lane"; strings.Join(got, ",") != want {
+		t.Errorf("work repos = %v; want %s", got, want)
 	}
 }
 

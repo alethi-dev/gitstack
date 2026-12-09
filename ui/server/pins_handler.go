@@ -60,7 +60,7 @@ func (s *Server) handleNamespacePins(w http.ResponseWriter, r *http.Request) {
 	}
 	namespaces := s.dashboardNamespaces(ctx, viewer)
 	all := s.sortedHydratedRepos(ctx)
-	home := withContributed(all, dashboardHomeRepos(all, viewer, namespaces), s.contributedRepos(ctx, all, viewer))
+	home := dashboardWorkRepos(all, viewer, namespaces, s.contributedRepos(ctx, all, viewer))
 	pinned := pinnedRecs(ids, home)
 	if len(pinned) != len(ids) {
 		http.Error(w, "a repository in the list cannot be pinned", http.StatusBadRequest)

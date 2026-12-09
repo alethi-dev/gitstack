@@ -43,7 +43,7 @@ import (
 //   - Reviews: the page's repo (This repo), or the repos the viewer works in
 //     (Everywhere): their own and their orgs' namespaces plus repos that
 //     grant them a role by name, the same set the dashboard queue walks
-//     (dashboardQueueRepos), plus the page's repo. Strangers' public repos
+//     (dashboardHomeRepos), plus the page's repo. Strangers' public repos
 //     are left out unless the viewer is on one; reading every repo's
 //     reviews on each keystroke does not scale. Everywhere on a repo page
 //     ranks that repo's reviews first within each match rank.
@@ -372,7 +372,7 @@ func firstReadable(viewer *users.User, recs []registry.Repo, limit int) []regist
 // --- Reviews ---------------------------------------------------------------
 
 // navSearchReviewRepos is the set of repos an Everywhere review search
-// reads: every repo the viewer works in, as dashboardQueueRepos defines it
+// reads: every repo the viewer works in, as dashboardHomeRepos defines it
 // (a grant is what finds a repo in someone else's namespace), plus page, the page's repo, when
 // that set lacks it (page has already passed the viewer's read check), so
 // Everywhere never finds less than This repo.
@@ -386,10 +386,10 @@ func (s *Server) navSearchReviewRepos(ctx context.Context, viewer *users.User, p
 	return out
 }
 
-// navSearchWorkingRepos is every repo viewer works in (dashboardQueueRepos).
+// navSearchWorkingRepos is every repo viewer works in (dashboardWorkRepos).
 func (s *Server) navSearchWorkingRepos(ctx context.Context, viewer *users.User) []registry.Repo {
 	all := s.sortedHydratedRepos(ctx)
-	return withContributed(all, dashboardQueueRepos(all, viewer, s.dashboardNamespaces(ctx, viewer)), s.contributedRepos(ctx, all, viewer))
+	return dashboardWorkRepos(all, viewer, s.dashboardNamespaces(ctx, viewer), s.contributedRepos(ctx, all, viewer))
 }
 
 // navSearchReviews matches reviews by id, landed commit, title, and stack
