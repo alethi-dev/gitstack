@@ -150,4 +150,34 @@ test.describe("approving CI on a contributor's lane", () => {
     expect(bob.errors).toEqual([]);
     await bob.close();
   });
+
+  test("Land warns when it would run the review's CI changes, and its press confirms them", async ({
+    browser,
+  }) => {
+    const bob = await maintainer(browser, CI_FILES_REVIEW);
+    const land = bob.page.locator('[data-action="land"], [data-action="land-owner"]');
+    await expect(land).toHaveClass(/\brv-ci-warn\b/);
+    await expect(land.locator("svg.rv-i")).toHaveCount(1);
+    const card = bob.page.getByTestId("land-ci-files");
+    await expect(card).toBeHidden();
+    await land.hover();
+    await expect(card).toBeVisible();
+    await expect(card.locator(".rv-ci-files-head")).toHaveText(
+      "This review changes the CI you are about to run.",
+    );
+    await expect(card.locator('[data-ci-file=".github/workflows/ci.yml"]')).toBeVisible();
+
+    // The land confirms the files the page showed: it starts CI rather
+    // than coming back with them.
+    await land.click();
+    await action(bob.page, "land-confirm").click();
+    await expect(action(bob.page, "cancel-ci")).toBeVisible();
+    await expect(bob.page.getByTestId("action-panel-error")).toHaveCount(0);
+    await action(bob.page, "cancel-ci").click();
+    await expect(land).toHaveClass(/\brv-ci-warn\b/);
+    // A land that starts the checks answers 409 checks_started, and the
+    // refresh after it cuts short a fragment request htmx then logs.
+    expect(bob.errors.filter((e) => !/409|htmx:(sendAbort|afterRequest)/.test(e))).toEqual([]);
+    await bob.close();
+  });
 });

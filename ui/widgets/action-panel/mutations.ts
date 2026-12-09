@@ -25,6 +25,9 @@ export interface LandOptions {
   // The tip the page showed for every review the land merges; the server
   // refuses with stale_tip if any of them moved since.
   expected_tips?: Record<string, string>;
+  // Confirms the CI setup files a contributor's lane changes, when the
+  // land starts its CI; the server answers ci_files_changed without it.
+  confirm_ci_files?: boolean;
 }
 
 // The part of the land response the panel reads. branch_deleted and

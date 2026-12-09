@@ -1351,17 +1351,19 @@
     border-width: 4.5px 0 4.5px 7px;
     border-color: transparent transparent transparent var(--color-console-blue);
   }
-  /* Approve CI on a contributor's lane whose change touches the files CI
-     setup reads: amber, a warning triangle for the play mark, and a card
-     above it on hover or focus naming those files. */
-  .page-review .rv-btn.rv-ci-warn {
+  /* Approve CI, and Land when it starts the CI, on a contributor's lane
+     whose change touches the files CI setup reads: amber, a warning
+     triangle, and a card above it on hover or focus naming those files. */
+  .page-review .rv-btn.rv-ci-warn,
+  .page-review .rv-primary.rv-ci-warn:not(:disabled) {
     border-color: color-mix(in srgb, var(--color-console-amber) 60%, transparent);
     background: color-mix(in srgb, var(--color-console-amber) 12%, var(--color-console-bg-2));
     box-shadow: none;
     color: var(--color-console-amber);
   }
   .page-review .rv-btn.rv-ci-warn:hover:not(:disabled),
-  .page-review .rv-btn.rv-ci-warn:focus-visible {
+  .page-review .rv-btn.rv-ci-warn:focus-visible,
+  .page-review .rv-primary.rv-ci-warn:is(:hover, :active, :focus-visible):not(:disabled) {
     border-color: color-mix(in srgb, var(--color-console-amber) 60%, transparent);
     background: color-mix(in srgb, var(--color-console-amber) 18%, var(--color-console-bg-2));
     color: var(--color-console-amber);

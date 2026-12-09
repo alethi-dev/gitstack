@@ -472,6 +472,111 @@ describe("ActionPanel: Approve CI when the review changes CI", () => {
   });
 });
 
+describe("ActionPanel: Land on a lane that changes CI", () => {
+  const files = [
+    { path: ".github/workflows/ci.yml", added: 3, removed: 0 },
+    { path: ".buildkite/pipeline.yml", added: 2, removed: 1 },
+  ];
+  const LAND_URL = "/api/v1/repos/joel/gs/reviews/R5/land";
+  const landAs = async () => {
+    fireEvent.click(action("land")!);
+    await waitFor(() => expect(action("land-confirm")).not.toBeNull());
+    fireEvent.click(screen.getByRole("radio", { name: /Rebase and merge/ }));
+    fireEvent.click(action("land-confirm")!);
+  };
+
+  it("warns on Land, and its card lists the files", () => {
+    const caps = maintainer({ can_approve_ci: true, lane_starts_ci: true, ci_files: files });
+    mount(laneAgg(caps, notRun), storeServing(laneAgg(caps, notRun)).store);
+    const land = action("land")!;
+    expect(land).toHaveClass("rv-primary", "rv-ci-warn");
+    expect(land.querySelector("svg.rv-i")).not.toBeNull();
+    expect(land).not.toHaveAttribute("title");
+    expect(land).toHaveAttribute("aria-describedby", "rv-land-ci-files");
+    const card = screen.getByTestId("land-ci-files");
+    expect(card).toHaveAttribute("id", "rv-land-ci-files");
+    expect(card).toHaveAttribute("role", "tooltip");
+    expect(card.parentElement).toBe(land.parentElement);
+    expect(card.querySelector(".rv-ci-files-head")).toHaveTextContent(
+      "This review changes the CI you are about to run.",
+    );
+    const rows = card.querySelectorAll(".rv-ci-file");
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toHaveTextContent(".buildkite/pipeline.yml");
+    expect(rows[1].querySelector(".state")).toHaveTextContent(/^\+2 -1$/);
+    // Approve CI warns as before, with its own card.
+    expect(action("approve-ci")).toHaveClass("rv-ci-warn");
+    expect(screen.getByTestId("approve-ci-files")).toHaveAttribute("id", "rv-ci-files");
+  });
+
+  it("a lane that changes no CI file lands with no warning", () => {
+    const caps = maintainer({ can_approve_ci: true, lane_starts_ci: true });
+    mount(laneAgg(caps, notRun), storeServing(laneAgg(caps, notRun)).store);
+    expect(action("land")).not.toHaveClass("rv-ci-warn");
+    expect(action("land")).toHaveAttribute(
+      "title",
+      "Runs the checks on R5; land again once they pass",
+    );
+    expect(screen.queryByTestId("land-ci-files")).toBeNull();
+  });
+
+  // The lane's open top as its land target, at the tip the page shows.
+  const target = [{ review_id: "R5", tip_sha: TIP2, review_count: 1, can_land: false }];
+
+  it("one press of the land confirms the files it showed, for the tip the page shows", async () => {
+    const caps = maintainer({
+      can_approve_ci: true,
+      lane_starts_ci: true,
+      ci_files: files,
+      land_targets: target as Capabilities["land_targets"],
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(apiError(409, "checks_started", "the lane's required checks had not run"));
+    vi.stubGlobal("fetch", fetchMock);
+    mount(laneAgg(caps, notRun), storeServing(laneAgg(caps, notRun)).store);
+    await landAs();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(postBody(fetchMock, LAND_URL)).toEqual({
+      merge_kind: "rebase",
+      expected_tips: { R5: TIP2 },
+      confirm_ci_files: true,
+    });
+  });
+
+  it("a land of a lane with no CI files confirms nothing", async () => {
+    const caps = maintainer({ can_approve_ci: true, lane_starts_ci: true });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(apiError(409, "checks_started", "the lane's required checks had not run"));
+    vi.stubGlobal("fetch", fetchMock);
+    mount(laneAgg(caps, notRun), storeServing(laneAgg(caps, notRun)).store);
+    await landAs();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(postBody(fetchMock, LAND_URL)).not.toHaveProperty("confirm_ci_files");
+  });
+
+  it("files that changed under Land turn it into the warning", async () => {
+    const caps = maintainer({ can_approve_ci: true, lane_starts_ci: true });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        apiError(409, "ci_files_changed", "R5 changes the CI you are about to run", {
+          files,
+          tip_sha: TIP2,
+        }),
+      ),
+    );
+    const warned = maintainer({ can_approve_ci: true, lane_starts_ci: true, ci_files: files });
+    mount(laneAgg(caps, notRun), storeServing(laneAgg(warned, notRun)).store);
+    await landAs();
+    await waitFor(() => expect(action("land")).toHaveClass("rv-ci-warn"));
+    expect(screen.getByTestId("land-ci-files")).toHaveTextContent(".github/workflows/ci.yml");
+    expect(action("land-confirm")).toBeNull();
+    expect(screen.queryByTestId("action-panel-error")).toBeNull();
+  });
+});
+
 describe("ActionPanel: Cancel CI on an approved lane", () => {
   it("shows Cancel CI while the approved tip's checks run, and the approval line", () => {
     const caps = maintainer({ ci_approval: approvedBy(2), can_cancel_checks: true });

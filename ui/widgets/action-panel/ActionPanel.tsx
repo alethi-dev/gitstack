@@ -610,6 +610,17 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
     if (landVia() === "bypass" && bypass()?.skipChecks) opts.skip_checks = true;
     const tips = expectedTips(targetID);
     if (tips) opts.expected_tips = tips;
+    // The confirmation holds only with the tip guard: a push since the page
+    // loaded is refused stale_tip rather than run unseen.
+    const shown = viewedHead();
+    if (
+      laneLandWarns() &&
+      shown !== "" &&
+      shown === laneCI().latestTip &&
+      tips?.[props.reviewId] === shown
+    ) {
+      opts.confirm_ci_files = true;
+    }
     const at = (id: string) => landTargets().findIndex((t) => t.review_id === id);
     const restacksThis = target !== null && at(target.review_id) > at(props.reviewId);
     // The step keeps saying "Landing..." until the reload replaces it.
@@ -639,6 +650,12 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
         // No required check had run on the tip, so the server started them
         // instead of landing (or will once GitHub has the tip): the
         // refreshed bar reads "Checks started" or "Waiting for GitHub".
+        setConfirmLand(false);
+        setLandTarget(null);
+        store.refresh(review).catch(() => {});
+      } else if (code === "ci_files_changed") {
+        // The lane's change touches CI setup files Land did not show: the
+        // refreshed review turns Land into the warning.
         setConfirmLand(false);
         setLandTarget(null);
         store.refresh(review).catch(() => {});
@@ -876,6 +893,12 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
   };
 
   const asOwner = () => (step() === "owner" ? " as owner" : "");
+  // laneLandCIFiles: Land starts a contributor's lane's CI, and the change
+  // touches files CI setup reads. Land warns as Approve CI does, and its
+  // press confirms the files for the tip the page shows.
+  const laneLandCIFiles = (): CIFile[] =>
+    step() === "land" && caps().lane_starts_ci && !plainLand() ? (caps().ci_files ?? []) : [];
+  const laneLandWarns = () => laneLandCIFiles().length > 0;
   const landButtonTitle = () =>
     caps().lane_starts_ci && !plainLand()
       ? `Runs the checks on ${props.reviewId}; land again once they pass`
@@ -1622,34 +1645,7 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
             {ciVerb()} CI
           </button>
           <Show when={ciFilesShown()}>
-            <div
-              id="rv-ci-files"
-              class="rv-pop rv-pop-right rv-ci-files"
-              role="tooltip"
-              data-testid="approve-ci-files"
-            >
-              <div class="rv-ci-files-head">
-                <WarnIcon />
-                <span>This review changes the CI you are about to run.</span>
-              </div>
-              <For each={ciFiles()}>
-                {(f) => (
-                  <div class="rv-check-row rv-ci-file" data-ci-file={f.path}>
-                    <FileIcon />
-                    <span class="name">{f.path}</span>
-                    <span class="state">
-                      <Show when={f.added > 0}>
-                        <span class="rv-ci-add">+{f.added}</span>
-                      </Show>
-                      <Show when={f.added > 0 && f.removed > 0}> </Show>
-                      <Show when={f.removed > 0}>
-                        <span class="rv-ci-del">-{f.removed}</span>
-                      </Show>
-                    </span>
-                  </div>
-                )}
-              </For>
-            </div>
+            <CIFilesCard id="rv-ci-files" testid="approve-ci-files" files={ciFiles()} />
           </Show>
         </div>
       </Show>
@@ -1675,22 +1671,30 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
               <button
                 type="button"
                 class="rv-primary rv-land-btn"
+                classList={{ "rv-ci-warn": laneLandWarns() }}
                 data-action={st() === "owner" ? "land-owner" : "land"}
                 disabled={
                   busy() !== null || st() === "blocked" || (st() === "owner" && !ownerLandable())
                 }
                 aria-expanded={confirmLand() && !landTarget()}
                 aria-label={landButtonTitle()}
-                title={landButtonTitle()}
+                aria-describedby={laneLandWarns() ? "rv-land-ci-files" : undefined}
+                title={laneLandWarns() ? undefined : landButtonTitle()}
                 onClick={() =>
                   confirmLand() && !landTarget()
                     ? setConfirmLand(false)
                     : openLand(null, st() === "owner" ? "owner" : "plain")
                 }
               >
+                <Show when={laneLandWarns()}>
+                  <WarnIcon />
+                </Show>
                 <span class="bw-full">{landLabel(landCount()) + asOwner()}</span>
                 <span class="bw-short">{landShortLabel(landCount())}</span>
               </button>
+            </Show>
+            <Show when={laneLandWarns()}>
+              <CIFilesCard id="rv-land-ci-files" testid="land-ci-files" files={laneLandCIFiles()} />
             </Show>
             <Show when={st() === "run-ci"}>
               <button
@@ -1995,6 +1999,42 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
           </button>
         </div>
       </Show>
+    </div>
+  );
+}
+
+// CIFilesCard is the card a button that runs a contributor's CI shows on
+// hover or focus when the change touches files CI setup reads: Approve CI,
+// and Land when the land starts the lane's CI.
+function CIFilesCard(props: { id: string; testid: string; files: CIFile[] }) {
+  return (
+    <div
+      id={props.id}
+      class="rv-pop rv-pop-right rv-ci-files"
+      role="tooltip"
+      data-testid={props.testid}
+    >
+      <div class="rv-ci-files-head">
+        <WarnIcon />
+        <span>This review changes the CI you are about to run.</span>
+      </div>
+      <For each={props.files}>
+        {(f) => (
+          <div class="rv-check-row rv-ci-file" data-ci-file={f.path}>
+            <FileIcon />
+            <span class="name">{f.path}</span>
+            <span class="state">
+              <Show when={f.added > 0}>
+                <span class="rv-ci-add">+{f.added}</span>
+              </Show>
+              <Show when={f.added > 0 && f.removed > 0}> </Show>
+              <Show when={f.removed > 0}>
+                <span class="rv-ci-del">-{f.removed}</span>
+              </Show>
+            </span>
+          </div>
+        )}
+      </For>
     </div>
   );
 }

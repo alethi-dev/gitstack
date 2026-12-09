@@ -200,7 +200,7 @@ func (s *Server) decorateLane(ctx context.Context, rec *registry.Repo, agg *aggr
 		targets[i].CanRunCI = false
 		if targets[i].ReviewID == agg.ReviewID {
 			caps.LaneStartsCI = v.canWrite && agg.Status == store.StatusOpen &&
-				targets[i].LandBlockedBy != nil && *targets[i].LandBlockedBy == "checks_missing" && s.ciRunnable(rec)
+				targets[i].LandBlockedBy != nil && *targets[i].LandBlockedBy == "checks_missing" && s.ciAvailable(rec)
 		}
 	}
 	caps.LandTargets = targets

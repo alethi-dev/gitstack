@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/manifest"
+	"github.com/alethi-dev/gitstack/internal/server/cirequests"
 	"github.com/alethi-dev/gitstack/internal/server/identity/auth"
 	"github.com/alethi-dev/gitstack/internal/server/identity/devices"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -174,18 +175,21 @@ func TestReviewAggregateLandTargetsReportCI(t *testing.T) {
 }
 
 // The review bar learns a writer's land starts a lane's checks
-// (lane_starts_ci) while the lane's required checks have not run, and no
+// (lane_starts_ci) while the lane's required checks have not run and the
+// repo has a builder to run them, any builder, as the land's own CI
+// approval (startLaneCI) needs; a GitHub mirror alone runs nothing. No
 // land target of a lane offers the plain CI run gs review ci refuses.
 // Someone who cannot write gets neither.
 func TestLaneStartsCICapability(t *testing.T) {
 	t.Parallel()
-	_, srv := newTestServer(t)
-	mustCreateRepo(t, srv, "tester", "demo")
+	c := newCITestServer(t)
+	srv := c.srv
+	srv.WithCIRequests(cirequests.NewStore(c.db, c.db))
 	installTestMirror(t, srv, "tester", "demo")
-	rec, _ := srv.repos.Get(t.Context(), "tester", "demo")
 	missing := "checks_missing"
 	view := func(branch, caller string) aggregate.Capabilities {
 		t.Helper()
+		rec, _ := srv.repos.Get(t.Context(), "tester", "demo")
 		agg := &aggregate.Aggregate{ReviewID: "R1", BranchName: branch, Status: store.StatusOpen,
 			Capabilities: aggregate.Capabilities{CanSetAutomerge: true, LandTargets: []aggregate.LandTarget{
 				{ReviewID: "R1", LandBlockedBy: &missing, CanRunCI: true}}}}
@@ -195,7 +199,12 @@ func TestLaneStartsCICapability(t *testing.T) {
 		}
 		return agg.Capabilities
 	}
+	rec, _ := srv.repos.Get(t.Context(), "tester", "demo")
 	lane := "@01HPABCDEFGHJKMNPQRSTVWXYZ/feat"
+	if c := view(lane, rec.OwnerULID); c.LaneStartsCI {
+		t.Errorf("writer on a lane of a repo with a mirror and no builder = %+v; want no lane_starts_ci", c)
+	}
+	c.connect(t)
 	if c := view(lane, rec.OwnerULID); !c.LaneStartsCI || c.LandTargets[0].CanRunCI || c.CanSetAutomerge {
 		t.Errorf("writer on a lane with missing checks = %+v; want lane_starts_ci, no plain CI run and no auto-merge", c)
 	}
