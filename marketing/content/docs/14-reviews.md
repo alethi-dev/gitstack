@@ -237,6 +237,111 @@ policy, and otherwise names what it waits on: **Needs approval**,
 **Checks running**, **1 check failing**, **Waiting on triage** for a verdict
 that depends on a check the policy reads, or **Policy broken**.
 
+## gs review ci
+
+Run a review's checks without landing it, or approve CI on a contributor's
+lane.
+
+```bash
+gs review ci [<review-id>]
+gs review ci [<review-id>] --cancel
+gs review ci <review-id> --allow-ci-changes [--tip <sha>]
+```
+
+| Flag | Description |
+| --- | --- |
+| `--cancel` | Cancel the checks running on the review. On a lane, also withdraw the approval. |
+| `--allow-ci-changes` | Approve a lane whose change edits the CI it runs. |
+| `--tip` | With `--allow-ci-changes`, the tip gs warned you about, when gs could not save it. |
+| `--repo` | Repo name. Defaults to the repo inferred from origin. |
+
+Omit the review id to use the review at HEAD. `--json` prints the server's
+answer.
+
+On a review on one of the repo's own branches, `gs review ci` does what
+**Run checks** on the review page does. GitStack runs `.gitstack/policy.star`
+on the stack now and asks the repo's builders for every check it wants that
+no one has asked for yet. Batch checks go to the tip of the stack's
+[ready line](/docs/stacks-and-navigation#the-ready-line), and per-review
+checks to each ready review (see
+[Builders](/docs/builders#when-gitstack-asks)). gs prints the review, its tip
+and each check it asked for:
+
+```
+$ gs review ci R12
+CI requested for R12 at 3f9c2a1
+  build requested
+next: gs submit R12 once checks pass
+```
+
+Asking again for the same tip asks for nothing new and prints
+`CI already requested for R12 at 3f9c2a1`. A draft is refused (`not_ready`)
+until you mark it ready with `gs stack ready`, and a repo with no builder is
+refused (`ci_unavailable`).
+
+You don't need it before a land, because when the batch checks haven't run
+on the top commit of the reviews you submit,
+[`gs submit`](/docs/landing-and-cleanup#gs-submit) asks for them there,
+waits for them to pass, and lands. Use `gs review ci` when you want the
+results before you submit.
+
+For a GitHub Actions builder, GitStack pushes the commit under test to the
+GitHub mirror on a branch of its own, `gitstack/ci/<request id>`, and runs
+the workflow there. It deletes that branch once the checks finish, the
+request is cancelled, or the builder's timeout passes. Buildkite and webhook builders get the request
+directly, with no branch made for them. GitStack keeps the `gitstack/ci/`
+names for these runs, so it refuses a push of a branch named
+`gitstack/ci/...`.
+
+`--cancel` stops the review's own per-review checks and the stack's batch
+checks at or above it, on every builder. A check that was asked for but not
+sent yet is dropped. gs prints each one it stopped,
+or `no CI running on R12 at 3f9c2a1`.
+
+On a review from a contributor's lane, or a pull request from a fork,
+checks run only when someone with write access lets them. There,
+`gs review ci R123` is that approval. It runs the checks on the review's
+latest tip and lands nothing, and gs prints `approved CI for R123 at <tip>`
+and the checks it asked for. On a lane, anyone without write access is
+refused with `a maintainer approves CI for a contributor's lane`.
+
+An approval covers one tip, so each new patchset needs a new approval. If
+the contributor pushes while you approve, gs refuses with
+`R123 moved to a new patchset` and points you to `gs review diff R123`. On a
+lane, `--cancel` also withdraws the approval.
+
+When the review changes files CI runs (anything under `.github/` or
+`.buildkite/`, a Buildkite pipeline file, or a tool version file such as
+`go.mod`), gs lists them and approves nothing:
+
+```
+$ gs review ci R123
+warning: this review changes the CI you are about to run
+  .github/workflows/ci.yml  +3
+gs: CI not approved
+next: gs review diff R123, then gs review ci R123 --allow-ci-changes
+```
+
+Read the change, then run `gs review ci R123 --allow-ci-changes`. It approves
+the tip gs warned you about and never a newer one, so if the contributor
+pushed since, gs refuses, and a plain `gs review ci R123` lists the new tip's
+files. When gs could not save which tip it warned you about, it says so and
+its `next:` line adds `--tip <sha>`. Pass that with `--allow-ci-changes`. See
+[Taking contributions](/docs/taking-contributions#approve-ci-for-a-contributors-change)
+for the same flow on the review page.
+
+On a review on the repo's own branches, `gs checks run [<review-id>]` asks
+for the same checks as `gs review ci`, with these differences:
+
+| | `gs review ci` | `gs checks run` |
+| --- | --- | --- |
+| No review id | The review at HEAD | The top review of the current branch |
+| A lane or a fork's pull request | Approves its CI | Refused (`lane_ci`, `pr_ci`) |
+| Cancel | `--cancel` | None |
+
+Use `gs checks run` to start checks on your own stack from anywhere on it,
+and `gs review ci` to approve a contributor's CI or to cancel checks.
+
 ## gs review retitle
 
 Change a review's title. Aliased as `gs review edit`.

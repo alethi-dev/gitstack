@@ -248,6 +248,7 @@
     "gs-review-diff",
     "gs-review-for",
     "gs-checks",
+    "gs-review-ci",
     "gs-review-retitle",
     "gs-review-fold",
     "gs-review-reorder",
