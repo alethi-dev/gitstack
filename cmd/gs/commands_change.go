@@ -1001,9 +1001,16 @@ func reviewSubmitAction(ctx context.Context, c *cli.Command) error {
 	// The land may have rebased the reviews above the target server-side, so the
 	// local checkout is now stale. Reconcile it automatically (reset the branch
 	// to the rebased tip, refresh the manifest, surface any needs_rebase) so the
-	// author doesn't have to run `gs sync` by hand. The tree is already clean
-	// (ensureClean above), so the reconcile won't hit the dirty-tree guard.
+	// author doesn't have to run `gs sync` by hand. ensureClean above refuses
+	// only a paused operation, not uncommitted changes, and the reconcile
+	// never touches those: it skips the update. The land succeeded, so that
+	// is a note and exit 0, never an error a script would read as a failed
+	// land and retry.
 	if err := syncop.Run(ctx, cfg, repoName, wd, os.Stdout, syncop.Opts{ManifestOnly: true}); err != nil {
+		if dirty, derr := syncop.Dirty(ctx, wd); derr == nil && dirty {
+			fmt.Fprintln(os.Stdout, "landed; your local checkout was not updated (uncommitted changes)\nnext: commit or stash, then gs sync")
+			return nil
+		}
 		return fmt.Errorf("submit landed, but updating your local checkout failed: %w (run 'gs sync')", err)
 	}
 	return nil

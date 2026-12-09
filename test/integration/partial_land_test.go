@@ -3,6 +3,8 @@
 package integration_test
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -84,5 +86,47 @@ func TestAbandonTopAfterPartialLandCLI(t *testing.T) {
 	want := serverReviewTip(t, repo, "R2")
 	if got := remoteBranchTip(t, clone, branch); got != want {
 		t.Errorf("server %s = %s; want R2's land-restacked tip %s", branch, got, want)
+	}
+}
+
+// TestSubmitWithDirtyTreeSkipsLocalUpdate pins that a land that succeeded
+// exits 0 even when the tree has uncommitted changes: updating the local
+// checkout is skipped with a note saying how to catch up, never reported
+// as a failure a script would read as a failed land and retry, under
+// --json too, where a failure would be an error document.
+func TestSubmitWithDirtyTreeSkipsLocalUpdate(t *testing.T) {
+	t.Parallel()
+	repo, clone := newRepoAndClone(t)
+	buildNReviewStack(t, clone, 3)
+	for _, id := range []string{"R1", "R2"} {
+		lgtmAs(t, bobToken, repo, id)
+	}
+	if err := os.WriteFile(filepath.Join(clone, "r3.txt"), []byte("work in progress\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := runGS(clone, "submit", "R1", "--squash")
+	if err != nil {
+		t.Fatalf("submit R1 with a dirty tree: %v; want exit 0\n%s", err, out)
+	}
+	if got := reviewStatus(t, repo, "R1"); got != "landed" {
+		t.Fatalf("R1 status = %q; want landed\n%s", got, out)
+	}
+	if !strings.Contains(out, "uncommitted changes") || !strings.Contains(out, "gs sync") {
+		t.Errorf("submit output names no skipped update or way to catch up:\n%s", out)
+	}
+
+	stdout, stderr, err := runGSStreams(homeDir, clone, "--json", "submit", "R2", "--squash")
+	if err != nil {
+		t.Fatalf("--json submit R2 with a dirty tree: %v; want exit 0\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
+	}
+	if got := reviewStatus(t, repo, "R2"); got != "landed" {
+		t.Fatalf("R2 status = %q; want landed", got)
+	}
+	if strings.Contains(stderr, `"error"`) || !strings.Contains(stdout, "uncommitted changes") {
+		t.Errorf("--json submit wants no error document and the note\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
+	}
+	if b, err := os.ReadFile(filepath.Join(clone, "r3.txt")); err != nil || string(b) != "work in progress\n" {
+		t.Errorf("the uncommitted change was not kept: %q, %v", b, err)
 	}
 }

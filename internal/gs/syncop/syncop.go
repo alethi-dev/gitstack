@@ -1074,6 +1074,12 @@ func topOpenReviewPatchset(bm *reviewclient.BranchManifest) (string, int, bool) 
 // in place. Refusing on untracked files would block without protecting
 // anything — they survive the reset (this also tolerates the untracked
 // `.gitignore` that older gs versions left in a fresh checkout).
+// Dirty reports whether workdir has uncommitted changes to tracked files,
+// the changes every sync refuses to touch.
+func Dirty(ctx context.Context, workdir string) (bool, error) {
+	return isDirty(ctx, workdir)
+}
+
 func isDirty(ctx context.Context, workdir string) (bool, error) {
 	out, err := exec.CommandContext(ctx, "git", "-C", workdir, "status", "--porcelain", "--untracked-files=no").Output()
 	if err != nil {
