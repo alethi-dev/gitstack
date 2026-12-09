@@ -87,22 +87,41 @@ func TestReviewerCandidates(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("status = %d", status)
 	}
-	var raw []map[string]any
-	if err := json.Unmarshal(body, &raw); err != nil {
+	var page struct {
+		Total  int              `json:"total"`
+		Groups []map[string]any `json:"groups"`
+		People []map[string]any `json:"people"`
+	}
+	if err := json.Unmarshal(body, &page); err != nil {
 		t.Fatalf("decode %s: %v", body, err)
 	}
+	raw := page.People
 	var handles []string
 	for _, c := range raw {
-		if len(c) != 4 || c["ulid"] == nil || c["handle"] == nil || c["name"] == nil || c["avatar_url"] == nil {
-			t.Errorf("candidate = %v; want exactly ulid, handle, name, avatar_url", c)
+		if len(c) != 5 || c["ulid"] == nil || c["handle"] == nil || c["name"] == nil || c["avatar_url"] == nil || c["role"] == nil {
+			t.Errorf("candidate = %v; want ulid, handle, name, avatar_url, role and no reason without a review", c)
 		}
 		handles = append(handles, c["handle"].(string))
 	}
-	if want := []string{"alice", "bob", "carol"}; !reflect.DeepEqual(handles, want) {
-		t.Errorf("candidates = %v; want %v (owner, writer, owner collaborator; no reader, no disabled user)", handles, want)
+	if want := []string{"alice", "bob", "carol"}; !reflect.DeepEqual(handles, want) || page.Total != 3 {
+		t.Errorf("candidates = %v (total %d); want %v (owner, writer, owner collaborator; no reader, no disabled user)", handles, page.Total, want)
 	}
-	if raw[2]["ulid"] != carol.ULID || raw[2]["name"] != "Carol Danvers" || raw[2]["avatar_url"] != "https://avatars.example/carol" {
+	if raw[2]["ulid"] != carol.ULID || raw[2]["name"] != "Carol Danvers" || raw[2]["avatar_url"] != "https://avatars.example/carol" || raw[2]["role"] != "owner" {
 		t.Errorf("carol = %v", raw[2])
+	}
+	if len(page.Groups) != 1 || page.Groups[0]["key"] != "owners" || page.Groups[0]["size"] != float64(2) {
+		t.Errorf("groups = %v; want owners, of 2", page.Groups)
+	}
+	// limit and offset page the people; total counts them all.
+	_, body = get("/api/v1/repos/alice/vault/reviewer-candidates?limit=1&offset=1", bobToken)
+	if err := json.Unmarshal(body, &page); err != nil || page.Total != 3 || len(page.People) != 1 || page.People[0]["handle"] != "bob" {
+		t.Errorf("limit=1&offset=1 = %s", body)
+	}
+	// group lists one group's members.
+	_, body = get("/api/v1/repos/alice/vault/reviewer-candidates?group=owners", bobToken)
+	page.People = nil
+	if err := json.Unmarshal(body, &page); err != nil || page.Total != 2 || len(page.Groups) != 0 {
+		t.Errorf("group=owners = %s", body)
 	}
 
 	for _, tc := range []struct {
@@ -113,14 +132,19 @@ func TestReviewerCandidates(t *testing.T) {
 		{"Ali", []string{"alice"}},
 		{"car", []string{"carol"}},
 		{"carol d", []string{"carol"}}, // her display name, Carol Danvers
-		{"dan", []string{}},            // dana is disabled; Carol's name starts with Carol
+		{"dan", []string{"carol"}},     // Carol Danvers; dana is disabled
+		{"arol", []string{"carol"}},    // anywhere in the handle
 		{"zed", []string{}},
 	} {
 		_, body := get("/api/v1/repos/alice/vault/reviewer-candidates?q="+url.QueryEscape(tc.q), bobToken)
-		var got []struct {
-			Handle string `json:"handle"`
+		var page struct {
+			People []struct {
+				Handle string `json:"handle"`
+			} `json:"people"`
 		}
-		if err := json.Unmarshal(body, &got); err != nil || got == nil {
+		err := json.Unmarshal(body, &page)
+		got := page.People
+		if err != nil || got == nil {
 			t.Fatalf("q=%q: decode %s: %v (an empty list must be [])", tc.q, body, err)
 		}
 		hs := []string{}

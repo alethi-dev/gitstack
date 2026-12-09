@@ -28,7 +28,9 @@ func TestCarveRoundTrips(t *testing.T) {
 	if _, err := s.stacks().CarveReview(ctx, gitserver.CarveRequest{Repo: s.repo, Branch: "feat", Title: "four", DefaultBranch: "main"}); err != nil {
 		t.Fatal(err)
 	}
-	checkRoundTrips(t, "a carve", queries(), 7)
+	// One of them reads the stack's reviewer list, which the new review
+	// requests (store.SeedReviewers).
+	checkRoundTrips(t, "a carve", queries(), 8)
 }
 
 func TestLandRoundTrips(t *testing.T) {

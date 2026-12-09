@@ -196,6 +196,13 @@ type ReviewReads interface {
 	// page that holds the rest of the stack already: "" when the branch
 	// has none, an error when it has one that cannot be read.
 	StackDescription(ctx context.Context, repo RepoID, branch string) (string, error)
+	// StackReviewers is the stack's reviewer list on branch: the people
+	// and groups requested on every open review of the stack unless a
+	// review overrides them (store.EditReviewers), oldest first.
+	StackReviewers(ctx context.Context, repo RepoID, branch string) ([]store.StackReviewer, error)
+	// FrequentReviewers counts, over authorULID's n most recent reviews
+	// in repo, how many each other user gave an LGTM on.
+	FrequentReviewers(ctx context.Context, repo RepoID, authorULID string, n int) (store.FrequentReviewers, error)
 	// RepoFacts summarizes the open stacks of many repos in one call, for
 	// the dashboard, queue and nav. A repo whose fingerprint still
 	// matches comes back Unchanged with no other fields. A repo that

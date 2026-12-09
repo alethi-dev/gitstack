@@ -100,3 +100,27 @@ func (s *Server) StackDescription(ctx context.Context, repo gitserver.RepoID, br
 		return d.Description, nil
 	})
 }
+
+// StackReviewers implements gitserver.Reviews.
+func (s *Server) StackReviewers(ctx context.Context, repo gitserver.RepoID, branch string) ([]store.StackReviewer, error) {
+	return readBare(ctx, s, repo, func(bare string) ([]store.StackReviewer, error) {
+		h, err := store.Open(ctx, store.Repo{ID: repo.ID, Bare: bare})
+		if err != nil {
+			return nil, err
+		}
+		defer h.Close()
+		return h.StackReviewers(ctx, branch)
+	})
+}
+
+// FrequentReviewers implements gitserver.Reviews.
+func (s *Server) FrequentReviewers(ctx context.Context, repo gitserver.RepoID, authorULID string, n int) (store.FrequentReviewers, error) {
+	return readBare(ctx, s, repo, func(bare string) (store.FrequentReviewers, error) {
+		h, err := store.Open(ctx, store.Repo{ID: repo.ID, Bare: bare})
+		if err != nil {
+			return store.FrequentReviewers{}, err
+		}
+		defer h.Close()
+		return h.FrequentReviewers(ctx, authorULID, n)
+	})
+}

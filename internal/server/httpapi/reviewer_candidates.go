@@ -1,51 +1,244 @@
 package httpapi
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
-	"sort"
+	"slices"
+	"strconv"
 	"strings"
 
-	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
+	"github.com/alethi-dev/gitstack/internal/reviewid"
+	"github.com/alethi-dev/gitstack/internal/server/gitserver"
+	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
-// maxReviewerCandidateQuery caps ?q=; a handle or display name prefix
+// maxReviewerCandidateQuery caps ?q=; a handle or display name fragment
 // longer than this matches nobody worth listing.
 const maxReviewerCandidateQuery = 100
 
-// handleReviewerCandidates serves GET .../reviewer-candidates: the people a
-// reviewer picker should offer on this repo, so a client that may request
-// reviewers (PermWrite, the gate on POST .../reviewers) need not read the
-// admin-only collaborator list. A candidate is someone whose LGTM the
-// approval policy counts (reviewpolicy.Approvers: the owner, owner
-// collaborators, writers and, on an org repo, the org's members), so a
-// requested reviewer from this list can both meet lgtms(n) and satisfy
-// reviewers() in a policy.star. Disabled accounts and grants naming no user
-// are left out. The caller is included;
-// a client hides them (or a review's author) itself.
+// Candidate limits: ?limit= defaults to defaultCandidateLimit and is
+// capped at maxCandidateLimit.
+const (
+	defaultCandidateLimit = 8
+	maxCandidateLimit     = 100
+)
+
+// frequentReviewsRead is how many of the author's most recent reviews
+// the author_reviewer reason reads.
+const frequentReviewsRead = 20
+
+// Candidate reasons (candidateReason.Kind).
+const (
+	reasonPolicy         = "policy"
+	reasonAuthorReviewer = "author_reviewer"
+)
+
+// reviewerCandidates is GET .../reviewer-candidates's answer.
+type reviewerCandidates struct {
+	// Total counts the people who match, before limit and offset.
+	Total  int                      `json:"total"`
+	Groups []reviewerCandidateGroup `json:"groups"`
+	People []reviewerCandidate      `json:"people"`
+}
+
+type reviewerCandidateGroup struct {
+	Key  string `json:"key"`
+	Name string `json:"name"`
+	Size int    `json:"size"`
+}
+
+type reviewerCandidate struct {
+	ULID      string `json:"ulid"`
+	Handle    string `json:"handle"`
+	Name      string `json:"name"`
+	AvatarURL string `json:"avatar_url"`
+	// Role is reviewpolicy.ApproverRole: owner, writer or member; ""
+	// for a group member whose LGTM would not count.
+	Role   string           `json:"role"`
+	Reason *candidateReason `json:"reason,omitempty"`
+}
+
+// candidateReason says why a candidate is suggested for the review.
+type candidateReason struct {
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+// handleReviewerCandidates serves GET .../reviewer-candidates: whom a
+// reviewer picker offers on this repo, to anyone who may request a
+// reviewer (PermWrite, the gate on POST .../reviewers), so they need not
+// read the admin-only collaborator list. A candidate is someone whose
+// LGTM the approval policy counts (reviewpolicy.Approvers: the owner,
+// owner collaborators, writers and, on an org repo, the org's members).
+// Disabled accounts and grants naming no user are left out.
 //
-// Each candidate is {ulid, handle, name, avatar_url} and nothing else,
-// sorted by handle. ?q= keeps those whose handle or display name starts
-// with it, ignoring case.
+//   - q keeps the people whose handle or display name contains it, and
+//     the groups whose name does, ignoring case.
+//   - review ranks for that review: people its policy.star's groups name
+//     first, then those who most often approve its author's reviews,
+//     each with a reason, then everyone else by handle. Its author is
+//     left out, and the groups its policy.star defines are listed.
+//   - group lists that group's members instead (the picker's drill-in),
+//     with no groups.
+//   - limit (default 8) and offset page the people; total counts them all.
 func (s *Server) handleReviewerCandidates(w http.ResponseWriter, r *http.Request) {
-	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+	ctx := r.Context()
+	query := r.URL.Query()
+	q := strings.ToLower(strings.TrimSpace(query.Get("q")))
 	if len(q) > maxReviewerCandidateQuery {
 		writeErr(w, 400, "bad_request", "q is too long")
 		return
 	}
-	out := []aggregate.Identity{}
-	rec := ctxRepo(r)
-	for _, ulid := range reviewpolicy.Approvers(rec, s.orgApprovers(r.Context(), rec)) {
-		u, ok := s.users.ByULID(r.Context(), ulid)
-		if !ok || u == nil || u.Disabled {
-			continue
+	limit, offset := defaultCandidateLimit, 0
+	if v := query.Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			writeErr(w, 400, "bad_request", "limit must be a positive number")
+			return
 		}
-		if q != "" && !strings.HasPrefix(strings.ToLower(u.Handle), q) &&
-			!strings.HasPrefix(strings.ToLower(u.DisplayName), q) {
-			continue
-		}
-		out = append(out, aggregate.Identity{ULID: u.ULID, Handle: u.Handle, Name: u.DisplayName, AvatarURL: u.GitHubAvatarURL})
+		limit = min(n, maxCandidateLimit)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Handle < out[j].Handle })
+	if v := query.Get("offset"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 {
+			writeErr(w, 400, "bad_request", "offset must be zero or more")
+			return
+		}
+		offset = n
+	}
+	rec := ctxRepo(r)
+	members := s.orgApprovers(ctx, rec)
+	gin := reviewpolicy.GroupsInput{Repo: rec, OrgMembers: members, Resolve: reviewpolicy.UserResolver(ctx, s.users)}
+
+	var rev *store.Review
+	if id := query.Get("review"); id != "" {
+		if !reviewid.Valid(id) {
+			writeErr(w, 400, "bad_request", "review must be a review id")
+			return
+		}
+		loaded, err := s.reviews.Review(ctx, repoID(rec), id)
+		if errors.Is(err, gitserver.ErrReviewNotFound) {
+			writeErr(w, 404, "unknown_review_id", "no such review")
+			return
+		}
+		if err != nil {
+			writeInternalErr(ctx, w, "reviewer_candidates", err)
+			return
+		}
+		rev = &loaded.Review
+		f, err := s.loadPolicyFile(ctx, rec)
+		if err != nil {
+			writeInternalErr(ctx, w, "reviewer_candidates", err)
+			return
+		}
+		if res, ok := s.policyResult(ctx, rec, f, rev); ok {
+			gin.Groups = res.Groups
+		}
+	}
+	groups := reviewpolicy.ReviewerGroups(gin)
+
+	// Whom to list: the approvers, or one group's members.
+	pool := reviewpolicy.Approvers(rec, members)
+	var only *reviewpolicy.ReviewerGroup
+	if key := query.Get("group"); key != "" {
+		g, ok := reviewpolicy.ReviewerGroupOf(gin, key)
+		if !ok {
+			writeErrDetails(w, 404, codeUnknownReviewer, "no group "+key, map[string]any{"reviewer": key})
+			return
+		}
+		only, pool = &g, g.Members
+	}
+	var ids []string
+	ids = append(ids, pool...)
+	if rev != nil && rev.AuthorULID != "" {
+		ids = append(ids, rev.AuthorULID)
+	}
+	accounts, err := s.users.ByULIDs(ctx, ids)
+	if err != nil {
+		writeInternalErr(ctx, w, "reviewer_candidates", err)
+		return
+	}
+
+	// Reasons, for a review: its policy's groups, then its author's
+	// frequent reviewers.
+	reasons := map[string]candidateReason{}
+	rank := map[string]int{}
+	if rev != nil {
+		for _, g := range groups {
+			if g.Key == store.GroupKeyOwners {
+				continue
+			}
+			for _, u := range g.Members {
+				if _, ok := reasons[u]; !ok {
+					reasons[u] = candidateReason{Kind: reasonPolicy, Text: "in " + g.Name}
+					rank[u] = 1 << 20
+				}
+			}
+		}
+		if rev.AuthorULID != "" {
+			freq, err := s.reviews.FrequentReviewers(ctx, repoID(rec), rev.AuthorULID, frequentReviewsRead)
+			if err != nil {
+				writeInternalErr(ctx, w, "reviewer_candidates", err)
+				return
+			}
+			for u, n := range freq.LGTMs {
+				if n == 0 {
+					continue
+				}
+				if _, ok := reasons[u]; !ok {
+					reasons[u] = candidateReason{Kind: reasonAuthorReviewer,
+						Text: fmt.Sprintf("approved %d of %s's last %d reviews", n, candidateHandle(accounts[rev.AuthorULID], rev.AuthorULID), freq.Reviews)}
+				}
+				rank[u] += n
+			}
+		}
+	}
+
+	out := reviewerCandidates{Groups: []reviewerCandidateGroup{}, People: []reviewerCandidate{}}
+	if only == nil {
+		for _, g := range groups {
+			if q == "" || strings.Contains(strings.ToLower(g.Name), q) {
+				out.Groups = append(out.Groups, reviewerCandidateGroup{Key: g.Key, Name: g.Name, Size: len(g.Members)})
+			}
+		}
+	}
+	var people []reviewerCandidate
+	seen := map[string]bool{}
+	for _, u := range pool {
+		a := accounts[u]
+		if a == nil || a.Disabled || seen[u] || (rev != nil && u == rev.AuthorULID) {
+			continue
+		}
+		seen[u] = true
+		if q != "" && !strings.Contains(strings.ToLower(a.Handle), q) && !strings.Contains(strings.ToLower(a.DisplayName), q) {
+			continue
+		}
+		c := reviewerCandidate{ULID: a.ULID, Handle: a.Handle, Name: a.DisplayName, AvatarURL: a.GitHubAvatarURL,
+			Role: reviewpolicy.ApproverRole(rec, members, a.ULID)}
+		if reason, ok := reasons[u]; ok {
+			c.Reason = &reason
+		}
+		people = append(people, c)
+	}
+	slices.SortStableFunc(people, func(a, b reviewerCandidate) int {
+		if ra, rb := rank[a.ULID], rank[b.ULID]; ra != rb {
+			return rb - ra
+		}
+		return strings.Compare(a.Handle, b.Handle)
+	})
+	out.Total = len(people)
+	if offset < len(people) {
+		out.People = append(out.People, people[offset:min(offset+limit, len(people))]...)
+	}
 	writeJSON(w, 200, out)
+}
+
+func candidateHandle(u *users.User, fallback string) string {
+	if u == nil {
+		return fallback
+	}
+	return u.Handle
 }

@@ -230,12 +230,15 @@ func TestReviewerCandidatesOrgRepo(t *testing.T) {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d (%s)", res.StatusCode, body)
 	}
-	var got []struct {
-		Handle string `json:"handle"`
+	var page struct {
+		People []struct {
+			Handle string `json:"handle"`
+		} `json:"people"`
 	}
-	if err := json.Unmarshal(body, &got); err != nil {
+	if err := json.Unmarshal(body, &page); err != nil {
 		t.Fatal(err)
 	}
+	got := page.People
 	var handles []string
 	for _, c := range got {
 		handles = append(handles, c.Handle)
