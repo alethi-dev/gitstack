@@ -391,7 +391,8 @@ func computeCapabilities(
 
 	if canWrite && statusOpen && isAuthor {
 		for ulid, l := range lgtms {
-			if ulid == rev.AuthorULID || l.Status != "active" {
+			// An active LGTM, or one a content patchset cleared.
+			if ulid == rev.AuthorULID || (l.Status != "active" && l.ClientKind != "system") {
 				continue
 			}
 			c.ReReviewEligibleAddressees = append(c.ReReviewEligibleAddressees,
