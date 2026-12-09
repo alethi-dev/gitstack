@@ -36,6 +36,24 @@
     "canceling",
     "your-repositories-are-always-yours"
   ],
+  "marketing/content/docs/03-coming-from-github.md": [
+    "what-maps-to-what",
+    "one-branch-per-stack",
+    "branch-protection-becomes-policystar",
+    "actions-become-a-builder",
+    "forks-become-lanes",
+    "bring-a-repository-over",
+    "import-from-github",
+    "or-start-on-gitstack-and-mirror-out",
+    "what-flows-each-way",
+    "pull-requests-opened-on-github",
+    "working-side-by-side",
+    "commits-made-on-github",
+    "when-a-branch-changed-on-both-sides",
+    "github-branch-protection",
+    "retire-pull-requests",
+    "daily-commands"
+  ],
   "marketing/content/docs/03-limits.md": [
     "api-rate-limits",
     "sync-operations",
