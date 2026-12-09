@@ -13,6 +13,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
+	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo"
@@ -118,9 +119,14 @@ func (s *Server) handleBranchesManifestGet(w http.ResponseWriter, r *http.Reques
 		writeInternalErr(r.Context(), w, "checks_state", stateErr)
 		return
 	}
+	user := ctxUser(r)
 	for i := range reviews {
 		rev := &bm.Reviews[i]
 		state := states[i]
+		if rev.Status == store.StatusOpen {
+			mayLand := user != nil && reviewpolicy.CanLandReview(repoRec, rev, user.ULID, user.IsAdmin, authz.CanWrite(user, repoRec))
+			reviews[i].MayLand = &mayLand
+		}
 		if state.State != checkpolicy.StateDisabled {
 			reviews[i].ChecksState = string(state.State)
 		}

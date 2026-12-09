@@ -64,6 +64,11 @@ type ReviewSummary struct {
 	// by itself.
 	Verdict     string `json:"verdict"`
 	Provisional bool   `json:"provisional"`
+	// MayLand: the caller's access lets them land the open review (a repo
+	// owner or site admin, its author with write, or any writer on a
+	// contributor's lane); approvals and checks still gate the land. nil
+	// from a server too old to send it.
+	MayLand *bool `json:"may_land"`
 }
 
 // Need is one thing a review lacks. Block: a policy.star block, which no

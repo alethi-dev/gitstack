@@ -66,6 +66,12 @@ type apiReview struct {
 	// on per-review checks its policy.star read before they finished.
 	Verdict     string `json:"verdict,omitempty"`
 	Provisional bool   `json:"provisional,omitempty"`
+	// MayLand says whether the caller's access lets them land an open
+	// review (reviewpolicy.CanLandReview: a repo owner or site admin, its
+	// author with write, any writer on a lane); approvals and checks still
+	// gate the land. Sent only by the branch manifest, so gs stack
+	// suggests no submit the land would refuse as forbidden.
+	MayLand *bool `json:"may_land,omitempty"`
 }
 
 // apiApproval is the approval policy's verdict on one review: whether it is

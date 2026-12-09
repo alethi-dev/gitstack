@@ -28,6 +28,15 @@ type reviewRow struct {
 	// OwnerLand: no one else can approve the review, but the caller may
 	// land it as an owner (ownerLands).
 	OwnerLand bool
+	// Approved: the review meets the approval policy, though its Tag may
+	// say draft (open threads); a land may go through it.
+	Approved bool
+	// MayLand: the caller's access lets them land the review (a repo
+	// owner, or its author with write); nil from a server too old to say.
+	MayLand *bool
+	// ApproveHint is who can give what the unapproved review lacks
+	// (approveHint); "" when no LGTM would approve it.
+	ApproveHint string
 	// PolicyWarnings are the repo's policy.star warn() messages for the
 	// review, one "warning:" line each under its row.
 	PolicyWarnings []string

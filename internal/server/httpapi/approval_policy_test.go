@@ -518,3 +518,46 @@ func TestManifestApprovalOwnerBypassOff(t *testing.T) {
 		t.Errorf("approved review as the owner: %+v; want approved, no owner_bypass", a)
 	}
 }
+
+// The stack view tells each caller whether their access lets them land
+// the review, so gs stack suggests no submit the land would refuse: the
+// repo owner and the author with write may, another writer may not.
+func TestManifestMayLand(t *testing.T) {
+	t.Parallel()
+	f := newApprovalFixture(t, "")
+	id := f.policyReview(t, f.bob)
+	branch := "policy-" + id
+	for _, tc := range []struct {
+		who   string
+		token string
+		want  bool
+	}{
+		{"owner", aliceToken, true},
+		{"author", bobToken, true},
+		{"another writer", eveToken, false},
+		{"site admin", adminToken, true},
+	} {
+		req, err := http.NewRequest("GET", f.url+"/api/v1/repos/alice/demo/branches/"+branch+"/manifest", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+tc.token)
+		res, err := f.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out struct {
+			Reviews []struct {
+				MayLand *bool `json:"may_land"`
+			} `json:"reviews"`
+		}
+		err = json.NewDecoder(res.Body).Decode(&out)
+		res.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != http.StatusOK || len(out.Reviews) != 1 || out.Reviews[0].MayLand == nil || *out.Reviews[0].MayLand != tc.want {
+			t.Errorf("%s: manifest = %d %+v; want one review with may_land %v", tc.who, res.StatusCode, out.Reviews, tc.want)
+		}
+	}
+}

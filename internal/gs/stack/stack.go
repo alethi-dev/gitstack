@@ -387,6 +387,13 @@ func Run(ctx context.Context, cfg *config.Config, repo, workdir string, rd *rend
 			row.PolicyWarnings = rev.Approval.Warnings
 			row.PolicyNeeds = policyNeeds(rev.Approval)
 		}
+		if rev.Status == "open" && !lgtmCount.Unknown() {
+			row.Approved = approvedBy(lgtmCount, rev.Approval)
+			if !row.Approved {
+				row.ApproveHint = approveHint(row.ID, rev.Approval)
+			}
+		}
+		row.MayLand = rev.MayLand
 		v.Reviews = append(v.Reviews, row)
 		if lm != nil {
 			for _, lr := range lm.Reviews {
@@ -535,7 +542,7 @@ func dispatchHint(rows []reviewRow) string {
 	asOwner := false
 	for _, r := range rows {
 		switch {
-		case r.signalsUnknown():
+		case r.signalsUnknown(), r.MayLand != nil && !*r.MayLand:
 			return "gs checks run " + top
 		case r.Tag == "approved":
 		case r.Tag == "review" && r.OwnerLand:
@@ -561,21 +568,31 @@ func computeNextHint(rows []reviewRow, branchPending, checksDispatch bool) strin
 	// below it, even though those lower slice tips are not GitHub branch heads
 	// and may have no independent check runs.
 	//
-	// Scanning bottom-up also means a row with an unknown signal bars every
-	// candidate above it: submitting that candidate would land this review
-	// too, and we do not know whether it is landable. Suggesting the submit
-	// anyway would be the same confident guess this view must not make.
+	// Submitting a review lands every review below it, so scanning
+	// bottom-up stops at the first review the submit could not land: one
+	// with an unknown signal (we do not know whether it is landable, and
+	// suggesting the submit anyway would be the same confident guess this
+	// view must not make), one the caller may not land, and one that is
+	// not approved, unless the owner's land is the only one there is. The
+	// unapproved review's LGTM is then the next step, once no checks
+	// stand in the way.
+	approve := ""
 	for i := len(rows) - 1; i >= 0; i-- {
-		if rows[i].signalsUnknown() {
+		r := rows[i]
+		if r.signalsUnknown() || (r.MayLand != nil && !*r.MayLand) {
 			break
 		}
-		checksOK := rows[i].ChecksState != "failure" && rows[i].ChecksState != "pending" && rows[i].ChecksState != "missing"
-		if rows[i].Tag == "approved" && checksOK {
-			return "gs submit " + rows[i].ID
+		checksOK := r.ChecksState != "failure" && r.ChecksState != "pending" && r.ChecksState != "missing"
+		if r.Tag == "approved" && checksOK {
+			return "gs submit " + r.ID
 		}
 		// No one else can approve it, so the owner's land is the only one.
-		if rows[i].Tag == "review" && rows[i].OwnerLand && checksOK {
-			return "gs submit " + rows[i].ID + "  (as owner, lands without the approval)"
+		if r.Tag == "review" && r.OwnerLand && checksOK {
+			return "gs submit " + r.ID + "  (as owner, lands without the approval)"
+		}
+		if r.Tag != "approved" && !r.Approved && !r.OwnerLand {
+			approve = r.ApproveHint
+			break
 		}
 	}
 	for i := len(rows) - 1; i >= 0; i-- {
@@ -591,7 +608,7 @@ func computeNextHint(rows []reviewRow, branchPending, checksDispatch bool) strin
 			return "fix failing checks and push"
 		}
 	}
-	return ""
+	return approve
 }
 
 // issueHint is the next step for a stack the landing policy refuses until

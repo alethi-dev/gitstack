@@ -26,6 +26,7 @@
           "branch_name": "based",
           "created_at": "2026-05-20T11:00:00Z",
           "default_merge_kind": "squash",
+          "may_land": true,
           "patchsets": [
             {
               "base_sha": "50ade58c3045d48bc469097d9bc489bb8a31170f",
@@ -134,6 +135,7 @@
           "created_at": "2026-05-20T10:05:00Z",
           "default_merge_kind": "squash",
           "lgtm_count": 0,
+          "may_land": true,
           "open_threads": 0,
           "patchsets": [
             {
@@ -206,6 +208,7 @@
           "branch_name": "stack",
           "created_at": "2026-05-20T10:01:00Z",
           "default_merge_kind": "squash",
+          "may_land": true,
           "patchsets": [
             {
               "base_sha": "50ade58c3045d48bc469097d9bc489bb8a31170f",
@@ -265,6 +268,7 @@
           "branch_name": "stack",
           "created_at": "2026-05-20T10:03:00Z",
           "default_merge_kind": "squash",
+          "may_land": true,
           "patchsets": [
             {
               "base_sha": "804221533aa47b50f03411bd29305d96bb739de4",
@@ -343,6 +347,7 @@
           "created_at": "2026-05-20T10:01:00Z",
           "default_merge_kind": "squash",
           "lgtm_count": 0,
+          "may_land": true,
           "non_member_lgtm_count": 1,
           "open_threads": 1,
           "patchsets": [
@@ -420,6 +425,7 @@
           "created_at": "2026-05-20T10:03:00Z",
           "default_merge_kind": "squash",
           "lgtm_count": 0,
+          "may_land": true,
           "open_threads": 1,
           "patchsets": [
             {

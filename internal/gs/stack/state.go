@@ -2,6 +2,7 @@ package stack
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/gs/reviewclient"
 )
@@ -124,6 +125,43 @@ func policyNeeds(a *reviewclient.Approval) []reviewclient.Need {
 // that the caller may land past the policy as an owner.
 func ownerLands(a *reviewclient.Approval) bool {
 	return a != nil && !a.Approved && a.Unmeetable && a.OwnerBypass
+}
+
+// approvedBy reports whether a review with lgtms meets the approval
+// policy: a's verdict, or one LGTM from a server that sends none.
+func approvedBy(lgtms signalCount, a *reviewclient.Approval) bool {
+	if a != nil {
+		return a.Approved
+	}
+	return lgtms.Value() >= 1
+}
+
+// approveHint is the next step for review id, which a's verdict says is
+// not approved: who to ask for the LGTM it lacks, in the words a refused
+// gs submit uses. "" when no LGTM would approve it: a policy.star block,
+// a broken policy, a pull request whose pusher is unknown, or a review
+// only its author could approve. A server with no verdict (nil) counts one
+// LGTM from a writer or owner.
+func approveHint(id string, a *reviewclient.Approval) string {
+	if a == nil {
+		return "ask a writer or owner to run gs review approve " + id
+	}
+	if a.Approved || a.Unmeetable || a.UnknownPusher {
+		return ""
+	}
+	switch a.BlockedBy {
+	case "no_lgtm":
+		return "ask a writer or owner to run gs review approve " + id
+	case "reviewers_pending":
+		who := "the requested reviewers"
+		if len(a.WaitingOn) > 0 {
+			who = strings.Join(a.WaitingOn, ", ")
+		}
+		return "ask " + who + " to run gs review approve " + id
+	case "owners_approval_required":
+		return "ask a repo owner to run gs review approve " + id
+	}
+	return ""
 }
 
 // openStateTag is the coarse tag for views that deliberately do not fetch the
