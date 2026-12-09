@@ -300,12 +300,12 @@ func TestReviewApprovalCountsOrgMembers(t *testing.T) {
 	}
 	keyBefore := accessKey(context.Background(), deps, rec, "U_WRITER")
 
-	deps.OrgMembersOf = func(_ context.Context, org string) []registry.OrgMember {
+	deps.OrgMembersOf = func(_ context.Context, org string) ([]registry.OrgMember, error) {
 		if org != "tester" {
-			return nil
+			return nil, nil
 		}
 		return []registry.OrgMember{{OrgHandle: org, UserULID: "U_ORG", Role: registry.OrgRoleMember},
-			{OrgHandle: org, UserULID: "U_GONE", Role: registry.OrgRoleMember}}
+			{OrgHandle: org, UserULID: "U_GONE", Role: registry.OrgRoleMember}}, nil
 	}
 	if st := reviewApproval(context.Background(), deps, rec, file, policyReview("U_WRITER"), activeLGTMs("U_ORG")); !st.Approved() || st.LGTMs != 1 {
 		t.Fatalf("org member LGTM: %+v; want approved with 1", st)
@@ -384,5 +384,30 @@ func TestStackScriptChecksCancelled(t *testing.T) {
 	names, _, _, err := stackScriptChecks(context.Background(), broken, file, []*store.Review{rev})
 	if err != nil || len(names["R1"]) != 0 {
 		t.Fatalf("failed run = %v, %v; want no checks and no error", names, err)
+	}
+}
+
+// Under OWNERS_BYPASS = False the repo's only owner may land their own
+// change to the policy once it meets the rest of the policy, here a
+// writer's LGTM, so the review page offers them Land.
+func TestCanLandOnlyOwnersPolicyChange(t *testing.T) {
+	rev := policyReview("U_AUTHOR")
+	deps := depsWithPolicy(t, starOf("lgtms(1)"))
+	deps.touches = map[string]bool{rev.ReviewID: true}
+	deps = ownersBypassOff(deps, rev)
+	owner := CallerUser{ULID: "U_AUTHOR"}
+	caps := computeCapabilities(context.Background(), deps, rev, nil, nil, nil, nil, nil, owner)
+	if caps.CanLand || caps.LandBlockedBy == nil || *caps.LandBlockedBy != "no_lgtm" {
+		t.Fatalf("with no LGTM: can_land %v blocked %v; want blocked no_lgtm", caps.CanLand, caps.LandBlockedBy)
+	}
+	caps = computeCapabilities(context.Background(), deps, rev, nil, nil, activeLGTMs("U_REVIEWER"), nil, nil, owner)
+	if !caps.CanLand || caps.LandBlockedBy != nil {
+		t.Fatalf("with a writer's LGTM: can_land %v blocked %v; want can_land", caps.CanLand, caps.LandBlockedBy)
+	}
+	// The org's member list could not be read: it may hold another owner,
+	// so the change waits for an owner's LGTM.
+	caps = computeCapabilities(context.Background(), withUnreadOrgMembers(deps), rev, nil, nil, activeLGTMs("U_REVIEWER"), nil, nil, owner)
+	if caps.CanLand || caps.LandBlockedBy == nil || *caps.LandBlockedBy != "owners_approval_required" {
+		t.Fatalf("with the member list unread: can_land %v blocked %v; want blocked owners_approval_required", caps.CanLand, caps.LandBlockedBy)
 	}
 }

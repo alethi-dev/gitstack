@@ -28,7 +28,7 @@ func (s *Server) depsForRequest() aggregate.Deps {
 	}
 	if s.orgMembers != nil {
 		deps.OrgMembershipsFor = s.orgMembers.MembershipsFor
-		deps.OrgMembersOf = s.orgMembers.ListByOrg
+		deps.OrgMembersOf = s.orgMembers.ListByOrgChecked
 	}
 	return deps
 }

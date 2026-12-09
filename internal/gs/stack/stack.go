@@ -380,7 +380,7 @@ func Run(ctx context.Context, cfg *config.Config, repo, workdir string, rd *rend
 		row := reviewRow{
 			ID: mrow.ReviewID, Title: rev.Title, Tag: tag,
 			Patch: patch, LGTMCount: lgtmCount, OpenThreads: open, ChecksState: rev.ChecksState,
-			Approval: approvalNote(rev.Approval), OwnerLand: ownerLands(rev.Approval),
+			Approval: approvalNote(rev.Approval), OwnerLand: ownerLands(rev.Approval), SoleOwnerFix: soleOwnerLands(rev.Approval),
 			Ready: readyOf(bm, rev),
 		}
 		if rev.Status == "open" && rev.Approval != nil {
@@ -545,7 +545,7 @@ func dispatchHint(rows []reviewRow) string {
 		case r.signalsUnknown(), r.MayLand != nil && !*r.MayLand:
 			return "gs checks run " + top
 		case r.Tag == "approved":
-		case r.Tag == "review" && r.OwnerLand:
+		case r.Tag == "review" && (r.OwnerLand || r.SoleOwnerFix):
 			asOwner = true
 		default:
 			return "gs checks run " + top
@@ -573,7 +573,8 @@ func computeNextHint(rows []reviewRow, branchPending, checksDispatch bool) strin
 	// with an unknown signal (we do not know whether it is landable, and
 	// suggesting the submit anyway would be the same confident guess this
 	// view must not make), one the caller may not land, and one that is
-	// not approved, unless the owner's land is the only one there is. The
+	// not approved, unless the owner's land is the only one there is (an
+	// unmeetable review, or the only owner's change to the policy). The
 	// unapproved review's LGTM is then the next step, once no checks
 	// stand in the way.
 	approve := ""
@@ -590,7 +591,11 @@ func computeNextHint(rows []reviewRow, branchPending, checksDispatch bool) strin
 		if r.Tag == "review" && r.OwnerLand && checksOK {
 			return "gs submit " + r.ID + "  (as owner, lands without the approval)"
 		}
-		if r.Tag != "approved" && !r.Approved && !r.OwnerLand {
+		// No other owner can approve the caller's change to the policy.
+		if r.Tag == "review" && r.SoleOwnerFix && checksOK {
+			return "gs submit " + r.ID + "  (as the only owner, lands without another owner's LGTM)"
+		}
+		if r.Tag != "approved" && !r.Approved && !r.OwnerLand && !r.SoleOwnerFix {
 			approve = r.ApproveHint
 			break
 		}

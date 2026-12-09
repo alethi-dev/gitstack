@@ -8,7 +8,6 @@ import (
 	"sync"
 
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
-	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/cisetup"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
@@ -26,6 +25,17 @@ import (
 // org's member list (OrgApprovers) for anyone else.
 func IsRepoOwner(rec *registry.Repo, u *users.User) bool {
 	return ApproverOf(u).owns(rec)
+}
+
+// MayLGTMOwnerFile reports whether u's LGTM is taken on a review by
+// authors that changes an owner-controlled file: u owns the repo, or every
+// owner is one of the authors. Then no one can give the owner's LGTM, the
+// only owner lands the change themselves (ApprovalStatus.SoleOwnerFix), and
+// another writer's LGTM counts toward the rest of the policy. orgMembers
+// is OrgApprovers' list and readErr its error: when the list could not be
+// read, only an owner's LGTM is taken.
+func MayLGTMOwnerFile(rec *registry.Repo, orgMembers []registry.OrgMember, readErr error, u *users.User, authors []string) bool {
+	return IsRepoOwner(rec, u) || onlyAuthorsOwn(rec, orgMembers, readErr != nil, authors)
 }
 
 // ownsRepo is the rule for who owns rec: its recorded owner, an owner
@@ -110,15 +120,20 @@ func Approvers(rec *registry.Repo, orgMembers []registry.OrgMember) []string {
 // counts a writer's LGTM; an owner or admin of the org also owns its repos
 // (ownsRepo), so their LGTM is an owner's. A personal repo's namespace is
 // never an org handle, so it lists no one. listMembers is the org
-// membership store's ListByOrg; with it or us nil, no one is listed. The
-// members' accounts are read in one query (users.Store.ByULIDs), however
-// many there are; if that read fails, no member is listed, as a failed
-// read of each did.
-func OrgApprovers(ctx context.Context, rec *registry.Repo, listMembers func(ctx context.Context, orgHandle string) []registry.OrgMember, us users.Store) []registry.OrgMember {
+// membership store's ListByOrgChecked; with it or us nil, no one is
+// listed. The members' accounts are read in one query
+// (users.Store.ByULIDs), however many there are. A failed read of either
+// is an error, never a shorter list: a caller counting the repo's owners
+// must not take the members it could not see for none
+// (ApprovalInput.OrgMembersUnread).
+func OrgApprovers(ctx context.Context, rec *registry.Repo, listMembers func(ctx context.Context, orgHandle string) ([]registry.OrgMember, error), us users.Store) ([]registry.OrgMember, error) {
 	if rec == nil || listMembers == nil || us == nil {
-		return nil
+		return nil, nil
 	}
-	members := listMembers(ctx, rec.Namespace)
+	members, err := listMembers(ctx, rec.Namespace)
+	if err != nil {
+		return nil, fmt.Errorf("list org %s's members: %w", rec.Namespace, err)
+	}
 	ulids := make([]string, 0, len(members))
 	for _, m := range members {
 		if m.UserULID != "" {
@@ -126,12 +141,11 @@ func OrgApprovers(ctx context.Context, rec *registry.Repo, listMembers func(ctx 
 		}
 	}
 	if len(ulids) == 0 {
-		return nil
+		return nil, nil
 	}
 	accounts, err := us.ByULIDs(ctx, ulids)
 	if err != nil {
-		log.WarnContext(ctx, "approval policy: read org members' accounts", "org", rec.Namespace, "err", err)
-		return nil
+		return nil, fmt.Errorf("read org %s's members' accounts: %w", rec.Namespace, err)
 	}
 	var out []registry.OrgMember
 	for _, m := range members {
@@ -139,7 +153,7 @@ func OrgApprovers(ctx context.Context, rec *registry.Repo, listMembers func(ctx 
 			out = append(out, m)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // OrgMembersKey is orgMembers as a string, each member's ULID and role, for

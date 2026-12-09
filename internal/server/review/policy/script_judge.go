@@ -140,8 +140,9 @@ type scriptJudge struct {
 }
 
 // judgeScript fills st, already counted and past the bypass, from the
-// script's result res.
-func judgeScript(st ApprovalStatus, in ApprovalInput, res policyscript.Result, authors []string) (ApprovalStatus, error) {
+// script's result res. soleOwner: the caller's land needs no owner LGTM
+// on a change to an owner-controlled file (soleOwnerFix).
+func judgeScript(st ApprovalStatus, in ApprovalInput, res policyscript.Result, authors []string, soleOwner bool) (ApprovalStatus, error) {
 	st.Script = true
 	st.Warnings, st.WarnNeeds = warnings(res)
 	if in.TouchesPolicy != nil {
@@ -163,7 +164,11 @@ func judgeScript(st ApprovalStatus, in ApprovalInput, res policyscript.Result, a
 	}
 	st.Lane = in.Review != nil && refs.IsLaneKey(in.Review.BranchName)
 	unmet := st.Unmet
-	if st.PolicyFileChange && (st.UnknownPusher || !HasActiveOwnerLGTM(in.LGTMs, in.Repo, in.OrgMembers, authors)) {
+	switch {
+	case !st.PolicyFileChange || (!st.UnknownPusher && HasActiveOwnerLGTM(in.LGTMs, in.Repo, in.OrgMembers, authors)):
+	case soleOwner:
+		st.SoleOwnerFix = true
+	default:
 		st.OwnerLGTMNeeded = true
 		lead := "changes to owner-controlled .gitstack policy require an owner LGTM"
 		if st.Lane {
@@ -171,7 +176,7 @@ func judgeScript(st ApprovalStatus, in ApprovalInput, res policyscript.Result, a
 		}
 		unmet = append(unmet, UnmetRequirement{
 			Code: CodeOwnersApproval, Phrase: "needs an owner's LGTM", lead: lead,
-			unmeetable: st.UnknownPusher || !hasOtherOwner(in.Repo, in.OrgMembers, authors),
+			unmeetable: st.UnknownPusher || onlyAuthorsOwn(in.Repo, in.OrgMembers, in.OrgMembersUnread, authors),
 		})
 	}
 	j := &scriptJudge{in: in, authors: authors, unknownPusher: st.UnknownPusher, members: map[string][]string{}}

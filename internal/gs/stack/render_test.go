@@ -294,6 +294,8 @@ func TestNextHintMissingChecksWithDispatch(t *testing.T) {
 	}{
 		{"ready stack", []reviewRow{row("R2", "approved", false), row("R1", "approved", false)}, true, "gs submit R2  (starts the checks, then lands)"},
 		{"owner land", []reviewRow{row("R3", "review", true)}, true, "gs submit R3  (as owner; starts the checks, then lands)"},
+		{"the only owner's policy change", []reviewRow{{ID: "R3", Tag: "review", SoleOwnerFix: true, ChecksState: "missing", LGTMCount: fetched(0), OpenThreads: fetched(0)}}, true,
+			"gs submit R3  (as owner; starts the checks, then lands)"},
 		{"awaiting approval", []reviewRow{row("R2", "approved", false), row("R1", "review", false)}, true, "gs checks run R2"},
 		{"no dispatch", []reviewRow{row("R1", "approved", false)}, false, "gs push, then wait for checks"},
 	} {

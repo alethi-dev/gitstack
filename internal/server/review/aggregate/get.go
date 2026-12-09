@@ -87,8 +87,11 @@ func GetReview(
 		if deps.Users != nil {
 			us = keepingUsers{Store: deps.Users, d: &deps}
 		}
-		orgApprovers := reviewpolicy.OrgApprovers(ctx, rec, deps.OrgMembersOf, us)
-		deps.orgApprovers = &orgApprovers
+		orgApprovers, err := reviewpolicy.OrgApprovers(ctx, rec, deps.OrgMembersOf, us)
+		if err != nil {
+			log.WarnContext(ctx, "review: org members", "repo", rec.QualifiedName(), "err", err)
+		}
+		deps.orgApprovers, deps.orgApproversErr = &orgApprovers, err
 		access = accessKey(ctx, deps, rec, callerULID)
 	}
 
@@ -553,7 +556,18 @@ func accessKey(ctx context.Context, deps Deps, rec *registry.Repo, callerULID st
 	}
 	return "archived:" + rec.ArchivedAt + "|" + rec.OwnerULID + "|" + strings.Join(rec.OwnerCollabs, ",") + "|" +
 		strings.Join(rec.WriteCollabs, ",") + "|" + strings.Join(rec.ReadCollabs, ",") + "|" + role + "|" +
-		reviewpolicy.OrgMembersKey(deps.orgMembers(ctx, rec))
+		orgMembersKey(ctx, deps, rec)
+}
+
+// orgMembersKey is the org members for the access key, "unread" when their
+// list could not be read: the capabilities then grant no only-owner
+// waiver, and must not be served again once it can be.
+func orgMembersKey(ctx context.Context, deps Deps, rec *registry.Repo) string {
+	members, err := deps.orgMembers(ctx, rec)
+	if err != nil {
+		return "unread"
+	}
+	return reviewpolicy.OrgMembersKey(members)
 }
 
 // callerKey is what of the caller the body's capabilities read: who they

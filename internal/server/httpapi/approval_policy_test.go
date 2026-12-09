@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"reflect"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
+	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/landing"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/projection"
@@ -286,7 +288,11 @@ func TestLandApprovalPolicyOwnersBypassOffPolicyChange(t *testing.T) {
 	t.Parallel()
 	needsOwnersBypass(t)
 	f := newApprovalFixture(t, starStrict("lgtms(1)"))
-	// alice changes the policy file itself; a writer's LGTM is not enough.
+	if err := f.srv.repos.SetGrant(context.Background(), "alice", "demo", f.eve.ULID, registry.RoleOwner, ""); err != nil {
+		t.Fatal(err)
+	}
+	// alice changes the policy file itself; with eve, another owner, to
+	// approve it, a writer's LGTM is not enough.
 	tip := commitGitstackFile(t, f.bare, f.base, "policy.star", star(""))
 	r := openReviewWithPatchsetTree(t, f.bare, "R1", "policy", 1, f.base, tip)
 	r.Repo = "alice/demo"
@@ -559,5 +565,107 @@ func TestManifestMayLand(t *testing.T) {
 		if res.StatusCode != http.StatusOK || len(out.Reviews) != 1 || out.Reviews[0].MayLand == nil || *out.Reviews[0].MayLand != tc.want {
 			t.Errorf("%s: manifest = %d %+v; want one review with may_land %v", tc.who, res.StatusCode, out.Reviews, tc.want)
 		}
+	}
+}
+
+// Under OWNERS_BYPASS = False a repo's only owner lands their own policy
+// change without another owner's LGTM, since there is no other owner to
+// give it. The rest of the policy still holds, here a writer's LGTM, which
+// the writer may give since no owner can. The stack view tells the owner,
+// and no one else, that they may land it.
+func TestLandSoleOwnerPolicyChange(t *testing.T) {
+	t.Parallel()
+	needsOwnersBypass(t)
+	f := newApprovalFixture(t, starStrict("lgtms(1)"))
+	id := f.policyReview(t, f.alice)
+	branch := "policy-" + id
+	if status, ref := f.land(t, id, aliceToken); status != http.StatusConflict || ref.Code != "no_lgtm" || strings.Contains(ref.Message, "owner") {
+		t.Fatalf("the only owner's policy change with no LGTM = %d %+v; want 409 no_lgtm, no owner LGTM asked", status, ref)
+	}
+	// Before a writer's LGTM the owner's row says what they still need,
+	// and no other owner's LGTM is among it.
+	if a := f.manifestApproval(t, branch, aliceToken); a.SoleOwnerFix || a.BlockedBy != "no_lgtm" || a.OwnerLGTMNeeded || a.Summary != "needs an LGTM" {
+		t.Errorf("the only owner's view before a writer's LGTM: %+v; want no_lgtm, \"needs an LGTM\", no sole_owner_fix", a)
+	}
+	if a := f.manifestApproval(t, branch, bobToken); a.BlockedBy != reviewpolicy.CodeOwnersApproval {
+		t.Errorf("a writer's view before an LGTM: %+v; want owners_approval_required", a)
+	}
+	if status := f.post(t, "/reviews/"+id+"/submit", bobToken, `{"verdict":"lgtm","ops":[]}`); status != http.StatusOK {
+		t.Fatalf("a writer's LGTM on the only owner's policy change = %d; want 200", status)
+	}
+	a := f.manifestApproval(t, branch, aliceToken)
+	if a.Approved || a.BlockedBy != reviewpolicy.CodeOwnersApproval || !a.Unmeetable || !a.SoleOwnerFix || a.OwnerBypass {
+		t.Errorf("the only owner's view: %+v; want owners_approval_required, unmeetable, sole_owner_fix, no owner_bypass", a)
+	}
+	if a := f.manifestApproval(t, branch, bobToken); a.SoleOwnerFix {
+		t.Errorf("a writer's view: %+v; want no sole_owner_fix", a)
+	}
+	if status, ref := f.land(t, id, aliceToken); status != http.StatusOK {
+		t.Fatalf("the only owner lands their policy change = %d %+v; want 200", status, ref)
+	}
+}
+
+// With a second owner there is someone to give the owner LGTM, so the
+// waiver is gone: the policy change needs that owner's LGTM, and a
+// writer's LGTM is refused as before.
+func TestLandPolicyChangeWithSecondOwner(t *testing.T) {
+	t.Parallel()
+	needsOwnersBypass(t)
+	f := newApprovalFixture(t, starStrict("lgtms(1)"))
+	if err := f.srv.repos.SetGrant(context.Background(), "alice", "demo", f.eve.ULID, registry.RoleOwner, ""); err != nil {
+		t.Fatal(err)
+	}
+	id := f.policyReview(t, f.alice)
+	if status := f.post(t, "/reviews/"+id+"/submit", bobToken, `{"verdict":"lgtm","ops":[]}`); status != http.StatusForbidden {
+		t.Fatalf("a writer's LGTM with a second owner = %d; want 403", status)
+	}
+	seedLGTM(t, f.bare, id, f.bob.ULID)
+	if a := f.manifestApproval(t, "policy-"+id, aliceToken); a.SoleOwnerFix || a.Unmeetable {
+		t.Errorf("with a second owner: %+v; want no sole_owner_fix, meetable", a)
+	}
+	if status, ref := f.land(t, id, aliceToken); status != http.StatusConflict || ref.Code != "owners_approval_required" {
+		t.Fatalf("policy change with a second owner and no owner LGTM = %d %+v; want 409 owners_approval_required", status, ref)
+	}
+	seedLGTM(t, f.bare, id, f.eve.ULID)
+	if status, ref := f.land(t, id, aliceToken); status != http.StatusOK {
+		t.Fatalf("with the second owner's LGTM = %d %+v; want 200", status, ref)
+	}
+}
+
+// unreadOrgMembers is an org membership store in which no one belongs to
+// an org and whose member list read fails, as a database error would.
+// The fixture has no org store, so the methods a request calls are its
+// own.
+type unreadOrgMembers struct{ registry.OrgMemberStore }
+
+func (unreadOrgMembers) ListByOrgChecked(context.Context, string) ([]registry.OrgMember, error) {
+	return nil, errors.New("org member list read failed")
+}
+
+func (unreadOrgMembers) ListByOrg(context.Context, string) []registry.OrgMember { return nil }
+
+func (unreadOrgMembers) MembershipsFor(context.Context, string) map[string]string { return nil }
+
+func (unreadOrgMembers) OrgHandlesFor(context.Context, string) []string { return nil }
+
+// When the member list cannot be read, it may hold an owner the server
+// cannot see, so no one is the repo's only owner: a writer's LGTM on the
+// owner's policy change is refused, and the owner may not land it without
+// another owner's LGTM.
+func TestSoleOwnerFailsClosedOnUnreadMembers(t *testing.T) {
+	t.Parallel()
+	needsOwnersBypass(t)
+	f := newApprovalFixture(t, starStrict("lgtms(1)"))
+	f.srv.orgMembers = unreadOrgMembers{}
+	id := f.policyReview(t, f.alice)
+	if status := f.post(t, "/reviews/"+id+"/submit", bobToken, `{"verdict":"lgtm","ops":[]}`); status != http.StatusForbidden {
+		t.Fatalf("a writer's LGTM with the member list unread = %d; want 403", status)
+	}
+	seedLGTM(t, f.bare, id, f.bob.ULID)
+	if a := f.manifestApproval(t, "policy-"+id, aliceToken); a.SoleOwnerFix || a.Unmeetable || a.BlockedBy != reviewpolicy.CodeOwnersApproval {
+		t.Errorf("the owner's view with the member list unread: %+v; want owners_approval_required, no sole_owner_fix", a)
+	}
+	if status, ref := f.land(t, id, aliceToken); status != http.StatusConflict || ref.Code != "owners_approval_required" {
+		t.Fatalf("the owner's land with the member list unread = %d %+v; want 409 owners_approval_required", status, ref)
 	}
 }

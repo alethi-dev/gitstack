@@ -83,6 +83,10 @@ type ApprovalInput struct {
 	// collaborator, and an org owner or admin owns them. Nil for a
 	// personal repo.
 	OrgMembers []registry.OrgMember
+	// OrgMembersUnread is set when the org's member list could not be
+	// read: OrgMembers may then leave out an owner or admin, so no one is
+	// taken to be the repo's only owner (onlyAuthorsOwn).
+	OrgMembersUnread bool
 	// TouchesPolicy reports whether the review changes an owner-controlled
 	// file (ReviewTouchesOwnersFile). It is called at most once, and only
 	// when the answer matters. Nil means it does not touch one.
@@ -149,6 +153,11 @@ type ApprovalStatus struct {
 	// PolicyFileChange: the owner LGTM is needed because the review
 	// changes an owner-controlled file.
 	PolicyFileChange bool
+	// SoleOwnerFix: the review changes an owner-controlled file and has no
+	// owner's LGTM, but the caller is the repo's only owner and wrote it,
+	// so their land needs none (soleOwnerFix). The rest of the policy
+	// still applies.
+	SoleOwnerFix bool
 	// Lane: the review is in a contributor's lane, where .github and the
 	// Buildkite pipeline files are owner-controlled too
 	// (LaneOwnerControlledDirs, LaneOwnerControlledPaths).
@@ -596,8 +605,9 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 			st.Unmet = append(st.Unmet, selfCheck(err))
 		}
 	}
+	soleOwner := soleOwnerFix(in, caller, authors)
 	if script {
-		return judgeScript(st, in, res, authors)
+		return judgeScript(st, in, res, authors, soleOwner)
 	}
 	if in.TouchesPolicy != nil {
 		touches, err := in.TouchesPolicy()
@@ -608,8 +618,12 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 	}
 	st.Lane = in.Review != nil && refs.IsLaneKey(in.Review.BranchName)
 	if st.PolicyFileChange && (st.UnknownPusher || !HasActiveOwnerLGTM(in.LGTMs, in.Repo, in.OrgMembers, authors)) {
-		st.OwnerLGTMNeeded = true
-		st.Unmeetable = st.UnknownPusher || !hasOtherOwner(in.Repo, in.OrgMembers, authors)
+		if soleOwner {
+			st.SoleOwnerFix = true
+		} else {
+			st.OwnerLGTMNeeded = true
+			st.Unmeetable = st.UnknownPusher || onlyAuthorsOwn(in.Repo, in.OrgMembers, in.OrgMembersUnread, authors)
+		}
 	}
 	switch {
 	case len(st.Unmet) > 0:
@@ -692,6 +706,14 @@ func waitingReviewers(in ApprovalInput, authors []string) []string {
 	return waiting
 }
 
+// onlyAuthorsOwn reports whether every owner of the repo is one of the
+// authors, so no one could give the review an owner's LGTM. It never says
+// so when the org's member list could not be read (unread), which may
+// leave out an owner or admin of the org.
+func onlyAuthorsOwn(rec *registry.Repo, orgMembers []registry.OrgMember, unread bool, authors []string) bool {
+	return !unread && !hasOtherOwner(rec, orgMembers, authors)
+}
+
 // hasOtherOwner reports whether the repo has an owner other than the
 // authors, someone who could give the review an owner's LGTM: its recorded
 // owner, an owner collaborator, or an owner or admin of its org among
@@ -714,6 +736,27 @@ func hasOtherOwner(rec *registry.Repo, orgMembers []registry.OrgMember, authors 
 		}
 	}
 	return false
+}
+
+// soleOwnerFix reports whether caller's land of in.Review may skip the
+// owner LGTM its change to an owner-controlled file needs: the caller owns
+// the repo, wrote the review, and no one else owns the repo, so no one
+// could give that LGTM. Without it a repo with one owner could never land
+// a change to its policy under OWNERS_BYPASS = False. It mirrors the fix
+// to a failing policy.star (ApprovalInput.ScriptFix): only an owner's own
+// land, never automerge (a nil caller), and never a contributor's review
+// (ContributorReview). The other owners are read from in.OrgMembers, so
+// a caller with a role in the repo's org who is not on that list (it
+// could not be read) gets no waiver.
+func soleOwnerFix(in ApprovalInput, caller *Approver, authors []string) bool {
+	if caller == nil || in.Repo == nil || ContributorReview(in.Review) || !containsULID(authors, caller.ULID) {
+		return false
+	}
+	role := caller.OrgRoles[in.Repo.Namespace]
+	if !ownsRepo(in.Repo, caller.ULID, role) || (role != "" && orgRoleOf(in.OrgMembers, caller.ULID) == "") {
+		return false
+	}
+	return onlyAuthorsOwn(in.Repo, in.OrgMembers, in.OrgMembersUnread, authors)
 }
 
 // UserResolver resolves requested-reviewer entries against us: a ULID

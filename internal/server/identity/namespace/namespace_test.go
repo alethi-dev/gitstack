@@ -114,6 +114,9 @@ func (f *fakeOrgMembers) Get(ctx context.Context, orgHandle, userULID string) (*
 	return nil, false
 }
 func (f *fakeOrgMembers) ListByOrg(context.Context, string) []registry.OrgMember { return nil }
+func (f *fakeOrgMembers) ListByOrgChecked(context.Context, string) ([]registry.OrgMember, error) {
+	return nil, nil
+}
 func (f *fakeOrgMembers) RemovalOnRecord(context.Context, string, string) (bool, error) {
 	return false, nil
 }

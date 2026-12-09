@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/reviewid"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
@@ -362,16 +363,33 @@ const (
 )
 
 // lgtmNeedsOwner reports whether an LGTM on rev must be refused because rev
-// changes an owner-controlled .gitstack file and the caller is not a repo
-// owner. The check reads rev as the caller loaded it; a push can land a
-// patchset in between, as it always could (AppendOps takes no repo lock,
-// so no check here can close that window).
+// changes an owner-controlled .gitstack file and the caller is neither a
+// repo owner nor a writer whose LGTM reviewpolicy.MayLGTMOwnerFile takes,
+// as no owner other than rev's authors could give one. The check reads rev
+// as the caller loaded it; a push can land a patchset in between, as it
+// always could (AppendOps takes no repo lock, so no check here can close
+// that window).
 func (s *Server) lgtmNeedsOwner(ctx context.Context, repoRec *registry.Repo, rev store.Review, caller *users.User, authorULID string) (bool, error) {
 	touchesOwners, err := s.reviewWrites.TouchesConfig(ctx, repoID(repoRec), rev)
 	if err != nil || !touchesOwners {
 		return false, err
 	}
-	return caller == nil || !reviewpolicy.IsRepoOwner(repoRec, caller), nil
+	if caller == nil {
+		return true, nil
+	}
+	if reviewpolicy.IsRepoOwner(repoRec, caller) {
+		return false, nil
+	}
+	prAuthors, err := reviewpolicy.NewPRAuthors(s.users).Lookup(ctx, &rev)
+	if err != nil {
+		return false, err
+	}
+	authors := reviewpolicy.ReviewAuthors(&rev, prAuthors)
+	members, membersErr := s.orgApproversChecked(ctx, repoRec)
+	if membersErr != nil {
+		log.WarnContext(ctx, "approval policy: org members", "repo", repoRec.QualifiedName(), "err", membersErr)
+	}
+	return !reviewpolicy.MayLGTMOwnerFile(repoRec, members, membersErr, caller, authors), nil
 }
 
 // apiRefusal is a client error a shared helper hands back for its caller

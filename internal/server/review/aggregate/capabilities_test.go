@@ -2,6 +2,7 @@ package aggregate
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -871,6 +872,63 @@ func TestComputeCapabilitiesCanLGTMAndWithdraw(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A writer may LGTM a change to an owner-controlled file only when every
+// owner is one of its authors: then no one can give the owner's LGTM, and
+// the writer's counts toward the rest of the policy.
+func TestComputeCapabilitiesCanLGTMOwnerFile(t *testing.T) {
+	owner := CallerUser{ULID: "U_AUTHOR"} // depsWithWritableRepo's owner
+	writer := CallerUser{ULID: "U_W1"}
+	other := CallerUser{ULID: "U_W2"}
+	deps := depsWithWritableRepo(t, writer.ULID, other.ULID)
+	deps.touches = map[string]bool{"R1": true}
+	rev := func(by CallerUser) *store.Review {
+		return &store.Review{ReviewID: "R1", Repo: capabilityTestRepo, AuthorULID: by.ULID, Status: store.StatusOpen}
+	}
+	cases := []struct {
+		name   string
+		author CallerUser
+		caller CallerUser
+		want   bool
+	}{
+		{"writer on the only owner's change", owner, writer, true},
+		{"writer on a writer's change", other, writer, false},
+		{"owner on a writer's change", other, owner, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := computeCapabilities(context.Background(), deps, rev(c.author), nil, nil, nil, nil, nil, c.caller).CanLGTM; got != c.want {
+				t.Errorf("CanLGTM = %v; want %v", got, c.want)
+			}
+		})
+	}
+	second := deps
+	rec := *deps.repo
+	rec.OwnerCollabs = []string{"U_OWNER2"}
+	second.repo = &rec
+	if computeCapabilities(context.Background(), second, rev(owner), nil, nil, nil, nil, nil, writer).CanLGTM {
+		t.Error("with a second owner, a writer may LGTM the owner's change; want not")
+	}
+	unread := withUnreadOrgMembers(deps)
+	if computeCapabilities(context.Background(), unread, rev(owner), nil, nil, nil, nil, nil, writer).CanLGTM {
+		t.Error("with the org's member list unread, a writer may LGTM the owner's change; want not")
+	}
+	if !computeCapabilities(context.Background(), unread, rev(other), nil, nil, nil, nil, nil, owner).CanLGTM {
+		t.Error("with the org's member list unread, the owner may not LGTM a writer's change; want may")
+	}
+}
+
+// withUnreadOrgMembers is deps whose org member list read fails, as a
+// database error would: it may hold an owner no one can see.
+func withUnreadOrgMembers(deps Deps) Deps {
+	if deps.Users == nil {
+		deps.Users = &stubUsers{ids: map[string]*users.User{}}
+	}
+	deps.OrgMembersOf = func(context.Context, string) ([]registry.OrgMember, error) {
+		return nil, errors.New("org member list read failed")
+	}
+	return deps
 }
 
 // StackLGTMIDs is CanLGTM's rule over the stack: the caller's own reviews,

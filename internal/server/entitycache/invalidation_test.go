@@ -625,7 +625,7 @@ func TestWriteCasesCoverEveryWrite(t *testing.T) {
 				"Delete", "SetGrant", "RemoveGrant", "SetTagline", "SetIcon", "Rename", "SetArchived", "ReleaseTakenOver"},
 			[]string{"SetGitHubMirrorRefStatus", "DeleteGitHubMirrorRefStatus"}},
 		{"registry.OrgMemberStore", reflect.TypeFor[registry.OrgMemberStore](),
-			[]string{"MembershipsFor", "ListByOrg"},
+			[]string{"MembershipsFor", "ListByOrg", "ListByOrgChecked"},
 			[]string{"Get", "RemovalOnRecord", "OrgHandlesFor", "CountByOrg", "CountOwners", "GitHubSourced"},
 			[]string{"Upsert", "SeedOwner", "Insert", "SetRoleGuarded", "RemoveGuarded", "Remove", "RemoveGitHubSourced"}, nil},
 		{"registry.OrgNamespaceStore", reflect.TypeFor[registry.OrgNamespaceStore](),

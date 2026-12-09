@@ -390,8 +390,11 @@ type landApprovals struct {
 	File       reviewpolicy.File
 	Resolve    func(entry string) (ulid, handle string, ok bool)
 	OrgMembers []registry.OrgMember
-	PRAuthors  *reviewpolicy.PRAuthors
-	Facts      map[string]gitserver.LandingReview
+	// OrgMembersErr is the error of OrgMembers' read
+	// (orgApproversChecked): with one, no one is the repo's only owner.
+	OrgMembersErr error
+	PRAuthors     *reviewpolicy.PRAuthors
+	Facts         map[string]gitserver.LandingReview
 	// Scripts collects, by review id, each judged review's policy.star
 	// func (reviewpolicy.ScriptFuncs), memoized, so the land reads the
 	// results the approvals judged for its checks and CLA (landScriptOf).
@@ -488,7 +491,7 @@ func approvalLandErr(ctx context.Context, repoRec *registry.Repo, rev *store.Rev
 		ap.Scripts[rev.ReviewID] = fns.Script
 	}
 	st, err := reviewpolicy.EvaluateApprovals(ap.File, fns.Into(reviewpolicy.ApprovalInput{
-		Repo: repoRec, Review: rev, LGTMs: facts.Signals.LGTMs, ResolveUser: ap.Resolve, OrgMembers: ap.OrgMembers,
+		Repo: repoRec, Review: rev, LGTMs: facts.Signals.LGTMs, ResolveUser: ap.Resolve, OrgMembers: ap.OrgMembers, OrgMembersUnread: ap.OrgMembersErr != nil,
 		TouchesPolicy: func() (bool, error) { return facts.TouchesConfig, facts.TouchesConfigErr },
 		PRAuthors:     prAuthors,
 		ScriptFix:     ap.ScriptFix,
@@ -498,6 +501,12 @@ func approvalLandErr(ctx context.Context, repoRec *registry.Repo, rev *store.Rev
 			Details: map[string]any{"review_id": rev.ReviewID}}
 	}
 	if st.Approved() {
+		if st.SoleOwnerFix {
+			// As the checks override is, so an operator can find the lands
+			// no second owner approved.
+			log.WarnContext(ctx, "land of an owner-controlled change by the repo's only owner, without another owner's LGTM",
+				"repo", repoRec.Namespace+"/"+repoRec.Name, "review", rev.ReviewID, "actor", approver.ULID)
+		}
 		return nil
 	}
 	details := st.Details()

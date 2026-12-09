@@ -47,7 +47,7 @@ func (s *Server) reviewDeps() aggregate.Deps {
 	}
 	if s.opts.OrgMembers != nil {
 		deps.OrgMembershipsFor = s.opts.OrgMembers.MembershipsFor
-		deps.OrgMembersOf = s.opts.OrgMembers.ListByOrg
+		deps.OrgMembersOf = s.opts.OrgMembers.ListByOrgChecked
 	}
 	return deps
 }

@@ -166,6 +166,9 @@ type dashboardRepoState struct {
 	// OrgMembers are the members of the org that owns the repo whose LGTM
 	// the approval policy counts (orgApprovers); nil for a personal repo.
 	OrgMembers []registry.OrgMember
+	// OrgMembersErr is the error of OrgMembers' read: with one, no one is
+	// the repo's only owner (reviewpolicy.ApprovalInput.OrgMembersUnread).
+	OrgMembersErr error
 	// PRAuthors lists, by review id, the accounts linked to a PR-synced
 	// review's GitHub author (readPRAuthors): its authors with AuthorULID,
 	// whose LGTM does not count on it.
@@ -247,7 +250,7 @@ func evaluateDashboardRepo(viewer *users.User, st dashboardRepoState, handleOf f
 		requested := false
 		var latestAt time.Time
 		for i, rv := range reviews {
-			approvals[i] = factsApproval(rec, st.Facts, st.LGTM, st.ResolveUser, st.OrgMembers, st.PRAuthors, st.Scripts, rv, nil, false)
+			approvals[i] = factsApproval(rec, st.Facts, st.LGTM, st.ResolveUser, st.OrgMembers, st.OrgMembersErr, st.PRAuthors, st.Scripts, rv, nil, false)
 			approved[i] = approvals[i].Approved()
 			if approved[i] {
 				nApproved++
@@ -289,10 +292,10 @@ func evaluateDashboardRepo(viewer *users.User, st dashboardRepoState, handleOf f
 			ok := !rv.NeedsRebase && reviewpolicy.CanLandReview(rec, rv, viewer, canWrite)
 			plain, withFix := false, false
 			if ok {
-				st0 := factsApproval(rec, st.Facts, st.LGTM, st.ResolveUser, st.OrgMembers, st.PRAuthors, st.Scripts, rv, approver, false)
+				st0 := factsApproval(rec, st.Facts, st.LGTM, st.ResolveUser, st.OrgMembers, st.OrgMembersErr, st.PRAuthors, st.Scripts, rv, approver, false)
 				plain, withFix = st0.Approved(), st0.Approved()
 				if !plain && st0.ScriptFailed {
-					withFix = factsApproval(rec, st.Facts, st.LGTM, st.ResolveUser, st.OrgMembers, st.PRAuthors, st.Scripts, rv, approver, true).Approved()
+					withFix = factsApproval(rec, st.Facts, st.LGTM, st.ResolveUser, st.OrgMembers, st.OrgMembersErr, st.PRAuthors, st.Scripts, rv, approver, true).Approved()
 				}
 			}
 			okPlain, okFix = okPlain && plain, okFix && withFix
@@ -793,10 +796,15 @@ func (s *Server) loadDashboardStates(ctx context.Context, viewer *users.User, re
 	people := s.loadDashboardUsers(ctx, facts, lgtms)
 	// An org's members, once for all of its repos.
 	orgMembers := map[string][]registry.OrgMember{}
+	orgMembersErr := map[string]error{}
 	for _, i := range sigAt {
 		ns := recs[i].Namespace
 		if _, ok := orgMembers[ns]; !ok {
-			orgMembers[ns] = s.orgApprovers(ctx, &recs[i])
+			ms, err := s.orgApproversChecked(ctx, &recs[i])
+			if err != nil {
+				log.WarnContext(ctx, "approval policy: org members", "repo", recs[i].QualifiedName(), "err", err)
+			}
+			orgMembers[ns], orgMembersErr[ns] = ms, err
 		}
 	}
 	prAuthors := reviewpolicy.NewPRAuthors(s.opts.Users)
@@ -812,7 +820,7 @@ func (s *Server) loadDashboardStates(ctx context.Context, viewer *users.User, re
 			st := dashboardRepoState{Rec: &rec, Facts: facts, ChecksWired: s.opts.Checks != nil,
 				ResolveUser: people.resolve, Users: people, LGTM: lgtms[i], Checks: reported[i]}
 			if len(ids[i]) > 0 {
-				st.OrgMembers = orgMembers[rec.Namespace]
+				st.OrgMembers, st.OrgMembersErr = orgMembers[rec.Namespace], orgMembersErr[rec.Namespace]
 				st.PRAuthors = readPRAuthors(gctx, prAuthors.WithReviews(s.reviewLoader(rec.RepoID())), facts)
 			}
 			// The request's ctx, not gctx: the scripts run after the

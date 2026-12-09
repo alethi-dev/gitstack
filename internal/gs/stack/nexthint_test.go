@@ -81,6 +81,7 @@ func TestApproveHint(t *testing.T) {
 		{"requested reviewers", &reviewclient.Approval{BlockedBy: "reviewers_pending", WaitingOn: []string{"dev2", "dev4"}}, "ask dev2, dev4 to run gs review approve R3"},
 		{"owner's LGTM", &reviewclient.Approval{BlockedBy: "owners_approval_required"}, "ask a repo owner to run gs review approve R3"},
 		{"no one else can approve it", &reviewclient.Approval{BlockedBy: "owners_approval_required", Unmeetable: true}, ""},
+		{"the only owner's policy change", &reviewclient.Approval{BlockedBy: "owners_approval_required", SoleOwnerFix: true}, ""},
 		{"blocked by policy", &reviewclient.Approval{BlockedBy: "policy_blocked"}, ""},
 		{"pusher unknown", &reviewclient.Approval{BlockedBy: "no_lgtm", UnknownPusher: true}, ""},
 	} {
@@ -116,6 +117,31 @@ func TestNextHintHeadChecksOutrankLowerMissing(t *testing.T) {
 		{"not started, dispatch", "missing", true, "gs submit R3  (starts the checks, then lands)"},
 	} {
 		if got := computeNextHint(rows(tt.head), false, tt.dispatch); got != tt.want {
+			t.Errorf("%s: next = %q; want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+// The only owner's change to the policy is theirs to land: once its checks
+// pass the hint lands it, as it does an owner's land of a review no one
+// else can approve, and it never asks for an LGTM no other owner could
+// give.
+func TestNextHintSoleOwnerLandsPolicyChange(t *testing.T) {
+	sole := func(checks string) reviewRow {
+		return reviewRow{ID: "R1", Tag: "review", SoleOwnerFix: true, ChecksState: checks, LGTMCount: fetched(0), OpenThreads: fetched(0)}
+	}
+	for _, tt := range []struct {
+		name string
+		rows []reviewRow
+		want string
+	}{
+		{"checks pass", []reviewRow{sole("success")}, "gs submit R1  (as the only owner, lands without another owner's LGTM)"},
+		{"under an approved review", []reviewRow{
+			{ID: "R2", Tag: "approved", ChecksState: "success", LGTMCount: fetched(1), OpenThreads: fetched(0)}, sole("success"),
+		}, "gs submit R1  (as the only owner, lands without another owner's LGTM)"},
+		{"checks running", []reviewRow{sole("pending")}, "wait for checks"},
+	} {
+		if got := computeNextHint(tt.rows, false, false); got != tt.want {
 			t.Errorf("%s: next = %q; want %q", tt.name, got, tt.want)
 		}
 	}

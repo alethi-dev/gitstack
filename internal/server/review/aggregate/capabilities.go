@@ -307,13 +307,13 @@ func computeCapabilities(
 			c.CanSkipChecks = true
 		}
 		resolve := deps.resolveUser(ctx)
-		orgMembers := deps.orgMembers(ctx, rec)
+		orgMembers, membersErr := deps.orgMembers(ctx, rec)
 		approval = func(r *store.Review, state map[string]projection.LGTM, batch []*store.Review) reviewpolicy.ApprovalStatus {
 			// TouchesPolicy never errors here (a failed diff reads as "does
 			// not touch"), so neither does the evaluation.
 			fns := scriptFuncsOf(ctx, deps, policyFile, r)
 			st, _ := reviewpolicy.EvaluateApprovals(policyFile, fns.Into(reviewpolicy.ApprovalInput{
-				Repo: rec, Review: r, LGTMs: state, ResolveUser: resolve, OrgMembers: orgMembers,
+				Repo: rec, Review: r, LGTMs: state, ResolveUser: resolve, OrgMembers: orgMembers, OrgMembersUnread: membersErr != nil,
 				TouchesPolicy: func() (bool, error) { return touchesOrAssume(deps, r), nil },
 				PRAuthors:     deps.prAuthorsOf(r),
 				ScriptFix:     batchFixesScript(deps, batch),
@@ -362,11 +362,18 @@ func computeCapabilities(
 	// canLGTM is CanLGTM's rule for any review of the stack: write access,
 	// open, someone else's (the caller is none of its authors, the PR
 	// author's accounts among them, as their LGTM would not count), no
-	// active LGTM from the caller yet, and a repo owner for a change to an
-	// owner-controlled .gitstack file.
+	// active LGTM from the caller yet, and, for a change to an
+	// owner-controlled .gitstack file, one whose LGTM the change takes
+	// (reviewpolicy.MayLGTMOwnerFile).
+	mayLGTMOwnerFile := func(authors []string) bool {
+		members, err := deps.orgMembers(ctx, rec)
+		return reviewpolicy.MayLGTMOwnerFile(rec, members, err, callerUser, authors)
+	}
 	canLGTM := func(r *store.Review, state map[string]projection.LGTM) bool {
-		return canWrite && r.Status == store.StatusOpen && !slices.Contains(deps.reviewAuthors(r), caller.ULID) &&
-			state[caller.ULID].Status != "active" && (!touchesOrAssume(deps, r) || callerIsOwner)
+		authors := deps.reviewAuthors(r)
+		return canWrite && r.Status == store.StatusOpen && !slices.Contains(authors, caller.ULID) &&
+			state[caller.ULID].Status != "active" &&
+			(!touchesOrAssume(deps, r) || callerIsOwner || mayLGTMOwnerFile(authors))
 	}
 	c.CanLGTM = canLGTM(rev, lgtms)
 	if canWrite && statusOpen && inStack && !isAuthor {
@@ -721,9 +728,10 @@ func reviewPolicyFile(deps Deps, rec *registry.Repo) reviewpolicy.File {
 // badges and the stack rail mean by approved.
 func reviewApproval(ctx context.Context, deps Deps, rec *registry.Repo, file reviewpolicy.File, r *store.Review, state map[string]projection.LGTM) reviewpolicy.ApprovalStatus {
 	fns := scriptFuncsOf(ctx, deps, file, r)
+	members, membersErr := deps.orgMembers(ctx, rec)
 	st, _ := reviewpolicy.EvaluateApprovals(file, fns.Into(reviewpolicy.ApprovalInput{
 		Repo: rec, Review: r, LGTMs: state, ResolveUser: deps.resolveUser(ctx),
-		OrgMembers:    deps.orgMembers(ctx, rec),
+		OrgMembers: members, OrgMembersUnread: membersErr != nil,
 		TouchesPolicy: func() (bool, error) { return touchesOrAssume(deps, r), nil },
 		PRAuthors:     deps.prAuthorsOf(r),
 	}), nil)

@@ -37,6 +37,10 @@ type reviewRow struct {
 	// ApproveHint is who can give what the unapproved review lacks
 	// (approveHint); "" when no LGTM would approve it.
 	ApproveHint string
+	// SoleOwnerFix: the caller is the repo's only owner and may land the
+	// review, their own change to an owner-controlled file, without
+	// another owner's LGTM.
+	SoleOwnerFix bool
 	// PolicyWarnings are the repo's policy.star warn() messages for the
 	// review, one "warning:" line each under its row.
 	PolicyWarnings []string

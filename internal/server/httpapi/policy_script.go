@@ -191,7 +191,7 @@ func (s *Server) findingBlocks(ctx context.Context, rec *registry.Repo, rev *sto
 	}
 	prAuthors := reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(rec)))
 	rs := s.reviewsScripts(ctx, rec, f, prAuthors, []*store.Review{rev})[rev.ReviewID]
-	a := s.apiApprovalFor(ctx, rec, f, nil, nil, rev, nil, prAuthors.Of(ctx, rev), rs)
+	a := s.apiApprovalFor(ctx, rec, f, nil, nil, nil, rev, nil, prAuthors.Of(ctx, rev), rs)
 	if a == nil {
 		return none, nil
 	}

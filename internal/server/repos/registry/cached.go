@@ -173,7 +173,6 @@ type cachedOrgMembers struct {
 // failed read apart from none.
 type checkedMemberReads interface {
 	membershipsForChecked(ctx context.Context, userULID string) (map[string]string, error)
-	listByOrgChecked(ctx context.Context, orgHandle string) ([]OrgMember, error)
 }
 
 func (s cachedOrgMembers) MembershipsFor(ctx context.Context, userULID string) map[string]string {
@@ -198,17 +197,37 @@ func (s cachedOrgMembers) ListByOrg(ctx context.Context, orgHandle string) []Org
 		// An org with no members is a handle no org has.
 		Miss: func(ms []OrgMember) bool { return len(ms) == 0 },
 		Load: func() ([]OrgMember, bool) {
-			if cr, ok := s.OrgMemberStore.(checkedMemberReads); ok {
-				ms, err := cr.listByOrgChecked(ctx, orgHandle)
-				if err != nil {
-					return []OrgMember{}, false
-				}
-				return ms, true
+			ms, err := s.OrgMemberStore.ListByOrgChecked(ctx, orgHandle)
+			if err != nil {
+				return []OrgMember{}, false
 			}
-			ms := s.OrgMemberStore.ListByOrg(ctx, orgHandle)
-			return ms, len(ms) > 0
+			return ms, true
 		},
 	})
+}
+
+// ListByOrgChecked is ListByOrg through the cache, with a failed read
+// reported: Load runs its own read unless the cache holds a good one, and
+// a failed read is never cached.
+func (s cachedOrgMembers) ListByOrgChecked(ctx context.Context, orgHandle string) ([]OrgMember, error) {
+	var readErr error
+	ms := entitycache.Load(ctx, s.c, entitycache.Lookup[[]OrgMember]{
+		Key:   entitycache.Key{Kind: cachedOrgMembersKind{}, ID: strings.ToLower(orgHandle)},
+		Reads: orgMemberReads, Clone: slices.Clone[[]OrgMember],
+		Miss: func(ms []OrgMember) bool { return len(ms) == 0 },
+		Load: func() ([]OrgMember, bool) {
+			ms, err := s.OrgMemberStore.ListByOrgChecked(ctx, orgHandle)
+			if err != nil {
+				readErr = err
+				return []OrgMember{}, false
+			}
+			return ms, true
+		},
+	})
+	if readErr != nil {
+		return nil, readErr
+	}
+	return ms, nil
 }
 
 // membershipsForChecked is MembershipsFor with a failed read reported.
@@ -228,8 +247,8 @@ func (s *OrgMemberSQLiteStore) membershipsForChecked(ctx context.Context, userUL
 	return out, nil
 }
 
-// listByOrgChecked is ListByOrg with a failed read reported.
-func (s *OrgMemberSQLiteStore) listByOrgChecked(ctx context.Context, orgHandle string) ([]OrgMember, error) {
+// ListByOrgChecked is ListByOrg with a failed read reported.
+func (s *OrgMemberSQLiteStore) ListByOrgChecked(ctx context.Context, orgHandle string) ([]OrgMember, error) {
 	rows, err := s.q.ListOrgMembers(ctx, strings.ToLower(orgHandle))
 	if err != nil {
 		log.ErrorContext(ctx, "orgmember store: list by org", "err", err)

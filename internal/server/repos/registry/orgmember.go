@@ -98,6 +98,11 @@ type OrgMemberStore interface {
 	// so automatic sync will not add them back.
 	RemovalOnRecord(ctx context.Context, orgHandle, userULID string) (bool, error)
 	ListByOrg(ctx context.Context, orgHandle string) []OrgMember
+	// ListByOrgChecked is ListByOrg with a failed read reported as an
+	// error, never as an empty list, for a caller that must fail closed
+	// when it cannot see every member (the approval policy's count of a
+	// repo's owners).
+	ListByOrgChecked(ctx context.Context, orgHandle string) ([]OrgMember, error)
 	OrgHandlesFor(ctx context.Context, userULID string) []string
 	// MembershipsFor returns userULID's org roles keyed by org handle. It is
 	// the auth-load read that populates users.User.OrgMemberships, so it must

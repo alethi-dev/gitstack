@@ -77,7 +77,10 @@ func (s *Server) addListSignals(r *http.Request, repoRec *registry.Repo, page []
 		return nil
 	}
 	caller := callerApprover(r)
-	orgMembers := s.orgApprovers(ctx, repoRec)
+	orgMembers, membersErr := s.orgApproversChecked(ctx, repoRec)
+	if membersErr != nil {
+		log.WarnContext(ctx, "approval policy: org members", "repo", repoRec.QualifiedName(), "err", membersErr)
+	}
 	blocked := s.blockedSet(ctx, repoRec)
 	for _, i := range open {
 		rv := page[i]
@@ -90,7 +93,7 @@ func (s *Server) addListSignals(r *http.Request, repoRec *registry.Repo, page []
 		}
 		threads := sig.OpenThreads
 		rows[i].OpenThreads = &threads
-		rows[i].Approval = s.apiApprovalFor(ctx, repoRec, policyFile, orgMembers, caller, rv, sig.LGTMs, prs, scripts[rv.ReviewID])
+		rows[i].Approval = s.apiApprovalFor(ctx, repoRec, policyFile, orgMembers, membersErr, caller, rv, sig.LGTMs, prs, scripts[rv.ReviewID])
 	}
 	return nil
 }

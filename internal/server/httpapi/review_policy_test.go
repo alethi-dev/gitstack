@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
+	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 )
 
@@ -40,15 +41,19 @@ func TestWriterCannotLandAnotherAuthorsReview(t *testing.T) {
 	}
 }
 
-// A change to the landing policy is owner-controlled: a writer's LGTM on
-// it is refused.
+// A change to the landing policy is owner-controlled: while an owner other
+// than its author could approve it, a writer's LGTM on it is refused.
 func TestPolicyFileLGTMRequiresOwner(t *testing.T) {
 	t.Parallel()
 	alice := aliceUser()
 	bob := bobUser()
-	ts, srv := newServerWithUsers(t, []users.User{alice, bob})
+	eve := eveUser()
+	ts, srv := newServerWithUsers(t, []users.User{alice, bob, eve})
 	mustCreateRepo(t, srv, "alice", "demo")
 	mustAddRepoWriter(t, srv, "alice", "demo", bob.ULID)
+	if err := srv.repos.SetGrant(context.Background(), "alice", "demo", eve.ULID, registry.RoleOwner, ""); err != nil {
+		t.Fatal(err)
+	}
 	bare := registeredBare(t, srv, "alice", "demo")
 
 	base := commitPolicyFile(t, bare, "", "[issues]\nrequire_fixes = false\n")

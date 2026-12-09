@@ -47,9 +47,10 @@ type Deps struct {
 	OrgMembershipsFor func(ctx context.Context, userULID string) map[string]string
 
 	// OrgMembersOf lists an org's members (the org membership store's
-	// ListByOrg), so the approval policy counts their LGTMs on the org's
-	// repos (reviewpolicy.OrgApprovers). Nil counts no org member.
-	OrgMembersOf func(ctx context.Context, orgHandle string) []registry.OrgMember
+	// ListByOrgChecked), so the approval policy counts their LGTMs on the
+	// org's repos (reviewpolicy.OrgApprovers). A failed read is an error.
+	// Nil counts no org member.
+	OrgMembersOf func(ctx context.Context, orgHandle string) ([]registry.OrgMember, error)
 
 	// ReviewChecks reads what a review's per-review checks reported at its
 	// tip, for policy.star's r.checks (httpapi's ReviewCheckResults); nil,
@@ -75,6 +76,8 @@ type Deps struct {
 	// GetReview read it once for the capabilities, the approval verdicts
 	// and the cache key. Nil outside GetReview: orgMembers reads it then.
 	orgApprovers *[]registry.OrgMember
+	// orgApproversErr is the error of the read behind orgApprovers.
+	orgApproversErr error
 	// touches is the snapshot's TouchesConfig: which reviews change an
 	// owner-controlled .gitstack file.
 	touches map[string]bool
@@ -202,10 +205,11 @@ func (d Deps) reviewAuthors(r *store.Review) []string {
 }
 
 // orgMembers is the members of rec's org whose LGTM the approval policy
-// counts: the list GetReview read, else read now.
-func (d Deps) orgMembers(ctx context.Context, rec *registry.Repo) []registry.OrgMember {
+// counts: the list GetReview read, else read now. The error is the read's,
+// for ApprovalInput.OrgMembersUnread.
+func (d Deps) orgMembers(ctx context.Context, rec *registry.Repo) ([]registry.OrgMember, error) {
 	if d.orgApprovers != nil {
-		return *d.orgApprovers
+		return *d.orgApprovers, d.orgApproversErr
 	}
 	return reviewpolicy.OrgApprovers(ctx, rec, d.OrgMembersOf, d.Users)
 }

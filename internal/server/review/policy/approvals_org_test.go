@@ -2,6 +2,7 @@ package policy
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -26,11 +27,28 @@ var acmeMembers = []registry.OrgMember{
 	{OrgHandle: "acme", UserULID: "deleted", Role: registry.OrgRoleMember},
 }
 
-func listAcme(_ context.Context, org string) []registry.OrgMember {
+func listAcme(_ context.Context, org string) ([]registry.OrgMember, error) {
 	if org == "acme" {
-		return acmeMembers
+		return acmeMembers, nil
 	}
-	return nil
+	return nil, nil
+}
+
+// orgApprovers is OrgApprovers for a test whose reads cannot fail.
+func orgApprovers(t *testing.T, rec *registry.Repo) []registry.OrgMember {
+	t.Helper()
+	ms, err := OrgApprovers(context.Background(), rec, listAcme, orgUsers{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ms
+}
+
+// failingUsers is a users.Store whose batch read fails.
+type failingUsers struct{ orgUsers }
+
+func (failingUsers) ByULIDs(context.Context, []string) (map[string]*users.User, error) {
+	return nil, errors.New("users read failed")
 }
 
 // orgUsers is a users.Store that knows the org cast by ULID; "gone" is
@@ -62,25 +80,36 @@ func (orgUsers) ByHandle(ctx context.Context, h string) (*users.User, bool) {
 }
 
 // TestOrgApprovers: every org member with a live account, with their
-// role; no one for a personal repo or without the stores.
+// role; no one for a personal repo or without the stores; an error, never
+// a shorter list, when a read fails.
 func TestOrgApprovers(t *testing.T) {
-	got := OrgApprovers(context.Background(), orgRepo, listAcme, orgUsers{})
+	ctx := context.Background()
+	got := orgApprovers(t, orgRepo)
 	want := acmeMembers[:5]
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("OrgApprovers = %v; want %v (disabled and deleted members left out)", got, want)
 	}
 	personal := &registry.Repo{Namespace: "creator", Name: "app", OwnerULID: "creator"}
-	if got := OrgApprovers(context.Background(), personal, listAcme, orgUsers{}); got != nil {
+	if got := orgApprovers(t, personal); got != nil {
 		t.Errorf("personal repo: OrgApprovers = %v; want nil", got)
 	}
-	if got := OrgApprovers(context.Background(), orgRepo, nil, orgUsers{}); got != nil {
-		t.Errorf("no member list: OrgApprovers = %v; want nil", got)
+	if got, err := OrgApprovers(ctx, orgRepo, nil, orgUsers{}); got != nil || err != nil {
+		t.Errorf("no member list: OrgApprovers = %v, %v; want nil", got, err)
 	}
-	if got := OrgApprovers(context.Background(), orgRepo, listAcme, nil); got != nil {
-		t.Errorf("no users store: OrgApprovers = %v; want nil", got)
+	if got, err := OrgApprovers(ctx, orgRepo, listAcme, nil); got != nil || err != nil {
+		t.Errorf("no users store: OrgApprovers = %v, %v; want nil", got, err)
 	}
-	if got := OrgApprovers(context.Background(), nil, listAcme, orgUsers{}); got != nil {
-		t.Errorf("nil repo: OrgApprovers = %v; want nil", got)
+	if got, err := OrgApprovers(ctx, nil, listAcme, orgUsers{}); got != nil || err != nil {
+		t.Errorf("nil repo: OrgApprovers = %v, %v; want nil", got, err)
+	}
+	failingList := func(context.Context, string) ([]registry.OrgMember, error) {
+		return nil, errors.New("member list read failed")
+	}
+	if _, err := OrgApprovers(ctx, orgRepo, failingList, orgUsers{}); err == nil {
+		t.Error("member list read fails: OrgApprovers err = nil; want the error")
+	}
+	if _, err := OrgApprovers(ctx, orgRepo, listAcme, failingUsers{}); err == nil {
+		t.Error("accounts read fails: OrgApprovers err = nil; want the error")
 	}
 }
 
@@ -91,7 +120,7 @@ func TestOrgApprovers(t *testing.T) {
 // owner LGTM a policy change needs. A plain member's never does, and no
 // LGTM lets the author approve their own review.
 func TestEvaluateApprovalsOrgMembers(t *testing.T) {
-	members := OrgApprovers(context.Background(), orgRepo, listAcme, orgUsers{})
+	members := orgApprovers(t, orgRepo)
 	one, two, strict := minFile(t, 1, false), minFile(t, 2, false), minFile(t, 1, true)
 	owners := fileWith(t, "", scriptOf("lgtms(1, by = OWNERS)"))
 
@@ -207,7 +236,7 @@ func TestEvaluateApprovalsPersonalRepoUnchanged(t *testing.T) {
 	personal := &registry.Repo{Namespace: "creator", Name: "app", OwnerULID: "creator"}
 	one := minFile(t, 1, false)
 	in := ApprovalInput{Repo: personal, Review: &store.Review{AuthorULID: "creator"}, LGTMs: lgtms("m1"),
-		OrgMembers: OrgApprovers(context.Background(), personal, listAcme, orgUsers{})}
+		OrgMembers: orgApprovers(t, personal)}
 	st, err := EvaluateApprovals(one, scripted(one, in, false), nil)
 	if err != nil {
 		t.Fatal(err)

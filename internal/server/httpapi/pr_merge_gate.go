@@ -75,7 +75,11 @@ func (s *Server) prMergeGate(ctx context.Context, rec *registry.Repo, caller *us
 	if policyFile.HasScript() || facts.TouchesConfig || facts.TouchesConfigErr != nil {
 		facts.PolicyChange, facts.PolicyChangeErr = s.reviewWrites.PolicyChange(ctx, repo, rev)
 	}
-	ap := landApprovals{File: policyFile, Resolve: reviewpolicy.UserResolver(ctx, s.users), OrgMembers: s.orgApprovers(ctx, rec),
+	orgMembers, membersErr := s.orgApproversChecked(ctx, rec)
+	if membersErr != nil {
+		log.WarnContext(ctx, "approval policy: org members", "repo", rec.QualifiedName(), "err", membersErr)
+	}
+	ap := landApprovals{File: policyFile, Resolve: reviewpolicy.UserResolver(ctx, s.users), OrgMembers: orgMembers, OrgMembersErr: membersErr,
 		Checks:    func(rev *store.Review) reviewpolicy.CheckReader { return s.ScriptCheckReader(ctx, rec, rev) },
 		PRAuthors: reviewpolicy.NewPRAuthors(s.users), Facts: map[string]gitserver.LandingReview{rev.ReviewID: facts},
 		Scripts: map[string]func() (policyscript.Result, error){}, ScriptFix: landFixesScript([]gitserver.LandingReview{facts})}

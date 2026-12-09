@@ -98,6 +98,11 @@ type apiApproval struct {
 	// anyway, as a repo owner (unless policy.star sets OWNERS_BYPASS =
 	// False) or a site admin.
 	OwnerBypass bool `json:"owner_bypass,omitempty"`
+	// SoleOwnerFix: the review is not approved only because it changes an
+	// owner-controlled file with no other owner's LGTM, and the caller, the
+	// repo's only owner and its author, may land it without one
+	// (policy.ApprovalStatus.SoleOwnerFix).
+	SoleOwnerFix bool `json:"sole_owner_fix,omitempty"`
 	// UnknownPusher: a pull request's review GitStack can't tell who
 	// pushed to, so no LGTM counts on it (policy.UnknownPusher).
 	UnknownPusher bool `json:"unknown_pusher,omitempty"`

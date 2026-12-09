@@ -2,6 +2,7 @@ package registry
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/server/entitycache"
@@ -31,5 +32,37 @@ func TestCachedKeepsOnlyFoundReposOverAPlainStore(t *testing.T) {
 	}
 	if members.reads != 1 {
 		t.Fatalf("membership reads = %d; want 1 (fakeMembers answers one)", members.reads)
+	}
+}
+
+// failingMemberList is an org membership store whose member list read
+// fails until ok is set.
+type failingMemberList struct {
+	OrgMemberStore
+	ok bool
+}
+
+func (f *failingMemberList) ListByOrgChecked(context.Context, string) ([]OrgMember, error) {
+	if !f.ok {
+		return nil, errors.New("read failed")
+	}
+	return []OrgMember{{OrgHandle: "acme", UserULID: "u", Role: OrgRoleOwner}}, nil
+}
+
+// The cache reports a failed member list read, never keeps it, and reads
+// the list again on the next call.
+func TestCachedOrgMembersReportsAFailedList(t *testing.T) {
+	inner := &failingMemberList{}
+	m := CachedOrgMembers(inner, entitycache.New(entitycache.Options{}))
+	ctx := reqmemo.With(context.Background())
+	if ms, err := m.ListByOrgChecked(ctx, "acme"); err == nil || ms != nil {
+		t.Fatalf("ListByOrgChecked over a failed read = %v, %v; want the error", ms, err)
+	}
+	if ms := m.ListByOrg(ctx, "acme"); len(ms) != 0 {
+		t.Fatalf("ListByOrg over a failed read = %v; want none", ms)
+	}
+	inner.ok = true
+	if ms, err := m.ListByOrgChecked(ctx, "acme"); err != nil || len(ms) != 1 {
+		t.Fatalf("ListByOrgChecked once the read works = %v, %v; want the owner", ms, err)
 	}
 }

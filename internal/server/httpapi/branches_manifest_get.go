@@ -105,7 +105,10 @@ func (s *Server) handleBranchesManifestGet(w http.ResponseWriter, r *http.Reques
 	setReadyFlags(reviews, revs, bm.ReadyThrough)
 	policyFile := reviewpolicy.FileFromConfig(bm.Config, repoRec)
 	caller := callerApprover(r)
-	orgMembers := s.orgApprovers(r.Context(), repoRec)
+	orgMembers, membersErr := s.orgApproversChecked(r.Context(), repoRec)
+	if membersErr != nil {
+		log.WarnContext(r.Context(), "approval policy: org members", "repo", repoRec.QualifiedName(), "err", membersErr)
+	}
 	blocked := s.blockedSet(r.Context(), repoRec)
 	prAuthors := reviewpolicy.NewPRAuthors(s.users).WithReviews(s.reviewLoader(repoID(repoRec)))
 	scripts := s.reviewsScripts(r.Context(), repoRec, policyFile, prAuthors, revs)
@@ -150,7 +153,7 @@ func (s *Server) handleBranchesManifestGet(w http.ResponseWriter, r *http.Reques
 				reviews[i].NonMemberLGTMCount = &others
 			}
 			reviews[i].OpenThreads = &sig.OpenThreads
-			reviews[i].Approval = s.apiApprovalFor(r.Context(), repoRec, policyFile, orgMembers, caller, rev, sig.LGTMs, prs, scripts[rev.ReviewID])
+			reviews[i].Approval = s.apiApprovalFor(r.Context(), repoRec, policyFile, orgMembers, membersErr, caller, rev, sig.LGTMs, prs, scripts[rev.ReviewID])
 			if a := reviews[i].Approval; a != nil {
 				if res, err := scripts.result(rev); err == nil {
 					a.Pending = res.Pending
@@ -275,12 +278,25 @@ func callerApprover(r *http.Request) *reviewpolicy.Approver {
 
 // orgApprovers lists the members of the org that owns repoRec whose LGTM
 // the approval policy counts (reviewpolicy.OrgApprovers); nil for a
-// personal repo, or when the server has no org membership store.
+// personal repo, or when the server has no org membership store. A failed
+// read is logged and lists no one, which is right only where a missing
+// member is a missing name; whatever judges approvals uses
+// orgApproversChecked, so no one is taken for the repo's only owner.
 func (s *Server) orgApprovers(ctx context.Context, repoRec *registry.Repo) []registry.OrgMember {
-	if s.orgMembers == nil {
-		return nil
+	members, err := s.orgApproversChecked(ctx, repoRec)
+	if err != nil {
+		log.WarnContext(ctx, "approval policy: org members", "repo", repoRec.QualifiedName(), "err", err)
 	}
-	return reviewpolicy.OrgApprovers(ctx, repoRec, s.orgMembers.ListByOrg, s.users)
+	return members
+}
+
+// orgApproversChecked is orgApprovers with a failed read reported, for
+// reviewpolicy.ApprovalInput.OrgMembersUnread.
+func (s *Server) orgApproversChecked(ctx context.Context, repoRec *registry.Repo) ([]registry.OrgMember, error) {
+	if s.orgMembers == nil {
+		return nil, nil
+	}
+	return reviewpolicy.OrgApprovers(ctx, repoRec, s.orgMembers.ListByOrgChecked, s.users)
 }
 
 // reviewScripts are, by review id, each review's policy.star funcs
@@ -384,13 +400,15 @@ func (s *Server) usersResolver(ctx context.Context, named []string) func(string)
 }
 
 // apiApprovalFor is the approval policy's verdict on an open review, as
-// automerge would see it (no owner bypass), given its LGTMs, the org
-// members whose LGTM counts (orgApprovers), the accounts of its PR
+// automerge would see it (no owner bypass; the repo's only owner sees
+// their own policy change as they may land it), given its LGTMs, the org
+// members whose LGTM counts (orgApproversChecked, with membersErr its
+// read's error), the accounts of its PR
 // author (reviewpolicy.PRAuthors) and its policy.star funcs (rs, from
 // reviewsScripts; the zero value reads the owner-controlled-file check
 // itself and runs no script). nil, logged, when it cannot be evaluated:
 // the row shows it as unknown.
-func (s *Server) apiApprovalFor(ctx context.Context, repoRec *registry.Repo, policyFile reviewpolicy.File, orgMembers []registry.OrgMember, caller *reviewpolicy.Approver, rev *store.Review, lgtms map[string]projection.LGTM, prAuthors []string, rs reviewScript) *apiApproval {
+func (s *Server) apiApprovalFor(ctx context.Context, repoRec *registry.Repo, policyFile reviewpolicy.File, orgMembers []registry.OrgMember, membersErr error, caller *reviewpolicy.Approver, rev *store.Review, lgtms map[string]projection.LGTM, prAuthors []string, rs reviewScript) *apiApproval {
 	touches := rs.touches
 	if touches == nil {
 		touches = s.onceTouches(ctx, repoRec, rev)
@@ -399,19 +417,33 @@ func (s *Server) apiApprovalFor(ctx context.Context, repoRec *registry.Repo, pol
 	if resolve == nil {
 		resolve = reviewpolicy.UserResolver(ctx, s.users)
 	}
-	st, err := reviewpolicy.EvaluateApprovals(policyFile, rs.Into(reviewpolicy.ApprovalInput{
-		Repo: repoRec, Review: rev, LGTMs: lgtms, ResolveUser: resolve, OrgMembers: orgMembers,
+	in := rs.Into(reviewpolicy.ApprovalInput{
+		Repo: repoRec, Review: rev, LGTMs: lgtms, ResolveUser: resolve, OrgMembers: orgMembers, OrgMembersUnread: membersErr != nil,
 		TouchesPolicy: touches,
 		PRAuthors:     prAuthors,
-	}), nil)
+	})
+	st, err := reviewpolicy.EvaluateApprovals(policyFile, in, nil)
 	if err != nil {
 		log.WarnContext(ctx, "review approval", "review_id", rev.ReviewID, "err", err)
 		return nil
 	}
 	bypass := !st.Approved() && reviewpolicy.Bypasses(policyFile, repoRec, caller, rs.Script)
+	// The repo's only owner lands their own change to its policy without
+	// another owner's LGTM: judged for them, the review may be approved.
+	// Until it is, their row shows what they still need, which is never
+	// that LGTM.
+	soleOwner := false
+	if !st.Approved() && !bypass && caller != nil && st.OwnerLGTMNeeded {
+		if mine, err := reviewpolicy.EvaluateApprovals(policyFile, in, caller); err == nil && mine.SoleOwnerFix {
+			soleOwner = mine.Approved()
+			if !soleOwner {
+				st = mine
+			}
+		}
+	}
 	return &apiApproval{Approved: st.Approved(), BlockedBy: st.Code,
 		LGTMs: st.LGTMs, LGTMsNeeded: st.Needed, WaitingOn: st.Waiting,
 		OwnerLGTMNeeded: st.OwnerLGTMNeeded, Rule: st.Rule, Summary: st.Summary(),
-		Unmeetable: st.Unmeetable, OwnerBypass: bypass && !st.Approved() && !st.ScriptFailed, UnknownPusher: st.UnknownPusher,
-		Warnings: st.Warnings, Needs: st.Needs()}
+		Unmeetable: st.Unmeetable, OwnerBypass: bypass && !st.Approved() && !st.ScriptFailed, SoleOwnerFix: soleOwner,
+		UnknownPusher: st.UnknownPusher, Warnings: st.Warnings, Needs: st.Needs()}
 }

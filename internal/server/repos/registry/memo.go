@@ -192,6 +192,12 @@ func (s memoOrgMembers) ListByOrg(ctx context.Context, orgHandle string) []OrgMe
 	}, nil)
 }
 
+// ListByOrgChecked is not memoized: ListByOrg's memo keeps a failed read
+// as an empty list, which a caller that must fail closed cannot trust.
+func (s memoOrgMembers) ListByOrgChecked(ctx context.Context, orgHandle string) ([]OrgMember, error) {
+	return s.OrgMemberStore.ListByOrgChecked(ctx, orgHandle)
+}
+
 func (s memoOrgMembers) Upsert(ctx context.Context, m OrgMember) error {
 	defer reqmemo.Clear(ctx)
 	return s.OrgMemberStore.Upsert(ctx, m)

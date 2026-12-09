@@ -27,20 +27,21 @@ import (
 
 // factsApproval evaluates rv's approval for caller (nil: as automerge sees
 // it, with no owner bypass, which is what "approved" means on a chip).
-// orgMembers are the org members whose LGTM counts (orgApprovers);
-// prAuthors are the accounts of a PR-synced review's GitHub author
+// orgMembers are the org members whose LGTM counts (orgApproversChecked),
+// and membersErr their read's error, with which no one is the repo's only
+// owner (reviewpolicy.ApprovalInput.OrgMembersUnread); prAuthors are the accounts of a PR-synced review's GitHub author
 // (readPRAuthors), whose LGTM does not.
 // scripts runs a review's policy.star (factsScripts); nil runs none, so a
 // repo with a script reads every review as policy_unavailable. scriptFix:
 // the land rv is judged in changes policy.star
 // (reviewpolicy.ApprovalInput.ScriptFix).
 func factsApproval(rec *registry.Repo, facts *repoFacts, lgtm map[string]map[string]projection.LGTM,
-	resolve func(string) (string, string, bool), orgMembers []registry.OrgMember, prAuthors map[string][]string,
+	resolve func(string) (string, string, bool), orgMembers []registry.OrgMember, membersErr error, prAuthors map[string][]string,
 	scripts scriptsOf, rv *store.Review, caller *reviewpolicy.Approver, scriptFix bool) reviewpolicy.ApprovalStatus {
 	touches := facts != nil && facts.TouchesPolicy[rv.ReviewID]
 	fns := scripts.of(rv)
 	st, _ := reviewpolicy.EvaluateApprovals(facts.landingPolicy(), fns.Into(reviewpolicy.ApprovalInput{
-		Repo: rec, Review: rv, LGTMs: lgtm[rv.ReviewID], ResolveUser: resolve, OrgMembers: orgMembers,
+		Repo: rec, Review: rv, LGTMs: lgtm[rv.ReviewID], ResolveUser: resolve, OrgMembers: orgMembers, OrgMembersUnread: membersErr != nil,
 		PRAuthors:     prAuthors[rv.ReviewID],
 		TouchesPolicy: func() (bool, error) { return touches, nil },
 		ScriptFix:     scriptFix,
@@ -240,12 +241,23 @@ func (s *Server) reviewLoader(repo gitserver.RepoID) func(ctx context.Context, r
 
 // orgApprovers lists the members of the org that owns rec whose LGTM the
 // approval policy counts (reviewpolicy.OrgApprovers); nil for a personal
-// repo, or when the server has no org membership store.
+// repo, or when the server has no org membership store. A failed read is
+// logged and lists no one; whatever judges approvals uses
+// orgApproversChecked, so no one is taken for the repo's only owner.
 func (s *Server) orgApprovers(ctx context.Context, rec *registry.Repo) []registry.OrgMember {
-	if s.opts.OrgMembers == nil {
-		return nil
+	members, err := s.orgApproversChecked(ctx, rec)
+	if err != nil {
+		log.WarnContext(ctx, "approval policy: org members", "repo", rec.QualifiedName(), "err", err)
 	}
-	return reviewpolicy.OrgApprovers(ctx, rec, s.opts.OrgMembers.ListByOrg, s.opts.Users)
+	return members
+}
+
+// orgApproversChecked is orgApprovers with a failed read reported.
+func (s *Server) orgApproversChecked(ctx context.Context, rec *registry.Repo) ([]registry.OrgMember, error) {
+	if s.opts.OrgMembers == nil {
+		return nil, nil
+	}
+	return reviewpolicy.OrgApprovers(ctx, rec, s.opts.OrgMembers.ListByOrgChecked, s.opts.Users)
 }
 
 // repoHomeReviews is the repo home's review state from the git side: the
@@ -308,14 +320,17 @@ func (s *Server) repoHomeApprovals(ctx context.Context, rec *registry.Repo, fact
 	// The stacks' people in one read, for the approvals and the scripts'
 	// input both.
 	resolve := s.loadDashboardUsers(ctx, []*repoFacts{facts}, []map[string]map[string]projection.LGTM{states}).resolve
-	orgMembers := s.orgApprovers(ctx, rec)
+	orgMembers, membersErr := s.orgApproversChecked(ctx, rec)
+	if membersErr != nil {
+		log.WarnContext(ctx, "approval policy: org members", "repo", rec.QualifiedName(), "err", membersErr)
+	}
 	prAuthors := readPRAuthors(ctx, reviewpolicy.NewPRAuthors(s.opts.Users).WithReviews(s.reviewLoader(rec.RepoID())), facts)
 	scripts := factsScripts(ctx, facts, resolve, prAuthors, s.fullPolicyChange(ctx, rec.RepoID()), s.scriptChecks(ctx, rec))
 	primeFactsScripts(ctx, facts, scripts)
 	out := make(map[string]reviewpolicy.ApprovalStatus, len(ids))
 	for _, stack := range facts.Stacks {
 		for _, rv := range stack.Reviews {
-			out[rv.ReviewID] = factsApproval(rec, facts, states, resolve, orgMembers, prAuthors, scripts, rv, nil, false)
+			out[rv.ReviewID] = factsApproval(rec, facts, states, resolve, orgMembers, membersErr, prAuthors, scripts, rv, nil, false)
 		}
 	}
 	return out

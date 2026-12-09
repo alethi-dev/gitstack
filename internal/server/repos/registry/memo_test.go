@@ -155,7 +155,7 @@ func TestMemoizedDecoratorsSortEveryMethod(t *testing.T) {
 	memberMethods := sortedNames(
 		[]string{"MembershipsFor", "ListByOrg"},
 		[]string{"Upsert", "SeedOwner", "Insert", "SetRoleGuarded", "RemoveGuarded", "Remove", "RemoveGitHubSourced"},
-		[]string{"Get", "RemovalOnRecord", "OrgHandlesFor", "CountByOrg", "CountOwners", "GitHubSourced"},
+		[]string{"Get", "RemovalOnRecord", "OrgHandlesFor", "CountByOrg", "CountOwners", "GitHubSourced", "ListByOrgChecked"},
 	)
 	if got := methodsOf[OrgMemberStore](); !slices.Equal(got, memberMethods) {
 		t.Fatalf("OrgMemberStore's methods = %v; the memo sorts %v", got, memberMethods)

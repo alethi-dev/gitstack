@@ -101,6 +101,11 @@ type Approval struct {
 	// send them.
 	Unmeetable  bool `json:"unmeetable"`
 	OwnerBypass bool `json:"owner_bypass"`
+	// SoleOwnerFix: the review changes an owner-controlled file and lacks
+	// only another owner's LGTM, which the caller, the repo's only owner
+	// and its author, may land without. False from a server too old to
+	// send it.
+	SoleOwnerFix bool `json:"sole_owner_fix"`
 	// UnknownPusher: the review is a pull request's, and the server can't
 	// tell who pushed some of it, so no LGTM counts (Summary says so).
 	UnknownPusher bool `json:"unknown_pusher"`

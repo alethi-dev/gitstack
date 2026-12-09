@@ -140,13 +140,14 @@ func approvedBy(lgtms signalCount, a *reviewclient.Approval) bool {
 // not approved: who to ask for the LGTM it lacks, in the words a refused
 // gs submit uses. "" when no LGTM would approve it: a policy.star block,
 // a broken policy, a pull request whose pusher is unknown, or a review
-// only its author could approve. A server with no verdict (nil) counts one
+// only its author could approve, such as the only owner's change to the
+// policy (SoleOwnerFix), which they land themselves. A server with no verdict (nil) counts one
 // LGTM from a writer or owner.
 func approveHint(id string, a *reviewclient.Approval) string {
 	if a == nil {
 		return "ask a writer or owner to run gs review approve " + id
 	}
-	if a.Approved || a.Unmeetable || a.UnknownPusher {
+	if a.Approved || a.Unmeetable || a.UnknownPusher || a.SoleOwnerFix {
 		return ""
 	}
 	switch a.BlockedBy {
@@ -162,6 +163,13 @@ func approveHint(id string, a *reviewclient.Approval) string {
 		return "ask a repo owner to run gs review approve " + id
 	}
 	return ""
+}
+
+// soleOwnerLands reports whether the caller, the repo's only owner, can
+// land the review, their own change to an owner-controlled file, without
+// another owner's LGTM: the server says so.
+func soleOwnerLands(a *reviewclient.Approval) bool {
+	return a != nil && !a.Approved && a.SoleOwnerFix
 }
 
 // openStateTag is the coarse tag for views that deliberately do not fetch the
