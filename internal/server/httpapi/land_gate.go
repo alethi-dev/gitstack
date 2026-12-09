@@ -150,7 +150,7 @@ func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *u
 	// automerge, a system actor whose land still needs the approvals.
 	var lerr *landing.LandErr
 	if lander != nil {
-		lerr = validateLandPolicy(ctx, rec, lp, lander, ap)
+		lerr = validateLandPolicy(ctx, rec, lp, lander, plan.LanderAgent, ap)
 	} else {
 		lerr = automergeLandPolicy(ctx, rec, lp, ap)
 	}
@@ -177,8 +177,13 @@ func (s *Server) landPlanGate(ctx context.Context, rec *registry.Repo, lander *u
 	if len(plan.Reviews) > 0 {
 		script = ap.Scripts[plan.Reviews[0].Review.ReviewID]
 	}
-	if lerr := s.issueRequiredErr(ctx, rec, policyFile, script, lander, plan.Branch, plan.TargetReviewID); lerr != nil {
+	if lerr := s.issueRequiredErr(ctx, rec, policyFile, script, lander, plan.LanderAgent, plan.Branch, plan.TargetReviewID); lerr != nil {
 		return lerr
+	}
+	if plan.SkipChecks && plan.LanderAgent {
+		if lerr := agentSkipChecksErr(policyFile, script, plan.TargetReviewID); lerr != nil {
+			return lerr
+		}
 	}
 	if plan.SkipChecks {
 		return nil

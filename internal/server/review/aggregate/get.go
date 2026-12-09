@@ -99,6 +99,9 @@ func GetReview(
 	// viewers of one review never share a validator: a client that held
 	// one account's copy would otherwise 304 onto it as another.
 	caller := LookupCaller(ctx, deps, callerULID)
+	if caller.ULID != "" && deps.CallerAgent != nil {
+		caller.Agent = deps.CallerAgent(ctx)
+	}
 	// access is in the key: a grant, org role or org membership change
 	// moves no git state, so the snapshot ETag alone would keep serving the
 	// old capabilities and approval verdicts. The caller's admin flag and
@@ -578,7 +581,7 @@ func callerKey(c CallerUser) string {
 		return "caller:anonymous"
 	}
 	return "caller:" + c.ULID + "|admin:" + strconv.FormatBool(c.IsAdmin) +
-		"|gh:" + strconv.FormatInt(c.GitHubID, 10) + "," + c.GitHubLogin
+		"|gh:" + strconv.FormatInt(c.GitHubID, 10) + "," + c.GitHubLogin + "|agent:" + strconv.FormatBool(c.Agent)
 }
 
 // shownPatchset is the patchset an aggregate's comment placement is

@@ -304,6 +304,10 @@ type LandRequest struct {
 	// LanderULID is who lands; "" is automerge, the system lander, or,
 	// with AutoRevert, the auto-revert watcher.
 	LanderULID string
+	// LanderAgent: LanderULID lands with an agent's token (gs login
+	// --agent), which a policy.star with AGENTS_BYPASS = False holds to
+	// its rules.
+	LanderAgent bool
 	// AutoRevert marks the auto-revert watcher landing its own revert of a
 	// land that turned the base branch red (LanderULID ""). The app's land
 	// gate decides what that may skip. Only the watcher sets it; no API

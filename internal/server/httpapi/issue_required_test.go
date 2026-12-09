@@ -21,10 +21,10 @@ func TestIssueRequiredGate(t *testing.T) {
 	bob, _ := f.srv.users.ByHandle(ctx, "bob")
 	on := reviewpolicy.DefaultFile()
 	on.RequireFixes = true
-	if lerr := f.srv.issueRequiredErr(ctx, rec, reviewpolicy.File{}, nil, bob, "feat", "R1"); lerr != nil {
+	if lerr := f.srv.issueRequiredErr(ctx, rec, reviewpolicy.File{}, nil, bob, false, "feat", "R1"); lerr != nil {
 		t.Fatalf("off = %+v", lerr)
 	}
-	lerr := f.srv.issueRequiredErr(ctx, rec, on, nil, bob, "feat", "R1")
+	lerr := f.srv.issueRequiredErr(ctx, rec, on, nil, bob, false, "feat", "R1")
 	if lerr == nil || lerr.Code != CodeIssueRequired || lerr.Status != 409 {
 		t.Fatalf("no issue = %+v", lerr)
 	}
@@ -32,10 +32,10 @@ func TestIssueRequiredGate(t *testing.T) {
 		t.Fatal(code)
 	}
 	f.srv.issues.LinkFixes(ctx, *rec, "feat", []string{"I1"}, issues.Pusher{})
-	if lerr := f.srv.issueRequiredErr(ctx, rec, on, nil, bob, "feat", "R1"); lerr != nil {
+	if lerr := f.srv.issueRequiredErr(ctx, rec, on, nil, bob, false, "feat", "R1"); lerr != nil {
 		t.Fatalf("a stack naming I1 = %+v", lerr)
 	}
-	if lerr := f.srv.issueRequiredErr(ctx, rec, on, nil, bob, "other", "R2"); lerr == nil {
+	if lerr := f.srv.issueRequiredErr(ctx, rec, on, nil, bob, false, "other", "R2"); lerr == nil {
 		t.Fatal("another stack passed on feat's link")
 	}
 }
@@ -55,19 +55,19 @@ func TestIssueRequiredOwnerBypass(t *testing.T) {
 	owner := &users.User{ULID: rec.OwnerULID, Handle: "root"} // the owner, not as a site admin
 	on := reviewpolicy.DefaultFile()
 	on.RequireFixes = true
-	if lerr := f.srv.issueRequiredErr(ctx, rec, on, nil, owner, "feat", "R1"); lerr != nil {
+	if lerr := f.srv.issueRequiredErr(ctx, rec, on, nil, owner, false, "feat", "R1"); lerr != nil {
 		t.Fatalf("owner under the owner bypass = %+v, want a land", lerr)
 	}
-	if lerr := f.srv.issueRequiredErr(ctx, rec, on, nil, nil, "feat", "R1"); lerr == nil || lerr.Code != CodeIssueRequired {
+	if lerr := f.srv.issueRequiredErr(ctx, rec, on, nil, nil, false, "feat", "R1"); lerr == nil || lerr.Code != CodeIssueRequired {
 		t.Fatalf("automerge = %+v, want issue_required", lerr)
 	}
 	strict := reviewpolicy.FileFromConfig(map[string][]byte{policyscript.Path: []byte("def review(r):\n    return []\n")}, rec)
 	strict.RequireFixes = true
 	off := func() (policyscript.Result, error) { return policyscript.Result{OwnersBypass: new(bool)}, nil }
-	if lerr := f.srv.issueRequiredErr(ctx, rec, strict, off, owner, "feat", "R1"); lerr == nil || lerr.Code != CodeIssueRequired {
+	if lerr := f.srv.issueRequiredErr(ctx, rec, strict, off, owner, false, "feat", "R1"); lerr == nil || lerr.Code != CodeIssueRequired {
 		t.Fatalf("owner under OWNERS_BYPASS = False = %+v, want issue_required", lerr)
 	}
-	if lerr := f.srv.issueRequiredErr(ctx, rec, strict, off, root, "feat", "R1"); lerr != nil {
+	if lerr := f.srv.issueRequiredErr(ctx, rec, strict, off, root, false, "feat", "R1"); lerr != nil {
 		t.Fatalf("site admin = %+v, want a land", lerr)
 	}
 }

@@ -48,6 +48,9 @@ type Approver struct {
 	// (users.User.OrgMemberships): an owner or admin of the org that owns
 	// the repo owns it.
 	OrgRoles map[string]string
+	// Agent: the caller used an agent's token (gs login --agent), which a
+	// policy.star with AGENTS_BYPASS = False holds to the rules.
+	Agent bool
 }
 
 // ApproverOf is u as an Approver, nil for nil (signed out).
@@ -188,6 +191,10 @@ type ApprovalStatus struct {
 	// policy.star, or one that leaves OWNERS_BYPASS on); with it off,
 	// only a site admin can.
 	OwnersBypass bool
+	// AgentsBypass: the policy lets an owner's or site admin's agent
+	// token bypass as its account does (no policy.star, or one that
+	// leaves AGENTS_BYPASS on).
+	AgentsBypass bool
 	// Script: the verdict judged the File's policy.star.
 	Script bool
 	// Unmet lists what the review lacks under its policy.star, in Code
@@ -564,13 +571,13 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 		}
 	}
 	script := f.HasScript()
-	ownersBypass := true
+	ownersBypass, agentsBypass := true, true
 	var res policyscript.Result
 	if script {
 		var err error
 		switch res, err = in.runScript(); {
 		case err == nil:
-			ownersBypass = OwnersBypass(res)
+			ownersBypass, agentsBypass = OwnersBypass(res), AgentsBypass(res)
 		case isCanceled(err) || errors.Is(err, errNoScriptResult) || errors.Is(err, ErrChangeUnavailable) || errors.Is(err, policyscript.ErrUnavailable):
 			return ApprovalStatus{Code: CodePolicyUnavailable}, nil
 		case !callerIsOwner || !in.ScriptFix || ContributorReview(in.Review):
@@ -581,8 +588,8 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 			script = false
 		}
 	}
-	bypass := callerIsOwner && (ownersBypass || caller.IsAdmin)
-	st := ApprovalStatus{OwnersBypass: ownersBypass}
+	bypass := callerIsOwner && (ownersBypass || caller.IsAdmin) && (!caller.Agent || agentsBypass)
+	st := ApprovalStatus{OwnersBypass: ownersBypass, AgentsBypass: agentsBypass}
 	authors := ReviewAuthors(in.Review, in.PRAuthors)
 	// With a pusher GitStack can't name, any approver may be it: no LGTM
 	// counts, so no requested reviewer is waited on, and no one is left
@@ -609,7 +616,9 @@ func EvaluateApprovals(f File, in ApprovalInput, caller *Approver) (ApprovalStat
 			st.Unmet = append(st.Unmet, selfCheck(err))
 		}
 	}
-	soleOwner := soleOwnerFix(in, caller, authors)
+	// The waiver is an owner's, so an agent token loses it with the owner
+	// bypass under AGENTS_BYPASS = False.
+	soleOwner := soleOwnerFix(in, caller, authors) && (!caller.Agent || agentsBypass)
 	if script {
 		return judgeScript(st, in, res, authors, soleOwner)
 	}
@@ -659,20 +668,22 @@ func ContributorReview(rev *store.Review) bool {
 // which let them). Never when the policy could not be read, nor for a nil
 // caller (automerge). script is a review's policy.star run under f
 // (ApprovalInput.Script; any review's run gives the same OWNERS_BYPASS),
-// called only for an owner who is not a site admin under a script in
-// force; nil there, or a run that fails, is no bypass.
+// called only for an owner who is not a site admin (or one using an
+// agent's token) under a script in force; nil there, or a run that
+// fails, is no bypass. An agent's token (caller.Agent) bypasses only
+// when the script leaves AGENTS_BYPASS on.
 func Bypasses(f File, rec *registry.Repo, caller *Approver, script func() (policyscript.Result, error)) bool {
 	if f.Unavailable != nil || !caller.owns(rec) {
 		return false
 	}
-	if caller.IsAdmin || !f.HasScript() {
+	if !f.HasScript() || (caller.IsAdmin && !caller.Agent) {
 		return true
 	}
 	if script == nil {
 		return false
 	}
 	res, err := script()
-	return err == nil && OwnersBypass(res)
+	return err == nil && (caller.IsAdmin || OwnersBypass(res)) && (!caller.Agent || AgentsBypass(res))
 }
 
 // counts reports whether the policy counts ulid's LGTM on in.Repo: a

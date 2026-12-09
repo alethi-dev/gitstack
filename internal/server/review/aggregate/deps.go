@@ -46,6 +46,11 @@ type Deps struct {
 	// staleness — the same accepted class as repo-visibility flips.
 	OrgMembershipsFor func(ctx context.Context, userULID string) map[string]string
 
+	// CallerAgent reports whether the request's caller used an agent's
+	// token (CallerUser.Agent). Nil reads every caller as a person, as a
+	// browser session always is.
+	CallerAgent func(ctx context.Context) bool
+
 	// OrgMembersOf lists an org's members (the org membership store's
 	// ListByOrgChecked), so the approval policy counts their LGTMs on the
 	// org's repos (reviewpolicy.OrgApprovers). A failed read is an error.
@@ -236,6 +241,9 @@ type CallerUser struct {
 	// review their own pull request.
 	GitHubID    int64
 	GitHubLogin string
+	// Agent: the caller used an agent's token (gs login --agent), which a
+	// policy.star with AGENTS_BYPASS = False holds to its rules.
+	Agent bool
 }
 
 // LookupCaller fetches the CallerUser for ulid via deps.Users. Returns the

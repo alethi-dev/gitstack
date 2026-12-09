@@ -183,6 +183,7 @@ func (s *Server) landThroughEngine(w http.ResponseWriter, r *http.Request, a lan
 		MergeKind:       a.mergeKind,
 		Message:         a.message,
 		LanderULID:      lander.ULID,
+		LanderAgent:     AgentToken(r.Context()),
 		SkipChecks:      a.skipChecks,
 		DefaultBranch:   repoRec.BaseBranch(),
 		ReviewURLPrefix: s.reviewURLPrefix(repoRec),
@@ -381,6 +382,22 @@ func canSkipChecks(rec *registry.Repo, caller *users.User) bool {
 	return caller != nil && reviewpolicy.IsRepoOwner(rec, caller)
 }
 
+// codeAgentCannotSkipChecks refuses skip_checks from an agent's token
+// when the base's policy.star sets AGENTS_BYPASS = False.
+const codeAgentCannotSkipChecks = "agent_cannot_skip_checks"
+
+// agentSkipChecksErr is the refusal of an agent token's skip_checks under
+// file (script: a landing review's policy.star run), nil when the policy
+// lets agents skip checks (reviewpolicy.AgentsMaySkipChecks).
+func agentSkipChecksErr(file reviewpolicy.File, script func() (policyscript.Result, error), reviewID string) *landing.LandErr {
+	if reviewpolicy.AgentsMaySkipChecks(file, script) {
+		return nil
+	}
+	return &landing.LandErr{Status: 403, Code: codeAgentCannotSkipChecks,
+		Msg:     "the landing policy sets AGENTS_BYPASS = False, so an agent's token can't skip required checks",
+		Details: map[string]any{"review_id": reviewID, "required_action": "ask a repo owner to land it"}}
+}
+
 // landApprovals is what the approval rule needs beyond the plan: the
 // landing policy read from the base branch, a resolver for requested
 // reviewers stored as handles, the org members whose LGTM counts
@@ -429,11 +446,13 @@ func landFixesScript(reviews []gitserver.LandingReview) bool {
 	return false
 }
 
-func validateLandPolicy(ctx context.Context, repoRec *registry.Repo, plan *landing.Plan, caller *users.User, ap landApprovals) *landing.LandErr {
+// validateLandPolicy is the approval rule for caller's land, agent when
+// they land with an agent's token.
+func validateLandPolicy(ctx context.Context, repoRec *registry.Repo, plan *landing.Plan, caller *users.User, agent bool, ap landApprovals) *landing.LandErr {
 	if repoRec == nil || plan == nil || caller == nil || !authz.CanWrite(caller, repoRec) {
 		return &landing.LandErr{Status: 403, Code: "forbidden", Msg: "write access required to land reviews"}
 	}
-	approver := reviewpolicy.ApproverOf(caller)
+	approver := reviewpolicy.AgentApproverOf(caller, agent)
 	for _, rev := range plan.Landing {
 		if !reviewpolicy.CanLandReview(repoRec, rev, caller, authz.CanWrite(caller, repoRec)) {
 			return &landing.LandErr{Status: 403, Code: "forbidden", Msg: "writers may only land their own reviews",

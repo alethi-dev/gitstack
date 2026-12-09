@@ -25,6 +25,7 @@ func (s *Server) depsForRequest() aggregate.Deps {
 		IntegrationLabel: s.integrationLabel,
 		ReviewChecks:     s.ScriptCheckReader,
 		ChecksVersion:    s.reviewChecksVersion,
+		CallerAgent:      AgentToken,
 	}
 	if s.orgMembers != nil {
 		deps.OrgMembershipsFor = s.orgMembers.MembershipsFor

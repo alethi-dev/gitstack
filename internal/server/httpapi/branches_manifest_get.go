@@ -273,7 +273,7 @@ func callerApprover(r *http.Request) *reviewpolicy.Approver {
 	if u == nil {
 		return nil
 	}
-	return reviewpolicy.ApproverOf(u)
+	return reviewpolicy.AgentApproverOf(u, AgentToken(r.Context()))
 }
 
 // orgApprovers lists the members of the org that owns repoRec whose LGTM

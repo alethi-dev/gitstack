@@ -301,10 +301,11 @@ func computeCapabilities(
 	var approval approvalFunc
 	if hasRepo {
 		policyFile := reviewPolicyFile(deps, rec)
-		approver := reviewpolicy.ApproverOf(callerUser)
+		approver := reviewpolicy.AgentApproverOf(callerUser, caller.Agent)
 		if canWrite && statusOpen && callerIsOwner {
-			c.CanBypassApprovals = reviewpolicy.Bypasses(policyFile, rec, approver, scriptFuncsOf(ctx, deps, policyFile, rev).Script)
-			c.CanSkipChecks = true
+			script := scriptFuncsOf(ctx, deps, policyFile, rev).Script
+			c.CanBypassApprovals = reviewpolicy.Bypasses(policyFile, rec, approver, script)
+			c.CanSkipChecks = !caller.Agent || reviewpolicy.AgentsMaySkipChecks(policyFile, script)
 		}
 		resolve := deps.resolveUser(ctx)
 		orgMembers, membersErr := deps.orgMembers(ctx, rec)

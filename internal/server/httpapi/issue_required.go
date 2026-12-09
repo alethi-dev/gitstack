@@ -40,12 +40,13 @@ func (s *Server) stackNamesIssue(ctx context.Context, rec *registry.Repo, branch
 // issueRequiredErr is the land gate's issue rule: nil when the policy does
 // not ask, the stack on branch names an issue, or lander may land past the
 // policy (reviewpolicy.Bypasses, with script a landing review's policy.star
-// run; nil lander for automerge, which never does).
-func (s *Server) issueRequiredErr(ctx context.Context, rec *registry.Repo, file reviewpolicy.File, script func() (policyscript.Result, error), lander *users.User, branch, targetID string) *landing.LandErr {
+// run; nil lander for automerge, which never does; agent when the lander
+// uses an agent's token).
+func (s *Server) issueRequiredErr(ctx context.Context, rec *registry.Repo, file reviewpolicy.File, script func() (policyscript.Result, error), lander *users.User, agent bool, branch, targetID string) *landing.LandErr {
 	if !file.RequireFixes {
 		return nil
 	}
-	if lander != nil && reviewpolicy.Bypasses(file, rec, reviewpolicy.ApproverOf(lander), script) {
+	if lander != nil && reviewpolicy.Bypasses(file, rec, reviewpolicy.AgentApproverOf(lander, agent), script) {
 		return nil
 	}
 	ok, err := s.stackNamesIssue(ctx, rec, branch)

@@ -203,7 +203,8 @@ const (
 )
 
 // LandPlan is a land as ApproveLand decides on it. At LandStarting only
-// Repo, Branch, TargetReviewID, LanderULID and SkipChecks are set.
+// Repo, Branch, TargetReviewID, LanderULID, LanderAgent and SkipChecks
+// are set.
 type LandPlan struct {
 	Stage          LandStage
 	Repo           RepoID
@@ -215,8 +216,10 @@ type LandPlan struct {
 	// LanderULID is "" for automerge and for the auto-revert watcher
 	// (AutoRevert).
 	LanderULID string
-	AutoRevert bool
-	SkipChecks bool
+	// LanderAgent is LandRequest.LanderAgent.
+	LanderAgent bool
+	AutoRevert  bool
+	SkipChecks  bool
 	// Reviews are the reviews landing, bottom first; Uppers the open
 	// reviews above them.
 	Reviews []LandingReview

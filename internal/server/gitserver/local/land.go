@@ -133,6 +133,7 @@ func (st *Stacks) Land(ctx context.Context, req gitserver.LandRequest) (out gits
 		Branch:         req.Branch,
 		TargetReviewID: targetID,
 		LanderULID:     req.LanderULID,
+		LanderAgent:    req.LanderAgent,
 		AutoRevert:     req.AutoRevert,
 		SkipChecks:     req.SkipChecks,
 	}
@@ -429,6 +430,7 @@ func (st *Stacks) landFacts(ctx context.Context, req gitserver.LandRequest, h *s
 		BaseSHA:        plan.BaseSnapshot,
 		MergeKind:      req.MergeKind,
 		LanderULID:     req.LanderULID,
+		LanderAgent:    req.LanderAgent,
 		AutoRevert:     req.AutoRevert,
 		SkipChecks:     req.SkipChecks,
 		Config:         gitserver.ConfigFiles{},
