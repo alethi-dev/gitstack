@@ -24,13 +24,14 @@ Sign in to GitStack through a browser handshake and store a session token
 locally.
 
 ```bash
-gs login [--server <url>] [--device-name <label>]
+gs login [--server <url>] [--device-name <label>] [--agent]
 ```
 
 | Flag | Description |
 | --- | --- |
 | `--server <url>` | GitStack endpoint. Defaults to `https://gitstack.sh`, the hosted service, and that is the value you want. The flag exists for testing gs against a development build. |
 | `--device-name <label>` | Label for this device in your account. Defaults to the machine hostname. |
+| `--agent` | Mint an agent token for a coding agent. Pushes and LGTMs made with it count as an agent's, which `.gitstack/policy.star` can tell apart (`by = HUMANS`, `by = AGENTS`). |
 
 `gs login` prints a code and a URL, opens the URL in your browser, and waits
 for you to approve the device there. The page asks for the code from your
@@ -50,6 +51,18 @@ gs whoami
 > If gs cannot open a browser (no desktop session over SSH), it prints the URL
 > and keeps polling. Open the URL on any device. The handshake waits up to ten
 > minutes before it gives up.
+
+To give a coding agent its own token, sign it in to a profile of its own and
+select that profile wherever the agent runs, with `--profile agent` or
+`GS_PROFILE=agent`:
+
+```bash
+gs login --agent --profile agent
+```
+
+Run it outside any clone. Inside a clone of the same server, `gs login` pins
+that repository to the profile it just signed in, so every gs command you run
+there afterwards acts as the agent. `gs auth use <name> --repo` changes the pin.
 
 ## gs logout
 
