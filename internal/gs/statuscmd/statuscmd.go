@@ -19,6 +19,7 @@ import (
 type view struct {
 	Banner         string // pre-rendered "! ...\n  next: ...\n"; empty when clean
 	Branch         string
+	DetachedAt     string // short HEAD commit, when no branch is known (a paused operation)
 	ReviewID       string
 	ReviewTotal    int
 	NoReviews      bool
@@ -45,6 +46,9 @@ func renderStatus(r *render.Renderer, v view) string {
 	}
 
 	parts := []string{"on " + r.Bold(v.Branch)}
+	if v.Branch == "" && v.DetachedAt != "" {
+		parts = []string{"detached at " + r.Bold(v.DetachedAt)}
+	}
 	switch {
 	case v.NoCommits:
 		parts = append(parts, r.Dim("no commits yet"))
@@ -103,16 +107,36 @@ func collect(ctx context.Context, workdir string) (view, error) {
 	if b, err := exec.CommandContext(ctx, "git", "-C", workdir, "symbolic-ref", "--quiet", "--short", "HEAD").Output(); err == nil {
 		v.Branch = strings.TrimSpace(string(b))
 	} else {
-		if b, err := manifest.LoadLastBranch(workdir); err == nil {
-			v.Branch = b
+		// A rebase paused on a conflict detaches HEAD; the paused
+		// operation's state names its branch.
+		if st, err := gsstate.Read(workdir); err == nil {
+			v.Branch = st.PausedBranch()
+		}
+		if v.Branch == "" {
+			if b, err := manifest.LoadLastBranch(workdir); err == nil {
+				v.Branch = b
+			}
 		}
 		// A bisect detaches HEAD; it records the branch it started on.
 		if start, ok := gsstate.BisectStart(workdir); ok && v.Branch == "" {
 			v.Branch = start
 		}
 	}
+
+	if rs, derr := repostate.Detect(ctx, repostate.Opts{Workdir: workdir, SkipServer: true}); derr == nil {
+		if recErr := rs.MustBeClean(); recErr != nil {
+			v.Banner = "! " + recErr.Error() + "\n"
+		}
+	}
 	if v.Branch == "" {
-		return v, fmt.Errorf("not on a branch and no recorded gs checkout")
+		// With a banner to show, the detached commit is enough to say
+		// where HEAD is; without one there is nothing to report.
+		if v.Banner == "" {
+			return v, fmt.Errorf("not on a branch and no recorded gs checkout")
+		}
+		if out, err := exec.CommandContext(ctx, "git", "-C", workdir, "rev-parse", "--short", "HEAD").Output(); err == nil {
+			v.DetachedAt = strings.TrimSpace(string(out))
+		}
 	}
 
 	headSHA, err := exec.CommandContext(ctx, "git", "-C", workdir, "rev-parse", "HEAD").Output()
@@ -137,12 +161,6 @@ func collect(ctx context.Context, workdir string) (view, error) {
 				v.ReviewID = row.ReviewID
 				break
 			}
-		}
-	}
-
-	if rs, derr := repostate.Detect(ctx, repostate.Opts{Workdir: workdir, SkipServer: true}); derr == nil {
-		if recErr := rs.MustBeClean(); recErr != nil {
-			v.Banner = "! " + recErr.Error() + "\n"
 		}
 	}
 

@@ -157,6 +157,21 @@ type State struct {
 	Pick *PickSnapshot `json:"pick,omitempty"`
 }
 
+// PausedBranch returns the branch the paused operation is working on, ""
+// when the state records none. A rebase paused on a conflict detaches HEAD,
+// so this is where gs status learns the branch.
+func (s *State) PausedBranch() string {
+	switch {
+	case s == nil:
+		return ""
+	case s.Pick != nil && s.Pick.Branch != "":
+		return s.Pick.Branch
+	case s.Revert != nil && s.Revert.RevertBranch != "":
+		return s.Revert.RevertBranch
+	}
+	return s.BranchName
+}
+
 func ResolveGitDir(cwd string) (string, error) {
 	cmd := exec.Command("git", "-C", cwd, "rev-parse", "--git-dir")
 	out, err := cmd.Output()

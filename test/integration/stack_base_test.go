@@ -246,6 +246,10 @@ func TestRetargetConflictSyncKeepsTrunkOut(t *testing.T) {
 	if err == nil || !strings.Contains(out, "gs sync --continue") {
 		t.Fatalf("gs sync did not pause on the conflict: err=%v\n%s", err, out)
 	}
+	// The paused sync left HEAD detached; gs status still prints its banner.
+	if st := mustGS(t, clone, "status"); !strings.Contains(st, "! sync in progress") || !strings.Contains(st, "next: gs sync --continue") || !strings.Contains(st, "on feat") {
+		t.Errorf("gs status during the paused sync:\n%s", st)
+	}
 	writeFile(t, clone, "conflict.txt", "resolved\n")
 	mustGS(t, clone, "add", "conflict.txt")
 	mustGS(t, clone, "sync", "--continue")
