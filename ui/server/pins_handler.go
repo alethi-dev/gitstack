@@ -88,7 +88,7 @@ func (s *Server) handleNamespacePins(w http.ResponseWriter, r *http.Request) {
 // savedPinnedSection re-renders the owner's section after a save: their
 // pinnable repos' facts, and the open stacks of just the pinned ones.
 func (s *Server) savedPinnedSection(ctx context.Context, viewer *users.User, home, pinned []registry.Repo, now time.Time) views.PinnedSection {
-	entries := s.dashboardRepoEntries(ctx, home, s.dashboardNamespaces(ctx, viewer))
+	entries := s.dashboardRepoEntries(ctx, viewer, home, s.dashboardNamespaces(ctx, viewer))
 	ev := s.evaluateDashboard(ctx, viewer, pinned)
 	return s.ownerPinnedSection(ctx, viewer.Handle, entries, ev.Stacks, false, now)
 }

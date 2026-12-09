@@ -108,10 +108,13 @@ type DashboardRepoRow struct {
 	// Contributor: the viewer has a lane on this repo, which is none of
 	// theirs; the row says so with a Contributor pill.
 	Contributor bool
-	Namespace   string
-	Name        string
-	URL         string
-	Visibility  string
+	// Collaborator: the repo is in someone else's namespace and grants the
+	// viewer a role there; the row says so with a Collaborator pill.
+	Collaborator bool
+	Namespace    string
+	Name         string
+	URL          string
+	Visibility   string
 	// Archived shows the archived tag.
 	Archived bool
 	// GitHubURL is the linked GitHub repository's web URL, "" when the repo

@@ -181,7 +181,7 @@ func (s *Server) handleDashboardRepoRows(w http.ResponseWriter, r *http.Request)
 	}
 	now := time.Now()
 	list := views.DashboardRepoList{}
-	for _, e := range s.dashboardRepoEntries(ctx, recs, namespaces) {
+	for _, e := range s.dashboardRepoEntries(ctx, viewer, recs, namespaces) {
 		list.Rows = append(list.Rows, dashboardRepoRow(e, now))
 	}
 	if len(list.Rows) > 0 {

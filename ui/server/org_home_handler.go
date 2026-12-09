@@ -59,7 +59,7 @@ func buildOrgRepoList(base string, org dashboardNamespace, entries []dashboardRe
 
 // orgRepoList assembles an org home's repo table page for viewer.
 func (s *Server) orgRepoList(ctx context.Context, org dashboardNamespace, repos []registry.Repo, q dashboardRepoQuery, canManage bool) views.DashboardRepoList {
-	entries := s.dashboardRepoEntries(ctx, repos, []dashboardNamespace{org})
+	entries := s.dashboardRepoEntries(ctx, nil, repos, []dashboardNamespace{org})
 	return buildOrgRepoList("/"+url.PathEscape(org.Handle), org, entries, q, canManage, time.Now())
 }
 

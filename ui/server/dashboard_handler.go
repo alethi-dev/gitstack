@@ -36,7 +36,7 @@ func (s *Server) serveDashboard(w http.ResponseWriter, r *http.Request, viewer *
 	base := "/" + url.PathEscape(viewer.Handle)
 	namespaces := s.dashboardNamespaces(ctx, viewer)
 	home := dashboardWorkRepos(all, viewer, namespaces, s.contributedRepos(ctx, all, viewer))
-	entries := s.dashboardRepoEntries(ctx, home, namespaces)
+	entries := s.dashboardRepoEntries(ctx, viewer, home, namespaces)
 	q := parseDashboardRepoQuery(r.URL.Query())
 	q.View = views.DashboardViewRepos
 	q.PerPage = dashboardPageSize(r, views.DashboardRepoRowPx)

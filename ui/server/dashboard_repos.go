@@ -171,13 +171,15 @@ func dashboardViewer(viewer *users.User) *users.User {
 // dashboardRepoEntry is one repo the table can list, with its namespace and
 // last push time. Stars is the count the row shows (githubRepoStars). Facts
 // are the repo's cached facts the push time came from, nil when they could
-// not be read.
+// not be read. Collaborator marks a repo outside the viewer's namespaces
+// that grants them a role (or names them owner).
 type dashboardRepoEntry struct {
-	Rec      registry.Repo
-	NS       dashboardNamespace
-	LastPush time.Time
-	Stars    int
-	Facts    *repoFacts
+	Rec          registry.Repo
+	NS           dashboardNamespace
+	LastPush     time.Time
+	Stars        int
+	Facts        *repoFacts
+	Collaborator bool
 }
 
 // dashboardHomeRepos returns every repo the viewer works in, in the order
@@ -206,8 +208,9 @@ func dashboardHomeRepos(all []registry.Repo, viewer *users.User, namespaces []da
 }
 
 // dashboardRepoEntries pairs each home repo with its namespace and cached
-// last push time.
-func (s *Server) dashboardRepoEntries(ctx context.Context, home []registry.Repo, namespaces []dashboardNamespace) []dashboardRepoEntry {
+// last push time, and marks the ones viewer (nil for none) holds by grant
+// outside their namespaces.
+func (s *Server) dashboardRepoEntries(ctx context.Context, viewer *users.User, home []registry.Repo, namespaces []dashboardNamespace) []dashboardRepoEntry {
 	byHandle := map[string]dashboardNamespace{}
 	for _, ns := range namespaces {
 		byHandle[ns.Handle] = ns
@@ -216,6 +219,9 @@ func (s *Server) dashboardRepoEntries(ctx context.Context, home []registry.Repo,
 	entries := make([]dashboardRepoEntry, 0, len(home))
 	for _, rec := range home {
 		e := dashboardRepoEntry{Rec: rec, NS: byHandle[rec.Namespace], Stars: githubRepoStars(rec.GitHubLink)}
+		if e.NS.Handle == "" && viewer != nil {
+			e.Collaborator = rec.OwnerULID == viewer.ULID || rec.GrantRole(viewer.ULID) != ""
+		}
 		if f := facts[rec.QualifiedName()]; f != nil {
 			e.LastPush, e.Facts = f.LastPush, f
 		}
@@ -352,19 +358,20 @@ func buildDashboardRepoList(base string, namespaces []dashboardNamespace, entrie
 // and checks (dashboardTableStacks).
 func dashboardRepoRow(e dashboardRepoEntry, now time.Time) views.DashboardRepoRow {
 	row := views.DashboardRepoRow{
-		// A repo outside the viewer's namespaces is one they have a
-		// lane on (contributedRepos).
-		Contributor: e.NS.Handle == "",
-		Namespace:   e.Rec.Namespace,
-		Name:        e.Rec.Name,
-		URL:         "/" + e.Rec.Namespace + "/" + e.Rec.Name,
-		Visibility:  string(e.Rec.Visibility),
-		Archived:    e.Rec.Archived(),
-		GitHubURL:   githubRepoWebURL(e.Rec.GitHubLink),
-		GitHubStars: e.Stars,
-		Tint:        e.NS.Tint,
-		AvatarURL:   e.NS.AvatarURL,
-		IconURL:     views.RepoIconURL(e.Rec.Namespace, e.Rec.Name, e.Rec.IconVersion),
+		// A repo outside the viewer's namespaces either grants them a
+		// role or is one they have a lane on (contributedRepos).
+		Collaborator: e.Collaborator,
+		Contributor:  e.NS.Handle == "" && !e.Collaborator,
+		Namespace:    e.Rec.Namespace,
+		Name:         e.Rec.Name,
+		URL:          "/" + e.Rec.Namespace + "/" + e.Rec.Name,
+		Visibility:   string(e.Rec.Visibility),
+		Archived:     e.Rec.Archived(),
+		GitHubURL:    githubRepoWebURL(e.Rec.GitHubLink),
+		GitHubStars:  e.Stars,
+		Tint:         e.NS.Tint,
+		AvatarURL:    e.NS.AvatarURL,
+		IconURL:      views.RepoIconURL(e.Rec.Namespace, e.Rec.Name, e.Rec.IconVersion),
 	}
 	if !e.LastPush.IsZero() {
 		row.LastPush = agoLabel(e.LastPush, now)
@@ -439,7 +446,7 @@ func agoLabel(t, now time.Time) string {
 func (s *Server) dashboardRepoList(ctx context.Context, viewer *users.User, all []registry.Repo, q dashboardRepoQuery) views.DashboardRepoList {
 	namespaces := s.dashboardNamespaces(ctx, viewer)
 	home := dashboardWorkRepos(all, viewer, namespaces, s.contributedRepos(ctx, all, viewer))
-	entries := s.dashboardRepoEntries(ctx, home, namespaces)
+	entries := s.dashboardRepoEntries(ctx, viewer, home, namespaces)
 	list := buildDashboardRepoList("/"+url.PathEscape(viewer.Handle), namespaces, entries, q, time.Now())
 	s.dashboardTableStacks(ctx, viewer, &list, home)
 	liveDashboardRepos(&list)

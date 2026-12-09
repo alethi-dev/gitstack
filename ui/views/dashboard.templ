@@ -606,7 +606,10 @@ templ dashboardRepoRow(row DashboardRepoRow, oob bool) {
 				<span class="text-console-ink-50 max-console:sr-only">{ row.Namespace + "/" }</span><span class="font-semibold text-console-ink-95 group-hover/repo:text-console-blue">{ row.Name }</span>
 			</a>
 			if row.Contributor {
-				<span class="flex-none inline-flex items-center h-[18px] px-[6px] rounded-[3px] border border-console-line-strong bg-console-bg-2 text-console-ink-65 font-console-mono text-[10px] leading-none whitespace-nowrap" data-dashboard-contributor>Contributor</span>
+				@dashRepoRelation("Contributor", templ.Attributes{"data-dashboard-contributor": true})
+			}
+			if row.Collaborator {
+				@dashRepoRelation("Collaborator", templ.Attributes{"data-dashboard-collaborator": true})
 			}
 			if row.Archived {
 				<span class="flex-none inline-flex items-center h-[18px] px-[6px] rounded-[3px] border border-console-amber/40 text-console-amber font-console-mono text-[10px] leading-none whitespace-nowrap" data-dashboard-archived>archived</span>
@@ -655,6 +658,12 @@ templ dashboardRepoRow(row DashboardRepoRow, oob bool) {
 		<span class="text-right text-console-ink-50 font-console-mono text-[11px] leading-[22px] whitespace-nowrap" title={ row.LastPushTitle }>{ row.LastPush }</span>
 		@dashRowChevron()
 	</div>
+}
+
+// dashRepoRelation is a row's tag for a repo in someone else's namespace:
+// what puts it on the viewer's table.
+templ dashRepoRelation(label string, attrs templ.Attributes) {
+	<span class="flex-none inline-flex items-center h-[18px] px-[6px] rounded-[3px] border border-console-line-strong bg-console-bg-2 text-console-ink-65 font-console-mono text-[10px] leading-none whitespace-nowrap" { attrs... }>{ label }</span>
 }
 
 // DashboardRepoRows is a live redraw's fragment: each named Repositories
