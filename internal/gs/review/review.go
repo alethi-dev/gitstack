@@ -49,6 +49,7 @@ type Options struct {
 	Submit       bool
 	CI           bool // run CI on a review's tip (gs review ci)
 	ChecksRun    bool // start the required checks on a review's tip (gs checks run)
+	ChecksRerun  bool // rerun the checks that failed or errored on a review's tip (gs checks rerun)
 	Stack        bool // when combined with Submit, Rebase or LGTM
 	Abandon      bool
 	Rebase       bool
@@ -165,6 +166,8 @@ func Run(ctx context.Context, cfg *config.Config, opts Options) error {
 		return runCI(ctx, c, opts)
 	case opts.ChecksRun:
 		return runChecksRun(ctx, c, opts)
+	case opts.ChecksRerun:
+		return runChecksRerun(ctx, c, opts)
 	case opts.Abandon:
 		return runAbandon(ctx, c, opts)
 	case opts.Rebase:

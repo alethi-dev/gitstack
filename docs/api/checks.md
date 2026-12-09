@@ -180,7 +180,8 @@ manual run, the mirror, a fork) shows among `optional` and gates nothing.
 its builder again, on the same target with the same labels: a check of
 the review that errored, failed, or stopped without a verdict. With no
 check, `POST .../reviews/{id}/checks/rerun` sends every check that
-errored, advisory ones aside. `?builder=<name>` reruns only that builder's
+errored, advisory ones aside, and with `?failing=1` (`gs checks rerun`)
+every check that failed too. `?builder=<name>` reruns only that builder's
 row of the named check, such as an advisory check that shares its name
 with the base's. Anyone who may push to the stack may rerun, and on a
 contributor's lane or a fork's pull request only while a writer's CI
@@ -192,7 +193,7 @@ approval stands on the review or one above it.
 
 | code             | status | when |
 |------------------|--------|------|
-| `not_rerunnable` | 409    | Nothing matches: the check has no finished run on the review's tip, or none errored. |
+| `not_rerunnable` | 409    | Nothing matches: the check has no finished run on the review's tip, or none errored (none failed or errored, with `?failing=1`). |
 | `check_request`  | 409    | The builder refused the request (it is broken or gone). |
 | `not_open`       | 409    | The review is not open. |
 | `lane_ci`        | 409    | A contributor's lane with no standing CI approval on its tip: a writer approves it with `gs review ci`. |

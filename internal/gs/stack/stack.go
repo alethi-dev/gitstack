@@ -600,7 +600,7 @@ func computeNextHint(rows []reviewRow, branchPending, checksDispatch bool) strin
 	// above them: a failure anywhere comes first, then checks still
 	// running, and only then checks no one has started.
 	if id := lowestWithChecks(rows, "failure"); id != "" {
-		return "gs checks " + id + "  (see what failed; fix and push, or rerun if flaky)"
+		return "gs checks " + id + "  (see what failed; fix and push, or gs checks rerun " + id + " if flaky)"
 	}
 	if lowestWithChecks(rows, "pending") != "" {
 		return "wait for checks"

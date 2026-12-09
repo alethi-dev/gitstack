@@ -71,7 +71,7 @@ func stackReadyLineAction(ctx context.Context, c *cli.Command, ready bool) error
 		if id, err = reviewid.ParseID(c.Args().First()); err != nil {
 			return err
 		}
-	} else if id, err = topReviewID(wd); err != nil {
+	} else if id, err = topReviewID(wd, "gs stack ready [r<n>]"); err != nil {
 		return fmt.Errorf("usage: gs stack ready [r<n>] (no current branch stack; pass a review id)")
 	}
 	line, err := reviewclient.SetReadyLine(ctx, reviewclient.New(cfg), repo, id, ready)

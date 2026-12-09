@@ -42,8 +42,41 @@ func runChecksRun(ctx context.Context, c *client, opts Options) error {
 	case out.AlreadyStarted:
 		verb = "checks already started on"
 	}
-	fmt.Fprintf(opts.Stdout, "%s %s (%s)%s\n", r.OK(verb), r.ID(render.SafeLine(out.ReviewID)), render.SafeLine(shortSHA(out.TipSHA)), when)
-	fmt.Fprintf(opts.Stdout, "next: gs submit %s   (waits for the checks, then lands)\n", render.SafeLine(out.ReviewID))
+	id := render.SafeLine(out.ReviewID)
+	fmt.Fprintf(opts.Stdout, "%s %s (%s)%s\n", r.OK(verb), r.ID(id), render.SafeLine(shortSHA(out.TipSHA)), when)
+	fmt.Fprintf(opts.Stdout, "next: gs submit %s   (waits for the checks, then lands)\n", id)
+	if out.AlreadyStarted {
+		fmt.Fprintf(opts.Stdout, "  or: gs checks rerun %s   (if they failed)\n", id)
+	}
+	return nil
+}
+
+// checksRerunResponse mirrors POST /reviews/{id}/checks/rerun (server
+// source: internal/server/httpapi/reviews_checks_rerun.go).
+type checksRerunResponse struct {
+	ReviewID string `json:"review_id"`
+	Reruns   []struct {
+		Check   string `json:"check"`
+		Builder string `json:"builder"`
+	} `json:"reruns"`
+}
+
+// runChecksRerun asks the server to send the review's required checks
+// that failed or errored on its tip to their builders again, on the same
+// commit.
+func runChecksRerun(ctx context.Context, c *client, opts Options) error {
+	var out checksRerunResponse
+	if err := c.do(ctx, "POST", "/repos/"+opts.RepoName+"/reviews/"+opts.ReviewID+"/checks/rerun?failing=1", map[string]any{}, &out); err != nil {
+		return err
+	}
+	names := make([]string, len(out.Reruns))
+	for i, rr := range out.Reruns {
+		names[i] = render.SafeLine(rr.Check) + " (" + render.SafeLine(rr.Builder) + ")"
+	}
+	r := render.New(opts.Stdout, opts.Render)
+	id := render.SafeLine(out.ReviewID)
+	fmt.Fprintf(opts.Stdout, "%s %s: %s\n", r.OK("rerunning on"), r.ID(id), strings.Join(names, ", "))
+	fmt.Fprintf(opts.Stdout, "next: gs submit %s   (waits for the checks, then lands)\n", id)
 	return nil
 }
 

@@ -70,9 +70,10 @@ no builder, or a repo with no builder, reads "policy broken" and the check
 can't be met.
 
 `gs checks run [R<n>]` or the review page's Run checks evaluates the stack
-at once and asks for whatever is not asked for yet. `gs submit` waits for
-the checks it asked for (or that are still running) and lands once they
-pass; `--no-wait` returns at once. `gs checks <rev>` shows a commit's
+at once and asks for whatever is not asked for yet. `gs checks rerun [R<n>]`
+sends the review's required checks that failed or errored on its tip to
+their builders again. `gs submit` waits for the checks it asked for (or
+that are still running) and lands once they pass; `--no-wait` returns at once. `gs checks <rev>` shows a commit's
 checks, for `push(p)` checks where there is no review.
 
 ## Only requested results gate

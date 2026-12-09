@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -228,5 +229,56 @@ func TestPerReviewResultSurvivesARebase(t *testing.T) {
 	mu.Unlock()
 	if status, r := landAPI(t, repo, "R1"); status != 200 {
 		t.Fatalf("land R1 after the rebase = %d %+v; want the triage pass on its first tip to count", status, r)
+	}
+}
+
+// A required check that failed on a ready review's tip goes back to its
+// builder through gs checks rerun, on the same commit, and the gate then
+// waits on the new request. gs checks run asks for nothing new there, and
+// gs stack points at the failure instead of offering to start the checks.
+func TestChecksRerunAsksAgainForAFailedCheck(t *testing.T) {
+	url, mu, deliveries := recordingBuilder(t)
+	repo, clone := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.star": starOf(`check("test")`)})
+	var conn struct {
+		FetchToken string `json:"fetch_token"`
+	}
+	apiPost(t, aliceToken, repoBase(repo)+"/integrations", map[string]any{"kind": "webhook", "settings": map[string]string{"url": url}}, &conn)
+	mustGitIn(t, clone, "checkout", "-q", "-b", "feat")
+	commitNewFile(t, clone, "a.txt", "a\n", "add a")
+	mustGS(t, clone, "push")
+	reviewCreate(t, clone, "HEAD~1..HEAD", "add a")
+	mustGS(t, clone, "push")
+	tip := serverReviewTip(t, repo, "R1")
+
+	mustGS(t, clone, "stack", "ready")
+	first := waitDeliveries(t, mu, deliveries, 1)[0]
+	if status, body := apiCallRaw(t, "POST", conn.FetchToken, "/repos/"+repo+"/commits/"+tip+"/checks",
+		map[string]string{"request": first.Request, "name": "test", "outcome": "fail"}); status != 201 {
+		t.Fatalf("fail = %d %s", status, body)
+	}
+
+	if out := mustGS(t, clone, "stack"); !strings.Contains(out, "next: gs checks R1  (see what failed; fix and push, or gs checks rerun R1 if flaky)") {
+		t.Fatalf("gs stack after a failed check:\n%s", out)
+	}
+	if out := mustGS(t, clone, "checks", "run"); !strings.Contains(out, "checks already started on R1") {
+		t.Fatalf("gs checks run after a failed check:\n%s", out)
+	}
+
+	out := mustGS(t, clone, "checks", "rerun")
+	if !strings.Contains(out, "rerunning on R1: test") {
+		t.Fatalf("gs checks rerun:\n%s", out)
+	}
+	second := waitDeliveries(t, mu, deliveries, 2)[1]
+	if second.Event != "checks" || second.Request == first.Request || second.Target.SHA != tip ||
+		len(second.Checks) != 1 || second.Checks[0].Name != "test" {
+		t.Fatalf("rerun asked for %+v; want test again on R1's tip %s", second, tip)
+	}
+	if status, r := landAPI(t, repo, "R1"); status != 409 || r.Error.Code != "checks_pending" {
+		t.Fatalf("land R1 while the rerun runs = %d %+v; want checks_pending", status, r)
+	}
+
+	// With nothing failed, a rerun has nothing to send.
+	if out, err := runGS(clone, "checks", "rerun"); err == nil || !strings.Contains(out, "no check of R1 failed or errored") {
+		t.Fatalf("gs checks rerun with the check running = %v\n%s", err, out)
 	}
 }

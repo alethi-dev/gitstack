@@ -102,7 +102,7 @@ func TestNextHintHeadChecksOutrankLowerMissing(t *testing.T) {
 			{ID: "R1", Tag: "approved", ChecksState: "missing", LGTMCount: fetched(1), OpenThreads: fetched(0)},
 		}
 	}
-	failed := "gs checks R3  (see what failed; fix and push, or rerun if flaky)"
+	failed := "gs checks R3  (see what failed; fix and push, or gs checks rerun R3 if flaky)"
 	for _, tt := range []struct {
 		name     string
 		head     string

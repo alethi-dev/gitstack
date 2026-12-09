@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/server/checks"
@@ -47,10 +48,10 @@ func TestRerunResendsErroredCheck(t *testing.T) {
 	if before.State != checkpolicy.StateFailure || len(before.Errored) != 1 || before.Errored[0] != "triage" {
 		t.Fatalf("before = %+v", before)
 	}
-	if rows := rerunRows(before, "lint", "", "R7"); len(rows) != 0 {
+	if rows := rerunRows(before, "lint", "", "R7", false); len(rows) != 0 {
 		t.Fatalf("a passing check is rerunnable: %+v", rows)
 	}
-	rows := rerunRows(before, "", "", "R7")
+	rows := rerunRows(before, "", "", "R7", false)
 	if len(rows) != 1 || rows[0].Name != "triage" {
 		t.Fatalf("rerun all = %+v", rows)
 	}
@@ -102,7 +103,7 @@ func TestRerunOfAnAdvisoryRowRerunsOnlyItsBuilder(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := checkpolicy.EvaluateRequested(policy, br, main)
-	rows := rerunRows(result, "triage", "gha", "R7")
+	rows := rerunRows(result, "triage", "gha", "R7", false)
 	if len(rows) != 1 || rows[0].BuilderName != "gha" || !rows[0].Advisory {
 		t.Fatalf("advisory rerun rows = %+v", rows)
 	}
@@ -114,7 +115,7 @@ func TestRerunOfAnAdvisoryRowRerunsOnlyItsBuilder(t *testing.T) {
 	if err != nil || again.IntegrationID != ghaID {
 		t.Fatalf("advisory rerun went to %q, want gha (%v)", again.IntegrationID, err)
 	}
-	if all := rerunRows(result, "", "", "R7"); len(all) != 1 || all[0].BuilderName != "triage-bot" {
+	if all := rerunRows(result, "", "", "R7", false); len(all) != 1 || all[0].BuilderName != "triage-bot" {
 		t.Fatalf("rerun all = %+v; want triage-bot's row only", all)
 	}
 }
@@ -153,5 +154,30 @@ func TestRerunOnALaneNeedsAStandingApproval(t *testing.T) {
 	}
 	if status, out := rerun(); status != 409 || outErrCode(out) != "lane_ci" {
 		t.Fatalf("rerun after the approval was withdrawn = %d %v; want 409 lane_ci", status, out)
+	}
+}
+
+// Rerun all sends the errored checks; with failing (gs checks rerun) it
+// sends the failed ones too. Passing and advisory checks stay put.
+func TestRerunAllFailingAddsFailedChecks(t *testing.T) {
+	t.Parallel()
+	result := checkpolicy.Result{Rows: []checkpolicy.Row{
+		{Name: "lint", State: checkpolicy.RowErrored, RequestID: "a"},
+		{Name: "test", State: checkpolicy.RowFailing, RequestID: "b"},
+		{Name: "docs", State: checkpolicy.RowPassing, RequestID: "c"},
+		{Name: "style", State: checkpolicy.RowFailing, RequestID: "d", Advisory: true},
+	}}
+	names := func(rows []checkpolicy.Row) []string {
+		var out []string
+		for _, r := range rows {
+			out = append(out, r.Name)
+		}
+		return out
+	}
+	if got := names(rerunRows(result, "", "", "R7", false)); !slices.Equal(got, []string{"lint"}) {
+		t.Errorf("rerun all = %v; want [lint]", got)
+	}
+	if got := names(rerunRows(result, "", "", "R7", true)); !slices.Equal(got, []string{"lint", "test"}) {
+		t.Errorf("rerun all failing = %v; want [lint test]", got)
 	}
 }

@@ -220,6 +220,17 @@ a revert, and `--wait` ignores it. When `push(p)` failed on the commit,
 the script, and nothing ran. With `--wait`, a policy broken commit exits
 non-zero at once.
 
+To run a review's failed or errored checks again on the same commit, after
+a flaky failure, use `gs checks rerun [R<n>]` (default: the top review of the
+current branch). It sends each one back to the builder that ran it, and
+`gs submit` then waits for the new runs:
+
+```
+$ gs checks rerun R12
+rerunning on R12: test (gha)
+next: gs submit R12   (waits for the checks, then lands)
+```
+
 The review page shows the same checks for a review, under its status
 button. The button reads **Approved** once the review meets the landing
 policy, and otherwise names what it waits on: **Needs approval**,

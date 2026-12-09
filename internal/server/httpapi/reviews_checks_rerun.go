@@ -26,7 +26,8 @@ import (
 // policy.star, each pinned to its builder and commit
 // (checkpolicy.EvaluateRequested): one named check that finished with no
 // pass (errored, failed, or stopped without a verdict), or every errored
-// one. Each goes back to its builder through RequestChecks, on the same
+// one, and with ?failing=1 every failed one too (gs checks rerun: a flaky
+// test fails rather than errors). Each goes back to its builder through RequestChecks, on the same
 // target with the same labels. Whoever may push to the stack may rerun
 // (requireWriteOrOwnLane), agent tokens included. A contributor's lane or
 // a pull request from a fork reruns only on the standing CI approval the
@@ -84,9 +85,13 @@ func (s *Server) handleReviewsCheckRerun(w http.ResponseWriter, r *http.Request)
 		writeInternalErr(ctx, w, "checks_state", err)
 		return
 	}
-	rows := rerunRows(checkpolicy.EvaluateRequested(policy, br, tip), name, r.URL.Query().Get("builder"), reviewID)
+	failing := r.URL.Query().Get("failing") == "1"
+	rows := rerunRows(checkpolicy.EvaluateRequested(policy, br, tip), name, r.URL.Query().Get("builder"), reviewID, failing)
 	if len(rows) == 0 {
 		msg := "no check of " + reviewID + " errored"
+		if failing {
+			msg = "no check of " + reviewID + " failed or errored"
+		}
 		if name != "" {
 			msg = name + " has no finished run of " + reviewID + " to rerun"
 		}
@@ -134,12 +139,13 @@ func (s *Server) rerunApproved(ctx context.Context, rec *registry.Repo, rev *sto
 // rerunRows are the rows of result a rerun sends again: the one named
 // check of reviewID that finished with no pass (only builder's row of it
 // when builder is set), or with name "" every errored check that is not
-// advisory.
-func rerunRows(result checkpolicy.Result, name, builder, reviewID string) []checkpolicy.Row {
+// advisory, and every failed one too when failing is set.
+func rerunRows(result checkpolicy.Result, name, builder, reviewID string, failing bool) []checkpolicy.Row {
 	var rows []checkpolicy.Row
 	for _, row := range result.Rows {
 		switch {
-		case name == "" && row.State == checkpolicy.RowErrored && !row.Advisory:
+		case name == "" && !row.Advisory &&
+			(row.State == checkpolicy.RowErrored || failing && row.State == checkpolicy.RowFailing):
 		case name != "" && row.Name == name && row.Rerunnable() && (!row.PerReview() || row.Review == reviewID) &&
 			(builder == "" || row.BuilderName == builder):
 		default:
