@@ -413,6 +413,29 @@ func runResolve(ctx context.Context, c *client, opts Options) error {
 	return nil
 }
 
+// reviewerState is one entry of a review's reviewer_states, as gs
+// prints it.
+type reviewerState struct {
+	Key    string `json:"key"`
+	Kind   string `json:"kind"`
+	Person *struct {
+		ULID   string `json:"ulid"`
+		Handle string `json:"handle"`
+		Name   string `json:"name"`
+	} `json:"person"`
+	Group *struct {
+		Name string `json:"name"`
+		Size int    `json:"size"`
+	} `json:"group"`
+	Requested bool   `json:"requested"`
+	State     string `json:"state"`
+	Source    string `json:"source"`
+	Override  string `json:"override"`
+	MetBy     *struct {
+		Handle string `json:"handle"`
+	} `json:"met_by"`
+}
+
 func runReviewers(ctx context.Context, c *client, opts Options) error {
 	var out struct {
 		Reviewers []struct {
@@ -420,34 +443,152 @@ func runReviewers(ctx context.Context, c *client, opts Options) error {
 			Handle string `json:"handle"`
 			Name   string `json:"name"`
 		} `json:"reviewers"`
+		// ReviewerStates is nil from a server older than reviewer groups.
+		ReviewerStates  []reviewerState `json:"reviewer_states"`
+		PolicyReviewers bool            `json:"policy_reviewers"`
 	}
 	if err := c.do(ctx, "GET", "/repos/"+opts.RepoName+"/reviews/"+opts.ReviewID, nil, &out); err != nil {
 		return err
 	}
-	if len(out.Reviewers) == 0 {
-		fmt.Fprintln(opts.Stdout, "no reviewers")
+	if out.ReviewerStates == nil {
+		if len(out.Reviewers) == 0 {
+			fmt.Fprintln(opts.Stdout, "no reviewers")
+			return nil
+		}
+		for _, r := range out.Reviewers {
+			fmt.Fprintf(opts.Stdout, "%s\t%s\n", identityLabel(r.Handle, r.Name, r.ULID), render.SafeLine(r.ULID))
+		}
 		return nil
 	}
-	for _, r := range out.Reviewers {
-		fmt.Fprintf(opts.Stdout, "%s\t%s\n", identityLabel(r.Handle, r.Name, r.ULID), render.SafeLine(r.ULID))
+	requested := 0
+	for _, r := range out.ReviewerStates {
+		if !r.Requested {
+			continue
+		}
+		requested++
+		fmt.Fprintln(opts.Stdout, reviewerStateLine(r))
+	}
+	if requested == 0 {
+		fmt.Fprintln(opts.Stdout, "no reviewers")
+	}
+	if out.PolicyReviewers && requested > 0 {
+		fmt.Fprintln(opts.Stdout, "the repo's policy.star requires their LGTMs (reviewers())")
 	}
 	return nil
 }
 
+// reviewerStateLine is one requested reviewer: who, where they stand,
+// and what is particular to this review.
+func reviewerStateLine(r reviewerState) string {
+	label, id := render.SafeLine(r.Key), render.SafeLine(r.Key)
+	switch {
+	case r.Group != nil:
+		label = render.SafeLine(r.Group.Name) + " (group of " + strconv.Itoa(r.Group.Size) + ")"
+	case r.Person != nil:
+		label = identityLabel(r.Person.Handle, r.Person.Name, r.Person.ULID)
+	}
+	state := strings.ReplaceAll(render.SafeLine(r.State), "_", " ")
+	if r.MetBy != nil && r.MetBy.Handle != "" {
+		state += " by " + render.SafeLine(r.MetBy.Handle)
+	}
+	var notes []string
+	switch r.Override {
+	case "add":
+		notes = append(notes, "this review only")
+	case "remove":
+		notes = append(notes, "removed on this review")
+	}
+	if r.Source == "github" {
+		notes = append(notes, "requested on GitHub")
+	}
+	line := label + "\t" + state + "\t" + id
+	if len(notes) > 0 {
+		line += "\t" + strings.Join(notes, ", ")
+	}
+	return line
+}
+
+// reviewerEdit is the server's answer to a reviewer change. Changed is nil
+// from a server older than stack reviewers, which changed the one review.
+type reviewerEdit struct {
+	Changed []string `json:"changed"`
+	Skipped []struct {
+		ReviewID string `json:"review_id"`
+		Reviewer string `json:"reviewer"`
+		Reason   string `json:"reason"`
+	} `json:"skipped"`
+}
+
+// reviewerScope is opts' scope, "stack" when unset.
+func reviewerScope(opts Options) string {
+	if opts.ReviewerScope == "" {
+		return "stack"
+	}
+	return opts.ReviewerScope
+}
+
 func runAddReviewer(ctx context.Context, c *client, opts Options) error {
-	body := map[string]any{"reviewer_ulid": opts.Reviewer}
-	if err := c.do(ctx, "POST", "/repos/"+opts.RepoName+"/reviews/"+opts.ReviewID+"/reviewers", body, nil); err != nil {
+	// reviewer_ulid is the field servers before stack reviewers read.
+	body := map[string]any{"reviewer": opts.Reviewer, "reviewer_ulid": opts.Reviewer, "scope": reviewerScope(opts)}
+	var out reviewerEdit
+	if err := c.do(ctx, "POST", "/repos/"+opts.RepoName+"/reviews/"+opts.ReviewID+"/reviewers", body, &out); err != nil {
 		return err
 	}
-	fmt.Fprintf(opts.Stdout, "added reviewer %s on %s\n", opts.Reviewer, opts.ReviewID)
+	printReviewerEdit(opts, "added", "on", out)
 	return nil
 }
 
 func runRemoveReviewer(ctx context.Context, c *client, opts Options) error {
-	path := "/repos/" + opts.RepoName + "/reviews/" + opts.ReviewID + "/reviewers/" + opts.Reviewer
-	if err := c.do(ctx, "DELETE", path, nil, nil); err != nil {
+	path := "/repos/" + opts.RepoName + "/reviews/" + opts.ReviewID + "/reviewers/" + url.PathEscape(opts.Reviewer) +
+		"?scope=" + url.QueryEscape(reviewerScope(opts))
+	var out reviewerEdit
+	if err := c.do(ctx, "DELETE", path, nil, &out); err != nil {
 		return err
 	}
-	fmt.Fprintf(opts.Stdout, "removed reviewer %s from %s\n", opts.Reviewer, opts.ReviewID)
+	printReviewerEdit(opts, "removed", "from", out)
 	return nil
+}
+
+func runResetReviewers(ctx context.Context, c *client, opts Options) error {
+	var out reviewerEdit
+	if err := c.do(ctx, "DELETE", "/repos/"+opts.RepoName+"/reviews/"+opts.ReviewID+"/reviewer-overrides", nil, &out); err != nil {
+		return err
+	}
+	if len(out.Changed) == 0 {
+		fmt.Fprintf(opts.Stdout, "%s already follows its stack's reviewers\n", opts.ReviewID)
+	} else {
+		fmt.Fprintf(opts.Stdout, "%s follows its stack's reviewers again\n", opts.ReviewID)
+	}
+	printSkipped(opts, out)
+	return nil
+}
+
+// printReviewerEdit says which reviews a change reached and which it
+// skipped, and why.
+func printReviewerEdit(opts Options, verb, prep string, out reviewerEdit) {
+	who := render.SafeLine(opts.Reviewer)
+	switch {
+	case out.Changed == nil:
+		fmt.Fprintf(opts.Stdout, "%s reviewer %s %s %s\n", verb, who, prep, opts.ReviewID)
+	case len(out.Changed) == 0:
+		fmt.Fprintf(opts.Stdout, "no change: %s\n", who)
+	default:
+		fmt.Fprintf(opts.Stdout, "%s reviewer %s %s %s\n", verb, who, prep, render.SafeLine(strings.Join(out.Changed, ", ")))
+	}
+	printSkipped(opts, out)
+}
+
+func printSkipped(opts Options, out reviewerEdit) {
+	for _, s := range out.Skipped {
+		why := s.Reason
+		switch s.Reason {
+		case "reviewers_policy":
+			why = "its policy requires its requested reviewers, so only a repo admin removes them"
+		case "github":
+			why = "GitHub requested them on the pull request; change it there"
+		case "override":
+			why = "it sets this reviewer itself (gs review reviewers " + s.ReviewID + " --reset)"
+		}
+		fmt.Fprintf(opts.Stdout, "skipped %s: %s\n", render.SafeLine(s.ReviewID), render.SafeLine(why))
+	}
 }

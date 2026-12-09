@@ -307,7 +307,12 @@ func approvalSubmitErr(err error) error {
 		if len(apiErr.waitingOn) > 0 {
 			who = strings.Join(apiErr.waitingOn, ", ")
 		}
-		next = fmt.Sprintf("next: ask %s to run gs review approve %s\n  or: gs review reviewers %s --remove <reviewer>   (if they no longer need to review it)", who, rid, rid)
+		next = fmt.Sprintf("next: ask %s to run gs review approve %s", who, rid)
+		// Under reviewers() only a repo admin removes a requested
+		// reviewer; anyone else would be refused.
+		if apiErr.canRemoveReviewers {
+			next += fmt.Sprintf("\n  or: gs review reviewers %s --remove <reviewer>   (if they no longer need to review it)", rid)
+		}
 	case "owners_approval_required":
 		next = fmt.Sprintf("next: ask a repo owner to run gs review approve %s", rid)
 	case "policy_invalid":

@@ -97,6 +97,12 @@ type Options struct {
 	NoWait   bool
 	ThreadID string
 	Reviewer string
+	// ReviewerScope is "stack" (the review's whole stack, the default for
+	// gs review reviewers) or "review" (--only: that review alone).
+	ReviewerScope string
+	// ResetReviewers (gs review reviewers --reset) drops the review's own
+	// additions and removals, so it requests its stack's reviewers again.
+	ResetReviewers bool
 
 	// Fixes lists the issue references the stack fixes (used by Create). They merge
 	// into the branch manifest's stack-scoped fixes list; the server closes
@@ -193,6 +199,8 @@ func Run(ctx context.Context, cfg *config.Config, opts Options) error {
 		return runAddReviewer(ctx, c, opts)
 	case opts.RemoveReview:
 		return runRemoveReviewer(ctx, c, opts)
+	case opts.ResetReviewers:
+		return runResetReviewers(ctx, c, opts)
 	}
 	return fmt.Errorf("gs review: no subverb selected")
 }
@@ -260,6 +268,10 @@ func apiError(status int, raw []byte) error {
 				// owners_approval_required, policy_invalid and
 				// policy_blocked.
 				WaitingOn []string `json:"waiting_on"`
+				// CanRemoveReviewers: a reviewers_pending refusal's
+				// caller may remove the reviewers it waits on (a repo
+				// admin); absent from servers before it.
+				CanRemoveReviewers bool `json:"can_remove_reviewers"`
 				// RequiredAction is the server's next step, which
 				// policy_blocked and policy_invalid name.
 				RequiredAction string `json:"required_action"`
@@ -295,6 +307,7 @@ func apiError(status int, raw []byte) error {
 		apiErr.mirrorPushErr = envelope.Error.Details.MirrorError
 		apiErr.ciRunnable = envelope.Error.Details.CIRunnable
 		apiErr.waitingOn = envelope.Error.Details.WaitingOn
+		apiErr.canRemoveReviewers = envelope.Error.Details.CanRemoveReviewers
 		apiErr.requiredAction = render.SafeLine(envelope.Error.Details.RequiredAction)
 		apiErr.conflictingFiles = envelope.Error.Details.ConflictingFiles
 		apiErr.checks = envelope.Error.Details.Checks
@@ -356,6 +369,9 @@ type apiResponseError struct {
 	// waitingOn names the requested reviewers a reviewers_pending refusal
 	// is waiting on.
 	waitingOn []string
+	// canRemoveReviewers: the caller may remove those reviewers, so the
+	// refusal can offer it.
+	canRemoveReviewers bool
 	// requiredAction is the refusal's required_action detail.
 	requiredAction string
 	// conflictingFiles are the files a behind_base refusal could not replay

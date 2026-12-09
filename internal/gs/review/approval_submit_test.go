@@ -15,8 +15,10 @@ func TestApprovalSubmitErr(t *testing.T) {
 	}{
 		{"min lgtms", `{"error":{"code":"no_lgtm","message":"needs 1 more LGTM from a writer or owner (has 1 of 2)","details":{"review_id":"R3","lgtms":1,"lgtms_needed":2}}}`,
 			[]string{"R3: needs 1 more LGTM from a writer or owner (has 1 of 2) (no_lgtm)", "next: ask a writer or owner to run gs review approve R3"}},
-		{"requested reviewers", `{"error":{"code":"reviewers_pending","message":"waiting on requested reviewers: dev2","details":{"review_id":"R3","waiting_on":["dev2"]}}}`,
+		{"requested reviewers, admin", `{"error":{"code":"reviewers_pending","message":"waiting on requested reviewers: dev2","details":{"review_id":"R3","waiting_on":["dev2"],"can_remove_reviewers":true}}}`,
 			[]string{"waiting on requested reviewers: dev2", "next: ask dev2 to run gs review approve R3", "gs review reviewers R3 --remove"}},
+		{"requested reviewers, not admin", `{"error":{"code":"reviewers_pending","message":"waiting on requested reviewers: dev2","details":{"review_id":"R3","waiting_on":["dev2"],"can_remove_reviewers":false}}}`,
+			[]string{"waiting on requested reviewers: dev2", "next: ask dev2 to run gs review approve R3"}},
 		{"owner", `{"error":{"code":"owners_approval_required","message":"changes to owner-controlled .gitstack policy require an owner LGTM","details":{"review_id":"R2"}}}`,
 			[]string{"next: ask a repo owner to run gs review approve R2"}},
 		{"invalid", `{"error":{"code":"policy_invalid","message":".gitstack/policy.toml: approvals.min_lgtms is retired; write lgtms(n) in .gitstack/policy.star; only a repo owner can land until it is fixed","details":{"review_id":"R1"}}}`,
@@ -44,6 +46,16 @@ func TestApprovalSubmitErr(t *testing.T) {
 				t.Errorf("em dash in %q", err.Error())
 			}
 		})
+	}
+	// Under reviewers() only a repo admin may remove a requested reviewer:
+	// anyone else is not offered a step the server would refuse.
+	for _, body := range []string{
+		`{"error":{"code":"reviewers_pending","message":"waiting on requested reviewers: dev2","details":{"review_id":"R3","waiting_on":["dev2"],"can_remove_reviewers":false}}}`,
+		`{"error":{"code":"reviewers_pending","message":"waiting on requested reviewers: dev2","details":{"review_id":"R3","waiting_on":["dev2"]}}}`,
+	} {
+		if err := approvalSubmitErr(apiError(409, []byte(body))); err == nil || strings.Contains(err.Error(), "--remove") {
+			t.Errorf("refusal for a caller who may not remove reviewers offers it: %v", err)
+		}
 	}
 	if approvalSubmitErr(apiError(409, []byte(`{"error":{"code":"checks_failed","message":"x"}}`))) != nil {
 		t.Fatal("approvalSubmitErr wrapped a checks refusal")

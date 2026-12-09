@@ -255,11 +255,13 @@ func reviewCommand() *cli.Command {
 			},
 			{
 				Name:      "reviewers",
-				Usage:     "List or update reviewers on a review (the repo's .gitstack/policy.star can require their LGTM to land with reviewers())",
+				Usage:     "List or change the reviewers of a review's stack, or of one review (the repo's .gitstack/policy.star can require their LGTM to land with reviewers())",
 				ArgsUsage: "<review-id>",
 				Flags: []cli.Flag{
-					&cli.StringSliceFlag{Name: "add", Usage: "reviewer handle (or ULID) to add (repeatable)"},
-					&cli.StringSliceFlag{Name: "remove", Usage: "reviewer handle or ULID to remove (repeatable)"},
+					&cli.StringSliceFlag{Name: "add", Usage: "reviewer to add: a handle, or a group (owners, or a group() named in policy.star) (repeatable)"},
+					&cli.StringSliceFlag{Name: "remove", Usage: "reviewer handle or group to remove (repeatable)"},
+					&cli.BoolFlag{Name: "only", Usage: "change only this review, not the rest of its stack"},
+					&cli.BoolFlag{Name: "reset", Usage: "drop this review's own additions and removals, so it requests its stack's reviewers again"},
 					&cli.StringFlag{Name: "repo", Usage: "repo name (default: infer from origin)"},
 				},
 				Action: reviewReviewersAction,
@@ -1372,7 +1374,7 @@ func reviewReviewersAction(ctx context.Context, c *cli.Command) error {
 		return err
 	}
 	if c.NArg() < 1 {
-		return fmt.Errorf("usage: gs review reviewers <review-id> [--add user]... [--remove user]...")
+		return fmt.Errorf("usage: gs review reviewers <review-id> [--add who]... [--remove who]... [--only] [--reset]")
 	}
 	id, err := reviewid.ParseID(c.Args().First())
 	if err != nil {
@@ -1380,7 +1382,11 @@ func reviewReviewersAction(ctx context.Context, c *cli.Command) error {
 	}
 	adds := c.StringSlice("add")
 	removes := c.StringSlice("remove")
-	if len(adds) == 0 && len(removes) == 0 {
+	reset := c.Bool("reset")
+	if len(adds) == 0 && len(removes) == 0 && !reset {
+		if c.Bool("only") {
+			return fmt.Errorf("--only goes with --add or --remove")
+		}
 		return review.Run(ctx, cfg, review.Options{
 			RepoName:  repoName,
 			Workdir:   wd,
@@ -1388,27 +1394,43 @@ func reviewReviewersAction(ctx context.Context, c *cli.Command) error {
 			ReviewID:  id,
 		})
 	}
+	if reset && (len(adds) > 0 || len(removes) > 0) {
+		return fmt.Errorf("--reset goes alone: it puts the review back on its stack's reviewers")
+	}
 	if err := ensureClean(ctx, wd); err != nil {
 		return err
 	}
+	// The whole stack by default, as the review page's picker does;
+	// --only changes this review alone.
+	scope := "stack"
+	if c.Bool("only") {
+		scope = "review"
+	}
+	if reset {
+		return review.Run(ctx, cfg, review.Options{
+			RepoName: repoName, Workdir: wd, ResetReviewers: true, ReviewID: id,
+		})
+	}
 	for _, reviewer := range adds {
 		if err := review.Run(ctx, cfg, review.Options{
-			RepoName:    repoName,
-			Workdir:     wd,
-			AddReviewer: true,
-			ReviewID:    id,
-			Reviewer:    reviewer,
+			RepoName:      repoName,
+			Workdir:       wd,
+			AddReviewer:   true,
+			ReviewID:      id,
+			Reviewer:      reviewer,
+			ReviewerScope: scope,
 		}); err != nil {
 			return err
 		}
 	}
 	for _, reviewer := range removes {
 		if err := review.Run(ctx, cfg, review.Options{
-			RepoName:     repoName,
-			Workdir:      wd,
-			RemoveReview: true,
-			ReviewID:     id,
-			Reviewer:     reviewer,
+			RepoName:      repoName,
+			Workdir:       wd,
+			RemoveReview:  true,
+			ReviewID:      id,
+			Reviewer:      reviewer,
+			ReviewerScope: scope,
 		}); err != nil {
 			return err
 		}
