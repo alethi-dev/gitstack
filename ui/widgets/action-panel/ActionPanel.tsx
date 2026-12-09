@@ -341,6 +341,7 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
       a?.reviewers ?? [],
       (a?.lgtms ?? []).filter((l) => l.status === "active" && !l.withdrawn),
       a?.re_review_requests ?? [],
+      a?.approval?.self_approved ?? [],
     );
   };
   // A person row's one action: the author asks an LGTM holder to look

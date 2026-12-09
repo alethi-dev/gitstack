@@ -112,6 +112,10 @@ type Approval struct {
 	// Warnings are the repo's policy.star warn() messages for the review;
 	// they never block.
 	Warnings []string `json:"warnings"`
+	// SelfApproved are the handles of authors whose own LGTM counted on
+	// what their agent pushed (lgtms(self = True)); nil from a server too
+	// old to send them.
+	SelfApproved []string `json:"self_approved"`
 	// Needs is Summary's pieces, its policy.star blocks marked; nil from
 	// a server too old to send them.
 	Needs []Need `json:"needs"`

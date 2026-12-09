@@ -57,7 +57,7 @@ func agentPushesReview(t *testing.T, clone, branch string, run func(args ...stri
 
 // TestSelfApproval: bob's agent writes a review under lgtms(1, by =
 // HUMANS, self = True). Its own LGTM doesn't count; bob's, given with his
-// person token, does, and the agent lands it. On a second review bob
+// person token, does, gs stack says so, and the agent lands it. On a second review bob
 // pushes a change himself, and from then on his LGTM doesn't count.
 func TestSelfApproval(t *testing.T) {
 	t.Parallel()
@@ -79,6 +79,9 @@ func TestSelfApproval(t *testing.T) {
 			t.Fatalf("agent's submit after its own LGTM: %v\n%s\nwant no_lgtm", err, out)
 		}
 		lgtmAs(t, bobToken, repo, "R1")
+		if out, err := agent("--plain", "stack"); err != nil || !strings.Contains(out, "approved by bob (self, agent-written)") {
+			t.Errorf("gs stack after bob's LGTM: %v\n%s\nwant the self-approval line", err, out)
+		}
 		if out, err := agent("submit", "R1", "--squash"); err != nil {
 			t.Fatalf("agent's submit after bob's LGTM: %v\n%s", err, out)
 		}

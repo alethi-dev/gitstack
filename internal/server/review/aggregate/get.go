@@ -307,6 +307,7 @@ func GetReview(
 				approval = &Approval{Approved: st.Approved(), LGTMs: st.LGTMs, LGTMsNeeded: st.Needed,
 					WaitingOn: waiting, OwnerLGTMNeeded: st.OwnerLGTMNeeded, Summary: st.Summary(),
 					Unmeetable: st.Unmeetable, UnknownPusher: st.UnknownPusher,
+					SelfApproved:  reviewpolicy.SelfApprovedHandles(st, deps.resolveUser(ctx)),
 					PolicyBlocked: st.Code == reviewpolicy.CodePolicyBlocked, Needs: st.Needs(), Pending: pending[r.ReviewID]}
 				policyWarnings = st.WarnNeeds
 			}

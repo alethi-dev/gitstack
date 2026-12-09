@@ -109,6 +109,9 @@ type apiApproval struct {
 	// Warnings are the repo's policy.star warn() messages for the review;
 	// they never block.
 	Warnings []string `json:"warnings,omitempty"`
+	// SelfApproved are the handles of authors whose own LGTM counted on
+	// what their agent pushed (lgtms(self = True)).
+	SelfApproved []string `json:"self_approved,omitempty"`
 	// Needs is Summary's pieces, its policy.star blocks marked, so gs
 	// stack can put each on its own line.
 	Needs []reviewpolicy.Need `json:"needs,omitempty"`

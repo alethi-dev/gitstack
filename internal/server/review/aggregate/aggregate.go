@@ -162,6 +162,10 @@ type Approval struct {
 	// UnknownPusher: a pull request's review GitStack can't tell who
 	// pushed to, so no LGTM counts on it (policy.UnknownPusher).
 	UnknownPusher bool `json:"unknown_pusher,omitempty"`
+	// SelfApproved are the handles of authors whose own LGTM counted on
+	// what their agent pushed (lgtms(self = True)); the review page marks
+	// those LGTMs "self, agent-written".
+	SelfApproved []string `json:"self_approved,omitempty"`
 	// PolicyBlocked: the repo's policy.star blocks the review (block(), or
 	// the review's own policy.star failing on it); Summary says why.
 	PolicyBlocked bool `json:"policy_blocked,omitempty"`

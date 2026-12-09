@@ -28,11 +28,13 @@ export interface SignalPerson {
 // signalPeople merges reviewers, LGTM holders, and re-review addressees into
 // one list, one row per person: LGTM holders first, then people asked to
 // re-review, then everyone else. Mirrors views.reviewSignalPeople, the
-// server-rendered fallback.
+// server-rendered fallback. selfApproved are the handles of authors whose
+// own LGTM counted on their agent's work (approval.self_approved).
 export function signalPeople(
   reviewers: Identity[],
   lgtms: LGTM[],
   reReviews: ReReviewRequest[],
+  selfApproved: string[] = [],
 ): SignalPerson[] {
   const byKey = new Map<string, { id: Identity; lgtm?: LGTM; rereview: boolean }>();
   const keyOf = (id: Identity) => id.ulid || id.handle || id.name;
@@ -57,6 +59,7 @@ export function signalPeople(
       if (row.lgtm) {
         stateLabel = `LGTM on patch ${row.lgtm.granted_at_patchset}`;
         if (row.lgtm.non_member) stateLabel += ", not counted";
+        else if (selfApproved.includes(row.id.handle)) stateLabel += " (self, agent-written)";
         if (row.rereview) stateLabel += ", re-review requested";
       } else if (row.rereview) {
         stateLabel = "re-review requested";

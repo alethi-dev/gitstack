@@ -120,3 +120,22 @@ func TestEvaluateApprovalsSelfApproval(t *testing.T) {
 		})
 	}
 }
+
+func TestSelfApprovedHandles(t *testing.T) {
+	resolve := func(entry string) (string, string, bool) {
+		if entry == "01DANA" {
+			return entry, "dana", true
+		}
+		return "", "", false
+	}
+	st := ApprovalStatus{SelfApproved: []string{"01DANA", "01GONE"}}
+	if got := SelfApprovedHandles(st, resolve); !reflect.DeepEqual(got, []string{"dana", "01GONE"}) {
+		t.Errorf("SelfApprovedHandles = %q; want dana, then the ULID it can't name", got)
+	}
+	if got := SelfApprovedHandles(ApprovalStatus{}, resolve); got != nil {
+		t.Errorf("none = %q; want nil", got)
+	}
+	if got := SelfApprovedHandles(st, nil); !reflect.DeepEqual(got, st.SelfApproved) {
+		t.Errorf("no resolver = %q; want the ULIDs", got)
+	}
+}

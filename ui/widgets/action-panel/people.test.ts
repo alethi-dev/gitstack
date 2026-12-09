@@ -72,3 +72,13 @@ describe("signalPeople, non-member LGTMs", () => {
     ]);
   });
 });
+
+describe("signalPeople, self-approvals", () => {
+  it("marks an author's own LGTM on their agent's work", () => {
+    const people = signalPeople([], [lgtm("dana", 2), lgtm("sam")], [], ["dana"]);
+    expect(people.map((p) => [p.label, p.state, p.stateLabel])).toEqual([
+      ["dana", "lgtm", "LGTM on patch 2 (self, agent-written)"],
+      ["sam", "lgtm", "LGTM on patch 1"],
+    ]);
+  });
+});

@@ -445,5 +445,5 @@ func (s *Server) apiApprovalFor(ctx context.Context, repoRec *registry.Repo, pol
 		LGTMs: st.LGTMs, LGTMsNeeded: st.Needed, WaitingOn: st.Waiting,
 		OwnerLGTMNeeded: st.OwnerLGTMNeeded, Rule: st.Rule, Summary: st.Summary(),
 		Unmeetable: st.Unmeetable, OwnerBypass: bypass && !st.Approved() && !st.ScriptFailed, SoleOwnerFix: soleOwner,
-		UnknownPusher: st.UnknownPusher, Warnings: st.Warnings, Needs: st.Needs()}
+		UnknownPusher: st.UnknownPusher, Warnings: st.Warnings, Needs: st.Needs(), SelfApproved: reviewpolicy.SelfApprovedHandles(st, resolve)}
 }

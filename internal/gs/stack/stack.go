@@ -76,6 +76,9 @@ type stackRowJSON struct {
 	// PolicyNeeds are what the review lacks, when it lacks more than one
 	// thing or a policy.star block stops it.
 	PolicyNeeds []reviewclient.Need `json:"policy_needs,omitempty"`
+	// SelfApproved are the handles of authors whose own LGTM counted on
+	// what their agent pushed (lgtms(self = True)).
+	SelfApproved []string `json:"self_approved,omitempty"`
 }
 
 // jsonCount renders a count as a number when the server reported it and as
@@ -99,7 +102,7 @@ func emit(rd *render.Renderer, v view) error {
 				LGTMCount: jsonCount(r.LGTMCount), OpenThreads: jsonCount(r.OpenThreads),
 				Head: r.ID == v.HeadReviewID, ChecksState: r.ChecksState, Approval: r.Approval,
 				CI: r.LaneCI, CIApproval: r.CIApproval, PolicyWarnings: r.PolicyWarnings, PolicyNeeds: r.PolicyNeeds,
-				Ready: r.Ready,
+				SelfApproved: r.SelfApproved, Ready: r.Ready,
 			})
 		}
 		return json.NewEncoder(rd.Out()).Encode(out)
@@ -386,6 +389,7 @@ func Run(ctx context.Context, cfg *config.Config, repo, workdir string, rd *rend
 		if rev.Status == "open" && rev.Approval != nil {
 			row.PolicyWarnings = rev.Approval.Warnings
 			row.PolicyNeeds = policyNeeds(rev.Approval)
+			row.SelfApproved = rev.Approval.SelfApproved
 		}
 		if rev.Status == "open" && !lgtmCount.Unknown() {
 			row.Approved = approvedBy(lgtmCount, rev.Approval)

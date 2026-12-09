@@ -525,3 +525,25 @@ func TestRenderDraftAboveReadyLine(t *testing.T) {
 		t.Errorf("JSON = %s", buf.String())
 	}
 }
+
+// A review its author approved as a person, on work their agent pushed,
+// says so under its row (lgtms(self = True)).
+func TestRenderSelfApproved(t *testing.T) {
+	v := view{
+		Branch:       "add-auth",
+		HeadReviewID: "R1",
+		Reviews: []reviewRow{
+			{ID: "R1", Title: "user model", Tag: "approved", Patch: 1, LGTMCount: fetched(1), OpenThreads: fetched(0),
+				SelfApproved: []string{"dana"}},
+		},
+	}
+	got := renderStack(plain(), v)
+	want := strings.Join([]string{
+		"> R1  approved  user model  ps1  LGTM 1",
+		"    approved by dana (self, agent-written)",
+		"",
+	}, "\n")
+	if got != want {
+		t.Fatalf("render mismatch.\n--- got ---\n%q\n--- want ---\n%q", got, want)
+	}
+}

@@ -92,6 +92,7 @@ function Card(props: {
       a?.reviewers ?? [],
       (a?.lgtms ?? []).filter((l) => l.status === "active" && !l.withdrawn),
       a?.re_review_requests ?? [],
+      a?.approval?.self_approved ?? [],
     );
   };
   createEffect(() => {

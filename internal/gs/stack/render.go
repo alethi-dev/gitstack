@@ -44,6 +44,10 @@ type reviewRow struct {
 	// PolicyWarnings are the repo's policy.star warn() messages for the
 	// review, one "warning:" line each under its row.
 	PolicyWarnings []string
+	// SelfApproved are the handles of authors whose own LGTM counted on
+	// what their agent pushed (lgtms(self = True)), one line each under
+	// the row.
+	SelfApproved []string
 	// PolicyNeeds are what the review lacks, one line each under its row,
 	// when there is more than the row's note can say (policyNeeds).
 	PolicyNeeds []reviewclient.Need
@@ -192,6 +196,11 @@ func renderStack(rd *render.Renderer, v view) string {
 		for _, w := range v.Reviews[i].PolicyWarnings {
 			sb.WriteString("    ")
 			sb.WriteString(rd.Warn("warning: " + render.SafeLine(w)))
+			sb.WriteByte('\n')
+		}
+		for _, h := range v.Reviews[i].SelfApproved {
+			sb.WriteString("    ")
+			sb.WriteString(rd.Dim("approved by " + render.SafeLine(h) + " (self, agent-written)"))
 			sb.WriteByte('\n')
 		}
 	}

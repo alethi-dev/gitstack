@@ -360,6 +360,9 @@ export interface ReviewApproval {
   // unknown_pusher: a pull request's review GitStack can't tell who pushed
   // to, so no LGTM counts on it (unmeetable is set too).
   unknown_pusher?: boolean;
+  // self_approved: handles of authors whose own LGTM counted on their
+  // agent's work (lgtms(self = True) in policy.star).
+  self_approved?: string[];
   // policy_blocked: the repo's policy.star blocks the review (a block(), or
   // the review's own policy.star failing on it); summary says why.
   policy_blocked?: boolean;

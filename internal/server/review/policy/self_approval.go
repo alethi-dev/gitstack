@@ -60,3 +60,23 @@ func (j *scriptJudge) selfApproves(reviewer string, l *projection.LGTM) bool {
 func (j *scriptJudge) excluded(reviewer string, l *projection.LGTM, self bool) bool {
 	return containsULID(j.authors, reviewer) && (!self || !j.selfApproves(reviewer, l))
 }
+
+// SelfApprovedHandles is st.SelfApproved as handles, for the review page
+// and gs stack, through resolve (ApprovalInput.ResolveUser); an account
+// resolve can't name, or a nil resolve, keeps its ULID.
+func SelfApprovedHandles(st ApprovalStatus, resolve func(string) (string, string, bool)) []string {
+	if len(st.SelfApproved) == 0 {
+		return nil
+	}
+	out := make([]string, len(st.SelfApproved))
+	for i, ulid := range st.SelfApproved {
+		out[i] = ulid
+		if resolve == nil {
+			continue
+		}
+		if _, handle, ok := resolve(ulid); ok && handle != "" {
+			out[i] = handle
+		}
+	}
+	return out
+}
