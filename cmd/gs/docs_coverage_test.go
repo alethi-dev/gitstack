@@ -25,7 +25,6 @@ var undocumentedCommands = map[string]string{
 	"vouch add":      "only in the vouching-for-contributors guide's code block",
 	"vouch denounce": "only in the vouching-for-contributors guide's code block",
 	"vouch remove":   "only in the vouching-for-contributors guide's code block",
-	"vouch check":    "only in the vouching-for-contributors guide's code block",
 	"vouch list":     "only in the vouching-for-contributors guide's code block",
 }
 

@@ -100,6 +100,20 @@ shows, and is empty when there is none. If `gs review create` or
 also carries `"review": {"review_id", "url", "position"}`. The review exists;
 run `gs push` (the hint) rather than creating it again.
 
+## Exit status
+
+gs exits 0 when a command succeeds and non-zero when it fails, with or
+without `--json`. A few commands answer a question with their exit status, so
+a script can branch on it without parsing output:
+
+| Command | Exit status |
+| --- | --- |
+| `gs whoami` | Non-zero when you are signed out, the server rejects the token, or gs can't reach the server. |
+| `gs cleanup --dry-run` | 0 only when every review on the branch landed or was abandoned and its content is on the base. |
+| `gs checks --wait` | Non-zero when a requested check failed. |
+| `gs policy check` | 1 when `.gitstack/policy.star` doesn't compile or fails on a review. |
+| `gs vouch check <user>` | 0 vouched, 1 denounced, 2 unknown. |
+
 ## Git passthrough commands
 
 The manifest tracks each review's tip SHA, and every `gs` write verb keeps it
