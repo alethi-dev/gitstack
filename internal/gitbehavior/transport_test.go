@@ -123,11 +123,10 @@ exit 0`)
 //   - advertise: receive-pack's advertisement leaves the pins out, while
 //     upload-pack's (fetches, gs sync) still shows them.
 //   - dangling: a pin pointing at a missing object still refuses every
-//     push, hidden or not, as issue #263 found: receive-pack's
-//     connectivity check walks every ref, hidden ones included. So the
-//     push advertise keeps looking for dangling pins first
-//     (advertiseReceivePackUnderCore). A git whose check skips hidden
-//     refs fails this probe, and that scan can then go.
+//     push, hidden or not: receive-pack's connectivity check walks every
+//     ref, hidden ones included. So the push advertise keeps looking for
+//     dangling pins first (advertiseReceivePackUnderCore). A git whose
+//     check skips hidden refs fails this probe, and that scan can then go.
 //   - no push into the namespace: receive-pack refuses an update to a
 //     hidden ref, so no client can write a pin. Only the server does, with
 //     update-ref.
@@ -143,7 +142,7 @@ func TestReceivePackHiddenRefs(t *testing.T) {
 	)
 	// newDst has main at c1 and a pin at c1, and with broken a pin at an
 	// object it lacks. update-ref refuses a missing target, so that pin is
-	// written as a loose ref file, as #263's interrupted push left it.
+	// written as a loose ref file, as an interrupted push leaves it.
 	newDst := func(t *testing.T, broken bool) string {
 		t.Helper()
 		dst := newBare(t)

@@ -366,10 +366,10 @@ func TestRunAbandonWritesManifest(t *testing.T) {
 
 // TestRunAbandonTopResetsLocalBranch: abandoning the top review moves the
 // manifest's branch_tip down to the review below, and the server moves
-// refs/heads/<branch> with it (issue #242). The local branch must follow, or
-// the clone is left with local tip != branch_tip and the next push is
-// rejected. The reset only fires when it is unambiguous: HEAD attached on the
-// branch, sitting exactly at the pre-abandon tip, clean tree.
+// refs/heads/<branch> with it. The local branch must follow, or the clone is
+// left with local tip != branch_tip and the next push is rejected. The reset
+// only fires when it is unambiguous: HEAD attached on the branch, sitting
+// exactly at the pre-abandon tip, clean tree.
 func TestRunAbandonTopResetsLocalBranch(t *testing.T) {
 	wd, c1 := gitRepoFixture(t)
 	run := func(args ...string) {
@@ -430,7 +430,7 @@ func TestRunAbandonTopResetsLocalBranch(t *testing.T) {
 // must also be mirrored into refs/remotes/origin/<branch>. gs push arms
 // --force-with-lease off the tracking ref; leaving it at the abandoned tip
 // arms every later lease with a value the server no longer holds, wedging the
-// branch in a push/sync loop (issue #250).
+// branch in a push/sync loop.
 func TestRunAbandonTopUpdatesRemoteTrackingRef(t *testing.T) {
 	wd, c1 := gitRepoFixture(t)
 	run := func(args ...string) {

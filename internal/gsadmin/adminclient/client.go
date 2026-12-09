@@ -301,9 +301,9 @@ type UserInviteRow struct {
 }
 
 // UserInvitesResponse is GET /admin/users/{handle}/invites: quota summary,
-// impact stats (#172), and every invite the user has issued. Sent/Accepted
-// are the direct numbers; TransitiveAccepted counts every account in the
-// user's invite subtree at any depth.
+// impact stats, and every invite the user has issued. Sent/Accepted are the
+// direct numbers; TransitiveAccepted counts every account in the user's
+// invite subtree at any depth.
 type UserInvitesResponse struct {
 	Handle             string          `json:"handle"`
 	InviteQuota        int             `json:"invite_quota"`

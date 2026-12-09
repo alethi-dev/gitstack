@@ -178,10 +178,10 @@ func TestSync_DiscardLocalEditsAdoptsServer(t *testing.T) {
 	}
 }
 
-// The review a dropped edit carved is abandoned when the server holds it
-// open with no patchset (issue #302); one with a patchset, or one the
-// server has in its stack, is left alone, and a failed abandon falls back
-// to naming the way to retire it.
+// The review a dropped edit carved is abandoned when the server holds it open
+// with no patchset; one with a patchset, or one the server has in its stack,
+// is left alone, and a failed abandon falls back to naming the way to retire
+// it.
 func TestRetireDroppedCarves(t *testing.T) {
 	edit := repostate.StackEdit{Change: "adds R8, R9", Added: []string{"R8", "R9"}}
 	server := &manifest.Manifest{Branch: "feat", Reviews: []manifest.ManifestRow{{ReviewID: "R2"}}}
@@ -270,8 +270,7 @@ func TestSync_AdoptsServerWhenItHasTheLocalRows(t *testing.T) {
 
 // A local manifest missing a review the server still holds open was not
 // made by a gs verb (they close a review on the server before dropping its
-// row): it is a lost row, and sync restores the server's rows (issue #301's
-// way out).
+// row): it is a lost row, and sync restores the server's rows.
 func TestSync_RestoresRowDroppedWhileStillOpen(t *testing.T) {
 	const branch = "feat"
 	wd, tips, pushed := unpushedEditRepo(t, branch)

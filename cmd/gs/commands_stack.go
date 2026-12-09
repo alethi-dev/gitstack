@@ -127,7 +127,7 @@ func stackAction(ctx context.Context, c *cli.Command) error {
 }
 
 // stackDescribeAction implements `gs stack describe`. The description is
-// stack-level state keyed by branch on the server (issue #104): it is
+// stack-level state keyed by branch on the server: it is
 // independent of any single review, so carving, split, fold, and reorder
 // never lose it.
 func stackDescribeAction(ctx context.Context, c *cli.Command) error {
@@ -274,7 +274,7 @@ func syncBranchState(ctx context.Context, wd string) error {
 				// seen (it matches the mirror ref), or one whose reviews the
 				// server reports landed or abandoned. An unpushed carve with
 				// reviews exists nowhere else; clearing it would destroy the
-				// stack mapping (issue #122).
+				// stack mapping.
 				if foreign, ferr := manifest.Load(wd); ferr == nil &&
 					!repostate.ManifestDisposable(ctx, wd, foreign, branchReviewsLister(wd)) {
 					fmt.Fprintf(os.Stderr, "gs: keeping unpushed manifest for branch %s; switch back and 'gs push' to preserve its stack\n", foreign.Branch)

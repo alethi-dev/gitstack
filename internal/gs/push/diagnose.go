@@ -47,18 +47,19 @@ func Diagnose(stderr, server string) *Diagnosis {
 	// real `git push`, since that 403 fires before the hook ever runs, and
 	// which carries no machine tag, only the human sentence.
 	//
-	// The transport-shape match is DELIBERATELY LOOSE: since #215 the
-	// refusal names which quota was hit, so the sentence ends "over its plan
-	// storage quota" or, for a refusal recorded before the limit was
-	// identified, the original "over its plan limits". The common prefix
-	// "over its plan " covers both, and matching only the old full phrase
-	// would silently drop a real push rejection into the generic "failed to
-	// push some refs" catch-all, losing the three-option guidance. Keeping the prefix match rather than pinning today's two
-	// endings is what makes this survive the next wording change: it already
-	// outlived the repository-limit and member-limit endings, which #223
-	// removed when a count overage stopped freezing a namespace. It does not
-	// collide with the per-repo size-cap messages, which read "over your
-	// plan's per-repository storage limit" and are matched by no branch here.
+	// The transport-shape match is DELIBERATELY LOOSE: the refusal names
+	// which quota was hit, so the sentence ends "over its plan storage
+	// quota" or, for a refusal recorded before the limit was identified, the
+	// original "over its plan limits". The common prefix "over its plan "
+	// covers both, and matching only the old full phrase would silently drop
+	// a real push rejection into the generic "failed to push some refs"
+	// catch-all, losing the three-option guidance. Keeping the prefix match
+	// rather than pinning today's two endings is what makes this survive the
+	// next wording change: it already outlived the repository-limit and
+	// member-limit endings, which were removed when a count overage stopped
+	// freezing a namespace. It does not collide with the per-repo size-cap
+	// messages, which read "over your plan's per-repository storage limit"
+	// and are matched by no branch here.
 	// A private repo whose namespace's trial ended on the hosted service:
 	// the pre-receive hook's "gs-trial-ended:" line, or the transport 403's
 	// sentence. Its remedy is the /buy link the server named, or making the
@@ -110,10 +111,9 @@ func Diagnose(stderr, server string) *Diagnosis {
 			Next: "email dev@alethi.dev to raise the limit, export repos (git clone --mirror), or delete repos to get under it",
 			Code: "plan_read_only",
 		}
-	// gs push is atomic (issue #271), so a refused branch update also
-	// refuses the manifest ref, which git reports as "(atomic push failed)"
-	// next to the branch's own reason, plus an "atomic push failed for ref"
-	// error line. Those carry no cause of their own: the branch's reason is
+	// gs push is atomic, so a refused branch update also refuses the
+	// manifest ref, which git reports as "(atomic push failed)" next to the
+	// branch's own reason, plus an "atomic push failed for ref" error line. Those carry no cause of their own: the branch's reason is
 	// what the cases below match.
 	//
 	// The server lacks the atomic capability (a git older than 2.4, or one
@@ -140,14 +140,14 @@ func Diagnose(stderr, server string) *Diagnosis {
 		(strings.Contains(s, "cannot lock ref") && strings.Contains(s, "but expected")):
 		return &Diagnosis{Msg: "remote moved under you", Next: "gs sync", Code: "remote_moved"}
 	// The server's own ref namespace is broken: a ref points at an object the
-	// repository does not have (issue #263: a patchset pin left by a push
-	// that was killed between its pre-receive hook and its ref commit).
+	// repository does not have (such as a patchset pin left by a push that
+	// was killed between its pre-receive hook and its ref commit).
 	// receive-pack's connectivity check walks every ref, so it refuses every
 	// push to the repository, from every client, whatever they push.
-	// Retrying cannot help and, on a server without the #264 fix, each retry
-	// left another dangling pin. Must stay above the "failed to push some
-	// refs" catch-all, whose gs sync hint sent the incident's clients in a
-	// loop. The error: lines name the refs; keep them in the message.
+	// Retrying cannot help and, on an older server, each retry left another
+	// dangling pin. Must stay above the "failed to push some refs"
+	// catch-all, whose gs sync hint once sent clients in a loop. The error:
+	// lines name the refs; keep them in the message.
 	case strings.Contains(s, "does not point to a valid object") ||
 		(strings.Contains(s, "missing necessary objects") && strings.Contains(s, "bad object")):
 		return &Diagnosis{
@@ -238,10 +238,10 @@ func Diagnose(stderr, server string) *Diagnosis {
 		return &Diagnosis{Msg: serverRejectedMessage(stderr), Next: next + "   (then name the issue with a prefix the repo uses)", Code: code, Transient: true}
 	case strings.Contains(s, "pre-receive hook declined"):
 		return &Diagnosis{Msg: serverRejectedMessage(stderr), Next: ""}
-	// The catch-all. Before issue #263 this said "push rejected by server /
-	// next: gs sync" and hid git's stderr in the sidecar the next attempt
-	// overwrote; the incident's clients ran gs sync (which found nothing to
-	// do), retried, and lost the one transcript that explained the failure.
+	// The catch-all. It used to say "push rejected by server / next: gs
+	// sync" and hid git's stderr in the sidecar the next attempt overwrote;
+	// clients hit by a dangling ref ran gs sync (which found nothing to do),
+	// retried, and lost the one transcript that explained the failure.
 	// Now the remote: and error: lines are printed under the message, and gs
 	// sync is not suggested: nothing above matched a lease or manifest
 	// failure, which are the only things a sync can repair.

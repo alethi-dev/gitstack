@@ -148,8 +148,8 @@ func TestCleanupRefusesBranchWhoseTreeDiffersFromMain(t *testing.T) {
 
 // TestCleanupLeavesBranchWithOpenReviews: bare cleanup on a branch that still
 // has reviews deletes nothing. That is a refusal, so it must exit non-zero
-// (#299's bug class: it used to print a note and exit 0), matching the
-// by-name path's open-review refusal.
+// (it used to print a note and exit 0), matching the by-name path's
+// open-review refusal.
 func TestCleanupLeavesBranchWithOpenReviews(t *testing.T) {
 	wd := setupOriginClone(t)
 	runGit(t, wd, "checkout", "-q", "-b", "feature")
@@ -820,7 +820,7 @@ func TestCleanupByNameRefusesOpenReviews(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "open review") {
 		t.Fatalf("err = %v; want open-reviews refusal", err)
 	}
-	// A leftover review from an earlier stack (issue #301) blocks here too;
+	// A leftover review from an earlier stack blocks here too;
 	// the refusal names the abandon that retires it.
 	if !strings.Contains(err.Error(), "gs review abandon R1") {
 		t.Errorf("err = %v; want the gs review abandon way out", err)
@@ -996,9 +996,8 @@ func TestCleanupDryRunOpenReviewsFails(t *testing.T) {
 	}
 }
 
-// TestCleanupDryRunRemoteOnlyZeroReviewsFails is the regression test for
-// https://github.com/alethi-dev/gitstack/issues/155: a branch with no local
-// ref (already deleted locally) whose server-side review list is empty must
+// TestCleanupDryRunRemoteOnlyZeroReviewsFails is a regression test: a branch
+// with no local ref (already deleted locally) whose server-side review list is empty must
 // NOT be declared "fully landed" by dry-run. Zero reviews is not proof of
 // landing — real-world orphan branches report no reviews of their own when
 // their work landed under a different branch name (e.g. a GitHub-mirrored PR
@@ -1093,9 +1092,8 @@ func stubGitStackOrigin(t *testing.T) {
 	t.Cleanup(func() { remoteLooksLikeGitStack = orig })
 }
 
-// TestCleanupDryRunPredictsKeptRemoteZeroReviews is the regression test for
-// https://github.com/alethi-dev/gitstack/issues/154: a branch whose content is
-// fully on main but for which the server reports NO review state (created
+// TestCleanupDryRunPredictsKeptRemoteZeroReviews is a regression test: a
+// branch whose content is fully on main but for which the server reports NO review state (created
 // outside the review flow). The real cleanup deletes the local branch and
 // keeps the remote ("server did not report closed reviews"); dry-run used to
 // say "cleanup would delete it" — promising a deletion the real run then
@@ -1154,7 +1152,7 @@ func TestCleanupDryRunPredictsKeptRemoteZeroReviews(t *testing.T) {
 	}
 }
 
-// TestCleanupDryRunCurrentBranchPredictsKeptRemote covers the same #154
+// TestCleanupDryRunCurrentBranchPredictsKeptRemote covers the same dry-run
 // divergence on the no-argument flow (run/shouldDeleteRemoteBranch rather
 // than runByName/remoteDeletionVerdict): bare `gs cleanup --dry-run` on the
 // checked-out branch must predict the kept remote that bare `gs cleanup` then
@@ -1363,9 +1361,8 @@ func TestCleanupDryRunKeepRemotePredictsKeptRemote(t *testing.T) {
 	}
 }
 
-// TestCleanupByNameRemoteOnlyZeroReviewsFails is the regression test for
-// https://github.com/alethi-dev/gitstack/issues/299: with no local branch and
-// no reviews on the server, the review gate keeps the remote, so the run
+// TestCleanupByNameRemoteOnlyZeroReviewsFails is a regression test: with no
+// local branch and no reviews on the server, the review gate keeps the remote, so the run
 // deletes nothing. It used to print "nothing to delete" and exit 0, which
 // reads as success; it must fail like dry-run does, naming the reason and
 // --force, and leave the remote and its pending-force entry alone.

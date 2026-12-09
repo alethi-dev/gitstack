@@ -76,7 +76,7 @@ type view struct {
 	// owner branch.
 	Lane         string
 	Banner       string
-	Description  string // stack-level description (issue #104); "" when unset
+	Description  string // stack-level description; "" when unset
 	BaseBranch   string
 	OffTrunk     bool // BaseBranch is not the remote's default branch
 	BaseSHA      string

@@ -58,7 +58,7 @@ func claimManifestSlot(ctx context.Context, wd string) error {
 
 // foreignManifestErr is the refusal for a write verb whose manifest slot
 // holds an unpublished stack for another branch: the file is the only copy of
-// that stack mapping (issue #122), so the way out is publishing it.
+// that stack mapping, so the way out is publishing it.
 func foreignManifestErr(foreign, current string) error {
 	return repostate.RecoveryErr(
 		fmt.Sprintf("the manifest slot holds an unpushed stack for %s; a write on %s would overwrite it", foreign, current),

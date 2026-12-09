@@ -40,7 +40,7 @@ func TestSync_UnmirroredLandedManifestIsCleared(t *testing.T) {
 	}
 
 	// Without the server's answer the manifest may be the only copy of a
-	// carve, so it is kept (issue #122).
+	// carve, so it is kept.
 	wd, _, _ = setupLandedStackRepo(t)
 	repostate.ClearManifestMirrorRef(context.Background(), wd, "add-auth")
 	out, err = runWith(context.Background(), wd, emptyManifestFetcher, nil, Opts{})

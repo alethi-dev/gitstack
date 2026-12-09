@@ -18,8 +18,8 @@ var missingRowsRepos sync.Map // branch -> *gittest.Template[[4]string]
 
 // missingRowsRepo builds branch with three pushed review tips (the server's
 // R1..R3) and one more commit carved as R4 in a checkout that never held the
-// server's rows (issue #301). It returns the workdir, the four tips, and the
-// server's manifest. The local manifest is left for the caller to write.
+// server's rows. It returns the workdir, the four tips, and the server's
+// manifest. The local manifest is left for the caller to write.
 func missingRowsRepo(t *testing.T, branch string) (wd string, tips [4]string, server *manifest.Manifest) {
 	t.Helper()
 	tmpl, _ := missingRowsRepos.LoadOrStore(branch, gittest.NewTemplate(func(t *testing.T, wd string) (tips [4]string) {

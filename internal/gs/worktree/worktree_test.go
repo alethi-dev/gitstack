@@ -59,7 +59,7 @@ func TestAddCreatesBranchWorktreeAndExcludeEntry(t *testing.T) {
 		t.Fatalf("worktree tip = %s; want remote trunk %s", got, trunkTip)
 	}
 	// The ignore rule goes to the machine-local info/exclude, never to a
-	// working-tree .gitignore (issue #166).
+	// working-tree .gitignore.
 	ignore, rerr := os.ReadFile(filepath.Join(wd, ".git", "info", "exclude"))
 	if rerr != nil || !strings.Contains(string(ignore), ".worktrees/") {
 		t.Fatalf("info/exclude should ignore .worktrees/ (err=%v):\n%s", rerr, ignore)
@@ -299,7 +299,7 @@ func TestAddExplicitPath(t *testing.T) {
 	}
 }
 
-// --- new-branch creation is race-safe and artifact-free on failure (#205) --
+// --- new-branch creation is race-safe and artifact-free on failure ---
 
 func TestAddNewBranchRefusesOccupiedDestination(t *testing.T) {
 	wd := setupOriginClone(t)
@@ -432,10 +432,10 @@ func TestAddNewBranchEnsureExcludedFailureCreatesNothing(t *testing.T) {
 	assertAddCreatedNothing(t, wd, "feature")
 }
 
-// TestAddNewBranchSmudgeFailureLeavesNoOrphan reproduces the exact failure
-// mode from issue #205: a checkout-time smudge-filter error must not leave
-// refs/heads/<branch> behind, even though it happens well after the branch
-// would have been created under the old `git worktree add -b` sequencing.
+// TestAddNewBranchSmudgeFailureLeavesNoOrphan reproduces a real failure mode:
+// a checkout-time smudge-filter error must not leave refs/heads/<branch>
+// behind, even though it happens well after the branch would have been
+// created under the old `git worktree add -b` sequencing.
 func TestAddNewBranchSmudgeFailureLeavesNoOrphan(t *testing.T) {
 	wd := setupOriginClone(t)
 	runGit(t, wd, "config", "filter.failfilter.clean", "cat")

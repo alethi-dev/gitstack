@@ -160,7 +160,7 @@ func run(ctx context.Context, opts Options, sync syncFunc, fetchReviews reviewsF
 		}
 	}
 	if m, err := manifest.LoadForBranch(wd, branch); err == nil && len(m.Reviews) > 0 {
-		// A refusal that deleted nothing, so it must not exit 0 (#299). Being
+		// A refusal that deleted nothing, so it must not exit 0. Being
 		// on the base branch, below, is the genuine nothing-to-do case.
 		return fmt.Errorf("branch %s still has %d review(s); cleanup left it checked out and deleted nothing\nnext: gs stack   (land or abandon them, then rerun gs cleanup)", branch, len(m.Reviews))
 	} else if err != nil && !errors.Is(err, manifest.ErrNotFound) {
@@ -348,7 +348,7 @@ func dryRun(ctx context.Context, opts Options, wd string, out io.Writer, remote,
 	// shouldDeleteRemoteBranch applies the identical checks). Without this,
 	// dry-run said "cleanup would delete it" for a branch whose remote the
 	// real cleanup then keeps ("server did not report closed reviews") —
-	// breaking dry-run's contract as the authoritative prediction (#154).
+	// breaking dry-run's contract as the authoritative prediction.
 	deleteRemote := opts.DeleteRemote
 	remoteReason := ""
 	switch {
@@ -549,9 +549,9 @@ const carveWhy = "carved but never pushed, so it holds no commits; to push it fr
 
 // unpushedCarves names the open reviews in reviews that the signed-in user
 // carved and never pushed: no patchset, so no commit, comment or approval
-// can hang off them (issue #302). A carve whose push was refused, or that
-// was dropped from the stack later, is left like this. Nothing lands one
-// with the branch, so cleanup abandons them instead of refusing over them.
+// can hang off them. A carve whose push was refused, or that was dropped
+// from the stack later, is left like this. Nothing lands one with the
+// branch, so cleanup abandons them instead of refusing over them.
 // Someone else's, and every review when gs cannot tell who is signed in,
 // still block. A carve deferred with --no-push in another clone looks the
 // same and is abandoned too; that clone carves it again (its commits stay
@@ -641,8 +641,8 @@ var (
 
 // openReviewNext is the way out of a refusal over an open review. A branch
 // whose stack is done can still carry a review left over from an earlier
-// stack on the same branch name (a stray, issue #301): nothing lands it with
-// this branch, so abandoning it is how it stops blocking the cleanup.
+// stack on the same branch name (a stray): nothing lands it with this
+// branch, so abandoning it is how it stops blocking the cleanup.
 func openReviewNext(reviewID string) string {
 	return fmt.Sprintf("next: gs submit %s to land it, or %s; then rerun gs cleanup", reviewID, openReviewRetire(reviewID))
 }

@@ -59,7 +59,7 @@ remote: success
 }
 
 // TestResolveOutcomeLines pins the plain-text rendering of drained --resolves
-// outcomes used by callers without a renderer (sync, autostack) — issue #169.
+// outcomes used by callers without a renderer (sync, autostack).
 func TestResolveOutcomeLines(t *testing.T) {
 	res := &Result{
 		Resolved:        []string{"01A"},

@@ -12,9 +12,9 @@ import (
 	"strings"
 )
 
-// Profiles let one machine hold several gs identities (issue #245). Each
-// profile bundles a server URL, the account's handle, and the credential
-// material (session token + sidecar token file) for one identity:
+// Profiles let one machine hold several gs identities. Each profile bundles a
+// server URL, the account's handle, and the credential material (session
+// token + sidecar token file) for one identity:
 //
 //	~/.config/gs/
 //	  config.toml            # the "default" profile + global default_profile

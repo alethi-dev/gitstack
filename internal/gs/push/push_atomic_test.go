@@ -13,15 +13,15 @@ import (
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
 
-// TestRejectedBranchLeavesServerManifestUntouched pins issue #271: gs push
-// updates the branch and the manifest in one git push, and the manifest
-// refspec is force-prefixed. Without --atomic, git applies the two ref
-// updates independently, so when the branch update is refused (a lease or
+// TestRejectedBranchLeavesServerManifestUntouched: gs push updates the branch
+// and the manifest in one git push, and the manifest refspec is
+// force-prefixed. Without --atomic, git applies the two ref updates
+// independently, so when the branch update is refused (a lease or
 // fast-forward failure because another clone moved the branch) the server
-// still takes the manifest, which then describes a branch tip the branch
-// does not have. With --atomic the whole push is refused: the server's
-// manifest ref and branch stay where the other clone left them, and the
-// local manifest mirror ref does not advance.
+// still takes the manifest, which then describes a branch tip the branch does
+// not have. With --atomic the whole push is refused: the server's manifest
+// ref and branch stay where the other clone left them, and the local manifest
+// mirror ref does not advance.
 func TestRejectedBranchLeavesServerManifestUntouched(t *testing.T) {
 	cases := []struct {
 		name    string

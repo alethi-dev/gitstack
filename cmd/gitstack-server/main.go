@@ -406,8 +406,8 @@ const gitDrainGrace = 120 * time.Second
 // drainGit is the first step of shutdown: stop admitting new git requests
 // (they get 503 plus Retry-After, which gs retries) and end the event
 // streams, so browsers reconnect to the new server, then wait for the ones
-// already running to exit, bounded by gitDrainGrace. A push killed mid-flight
-// is the trigger of issue #263; letting it finish is what makes a deploy safe
+// already running to exit, bounded by gitDrainGrace. Killing a push
+// mid-flight is the hazard; letting it finish is what makes a deploy safe
 // for whoever is pushing at that moment. Anything still running when the
 // grace expires is named in the log before the HTTP shutdown kills it.
 func drainGit(api *httpapi.Server) {

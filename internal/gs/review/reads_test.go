@@ -68,9 +68,9 @@ func serveAggregate(mux *http.ServeMux, reviewID string, agg map[string]any) {
 	})
 }
 
-// The repro for #251: the bottom review's patchset carries the empty BaseSHA
-// sentinel, and `gs review diff` must resolve it to the merge-base with the
-// base branch instead of handing git an empty endpoint.
+// The bottom review's patchset carries the empty BaseSHA sentinel, and
+// `gs review diff` must resolve it to the merge-base with the base branch
+// instead of handing git an empty endpoint.
 func TestRunDiffBottomReviewResolvesMergeBase(t *testing.T) {
 	wd, _, c1, _ := diffRepoFixture(t)
 	mux := http.NewServeMux()
@@ -292,7 +292,7 @@ func TestRunShowBottomReviewDiffstat(t *testing.T) {
 
 // TestRunDiffBottomReviewResolvesDashLeadingBaseBranch pins the bare-branch
 // fallback of resolveDiffBase to the refs/heads/ prefix: a base branch whose
-// name starts with a dash must reach git as a ref, not as an option (#255).
+// name starts with a dash must reach git as a ref, not as an option.
 // The fixture repo has no remote, so only the local-branch arm can resolve.
 func TestRunDiffBottomReviewResolvesDashLeadingBaseBranch(t *testing.T) {
 	wd, _, c1, _ := diffRepoFixture(t)

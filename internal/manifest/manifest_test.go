@@ -280,7 +280,7 @@ func TestSaveWritesInfoExcludeNotGitignore(t *testing.T) {
 	if err := Save(wd, m); err != nil {
 		t.Fatal(err)
 	}
-	// No working-tree .gitignore — that's the whole point (issue #166).
+	// No working-tree .gitignore — that's the whole point.
 	if _, err := os.Stat(filepath.Join(wd, ".gitignore")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("Save must not write a working-tree .gitignore (stat err=%v)", err)
 	}
@@ -851,9 +851,9 @@ func TestValidateRejectsDashLeadingBranch(t *testing.T) {
 	}
 }
 
-// TestPushRejectedHistoryKeepsRecentTranscripts pins issue #268's fix for the
-// lost evidence: every rejection is filed under .gitstack/push-rejected/ by
-// its timestamp, the newest PushRejectedHistoryKeep are kept, and clearing
+// TestPushRejectedHistoryKeepsRecentTranscripts pins that a retry no longer
+// loses the evidence: every rejection is filed under .gitstack/push-rejected/
+// by its timestamp, the newest PushRejectedHistoryKeep are kept, and clearing
 // the latch (what a successful push or sync does) leaves the history alone.
 func TestPushRejectedHistoryKeepsRecentTranscripts(t *testing.T) {
 	wd := t.TempDir()
@@ -902,7 +902,7 @@ func TestPushRejectedHistoryKeepsRecentTranscripts(t *testing.T) {
 		t.Fatal(err)
 	}
 	if pr, err := LoadPushRejected(wd); err != nil || pr == nil || pr.Reason != "old" {
-		t.Errorf("pre-#268 sidecar = %+v, %v; want it to load", pr, err)
+		t.Errorf("legacy sidecar = %+v, %v; want it to load", pr, err)
 	}
 }
 

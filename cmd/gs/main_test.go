@@ -182,7 +182,7 @@ func TestRedesignedCommandSurfaceFirstSlice(t *testing.T) {
 	}
 
 	// `auth` was removed in the first redesign slice and deliberately
-	// reintroduced for auth profiles (issue #245) with list/use only.
+	// reintroduced for auth profiles with list/use only.
 	authCmd := findCommand(cmd.Commands, "auth", true)
 	if authCmd == nil {
 		t.Fatal("missing auth command")

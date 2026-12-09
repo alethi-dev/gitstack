@@ -56,7 +56,7 @@ func CheckoutWithOptions(ctx context.Context, workdir, ref string, opts Checkout
 		// Falling through to the branch fallbacks here used to silently
 		// create a branch literally named "R65" — almost always a mistyped
 		// review ref, and the accidental switch strands the current branch's
-		// manifest (issue #122). Refuse; --branch is the explicit escape.
+		// manifest. Refuse; --branch is the explicit escape.
 		// Tailor the hint: point at an existing branch when one shadows the
 		// name, and offer no branch hint at all for names git would reject
 		// (suffixed refs like R2~1).

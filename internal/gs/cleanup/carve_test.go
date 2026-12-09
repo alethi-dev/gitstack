@@ -12,10 +12,10 @@ import (
 	"github.com/alethi-dev/gitstack/internal/gs/reviewclient"
 )
 
-// Issue #302: a review carved but never pushed (open, no patchset) is left
-// on the server when its push is refused or its carve is dropped. Cleanup
-// abandons the signed-in user's own such reviews instead of refusing over
-// them; anyone else's still blocks.
+// A review carved but never pushed (open, no patchset) is left on the
+// server when its push is refused or its carve is dropped. Cleanup abandons
+// the signed-in user's own such reviews instead of refusing over them;
+// anyone else's still blocks.
 
 // stubCarveServer stands in for GET /me (as me) and the abandon endpoint,
 // which fails with abandonErr when it is set. It returns the reviews

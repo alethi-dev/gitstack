@@ -10,9 +10,9 @@ import (
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
 
-// Issue #122 sibling: `gs sync` on a branch whose carve was never pushed
-// (server has the branch but no manifest) must NOT clear the local manifest —
-// it is the only copy of the carve.
+// `gs sync` on a branch whose carve was never pushed (server has the branch
+// but no manifest) must NOT clear the local manifest — it is the only copy of
+// the carve.
 func TestSync_ServerNoManifestPreservesUnpushedCarve(t *testing.T) {
 	branch := "add-auth"
 	wd, tip := setupRestackRepo(t, branch, "R1") // local manifest exists, never mirrored

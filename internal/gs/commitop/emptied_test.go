@@ -11,11 +11,11 @@ import (
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
 
-// Issue #314: an edit lower in the stack can make a review above it empty,
-// when everything that review changed is now in the reviews below. The
-// restack that follows must keep that review's commit (empty) so every
-// review keeps its own tip; git drops a commit that becomes empty, which
-// shifted every tip below it down one commit.
+// An edit lower in the stack can make a review above it empty, when
+// everything that review changed is now in the reviews below. The restack
+// that follows must keep that review's commit (empty) so every review keeps
+// its own tip; git drops a commit that becomes empty, which shifted every tip
+// below it down one commit.
 
 // threeReviewStack is buildStack plus c3 (c3.txt) as R3.
 func threeReviewStack(t *testing.T) (wd, c1, c2, c3 string) {

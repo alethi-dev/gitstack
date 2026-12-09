@@ -252,7 +252,7 @@ func TestSync_CleanRestackResetsBranch(t *testing.T) {
 	}
 	// The fixture's branch already sits at the server tip (newCommit moved
 	// it), so the honest message is "already at", not "reset" — the reconcile
-	// stopped claiming a reset that never moved anything (issue #242 review).
+	// stopped claiming a reset that never moved anything.
 	if !strings.Contains(out, "synced") || !strings.Contains(out, "already at") {
 		t.Fatalf("want success message; got %q", out)
 	}
@@ -396,11 +396,11 @@ func TestSync_ReconcileRefusesToOrphanUncoveredCommits(t *testing.T) {
 	}
 }
 
-// A clone whose push failed mid-flight (issue #121): the LOCAL manifest covers
-// the branch tip — the stack is simply ahead of the server, not drifted. Sync
-// must not reset the branch (that would discard the finished work) and must
-// not leave the clone wedged: it realigns the manifest mirror ref to the
-// server's blob, clears the push-rejected gate, and points at gs push.
+// A clone whose push failed mid-flight: the LOCAL manifest covers the branch
+// tip — the stack is simply ahead of the server, not drifted. Sync must not
+// reset the branch (that would discard the finished work) and must not leave
+// the clone wedged: it realigns the manifest mirror ref to the server's blob,
+// clears the push-rejected gate, and points at gs push.
 func TestSync_LocalAheadOfServerHealsWithoutReset(t *testing.T) {
 	branch := "add-auth"
 	wd, oldTip := setupRestackRepo(t, branch, "R1")
@@ -503,10 +503,10 @@ func TestSync_LocalAheadDoesNotHealOverRevisedReviews(t *testing.T) {
 	}
 }
 
-// The rebase-shaped #121 wedge: the local stack was rewritten (sync restack /
-// amend — pending-force is recorded) and the finishing push failed. The server
-// tip is NOT an ancestor of the rebased HEAD, so pending-force is what
-// authorizes the heal.
+// The rebase-shaped failed-push wedge: the local stack was rewritten (sync
+// restack / amend — pending-force is recorded) and the finishing push failed.
+// The server tip is NOT an ancestor of the rebased HEAD, so pending-force is
+// what authorizes the heal.
 func TestSync_HealsRebaseWedgeViaPendingForce(t *testing.T) {
 	branch := "add-auth"
 	wd, oldTip := setupRestackRepo(t, branch, "R1")
@@ -557,13 +557,13 @@ func TestSync_HealsRebaseWedgeViaPendingForce(t *testing.T) {
 	}
 }
 
-// The abandon-of-top wedge (issue #250): refs/remotes/origin/<branch> still
-// names the abandoned tip while the real remote branch moved down, and
-// pending-force is recorded. gs push arms --force-with-lease off the stale
-// tracking ref and is rejected ("remote ref changed") even though the local
-// branch is a plain descendant of the actual remote; the heal's "next: gs
-// push" cannot converge unless it refreshes the tracking ref so the retry's
-// lease is armed with reality.
+// The abandon-of-top wedge: refs/remotes/origin/<branch> still names the
+// abandoned tip while the real remote branch moved down, and pending-force is
+// recorded. gs push arms --force-with-lease off the stale tracking ref and is
+// rejected ("remote ref changed") even though the local branch is a plain
+// descendant of the actual remote; the heal's "next: gs push" cannot converge
+// unless it refreshes the tracking ref so the retry's lease is armed with
+// reality.
 func TestSync_HealRefreshesStaleTrackingRef(t *testing.T) {
 	branch := "add-auth"
 	wd, serverTip := setupRestackRepo(t, branch, "R1")
@@ -1446,14 +1446,14 @@ func TestSync_TrunkKeepsForeignManifestAndReportsTrunk(t *testing.T) {
 	}
 }
 
-// TestSync_EqualManifestsRemoteRefDivergedArmsForce guards the issue #242
-// trap-closer: local and server manifests can agree byte-for-byte while the
-// BRANCH REF disagrees with the branch_tip both manifests record (an
-// interrupted server-side rebase or a pre-fix abandon left the ref behind).
-// The old byte-equal short-circuit reported "already in sync" and the branch
-// stayed wedged — push rejected on the tip mismatch, sync claiming nothing to
-// do. When a resolvable branch ref disagrees with branch_tip, sync must run
-// the reconcile (reset + pending-force) so the next push repairs the ref.
+// TestSync_EqualManifestsRemoteRefDivergedArmsForce guards the trap-closer:
+// local and server manifests can agree byte-for-byte while the BRANCH REF
+// disagrees with the branch_tip both manifests record (an interrupted
+// server-side rebase or a pre-fix abandon left the ref behind). The old
+// byte-equal short-circuit reported "already in sync" and the branch stayed
+// wedged — push rejected on the tip mismatch, sync claiming nothing to do.
+// When a resolvable branch ref disagrees with branch_tip, sync must run the
+// reconcile (reset + pending-force) so the next push repairs the ref.
 func TestSync_EqualManifestsRemoteRefDivergedArmsForce(t *testing.T) {
 	wd, c1 := initRealRepo(t, "feat")
 	newCommit(t, wd, "two\n")

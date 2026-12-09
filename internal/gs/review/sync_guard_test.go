@@ -13,8 +13,8 @@ import (
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
 
-// Issue #124: after a rebase, syncManifestFromServer must not destroy an
-// unpushed carve. Server reports no manifest → keep the local file.
+// After a rebase, syncManifestFromServer must not destroy an unpushed carve.
+// Server reports no manifest → keep the local file.
 func TestSyncManifestPreservesUnpushedCarveOnNilManifest(t *testing.T) {
 	wd, _ := gitRepoFixture(t)
 	local := &manifest.Manifest{
@@ -43,8 +43,8 @@ func TestSyncManifestPreservesUnpushedCarveOnNilManifest(t *testing.T) {
 	}
 }
 
-// Issue #124, overwrite half: the server manifest is adopted for the rows it
-// knows, but local-only trailing rows (an unpushed carve on top) are retained.
+// The overwrite half: the server manifest is adopted for the rows it knows,
+// but local-only trailing rows (an unpushed carve on top) are retained.
 func TestSyncManifestRetainsLocalOnlyTrailingRows(t *testing.T) {
 	wd, _ := gitRepoFixture(t)
 	local := &manifest.Manifest{

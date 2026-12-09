@@ -10,11 +10,11 @@ import (
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
 
-// TestPushFailureLeavesMirrorRefUntouched reproduces issue #121: a failed
-// git push must not leave refs/gitstack/branches/<branch>/manifest advanced
-// to the new manifest blob. That ref is the divergence baseline
-// ensureCleanForPush compares against the server; advancing it before the
-// push succeeds makes every retry read as "another client pushed".
+// TestPushFailureLeavesMirrorRefUntouched: a failed git push must not leave
+// refs/gitstack/branches/<branch>/manifest advanced to the new manifest blob.
+// That ref is the divergence baseline ensureCleanForPush compares against the
+// server; advancing it before the push succeeds makes every retry read as
+// "another client pushed".
 func TestPushFailureLeavesMirrorRefUntouched(t *testing.T) {
 	wd := t.TempDir()
 	git := func(args ...string) string {

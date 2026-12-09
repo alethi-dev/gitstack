@@ -132,7 +132,7 @@ func TestRestackOnto_PushFailureSurfacesRecovery(t *testing.T) {
 
 // TestRestackOnto_SurfacesResolveOutcomes pins that a restack's push result is
 // not discarded: --resolves outcomes drained by that push are appended to the
-// "rebased ..." message (issue #169).
+// "rebased ..." message.
 func TestRestackOnto_SurfacesResolveOutcomes(t *testing.T) {
 	wd, newBase := setupStackOnOrigin(t)
 	fake := func(context.Context, string) (*push.Result, error) {
@@ -169,9 +169,9 @@ func TestSyncRun_RefusesDuringForeignRebase(t *testing.T) {
 
 // TestComposeSyncOutput pins how Run merges the manifest-reconcile output
 // with the restack output: a successful restack supersedes the reconcile
-// advisories (issue #149: "already in sync" + "rebased ... onto main" must
-// never print together), while a no-restack sync passes the reconcile output
-// through untouched.
+// advisories ("already in sync" + "rebased ... onto main" must never print
+// together), while a no-restack sync passes the reconcile output through
+// untouched.
 func TestComposeSyncOutput(t *testing.T) {
 	cases := []struct {
 		name       string

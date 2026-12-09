@@ -42,14 +42,13 @@ func editDiscardNote(e repostate.StackEdit, carves []string) string {
 // droppedCarveReason is the abandon reason sync records on a dropped carve.
 const droppedCarveReason = "gs sync --discard-local-edits dropped the change that carved it; it was never pushed"
 
-// retireDroppedCarves abandons each review only the dropped edit e added
-// that the server still holds open with no patchset: the clone carved it,
-// its push never happened, and with the edit gone nothing ever will push it
-// (issue #302). It returns one line per such review: abandoned, or, when
-// the abandon cannot be made, how to retire it by hand. A review the server
-// lists in its stack, one with a patchset, and one the local manifest
-// still lists after the sync (a heal kept the local stack for the next
-// push) are left alone.
+// retireDroppedCarves abandons each review only the dropped edit e added that
+// the server still holds open with no patchset: the clone carved it, its push
+// never happened, and with the edit gone nothing ever will push it. It
+// returns one line per such review: abandoned, or, when the abandon cannot be
+// made, how to retire it by hand. A review the server lists in its stack, one
+// with a patchset, and one the local manifest still lists after the sync (a
+// heal kept the local stack for the next push) are left alone.
 func retireDroppedCarves(ctx context.Context, e repostate.StackEdit, server, local *manifest.Manifest, reviews branchReviewsFunc, abandon func(context.Context, string, string) error) []string {
 	if e.Change == "" || len(e.Added) == 0 {
 		return nil

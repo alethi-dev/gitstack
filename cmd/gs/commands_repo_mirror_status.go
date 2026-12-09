@@ -17,9 +17,9 @@ import (
 
 // repoMirrorStatusAction prints the per-branch GitHub mirror push outcomes
 // (GET /repos/{ns}/{name}/mirror/status). This is the terminal-visible health
-// read #151 asked for: a branch whose last mirror push failed stays failing
-// here until that branch's next successful push (or a pull from GitHub finds
-// it in sync), regardless of what other branches did in between.
+// read: a branch whose last mirror push failed stays failing here until that
+// branch's next successful push (or a pull from GitHub finds it in sync),
+// regardless of what other branches did in between.
 func repoMirrorStatusAction(ctx context.Context, c *cli.Command) error {
 	if c.NArg() > 1 {
 		return fmt.Errorf("usage: gs repo mirror-status [<ns>/<name>]")
@@ -56,11 +56,11 @@ type mirrorRefStatus struct {
 	SHA   string `json:"sha"`
 	At    string `json:"at"`
 	Error string `json:"error"`
-	// ForgeSHA is what the forge's branch actually points at (issue #243).
+	// ForgeSHA is what the forge's branch actually points at.
 	// Empty for rows whose branch no longer exists on the forge.
 	ForgeSHA string `json:"forge_sha"`
 	// Protected marks a failure GitHub's branch protection caused, which a
-	// resync can't clear; Hint says what to do instead (issue #297).
+	// resync can't clear; Hint says what to do instead.
 	Protected bool   `json:"protected"`
 	Hint      string `json:"hint"`
 	// GitHubSHA is what GitHub's branch points at right now ("" when GitHub

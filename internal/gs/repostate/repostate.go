@@ -118,11 +118,10 @@ func Detect(ctx context.Context, opts Opts) (State, error) {
 }
 
 // restackLeftOpen reports a commit, amend or sync whose rebase git has
-// finished but gs has not: commitop.Continue refused to remap a restack
-// that lost a commit (issue #314), so the branch is rebased while the
-// manifest still names the old tips. It stays in flight until --continue
-// or --abort settles it. Only states that record the branch tip to restore
-// count; an older gs wrote none.
+// finished but gs has not: commitop.Continue refused to remap a restack that
+// lost a commit, so the branch is rebased while the manifest still names the
+// old tips. It stays in flight until --continue or --abort settles it. Only
+// states that record the branch tip to restore count; an older gs wrote none.
 func restackLeftOpen(workdir string) bool {
 	st, err := gsstate.Read(workdir)
 	return err == nil && st != nil && st.Kind == gsstate.KindRebaseInProgress && st.OrigBranchTip != ""
@@ -203,9 +202,9 @@ func bisectRecovery(start string) *Recovery {
 // ignored. The latch exists to route a failed push through gs sync, but an
 // explicit `gs push --force` is itself a recovery command: latching it out
 // left --force unreachable exactly when it was needed, with the latch and a
-// sync that saw nothing to do pointing at each other (issue #242). Every
-// other flag still gates — a forced push over an in-flight rebase or from the
-// wrong stack position corrupts state force cannot fix.
+// sync that saw nothing to do pointing at each other. Every other flag still
+// gates — a forced push over an in-flight rebase or from the wrong stack
+// position corrupts state force cannot fix.
 func (s State) MustBeCleanForForcedPush() error {
 	s.PushRejected = false
 	return s.MustBeClean()

@@ -212,10 +212,9 @@ func conflictedMidStackAmend(t *testing.T, resolves []string) string {
 	return wd
 }
 
-// TestAmendConflictContinueCarriesResolves pins the issue #169 hazard: a
-// mid-stack amend that pauses on a rebase conflict must not lose its
-// --resolves — Continue appends them to the pending-resolves sidecar so they
-// still drain on the next push.
+// TestAmendConflictContinueCarriesResolves: a mid-stack amend that pauses on
+// a rebase conflict must not lose its --resolves — Continue appends them to
+// the pending-resolves sidecar so they still drain on the next push.
 func TestAmendConflictContinueCarriesResolves(t *testing.T) {
 	wd := conflictedMidStackAmend(t, []string{"01THREAD"})
 

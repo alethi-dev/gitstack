@@ -36,7 +36,7 @@ func TestDiagnose(t *testing.T) {
 			"buy a plan at https://gitstack.sh/buy?ns=acme&reason=private_trial, or make the repo public",
 			false,
 		},
-		// gs push is atomic (issue #271). These are the transcripts git
+		// gs push is atomic. These are the transcripts git
 		// prints for it (captured by TestRejectedBranchLeavesServerManifestUntouched):
 		// the manifest ref's "(atomic push failed)" / "atomic transaction
 		// failed" lines carry no cause, so the branch's own reason decides.
@@ -112,16 +112,16 @@ func TestDiagnose(t *testing.T) {
 			"email dev@alethi.dev to raise the limit, export repos (git clone --mirror), or delete repos to get under it",
 			false,
 		},
-		// Since #215 the refusal names WHICH quota was hit, so the transport
-		// 403 body no longer contains the literal "over its plan limits".
+		// The refusal names WHICH quota was hit, so the transport 403 body
+		// no longer contains the literal "over its plan limits".
 		// These two carry NO machine tag, which is the transport shape a
 		// real `git push` hits first, and they must still produce the
 		// plan-readonly diagnosis rather than falling
 		// through to the "failed to push some refs" catch-all.
 		// The second uses a DELIBERATELY SYNTHETIC ending. Its job is to
 		// prove the loose "over its plan " prefix match still fires on an
-		// ending this binary does not produce: #223 already retired two real
-		// ones (the repository-limit and member-limit wordings), and the
+		// ending this binary does not produce: two real ones were already
+		// retired (the repository-limit and member-limit wordings), and the
 		// next wording change must not silently drop a push rejection into
 		// the catch-all. Do not "correct" it to a real ending, or it stops
 		// testing anything the storage case above does not already cover.
@@ -167,9 +167,9 @@ func TestDiagnose(t *testing.T) {
 			"",
 			false,
 		},
-		// The catch-all no longer suggests gs sync (issue #268): nothing a sync
-		// repairs was recognised, and the incident's clients looped on that
-		// hint. The remote: and error: lines are shown under the message.
+		// The catch-all no longer suggests gs sync: nothing a sync repairs
+		// was recognised, and clients once looped on that hint. The remote:
+		// and error: lines are shown under the message.
 		{
 			"catchall failed to push",
 			"failed to push some refs to origin",
@@ -187,14 +187,14 @@ func TestDiagnose(t *testing.T) {
 			"read the saved transcript (.gitstack/push-rejected.json) before pushing again",
 			false,
 		},
-		// Issue #263's transcript: a ref on the server points at an object it
+		// A real transcript: a ref on the server points at an object it
 		// does not have (a dangling patchset pin from a killed push), so
 		// receive-pack's connectivity check refuses every push to the repo.
 		// A fresh clone pushing a brand-new branch saw exactly this. gs sync
 		// cannot fix it and retrying made it worse; the diagnosis must say so
 		// and name the dangling refs.
 		{
-			"dangling ref on the server (#263)",
+			"dangling ref on the server",
 			"remote: fatal: bad object refs/gitstack/reviews/R753/patchsets/2        \n" +
 				"remote: error: refs/gitstack/reviews/R753/patchsets/2 does not point to a valid object!        \n" +
 				"remote: error: refs/gitstack/reviews/R754/patchsets/4 does not point to a valid object!        \n" +

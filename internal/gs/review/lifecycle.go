@@ -32,7 +32,7 @@ type landResponse struct {
 	// bases; empty from older ones).
 	BaseBranch string `json:"base_branch"`
 	// GitHubMirror is the outcome of the mirror push this land triggered.
-	// Additive (server ≥ #151); nil from older servers or unmirrored repos.
+	// Additive; nil from older servers or unmirrored repos.
 	GitHubMirror *mirrorPushEntry `json:"github_mirror"`
 }
 
@@ -460,7 +460,7 @@ func runAbandon(ctx context.Context, c *client, opts Options) error {
 	}
 	if m == nil || !slices.ContainsFunc(m.Reviews, func(r manifest.ManifestRow) bool { return r.ReviewID == opts.ReviewID }) {
 		// The review has no row in this checkout's stack: a stray left over
-		// from an earlier stack (issue #301), or a review on another branch.
+		// from an earlier stack, or a review on another branch.
 		// The server abandon is the whole job; there is no local row to drop.
 		fmt.Fprintf(opts.Stdout, "abandoned %s\n", opts.ReviewID)
 		return nil
@@ -490,11 +490,11 @@ func runAbandon(ctx context.Context, c *client, opts Options) error {
 		}
 	}
 	// The abandoned review was the top of the stack: the server moved
-	// refs/heads/<branch> down to the new branch_tip (issue #242), so the
-	// local branch must follow or the next push is rejected on the tip
-	// mismatch. Reset only when it is unambiguous — HEAD attached on the
-	// branch, sitting exactly at the pre-abandon tip, clean tree; anything
-	// else routes through gs sync, which owns the guarded reconcile.
+	// refs/heads/<branch> down to the new branch_tip, so the local branch
+	// must follow or the next push is rejected on the tip mismatch. Reset
+	// only when it is unambiguous — HEAD attached on the branch, sitting
+	// exactly at the pre-abandon tip, clean tree; anything else routes
+	// through gs sync, which owns the guarded reconcile.
 	serverConfirms := resp.Manifest != nil && resp.Manifest.BranchTip == m.BranchTip
 	if wasTop && m.BranchTip != "" && m.BranchTip != oldTip {
 		if serverConfirms {
@@ -503,7 +503,7 @@ func runAbandon(ctx context.Context, c *client, opts Options) error {
 			// reset below fires. gs push arms --force-with-lease off
 			// refs/remotes/origin/<branch>, so a tracking ref left at the
 			// abandoned tip arms every later lease with a value the server no
-			// longer holds, wedging the branch in a push/sync loop (issue #250).
+			// longer holds, wedging the branch in a push/sync loop.
 			updateRemoteTrackingRef(ctx, wd, m.Branch, m.BranchTip)
 		}
 		if serverConfirms && abandonResetLocalBranch(ctx, wd, m.Branch, oldTip, m.BranchTip) {

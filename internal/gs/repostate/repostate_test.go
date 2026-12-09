@@ -41,9 +41,9 @@ func TestDetect_InFlight_RebaseDir(t *testing.T) {
 	}
 }
 
-// A restack git finished but gs refused to remap (issue #314) has no
-// rebase dir, yet it is still in flight until --continue or --abort; a
-// state from an older gs, which records no branch tip, is not.
+// A restack git finished but gs refused to remap has no rebase dir, yet it is
+// still in flight until --continue or --abort; a state from an older gs,
+// which records no branch tip, is not.
 func TestDetect_InFlight_RestackLeftOpen(t *testing.T) {
 	wd := initRepo(t)
 	if err := gsstate.Write(wd, &gsstate.State{Kind: gsstate.KindRebaseInProgress, Operation: gsstate.OpAmendReplace}); err != nil {
@@ -226,8 +226,8 @@ func TestMustBeClean_CleanReturnsNil(t *testing.T) {
 // TestMustBeCleanForForcedPush: the PushRejected latch exists to route a
 // failed push through gs sync, but an explicit `gs push --force` is itself a
 // recovery command — latching it out made --force unreachable exactly when it
-// was needed (issue #242). The forced variant ignores PushRejected only; every
-// other flag still gates.
+// was needed. The forced variant ignores PushRejected only; every other flag
+// still gates.
 func TestMustBeCleanForForcedPush(t *testing.T) {
 	if err := (State{PushRejected: true}).MustBeCleanForForcedPush(); err != nil {
 		t.Fatalf("PushRejected must not block a forced push; got %v", err)

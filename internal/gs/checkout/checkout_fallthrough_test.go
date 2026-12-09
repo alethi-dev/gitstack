@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// Issue #122: a stack-shaped ref (R<n>, r<n>, c<n>) that fails review
-// resolution must error, not silently create a branch with that name.
+// A stack-shaped ref (R<n>, r<n>, c<n>) that fails review resolution must
+// error, not silently create a branch with that name.
 func TestCheckoutStackShapedRefDoesNotCreateBranch(t *testing.T) {
 	for _, ref := range []string{"R999", "r2", "c3"} {
 		t.Run(ref, func(t *testing.T) {

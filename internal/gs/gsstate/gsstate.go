@@ -30,9 +30,9 @@ const (
 	// OpSyncRestack marks a paused `gs sync` rebase of the whole stack onto a
 	// moved base. Resume/unwind is `gs sync --continue` / `gs sync --abort`.
 	OpSyncRestack OperationKind = "sync_restack"
-	// OpRevert marks a paused `gs revert` (issue #204): a sequence of
-	// `git revert`s carving forward-revert reviews stopped on a conflict.
-	// Resume/unwind is `gs revert --continue` / `gs revert --abort`.
+	// OpRevert marks a paused `gs revert`: a sequence of `git revert`s
+	// carving forward-revert reviews stopped on a conflict. Resume/unwind is
+	// `gs revert --continue` / `gs revert --abort`.
 	OpRevert OperationKind = "revert"
 	// OpPick marks a `gs pick` paused before it could record a commit: the
 	// apply stopped on a conflict, or a hook refused the commit. Resume /

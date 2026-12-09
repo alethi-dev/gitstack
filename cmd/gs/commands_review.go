@@ -428,8 +428,8 @@ func reviewCreateAction(ctx context.Context, c *cli.Command) error {
 	}
 	// A checkout that never synced this branch holds no manifest: without
 	// the server's stack the carve would cover the whole branch and its push
-	// would leave out the open reviews already on it (refused since issue
-	// #301). Pull the stack down first so the range starts at its top. When
+	// would leave out the open reviews already on it (the server refuses
+	// that). Pull the stack down first so the range starts at its top. When
 	// the server cannot show the stack, stop before carving or pushing.
 	if err := syncop.EnsureHydrated(ctx, cfg, repoName, wd, os.Stderr); err != nil {
 		return err

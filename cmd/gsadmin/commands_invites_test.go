@@ -29,7 +29,7 @@ func TestRenderUserInvitesIncludesTransitiveStats(t *testing.T) {
 	}
 }
 
-// TestRenderUserInvitesLinkOnlyEmailDash: a link-only invite (#176) has no
+// TestRenderUserInvitesLinkOnlyEmailDash: a link-only invite has no
 // email on record; the table renders a dash instead of a blank cell.
 func TestRenderUserInvitesLinkOnlyEmailDash(t *testing.T) {
 	var buf bytes.Buffer

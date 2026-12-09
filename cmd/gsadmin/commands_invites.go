@@ -106,9 +106,9 @@ func renderUserInvites(w io.Writer, rep *adminclient.UserInvitesResponse) {
 	} else {
 		fmt.Fprintf(w, "user: %s   quota: %d   remaining: %d\n", rep.Handle, rep.InviteQuota, rep.Remaining)
 	}
-	// Impact stats (#172): direct accepted-of-created plus the whole
-	// subtree. "created" matches the settings-page copy: with the flow
-	// link-first (#176), many invites are only ever generated, never sent.
+	// Impact stats: direct accepted-of-created plus the whole subtree.
+	// "created" matches the settings-page copy: with the flow link-first,
+	// many invites are only ever generated, never sent.
 	// The JSON field is still named "sent" (API surface, not copy).
 	fmt.Fprintf(w, "accepted: %d of %d created   invite subtree: %d accepted at any depth\n",
 		rep.Accepted, rep.Sent, rep.TransitiveAccepted)
@@ -125,7 +125,7 @@ func renderUserInvites(w io.Writer, rep *adminclient.UserInvitesResponse) {
 		} else if inv.RedeemedBy != "" {
 			redeemer = inv.RedeemedBy
 		}
-		// Link-only invites (#176) have no invitee email on record.
+		// Link-only invites have no invitee email on record.
 		email := inv.Email
 		if email == "" {
 			email = "-"

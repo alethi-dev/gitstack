@@ -18,7 +18,7 @@ const mirrorStaleBody = `{"error":{"code":"checks_missing",` +
 // A checks_missing refusal carrying mirror_stale means GitHub never received
 // the commits: waiting for CI can never succeed and --skip-checks would land
 // unbuilt code. The submit error must say the mirror is behind, name both
-// tips, and point at gs repo resync-github instead (issue #243).
+// tips, and point at gs repo resync-github instead.
 func TestRunSubmitMirrorStaleRefusalPointsAtResync(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/v1/repos/demo/reviews/R1/land", func(w http.ResponseWriter, r *http.Request) {

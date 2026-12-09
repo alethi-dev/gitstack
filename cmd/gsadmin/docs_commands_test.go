@@ -23,7 +23,7 @@ var commandExclusions = map[string]string{
 	// bucket directly and builds a repo from them alone.
 	"storage rebuild": "drill",
 	// One-time cleanups for data from before a change: review records
-	// imported before #253 and chart rows for the days before the
+	// from older imports and chart rows for the days before the
 	// contribution chart shipped.
 	"repo review-audit":          "legacy",
 	"repo prune-invalid-reviews": "legacy",

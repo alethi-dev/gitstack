@@ -502,11 +502,10 @@ func runWith(ctx context.Context, workdir string, fetch func(context.Context) (*
 			// the stack landed and this copy is stale bookkeeping — clear it.
 			// An UNMIRRORED one with reviews is a carve the server has never
 			// seen (`gs review create --no-push`): the file is the only copy
-			// of the stack mapping, and clearing it would destroy the carve
-			// (issue #122). Keep it and point at the push that publishes it,
-			// unless the server lists every review in it as landed or
-			// abandoned: that push would be refused, and its refusal points
-			// back here.
+			// of the stack mapping, and clearing it would destroy the carve.
+			// Keep it and point at the push that publishes it, unless the
+			// server lists every review in it as landed or abandoned: that
+			// push would be refused, and its refusal points back here.
 			if hadReviews && !repostate.ManifestMirrored(ctx, workdir, local) &&
 				!repostate.ManifestRetired(ctx, local, reviews.lister(branch)) {
 				_ = manifest.ClearPushRejected(workdir)
@@ -539,17 +538,17 @@ func runWith(ctx context.Context, workdir string, fetch func(context.Context) (*
 		localBlob, lerr := manifest.MarshalBlob(local)
 		serverBlob, serr := manifest.MarshalBlob(bm.Manifest)
 		if lerr == nil && serr == nil && bytes.Equal(localBlob, serverBlob) {
-			// Byte-equal manifests are not the whole story: the BRANCH REF can
-			// disagree with the branch_tip both manifests record — an
+			// Byte-equal manifests are not the whole story: the BRANCH REF
+			// can disagree with the branch_tip both manifests record — an
 			// interrupted server-side rebase or a pre-fix abandon-of-top left
-			// refs/heads/<branch> behind (issue #242). "already in sync" here
-			// wedged the branch permanently: the push hook rejects on the tip
-			// mismatch and pointed back at this very command. When either the
-			// local branch ref or (behind the push-rejected latch) the remote
+			// refs/heads/<branch> behind. "already in sync" here wedged the
+			// branch permanently: the push hook rejects on the tip mismatch
+			// and pointed back at this very command. When either the local
+			// branch ref or (behind the push-rejected latch) the remote
 			// branch ref resolves to something other than branch_tip, fall
-			// through to the reconcile, which resets the local branch (guarded
-			// against orphaning uncovered commits) and arms pending-force so
-			// the next push repairs the server's ref.
+			// through to the reconcile, which resets the local branch
+			// (guarded against orphaning uncovered commits) and arms
+			// pending-force so the next push repairs the server's ref.
 			if !branchRefsDivergedFromTip(ctx, workdir, branch, local.BranchTip, hadPushRejected) {
 				_ = manifest.ClearPushRejected(workdir)
 				_ = repostate.UpdateManifestMirrorRef(ctx, workdir, branch, serverBlob)
@@ -561,9 +560,9 @@ func runWith(ctx context.Context, workdir string, fetch func(context.Context) (*
 	// Server differs from local with a non-nil manifest: a restack or drift.
 	// Reconciling persists the server manifest into the single manifest slot;
 	// when that slot holds another branch's UNPUSHED carve, the save would
-	// destroy the only copy of that stack mapping (issue #122) — refuse and
-	// name the way out. A mirrored foreign manifest is recoverable, so
-	// reconcile may overwrite it.
+	// destroy the only copy of that stack mapping — refuse and name the way
+	// out. A mirrored foreign manifest is recoverable, so reconcile may
+	// overwrite it.
 	if foreignUnpushed != "" {
 		return "", repostate.RecoveryErr(
 			fmt.Sprintf("the manifest slot holds an unpushed stack for %s; syncing %s would overwrite it", foreignUnpushed, branch),
@@ -937,7 +936,7 @@ func reconcileWith(ctx context.Context, workdir, branch string, local *manifest.
 	}
 
 	// When HEAD already sits at the target the "reset" below is a no-op: the
-	// divergence being repaired is the SERVER's branch ref (issue #242), and
+	// divergence being repaired is the SERVER's branch ref, and
 	// saying "reset <branch>" would claim a local move that never happened.
 	alreadyAtTarget := false
 	if head, herr := trunk.RevParse(ctx, workdir, "HEAD"); herr == nil && head == target {
@@ -1067,7 +1066,7 @@ func topOpenReviewPatchset(bm *reviewclient.BranchManifest) (string, int, bool) 
 // `git reset --hard`, which rewrites tracked files but leaves untracked files
 // in place. Refusing on untracked files would block without protecting
 // anything — they survive the reset (this also tolerates the untracked
-// `.gitignore` that pre-#166 gs versions left in a fresh checkout).
+// `.gitignore` that older gs versions left in a fresh checkout).
 func isDirty(ctx context.Context, workdir string) (bool, error) {
 	out, err := exec.CommandContext(ctx, "git", "-C", workdir, "status", "--porcelain", "--untracked-files=no").Output()
 	if err != nil {
@@ -1107,13 +1106,13 @@ func orphanRisk(ctx context.Context, workdir, branch, target string, forkRefs []
 }
 
 // healAheadOfServer recognizes the wedged-clone shape a failed push leaves
-// behind (issue #121): the LOCAL manifest covers the branch tip, so the stack
-// is ahead of the server — an earlier push simply never arrived — not drifted
-// under a foreign client. Resetting would discard finished work, so instead
-// record the server's manifest as the local view (the mirror ref the push-time
-// divergence guard compares against) and clear the push-rejected gate; a plain
-// `gs push` then retries cleanly. The branch, working tree, and local manifest
-// file are left untouched.
+// behind: the LOCAL manifest covers the branch tip, so the stack is ahead of
+// the server — an earlier push simply never arrived — not drifted under a
+// foreign client. Resetting would discard finished work, so instead record
+// the server's manifest as the local view (the mirror ref the push-time
+// divergence guard compares against) and clear the push-rejected gate; a
+// plain `gs push` then retries cleanly. The branch, working tree, and local
+// manifest file are left untouched.
 //
 // healed=false (declined) unless ALL hold:
 //   - HEAD equals the local manifest's branch tip — every local commit is
@@ -1166,11 +1165,11 @@ func healAheadOfServer(ctx context.Context, workdir, branch string, local *manif
 		return "", true, fmt.Errorf("recognized an ahead-of-server stack but failed to realign the manifest mirror ref: %w", uerr)
 	}
 	// Refresh the remote-tracking ref before pointing at gs push: with
-	// pending-force recorded the retry is a force-with-lease, and its lease is
-	// armed from refs/remotes/origin/<branch>. After an abandon-of-top that
-	// ref can still name the abandoned tip, so every retry is rejected
-	// ("remote ref changed") and push/sync point at each other forever
-	// (issue #250). Best-effort: offline, the push fails on the network anyway.
+	// pending-force recorded the retry is a force-with-lease, and its lease
+	// is armed from refs/remotes/origin/<branch>. After an abandon-of-top
+	// that ref can still name the abandoned tip, so every retry is rejected
+	// ("remote ref changed") and push/sync point at each other forever.
+	// Best-effort: offline, the push fails on the network anyway.
 	_ = trunk.FetchStack(ctx, workdir, "origin", branch)
 	_ = manifest.ClearPushRejected(workdir)
 	return "local stack is ahead of the server (an earlier push may not have completed); branch left as-is\nnext: gs push\n", true, nil
@@ -1199,13 +1198,13 @@ func hasClosedRows(ctx context.Context, m *manifest.Manifest, reviews branchRevi
 }
 
 // healMissingServerRows recognizes a carve made in a checkout that never held
-// the server's rows (issue #301): a fresh clone, or a gs too old to carve on
-// top of the server stack, commits on the pushed branch and carves a review
-// whose manifest lists only its own rows. The push is refused because it
-// leaves out the server's open reviews, and a reset would discard the carve.
-// Instead, put the server's rows under the local-only ones and keep the
-// branch: the next gs push reuses the refused review (its allocation already
-// exists on the server) and lands on top of the server stack.
+// the server's rows: a fresh clone, or a gs too old to carve on top of the
+// server stack, commits on the pushed branch and carves a review whose
+// manifest lists only its own rows. The push is refused because it leaves out
+// the server's open reviews, and a reset would discard the carve. Instead,
+// put the server's rows under the local-only ones and keep the branch: the
+// next gs push reuses the refused review (its allocation already exists on
+// the server) and lands on top of the server stack.
 //
 // healed=false (declined) unless ALL hold:
 //   - HEAD equals the local manifest's branch tip (the caller checked);

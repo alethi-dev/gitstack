@@ -28,7 +28,7 @@ Any one signal proves it:
 | Signal | Meaning |
 |---|---|
 | `.gitstack/` dir at the repo root | a gs verb has already run in this clone |
-| `.gitstack` line in the committed `.gitignore` | committed by users or written by pre-#166 gs — survives fresh clones only when committed |
+| `.gitstack` line in the committed `.gitignore` | committed by users or written by older gs versions — survives fresh clones only when committed |
 | any ref under `refs/gitstack/` | local manifest ref from a prior `gs push`/`gs sync` |
 
 All three absent but you still suspect gitstack (e.g. a brand-new clone)? Fall back in order:

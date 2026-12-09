@@ -38,8 +38,8 @@ type Patchset struct {
 }
 
 // MirrorWarning is one line of the hook's `gs-mirror-failing` output: a
-// branch whose last GitHub mirror push failed (state persisted server-side;
-// see #151).
+// branch whose last GitHub mirror push failed (state persisted
+// server-side).
 type MirrorWarning struct {
 	Ref   string
 	At    string
@@ -47,7 +47,7 @@ type MirrorWarning struct {
 }
 
 // ResolveFailure is one line of the hook's `gs-resolve-failed` output: a
-// drained --resolves thread id the server could not resolve (issue #169).
+// drained --resolves thread id the server could not resolve.
 type ResolveFailure struct {
 	ThreadID string
 	Reason   string
@@ -156,8 +156,8 @@ func Push(ctx context.Context, opts Opts) (*Result, error) {
 		}
 	}
 
-	// --atomic: receive-pack applies every ref in this push or none (issue
-	// #271). Without it git applies the refs one by one, so a refused branch
+	// --atomic: receive-pack applies every ref in this push or none.
+	// Without it git applies the refs one by one, so a refused branch
 	// update (a stale lease, a non-fast-forward) still wrote the force-prefixed
 	// manifest refspec below, leaving the server's manifest describing a
 	// branch tip the branch does not have. Needs a server git that advertises
@@ -190,7 +190,7 @@ func Push(ctx context.Context, opts Opts) (*Result, error) {
 	// divergence guard compares against), so it must only advance once the
 	// server has actually accepted the push. Advancing it beforehand and
 	// failing to push would make every retry read as "another client pushed"
-	// and wedge the branch between gs push and gs sync (issue #121).
+	// and wedge the branch between gs push and gs sync.
 	manifestBlobSHA := ""
 	if opts.ClearManifest {
 		args = append(args, ":"+target.ManifestRef())
@@ -249,7 +249,7 @@ func Push(ctx context.Context, opts Opts) (*Result, error) {
 				// The transcript is the evidence; the sidecar keeps this one
 				// as the latch and the last few under .gitstack/push-rejected/
 				// so a retry never overwrites the attempt that explained the
-				// failure (issue #268). Say where it went.
+				// failure. Say where it went.
 				if err := manifest.SavePushRejected(opts.Workdir, &manifest.PushRejected{
 					Reason: d.Msg,
 					Code:   d.Code,
@@ -354,7 +354,7 @@ func parseMirrorWarningLines(out string) []MirrorWarning {
 
 // resolvedLineRe / resolveFailedLineRe match the pre-receive hook's
 // `gs-resolved <thread-id>` and `gs-resolve-failed <thread-id> <reason>`
-// outcome lines for drained --resolves (issue #169). Same doubled
+// outcome lines for drained --resolves. Same doubled
 // "remote: " prefix handling as patchsetLineRe.
 var (
 	resolvedLineRe      = regexp.MustCompile(`(?m)^(?:remote:\s+)+gs-resolved (\S+)\s*$`)

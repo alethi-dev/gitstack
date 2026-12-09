@@ -1,7 +1,7 @@
-// Package revertop implements `gs revert` (issue #204): a forward-revert of one
-// or more landed reviews. It creates a fresh branch off the base tip, reverts
-// each review's landed commit, carves one "Revert: <title>" review per commit,
-// and pushes — leaving a revert stack the user lands with `gs submit`. Nothing
+// Package revertop implements `gs revert`: a forward-revert of one or more
+// landed reviews. It creates a fresh branch off the base tip, reverts each
+// review's landed commit, carves one "Revert: <title>" review per commit, and
+// pushes — leaving a revert stack the user lands with `gs submit`. Nothing
 // rewrites trunk history.
 //
 // The engine mirrors commitop/syncop: an operation that may pause on a conflict

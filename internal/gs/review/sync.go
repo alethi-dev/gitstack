@@ -20,8 +20,8 @@ import (
 // tracks the server's rewritten commits — without it, the local branch would
 // still point at the orphan pre-rebase SHA.
 //
-// The write is guarded against destroying unpushed state (issue #124): the
-// manifest slot is a single file, and rows the server has never seen (a
+// The write is guarded against destroying unpushed state: the manifest slot
+// is a single file, and rows the server has never seen (a
 // `gs review create --no-push` carve) exist nowhere else. Provenance comes
 // from the mirror ref: rows recorded there are server-seen. Concretely:
 //   - a foreign slot (another branch's manifest) with unpushed reviews is

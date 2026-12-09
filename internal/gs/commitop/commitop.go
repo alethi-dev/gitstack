@@ -288,7 +288,7 @@ func runOp(ctx context.Context, opts Opts, amend bool) (*Result, error) {
 		// --empty=keep: a commit above that the edit made empty (everything
 		// it changed is now below it) stays as an empty commit. git would
 		// drop it, and the positional remap below would then hand every
-		// review under it the commit of the review below (issue #314).
+		// review under it the commit of the review below.
 		if err := gitRunRebase(ctx, opts.Workdir, "--empty=keep", "--onto", newSHA, oldTarget, branchName); err != nil {
 			// Persist gsstate so Continue/Abort can resume.
 			snapKind := gsstate.OpCommitInsert
@@ -311,8 +311,7 @@ func runOp(ctx context.Context, opts Opts, amend bool) (*Result, error) {
 				OrigHead:      headSHA,
 				// Deliberately NOT appended to the pending-resolves sidecar
 				// yet: the operation may still be aborted, and an aborted
-				// amend must not resolve its threads. Continue appends them
-				// (issue #169).
+				// amend must not resolve its threads. Continue appends them.
 				Resolves: opts.Resolves,
 			})
 			return res, ErrRebaseConflict
@@ -454,7 +453,7 @@ func Continue(ctx context.Context, workdir string) (*Result, error) {
 	// this until the rebase finishes (an aborted operation must not resolve
 	// its threads), so without this step a conflicted mid-stack amend/commit
 	// silently dropped them, breaking the documented contract that resolves
-	// accumulate across commits/amends and drain on the next push (issue #169).
+	// accumulate across commits/amends and drain on the next push.
 	if len(st.Resolves) > 0 {
 		if err := manifest.AppendPendingResolves(workdir, st.Resolves); err != nil {
 			return res, fmt.Errorf("pending-resolves after continue: %w", err)

@@ -42,9 +42,9 @@ func auditExit(reps ...*store.AuditReport) error {
 	return nil
 }
 
-// reviewAuditCommand is the read-only half of the pre-#253 import cleanup:
-// it lists review records the store refuses to load (and so hides from every
-// other read path) plus refs outside the forge's namespaces.
+// reviewAuditCommand is the read-only half of the cleanup for older
+// imports: it lists review records the store refuses to load (and so hides
+// from every other read path) plus refs outside the forge's namespaces.
 func reviewAuditCommand() *cli.Command {
 	return &cli.Command{
 		Name:      "review-audit",

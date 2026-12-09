@@ -94,8 +94,8 @@ func TestCheckoutExistingBranchFromMainCarriesLocalMainCommit(t *testing.T) {
 }
 
 // A review-like name that fails resolution must NOT fall through to branch
-// creation (issue #122); the error must name the --branch escape. Flipped
-// from the pre-#122 behavior, which silently created the branch. See
+// creation; the error must name the --branch escape. Flipped from the
+// earlier behavior, which silently created the branch. See
 // TestCheckoutStackShapedRefDoesNotCreateBranch for the full shape matrix.
 func TestCheckoutMissingReviewLikeNameRefusesWithBranchHint(t *testing.T) {
 	wd, _ := setupWorktree(t)

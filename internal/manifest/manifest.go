@@ -40,7 +40,7 @@ const (
 	PushRejectedFile    = "push-rejected.json"
 	// PushRejectedHistoryDir holds the last few rejected-push transcripts,
 	// one file per attempt named by its timestamp, so a retry never
-	// overwrites the attempt that explained the failure (issue #268).
+	// overwrites the attempt that explained the failure.
 	PushRejectedHistoryDir = "push-rejected"
 	// PushRejectedHistoryKeep is how many past transcripts are kept.
 	PushRejectedHistoryKeep = 5
@@ -494,8 +494,7 @@ func LoadPushRejected(workdir string) (*PushRejected, error) {
 // PushRejectedHistoryDir, keeping the newest PushRejectedHistoryKeep. The
 // latch file is what the next gs sync consumes; the history is for the
 // person reading what actually happened, which the latch alone lost when a
-// retry overwrote it (issue #268). A failure to file the copy never fails
-// the save.
+// retry overwrote it. A failure to file the copy never fails the save.
 func SavePushRejected(workdir string, pr *PushRejected) error {
 	if err := saveJSON(workdir, PushRejectedFile, pr); err != nil {
 		return err
@@ -712,9 +711,9 @@ func atomicWrite(path string, body []byte, mode os.FileMode) error {
 // equivalent line is already present. Idempotent. gs bookkeeping (.gitstack/,
 // .worktrees/) is per-clone state that never travels through git, so its
 // ignore rule is machine-local too: unlike a working-tree .gitignore there is
-// nothing untracked to commit and nothing imposed on collaborators (issue
-// #166). Skips silently when workdir isn't a git repo (the manifest still
-// saves; the missing exclude just means no ignore protection).
+// nothing untracked to commit and nothing imposed on collaborators. Skips
+// silently when workdir isn't a git repo (the manifest still saves; the
+// missing exclude just means no ignore protection).
 //
 // The entry is added with a single O_APPEND write, never a full-file rewrite:
 // every worktree shares ONE exclude file, so concurrent gs processes (and
@@ -723,8 +722,8 @@ func atomicWrite(path string, body []byte, mode os.FileMode) error {
 // duplicated line, which git ignores and hasIgnoreEntry tolerates on later
 // reads — and appending never overwrites lines someone else just wrote.
 //
-// Decision record (issue #166, review R243): gs deliberately no longer writes
-// a working-tree .gitignore, which retires the committed-.gitignore
+// Decision record (review R243): gs deliberately no longer writes a
+// working-tree .gitignore, which retires the committed-.gitignore
 // clone-detection signal — fresh-clone detection falls back to the
 // config.toml host match. Teams that want a clone-durable marker can commit
 // the same rules to the repo's .gitignore themselves (see README); gs

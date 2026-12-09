@@ -111,8 +111,8 @@ type BranchManifest struct {
 	Manifest *manifest.Manifest `json:"manifest"`
 	Reviews  []ReviewSummary    `json:"reviews"`
 	// Description is the stack-level description for the branch's review
-	// stack (issue #104). Server-authoritative and independent of the
-	// manifest, so it survives split/fold/reorder; "" when unset.
+	// stack. Server-authoritative and independent of the manifest, so it
+	// survives split/fold/reorder; "" when unset.
 	Description string `json:"description"`
 	// Automerge is the stack's automerge flag: when on, the server lands the
 	// whole stack once every review is approved and CI is green. nil means

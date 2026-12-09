@@ -181,16 +181,16 @@ const zeroOID = "0000000000000000000000000000000000000000"
 //
 // `git worktree add -b <branch>` writes refs/heads/<branch> before checkout
 // runs, so a checkout or smudge-filter failure can leave an orphan branch
-// behind even though the command itself reports failure (issue #205; the
-// destination path may or may not remain too, depending on git version and
-// failure mode). Instead this creates the worktree detached at baseOID
-// first — a checkout failure here can never touch any branch ref — then
-// reserves the branch name on the new worktree's HEAD and only then creates
-// refs/heads/<branch> atomically with `update-ref`'s compare-and-swap
-// (oldOID=zero), so a concurrent direct creator of the same branch can never
-// be clobbered. If that CAS loses the race (or any earlier step fails), the
-// worktree this invocation created is torn back down and the branch is left
-// exactly as whoever else is responsible for it left it.
+// behind even though the command itself reports failure (the destination path
+// may or may not remain too, depending on git version and failure mode).
+// Instead this creates the worktree detached at baseOID first — a checkout
+// failure here can never touch any branch ref — then reserves the branch name
+// on the new worktree's HEAD and only then creates refs/heads/<branch>
+// atomically with `update-ref`'s compare-and-swap (oldOID=zero), so a
+// concurrent direct creator of the same branch can never be clobbered. If
+// that CAS loses the race (or any earlier step fails), the worktree this
+// invocation created is torn back down and the branch is left exactly as
+// whoever else is responsible for it left it.
 //
 // Ownership of path itself is established the same way: the caller's own
 // os.Lstat check happens well before this runs (it can involve a network
@@ -244,10 +244,10 @@ func addNewBranchWorktree(ctx context.Context, wd, path, branch, baseOID string)
 
 // bestEffortRemoveWorktree removes path as a linked worktree of wd. It
 // tolerates a path git already cleaned up itself on a failed `worktree add`
-// (version- and failure-mode dependent, per issue #205) and a path that
-// git's own administrative state never got far enough to register: it falls
-// back to `worktree prune` plus a direct removal so nothing is left on disk
-// or in `git worktree list` either way.
+// (version- and failure-mode dependent) and a path that git's own
+// administrative state never got far enough to register: it falls back to
+// `worktree prune` plus a direct removal so nothing is left on disk or in
+// `git worktree list` either way.
 func bestEffortRemoveWorktree(ctx context.Context, wd, path string) error {
 	if _, err := os.Lstat(path); os.IsNotExist(err) {
 		return nil

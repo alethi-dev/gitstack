@@ -11,8 +11,8 @@ import (
 // TestBuildCommentAnchorLineSpecs pins the anchor kind the CLI sends for each
 // --line form. The server takes "line" only when start_line equals end_line
 // and "range" only when end_line is greater (ops.Anchor.Validate), so a
-// "line" vs "range" mismatch (issue #272) fails here rather than as an
-// invalid_anchor from the server.
+// "line" vs "range" mismatch fails here rather than as an invalid_anchor from
+// the server.
 func TestBuildCommentAnchorLineSpecs(t *testing.T) {
 	_, head := gitRepoFixture(t)
 	tests := []struct {

@@ -26,8 +26,8 @@ func mirrorStatusFixture(refs ...mirrorRefStatus) *mirrorStatusResponse {
 }
 
 // With GitHub unread, a row whose forge_sha differs from the last-pushed sha
-// is stale: the forge moved the branch but the mirror never received it
-// (issue #243). It must render as stale with both short SHAs.
+// is stale: the forge moved the branch but the mirror never received it.
+// It must render as stale with both short SHAs.
 func TestPrintMirrorStatusStaleRow(t *testing.T) {
 	s := mirrorStatusFixture(mirrorRefStatus{
 		Ref: "refs/heads/main", SHA: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -87,7 +87,7 @@ func TestPrintMirrorStatusNoDashes(t *testing.T) {
 }
 
 // A failure GitHub's branch protection caused prints the server's hint and
-// no resync suggestion: a resync can't get past the protection (#297).
+// no resync suggestion: a resync can't get past the protection.
 func TestPrintMirrorStatusProtectedRow(t *testing.T) {
 	out := renderMirrorStatus(mirrorStatusFixture(mirrorRefStatus{
 		Ref: "refs/heads/main", SHA: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", At: "2026-07-14T02:00:00Z",

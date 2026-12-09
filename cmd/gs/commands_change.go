@@ -275,7 +275,7 @@ func commitAction(ctx context.Context, c *cli.Command) error {
 	if newReview {
 		// A checkout that never synced this branch holds no manifest, so the
 		// carve would start a fresh stack and its push would leave out the
-		// server's open reviews (refused since issue #301). Pull the stack
+		// server's open reviews (the server refuses that). Pull the stack
 		// down first so the new review goes on top of it. When the server
 		// cannot show the stack, stop before committing anything.
 		if err := hydrateBeforeCarve(ctx, wd); err != nil {
@@ -393,7 +393,7 @@ func commitAction(ctx context.Context, c *cli.Command) error {
 		return fmt.Errorf("could not infer repo from origin")
 	}
 	branch, berr := manifest.CurrentBranch(ctx, wd)
-	// Pre-push a never-pushed branch before the carve (issue #109): the server
+	// Pre-push a never-pushed branch before the carve: the server
 	// rejects the carve with branch_not_found until the branch exists there.
 	// Deliberately narrower than review create's needsPrePush gate — that is
 	// true after every fresh commit, and the push gate refuses dirty trees,
@@ -406,7 +406,7 @@ func commitAction(ctx context.Context, c *cli.Command) error {
 			return carveFailedErr(res.NewSHA, title, fixes, automergeFlagArg(c), fmt.Errorf("auto-push before review create: %w", err))
 		}
 	}
-	// Parity with bare `gs review create` (issue #119): run the post-carve push
+	// Parity with bare `gs review create`: run the post-carve push
 	// too, so the server allocates patchset 1 immediately instead of leaving a
 	// manual `gs push` afterward. Skip it when the tree still carries
 	// uncommitted user changes — the push gate refuses those, and `gs commit --review`
@@ -611,9 +611,9 @@ func amendAction(ctx context.Context, c *cli.Command) error {
 }
 
 // printEmptied names each review the edit left changing nothing (all of
-// its changes are now in the reviews below; issue #314) and how to retire
-// it. The review keeps an empty commit until then, so every review keeps
-// its own tip.
+// its changes are now in the reviews below) and how to retire it. The
+// review keeps an empty commit until then, so every review keeps its own
+// tip.
 func printEmptied(r *render.Renderer, res *commitop.Result) {
 	if res == nil {
 		return
@@ -756,7 +756,7 @@ func printPushResult(r *render.Renderer, res *push.Result, manifestOnly bool) {
 	}
 	// Drained --resolves outcomes, as reported by the pre-receive hook. A
 	// resolve that failed server-side is otherwise invisible — the sidecar is
-	// already cleared — so the push is the only place to say so (issue #169).
+	// already cleared — so the push is the only place to say so.
 	// Servers that predate the gs-resolved lines report nothing.
 	for _, id := range res.Resolved {
 		fmt.Fprintf(r.Out(), "%s thread %s\n", r.OK("resolved"), r.Dim(render.SafeLine(id)))
@@ -776,7 +776,7 @@ func printPushResult(r *render.Renderer, res *push.Result, manifestOnly bool) {
 	// GitHub mirror health, as reported by the post-receive hook: branches
 	// whose last mirror push failed. State is persisted per ref server-side,
 	// so a wedged branch keeps warning until its next successful push, or a
-	// pull from GitHub finds it in sync (#151).
+	// pull from GitHub finds it in sync.
 	for _, w := range res.MirrorWarnings {
 		fmt.Fprintf(r.Out(), "%s GitHub mirror failing for %s since %s: %s\n",
 			r.Bad("warning:"), render.SafeLine(strings.TrimPrefix(w.Ref, "refs/heads/")), render.SafeLine(w.At), render.SafeLine(w.Error))
@@ -847,7 +847,7 @@ func ensureCleanForPush(ctx context.Context, wd string, cfg *config.Config, repo
 		// push-rejected sidecar here would add a second gate that only a
 		// successful sync clears — if sync then refuses for its own reasons
 		// (e.g. the reset would orphan local commits), the two gates deadlock
-		// against each other (issue #121).
+		// against each other.
 		return repostate.CodedRecoveryErr("manifest_diverged",
 			"local manifest diverged from server",
 			"gs sync",
