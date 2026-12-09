@@ -8,6 +8,7 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/server/db"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
 // handleMePostAsSelf flips the caller's PostAsSelf flag. Enabling requires a
@@ -69,4 +70,33 @@ func (s *Server) handleMeIssueEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"issue_email": req.Enabled})
+}
+
+// handleMeReviewerScope keeps the scope the viewer last picked in the
+// reviewer picker, so it follows them between browsers: PUT
+// /api/v1/me/reviewer-scope {scope}, "stack" (the whole stack's
+// reviewers) or "review" (one review's). GET /api/v1/me reads it back as
+// reviewer_scope.
+func (s *Server) handleMeReviewerScope(w http.ResponseWriter, r *http.Request) {
+	u := ctxUser(r)
+	if u == nil {
+		s.deny(w, r)
+		return
+	}
+	var req struct {
+		Scope string `json:"scope"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || (req.Scope != store.ScopeStack && req.Scope != store.ScopeReview) {
+		writeErr(w, http.StatusBadRequest, "bad_request", `scope must be "stack" or "review"`)
+		return
+	}
+	if s.sqlDB == nil {
+		writeErr(w, http.StatusServiceUnavailable, "unavailable", "this server keeps no settings")
+		return
+	}
+	if err := db.New(s.sqlDB).SetUserReviewerScope(r.Context(), db.SetUserReviewerScopeParams{ReviewerScope: req.Scope, ULID: u.ULID}); err != nil {
+		writeInternalErr(r.Context(), w, "update_user", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"reviewer_scope": req.Scope})
 }

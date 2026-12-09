@@ -192,6 +192,7 @@ func (s *Server) registerAccountRoutes(r chi.Router) {
 	r.With(s.requireAuth).Get("/me", s.handleMe)
 	r.With(s.requireAuth).Put("/me/post-as-self", s.handleMePostAsSelf)
 	r.With(s.requireAuth).Put("/me/issue-email", s.handleMeIssueEmail)
+	r.With(s.requireAuth).Put("/me/reviewer-scope", s.handleMeReviewerScope)
 	// The contribution chart's inferred time zone (time_zone_handler.go).
 	r.With(s.requireAuth).Post("/me/time-zone", s.handleMeTimeZone)
 	// The caller's own event stream, on the repos of their dashboard
@@ -415,8 +416,12 @@ func (s *Server) registerReviewRoutes(r chi.Router) {
 		r.With(s.requireWriteOrOwnLane(reviewStack)).Post("/retitle", s.handleReviewsRetitle)
 		// The stack's ready line: whoever may push to the stack moves it.
 		r.With(s.requireWriteOrOwnLane(reviewStack)).Post("/ready", s.handleReviewsReady)
+		// Reviewers: writers request them; removal is checked per review
+		// (handleReviewsRemoveReviewer): repo admins, or the review's
+		// author when its policy.star does not return reviewers().
 		r.With(s.requirePerm(authz.PermWrite)).Post("/reviewers", s.handleReviewsAddReviewer)
-		r.With(s.requirePerm(authz.PermAdmin)).Delete("/reviewers/{reviewer_ulid}", s.handleReviewsRemoveReviewer)
+		r.With(s.requirePerm(authz.PermWrite)).Delete("/reviewers/{reviewer_ulid}", s.handleReviewsRemoveReviewer)
+		r.With(s.requirePerm(authz.PermWrite)).Delete("/reviewer-overrides", s.handleReviewsResetReviewers)
 		r.With(s.requirePerm(authz.PermWrite)).Post("/pr/comment", s.handlePRComment)
 		r.With(s.requirePerm(authz.PermWrite)).Post("/pr/reply", s.handlePRReply)
 		r.With(s.requirePerm(authz.PermWrite)).Post("/pr/inline-comment", s.handlePRInlineComment)

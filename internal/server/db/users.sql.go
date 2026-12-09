@@ -60,7 +60,7 @@ func (q *Queries) DeleteUser(ctx context.Context, ulid string) (int64, error) {
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT ulid, handle, display_name, email, created_at, is_admin, github_id, github_login, github_installations, github_app_access_token, github_app_access_token_expires_at, github_app_refresh_token, github_app_refresh_token_expires_at, github_avatar_url, disabled, post_as_self, invited_by, invite_quota, changelog_seen_at, github_pr_queue, time_zone, chart_mode, commit_name, commit_email, issue_email FROM users WHERE email != '' AND lower(email) = lower($1) LIMIT 1
+SELECT ulid, handle, display_name, email, created_at, is_admin, github_id, github_login, github_installations, github_app_access_token, github_app_access_token_expires_at, github_app_refresh_token, github_app_refresh_token_expires_at, github_avatar_url, disabled, post_as_self, invited_by, invite_quota, changelog_seen_at, github_pr_queue, time_zone, chart_mode, commit_name, commit_email, issue_email, reviewer_scope FROM users WHERE email != '' AND lower(email) = lower($1) LIMIT 1
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
@@ -92,12 +92,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 		&i.CommitName,
 		&i.CommitEmail,
 		&i.IssueEmail,
+		&i.ReviewerScope,
 	)
 	return i, err
 }
 
 const getUserByGitHubID = `-- name: GetUserByGitHubID :one
-SELECT ulid, handle, display_name, email, created_at, is_admin, github_id, github_login, github_installations, github_app_access_token, github_app_access_token_expires_at, github_app_refresh_token, github_app_refresh_token_expires_at, github_avatar_url, disabled, post_as_self, invited_by, invite_quota, changelog_seen_at, github_pr_queue, time_zone, chart_mode, commit_name, commit_email, issue_email FROM users WHERE github_id = $1 AND github_id != 0
+SELECT ulid, handle, display_name, email, created_at, is_admin, github_id, github_login, github_installations, github_app_access_token, github_app_access_token_expires_at, github_app_refresh_token, github_app_refresh_token_expires_at, github_avatar_url, disabled, post_as_self, invited_by, invite_quota, changelog_seen_at, github_pr_queue, time_zone, chart_mode, commit_name, commit_email, issue_email, reviewer_scope FROM users WHERE github_id = $1 AND github_id != 0
 `
 
 func (q *Queries) GetUserByGitHubID(ctx context.Context, githubID int64) (User, error) {
@@ -129,12 +130,13 @@ func (q *Queries) GetUserByGitHubID(ctx context.Context, githubID int64) (User, 
 		&i.CommitName,
 		&i.CommitEmail,
 		&i.IssueEmail,
+		&i.ReviewerScope,
 	)
 	return i, err
 }
 
 const getUserByHandle = `-- name: GetUserByHandle :one
-SELECT ulid, handle, display_name, email, created_at, is_admin, github_id, github_login, github_installations, github_app_access_token, github_app_access_token_expires_at, github_app_refresh_token, github_app_refresh_token_expires_at, github_avatar_url, disabled, post_as_self, invited_by, invite_quota, changelog_seen_at, github_pr_queue, time_zone, chart_mode, commit_name, commit_email, issue_email FROM users WHERE handle = $1
+SELECT ulid, handle, display_name, email, created_at, is_admin, github_id, github_login, github_installations, github_app_access_token, github_app_access_token_expires_at, github_app_refresh_token, github_app_refresh_token_expires_at, github_avatar_url, disabled, post_as_self, invited_by, invite_quota, changelog_seen_at, github_pr_queue, time_zone, chart_mode, commit_name, commit_email, issue_email, reviewer_scope FROM users WHERE handle = $1
 `
 
 func (q *Queries) GetUserByHandle(ctx context.Context, handle string) (User, error) {
@@ -166,12 +168,13 @@ func (q *Queries) GetUserByHandle(ctx context.Context, handle string) (User, err
 		&i.CommitName,
 		&i.CommitEmail,
 		&i.IssueEmail,
+		&i.ReviewerScope,
 	)
 	return i, err
 }
 
 const getUserByULID = `-- name: GetUserByULID :one
-SELECT ulid, handle, display_name, email, created_at, is_admin, github_id, github_login, github_installations, github_app_access_token, github_app_access_token_expires_at, github_app_refresh_token, github_app_refresh_token_expires_at, github_avatar_url, disabled, post_as_self, invited_by, invite_quota, changelog_seen_at, github_pr_queue, time_zone, chart_mode, commit_name, commit_email, issue_email FROM users WHERE ulid = $1
+SELECT ulid, handle, display_name, email, created_at, is_admin, github_id, github_login, github_installations, github_app_access_token, github_app_access_token_expires_at, github_app_refresh_token, github_app_refresh_token_expires_at, github_avatar_url, disabled, post_as_self, invited_by, invite_quota, changelog_seen_at, github_pr_queue, time_zone, chart_mode, commit_name, commit_email, issue_email, reviewer_scope FROM users WHERE ulid = $1
 `
 
 func (q *Queries) GetUserByULID(ctx context.Context, ulid string) (User, error) {
@@ -203,12 +206,13 @@ func (q *Queries) GetUserByULID(ctx context.Context, ulid string) (User, error) 
 		&i.CommitName,
 		&i.CommitEmail,
 		&i.IssueEmail,
+		&i.ReviewerScope,
 	)
 	return i, err
 }
 
 const getUsersByULIDs = `-- name: GetUsersByULIDs :many
-SELECT ulid, handle, display_name, email, created_at, is_admin, github_id, github_login, github_installations, github_app_access_token, github_app_access_token_expires_at, github_app_refresh_token, github_app_refresh_token_expires_at, github_avatar_url, disabled, post_as_self, invited_by, invite_quota, changelog_seen_at, github_pr_queue, time_zone, chart_mode, commit_name, commit_email, issue_email FROM users WHERE ulid = ANY(ARRAY(SELECT json_array_elements_text($1::json)))
+SELECT ulid, handle, display_name, email, created_at, is_admin, github_id, github_login, github_installations, github_app_access_token, github_app_access_token_expires_at, github_app_refresh_token, github_app_refresh_token_expires_at, github_avatar_url, disabled, post_as_self, invited_by, invite_quota, changelog_seen_at, github_pr_queue, time_zone, chart_mode, commit_name, commit_email, issue_email, reviewer_scope FROM users WHERE ulid = ANY(ARRAY(SELECT json_array_elements_text($1::json)))
 `
 
 func (q *Queries) GetUsersByULIDs(ctx context.Context, ulids TextList) ([]User, error) {
@@ -246,6 +250,7 @@ func (q *Queries) GetUsersByULIDs(ctx context.Context, ulids TextList) ([]User, 
 			&i.CommitName,
 			&i.CommitEmail,
 			&i.IssueEmail,
+			&i.ReviewerScope,
 		); err != nil {
 			return nil, err
 		}
@@ -317,7 +322,7 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) error {
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT ulid, handle, display_name, email, created_at, is_admin, github_id, github_login, github_installations, github_app_access_token, github_app_access_token_expires_at, github_app_refresh_token, github_app_refresh_token_expires_at, github_avatar_url, disabled, post_as_self, invited_by, invite_quota, changelog_seen_at, github_pr_queue, time_zone, chart_mode, commit_name, commit_email, issue_email FROM users ORDER BY ulid
+SELECT ulid, handle, display_name, email, created_at, is_admin, github_id, github_login, github_installations, github_app_access_token, github_app_access_token_expires_at, github_app_refresh_token, github_app_refresh_token_expires_at, github_avatar_url, disabled, post_as_self, invited_by, invite_quota, changelog_seen_at, github_pr_queue, time_zone, chart_mode, commit_name, commit_email, issue_email, reviewer_scope FROM users ORDER BY ulid
 `
 
 func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
@@ -355,6 +360,7 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 			&i.CommitName,
 			&i.CommitEmail,
 			&i.IssueEmail,
+			&i.ReviewerScope,
 		); err != nil {
 			return nil, err
 		}

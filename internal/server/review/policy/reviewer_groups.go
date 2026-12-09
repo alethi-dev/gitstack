@@ -188,3 +188,10 @@ func ApproverRole(rec *registry.Repo, orgMembers []registry.OrgMember, ulid stri
 	}
 	return ""
 }
+
+// MayRemoveReviewers reports whether a may take requested reviewers off a
+// review whose policy returns reviewers(): only a repo admin (an owner,
+// or a site admin) may, since they are part of what the review must meet.
+func (a *Approver) MayRemoveReviewers(rec *registry.Repo) bool {
+	return a.owns(rec)
+}

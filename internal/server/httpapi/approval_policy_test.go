@@ -322,9 +322,26 @@ func TestLandApprovalPolicyRequestedReviewers(t *testing.T) {
 	if !strings.Contains(ref.Message, "eve") || !reflect.DeepEqual(ref.Details["waiting_on"], []any{"eve"}) {
 		t.Fatalf("refusal %+v does not name eve", ref)
 	}
+	if ref.Details["can_remove_reviewers"] != false {
+		t.Fatalf("refusal %+v lets bob, the author, remove reviewers under reviewers()", ref)
+	}
 	seedLGTM(t, f.bare, id, f.eve.ULID)
 	if status, ref := f.land(t, id, bobToken); status != http.StatusOK {
 		t.Fatalf("every requested reviewer approved = %d %+v; want 200", status, ref)
+	}
+}
+
+// TestLandRequestedReviewersOfferRemovalToAdmins: a reviewers_pending
+// refusal says whether the caller may remove the reviewers it waits on,
+// which under reviewers() only a repo admin may.
+func TestLandRequestedReviewersOfferRemovalToAdmins(t *testing.T) {
+	t.Parallel()
+	needsOwnersBypass(t)
+	f := newApprovalFixture(t, starStrict("reviewers()"))
+	id := f.review(t, f.bob, "eve")
+	status, ref := f.land(t, id, aliceToken)
+	if status != http.StatusConflict || ref.Code != "reviewers_pending" || ref.Details["can_remove_reviewers"] != true {
+		t.Fatalf("owner's land = %d %+v; want 409 reviewers_pending with can_remove_reviewers", status, ref)
 	}
 }
 

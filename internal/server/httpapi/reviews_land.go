@@ -531,6 +531,11 @@ func approvalLandErr(ctx context.Context, repoRec *registry.Repo, rev *store.Rev
 	details := st.Details()
 	details["review_id"] = rev.ReviewID
 	details["required_action"] = st.RequiredAction()
+	if st.Code == reviewpolicy.CodeReviewersPending {
+		// Under reviewers() only a repo admin removes a requested
+		// reviewer, so a client offers that step only to them.
+		details["can_remove_reviewers"] = approver.MayRemoveReviewers(repoRec)
+	}
 	return &landing.LandErr{Status: 409, Code: st.Code, Msg: st.Message(), Details: details}
 }
 

@@ -869,6 +869,7 @@ type User struct {
 	CommitName                     string
 	CommitEmail                    string
 	IssueEmail                     bool
+	ReviewerScope                  string
 }
 
 type UserActivityDay struct {

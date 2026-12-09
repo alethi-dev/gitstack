@@ -11,7 +11,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/reviewid"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo"
-	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 )
 
 // handleReviewsRebase serves POST .../reviews/{review_id}/rebase. The git
@@ -282,105 +281,6 @@ func (s *Server) handleReviewsReorder(w http.ResponseWriter, r *http.Request) {
 			id, "review.stack_changed",
 			map[string]any{"review_id": id, "branch": req.Branch})
 	}
-	writeJSON(w, 200, map[string]any{"ok": true})
-}
-
-// handleReviewsAddReviewer serves POST .../reviews/{review_id}/reviewers.
-func (s *Server) handleReviewsAddReviewer(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		ReviewerULID string `json:"reviewer_ulid"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, "bad_request", "invalid JSON")
-		return
-	}
-	reviewID := chi.URLParam(r, "review_id")
-	if !reviewid.Valid(reviewID) || req.ReviewerULID == "" {
-		writeErr(w, 400, "bad_request", "review_id, reviewer_ulid required")
-		return
-	}
-	repoRec := ctxRepo(r)
-	if err := repo.Validate(repoRec.Namespace, repoRec.Name); err != nil {
-		writeErr(w, 404, "repo_not_found", err.Error())
-		return
-	}
-	// Entries are ULIDs: a handle (what gs review reviewers --add sends,
-	// usually) is resolved to its user here. A value that names no user is
-	// kept as written. The event names the reviewer as the request did, as
-	// the remove's does.
-	entry := req.ReviewerULID
-	if u, _, ok := reviewpolicy.UserResolver(r.Context(), s.users)(entry); ok {
-		entry = u
-	}
-	// The git side serializes the edit with lands and lifecycle edits, like
-	// retitle: an unlocked record write can fail a land's snapshot CAS after
-	// the base moved.
-	rec, err := s.reviewWrites.EditReview(r.Context(), gitserver.EditReviewRequest{
-		Repo: repoID(repoRec), ReviewID: reviewID, ActorULID: actorULID(r), AddReviewers: []string{entry},
-	})
-	if errors.Is(err, gitserver.ErrReviewNotFound) {
-		writeErr(w, 404, "unknown_review_id", "no such review")
-		return
-	}
-	if err != nil && writeOpRefusal(w, err) {
-		return
-	}
-	if err != nil {
-		writeInternalErr(r.Context(), w, "add_reviewer", err)
-		return
-	}
-	s.publishReviewEventOnBranch(repoRec.RepoID(), rec.Review.BranchName,
-		reviewID, "reviewer.added",
-		map[string]any{"review_id": reviewID, "reviewer": req.ReviewerULID})
-	writeJSON(w, 200, map[string]any{"ok": true})
-}
-
-// handleReviewsRemoveReviewer serves DELETE .../reviews/{review_id}/reviewers/{reviewer_ulid}.
-func (s *Server) handleReviewsRemoveReviewer(w http.ResponseWriter, r *http.Request) {
-	reviewID := chi.URLParam(r, "review_id")
-	reviewerULID := chi.URLParam(r, "reviewer_ulid")
-	if !reviewid.Valid(reviewID) || reviewerULID == "" {
-		writeErr(w, 400, "bad_request", "review_id, reviewer_ulid required")
-		return
-	}
-	repoRec := ctxRepo(r)
-	if err := repo.Validate(repoRec.Namespace, repoRec.Name); err != nil {
-		writeErr(w, 404, "repo_not_found", err.Error())
-		return
-	}
-	// Entries written before they became ULIDs may be handles, so remove
-	// every entry naming the same user, whichever spelling either side used. Which
-	// stored entries those are is resolved here, against the users store,
-	// from the record as read; the git side then drops exactly them,
-	// serialized like handleReviewsAddReviewer. A spelling added between the
-	// read and the write is kept, as if added just after the removal.
-	loaded, err := s.reviews.Review(r.Context(), repoID(repoRec), reviewID)
-	if errors.Is(err, gitserver.ErrReviewNotFound) {
-		writeErr(w, 404, "unknown_review_id", "no such review")
-		return
-	}
-	if err != nil {
-		writeInternalErr(r.Context(), w, "remove_reviewer", err)
-		return
-	}
-	rec, err := s.reviewWrites.EditReview(r.Context(), gitserver.EditReviewRequest{
-		Repo: repoID(repoRec), ReviewID: reviewID, ActorULID: actorULID(r),
-		RemoveReviewers: reviewerSpellings(reviewpolicy.UserResolver(r.Context(), s.users), loaded.Review.ReviewerULIDs, reviewerULID),
-	})
-	if errors.Is(err, gitserver.ErrReviewNotFound) {
-		writeErr(w, 404, "unknown_review_id", "no such review")
-		return
-	}
-	if err != nil && writeOpRefusal(w, err) {
-		return
-	}
-	if err != nil {
-		writeInternalErr(r.Context(), w, "remove_reviewer", err)
-		return
-	}
-	s.publishReviewEventOnBranch(repoRec.RepoID(), rec.Review.BranchName,
-		reviewID, "reviewer.removed",
-		map[string]any{"review_id": reviewID, "reviewer": reviewerULID})
 	writeJSON(w, 200, map[string]any{"ok": true})
 }
 

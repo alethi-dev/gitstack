@@ -104,7 +104,7 @@ func (q *Queries) GetIdentity(ctx context.Context, arg GetIdentityParams) (Ident
 }
 
 const getUserByIdentity = `-- name: GetUserByIdentity :one
-SELECT ulid, handle, display_name, email, created_at, is_admin, github_id, github_login, github_installations, github_app_access_token, github_app_access_token_expires_at, github_app_refresh_token, github_app_refresh_token_expires_at, github_avatar_url, disabled, post_as_self, invited_by, invite_quota, changelog_seen_at, github_pr_queue, time_zone, chart_mode, commit_name, commit_email, issue_email FROM users WHERE ulid = (
+SELECT ulid, handle, display_name, email, created_at, is_admin, github_id, github_login, github_installations, github_app_access_token, github_app_access_token_expires_at, github_app_refresh_token, github_app_refresh_token_expires_at, github_avatar_url, disabled, post_as_self, invited_by, invite_quota, changelog_seen_at, github_pr_queue, time_zone, chart_mode, commit_name, commit_email, issue_email, reviewer_scope FROM users WHERE ulid = (
     SELECT user_ulid FROM identities
     WHERE method = $1 AND provider = $2 AND subject = $3
 )
@@ -147,6 +147,7 @@ func (q *Queries) GetUserByIdentity(ctx context.Context, arg GetUserByIdentityPa
 		&i.CommitName,
 		&i.CommitEmail,
 		&i.IssueEmail,
+		&i.ReviewerScope,
 	)
 	return i, err
 }
