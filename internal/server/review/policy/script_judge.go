@@ -133,6 +133,12 @@ type scriptJudge struct {
 	authors []string
 	// unknownPusher: no LGTM counts (UnknownPusher).
 	unknownPusher bool
+	// agentOnly are the authors who pushed content only with an agent
+	// token (AgentOnlyAuthors), whose own LGTM given as a person a
+	// self = True requirement counts; selfApproved are those whose LGTM
+	// some requirement counted so.
+	agentOnly    []string
+	selfApproved []string
 	// members caches custom groups' ULIDs by their handles.
 	members map[string][]string
 	waiting []string
@@ -179,7 +185,8 @@ func judgeScript(st ApprovalStatus, in ApprovalInput, res policyscript.Result, a
 			unmeetable: st.UnknownPusher || onlyAuthorsOwn(in.Repo, in.OrgMembers, in.OrgMembersUnread, authors),
 		})
 	}
-	j := &scriptJudge{in: in, authors: authors, unknownPusher: st.UnknownPusher, members: map[string][]string{}}
+	j := &scriptJudge{in: in, authors: authors, unknownPusher: st.UnknownPusher, members: map[string][]string{},
+		agentOnly: AgentOnlyAuthors(in.Review, in.PRAuthors)}
 	maxN := 0
 	for i := range res.Requirements {
 		r := &res.Requirements[i]
@@ -222,11 +229,16 @@ func judgeScript(st ApprovalStatus, in ApprovalInput, res policyscript.Result, a
 			counts = u
 		}
 	}
+	st.SelfApproved = j.selfApproved
 	if counts != nil {
 		st.LGTMs, st.Needed = counts.have, counts.need
 		if counts.Code == CodeNoLGTM && counts.Requirement != nil {
 			st.Rule = counts.Requirement.Label()
 		}
+	} else {
+		// The counted LGTMs are the writers' other than the authors',
+		// and the authors' own that counted as self-approvals.
+		st.LGTMs += len(j.selfApproved)
 	}
 	if len(unmet) > 0 {
 		st.Code = unmet[0].Code
@@ -245,7 +257,9 @@ func dropImplied(unmet []UnmetRequirement) []UnmetRequirement {
 		if v.Requirement == nil {
 			return v.Code == CodeOwnersApproval && u.need <= 1
 		}
-		return v.Requirement.Kind == policyscript.KindLGTMs && v.need >= u.need
+		// An LGTM that meets a self = True need may be its author's,
+		// which a need from anyone never counts.
+		return v.Requirement.Kind == policyscript.KindLGTMs && !v.Requirement.Self && v.need >= u.need
 	}
 	out := make([]UnmetRequirement, 0, len(unmet))
 	for i := range unmet {
@@ -289,12 +303,12 @@ func ownersGroup(by []policyscript.Group) bool {
 func (j *scriptJudge) judge(r policyscript.Requirement) (UnmetRequirement, bool) {
 	switch r.Kind {
 	case policyscript.KindLGTMs:
-		have := j.count(r.By)
+		have := j.count(r.By, r.Self)
 		if have >= r.N {
 			return UnmetRequirement{}, true
 		}
 		u := UnmetRequirement{have: have, need: r.N, counted: true}
-		u.unmeetable = j.unknownPusher || have+j.available(r.By) < r.N
+		u.unmeetable = j.unknownPusher || have+j.available(r.By, r.Self) < r.N
 		u.Phrase = lgtmsPhrase(r, have)
 		return u, false
 	case policyscript.KindReviewers:
@@ -396,32 +410,37 @@ func lgtmsPhrase(r policyscript.Requirement, have int) string {
 // count is how many active LGTMs count for by: from approvers the policy
 // counts (ApprovalInput.counts), none of them an author, in every group.
 // An agent token's LGTM is its account's, so an agent of the author's own
-// account is the author. With an unknown pusher none counts.
-func (j *scriptJudge) count(by []policyscript.Group) int {
+// account is the author. With self (self = True) an author's own LGTM
+// counts when it is a self-approval (selfApproves). With an unknown
+// pusher none counts.
+func (j *scriptJudge) count(by []policyscript.Group, self bool) int {
 	if j.unknownPusher {
 		return 0
 	}
 	n := 0
 	for reviewer, l := range j.in.LGTMs {
-		if l.Status != "active" || l.ClientKind == clientKindSystem || containsULID(j.authors, reviewer) || !j.in.counts(reviewer) {
+		if l.Status != "active" || l.ClientKind == clientKindSystem || j.excluded(reviewer, &l, self) || !j.in.counts(reviewer) {
 			continue
 		}
 		if j.inGroups(by, reviewer, &l) {
 			n++
+			if containsULID(j.authors, reviewer) && !containsULID(j.selfApproved, reviewer) {
+				j.selfApproved = append(j.selfApproved, reviewer)
+			}
 		}
 	}
 	return n
 }
 
-// available counts the approvers other than the authors, and other than
-// those count already counted, who could still give an LGTM that counts for
-// by: whether it would be a human's or an agent's is unknown, so HUMANS and
+// available counts the approvers other than the authors (but for an
+// agent-only author, under self), and other than those count already
+// counted, who could still give an LGTM that counts for by: whether it would be a human's or an agent's is unknown, so HUMANS and
 // AGENTS admit anyone. An LGTM that doesn't count (an agent's where HUMANS
 // is asked) leaves its reviewer available: they can give it again.
-func (j *scriptJudge) available(by []policyscript.Group) int {
+func (j *scriptJudge) available(by []policyscript.Group, self bool) int {
 	n := 0
 	for _, ulid := range Approvers(j.in.Repo, j.in.OrgMembers) {
-		if containsULID(j.authors, ulid) {
+		if j.excluded(ulid, nil, self) {
 			continue
 		}
 		if l, ok := j.in.LGTMs[ulid]; ok && l.Status == "active" && l.ClientKind != clientKindSystem && j.inGroups(by, ulid, &l) {

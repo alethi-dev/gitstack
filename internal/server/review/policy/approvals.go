@@ -180,6 +180,10 @@ type ApprovalStatus struct {
 	// UnknownPusher: GitStack can't tell who pushed some of the review's
 	// pull request content (UnknownPusher), so no LGTM counts on it.
 	UnknownPusher bool
+	// SelfApproved are the authors whose own LGTM, given as a person on
+	// what their agent pushed, a self = True requirement counted, in the
+	// order the judge met them (docs/design/2026-12-08-agent-authored-reviews.md).
+	SelfApproved []string
 	// OwnersBypass: the policy lets a repo owner land past it (no
 	// policy.star, or one that leaves OWNERS_BYPASS on); with it off,
 	// only a site admin can.
