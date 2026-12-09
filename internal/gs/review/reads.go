@@ -95,7 +95,7 @@ func runShow(ctx context.Context, c *client, opts Options) error {
 	} else {
 		fmt.Fprintln(opts.Stdout, "patchsets:")
 		for _, ps := range agg.Patchsets {
-			fmt.Fprintf(opts.Stdout, "  %d %s %s", ps.Num, render.SafeLine(ps.Kind), shortSHA(ps.TipSHA))
+			fmt.Fprintf(opts.Stdout, "  %d %s %s", ps.Num, render.PatchsetKind(ps.Kind), shortSHA(ps.TipSHA))
 			if len(ps.CommitSHAs) > 0 {
 				fmt.Fprintf(opts.Stdout, " (%d commit", len(ps.CommitSHAs))
 				if len(ps.CommitSHAs) != 1 {

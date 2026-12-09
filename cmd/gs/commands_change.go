@@ -623,23 +623,6 @@ func printEmptied(r *render.Renderer, res *commitop.Result) {
 	}
 }
 
-// displayKind maps the server's patchset kind to user-facing wording. The
-// server's strings are git-flavored (force_push, fast_forward, rebase); these
-// are the only place the wire vocabulary leaks to the user, so translate at
-// the CLI print layer.
-func displayKind(k string) string {
-	switch k {
-	case "fast_forward":
-		return "extended"
-	case "force_push":
-		return "revised"
-	case "rebase":
-		return "rebased"
-	default:
-		return render.SafeLine(k)
-	}
-}
-
 func pushAction(ctx context.Context, c *cli.Command) error {
 	wd, _ := os.Getwd()
 	if err := refusePushTags(ctx, c, wd); err != nil {
@@ -743,7 +726,7 @@ func pushIsNoop(res *push.Result) bool {
 func printPushResult(r *render.Renderer, res *push.Result, manifestOnly bool) {
 	for _, p := range res.Patchsets {
 		fmt.Fprintf(r.Out(), "%s patchset %d %s %s\n",
-			r.ID(render.SafeLine(p.ReviewID)), p.Num, r.Dim("("+displayKind(p.Kind)+")"), r.Dim(render.SafeLine(p.PushID)))
+			r.ID(render.SafeLine(p.ReviewID)), p.Num, r.Dim("("+render.PatchsetKind(p.Kind)+")"), r.Dim(render.SafeLine(p.PushID)))
 	}
 	// Every push that changed nothing says so, with or without a stack, so
 	// a caller can tell a no-op from a push that printed no patchsets.

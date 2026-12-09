@@ -8,6 +8,7 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/alethi-dev/gitstack/internal/gs/push"
+	"github.com/alethi-dev/gitstack/internal/gs/render"
 )
 
 // jsonDoc is the one JSON document a write command prints under --json.
@@ -63,7 +64,7 @@ type pushJSON struct {
 type patchsetJSON struct {
 	ReviewID string `json:"review_id"`
 	Num      int    `json:"num"`
-	// Kind is initial, extended, revised or rebased (displayKind).
+	// Kind is initial, extended, revised or rebased (render.PatchsetKind).
 	Kind string `json:"kind"`
 }
 
@@ -73,7 +74,7 @@ func pushResultJSON(res *push.Result) *pushJSON {
 	}
 	out := &pushJSON{Branch: res.Branch, UpToDate: pushIsNoop(res), Patchsets: []patchsetJSON{}}
 	for _, p := range res.Patchsets {
-		out.Patchsets = append(out.Patchsets, patchsetJSON{ReviewID: p.ReviewID, Num: p.Num, Kind: displayKind(p.Kind)})
+		out.Patchsets = append(out.Patchsets, patchsetJSON{ReviewID: p.ReviewID, Num: p.Num, Kind: render.PatchsetKind(p.Kind)})
 	}
 	return out
 }

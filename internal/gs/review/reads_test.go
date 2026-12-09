@@ -389,3 +389,37 @@ func TestRunShowRefusesInvalidServerManifest(t *testing.T) {
 		t.Fatalf("err = %v; want the manifest refused", err)
 	}
 }
+
+// gs review show names each patchset's kind in the words gs push prints
+// (extended, revised, rebased), never the server's wire names.
+func TestRunShowNamesPatchsetKindsAsPushDoes(t *testing.T) {
+	wd, _, c1, c2 := diffRepoFixture(t)
+	mux := http.NewServeMux()
+	serveAggregate(mux, "R713", map[string]any{
+		"review_id": "R713", "title": "t", "status": "open",
+		"branch_name": "feat", "base_branch": "main",
+		"patchsets": []map[string]any{
+			{"num": 1, "kind": "initial", "base_sha": "", "tip_sha": c1},
+			{"num": 2, "kind": "fast_forward", "base_sha": "", "tip_sha": c2},
+			{"num": 3, "kind": "force_push", "base_sha": "", "tip_sha": c2},
+			{"num": 4, "kind": "rebase", "base_sha": "", "tip_sha": c2},
+		},
+	})
+	cfg, _ := newStub(t, mux)
+	var out bytes.Buffer
+	if err := Run(context.Background(), cfg, Options{
+		RepoName: "demo", Workdir: wd, Show: true, ReviewID: "R713", Stdout: &out,
+	}); err != nil {
+		t.Fatalf("show failed: %v", err)
+	}
+	for _, want := range []string{"  1 initial ", "  2 extended ", "  3 revised ", "  4 rebased "} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("show output lacks %q:\n%s", want, out.String())
+		}
+	}
+	for _, wire := range []string{"fast_forward", "force_push", " rebase "} {
+		if strings.Contains(out.String(), wire) {
+			t.Errorf("show output names the wire kind %q:\n%s", wire, out.String())
+		}
+	}
+}

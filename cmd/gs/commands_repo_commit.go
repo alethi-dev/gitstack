@@ -76,7 +76,7 @@ func repoCommitAction(ctx context.Context, c *cli.Command) error {
 		// prints it, so a tool reading the output can link the review.
 		fmt.Fprintf(r.Out(), "opened %s patchset %d\n%s\n", r.ID(render.SafeLine(rv.ReviewID)), rv.Patchset, render.SafeLine(rv.URL))
 	default:
-		fmt.Fprintf(r.Out(), "%s patchset %d (%s): %s\n", r.ID(render.SafeLine(rv.ReviewID)), rv.Patchset, render.SafeLine(rv.Kind), render.SafeLine(rv.URL))
+		fmt.Fprintf(r.Out(), "%s patchset %d (%s): %s\n", r.ID(render.SafeLine(rv.ReviewID)), rv.Patchset, render.PatchsetKind(rv.Kind), render.SafeLine(rv.URL))
 	}
 	for _, p := range res.Untracked {
 		fmt.Fprintf(os.Stderr, "not sent: %s (gs repo get did not download it; pass --add %s to commit it)\n", p, p)

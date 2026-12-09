@@ -62,7 +62,7 @@ func publishUnpushedStackEdit(ctx context.Context, c *client, wd, repo, branch s
 	}
 	fmt.Fprintf(w, "pushed your stack change (%s) first, so the server rebases the stack you have\n", edit.Change)
 	for _, ps := range res.Patchsets {
-		fmt.Fprintf(w, "%s patchset %d (%s)\n", render.SafeLine(ps.ReviewID), ps.Num, render.SafeLine(ps.Kind))
+		fmt.Fprintf(w, "%s patchset %d (%s)\n", render.SafeLine(ps.ReviewID), ps.Num, render.PatchsetKind(ps.Kind))
 	}
 	return nil
 }
