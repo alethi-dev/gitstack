@@ -265,7 +265,11 @@ func GetReview(
 		stackApproved = map[string]bool{}
 		stackLGTMCounts = map[string]int{}
 		open := stackOpenReviews(rev, siblings)
-		scriptChecks, scriptSpecs, pending = stackScriptChecks(ctx, deps, *deps.landingPolicy, open)
+		var err error
+		scriptChecks, scriptSpecs, pending, err = stackScriptChecks(ctx, deps, *deps.landingPolicy, open)
+		if err != nil {
+			return nil, "", err
+		}
 		if advisoryShown(rec, rev) && stackReady(rev, siblings, branchManifest, snap.ReadyThrough)[rev.ReviewID] {
 			// A ready review that changes policy.star shows its own
 			// script's extra checks, which never gate (decision 17).

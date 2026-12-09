@@ -697,3 +697,22 @@ func equalStages(a, b []gitserver.LandStage) bool {
 	}
 	return true
 }
+
+// A failed owner-file check reads as a change (fail closed), unless the
+// request was cancelled: then the snapshot answers the context's error
+// rather than a false change that would ask for an owner's LGTM.
+func TestOwnerFileTouchesCancelled(t *testing.T) {
+	revs := []*store.Review{{ReviewID: "R1"}, {ReviewID: "R2", Status: store.StatusOpen}}
+	failed := errors.New("git diff: signal: killed")
+
+	got, err := ownerFileTouches(context.Background(), revs, func(*store.Review) (bool, error) { return false, failed })
+	if err != nil || !got["R1"] || !got["R2"] {
+		t.Fatalf("failed checks = %v, %v; want both read as changes", got, err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if _, err := ownerFileTouches(ctx, revs, func(*store.Review) (bool, error) { cancel(); return false, failed }); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled check: err = %v; want context.Canceled", err)
+	}
+}

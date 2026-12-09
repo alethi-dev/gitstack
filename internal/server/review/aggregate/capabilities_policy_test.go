@@ -359,3 +359,30 @@ func TestCapabilitiesScriptErrorNeedsTheFix(t *testing.T) {
 		t.Errorf("landing R1 alone: %+v; want policy_invalid", lt)
 	}
 }
+
+// A policy.star that could not run because the request was cancelled
+// gives the context's error rather than a stack with no checks, which
+// would hide Approve CI and offer Land. A script that fails otherwise
+// still adds nothing; its approval shows the failure.
+func TestStackScriptChecksCancelled(t *testing.T) {
+	file := reviewpolicy.File{Script: []byte(oneLGTMScript)}
+	rev := &store.Review{ReviewID: "R1", Status: store.StatusOpen}
+	failing := func(run func() error) Deps {
+		return Deps{scripts: map[string]reviewpolicy.ScriptFns{"R1": {Script: func() (policyscript.Result, error) {
+			return policyscript.Result{}, run()
+		}}}}
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cut := failing(func() error { cancel(); return reviewpolicy.ErrChangeUnavailable })
+	if _, _, _, err := stackScriptChecks(ctx, cut, file, []*store.Review{rev}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled run: err = %v; want context.Canceled", err)
+	}
+
+	broken := failing(func() error { return errors.New("script: boom") })
+	names, _, _, err := stackScriptChecks(context.Background(), broken, file, []*store.Review{rev})
+	if err != nil || len(names["R1"]) != 0 {
+		t.Fatalf("failed run = %v, %v; want no checks and no error", names, err)
+	}
+}

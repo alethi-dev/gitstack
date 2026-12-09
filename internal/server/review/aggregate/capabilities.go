@@ -816,14 +816,15 @@ func (d Deps) reviewChecks(ctx context.Context, r *store.Review) reviewpolicy.Ch
 // specs behind them (reviewpolicy.CheckSpecs: each pinned to its builder,
 // a per-review check to its review's tip): the union over it and the open
 // reviews below it, by review id. Nil without a script. A review whose
-// script fails adds nothing; its approval shows the failure. A landed
+// script fails adds nothing; its approval shows the failure. A run that
+// fails because ctx was cancelled gives ctx's error instead. A landed
 // review (the page's own, which open always holds) has the checks its
 // land was held to, by name. pending is each open review's provisional
 // checks (policyscript.Result.Pending), by review id.
 func stackScriptChecks(ctx context.Context, deps Deps, file reviewpolicy.File, open []*store.Review) (names map[string][]string,
-	specs map[string][]checkpolicy.Spec, pending map[string][]string) {
+	specs map[string][]checkpolicy.Spec, pending map[string][]string, err error) {
 	if !file.HasScript() {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	names, specs, pending = map[string][]string{}, map[string][]checkpolicy.Spec{}, map[string][]string{}
 	var union []string
@@ -834,7 +835,13 @@ func stackScriptChecks(ctx context.Context, deps Deps, file reviewpolicy.File, o
 			continue
 		}
 		if fn := scriptFuncsOf(ctx, deps, file, r).Script; fn != nil {
-			if res, err := fn(); err == nil {
+			res, err := fn()
+			if err != nil && ctx.Err() != nil {
+				// Cut short by the request's cancellation: no checks
+				// would be a false state, not the script's answer.
+				return nil, nil, nil, ctx.Err()
+			}
+			if err == nil {
 				for _, name := range reviewpolicy.RequiredChecks(res) {
 					if !slices.Contains(union, name) {
 						union = append(union, name)
@@ -852,7 +859,7 @@ func stackScriptChecks(ctx context.Context, deps Deps, file reviewpolicy.File, o
 		names[r.ReviewID] = slices.Clone(union)
 		specs[r.ReviewID] = slices.Clone(unionSpecs)
 	}
-	return names, specs, pending
+	return names, specs, pending, nil
 }
 
 // landedBase is where rev's landed commits start: the recorded base, else

@@ -167,19 +167,12 @@ func (s *Server) Snapshot(ctx context.Context, req gitserver.SnapshotRequest) (g
 
 		if req.BaseBranch != "" {
 			snap.Config, snap.ConfigErr = readConfig(ctx, bare, req.BaseBranch)
-			snap.TouchesConfig = map[string]bool{}
-			for _, r := range append([]*store.Review{policyRev}, recordReviews(siblings)...) {
-				if _, done := snap.TouchesConfig[r.ReviewID]; done || (r != policyRev && r.Status != store.StatusOpen) {
-					continue
-				}
-				touches, err := reviewpolicy.ReviewTouchesOwnersFile(ctx, bare, r)
-				if err != nil {
-					log.Warn("review capabilities: policy-file check failed; assuming it touches one",
-						"review", r.ReviewID, "err", err)
-					touches = true
-				}
-				snap.TouchesConfig[r.ReviewID] = touches
+			touches, err := ownerFileTouches(ctx, append([]*store.Review{policyRev}, recordReviews(siblings)...),
+				func(r *store.Review) (bool, error) { return reviewpolicy.ReviewTouchesOwnersFile(ctx, bare, r) })
+			if err != nil {
+				return snap, err
 			}
+			snap.TouchesConfig = touches
 			if snap.ConfigErr == nil {
 				snap.PolicyChanges, _ = policyChangesOf(ctx, bare, snap.Config[policyscript.Path] != nil, snap.TouchesConfig,
 					append([]*store.Review{policyRev}, recordReviews(siblings)...), newBaseTips(bare).tip)
@@ -539,4 +532,29 @@ func (e *execGitOps) LsTreeFile(ctx context.Context, treeSHA, path string) (bool
 func (e *execGitOps) DiffFile(ctx context.Context, oldT, newT, oldPath, newPath string) ([]byte, error) {
 	return gitcmd.Command(ctx, gitcmd.Options{GitDir: e.bare}, "diff", "--no-ext-diff", "--no-textconv", "-M", "--unified=0",
 		oldT, newT, "--", literalPathspec(oldPath), literalPathspec(newPath)).Output()
+}
+
+// ownerFileTouches reports whether each review of revs changes an
+// owner-controlled file (touches), by review id: the first always, the
+// others while open. A check that fails reads as a change, so the review
+// waits for an owner's LGTM rather than skipping one, unless ctx was
+// cancelled: then the answer is ctx's error, not a change nobody made.
+func ownerFileTouches(ctx context.Context, revs []*store.Review, touches func(*store.Review) (bool, error)) (map[string]bool, error) {
+	out := map[string]bool{}
+	for i, r := range revs {
+		if _, done := out[r.ReviewID]; done || (i > 0 && r.Status != store.StatusOpen) {
+			continue
+		}
+		t, err := touches(r)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			log.Warn("review capabilities: policy-file check failed; assuming it touches one",
+				"review", r.ReviewID, "err", err)
+			t = true
+		}
+		out[r.ReviewID] = t
+	}
+	return out, nil
 }
