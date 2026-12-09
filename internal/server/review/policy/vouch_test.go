@@ -125,20 +125,23 @@ func TestRenderKeepsVouch(t *testing.T) {
 }
 
 // The trust list [vouch] file names is owner-controlled in a lane wherever
-// it is, beside the root one; one under .github is covered by the
-// directory already.
+// it is, beside the root one and Buildkite's pipeline files; one under
+// .github or .buildkite is covered by the directory already.
 func TestLaneOwnerControlledFiles(t *testing.T) {
+	fixed := []string{VouchFile, "buildkite.yml", "buildkite.yaml", "buildkite.json",
+		"buildkite/pipeline.yml", "buildkite/pipeline.yaml", "buildkite/pipeline.json"}
 	for _, tt := range []struct {
 		name, body string
 		want       []string
 	}{
-		{"no policy", "", []string{VouchFile}},
-		{"no [vouch]", "[approvals]\nmin_lgtms = 1\n", []string{VouchFile}},
-		{"default places", "[vouch]\n", []string{VouchFile}},
-		{"custom path", "[vouch]\nfile = \"trust/list.td\"\n", []string{VouchFile, "trust/list.td"}},
-		{"root file", "[vouch]\nfile = \"VOUCHED.td\"\n", []string{VouchFile}},
-		{"under .github", "[vouch]\nfile = \".github/trust.td\"\n", []string{VouchFile}},
-		{"rest of the policy invalid", "[approvals]\nmin_lgtms = \"two\"\n\n[vouch]\nfile = \"trust/list.td\"\n", []string{VouchFile, "trust/list.td"}},
+		{"no policy", "", fixed},
+		{"no [vouch]", "[approvals]\nmin_lgtms = 1\n", fixed},
+		{"default places", "[vouch]\n", fixed},
+		{"custom path", "[vouch]\nfile = \"trust/list.td\"\n", append(slices.Clone(fixed), "trust/list.td")},
+		{"root file", "[vouch]\nfile = \"VOUCHED.td\"\n", fixed},
+		{"under .github", "[vouch]\nfile = \".github/trust.td\"\n", fixed},
+		{"under .buildkite", "[vouch]\nfile = \".buildkite/trust.td\"\n", fixed},
+		{"rest of the policy invalid", "[approvals]\nmin_lgtms = \"two\"\n\n[vouch]\nfile = \"trust/list.td\"\n", append(slices.Clone(fixed), "trust/list.td")},
 	} {
 		var body []byte
 		if tt.body != "" {
@@ -166,6 +169,36 @@ func TestReviewTouchesOwnersFileCustomVouchFile(t *testing.T) {
 			Patchsets: []store.Patchset{{Num: 1, BaseSHA: base, TipSHA: tip}}}
 		if got, err := ReviewTouchesOwnersFile(ctx, bare, rev); err != nil || got != want {
 			t.Errorf("%s: ReviewTouchesOwnersFile = %v, %v; want %v", branch, got, err, want)
+		}
+	}
+}
+
+// In a lane, Buildkite's pipeline files are owner-controlled, as .github
+// is: the .buildkite folder, and the pipeline files at the root and in
+// buildkite/. Another file in buildkite/ is not, and on an owner branch
+// none of them is.
+func TestReviewTouchesOwnersFileBuildkitePipelines(t *testing.T) {
+	ctx := context.Background()
+	lane := refs.LaneStack("01HPABCDEFGHJKMNPQRSTVWXYZ", "feature").Key()
+	for path, inLane := range map[string]bool{
+		".buildkite/pipeline.yml": true,
+		".buildkite/hooks/pre":    true,
+		"buildkite.yaml":          true,
+		"buildkite/pipeline.yml":  true,
+		"buildkite/other.sh":      false,
+		"docs/buildkite.yml":      false,
+	} {
+		bare := initBare(t)
+		commitFile(t, bare, "a.txt", "a\n")
+		base := revParse(t, bare, "refs/heads/main")
+		commitFile(t, bare, path, "steps: []\n")
+		tip := revParse(t, bare, "refs/heads/main")
+		for branch, want := range map[string]bool{"feature": false, lane: inLane} {
+			rev := &store.Review{ReviewID: "R1", BaseBranch: "main", BranchName: branch,
+				Patchsets: []store.Patchset{{Num: 1, BaseSHA: base, TipSHA: tip}}}
+			if got, err := ReviewTouchesOwnersFile(ctx, bare, rev); err != nil || got != want {
+				t.Errorf("%s on %s: ReviewTouchesOwnersFile = %v, %v; want %v", path, branch, got, err, want)
+			}
 		}
 	}
 }

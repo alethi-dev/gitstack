@@ -466,7 +466,7 @@ func (st *Stacks) landFacts(ctx context.Context, req gitserver.LandRequest, h *s
 		// force only such a review needs its change facts, and only one
 		// that changes an owner-controlled file can be one: its
 		// policy.star entry is compared first, so the rest (policy.toml,
-		// .github in a lane) cost no diff.
+		// .github or .buildkite in a lane) cost no diff.
 		needChange := script
 		if !script && (lr.TouchesConfig || lr.TouchesConfigErr != nil) {
 			touched, err := touchesScript(ctx, r, bare, rev)
@@ -655,8 +655,8 @@ func entryAt(r *gogit.Repository, sha, path string) (*object.TreeEntry, bool, er
 // records no base, the base is the merge base with the review's base
 // branch; a history with more than one merge base asks git, as the
 // policy package does. laneFiles are the files owner-controlled in a lane
-// besides the .github directory (reviewpolicy.LaneOwnerControlledFiles of
-// the base's policy).
+// besides the reviewpolicy.LaneOwnerControlledDirs directories
+// (reviewpolicy.LaneOwnerControlledFiles of the base's policy).
 func touchesOwnerControlled(ctx context.Context, r *gogit.Repository, bare string, rev *store.Review, laneFiles []string) (bool, error) {
 	base, tip, ok, err := sliceRange(r, rev)
 	if err != nil || tip == "" {
@@ -677,22 +677,23 @@ func touchesOwnerControlled(ctx context.Context, r *gogit.Repository, bare strin
 	if !lane {
 		return false, nil
 	}
-	// In a lane, anything under .github is owner-controlled too: the
-	// directory's tree entry changes exactly when the diff lists a path
-	// under it.
-	dir := reviewpolicy.LaneOwnerControlledDir
-	before, err := treeEntryAt(r, base, dir)
-	if err != nil {
-		return false, fmt.Errorf("diff %s for %s: %w", dir, rev.ReviewID, err)
+	// In a lane, anything under .github or .buildkite is owner-controlled
+	// too: a directory's tree entry changes exactly when the diff lists a
+	// path under it.
+	for _, dir := range reviewpolicy.LaneOwnerControlledDirs {
+		before, err := treeEntryAt(r, base, dir)
+		if err != nil {
+			return false, fmt.Errorf("diff %s for %s: %w", dir, rev.ReviewID, err)
+		}
+		after, err := treeEntryAt(r, tip, dir)
+		if err != nil {
+			return false, fmt.Errorf("diff %s for %s: %w", dir, rev.ReviewID, err)
+		}
+		if (before == nil) != (after == nil) || (before != nil && (before.Hash != after.Hash || before.Mode != after.Mode)) {
+			return true, nil
+		}
 	}
-	after, err := treeEntryAt(r, tip, dir)
-	if err != nil {
-		return false, fmt.Errorf("diff %s for %s: %w", dir, rev.ReviewID, err)
-	}
-	if (before == nil) != (after == nil) {
-		return true, nil
-	}
-	return before != nil && (before.Hash != after.Hash || before.Mode != after.Mode), nil
+	return false, nil
 }
 
 // sliceRange is rev's latest patchset as a base..tip range, read in

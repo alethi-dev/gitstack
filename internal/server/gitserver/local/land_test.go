@@ -634,6 +634,10 @@ func TestTouchesOwnerControlledMatchesGitDiff(t *testing.T) {
 	add(variant("vouched-root", func() { write(reviewpolicy.VouchFile, "alice\n") }))
 	add(variant("vouched-nested", func() { write("docs/"+reviewpolicy.VouchFile, "alice\n") }))
 	add(variant("vouched-custom", func() { write("trust/list.td", "alice\n") }))
+	add(variant("pipeline-buildkite-dir", func() { write(".buildkite/pipeline.yml", "steps: []\n") }))
+	add(variant("pipeline-buildkite-root", func() { write("buildkite.yml", "steps: []\n") }))
+	add(variant("pipeline-buildkite-folder", func() { write("buildkite/pipeline.json", "{}\n") }))
+	add(variant("buildkite-other", func() { write("buildkite/other.sh", "echo\n") }))
 	gitOutT(t, work, "checkout", "-q", "main")
 
 	ctx := context.Background()
@@ -654,10 +658,12 @@ func TestTouchesOwnerControlledMatchesGitDiff(t *testing.T) {
 				}
 				// .github/** is owner-controlled in a lane only: a push to
 				// the mirror runs those workflows with the repo's secrets.
-				// So is the trust list, at the root or where [vouch] file
-				// says: a contributor must not vouch for themselves. One
-				// elsewhere is an ordinary file.
-				if lane := refs.IsLaneKey(branch); strings.HasPrefix(name, "workflow") || name == "github-file" || name == "vouched-root" || name == "vouched-custom" {
+				// So are Buildkite's pipeline files, which its builds read
+				// from the commit. So is the trust list, at the root or
+				// where [vouch] file says: a contributor must not vouch for
+				// themselves. One elsewhere is an ordinary file.
+				if lane := refs.IsLaneKey(branch); strings.HasPrefix(name, "workflow") || strings.HasPrefix(name, "pipeline") ||
+					name == "github-file" || name == "vouched-root" || name == "vouched-custom" {
 					if got != lane {
 						t.Errorf("%s on %s: touches owner-controlled = %v; want %v", name, branch, got, lane)
 					}
@@ -665,11 +671,13 @@ func TestTouchesOwnerControlledMatchesGitDiff(t *testing.T) {
 			}
 		}
 	}
-	for _, branch := range []string{"feature", refs.LaneStack(laneULID, "feature").Key()} {
-		rev := &store.Review{ReviewID: "R1", BaseBranch: "main", BranchName: branch,
-			Patchsets: []store.Patchset{{Num: 1, TipSHA: cases["vouched-nested"], BaseSHA: base}}}
-		if got, err := touchesOwnerControlled(ctx, r, bare, rev, laneFiles); got || err != nil {
-			t.Errorf("vouched-nested on %s: touches owner-controlled = %v, %v; want false", branch, got, err)
+	for _, name := range []string{"vouched-nested", "buildkite-other"} {
+		for _, branch := range []string{"feature", refs.LaneStack(laneULID, "feature").Key()} {
+			rev := &store.Review{ReviewID: "R1", BaseBranch: "main", BranchName: branch,
+				Patchsets: []store.Patchset{{Num: 1, TipSHA: cases[name], BaseSHA: base}}}
+			if got, err := touchesOwnerControlled(ctx, r, bare, rev, laneFiles); got || err != nil {
+				t.Errorf("%s on %s: touches owner-controlled = %v, %v; want false", name, branch, got, err)
+			}
 		}
 	}
 	missing := &store.Review{ReviewID: "R1", Patchsets: []store.Patchset{{Num: 1, TipSHA: strings.Repeat("1", 40), BaseSHA: base}}}

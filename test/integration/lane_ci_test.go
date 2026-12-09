@@ -176,3 +176,89 @@ func TestLaneCIApprovalThroughGS(t *testing.T) {
 		t.Fatalf("land after the builder's pass = %d %+v", status, r)
 	}
 }
+
+// TestLaneLandCIFilesThroughGS drives a writer's land of a contributor's
+// lane that changes CI setup files. eve's lane changes go.mod, which setup
+// reads: bob's gs submit, which would start the lane's CI, prints the
+// warning and the files and lands nothing, and the builder hears nothing.
+// Once bob approves CI with --allow-ci-changes, the land waits on that
+// run. A lane that changes Buildkite's pipeline is owner-controlled: bob's
+// land is refused for an owner's LGTM before any CI starts.
+func TestLaneLandCIFilesThroughGS(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	builds := 0
+	builder := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		var d plannerDelivery
+		_ = json.Unmarshal(b, &d)
+		if d.Event == "checks" {
+			mu.Lock()
+			builds++
+			mu.Unlock()
+		}
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	t.Cleanup(builder.Close)
+	built := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		return builds
+	}
+
+	repo, _ := newRepoAndCloneWith(t, map[string]string{".gitstack/policy.star": starOf(`check("webhook:test")`)})
+	apiCall(t, "PATCH", aliceToken, "/repos/"+repo, map[string]any{"visibility": "public"}, nil)
+	apiPost(t, aliceToken, repoBase(repo)+"/integrations", map[string]any{"kind": "webhook", "settings": map[string]string{"url": builder.URL + "/build"}}, nil)
+
+	parent := t.TempDir()
+	mustGSAs(t, "eve", parent, "clone", repo, "eve")
+	eve := filepath.Join(parent, "eve")
+	mustGitIn(t, eve, "config", "user.email", "eve@gitstack.test")
+	mustGitIn(t, eve, "config", "user.name", "eve")
+	lane := func(branch, path, body string) string {
+		t.Helper()
+		mustGSAs(t, "eve", eve, "switch", "-c", branch)
+		writeFile(t, eve, path, body)
+		mustGSAs(t, "eve", eve, "add", path)
+		mustGSAs(t, "eve", eve, "commit", "-m", branch+": change "+path)
+		mustGSAs(t, "eve", eve, "review", "create", "-t", branch+": change "+path)
+		return loadManifest(t, eve).Reviews[0].ReviewID
+	}
+	toolID := lane("tool", "go.mod", "module x\n\ngo 1.27\n")
+
+	bobParent := t.TempDir()
+	mustGSAs(t, "bob", bobParent, "clone", repo, "bob")
+	bob := filepath.Join(bobParent, "bob")
+	mustGSAs(t, "bob", bob, "checkout", "@eve/tool")
+	out, err := runGSAs(t, "bob", bob, "submit", toolID, "--no-wait")
+	for _, want := range []string{
+		"warning: this review changes the CI you are about to run\n",
+		"  go.mod  +3\n",
+		"gs: CI not approved; nothing landed\n",
+		"next: gs review diff " + toolID + ", then gs review ci " + toolID + " --allow-ci-changes, then gs submit",
+	} {
+		if err == nil || !strings.Contains(out, want) {
+			t.Fatalf("gs submit of a lane that changes go.mod: err %v, want %q in:\n%s", err, want, out)
+		}
+	}
+	if n := built(); n != 0 {
+		t.Fatalf("the builder got %d build requests from an unconfirmed land", n)
+	}
+	mustGSAs(t, "bob", bob, "review", "ci", toolID, "--allow-ci-changes")
+	waitForCondition(t, 10*time.Second, "the builder asked for a build", func() bool { return built() == 1 })
+	if status, r := landAPI(t, repo, toolID); status != 409 || r.Error.Code != "checks_pending" {
+		t.Fatalf("land after the approval = %d %+v; want checks_pending", status, r)
+	}
+
+	// A lane that changes the Buildkite pipeline needs an owner's LGTM.
+	mustGSAs(t, "eve", eve, "switch", "main")
+	pipeID := lane("pipe", ".buildkite/pipeline.yml", "steps: []\n")
+	mustGSAs(t, "bob", bob, "checkout", "@eve/pipe")
+	out, err = runGSAs(t, "bob", bob, "submit", pipeID, "--no-wait")
+	if err == nil || !strings.Contains(out, "owners_approval_required") {
+		t.Fatalf("gs submit of a lane that changes .buildkite: err %v\n%s", err, out)
+	}
+	if n := built(); n != 1 {
+		t.Fatalf("the builder got %d build requests; want only the approved one", n)
+	}
+}

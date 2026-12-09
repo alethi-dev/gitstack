@@ -299,7 +299,7 @@ func TestApprovalStatusText(t *testing.T) {
 		{"owner", ApprovalStatus{Code: CodeOwnersApproval, LGTMs: 1, Needed: 1, OwnerLGTMNeeded: true},
 			"needs an owner's LGTM", "changes to owner-controlled .gitstack policy require an owner LGTM", "ask a repo owner to lgtm"},
 		{"owner, lane", ApprovalStatus{Code: CodeOwnersApproval, LGTMs: 1, Needed: 1, OwnerLGTMNeeded: true, PolicyFileChange: true, Lane: true},
-			"needs an owner's LGTM", "changes to owner-controlled .gitstack policy or .github from a contributor's lane require an owner LGTM", "ask a repo owner to lgtm"},
+			"needs an owner's LGTM", "changes to owner-controlled .gitstack policy, .github or Buildkite pipeline files from a contributor's lane require an owner LGTM", "ask a repo owner to lgtm"},
 		{"invalid", ApprovalStatus{Code: CodePolicyInvalid, Invalid: ".gitstack/policy.toml: unknown key x"},
 			"the landing policy is invalid", ".gitstack/policy.toml: unknown key x; only a repo owner can land until it is fixed", "ask a repo owner to land a fix to .gitstack/policy.toml"},
 		{"approved", ApprovalStatus{LGTMs: 2, Needed: 2}, "", "", ""},

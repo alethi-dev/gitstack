@@ -127,8 +127,9 @@ type ApprovalStatus struct {
 	// PolicyFileChange: the owner LGTM is needed because the review
 	// changes an owner-controlled file.
 	PolicyFileChange bool
-	// Lane: the review is in a contributor's lane, where .github is
-	// owner-controlled too (LaneOwnerControlledDir).
+	// Lane: the review is in a contributor's lane, where .github and the
+	// Buildkite pipeline files are owner-controlled too
+	// (LaneOwnerControlledDirs, LaneOwnerControlledPaths).
 	Lane bool
 	// Invalid is the policy file's error, for policy_invalid.
 	Invalid string
@@ -420,7 +421,7 @@ func (s ApprovalStatus) Message() string {
 		// Without a policy.star the owner LGTM is the one rule.
 		lead = "changes to owner-controlled .gitstack policy require an owner LGTM"
 		if s.Lane {
-			lead = "changes to owner-controlled .gitstack policy or .github from a contributor's lane require an owner LGTM"
+			lead = "changes to owner-controlled .gitstack policy, .github or Buildkite pipeline files from a contributor's lane require an owner LGTM"
 		}
 		rest = rest[:len(rest)-1]
 	}

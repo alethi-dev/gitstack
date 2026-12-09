@@ -10,6 +10,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/policyscript"
+	"github.com/alethi-dev/gitstack/internal/server/cisetup"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/projection"
@@ -151,21 +152,23 @@ var OwnerControlledPaths = []string{PolicyPath, policyscript.Path}
 // tests use the path to prove the file is ignored.
 const LegacyOwnersPath = ".gitstack/owners.toml"
 
-// LaneOwnerControlledDir is owner-controlled in a contributor's lane only: a
-// lane that changes anything under it needs an owner's LGTM to land. Landing
-// pushes the base to the GitHub mirror, which runs the workflows it carries
-// with the repo's secrets, so a writer's LGTM must not be enough to let a
-// contributor's workflow in.
-const LaneOwnerControlledDir = ".github"
+// LaneOwnerControlledDirs are owner-controlled in a contributor's lane only:
+// a lane that changes anything under them needs an owner's LGTM to land.
+// They define what CI runs (cisetup.PipelineDirs): landing pushes the base
+// to the GitHub mirror, which runs the workflows it carries with the repo's
+// secrets, and a Buildkite build reads its pipeline from the commit, so a
+// writer's LGTM must not be enough to let a contributor's pipeline in.
+var LaneOwnerControlledDirs = cisetup.PipelineDirs
 
-// LaneOwnerControlledPaths are files outside LaneOwnerControlledDir that are
-// owner-controlled in a contributor's lane under any policy: the trust list
-// at the repo's root, so a contributor cannot vouch for themselves through
-// a lane stack. The list under .github is covered by the directory, and one
-// [vouch] file names elsewhere by LaneOwnerControlledFiles.
-var LaneOwnerControlledPaths = []string{VouchFile}
+// LaneOwnerControlledPaths are files outside LaneOwnerControlledDirs that
+// are owner-controlled in a contributor's lane under any policy:
+// Buildkite's other pipeline files (cisetup.PipelineFiles), and the trust
+// list at the repo's root, so a contributor cannot vouch for themselves
+// through a lane stack. The list under .github is covered by the directory,
+// and one [vouch] file names elsewhere by LaneOwnerControlledFiles.
+var LaneOwnerControlledPaths = append([]string{VouchFile}, cisetup.PipelineFiles...)
 
-// LaneOwnerControlledFiles are the files outside LaneOwnerControlledDir
+// LaneOwnerControlledFiles are the files outside LaneOwnerControlledDirs
 // that are owner-controlled in a lane under the policy in policyBody (the
 // base branch's .gitstack/policy.toml, nil for none):
 // LaneOwnerControlledPaths, and the trust list [vouch] file names when it
@@ -174,16 +177,26 @@ var LaneOwnerControlledPaths = []string{VouchFile}
 func LaneOwnerControlledFiles(policyBody []byte) []string {
 	paths := slices.Clone(LaneOwnerControlledPaths)
 	v, has, _ := vouchFromBody(policyBody)
-	if !has || v.File == "" || slices.Contains(paths, v.File) || v.File == LaneOwnerControlledDir ||
-		strings.HasPrefix(v.File, LaneOwnerControlledDir+"/") {
+	if !has || v.File == "" || slices.Contains(paths, v.File) || inLaneOwnerControlledDir(v.File) {
 		return paths
 	}
 	return append(paths, v.File)
 }
 
+// inLaneOwnerControlledDir reports whether path is one of
+// LaneOwnerControlledDirs or under one.
+func inLaneOwnerControlledDir(path string) bool {
+	for _, dir := range LaneOwnerControlledDirs {
+		if path == dir || strings.HasPrefix(path, dir+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 // ReviewTouchesOwnersFile reports whether the review's latest patchset changes
 // an owner-controlled policy file (OwnerControlledPaths) or, in a lane,
-// anything under LaneOwnerControlledDir or a LaneOwnerControlledFiles file
+// anything under LaneOwnerControlledDirs or a LaneOwnerControlledFiles file
 // of the policy on the review's base branch. The historical name is
 // retained for API compatibility.
 func ReviewTouchesOwnersFile(ctx context.Context, bare string, rev *store.Review) (bool, error) {
@@ -204,19 +217,20 @@ func ReviewTouchesOwnersFile(ctx context.Context, bare string, rev *store.Review
 	if err != nil || touches || !lane {
 		return touches, err
 	}
-	return reviewTouchesDir(ctx, bare, rev, LaneOwnerControlledDir)
+	return reviewTouchesDirs(ctx, bare, rev, LaneOwnerControlledDirs...)
 }
 
-// reviewTouchesDir reports whether the review's latest patchset changes
-// anything at or under dir.
-func reviewTouchesDir(ctx context.Context, bare string, rev *store.Review, dir string) (bool, error) {
+// reviewTouchesDirs reports whether the review's latest patchset changes
+// anything at or under one of dirs.
+func reviewTouchesDirs(ctx context.Context, bare string, rev *store.Review, dirs ...string) (bool, error) {
 	base, tip, _, err := latestSlice(ctx, bare, rev)
 	if err != nil || tip == "" {
 		return false, err
 	}
-	out, err := gitOut(ctx, bare, "diff", "--no-ext-diff", "--no-textconv", "--name-only", base, tip, "--", dir)
+	args := append([]string{"diff", "--no-ext-diff", "--no-textconv", "--name-only", base, tip, "--"}, dirs...)
+	out, err := gitOut(ctx, bare, args...)
 	if err != nil {
-		return false, fmt.Errorf("diff %s for %s: %w", dir, rev.ReviewID, err)
+		return false, fmt.Errorf("diff %s for %s: %w", strings.Join(dirs, ", "), rev.ReviewID, err)
 	}
 	return out != "", nil
 }

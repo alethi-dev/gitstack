@@ -167,7 +167,7 @@ func judgeScript(st ApprovalStatus, in ApprovalInput, res policyscript.Result, a
 		st.OwnerLGTMNeeded = true
 		lead := "changes to owner-controlled .gitstack policy require an owner LGTM"
 		if st.Lane {
-			lead = "changes to owner-controlled .gitstack policy or .github from a contributor's lane require an owner LGTM"
+			lead = "changes to owner-controlled .gitstack policy, .github or Buildkite pipeline files from a contributor's lane require an owner LGTM"
 		}
 		unmet = append(unmet, UnmetRequirement{
 			Code: CodeOwnersApproval, Phrase: "needs an owner's LGTM", lead: lead,

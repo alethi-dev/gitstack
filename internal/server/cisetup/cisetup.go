@@ -13,7 +13,34 @@
 // The list is a fixed, small default that fits most repos.
 package cisetup
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
+
+// PipelineDirs are the folders whose files define what a CI run does: a
+// GitHub Actions workflow and the local actions and scripts it runs, and a
+// Buildkite pipeline and its scripts.
+var PipelineDirs = []string{".github", ".buildkite"}
+
+// PipelineFiles are the other pipeline files Buildkite's default `pipeline
+// upload` looks for, by their path from the repo root.
+var PipelineFiles = []string{
+	"buildkite.yml", "buildkite.yaml", "buildkite.json",
+	"buildkite/pipeline.yml", "buildkite/pipeline.yaml", "buildkite/pipeline.json",
+}
+
+// Pipeline reports whether path defines what a CI run does: it is under a
+// PipelineDirs folder or is one of PipelineFiles. Tool version files are
+// read by setup (Reads) but are not pipelines.
+func Pipeline(path string) bool {
+	for _, dir := range PipelineDirs {
+		if strings.HasPrefix(path, dir+"/") {
+			return true
+		}
+	}
+	return slices.Contains(PipelineFiles, path)
+}
 
 // Reads reports whether CI setup may read path, so that changing it can
 // change or break setup: anything under .github/ (workflows, local
@@ -27,12 +54,7 @@ import "strings"
 // setup reads only go.mod, and a dependency bump during an outage must not
 // read as a land breaking setup.
 func Reads(path string) bool {
-	if strings.HasPrefix(path, ".github/") || strings.HasPrefix(path, ".buildkite/") {
-		return true
-	}
-	switch path {
-	case "buildkite.yml", "buildkite.yaml", "buildkite.json",
-		"buildkite/pipeline.yml", "buildkite/pipeline.yaml", "buildkite/pipeline.json":
+	if Pipeline(path) {
 		return true
 	}
 	base := path[strings.LastIndex(path, "/")+1:]
