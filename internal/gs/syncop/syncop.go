@@ -185,11 +185,12 @@ func syncBranch(ctx context.Context, workdir string, w io.Writer, opts Opts, ser
 	}
 	// Reviews that landed behind this clone's back come off the bottom of the
 	// stack before the reconcile, which would otherwise keep them.
-	if msg, handled, err := landedRowsStep(ctx, workdir, opts, fetch, reviews, pushFn); handled || err != nil {
+	droppedNote, handled, err := landedRowsStep(ctx, workdir, opts, fetch, reviews, pushFn)
+	if handled || err != nil {
 		if err != nil {
 			return err
 		}
-		_, err = io.WriteString(w, msg)
+		_, err = io.WriteString(w, droppedNote)
 		return err
 	}
 	out, err := runWith(ctx, workdir, fetch, reviews, opts)
@@ -220,7 +221,7 @@ func syncBranch(ctx context.Context, workdir string, w io.Writer, opts Opts, ser
 			return err
 		}
 	}
-	_, err = io.WriteString(w, discardNote+composeSyncOutput(out, restackMsg))
+	_, err = io.WriteString(w, droppedNote+discardNote+composeSyncOutput(out, restackMsg))
 	return err
 }
 

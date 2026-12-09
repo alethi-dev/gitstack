@@ -150,3 +150,53 @@ func TestDetectLandedRowsShapes(t *testing.T) {
 		})
 	}
 }
+
+// The server's restack covers the clone only when the server keeps exactly
+// the reviews above the landed ones and every local tip is a version of
+// its review the server recorded: an amend, a new carve or an uncovered
+// commit is local work the replay must still push.
+func TestServerRestackCoversShapes(t *testing.T) {
+	m := &manifest.Manifest{
+		BranchTip: "c3",
+		Reviews:   []manifest.ManifestRow{{ReviewID: "R1", TipSHA: "c1"}, {ReviewID: "R2", TipSHA: "c2"}, {ReviewID: "R3", TipSHA: "c3"}},
+	}
+	server := func(ids ...string) *reviewclient.BranchManifest {
+		sm := &manifest.Manifest{}
+		for _, id := range ids {
+			sm.Reviews = append(sm.Reviews, manifest.ManifestRow{ReviewID: id, TipSHA: "new-" + id})
+		}
+		return &reviewclient.BranchManifest{Manifest: sm}
+	}
+	recorded := func(tips map[string][]string) []reviewclient.ReviewSummary {
+		var out []reviewclient.ReviewSummary
+		for _, id := range []string{"R1", "R2", "R3"} {
+			s := reviewclient.ReviewSummary{ReviewID: id}
+			for i, tip := range tips[id] {
+				s.Patchsets = append(s.Patchsets, reviewclient.Patchset{Num: i + 1, TipSHA: tip})
+			}
+			out = append(out, s)
+		}
+		return out
+	}
+	pushed := recorded(map[string][]string{"R1": {"c1"}, "R2": {"c2", "new-R2"}, "R3": {"c3", "new-R3"}})
+	uncovered := *m
+	uncovered.BranchTip = "c4"
+	for _, tc := range []struct {
+		name string
+		m    *manifest.Manifest
+		bm   *reviewclient.BranchManifest
+		list []reviewclient.ReviewSummary
+		want bool
+	}{
+		{"nothing local", m, server("R2", "R3"), pushed, true},
+		{"unpushed amend", m, server("R2", "R3"), recorded(map[string][]string{"R2": {"c0", "new-R2"}, "R3": {"c3", "new-R3"}}), false},
+		{"new local review", m, server("R2"), pushed, false},
+		{"uncovered commit on top", &uncovered, server("R2", "R3"), pushed, false},
+		{"server reordered", m, server("R3", "R2"), pushed, false},
+		{"no server manifest", m, &reviewclient.BranchManifest{}, pushed, false},
+	} {
+		if got := serverRestackCovers(tc.m, 1, tc.bm, tc.list); got != tc.want {
+			t.Errorf("%s: serverRestackCovers = %v; want %v", tc.name, got, tc.want)
+		}
+	}
+}

@@ -71,6 +71,36 @@ func detectLandedRows(ctx context.Context, workdir, branch string, m *manifest.M
 	return landedRows{k: k, tip: tip}, true
 }
 
+// serverRestackCovers reports whether the server already restacked the
+// reviews of m above its k landed rows and this clone has nothing it
+// lacks: the server's manifest lists exactly those reviews, in order, each
+// local tip is a version of its review the server recorded, and no commit
+// sits above the top review. A land restacks the reviews above it on the
+// server, so then the ordinary reconcile adopts that restack as it is, as
+// gs submit's own update does, instead of replaying the reviews here and
+// pushing patchsets that only repeat it.
+func serverRestackCovers(m *manifest.Manifest, k int, bm *reviewclient.BranchManifest, list []reviewclient.ReviewSummary) bool {
+	if bm == nil || bm.Manifest == nil || k >= len(m.Reviews) {
+		return false
+	}
+	upper := m.Reviews[k:]
+	if len(bm.Manifest.Reviews) != len(upper) || m.BranchTip != upper[len(upper)-1].TipSHA {
+		return false
+	}
+	tips := map[string][]string{}
+	for _, r := range list {
+		for _, ps := range r.Patchsets {
+			tips[r.ReviewID] = append(tips[r.ReviewID], ps.TipSHA)
+		}
+	}
+	for i, r := range upper {
+		if bm.Manifest.Reviews[i].ReviewID != r.ReviewID || r.TipSHA == "" || !slices.Contains(tips[r.ReviewID], r.TipSHA) {
+			return false
+		}
+	}
+	return true
+}
+
 // landedCommitsSafe reports whether dropping the commits that end at tip
 // loses nothing: each is a version of one of the branch's reviews the
 // server keeps (the clone never touched the landed reviews), or together
@@ -99,7 +129,9 @@ func landedCommitsSafe(ctx context.Context, workdir, tip, baseRef string, forkRe
 // and pushes. Without it sync kept the landed rows (a manifest the server
 // never saw reads as local work), and every push was refused because it
 // still listed a landed review, so gs sync and gs push pointed at each
-// other forever. handled is false when the stack is not in that shape.
+// other forever. handled is false when the stack is not in that shape, or
+// when the server's restack already covers it (serverRestackCovers): then
+// msg names the landed reviews and the reconcile adopts the restack.
 func landedRowsStep(ctx context.Context, workdir string, opts Opts, fetch func(context.Context) (*reviewclient.BranchManifest, error), reviews branchReviewsFunc, pushFn restackPushFn) (string, bool, error) {
 	if opts.ManifestOnly || opts.DiscardLocalEdits || reviews == nil {
 		return "", false, nil
@@ -128,11 +160,17 @@ func landedRowsStep(ctx context.Context, workdir string, opts Opts, fetch func(c
 	for _, r := range m.Reviews[:lr.k] {
 		landed = append(landed, r.ReviewID)
 	}
+	base := stackbase.ForManifest(ctx, workdir, "origin", branch, m)
+	dropped := fmt.Sprintf("dropped %s from the stack (landed on %s)\n", strings.Join(landed, ", "), base)
+	// The ordinary reconcile adopts the server's restack; msg is only the
+	// note it follows.
+	if serverRestackCovers(m, lr.k, bm, list) {
+		return dropped, false, nil
+	}
 	if dirty, derr := isDirty(ctx, workdir); derr != nil || dirty {
 		return "", true, repostate.RecoveryErr("you have uncommitted changes", "commit or stash, then gs sync")
 	}
 
-	base := stackbase.ForManifest(ctx, workdir, "origin", branch, m)
 	if err := trunk.Fetch(ctx, workdir, "origin", base); err != nil {
 		return "", true, fmt.Errorf("fetch origin/%s: %w", base, err)
 	}
@@ -189,7 +227,7 @@ func landedRowsStep(ctx context.Context, workdir string, opts Opts, fetch func(c
 			fmt.Sprintf("dropped landed %s and rebased the stack onto %s locally, but pushing failed: %v", strings.Join(landed, ", "), base, err),
 			"gs push")
 	}
-	msg := fmt.Sprintf("dropped %s from the stack (landed on %s)\n", strings.Join(landed, ", "), base)
+	msg := dropped
 	if len(res.Rebased) > 0 {
 		msg += fmt.Sprintf("rebased %s onto %s\n", strings.Join(res.Rebased, " "), base)
 	}

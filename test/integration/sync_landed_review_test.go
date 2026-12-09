@@ -178,3 +178,43 @@ func TestSyncAfterPartialLandKeepsUnpushedAmend(t *testing.T) {
 		t.Errorf("r2.txt at HEAD = %q; want the unpushed amend kept", got)
 	}
 }
+
+// TestSyncAfterPartialLandAdoptsServerRestack: the bottom of a three-review
+// stack lands behind the clone's back and the server restacks the two
+// reviews above it onto main. The clone has nothing the server lacks, so
+// sync must take the server's restack as it is: no local replay, and no
+// patchset the server did not already record.
+func TestSyncAfterPartialLandAdoptsServerRestack(t *testing.T) {
+	t.Parallel()
+	repo, clone := newRepoAndClone(t)
+	buildNReviewStack(t, clone, 3)
+	landAsOwner(t, repo, "R1")
+	before := map[string]int{}
+	for _, id := range []string{"R2", "R3"} {
+		before[id] = len(serverPatchsets(t, repo, id))
+	}
+	serverTip := serverManifest(t, repo, "feat").BranchTip
+
+	out := mustGS(t, clone, "sync")
+	assertSyncedOntoMain(t, repo, clone, out, []string{"R2", "R3"})
+	if !strings.HasPrefix(out, "dropped R1 from the stack (landed on main)\n") {
+		t.Errorf("sync should first say it dropped the landed R1:\n%s", out)
+	}
+	for _, id := range []string{"R2", "R3"} {
+		if got := serverPatchsets(t, repo, id); len(got) != before[id] {
+			t.Errorf("%s patchsets %d -> %d after sync; want the server's restack kept (latest %+v)\n%s",
+				id, before[id], len(got), got[len(got)-1], out)
+		}
+	}
+	if head := revParse(t, clone, "HEAD"); head != serverTip {
+		t.Errorf("HEAD after sync = %s; want the server's restacked tip %s\n%s", head, serverTip, out)
+	}
+	if out, err := runGS(clone, "push"); err != nil {
+		t.Errorf("push after sync: %v\n%s", err, out)
+	}
+	for _, id := range []string{"R2", "R3"} {
+		if got := serverPatchsets(t, repo, id); len(got) != before[id] {
+			t.Errorf("%s patchsets %d -> %d after a no-change push", id, before[id], len(got))
+		}
+	}
+}
