@@ -54,6 +54,24 @@
     "retire-pull-requests",
     "daily-commands"
   ],
+  "marketing/content/docs/03-gitstack-for-agents.md": [
+    "install-the-skill",
+    "why-raw-git-breaks-a-stack",
+    "keeping-it-current",
+    "give-the-agent-an-identity",
+    "on-a-server-or-in-ci",
+    "how-an-agent-reads-gs",
+    "run-several-agents-at-once",
+    "work-without-a-clone",
+    "keep-a-person-in-the-loop",
+    "a-person-approves-agent-changes",
+    "hold-owners-to-it-too",
+    "owners-approve-sensitive-paths",
+    "land-on-its-own-once-a-person-approved",
+    "an-agent-reviews-the-code",
+    "what-the-agent-hands-back",
+    "where-to-go-next"
+  ],
   "marketing/content/docs/03-limits.md": [
     "api-rate-limits",
     "sync-operations",
