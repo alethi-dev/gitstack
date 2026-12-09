@@ -188,6 +188,18 @@ func TestSwitchCreatesBranch(t *testing.T) {
 	}
 }
 
+// A start point shaped like an option never reaches git as one.
+func TestSwitchRefusesOptionShapedStartPoint(t *testing.T) {
+	wd, _ := setupWorktree(t)
+	err := Switch(context.Background(), wd, "feature", SwitchOpts{Create: true, StartPoint: "--orphan"})
+	if err == nil || !strings.Contains(err.Error(), "not a commit") {
+		t.Fatalf("Switch -c feature --orphan = %v; want a refusal", err)
+	}
+	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "main" {
+		t.Fatalf("HEAD = %q, want main", got)
+	}
+}
+
 func TestReturnReAttaches(t *testing.T) {
 	wd, sha := setupWorktree(t)
 	if err := Checkout(context.Background(), wd, sha); err != nil {

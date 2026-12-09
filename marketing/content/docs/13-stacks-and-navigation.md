@@ -303,16 +303,18 @@ gs checkout main      # switch back to the main branch
 Switch to another branch.
 
 ```bash
-gs switch [-c] <branch>
+gs switch <branch>
+gs switch -c <branch> [<start-point>]
 ```
 
 | Flag | Description |
 | --- | --- |
-| `-c` | create the branch and switch to it |
+| `-c` | create the branch and switch to it, at `<start-point>` (any commit, branch or tag; default `HEAD`) |
 
 ```bash
-gs switch -c add-billing   # start a new branch
-gs switch main             # go back to an existing branch
+gs switch -c add-billing               # start a new branch at HEAD
+gs switch -c hotfix origin/main        # start it at the remote's main instead
+gs switch main                         # go back to an existing branch
 ```
 
 ## gs top

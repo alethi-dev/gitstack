@@ -129,6 +129,10 @@ func switchBranch(ctx context.Context, workdir, branch string, opts SwitchOpts) 
 	}
 	args = append(args, branch)
 	if opts.Create && opts.StartPoint != "" {
+		// git would read a start point shaped like an option as one.
+		if strings.HasPrefix(opts.StartPoint, "-") {
+			return fmt.Errorf("start point %q is not a commit", opts.StartPoint)
+		}
 		args = append(args, opts.StartPoint)
 	}
 	if out, err := exec.CommandContext(ctx, "git", append([]string{"-C", workdir}, args...)...).CombinedOutput(); err != nil {

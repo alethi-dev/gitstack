@@ -88,3 +88,39 @@ func TestSwitchStillClearsPushedForeignManifest(t *testing.T) {
 		t.Fatalf("pushed foreign manifest should have been cleared; still holds %+v", m)
 	}
 }
+
+// TestSwitchCreateHonorsStartPoint pins that `gs switch -c <name>
+// <start-point>` starts the new branch at the start point, as git switch
+// -c does, instead of at HEAD; that a start point git cannot resolve is
+// refused without creating the branch; and that a start point without -c
+// is refused rather than ignored.
+func TestSwitchCreateHonorsStartPoint(t *testing.T) {
+	t.Parallel()
+	_, clone := newRepoAndClone(t)
+	mustGitIn(t, clone, "checkout", "-q", "-b", "feat")
+	commitNewFile(t, clone, "f.txt", "f\n", "feat commit")
+	mainTip := strings.TrimSpace(mustGitIn(t, clone, "rev-parse", "origin/main"))
+
+	mustGS(t, clone, "switch", "-c", "fresh", "origin/main")
+	if head := strings.TrimSpace(mustGitIn(t, clone, "rev-parse", "HEAD")); head != mainTip {
+		t.Errorf("gs switch -c fresh origin/main: HEAD = %s; want origin/main %s", head, mainTip)
+	}
+	if branch := strings.TrimSpace(mustGitIn(t, clone, "branch", "--show-current")); branch != "fresh" {
+		t.Errorf("current branch = %q; want fresh", branch)
+	}
+
+	if out, err := runGS(clone, "switch", "-c", "nowhere", "no-such-ref"); err == nil {
+		t.Errorf("gs switch -c with an unknown start point succeeded:\n%s", out)
+	}
+	if out, _ := runGS(clone, "branch"); strings.Contains(out, "nowhere") {
+		t.Errorf("a refused switch created the branch:\n%s", out)
+	}
+
+	out, err := runGS(clone, "switch", "feat", "origin/main")
+	if err == nil || !strings.Contains(out, "-c") {
+		t.Errorf("gs switch <branch> <start-point> without -c = %v; want a refusal naming -c\n%s", err, out)
+	}
+	if branch := strings.TrimSpace(mustGitIn(t, clone, "branch", "--show-current")); branch != "fresh" {
+		t.Errorf("a refused switch moved to %q", branch)
+	}
+}

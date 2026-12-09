@@ -90,9 +90,9 @@ func switchCommand() *cli.Command {
 	return &cli.Command{
 		Name:      "switch",
 		Usage:     "Switch branches",
-		ArgsUsage: "<branch>",
+		ArgsUsage: "<branch> | -c <branch> [<start-point>]",
 		Flags: []cli.Flag{
-			&cli.BoolFlag{Name: "c", Usage: "create and switch to a new branch"},
+			&cli.BoolFlag{Name: "c", Usage: "create and switch to a new branch, at <start-point> (default HEAD)"},
 		},
 		Action: switchAction,
 	}
@@ -236,8 +236,14 @@ func checkoutAction(ctx context.Context, c *cli.Command) error {
 }
 
 func switchAction(ctx context.Context, c *cli.Command) error {
-	if c.NArg() < 1 {
-		return fmt.Errorf("usage: gs switch [-c] <branch>")
+	const usage = "usage: gs switch <branch> | gs switch -c <branch> [<start-point>]"
+	switch {
+	case c.NArg() < 1 || c.NArg() > 2:
+		return errors.New(usage)
+	case c.NArg() == 2 && !c.Bool("c"):
+		// git switch takes a start point only when it creates a branch;
+		// switching to an existing branch has nowhere to put one.
+		return fmt.Errorf("a start point needs -c: gs switch -c %s %s", c.Args().Get(0), c.Args().Get(1))
 	}
 	wd, _ := os.Getwd()
 	if err := repostate.BisectRefusal(wd); err != nil {
@@ -248,7 +254,7 @@ func switchAction(ctx context.Context, c *cli.Command) error {
 	if err := requireServer(ctx); err != nil {
 		return err
 	}
-	if err := checkout.Switch(ctx, wd, c.Args().First(), checkout.SwitchOpts{Create: c.Bool("c")}); err != nil {
+	if err := checkout.Switch(ctx, wd, c.Args().First(), checkout.SwitchOpts{Create: c.Bool("c"), StartPoint: c.Args().Get(1)}); err != nil {
 		return err
 	}
 	return syncBranchState(ctx, wd)
