@@ -380,8 +380,8 @@ gs repo import github <owner>/<repo>
 
 This command takes no flags of its own. The server pulls the GitHub repo, keeps
 it linked as a mirror, and prints the clone URL of the new GitStack repo. From
-then on GitStack is the system of record and the GitHub copy stays connected, so
-issues, comments, and checks flow both ways.
+then on GitStack is the system of record and the GitHub copy stays connected.
+Issues and comments flow both ways, and check results come in from GitHub.
 
 ```bash
 gs repo import github acme/payments
@@ -563,7 +563,8 @@ gs repo pull-github --force production acme/payments
 a branch with open reviews (land or abandon them first); those are reported as
 skipped. `--dry-run` shows what would change without changing anything. Only repository
 owners can pull. GitStack also pulls every branch GitHub has moved ahead on its
-own, every 15 minutes.
+own, every 15 minutes while the repo is active and at least hourly while it is
+quiet.
 
 The default branch is held when GitHub's commits change `.gitstack/policy.star`
 or `.gitstack/policy.toml`, since those change only with a repo owner's approval. After checking the change on GitHub, a repo owner takes it with

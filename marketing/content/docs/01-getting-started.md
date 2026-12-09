@@ -118,8 +118,8 @@ gs repo import github acme/payments
 ```
 
 The import creates a linked repo on GitStack and prints its clone URL. GitStack
-becomes the system of record; the GitHub copy stays connected as a mirror, so
-issues, comments, and CI checks flow both ways.
+becomes the system of record; the GitHub copy stays connected as a mirror.
+Issues and comments flow both ways, and CI check results come in from GitHub.
 
 ## Make your first stack
 
