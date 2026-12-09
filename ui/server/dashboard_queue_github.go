@@ -73,13 +73,14 @@ func hasImportedPR(facts *repoFacts) bool {
 // (someone else's review) needs the viewer. item is the card the ordinary
 // rules started from. decided is false when the ordinary rules should
 // decide instead: rv is not an imported PR, the mode is while_requested,
-// GitHub still lists the viewer as a requested reviewer (they are asked
-// again, so it waits on them as usual), the viewer has an active LGTM here
+// GitHub still lists the viewer as a requested reviewer, or a group
+// request waits on them (they are asked again, so it waits on them as
+// usual), the viewer has an active LGTM here
 // (the ordinary re-review rule follows it), or the viewer never reviewed
 // the PR on GitHub. When decided, inQueue says whether it waits on them.
 func githubPRQueueItem(viewer *users.User, st dashboardRepoState, rv *store.Review, item queueItem, now time.Time) (out queueItem, inQueue, decided bool) {
 	if rv.Origin != githubinbound.OriginGitHubPR || viewer.PRQueue() == users.PRQueueWhileRequested ||
-		isRequestedReviewer(rv, viewer) {
+		isRequestedReviewer(rv, viewer) || groupWaitsOnViewer(st, rv, viewer) {
 		return queueItem{}, false, false
 	}
 	if l, ok := st.LGTM[rv.ReviewID][viewer.ULID]; ok && l.Status == "active" {
