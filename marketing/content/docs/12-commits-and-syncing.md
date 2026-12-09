@@ -331,6 +331,7 @@ gs sync --manifest-only
 | --- | --- |
 | `--manifest-only` | reconcile the manifest only, never rebase the stack |
 | `--discard-local-edits` | adopt the server's stack even when that drops a split, fold, or reorder you have not pushed |
+| `--take-remote` | adopt the server's stack over local commits you never pushed, keeping them under `refs/gitstack/backup/<branch>/` |
 | `--continue` | resume a sync paused on a rebase conflict |
 | `--abort` | discard a paused sync and restore the stack |
 
@@ -348,6 +349,12 @@ server's stack also changed since your last push, sync cannot carry the edit
 over safely, so it refuses and names it. Run
 `gs sync --discard-local-edits` to take the server's stack instead, then redo
 the edit.
+
+When the server's stack changed and this clone has commits it never pushed,
+sync refuses rather than drop them and names them. `gs sync --take-remote`
+takes the server's stack and keeps your commits under
+`refs/gitstack/backup/<branch>/`; run the `gs pick` it prints to bring them
+back on top, then `gs push`.
 
 Sync is idempotent, so running it again on a current stack does nothing. With
 `--manifest-only` it reconciles the manifest and never rebases or touches the

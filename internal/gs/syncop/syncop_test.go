@@ -339,6 +339,43 @@ func TestSync_ReconcileAdoptsServerTipOverRecordedCommits(t *testing.T) {
 		}
 	})
 
+	// Only the commit the server has no record of is the user's to bring
+	// back: picking the recorded old copy too would replay a superseded
+	// version onto the server's stack.
+	t.Run("pick names only the unrecorded commit", func(t *testing.T) {
+		wd, _, extra, bm := setup(t)
+		mine := newCommit(t, wd, "local work never pushed\n")
+		_, err := reconcile(context.Background(), wd, branch, mustLoadLocal(t, wd), bm,
+			recordedAs(map[string]string{extra: "R2"}))
+		if err == nil {
+			t.Fatal("want the orphan refusal; got nil")
+		}
+		msg := err.Error()
+		if !strings.Contains(msg, "gs pick "+mine[:7]) {
+			t.Fatalf("want gs pick %s in refusal; got %q", mine[:7], msg)
+		}
+		if strings.Contains(msg, extra[:7]) {
+			t.Fatalf("refusal names the recorded commit %s; got %q", extra[:7], msg)
+		}
+		assertNoRawGitWrite(t, msg)
+	})
+
+	t.Run("take-remote names the commits to pick", func(t *testing.T) {
+		wd, oldTip, extra, bm := setup(t)
+		mine := newCommit(t, wd, "local work never pushed\n")
+		out, err := reconcileWith(context.Background(), wd, branch, mustLoadLocal(t, wd), bm,
+			recordedAs(map[string]string{extra: "R2"}), false, true)
+		if err != nil {
+			t.Fatalf("take-remote: %v", err)
+		}
+		if after := git(t, wd, "rev-parse", "refs/heads/"+branch); after != oldTip {
+			t.Fatalf("branch = %s; want the server tip %s", after, oldTip)
+		}
+		if !strings.Contains(out, "refs/gitstack/backup/"+branch+"/") || !strings.Contains(out, "next: gs pick "+mine[:7]+", then gs push") {
+			t.Fatalf("want the backup and the pick named; got %q", out)
+		}
+	})
+
 	t.Run("one unrecognized", func(t *testing.T) {
 		wd, _, extra, bm := setup(t)
 		before := git(t, wd, "rev-parse", "refs/heads/"+branch)
@@ -383,11 +420,12 @@ func TestSync_ReconcileRefusesToOrphanUncoveredCommits(t *testing.T) {
 	if !strings.Contains(msg, extra[:7]) {
 		t.Fatalf("want orphan sha %s named in error; got %q", extra[:7], msg)
 	}
-	for _, want := range []string{"refusing to reset", "git reset --hard", "next:"} {
+	for _, want := range []string{"refusing to reset", "next: gs sync --take-remote", "gs pick " + extra[:7], "gs push"} {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("want %q in refusal; got %q", want, msg)
 		}
 	}
+	assertNoRawGitWrite(t, msg)
 	if after := git(t, wd, "rev-parse", "refs/heads/"+branch); after != before {
 		t.Fatalf("branch moved on orphan refusal: %s -> %s", before, after)
 	}
@@ -1145,9 +1183,12 @@ func TestSync_TrunkDivergedUnlandedRefuses(t *testing.T) {
 	if err == nil {
 		t.Fatal("want refusal for diverged trunk with unlanded commits; got nil")
 	}
-	if !strings.Contains(err.Error(), "diverged") || !strings.Contains(err.Error(), "git branch") {
-		t.Fatalf("want diverged refusal with recovery hint; got %q", err.Error())
+	for _, want := range []string{"diverged", "next: gs switch -c <branch>", "gs review create", "gs cleanup"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("want %q in diverged refusal; got %q", want, err.Error())
+		}
 	}
+	assertNoRawGitWrite(t, err.Error())
 	if tip := git(t, wd, "rev-parse", "refs/heads/main"); tip != localTip {
 		t.Fatalf("main moved on refusal: want %s; got %s", localTip, tip)
 	}
@@ -1513,5 +1554,16 @@ func TestSync_EqualManifestsLocalRefAheadRefusesWithRecovery(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "discard") {
 		t.Fatalf("refusal should name the data-loss risk; got: %v", err)
+	}
+}
+
+// assertNoRawGitWrite fails when a hint tells the user to run a raw git
+// write: only gs writes in a GitStack clone.
+func assertNoRawGitWrite(t *testing.T, msg string) {
+	t.Helper()
+	for _, verb := range []string{"git reset", "git branch", "git checkout", "git rebase", "git push", "git commit", "git cherry-pick"} {
+		if strings.Contains(msg, verb) {
+			t.Fatalf("hint tells the user to run %q: %q", verb, msg)
+		}
 	}
 }

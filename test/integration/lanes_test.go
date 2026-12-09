@@ -299,6 +299,7 @@ func TestLaneSyncTakeRemote(t *testing.T) {
 	if err == nil || !strings.Contains(out, "pushed by @bob") || !strings.Contains(out, "--take-remote") {
 		t.Fatalf("sync over a maintainer edit with local commits: err %v\n%s", err, out)
 	}
+	assertNoRawGitHint(t, out)
 	out = mustGSAs(t, "eve", eve, "sync", "--take-remote")
 	if !strings.Contains(out, "refs/gitstack/backup/") {
 		t.Fatalf("take-remote did not name the backup:\n%s", out)
@@ -309,6 +310,16 @@ func TestLaneSyncTakeRemote(t *testing.T) {
 	backups := mustGitIn(t, eve, "for-each-ref", "--format=%(objectname)", "refs/gitstack/backup/")
 	if !strings.Contains(backups, local) {
 		t.Fatalf("eve's commit %s is not kept: %q", local, backups)
+	}
+	// The printed pick brings eve's commit back on top of bob's patchset.
+	picks := pickArgs(out)
+	if len(picks) != 1 || !strings.HasPrefix(local, picks[0]) {
+		t.Fatalf("take-remote names picks %v, want only %s:\n%s", picks, local[:7], out)
+	}
+	mustGSAs(t, "eve", eve, append([]string{"pick"}, picks...)...)
+	mustGSAs(t, "eve", eve, "push")
+	if b, _ := os.ReadFile(filepath.Join(eve, "more.txt")); string(b) != "more\n" {
+		t.Fatalf("after the pick more.txt = %q", b)
 	}
 }
 

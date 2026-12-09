@@ -105,7 +105,7 @@ func syncCommand() *cli.Command {
 		Flags: []cli.Flag{
 			&cli.BoolFlag{Name: "manifest-only", Usage: "reconcile the manifest only; never rebase the stack"},
 			&cli.BoolFlag{Name: "discard-local-edits", Usage: "adopt the server's stack even when that drops a local split, fold, or reorder the server never saw"},
-			&cli.BoolFlag{Name: "take-remote", Usage: "take the server's stack over local commits you never pushed (after a maintainer edited your lane); they are kept under refs/gitstack/backup/"},
+			&cli.BoolFlag{Name: "take-remote", Usage: "take the server's stack over local commits you never pushed (the stack changed on the server, or a maintainer edited your lane); they are kept under refs/gitstack/backup/<branch>/ for gs pick"},
 			&cli.BoolFlag{Name: "continue", Usage: "resume a sync paused on a rebase conflict"},
 			&cli.BoolFlag{Name: "abort", Usage: "discard a paused sync and restore the stack"},
 		},

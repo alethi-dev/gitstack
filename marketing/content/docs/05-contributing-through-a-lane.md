@@ -79,7 +79,8 @@ account, or its GitHub noreply address, as you would on a lane.
   recorded as theirs. `gs sync` takes it when you have nothing unpushed;
   otherwise it names their patchset and stops, and
   `gs sync --take-remote` takes it, keeping your commits under
-  `refs/gitstack/backup/`.
+  `refs/gitstack/backup/`. Bring them back on top with the `gs pick` it
+  prints, then `gs push`.
 - Your change's CI runs once a maintainer approves it, or when they land
   it. Until then `gs stack` shows `needs CI approval` and the review page
   says **Waiting on maintainer**. An approval covers the version you pushed,

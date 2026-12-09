@@ -692,7 +692,8 @@ func maybeSyncTrunk(ctx context.Context, workdir string) (string, error) {
 		return fmt.Sprintf("reconciled %s to %s/%s (local commits already landed upstream)\n", base, remote, base), nil
 	}
 	return "", fmt.Errorf("local %s has diverged from %s/%s and carries commits not present upstream; refusing to discard them automatically\n"+
-		"next: keep them with `git branch <name>`, then `git reset --hard %s/%s`", base, remote, base, remote, base)
+		"next: gs switch -c <branch>   (puts your commits on a branch of their own)\n"+
+		"      then gs sync, gs review create -t \"...\", and land it; gs cleanup then brings %s back to %s/%s", base, remote, base, base, remote, base)
 }
 
 // reconcileLandedBranch is the terminal-land counterpart of reconcile: after
@@ -917,14 +918,17 @@ func reconcileWith(ctx context.Context, workdir, branch string, local *manifest.
 		if healed {
 			return msg, nil
 		}
+		picks, lines := localOnlyCommits(ctx, workdir, target, forkRefs, orphans, reviews)
 		if t := lane.For(ctx, workdir, branch); t.IsLane() {
-			return "", errors.New(laneTakeRemoteRefusal(ctx, branch, target, orphans, t, reviews))
+			return "", errors.New(laneTakeRemoteRefusal(ctx, branch, lines, picks, t, reviews))
 		}
-		return "", errors.New(orphanRefusal(branch, target, orphans))
+		return "", errors.New(orphanRefusal(branch, target, lines, picks))
 	}
+	var picks []string
 	if len(orphans) > 0 {
 		// gs sync --take-remote: the server's stack wins; keep the local
 		// tip where the user can get it back.
+		picks, _ = localOnlyCommits(ctx, workdir, target, forkRefs, orphans, reviews)
 		var berr error
 		if backup, berr = keepBackup(ctx, workdir, branch); berr != nil {
 			return "", fmt.Errorf("keep the local commits before taking the server's stack: %w", berr)
@@ -976,6 +980,9 @@ func reconcileWith(ctx context.Context, workdir, branch string, local *manifest.
 	msg := fmt.Sprintf("synced %d review(s); reset %s to %s\n", len(bm.Manifest.Reviews), branch, short)
 	if backup != "" {
 		msg += fmt.Sprintf("took the server's stack; your local commits are kept at %s\n", backup)
+		if len(picks) > 0 {
+			msg += fmt.Sprintf("next: gs pick %s, then gs push   (brings them back on top of the stack)\n", strings.Join(picks, " "))
+		}
 	}
 	if len(dropped) > 0 {
 		msg += fmt.Sprintf("dropped old local copies of %s (the server keeps every version)\n", strings.Join(dropped, ", "))
@@ -1385,23 +1392,76 @@ func commitLines(ctx context.Context, workdir string, revs ...string) ([]string,
 	return lines, nil
 }
 
-// orphanRefusal renders the reconcile data-loss refusal: it names the commits a
-// reset would orphan and the exact commands to keep or deliberately discard
-// them.
-func orphanRefusal(branch, target string, orphans []string) string {
+// orphanRefusal renders the reconcile data-loss refusal: it names the
+// local commits a reset would drop and the gs commands that take the
+// server's stack and bring them back on top.
+func orphanRefusal(branch, target string, lines, picks []string) string {
 	short := target
 	if len(short) >= 12 {
 		short = short[:12]
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "refusing to reset %s to %s: it would discard %d committed local commit(s) not on the server (no review covers them):\n", branch, short, len(orphans))
-	for _, l := range orphans {
+	fmt.Fprintf(&b, "refusing to reset %s to %s: it would discard %d committed local commit(s) not on the server:\n", branch, short, len(lines))
+	for _, l := range lines {
 		fmt.Fprintf(&b, "  %s\n", l)
 	}
-	b.WriteString("they would survive only as unreferenced git objects.\n")
-	fmt.Fprintf(&b, "next: keep them with `git branch <name>` (or cover them: gs review create -t \"...\" then gs push), then re-run gs sync;\n")
-	fmt.Fprintf(&b, "      to discard them on purpose, `git reset --hard %s`", short)
+	b.WriteString(takeRemoteNext(branch, picks))
 	return b.String()
+}
+
+// takeRemoteNext is the recovery for a stack that moved on the server while
+// this clone holds commits it never pushed: take the server's stack (the
+// local tip is kept under refs/gitstack/backup/), pick the commits back on
+// top, and push.
+func takeRemoteNext(branch string, picks []string) string {
+	pick := "gs pick <commits>"
+	if len(picks) > 0 {
+		pick = "gs pick " + strings.Join(picks, " ")
+	}
+	return fmt.Sprintf("next: gs sync --take-remote   (takes the server's stack; your commits are kept under refs/gitstack/backup/%s/)\n"+
+		"      then %s, then gs push   (brings them back on top of the stack)", branch, pick)
+}
+
+// localOnlyCommits narrows orphans, the commits a reset to target would
+// drop, to the ones the server has no record of: a recorded version of one
+// of this branch's reviews (a superseded patchset) is pinned there, and
+// picking it would replay the old version onto the server's stack. It
+// returns their short SHAs, for gs pick, and their "<short-sha> <subject>"
+// lines, oldest-first. When the lookup fails every orphan counts.
+func localOnlyCommits(ctx context.Context, workdir, target string, forkRefs, orphans []string, reviews branchReviewsFunc) (picks, lines []string) {
+	all := func() ([]string, []string) {
+		var shas []string
+		for _, l := range orphans {
+			shas = append(shas, strings.Fields(l)[0])
+		}
+		return shas, orphans
+	}
+	if reviews == nil {
+		return all()
+	}
+	list, err := reviews(ctx)
+	if err != nil {
+		return all()
+	}
+	args := append([]string{"-C", workdir, "log", "--reverse", "--no-color", "--format=%H %h %s", "--end-of-options", "HEAD"}, excluded(target, forkRefs)...)
+	out, err := exec.CommandContext(ctx, "git", args...).Output()
+	if err != nil {
+		return all()
+	}
+	known := recordedCommits(list)
+	for _, l := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
+		full, rest, ok := strings.Cut(l, " ")
+		if !ok || known[full] != "" {
+			continue
+		}
+		short, _, _ := strings.Cut(rest, " ")
+		picks = append(picks, short)
+		lines = append(lines, rest)
+	}
+	if len(picks) == 0 {
+		return all()
+	}
+	return picks, lines
 }
 
 // headBranch returns the short name of the branch HEAD currently points at, or
@@ -1461,7 +1521,7 @@ func currentBranch(ctx context.Context, workdir string) (string, error) {
 // whose server stack moved (a maintainer's edit) while the clone holds
 // commits it never pushed: it names the patchset someone else pushed and
 // offers the explicit take-remote.
-func laneTakeRemoteRefusal(ctx context.Context, branch, target string, orphans []string, t lane.Target, reviews branchReviewsFunc) string {
+func laneTakeRemoteRefusal(ctx context.Context, branch string, orphans, picks []string, t lane.Target, reviews branchReviewsFunc) string {
 	var b strings.Builder
 	if edit := maintainerEdit(ctx, t, reviews); edit != "" {
 		fmt.Fprintf(&b, "%s was changed on the server by %s, and this clone has %d commit(s) it never pushed:\n", branch, edit, len(orphans))
@@ -1471,8 +1531,7 @@ func laneTakeRemoteRefusal(ctx context.Context, branch, target string, orphans [
 	for _, l := range orphans {
 		fmt.Fprintf(&b, "  %s\n", l)
 	}
-	b.WriteString("next: gs sync --take-remote   (take the server's stack; your commits are kept under refs/gitstack/backup/)\n")
-	b.WriteString("  or: keep your work on another branch first (git branch <name>), then gs sync --take-remote")
+	b.WriteString(takeRemoteNext(branch, picks))
 	return b.String()
 }
 
