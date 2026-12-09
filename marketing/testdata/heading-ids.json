@@ -270,6 +270,7 @@
   "marketing/content/docs/16-landing-and-cleanup.md": [
     "gs-submit",
     "when-a-land-breaks-the-branch",
+    "gs-revert",
     "gs-cleanup",
     "gs-tag",
     "gs-repo-prune"

@@ -11,8 +11,8 @@ tags: [landing, cleanup, cli]
 Landing moves a review's content onto the base branch. Reviews land bottom-up,
 so submitting one review lands everything below it too. Once every review on a
 branch has landed, cleanup returns you to the base and removes the branch. This
-page covers `gs submit`, `gs cleanup`, tagging a landed commit with `gs tag`,
-and the repo-wide `gs repo prune`.
+page covers `gs submit`, undoing a land with `gs revert`, `gs cleanup`,
+tagging a landed commit with `gs tag`, and the repo-wide `gs repo prune`.
 
 ## gs submit
 
@@ -179,6 +179,104 @@ working tree. With uncommitted changes the land still goes through: gs exits 0,
 prints `landed; your local checkout was not updated (uncommitted changes)`,
 and leaves the checkout as it was. Commit or stash the changes, then run
 `gs sync`.
+
+## gs revert
+
+Undo landed reviews with a new stack that reverts them.
+
+```bash
+gs revert <review-id>...
+gs revert --branch <name>
+gs revert --continue
+gs revert --abort
+```
+
+| Flag | Description |
+| --- | --- |
+| `--branch` | Revert every landed review on this branch. Not with review ids. |
+| `--as` | Name for the new revert branch. Defaults to `revert-<ids>`. |
+| `--continue` | Resume a revert paused on a conflict. |
+| `--abort` | Drop a paused revert and return to the branch you started on. |
+| `--repo` | Repo name. Defaults to the repo inferred from origin. |
+
+`gs revert` leaves the base branch's history as it is. It makes a new branch
+at the tip of the default branch, adds one commit per review that undoes the
+review's landed change, carves each commit into a `Revert: <title>` review,
+and pushes.
+
+```bash
+# One landed review
+gs revert r12
+
+# A set of reviews
+gs revert r12 r13 r15
+
+# Every review that landed from a branch
+gs revert --branch add-billing
+```
+
+The new branch is named `revert-` followed by the review ids, lowercased and
+in number order, so `gs revert R15 R12` makes `revert-r12-r15`. With `--branch` it
+is `revert-<branch>`, here `revert-add-billing`. Pass `--as <name>` to pick
+the name yourself. gs switches you to the new branch.
+
+The review that landed last is reverted first, at the bottom of the new
+stack. When the push is done, gs lists the reviews and what to run next:
+
+```
+reverted 2 landed review(s) onto revert-r12-r13:
+  Revert: billing: proration service  (was R13)
+  Revert: billing: subscription model  (was R12)
+next: gs submit --stack   (after LGTM) to land the revert
+```
+
+The landing policy's LGTMs and checks apply to the revert stack as they do
+to any stack, and `gs submit --stack` lands it once they pass.
+
+gs refuses to start when the working tree has uncommitted changes, when
+another gs operation is paused, or when the current branch has carved
+reviews you haven't pushed, since switching away would strand them. Every
+review you name must have landed on the default branch. A review that is
+still open or was abandoned is refused, and so is one that landed into
+another base branch.
+
+How a review is reverted depends on how it landed:
+
+- **Squash.** gs reverts the review's squash commit.
+- **Rebase.** gs reverts all of the review's landed commits as one commit,
+  with the message `Revert "<title>"` and a
+  `This reverts commits <base>..<tip>.` line. A rebase land from before GitStack recorded where
+  a land starts is refused when the commits below its landed commit don't
+  match the review's own (a commit may have been dropped as it landed); the
+  refusal says to revert it by hand.
+- **Merge commit**, from before history went linear. gs reverts it against
+  its first parent.
+
+A revert that conflicts with later work pauses, as a conflicted rebase
+does:
+
+```
+gs: reverting R12 hit a conflict (later work changed the same lines)
+  next: resolve, gs add <files>, then gs revert --continue   (or 'gs revert --abort' to discard)
+```
+
+Resolve the files, `gs add` them, and run `gs revert --continue`. gs
+finishes that revert, reverts the rest, then carves and pushes. To give up
+instead, `gs revert --abort` deletes the revert branch, which was never
+pushed, and returns you to the branch you started on. `gs status` shows the
+paused revert until you do one or the other. gs makes the revert commits
+without running the repo's commit hooks.
+
+Reverting a review never reopens the issues its stack closed with
+[`--fixes`](/docs/reviews#gs-review-create). Reopen one yourself with
+[`gs issue reopen`](/docs/issues) when its fix is gone.
+
+The automatic revert in
+[When a land breaks the branch](#when-a-land-breaks-the-branch) makes the
+same `Revert: <title>` reviews, on an `autorevert-<review ids>-<random>`
+branch, and lands them at once without LGTMs or checks. A stack from
+`gs revert` waits for its LGTMs and checks instead. Either way, to bring the
+change back, fix it and land it again as a new review.
 
 ## gs cleanup
 
