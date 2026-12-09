@@ -194,6 +194,55 @@ func TestOwnersBypass(t *testing.T) {
 	}
 }
 
+func TestAgentsBypass(t *testing.T) {
+	for _, tt := range []struct {
+		src  string
+		want *bool
+	}{
+		{"def review(r):\n    pass\n", nil},
+		{"AGENTS_BYPASS = True\ndef review(r):\n    pass\n", new(true)},
+		{"AGENTS_BYPASS = False\ndef always(r):\n    pass\n", new(false)},
+		{"OWNERS_BYPASS = True\nAGENTS_BYPASS = False\ndef review(r):\n    pass\n", new(false)},
+	} {
+		t.Run(tt.src, func(t *testing.T) {
+			res := mustRun(t, tt.src, Input{})
+			if !reflect.DeepEqual(res.AgentsBypass, tt.want) {
+				t.Errorf("in process: AgentsBypass = %v, want %v", ptr(res.AgentsBypass), ptr(tt.want))
+			}
+			// A child sends false as false, not as unset, and keeps the
+			// two constants apart.
+			ev := evalOne(t, testChild(t), tt.src, Input{})
+			if ev.Compile != nil || !reflect.DeepEqual(ev.Outcomes[0].Result.AgentsBypass, tt.want) {
+				t.Errorf("child: AgentsBypass = %v, want %v", ptr(ev.Outcomes[0].Result.AgentsBypass), ptr(tt.want))
+			}
+			if !reflect.DeepEqual(ev.Outcomes[0].Result.OwnersBypass, res.OwnersBypass) {
+				t.Errorf("child: OwnersBypass = %v, want %v", ptr(ev.Outcomes[0].Result.OwnersBypass), ptr(res.OwnersBypass))
+			}
+		})
+	}
+	// A memoized result can't be changed through a copy handed out.
+	resetMemos()
+	src := []byte("AGENTS_BYPASS = True\ndef review(r):\n    pass\n")
+	res, err := Run(context.Background(), src, Input{ID: "R1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	*res.AgentsBypass = false
+	if again, _ := Run(context.Background(), src, Input{ID: "R1"}); !*again.AgentsBypass {
+		t.Error("the memo's AgentsBypass changed through a copy")
+	}
+	for _, tt := range []struct{ src, want string }{
+		{"AGENTS_BYPASS = 0\ndef review(r):\n    pass\n", Path + ":1:1: AGENTS_BYPASS must be True or False, got int"},
+		{"AGENTS_BYPASS = None\ndef review(r):\n    pass\n", Path + ":1:1: AGENTS_BYPASS must be True or False, got NoneType"},
+	} {
+		_, err := Compile([]byte(tt.src))
+		var e *Error
+		if !errors.As(err, &e) || err.Error() != tt.want {
+			t.Errorf("Compile(%q) = %v, want %s", tt.src, err, tt.want)
+		}
+	}
+}
+
 func ptr(b *bool) string {
 	if b == nil {
 		return "nil"

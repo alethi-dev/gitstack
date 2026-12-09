@@ -372,30 +372,42 @@ type evalRequest struct {
 type evalFrame struct {
 	Result Result
 	Err    *wireError
-	// Bypass carries Result.OwnersBypass: gob sends no zero value, so a
-	// pointer to false would arrive as nil. 0 is unset, 1 false, 2 true.
-	Bypass uint8
+	// Bypass carries Result.OwnersBypass, and AgentsBypass
+	// Result.AgentsBypass: gob sends no zero value, so a pointer to false
+	// would arrive as nil. 0 is unset, 1 false, 2 true.
+	Bypass       uint8
+	AgentsBypass uint8
 }
 
 // frameOf is a run's outcome as a frame.
 func frameOf(res Result, err error) evalFrame {
-	f := evalFrame{Result: res, Err: wireOf(err)}
-	if b := res.OwnersBypass; b != nil {
-		f.Bypass = 1
-		if *b {
-			f.Bypass = 2
-		}
+	return evalFrame{Result: res, Err: wireOf(err), Bypass: wireBool(res.OwnersBypass), AgentsBypass: wireBool(res.AgentsBypass)}
+}
+
+// wireBool is b as a frame carries it: 0 unset, 1 false, 2 true.
+func wireBool(b *bool) uint8 {
+	switch {
+	case b == nil:
+		return 0
+	case *b:
+		return 2
 	}
-	return f
+	return 1
+}
+
+// unwireBool is wireBool's inverse.
+func unwireBool(b uint8) *bool {
+	if b == 0 {
+		return nil
+	}
+	return new(b == 2)
 }
 
 // outcome is the frame's run outcome.
 func (f evalFrame) outcome() Outcome {
 	res := f.Result
-	res.OwnersBypass = nil
-	if f.Bypass != 0 {
-		res.OwnersBypass = new(f.Bypass == 2)
-	}
+	res.OwnersBypass = unwireBool(f.Bypass)
+	res.AgentsBypass = unwireBool(f.AgentsBypass)
 	return Outcome{Result: res, Err: f.Err.error()}
 }
 

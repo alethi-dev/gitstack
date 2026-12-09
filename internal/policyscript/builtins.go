@@ -2,6 +2,7 @@ package policyscript
 
 import (
 	"fmt"
+	"slices"
 
 	"go.starlark.net/starlark"
 )
@@ -60,8 +61,9 @@ func lgtmsBuiltin(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, 
 		n      int
 		by     starlark.Value = starlark.None
 		reason string
+		self   bool
 	)
-	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "n", &n, "by?", &by, "reason?", &reason); err != nil {
+	if err := starlark.UnpackArgs(b.Name(), args, kwargs, "n", &n, "by?", &by, "reason?", &reason, "self?", &self); err != nil {
 		return nil, err
 	}
 	if n < 0 || n > maxLGTMs {
@@ -71,7 +73,13 @@ func lgtmsBuiltin(_ *starlark.Thread, b *starlark.Builtin, args starlark.Tuple, 
 	if err != nil {
 		return nil, err
 	}
-	return &requirementValue{Requirement{Kind: KindLGTMs, N: n, By: groups, Reason: reason}}, nil
+	// self = True lets the review's author count when they approve, as a
+	// person, what their own agent pushed: "a human read it", so the rule
+	// must say HUMANS.
+	if self && !slices.ContainsFunc(groups, func(g Group) bool { return g.Builtin == GroupHumans }) {
+		return nil, errorf(b, "self = True needs HUMANS in by")
+	}
+	return &requirementValue{Requirement{Kind: KindLGTMs, N: n, By: groups, Reason: reason, Self: self}}, nil
 }
 
 // groupsArg reads lgtms' by: a group or a list or tuple of them, WRITERS

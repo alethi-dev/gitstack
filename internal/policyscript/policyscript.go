@@ -197,6 +197,10 @@ type Requirement struct {
 	By []Group `json:"by,omitempty"`
 	// Reason is the reason= argument.
 	Reason string `json:"reason,omitempty"`
+	// Self is lgtms' self=: an LGTM its author gave as a person counts
+	// when every content patchset they pushed came from their agent
+	// token. By then includes HUMANS.
+	Self bool `json:"self,omitempty"`
 	// Name is check's check name, or signed's file path.
 	Name string `json:"name,omitempty"`
 	// Message is block's or warn's message: the problem in a few words.
@@ -277,6 +281,9 @@ func (r Requirement) String() string {
 			}
 			args = append(args, "by = ["+strings.Join(gs, ", ")+"]")
 		}
+		if r.Self {
+			args = append(args, "self = True")
+		}
 	case KindAnyOf, KindAllOf:
 		for _, c := range r.Children {
 			args = append(args, c.String())
@@ -331,6 +338,10 @@ type Result struct {
 	// OwnersBypass is the script's OWNERS_BYPASS; nil when it sets none
 	// (the default, true).
 	OwnersBypass *bool `json:"owners_bypass,omitempty"`
+	// AgentsBypass is the script's AGENTS_BYPASS; nil when it sets none
+	// (the default, true). False takes the owner bypass and the
+	// skip-checks override from agent tokens.
+	AgentsBypass *bool `json:"agents_bypass,omitempty"`
 }
 
 // CheckResult is what the server holds for one per-review check of a
@@ -423,6 +434,9 @@ func (r Result) clone() Result {
 	out.Requirements = cloneReqs(r.Requirements)
 	if r.OwnersBypass != nil {
 		out.OwnersBypass = new(*r.OwnersBypass)
+	}
+	if r.AgentsBypass != nil {
+		out.AgentsBypass = new(*r.AgentsBypass)
 	}
 	return out
 }

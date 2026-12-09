@@ -38,16 +38,23 @@ type Program struct {
 	// defines one of them at least. push is nil when it has none.
 	review, always, push *starlark.Function
 	ownersBypass         *bool
+	agentsBypass         *bool
 	prints               []string
 }
 
 // bypassName is the top-level constant that turns the owner bypass on or
-// off (Result.OwnersBypass).
-const bypassName = "OWNERS_BYPASS"
+// off (Result.OwnersBypass); agentsBypassName the one that turns it, and
+// the skip-checks override, on or off for agent tokens
+// (Result.AgentsBypass).
+const (
+	bypassName       = "OWNERS_BYPASS"
+	agentsBypassName = "AGENTS_BYPASS"
+)
 
 // Compile parses src, runs its top-level code and checks that it defines
 // review(r) or always(r), that each of those and push(p) takes one
-// parameter, and that OWNERS_BYPASS, when set, is a bool.
+// parameter, and that OWNERS_BYPASS and AGENTS_BYPASS, when set, are
+// bools.
 func Compile(src []byte) (*Program, error) {
 	if len(src) > MaxScriptBytes {
 		return nil, scriptTooLarge()
@@ -79,14 +86,28 @@ func Compile(src []byte) (*Program, error) {
 	if p.review == nil && p.always == nil {
 		return nil, &Error{Msg: "review(r) is not defined"}
 	}
-	if v, ok := globals[bypassName]; ok {
-		b, ok := v.(starlark.Bool)
-		if !ok {
-			return nil, &Error{Pos: assignPos(file, bypassName), Msg: fmt.Sprintf("%s must be True or False, got %s", bypassName, v.Type())}
-		}
-		p.ownersBypass = new(bool(b))
+	if p.ownersBypass, err = boolConstant(file, globals, bypassName); err != nil {
+		return nil, err
+	}
+	if p.agentsBypass, err = boolConstant(file, globals, agentsBypassName); err != nil {
+		return nil, err
 	}
 	return p, nil
+}
+
+// boolConstant is the top-level constant name as a bool, nil when the
+// script does not set it; anything but True or False is an error at its
+// assignment.
+func boolConstant(file *syntax.File, globals starlark.StringDict, name string) (*bool, error) {
+	v, ok := globals[name]
+	if !ok {
+		return nil, nil
+	}
+	b, ok := v.(starlark.Bool)
+	if !ok {
+		return nil, &Error{Pos: assignPos(file, name), Msg: fmt.Sprintf("%s must be True or False, got %s", name, v.Type())}
+	}
+	return new(bool(b)), nil
 }
 
 // function is the global name as a function of one parameter, param;
@@ -190,6 +211,9 @@ func (p *Program) Run(ctx context.Context, in Input) (Result, error) {
 	res.Pending = pending
 	if p.ownersBypass != nil {
 		res.OwnersBypass = new(*p.ownersBypass)
+	}
+	if p.agentsBypass != nil {
+		res.AgentsBypass = new(*p.agentsBypass)
 	}
 	return res, nil
 }
