@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-// TestAdminUserDeleteLifecycle drives #133 end to end against the real
-// server: a user who owns repos cannot be deleted, the explicit
+// TestAdminUserDeleteLifecycle drives user deletion end to end against the
+// real server: a user who owns repos cannot be deleted, the explicit
 // ?repos=delete cascade removes the repos everywhere (registry AND storage)
 // before the account, and a later registrant of the freed handle starts
 // from a clean namespace with no access to anything the old account had.

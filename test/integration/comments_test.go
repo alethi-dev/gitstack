@@ -160,9 +160,9 @@ func TestCommentAnchorKindsRoundTrip(t *testing.T) {
 }
 
 // TestCommentRangeAnchorViaCLI drives `gs review comment --file F --line N:M`
-// end to end (issue #272): a multi-line span must post as a range anchor the
-// server accepts, "N:N" stays a single-line anchor, and a reversed span is
-// refused client-side before anything reaches the server.
+// end to end: a multi-line span must post as a range anchor the server
+// accepts, "N:N" stays a single-line anchor, and a reversed span is refused
+// client-side before anything reaches the server.
 func TestCommentRangeAnchorViaCLI(t *testing.T) {
 	t.Parallel()
 	repo, clone := newSingleReviewClone(t, "foo.go", "a\nb\nc\nd\ne\n")

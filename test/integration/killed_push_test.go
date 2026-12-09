@@ -12,12 +12,12 @@ import (
 )
 
 // TestPushKilledAfterPreReceiveLeavesNothingBehind is the regression guard
-// for issue #263. On 2026-09-23 a deploy restart killed a receive-pack between
-// the pre-receive hook returning 0 and the ref commit. The hook had already
-// written a patchset pin, appended a patchset row, applied a thread resolve
-// and recorded the manifest gate, so the pin pointed at an object the server
-// never received and every later push to the repo, from every client, was
-// refused with "missing necessary objects".
+// for the killed-push incident. On 2026-09-23 a deploy restart killed a
+// receive-pack between the pre-receive hook returning 0 and the ref commit.
+// The hook had already written a patchset pin, appended a patchset row,
+// applied a thread resolve and recorded the manifest gate, so the pin pointed
+// at an object the server never received and every later push to the repo,
+// from every client, was refused with "missing necessary objects".
 //
 // The test holds a real push at exactly that point (see hookwrap_test.go),
 // kills the server-side receive-pack, and asserts that:
@@ -119,8 +119,8 @@ func TestPushKilledAfterPreReceiveLeavesNothingBehind(t *testing.T) {
 	if c := findComment(listComments(t, repo, r3, 0), c1); c == nil || !threadResolved(c) {
 		t.Errorf("thread %s not resolved after the retry", c1)
 	}
-	// A fresh client can still push to the repo: the #263 outage was that
-	// every client was refused once a dangling pin existed.
+	// A fresh client can still push to the repo: the outage was that every
+	// client was refused once a dangling pin existed.
 	fresh := cloneExistingRepo(t, repo)
 	mustGitIn(t, fresh, "checkout", "-q", "-b", "probe")
 	commitNewFile(t, fresh, "probe.txt", "probe\n", "probe")

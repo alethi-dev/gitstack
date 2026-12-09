@@ -67,9 +67,9 @@ func TestCommitReclaimsLandedLeftoverManifest(t *testing.T) {
 	}
 }
 
-// Issue #122 still holds for write verbs: an unpushed carve on another branch
-// refuses the commit and names the gs way to publish it, never raw git or a
-// manual delete.
+// The unpushed-carve guard still holds for write verbs: an unpushed carve on
+// another branch refuses the commit and names the gs way to publish it, never
+// raw git or a manual delete.
 func TestCommitRefusesOverUnpushedForeignCarve(t *testing.T) {
 	t.Parallel()
 	_, clone := newRepoAndClone(t)

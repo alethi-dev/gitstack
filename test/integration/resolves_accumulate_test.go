@@ -7,11 +7,12 @@ import (
 	"testing"
 )
 
-// TestResolvesAccumulateAcrossMidStackAmends reproduces issue #169: two
-// reviews, one open thread on each, each amended with its own --resolves via
-// gs checkout between them, ONE gs push at the end. The documented contract
-// ("repeatable, accumulates across commits/amends, sent on the next push")
-// requires BOTH threads to be resolved server-side after that single push.
+// TestResolvesAccumulateAcrossMidStackAmends reproduces a lost-resolves bug:
+// two reviews, one open thread on each, each amended with its own --resolves
+// via gs checkout between them, ONE gs push at the end. The documented
+// contract ("repeatable, accumulates across commits/amends, sent on the next
+// push") requires BOTH threads to be resolved server-side after that single
+// push.
 func TestResolvesAccumulateAcrossMidStackAmends(t *testing.T) {
 	t.Parallel()
 	repo, clone := newRepoAndClone(t)
@@ -56,7 +57,7 @@ func TestResolvesAccumulateAcrossMidStackAmends(t *testing.T) {
 		t.Fatalf("push: %v\n%s", err, out)
 	}
 	// The push reports each server-side resolve so a silent failure is
-	// impossible to misread as success (issue #169's misdiagnosis).
+	// impossible to misread as success, as it once was.
 	for _, id := range []string{c1, c2} {
 		if !strings.Contains(out, "resolved thread "+id) {
 			t.Errorf("push output missing 'resolved thread %s':\n%s", id, out)
@@ -76,7 +77,7 @@ func TestResolvesAccumulateAcrossMidStackAmends(t *testing.T) {
 }
 
 // TestResolvesSurviveConflictedAmendContinue pins the real loss mechanism
-// found while root-causing issue #169: a mid-stack `gs amend --resolves` that
+// found while root-causing that bug: a mid-stack `gs amend --resolves` that
 // pauses on a rebase conflict and resumes via `gs amend --continue` must still
 // deliver its resolves on the next push (before the fix they were silently
 // dropped — gsstate carried no resolves and Continue never appended them).

@@ -14,12 +14,12 @@ import (
 
 // Hook wrappers let a test hold a server-side receive-pack at a chosen point
 // so it can be killed, or the server signalled, deterministically. The
-// wrapper replaces the server's real pre-receive stub, runs it, and only
-// when the stub accepted (exit 0) publishes receive-pack's pid to a
-// coordination directory and blocks until the test drops a "go" file there.
-// So the push is held exactly where issue #263 killed it: after the
-// pre-receive hook returned 0 and before git commits any ref. Coordination is
-// by files, never by sleeping, so the point is exact on every run.
+// wrapper replaces the server's real pre-receive stub, runs it, and only when
+// the stub accepted (exit 0) publishes receive-pack's pid to a coordination
+// directory and blocks until the test drops a "go" file there. So the push is
+// held exactly where a deploy restart once killed it: after the pre-receive
+// hook returned 0 and before git commits any ref. Coordination is by files,
+// never by sleeping, so the point is exact on every run.
 
 // hookCoord is the coordination directory one wrapped hook talks through.
 type hookCoord struct {

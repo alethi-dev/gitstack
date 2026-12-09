@@ -341,20 +341,20 @@ func (s *planReadOnlyServer) seedOpenReview(t *testing.T, ns, name, reviewID str
 	}
 }
 
-// TestPlanReadOnlyEnforcementEndToEnd is the master acceptance test for
-// issues #184 and #223: seeds a namespace that is over BOTH the free tier's
+// TestPlanReadOnlyEnforcementEndToEnd is the master acceptance test for plan
+// read-only enforcement: seeds a namespace that is over BOTH the free tier's
 // storage pool and its repo count (created while the namespace is Pro, then
 // downgraded to Free -- mirroring a real downgrade), enforcement on for the
 // whole life of this dedicated server, and exercises every write path plus
 // every carve-out against a real gitstack-server binary and real subprocess
 // git.
 //
-// The two overages are separated in time on purpose, because #223 made them
-// mean different things. While the pool is busted every push is refused;
-// once the bytes are freed the namespace is STILL over its repo cap, and
-// this test then proves that pushes go through and only repo CREATION is
-// refused. Running one fixture through both states is what makes the second
-// half impossible to pass by accident.
+// The two overages are separated in time on purpose, because they mean
+// different things. While the pool is busted every push is refused; once the
+// bytes are freed the namespace is STILL over its repo cap, and this test
+// then proves that pushes go through and only repo CREATION is refused.
+// Running one fixture through both states is what makes the second half
+// impossible to pass by accident.
 func TestPlanReadOnlyEnforcementEndToEnd(t *testing.T) {
 	srv := startPlanReadOnlyServer(t)
 
@@ -375,9 +375,8 @@ func TestPlanReadOnlyEnforcementEndToEnd(t *testing.T) {
 	srv.seedPackBytes(t, "owner", "repo5", 3<<30)
 
 	// Downgrade: 3 GiB is now over free's 1 GiB pool -> the namespace is
-	// read-only. It is also over free's repo cap, which after #223
-	// refuses new repos and nothing else; the assertions below keep the two
-	// apart.
+	// read-only. It is also over free's repo cap, which refuses new repos and
+	// nothing else; the assertions below keep the two apart.
 	srv.setTier(t, "owner", "free")
 
 	// --- Carve-out: clone always works. ---
@@ -402,9 +401,9 @@ func TestPlanReadOnlyEnforcementEndToEnd(t *testing.T) {
 	if errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("push hung instead of being rejected promptly; partial output:\n%s", out)
 	}
-	// The refusal must name WHICH quota was hit, not just that some limit
-	// was (#215/R541). This is the only place that contract is exercised
-	// against a real gitstack-server binary and real subprocess git.
+	// The refusal must name WHICH quota was hit, not just that some limit was
+	// (R541). This is the only place that contract is exercised against a
+	// real gitstack-server binary and real subprocess git.
 	if !strings.Contains(out, "over its plan storage quota") {
 		t.Errorf("push output must name the storage quota, not a generic 'plan limits': %s", out)
 	}
@@ -445,11 +444,11 @@ func TestPlanReadOnlyEnforcementEndToEnd(t *testing.T) {
 		t.Fatalf("delete repo5 (must succeed on a read-only namespace): %d %s", status, body)
 	}
 
-	// --- The pool freeze is lifted, and the namespace is STILL over its
-	// repo cap: Free's ceiling + 1 repos remain. Both facts
-	// ride on this one push (#223). It goes to a feature ref rather than
-	// main because direct pushes to the base branch are refused by an
-	// unrelated rule ("use gs submit") that would mask the plan verdict. ---
+	// --- The pool freeze is lifted, and the namespace is STILL over its repo
+	// cap: Free's ceiling + 1 repos remain. Both facts ride on this one push.
+	// It goes to a feature ref rather than main because direct pushes to the
+	// base branch are refused by an unrelated rule ("use gs submit") that
+	// would mask the plan verdict. ---
 	if err := os.WriteFile(filepath.Join(work, "b.txt"), []byte("world\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

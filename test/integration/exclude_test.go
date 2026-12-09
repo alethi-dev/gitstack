@@ -9,12 +9,12 @@ import (
 	"testing"
 )
 
-// Issue #166: gs used to write a `.gitignore` (ignoring /.gitstack/) into the
-// working tree on its first manifest write and leave it untracked — the tree
-// then read as dirty and gs's own guarded verbs refused until the user
-// committed gs's bookkeeping file (this suite carried a commitGitignore
-// workaround). gs now writes the rule to the machine-local .git/info/exclude
-// instead: nothing appears in the working tree, nothing to commit.
+// gs used to write a `.gitignore` (ignoring /.gitstack/) into the working
+// tree on its first manifest write and leave it untracked — the tree then
+// read as dirty and gs's own guarded verbs refused until the user committed
+// gs's bookkeeping file (this suite carried a commitGitignore workaround). gs
+// now writes the rule to the machine-local .git/info/exclude instead: nothing
+// appears in the working tree, nothing to commit.
 func TestFirstUseWritesInfoExcludeAndLeavesTreeClean(t *testing.T) {
 	t.Parallel()
 	_, clone := newRepoAndClone(t)

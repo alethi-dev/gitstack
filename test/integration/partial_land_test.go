@@ -18,12 +18,12 @@ func remoteBranchTip(t *testing.T, clone, branch string) string {
 	return out[0]
 }
 
-// TestPushAfterPartialLandRecordsNoPatchset pins issue #295's recovery-push
-// symptom: after `gs submit r1` restacks R2 and R3 onto the new main, the
-// author's next plain `gs push` must record nothing. The server used to keep
-// its pre-land manifest, so that push classified R2 (the new bottom) against
-// its pre-land tip and base, recorded a "revised" patchset with the same tip
-// as its land restack, and withdrew R2's LGTM.
+// TestPushAfterPartialLandRecordsNoPatchset pins the partial-land
+// recovery-push symptom: after `gs submit r1` restacks R2 and R3 onto the new
+// main, the author's next plain `gs push` must record nothing. The server
+// used to keep its pre-land manifest, so that push classified R2 (the new
+// bottom) against its pre-land tip and base, recorded a "revised" patchset
+// with the same tip as its land restack, and withdrew R2's LGTM.
 func TestPushAfterPartialLandRecordsNoPatchset(t *testing.T) {
 	t.Parallel()
 	repo, clone := newRepoAndClone(t)
@@ -58,9 +58,9 @@ func TestPushAfterPartialLandRecordsNoPatchset(t *testing.T) {
 	}
 }
 
-// TestAbandonTopAfterPartialLandCLI pins issue #295's abandon symptom end to
-// end: straight after `gs submit r1`, abandoning the new top succeeds (it was
-// refused branch_ref_diverged, with advice that could not fix it) and the
+// TestAbandonTopAfterPartialLandCLI pins the partial-land abandon symptom end
+// to end: straight after `gs submit r1`, abandoning the new top succeeds (it
+// was refused branch_ref_diverged, with advice that could not fix it) and the
 // server branch drops to R2's land-restacked tip.
 func TestAbandonTopAfterPartialLandCLI(t *testing.T) {
 	t.Parallel()

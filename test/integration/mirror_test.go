@@ -13,7 +13,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 )
 
-// TestGitHubMirrorEndToEnd proves the #151 mirror hardening through the real
+// TestGitHubMirrorEndToEnd proves the mirror hardening through the real
 // product workflow: a dedicated server in local GitHub App mode, a mirrored
 // repo, and the gs binary driving push → submit → wedge → surface → resync.
 //

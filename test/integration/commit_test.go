@@ -49,8 +49,8 @@ func TestCommitAtTopExtendsTopReview(t *testing.T) {
 // TestNewReviewChainCarvesNewTopReview verifies that
 // `gs commit --review -t T` creates a new top review whose slice is
 // the just-made commit, and the previous top review's tip is unchanged. It
-// also pins the issue #119 behavior change: the carve runs its own post-carve
-// push (parity with bare `gs review create`), allocating patchset 1 right away
+// also pins the behavior change where the carve runs its own post-carve push
+// (parity with bare `gs review create`), allocating patchset 1 right away
 // rather than leaving a manual `gs push`.
 func TestNewReviewChainCarvesNewTopReview(t *testing.T) {
 	t.Parallel()
@@ -275,7 +275,7 @@ func TestNewReviewOnEmptyStackCarvesFirstReview(t *testing.T) {
 	}
 }
 
-// TestNewReviewOnNeverPushedBranchPushesThenCarves covers issues #109 and #119:
+// TestNewReviewOnNeverPushedBranchPushesThenCarves covers that
 // `gs commit --review` on a branch that has never been pushed must push the
 // branch first, carve, then run the post-carve push — exactly like bare
 // `gs review create` — instead of making the commit and then failing the carve
@@ -297,8 +297,8 @@ func TestNewReviewOnNeverPushedBranchPushesThenCarves(t *testing.T) {
 	if !strings.Contains(out, "created R1") {
 		t.Errorf("expected 'created R1'; got:\n%s", out)
 	}
-	// The post-carve push (issue #119) allocates patchset 1 in the same command,
-	// so there is no lingering push hint.
+	// The post-carve push allocates patchset 1 in the same command, so there
+	// is no lingering push hint.
 	if !strings.Contains(out, "R1 patchset 1") {
 		t.Errorf("expected the post-carve push to allocate R1 patchset 1; got:\n%s", out)
 	}
@@ -315,11 +315,11 @@ func TestNewReviewOnNeverPushedBranchPushesThenCarves(t *testing.T) {
 }
 
 // TestNewReviewWithDirtyTreeStillCarves pins that neither the never-pushed
-// pre-push (issue #109) nor the post-carve push (issue #119) regresses the
-// partial-staging workflow: on a branch origin already knows, `gs commit
-// --review` with other files still dirty must carve without pushing. The push
-// gate refuses dirty trees, so the post-carve push is deferred and the
-// manual-push hint stands — no patchset is allocated until the tree is clean.
+// pre-push nor the post-carve push regresses the partial-staging workflow: on
+// a branch origin already knows, `gs commit --review` with other files still
+// dirty must carve without pushing. The push gate refuses dirty trees, so the
+// post-carve push is deferred and the manual-push hint stands — no patchset
+// is allocated until the tree is clean.
 func TestNewReviewWithDirtyTreeStillCarves(t *testing.T) {
 	t.Parallel()
 	_, clone := newRepoAndClone(t)

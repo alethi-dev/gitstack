@@ -97,10 +97,10 @@ func TestStackFlagsWipBeforePushReviewAfter(t *testing.T) {
 }
 
 // TestStackReflectsLGTMAndThreadCounts pins the signals end to end: an LGTM
-// makes a review read approved with its LGTM count, an open thread makes one read
-// draft with its thread count, and an untouched review stays review with neither.
-// Before #225 the CLI asked two routes that were never served, discarded the
-// 404s, and rendered every review as if it had zero of both.
+// makes a review read approved with its LGTM count, an open thread makes one
+// read draft with its thread count, and an untouched review stays review with
+// neither. The CLI used to ask two routes that were never served, discard the
+// 404s, and render every review as if it had zero of both.
 func TestStackReflectsLGTMAndThreadCounts(t *testing.T) {
 	t.Parallel()
 	repo, clone := newRepoAndCloneWith(t, oneLGTMPolicy)

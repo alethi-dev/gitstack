@@ -319,11 +319,11 @@ func TestContinueWithoutRebaseInProgressFailsGracefully(t *testing.T) {
 	}
 }
 
-// TestAmendThatEmptiesTopReviewKeepsTips is issue #314 through the CLI and
-// the server: moving all of the top review's change into the review below
-// keeps the top review as an empty commit, so neither review takes the
-// other's commit; the push publishes the right slices, and abandoning the
-// emptied review retires it.
+// TestAmendThatEmptiesTopReviewKeepsTips drives the CLI and the server:
+// moving all of the top review's change into the review below keeps the top
+// review as an empty commit, so neither review takes the other's commit; the
+// push publishes the right slices, and abandoning the emptied review retires
+// it.
 func TestAmendThatEmptiesTopReviewKeepsTips(t *testing.T) {
 	t.Parallel()
 	_, clone := newRepoAndClone(t)

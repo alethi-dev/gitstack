@@ -63,8 +63,8 @@ func assertStackIntact(t *testing.T, repo, branch string, want ...string) {
 	}
 }
 
-// TestFreshCloneReviewCreateStacksOnServerStack pins issue #301's real-world
-// stray path. A second clone that checks the branch out with plain git never
+// TestFreshCloneReviewCreateStacksOnServerStack pins the real-world stray
+// path. A second clone that checks the branch out with plain git never
 // holds the branch's manifest, so `gs review create` carved from an empty
 // local stack: the new review covered the whole branch, and its auto-push
 // sent a manifest naming only that review. The server accepted it, and

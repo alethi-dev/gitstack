@@ -12,10 +12,11 @@ import (
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
 
-// TestPushFailureRetriesCleanly is the regression test for issue #121: a push
-// that fails in flight (transient server outage, here simulated with a dead
-// remote) must leave the local bookkeeping untouched, so a plain `gs push`
-// retry succeeds — no "diverged from server" refusal, no gs sync detour.
+// TestPushFailureRetriesCleanly is the regression test for failed pushes: a
+// push that fails in flight (transient server outage, here simulated with a
+// dead remote) must leave the local bookkeeping untouched, so a plain
+// `gs push` retry succeeds — no "diverged from server" refusal, no gs sync
+// detour.
 func TestPushFailureRetriesCleanly(t *testing.T) {
 	t.Parallel()
 	_, clone := newRepoAndClone(t)
@@ -146,8 +147,8 @@ func TestPushKindsUseUserFacingNames(t *testing.T) {
 	}
 }
 
-// TestReceivePackAdvertisesAtomic pins the server half of issue #271: gs push
-// always passes --atomic, which git refuses outright unless receive-pack
+// TestReceivePackAdvertisesAtomic pins the server half of atomic pushes: gs
+// push always passes --atomic, which git refuses outright unless receive-pack
 // advertises the atomic capability. The server shells out to the system git
 // with no config that turns receive.advertiseAtomic off; this catches a
 // regression (or a server git older than 2.4) before every push fails.

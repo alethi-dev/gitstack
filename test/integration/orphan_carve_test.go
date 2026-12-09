@@ -7,11 +7,10 @@ import (
 	"testing"
 )
 
-// Issue #302: gs review create (and split, and commit --review) allocate
-// the review on the server before the push that gives it a patchset. When
-// that push never happens, the server keeps an open review with no
-// patchset and no manifest row, which blocked gs cleanup until someone
-// abandoned it by hand.
+// gs review create (and split, and commit --review) allocate the review on
+// the server before the push that gives it a patchset. When that push never
+// happens, the server keeps an open review with no patchset and no manifest
+// row, which blocked gs cleanup until someone abandoned it by hand.
 
 // TestDiscardLocalEditsAbandonsTheDroppedCarve: a split made with
 // --no-push allocates R3. The server's stack then moves (another clone

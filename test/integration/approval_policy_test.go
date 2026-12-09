@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-// TestSubmitUnderMinLGTMsSaysWhatIsMissing drives the issue #296
-// acceptance path through the gs CLI: with lgtms(2) in
-// .gitstack/policy.star, a writer's submit with one LGTM is refused, and
-// both gs submit and gs stack say what is missing. A second LGTM lands it.
+// TestSubmitUnderMinLGTMsSaysWhatIsMissing drives the acceptance path through
+// the gs CLI: with lgtms(2) in .gitstack/policy.star, a writer's submit with
+// one LGTM is refused, and both gs submit and gs stack say what is missing. A
+// second LGTM lands it.
 func TestSubmitUnderMinLGTMsSaysWhatIsMissing(t *testing.T) {
 	t.Parallel()
 	repo, clone := newRepoAndCloneWith(t, map[string]string{

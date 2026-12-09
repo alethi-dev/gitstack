@@ -13,12 +13,12 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 )
 
-// TestPhantomPatchsetIsRepairedOnTheNextPush is the healing half of issue
-// #263 (#266, the fourth step of #267). A repository is seeded with the
-// review data the incident left on alethi-dev/gitstack: a phantom patchset
-// row on the review naming an object the server never received. Now the
-// next push succeeds first time and numbers its patchset after the last
-// real one, not after the phantom.
+// TestPhantomPatchsetIsRepairedOnTheNextPush is the healing half of the
+// killed-push incident. A repository is seeded with the review data the
+// incident left on alethi-dev/gitstack: a phantom patchset row on the review
+// naming an object the server never received. Now the next push succeeds
+// first time and numbers its patchset after the last real one, not after the
+// phantom.
 //
 // The incident's other leftover, a patchset pin at that missing object,
 // cannot exist under the storage core: a ref reaches the truth only after

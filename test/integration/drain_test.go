@@ -14,11 +14,12 @@ import (
 	"time"
 )
 
-// TestShutdownDrainsInFlightPush pins the trigger fix for issue #263: a
-// deploy's SIGTERM must let a push that is already running finish, refuse
-// pushes that start after it, and exit cleanly once the running one is done.
-// It boots a dedicated server (the shared suite server has to survive the
-// test), holds a push inside pre-receive, sends SIGTERM, and asserts:
+// TestShutdownDrainsInFlightPush pins the trigger fix for the killed-push
+// incident: a deploy's SIGTERM must let a push that is already running
+// finish, refuse pushes that start after it, and exit cleanly once the
+// running one is done. It boots a dedicated server (the shared suite server
+// has to survive the test), holds a push inside pre-receive, sends SIGTERM,
+// and asserts:
 //
 //  1. a new git request during the drain gets 503 with Retry-After;
 //  2. the held push completes and its ref is in the truth;

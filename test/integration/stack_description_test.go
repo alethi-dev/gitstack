@@ -8,10 +8,10 @@ import (
 	"testing"
 )
 
-// TestStackDescriptionLifecycle exercises issue #104 end to end through the
-// real CLI + server: set a stack-level description, see it in `gs stack`,
-// restructure the stack (split), confirm the description is untouched, then
-// clear it.
+// TestStackDescriptionLifecycle exercises stack descriptions end to end
+// through the real CLI + server: set a stack-level description, see it in
+// `gs stack`, restructure the stack (split), confirm the description is
+// untouched, then clear it.
 func TestStackDescriptionLifecycle(t *testing.T) {
 	t.Parallel()
 	_, clone := newRepoAndClone(t)

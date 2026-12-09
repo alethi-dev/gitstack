@@ -117,8 +117,8 @@ func TestConcurrentAmendPushRace(t *testing.T) {
 	if strings.TrimSpace(loserOut) == "" {
 		t.Errorf("loser exited non-zero with no output; user has nothing to diagnose from")
 	}
-	// gs push is atomic (issue #271): a loser whose branch update is refused
-	// never delivers its manifest either, so post-receive never sees a
+	// gs push is atomic: a loser whose branch update is refused never
+	// delivers its manifest either, so post-receive never sees a
 	// manifest-only update it has to refuse to record.
 	if strings.Contains(loserOut, "recording the push failed") {
 		t.Errorf("loser's push reached post-receive with a partial update (non-atomic push?):\n%s", loserOut)
@@ -156,7 +156,7 @@ func TestConcurrentAmendPushRace(t *testing.T) {
 	}
 
 	// The server's manifest ref describes the branch it sits beside: the
-	// loser's manifest did not land without its branch (issue #271).
+	// loser's manifest did not land without its branch.
 	mustGitIn(t, fresh, "fetch", "-q", "origin", "+refs/gitstack/branches/feat/manifest:refs/itest/manifest")
 	var m manifest.Manifest
 	if err := json.Unmarshal([]byte(mustGitIn(t, fresh, "cat-file", "blob", "refs/itest/manifest")), &m); err != nil {

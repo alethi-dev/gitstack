@@ -11,9 +11,9 @@ import (
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
 
-// TestCheckoutStackShapedRefRefuses is the CLI-level pin for issue #122: a
-// mistyped review ref must error with the --branch escape named, not silently
-// create a branch.
+// TestCheckoutStackShapedRefRefuses is the CLI-level pin that a mistyped
+// review ref must error with the --branch escape named, not silently create a
+// branch.
 func TestCheckoutStackShapedRefRefuses(t *testing.T) {
 	t.Parallel()
 	_, clone := newRepoAndClone(t)
@@ -31,7 +31,7 @@ func TestCheckoutStackShapedRefRefuses(t *testing.T) {
 	}
 }
 
-// TestSwitchPreservesUnpushedCarve pins the data-loss half of issue #122: an
+// TestSwitchPreservesUnpushedCarve pins the data-loss half of the guard: an
 // unpushed carve (`gs review create --no-push`) must survive switching away
 // from the branch and be intact on return. Before the fix, the post-switch
 // bookkeeping cleared the manifest slot on the assumption the server could
