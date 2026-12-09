@@ -198,14 +198,6 @@ func legalPrivacyBody() templ.Component {
 }
 
 // legalDMCABody is the /dmca page.
-//
-// TODO(dmca): no agent is registered with the U.S. Copyright Office yet
-// (tracked in alethi-dev/gitstack-archive#209). After registering at
-// https://dmca.copyright.gov/, retitle section 1 "Designated Copyright
-// Agent", add the registered mailing address to its .agent block, and make
-// sure the name, email, and address match the registered record. The
-// registration renews every three years. This note is a Go comment so it
-// stays out of the rendered page; an HTML comment would ship in its source.
 func legalDMCABody() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

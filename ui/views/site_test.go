@@ -116,9 +116,8 @@ func TestSiteLayout_Theme(t *testing.T) {
 	doc.AssertNone(`html[data-palette]`)
 }
 
-// Legal pages ship no HTML comments: templ renders them into the page
-// source, where a maintainer's note (such as the DMCA registration to-do)
-// would be public. Such notes belong in Go comments above the component.
+// Legal pages ship no HTML comments: templ copies them into the page
+// source, which every visitor can read.
 func TestLegalPages_NoHTMLComments(t *testing.T) {
 	for _, p := range views.LegalPages {
 		var sb strings.Builder
