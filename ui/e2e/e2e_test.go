@@ -113,7 +113,8 @@ func TestReviewViewerE2E(t *testing.T) {
 		"recovery-codes.spec.ts",
 		"boosted-nav-body-class.spec.ts", "boosted-raw-swap.spec.ts", "layout-fit.spec.ts", "site-home.spec.ts", "commit-identity.spec.ts",
 		"browser-errors.spec.ts", "create-repo.spec.ts", "contact-email.spec.ts", "builders.spec.ts", "ready-line.spec.ts", "policy-checks.spec.ts",
-		"issues.spec.ts", "issue-trackers.spec.ts", "repo-rename.spec.ts", "live-checks.spec.ts", "live-dashboard.spec.ts"})
+		"issues.spec.ts", "issue-trackers.spec.ts", "repo-rename.spec.ts", "live-checks.spec.ts", "live-dashboard.spec.ts",
+		"review-reviewers.spec.ts"})
 	useReviewData(t)
 
 	root := repocachetest.Root(t)
@@ -267,6 +268,34 @@ func TestReviewViewerE2E(t *testing.T) {
 	sess.Put(t.Context(), liveCookie, sessions.Session{
 		UserULID: reviewfixture.Owner, CSRFToken: randHex(t), ExpiresAt: time.Now().Add(time.Hour), AuthedAt: time.Now(),
 	})
+
+	// acme/people, for review-reviewers.spec.ts: wren wrote its solo-1
+	// review and co-owns the repo, so she may add and remove its
+	// reviewers; rhea, its reviewer already, may write, so she may only
+	// add; pia owns the repo; rory may only read it.
+	people := reviewfixture.BuildMany(t, root, "people", 1)
+	piaULID, roryULID := "01HZ"+strings.Repeat("P", 22), "01HZ"+strings.Repeat("Y", 22)
+	mustAdd(t, usrs, users.User{ULID: piaULID, Handle: "pia", DisplayName: "Pia"})
+	mustAdd(t, usrs, users.User{ULID: roryULID, Handle: "rory", DisplayName: "Rory"})
+	peopleRec := people.Rec
+	peopleRec.OwnerULID, peopleRec.WriteCollabs = piaULID, nil
+	if err := rps.Create(t.Context(), peopleRec); err != nil {
+		t.Fatalf("people repo create: %v", err)
+	}
+	for ulid, role := range map[string]registry.Role{
+		reviewfixture.Writer: registry.RoleOwner, reviewfixture.Reviewer: registry.RoleWrite, roryULID: registry.RoleRead,
+	} {
+		if err := rps.SetGrant(t.Context(), peopleRec.Namespace, peopleRec.Name, ulid, role, ""); err != nil {
+			t.Fatalf("people grant: %v", err)
+		}
+	}
+	peopleCookies := map[string]string{}
+	for who, ulid := range map[string]string{"author": reviewfixture.Writer, "writer": reviewfixture.Reviewer, "reader": roryULID} {
+		peopleCookies[who] = randHex(t)
+		sess.Put(t.Context(), peopleCookies[who], sessions.Session{
+			UserULID: ulid, CSRFToken: randHex(t), ExpiresAt: time.Now().Add(time.Hour), AuthedAt: time.Now(),
+		})
+	}
 
 	// Compose the production wiring: JSON API + UI HTML on one router.
 	// Hosted, as production is: specs walk the public site too.
@@ -459,6 +488,11 @@ func TestReviewViewerE2E(t *testing.T) {
 		"TEST_LIVE_REPO="+live.Rec.Namespace+"/"+live.Rec.Name,
 		"TEST_LIVE_HOME_REPO="+liveHome.Namespace+"/"+liveHome.Name,
 		"TEST_LIVE_GRANTED_REPO="+liveShared.Namespace+"/"+liveShared.Name,
+		"TEST_PEOPLE_REPO="+peopleRec.Namespace+"/"+peopleRec.Name,
+		"TEST_PEOPLE_REVIEW="+people.Solos[0],
+		"TEST_PEOPLE_AUTHOR_SESSION="+peopleCookies["author"],
+		"TEST_PEOPLE_WRITER_SESSION="+peopleCookies["writer"],
+		"TEST_PEOPLE_READER_SESSION="+peopleCookies["reader"],
 	)
 }
 
