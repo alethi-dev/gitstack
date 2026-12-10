@@ -597,7 +597,6 @@ export function reviewStatus(
   const draft = ready?.draft === true;
   const allChecks = laneChecks(withCLA(checksOf(agg, caps, reviewId), claCheck), agg, caps);
   const checks = draft ? draftChecks(allChecks) : allChecks;
-  const collapsed = checks !== allChecks;
   const stack = stackOf(agg, caps, reviewId);
   const open = (agg?.status ?? "open") === "open";
   const pending = open ? (agg?.approval?.pending ?? []) : [];
@@ -674,10 +673,12 @@ export function reviewStatus(
     headTone = checks.waiting ? "wait" : "quiet";
     chip = checks.approval ? "approval" : "neutral";
   }
-  // A draft whose checks wait for the line names itself, unless something
-  // else is more pressing: its checks start, and its requested reviewers
-  // hear of it, once it is ready.
-  if (collapsed && (headTone === "quiet" || headTone === "ok")) {
+  // A draft names itself where the headline would wait on reviewers or
+  // their LGTMs, since nobody has been told to review it yet, and where its
+  // checks wait for it to be ready. Anything else (a check it waits on, a
+  // lane's CI approval, a block, a broken policy) keeps its own headline.
+  const heldChecks = checks !== allChecks && (headTone === "quiet" || headTone === "ok");
+  if (draft && (chip === "need" || heldChecks)) {
     headline = "Draft";
     headTone = "quiet";
   }

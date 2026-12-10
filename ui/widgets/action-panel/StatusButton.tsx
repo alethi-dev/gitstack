@@ -27,6 +27,15 @@ export interface PersonAction {
   run: () => void;
 }
 
+// AskAgain is the line after the reviewers that asks the people holding an
+// LGTM on an earlier patch to look at the latest one: its words ("Ask sam
+// again", "Ask 3 again"), its title, and what it does.
+export interface AskAgain {
+  label: string;
+  title: string;
+  run: () => void;
+}
+
 export function StatusTile(props: { tile: Tile }) {
   return (
     <span
@@ -174,25 +183,86 @@ function AlwaysTag() {
   return <span class="rv-tag">always</span>;
 }
 
-function PeopleRows(props: {
-  people: SignalPerson[];
-  personAction: (p: SignalPerson) => PersonAction | null;
-  busy: boolean;
-}) {
+// PeopleRows lists the reviewers, each with one state word and the rest in
+// the row's title. No row has a control: asking LGTM holders to look at the
+// latest patch is one line after the list ("Ask sam again"), and the
+// reviewers are changed in the picker (Edit on the need row, or Edit
+// reviewers after the list when no need waits on them).
+function PeopleRows(props: { people: SignalPerson[]; askAgain?: AskAgain | null; busy: boolean }) {
   return (
-    <For each={props.people}>
-      {(p) => {
-        const act = () => props.personAction(p);
-        return (
-          <div class="rv-person" classList={{ "has-act": act() !== null }} data-state={p.state}>
+    <>
+      <For each={props.people}>
+        {(p) => (
+          <div
+            class="rv-person"
+            data-state={p.state}
+            title={p.detail}
+            aria-label={`${p.label}, ${p.stateLabel}, ${p.detail}`}
+          >
             <PersonAvatar initial={p.initial} avatarUrl={p.avatarUrl} />
-            <span class="handle">{p.label}</span>
+            <span class="handle" classList={{ "is-struck": p.struck }}>
+              {p.label}
+            </span>
             <span class="state">{p.stateLabel}</span>
-            <Show when={act()}>{(a) => <ActButton act={a()} busy={props.busy} />}</Show>
           </div>
-        );
-      }}
-    </For>
+        )}
+      </For>
+      <Show when={props.askAgain}>
+        {(a) => (
+          <div class="rv-ask">
+            <button
+              type="button"
+              class="rv-quiet-act"
+              data-action="ask-again"
+              title={a().title}
+              disabled={props.busy}
+              onClick={() => a().run()}
+            >
+              <AskAgainIcon />
+              {a().label}
+            </button>
+          </div>
+        )}
+      </Show>
+    </>
+  );
+}
+
+// EditIcon is a pencil.
+function EditIcon() {
+  return (
+    <svg
+      class="rv-quiet-ico"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M11 2.5 13.5 5 6 12.5H3.5V10Z" />
+      <path d="M9.5 4 12 6.5" />
+    </svg>
+  );
+}
+
+// AskAgainIcon is a circling arrow: look again.
+function AskAgainIcon() {
+  return (
+    <svg
+      class="rv-quiet-ico"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M13 8a5 5 0 1 1-1.46-3.54" />
+      <path d="M13 3v2.5h-2.5" />
+    </svg>
   );
 }
 
@@ -423,7 +493,13 @@ function ReadyRow(props: {
 export interface LandGatesProps {
   status: Status;
   people: SignalPerson[];
-  personAction: (p: SignalPerson) => PersonAction | null;
+  // askAgain is the line after the reviewers, null when no one would be
+  // asked or the viewer may not ask.
+  askAgain?: AskAgain | null;
+  // editReviewers: the viewer may change the reviewers, so the row that
+  // lists them carries Edit, which opens the meta row's picker
+  // (/static/review-reviewers.js runs [data-rv-reviewers-open]).
+  editReviewers?: boolean;
   // checksAction is the required checks row's action (Run checks), null
   // for none.
   checksAction?: PersonAction | null;
@@ -509,7 +585,19 @@ export function LandGates(props: LandGatesProps) {
   // Add builder shows once, on the first check no builder can run.
   const firstBroken = () => s().rows.findIndex((r) => r.kind === "broken");
   const people = () => (
-    <PeopleRows people={props.people} personAction={props.personAction} busy={props.busy} />
+    <PeopleRows people={props.people} askAgain={props.askAgain} busy={props.busy} />
+  );
+  // Edit, on the row that lists the reviewers.
+  const editButton = () => (
+    <button
+      type="button"
+      class="gs-btn gs-btn-sm gs-btn-secondary"
+      data-rv-reviewers-open
+      data-popover-close
+      data-testid="edit-reviewers"
+    >
+      Edit
+    </button>
   );
 
   // Fades at the scroller's edges while there is more past them.
@@ -611,6 +699,8 @@ export function LandGates(props: LandGatesProps) {
                         >
                           Add builder
                         </a>
+                      ) : i === lgtmRow() && props.editReviewers ? (
+                        editButton()
                       ) : undefined
                     }
                   />
@@ -665,8 +755,24 @@ export function LandGates(props: LandGatesProps) {
               </Show>
             </div>
           </Show>
-          <Show when={lgtmRow() < 0 && props.people.length > 0}>
-            <div class="rv-sp-people">{people()}</div>
+          <Show when={lgtmRow() < 0 && (props.people.length > 0 || props.editReviewers)}>
+            <div class="rv-sp-people">
+              {people()}
+              <Show when={props.editReviewers}>
+                <div class="rv-ask">
+                  <button
+                    type="button"
+                    class="rv-quiet-act"
+                    data-rv-reviewers-open
+                    data-popover-close
+                    data-testid="edit-reviewers"
+                  >
+                    <EditIcon />
+                    {props.people.length > 0 ? "Edit reviewers" : "Add reviewers"}
+                  </button>
+                </div>
+              </Show>
+            </div>
           </Show>
           <Show when={s().warnRows.length > 0}>
             <ul

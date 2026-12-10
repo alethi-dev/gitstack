@@ -39,7 +39,7 @@ import {
   stackLGTMLabel,
   stackLGTMTitle,
 } from "./barText";
-import { StatusButton, type PersonAction } from "./StatusButton";
+import { StatusButton, type AskAgain, type PersonAction } from "./StatusButton";
 import {
   AbandonIcon,
   CaretIcon,
@@ -58,7 +58,7 @@ import {
 import { laneCIOf } from "./laneCI";
 import { reviewStatus as gateStatus, countWord, openStack } from "./status";
 import { followHeaderChip, stampChip } from "./headerChip";
-import { signalPeople, type SignalPerson } from "./people";
+import { askAgain, identityLabel, signalPeople } from "./people";
 import {
   mutations,
   type ApiError,
@@ -91,9 +91,13 @@ export interface ActionPanelProps {
   // viewerIsAuthor: the signed-in viewer wrote this review. The author's
   // next action is Land; a reviewer's is LGTM.
   viewerIsAuthor?: boolean;
-  // viewerUlid: the signed-in viewer, so the status popover can offer them
-  // their own LGTM to withdraw.
+  // viewerUlid: the signed-in viewer.
   viewerUlid?: string;
+  // canEditReviewers: the viewer may change the reviewers, so the status
+  // popover's reviewers row offers Edit, which opens the meta row's picker.
+  canEditReviewers?: boolean;
+  // cantApprove: the requested reviewers the policy would not count.
+  cantApprove?: string[];
   // landStackCount: this review plus the open reviews below it, the Land
   // label's count while the land is blocked (land_review_count is only set
   // when the server allows the land).
@@ -335,44 +339,38 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
       () => gates().chipWord,
     ),
   );
-  const people = () => {
+  const people = () => signalPeople(agg(), props.cantApprove);
+  // The line after the reviewers that asks the people holding an LGTM on an
+  // earlier patch to look at the latest one: one re-review request each.
+  const askAgainLine = (): AskAgain | null => {
+    if (!caps().can_request_re_review) return null;
     const a = agg();
-    return signalPeople(
-      a?.reviewers ?? [],
-      (a?.lgtms ?? []).filter((l) => l.status === "active" && !l.withdrawn),
-      a?.re_review_requests ?? [],
-      a?.approval?.self_approved ?? [],
-    );
-  };
-  // A person row's one action: the author asks an LGTM holder to look
-  // again; the viewer withdraws their own LGTM.
-  const personAction = (p: SignalPerson): PersonAction | null => {
-    if (
-      (p.state === "lgtm" || p.state === "noted") &&
-      p.key === props.viewerUlid &&
-      caps().can_withdraw_lgtm
-    ) {
-      return { label: "Withdraw", action: "withdraw-lgtm", run: () => void withdrawOptimistic() };
-    }
-    const eligible = props.reReviewEligibleAddressees.find((a) => a.ulid === p.key);
-    if (p.state === "lgtm" && eligible && caps().can_request_re_review) {
-      return {
-        label: "Re-request",
-        action: "request-re-review",
-        run: () =>
-          void pessimistic("rereview", {
-            send: () =>
-              mutations.requestReReview(
+    const latest = Math.max(props.patchset, ...(a?.patchsets ?? []).map((p) => p.num));
+    const eligible = caps().re_review_eligible_addressees ?? props.reReviewEligibleAddressees;
+    const who = askAgain(a, eligible ?? [], latest);
+    if (who.length === 0) return null;
+    const names = who.map(identityLabel);
+    const label = who.length === 1 ? `Ask ${names[0]} again` : `Ask ${who.length} again`;
+    return {
+      label,
+      title: `Ask ${names.join(", ")} to review the latest patch`,
+      run: () =>
+        void pessimistic("rereview", {
+          send: async () => {
+            let last;
+            for (const id of who) {
+              last = await mutations.requestReReview(
                 props.repo,
                 props.reviewId,
                 props.patchset,
-                eligible.ulid,
+                id.ulid,
                 "",
-              ),
-          }),
-      };
-    }
-    return null;
+              );
+            }
+            return last!;
+          },
+        }),
+    };
   };
   const baseBranch = () => props.initialAggregate?.base_branch?.trim() || "base";
   // The code browser's page for a policy.star line a script error points
@@ -1599,7 +1597,8 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
       <StatusButton
         status={gates()}
         people={people()}
-        personAction={personAction}
+        askAgain={askAgainLine()}
+        editReviewers={props.canEditReviewers === true}
         checksAction={checksAction()}
         sourceURL={sourceURL}
         readyMove={caps().can_set_ready ? { repo: props.repo, reviewId: props.reviewId } : null}

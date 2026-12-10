@@ -104,7 +104,7 @@ describe("ActionPanel — capability matrix", () => {
     expect(screen.queryByTestId("land-menu-trigger")).toBeNull();
   });
 
-  it("reviewer with active lgtm: a You gave LGTM status, withdraw in the status popover", () => {
+  it("reviewer with active lgtm: a You gave LGTM status, withdraw in the LGTM menu, not on a row", () => {
     const agg = {
       review_id: "R5",
       status: "open",
@@ -125,13 +125,14 @@ describe("ActionPanel — capability matrix", () => {
     } as unknown as AggregateReview;
     mount(capsReviewerHasLgtm as Capabilities, agg);
     expect(screen.getByTestId("lgtm-given")).toHaveTextContent("You gave LGTM");
-    expect(screen.getByTestId("status-popover")).toContainElement(action("withdraw-lgtm"));
-    expect(action("withdraw-lgtm")).toHaveTextContent("Withdraw");
+    // The status popover's rows carry no buttons; the LGTM menu withdraws.
+    expect(screen.getByTestId("status-popover").querySelector(".rv-person button")).toBeNull();
+    expect(action("lgtm-withdraw")).toHaveTextContent("Withdraw LGTM");
     expect(action("lgtm")).toBeNull();
     expect(action("land")).toBeNull();
   });
 
-  it("author who can land: Land is the action; re-request sits on the LGTM holder's row", () => {
+  it("author who can land: Land is the action; Ask again follows an LGTM on an earlier patch", () => {
     const agg = {
       review_id: "R5",
       status: "open",
@@ -167,9 +168,11 @@ describe("ActionPanel — capability matrix", () => {
     expect(action("land")).toHaveTextContent("Land");
     expect(action("land")).toHaveAttribute("title", "Lands R5");
     const row = screen.getByText("alice").closest(".rv-person")!;
-    expect(row).toHaveTextContent("LGTM on patch 3");
-    expect(row).toContainElement(action("request-re-review"));
-    expect(action("request-re-review")).toHaveTextContent("Re-request");
+    expect(row).toHaveTextContent("approved");
+    expect(row).toHaveAttribute("title", "LGTM on patch 3, not requested");
+    expect(row.querySelector("button")).toBeNull();
+    expect(action("ask-again")).toHaveTextContent("Ask alice again");
+    expect(action("ask-again")).toHaveAttribute("title", "Ask alice to review the latest patch");
     expect(screen.queryByTestId("automerge-toggle")).toBeNull();
     expect(action("lgtm")).toBeNull();
   });

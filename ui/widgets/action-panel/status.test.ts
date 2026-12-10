@@ -796,6 +796,35 @@ describe("reviewStatus, the ready line", () => {
     expect(s.checks.missingWord).toBe("not started");
   });
 
+  it("a draft waiting on people reads Draft: nobody has been told yet", () => {
+    const s = reviewStatus(
+      agg({
+        ready: false,
+        ready_through: "",
+        approval: approval(1, 1, { approved: false, waiting_on: ["sam", "priya"] }),
+      }),
+      caps({ can_land: false }),
+      "R24",
+    );
+    expect([s.headline, s.headTone, s.verdict]).toEqual(["Draft", "quiet", "Draft"]);
+    expect(s.tiles.find((t) => t.gate === "approvals")?.tone).toBe("wait");
+  });
+
+  it("a draft waiting on a check keeps that headline", () => {
+    const s = reviewStatus(
+      agg({
+        ready: false,
+        ready_through: "",
+        provisional: true,
+        verdict: "Waiting on triage",
+        approval: approval(0, 1, { pending: ["triage"] }),
+      }),
+      caps({ can_land: false }),
+      "R24",
+    );
+    expect([s.headline, s.headTone]).toEqual(["Waiting on triage", "wait"]);
+  });
+
   it("a draft's checks that did report show as they are", () => {
     const s = reviewStatus(
       agg({

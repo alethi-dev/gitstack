@@ -19,9 +19,7 @@ describe("StatusButton, a lane's CLA check", () => {
       "R5",
     );
   const show = (cla: Record<string, unknown>) =>
-    render(() => (
-      <StatusButton status={status(cla)} people={[]} personAction={() => null} busy={false} />
-    )).container;
+    render(() => <StatusButton status={status(cla)} people={[]} busy={false} />).container;
 
   it("lists the CLA under the required checks with the gate's reason", () => {
     const pop = show({ waiting: true, state: "failing", detail: "@eve hasn't agreed to CLA.md" });
@@ -56,7 +54,6 @@ describe("StatusButton, the required checks line with a CLA", () => {
           "R5",
         )}
         people={[]}
-        personAction={() => null}
         busy={false}
       />
     )).container;
@@ -109,9 +106,7 @@ describe("StatusButton, a check's summary", () => {
       {} as Capabilities,
       "R7",
     );
-    const pop = render(() => (
-      <StatusButton status={status} people={[]} personAction={() => null} busy={false} />
-    )).container;
+    const pop = render(() => <StatusButton status={status} people={[]} busy={false} />).container;
     const row = pop.querySelector('[data-check="webhook:test"]');
     const summary = row?.querySelector(".summary");
     expect(summary?.textContent).toBe("<b>12 failed</b> of 340");
@@ -145,9 +140,7 @@ describe("StatusButton, a landed check carried from the land's top tip", () => {
       {} as Capabilities,
       "R7",
     );
-    const pop = render(() => (
-      <StatusButton status={status} people={[]} personAction={() => null} busy={false} />
-    )).container;
+    const pop = render(() => <StatusButton status={status} people={[]} busy={false} />).container;
     expect(pop.querySelector('[data-testid="gate-checks"] .n')?.textContent).toBe("2 of 2 passing");
     // Every check passed, yet the rows show, since one ran elsewhere.
     const row = pop.querySelector('[data-check="test"]');
@@ -186,14 +179,15 @@ describe("StatusButton, the landing policy's rows", () => {
     over: Record<string, unknown>,
     caps: Record<string, unknown> = {},
     people: SignalPerson[] = [],
+    editReviewers = false,
   ) =>
     render(() => (
       <StatusButton
         status={statusOf(over, caps)}
         people={people}
-        personAction={() => null}
         sourceURL={(src) => `/o/r/blob/main/${src.path}#L${src.line}`}
         busy={false}
+        editReviewers={editReviewers}
       />
     )).container;
   const rows = (pop: Element) => [...pop.querySelectorAll('[data-testid="policy-needs"] > li')];
@@ -335,13 +329,45 @@ describe("StatusButton, the landing policy's rows", () => {
       initial: "D",
       avatarUrl: "",
       state: "none",
-      stateLabel: "no vote",
+      stateLabel: "waiting",
+      detail: "No LGTM yet",
+      requested: true,
+      struck: false,
     };
     const pop = show(blocked([key, lgtm]), blockedCaps, [dev3]);
     expect(pop.querySelectorAll(".rv-person")).toHaveLength(1);
     const need = rows(pop)[1];
     expect(need.querySelector(".rv-person .handle")?.textContent).toBe("dev3");
     expect(need.querySelector("button.rv-sp-row")).not.toBeNull();
+  });
+
+  it("offers Edit on the LGTM need, else Edit reviewers after the list", () => {
+    const dev3: SignalPerson = {
+      key: "U3",
+      label: "dev3",
+      initial: "D",
+      avatarUrl: "",
+      state: "none",
+      stateLabel: "waiting",
+      detail: "No LGTM yet",
+      requested: true,
+      struck: false,
+    };
+    let pop = show(blocked([key, lgtm]), blockedCaps, [dev3], true);
+    const edits = pop.querySelectorAll('[data-testid="edit-reviewers"]');
+    expect(edits).toHaveLength(1);
+    expect(rows(pop)[1]).toContainElement(edits[0] as HTMLElement);
+    expect(edits[0].textContent).toBe("Edit");
+    expect(edits[0].hasAttribute("data-rv-reviewers-open")).toBe(true);
+
+    pop = show({}, {}, [dev3], true);
+    const quiet = pop.querySelector('.rv-sp-people [data-testid="edit-reviewers"]');
+    expect(quiet?.textContent).toBe("Edit reviewers");
+    expect(quiet?.querySelector("svg.rv-quiet-ico")).not.toBeNull();
+    expect(
+      show({}, {}, [], true).querySelector('[data-testid="edit-reviewers"]')?.textContent,
+    ).toBe("Add reviewers");
+    expect(show({}, {}, [dev3]).querySelector('[data-testid="edit-reviewers"]')).toBeNull();
   });
 
   it("lists each warning as a row with a warning icon", () => {
@@ -382,9 +408,7 @@ describe("StatusButton, the landing policy's rows", () => {
 
   it("keeps a row open across a live update", () => {
     const [status, setStatus] = createSignal(statusOf(blocked([key, lgtm]), blockedCaps));
-    const pop = render(() => (
-      <StatusButton status={status()} people={[]} personAction={() => null} busy={false} />
-    )).container;
+    const pop = render(() => <StatusButton status={status()} people={[]} busy={false} />).container;
     fireEvent.click(rows(pop)[0].querySelector("button.rv-sp-row")!);
     const before = rows(pop)[0];
     // The LGTM arrives: the need goes, the block stays open in place.
@@ -424,7 +448,6 @@ describe("StatusButton, the ready line", () => {
       <StatusButton
         status={status(ready)}
         people={[]}
-        personAction={() => null}
         readyMove={move ? { repo: "acme/api", reviewId: "R14" } : null}
         busy={false}
       />
@@ -473,7 +496,6 @@ describe("StatusButton under policy.star's checks", () => {
           "R14",
         )}
         people={[]}
-        personAction={() => null}
         busy={false}
         {...props}
       />
@@ -610,9 +632,7 @@ describe("StatusButton, runs GitStack never requested", () => {
       {} as Capabilities,
       "R4",
     );
-    const pop = render(() => (
-      <StatusButton status={status} people={[]} personAction={() => null} busy={false} />
-    )).container;
+    const pop = render(() => <StatusButton status={status} people={[]} busy={false} />).container;
     expect(pop.querySelector('[data-testid="status-fine"]')?.textContent).not.toContain("nightly");
     expect(pop.querySelector('[data-testid="gate-optional"]')).toBeNull();
     const box = pop.querySelector<HTMLElement>('[data-testid="checks-unrequested"]')!;
@@ -655,9 +675,7 @@ describe("StatusButton, a finding's detail", () => {
       {} as Capabilities,
       "R4",
     );
-    const pop = render(() => (
-      <StatusButton status={status} people={[]} personAction={() => null} busy={false} />
-    )).container;
+    const pop = render(() => <StatusButton status={status} people={[]} busy={false} />).container;
     const row = pop.querySelector<HTMLElement>(
       '[data-testid="status-findings"] [data-testid="row-finding"]',
     )!;

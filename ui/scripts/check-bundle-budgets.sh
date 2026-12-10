@@ -97,8 +97,9 @@ SHARED_BUDGET=10752
 # model and its gates popover, 6,810B when it split out of action-panel.
 # 11,803B with the policy.star popover: the verdict and its need rows, the
 # ready line's row, errored checks with Rerun, advisory checks, findings and
-# the Not requested runs.
-LAND_GATES_BUDGET=12288
+# the Not requested runs. 12,757B once the reviewer rows said one state
+# word each, with the detail behind it, and Ask again.
+LAND_GATES_BUDGET=13312
 
 if [ ! -f "$MANIFEST" ]; then
   echo "check-bundle-budgets: $MANIFEST not found; run 'bun run build' in ui/ first" >&2

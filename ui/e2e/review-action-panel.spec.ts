@@ -101,8 +101,8 @@ test.describe("review viewer + ActionPanel", () => {
     await lgtm.click();
     expect((await submit).status()).toBe(200);
     // The viewer is a repo owner and their LGTM was the only one needed, so
-    // the review can land and the primary becomes Land; withdrawing sits on
-    // the viewer's own row in the status popover.
+    // the review can land and the primary becomes Land; withdrawing sits in
+    // the stack menu beside it.
     await expect(page.locator('[data-action="land"]')).toBeVisible();
     await expect(lgtmRows).toHaveCount(1);
     await expect(mainPane).toHaveClass(/\bhas-lgtm\b/);
@@ -111,9 +111,8 @@ test.describe("review viewer + ActionPanel", () => {
     const withdraw = page.waitForResponse(
       (r) => r.url().includes("/lgtms/withdraw") && r.request().method() === "POST",
     );
-    await page.getByTestId("status-trigger").click();
-    await expect(page.getByTestId("status-popover")).toBeVisible();
-    await page.locator('[data-action="withdraw-lgtm"]').click();
+    await page.getByTestId("stack-menu-trigger").click();
+    await page.locator('[data-action="lgtm-withdraw"]').click();
     expect((await withdraw).status()).toBe(200);
     await expect(page.locator('[data-action="lgtm"]')).toBeVisible();
     await expect(lgtmRows).toHaveCount(0);

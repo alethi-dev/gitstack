@@ -259,6 +259,19 @@ describe("lane CI status", () => {
     expect(s.checks.missingWord).toBe("not run");
   });
 
+  it("a draft lane keeps its CI approval headline", () => {
+    const draft = (caps: Capabilities) =>
+      reviewStatus(
+        { ...laneAgg(caps, notRun), ready: false, ready_through: "" } as AggregateReview,
+        caps,
+        "R5",
+      );
+    expect(draft(contributor()).headline).toBe("Waiting on maintainer");
+    expect(draft(maintainer({ can_approve_ci: true, lane_starts_ci: true })).headline).toBe(
+      "CI not approved",
+    );
+  });
+
   it("approved and running: the checks as usual, and who approved", () => {
     for (const caps of [maintainer(), contributor()]) {
       const s = status({ ...caps, ci_approval: approvedBy(2) }, running);

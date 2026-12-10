@@ -576,6 +576,41 @@
   .page-review .rv-pop .rv-person .handle {
     white-space: nowrap;
   }
+  /* The line after the reviewers that asks LGTM holders to look at the
+     latest patch: quiet text with its icon, lined up with the handles. */
+  .page-review .rv-ask {
+    padding: 4px 14px 6px 45px;
+  }
+  .page-review .rv-sp-detail .rv-ask {
+    padding: 4px 0 2px 31px;
+  }
+  .page-review .rv-quiet-act {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-console-blue);
+    font-family: var(--font-sans);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .page-review .rv-quiet-act:hover {
+    text-decoration: underline;
+  }
+  .page-review .rv-quiet-act:focus-visible {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: 2px;
+  }
+  .page-review .rv-quiet-act:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .page-review .rv-quiet-ico {
+    width: 12px;
+    height: 12px;
+  }
   /* The status popover: the verdict, pinned; under it, scrolling, a row for
      each thing the land waits on (a name and a dim key on one line, opening
      in place to what it says more), the warnings, and the fine line, which

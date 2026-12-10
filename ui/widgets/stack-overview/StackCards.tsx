@@ -86,15 +86,7 @@ function Card(props: {
     const a = agg();
     return a ? reviewStatus(a, a.capabilities, props.reviewId) : null;
   };
-  const people = () => {
-    const a = agg();
-    return signalPeople(
-      a?.reviewers ?? [],
-      (a?.lgtms ?? []).filter((l) => l.status === "active" && !l.withdrawn),
-      a?.re_review_requests ?? [],
-      a?.approval?.self_approved ?? [],
-    );
-  };
+  const people = () => signalPeople(agg());
   createEffect(() => {
     const s = status();
     if (s && row) stampChip(row, s.chip);
@@ -103,7 +95,7 @@ function Card(props: {
     <Show when={status()}>
       {(s) => (
         <Portal mount={slot}>
-          <LandGates status={s()} people={people()} personAction={() => null} busy={false} />
+          <LandGates status={s()} people={people()} busy={false} />
         </Portal>
       )}
     </Show>
