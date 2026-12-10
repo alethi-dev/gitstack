@@ -272,8 +272,9 @@ func TestReviewViewerE2E(t *testing.T) {
 	// acme/people, for review-reviewers.spec.ts: wren wrote its solo-1
 	// review and co-owns the repo, so she may add and remove its
 	// reviewers; rhea, its reviewer already, may write, so she may only
-	// add; pia owns the repo; rory may only read it.
-	people := reviewfixture.BuildMany(t, root, "people", 1)
+	// add; pia owns the repo; rory may only read it. Its two-review stack
+	// is for the picker's "This review | Whole stack".
+	people := reviewfixture.BuildMany(t, root, "people", 2)
 	piaULID, roryULID := "01HZ"+strings.Repeat("P", 22), "01HZ"+strings.Repeat("Y", 22)
 	mustAdd(t, usrs, users.User{ULID: piaULID, Handle: "pia", DisplayName: "Pia"})
 	mustAdd(t, usrs, users.User{ULID: roryULID, Handle: "rory", DisplayName: "Rory"})
@@ -490,6 +491,7 @@ func TestReviewViewerE2E(t *testing.T) {
 		"TEST_LIVE_GRANTED_REPO="+liveShared.Namespace+"/"+liveShared.Name,
 		"TEST_PEOPLE_REPO="+peopleRec.Namespace+"/"+peopleRec.Name,
 		"TEST_PEOPLE_REVIEW="+people.Solos[0],
+		"TEST_PEOPLE_STACK_REVIEW="+people.Stack[1],
 		"TEST_PEOPLE_AUTHOR_SESSION="+peopleCookies["author"],
 		"TEST_PEOPLE_WRITER_SESSION="+peopleCookies["writer"],
 		"TEST_PEOPLE_READER_SESSION="+peopleCookies["reader"],
