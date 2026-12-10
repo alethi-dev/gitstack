@@ -131,6 +131,8 @@ export interface StatusRow {
   detail: string;
   source: PolicySource | null;
   always?: boolean;
+  // groups: who an LGTM need asks LGTMs of (PolicyNeed.groups).
+  groups?: string[];
   sev?: string;
   dismissed?: boolean;
   meta?: string;
@@ -857,6 +859,7 @@ export function needRow(n: PolicyNeed, kind: "need" | "warn"): StatusRow {
     detail,
     source: n.source ?? null,
     always: n.always,
+    groups: n.groups,
   };
 }
 

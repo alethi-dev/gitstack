@@ -2217,6 +2217,9 @@
           "review_id": "R1",
           "reviewer_states": [
             {
+              "groups": [
+                "owners"
+              ],
               "key": "\u003culid2\u003e",
               "kind": "person",
               "lgtm_client_kind": "human",
@@ -2431,6 +2434,9 @@
           "review_id": "R1",
           "reviewer_states": [
             {
+              "groups": [
+                "owners"
+              ],
               "key": "\u003culid2\u003e",
               "kind": "person",
               "lgtm_client_kind": "human",
@@ -3011,6 +3017,9 @@
           "review_id": "R1",
           "reviewer_states": [
             {
+              "groups": [
+                "owners"
+              ],
               "key": "\u003culid2\u003e",
               "kind": "person",
               "lgtm_client_kind": "human",
@@ -3390,6 +3399,9 @@
           "review_id": "R1",
           "reviewer_states": [
             {
+              "groups": [
+                "owners"
+              ],
               "key": "\u003culid2\u003e",
               "kind": "person",
               "lgtm_client_kind": "human",
@@ -3909,6 +3921,9 @@
           "review_id": "R1",
           "reviewer_states": [
             {
+              "groups": [
+                "owners"
+              ],
               "key": "\u003culid2\u003e",
               "kind": "person",
               "lgtm_client_kind": "human",
@@ -6262,6 +6277,9 @@
           "review_id": "R1",
           "reviewer_states": [
             {
+              "groups": [
+                "owners"
+              ],
               "key": "\u003culid2\u003e",
               "kind": "person",
               "lgtm_client_kind": "human",
@@ -7887,6 +7905,9 @@
             "lgtms_needed": 0,
             "needs": [
               {
+                "groups": [
+                  "owners"
+                ],
                 "name": "Needs an owner's LGTM",
                 "text": "needs an owner's LGTM"
               }
@@ -8215,6 +8236,9 @@
           "review_id": "R1",
           "reviewer_states": [
             {
+              "groups": [
+                "owners"
+              ],
               "key": "\u003culid5\u003e",
               "kind": "person",
               "lgtm_client_kind": "human",

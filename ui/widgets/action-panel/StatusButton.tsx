@@ -4,10 +4,19 @@
 // (status.ts decides them). The popover is toggled by the review-layout
 // popover controller, never by Solid, so a live re-render never stomps its
 // open state.
-import { For, Index, Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import {
+  For,
+  Index,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onMount,
+} from "solid-js";
 import type { JSX } from "solid-js";
 import type { CheckRow, PolicySource } from "../shared/api-types";
-import type { SignalPerson } from "./people";
+import { forNeed, type SignalPerson } from "./people";
 import type { ReadyState, Status, StatusRow, Tile, Tone } from "./status";
 import {
   CaretIcon,
@@ -612,6 +621,59 @@ export function StatusButton(props: LandGatesProps) {
   );
 }
 
+// Placement is where the popover lists the reviewers: lists[i] under
+// need row i (null for a row that lists no one by group), rest under the
+// generic LGTM need (row generic, -1 for none: above the fine line), and
+// the row (-1: with rest) that has Ask again, Request owners and Edit.
+interface Placement {
+  lists: (SignalPerson[] | null)[];
+  rest: SignalPerson[];
+  generic: number;
+  askAt: number;
+  ownersAt: number;
+  editAt: number;
+}
+
+// place lists each LGTM need's own people under it: a need that names
+// groups gets those groups and their members, and everyone else goes
+// under the first LGTM need that names none (a reviewers() wait, a count
+// of LGTMs anyone can give), else above the fine line. Ask again goes
+// with the list holding an outdated LGTM, Request owners with the need
+// that asks the owners, and Edit on the generic need, else the first
+// group need.
+function place(
+  rows: StatusRow[],
+  people: SignalPerson[],
+  ask: boolean,
+  owners: boolean,
+): Placement {
+  const isLGTM = (r: StatusRow) => r.kind === "need" && r.id !== "stack";
+  const { lists, rest } = forNeed(
+    people,
+    rows.map((r) => (isLGTM(r) ? r.groups : undefined)),
+  );
+  const generic = rows.findIndex((r) => isLGTM(r) && !(r.groups && r.groups.length > 0));
+  const firstGroup = lists.findIndex((l) => l !== null);
+  const restAt = generic;
+  const holding = (pred: (p: SignalPerson) => boolean) => {
+    const i = lists.findIndex((l) => !!l && l.some(pred));
+    return i >= 0 ? i : rest.some(pred) || firstGroup < 0 ? restAt : firstGroup;
+  };
+  return {
+    lists: lists.map((l, i) => (i === generic ? rest : l)),
+    rest,
+    generic,
+    askAt: ask ? holding((p) => p.state === "rereview") : -2,
+    ownersAt: owners
+      ? (() => {
+          const i = rows.findIndex((r) => isLGTM(r) && !!r.groups?.includes("owners"));
+          return i >= 0 ? i : restAt;
+        })()
+      : -2,
+    editAt: generic >= 0 ? generic : firstGroup,
+  };
+}
+
 // LandGates reads the land gates out: it leads with the verdict, then one
 // row for each thing the land waits on (the stack's blocker, what
 // policy.star blocks, the LGTMs it lacks, the required checks while they are
@@ -631,19 +693,27 @@ export function LandGates(props: LandGatesProps) {
   const [opened, setOpened] = createSignal<Record<string, boolean>>({});
   const isOpen = (id: string) => opened()[id] === true;
   const toggle = (id: string) => setOpened((o) => ({ ...o, [id]: !o[id] }));
-  // The people show once: under the first LGTM need, else above the fine
-  // line.
-  const lgtmRow = () => s().rows.findIndex((r) => r.kind === "need" && r.id !== "stack");
+  // Who shows where: under an LGTM need that names groups, those groups
+  // and their members; everyone else under the first LGTM need that names
+  // none, else above the fine line (place).
+  const placed = createMemo(() =>
+    place(s().rows, props.people, !!props.askAgain, !!props.requestOwners),
+  );
   // Add builder shows once, on the first check no builder can run.
   const firstBroken = () => s().rows.findIndex((r) => r.kind === "broken");
-  const people = () => (
+  const people = (at: number) => (
     <PeopleRows
-      people={props.people}
-      askAgain={props.askAgain}
-      requestOwners={props.requestOwners}
+      people={at < 0 ? placed().rest : (placed().lists[at] ?? [])}
+      askAgain={placed().askAt === at ? props.askAgain : null}
+      requestOwners={placed().ownersAt === at && props.requestOwners}
       busy={props.busy}
     />
   );
+  // A row lists people when it has some, or a line to show after them.
+  const listsAt = (i: number) =>
+    (placed().lists[i] ?? []).length > 0 ||
+    (placed().askAt === i && !!props.askAgain) ||
+    (placed().ownersAt === i && !!props.requestOwners);
   // Edit, on the row that lists the reviewers.
   const editButton = () => (
     <button
@@ -745,11 +815,7 @@ export function LandGates(props: LandGatesProps) {
                     row={r()}
                     open={isOpen(r().id)}
                     toggle={() => toggle(r().id)}
-                    people={
-                      i === lgtmRow() && (props.people.length > 0 || props.requestOwners)
-                        ? people
-                        : undefined
-                    }
+                    people={listsAt(i) ? () => people(i) : undefined}
                     sourceURL={props.sourceURL}
                     action={
                       r().kind === "broken" && i === firstBroken() && props.addBuilderURL ? (
@@ -760,7 +826,7 @@ export function LandGates(props: LandGatesProps) {
                         >
                           Add builder
                         </a>
-                      ) : i === lgtmRow() && props.editReviewers ? (
+                      ) : i === placed().editAt && props.editReviewers ? (
                         editButton()
                       ) : undefined
                     }
@@ -816,10 +882,18 @@ export function LandGates(props: LandGatesProps) {
               </Show>
             </div>
           </Show>
-          <Show when={lgtmRow() < 0 && (props.people.length > 0 || props.editReviewers)}>
+          <Show
+            when={
+              placed().generic < 0 &&
+              (placed().rest.length > 0 ||
+                (placed().editAt < 0 && props.editReviewers) ||
+                (placed().askAt < 0 && !!props.askAgain) ||
+                (placed().ownersAt < 0 && props.requestOwners))
+            }
+          >
             <div class="rv-sp-people">
-              {people()}
-              <Show when={props.editReviewers}>
+              {people(-1)}
+              <Show when={props.editReviewers && placed().editAt < 0}>
                 <div class="rv-ask">
                   <button
                     type="button"
@@ -829,7 +903,7 @@ export function LandGates(props: LandGatesProps) {
                     data-testid="edit-reviewers"
                   >
                     <EditIcon />
-                    {props.people.length > 0 ? "Edit reviewers" : "Add reviewers"}
+                    {placed().rest.length > 0 ? "Edit reviewers" : "Add reviewers"}
                   </button>
                 </div>
               </Show>

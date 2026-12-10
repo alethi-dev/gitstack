@@ -141,9 +141,12 @@ holding an LGTM in `reviewer_states`, each with `key`, `kind` (`person` or
 `group`), `person` or `group` (`{key, name, size}`), `requested`, `state`
 (`approved`, `outdated`, `commented`, `waiting`, `cannot_approve`),
 `lgtm_patchset` and `lgtm_client_kind`, `open_threads`, `source` (`github`
-or `gitstack`), `override` (`add`, `remove` or absent) and, for a met
-group, `met_by`. `policy_reviewers` says the review's policy.star returns
-`reviewers()`.
+or `gitstack`), `override` (`add`, `remove` or absent), for a met
+group `met_by`, and for a person `groups`: the groups they are in among
+those the review may request (`owners` and the policy.star's named
+groups). An LGTM need in `approval.needs` names the groups it asks LGTMs
+of in `groups`, so a page can list who could meet it. `policy_reviewers`
+says the review's policy.star returns `reviewers()`.
 
 `PUT /api/v1/me/reviewer-scope` `{"scope": "stack" | "review"}` keeps the
 scope the caller last picked, and `GET /api/v1/me` returns it as

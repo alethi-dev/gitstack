@@ -336,6 +336,7 @@ describe("StatusButton, the landing policy's rows", () => {
       detail: "No LGTM yet",
       requested: true,
       struck: false,
+      groups: [],
     };
     const pop = show(blocked([key, lgtm]), blockedCaps, [dev3]);
     expect(pop.querySelectorAll(".rv-person")).toHaveLength(1);
@@ -356,6 +357,7 @@ describe("StatusButton, the landing policy's rows", () => {
       detail: "No LGTM yet",
       requested: true,
       struck: false,
+      groups: [],
     };
     let pop = show(blocked([key, lgtm]), blockedCaps, [dev3], true);
     const edits = pop.querySelectorAll('[data-testid="edit-reviewers"]');
@@ -386,6 +388,7 @@ describe("StatusButton, the landing policy's rows", () => {
       detail: "Any 1 of 3 people in security",
       requested: true,
       struck: false,
+      groups: [],
     };
     const pop = show(blocked([key, lgtm]), blockedCaps, [sec], true, true);
     const av = pop.querySelector(".rv-person .avatar.is-group");
@@ -400,6 +403,54 @@ describe("StatusButton, the landing policy's rows", () => {
         '[data-testid="request-owners"]',
       ),
     ).toBeNull();
+  });
+
+  it("lists under a group's LGTM need only who can meet it", () => {
+    const person = (label: string, groups: string[], group = false): SignalPerson => ({
+      key: group ? `policy:${label}` : label,
+      label,
+      initial: label.slice(0, 1).toUpperCase(),
+      avatarUrl: "",
+      group,
+      state: "none",
+      stateLabel: "waiting",
+      detail: "",
+      requested: true,
+      struck: false,
+      groups,
+    });
+    const people = [
+      person("dev2", []),
+      person("eve", ["platform", "security"]),
+      person("security", ["security"], true),
+    ];
+    const handles = (el: Element | null | undefined) =>
+      [...(el?.querySelectorAll(".rv-person .handle") ?? [])].map((h) => h.textContent);
+    const sec: PolicyNeed = {
+      text: "needs an LGTM (security)",
+      name: "Needs an LGTM",
+      key: "security",
+      groups: ["security"],
+    };
+    const waiting: PolicyNeed = {
+      text: "waiting on dev2",
+      name: "Waiting on reviewers",
+      key: "dev2",
+    };
+
+    // A group need and a need anyone meets: each lists its own people.
+    let pop = show(blocked([sec, waiting]), blockedCaps, people, true);
+    expect(handles(rows(pop)[0])).toEqual(["eve", "security"]);
+    expect(handles(rows(pop)[1])).toEqual(["dev2"]);
+    expect(pop.querySelectorAll('[data-testid="edit-reviewers"]')).toHaveLength(1);
+    expect(rows(pop)[1].querySelector('[data-testid="edit-reviewers"]')).not.toBeNull();
+
+    // The group need alone: everyone else lists above the fine line.
+    pop = show(blocked([sec]), blockedCaps, people, true);
+    expect(handles(rows(pop)[0])).toEqual(["eve", "security"]);
+    expect(handles(pop.querySelector(".rv-sp-people"))).toEqual(["dev2"]);
+    expect(rows(pop)[0].querySelector('[data-testid="edit-reviewers"]')).not.toBeNull();
+    expect(pop.querySelectorAll('[data-testid="edit-reviewers"]')).toHaveLength(1);
   });
 
   it("lists each warning as a row with a warning icon", () => {

@@ -1237,7 +1237,10 @@
         "requested": true,
         "state": "waiting",
         "open_threads": 0,
-        "source": "gitstack"
+        "source": "gitstack",
+        "groups": [
+          "owners"
+        ]
       }
     ],
     "policy_reviewers": false,

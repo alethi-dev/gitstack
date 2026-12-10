@@ -319,7 +319,7 @@ func (s ApprovalStatus) needs() []Need {
 		return out
 	}
 	if s.OwnerLGTMNeeded {
-		out = append(out, Need{Text: "needs an owner's LGTM"})
+		out = append(out, Need{Text: "needs an owner's LGTM", Groups: []string{policyscript.GroupOwners}})
 	}
 	return out
 }
@@ -369,6 +369,10 @@ type Need struct {
 	Source *Source `json:"source,omitempty"`
 	Block  bool    `json:"block,omitempty"`
 	Always bool    `json:"always,omitempty"`
+	// Groups names the groups an LGTM need asks LGTMs of ("owners", a
+	// policy group's name), so a page can list who could meet it; empty
+	// for a need anyone who can approve meets.
+	Groups []string `json:"groups,omitempty"`
 }
 
 // Source is the line of a policy.star a failure points at.

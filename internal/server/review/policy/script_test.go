@@ -156,7 +156,7 @@ func TestScriptNeeds(t *testing.T) {
 		{"two blocks and an LGTM need another covers", `lgtms(1), block("one"), lgtms(1, by = HUMANS, reason = "agent change"), block("two")`,
 			[]Need{{Text: "one", Name: "One", Block: true}, {Text: "two", Name: "Two", Block: true}, {Text: "needs an LGTM (agent change)", Name: "Needs an LGTM", Key: "agent change"}}},
 		{"an owner's LGTM covers anyone's", `lgtms(1), lgtms(1, by = OWNERS)`,
-			[]Need{{Text: "needs an owner's LGTM", Name: "Needs an owner's LGTM"}}},
+			[]Need{{Text: "needs an owner's LGTM", Name: "Needs an owner's LGTM", Groups: []string{"owners"}}}},
 		{"two from anyone is more than one from a person", `lgtms(2), lgtms(1, by = HUMANS, reason = "agent change")`,
 			[]Need{{Text: "needs 2 more LGTMs (0 of 2)", Name: "Needs 2 more LGTMs", Key: "0 of 2"}, {Text: "needs an LGTM (agent change)", Name: "Needs an LGTM", Key: "agent change"}}},
 		{"a need with a reason stays", `lgtms(1, reason = "release"), lgtms(1, by = HUMANS)`,
@@ -253,10 +253,10 @@ func TestScriptListsAtMostTwenty(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			st := ApprovalStatus{Code: CodePolicyBlocked, Script: true, Unmet: unmet(tt.blocks, tt.lgtms)}
 			got := st.Needs()
-			if len(got) != maxListed || got[maxListed-1] != tt.last {
+			if len(got) != maxListed || !reflect.DeepEqual(got[maxListed-1], tt.last) {
 				t.Fatalf("Needs = %d lines ending %+v; want %d ending %+v", len(got), got[len(got)-1], maxListed, tt.last)
 			}
-			if got[0] != (Need{Text: "block 0", Name: "Block 0", Block: true}) {
+			if !reflect.DeepEqual(got[0], Need{Text: "block 0", Name: "Block 0", Block: true}) {
 				t.Fatalf("first need = %+v", got[0])
 			}
 		})
@@ -572,5 +572,32 @@ func TestRequiredChecksAndSignedPath(t *testing.T) {
 	}
 	if RequiredChecks(policyscript.Result{}) != nil || SignedPath(policyscript.Result{}) != "" {
 		t.Error("an empty result asks for checks or an agreement")
+	}
+}
+
+// TestNeedGroups: an LGTM need names the owners and named groups it asks
+// LGTMs of, and the owner rule names the owners; a need any approver can
+// meet, and a block, name none.
+func TestNeedGroups(t *testing.T) {
+	sec := policyscript.Group{Name: "security", Handles: []string{"eve"}}
+	owners := policyscript.Group{Builtin: policyscript.GroupOwners}
+	writers := policyscript.Group{Builtin: policyscript.GroupWriters}
+	for _, tt := range []struct {
+		name string
+		u    UnmetRequirement
+		want []string
+	}{
+		{"named group", UnmetRequirement{Code: CodeNoLGTM, Requirement: &policyscript.Requirement{Kind: policyscript.KindLGTMs, N: 1, By: []policyscript.Group{sec}}}, []string{"security"}},
+		{"owners and a group", UnmetRequirement{Code: CodeNoLGTM, Requirement: &policyscript.Requirement{Kind: policyscript.KindLGTMs, N: 1, By: []policyscript.Group{owners, sec}}}, []string{"owners", "security"}},
+		{"writers", UnmetRequirement{Code: CodeNoLGTM, Requirement: &policyscript.Requirement{Kind: policyscript.KindLGTMs, N: 1, By: []policyscript.Group{writers}}}, nil},
+		{"owner rule", UnmetRequirement{Code: CodeOwnersApproval}, []string{"owners"}},
+		{"block", UnmetRequirement{Code: CodePolicyBlocked, Requirement: &policyscript.Requirement{Kind: policyscript.KindBlock, Message: "no"}}, nil},
+	} {
+		if got := tt.u.asNeed().Groups; !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%s: Groups = %v; want %v", tt.name, got, tt.want)
+		}
+	}
+	if got := (ApprovalStatus{Code: CodeOwnersApproval, OwnerLGTMNeeded: true}).needs(); len(got) != 1 || !reflect.DeepEqual(got[0].Groups, []string{"owners"}) {
+		t.Errorf("policy.toml owner need = %+v; want the owners", got)
 	}
 }

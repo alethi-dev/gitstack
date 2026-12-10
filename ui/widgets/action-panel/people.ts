@@ -37,6 +37,26 @@ export interface SignalPerson {
   requested: boolean;
   // struck: their LGTM would not count, so the handle is struck through.
   struck: boolean;
+  // groups: the groups a person is in among those the review may request;
+  // a group's own name for a group.
+  groups: string[];
+}
+
+// forNeed splits people by the LGTM need they could meet: each need that
+// names groups lists those groups and their members, in order; rest is
+// everyone no such need lists.
+export function forNeed(
+  people: SignalPerson[],
+  needs: (string[] | undefined)[],
+): { lists: (SignalPerson[] | null)[]; rest: SignalPerson[] } {
+  const shown = new Set<string>();
+  const lists = needs.map((groups) => {
+    if (!groups || groups.length === 0) return null;
+    const list = people.filter((p) => p.groups.some((g) => groups.includes(g)));
+    for (const p of list) shown.add(p.key);
+    return list;
+  });
+  return { lists, rest: people.filter((p) => !shown.has(p.key)) };
 }
 
 // The patchset kinds that withdraw a review's LGTMs (store.ResetsLGTMs):
@@ -151,6 +171,7 @@ function signalPerson(
     detail,
     requested: st.requested,
     struck,
+    groups: group ? [label] : (st.groups ?? []),
   };
 }
 

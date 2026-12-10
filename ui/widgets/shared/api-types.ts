@@ -140,6 +140,9 @@ export interface ReviewerState {
   override?: "add" | "remove";
   /** The member whose LGTM met a group request. */
   met_by?: Identity;
+  /** A person's groups among those the review may request ("owners", a
+   * policy group's name). */
+  groups?: string[];
 }
 
 export interface ReReviewRequest {
@@ -191,6 +194,9 @@ export interface PolicyNeed {
   block?: boolean;
   // always: always(r) asked for it, so no check result can reach it.
   always?: boolean;
+  // groups: the groups an LGTM need asks LGTMs of ("owners", a policy
+  // group's name); empty when anyone who can approve meets it.
+  groups?: string[];
 }
 
 // PolicySource is the policy.star line a script error points at (policy.Source).

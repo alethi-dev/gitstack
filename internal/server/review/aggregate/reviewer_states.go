@@ -61,6 +61,10 @@ type ReviewerState struct {
 	Override string `json:"override,omitempty"`
 	// MetBy is the member whose LGTM met a group request.
 	MetBy *Identity `json:"met_by,omitempty"`
+	// Groups names the groups a person is in among those the review may
+	// request (the owners, its policy.star's named groups), so a page can
+	// list them under the LGTM need of a group they could meet.
+	Groups []string `json:"groups,omitempty"`
 }
 
 // ReviewerGroup names a group in the API: its key, its name, and how many
@@ -96,11 +100,20 @@ func reviewerStates(ctx context.Context, deps Deps, rec *registry.Repo, orgMembe
 	canApprove := func(u string) bool {
 		return u != "" && !slices.Contains(authors, u) && reviewpolicy.ApproverRole(rec, orgMembers, u) != ""
 	}
+	gin := reviewpolicy.GroupsInput{Repo: rec, OrgMembers: orgMembers, Resolve: resolve, Groups: groups}
+	memberOf := map[string][]string{}
+	for _, g := range reviewpolicy.ReviewerGroups(gin) {
+		for _, u := range g.Members {
+			if !slices.Contains(memberOf[u], g.Name) {
+				memberOf[u] = append(memberOf[u], g.Name)
+			}
+		}
+	}
 	seen := map[string]bool{}
 	person := func(key, u string, requested bool) ReviewerState {
 		id := resolveReviewer(ctx, deps, key)
 		st := ReviewerState{Key: key, Kind: "person", Person: &id, Requested: requested,
-			Source: "gitstack", Override: rev.ReviewerOverrides[key], OpenThreads: open[u]}
+			Source: "gitstack", Override: rev.ReviewerOverrides[key], OpenThreads: open[u], Groups: memberOf[u]}
 		if slices.Contains(rev.GitHubReviewerULIDs, key) {
 			st.Source = "github"
 		}
@@ -133,7 +146,6 @@ func reviewerStates(ctx context.Context, deps Deps, rec *registry.Repo, orgMembe
 		seen[key], seen[u] = true, true
 		out = append(out, person(key, u, true))
 	}
-	gin := reviewpolicy.GroupsInput{Repo: rec, OrgMembers: orgMembers, Resolve: resolve, Groups: groups}
 	for _, g := range reviewpolicy.GroupRequests(gin, rev, lgtms, authors) {
 		st := ReviewerState{Key: g.Key, Kind: "group", Requested: true, Source: "gitstack",
 			Group: &ReviewerGroup{Key: g.Key, Name: g.Name, Size: len(g.Members)}, Override: rev.ReviewerOverrides[g.Key]}

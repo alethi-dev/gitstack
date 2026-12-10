@@ -111,7 +111,33 @@ func (u UnmetRequirement) asNeed() Need {
 	n := u.named
 	n.Text, n.Block = u.Phrase, u.Code == CodePolicyBlocked
 	n.Always = u.Requirement != nil && u.Requirement.Always
+	n.Groups = u.groups()
 	return n
+}
+
+// groups are the groups u asks LGTMs of: an lgtms requirement's owners
+// and named groups, or the owners for the owner rule. A built-in group
+// any approver is in (WRITERS, HUMANS, AGENTS) names none.
+func (u UnmetRequirement) groups() []string {
+	if u.Requirement == nil {
+		if u.Code == CodeOwnersApproval {
+			return []string{policyscript.GroupOwners}
+		}
+		return nil
+	}
+	if u.Requirement.Kind != policyscript.KindLGTMs {
+		return nil
+	}
+	var out []string
+	for _, g := range u.Requirement.By {
+		switch {
+		case g.Builtin == policyscript.GroupOwners:
+			out = append(out, policyscript.GroupOwners)
+		case g.Builtin == "" && g.Name != "":
+			out = append(out, g.Name)
+		}
+	}
+	return out
 }
 
 // selfCheck is the unmet requirement of a review whose own policy.star
