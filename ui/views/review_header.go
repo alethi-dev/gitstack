@@ -340,37 +340,73 @@ func reviewerOptionLabel(e ReviewerEntry) string {
 }
 
 // reviewerOptionID is a picker row's element id, for
-// aria-activedescendant.
+// aria-activedescendant: the reviewer key with anything but letters and
+// digits made a dash, as the script makes it (optionID).
 func reviewerOptionID(e ReviewerEntry) string {
-	return "rv-rp-opt-" + e.Person.ULID
+	b := []byte(e.Key)
+	for i, c := range b {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+			b[i] = '-'
+		}
+	}
+	return "rv-rp-opt-" + string(b)
 }
 
-// reviewerLockReason says why a requested reviewer's row is locked for
-// this viewer, "" when they may remove them.
-func reviewerLockReason(edit *ReviewersEdit, e ReviewerEntry) string {
-	if edit == nil || edit.CanRemove || !e.Requested {
+// reviewerSubline is what a picker row shows after the name: a person's
+// display name when it says more, or a group's size.
+func reviewerSubline(e ReviewerEntry) string {
+	if e.Group {
+		if e.GroupSize == 1 {
+			return "1 person"
+		}
+		if e.GroupSize > 0 {
+			return itoa(e.GroupSize) + " people"
+		}
 		return ""
 	}
-	return "Only a repo admin can remove a reviewer"
+	return reviewerDisplayName(e.Person)
+}
+
+// reviewerPickerRequested is the picker's Requested section: the
+// requested entries, then who the stack's list names and this review
+// leaves out ("not here", unchecked).
+func reviewerPickerRequested(entries []ReviewerEntry, e *ReviewersEdit) []ReviewerEntry {
+	out := reviewerEntriesWhere(entries, true)
+	if e != nil {
+		out = append(out, e.NotHere...)
+	}
+	return out
+}
+
+// reviewerRequestedCount is how many of entries are requested.
+func reviewerRequestedCount(entries []ReviewerEntry) int {
+	n := 0
+	for _, e := range entries {
+		if e.Requested {
+			n++
+		}
+	}
+	return n
 }
 
 // reviewerEntriesWhere filters entries by whether they were requested.
 func reviewerEntriesWhere(entries []ReviewerEntry, requested bool) []ReviewerEntry {
 	var out []ReviewerEntry
 	for _, e := range entries {
-		if e.Requested == requested && e.Person.ULID != "" {
+		if e.Requested == requested && e.Key != "" {
 			out = append(out, e)
 		}
 	}
 	return out
 }
 
-// reviewersSuggestedJSON is the picker's suggestions for its script.
-func reviewersSuggestedJSON(edit *ReviewersEdit) string {
-	if edit == nil || len(edit.Suggested) == 0 {
+// reviewersNeedsJSON is the policy's unmet requirements for the
+// picker's script, which offers the groups they name.
+func reviewersNeedsJSON(edit *ReviewersEdit) string {
+	if edit == nil || len(edit.Needs) == 0 {
 		return "[]"
 	}
-	b, err := json.Marshal(edit.Suggested)
+	b, err := json.Marshal(edit.Needs)
 	if err != nil {
 		return "[]"
 	}

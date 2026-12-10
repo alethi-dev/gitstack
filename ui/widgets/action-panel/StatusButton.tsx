@@ -151,8 +151,15 @@ function CheckRows(props: {
 
 // PersonAvatar is a popover row's avatar: the person's GitHub avatar inside
 // the state ring, or their initial when there is none or it fails to load.
-function PersonAvatar(props: { initial: string; avatarUrl: string }) {
+function PersonAvatar(props: { initial: string; avatarUrl: string; group?: boolean }) {
   const [broken, setBroken] = createSignal(false);
+  if (props.group) {
+    return (
+      <span class="avatar is-group" aria-hidden="true">
+        <GroupIcon />
+      </span>
+    );
+  }
   return (
     <span class="avatar" aria-hidden="true">
       <Show when={props.avatarUrl && !broken()} fallback={props.initial}>
@@ -188,7 +195,12 @@ function AlwaysTag() {
 // latest patch is one line after the list ("Ask sam again"), and the
 // reviewers are changed in the picker (Edit on the need row, or Edit
 // reviewers after the list when no need waits on them).
-function PeopleRows(props: { people: SignalPerson[]; askAgain?: AskAgain | null; busy: boolean }) {
+function PeopleRows(props: {
+  people: SignalPerson[];
+  askAgain?: AskAgain | null;
+  requestOwners?: boolean;
+  busy: boolean;
+}) {
   return (
     <>
       <For each={props.people}>
@@ -199,7 +211,7 @@ function PeopleRows(props: { people: SignalPerson[]; askAgain?: AskAgain | null;
             title={p.detail}
             aria-label={`${p.label}, ${p.stateLabel}, ${p.detail}`}
           >
-            <PersonAvatar initial={p.initial} avatarUrl={p.avatarUrl} />
+            <PersonAvatar initial={p.initial} avatarUrl={p.avatarUrl} group={p.group} />
             <span class="handle" classList={{ "is-struck": p.struck }}>
               {p.label}
             </span>
@@ -224,7 +236,43 @@ function PeopleRows(props: { people: SignalPerson[]; askAgain?: AskAgain | null;
           </div>
         )}
       </Show>
+      <Show when={props.requestOwners}>
+        <div class="rv-ask">
+          <button
+            type="button"
+            class="rv-quiet-act"
+            data-rv-reviewers-request="owners"
+            data-popover-close
+            data-testid="request-owners"
+            disabled={props.busy}
+          >
+            <GroupIcon />
+            Request owners
+          </button>
+        </div>
+      </Show>
     </>
+  );
+}
+
+// GroupIcon is a reviewer group: two people, one behind the other.
+function GroupIcon() {
+  return (
+    <svg
+      class="rv-quiet-ico"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="6" cy="5.5" r="2.25" />
+      <path d="M2 13.25c.4-2.4 2-3.75 4-3.75s3.6 1.35 4 3.75" />
+      <circle cx="11.25" cy="5" r="1.9" />
+      <path d="M11.75 9.4c1.6.25 2.75 1.55 3 3.85" />
+    </svg>
   );
 }
 
@@ -500,6 +548,10 @@ export interface LandGatesProps {
   // lists them carries Edit, which opens the meta row's picker
   // (/static/review-reviewers.js runs [data-rv-reviewers-open]).
   editReviewers?: boolean;
+  // requestOwners offers "Request owners" after the reviewers: the policy
+  // waits on an owner's LGTM and no one asked the owners
+  // (/static/review-reviewers.js runs [data-rv-reviewers-request]).
+  requestOwners?: boolean;
   // checksAction is the required checks row's action (Run checks), null
   // for none.
   checksAction?: PersonAction | null;
@@ -585,7 +637,12 @@ export function LandGates(props: LandGatesProps) {
   // Add builder shows once, on the first check no builder can run.
   const firstBroken = () => s().rows.findIndex((r) => r.kind === "broken");
   const people = () => (
-    <PeopleRows people={props.people} askAgain={props.askAgain} busy={props.busy} />
+    <PeopleRows
+      people={props.people}
+      askAgain={props.askAgain}
+      requestOwners={props.requestOwners}
+      busy={props.busy}
+    />
   );
   // Edit, on the row that lists the reviewers.
   const editButton = () => (
@@ -688,7 +745,11 @@ export function LandGates(props: LandGatesProps) {
                     row={r()}
                     open={isOpen(r().id)}
                     toggle={() => toggle(r().id)}
-                    people={i === lgtmRow() && props.people.length > 0 ? people : undefined}
+                    people={
+                      i === lgtmRow() && (props.people.length > 0 || props.requestOwners)
+                        ? people
+                        : undefined
+                    }
                     sourceURL={props.sourceURL}
                     action={
                       r().kind === "broken" && i === firstBroken() && props.addBuilderURL ? (

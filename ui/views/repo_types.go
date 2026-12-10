@@ -35,6 +35,10 @@ type OpenReviewRow struct {
 	// NeedsLGTM is set beside Approved for an open review that does not
 	// meet the approval policy yet; other pages leave it false.
 	NeedsLGTM bool
+	// LeftOff are the reviewer keys the review's own changes take off its
+	// stack's list (a "remove" override), sorted; the review page's
+	// picker lists them as "not here".
+	LeftOff []string
 }
 
 // BranchGroup is one branch's worth of open reviews on the repo home.

@@ -58,7 +58,7 @@ import {
 import { laneCIOf } from "./laneCI";
 import { reviewStatus as gateStatus, countWord, openStack } from "./status";
 import { followHeaderChip, stampChip } from "./headerChip";
-import { askAgain, identityLabel, signalPeople } from "./people";
+import { askAgain, identityLabel, ownersRequested, signalPeople } from "./people";
 import {
   mutations,
   type ApiError,
@@ -96,8 +96,6 @@ export interface ActionPanelProps {
   // canEditReviewers: the viewer may change the reviewers, so the status
   // popover's reviewers row offers Edit, which opens the meta row's picker.
   canEditReviewers?: boolean;
-  // cantApprove: the requested reviewers the policy would not count.
-  cantApprove?: string[];
   // landStackCount: this review plus the open reviews below it, the Land
   // label's count while the land is blocked (land_review_count is only set
   // when the server allows the land).
@@ -339,7 +337,13 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
       () => gates().chipWord,
     ),
   );
-  const people = () => signalPeople(agg(), props.cantApprove);
+  const people = () => signalPeople(agg());
+  // Request owners shows while the policy waits on an owner's LGTM that no
+  // request has asked for yet.
+  const requestOwners = () =>
+    props.canEditReviewers === true &&
+    agg()?.approval?.owner_lgtm_needed === true &&
+    !ownersRequested(agg());
   // The line after the reviewers that asks the people holding an LGTM on an
   // earlier patch to look at the latest one: one re-review request each.
   const askAgainLine = (): AskAgain | null => {
@@ -1599,6 +1603,7 @@ export function ActionPanel(props: ActionPanelProps & ActionPanelDeps) {
         people={people()}
         askAgain={askAgainLine()}
         editReviewers={props.canEditReviewers === true}
+        requestOwners={requestOwners()}
         checksAction={checksAction()}
         sourceURL={sourceURL}
         readyMove={caps().can_set_ready ? { repo: props.repo, reviewId: props.reviewId } : null}

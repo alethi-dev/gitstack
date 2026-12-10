@@ -332,51 +332,78 @@ type ReviewIdentityRow struct {
 	AvatarURL string
 }
 
-// ReviewerEntry is one person in a review's Reviewers list: who they are,
-// whether they were asked, and their state, which every list draws the
-// same way. State is the avatar ring (rv-person's data-state: "lgtm"
-// green, "rereview" amber, "none"), Word the one short word beside it
-// ("approved", "cleared", "commented", "waiting", "queued", "can't
-// approve") and Detail what the hover title adds ("LGTM on patch 3").
+// ReviewerEntry is one person or group in a review's Reviewers list: who
+// they are, whether they were asked, and their state, which every list
+// draws the same way. State is the avatar ring (rv-person's data-state:
+// "lgtm" green, "rereview" amber, "noted" or "none"), Word the one short
+// word beside it ("approved", "cleared", "commented", "waiting",
+// "queued", "can't approve") and Detail what the hover title adds ("LGTM
+// on patch 3").
 type ReviewerEntry struct {
+	// Key is the reviewer key the API takes: a user's ULID, or a group's
+	// key ("owners", "policy:<name>").
+	Key string
+	// Person is who they are; for a group, Person.Handle is its name and
+	// GroupSize how many people are in it.
 	Person    ReviewIdentityRow
+	Group     bool
+	GroupSize int
 	Requested bool
 	State     string
 	Word      string
 	Detail    string
-	// CantApprove: they cannot approve this review (no write access), so
-	// their handle is struck through.
+	// CantApprove: their LGTM would not count on this review, so their
+	// handle is struck through.
 	CantApprove bool
+	// GitHub: GitHub requested them on the pull request the review
+	// mirrors; the picker marks the row and locks it.
+	GitHub bool
+	// Tag is "only here" for someone this review adds apart from its
+	// stack's list, and "not here" for someone the stack's list names
+	// that this review leaves out (such an entry is not requested).
+	Tag string
+	// Lock says why the viewer may not take this requested entry off,
+	// "" when they may.
+	Lock string
 }
 
 // ReviewersEdit is what the meta row's reviewer picker
-// (/static/review-reviewers.js) sends to: POST API/reviewers adds a
-// reviewer, DELETE API/reviewers/{ulid} removes one, and GET Candidates
-// lists the people who can approve, whom it offers. The review's author is
-// left out of the offer (AuthorULID): their own LGTM never counts. Adding
-// needs write on the repo; removing is a repo owner's (CanRemove), so a
-// writer sees the reviewers already requested locked.
+// (/static/review-reviewers.js) works with. POST API/reviewers asks a
+// person or group, DELETE API/reviewers/{key} takes one off, each with a
+// scope ("stack" or "review"), and DELETE ResetAPI drops the review's
+// own changes. GET Candidates?review=ReviewID ranks who to offer; the
+// author is left out (AuthorULID).
 type ReviewersEdit struct {
 	API        string
 	Candidates string
+	ResetAPI   string
 	AuthorULID string
-	CanRemove  bool
+	// MeAPI is read for the viewer's remembered scope, and ScopeAPI
+	// remembers a new one.
+	MeAPI    string
+	ScopeAPI string
+	// RemoveLock says why the viewer may not take off a reviewer GitStack
+	// requested ("" when they may: a repo admin, or the author when the
+	// review's policy does not return reviewers()).
+	RemoveLock string
 	// ReviewID names the review in the picker's words ("Notified when R4
 	// is ready"); Draft says it is above its stack's ready line, so a
 	// person it asks reads "queued".
 	ReviewID string
 	Draft    bool
-	// Suggested are people worth asking who were not: they commented on
-	// this review or on another review of its stack. The picker offers the
-	// first three when the repo has too many people to list.
-	Suggested []ReviewerSuggestion
-}
-
-// ReviewerSuggestion is one person the picker suggests and why, in the
-// row's hover title ("Commented on R3").
-type ReviewerSuggestion struct {
-	ULID   string `json:"ulid"`
-	Reason string `json:"reason"`
+	// Scoped: the stack has more than one open review, so the picker
+	// offers "This review | Whole stack". Without it every change goes
+	// to DefaultScope: "stack", or "review" on a pull request's review.
+	Scoped       bool
+	DefaultScope string
+	// Needs are the policy's unmet requirements in words, which the
+	// picker reads for the groups to offer under "Needed by policy";
+	// OwnerNeeded says one of them asks for an owner's LGTM.
+	Needs       []string
+	OwnerNeeded bool
+	// NotHere are who the stack's list asks for and this review leaves
+	// out: listed unchecked under Requested, tagged "not here".
+	NotHere []ReviewerEntry
 }
 
 type ReviewLGTMRow struct {

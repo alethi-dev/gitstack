@@ -180,6 +180,7 @@ describe("StatusButton, the landing policy's rows", () => {
     caps: Record<string, unknown> = {},
     people: SignalPerson[] = [],
     editReviewers = false,
+    requestOwners = false,
   ) =>
     render(() => (
       <StatusButton
@@ -188,6 +189,7 @@ describe("StatusButton, the landing policy's rows", () => {
         sourceURL={(src) => `/o/r/blob/main/${src.path}#L${src.line}`}
         busy={false}
         editReviewers={editReviewers}
+        requestOwners={requestOwners}
       />
     )).container;
   const rows = (pop: Element) => [...pop.querySelectorAll('[data-testid="policy-needs"] > li')];
@@ -328,6 +330,7 @@ describe("StatusButton, the landing policy's rows", () => {
       label: "dev3",
       initial: "D",
       avatarUrl: "",
+      group: false,
       state: "none",
       stateLabel: "waiting",
       detail: "No LGTM yet",
@@ -347,6 +350,7 @@ describe("StatusButton, the landing policy's rows", () => {
       label: "dev3",
       initial: "D",
       avatarUrl: "",
+      group: false,
       state: "none",
       stateLabel: "waiting",
       detail: "No LGTM yet",
@@ -368,6 +372,34 @@ describe("StatusButton, the landing policy's rows", () => {
       show({}, {}, [], true).querySelector('[data-testid="edit-reviewers"]')?.textContent,
     ).toBe("Add reviewers");
     expect(show({}, {}, [dev3]).querySelector('[data-testid="edit-reviewers"]')).toBeNull();
+  });
+
+  it("draws a group with the group glyph and offers Request owners", () => {
+    const sec: SignalPerson = {
+      key: "policy:security",
+      label: "security",
+      initial: "S",
+      avatarUrl: "",
+      group: true,
+      state: "none",
+      stateLabel: "waiting",
+      detail: "Any 1 of 3 people in security",
+      requested: true,
+      struck: false,
+    };
+    const pop = show(blocked([key, lgtm]), blockedCaps, [sec], true, true);
+    const av = pop.querySelector(".rv-person .avatar.is-group");
+    expect(av?.querySelector("svg")).not.toBeNull();
+    expect(av?.textContent).toBe("");
+    const req = pop.querySelector('[data-testid="request-owners"]');
+    expect(req?.textContent).toBe("Request owners");
+    expect(req?.getAttribute("data-rv-reviewers-request")).toBe("owners");
+    expect(rows(pop)[1]).toContainElement(req as HTMLElement);
+    expect(
+      show(blocked([key, lgtm]), blockedCaps, [sec], true).querySelector(
+        '[data-testid="request-owners"]',
+      ),
+    ).toBeNull();
   });
 
   it("lists each warning as a row with a warning icon", () => {

@@ -1,9 +1,9 @@
-// The review's people as the review bar's status popover lists them: the
-// requested reviewers, then whoever approved unasked or had an LGTM a new
-// patch cleared, one row each with one state word. Mirrors
-// ui/server/review_reviewers.go (reviewerEntries), which draws the same
-// list in the meta row and the reviewer picker.
-import type { AggregateReview, Identity, LGTM } from "../shared/api-types";
+// The review's people and groups as the review bar's status popover lists
+// them: the server's reviewer states (aggregate.reviewer_states), one row
+// each with one state word. Mirrors ui/server/review_reviewers.go
+// (reviewerEntries), which draws the same list in the meta row and the
+// reviewer picker.
+import type { AggregateReview, Identity, ReviewerState } from "../shared/api-types";
 
 // identityLabel mirrors views.reviewIdentityLabel: handle, else name, else a
 // truncated ULID.
@@ -25,6 +25,9 @@ export interface SignalPerson {
   initial: string;
   // avatarUrl is the person's GitHub avatar, or "" when they have none.
   avatarUrl: string;
+  // group: a group request (the repo's owners, a policy group), drawn with
+  // the group glyph.
+  group: boolean;
   state: SignalState;
   // stateLabel is the one word beside the handle: approved, cleared,
   // commented, waiting, queued (a draft's), or can't approve.
@@ -32,7 +35,7 @@ export interface SignalPerson {
   // detail is what the row's hover title adds: "LGTM on patch 3".
   detail: string;
   requested: boolean;
-  // struck: they can't approve, so the handle is struck through.
+  // struck: their LGTM would not count, so the handle is struck through.
   struck: boolean;
 }
 
@@ -57,108 +60,108 @@ export function isDraft(agg: AggregateReview | undefined): boolean {
   );
 }
 
+// groupDetail is a waiting group's title: "Any 1 of 3 people in security".
+function groupDetail(name: string, size: number): string {
+  return `Any 1 of ${size === 1 ? "1 person" : `${size} people`} in ${name}`;
+}
+
 // signalPeople lists the review's reviewers with their state, in the
-// order the meta row shows them: requested reviewers as they were asked,
-// then the people who approved without being asked or whose LGTM a new
-// patch cleared.
-export function signalPeople(
-  agg: AggregateReview | undefined,
-  cantApprove: readonly string[] = [],
-): SignalPerson[] {
+// server's order: requested people as they were asked, then requested
+// groups, then whoever holds an LGTM unasked.
+export function signalPeople(agg: AggregateReview | undefined): SignalPerson[] {
   if (!agg) return [];
-  const cannot = new Set(cantApprove);
   const draft = isDraft(agg);
-  const lgtms = new Map<string, LGTM>();
-  for (const l of agg.lgtms ?? []) if (l.reviewer.ulid) lgtms.set(l.reviewer.ulid, l);
   const reReview = new Set((agg.re_review_requests ?? []).map((r) => r.addressee.ulid));
-  const commented = new Set<string>();
-  const openThreads = new Map<string, number>();
-  for (const c of agg.comments ?? []) {
-    commented.add(c.author.ulid);
-    if (!c.parent_id && !c.thread?.resolved && !c.hidden) {
-      openThreads.set(c.author.ulid, (openThreads.get(c.author.ulid) ?? 0) + 1);
-    }
-  }
   const selfApproved = new Set(agg.approval?.self_approved ?? []);
-
-  const entry = (id: Identity, requested: boolean): SignalPerson => {
-    const label = identityLabel(id);
-    const l = lgtms.get(id.ulid);
-    const active = !!l && l.status === "active" && !l.withdrawn;
-    const cleared = !!l && !active && l.client_kind === "system";
-    let state: SignalState = "none";
-    let word: string;
-    let detail: string;
-    let struck = false;
-    const cant = (!!l && !!l.non_member) || cannot.has(id.ulid);
-    if (active && cant) {
-      state = "noted";
-      word = "can't approve";
-      detail = `LGTM on patch ${l!.granted_at_patchset}, not counted`;
-      struck = true;
-    } else if (active) {
-      state = "lgtm";
-      word = "approved";
-      detail = `LGTM on patch ${l!.granted_at_patchset}`;
-      if (l!.client_kind === "agent") detail += " from an agent";
-      if (selfApproved.has(id.handle)) detail += " (self, agent-written)";
-    } else if (cant) {
-      word = "can't approve";
-      detail = "Can't approve this review";
-      struck = true;
-    } else if (cleared) {
-      state = "rereview";
-      word = "cleared";
-      detail = `LGTM on patch ${l!.granted_at_patchset}, ${clearedBy(agg, l!.granted_at_patchset)}`;
-    } else if (commented.has(id.ulid)) {
-      word = "commented";
-      const n = openThreads.get(id.ulid) ?? 0;
-      detail =
-        n === 0 ? "Commented, no LGTM" : `${n} open ${n === 1 ? "thread" : "threads"}, no LGTM`;
-    } else if (draft) {
-      word = "queued";
-      detail = `Notified when ${agg.review_id} is ready`;
-    } else {
-      word = "waiting";
-      detail = "No LGTM yet";
-    }
-    if (reReview.has(id.ulid)) detail += ", asked to look again";
-    if (!requested) detail += ", not requested";
-    return {
-      key: id.ulid || id.handle || id.name,
-      label,
-      initial: label.slice(0, 1).toUpperCase(),
-      avatarUrl: id.avatar_url,
-      state,
-      stateLabel: word,
-      detail,
-      requested,
-      struck,
-    };
-  };
-
   const out: SignalPerson[] = [];
-  const seen = new Set<string>();
-  for (const id of agg.reviewers ?? []) {
-    const key = id.ulid || id.handle || id.name;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(entry(id, true));
-  }
-  for (const l of agg.lgtms ?? []) {
-    const id = l.reviewer;
-    if (!id.ulid || seen.has(id.ulid) || id.bot) continue;
-    const active = l.status === "active" && !l.withdrawn;
-    if (!active && l.client_kind !== "system") continue;
-    seen.add(id.ulid);
-    out.push(entry(id, false));
+  for (const st of agg.reviewer_states ?? []) {
+    if (st.person?.bot) continue;
+    out.push(signalPerson(agg, st, draft, reReview, selfApproved));
   }
   return out;
 }
 
+function signalPerson(
+  agg: AggregateReview,
+  st: ReviewerState,
+  draft: boolean,
+  reReview: Set<string>,
+  selfApproved: Set<string>,
+): SignalPerson {
+  const group = st.kind === "group" && !!st.group;
+  const label = group ? st.group!.name : st.person ? identityLabel(st.person) : st.key;
+  const lgtm = `LGTM on patch ${st.lgtm_patchset ?? 0}`;
+  let state: SignalState = "none";
+  let word = "";
+  let detail = "";
+  let struck = false;
+  switch (st.state) {
+    case "approved":
+      state = "lgtm";
+      word = "approved";
+      detail = group && st.met_by ? `Met by ${identityLabel(st.met_by)}, ${lgtm}` : lgtm;
+      if (st.lgtm_client_kind === "agent") detail += " from an agent";
+      if (!group && selfApproved.has(label)) detail += " (self, agent-written)";
+      break;
+    case "cleared":
+      state = "rereview";
+      word = "cleared";
+      detail = `${lgtm}, ${clearedBy(agg, st.lgtm_patchset ?? 0)}`;
+      break;
+    case "cannot_approve":
+      word = "can't approve";
+      struck = true;
+      if (group) {
+        detail = `No one in ${label} can approve this review`;
+      } else if ((st.lgtm_patchset ?? 0) > 0 && st.lgtm_client_kind !== "system") {
+        state = "noted";
+        detail = `${lgtm}, not counted`;
+      } else {
+        detail = "Can't approve this review";
+      }
+      break;
+    case "commented": {
+      word = "commented";
+      const n = st.open_threads;
+      detail =
+        n === 0 ? "Commented, no LGTM" : `${n} open ${n === 1 ? "thread" : "threads"}, no LGTM`;
+      break;
+    }
+    default:
+      if (draft) {
+        word = "queued";
+        detail = `Notified when ${agg.review_id} is ready`;
+      } else {
+        word = "waiting";
+        detail = group ? groupDetail(label, st.group!.size) : "No LGTM yet";
+      }
+  }
+  if (st.source === "github" && st.requested) detail += ", requested on GitHub";
+  if (!group && st.person && reReview.has(st.person.ulid)) detail += ", asked to look again";
+  if (!st.requested) detail += ", not requested";
+  return {
+    key: st.key,
+    label,
+    initial: label.slice(0, 1).toUpperCase(),
+    avatarUrl: group ? "" : (st.person?.avatar_url ?? ""),
+    group,
+    state,
+    stateLabel: word,
+    detail,
+    requested: st.requested,
+    struck,
+  };
+}
+
+// ownersRequested says the review's reviewers include the repo's owners.
+export function ownersRequested(agg: AggregateReview | undefined): boolean {
+  return (agg?.reviewer_states ?? []).some((s) => s.key === "owners" && s.requested);
+}
+
 // askAgain are the people the author may ask to look at the latest patch:
-// those holding an LGTM on an earlier patch whom the server lets them ask
-// (re_review_eligible_addressees), and have not been asked since.
+// those holding an LGTM on an earlier patch, or whose LGTM a new patch
+// cleared, whom the server lets them ask (re_review_eligible_addressees)
+// and who have not been asked since.
 export function askAgain(
   agg: AggregateReview | undefined,
   eligible: Identity[],
@@ -168,12 +171,10 @@ export function askAgain(
   const asked = new Set((agg.re_review_requests ?? []).map((r) => r.addressee.ulid));
   const earlier = new Set(
     (agg.lgtms ?? [])
-      .filter(
-        (l) =>
-          l.status === "active" &&
-          !l.withdrawn &&
-          !l.non_member &&
-          l.granted_at_patchset < latestPatchset,
+      .filter((l) =>
+        l.status === "active" && !l.withdrawn
+          ? !l.non_member && l.granted_at_patchset < latestPatchset
+          : l.client_kind === "system",
       )
       .map((l) => l.reviewer.ulid),
   );

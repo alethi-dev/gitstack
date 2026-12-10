@@ -1,39 +1,95 @@
 package server
 
 import (
+	"context"
 	"net/url"
 	"strconv"
 
+	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
-	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/ui/views"
 )
 
+// Why a viewer may not take a reviewer off (ReviewersEdit.RemoveLock,
+// ReviewerEntry.Lock). The reviewers endpoint decides: a repo admin
+// removes anyone; the author removes unless the review's policy.star
+// returns reviewers(); nobody removes a reviewer GitHub requested.
+const (
+	lockGitHub       = "Requested on GitHub; remove it there"
+	lockPolicyAuthor = "This review's policy requires its reviewers; only a repo admin can remove them"
+	lockPolicy       = "Only a repo admin can remove a reviewer"
+	lockWriter       = "Only the author or a repo admin can remove a reviewer"
+)
+
 // reviewersEdit is the review page's reviewer picker for user, or nil when
-// they see the reviewers read-only. It follows the reviewer endpoints'
-// gates: adding needs write on the repo (POST .../reviewers), removing a
-// repo owner (DELETE .../reviewers/{ulid}). Only an open review of GitStack's
-// own is offered: a landed or abandoned review's reviewers are history, a
-// pull request's come from GitHub, and an archived repo takes no writes.
-func reviewersEdit(user *users.User, rec *registry.Repo, agg *aggregate.Aggregate) *views.ReviewersEdit {
+// they see the reviewers read-only. Adding takes write on the repo; only an
+// open review takes changes, and an archived repo none. openInStack counts
+// the stack's open reviews: with more than one the picker offers "This
+// review | Whole stack".
+func reviewersEdit(user *users.User, rec *registry.Repo, agg *aggregate.Aggregate, openInStack int) *views.ReviewersEdit {
 	if user == nil || rec == nil || agg == nil || rec.Archived() ||
-		agg.Status != "open" || agg.Capabilities.IsPRSynced || !authz.CanWrite(user, rec) {
+		agg.Status != store.StatusOpen || !authz.CanWrite(user, rec) {
 		return nil
 	}
 	repoAPI := "/api/v1/repos/" + url.PathEscape(rec.Namespace) + "/" + url.PathEscape(rec.Name)
-	return &views.ReviewersEdit{
-		API:        repoAPI + "/reviews/" + url.PathEscape(agg.ReviewID),
+	api := repoAPI + "/reviews/" + url.PathEscape(agg.ReviewID)
+	e := &views.ReviewersEdit{
+		API:        api,
 		Candidates: repoAPI + "/reviewer-candidates",
+		ResetAPI:   api + "/reviewer-overrides",
+		MeAPI:      "/api/v1/me",
+		ScopeAPI:   "/api/v1/me/reviewer-scope",
 		AuthorULID: agg.Author.ULID,
-		CanRemove:  authz.CanAdmin(user, rec),
+		RemoveLock: removeLock(user, rec, agg),
 		ReviewID:   agg.ReviewID,
 		Draft:      reviewIsDraft(agg),
-		Suggested:  reviewerSuggestions(agg),
+		Scoped:     openInStack > 1 && !agg.Capabilities.IsPRSynced,
 	}
+	e.DefaultScope = store.ScopeStack
+	if agg.Capabilities.IsPRSynced {
+		e.DefaultScope = store.ScopeReview
+	}
+	if a := agg.Approval; a != nil && !a.Approved {
+		e.OwnerNeeded = a.OwnerLGTMNeeded
+		for _, n := range a.Needs {
+			if !n.Block {
+				e.Needs = append(e.Needs, n.Text)
+			}
+		}
+	}
+	return e
+}
+
+// removeLock says why user may not take off a reviewer GitStack requested
+// on agg's review, "" when they may.
+func removeLock(user *users.User, rec *registry.Repo, agg *aggregate.Aggregate) string {
+	author := user.ULID == agg.Author.ULID
+	switch {
+	case authz.CanAdmin(user, rec):
+		return ""
+	case author && !agg.PolicyReviewers:
+		return ""
+	case author:
+		return lockPolicyAuthor
+	case agg.PolicyReviewers:
+		return lockPolicy
+	}
+	return lockWriter
+}
+
+// openStackReviews counts rows' open reviews.
+func openStackReviews(rows []views.OpenReviewRow) int {
+	n := 0
+	for _, r := range rows {
+		if r.Status == store.StatusOpen {
+			n++
+		}
+	}
+	return n
 }
 
 // reviewIsDraft reports whether an open review sits above its stack's
@@ -42,51 +98,26 @@ func reviewIsDraft(agg *aggregate.Aggregate) bool {
 	return agg.Status == store.StatusOpen && agg.StackReady != nil && !agg.Ready
 }
 
-// reviewApprovers is who can approve agg's review (reviewpolicy.Approvers),
-// or nil when the aggregate read no repo record and so cannot say.
-func reviewApprovers(rec *registry.Repo, agg *aggregate.Aggregate) map[string]bool {
-	if rec == nil || agg.OrgApprovers == nil {
-		return nil
-	}
-	out := map[string]bool{}
-	for _, u := range reviewpolicy.Approvers(rec, *agg.OrgApprovers) {
-		out[u] = true
-	}
-	return out
-}
-
-// reviewerEntries are the people a review's Reviewers lists, each with the
-// state every list draws (views.ReviewerEntry): the requested reviewers in
-// the order they were asked, then whoever approved without being asked or
-// had an LGTM a new patch cleared. approvers, when not nil, is who can
-// approve; a requested reviewer outside it reads "can't approve".
+// reviewerEntries are the people and groups a review's Reviewers lists,
+// in the order the server gives them (aggregate.ReviewerState): requested
+// people, requested groups, then whoever holds an LGTM unasked. Each gets
+// the word every list draws and the detail its hover title adds. edit,
+// when not nil, is the viewer's picker: requested entries carry why they
+// may not take them off.
 //
-// The words: an active LGTM is "approved"; one a later patch with new
-// content withdrew (a system withdrawal) is "cleared"; a requested
-// reviewer with neither who commented is "commented", else "waiting", or
-// "queued" on a draft, whose reviewers have not been notified.
-func reviewerEntries(agg *aggregate.Aggregate, approvers map[string]bool) []views.ReviewerEntry {
+// The words: an LGTM that counts is "approved"; one a later patch with new
+// content withdrew is "cleared"; a requested reviewer with neither who
+// commented is "commented", else "waiting", or "queued" on a draft, whose
+// reviewers have not been notified; someone whose LGTM would not count
+// "can't approve".
+func reviewerEntries(agg *aggregate.Aggregate, edit *views.ReviewersEdit) []views.ReviewerEntry {
 	if agg == nil {
 		return nil
 	}
 	draft := reviewIsDraft(agg)
-	lgtms := map[string]aggregate.LGTM{}
-	for _, l := range agg.LGTMs {
-		if l.Reviewer.ULID != "" {
-			lgtms[l.Reviewer.ULID] = l
-		}
-	}
 	reReview := map[string]bool{}
 	for _, rr := range agg.ReReviewRequests {
 		reReview[rr.Addressee.ULID] = true
-	}
-	commented := map[string]bool{}
-	openThreads := map[string]int{}
-	for _, c := range agg.Comments {
-		commented[c.Author.ULID] = true
-		if c.ParentID == "" && !c.Thread.Resolved && !c.Hidden {
-			openThreads[c.Author.ULID]++
-		}
 	}
 	selfApproved := map[string]bool{}
 	if agg.Approval != nil {
@@ -94,35 +125,56 @@ func reviewerEntries(agg *aggregate.Aggregate, approvers map[string]bool) []view
 			selfApproved[h] = true
 		}
 	}
-
-	entry := func(id aggregate.Identity, requested bool) views.ReviewerEntry {
-		e := views.ReviewerEntry{Person: reviewIdentityRow(id), Requested: requested, State: "none"}
-		l, has := lgtms[id.ULID]
-		active := has && l.Status == "active" && !l.Withdrawn
-		cleared := has && !active && l.ClientKind == "system"
-		cant := l.NonMember || (approvers != nil && id.ULID != "" && !approvers[id.ULID])
+	var out []views.ReviewerEntry
+	for _, st := range agg.ReviewerStates {
+		e := views.ReviewerEntry{Key: st.Key, Requested: st.Requested, State: "none", GitHub: st.Source == "github"}
+		group := st.Kind == "group" && st.Group != nil
+		name := ""
 		switch {
-		case active && cant:
-			e.State, e.Word, e.CantApprove = "noted", "can't approve", true
-			e.Detail = "LGTM on patch " + strconv.Itoa(l.GrantedAtPatchset) + ", not counted"
-		case active:
+		case group:
+			name = st.Group.Name
+			e.Group, e.GroupSize = true, st.Group.Size
+			e.Person = views.ReviewIdentityRow{Handle: name}
+		case st.Person != nil:
+			if st.Person.Bot {
+				continue
+			}
+			e.Person = reviewIdentityRow(*st.Person)
+			name = st.Person.Handle
+		default:
+			e.Person = views.ReviewIdentityRow{Handle: st.Key}
+		}
+		lgtm := "LGTM on patch " + strconv.Itoa(st.LGTMPatchset)
+		switch st.State {
+		case aggregate.ReviewerApproved:
 			e.State, e.Word = "lgtm", "approved"
-			e.Detail = "LGTM on patch " + strconv.Itoa(l.GrantedAtPatchset)
-			if l.ClientKind == "agent" {
+			e.Detail = lgtm
+			if group && st.MetBy != nil {
+				e.Detail = "Met by " + st.MetBy.Handle + ", " + lgtm
+			}
+			if st.LGTMClientKind == "agent" {
 				e.Detail += " from an agent"
 			}
-			if selfApproved[id.Handle] {
+			if !group && selfApproved[name] {
 				e.Detail += " (self, agent-written)"
 			}
-		case cant:
-			e.Word, e.CantApprove = "can't approve", true
-			e.Detail = "Can't approve this review"
-		case cleared:
+		case aggregate.ReviewerCleared:
 			e.State, e.Word = "rereview", "cleared"
-			e.Detail = "LGTM on patch " + strconv.Itoa(l.GrantedAtPatchset) + ", " + clearedBy(agg.Patchsets, l.GrantedAtPatchset)
-		case commented[id.ULID]:
+			e.Detail = lgtm + ", " + clearedBy(agg.Patchsets, st.LGTMPatchset)
+		case aggregate.ReviewerCannotApprove:
+			e.Word, e.CantApprove = "can't approve", true
+			switch {
+			case group:
+				e.Detail = "No one in " + name + " can approve this review"
+			case st.LGTMPatchset > 0 && st.LGTMClientKind != "system":
+				e.State = "noted"
+				e.Detail = lgtm + ", not counted"
+			default:
+				e.Detail = "Can't approve this review"
+			}
+		case aggregate.ReviewerCommented:
 			e.Word = "commented"
-			switch n := openThreads[id.ULID]; n {
+			switch n := st.OpenThreads; n {
 			case 0:
 				e.Detail = "Commented, no LGTM"
 			case 1:
@@ -130,45 +182,47 @@ func reviewerEntries(agg *aggregate.Aggregate, approvers map[string]bool) []view
 			default:
 				e.Detail = strconv.Itoa(n) + " open threads, no LGTM"
 			}
-		case draft:
-			e.Word = "queued"
-			e.Detail = "Notified when " + agg.ReviewID + " is ready"
-		default:
-			e.Word = "waiting"
-			e.Detail = "No LGTM yet"
+		case aggregate.ReviewerWaiting:
+			switch {
+			case draft:
+				e.Word, e.Detail = "queued", "Notified when "+agg.ReviewID+" is ready"
+			case group:
+				e.Word, e.Detail = "waiting", groupDetail(name, st.Group.Size)
+			default:
+				e.Word, e.Detail = "waiting", "No LGTM yet"
+			}
 		}
-		if reReview[id.ULID] {
+		if e.GitHub && st.Requested {
+			e.Detail += ", requested on GitHub"
+		}
+		if !group && st.Person != nil && reReview[st.Person.ULID] {
 			e.Detail += ", asked to look again"
 		}
-		if !requested {
+		if !st.Requested {
 			e.Detail += ", not requested"
 		}
-		return e
-	}
-
-	var out []views.ReviewerEntry
-	seen := map[string]bool{}
-	for _, id := range agg.Reviewers {
-		key := id.ULID + "\x00" + id.Handle
-		if seen[key] {
-			continue
+		if st.Override == store.OverrideAdd {
+			e.Tag = "only here"
 		}
-		seen[key] = true
-		seen[id.ULID] = true
-		out = append(out, entry(id, true))
-	}
-	for _, l := range agg.LGTMs {
-		if l.Reviewer.ULID == "" || seen[l.Reviewer.ULID] || l.Reviewer.Bot {
-			continue
+		if edit != nil && st.Requested {
+			e.Lock = edit.RemoveLock
+			if e.GitHub {
+				e.Lock = lockGitHub
+			}
 		}
-		active := l.Status == "active" && !l.Withdrawn
-		if !active && l.ClientKind != "system" {
-			continue
-		}
-		seen[l.Reviewer.ULID] = true
-		out = append(out, entry(l.Reviewer, false))
+		out = append(out, e)
 	}
 	return out
+}
+
+// groupDetail is a requested group's hover title while no member has met
+// it: "Any 1 of 3 people in security".
+func groupDetail(name string, size int) string {
+	people := strconv.Itoa(size) + " people"
+	if size == 1 {
+		people = "1 person"
+	}
+	return "Any 1 of " + people + " in " + name
 }
 
 // clearedBy names the patch that cleared an LGTM given on patch granted:
@@ -183,28 +237,48 @@ func clearedBy(patchsets []aggregate.Patchset, granted int) string {
 	return "cleared by a later patch"
 }
 
-// reviewerSuggestions are the people the picker suggests: whoever commented
-// on this review, then on another review of its stack, each once, with the
-// review they commented on as the reason. The author and the requested
-// reviewers are left out.
-func reviewerSuggestions(agg *aggregate.Aggregate) []views.ReviewerSuggestion {
-	skip := map[string]bool{"": true, agg.Author.ULID: true}
-	for _, id := range agg.Reviewers {
-		skip[id.ULID] = true
-	}
-	var out []views.ReviewerSuggestion
-	add := func(id aggregate.Identity, reason string) {
-		if skip[id.ULID] || id.Bot {
-			return
+// notHereEntries are the people and groups the stack's list asks for that
+// this review leaves out (rows' LeftOff for reviewID), which the picker
+// lists unchecked under Requested with a "not here" tag. A failed lookup
+// of who they are shows their key.
+func (s *Server) notHereEntries(ctx context.Context, rows []views.OpenReviewRow, reviewID string) []views.ReviewerEntry {
+	var keys, people []string
+	for _, r := range rows {
+		if r.ReviewID == reviewID {
+			keys = r.LeftOff
 		}
-		skip[id.ULID] = true
-		out = append(out, views.ReviewerSuggestion{ULID: id.ULID, Reason: reason})
 	}
-	for _, c := range agg.Comments {
-		add(c.Author, "Commented on "+agg.ReviewID)
+	for _, key := range keys {
+		if !store.IsGroupKey(key) {
+			people = append(people, key)
+		}
 	}
-	for _, t := range agg.StackThreads {
-		add(t.Author, "Commented on "+t.ReviewID)
+	if len(keys) == 0 {
+		return nil
+	}
+	var accounts map[string]*users.User
+	if len(people) > 0 && s.opts.Users != nil {
+		var err error
+		accounts, err = s.opts.Users.ByULIDs(ctx, people)
+		if err != nil {
+			log.WarnContext(ctx, "review page: reviewers left off", "review", reviewID, "err", err)
+		}
+	}
+	out := make([]views.ReviewerEntry, 0, len(keys))
+	for _, key := range keys {
+		e := views.ReviewerEntry{Key: key, State: "none", Tag: "not here", Detail: "On the stack's list, left off " + reviewID}
+		switch name, isPolicy := store.PolicyGroupName(key); {
+		case key == store.GroupKeyOwners:
+			e.Group, e.Person = true, views.ReviewIdentityRow{Handle: "owners"}
+		case isPolicy:
+			e.Group, e.Person = true, views.ReviewIdentityRow{Handle: name}
+		default:
+			e.Person = views.ReviewIdentityRow{Handle: key, ULID: key}
+			if u := accounts[key]; u != nil {
+				e.Person = views.ReviewIdentityRow{Handle: u.Handle, Name: u.DisplayName, ULID: u.ULID, AvatarURL: u.GitHubAvatarURL}
+			}
+		}
+		out = append(out, e)
 	}
 	return out
 }

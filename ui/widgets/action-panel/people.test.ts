@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { askAgain, identityLabel, isDraft, signalPeople } from "./people";
-import type { AggregateReview, Comment, Identity, LGTM } from "../shared/api-types";
+import { askAgain, identityLabel, isDraft, ownersRequested, signalPeople } from "./people";
+import type { AggregateReview, Identity, LGTM, ReviewerState } from "../shared/api-types";
 
 function ident(handle: string): Identity {
   return { ulid: "U-" + handle.toUpperCase(), handle, name: handle, avatar_url: "" };
@@ -23,18 +23,22 @@ function cleared(handle: string, patchset: number): LGTM {
   return lgtm(handle, patchset, { status: "withdrawn", withdrawn: true, client_kind: "system" });
 }
 
-function comment(handle: string, extra: Partial<Comment> = {}): Comment {
+// rs is a requested person's reviewer state.
+function rs(
+  handle: string,
+  state: ReviewerState["state"],
+  extra: Partial<ReviewerState> = {},
+): ReviewerState {
   return {
-    comment_id: "c-" + handle,
-    review_id: "R4",
-    author: ident(handle),
-    body: "",
-    anchor: { kind: "review" },
-    thread: { resolved: false },
-    created_at: "2026-07-01T00:00:00Z",
-    edited: false,
+    key: "U-" + handle.toUpperCase(),
+    kind: "person",
+    person: ident(handle),
+    requested: true,
+    state,
+    open_threads: 0,
+    source: "gitstack",
     ...extra,
-  } as Comment;
+  };
 }
 
 function agg(over: Partial<AggregateReview>): AggregateReview {
@@ -42,6 +46,7 @@ function agg(over: Partial<AggregateReview>): AggregateReview {
     review_id: "R4",
     status: "open",
     reviewers: [],
+    reviewer_states: [],
     lgtms: [],
     re_review_requests: [],
     comments: [],
@@ -60,52 +65,94 @@ const rows = (a: AggregateReview) =>
   signalPeople(a).map((p) => [p.label, p.state, p.stateLabel, p.detail]);
 
 describe("signalPeople", () => {
-  it("lists the requested reviewers in order, each with one word, then who approved unasked", () => {
+  it("words each reviewer state in the server's order", () => {
     const a = agg({
-      reviewers: [ident("dana"), ident("sam"), ident("kai"), ident("priya")],
-      lgtms: [lgtm("dana", 3), cleared("sam", 1), lgtm("ruth", 2)],
-      comments: [
-        comment("kai"),
-        comment("kai", { comment_id: "c2" }),
-        comment("kai", { comment_id: "c3", thread: { resolved: true } }),
+      reviewer_states: [
+        rs("dana", "approved", { lgtm_patchset: 3 }),
+        rs("sam", "cleared", { lgtm_patchset: 1, lgtm_client_kind: "system" }),
+        rs("kai", "commented", { open_threads: 2 }),
+        rs("priya", "waiting", { source: "github" }),
+        rs("ruth", "approved", { lgtm_patchset: 2, requested: false }),
       ],
     });
     expect(rows(a)).toEqual([
       ["dana", "lgtm", "approved", "LGTM on patch 3"],
       ["sam", "rereview", "cleared", "LGTM on patch 1, cleared by patch 3"],
       ["kai", "none", "commented", "2 open threads, no LGTM"],
-      ["priya", "none", "waiting", "No LGTM yet"],
+      ["priya", "none", "waiting", "No LGTM yet, requested on GitHub"],
       ["ruth", "lgtm", "approved", "LGTM on patch 2, not requested"],
     ]);
   });
 
   it("reads a draft's waiting reviewers as queued", () => {
-    const a = agg({ reviewers: [ident("priya")], ready: false, stack_ready: { R4: false } });
+    const a = agg({
+      reviewer_states: [rs("priya", "waiting")],
+      ready: false,
+      stack_ready: { R4: false },
+    });
     expect(isDraft(a)).toBe(true);
     expect(rows(a)).toEqual([["priya", "none", "queued", "Notified when R4 is ready"]]);
   });
 
-  it("strikes an LGTM the policy never counts", () => {
-    const people = signalPeople(agg({ lgtms: [lgtm("mallory", 1, { non_member: true })] }));
-    expect(people.map((p) => [p.label, p.state, p.stateLabel, p.struck])).toEqual([
-      ["mallory", "noted", "can't approve", true],
+  it("strikes whoever the policy would not count", () => {
+    const a = agg({
+      reviewer_states: [
+        rs("rory", "cannot_approve"),
+        rs("mallory", "cannot_approve", {
+          lgtm_patchset: 3,
+          lgtm_client_kind: "web",
+          requested: false,
+        }),
+      ],
+    });
+    expect(
+      signalPeople(a).map((p) => [p.label, p.state, p.stateLabel, p.detail, p.struck]),
+    ).toEqual([
+      ["rory", "none", "can't approve", "Can't approve this review", true],
+      ["mallory", "noted", "can't approve", "LGTM on patch 3, not counted, not requested", true],
     ]);
   });
 
-  it("strikes a requested reviewer the server says can't approve", () => {
-    const a = agg({ reviewers: [ident("rory"), ident("dana")], lgtms: [lgtm("dana", 3)] });
-    expect(
-      signalPeople(a, ["U-RORY", "U-DANA"]).map((p) => [p.label, p.stateLabel, p.detail, p.struck]),
-    ).toEqual([
-      ["rory", "can't approve", "Can't approve this review", true],
-      ["dana", "can't approve", "LGTM on patch 3, not counted", true],
+  it("draws groups with the group glyph and says who met them", () => {
+    const sec = { key: "policy:security", name: "security", size: 3 };
+    const a = agg({
+      reviewer_states: [
+        {
+          key: sec.key,
+          kind: "group",
+          group: sec,
+          requested: true,
+          state: "approved",
+          lgtm_patchset: 2,
+          met_by: ident("hal"),
+          open_threads: 0,
+          source: "gitstack",
+        },
+        {
+          key: "owners",
+          kind: "group",
+          group: { key: "owners", name: "owners", size: 1 },
+          requested: true,
+          state: "waiting",
+          open_threads: 0,
+          source: "gitstack",
+        },
+      ],
+    });
+    expect(signalPeople(a).map((p) => [p.label, p.group, p.stateLabel, p.detail])).toEqual([
+      ["security", true, "approved", "Met by hal, LGTM on patch 2"],
+      ["owners", true, "waiting", "Any 1 of 1 person in owners"],
     ]);
+    expect(ownersRequested(a)).toBe(true);
+    expect(ownersRequested(agg({}))).toBe(false);
   });
 
   it("names an agent's LGTM, a self-approval and a re-review request in the title", () => {
     const a = agg({
-      reviewers: [ident("bo")],
-      lgtms: [lgtm("bo", 3, { client_kind: "agent" }), lgtm("dana", 3)],
+      reviewer_states: [
+        rs("bo", "approved", { lgtm_patchset: 3, lgtm_client_kind: "agent" }),
+        rs("dana", "approved", { lgtm_patchset: 3, requested: false }),
+      ],
       re_review_requests: [
         { addressee: ident("bo"), author: ident("olive"), created_at: "", op_id: "rr" },
       ],
@@ -117,12 +164,9 @@ describe("signalPeople", () => {
     ]);
   });
 
-  it("leaves out an LGTM its giver withdrew, and carries avatars", () => {
+  it("carries avatars", () => {
     const dana = { ...ident("dana"), avatar_url: "https://avatars.githubusercontent.com/u/7?v=4" };
-    const a = agg({
-      reviewers: [dana],
-      lgtms: [lgtm("sam", 1, { status: "withdrawn", withdrawn: true })],
-    });
+    const a = agg({ reviewer_states: [rs("dana", "waiting", { person: dana })] });
     expect(signalPeople(a).map((p) => [p.label, p.avatarUrl, p.initial])).toEqual([
       ["dana", "https://avatars.githubusercontent.com/u/7?v=4", "D"],
     ]);
@@ -140,6 +184,13 @@ describe("askAgain", () => {
     const eligible = [ident("dana"), ident("sam"), ident("kai")];
     expect(askAgain(a, eligible, 3).map((p) => p.handle)).toEqual(["sam"]);
     expect(askAgain(a, [], 3)).toEqual([]);
+  });
+
+  it("offers whoever's LGTM a new patch cleared", () => {
+    const a = agg({
+      lgtms: [cleared("sam", 1), lgtm("lee", 1, { status: "withdrawn", withdrawn: true })],
+    });
+    expect(askAgain(a, [ident("sam"), ident("lee")], 3).map((p) => p.handle)).toEqual(["sam"]);
   });
 });
 

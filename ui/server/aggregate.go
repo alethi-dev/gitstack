@@ -81,6 +81,7 @@ func openRowFrom(r *store.Review) views.OpenReviewRow {
 		UpdatedAt:       latestAt,
 		Origin:          r.Origin,
 		OriginRef:       r.OriginRef,
+		LeftOff:         leftOff(r),
 	}
 }
 
@@ -202,4 +203,17 @@ func loadStackDescription(ctx context.Context, reviews gitserver.ReviewReads, re
 		return "", "", fmt.Errorf("render stack description: %w", err)
 	}
 	return d, rendered, nil
+}
+
+// leftOff are the reviewer keys r's own changes take off its stack's
+// list, sorted.
+func leftOff(r *store.Review) []string {
+	var keys []string
+	for key, op := range r.ReviewerOverrides {
+		if op == store.OverrideRemove {
+			keys = append(keys, key)
+		}
+	}
+	sort.Strings(keys)
+	return keys
 }

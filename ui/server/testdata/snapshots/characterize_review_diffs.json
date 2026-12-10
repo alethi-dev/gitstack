@@ -56,7 +56,8 @@
           "OriginRef": "",
           "Ready": false,
           "Approved": false,
-          "NeedsLGTM": false
+          "NeedsLGTM": false,
+          "LeftOff": null
         },
         {
           "ReviewID": "R2",
@@ -88,7 +89,8 @@
           "OriginRef": "",
           "Ready": false,
           "Approved": false,
-          "NeedsLGTM": false
+          "NeedsLGTM": false,
+          "LeftOff": null
         }
       ],
       "Uncovered": {
@@ -163,7 +165,8 @@
           "OriginRef": "",
           "Ready": false,
           "Approved": false,
-          "NeedsLGTM": false
+          "NeedsLGTM": false,
+          "LeftOff": null
         }
       ],
       "Uncovered": {
@@ -217,7 +220,8 @@
           "OriginRef": "",
           "Ready": false,
           "Approved": false,
-          "NeedsLGTM": false
+          "NeedsLGTM": false,
+          "LeftOff": null
         }
       ],
       "Uncovered": {
@@ -2767,7 +2771,8 @@
         "OriginRef": "",
         "Ready": false,
         "Approved": false,
-        "NeedsLGTM": false
+        "NeedsLGTM": false,
+        "LeftOff": null
       },
       {
         "ReviewID": "R2",
@@ -2799,7 +2804,8 @@
         "OriginRef": "",
         "Ready": false,
         "Approved": false,
-        "NeedsLGTM": false
+        "NeedsLGTM": false,
+        "LeftOff": null
       }
     ],
     "uncovered": {

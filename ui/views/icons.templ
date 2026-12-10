@@ -292,6 +292,12 @@ templ icoSettings(cls string) {
 }
 
 // icoUsers is the people (two heads) glyph, for org members.
+// icoGroup is a reviewer group in place of a person's initial: two
+// people, one behind the other.
+templ icoGroup(cls string) {
+	<svg class={ cls } viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5.5" r="2.25"></circle><path d="M2 13.25c.4-2.4 2-3.75 4-3.75s3.6 1.35 4 3.75"></path><circle cx="11.25" cy="5" r="1.9"></circle><path d="M11.75 9.4c1.6.25 2.75 1.55 3 3.85"></path></svg>
+}
+
 templ icoUsers(cls string) {
 	<svg class={ cls } viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
 }

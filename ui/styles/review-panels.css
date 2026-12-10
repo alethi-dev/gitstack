@@ -904,6 +904,102 @@
   .page-review .rv-lock {
     display: inline-flex;
   }
+  .page-review .rv-lock[hidden],
+  .page-review .rv-rp-row .rv-tag[hidden] {
+    display: none;
+  }
+  /* A group in place of a person: the two-person glyph in the ring. */
+  .page-review .rv-person .avatar.is-group svg {
+    width: 70%;
+    height: 70%;
+  }
+  .page-review .rv-rp-row .rv-tag {
+    margin-left: 0;
+  }
+  /* GitHub requested this reviewer: the pull request mark after the name. */
+  .page-review .rv-gh {
+    display: inline-flex;
+    flex: none;
+    color: var(--color-console-ink-50);
+  }
+  /* A square icon button inside a row or a header: a group's members,
+     Back. */
+  .page-review .rv-slot {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: transparent;
+    color: var(--color-console-ink-50);
+    cursor: pointer;
+  }
+  .page-review .rv-slot:hover {
+    border-color: var(--color-console-line-strong);
+    background: var(--color-console-bg-3);
+    color: var(--color-console-ink-95);
+  }
+  .page-review .rv-slot:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-console-blue) 60%, transparent);
+    outline-offset: 1px;
+  }
+  .page-review .rv-rp-row .rv-slot {
+    margin-left: 4px;
+  }
+  /* A group's members: Back, its name and its size over the list. */
+  .page-review .rv-rp-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--color-console-line);
+  }
+  .page-review .rv-rp-group[hidden] {
+    display: none;
+  }
+  .page-review .rv-rp-group-name {
+    color: var(--color-console-ink-95);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .page-review .rv-rp-group-size {
+    flex: none;
+    color: var(--color-console-ink-50);
+    font-size: 11.5px;
+  }
+  /* Where a change goes: this review's own changes and Reset on the
+     left, "This review | Whole stack" on the right. */
+  .page-review .rv-rp-scope {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px 10px;
+    padding: 6px 10px;
+    border-top: 1px solid var(--color-console-line);
+    color: var(--color-console-ink-65);
+    font-size: 12px;
+  }
+  .page-review .rv-rp-changes {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: auto;
+    min-width: 0;
+  }
+  .page-review .rv-rp-changes[hidden],
+  .page-review .rv-rp-changes [hidden] {
+    display: none;
+  }
+  .page-review .rv-rp-seg {
+    display: inline-flex;
+    gap: 2px;
+  }
   .page-review .rv-rp-more {
     display: flex;
     align-items: center;
@@ -995,6 +1091,18 @@
     }
     .page-review .rv-rp-row .rv-name {
       display: none;
+    }
+    .page-review .rv-rp-row .rv-person .avatar.is-group + .handle + .rv-name,
+    .page-review .rv-rp-row .rv-person .avatar.is-group + .handle + .rv-gh + .rv-name {
+      display: block;
+      flex: 0 1 auto;
+    }
+    .page-review .rv-rp-scope {
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    }
+    .page-review .rv-slot {
+      width: 32px;
+      height: 32px;
     }
   }
   /* Size: the file count, the code lines, and the lines left out of that

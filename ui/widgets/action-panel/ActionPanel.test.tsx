@@ -149,6 +149,18 @@ describe("ActionPanel — capability matrix", () => {
           op_id: "op",
         },
       ],
+      reviewer_states: [
+        {
+          key: "01H000ALICE",
+          kind: "person",
+          person: { ulid: "01H000ALICE", handle: "alice", name: "Alice", avatar_url: "" },
+          requested: false,
+          state: "approved",
+          lgtm_patchset: 3,
+          open_threads: 0,
+          source: "gitstack",
+        },
+      ],
       capabilities: capsAuthorCanLand,
     } as unknown as AggregateReview;
     render(() => (
@@ -186,6 +198,16 @@ describe("ActionPanel — capability matrix", () => {
       latest_created_at: "",
       op_id: "op-" + handle,
     });
+    const stateOf = (ulid: string, handle: string, avatar_url: string) => ({
+      key: ulid,
+      kind: "person",
+      person: { ulid, handle, name: "", avatar_url },
+      requested: false,
+      state: "approved",
+      lgtm_patchset: 1,
+      open_threads: 0,
+      source: "gitstack",
+    });
     const agg = {
       review_id: "R5",
       status: "open",
@@ -195,6 +217,10 @@ describe("ActionPanel — capability matrix", () => {
       lgtms: [
         lgtmBy("U-ALICE", "alice", "https://avatars.githubusercontent.com/u/1?v=4"),
         lgtmBy("U-BOB", "bob", ""),
+      ],
+      reviewer_states: [
+        stateOf("U-ALICE", "alice", "https://avatars.githubusercontent.com/u/1?v=4"),
+        stateOf("U-BOB", "bob", ""),
       ],
       capabilities: capsAuthorCanLand,
     } as unknown as AggregateReview;

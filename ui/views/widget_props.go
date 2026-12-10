@@ -34,10 +34,6 @@ type ActionPanelProps struct {
 	// (ReviewPageData.ReviewersEdit): the status popover's reviewers row
 	// then offers Edit, which opens the meta row's picker.
 	CanEditReviewers bool `json:"canEditReviewers,omitempty"`
-	// CantApprove is the ULIDs of the requested reviewers the repo's policy
-	// would not count, so the status popover strikes them as the meta row
-	// does.
-	CantApprove []string `json:"cantApprove,omitempty"`
 	// LandStackCount is how many reviews a land from here takes (this one
 	// plus every open review below it), for the Land label while the land
 	// is blocked and land_review_count is unset.
