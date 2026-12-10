@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -8,9 +9,11 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/reviewid"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
+	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
@@ -114,6 +117,7 @@ func (s *Server) handleReviewerCandidates(w http.ResponseWriter, r *http.Request
 	gin := reviewpolicy.GroupsInput{Repo: rec, OrgMembers: members, Resolve: reviewpolicy.UserResolver(ctx, s.users)}
 
 	var rev *store.Review
+	var needs map[string]int // policy group name: the LGTMs its requirements ask of it
 	if id := query.Get("review"); id != "" {
 		if !reviewid.Valid(id) {
 			writeErr(w, 400, "bad_request", "review must be a review id")
@@ -136,6 +140,7 @@ func (s *Server) handleReviewerCandidates(w http.ResponseWriter, r *http.Request
 		}
 		if res, ok := s.policyResult(ctx, rec, f, rev); ok {
 			gin.Groups = res.Groups
+			needs = lgtmGroupNeeds(res.Requirements)
 		}
 	}
 	groups := reviewpolicy.ReviewerGroups(gin)
@@ -167,14 +172,22 @@ func (s *Server) handleReviewerCandidates(w http.ResponseWriter, r *http.Request
 	reasons := map[string]candidateReason{}
 	rank := map[string]int{}
 	if rev != nil {
+		weight, err := s.reasonGroupWeights(ctx, rec, rev, groups, needs)
+		if err != nil {
+			writeInternalErr(ctx, w, "reviewer_candidates", err)
+			return
+		}
+		best := map[string]int{}
 		for _, g := range groups {
 			if g.Key == store.GroupKeyOwners {
 				continue
 			}
 			for _, u := range g.Members {
-				if _, ok := reasons[u]; !ok {
+				if b, ok := best[u]; !ok || weight[g.Key] > b {
+					best[u] = weight[g.Key]
 					reasons[u] = candidateReason{Kind: reasonPolicy, Text: "in " + g.Name}
-					rank[u] = 1 << 20
+					// The group the review needs most ranks its members first.
+					rank[u] = 1<<20 + weight[g.Key]<<16
 				}
 			}
 		}
@@ -234,6 +247,74 @@ func (s *Server) handleReviewerCandidates(w http.ResponseWriter, r *http.Request
 		out.People = append(out.People, people[offset:min(offset+limit, len(people))]...)
 	}
 	writeJSON(w, 200, out)
+}
+
+// Which group a person's policy reason names, when they are in several:
+// one whose LGTM requirement the review has not met yet, then one the
+// review requests, then one a met requirement names, then the first by
+// name.
+const (
+	weightNeededMet = 1
+	weightRequested = 2
+	weightUnmet     = 3
+)
+
+// reasonGroupWeights weighs groups for rev (by group key) as the
+// candidate reason picks them. needs is how many LGTMs the policy's
+// requirements ask of each group, by name; an LGTM requirement is met
+// once that many of the group's members hold an active LGTM.
+func (s *Server) reasonGroupWeights(ctx context.Context, rec *registry.Repo, rev *store.Review, groups []reviewpolicy.ReviewerGroup, needs map[string]int) (map[string]int, error) {
+	weight := map[string]int{}
+	for _, key := range rev.ReviewerGroups {
+		weight[key] = weightRequested
+	}
+	if len(needs) == 0 {
+		return weight, nil
+	}
+	lgtms, err := s.reviewWrites.LGTMs(ctx, repoID(rec), rev.ReviewID)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range groups {
+		n, ok := needs[g.Name]
+		if !ok || g.Key == store.GroupKeyOwners {
+			continue
+		}
+		have := 0
+		for _, u := range g.Members {
+			if l, ok := lgtms[u]; ok && l.Status == "active" && u != rev.AuthorULID {
+				have++
+			}
+		}
+		switch {
+		case have < n:
+			weight[g.Key] = weightUnmet
+		case weight[g.Key] < weightNeededMet:
+			weight[g.Key] = weightNeededMet
+		}
+	}
+	return weight, nil
+}
+
+// lgtmGroupNeeds is the named groups reqs' lgtms requirements (nested
+// ones too) ask LGTMs of, each with the most any one asks.
+func lgtmGroupNeeds(reqs []policyscript.Requirement) map[string]int {
+	out := map[string]int{}
+	var walk func([]policyscript.Requirement)
+	walk = func(rs []policyscript.Requirement) {
+		for _, r := range rs {
+			if r.Kind == policyscript.KindLGTMs {
+				for _, g := range r.By {
+					if g.Builtin == "" && g.Name != "" {
+						out[g.Name] = max(out[g.Name], max(r.N, 1))
+					}
+				}
+			}
+			walk(r.Children)
+		}
+	}
+	walk(reqs)
+	return out
 }
 
 func candidateHandle(u *users.User, fallback string) string {

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -12,6 +13,8 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
+	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 	"github.com/alethi-dev/gitstack/internal/ulid"
 )
 
@@ -154,5 +157,57 @@ func TestReviewerCandidates(t *testing.T) {
 		if !reflect.DeepEqual(hs, tc.want) {
 			t.Errorf("q=%q: candidates = %v; want %v", tc.q, hs, tc.want)
 		}
+	}
+}
+
+// TestReviewerCandidatesReasonGroup: a person in several policy groups
+// gets the reason naming the group the review needs: one whose LGTM
+// requirement is unmet, then one the review requests, then the first by
+// name. That group's members rank first.
+func TestReviewerCandidatesReasonGroup(t *testing.T) {
+	t.Parallel()
+	f := newApprovalFixture(t, `SECURITY = group("eve", name = "security")
+PLATFORM = group("bob", "eve", name = "platform")
+
+def review(r):
+    return [lgtms(1, by = SECURITY)]
+`)
+	id := f.review(t, f.alice)
+	var order []string
+	reasons := func() map[string]string {
+		t.Helper()
+		var out reviewerCandidates
+		f.getJSON(t, "/api/v1/repos/alice/demo/reviewer-candidates?review="+id, bobToken, &out)
+		got := map[string]string{}
+		order = order[:0]
+		for _, c := range out.People {
+			order = append(order, c.Handle)
+			if c.Reason != nil {
+				got[c.Handle] = c.Reason.Text
+			}
+		}
+		return got
+	}
+	if got := reasons(); got["eve"] != "in security" || got["bob"] != "in platform" {
+		t.Fatalf("reasons = %v; want eve in security (unmet), bob in platform", got)
+	}
+	// The unmet group's members rank first.
+	if len(order) < 2 || order[0] != "eve" {
+		t.Fatalf("order = %v; want eve first", order)
+	}
+
+	// Once eve's LGTM meets security, the platform group the review
+	// requests names her reason.
+	if code, out := f.lgtmAs(t, id, eveToken); code != http.StatusOK {
+		t.Fatalf("eve's LGTM = %d %+v", code, out)
+	}
+	if err := store.Mutate(context.Background(), storetest.MustOpen(t, f.bare), id, func(rec *store.Review) error {
+		rec.ReviewerGroups = []string{store.PolicyGroupKey("platform")}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := reasons(); got["eve"] != "in platform" {
+		t.Fatalf("reasons = %v; want eve in platform (requested) once security is met", got)
 	}
 }
