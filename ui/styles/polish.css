@@ -283,6 +283,9 @@
   .gs-check:disabled {
     cursor: not-allowed;
     opacity: 0.45;
+  }
+  /* A disabled box that is checked keeps its fill, so its mark shows. */
+  .gs-check:disabled:not(:checked, :indeterminate) {
     background-color: var(--color-console-bg-2);
   }
   @media (prefers-reduced-motion: reduce) {
