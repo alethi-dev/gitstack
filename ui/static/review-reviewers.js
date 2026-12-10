@@ -1463,8 +1463,10 @@
   });
 
   // The header's live refresh waits while the picker is open in it. A swap
-  // that replaces the toggle while it has focus hands focus to the new one.
-  var refocus = false;
+  // that replaces the toggle while it has focus hands focus to the new one
+  // once that swap settles; the other swaps the same change sets off (the
+  // queue count's, the rail's) settle on their own and leave it be.
+  var refocusFrom = null;
   document.addEventListener("htmx:beforeSwap", function (ev) {
     var target = ev.detail && ev.detail.target;
     if (!target || !target.contains) {
@@ -1476,18 +1478,20 @@
       return;
     }
     var active = document.activeElement;
-    refocus = !!(
+    if (
       active &&
       active.matches &&
       active.matches("[data-rv-reviewers-toggle]") &&
       target.contains(active)
-    );
+    ) {
+      refocusFrom = target;
+    }
   });
-  document.addEventListener("htmx:afterSettle", function () {
-    if (!refocus) {
+  document.addEventListener("htmx:afterSettle", function (ev) {
+    if (!refocusFrom || !ev.detail || ev.detail.target !== refocusFrom) {
       return;
     }
-    refocus = false;
+    refocusFrom = null;
     var toggle = document.querySelector("[data-rv-reviewers-toggle]");
     if (toggle) {
       toggle.focus();

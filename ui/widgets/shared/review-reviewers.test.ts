@@ -543,16 +543,31 @@ describe("review-reviewers.js", () => {
   it("puts focus back on the toggle when the header's refresh replaces it", () => {
     render({});
     toggle().focus();
-    const before = new CustomEvent("htmx:beforeSwap", {
-      bubbles: true,
-      cancelable: true,
-      detail: { target: $("#rv-header"), shouldSwap: true },
-    });
-    $("#rv-header").dispatchEvent(before);
+    const header = $("#rv-header");
+    const swap = (name: string, target: Element) =>
+      target.dispatchEvent(
+        new CustomEvent(name, {
+          bubbles: true,
+          cancelable: true,
+          detail: { target, shouldSwap: true },
+        }),
+      );
+    // Another swap the same change sets off, before and after the
+    // header's, neither clears nor takes the hand-off.
+    const other = document.createElement("span");
+    document.body.appendChild(other);
+    swap("htmx:beforeSwap", header);
+    swap("htmx:beforeSwap", other);
     const old = toggle();
     render({});
     expect(toggle()).not.toBe(old);
-    document.body.dispatchEvent(new CustomEvent("htmx:afterSettle", { bubbles: true }));
+    swap("htmx:afterSettle", other);
+    expect(document.activeElement).not.toBe(toggle());
+    // htmx settles an outerHTML swap on the element it replaced, which is
+    // gone from the page, so the event goes out from <body>.
+    document.body.dispatchEvent(
+      new CustomEvent("htmx:afterSettle", { bubbles: true, detail: { target: header } }),
+    );
     expect(document.activeElement).toBe(toggle());
   });
 });
