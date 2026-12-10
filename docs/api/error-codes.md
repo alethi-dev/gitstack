@@ -244,7 +244,7 @@ an unknown `encoding`, over 1000 files) and `forbidden` (a reader):
 |-----------------------------------|--------|---------------------------------------------------------------------------------------|---------|
 | `not_review_author`               | 403    | Only the review author may call `lgtms/request_re_review`.                            | —       |
 | `not_author_or_admin`             | 403    | Abandon called by a non-author non-admin.                                             | —       |
-| `addressee_no_active_lgtm`        | 400    | request_re_review specifies an addressee who never LGTM'd or withdrew their own LGTM (one a new patchset cleared may be asked again). | `{addressee}` |
+| `addressee_no_active_lgtm`        | 400    | request_re_review specifies an addressee who never LGTM'd or withdrew their own LGTM (one a new patchset made outdated may be asked again). | `{addressee}` |
 | `no_lgtm_to_withdraw`             | 400    | Withdraw called when the caller has no active LGTM on this review.                    | —       |
 | `nothing_to_lgtm`                 | 409    | `reviews/{id}/lgtm_stack` called when the stack has no review the caller may LGTM (the capability `stack_lgtm_ids` is empty): each is their own, already has their LGTM, or needs an owner's. | —       |
 | `lgtm_outdated`                   | 409    | An LGTM names a patchset that a later patchset replaced with new code (a `fast_forward` or `force_push` patchset, which resets LGTMs). The message names both patchsets. It refuses the whole submit bundle, comments and resolves sent with the LGTM included. | —       |

@@ -15,7 +15,7 @@ export function identityLabel(id: Identity): string {
 }
 
 // The avatar ring: lgtm green (approved), rereview amber (an LGTM a new
-// patch cleared), noted (an LGTM the landing policy never counts) and none
+// patch made outdated), noted (an LGTM the landing policy never counts) and none
 // without one.
 export type SignalState = "lgtm" | "noted" | "rereview" | "none";
 
@@ -29,7 +29,7 @@ export interface SignalPerson {
   // the group glyph.
   group: boolean;
   state: SignalState;
-  // stateLabel is the one word beside the handle: approved, cleared,
+  // stateLabel is the one word beside the handle: approved, outdated,
   // commented, waiting, queued (a draft's), or can't approve.
   stateLabel: string;
   // detail is what the row's hover title adds: "LGTM on patch 3".
@@ -43,10 +43,11 @@ export interface SignalPerson {
 // new content. A rebase keeps them.
 const RESETS = new Set(["fast_forward", "force_push"]);
 
-// clearedBy names the patch that cleared an LGTM given on patch granted.
-function clearedBy(agg: AggregateReview, granted: number): string {
+// outdatedBy names the patch that made an LGTM given on patch granted
+// outdated: "patch 3 changed the code".
+function outdatedBy(agg: AggregateReview, granted: number): string {
   const ps = (agg.patchsets ?? []).find((p) => p.num > granted && RESETS.has(p.kind));
-  return ps ? `cleared by patch ${ps.num}` : "cleared by a later patch";
+  return ps ? `patch ${ps.num} changed the code` : "a later patch changed the code";
 }
 
 // isDraft says the review is open above its stack's ready line, so its
@@ -103,10 +104,10 @@ function signalPerson(
       if (st.lgtm_client_kind === "agent") detail += " from an agent";
       if (!group && selfApproved.has(label)) detail += " (self, agent-written)";
       break;
-    case "cleared":
+    case "outdated":
       state = "rereview";
-      word = "cleared";
-      detail = `${lgtm}, ${clearedBy(agg, st.lgtm_patchset ?? 0)}`;
+      word = "outdated";
+      detail = `${lgtm}; ${outdatedBy(agg, st.lgtm_patchset ?? 0)}`;
       break;
     case "cannot_approve":
       word = "can't approve";
@@ -159,8 +160,8 @@ export function ownersRequested(agg: AggregateReview | undefined): boolean {
 }
 
 // askAgain are the people the author may ask to look at the latest patch:
-// those holding an LGTM on an earlier patch, or whose LGTM a new patch
-// cleared, whom the server lets them ask (re_review_eligible_addressees)
+// those holding an LGTM on an earlier patch, or an outdated one (a new
+// patch changed the code), whom the server lets them ask (re_review_eligible_addressees)
 // and who have not been asked since.
 export function askAgain(
   agg: AggregateReview | undefined,

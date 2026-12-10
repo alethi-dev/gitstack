@@ -633,7 +633,7 @@ func reviewMeta(data ReviewPageData) templ.Component {
 
 // reviewMetaReviewers is the meta row's Reviewers: the requested people
 // and groups, then whoever approved unasked, each an avatar in its
-// state's ring (green approved, amber cleared); a group shows a
+// state's ring (green approved, amber outdated); a group shows a
 // two-person glyph. Up to three show their name, cut at 140px; past that
 // only the avatars show, overlapped, six at most and then "+N". The row
 // has no state words and no GitHub marks: each title says them. For a

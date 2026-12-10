@@ -257,7 +257,7 @@ func TestReviewMetaReviewers(t *testing.T) {
 
 	dana := reviewerEntry("dana", "lgtm", "approved", "LGTM on patch 3")
 	dana.Person.AvatarURL = "https://avatars.example/dana.png"
-	sam := reviewerEntry("sam", "rereview", "cleared", "LGTM on patch 1, cleared by patch 3")
+	sam := reviewerEntry("sam", "rereview", "outdated", "LGTM on patch 1; patch 3 changed the code")
 	rosa := reviewerEntry("rosa", "none", "can't approve", "Can't approve this review")
 	rosa.CantApprove = true
 	data.ReviewerEntries = []views.ReviewerEntry{dana, sam, rosa}
@@ -270,7 +270,7 @@ func TestReviewMetaReviewers(t *testing.T) {
 	}
 	if got := attrs(names, "title"); !slices.Equal(got, []string{
 		"dana, approved, LGTM on patch 3",
-		"sam, cleared, LGTM on patch 1, cleared by patch 3",
+		"sam, outdated, LGTM on patch 1; patch 3 changed the code",
 		"rosa, can't approve, Can't approve this review",
 	}) {
 		t.Errorf("titles = %q", got)

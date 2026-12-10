@@ -139,7 +139,7 @@ each is `409 review_not_open`.
 `GET .../reviews/{id}` lists the requested reviewers and anyone else
 holding an LGTM in `reviewer_states`, each with `key`, `kind` (`person` or
 `group`), `person` or `group` (`{key, name, size}`), `requested`, `state`
-(`approved`, `cleared`, `commented`, `waiting`, `cannot_approve`),
+(`approved`, `outdated`, `commented`, `waiting`, `cannot_approve`),
 `lgtm_patchset` and `lgtm_client_kind`, `open_threads`, `source` (`github`
 or `gitstack`), `override` (`add`, `remove` or absent) and, for a met
 group, `met_by`. `policy_reviewers` says the review's policy.star returns

@@ -727,7 +727,7 @@
   }
   /* Reviewers: a quiet label, then the people, each an avatar in its
      state's ring (review-bar.css's .rv-person: green approved, amber
-     cleared). Up to three show their handle, cut at 140px; more show
+     outdated). Up to three show their handle, cut at 140px; more show
      overlapped avatars and "+N". For a viewer who may change them, the
      issue rail's picker button and panel (issues.css), reworked below. */
   .page-review .c__rv-reviewers {

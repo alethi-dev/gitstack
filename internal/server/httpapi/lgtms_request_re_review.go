@@ -71,11 +71,11 @@ func (s *Server) handleRequestReReview(w http.ResponseWriter, r *http.Request) {
 			writeInternalErr(r.Context(), w, "internal_error", err)
 			return
 		}
-		// Asking again covers an LGTM a content patchset cleared (a
+		// Asking again covers an LGTM a content patchset made outdated (a
 		// withdrawal the server wrote), as well as an active one.
 		if cur, ok := lgtmState[addressee]; !ok || (cur.Status != "active" && cur.ClientKind != "system") {
 			writeErrDetails(w, 400, ops.ErrCodeAddresseeNoActiveLGTM,
-				"addressee has no active or cleared lgtm on this review",
+				"addressee has no active or outdated lgtm on this review",
 				map[string]any{"addressee": addressee})
 			return
 		}

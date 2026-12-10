@@ -85,7 +85,7 @@ func TestReviewerEntries(t *testing.T) {
 	}
 	dana := p("dana", "approved")
 	dana.LGTMPatchset = 3
-	sam := p("sam", "cleared")
+	sam := p("sam", "outdated")
 	sam.LGTMPatchset, sam.LGTMClientKind = 1, "system"
 	kai := p("kai", "commented")
 	kai.OpenThreads = 2
@@ -121,7 +121,7 @@ func TestReviewerEntries(t *testing.T) {
 	}
 	want := []row{
 		{"dana", "lgtm", "approved", "LGTM on patch 3"},
-		{"sam", "rereview", "cleared", "LGTM on patch 1, cleared by patch 3"},
+		{"sam", "rereview", "outdated", "LGTM on patch 1; patch 3 changed the code"},
 		{"kai", "none", "commented", "2 open threads, no LGTM"},
 		{"priya", "none", "commented", "Commented, no LGTM, requested on GitHub"},
 		{"rosa", "none", "can't approve", "Can't approve this review"},

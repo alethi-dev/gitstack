@@ -128,8 +128,9 @@ export interface ReviewerState {
   group?: ReviewerGroup;
   /** On the review's reviewer list; false for an unrequested LGTM. */
   requested: boolean;
-  state: "approved" | "cleared" | "commented" | "waiting" | "cannot_approve";
-  /** The patchset and client of the LGTM behind approved or cleared. */
+  state: "approved" | "outdated" | "commented" | "waiting" | "cannot_approve";
+  /** The patchset and client of the LGTM behind approved or outdated
+   * (outdated: a new patchset with new content withdrew it). */
   lgtm_patchset?: number;
   lgtm_client_kind?: string;
   /** Unresolved threads they started (a group: the member who met it). */

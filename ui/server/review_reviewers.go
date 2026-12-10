@@ -106,7 +106,7 @@ func reviewIsDraft(agg *aggregate.Aggregate) bool {
 // may not take them off.
 //
 // The words: an LGTM that counts is "approved"; one a later patch with new
-// content withdrew is "cleared"; a requested reviewer with neither who
+// content withdrew is "outdated"; a requested reviewer with neither who
 // commented is "commented", else "waiting", or "queued" on a draft, whose
 // reviewers have not been notified; someone whose LGTM would not count
 // "can't approve".
@@ -158,9 +158,9 @@ func reviewerEntries(agg *aggregate.Aggregate, edit *views.ReviewersEdit) []view
 			if !group && selfApproved[name] {
 				e.Detail += " (self, agent-written)"
 			}
-		case aggregate.ReviewerCleared:
-			e.State, e.Word = "rereview", "cleared"
-			e.Detail = lgtm + ", " + clearedBy(agg.Patchsets, st.LGTMPatchset)
+		case aggregate.ReviewerOutdated:
+			e.State, e.Word = "rereview", "outdated"
+			e.Detail = lgtm + "; " + outdatedBy(agg.Patchsets, st.LGTMPatchset)
 		case aggregate.ReviewerCannotApprove:
 			e.Word, e.CantApprove = "can't approve", true
 			switch {
@@ -225,16 +225,16 @@ func groupDetail(name string, size int) string {
 	return "Any 1 of " + people + " in " + name
 }
 
-// clearedBy names the patch that cleared an LGTM given on patch granted:
-// the first later patch with new content ("cleared by patch 3"). A rebase
-// keeps LGTMs, so it never clears one.
-func clearedBy(patchsets []aggregate.Patchset, granted int) string {
+// outdatedBy names the patch that made an LGTM given on patch granted
+// outdated: the first later patch with new content ("patch 3 changed the
+// code"). A rebase keeps LGTMs, so it never outdates one.
+func outdatedBy(patchsets []aggregate.Patchset, granted int) string {
 	for _, ps := range patchsets {
 		if ps.Num > granted && store.ResetsLGTMs(ps.Kind) {
-			return "cleared by patch " + strconv.Itoa(ps.Num)
+			return "patch " + strconv.Itoa(ps.Num) + " changed the code"
 		}
 	}
-	return "cleared by a later patch"
+	return "a later patch changed the code"
 }
 
 // notHereEntries are the people and groups the stack's list asks for that

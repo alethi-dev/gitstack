@@ -336,7 +336,7 @@ type ReviewIdentityRow struct {
 // they are, whether they were asked, and their state, which every list
 // draws the same way. State is the avatar ring (rv-person's data-state:
 // "lgtm" green, "rereview" amber, "noted" or "none"), Word the one short
-// word beside it ("approved", "cleared", "commented", "waiting",
+// word beside it ("approved", "outdated", "commented", "waiting",
 // "queued", "can't approve") and Detail what the hover title adds ("LGTM
 // on patch 3").
 type ReviewerEntry struct {

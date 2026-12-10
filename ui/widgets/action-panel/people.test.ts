@@ -18,8 +18,8 @@ function lgtm(handle: string, patchset = 1, extra: Partial<LGTM> = {}): LGTM {
   };
 }
 
-// cleared is an LGTM a patch with new content withdrew (a system op).
-function cleared(handle: string, patchset: number): LGTM {
+// outdated is an LGTM a patch with new content withdrew (a system op).
+function outdated(handle: string, patchset: number): LGTM {
   return lgtm(handle, patchset, { status: "withdrawn", withdrawn: true, client_kind: "system" });
 }
 
@@ -69,7 +69,7 @@ describe("signalPeople", () => {
     const a = agg({
       reviewer_states: [
         rs("dana", "approved", { lgtm_patchset: 3 }),
-        rs("sam", "cleared", { lgtm_patchset: 1, lgtm_client_kind: "system" }),
+        rs("sam", "outdated", { lgtm_patchset: 1, lgtm_client_kind: "system" }),
         rs("kai", "commented", { open_threads: 2 }),
         rs("priya", "waiting", { source: "github" }),
         rs("ruth", "approved", { lgtm_patchset: 2, requested: false }),
@@ -77,7 +77,7 @@ describe("signalPeople", () => {
     });
     expect(rows(a)).toEqual([
       ["dana", "lgtm", "approved", "LGTM on patch 3"],
-      ["sam", "rereview", "cleared", "LGTM on patch 1, cleared by patch 3"],
+      ["sam", "rereview", "outdated", "LGTM on patch 1; patch 3 changed the code"],
       ["kai", "none", "commented", "2 open threads, no LGTM"],
       ["priya", "none", "waiting", "No LGTM yet, requested on GitHub"],
       ["ruth", "lgtm", "approved", "LGTM on patch 2, not requested"],
@@ -186,9 +186,9 @@ describe("askAgain", () => {
     expect(askAgain(a, [], 3)).toEqual([]);
   });
 
-  it("offers whoever's LGTM a new patch cleared", () => {
+  it("offers whoever's LGTM a new patch made outdated", () => {
     const a = agg({
-      lgtms: [cleared("sam", 1), lgtm("lee", 1, { status: "withdrawn", withdrawn: true })],
+      lgtms: [outdated("sam", 1), lgtm("lee", 1, { status: "withdrawn", withdrawn: true })],
     });
     expect(askAgain(a, [ident("sam"), ident("lee")], 3).map((p) => p.handle)).toEqual(["sam"]);
   });

@@ -3072,7 +3072,7 @@
             "details": {
               "addressee": "\u003culid5\u003e"
             },
-            "message": "addressee has no active or cleared lgtm on this review"
+            "message": "addressee has no active or outdated lgtm on this review"
           }
         },
         "request": "POST lgtms/request_re_review {\"review_id\":\"R1\",\"addressee\":\"\u003culid5\u003e\"}",

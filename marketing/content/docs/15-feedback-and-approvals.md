@@ -252,7 +252,7 @@ gs review reviewers <r<n>> [--add <who>] [--remove <who>] [--only] [--reset]
 | `--repo <name>` | Repo name. Default is inferred from origin. |
 
 The bare form lists the review's requested reviewers and where each stands: approved,
-cleared (a new patchset reset their LGTM), commented, waiting, or cannot approve.
+outdated (a new patchset changed the code after their LGTM), commented, waiting, or cannot approve.
 
 A stack has one list of reviewers. `--add` and `--remove` change that list, and with it every
 open review of the stack, including reviews you carve later. `--only` makes the change on the

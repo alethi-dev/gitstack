@@ -17,9 +17,9 @@ const (
 	// ReviewerApproved: an active LGTM the policy counts (for a group,
 	// one member's).
 	ReviewerApproved = "approved"
-	// ReviewerCleared: a content patchset withdrew the LGTM; the author
+	// ReviewerOutdated: a content patchset withdrew the LGTM; the author
 	// may ask again.
-	ReviewerCleared = "cleared"
+	ReviewerOutdated = "outdated"
 	// ReviewerCommented: no LGTM, but they commented on the review.
 	ReviewerCommented = "commented"
 	// ReviewerWaiting: requested, able to approve, nothing yet.
@@ -46,8 +46,8 @@ type ReviewerState struct {
 	Requested bool   `json:"requested"`
 	State     string `json:"state"`
 	// LGTMPatchset and LGTMClientKind describe the LGTM behind approved
-	// or cleared: the patchset it was given on and the client that gave
-	// it ("web", "cli", "agent"; "system" when the server cleared it).
+	// or outdated: the patchset it was given on and the client that gave
+	// it ("web", "cli", "agent"; "system" when the server withdrew it).
 	LGTMPatchset   int    `json:"lgtm_patchset,omitempty"`
 	LGTMClientKind string `json:"lgtm_client_kind,omitempty"`
 	// OpenThreads counts the unresolved threads they started (for a
@@ -73,7 +73,7 @@ type ReviewerGroup struct {
 
 // reviewerStates lists rev's reviewers for the page: its requested
 // people in list order, then its requested groups, then anyone else
-// holding an active or cleared LGTM. groups are the named groups of its
+// holding an active or outdated LGTM. groups are the named groups of its
 // policy.star run (nil without one).
 func reviewerStates(ctx context.Context, deps Deps, rec *registry.Repo, orgMembers []registry.OrgMember,
 	rev *store.Review, lgtms map[string]projection.LGTM, comments []projection.Comment,
@@ -111,7 +111,7 @@ func reviewerStates(ctx context.Context, deps Deps, rec *registry.Repo, orgMembe
 		case has && l.Status == "active":
 			st.State = ReviewerApproved
 		case has && l.ClientKind == "system":
-			st.State = ReviewerCleared
+			st.State = ReviewerOutdated
 		case commented[u]:
 			st.State = ReviewerCommented
 		default:
@@ -149,7 +149,7 @@ func reviewerStates(ctx context.Context, deps Deps, rec *registry.Repo, orgMembe
 			st.State = ReviewerWaiting
 			for _, u := range g.Eligible {
 				if l, ok := lgtms[u]; ok && l.ClientKind == "system" {
-					st.State, st.LGTMPatchset, st.LGTMClientKind = ReviewerCleared, l.GrantedAtPatchset, l.ClientKind
+					st.State, st.LGTMPatchset, st.LGTMClientKind = ReviewerOutdated, l.GrantedAtPatchset, l.ClientKind
 					break
 				}
 			}

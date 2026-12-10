@@ -15,8 +15,8 @@ organization with 200 members:
 - The filter runs in the browser over the full list, so the page fetches
   every candidate on open.
 - The list says nothing about the people already requested: whether they
-  approved, whether a new patchset cleared that approval, or whether they
-  can approve at all.
+  approved, whether a new patchset made that approval outdated, or whether
+  they can approve at all.
 - It does not show what the landing policy needs for this change, such as
   "auth needs an LGTM from one of security".
 - A writer can add but not remove, and nothing on screen says why.
@@ -37,7 +37,7 @@ Made with Joel on 2026-12-09:
 4. The meta row's separate "LGTM" item folds into Reviewers. People who
    approved without being requested appear in the same list.
 5. Little text. State is carried by the avatar ring and at most one short
-   word ("approved", "cleared", "waiting"); the details are in the hover
+   word ("approved", "outdated", "waiting"); the details are in the hover
    title. Tags appear only where they decide something.
 6. A "This review | Whole stack" setting in the picker, defaulting to
    Whole stack and remembered per user. The stack's list is the base; a
@@ -91,7 +91,7 @@ Each fact below comes from the code on main.
 - **LGTM history.** `review_lgtms` keeps each reviewer's latest LGTM with
   the patchset it named, through a withdrawal. A content patchset (extend
   or revise) withdraws LGTMs with a system op; a rebase keeps them. So
-  "approved patch 1, cleared by patch 3" is recorded data.
+  "approved patch 1; patch 3 changed the code" is recorded data.
 - **Asking again.** A `request_re_review` op lets the author ask a
   reviewer to look again. Its validator requires the addressee to hold an
   active LGTM, and the status popover shows it as a Re-request button on
@@ -127,8 +127,8 @@ ships.
 and the button from the first version and rebuilds the panel from
 existing classes: the issue picker (`iss-pick-*`), `.gs-check`, the
 status popover's section heading and reviewer row (`rv-pop-sec`,
-`rv-person`, whose avatar ring turns green for an LGTM and amber for a
-cleared one), `rv-tag` and `iss-seg`.
+`rv-person`, whose avatar ring turns green for an LGTM and amber for an
+outdated one), `rv-tag` and `iss-seg`.
 
 **B. Line.** Reviewers move to their own line under the meta row, each
 written as a handle and a state word. Requesting someone is an inline
@@ -149,7 +149,7 @@ states, each an avatar ring plus one word:
 | State | Ring | Word | Hover title |
 | --- | --- | --- | --- |
 | Approved | green | approved | LGTM on patch 3 |
-| Cleared | amber | cleared | LGTM on patch 1, cleared by patch 3 |
+| Outdated | amber | outdated | LGTM on patch 1; patch 3 changed the code |
 | Commented | none | commented | 2 open threads, no LGTM |
 | Waiting | none | waiting | Requested 2 days ago |
 | Cannot approve | none, handle struck | can't approve | Reader, can't approve |
@@ -338,14 +338,15 @@ button, which takes space on every row. R1 draws three replacements:
   means unchecking and checking again: a removal and an add, which nobody
   would guess.
 
-Asking again covers people whose LGTM a content patchset cleared, so the
-`request_re_review` validator needs to accept an addressee whose LGTM was
-withdrawn by a system op, not only an active one.
+Asking again covers people whose LGTM is outdated (a content patchset
+withdrew it), so the `request_re_review` validator needs to accept an
+addressee whose LGTM was withdrawn by a system op, not only an active
+one.
 
 ### Status popover (S1, S2)
 
 S1 draws today's popover for a draft, a ready review waiting on people,
-and an approved one. A cleared LGTM and a person who never voted both
+and an approved one. An outdated LGTM and a person who never voted both
 read "no vote"; a policy group need lists nobody; and a draft says
 "Waiting on sam, priya" about people who have not been told.
 
@@ -396,7 +397,7 @@ reason to add it.
    `OrgApprovers` already does. A `group` parameter lists one group's
    members, paged, for the drill-in.
 2. **Reviewer state on the review page.** For each entry, requested or
-   holding an LGTM: `state` (approved, cleared, commented, waiting,
+   holding an LGTM: `state` (approved, outdated, commented, waiting,
    cannot approve), the patchset and client kind of the LGTM, open
    threads, `source` (`github` or `gitstack`), `override` (`add`,
    `remove` or none), and for a group, the member whose LGTM met it.
@@ -438,8 +439,8 @@ reason to add it.
    `reviewers()`; repo admins as today. A stack-scope removal applies
    this per review.
 8. **Asking again.** The `request_re_review` validator accepts an
-   addressee whose LGTM a content patchset cleared. The popover sends one
-   op per addressee.
+   addressee whose LGTM is outdated (a content patchset withdrew it). The
+   popover sends one op per addressee.
 9. **Synced pull requests.** Lift the first version's `IsPRSynced` gate on
    the picker. `DELETE` refuses a key in `GitHubReviewerULIDs`.
 10. **Author's frequent reviewers.** One query: this repo's reviews by the
