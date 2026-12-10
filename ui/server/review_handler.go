@@ -418,6 +418,14 @@ func (s *Server) renderReviewView(w http.ResponseWriter, r *http.Request, pinned
 	data.Blocked = agg.Capabilities.Blocked
 	data.CLA = s.reviewCLA(r.Context(), ns, name, agg, reviewCallerULID(user), r.URL.Query().Get("cla") == "changed")
 	if rec, ok := s.opts.Repos.Get(r.Context(), ns, name); ok {
+		data.ReviewersEdit = reviewersEdit(user, rec, agg)
+		data.ReviewerEntries = reviewerEntries(agg, reviewApprovers(rec, agg))
+		data.ActionPanelProps.CanEditReviewers = data.ReviewersEdit != nil && !data.NoPatchsets
+		for _, e := range data.ReviewerEntries {
+			if e.CantApprove && e.Person.ULID != "" {
+				data.ActionPanelProps.CantApprove = append(data.ActionPanelProps.CantApprove, e.Person.ULID)
+			}
+		}
 		data.Vouch = s.reviewVouch(r.Context(), rec, agg.BranchName, agg.ReviewID, user, r.URL.Query())
 		if data.Vouch == nil {
 			data.VouchSelf = s.reviewVouchSelf(r.Context(), rec, agg.BranchName, user)

@@ -180,26 +180,6 @@ func TestReviewMetaPinnedPatchset(t *testing.T) {
 	doc.AssertText(`[data-testid="review-notices"] a[data-testid="review-newer-patchset"][href="/joel/gitstack/reviews/R2"]`, "Go to patch 2")
 }
 
-// TestReviewMetaLGTMs: the meta row names who gave an LGTM, avatars then
-// handles, whatever the chip says; none, no LGTM part.
-func TestReviewMetaLGTMs(t *testing.T) {
-	data := ribbonData()
-	data.Chip = "failing"
-	data.ActiveLGTMs = []views.ReviewLGTMRow{
-		{Reviewer: views.ReviewIdentityRow{Handle: "rosa", AvatarURL: "https://avatars.example/rosa.png"}},
-		{Reviewer: views.ReviewIdentityRow{Handle: "kai"}},
-	}
-	lgtm := renderReviewPage(t, data).One(`[data-testid="review-meta"] [data-testid="review-meta-lgtm"]`)
-	lgtm.AssertText(`.who`, "rosa, kai")
-	if n := lgtm.Count(`.avs .c__rv-av`); n != 2 {
-		t.Errorf("avatars = %d, want 2", n)
-	}
-	lgtm.Assert(`.avs img[src="https://avatars.example/rosa.png"]`)
-
-	data.ActiveLGTMs = nil
-	renderReviewPage(t, data).AssertNone(`[data-testid="review-meta-lgtm"]`)
-}
-
 // TestReviewNotices pins the notice list: one contained list, rows in the
 // order of who must act (the viewer, others, the record, then news), the
 // abandon reason, and PR sync's Eject behind its menu with its confirm.
@@ -254,4 +234,140 @@ func TestReviewSticky(t *testing.T) {
 
 	data.IsUncovered = true
 	renderReviewPage(t, data).AssertNone(`#rv-sticky`)
+}
+
+// reviewerEntry is a requested reviewer as reviewerEntries builds one.
+func reviewerEntry(handle, state, word, detail string) views.ReviewerEntry {
+	return views.ReviewerEntry{
+		Person:    views.ReviewIdentityRow{Handle: handle, ULID: "01HP" + strings.ToUpper(handle) + strings.Repeat("0", 22-len(handle))},
+		Requested: true, State: state, Word: word, Detail: detail,
+	}
+}
+
+// TestReviewMetaReviewers: the meta row's Reviewers lists each person in
+// their state's ring, with no state words: up to three by avatar and
+// handle, more as overlapped avatars, six at most, then +N. Each title
+// says the state. The old LGTM item is gone: approvers are in this list.
+func TestReviewMetaReviewers(t *testing.T) {
+	data := ribbonData()
+	doc := renderReviewPage(t, data)
+	doc.AssertNone(`[data-testid="review-reviewers"]`, `script[src^="/static/review-reviewers.js"]`, `.c__rv-lgtms`)
+
+	dana := reviewerEntry("dana", "lgtm", "approved", "LGTM on patch 3")
+	dana.Person.AvatarURL = "https://avatars.example/dana.png"
+	sam := reviewerEntry("sam", "rereview", "cleared", "LGTM on patch 1, cleared by patch 3")
+	rosa := reviewerEntry("rosa", "none", "can't approve", "Can't approve this review")
+	rosa.CantApprove = true
+	data.ReviewerEntries = []views.ReviewerEntry{dana, sam, rosa}
+	doc = renderReviewPage(t, data)
+	rv := doc.One(`[data-testid="review-meta"] [data-testid="review-reviewers"]`)
+	names := rv.All(`[data-testid="review-reviewers-names"] .rv-person`)
+	if got := attrs(names, "data-state"); !slices.Equal(got, []string{"lgtm", "rereview", "none"}) {
+		t.Errorf("states = %q", got)
+	}
+	if got := attrs(names, "title"); !slices.Equal(got, []string{
+		"dana, approved, LGTM on patch 3",
+		"sam, cleared, LGTM on patch 1, cleared by patch 3",
+		"rosa, can't approve, Can't approve this review",
+	}) {
+		t.Errorf("titles = %q", got)
+	}
+	rv.AssertText(`[data-rv-person="dana"] .handle.rv-cut`, "dana")
+	rv.Assert(`[data-rv-person="dana"] .avatar img[src="https://avatars.example/dana.png"]`)
+	rv.Assert(`[data-rv-person="rosa"] .handle.is-struck`)
+	rv.AssertNone(`.rv-avs`, `.rv-more`, `button`, `[data-rv-reviewers-panel]`)
+	doc.AssertNone(`script[src^="/static/review-reviewers.js"]`)
+
+	// Eight: six overlapped avatars, each named in its title, then +2.
+	for _, h := range []string{"kai", "priya", "ruth", "tom", "ines"} {
+		data.ReviewerEntries = append(data.ReviewerEntries, reviewerEntry(h, "none", "waiting", "No LGTM yet"))
+	}
+	rv = renderReviewPage(t, data).One(`[data-testid="review-reviewers"]`)
+	rv.AssertNone(`[data-testid="review-reviewers-names"]`, `.handle`)
+	avs := rv.All(`[data-testid="review-reviewers-avatars"] .rv-person[role="img"]`)
+	if len(avs) != 6 || avs[0].Attr("aria-label") != "dana, approved, LGTM on patch 3" {
+		t.Errorf("avatars = %d, first %q", len(avs), avs[0].Attr("aria-label"))
+	}
+	more := rv.One(`[data-testid="review-reviewers-more"]`)
+	if more.Text() != "+2" || more.Attr("title") != "tom, waiting, No LGTM yet; ines, waiting, No LGTM yet" {
+		t.Errorf("more = %q, title %q", more.Text(), more.Attr("title"))
+	}
+}
+
+// TestReviewReviewersPicker: a viewer who may change the reviewers gets a
+// button that opens the picker. The server draws its Requested rows,
+// checked, each an option with one state word, the details in its title
+// and accessible name, then whoever approved unasked; one who may only add
+// sees the requested rows locked, with the reason on the lock.
+func TestReviewReviewersPicker(t *testing.T) {
+	data := ribbonData()
+	dana := reviewerEntry("dana", "lgtm", "approved", "LGTM on patch 3")
+	dana.Person.Name = "Dana Okafor"
+	ruth := reviewerEntry("ruth", "lgtm", "approved", "LGTM on patch 2, not requested")
+	ruth.Requested = false
+	data.ReviewerEntries = []views.ReviewerEntry{dana, reviewerEntry("priya", "none", "queued", "Notified when R2 is ready"), ruth}
+	data.ReviewersEdit = &views.ReviewersEdit{
+		API:        "/api/v1/repos/joel/gitstack/reviews/R2",
+		Candidates: "/api/v1/repos/joel/gitstack/reviewer-candidates",
+		AuthorULID: "01HPAUTH000000000000000000",
+		CanRemove:  true,
+		ReviewID:   "R2",
+		Draft:      true,
+		Suggested:  []views.ReviewerSuggestion{{ULID: "01HPKAI0000000000000000000", Reason: "Commented on R1"}},
+	}
+	doc := renderReviewPage(t, data)
+	doc.Assert(`script[src^="/static/review-reviewers.js"]`)
+	rv := doc.One(`[data-testid="review-reviewers"]`)
+	rv.Assert(`[data-rv-reviewers][data-api="/api/v1/repos/joel/gitstack/reviews/R2"][data-candidates="/api/v1/repos/joel/gitstack/reviewer-candidates"][data-author="01HPAUTH000000000000000000"][data-review-id="R2"][data-draft][data-can-remove]`)
+	if got := rv.One(`[data-rv-reviewers]`).Attr("data-suggested"); got != `[{"ulid":"01HPKAI0000000000000000000","reason":"Commented on R1"}]` {
+		t.Errorf("data-suggested = %s", got)
+	}
+	btn := rv.One(`button[data-rv-reviewers-toggle]`)
+	if btn.Attr("aria-label") != "Edit reviewers" || btn.Attr("aria-expanded") != "false" || btn.Attr("aria-controls") != "rv-reviewers-panel" {
+		t.Errorf("toggle = %s", btn.HTML())
+	}
+	panel := rv.One(`#rv-reviewers-panel[role="dialog"][data-rv-reviewers-panel][hidden]`)
+	panel.Assert(`[data-rv-reviewers-search][hidden] input[role="combobox"][aria-controls="rv-reviewers-list"]`)
+	panel.Assert(`#rv-reviewers-list[role="listbox"][aria-multiselectable="true"]`)
+	panel.Assert(`[data-rv-reviewers-live][aria-live="polite"]`)
+	panel.Assert(`[data-rv-reviewers-foot][hidden] button[data-rv-reviewers-undo]`)
+	secs := panel.All(`.rv-rp-sec`)
+	if len(secs) != 2 || secs[0].One(`.n`).Text() != "2" || !strings.HasPrefix(secs[0].Text(), "Requested") || secs[1].Text() != "Also approved" {
+		t.Errorf("sections = %d", len(secs))
+	}
+	opts := panel.All(`[role="option"]`)
+	if got := attrs(opts, "aria-selected"); !slices.Equal(got, []string{"true", "true", "false"}) {
+		t.Errorf("selected = %q", got)
+	}
+	if got := attrs(opts, "aria-label"); !slices.Equal(got, []string{
+		"dana, Dana Okafor, approved, LGTM on patch 3",
+		"priya, queued, Notified when R2 is ready",
+		"ruth, approved, LGTM on patch 2, not requested",
+	}) {
+		t.Errorf("labels = %q", got)
+	}
+	d := opts[0]
+	if d.Attr("title") != "LGTM on patch 3" || d.Attr("id") != "rv-rp-opt-01HPDANA000000000000000000" {
+		t.Errorf("dana row = %s", d.HTML())
+	}
+	d.AssertText(`.rv-name`, "Dana Okafor")
+	d.AssertText(`.state [data-rv-word-text]`, "approved")
+	d.Assert(`input.gs-check[type="checkbox"][checked][tabindex="-1"]`)
+	panel.AssertNone(`input[disabled]`, `.rv-lock`, `[aria-disabled]`)
+
+	// A writer who is not an owner may add but not remove.
+	data.ReviewersEdit.CanRemove = false
+	panel = renderReviewPage(t, data).One(`#rv-reviewers-panel`)
+	if n := panel.Count(`[role="option"][aria-disabled="true"] input[checked][disabled]`); n != 2 {
+		t.Errorf("locked reviewers = %d, want 2", n)
+	}
+	panel.AssertText(`#rv-rp-opt-01HPDANA000000000000000000 .rv-lock .sr-only`, "Only a repo admin can remove a reviewer")
+	panel.Assert(`[role="option"][aria-selected="false"]:not([aria-disabled]) input:not([disabled])`)
+
+	// No one requested yet: the row still offers the picker.
+	data.ReviewerEntries = nil
+	rv = renderReviewPage(t, data).One(`[data-testid="review-reviewers"]`)
+	rv.AssertText(`.who`, "No one")
+	rv.Assert(`button[data-rv-reviewers-toggle]`)
+	rv.AssertNone(`.rv-rp-sec`)
 }

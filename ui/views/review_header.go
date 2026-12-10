@@ -1,6 +1,7 @@
 package views
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 
@@ -233,31 +234,6 @@ func reviewLandedTogether(data ReviewPageData, l ReviewLanded) string {
 	return "with " + strconv.Itoa(n) + " other reviews"
 }
 
-// reviewMetaLGTMs are the LGTMs the meta row names: the review's active
-// ones, whatever the chip says (an LGTM on a review with failing CI still
-// counts for the land).
-func reviewMetaLGTMs(data ReviewPageData) []ReviewLGTMRow {
-	if data.IsUncovered || data.NoPatchsets {
-		return nil
-	}
-	var out []ReviewLGTMRow
-	for _, l := range data.ActiveLGTMs {
-		if l.Reviewer.Handle != "" {
-			out = append(out, l)
-		}
-	}
-	return out
-}
-
-// reviewLGTMNames lists the approvers: "rosa, kai".
-func reviewLGTMNames(lgtms []ReviewLGTMRow) string {
-	names := make([]string, len(lgtms))
-	for i, l := range lgtms {
-		names[i] = l.Reviewer.Handle
-	}
-	return strings.Join(names, ", ")
-}
-
 // ReviewAbandoned says when an abandoned review was abandoned and why.
 type ReviewAbandoned struct {
 	// When is the time ("Oct 3 11:56" UTC); history.js rewrites it in the
@@ -296,4 +272,131 @@ func reviewNewerPatchsetAge(data ReviewPageData) reviewAgeWords {
 		}
 	}
 	return reviewAgeWords{}
+}
+
+// reviewersEditable reports whether the meta row offers the reviewer
+// picker: the viewer may change the reviewers of a review with patches.
+func reviewersEditable(data ReviewPageData) bool {
+	return data.ReviewersEdit != nil && !data.IsUncovered && !data.NoPatchsets
+}
+
+// reviewMetaEntries are the people the meta row's Reviewers item lists:
+// the requested reviewers, then whoever approved without being asked.
+func reviewMetaEntries(data ReviewPageData) []ReviewerEntry {
+	if data.IsUncovered || data.NoPatchsets {
+		return nil
+	}
+	return data.ReviewerEntries
+}
+
+// reviewMetaNamed is how many people the meta row names with their handle:
+// all of them up to three; past that it shows avatars only, so the item
+// keeps its width from four reviewers to forty.
+const reviewMetaNamed = 3
+
+// reviewMetaAvatars is how many avatars the meta row draws before "+N".
+const reviewMetaAvatars = 6
+
+// reviewMetaShown are the entries the meta row draws, and how many more
+// "+N" stands for.
+func reviewMetaShown(entries []ReviewerEntry) ([]ReviewerEntry, int) {
+	if len(entries) <= reviewMetaAvatars {
+		return entries, 0
+	}
+	return entries[:reviewMetaAvatars], len(entries) - reviewMetaAvatars
+}
+
+// reviewerSummary is a person's name and state in one line, for a hover
+// title or an accessible name: "dana, approved, LGTM on patch 3".
+func reviewerSummary(e ReviewerEntry) string {
+	out := reviewIdentityLabel(e.Person) + ", " + e.Word
+	if e.Detail != "" {
+		out += ", " + e.Detail
+	}
+	return out
+}
+
+// reviewerSummaries joins reviewerSummary for the people "+N" hides.
+func reviewerSummaries(entries []ReviewerEntry) string {
+	parts := make([]string, len(entries))
+	for i, e := range entries {
+		parts[i] = reviewerSummary(e)
+	}
+	return strings.Join(parts, "; ")
+}
+
+// reviewerOptionLabel is a picker row's accessible name: handle, display
+// name when it differs, state word and its detail.
+func reviewerOptionLabel(e ReviewerEntry) string {
+	label := reviewIdentityLabel(e.Person)
+	if e.Person.Name != "" && e.Person.Name != label {
+		label += ", " + e.Person.Name
+	}
+	label += ", " + e.Word
+	if e.Detail != "" {
+		label += ", " + e.Detail
+	}
+	return label
+}
+
+// reviewerOptionID is a picker row's element id, for
+// aria-activedescendant.
+func reviewerOptionID(e ReviewerEntry) string {
+	return "rv-rp-opt-" + e.Person.ULID
+}
+
+// reviewerLockReason says why a requested reviewer's row is locked for
+// this viewer, "" when they may remove them.
+func reviewerLockReason(edit *ReviewersEdit, e ReviewerEntry) string {
+	if edit == nil || edit.CanRemove || !e.Requested {
+		return ""
+	}
+	return "Only a repo admin can remove a reviewer"
+}
+
+// reviewerEntriesWhere filters entries by whether they were requested.
+func reviewerEntriesWhere(entries []ReviewerEntry, requested bool) []ReviewerEntry {
+	var out []ReviewerEntry
+	for _, e := range entries {
+		if e.Requested == requested && e.Person.ULID != "" {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// reviewersSuggestedJSON is the picker's suggestions for its script.
+func reviewersSuggestedJSON(edit *ReviewersEdit) string {
+	if edit == nil || len(edit.Suggested) == 0 {
+		return "[]"
+	}
+	b, err := json.Marshal(edit.Suggested)
+	if err != nil {
+		return "[]"
+	}
+	return string(b)
+}
+
+// reviewIdentityLabel names a person as the status popover does
+// (widgets/action-panel/people.ts): their handle, else their name, else
+// their ULID cut short.
+func reviewIdentityLabel(p ReviewIdentityRow) string {
+	switch {
+	case p.Handle != "":
+		return p.Handle
+	case p.Name != "":
+		return p.Name
+	case len(p.ULID) > 9:
+		return p.ULID[:9] + "..."
+	}
+	return p.ULID
+}
+
+// reviewerDisplayName is a person's display name when it says more than
+// the label the row already shows, else "".
+func reviewerDisplayName(p ReviewIdentityRow) string {
+	if p.Name == reviewIdentityLabel(p) {
+		return ""
+	}
+	return p.Name
 }

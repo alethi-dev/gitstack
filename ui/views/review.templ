@@ -1,6 +1,9 @@
 package views
 
-import "github.com/alethi-dev/gitstack/ui/components"
+import (
+	"github.com/alethi-dev/gitstack/ui"
+	"github.com/alethi-dev/gitstack/ui/components"
+)
 
 // Review renders /:ns/:name/reviews/:reviewId/:patchset with SSR chrome and
 // backed Solid islands for actions and diffs.
@@ -190,6 +193,9 @@ templ Review(data ReviewPageData) {
 				@components.WidgetMount("review-layout", "rl-1", data.ReviewLayoutSrc, ReviewLayoutProps{})
 			}
 		</main>
+		if reviewersEditable(data) {
+			<script src={ ui.AssetURL("review-reviewers.js") } defer></script>
+		}
 		if data.BootstrapSrc != "" {
 			<script type="module" src={ data.BootstrapSrc }></script>
 		}

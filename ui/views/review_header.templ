@@ -115,7 +115,7 @@ templ statusChip(reviewID, state, label, aria, testid string) {
 }
 
 // reviewMeta is the row under the title: the author's avatar and handle
-// with the viewed patchset's age, who gave the review an LGTM, then the
+// with the viewed patchset's age, the reviewers with their state, then the
 // review's size. A newer patch than the one viewed is a notice row.
 templ reviewMeta(data ReviewPageData) {
 	<div class="c__rv-meta" data-testid="review-meta">
@@ -128,22 +128,173 @@ templ reviewMeta(data ReviewPageData) {
 				}
 			</span>
 		}
-		if lgtms := reviewMetaLGTMs(data); len(lgtms) > 0 {
-			<span class="c__rv-lgtms" data-testid="review-meta-lgtm">
-				@icoCheck("c__rv-lgtms-ico")
-				LGTM
-				<span class="avs" aria-hidden="true">
-					for _, l := range lgtms {
-						@reviewAvatar(l.Reviewer.Handle, l.Reviewer.AvatarURL)
-					}
-				</span>
-				<span class="who">{ reviewLGTMNames(lgtms) }</span>
-			</span>
-		}
+		@reviewMetaReviewers(data)
 		if !data.NoPatchsets {
 			@reviewSize(data)
 		}
 	</div>
+}
+
+// reviewMetaReviewers is the meta row's Reviewers: the requested
+// reviewers, then whoever approved unasked, each an avatar in its state's
+// ring (green approved, amber cleared). Up to three show their handle,
+// cut at 140px; past that only the avatars show, overlapped, six at most
+// and then "+N". The row has no state words: each person's title says
+// them. For a viewer who may change the reviewers (data.ReviewersEdit) a
+// button opens the picker (reviewersPicker).
+templ reviewMetaReviewers(data ReviewPageData) {
+	if entries := reviewMetaEntries(data); len(entries) > 0 || reviewersEditable(data) {
+		<span class="c__rv-reviewers" data-testid="review-reviewers">
+			<span class="lbl">Reviewers</span>
+			if len(entries) == 0 {
+				<span class="who is-none">No one</span>
+			} else if len(entries) <= reviewMetaNamed {
+				<span class="rv-names" data-testid="review-reviewers-names">
+					for _, e := range entries {
+						<span class="rv-person" data-state={ e.State } title={ reviewerSummary(e) } data-rv-person={ reviewIdentityLabel(e.Person) }>
+							@reviewerAvatar(e.Person)
+							<span class={ "handle rv-cut", templ.KV("is-struck", e.CantApprove) }>{ reviewIdentityLabel(e.Person) }</span>
+							<span class="sr-only">{ ", " + e.Word }</span>
+						</span>
+					}
+				</span>
+			} else {
+				{{ shown, more := reviewMetaShown(entries) }}
+				<span class="rv-avs" data-testid="review-reviewers-avatars">
+					for _, e := range shown {
+						<span class="rv-person" data-state={ e.State } title={ reviewerSummary(e) } role="img" aria-label={ reviewerSummary(e) } data-rv-person={ reviewIdentityLabel(e.Person) }>
+							@reviewerAvatar(e.Person)
+						</span>
+					}
+				</span>
+				if more > 0 {
+					<span class="rv-more" title={ reviewerSummaries(entries[len(shown):]) } data-testid="review-reviewers-more">{ "+" + itoa(more) }</span>
+				}
+			}
+			if e := data.ReviewersEdit; reviewersEditable(data) {
+				@reviewersPicker(data, e)
+			}
+		</span>
+	}
+}
+
+// reviewersPicker is the meta row's reviewer picker: a button and the
+// panel it opens, the console's issue picker (iss-pick-*) holding rows of
+// .gs-check boxes. The server draws the Requested section and the people
+// who approved unasked; /static/review-reviewers.js adds everyone else who
+// can approve once it opens, a search box when there are more than eight,
+// saves each toggle at once and offers Undo after a removal. On a phone
+// the panel is a sheet from the bottom with a Done button.
+templ reviewersPicker(data ReviewPageData, e *ReviewersEdit) {
+	<span
+		class="c__rv-reviewers-pick"
+		data-rv-reviewers
+		data-api={ e.API }
+		data-candidates={ e.Candidates }
+		data-author={ e.AuthorULID }
+		data-review-id={ e.ReviewID }
+		data-suggested={ reviewersSuggestedJSON(e) }
+		if e.Draft {
+			data-draft
+		}
+		if e.CanRemove {
+			data-can-remove
+		}
+	>
+		<button type="button" class="iss-pick-btn" aria-label="Edit reviewers" aria-haspopup="dialog" aria-expanded="false" aria-controls="rv-reviewers-panel" data-rv-reviewers-toggle data-testid="review-reviewers-edit">
+			@icoSliders("w-3 h-3")
+		</button>
+		<span id="rv-reviewers-panel" class="iss-pick-panel rv-rp" role="dialog" aria-label="Reviewers" hidden data-rv-reviewers-panel>
+			<span class="rv-rp-head">
+				<span class="rv-rp-title">Reviewers</span>
+				<button type="button" class="gs-btn gs-btn-sm gs-btn-primary" data-rv-reviewers-done>Done</button>
+			</span>
+			<span class="rv-rp-search" hidden data-rv-reviewers-search>
+				@icoSearch("w-3 h-3")
+				<input class="iss-pick-filter" type="text" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="rv-reviewers-list" autocomplete="off" spellcheck="false" aria-label="Search people" placeholder="Search people" data-rv-reviewers-filter/>
+			</span>
+			<span id="rv-reviewers-list" class="iss-pick-list rv-rp-list" role="listbox" aria-multiselectable="true" aria-label="Reviewers" tabindex="0" data-rv-reviewers-list>
+				if req := reviewerEntriesWhere(data.ReviewerEntries, true); len(req) > 0 {
+					<span class="rv-pop-sec rv-rp-sec" role="presentation">
+						<span>Requested</span>
+						<span class="n">{ itoa(len(req)) }</span>
+					</span>
+					for _, r := range req {
+						@reviewerOption(e, r)
+					}
+				}
+				if also := reviewerEntriesWhere(data.ReviewerEntries, false); len(also) > 0 {
+					<span class="rv-pop-hr" role="separator"></span>
+					<span class="rv-pop-sec rv-rp-sec" role="presentation"><span>Also approved</span></span>
+					for _, r := range also {
+						@reviewerOption(e, r)
+					}
+				}
+			</span>
+			<span class="rv-rp-foot" hidden data-rv-reviewers-foot>
+				<span class="rv-rp-said" data-rv-reviewers-said></span>
+				<button type="button" class="gs-btn gs-btn-sm gs-btn-secondary" data-rv-reviewers-undo>Undo</button>
+			</span>
+			<span class="sr-only" role="status" aria-live="polite" data-rv-reviewers-live></span>
+		</span>
+	</span>
+}
+
+// reviewerOption is one person's row in the picker: a .gs-check box, their
+// avatar in its state's ring, the handle (up to half the row), the display
+// name in what is left, and the state word, which never shrinks. A row the
+// viewer may not uncheck is disabled, with the reason on a lock after the
+// word. The script reads the data attributes to draw the rows it adds.
+templ reviewerOption(e *ReviewersEdit, r ReviewerEntry) {
+	<label
+		class="iss-pick-row rv-rp-row"
+		id={ reviewerOptionID(r) }
+		role="option"
+		aria-selected={ boolString(r.Requested) }
+		aria-label={ reviewerOptionLabel(r) }
+		if reviewerLockReason(e, r) != "" {
+			aria-disabled="true"
+		}
+		title={ r.Detail }
+		data-rv-key={ r.Person.ULID }
+		data-rv-handle={ reviewIdentityLabel(r.Person) }
+		data-rv-name={ r.Person.Name }
+		data-rv-avatar={ r.Person.AvatarURL }
+		data-rv-state={ r.State }
+		data-rv-word={ r.Word }
+		data-rv-detail={ r.Detail }
+		if r.CantApprove {
+			data-rv-cant
+		}
+	>
+		<input class="gs-check" type="checkbox" tabindex="-1" aria-hidden="true" value={ r.Person.ULID } checked?={ r.Requested } disabled?={ reviewerLockReason(e, r) != "" }/>
+		<span class="rv-person" data-state={ r.State }>
+			@reviewerAvatar(r.Person)
+			<span class={ "handle rv-cut", templ.KV("is-struck", r.CantApprove) }>{ reviewIdentityLabel(r.Person) }</span>
+			<span class="rv-name rv-cut">{ reviewerDisplayName(r.Person) }</span>
+			<span class="state">
+				<span data-rv-word-text>{ r.Word }</span>
+				if why := reviewerLockReason(e, r); why != "" {
+					<span class="rv-lock" title={ why }>
+						@icoLock("w-3 h-3")
+						<span class="sr-only">{ why }</span>
+					</span>
+				}
+			</span>
+		</span>
+	</label>
+}
+
+// reviewerAvatar is a person's avatar inside their state's ring: their
+// image over their initial, which shows when there is no image or it fails
+// to load (shell.js removes a broken [data-remove-on-error] image).
+templ reviewerAvatar(p ReviewIdentityRow) {
+	<span class="avatar" aria-hidden="true">
+		{ navInitial(reviewIdentityLabel(p)) }
+		if p.AvatarURL != "" {
+			<img src={ p.AvatarURL } alt="" loading="lazy" data-remove-on-error/>
+		}
+	</span>
 }
 
 // reviewAvatar is a person's round avatar: their image over their initial,

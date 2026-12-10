@@ -725,35 +725,277 @@
     height: 100%;
     object-fit: cover;
   }
-  /* Who gave the review an LGTM: a green "LGTM", their avatars overlapped,
-     their handles. */
-  .page-review .c__rv-lgtms {
+  /* Reviewers: a quiet label, then the people, each an avatar in its
+     state's ring (review-bar.css's .rv-person: green approved, amber
+     cleared). Up to three show their handle, cut at 140px; more show
+     overlapped avatars and "+N". For a viewer who may change them, the
+     issue rail's picker button and panel (issues.css), reworked below. */
+  .page-review .c__rv-reviewers {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: var(--color-console-add);
+    min-width: 0;
+    max-width: 100%;
+    color: var(--color-console-ink-80);
     font-size: 12.5px;
-    font-weight: 500;
   }
-  .page-review .c__rv-lgtms-ico {
-    width: 14px;
-    height: 14px;
+  .page-review .c__rv-reviewers .lbl {
+    flex: none;
+    color: var(--color-console-ink-50);
   }
-  .page-review .c__rv-lgtms .avs {
+  .page-review .c__rv-reviewers .who.is-none {
+    color: var(--color-console-ink-50);
+  }
+  .page-review .rv-cut {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .page-review .rv-person .handle.is-struck {
+    color: var(--color-console-ink-50);
+    text-decoration: line-through;
+  }
+  .page-review .c__rv-reviewers .rv-names {
     display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
   }
-  .page-review .c__rv-lgtms .avs .c__rv-av {
+  .page-review .c__rv-reviewers .rv-person {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    padding: 0;
+  }
+  .page-review .c__rv-reviewers .rv-person .avatar {
+    flex: none;
     width: 20px;
     height: 20px;
-    font-size: 10px;
+    font-size: 9.5px;
+  }
+  .page-review .c__rv-reviewers .rv-person .handle {
+    max-width: 140px;
+    color: var(--color-console-ink-80);
+    font-size: 12.5px;
+  }
+  .page-review .c__rv-reviewers .rv-avs {
+    display: inline-flex;
+    align-items: center;
+  }
+  .page-review .c__rv-reviewers .rv-avs .avatar {
     box-shadow: 0 0 0 2px var(--color-console-bg-0);
   }
-  .page-review .c__rv-lgtms .avs .c__rv-av + .c__rv-av {
+  .page-review .c__rv-reviewers .rv-avs .rv-person + .rv-person {
     margin-left: -5px;
   }
-  .page-review .c__rv-lgtms .who {
+  .page-review .c__rv-reviewers .rv-more {
+    flex: none;
+    color: var(--color-console-ink-65);
+    font-size: 12px;
+  }
+  .page-review .c__rv-reviewers-pick {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+  }
+  .page-review .c__rv-reviewers-pick .iss-pick-btn {
+    margin: 0;
+  }
+  /* The picker's panel: 440px, under the button. One column whose track
+     may shrink below its content (minmax), so a long name cuts with an
+     ellipsis instead of widening every row past the panel. */
+  .page-review .c__rv-reviewers-pick .rv-rp {
+    right: auto;
+    left: 0;
+    width: 440px;
+    max-width: calc(100vw - 16px);
+    font-family: var(--font-sans);
+  }
+  .page-review .rv-rp-head {
+    display: none;
+  }
+  .page-review .rv-rp-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--color-console-line);
+    color: var(--color-console-ink-50);
+  }
+  .page-review .rv-rp-search[hidden] {
+    display: none;
+  }
+  .page-review .rv-rp-search .iss-pick-filter {
+    height: 34px;
+    padding: 0;
+    border: 0;
+  }
+  .page-review .rv-rp-list {
+    grid-template-columns: minmax(0, 1fr);
+    max-height: min(420px, 60vh);
+  }
+  .page-review .rv-rp-list:focus {
+    outline: none;
+  }
+  .page-review .rv-rp-list:focus-visible {
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-console-blue) 60%, transparent);
+  }
+  .page-review .rv-rp-sec {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 10px 4px;
+  }
+  .page-review .rv-rp-sec .n {
+    font-family: var(--font-console-mono);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .page-review .rv-rp-list .rv-pop-hr {
+    margin: 4px 0;
+  }
+  .page-review .rv-rp-row {
+    min-height: 34px;
+  }
+  .page-review .rv-rp-row.is-active {
+    outline: 2px solid var(--color-console-blue);
+    outline-offset: -2px;
+    background: var(--color-console-bg-2);
+  }
+  .page-review .rv-rp-row[aria-disabled="true"] {
+    cursor: default;
+  }
+  .page-review .rv-rp-row .rv-person {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 0;
+  }
+  .page-review .rv-rp-row .rv-person .avatar {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    font-size: 9.5px;
+  }
+  .page-review .rv-rp-row .handle {
+    flex: 0 1 auto;
+    max-width: 55%;
+    font-size: 12.5px;
+  }
+  .page-review .rv-rp-row .rv-name {
+    flex: 1 1 0;
+    color: var(--color-console-ink-50);
+    font-size: 11.5px;
+  }
+  .page-review .rv-rp-row .state {
+    display: inline-flex;
+    flex: none;
+    margin-left: auto;
+    align-items: center;
+    gap: 4px;
+  }
+  .page-review .rv-rp-row b {
+    color: var(--color-console-ink-95);
+    font-weight: 600;
+  }
+  .page-review .rv-lock {
+    display: inline-flex;
+  }
+  .page-review .rv-rp-more {
+    display: flex;
+    align-items: center;
+    min-height: 30px;
+    padding: 0 10px 0 34px;
+    border-radius: 3px;
+    color: var(--color-console-blue);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .page-review .rv-rp-more:hover,
+  .page-review .rv-rp-more.is-active {
+    background: var(--color-console-bg-2);
+  }
+  .page-review .rv-rp-empty {
+    padding: 8px 10px;
+    color: var(--color-console-ink-50);
+    font-size: 12px;
+  }
+  .page-review .rv-rp-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    border-top: 1px solid var(--color-console-line);
     color: var(--color-console-ink-80);
-    font-weight: 400;
+    font-size: 12px;
+  }
+  .page-review .rv-rp-foot[hidden] {
+    display: none;
+  }
+  .page-review .rv-rp-said {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* On a phone the panel is a sheet from the bottom: a title and Done, a
+     full-width search box, 44px rows. Its shadow dims the page behind. */
+  @media (max-width: 640px) {
+    .page-review .c__rv-reviewers-pick .rv-rp {
+      position: fixed;
+      z-index: 60;
+      top: auto;
+      right: 0;
+      bottom: 0;
+      left: 0 !important;
+      display: flex;
+      flex-direction: column;
+      width: auto;
+      max-width: none;
+      max-height: 75vh;
+      border-width: 1px 0 0;
+      border-radius: 12px 12px 0 0;
+      box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.45);
+    }
+    .page-review .c__rv-reviewers-pick .rv-rp[hidden] {
+      display: none;
+    }
+    .page-review .rv-rp-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px 10px;
+    }
+    .page-review .rv-rp-title {
+      color: var(--color-console-ink-95);
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .page-review .rv-rp-search {
+      margin: 0 12px 8px;
+      padding: 0 12px;
+      border: 1px solid var(--color-console-line-strong);
+      border-radius: 6px;
+    }
+    .page-review .rv-rp-search .iss-pick-filter {
+      height: 40px;
+      font-size: 15px;
+    }
+    .page-review .rv-rp-list {
+      flex: 1 1 auto;
+      max-height: none;
+      padding: 0 8px 8px;
+    }
+    .page-review .rv-rp-row {
+      min-height: 44px;
+    }
+    .page-review .rv-rp-row .rv-name {
+      display: none;
+    }
   }
   /* Size: the file count, the code lines, and the lines left out of that
      count. The left-out part carries a dotted underline because its hover

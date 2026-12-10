@@ -303,7 +303,7 @@ func RegisterRoutes(r chi.Router, opts Options) error {
 		"changelog.js", "home.js", "site.css", "site-docs.js",
 		"dashboard-cards.js", "dashboard-fit.js", "dashboard-live.js",
 		"import-github.js", "pinned.js", "login.js", "subscribe.js", "passkeys.js", "login-link.js",
-		"recovery-codes.js", "issues.js",
+		"recovery-codes.js", "issues.js", "review-reviewers.js",
 	} {
 		r.Get("/static/"+name, s.staticAsset(name))
 		r.Head("/static/"+name, s.staticAsset(name))

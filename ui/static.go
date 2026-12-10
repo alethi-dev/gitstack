@@ -291,6 +291,14 @@ var StacksJS string
 //go:embed static/issues.js
 var IssuesJS string
 
+// ReviewReviewersJS is the review page's reviewer picker (the header's meta
+// row), served at /static/review-reviewers.js to a viewer who may change a
+// review's reviewers. External + same-origin, so it runs under CSP
+// script-src 'self'; its listeners are delegated from the document.
+//
+//go:embed static/review-reviewers.js
+var ReviewReviewersJS string
+
 // DashboardCardsJS opens the dashboard's Reviews stack cards next to the
 // pointer (or under a keyboard-focused title), served at
 // /static/dashboard-cards.js and referenced from the dashboard and org home

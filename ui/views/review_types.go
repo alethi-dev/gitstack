@@ -93,7 +93,14 @@ type ReviewPageData struct {
 	DescriptionHTML  string
 	DescriptionClamp bool
 
-	Reviewers        []ReviewIdentityRow
+	Reviewers []ReviewIdentityRow
+	// ReviewerEntries are the people the meta row's Reviewers item lists,
+	// each with their state: the requested reviewers, then whoever approved
+	// without being asked.
+	ReviewerEntries []ReviewerEntry
+	// ReviewersEdit is set when the viewer may change the reviewers: the
+	// meta row then offers its picker. nil shows them read-only.
+	ReviewersEdit    *ReviewersEdit
 	ActiveLGTMs      []ReviewLGTMRow
 	ReReviewRequests []ReviewReReviewRow
 	CanAbandon       bool
@@ -323,6 +330,53 @@ type ReviewIdentityRow struct {
 	ULID   string
 	// AvatarURL is their avatar image; "" shows their initial.
 	AvatarURL string
+}
+
+// ReviewerEntry is one person in a review's Reviewers list: who they are,
+// whether they were asked, and their state, which every list draws the
+// same way. State is the avatar ring (rv-person's data-state: "lgtm"
+// green, "rereview" amber, "none"), Word the one short word beside it
+// ("approved", "cleared", "commented", "waiting", "queued", "can't
+// approve") and Detail what the hover title adds ("LGTM on patch 3").
+type ReviewerEntry struct {
+	Person    ReviewIdentityRow
+	Requested bool
+	State     string
+	Word      string
+	Detail    string
+	// CantApprove: they cannot approve this review (no write access), so
+	// their handle is struck through.
+	CantApprove bool
+}
+
+// ReviewersEdit is what the meta row's reviewer picker
+// (/static/review-reviewers.js) sends to: POST API/reviewers adds a
+// reviewer, DELETE API/reviewers/{ulid} removes one, and GET Candidates
+// lists the people who can approve, whom it offers. The review's author is
+// left out of the offer (AuthorULID): their own LGTM never counts. Adding
+// needs write on the repo; removing is a repo owner's (CanRemove), so a
+// writer sees the reviewers already requested locked.
+type ReviewersEdit struct {
+	API        string
+	Candidates string
+	AuthorULID string
+	CanRemove  bool
+	// ReviewID names the review in the picker's words ("Notified when R4
+	// is ready"); Draft says it is above its stack's ready line, so a
+	// person it asks reads "queued".
+	ReviewID string
+	Draft    bool
+	// Suggested are people worth asking who were not: they commented on
+	// this review or on another review of its stack. The picker offers the
+	// first three when the repo has too many people to list.
+	Suggested []ReviewerSuggestion
+}
+
+// ReviewerSuggestion is one person the picker suggests and why, in the
+// row's hover title ("Commented on R3").
+type ReviewerSuggestion struct {
+	ULID   string `json:"ulid"`
+	Reason string `json:"reason"`
 }
 
 type ReviewLGTMRow struct {
