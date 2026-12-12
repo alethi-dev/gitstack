@@ -27,7 +27,7 @@ RUN bun install --frozen-lockfile
 # The golang image sets GOTOOLCHAIN=local, so go.mod's toolchain line does not
 # apply here: this tag IS the production Go version. Keep it equal to go.mod's
 # toolchain directive.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm AS build
 
 WORKDIR /src
 

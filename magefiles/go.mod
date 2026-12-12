@@ -2,7 +2,7 @@ module github.com/alethi-dev/gitstack/magefiles
 
 go 1.25
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	github.com/pkg/errors v0.9.1
