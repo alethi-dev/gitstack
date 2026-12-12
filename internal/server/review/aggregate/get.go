@@ -252,10 +252,23 @@ func GetReview(
 	deps.checkResults = map[string]map[string]policyscript.CheckResult{}
 	deps.landedBase = snap.LandedBase
 	rec, hasRepo := effectiveReviewRepoRecord(deps, rev)
+	// The checks version is read before any script reads a check result,
+	// so a result recorded while the aggregate is built moves the version
+	// past the one cached with it and the next request builds again. Read
+	// after the build, the version could already count a result the
+	// aggregate did not see, and the stale copy would pass as current.
+	var checksVersion string
+	var checksVersionErr error
+	checksVersioned := false
 	if hasRepo {
 		f := landingPolicyFromSnapshot(snap, rec)
 		deps.landingPolicy = &f
-		primeStackScripts(ctx, deps, f, stackOpenReviews(rev, siblings))
+		open := stackOpenReviews(rev, siblings)
+		if deps.ChecksVersion != nil && (f.HasScript() || advisoryShown(rec, rev)) {
+			checksVersion, checksVersionErr = deps.ChecksVersion(ctx, rec, openReviewIDs(open))
+			checksVersioned = true
+		}
+		primeStackScripts(ctx, deps, f, open)
 	}
 	caps := computeCapabilities(ctx, deps, rev, comments, effective, proj.LGTMs,
 		branchManifest, siblings, caller, stackLGTMs)
@@ -287,11 +300,7 @@ func GetReview(
 				scriptSpecs[rev.ReviewID] = append(slices.Clone(scriptSpecs[rev.ReviewID]), adv...)
 			}
 		}
-		for _, r := range open {
-			if r.Status == store.StatusOpen {
-				openIDs = append(openIDs, r.ReviewID)
-			}
-		}
+		openIDs = openReviewIDs(open)
 		for _, r := range open {
 			if r.Status != store.StatusOpen {
 				continue
@@ -390,14 +399,18 @@ func GetReview(
 	if checksRead {
 		// The scripts read check results, which no git state covers: the
 		// cached copy holds only while they do, and the ETag moves with
-		// them.
-		if deps.ChecksVersion == nil {
+		// them. A script read them with no version taken before it did,
+		// or the version could not be read: served, but not kept.
+		switch {
+		case deps.ChecksVersion == nil:
 			checksKey = "unversioned"
-		} else if v, err := deps.ChecksVersion(ctx, rec, openIDs); err == nil {
-			checksKey = "checks:" + v
-		} else {
-			log.WarnContext(ctx, "review aggregate: read the checks version", "review", reviewID, "err", err)
+		case !checksVersioned || checksVersionErr != nil:
+			if checksVersionErr != nil {
+				log.WarnContext(ctx, "review aggregate: read the checks version", "review", reviewID, "err", checksVersionErr)
+			}
 			return resp, reviewETag(snap.ETag, shownPatchset(rev, viewPS), filter, etagAccess+"|uncached"), nil
+		default:
+			checksKey = "checks:" + checksVersion
 		}
 		etag = reviewETag(snap.ETag, shownPatchset(rev, viewPS), filter, etagAccess+"|"+checksKey)
 	}

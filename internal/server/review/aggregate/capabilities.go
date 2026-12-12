@@ -880,3 +880,14 @@ func landedBase(rev *store.Review, derived string) string {
 	}
 	return derived
 }
+
+// openReviewIDs is the ids of the open reviews among revs, in order.
+func openReviewIDs(revs []*store.Review) []string {
+	var ids []string
+	for _, r := range revs {
+		if r.Status == store.StatusOpen {
+			ids = append(ids, r.ReviewID)
+		}
+	}
+	return ids
+}
