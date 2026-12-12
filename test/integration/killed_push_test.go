@@ -81,7 +81,7 @@ func TestPushKilledAfterPreReceiveLeavesNothingBehind(t *testing.T) {
 	case <-time.After(60 * time.Second):
 		t.Fatal("gs push did not return after receive-pack was killed")
 	}
-	restorePreReceive(t, bare)
+	coord.restore(t)
 
 	// 1. Nothing moved on the server.
 	if got := bareRef(t, bare, "refs/heads/feat"); got != tipBefore {

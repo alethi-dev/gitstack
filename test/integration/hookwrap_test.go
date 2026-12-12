@@ -21,9 +21,14 @@ import (
 // hook returned 0 and before git commits any ref. Coordination is by files,
 // never by sleeping, so the point is exact on every run.
 
-// hookCoord is the coordination directory one wrapped hook talks through.
+// hookCoord is the coordination directory one wrapped hook talks through,
+// and the stub the wrapper replaced.
 type hookCoord struct {
 	dir string
+	// hook is the wrapped pre-receive stub's path and stub its original
+	// content, which restore puts back.
+	hook string
+	stub []byte
 }
 
 // pidFile is where the wrapper publishes the receive-pack pid once the real
@@ -64,15 +69,15 @@ func (c hookCoord) waitHeld(t *testing.T, budget time.Duration) int {
 // the repo's cache with the server's one hooks folder
 // (<scratch>/core/hooks, beside the caches), so the wrapper holds only a
 // hook running in bare (git runs a bare repo's hooks in its folder) and
-// hands every other repo's push straight to the real stub. The stub is
-// replaced and restored by renames, so a push meanwhile never finds no
-// hook. The original stub is restored on cleanup and the held hook
+// hands every other repo's push straight to a copy of the real stub. The
+// stub is replaced and restored by renames, so a push meanwhile never finds
+// no hook, and the copy keeps a name of its own and is never removed: a
+// push that started the wrapper before the restore still finds the file it
+// runs. The original stub is restored on cleanup and the held hook
 // released, so a test failure never leaves the shared server wedged.
 func holdPreReceiveAfterAccept(t *testing.T, bare string) hookCoord {
 	t.Helper()
-	coord := hookCoord{dir: t.TempDir()}
 	hook := preReceiveStub(bare)
-	real := hook + ".real"
 	target, err := filepath.EvalSymlinks(bare)
 	if err != nil {
 		t.Fatalf("resolve the repo's cache: %v", err)
@@ -81,9 +86,8 @@ func holdPreReceiveAfterAccept(t *testing.T, bare string) hookCoord {
 	if err != nil {
 		t.Fatalf("read real pre-receive: %v", err)
 	}
-	if err := os.WriteFile(real, stub, 0o755); err != nil {
-		t.Fatalf("stash real pre-receive: %v", err)
-	}
+	coord := hookCoord{dir: t.TempDir(), hook: hook, stub: stub}
+	real := copyStub(t, hook, stub)
 	script := fmt.Sprintf(`#!/bin/sh
 # integration-test wrapper: run the real GitStack stub, then hold receive-pack
 # after an accept until the test releases it, for one repo's pushes only.
@@ -109,9 +113,29 @@ exit "$rc"
 	}
 	t.Cleanup(func() {
 		coord.release(t)
-		restorePreReceive(t, bare)
+		coord.restore(t)
 	})
 	return coord
+}
+
+// copyStub writes stub beside hook under a name of its own, executable,
+// and returns its path. Nothing removes it: the run's scratch folder goes
+// at the end of the run.
+func copyStub(t *testing.T, hook string, stub []byte) string {
+	t.Helper()
+	f, err := os.CreateTemp(filepath.Dir(hook), filepath.Base(hook)+".real-*")
+	if err != nil {
+		t.Fatalf("copy real pre-receive: %v", err)
+	}
+	_, werr := f.Write(stub)
+	cerr := f.Close()
+	if werr != nil || cerr != nil {
+		t.Fatalf("copy real pre-receive: %v %v", werr, cerr)
+	}
+	if err := os.Chmod(f.Name(), 0o755); err != nil {
+		t.Fatalf("copy real pre-receive: %v", err)
+	}
+	return f.Name()
 }
 
 // preReceiveStub is the pre-receive stub the server whose repo cache is
@@ -121,17 +145,17 @@ func preReceiveStub(bare string) string {
 	return filepath.Join(filepath.Dir(filepath.Dir(bare)), "hooks", "pre-receive")
 }
 
-// restorePreReceive puts the real stub back, for a test that wants the hooks
-// normal again before its next push. Idempotent: once the real stub is back
-// in place there is nothing to do, so the wrapper's cleanup can call it too.
-func restorePreReceive(t *testing.T, bare string) {
+// restore puts the real stub back, for a test that wants the hooks normal
+// again before its next push: a fresh copy renamed over the wrapper, so a
+// push meanwhile runs one or the other. Idempotent, so the wrapper's
+// cleanup can call it too.
+func (c hookCoord) restore(t *testing.T) {
 	t.Helper()
-	hook := preReceiveStub(bare)
-	real := hook + ".real"
-	if _, err := os.Stat(real); err != nil {
-		return
+	tmp := c.hook + ".restore"
+	if err := os.WriteFile(tmp, c.stub, 0o755); err != nil {
+		t.Fatalf("restore real pre-receive: %v", err)
 	}
-	if err := os.Rename(real, hook); err != nil {
+	if err := os.Rename(tmp, c.hook); err != nil {
 		t.Fatalf("restore real pre-receive: %v", err)
 	}
 }
