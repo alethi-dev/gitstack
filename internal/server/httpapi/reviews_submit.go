@@ -82,6 +82,12 @@ func (s *Server) handleReviewsSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rev := &loaded.Review
+	if rev.Origin == prOrigin && newComments > 0 {
+		// The review mirrors a pull request, whose discussion is on GitHub:
+		// a comment stored here would reach no one there.
+		s.forwardPRSubmit(w, r, repoRec, reviewID, req)
+		return
+	}
 	if submitIncludesLGTM(req) && !authz.CanWrite(ctxUser(r), repoRec) && ownLane(rev.BranchName, ctxUser(r)) {
 		writeErr(w, 403, "lane_self_approve", "you cannot approve your own lane")
 		return

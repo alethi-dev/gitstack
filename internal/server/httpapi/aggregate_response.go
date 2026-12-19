@@ -80,6 +80,9 @@ func writeAggregateResponseAs(w http.ResponseWriter, r *http.Request, s *Server,
 		writeInternalErr(r.Context(), w, "aggregate", err)
 		return
 	}
+	if r.Method == http.MethodGet && r.URL.Query().Get("pr_comments") == "1" {
+		etag = s.addPRDiscussion(r.Context(), ns, name, agg, etag)
+	}
 	w.Header().Set("ETag", etag)
 	if r.Method == http.MethodGet && r.Header.Get("If-None-Match") == etag {
 		w.WriteHeader(http.StatusNotModified)

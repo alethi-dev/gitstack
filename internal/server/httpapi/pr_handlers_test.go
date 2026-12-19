@@ -39,9 +39,14 @@ type fakePRProvider struct {
 	lastReviewReplyTo     int64
 	lastReviewReplyBody   string
 	lastReviewCommentBody string
-	lastReview            githubapp.PRReviewInput
-	lastReviewToken       string
-	reviewErr             error
+	lastPRCommentBody     string
+	lastInline            struct {
+		commit, path, side string
+		line               int
+	}
+	lastReview      githubapp.PRReviewInput
+	lastReviewToken string
+	reviewErr       error
 	// onReview runs inside CreatePRReview, as if something happened while
 	// GitHub was being asked.
 	onReview func()
@@ -58,6 +63,7 @@ func (f *fakePRProvider) SetIssueState(context.Context, registry.GitHubLink, int
 	return githubapp.GitHubIssue{}, nil
 }
 func (f *fakePRProvider) CreatePRComment(_ context.Context, _ registry.GitHubLink, n int, body, _ string) (githubapp.GitHubIssueComment, error) {
+	f.lastPRCommentBody = body
 	return githubapp.GitHubIssueComment{ID: 777, IssueNumber: n, Body: body}, nil
 }
 func (f *fakePRProvider) MergePR(_ context.Context, _ registry.GitHubLink, _ int, headSHA, mergeMethod, commitTitle, commitMessage, _ string) (string, error) {
@@ -80,6 +86,7 @@ func (f *fakePRProvider) CreatePRReviewCommentReply(_ context.Context, _ registr
 }
 func (f *fakePRProvider) CreatePRReviewComment(_ context.Context, _ registry.GitHubLink, n int, body, commitID, path string, line int, side, _ string) (githubapp.GitHubPRReviewComment, error) {
 	f.lastReviewCommentBody = body
+	f.lastInline.commit, f.lastInline.path, f.lastInline.side, f.lastInline.line = commitID, path, side, line
 	return githubapp.GitHubPRReviewComment{ID: 902, PRNumber: n, Body: body, Path: path, Line: line, Side: side, CommitSHA: commitID}, nil
 }
 
