@@ -1915,9 +1915,9 @@ describe("ActionPanel — Land menu (land a lower part of the stack)", () => {
     expect(rows[0]).toHaveTextContent("e2e failing");
     expect(rows[0].querySelector("button")).toBeNull();
     expect(rows[1]).toHaveTextContent("R4 · 2 reviews");
-    expect(rows[1]).toHaveTextContent("Approved");
+    expect(rows[1]).toHaveTextContent("Ready");
     expect(rows[2]).toHaveTextContent("R3 · 1 review");
-    expect(rows[2]).toHaveTextContent("Approved");
+    expect(rows[2]).toHaveTextContent("Ready");
     // Abandon follows the prefixes.
     expect(screen.getByTestId("land-menu")).toContainElement(action("abandon"));
   });
@@ -1976,7 +1976,7 @@ describe("ActionPanel — Land menu (land a lower part of the stack)", () => {
     expect(screen.getByTestId("automerge-toggle")).toBeInTheDocument();
     const r5 = screen.getByTestId("land-menu").querySelector('[data-review-id="R5"]')!;
     expect(r5).toHaveTextContent("R5 · 3 reviews");
-    expect(r5).toHaveTextContent("Approved");
+    expect(r5).toHaveTextContent("Ready");
     expect(r5.querySelector("button")).not.toBeNull();
   });
 

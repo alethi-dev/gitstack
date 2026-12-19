@@ -186,7 +186,7 @@ func (s *Server) evaluateViewerQueue(ctx context.Context, viewer *users.User) na
 
 // navQueueReasonLabel names a queue group in the popover.
 var navQueueReasonLabel = map[queueReason]string{
-	reasonLand:         "Approved",
+	reasonLand:         "Ready to land",
 	reasonFail:         "Checks failing",
 	reasonUncovered:    "Not in review",
 	reasonRequested:    "Needs your review",
