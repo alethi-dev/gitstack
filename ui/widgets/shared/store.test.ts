@@ -369,6 +369,60 @@ describe("store: conditional GETs", () => {
   });
 });
 
+describe("store: immutable responses", () => {
+  const immutableRes = (body: unknown, etag: string, cc = "private, max-age=31536000, immutable") =>
+    new Response(JSON.stringify(body), {
+      headers: { ETag: etag, "content-type": "application/json", "Cache-Control": cc },
+    });
+
+  it("a later get() of an immutable response answers from the store with no request", async () => {
+    const fetcher: StoreFetcher = vi.fn(async () => immutableRes({ v: 1 }, "e1"));
+    const s = createStore({ fetcher });
+    expect(await s.get("/pinned")).toEqual({ v: 1 });
+    expect(await s.get("/pinned")).toEqual({ v: 1 });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("never sets If-None-Match for an immutable entry, so the browser cache can answer", async () => {
+    const calls: RequestInit[] = [];
+    const fetcher: StoreFetcher = vi.fn(async (_url, init) => {
+      calls.push(init);
+      return immutableRes({ v: calls.length }, "e1");
+    });
+    const { bus } = makeSSE();
+    const s = createStore({ fetcher, sse: bus });
+    const r = resource<{ v: number }>({ url: "/pinned", repo: "joel/gs", topics: [] });
+    await s.get("/pinned");
+    await s.refresh(r);
+    expect(calls).toHaveLength(2);
+    for (const c of calls) expect(c.headers).toEqual({});
+  });
+
+  it("a revalidated response keeps conditional GETs", async () => {
+    const calls: RequestInit[] = [];
+    const fetcher: StoreFetcher = vi.fn(async (_url, init) => {
+      calls.push(init);
+      return calls.length === 1
+        ? immutableRes({ v: 1 }, "e1", "private, no-cache")
+        : jsonRes(null, "e1", 304);
+    });
+    const s = createStore({ fetcher });
+    await s.get("/plain");
+    expect(await s.get("/plain")).toEqual({ v: 1 });
+    expect(calls).toHaveLength(2);
+    expect(calls[1].headers).toEqual({ "If-None-Match": "e1" });
+  });
+
+  it("an evicted immutable entry is fetched again", async () => {
+    const fetcher: StoreFetcher = vi.fn(async (url: string) => immutableRes({ url }, url));
+    const s = createStore({ fetcher, maxEntries: 1 });
+    await s.get("/a");
+    await s.get("/b");
+    await s.get("/a");
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe("store: SSE-driven refetch", () => {
   const repo = "joel/gs";
   const topic = "review:joel/gs:R5";

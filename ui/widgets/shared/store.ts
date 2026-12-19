@@ -37,6 +37,12 @@
 //    approximate byte budget. Per-file diffs and context lines are only ever
 //    read with get() (the viewer keeps its own copy), so they are always
 //    evictable.
+//  - A response the server marks immutable (Cache-Control: immutable, a
+//    content-pinned diff URL) never changes, so get() answers from its
+//    entry without asking again, and a refetch sends no If-None-Match: a
+//    script-set validator makes the browser skip its HTTP cache (Fetch
+//    spec, HTTP-network-or-cache fetch), and that cache is what serves the
+//    URL on a reload or in a new tab.
 //
 // Solid-native by choice: every consumer of fetched state is a Solid island
 // (the one vanilla-TS widget, review-layout, touches no server data), so
@@ -117,7 +123,8 @@ export interface Store {
   overlay<T>(r: Resource<T>, patch: (d: T) => T): () => void;
   /** One-off cached read for data nobody reads live: conditional GET on
    *  the last ETag, deduped with any request in flight, never resolving
-   *  with a response that predates a newer write. */
+   *  with a response that predates a newer write. Data the server marked
+   *  immutable is answered from the store with no request. */
   get<T>(url: string): Promise<T>;
 }
 
@@ -168,6 +175,8 @@ interface Entry {
   /** The token that the current base is known-valid for. */
   validatedGen: number;
   base?: { body: unknown; etag: string };
+  /** The base came from a response marked immutable: it never changes. */
+  immutable: boolean;
   overlays: Array<(body: unknown) => unknown>;
   inflight: Promise<unknown> | null;
   revalidating: boolean;
@@ -206,6 +215,7 @@ export function createStore(opts: StoreOptions = {}): Store {
       url,
       gen: 0,
       validatedGen: -1,
+      immutable: false,
       overlays: [],
       inflight: null,
       revalidating: false,
@@ -259,7 +269,7 @@ export function createStore(opts: StoreOptions = {}): Store {
     for (;;) {
       const startGen = e.gen;
       const headers: Record<string, string> = {};
-      const etag = e.base?.etag ?? "";
+      const etag = e.immutable ? "" : (e.base?.etag ?? "");
       if (etag) headers["If-None-Match"] = etag;
       const res = await fetcher(e.url, { headers });
       if (res.status === 304) {
@@ -275,6 +285,7 @@ export function createStore(opts: StoreOptions = {}): Store {
       const body = JSON.parse(text) as T;
       if (e.gen !== startGen) continue;
       setBase(e, body, newEtag, text.length);
+      e.immutable = /(^|,)\s*immutable\s*(,|$)/i.test(res.headers.get("Cache-Control") ?? "");
       e.validatedGen = startGen;
       e.notify();
       return body;
@@ -334,6 +345,7 @@ export function createStore(opts: StoreOptions = {}): Store {
   // Bumps the generation, so a request already in flight discards its
   // older response.
   function write(e: Entry, body: unknown, etag: string) {
+    e.immutable = false;
     e.gen++;
     e.validatedGen = e.gen;
     setBase(e, body, etag, 0);
@@ -472,7 +484,11 @@ export function createStore(opts: StoreOptions = {}): Store {
     },
 
     get<T>(url: string): Promise<T> {
-      return fetchInto<T>(ensure(url));
+      const e = ensure(url);
+      if (e.immutable && e.base && !e.inflight && e.validatedGen === e.gen) {
+        return Promise.resolve(e.base.body as T);
+      }
+      return fetchInto<T>(e);
     },
   };
   inspections.set(store, {
