@@ -297,6 +297,15 @@ func (st *Stacks) Land(ctx context.Context, req gitserver.LandRequest) (out gits
 					if len(lc.ConflictFiles) > 0 {
 						details["conflicting_files"] = lc.ConflictFiles
 					}
+					// Flag it, so the review says it needs a rebase
+					// before anyone tries to land it again, and an
+					// automerge stops retrying. A push rebased onto
+					// this base clears it.
+					if err := flagLandConflict(ctx, h, lc, plan.BaseSnapshot); err != nil {
+						log.WarnContext(ctx, "land: flag needs_rebase", "review", lc.ReviewID, "err", err)
+					} else {
+						details["needs_rebase"] = true
+					}
 				}
 				return gitserver.LandResult{}, stackErr(409, lc.Code, lc.Msg, details)
 			}
@@ -864,4 +873,17 @@ func raiseReadyLine(ctx context.Context, h *store.Handle, branch string, stack [
 		return ""
 	}
 	return target
+}
+
+// flagLandConflict flags lc's review needs_rebase onto base, the base
+// branch's tip the land read: the land's own commits below it are never
+// published, so a push could never descend from them. The files are the
+// ones the land could not replay.
+func flagLandConflict(ctx context.Context, h *store.Handle, lc *landing.LandConflictErr, base string) error {
+	return store.Mutate(ctx, h, lc.ReviewID, func(rec *store.Review) error {
+		rec.NeedsRebase = true
+		rec.RebaseOntoSHA = base
+		rec.RebaseConflictFiles = append([]string(nil), lc.ConflictFiles...)
+		return nil
+	})
 }

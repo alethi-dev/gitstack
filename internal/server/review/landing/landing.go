@@ -180,8 +180,7 @@ func BuildPlanFrom(ctx context.Context, h *store.Handle, bare, branch, targetID 
 		plan.Versions[rev.ReviewID] = versions[rev.ReviewID]
 
 		if rev.NeedsRebase {
-			return nil, &LandErr{409, "needs_rebase", "a landing review needs rebase",
-				map[string]any{"review_id": rev.ReviewID}}
+			return nil, needsRebaseErr(rev)
 		}
 		if len(rev.Patchsets) == 0 {
 			return nil, &LandErr{409, "behind_base_branch", "no patchsets yet",
@@ -422,6 +421,18 @@ func BuildLandedHistoryWithOptions(ctx context.Context, bare string, plan *Plan,
 		runningBase = sha
 	}
 	return runningBase, landed, nil
+}
+
+// needsRebaseErr refuses a land through rev, flagged needs_rebase: a
+// rebase or an earlier land found it conflicts with its base, and only a
+// push of it rebased onto that base clears the flag.
+func needsRebaseErr(rev *store.Review) *LandErr {
+	details := map[string]any{"review_id": rev.ReviewID, "required_action": "gs sync, resolve, then gs push"}
+	msg := "review " + rev.ReviewID + " conflicts with its base branch; rebase and push"
+	if len(rev.RebaseConflictFiles) > 0 {
+		details["conflicting_files"] = rev.RebaseConflictFiles
+	}
+	return &LandErr{409, "needs_rebase", msg, details}
 }
 
 // LandConflictErr is returned by build/restack for a landing-review failure.

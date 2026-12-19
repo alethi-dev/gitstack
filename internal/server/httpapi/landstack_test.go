@@ -862,6 +862,8 @@ func TestLandFromBehindSquashSucceeds(t *testing.T) {
 // TestLandFromBehindConflictRejected keeps the behind_base gate for the case it
 // still matters: main advanced with a change that textually conflicts with the
 // squash slice, so the replay cannot apply cleanly and the author must rebase.
+// The refusal flags the review needs_rebase onto main's tip, so the next land
+// (an automerge's every 30 s) is refused on the flag without rebuilding.
 func TestLandFromBehindConflictRejected(t *testing.T) {
 	t.Parallel()
 	ts, srv := newTestServer(t)
@@ -887,6 +889,17 @@ func TestLandFromBehindConflictRejected(t *testing.T) {
 	}
 	if got := mustRevParse(t, bare, "refs/heads/main"); got != mainTip {
 		t.Fatalf("main changed despite behind_base: %s != %s", got, mainTip)
+	}
+	r1, _, err := storetest.LoadReview(context.Background(), bare, "R1")
+	must2(t, err)
+	if !r1.NeedsRebase || r1.RebaseOntoSHA != mainTip || len(r1.RebaseConflictFiles) != 1 || r1.RebaseConflictFiles[0] != "f.txt" {
+		t.Fatalf("R1 flag = needs_rebase %v onto %s files %v; want true onto %s [f.txt]",
+			r1.NeedsRebase, r1.RebaseOntoSHA, r1.RebaseConflictFiles, mainTip)
+	}
+	again := authedPost(t, ts.URL+"/api/v1/repos/tester/demo/reviews/R1/land", `{}`)
+	defer again.Body.Close()
+	if code := errCode(t, again); again.StatusCode != 409 || code != "needs_rebase" {
+		t.Fatalf("second land = %d %s, want 409 needs_rebase", again.StatusCode, code)
 	}
 	assertLandInvariant(t, bare)
 }
