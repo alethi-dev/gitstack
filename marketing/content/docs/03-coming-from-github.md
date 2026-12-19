@@ -176,6 +176,12 @@ a review, with a **Synced from PR #12 on GitHub** banner and a
 **View on GitHub** link. Comments on the review and on the pull request
 show on both sides.
 
+From the command line, the review's comments are the pull request's:
+`gs review comments R123` lists its conversation, inline threads and
+reviews, with GitHub ids such as `gh-rc-2041`. `gs review comment`, `gs
+review reply` and `gs review approve` post to the pull request, and
+`gs review request-changes R123 -m "..."` asks for changes on it.
+
 You merge it from GitStack. **Merge PR** on the review page merges the pull
 request on GitHub, by squash or rebase, once the review meets the landing
 policy, the same `policy.star` as any other review. `gs submit` refuses a

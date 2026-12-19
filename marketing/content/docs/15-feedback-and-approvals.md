@@ -217,6 +217,12 @@ change, such as an owner's LGTM for billing code or a person's for an agent's ch
 Only LGTMs from people who can currently write to the repo count. On a repo in an
 organization, that includes every member of the organization.
 
+On a review that mirrors a GitHub pull request, `gs review approve` approves the pull
+request on GitHub, as you, at its latest commits, and gives your LGTM on the review: GitHub's
+approvals don't count toward landing. If GitStack can't act on GitHub as you, it prints where
+to connect your GitHub account. See [pull requests opened on
+GitHub](/docs/coming-from-github#pull-requests-opened-on-github).
+
 ## gs review unapprove
 
 Withdraw an approval you previously gave.
@@ -232,6 +238,27 @@ gs review unapprove [r<n>]
 
 ```bash
 gs review unapprove r1
+```
+
+## gs review request-changes
+
+Request changes on the GitHub pull request a review mirrors.
+
+```bash
+gs review request-changes [r<n>] -m "<what needs to change>"
+```
+
+| Flag | Description |
+| --- | --- |
+| `-m, --message <text>` | What needs to change. GitHub requires it. Without it, gs opens your editor. |
+| `--repo <name>` | Repo name. Default is inferred from origin. |
+
+It submits a "changes requested" review of the pull request's latest commits on GitHub, as
+you, and withdraws your LGTM on the review. A review that doesn't mirror a pull request has
+no change requests: say what to change with `gs review comment`.
+
+```bash
+gs review request-changes r65 -m "Handle an empty name before the lookup."
 ```
 
 ## gs review reviewers

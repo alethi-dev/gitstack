@@ -269,6 +269,7 @@
     "gs-commit-resolves-gs-amend-resolves",
     "gs-review-approve",
     "gs-review-unapprove",
+    "gs-review-request-changes",
     "gs-review-reviewers"
   ],
   "marketing/content/docs/16-landing-and-cleanup.md": [
