@@ -149,9 +149,8 @@
      * change. Off-screen files skip that work; their text stays in the DOM, so
      * find-in-page, hash anchors, and thread jumps still reach it. `auto`
      * keeps each file's last rendered height so the scrollbar holds still.
-     * The 600px placeholder must stay taller than the lazy-load rootMargin
-     * (500px, view.tsx), or a loaded off-screen file shrinks enough to pull
-     * the next file into range and every file fetches in a cascade. Block
+     * Before a file first renders, its slot sets the size from the file's
+     * estimated height (fileSection.tsx); 600px is the fallback. Block
      * axis only: an intrinsic width would widen the grid column on phones. */
     content-visibility: auto;
     contain-intrinsic-block-size: auto 600px;
@@ -193,12 +192,6 @@
    * header rather than under it. */
   .page-review .diff-file-body [data-root-id] {
     scroll-margin-top: 56px;
-  }
-  .diff-viewer-slot .diff-file-loading {
-    min-height: 420px;
-  }
-  .diff-viewer-slot .diff-file-loading[data-collapsed="true"] {
-    min-height: 0;
   }
   .diff-viewer-slot .diff-file-header {
     display: flex;
@@ -254,8 +247,12 @@
     font-size: 12px;
     text-align: center;
   }
+  /* Sized inline to the loaded diff's estimated height (pendingHeight.ts);
+   * the bars sit at its top. */
   .diff-viewer-slot .diff-loading-body {
     display: grid;
+    align-content: start;
+    overflow: hidden;
     gap: 9px;
     padding: 14px 12px 16px 84px;
     border-top: 1px solid var(--color-console-line);

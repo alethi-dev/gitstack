@@ -19,6 +19,7 @@ import {
 import type { DiffGap, ExpandKind } from "./gaps";
 import type { CommentThreadView } from "./overlay";
 import type { DiffViewerFile } from "./view";
+import { pendingBodyHeight, pendingFileHeight } from "./pendingHeight";
 
 export function FileSection(props: {
   file: DiffViewerFile;
@@ -99,12 +100,19 @@ export function FileSection(props: {
       class="diff-file-slot"
       data-path={props.file.path}
       ref={slot}
+      // The size an off-screen slot that never rendered is laid out at
+      // (content-visibility in diff.css); once rendered, the browser keeps
+      // the slot's last real size instead ("auto").
+      style={{
+        "contain-intrinsic-block-size": `auto ${pendingFileHeight(props.file, props.view, props.collapsed)}px`,
+      }}
     >
       <Show
         when={diff()}
         fallback={
           <FilePending
             file={props.file}
+            view={props.view}
             collapsed={props.collapsed}
             onToggleCollapsed={props.onToggleCollapsed}
           />
@@ -146,9 +154,11 @@ export function FileSection(props: {
 
 function FilePending(props: {
   file: DiffViewerFile;
+  view: DiffView;
   collapsed: boolean;
   onToggleCollapsed: () => void;
 }) {
+  const bodyHeight = () => pendingBodyHeight(props.file, props.view);
   return (
     <div
       class="diff-file diff-file-loading"
@@ -173,11 +183,14 @@ function FilePending(props: {
         <span class="diff-status">{props.file.status}</span>
         <FileHeaderMeta file={props.file} />
       </button>
-      <Show when={!props.collapsed}>
+      {/* The body reserves about the height the loaded diff will take, so
+          the diff replaces it without moving the files below. */}
+      <Show when={!props.collapsed && bodyHeight() > 0}>
         <div
           class="diff-loading-body"
           data-testid="diff-placeholder"
           aria-label={`Loading ${props.file.path}`}
+          style={{ height: `${bodyHeight()}px` }}
         >
           <span></span>
           <span></span>

@@ -6,6 +6,7 @@ import { aggregate } from "../shared/resources";
 import type { SSEBus } from "../shared/sse";
 import type { Capabilities, Comment } from "../shared/api-types";
 import type { FileDiff } from "./types";
+import { pendingBodyHeight, pendingFileHeight } from "./pendingHeight";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const stubSSE: SSEBus = { subscribe: () => () => {}, connectionCount: () => 0 };
@@ -332,6 +333,60 @@ describe("DiffViewer lazy loading", () => {
 
     unmount();
     expect(io.disconnected()).toBe(true);
+  });
+});
+
+describe("DiffViewer loading placeholders", () => {
+  it("reserves about the loaded diff's height while a file loads", async () => {
+    localStorage.clear(); // no saved collapse state: auto_collapse applies
+    const files = [
+      {
+        path: "a.go",
+        old_path: null,
+        status: "modified" as const,
+        binary: false,
+        added_lines: 12,
+        modified_lines: 3,
+      },
+      {
+        path: "go.sum",
+        old_path: null,
+        status: "modified" as const,
+        binary: false,
+        added_lines: 40,
+        auto_collapse: true,
+      },
+    ];
+    // Requests never answer, so both files stay pending.
+    const store = createStore({ fetcher: () => new Promise<Response>(() => {}), sse: stubSSE });
+    const { container } = render(() => (
+      <DiffViewer {...baseProps} files={files} comments={[]} store={store} />
+    ));
+    await tick();
+    const body = container.querySelector<HTMLElement>(
+      '.diff-file-slot[data-path="a.go"] [data-testid="diff-placeholder"]',
+    )!;
+    const want = pendingBodyHeight(files[0], "unified");
+    expect(want).toBeGreaterThan(300);
+    expect(body.style.height).toBe(`${want}px`);
+    const slot = container.querySelector<HTMLElement>('.diff-file-slot[data-path="a.go"]')!;
+    expect(slot.style.getPropertyValue("contain-intrinsic-block-size")).toBe(
+      `auto ${pendingFileHeight(files[0], "unified", false)}px`,
+    );
+
+    // The collapsed file reserves only its header.
+    const sum = container.querySelector<HTMLElement>('.diff-file-slot[data-path="go.sum"]')!;
+    expect(sum.querySelector('[data-testid="diff-placeholder"]')).toBeNull();
+    expect(sum.style.getPropertyValue("contain-intrinsic-block-size")).toBe(
+      `auto ${pendingFileHeight(files[1], "unified", true)}px`,
+    );
+
+    // Switching layout re-estimates: split pairs the modified lines on
+    // rows that wrap long code.
+    onTestFinished(() => localStorage.clear());
+    fireEvent.click(container.querySelector('[data-testid="diff-view-split"]')!);
+    expect(body.style.height).toBe(`${pendingBodyHeight(files[0], "split")}px`);
+    expect(pendingBodyHeight(files[0], "split")).not.toBe(want);
   });
 });
 
