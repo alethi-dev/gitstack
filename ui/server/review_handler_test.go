@@ -3,36 +3,12 @@ package server
 import (
 	"testing"
 
-	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
 	"github.com/alethi-dev/gitstack/internal/server/review/diffmap"
 	"github.com/alethi-dev/gitstack/internal/server/review/ops"
 	"github.com/alethi-dev/gitstack/ui/components"
 	"github.com/alethi-dev/gitstack/ui/views"
 )
-
-func TestPRReviewIsNoise(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name string
-		rv   githubinbound.PRReview
-		want bool
-	}{
-		{"empty commented wrapper", githubinbound.PRReview{State: "commented", Body: ""}, true},
-		{"whitespace commented wrapper", githubinbound.PRReview{State: "commented", Body: "  \n\t"}, true},
-		{"commented with overview body", githubinbound.PRReview{State: "commented", Body: "overview"}, false},
-		{"bare approval", githubinbound.PRReview{State: "approved", Body: ""}, false},
-		{"bare changes requested", githubinbound.PRReview{State: "changes_requested", Body: ""}, false},
-		{"bare dismissed", githubinbound.PRReview{State: "dismissed", Body: ""}, false},
-		{"deleted", githubinbound.PRReview{State: "approved", Deleted: true}, true},
-		{"no state", githubinbound.PRReview{State: "", Body: "x"}, true},
-	}
-	for _, tc := range cases {
-		if got := prReviewIsNoise(tc.rv); got != tc.want {
-			t.Errorf("%s: prReviewIsNoise = %v; want %v", tc.name, got, tc.want)
-		}
-	}
-}
 
 func TestReviewCommentLinksOnlyIncludesVisibleDiffComments(t *testing.T) {
 	t.Parallel()

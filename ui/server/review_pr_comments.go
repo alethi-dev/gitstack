@@ -14,11 +14,10 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
+	"github.com/alethi-dev/gitstack/internal/server/githubinbound/prdiscussion"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
-	"github.com/alethi-dev/gitstack/internal/server/review/diffmap"
-	"github.com/alethi-dev/gitstack/internal/server/review/ops"
 	"github.com/alethi-dev/gitstack/ui/views"
 )
 
@@ -130,110 +129,31 @@ func (s *Server) handleReviewPRComments(w http.ResponseWriter, r *http.Request) 
 // by the SSR page — plus the top-level thread count. Shared by the review page
 // and the pr-comments refresh endpoint so both render identically.
 func (s *Server) buildPRExternalComments(ctx context.Context, ns, name string, pr githubinbound.PullRequest) ([]aggregate.Comment, int) {
-	external := []aggregate.Comment{}
-	// prThreadCount counts top-level PR comments — conversation comments plus
-	// inline review comments that aren't replies — matching the native "threads"
-	// metric (one per comment, replies excluded). Formal reviews are excluded:
-	// they're review summaries, not comments.
-	prThreadCount := 0
-
-	// Formal reviews (approve / changes-requested / commented / dismissed) are
-	// review-anchored. The state is prepended as a trusted chip line so it stays
-	// visible even when the review body is empty (e.g. a bare approval). An
-	// empty-bodied COMMENTED review is dropped, though: GitHub emits one purely
-	// to carry inline/conversation comments, so rendering it produces a phantom
-	// "commented" thread (see prReviewIsNoise).
-	if reviews, err := s.opts.Issues.ListPRReviews(ctx, ns, name, pr.Number); err == nil {
-		for _, rv := range reviews {
-			if prReviewIsNoise(rv) {
-				continue
-			}
-			body := `<p class="pr-review-state pr-review-state-` + rv.State + `">` +
-				prReviewStateLabel(rv.State) + `</p>` +
-				renderIssueMarkdown("pr-rev:"+strconv.FormatInt(rv.GitHubID, 10), rv.Body)
-			external = append(external, aggregate.Comment{
-				CommentID: "gh-rev-" + strconv.FormatInt(rv.GitHubID, 10),
-				Author:    prIdentity(rv.AuthorLogin, rv.AuthorAvatarURL),
-				BodyHTML:  body,
-				CreatedAt: rv.SubmittedAt,
-				Anchor:    ops.Anchor{Kind: ops.AnchorReview},
-				Thread:    aggregate.Thread{},
-			})
+	d := prdiscussion.Build(ctx, s.opts.Issues, ns, name, pr.Number)
+	external := make([]aggregate.Comment, 0, len(d.Entries))
+	for _, e := range d.Entries {
+		c := e.Comment
+		prefix, id, _ := prdiscussion.ParseID(c.CommentID)
+		c.BodyHTML = renderIssueMarkdown(markdownKeys[prefix]+strconv.FormatInt(id, 10), c.Body)
+		// A formal review leads with its state as a trusted chip line (the
+		// state is a known enum), so a bare approval still says something.
+		if e.ReviewState != "" {
+			c.BodyHTML = `<p class="pr-review-state pr-review-state-` + e.ReviewState + `">` +
+				prdiscussion.StateLabel(e.ReviewState) + `</p>` + c.BodyHTML
 		}
-	} else {
-		log.ErrorContext(ctx, "ui review pr reviews", "ns", ns, "name", name, "pr", pr.Number, "err", err)
+		// The page renders the HTML; the raw Markdown stays off it.
+		c.Body = ""
+		external = append(external, c)
 	}
+	return external, d.Threads
+}
 
-	// Conversation comments are review-anchored.
-	if comments, err := s.opts.Issues.ListComments(ctx, ns, name, pr.Number); err == nil {
-		for _, c := range comments {
-			if c.Deleted {
-				continue
-			}
-			prThreadCount++
-			external = append(external, aggregate.Comment{
-				CommentID: "gh-conv-" + strconv.FormatInt(c.GitHubID, 10),
-				Author:    prIdentity(c.AuthorLogin, c.AuthorAvatarURL),
-				BodyHTML:  renderIssueMarkdown("pr-conv:"+strconv.FormatInt(c.GitHubID, 10), c.Body),
-				CreatedAt: c.CreatedAt,
-				Anchor:    ops.Anchor{Kind: ops.AnchorReview},
-				Thread:    aggregate.Thread{},
-			})
-		}
-	} else {
-		log.ErrorContext(ctx, "ui review pr conversation", "ns", ns, "name", name, "pr", pr.Number, "err", err)
-	}
-
-	// Inline review comments are line-anchored when they carry a path + line, so
-	// they place against their diff line. Those without an anchor fall back to
-	// review-anchored so they are not lost.
-	if inline, err := s.opts.Issues.ListPRReviewComments(ctx, ns, name, pr.Number); err == nil {
-		for _, c := range inline {
-			if c.Deleted {
-				continue
-			}
-			if c.InReplyToID == 0 {
-				prThreadCount++
-			}
-			gc := aggregate.Comment{
-				CommentID: "gh-rc-" + strconv.FormatInt(c.GitHubID, 10),
-				Author:    prIdentity(c.AuthorLogin, c.AuthorAvatarURL),
-				BodyHTML:  renderIssueMarkdown("pr-rc:"+strconv.FormatInt(c.GitHubID, 10), c.Body),
-				CreatedAt: c.CreatedAt,
-				Thread:    aggregate.Thread{},
-			}
-			if c.Path != "" && c.Line > 0 {
-				gc.Anchor = ops.Anchor{Kind: ops.AnchorLine, File: c.Path, StartLine: c.Line, EndLine: c.Line}
-				gc.Display = &diffmap.DisplayPosition{
-					Status: diffmap.StatusActive, File: c.Path, StartLine: c.Line, EndLine: c.Line,
-				}
-				// GitHub's LEFT side is the PR diff's base, the page's
-				// default base for a PR-synced review: a removed line.
-				if c.Side == "LEFT" {
-					gc.Anchor.Side = ops.SideOld
-					gc.Display.Side = string(ops.SideOld)
-				}
-			} else {
-				gc.Anchor = ops.Anchor{Kind: ops.AnchorReview}
-			}
-			if c.InReplyToID != 0 {
-				gc.ParentID = "gh-rc-" + strconv.FormatInt(c.InReplyToID, 10)
-			}
-			external = append(external, gc)
-		}
-	} else {
-		log.ErrorContext(ctx, "ui review pr inline comments", "ns", ns, "name", name, "pr", pr.Number, "err", err)
-	}
-
-	// Each source list is already time-ordered, but they were appended one kind
-	// after another, and the diff viewer renders thread roots in array order.
-	// Interleave by time so a review approved after a conversation comment reads
-	// below it. GitHub timestamps are uniform RFC 3339 UTC, so they sort as strings.
-	slices.SortStableFunc(external, func(a, b aggregate.Comment) int {
-		return strings.Compare(a.CreatedAt, b.CreatedAt)
-	})
-
-	return external, prThreadCount
+// markdownKeys is the cache key prefix renderIssueMarkdown gets for each
+// kind of discussion comment.
+var markdownKeys = map[string]string{
+	prdiscussion.ReviewPrefix:       "pr-rev:",
+	prdiscussion.ConversationPrefix: "pr-conv:",
+	prdiscussion.InlinePrefix:       "pr-rc:",
 }
 
 // viewerPRReview is the viewer's standing GitHub review of the pull request
@@ -282,38 +202,6 @@ func (s *Server) viewerPRReview(ctx context.Context, ns, name, reviewID string, 
 		return "changes_requested"
 	}
 	return ""
-}
-
-// prIdentity builds the diff-viewer comment author identity from a GitHub
-// login + avatar. The login fills both handle and name since the inbound
-// store carries no separate display name.
-func prIdentity(login, avatarURL string) aggregate.Identity {
-	return aggregate.Identity{Handle: login, Name: login, AvatarURL: avatarURL}
-}
-
-// prReviewIsNoise reports whether a mirrored PR review should not render its own
-// thread. Deleted/stateless rows are skipped, as is a COMMENTED review with an
-// empty body: GitHub emits one of those purely to wrap inline/conversation
-// comments left in a single submission (those render on their own), so it
-// carries no standalone signal and would otherwise show as a phantom "commented"
-// thread. Approve / changes-requested / dismissed always render — there the
-// state itself is the signal, even with no body (e.g. a bare approval).
-func prReviewIsNoise(rv githubinbound.PRReview) bool {
-	if rv.Deleted || rv.State == "" {
-		return true
-	}
-	return rv.State == "commented" && strings.TrimSpace(rv.Body) == ""
-}
-
-// prReviewStateLabel humanizes a formal PR review state for the chip line
-// prepended to the review-summary comment body.
-func prReviewStateLabel(state string) string {
-	switch state {
-	case "changes_requested":
-		return "changes requested"
-	default:
-		return state
-	}
 }
 
 // allowedMergeMethods returns the repo's enabled merge methods GitStack
