@@ -111,7 +111,7 @@ func TestReviewViewerE2E(t *testing.T) {
 		"code-browser-references.spec.ts", "code-browser-history.spec.ts", "code-browser-lines.spec.ts",
 		"settings-rail.spec.ts", "cli-login.spec.ts", "reauth.spec.ts", "signup.spec.ts", "passkeys.spec.ts", "oidc.spec.ts", "recovery.spec.ts",
 		"recovery-codes.spec.ts",
-		"boosted-nav-body-class.spec.ts", "boosted-raw-swap.spec.ts", "layout-fit.spec.ts", "site-home.spec.ts", "commit-identity.spec.ts",
+		"boosted-nav-body-class.spec.ts", "boosted-raw-swap.spec.ts", "nav-prefetch.spec.ts", "layout-fit.spec.ts", "site-home.spec.ts", "commit-identity.spec.ts",
 		"browser-errors.spec.ts", "create-repo.spec.ts", "contact-email.spec.ts", "builders.spec.ts", "ready-line.spec.ts", "policy-checks.spec.ts",
 		"issues.spec.ts", "issue-trackers.spec.ts", "repo-rename.spec.ts", "live-checks.spec.ts", "live-dashboard.spec.ts",
 		"review-reviewers.spec.ts"})
