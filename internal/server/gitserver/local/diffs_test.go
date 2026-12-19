@@ -2,6 +2,7 @@ package local
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -187,5 +188,27 @@ func TestMergeBase(t *testing.T) {
 	got, found, err = s.MergeBase(ctx, testRepo, orphan, main)
 	if err != nil || found || got != "" {
 		t.Fatalf("MergeBase(orphan, main) = %q, %v, %v; want not found", got, found, err)
+	}
+}
+
+// diffBlob tells a missing path apart from a read that could not run: a
+// cancelled request is reported as such, never as ErrPathNotFound, so a
+// caller does not take it for a settled absence.
+func TestDiffBlobCancelledIsNotPathNotFound(t *testing.T) {
+	_, bare := newFixture(t)
+	ids := gittest.WriteCommits(t, bare,
+		gittest.Commit{Ref: "refs/heads/blob", Message: "one", Files: map[string]string{"a.txt": "a\n"}},
+	)
+	if _, _, err := diffBlob(context.Background(), bare, gitserver.BlobRequest{Commit: ids[0], Path: "missing.txt"}); !errors.Is(err, gitserver.ErrPathNotFound) {
+		t.Fatalf("missing path: err = %v, want ErrPathNotFound", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, _, err := diffBlob(ctx, bare, gitserver.BlobRequest{Commit: ids[0], Path: "a.txt"})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled: err = %v, want context.Canceled", err)
+	}
+	if errors.Is(err, gitserver.ErrPathNotFound) {
+		t.Fatal("cancelled read reported as ErrPathNotFound")
 	}
 }

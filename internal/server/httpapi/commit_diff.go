@@ -9,12 +9,16 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	uiserver "github.com/alethi-dev/gitstack/ui/server"
 )
 
 // handleCommitDiff serves one file's diff for a single commit (vs its first
 // parent, or the empty tree for a root commit), feeding the diff-viewer widget
 // on the commit detail page. Read-only, with no review/comment side effects.
+// A commit's diff is fixed by its id, so a request naming the commit by its
+// full id with this build's render version (rv=) is cacheable for good; a
+// ref name, which can move, is not.
 func (s *Server) handleCommitDiff(w http.ResponseWriter, r *http.Request) {
 	// Decoded as the tree and blob routes decode {rev} (codeBrowseRev), so
 	// the rev rule sees what the git side would.
@@ -54,9 +58,13 @@ func (s *Server) handleCommitDiff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	pinned := store.ValidSHA(tip) && sha == tip && r.URL.Query().Get("rv") == uiserver.DiffRenderVersion()
 	etag := uiserver.DiffETag(tip, base, baseTree, file)
 	w.Header().Set("ETag", etag)
 	if match := r.Header.Get("If-None-Match"); match != "" && match == etag {
+		if pinned {
+			w.Header().Set("Cache-Control", cachePinnedDiff)
+		}
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -70,5 +78,5 @@ func (s *Server) handleCommitDiff(w http.ResponseWriter, r *http.Request) {
 		writeInternalErr(r.Context(), w, "diff_failed", err)
 		return
 	}
-	writeJSON(w, 200, fd)
+	writeFileDiff(w, fd, pinned)
 }

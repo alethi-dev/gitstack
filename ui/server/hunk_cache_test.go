@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"errors"
+	"io"
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
@@ -73,5 +75,76 @@ func TestComputeFileDiffUsesHunkCache(t *testing.T) {
 	}
 	if first.Status == "POISONED" {
 		t.Fatal("first result aliased the cached entry; clone-on-put failed")
+	}
+}
+
+// blobErrDiffs is a gitserver.Diffs whose DiffBlob fails with err.
+type blobErrDiffs struct {
+	gitserver.Diffs
+	err error
+}
+
+func (d blobErrDiffs) DiffBlob(context.Context, gitserver.BlobRequest) (gitserver.BlobInfo, io.ReadCloser, error) {
+	return gitserver.BlobInfo{}, nil, d.err
+}
+
+// TestComputeFileDiffSkipsCacheOnFailedBlobRead: a blob read that fails
+// for any reason but the blob being absent or over the cap marks the diff
+// incomplete and keeps it out of the cache, so the next request computes
+// it in full.
+func TestComputeFileDiffSkipsCacheOnFailedBlobRead(t *testing.T) {
+	fx, err := diffviewer.Build(t.TempDir())
+	if err != nil {
+		t.Fatalf("fixture: %v", err)
+	}
+	gitDiffs := testLocal(t, fx.BareRepoPath)
+	repo := testRepo(t, fx.BareRepoPath)
+	compute := func(diffs gitserver.Diffs) *FileDiff {
+		t.Helper()
+		fd, err := ComputeFileDiff(context.Background(), diffs, repo, fx.BaseSHA, fx.Patchset2TipSHA, fx.BaseTreeSHA, "", "modified.go")
+		if err != nil {
+			t.Fatalf("compute: %v", err)
+		}
+		return fd
+	}
+	highlighted := func(fd *FileDiff) bool {
+		for _, h := range fd.Hunks {
+			for _, ln := range h.Lines {
+				if ln.HTML != "" {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	reviewHunkCache = &hunkCacheStore{entries: map[string]*FileDiff{}}
+	fd := compute(blobErrDiffs{Diffs: gitDiffs, err: errors.New("transient")})
+	if !fd.Incomplete {
+		t.Fatal("a failed blob read must mark the diff incomplete")
+	}
+	if n := len(reviewHunkCache.entries); n != 0 {
+		t.Fatalf("an incomplete diff was cached (%d entries)", n)
+	}
+
+	fd = compute(gitDiffs)
+	if fd.Incomplete {
+		t.Fatal("a diff whose reads succeed must be complete")
+	}
+	if !highlighted(fd) {
+		t.Fatal("want at least one highlighted line once the reads succeed")
+	}
+	if n := len(reviewHunkCache.entries); n != 1 {
+		t.Fatalf("want 1 cached entry after a complete compute, got %d", n)
+	}
+
+	// An absent blob is settled by the commits: complete, and cached.
+	reviewHunkCache = &hunkCacheStore{entries: map[string]*FileDiff{}}
+	fd = compute(blobErrDiffs{Diffs: gitDiffs, err: gitserver.ErrPathNotFound})
+	if fd.Incomplete {
+		t.Fatal("ErrPathNotFound must count as complete")
+	}
+	if n := len(reviewHunkCache.entries); n != 1 {
+		t.Fatalf("want 1 cached entry for a settled read, got %d", n)
 	}
 }

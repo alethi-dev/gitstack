@@ -246,7 +246,9 @@ func oidcErrMessage(code, provider string) string {
 // cookie, then redirects to /login. Fails closed: when the durable
 // session delete fails the session row would outlive a restart, so the
 // logout must not present as successful — the cookie is left in place
-// and the user can retry.
+// and the user can retry. It also empties the browser's cache for the
+// site: per-file diffs are kept there for good (content-pinned URLs), and
+// the next person at this browser must sign in to read them again.
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessions.CookieName); err == nil && c.Value != "" {
 		if err := s.opts.Sessions.Delete(r.Context(), c.Value); err != nil {
@@ -254,6 +256,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	w.Header().Set("Clear-Site-Data", `"cache"`)
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessions.CookieName,
 		Value:    "",

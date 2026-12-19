@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/server/repos/repolock"
@@ -95,7 +97,7 @@ func TestCharacterizeDiffEndpoints(t *testing.T) {
 			}
 		}
 	}
-	checkGolden(t, "diff_reads.json", results, func(want, got []byte) bool { return bytes.Equal(want, got) })
+	checkGolden(t, "diff_reads.json", diffETagsRedacted(results), func(want, got []byte) bool { return bytes.Equal(want, got) })
 	checkGolden(t, "diff_reads_git.json", gitCounts, func(want, got []byte) bool {
 		var w, g map[string]int
 		if json.Unmarshal(want, &w) != nil || json.Unmarshal(got, &g) != nil {
@@ -116,6 +118,27 @@ func TestCharacterizeDiffEndpoints(t *testing.T) {
 		}
 		return ok
 	})
+}
+
+// diffETagsRedacted is results with each per-file diff ETag replaced by a
+// stand-in. Those ETags hash the build's render version, which is random
+// per process in a test build, so the golden can pin only whether one was
+// sent (and whether it was weak); TestDiffETag pins their identity, and the
+// warm pass above still checks each is stable within the process.
+func diffETagsRedacted(results map[string]any) map[string]any {
+	out := make(map[string]any, len(results))
+	for name, v := range results {
+		entry, _ := v.(map[string]any)
+		etag, _ := entry["etag"].(string)
+		if strings.HasPrefix(name, "context/") || etag == "" {
+			out[name] = v
+			continue
+		}
+		redacted := maps.Clone(entry)
+		redacted["etag"] = strings.TrimSuffix(etag, strings.TrimPrefix(etag, "W/")) + `"render-versioned"`
+		out[name] = redacted
+	}
+	return out
 }
 
 func mustJSON(t *testing.T, v any) []byte {

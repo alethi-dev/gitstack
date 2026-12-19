@@ -28,6 +28,9 @@ type FileDiff struct {
 	// not change Binary: a PNG stays binary=true with null hunks, and an SVG
 	// keeps its text hunks alongside the preview. Omitted when false.
 	Image bool `json:"image,omitempty"`
+	// Incomplete is true when a blob read failed, so highlighting or the
+	// expander's line count is missing. Such a diff is never cached.
+	Incomplete bool `json:"-"`
 }
 
 // DiffHunk corresponds to one @@ … @@ block in unified diff output.

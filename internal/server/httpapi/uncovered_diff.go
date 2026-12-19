@@ -11,6 +11,9 @@ import (
 // handleBranchUncoveredDiff serves one file diff for the branch-tip commits
 // that sit above the top review tip. It is intentionally read-only and has no
 // review/comment side effects because the uncovered segment is not a review.
+// The branch moves under the same path, so only a request whose tip=,
+// base_sha= and rv= match the segment it resolves (diffPinned) is cacheable
+// for good.
 func (s *Server) handleBranchUncoveredDiff(w http.ResponseWriter, r *http.Request) {
 	branch, ok := branchURLParam(w, r)
 	if !ok {
@@ -38,9 +41,13 @@ func (s *Server) handleBranchUncoveredDiff(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	pinned := diffPinned(r.URL.Query(), target.Segment.TipSHA, target.Segment.BaseSHA)
 	etag := uiserver.DiffETag(target.Segment.TipSHA, target.Segment.BaseSHA, target.BaseTreeSHA, file)
 	w.Header().Set("ETag", etag)
 	if match := r.Header.Get("If-None-Match"); match != "" && match == etag {
+		if pinned {
+			w.Header().Set("Cache-Control", cachePinnedDiff)
+		}
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -63,5 +70,5 @@ func (s *Server) handleBranchUncoveredDiff(w http.ResponseWriter, r *http.Reques
 		writeInternalErr(r.Context(), w, "diff_failed", err)
 		return
 	}
-	writeJSON(w, 200, fd)
+	writeFileDiff(w, fd, pinned)
 }

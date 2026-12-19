@@ -139,7 +139,7 @@
       "tip_sha": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
       "too_large": false
     },
-    "etag": "W/\"2a266d380588c0a664499fd2dd0905e4\"",
+    "etag": "W/\"render-versioned\"",
     "status": 200
   },
   "commit/bogus": {
@@ -201,7 +201,7 @@
       "tip_sha": "2ce8dc1f3bed46d35313c7b601feaa4f8758e6fd",
       "too_large": false
     },
-    "etag": "\"85fff8faa941fa13ec48615ce7a80def\"",
+    "etag": "\"render-versioned\"",
     "status": 200
   },
   "commit/merge": {
@@ -211,7 +211,7 @@
         "message": "file is not part of this commit diff"
       }
     },
-    "etag": "\"721e6f71fc5f41107fe3d780939bb83b\"",
+    "etag": "\"render-versioned\"",
     "status": 404
   },
   "commit/not-in-diff": {
@@ -221,7 +221,7 @@
         "message": "file is not part of this commit diff"
       }
     },
-    "etag": "\"8e171eff42eee9c61e0123b89537cbe6\"",
+    "etag": "\"render-versioned\"",
     "status": 404
   },
   "commit/root-readme": {
@@ -266,7 +266,7 @@
       "tip_sha": "2b29aa5cc10bdca8f5c4d64b596a916ae7243d08",
       "too_large": false
     },
-    "etag": "\"0c8276a8f2697c6eb8da07583df940d0\"",
+    "etag": "\"render-versioned\"",
     "status": 200
   },
   "context/binary": {
@@ -417,7 +417,7 @@
       "tip_sha": "dc6a1029f764486dc81e0c5d20a9c87163c140dd",
       "too_large": false
     },
-    "etag": "\"c904fb39bd372efe8437553a36d1a8a6\"",
+    "etag": "\"render-versioned\"",
     "status": 200
   },
   "review/r1-deleted": {
@@ -447,7 +447,7 @@
       "tip_sha": "dc6a1029f764486dc81e0c5d20a9c87163c140dd",
       "too_large": false
     },
-    "etag": "\"2899543969c8751d10f96086fdb34e30\"",
+    "etag": "\"render-versioned\"",
     "status": 200
   },
   "review/r1-main": {
@@ -654,7 +654,7 @@
       "tip_sha": "dc6a1029f764486dc81e0c5d20a9c87163c140dd",
       "too_large": false
     },
-    "etag": "W/\"82fdf1005dfafc07e44436cdb232c6ab\"",
+    "etag": "W/\"render-versioned\"",
     "status": 200
   },
   "review/r1-main-patchset1": {
@@ -735,7 +735,7 @@
       "tip_sha": "dc6a1029f764486dc81e0c5d20a9c87163c140dd",
       "too_large": false
     },
-    "etag": "W/\"18aaf1c3b13746c6856ab53e29f34c51\"",
+    "etag": "W/\"render-versioned\"",
     "status": 200
   },
   "review/r1-not-in-diff": {
@@ -745,7 +745,7 @@
         "message": "file is not part of this patchset diff"
       }
     },
-    "etag": "\"d782c1e625c1c0389250e9024a6143f9\"",
+    "etag": "\"render-versioned\"",
     "status": 404
   },
   "review/r1-ps1": {
@@ -888,7 +888,7 @@
       "tip_sha": "fb01bd4c5bfe128ef6a860b534071ea1584c17fa",
       "too_large": false
     },
-    "etag": "W/\"2a266d380588c0a664499fd2dd0905e4\"",
+    "etag": "W/\"render-versioned\"",
     "status": 200
   },
   "review/r1-rename": {
@@ -961,7 +961,7 @@
       "tip_sha": "dc6a1029f764486dc81e0c5d20a9c87163c140dd",
       "too_large": false
     },
-    "etag": "\"5dfff8ebea3185c103bdc716dd5f9540\"",
+    "etag": "\"render-versioned\"",
     "status": 200
   },
   "review/r1-unknown-patchset": {
@@ -1044,7 +1044,7 @@
       "tip_sha": "883dc4dd11a305c961b336a5d6f31f6eb90a936b",
       "too_large": false
     },
-    "etag": "W/\"da43d080417f6c11176c9277c50e28e8\"",
+    "etag": "W/\"render-versioned\"",
     "status": 200
   },
   "review/r2-too-large": {
@@ -1059,7 +1059,7 @@
       "tip_sha": "883dc4dd11a305c961b336a5d6f31f6eb90a936b",
       "too_large": true
     },
-    "etag": "\"cc8d7f653f463bb8417f468ca055ec5b\"",
+    "etag": "\"render-versioned\"",
     "status": 200
   },
   "review/r3-pr": {
@@ -1090,7 +1090,7 @@
       "tip_sha": "5b874fdefaeaac536663abe32edbc7e0596eac47",
       "too_large": false
     },
-    "etag": "\"eaae8b4f5215e0209fdd9e7acc4ba3e2\"",
+    "etag": "\"render-versioned\"",
     "status": 200
   },
   "review/r4-empty-base": {
@@ -1121,7 +1121,7 @@
       "tip_sha": "5be59070d244c40c3398860ee4dc691f0f670464",
       "too_large": false
     },
-    "etag": "\"33482a315c606c974df21d656070da44\"",
+    "etag": "\"render-versioned\"",
     "status": 200
   },
   "review/r6-clash": {
@@ -1173,7 +1173,7 @@
       "tip_sha": "615cd2d70e851dedc56199a8e136c63f131a8f28",
       "too_large": false
     },
-    "etag": "\"3b36d1c9dbcb2e0989081a1c61fd286a\"",
+    "etag": "\"render-versioned\"",
     "status": 200
   },
   "review/r99": {
@@ -1198,7 +1198,7 @@
       "tip_sha": "dfe0c15f3e4665be47614b2b9d7b68603e184585",
       "too_large": true
     },
-    "etag": "\"e8edcf1f13d98eddac4a3dfbfad47e06\"",
+    "etag": "\"render-versioned\"",
     "status": 200
   },
   "uncovered/none": {
@@ -1218,7 +1218,7 @@
         "message": "file is not part of this uncovered diff"
       }
     },
-    "etag": "\"38705799c4e7a8ccd3cd6222d4246c8e\"",
+    "etag": "\"render-versioned\"",
     "status": 404
   },
   "uncovered/notes": {
@@ -1249,7 +1249,7 @@
       "tip_sha": "dfe0c15f3e4665be47614b2b9d7b68603e184585",
       "too_large": false
     },
-    "etag": "\"8ade95a1e01eb722b672c6aaca1628f5\"",
+    "etag": "\"render-versioned\"",
     "status": 200
   }
 }

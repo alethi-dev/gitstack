@@ -264,9 +264,24 @@ func (s *Server) DiffBlob(ctx context.Context, req gitserver.BlobRequest) (gitse
 
 // diffBlob is DiffBlob in the bare repo at bare.
 func diffBlob(ctx context.Context, bare string, req gitserver.BlobRequest) (gitserver.BlobInfo, io.ReadCloser, error) {
+	if strings.HasPrefix(req.Path, "./") || strings.HasPrefix(req.Path, "../") {
+		// git reads these as relative to a working tree, which a bare
+		// repo has none of (rev-parse exits 128), so they name nothing.
+		return gitserver.BlobInfo{}, nil, gitserver.ErrPathNotFound
+	}
 	shaOut, err := gitCommand(ctx, bare, "rev-parse", "--verify", "--quiet", req.Commit+":"+req.Path).Output()
 	if err != nil {
-		return gitserver.BlobInfo{}, nil, gitserver.ErrPathNotFound
+		// A cancelled request or a broken repo is not a missing path:
+		// rev-parse --verify --quiet exits 1 only when the object is not
+		// there.
+		if cerr := ctx.Err(); cerr != nil {
+			return gitserver.BlobInfo{}, nil, cerr
+		}
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
+			return gitserver.BlobInfo{}, nil, gitserver.ErrPathNotFound
+		}
+		return gitserver.BlobInfo{}, nil, fmt.Errorf("rev-parse %s:%s: %w", req.Commit, req.Path, err)
 	}
 	sha := strings.TrimSpace(string(shaOut))
 	if sha == "" {
