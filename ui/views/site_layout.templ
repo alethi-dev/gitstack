@@ -86,17 +86,22 @@ templ SiteHead(seo SiteSEO) {
 		@templ.Raw(seo.jsonLD())
 		<link rel="stylesheet" href={ ui.AssetURL("app.css") }/>
 		<link rel="stylesheet" href={ ui.AssetURL("site.css") }/>
-		// The faces the site's text paints with, preloaded after the
-		// stylesheets. URLs must match the stylesheets' versioned font URLs.
-		// The Plex faces are font-display: optional (base.css), so a face that
-		// is not here yet when the page first paints stays a system font for
-		// that view: the bar's medium links and semibold wordmark need theirs
-		// preloaded too.
+		// The faces the text above the fold paints with on most site pages
+		// (the home page, blog, posts, docs and changelog, at desktop and
+		// phone widths), preloaded after the stylesheets. URLs must match the
+		// stylesheets' versioned font URLs. The Plex faces are font-display:
+		// optional (base.css), so a face that is not here yet when the page
+		// first paints stays a system font for that view: the bar's medium
+		// links and semibold wordmark need theirs preloaded too. Every
+		// preload shares the connection with the render-blocking stylesheets,
+		// so a face only some pages show above the fold is a page's own
+		// (SiteSEO.Fonts), and Inter Tight, which swaps in when it arrives,
+		// is preloaded only by the pages whose headline it sets (the home
+		// page and blog posts).
 		<link rel="preload" href={ ui.FontURL("IBMPlexSans-Regular.woff2") } as="font" type="font/woff2" crossorigin/>
 		<link rel="preload" href={ ui.FontURL("IBMPlexSans-Medium.woff2") } as="font" type="font/woff2" crossorigin/>
 		<link rel="preload" href={ ui.FontURL("IBMPlexSans-SemiBold.woff2") } as="font" type="font/woff2" crossorigin/>
 		<link rel="preload" href={ ui.FontURL("IBMPlexMono-Regular.woff2") } as="font" type="font/woff2" crossorigin/>
-		<link rel="preload" href={ ui.FontURL("InterTight-SemiBold.woff2") } as="font" type="font/woff2" crossorigin/>
 		for _, f := range seo.Fonts {
 			<link rel="preload" href={ ui.FontURL(f) } as="font" type="font/woff2" crossorigin/>
 		}

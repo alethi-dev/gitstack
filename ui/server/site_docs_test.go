@@ -201,6 +201,7 @@ func TestBlogPages(t *testing.T) {
 	)
 	// No article, so no Focus toggle, and no gap where it would be.
 	doc.AssertNone(`[data-site-reader]`, `meta[name="robots"]`, `[data-site-focus-toggle]`)
+	doc.AssertNone(`link[rel="preload"][href^="/static/fonts/InterTight"]`)
 	doc.AssertText(".rd-crumb .rd-crumb-leaf", "blog")
 	doc.AssertText(".rd-main h1.rd-card-title", "Posts")
 	var hrefs []string
@@ -240,6 +241,7 @@ func TestBlogPages(t *testing.T) {
 		// older one.
 		`.rd-pn a.rd-pn-card.is-next[href="/blog/the-constraint-you-forgot-you-agreed-to"]`,
 		`.rd-pn > .rd-pn-spacer:first-child`,
+		`link[rel="preload"][as="font"][href="`+ui.FontURL("InterTight-Bold.woff2")+`"]`,
 	)
 	doc.AssertText(".rd-pn .rd-pn-card.is-next .rd-pn-label", "Newer")
 	// The email signup box sits right under the article: it posts the

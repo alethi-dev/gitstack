@@ -65,6 +65,7 @@ func postSEO(p marketing.Page) views.SiteSEO {
 		},
 		JSONLD: siteArticleGraph(p, "BlogPosting", path, image, author, "Blog", "/blog"),
 		Feed:   views.BlogFeed,
+		Fonts:  []string{"InterTight-Bold.woff2"},
 	}
 }
 

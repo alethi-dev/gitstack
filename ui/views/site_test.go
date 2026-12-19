@@ -96,7 +96,11 @@ func TestSiteHead_Assets(t *testing.T) {
 	for _, name := range []string{"vendor/htmx.min.js", "theme.js", "site.js"} {
 		doc.Assert(`script[defer][src="` + ui.AssetURL(name) + `"]`)
 	}
-	doc.Assert(`link[rel="preload"][href="` + ui.FontURL("InterTight-SemiBold.woff2") + `"]`)
+	for _, name := range []string{"IBMPlexSans-Regular.woff2", "IBMPlexSans-Medium.woff2", "IBMPlexSans-SemiBold.woff2", "IBMPlexMono-Regular.woff2"} {
+		doc.Assert(`link[rel="preload"][as="font"][href="` + ui.FontURL(name) + `"]`)
+	}
+	// Inter Tight swaps in, and only pages whose headline it sets preload it (SiteSEO.Fonts).
+	doc.AssertNone(`link[rel="preload"][href^="/static/fonts/InterTight"]`)
 	doc.AssertNone(`script[src^="/static/shell.js"]`, `meta[name="csrf-token"]`)
 	if got := doc.One(`meta[name="gs-page-version"]`).Attr("content"); got != ui.SitePageVersion() || got == ui.PageVersion() {
 		t.Errorf("gs-page-version = %q; want the site's own %q (console %q)", got, ui.SitePageVersion(), ui.PageVersion())
