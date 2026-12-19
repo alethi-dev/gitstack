@@ -401,6 +401,8 @@ func (s *Server) renderReviewView(w http.ResponseWriter, r *http.Request, pinned
 			TipSha:       ps.TipSHA,
 			Base:         selectedBase.Key,
 			OldSideBase:  oldSideBase(selectedBase),
+			BaseSha:      diffRefs.BaseSHA,
+			DiffVersion:  DiffRenderVersion(),
 			Files:        diffViewerFiles(rows),
 			Comments:     agg.Comments,
 			Capabilities: &agg.Capabilities,

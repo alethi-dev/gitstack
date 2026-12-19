@@ -1,6 +1,6 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { fireEvent, render, waitFor } from "@solidjs/testing-library";
-import { DiffViewer } from "./view";
+import { DiffViewer, diffURL } from "./view";
 import { createStore, type Store } from "../shared/store";
 import { aggregate } from "../shared/resources";
 import type { SSEBus } from "../shared/sse";
@@ -288,6 +288,56 @@ describe("DiffViewer composition", () => {
     ]);
     expect(container.querySelector('[data-testid="review-comments"]')).toBeNull();
     expect(container.querySelector('[data-testid="review-comment-open"]')).toBeNull();
+  });
+
+  it("keeps a pinned custom diff URL's query when adding the file", async () => {
+    const seen: string[] = [];
+    const store = storeWith((url) => {
+      seen.push(url);
+      return fd({ path: "a.go" });
+    });
+    render(() => (
+      <DiffViewer
+        {...baseProps}
+        reviewId="commit"
+        patchsetNum={0}
+        diffUrl="/api/v1/repos/ns/name/commit/abc/diff?rv=v1"
+        commentsDisabled
+        files={[{ path: "a.go", old_path: null, status: "modified", binary: false }]}
+        comments={[]}
+        store={store}
+      />
+    ));
+    await tick();
+    expect(seen).toEqual(["/api/v1/repos/ns/name/commit/abc/diff?rv=v1&file=a.go"]);
+  });
+});
+
+describe("diffURL", () => {
+  it("pins a review diff to its tip, resolved base and render version", () => {
+    const url = diffURL("ns/name", "R7", 3, "src/a.go", "parent", {
+      tip: "t1",
+      baseSha: "b1",
+      version: "v1",
+    });
+    const u = new URL(url, "http://x");
+    expect(u.pathname).toBe("/api/v1/repos/ns/name/reviews/R7/diff");
+    expect(Object.fromEntries(u.searchParams)).toEqual({
+      file: "src/a.go",
+      patchset: "3",
+      base: "parent",
+      tip: "t1",
+      base_sha: "b1",
+      rv: "v1",
+    });
+  });
+
+  it("leaves the URL unpinned unless tip, base and version are all known", () => {
+    for (const pin of [{}, { tip: "t1", baseSha: "b1" }, { baseSha: "b1", version: "v1" }]) {
+      expect(diffURL("ns/name", "R7", 3, "a.go", undefined, pin)).toBe(
+        "/api/v1/repos/ns/name/reviews/R7/diff?file=a.go&patchset=3",
+      );
+    }
   });
 });
 

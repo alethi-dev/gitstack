@@ -93,13 +93,15 @@ func LoadCommitDetail(ctx context.Context, diffs gitserver.Diffs, repo gitserver
 }
 
 // commitDiffURL is the per-file diff API the diff-viewer widget lazy-loads hunks
-// from for a single commit.
+// from for a single commit. The full commit id and the render version pin
+// each file's diff, so the browser caches it for good.
 func commitDiffURL(ns, name, sha string) string {
 	return fmt.Sprintf(
-		"/api/v1/repos/%s/%s/commit/%s/diff",
+		"/api/v1/repos/%s/%s/commit/%s/diff?%s",
 		url.PathEscape(ns),
 		url.PathEscape(name),
 		url.PathEscape(sha),
+		url.Values{"rv": {DiffRenderVersion()}}.Encode(),
 	)
 }
 

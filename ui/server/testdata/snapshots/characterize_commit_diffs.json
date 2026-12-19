@@ -140,7 +140,7 @@
         ],
         "comments": [],
         "commentsDisabled": true,
-        "diffUrl": "/api/v1/repos/acme/diffs/commit/fb01bd4c5bfe128ef6a860b534071ea1584c17fa/diff"
+        "diffUrl": "/api/v1/repos/acme/diffs/commit/fb01bd4c5bfe128ef6a860b534071ea1584c17fa/diff?rv=DIFF_VERSION"
       },
       "ModulePreloads": null
     },
@@ -606,7 +606,7 @@
         ],
         "comments": [],
         "commentsDisabled": true,
-        "diffUrl": "/api/v1/repos/acme/diffs/commit/ef5ffd09b2ea2c6a0bf1225b3b45a1221585b61e/diff"
+        "diffUrl": "/api/v1/repos/acme/diffs/commit/ef5ffd09b2ea2c6a0bf1225b3b45a1221585b61e/diff?rv=DIFF_VERSION"
       },
       "ModulePreloads": null
     },
@@ -785,7 +785,7 @@
         ],
         "comments": [],
         "commentsDisabled": true,
-        "diffUrl": "/api/v1/repos/acme/diffs/commit/2b29aa5cc10bdca8f5c4d64b596a916ae7243d08/diff"
+        "diffUrl": "/api/v1/repos/acme/diffs/commit/2b29aa5cc10bdca8f5c4d64b596a916ae7243d08/diff?rv=DIFF_VERSION"
       },
       "ModulePreloads": null
     },
@@ -1584,7 +1584,7 @@
         ],
         "comments": [],
         "commentsDisabled": true,
-        "diffUrl": "/api/v1/repos/acme/diffs/commit/2ce8dc1f3bed46d35313c7b601feaa4f8758e6fd/diff"
+        "diffUrl": "/api/v1/repos/acme/diffs/commit/2ce8dc1f3bed46d35313c7b601feaa4f8758e6fd/diff?rv=DIFF_VERSION"
       },
       "ModulePreloads": null
     },
@@ -1706,7 +1706,7 @@
         ],
         "comments": [],
         "commentsDisabled": true,
-        "diffUrl": "/api/v1/repos/acme/diffs/commit/dfe0c15f3e4665be47614b2b9d7b68603e184585/diff"
+        "diffUrl": "/api/v1/repos/acme/diffs/commit/dfe0c15f3e4665be47614b2b9d7b68603e184585/diff?rv=DIFF_VERSION"
       },
       "ModulePreloads": null
     },

@@ -17,6 +17,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 	"github.com/alethi-dev/gitstack/internal/ulid"
 	"github.com/alethi-dev/gitstack/ui/htmltest"
+	uiserver "github.com/alethi-dev/gitstack/ui/server"
 	"github.com/alethi-dev/gitstack/ui/server/internal/fixtures"
 	"github.com/alethi-dev/gitstack/ui/server/testutil"
 )
@@ -65,7 +66,9 @@ func TestUncoveredDiffViewRendersDiffOnlyPage(t *testing.T) {
 		`hx-post="/tester/demo/branches/stack/uncovered/reviews"`,
 		`name="description"`, // the undescribed stack is offered a description
 		`"commentsDisabled":true`,
-		`"diffUrl":"/api/v1/repos/tester/demo/branches/stack/uncovered/diff"`,
+		// Pinned to the segment shown and the render version.
+		`"diffUrl":"/api/v1/repos/tester/demo/branches/stack/uncovered/diff?base_sha=`,
+		`\u0026rv=` + uiserver.DiffRenderVersion() + `\u0026tip=`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("missing %q\nbody:\n%s", want, html)

@@ -41,7 +41,7 @@ func TestLoadCommitDetailNonRoot(t *testing.T) {
 	if data.AddedLines < 1 {
 		t.Fatalf("AddedLines: want >=1, got %d", data.AddedLines)
 	}
-	wantURL := "/api/v1/repos/tester/demo/commit/" + target + "/diff"
+	wantURL := "/api/v1/repos/tester/demo/commit/" + target + "/diff?rv=" + server.DiffRenderVersion()
 	if data.DiffViewerProps.DiffUrl != wantURL {
 		t.Fatalf("DiffUrl: want %q, got %q", wantURL, data.DiffViewerProps.DiffUrl)
 	}

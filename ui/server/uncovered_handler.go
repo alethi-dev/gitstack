@@ -93,7 +93,7 @@ func (s *Server) handleUncoveredDiffView(w http.ResponseWriter, r *http.Request)
 			Files:            diffViewerFiles(rows),
 			Comments:         []aggregate.Comment{},
 			CommentsDisabled: true,
-			DiffUrl:          uncoveredDiffURL(ns, name, branch),
+			DiffUrl:          uncoveredDiffURL(ns, name, branch, target.Segment.TipSHA, target.Segment.BaseSHA),
 		},
 		BootstrapSrc: s.bootstrapSrc(),
 	}
@@ -107,11 +107,16 @@ func (s *Server) handleUncoveredDiffView(w http.ResponseWriter, r *http.Request)
 	}
 }
 
-func uncoveredDiffURL(ns, name, branch string) string {
+// uncoveredDiffURL is the per-file diff API for a branch's uncovered
+// commits. The branch moves under the same path, so the URL names the
+// segment the page shows (and the render version): the browser caches each
+// file's diff for good while the server resolves the same segment.
+func uncoveredDiffURL(ns, name, branch, tip, base string) string {
 	return fmt.Sprintf(
-		"/api/v1/repos/%s/%s/branches/%s/uncovered/diff",
+		"/api/v1/repos/%s/%s/branches/%s/uncovered/diff?%s",
 		url.PathEscape(ns),
 		url.PathEscape(name),
 		url.PathEscape(branch),
+		url.Values{"tip": {tip}, "base_sha": {base}, "rv": {DiffRenderVersion()}}.Encode(),
 	)
 }

@@ -120,6 +120,11 @@ export interface DiffViewerProps {
   // Unset: old-side threads wait in the outdated bucket and removed lines
   // take no new comment.
   oldSideBase?: string;
+  // The commit the selected base resolved to and the server's diff render
+  // version. With tipSha they pin each per-file diff URL to its content,
+  // which the browser then keeps for good (diffURL).
+  baseSha?: string;
+  diffVersion?: string;
   diffUrl?: string; // custom per-file diff endpoint for non-review diffs
   commentsDisabled?: boolean; // true for non-review diffs such as uncovered commits
   files: DiffViewerFile[];
@@ -143,15 +148,30 @@ export interface DiffViewerDeps {
   idle?: IdleScheduler;
 }
 
-function diffURL(
+// The commits a review diff is computed from and the server's render
+// version. A URL that carries them is answered as cacheable for good when
+// they match what the server resolves.
+export interface DiffPin {
+  tip?: string;
+  baseSha?: string;
+  version?: string;
+}
+
+export function diffURL(
   repo: string,
   reviewId: string,
   patchset: number,
   file: string,
   base?: string,
+  pin: DiffPin = {},
 ): string {
   const params = new URLSearchParams({ file, patchset: String(patchset) });
   if (base) params.set("base", base);
+  if (pin.tip && pin.baseSha && pin.version) {
+    params.set("tip", pin.tip);
+    params.set("base_sha", pin.baseSha);
+    params.set("rv", pin.version);
+  }
   return `/api/v1/repos/${repo}/reviews/${reviewId}/diff?${params.toString()}`;
 }
 
@@ -615,7 +635,11 @@ export function DiffViewer(props: DiffViewerProps & DiffViewerDeps) {
     urlFor: (file) =>
       props.diffUrl
         ? customDiffURL(props.diffUrl, file)
-        : diffURL(props.repo, props.reviewId, props.patchsetNum, file, props.base),
+        : diffURL(props.repo, props.reviewId, props.patchsetNum, file, props.base, {
+            tip: props.tipSha,
+            baseSha: props.baseSha,
+            version: props.diffVersion,
+          }),
     expectedTip: props.tipSha,
     onTipMismatch: () => {
       // The patchset advanced under us. Refetch the aggregate (best-effort;

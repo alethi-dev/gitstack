@@ -107,7 +107,13 @@ type DiffViewerProps struct {
 	// old-side threads on removed lines, and opens comments there, only
 	// when it is set: against any other base those line numbers count
 	// lines of a different file version.
-	OldSideBase string              `json:"oldSideBase,omitempty"`
+	OldSideBase string `json:"oldSideBase,omitempty"`
+	// BaseSha is the commit (or tree) the selected base resolved to, and
+	// DiffVersion the server's diff render version
+	// (uiserver.DiffRenderVersion). With TipSha they pin each per-file diff
+	// URL to its content, which the browser then caches for good.
+	BaseSha     string              `json:"baseSha,omitempty"`
+	DiffVersion string              `json:"diffVersion,omitempty"`
 	Files       []DiffViewerFile    `json:"files"`
 	Comments    []aggregate.Comment `json:"comments"`
 	// ExternalComments are read-only comments injected by the SSR page that
