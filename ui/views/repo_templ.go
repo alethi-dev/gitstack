@@ -3098,7 +3098,7 @@ var stackCILabels = map[string]string{
 // dashed while any still needs an LGTM). Approved, with checks passing, is the one solid
 // chip. AllLGTM says every review actually holds an LGTM: a policy that
 // needs none approves reviews nobody looked at, and the label must not
-// claim LGTMs for those.
+// claim LGTMs for those, nor call the stack Approved.
 type stackStatus struct {
 	CI       string
 	Approved bool
@@ -3130,7 +3130,7 @@ func stackStatusOf(g RepoHomeBranchGroup) stackStatus {
 	top, _ := stackTop(g)
 	st := stackStatus{CI: stackCIOf(top.CheckState), Approved: len(stackMissingLGTM(g.Reviews)) == 0, AllLGTM: stackAllLGTM(g.Reviews)}
 	switch {
-	case st.Ready():
+	case st.Ready() && st.AllLGTM:
 		st.Label = "Approved"
 	case st.Approved && st.AllLGTM:
 		st.Label = stackCILabels[st.CI] + " · all LGTM"

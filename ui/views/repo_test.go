@@ -529,32 +529,47 @@ func parseRepoHome(t *testing.T, data views.RepoHomeData) htmltest.Node {
 // TestRepoHomeStackChipNoLGTMNeeded pins the chip and card for a stack
 // that meets a policy needing no LGTM (no policy file) without anyone's
 // LGTM: the chip keeps the approved fill, since nothing blocks the land on
-// approvals, but its words and the card never claim an LGTM nobody gave.
+// approvals, but its words and the card never claim an LGTM nobody gave,
+// nor call the stack Approved once its CI passes.
 func TestRepoHomeStackChipNoLGTMNeeded(t *testing.T) {
 	review := func(id string, lgtms int) views.RepoHomeReview {
 		return views.RepoHomeReview{ReviewID: id, Title: "title " + id, URL: "/dev/sandbox/reviews/" + id, Status: "open", HasLGTM: true, LGTMs: lgtms}
+	}
+	// passed is a review whose CI passed: the stack is ready to land.
+	passed := func(id string, lgtms int) views.RepoHomeReview {
+		r := review(id, lgtms)
+		r.CheckState = "success"
+		return r
 	}
 	group := func(branch string, reviews ...views.RepoHomeReview) views.RepoHomeBranchGroup {
 		return views.RepoHomeBranchGroup{BranchName: branch, BranchURL: "/dev/sandbox?branch=" + branch, Active: true, OpenReviewCount: len(reviews), Reviews: reviews}
 	}
 	data := views.RepoHomeData{
-		Namespace: "dev", Name: "sandbox", ReadmeBranch: "main", PrimaryBranch: "main", OpenReviewCount: 4,
+		Namespace: "dev", Name: "sandbox", ReadmeBranch: "main", PrimaryBranch: "main", OpenReviewCount: 6,
 		BranchGroups: []views.RepoHomeBranchGroup{
 			{BranchName: "main", BranchURL: "/dev/sandbox?branch=main", Selected: true, IsDefault: true},
 			group("none", review("R1", 0), review("R2", 0)),
 			group("mixed", review("R3", 1), review("R4", 0)),
+			group("passed", passed("R5", 0)),
+			group("passed-lgtm", passed("R6", 1)),
 		},
 	}
 	page, cards := parseRepoHomeWithCards(t, data)
 	for _, tc := range []struct{ branch, lgtm, label, line string }{
 		{"none", "not-needed", "No CI yet · no LGTM needed", "No LGTM needed to land."},
 		{"mixed", "not-needed", "No CI yet · no LGTM needed", "No LGTM needed to land."},
+		// Ready to land with no one's LGTM: still not "Approved".
+		{"passed", "not-needed", "CI passed · no LGTM needed", "No LGTM needed to land."},
 	} {
 		chip := page.One(`[data-testid="repo-stack-row"][data-branch="` + tc.branch + `"] [data-testid="repo-stack-status"]`)
 		if chip.Attr("data-lgtm") != tc.lgtm || chip.Attr("title") != tc.label {
 			t.Errorf("%s chip = lgtm %q title %q; want %q %q", tc.branch, chip.Attr("data-lgtm"), chip.Attr("title"), tc.lgtm, tc.label)
 		}
 		cards.One(`[data-stack-card="`+tc.branch+`"]`).AssertText(`[data-stack-card-lgtm]`, tc.line)
+	}
+	// Ready with every LGTM given is the one stack called Approved.
+	if got := page.One(`[data-testid="repo-stack-row"][data-branch="passed-lgtm"] [data-testid="repo-stack-status"]`).Attr("title"); got != "Approved" {
+		t.Errorf("passed-lgtm chip title = %q; want Approved", got)
 	}
 	// Per review: a check only for the one with an LGTM; the one needing
 	// nothing gets an empty slot that keeps the ids aligned, not a mark.
