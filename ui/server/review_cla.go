@@ -74,7 +74,8 @@ func (s *Server) renderCLA(ctx context.Context, ns, name, base string, c *aggreg
 	if err != nil {
 		return ""
 	}
-	html, err := renderReadmeHTML(ns, name, base, c.Path, c.Blob, string(body))
+	ct := &codeTree{git: s.opts.Git, repo: rec.RepoID(), rev: base, resolvedSHA: rev.SHA, onBranch: true}
+	html, err := renderReadmeHTML(ctx, ct, ns, name, c.Path, c.Blob, string(body))
 	if err != nil {
 		return ""
 	}

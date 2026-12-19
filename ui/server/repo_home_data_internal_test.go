@@ -214,8 +214,12 @@ func TestRepositoryMarkdownCacheKeysOnPath(t *testing.T) {
 	t.Parallel()
 	const body = "![x](./img.png)\n\n[l](./doc.md)\n"
 	const blob = "0123456789abcdef0123456789abcdef01234567"
+	ct, err := openFixtureTree(t, seedCodeBrowseFixture(t), "main")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, dir := range []string{"a", "b", "a"} {
-		out, err := renderRepositoryMarkdownHTML("ns", "name", "main", dir+"/README.md", blob, body)
+		out, err := renderRepositoryMarkdownHTML(context.Background(), ct, "ns", "name", dir+"/README.md", blob, body)
 		if err != nil {
 			t.Fatal(err)
 		}

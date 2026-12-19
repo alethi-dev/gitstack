@@ -19,6 +19,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
 	"github.com/alethi-dev/gitstack/internal/server/tracing"
+	"github.com/alethi-dev/gitstack/ui/theme"
 	"github.com/alethi-dev/gitstack/ui/views"
 )
 
@@ -444,7 +445,7 @@ func loadReadme(ctx context.Context, ct *codeTree, ns, name string, root []TreeE
 		out.TooLarge = true
 		return out
 	}
-	rendered, err := renderReadmeHTML(ns, name, branch, path, blobSHA, string(body))
+	rendered, err := renderReadmeHTML(ctx, ct, ns, name, path, blobSHA, string(body))
 	if err != nil {
 		return out
 	}
@@ -478,26 +479,46 @@ func readmePath(root []TreeEntry) string {
 	return best
 }
 
-func renderReadmeHTML(ns, name, branch, path, blobSHA, body string) (string, error) {
+func renderReadmeHTML(ctx context.Context, ct *codeTree, ns, name, path, blobSHA, body string) (string, error) {
 	if isMarkdownPath(path) {
-		return renderRepositoryMarkdownHTML(ns, name, branch, path, blobSHA, body)
+		return renderRepositoryMarkdownHTML(ctx, ct, ns, name, path, blobSHA, body)
 	}
 	return "<pre><code>" + html.EscapeString(body) + "</code></pre>", nil
 }
 
-func renderRepositoryMarkdownHTML(ns, name, branch, path, blobSHA, body string) (string, error) {
-	return markdown.RenderRepository(
-		"repo-markdown:"+ns+"/"+name+":"+branch+":"+path+":"+blobSHA,
+// renderRepositoryMarkdownHTML renders the markdown file at path in ct's
+// commit, its links pointing at ct.rev, for the viewer's theme. The
+// document's first image is sized from its file at the commit, so the
+// commit is in the render cache's key alongside the file's blob.
+func renderRepositoryMarkdownHTML(ctx context.Context, ct *codeTree, ns, name, path, blobSHA, body string) (string, error) {
+	opts := repositoryMarkdownOptions(ns, name, ct.rev, path)
+	baseDir := repositoryMarkdownBaseDir(path)
+	opts.ImageSize = func(src string) (markdown.ImageSize, bool) {
+		return ct.markdownImageSize(ctx, baseDir, src)
+	}
+	out, err := markdown.RenderRepository(
+		"repo-markdown:"+ns+"/"+name+":"+ct.rev+":"+ct.resolvedSHA+":"+path+":"+blobSHA,
 		body,
-		repositoryMarkdownOptions(ns, name, branch, path),
+		opts,
 	)
+	if err != nil {
+		return "", err
+	}
+	return markdown.ThemePictureSources(out, theme.FromContext(ctx)), nil
+}
+
+// repositoryMarkdownBaseDir is the folder a markdown file's relative links
+// and images resolve against: the file's own, "" at the root.
+func repositoryMarkdownBaseDir(filePath string) string {
+	baseDir := pathpkg.Dir(strings.Trim(filePath, "/"))
+	if baseDir == "." {
+		return ""
+	}
+	return baseDir
 }
 
 func repositoryMarkdownOptions(ns, name, branch, filePath string) markdown.RepositoryOptions {
-	baseDir := pathpkg.Dir(strings.Trim(filePath, "/"))
-	if baseDir == "." {
-		baseDir = ""
-	}
+	baseDir := repositoryMarkdownBaseDir(filePath)
 	return markdown.RepositoryOptions{
 		ResolveLink: func(raw string) string {
 			return resolveRepositoryMarkdownURL(ns, name, branch, baseDir, raw, false)

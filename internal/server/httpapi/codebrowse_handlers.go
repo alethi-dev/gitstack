@@ -19,6 +19,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/codesearch"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	uiserver "github.com/alethi-dev/gitstack/ui/server"
+	"github.com/alethi-dev/gitstack/ui/theme"
 )
 
 // codeBrowsePath extracts the decoded wildcard path from the request and
@@ -107,8 +108,9 @@ func (s *Server) handleBlobJSONOrRaw(w http.ResponseWriter, r *http.Request) {
 
 // handleBlobMarkdown serves {"html": "..."}: a markdown blob rendered the way
 // the blob page's Preview tab shows it, for the review diff's Preview toggle.
-// The ETag names the blob; the rev and path that shape its relative links are
-// already in the URL.
+// The ETag names the blob and the viewer's theme, which picks the light or
+// dark image of a <picture>; the rev and path that shape its relative links
+// are already in the URL.
 func (s *Server) handleBlobMarkdown(w http.ResponseWriter, r *http.Request) {
 	rec := ctxRepo(r)
 	rev := codeBrowseRev(r)
@@ -125,7 +127,7 @@ func (s *Server) handleBlobMarkdown(w http.ResponseWriter, r *http.Request) {
 		writeCodeBrowseErr(r.Context(), w, err, rev, path)
 		return
 	}
-	etag := `"md-` + blobSHA + `"`
+	etag := `"md-` + blobSHA + `-` + theme.FromContext(r.Context()) + `"`
 	w.Header().Set("ETag", etag)
 	if r.Header.Get("If-None-Match") == etag {
 		w.WriteHeader(http.StatusNotModified)

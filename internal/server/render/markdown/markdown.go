@@ -131,7 +131,11 @@ var htmlAlignRe = regexp.MustCompile(`^(?:left|right|center)$`)
 var olStartRe = regexp.MustCompile(`^\d+$`)
 var mediaAttrRe = regexp.MustCompile(`^[a-zA-Z0-9\s().:_/%#,+\-=&]+$`)
 var sourceTypeRe = regexp.MustCompile(`^image/(?:png|jpeg|gif|webp|svg\+xml)$`)
-var repositoryStyleRe = regexp.MustCompile(`^(?:\s*(?:text-align:\s*(?:left|right|center)|width:\s*(?:\d+(?:\.\d+)?%|\d+(?:\.\d+)?px)|max-width:\s*(?:\d+(?:\.\d+)?%|\d+(?:\.\d+)?px));?)+\s*$`)
+
+// repositoryStyleRe admits the declarations sanitizeRepositoryStyle keeps,
+// plus the aspect-ratio sizeImage writes (authors' own aspect-ratio is
+// dropped before it gets here).
+var repositoryStyleRe = regexp.MustCompile(`^(?:\s*(?:text-align:\s*(?:left|right|center)|width:\s*(?:\d+(?:\.\d+)?%|\d+(?:\.\d+)?px)|max-width:\s*(?:\d+(?:\.\d+)?%|\d+(?:\.\d+)?px)|aspect-ratio:\s*auto\s+\d+(?:\.\d+)?\s*/\s*\d+(?:\.\d+)?);?)+\s*$`)
 var srcsetAttrRe = regexp.MustCompile(`^[^<>"']+$`)
 var srcsetDescriptorRe = regexp.MustCompile(`^\d+(?:\.\d+)?[xw]$`)
 
@@ -170,6 +174,8 @@ var repositorySanitizer = func() *bluemonday.Policy {
 	p.RequireNoReferrerOnLinks(true)
 	p.AllowAttrs("type", "disabled", "checked").OnElements("input")
 	p.AllowAttrs("src", "alt", "title", "width", "height").OnElements("img")
+	p.AllowAttrs("loading").Matching(regexp.MustCompile(`^(?:lazy|eager)$`)).OnElements("img")
+	p.AllowAttrs("decoding").Matching(regexp.MustCompile(`^(?:async|sync|auto)$`)).OnElements("img")
 	p.AllowElements("picture", "source")
 	p.AllowAttrs("media").Matching(mediaAttrRe).OnElements("source")
 	p.AllowAttrs("srcset").Matching(srcsetAttrRe).OnElements("source")
@@ -185,6 +191,11 @@ var repositorySanitizer = func() *bluemonday.Policy {
 type RepositoryOptions struct {
 	ResolveLink  func(string) string
 	ResolveImage func(string) string
+	// ImageSize, when set, sizes the document's first image from its src
+	// as written (before ResolveImage), so its box is reserved before it
+	// loads. It is asked once per render, and its answer is cached with the
+	// HTML, so the document ID must change when the image can.
+	ImageSize func(src string) (ImageSize, bool)
 }
 
 // sanitize is exposed at package level so tests can exercise the sanitizer
@@ -401,8 +412,9 @@ func rewriteRepositoryURLs(in string, opts RepositoryOptions) string {
 		return in
 	}
 	stampHeadingIDs(nodes)
+	var seenImage bool
 	for _, node := range nodes {
-		rewriteNodeURLs(node, opts)
+		rewriteNodeURLs(node, opts, &seenImage)
 	}
 	var out bytes.Buffer
 	for _, node := range nodes {
@@ -413,7 +425,9 @@ func rewriteRepositoryURLs(in string, opts RepositoryOptions) string {
 	return out.String()
 }
 
-func rewriteNodeURLs(n *xhtml.Node, opts RepositoryOptions) {
+// rewriteNodeURLs resolves n's links and images and sets how its images
+// load; seenImage records whether the document's first image has passed.
+func rewriteNodeURLs(n *xhtml.Node, opts RepositoryOptions, seenImage *bool) {
 	if n.Type == xhtml.ElementNode {
 		sanitizeRepositoryHTMLAttrs(n)
 		switch n.Data {
@@ -425,13 +439,15 @@ func rewriteNodeURLs(n *xhtml.Node, opts RepositoryOptions) {
 			}
 			rewriteAttr(n, "href", opts.ResolveLink)
 		case "img":
+			imageLoading(n, !*seenImage, opts.ImageSize)
+			*seenImage = true
 			rewriteAttr(n, "src", opts.ResolveImage)
 		case "source":
 			rewriteSrcsetAttr(n, opts.ResolveImage)
 		}
 	}
 	for child := n.FirstChild; child != nil; child = child.NextSibling {
-		rewriteNodeURLs(child, opts)
+		rewriteNodeURLs(child, opts, seenImage)
 	}
 }
 

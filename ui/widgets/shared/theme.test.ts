@@ -59,6 +59,22 @@ describe("theme.js pictures", () => {
     expect(medias()).toEqual(["not all"]);
   });
 
+  it("switches sources the server rendered for the theme", () => {
+    // markdown.ThemePictureSources: each source already answers for the
+    // page's theme, its original query in data-gs-media.
+    document.body.innerHTML =
+      `<button data-theme-toggle></button>` +
+      `<picture><source media="all" data-gs-media="(prefers-color-scheme: dark)" srcset="x.svg">` +
+      `<source media="not all" data-gs-media="(prefers-color-scheme: light)" srcset="z.svg">` +
+      `<img src="y.svg"></picture>`;
+    document.body.dispatchEvent(new CustomEvent("htmx:afterSwap", { bubbles: true }));
+    expect(medias()).toEqual(["all", "not all"]);
+    toggle();
+    expect(medias()).toEqual(["not all", "all"]);
+    toggle();
+    expect(medias()).toEqual(["all", "not all"]);
+  });
+
   it("keeps the other conditions of an and-query", () => {
     document.body.innerHTML = readme(
       "(min-width: 600px) and (prefers-color-scheme: dark)",

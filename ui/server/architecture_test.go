@@ -14,7 +14,7 @@ import (
 //	ogcard     imports nothing in ui/ (the share-card renderer, a leaf)
 //	prefetch   imports nothing in ui/ (hover prefetch policy, a leaf)
 //	views      may import components
-//	server     may import views, components, ogcard and prefetch
+//	server     may import views, components, ogcard, prefetch and theme
 //	testutil   may import all of the above
 //	widgets/*  must contain no Go packages (TS-only by rule)
 func TestArchitecture_ImportDirection(t *testing.T) {
@@ -72,8 +72,8 @@ func TestArchitecture_ImportDirection(t *testing.T) {
 				if !strings.HasPrefix(imp, modBase) || imp == modBase {
 					continue
 				}
-				if imp != modViews && imp != modComps && imp != modOGCard && imp != modPrefetch {
-					t.Errorf("ui/server imports %q; only ui/views, ui/components, ui/ogcard or ui/prefetch allowed", imp)
+				if imp != modViews && imp != modComps && imp != modOGCard && imp != modPrefetch && imp != modTheme {
+					t.Errorf("ui/server imports %q; only ui/views, ui/components, ui/ogcard, ui/prefetch or ui/theme allowed", imp)
 				}
 			}
 		}

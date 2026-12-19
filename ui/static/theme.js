@@ -12,8 +12,11 @@
 //     site's) follows the theme.
 //   - A <picture> source whose media names prefers-color-scheme (a README's
 //     light/dark image) follows the theme, not the OS, the way GitHub's
-//     themed pictures follow its appearance setting. Client-side because
-//     rendered markdown is cached without the viewer's theme.
+//     themed pictures follow its appearance setting. The server already
+//     renders each source for the page's theme, keeping the original query
+//     in data-gs-media (markdown.ThemePictureSources), so the browser
+//     downloads only the image it shows; this keeps them in step when the
+//     theme changes after the page loads.
 //
 // Loaded with defer in <head>. The listener is delegated on the document, so
 // it survives hx-boost swaps; the guard makes a second load a no-op.
@@ -104,8 +107,8 @@
   }
   // gsSyncPictures points every <picture> source that picks an image by
   // color scheme (README light/dark images) at the theme in effect. Each
-  // source's original query is saved once in data-gs-media and every sync
-  // works from it.
+  // source's original query is in data-gs-media (the server puts it there,
+  // or the first sync saves it) and every sync works from it.
   function gsSyncPictures(theme) {
     document.querySelectorAll("picture > source[media]").forEach(function (source) {
       var query = source.getAttribute("data-gs-media");
@@ -189,9 +192,10 @@
   // gsAppearanceSwitch is the running appearance switch's view transition.
   var gsAppearanceSwitch = null;
 
-  // Pictures follow the theme from the first render, and again whenever an
-  // htmx swap (a boosted navigation, a code-browse pane, a history restore)
-  // brings in new markdown. The attribute, not a running switch's next
+  // Pictures follow the theme from the first render (a no-op for markdown
+  // the server rendered for this theme), and again whenever an htmx swap (a
+  // boosted navigation, a code-browse pane, a history restore) brings in
+  // new markdown. The attribute, not a running switch's next
   // value: that switch's apply syncs again when it lands.
   function gsSyncPicturesNow() {
     gsSyncPictures(

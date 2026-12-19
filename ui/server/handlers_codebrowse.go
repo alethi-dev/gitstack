@@ -194,7 +194,7 @@ func (s *Server) handleBlobPage(w http.ResponseWriter, r *http.Request) {
 	}
 	markdownHTML := ""
 	if isMarkdownPath(blob.Path) && len(blob.body) > 0 {
-		if rendered, err := renderRepositoryMarkdownHTML(ns, name, rev, blob.Path, blob.BlobSHA, string(blob.body)); err == nil {
+		if rendered, err := renderRepositoryMarkdownHTML(ctx, ct, ns, name, blob.Path, blob.BlobSHA, string(blob.body)); err == nil {
 			markdownHTML = rendered
 		}
 	}

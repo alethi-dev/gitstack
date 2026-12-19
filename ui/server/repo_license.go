@@ -182,7 +182,7 @@ func loadPanelLicense(ctx context.Context, ct *codeTree, ns, name string, l root
 	}
 	md := ""
 	if isMarkdownPath(l.path) {
-		md, _ = renderRepositoryMarkdownHTML(ns, name, ct.rev, l.path, blobSHA, string(body))
+		md, _ = renderRepositoryMarkdownHTML(ctx, ct, ns, name, l.path, blobSHA, string(body))
 	}
 	out.Doc = licenseDoc(l.path, l.id, body, md)
 	out.Doc.ShowFile = showFile

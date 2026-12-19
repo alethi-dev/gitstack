@@ -151,11 +151,15 @@ func LoadBlobMarkdown(ctx context.Context, git gitserver.Reads, repo gitserver.R
 	if !isMarkdownPath(path) {
 		return "", "", ErrNotMarkdown
 	}
-	body, blobSHA, _, _, err := LoadBlobRaw(ctx, git, repo, rev, path)
+	t, err := openCodeTree(ctx, git, repo, rev)
 	if err != nil {
 		return "", "", err
 	}
-	html, err = renderRepositoryMarkdownHTML(ns, name, rev, path, blobSHA, string(body))
+	body, blobSHA, _, err := t.readBlob(ctx, path)
+	if err != nil {
+		return "", "", err
+	}
+	html, err = renderRepositoryMarkdownHTML(ctx, t, ns, name, path, blobSHA, string(body))
 	if err != nil {
 		return "", "", err
 	}
