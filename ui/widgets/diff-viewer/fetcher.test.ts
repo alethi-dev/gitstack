@@ -24,10 +24,12 @@ function fd(tip = "t"): FileDiff {
 // precisely.
 function deferredStore() {
   const releases: Array<(body: FileDiff) => void> = [];
+  const urls: string[] = [];
   let getCalls = 0;
   const store = createStore({
-    fetcher: () => {
+    fetcher: (url) => {
       getCalls++;
+      urls.push(url);
       return new Promise<Response>((resolve) => {
         releases.push((body) =>
           resolve(
@@ -40,8 +42,11 @@ function deferredStore() {
       });
     },
   });
-  return { store, releases, getCalls: () => getCalls };
+  return { store, releases, urls, getCalls: () => getCalls };
 }
+
+// files lists the files requested so far, in request order.
+const files = (urls: string[]) => urls.map((u) => new URL(u, "http://x").searchParams.get("file"));
 
 describe("createDiffFetcher concurrency cap", () => {
   it("queues the 7th request until one of the first 6 resolves", async () => {
@@ -89,5 +94,89 @@ describe("createDiffFetcher tip_sha race", () => {
     releases[0](fd("tip-3"));
     await p;
     expect(onTipMismatch).not.toHaveBeenCalled();
+  });
+});
+
+describe("createDiffFetcher priority", () => {
+  const urlFor = (file: string) => `/diff?file=${file}`;
+
+  it("holds background requests to their slots and lets visible ones through", async () => {
+    const { store, urls } = deferredStore();
+    const f = createDiffFetcher({ store, urlFor, limit: 6, backgroundLimit: 2 });
+    for (const file of ["b1", "b2", "b3", "b4"]) void f.fetch(file, "background");
+    await tick();
+    expect(files(urls)).toEqual(["b1", "b2"]);
+
+    void f.fetch("v1");
+    void f.fetch("v2", "visible");
+    await tick();
+    expect(files(urls)).toEqual(["b1", "b2", "v1", "v2"]);
+    expect(f.inFlight()).toBe(4);
+  });
+
+  it("gives a freed slot to a waiting visible file before queued background work", async () => {
+    const { store, releases, urls } = deferredStore();
+    const f = createDiffFetcher({ store, urlFor, limit: 2, backgroundLimit: 2 });
+    for (const file of ["b1", "b2", "b3"]) void f.fetch(file, "background");
+    void f.fetch("v1");
+    await tick();
+    expect(files(urls)).toEqual(["b1", "b2"]);
+
+    releases[0](fd());
+    await tick();
+    expect(files(urls)).toEqual(["b1", "b2", "v1"]);
+    releases[1](fd());
+    await tick();
+    expect(files(urls)).toEqual(["b1", "b2", "v1", "b3"]);
+  });
+
+  it("moves a queued background file ahead when it is asked for as visible", async () => {
+    const { store, releases, urls } = deferredStore();
+    const f = createDiffFetcher({ store, urlFor, limit: 1, backgroundLimit: 1 });
+    const first = f.fetch("b1", "background");
+    void f.fetch("b2", "background");
+    const late = f.fetch("b3", "background");
+    await tick();
+    expect(files(urls)).toEqual(["b1"]);
+
+    // The same request comes back, now in the visible lane.
+    expect(f.fetch("b3")).toBe(late);
+    releases[0](fd());
+    await first;
+    await tick();
+    expect(files(urls)).toEqual(["b1", "b3"]);
+  });
+
+  it("shares one request between calls for the same file", async () => {
+    const { store, releases, getCalls } = deferredStore();
+    const f = createDiffFetcher({ store, urlFor });
+    const a = f.fetch("a.go", "background");
+    const b = f.fetch("a.go");
+    expect(b).toBe(a);
+    await tick();
+    expect(getCalls()).toBe(1);
+    releases[0](fd());
+    await expect(a).resolves.toMatchObject({ path: "x" });
+  });
+
+  it("is idle once no visible request is running or waiting", async () => {
+    const { store, releases } = deferredStore();
+    const f = createDiffFetcher({ store, urlFor, limit: 6 });
+    let idle = false;
+    void f.fetch("v1");
+    void f.fetch("bg", "background");
+    void f.idle().then(() => (idle = true));
+    await tick();
+    expect(idle).toBe(false);
+
+    releases[0](fd()); // v1 answers; the background request still runs
+    await tick();
+    expect(idle).toBe(true);
+
+    // With nothing visible in flight, idle() answers at once.
+    let again = false;
+    void f.idle().then(() => (again = true));
+    await tick();
+    expect(again).toBe(true);
   });
 });

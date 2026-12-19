@@ -53,7 +53,8 @@ import {
 import { createDiffFetcher } from "./fetcher";
 import type { MutationResult, SaveMutation } from "./mutations";
 import type { ReviewCtx } from "./lib/urls";
-import { createVirtualizer } from "./virtualize";
+import { createVirtualizer, scrollRoot } from "./virtualize";
+import { saveDataRequested, startBackgroundPrefetch, type IdleScheduler } from "./prefetch";
 import { createKeyedIndex, sameItems } from "./keyedIndex";
 import {
   filesWithOpenThreads,
@@ -137,6 +138,9 @@ export interface DiffViewerDeps {
   sse: SSEBus;
   io?: typeof IntersectionObserver; // injectable for tests
   prefetch?: number; // first N files fetch on mount (spec: ~3)
+  // When the background prefetch may take its next step (prefetch.ts
+  // whenIdle by default). Tests pass one that never fires to keep it off.
+  idle?: IdleScheduler;
 }
 
 function diffURL(
@@ -625,13 +629,14 @@ export function DiffViewer(props: DiffViewerProps & DiffViewerDeps) {
   // exist than we eagerly prefetch (keeps tests free of IntersectionObserver).
   // It only triggers the lazy fetch, so a file is watched until it first
   // comes near the viewport and then dropped: a loaded file never needs the
-  // observer again.
+  // observer again. Its root is the pane the diff scrolls in, so the
+  // lookahead margin reaches past the pane's edges.
   const visibleCbs = new Map<Element, () => void>();
   const needVirt = props.files.length > prefetch;
   const virt = needVirt
     ? createVirtualizer({
         IO: props.io,
-        rootMargin: "500px",
+        root: () => scrollRoot(rootEl),
         onVisible: (el) => {
           const onEnter = visibleCbs.get(el);
           if (!onEnter) return;
@@ -650,6 +655,28 @@ export function DiffViewer(props: DiffViewerProps & DiffViewerDeps) {
     visibleCbs.set(el, onEnter);
     virt.observe(el);
   };
+
+  // Each file's background load, bound by its section (by index), which the
+  // prefetch walks in document order once the first screen has loaded.
+  const prefetchers: Array<() => Promise<void> | null> = [];
+  if (needVirt) {
+    const idle = props.idle;
+    onCleanup(
+      startBackgroundPrefetch({
+        count: props.files.length,
+        lines: (i) => {
+          const f = props.files[i];
+          if (collapsedFiles().has(f.path)) return 0;
+          const modified = f.modified_lines ?? 0;
+          return (f.added_lines ?? 0) + 2 * modified + (f.removed_lines ?? 0);
+        },
+        load: (i) => prefetchers[i]?.() ?? null,
+        ready: () => fetcher.idle(),
+        idle,
+        saveData: saveDataRequested(),
+      }),
+    );
+  }
 
   // Returns null when there's nothing to place (so the renderer emits no
   // overlay row under bare lines). The renderer calls this inside a tracked
@@ -953,7 +980,8 @@ export function DiffViewer(props: DiffViewerProps & DiffViewerDeps) {
             view={view()}
             repo={props.repo}
             eager={i() < prefetch}
-            fetchFn={() => fetcher.fetch(file.path)}
+            fetchFn={(priority) => fetcher.fetch(file.path, priority)}
+            bindPrefetch={(fn) => (prefetchers[i()] = fn)}
             expandContext={expandContext}
             overlayFor={overlayFor}
             markerFor={markerFor}

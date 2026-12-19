@@ -19,6 +19,7 @@ import {
 import type { DiffGap, ExpandKind } from "./gaps";
 import type { CommentThreadView } from "./overlay";
 import type { DiffViewerFile } from "./view";
+import type { FetchPriority } from "./fetcher";
 import { pendingBodyHeight, pendingFileHeight } from "./pendingHeight";
 
 export function FileSection(props: {
@@ -26,7 +27,14 @@ export function FileSection(props: {
   view: DiffView;
   repo?: string; // "ns/name", forwarded to the body for image previews
   eager: boolean;
-  fetchFn: () => Promise<FileDiff>;
+  // fetchFn asks for the file's diff. Asking again at "visible" while a
+  // "background" request waits moves it ahead of the background work.
+  fetchFn: (priority: FetchPriority) => Promise<FileDiff>;
+  // bindPrefetch hands the viewer this file's background load, which starts
+  // the fetch at background priority unless it has started already (or the
+  // file is collapsed) and then answers null. The background load rejects
+  // when its request fails.
+  bindPrefetch?: (prefetch: () => Promise<void> | null) => void;
   expandContext: (fd: FileDiff, gap: DiffGap, kind: ExpandKind) => Promise<FileDiff>;
   // side "old" asks about an old-side (removed) line, numbered by old_num.
   overlayFor: (
@@ -62,17 +70,38 @@ export function FileSection(props: {
   const [error, setError] = createSignal<string | null>(null);
   const [visible, setVisible] = createSignal(props.eager);
   const [expanding, setExpanding] = createSignal(false);
-  let triggered = false;
+  // The priority this file was first asked for at, and whether that request
+  // has answered.
+  let requested: FetchPriority | null = null;
+  let settled = false;
   let slot: HTMLElement | undefined;
 
-  const load = () => {
-    if (triggered) return;
-    triggered = true;
-    props
-      .fetchFn()
-      .then(setDiff)
-      .catch((e) => setError(String(e)));
+  const load = (priority: FetchPriority): Promise<void> | null => {
+    if (settled || requested === "visible") return null;
+    if (requested === "background") {
+      // Already asked for in the background: only raise its priority.
+      if (priority === "visible") {
+        requested = "visible";
+        void props.fetchFn("visible").catch(() => {});
+      }
+      return null;
+    }
+    requested = priority;
+    return props.fetchFn(priority).then(
+      (d) => {
+        settled = true;
+        setDiff(d);
+      },
+      (e) => {
+        if (requested === "visible") {
+          settled = true;
+          setError(String(e));
+        } else requested = null; // nobody was waiting: fetch again when it scrolls into view
+        if (priority === "background") throw e; // tells the prefetch to stop
+      },
+    );
   };
+  props.bindPrefetch?.(() => (props.collapsed ? null : load("background")));
 
   const onExpandGap = async (gap: DiffGap, kind: ExpandKind) => {
     const cur = diff();
@@ -91,7 +120,7 @@ export function FileSection(props: {
     if (!props.eager && slot) props.observe(slot, () => setVisible(true));
   });
   createEffect(() => {
-    if (!props.collapsed && visible()) load();
+    if (!props.collapsed && visible()) load("visible");
   });
 
   return (

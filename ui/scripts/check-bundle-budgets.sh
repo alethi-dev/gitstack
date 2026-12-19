@@ -25,7 +25,10 @@ BUDGETS=(
   # 27136: the hooks for findings on the diff (a finding's row under its
   # line, a file's findings outside the diff at its head, "Not in diff")
   # and loading their chunk (26,897B with them).
-  "widgets/diff-viewer/index.ts:27136:diff-viewer"
+  # 28672: loading placeholders sized from the file's line counts, the
+  # fetcher's visible and background lanes, and the background prefetch
+  # of the rest of the review (28,301B with them).
+  "widgets/diff-viewer/index.ts:28672:diff-viewer"
   # Findings on the diff: their rows, Dismiss in place and Restore, loaded
   # only for a review whose checks found something (2,563B).
   "widgets/diff-viewer/findings.tsx:3072:findings"

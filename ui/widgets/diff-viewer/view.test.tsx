@@ -46,6 +46,36 @@ function fd(over: Partial<FileDiff>): FileDiff {
   };
 }
 
+// recordingIO is a fake IntersectionObserver that records what is observed
+// and lets a test report an element as intersecting.
+function recordingIO() {
+  const observed = new Set<Element>();
+  let cb: IntersectionObserverCallback = () => {};
+  let disconnected = false;
+  class IO {
+    constructor(c: IntersectionObserverCallback) {
+      cb = c;
+    }
+    observe(el: Element) {
+      observed.add(el);
+    }
+    unobserve(el: Element) {
+      observed.delete(el);
+    }
+    disconnect() {
+      disconnected = true;
+      observed.clear();
+    }
+  }
+  return {
+    IO: IO as unknown as typeof IntersectionObserver,
+    observed,
+    enter: (el: Element) =>
+      cb([{ target: el, isIntersecting: true } as IntersectionObserverEntry], {} as never),
+    disconnected: () => disconnected,
+  };
+}
+
 const baseProps = {
   reviewId: "R1",
   patchsetNum: 2,
@@ -262,36 +292,6 @@ describe("DiffViewer composition", () => {
 });
 
 describe("DiffViewer lazy loading", () => {
-  // recordingIO is a fake IntersectionObserver that records what is observed
-  // and lets a test report an element as intersecting.
-  function recordingIO() {
-    const observed = new Set<Element>();
-    let cb: IntersectionObserverCallback = () => {};
-    let disconnected = false;
-    class IO {
-      constructor(c: IntersectionObserverCallback) {
-        cb = c;
-      }
-      observe(el: Element) {
-        observed.add(el);
-      }
-      unobserve(el: Element) {
-        observed.delete(el);
-      }
-      disconnect() {
-        disconnected = true;
-        observed.clear();
-      }
-    }
-    return {
-      IO: IO as unknown as typeof IntersectionObserver,
-      observed,
-      enter: (el: Element) =>
-        cb([{ target: el, isIntersecting: true } as IntersectionObserverEntry], {} as never),
-      disconnected: () => disconnected,
-    };
-  }
-
   it("stops watching a file once it loads and disconnects on unmount", async () => {
     const files = ["a.go", "b.go", "c.go"].map((path) => ({
       path,
@@ -313,6 +313,7 @@ describe("DiffViewer lazy loading", () => {
         store={store}
         io={io.IO}
         prefetch={1}
+        idle={() => {}}
       />
     ));
     await tick();
@@ -387,6 +388,193 @@ describe("DiffViewer loading placeholders", () => {
     fireEvent.click(container.querySelector('[data-testid="diff-view-split"]')!);
     expect(body.style.height).toBe(`${pendingBodyHeight(files[0], "split")}px`);
     expect(pendingBodyHeight(files[0], "split")).not.toBe(want);
+  });
+});
+
+describe("DiffViewer background prefetch", () => {
+  it("fetches the remaining files in order once the first ones load and the page idles", async () => {
+    localStorage.clear(); // no saved collapse state: auto_collapse applies
+    const paths = ["a.go", "b.go", "c.go", "d.go", "e.go"];
+    const files = paths.map((path) => ({
+      path,
+      old_path: null,
+      status: "modified" as const,
+      binary: false,
+      added_lines: 4,
+      auto_collapse: path === "c.go",
+    }));
+    const seen: string[] = [];
+    const store = storeWith((url) => {
+      const file = new URL(url, "http://x").searchParams.get("file") ?? "";
+      seen.push(file);
+      return fd({ path: file });
+    });
+    const idles: Array<() => void> = [];
+    const runIdle = async () => {
+      const now = idles.splice(0);
+      for (const cb of now) cb();
+      await tick();
+      await tick();
+    };
+    // A fake IntersectionObserver that never reports anything in view.
+    class IO {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    const { container } = render(() => (
+      <DiffViewer
+        {...baseProps}
+        files={files}
+        comments={[]}
+        store={store}
+        io={IO as unknown as typeof IntersectionObserver}
+        prefetch={1}
+        idle={(cb) => void idles.push(cb)}
+      />
+    ));
+    await tick();
+    expect(seen).toEqual(["a.go"]);
+
+    await runIdle(); // the first screen has loaded and the page is idle
+    await runIdle(); // each lane takes a file
+    expect(seen).toEqual(["a.go", "b.go", "d.go"]);
+    await runIdle();
+    // The collapsed file is skipped.
+    expect(seen).toEqual(["a.go", "b.go", "d.go", "e.go"]);
+    await runIdle();
+    expect(seen).toHaveLength(4);
+    await waitFor(() =>
+      expect(container.querySelectorAll('[data-testid="diff-placeholder"]')).toHaveLength(0),
+    );
+  });
+
+  it("stays off when every file fetches eagerly", async () => {
+    const files = ["a.go", "b.go"].map((path) => ({
+      path,
+      old_path: null,
+      status: "modified" as const,
+      binary: false,
+    }));
+    const idle = vi.fn();
+    render(() => (
+      <DiffViewer
+        {...baseProps}
+        files={files}
+        comments={[]}
+        store={storeReturning({})}
+        prefetch={3}
+        idle={idle}
+      />
+    ));
+    await tick();
+    expect(idle).not.toHaveBeenCalled();
+  });
+
+  // heldStore answers each file request only when the test says so.
+  function heldStore() {
+    const requests: Array<{ file: string; answer: (res: Response) => void; done: boolean }> = [];
+    const store = createStore({
+      fetcher: (url) =>
+        new Promise<Response>((resolve) => {
+          const file = new URL(url, "http://x").searchParams.get("file") ?? "";
+          requests.push({ file, answer: resolve, done: false });
+        }),
+      sse: stubSSE,
+    });
+    // answer replies to the oldest unanswered request for file.
+    const answer = async (file: string, status: 200 | 502) => {
+      const r = requests.find((q) => q.file === file && !q.done)!;
+      r.done = true;
+      r.answer(
+        status === 200
+          ? new Response(JSON.stringify(fd({ path: file })), {
+              status: 200,
+              headers: { ETag: '"e"', "content-type": "application/json" },
+            })
+          : new Response("", { status: 502 }),
+      );
+      await tick();
+      await tick();
+    };
+    const asked = (file: string) => requests.filter((q) => q.file === file).length;
+    return { store, answer, asked, files: () => requests.map((q) => q.file) };
+  }
+
+  // mountHeld mounts four files, the first eager, with requests answered by
+  // hand, a reporting IO, and an idle clock the test runs.
+  async function mountHeld() {
+    const files = ["a.go", "b.go", "c.go", "d.go"].map((path) => ({
+      path,
+      old_path: null,
+      status: "modified" as const,
+      binary: false,
+      added_lines: 4,
+    }));
+    const held = heldStore();
+    const io = recordingIO();
+    const idles: Array<() => void> = [];
+    const runIdle = async () => {
+      const now = idles.splice(0);
+      for (const cb of now) cb();
+      await tick();
+      await tick();
+    };
+    const { container } = render(() => (
+      <DiffViewer
+        {...baseProps}
+        files={files}
+        comments={[]}
+        store={held.store}
+        io={io.IO}
+        prefetch={1}
+        idle={(cb) => void idles.push(cb)}
+      />
+    ));
+    await tick();
+    expect(held.files()).toEqual(["a.go"]);
+    await held.answer("a.go", 200);
+    await runIdle(); // the first screen has loaded and the page is idle
+    await runIdle(); // each lane takes a file
+    expect(held.files()).toEqual(["a.go", "b.go", "c.go"]);
+    const slot = (path: string) =>
+      container.querySelector<HTMLElement>(`.diff-file-slot[data-path="${path}"]`)!;
+    return { held, io, runIdle, slot };
+  }
+
+  it("a file whose background fetch failed loads when it scrolls into view", async () => {
+    localStorage.clear();
+    const { held, io, runIdle, slot } = await mountHeld();
+    await held.answer("b.go", 502);
+    // Nobody was waiting for it: no error, the placeholder stays.
+    expect(slot("b.go").querySelector('[data-testid="diff-error"]')).toBeNull();
+    expect(slot("b.go").querySelector('[data-testid="diff-placeholder"]')).not.toBeNull();
+    // The failure ended the prefetch.
+    await runIdle();
+    await runIdle();
+    expect(held.asked("d.go")).toBe(0);
+
+    io.enter(slot("b.go"));
+    await tick();
+    expect(held.asked("b.go")).toBe(2);
+    await held.answer("b.go", 200);
+    await waitFor(() =>
+      expect(slot("b.go").querySelector('[data-testid="diff-placeholder"]')).toBeNull(),
+    );
+    expect(slot("b.go").querySelector(".diff-file:not(.diff-file-loading)")).not.toBeNull();
+    expect(slot("b.go").querySelector('[data-testid="diff-error"]')).toBeNull();
+  });
+
+  it("a file the reader scrolls to while its background request runs shares it and shows its error", async () => {
+    localStorage.clear();
+    const { held, io, slot } = await mountHeld();
+    io.enter(slot("b.go"));
+    await tick();
+    expect(held.asked("b.go")).toBe(1);
+    await held.answer("b.go", 502);
+    await waitFor(() =>
+      expect(slot("b.go").querySelector('[data-testid="diff-error"]')).not.toBeNull(),
+    );
   });
 });
 
