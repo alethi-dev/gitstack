@@ -104,28 +104,39 @@ document.addEventListener("htmx:configRequest", function (evt) {
   if (m && m.content) {
     evt.detail.headers["X-CSRF-Token"] = m.content;
   }
-  // Scoped code-browse navigations re-render the sidebar rows out-of-band,
-  // and the server only expands the active path's ancestor chain by itself.
-  // Tell it which other folders the user has open (everything remembered
-  // expanded, minus explicit collapses) so they survive the re-render. Only
-  // requests that render this repo's sidebar get the header: other htmx
-  // traffic on the page (global search, the feedback dialog) would just
-  // carry it along.
-  var sidebar = gsTreeSidebar();
-  if (sidebar && gsRendersTreeSidebar(evt, sidebar)) {
-    var repoKey = sidebar.getAttribute("data-cb-repo") || "";
-    var collapsed = gsTreeCollapsedSet(repoKey);
-    var open = [];
-    gsTreeExpandedSet(repoKey).forEach(function (path) {
-      if (!collapsed.has(path)) {
-        open.push(encodeURIComponent(path));
-      }
-    });
-    if (open.length) {
-      evt.detail.headers["X-Cb-Expanded"] = open.join(",");
-    }
+  var expanded = gsTreeExpandedHeader(evt.detail.target, evt.detail.verb, evt.detail.path);
+  if (expanded) {
+    evt.detail.headers["X-Cb-Expanded"] = expanded;
+  }
+  // Every GET names the page's navigation epoch, which a navigation
+  // prefetch also sent (see "Navigation prefetch" below).
+  if (String(evt.detail.verb || "").toLowerCase() === "get") {
+    evt.detail.headers["X-GS-Nav-Epoch"] = gsNavEpoch();
   }
 });
+// gsTreeExpandedHeader is the X-Cb-Expanded value for a request to path
+// that swaps into target, or "" for none. Scoped code-browse navigations
+// re-render the sidebar rows out-of-band, and the server only expands the
+// active path's ancestor chain by itself. Tell it which other folders the
+// user has open (everything remembered expanded, minus explicit
+// collapses) so they survive the re-render. Only requests that render
+// this repo's sidebar get the header: other htmx traffic on the page
+// (global search, the feedback dialog) would just carry it along.
+function gsTreeExpandedHeader(target, verb, path) {
+  var sidebar = gsTreeSidebar();
+  if (!sidebar || !gsRendersTreeSidebar(target, verb, path, sidebar)) {
+    return "";
+  }
+  var repoKey = sidebar.getAttribute("data-cb-repo") || "";
+  var collapsed = gsTreeCollapsedSet(repoKey);
+  var open = [];
+  gsTreeExpandedSet(repoKey).forEach(function (p) {
+    if (!collapsed.has(p)) {
+      open.push(encodeURIComponent(p));
+    }
+  });
+  return open.join(",");
+}
 // The console transition spans one whole-body navigation, from its request
 // to its afterSettle, which ends it. Requests that swap anything smaller (a
 // lazy panel, the last-change bar, a scoped #cb-pane swap) leave the body
@@ -377,21 +388,20 @@ window.addEventListener("pageshow", gsRefreshTreeCollapse);
 function gsTreeSidebar() {
   return document.getElementById("cb-sidebar");
 }
-// gsRendersTreeSidebar reports whether an htmx request renders the code
-// browser's sidebar for sidebar's repo: a scoped pane swap, or a boosted
-// navigation to one of the repo's tree or blob pages (the branch switcher,
-// a search result).
-function gsRendersTreeSidebar(evt, sidebar) {
-  var target = evt.detail.target;
+// gsRendersTreeSidebar reports whether an htmx request (its target, verb
+// and path) renders the code browser's sidebar for sidebar's repo: a
+// scoped pane swap, or a boosted navigation to one of the repo's tree or
+// blob pages (the branch switcher, a search result).
+function gsRendersTreeSidebar(target, verb, url, sidebar) {
   if (target && target.id === "cb-pane") {
     return true;
   }
-  if (String(evt.detail.verb || "").toLowerCase() !== "get") {
+  if (String(verb || "").toLowerCase() !== "get") {
     return false;
   }
   var path;
   try {
-    path = new URL(evt.detail.path || "", window.location.href).pathname;
+    path = new URL(url || "", window.location.href).pathname;
   } catch (e) {
     return false;
   }
@@ -3596,3 +3606,287 @@ document.addEventListener("click", function (evt) {
   var notice = btn && btn.closest("[data-github-sync-notice]");
   if (notice) gsDismissGitHubSyncNotice(notice);
 });
+
+// --- Navigation prefetch -----------------------------------------------------
+// A boosted link's click waits a network round trip for its page. Most of
+// that wait can come before the click: when the pointer rests on a link
+// (gsPrefetchDwellMs) or presses it, the page is fetched with the headers
+// htmx will send for the click plus X-GS-Prefetch. The server answers a
+// prefetch of a read-only page (ui/prefetch) with a short private cache
+// lifetime and a Vary naming the request headers the page depends on, so
+// htmx's own request for the URL on the click is answered by the browser's
+// cache, or joins the prefetch while it is still in flight. htmx's swap,
+// history and events run as for any click. The server refuses a prefetch
+// of any other route with an empty 204; gsPrefetchPage only spares those
+// a round trip.
+//
+// The epoch: a page prefetched before a change made on this page (an
+// approval, say) could show the state from before it. Every htmx GET and
+// every prefetch name the epoch in X-GS-Nav-Epoch, which a prefetched page
+// varies on. A change is any same-origin request other than GET or HEAD,
+// from htmx or fetch, except the analytics proxy (/_ingest); it moves the
+// epoch before it is sent and again once it is answered, so a click after
+// one goes to the server, and so does a click on a page prefetched while it
+// was in flight. The random part keeps a page loaded in full from matching
+// pages prefetched before the load.
+var gsPrefetchDwellMs = 80;
+// ui/prefetch MaxAge: a URL is not prefetched again while its last
+// prefetch may still be in the cache.
+var gsPrefetchFreshMs = 10000;
+var gsNavEpochBase = Math.random().toString(36).slice(2, 10);
+var gsNavEpochCount = 0;
+function gsNavEpoch() {
+  return gsNavEpochBase + "." + gsNavEpochCount;
+}
+function gsNavEpochBump() {
+  gsNavEpochCount++;
+  gsPrefetched.clear();
+}
+var gsPrefetchApi = null;
+if (typeof htmx !== "undefined" && htmx.defineExtension) {
+  // Defined only for its init hook, which hands over htmx's internal API:
+  // its getTarget and getHeaders give the target and headers a click on
+  // the link would use.
+  htmx.defineExtension("gs-prefetch", {
+    init: function (api) {
+      gsPrefetchApi = api;
+    },
+  });
+}
+// The first path segments that name the server's own pages, not a
+// namespace (registry reservedNamespaces).
+var gsPrefetchReserved = new Set(
+  (
+    "login logout api assets static health admin dashboard logos settings " +
+    "github invite signup buy marketing docs blog changelog terms privacy " +
+    "dmca go auth hooks setup og"
+  ).split(" "),
+);
+// The shapes of the paths of ui/prefetch Pages.
+var gsPrefetchPageRE = new RegExp(
+  "^/[^/_.-][^/]*(?:/[^/_.-][^/]*(?:/(?:" +
+    [
+      "stacks",
+      "issues",
+      "issues/(?!(?:new|similar|suggest)$)[^/]+",
+      "branches/[^/]+(?:/uncovered)?",
+      "history",
+      "history/commits",
+      "commit/[^/]+",
+      "reviews/(?!from-branches$)[^/]+(?:/[^/]+)?",
+      "tree/[^/]+/.*",
+      "blob/[^/]+/.+",
+    ].join("|") +
+    "))?)?$",
+);
+function gsPrefetchPage(pathname) {
+  return !gsPrefetchReserved.has(pathname.split("/")[1]) && gsPrefetchPageRE.test(pathname);
+}
+var gsPrefetched = new Map(); // URL -> when its prefetch started
+var gsPrefetchInFlight = null; // { url, ctl: AbortController }
+var gsPrefetchPress = null; // { pointerId, flight }
+var gsPrefetchTimer = 0;
+var gsPrefetchTimerLink = null;
+// gsPrefetchURL is the URL a click on link would GET, when that is a
+// boosted navigation to another page worth prefetching, else "".
+function gsPrefetchURL(link) {
+  if (!gsPrefetchApi || !link || link.closest("[data-no-prefetch]")) {
+    return "";
+  }
+  if (link.hasAttribute("download") || (link.target && link.target !== "_self")) {
+    return "";
+  }
+  // htmx marks the links it boosted, which leaves out hx-boost="false"
+  // and the links htmx itself would not boost.
+  if (!gsPrefetchApi.getInternalData(link).boosted) {
+    return "";
+  }
+  var href = link.getAttribute("href") || "";
+  if (href === "" || href.charAt(0) === "#") {
+    return "";
+  }
+  var url, here;
+  try {
+    url = new URL(href, window.location.href);
+    here = new URL(window.location.href);
+  } catch (e) {
+    return "";
+  }
+  url.hash = "";
+  here.hash = "";
+  if (url.origin !== here.origin || url.href === here.href || !gsPrefetchPage(url.pathname)) {
+    return "";
+  }
+  return url.href;
+}
+function gsPrefetch(link) {
+  var url = gsPrefetchURL(link);
+  if (!url || (navigator.connection && navigator.connection.saveData)) {
+    return null;
+  }
+  var at = gsPrefetched.get(url);
+  if (at !== undefined && Date.now() - at < gsPrefetchFreshMs) {
+    return null;
+  }
+  if (gsPrefetchInFlight) {
+    gsPrefetchInFlight.ctl.abort();
+  }
+  var target = gsPrefetchApi.getTarget(link);
+  var asked = gsPrefetchApi.getHeaders(link, target);
+  var headers = {};
+  Object.keys(asked).forEach(function (k) {
+    if (asked[k] !== null && asked[k] !== undefined) {
+      headers[k] = String(asked[k]);
+    }
+  });
+  var expanded = gsTreeExpandedHeader(target, "get", url);
+  if (expanded) {
+    headers["X-Cb-Expanded"] = expanded;
+  }
+  headers["X-GS-Nav-Epoch"] = gsNavEpoch();
+  headers["X-GS-Prefetch"] = "1";
+  var flight = { url: url, ctl: new AbortController() };
+  gsPrefetchInFlight = flight;
+  gsPrefetched.set(url, Date.now());
+  fetch(url, { headers: headers, credentials: "same-origin", signal: flight.ctl.signal })
+    .then(function (resp) {
+      // Read to the end: the cache entry is complete only then.
+      return resp.arrayBuffer();
+    })
+    .catch(function () {
+      gsPrefetched.delete(url);
+    })
+    .then(function () {
+      if (gsPrefetchInFlight === flight) {
+        gsPrefetchInFlight = null;
+      }
+    });
+  return flight;
+}
+function gsPrefetchCancelDwell() {
+  clearTimeout(gsPrefetchTimer);
+  gsPrefetchTimer = 0;
+  gsPrefetchTimerLink = null;
+}
+function gsPrefetchLinkOf(evt) {
+  var el = evt.target;
+  return el && el.closest ? el.closest("a[href]") : null;
+}
+document.addEventListener("mouseover", function (evt) {
+  var link = gsPrefetchLinkOf(evt);
+  if (!link || link === gsPrefetchTimerLink) {
+    return;
+  }
+  gsPrefetchCancelDwell();
+  if (!gsPrefetchURL(link)) {
+    return;
+  }
+  gsPrefetchTimerLink = link;
+  gsPrefetchTimer = setTimeout(function () {
+    gsPrefetchTimer = 0;
+    gsPrefetchTimerLink = null;
+    gsPrefetch(link);
+  }, gsPrefetchDwellMs);
+});
+document.addEventListener("mouseout", function (evt) {
+  var link = gsPrefetchTimerLink;
+  if (link && !(evt.relatedTarget && link.contains(evt.relatedTarget))) {
+    gsPrefetchCancelDwell();
+  }
+});
+// A press is the click on its way: no dwell. A touch fires it too, and a
+// touch that turns into a scroll drops its prefetch.
+document.addEventListener(
+  "pointerdown",
+  function (evt) {
+    if (evt.button !== 0 || evt.metaKey || evt.ctrlKey || evt.shiftKey || evt.altKey) {
+      return;
+    }
+    var link = gsPrefetchLinkOf(evt);
+    if (link) {
+      gsPrefetchCancelDwell();
+      var flight = gsPrefetch(link);
+      gsPrefetchPress =
+        evt.pointerType === "touch" && flight ? { pointerId: evt.pointerId, flight: flight } : null;
+    }
+  },
+  { capture: true, passive: true },
+);
+document.addEventListener(
+  "pointerup",
+  function () {
+    gsPrefetchPress = null;
+  },
+  { capture: true, passive: true },
+);
+document.addEventListener(
+  "pointercancel",
+  function (evt) {
+    var press = gsPrefetchPress;
+    if (!press || press.pointerId !== evt.pointerId) {
+      return;
+    }
+    gsPrefetchPress = null;
+    // A boosted click has already let go of its flight (see below), so a
+    // navigation reading the response is never aborted.
+    if (gsPrefetchInFlight === press.flight) {
+      press.flight.ctl.abort();
+    }
+  },
+  { capture: true, passive: true },
+);
+document.addEventListener(
+  "htmx:beforeRequest",
+  function (evt) {
+    var cfg = evt.detail.requestConfig;
+    var verb = String((cfg && cfg.verb) || "get").toLowerCase();
+    if (verb !== "get") {
+      gsNavEpochBump();
+    }
+    // A navigation may be reading the prefetch in flight through the
+    // cache: never abort it now.
+    if (evt.detail.boosted) {
+      gsPrefetchCancelDwell();
+      gsPrefetchInFlight = null;
+    }
+  },
+  true,
+);
+document.addEventListener("htmx:afterRequest", function (evt) {
+  var cfg = evt.detail.requestConfig;
+  var verb = String((cfg && cfg.verb) || "get").toLowerCase();
+  if (verb !== "get") {
+    gsNavEpochBump();
+  }
+});
+// The islands and page scripts make their changes with fetch.
+if (typeof window.fetch === "function") {
+  (function () {
+    var saved = window.fetch;
+    window.fetch = function (input, init) {
+      var isRequest = typeof Request !== "undefined" && input instanceof Request;
+      var method = String(
+        (init && init.method) || (isRequest ? input.method : "") || "GET",
+      ).toUpperCase();
+      var change = false;
+      if (method !== "GET" && method !== "HEAD") {
+        try {
+          var url = new URL(isRequest ? input.url : String(input), window.location.href);
+          change =
+            url.origin === window.location.origin &&
+            url.pathname !== "/_ingest" &&
+            url.pathname.indexOf("/_ingest/") !== 0;
+        } catch (e) {
+          change = false;
+        }
+      }
+      if (!change) {
+        return saved.apply(window, arguments);
+      }
+      gsNavEpochBump();
+      var p = saved.apply(window, arguments);
+      p.then(gsNavEpochBump, gsNavEpochBump);
+      return p;
+    };
+  })();
+}
