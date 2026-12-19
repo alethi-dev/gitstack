@@ -92,3 +92,57 @@ func TestStackAutomergeOnOff(t *testing.T) {
 		t.Fatalf("commit --automerge without --review should refuse; err=%v out:\n%s", err, out)
 	}
 }
+
+// TestAutomergeConflictFlagsNeedsRebase turns automerge on for a stack
+// whose file a land on main has since changed, so its land cannot replay.
+// The refusal flags the review needs_rebase instead of leaving automerge to
+// retry in silence; gs sync and the resolved push clear the flag, and
+// automerge lands the stack once it has its LGTM again.
+func TestAutomergeConflictFlagsNeedsRebase(t *testing.T) {
+	t.Parallel()
+	repo, clone := newRepoAndCloneWith(t, map[string]string{
+		".gitstack/policy.star": starOf("lgtms(1)"),
+	})
+	mustGitIn(t, clone, "checkout", "-q", "-b", "feat")
+	commitNewFile(t, clone, "shared.txt", "from feat\n", "feat adds shared")
+	mustGS(t, clone, "push")
+	reviewCreate(t, clone, "HEAD~1..HEAD", "conflicts later")
+	lgtmAs(t, bobToken, repo, "R1")
+
+	// main takes its own shared.txt first.
+	landOnMainFromSecondClone(t, repo, "shared.txt")
+
+	mustGS(t, clone, "stack", "automerge", "on")
+	waitForCondition(t, 45*time.Second, "automerge to flag R1 needs_rebase", func() bool {
+		return reviewNeedsRebase(t, repo, "R1")
+	})
+	if got := reviewStatus(t, repo, "R1"); got != "open" {
+		t.Fatalf("R1 is %s, want open: its land conflicts", got)
+	}
+	out, err := runGS(clone, "submit", "R1")
+	if err == nil {
+		t.Fatalf("submit landed a review flagged needs_rebase:\n%s", out)
+	}
+	for _, want := range []string{"(needs_rebase)", "conflicting files: shared.txt", "next: gs sync"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("submit output lacks %q:\n%s", want, out)
+		}
+	}
+
+	out, err = runGS(clone, "sync")
+	if err == nil || !strings.Contains(out, "gs sync --continue") {
+		t.Fatalf("gs sync did not pause on the conflict: err=%v\n%s", err, out)
+	}
+	writeFile(t, clone, "shared.txt", "resolved\n")
+	mustGS(t, clone, "add", "shared.txt")
+	mustGS(t, clone, "sync", "--continue")
+	if reviewNeedsRebase(t, repo, "R1") {
+		t.Fatal("R1 still needs_rebase after the resolved push")
+	}
+
+	// The resolution changed R1, so it needs its LGTM again.
+	lgtmAs(t, bobToken, repo, "R1")
+	waitForCondition(t, 45*time.Second, "automerge to land the rebased stack", func() bool {
+		return reviewStatus(t, repo, "R1") == "landed"
+	})
+}

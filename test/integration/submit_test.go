@@ -171,8 +171,10 @@ func TestSubmitRebaseAfterBaseMoved(t *testing.T) {
 }
 
 // TestSubmitBehindBaseConflictNamesFiles lands a change to a file, then
-// submits another review that edits the same line from the old main: both
-// a squash and a rebase replay conflict, and gs names the file and the fix.
+// submits another review that edits the same line from the old main: the
+// squash replay conflicts and flags the review needs_rebase, so the rebase
+// land after it is refused on the flag, and gs names the file and the fix
+// both times.
 func TestSubmitBehindBaseConflictNamesFiles(t *testing.T) {
 	t.Parallel()
 	repo, clone := newRepoAndClone(t)
@@ -193,12 +195,13 @@ func TestSubmitBehindBaseConflictNamesFiles(t *testing.T) {
 
 	mustGitIn(t, clone, "checkout", "-q", "feat-conflict")
 	lgtmAs(t, bobToken, repo, "R1")
-	for _, kind := range []string{"--squash", "--rebase"} {
+	for _, try := range []struct{ kind, code string }{{"--squash", "(behind_base)"}, {"--rebase", "(needs_rebase)"}} {
+		kind := try.kind
 		out, err := runGS(clone, "submit", "R1", kind)
 		if err == nil {
 			t.Fatalf("submit %s landed a conflicting review:\n%s", kind, out)
 		}
-		for _, want := range []string{"(behind_base)", "conflicting files: shared.txt", "next: gs sync"} {
+		for _, want := range []string{try.code, "conflicting files: shared.txt", "next: gs sync"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("submit %s output lacks %q:\n%s", kind, want, out)
 			}

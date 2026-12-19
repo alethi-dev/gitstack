@@ -269,11 +269,13 @@ func untestedBoundarySubmitErr(err error, reviewID string) error {
 
 // behindBaseSubmitErr renders a behind_base refusal: a landing review, squash
 // or rebase, could not be replayed onto the moved base because of a textual
-// conflict. It names the files the server reports and the fix. Returns nil
-// for every other error.
+// conflict. It renders needs_rebase the same way: a review an earlier land
+// or rebase found conflicting, which the server flagged until a push
+// rebases it. It names the files the server reports and the fix. Returns
+// nil for every other error.
 func behindBaseSubmitErr(err error) error {
 	var apiErr *apiResponseError
-	if !errors.As(err, &apiErr) || apiErr.code != "behind_base" {
+	if !errors.As(err, &apiErr) || (apiErr.code != "behind_base" && apiErr.code != "needs_rebase") {
 		return nil
 	}
 	files := ""
