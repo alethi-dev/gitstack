@@ -160,7 +160,7 @@ func (s *Server) handleBranchesManifestGet(w http.ResponseWriter, r *http.Reques
 				}
 				reviews[i].Verdict, reviews[i].Provisional = aggregate.Verdict(aggregate.VerdictInput{
 					Approved: a.Approved, PolicyBlocked: a.BlockedBy == reviewpolicy.CodePolicyBlocked,
-					Needs: a.Needs, Summary: a.Summary, Pending: a.Pending, Checks: state,
+					LGTMs: a.LGTMs, Needs: a.Needs, Summary: a.Summary, Pending: a.Pending, Checks: state,
 				})
 			}
 		}

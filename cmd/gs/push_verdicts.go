@@ -52,7 +52,7 @@ func printVerdicts(r *render.Renderer, w io.Writer, reviews []reviewclient.Revie
 		}
 		paint := r.Dim
 		switch {
-		case word == "approved":
+		case word == "approved", word == "no approval needed":
 			paint = r.OK
 		case rv.Provisional:
 			paint = r.Warn

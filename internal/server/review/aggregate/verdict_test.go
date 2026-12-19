@@ -17,8 +17,10 @@ func TestVerdict(t *testing.T) {
 		want        string
 		provisional bool
 	}{
-		{"approved", VerdictInput{Approved: true, Checks: ok}, "Approved", false},
-		{"approved, checks off", VerdictInput{Approved: true, Checks: checkpolicy.Result{State: checkpolicy.StateDisabled}}, "Approved", false},
+		{"approved", VerdictInput{Approved: true, LGTMs: 1, Checks: ok}, "Approved", false},
+		{"approved, checks off", VerdictInput{Approved: true, LGTMs: 1, Checks: checkpolicy.Result{State: checkpolicy.StateDisabled}}, "Approved", false},
+		{"no LGTM needed", VerdictInput{Approved: true, Checks: ok}, "No approval needed", false},
+		{"no LGTM needed, checks off", VerdictInput{Approved: true, Checks: checkpolicy.Result{State: checkpolicy.StateDisabled}}, "No approval needed", false},
 		{"needs an LGTM", VerdictInput{Needs: needLGTM, Checks: ok}, "Needs an LGTM", false},
 		{"waiting on one check", VerdictInput{Approved: true, Pending: []string{"triage"}, Checks: ok}, "Waiting on triage", true},
 		{"waiting on several", VerdictInput{Needs: needLGTM, Pending: []string{"triage", "lint", "docs"}}, "Waiting on triage, lint and docs", true},

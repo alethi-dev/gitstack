@@ -13,6 +13,10 @@ import (
 type VerdictInput struct {
 	Approved      bool
 	PolicyBlocked bool
+	// LGTMs is how many LGTMs the policy counted on the review. An
+	// approved review with none was approved by no one: its policy asks
+	// for nothing.
+	LGTMs int
 	// Needs and Summary are what the approval lacks.
 	Needs   []reviewpolicy.Need
 	Summary string
@@ -23,7 +27,7 @@ type VerdictInput struct {
 }
 
 // Verdict is a review's status in the web's words, the status bar's
-// headline: "Approved", "Waiting on triage", "Needs an LGTM", "Policy
+// headline: "Approved", "No approval needed", "Waiting on triage", "Needs an LGTM", "Policy
 // broken", "2 checks errored". gs push prints it in lowercase.
 // Provisional: it waits on per-review checks the policy.star read before
 // they finished, so it can still change by itself.
@@ -55,9 +59,15 @@ func Verdict(in VerdictInput) (word string, provisional bool) {
 		return "Checks running", false
 	case c.State == checkpolicy.StateMissing:
 		return "Checks not reported", false
+	case in.LGTMs == 0:
+		return NoApprovalNeeded, false
 	}
 	return "Approved", false
 }
+
+// NoApprovalNeeded is the verdict of a review that meets its landing
+// policy with no LGTM: the policy asks for none, so no one approved it.
+const NoApprovalNeeded = "No approval needed"
 
 func countChecks(n int, state string) string {
 	if n == 1 {

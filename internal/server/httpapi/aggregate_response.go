@@ -160,7 +160,7 @@ func decorateVerdict(agg *aggregate.Aggregate, checks checkpolicy.Result, v view
 	}
 	a := agg.Approval
 	agg.Verdict, agg.Provisional = aggregate.Verdict(aggregate.VerdictInput{
-		Approved: a.Approved, PolicyBlocked: a.PolicyBlocked, Needs: a.Needs, Summary: a.Summary,
+		Approved: a.Approved, PolicyBlocked: a.PolicyBlocked, LGTMs: a.LGTMs, Needs: a.Needs, Summary: a.Summary,
 		Pending: a.Pending, Checks: checks,
 	})
 }

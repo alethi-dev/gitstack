@@ -587,6 +587,10 @@ function laneChecks(
   return { ...cs, note, missingWord };
 }
 
+// NO_APPROVAL_NEEDED is a ready review's word when its policy asks for no
+// approval and no one gave one (aggregate.NoApprovalNeeded).
+const NO_APPROVAL_NEEDED = "No approval needed";
+
 // reviewStatus is the status button for a review as the viewer sees it.
 export function reviewStatus(
   agg: AggregateReview | undefined,
@@ -609,9 +613,11 @@ export function reviewStatus(
   tiles.push({ gate: "checks", tone: checks.tone, mix: checks.mix || undefined });
   if (!stack.hidden) tiles.push({ gate: "stack", tone: stack.tone });
 
+  // An approved review no one LGTMed: its policy asks for no approval.
+  const noneNeeded = open && agg?.approval?.approved === true && agg.approval.lgtms === 0;
   // The headline names the most pressing gate: an ended review, then what
   // blocks, then what is waiting on someone, then what has yet to run.
-  let headline = "Approved";
+  let headline = noneNeeded ? NO_APPROVAL_NEEDED : "Approved";
   let headTone: HeadTone = "ok";
   let chip: ChipState = "ready";
   const status = agg?.status ?? "open";
@@ -731,7 +737,12 @@ export function reviewStatus(
     .join(", ");
   return {
     chip,
-    chipWord: chip === "errored" || chip === "broken" || chip === "provisional" ? headline : "",
+    chipWord:
+      chip === "errored" || chip === "broken" || chip === "provisional"
+        ? headline
+        : chip === "ready" && noneNeeded
+          ? NO_APPROVAL_NEEDED
+          : "",
     cla,
     claCheck,
     tiles,

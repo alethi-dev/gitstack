@@ -110,10 +110,15 @@ func chipErrored(agg *aggregate.Aggregate) int {
 }
 
 // reviewChipWord is the chip's word when it is the bar's headline (status.ts
-// chipWord): how many checks errored, Policy broken, or what the verdict
-// waits on; "" for the states whose word is fixed (views.reviewChipWords).
+// chipWord): how many checks errored, Policy broken, what the verdict
+// waits on, or that a ready review's policy asks no approval and no one
+// gave one; "" for the states whose word is fixed (views.reviewChipWords).
 func reviewChipWord(agg *aggregate.Aggregate, state string) string {
 	switch state {
+	case "ready":
+		if a := agg.Approval; a != nil && a.Approved && a.LGTMs == 0 {
+			return aggregate.NoApprovalNeeded
+		}
 	case "errored":
 		if n := chipErrored(agg); n != 1 {
 			return strconv.Itoa(n) + " checks errored"

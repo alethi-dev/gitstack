@@ -308,7 +308,7 @@ describe("lane CI status", () => {
 
   it("checks passed: Ready, the approval line kept", () => {
     const s = status(maintainer({ can_land: true, ci_approval: approvedBy(2) }), passed);
-    expect(s.headline).toBe("Approved");
+    expect(s.headline).toBe("No approval needed");
     expect(s.checks.note).toBe("CI approved by bob on patch 2 (3f9c2a1).");
   });
 

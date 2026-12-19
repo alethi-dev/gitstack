@@ -57,9 +57,10 @@ func TestPushPrintsVerdictsAndWaits(t *testing.T) {
 		apiCallRaw(t, "POST", created.Token, "/repos/"+repo+"/commits/"+tip+"/checks",
 			map[string]string{"request": request, "name": "triage", "outcome": "pass"})
 	}()
-	// Settled: triage passed, and main's script asks nothing more.
+	// Settled: triage passed, and main's script asks nothing more, so
+	// no one's approval is needed.
 	out := mustGS(t, clone, "push", "--wait")
-	if !strings.HasSuffix(out, "R1  approved\n") {
+	if !strings.HasSuffix(out, "R1  no approval needed\n") {
 		t.Fatalf("gs push --wait:\n%s", out)
 	}
 }

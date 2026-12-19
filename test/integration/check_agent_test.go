@@ -214,9 +214,9 @@ func TestReferenceCheckAgentEndToEnd(t *testing.T) {
 	if state, summary := triageRow(r1, "R1"); state != "passing" || summary != "Docs only." {
 		t.Fatalf("R1 triage = %s %q", state, summary)
 	}
-	if r1.Verdict != "Approved" || r1.Findings != nil {
+	if r1.Verdict != "No approval needed" || r1.Findings != nil {
 		raw, _ := json.Marshal(r1)
-		t.Fatalf("R1 = %s; want Approved on the docs-only label, with no findings", raw)
+		t.Fatalf("R1 = %s; want No approval needed on the docs-only label, with no findings", raw)
 	}
 
 	// R2 changes the query: its finding lands on the review keyed to the
