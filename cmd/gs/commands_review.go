@@ -235,6 +235,16 @@ func reviewCommand() *cli.Command {
 				Action: reviewNoLGTMAction,
 			},
 			{
+				Name:      "request-changes",
+				Usage:     "Request changes on the GitHub pull request a review mirrors",
+				ArgsUsage: "[<review-id>]",
+				Flags: []cli.Flag{
+					&cli.StringFlag{Name: "message", Aliases: []string{"m"}, Usage: "what needs to change"},
+					&cli.StringFlag{Name: "repo", Usage: "repo name (default: infer from origin)"},
+				},
+				Action: reviewRequestChangesAction,
+			},
+			{
 				Name:      "reply",
 				Usage:     "Reply to a review thread",
 				ArgsUsage: "<review-id> <thread>",
@@ -1287,6 +1297,33 @@ func reviewNoLGTMAction(ctx context.Context, c *cli.Command) error {
 		NoLGTM:   true,
 		ReviewID: id,
 		Patchset: int(c.Int("patchset")),
+	})
+}
+
+func reviewRequestChangesAction(ctx context.Context, c *cli.Command) error {
+	cfg, err := loadServerConfig(ctx)
+	if err != nil {
+		return err
+	}
+	wd, _ := os.Getwd()
+	repoName, err := resolveRepoName(c, wd)
+	if err != nil {
+		return err
+	}
+	id, err := reviewIDArgOrHead(ctx, wd, c, "gs review request-changes [r<n>] -m <what needs to change>")
+	if err != nil {
+		return err
+	}
+	body, err := valueOrEditor(ctx, wd, c.String("message"), "message", "-m")
+	if err != nil {
+		return err
+	}
+	return review.Run(ctx, cfg, review.Options{
+		RepoName:       repoName,
+		Workdir:        wd,
+		RequestChanges: true,
+		ReviewID:       id,
+		Message:        body,
 	})
 }
 

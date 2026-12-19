@@ -56,8 +56,24 @@ func runComment(ctx context.Context, c *client, opts Options) error {
 	if viewPS > 0 {
 		body["view_patchset"] = viewPS
 	}
-	if err := c.do(ctx, "POST", "/repos/"+opts.RepoName+"/reviews/"+opts.ReviewID+"/submit", body, nil); err != nil {
-		return err
+	// On a review that mirrors a pull request the server posts the
+	// comment there and says so.
+	var out struct {
+		PRComment *struct {
+			PRNumber int    `json:"pr_number"`
+			Kind     string `json:"kind"`
+		} `json:"pr_comment"`
+	}
+	if err := c.do(ctx, "POST", "/repos/"+opts.RepoName+"/reviews/"+opts.ReviewID+"/submit", body, &out); err != nil {
+		return withGitHubAuthNext(c, err)
+	}
+	if pr := out.PRComment; pr != nil {
+		where := "on"
+		if pr.Kind == "inline" {
+			where = "inline on"
+		}
+		fmt.Fprintf(opts.Stdout, "commented %s GitHub pull request #%d (%s)\n", where, pr.PRNumber, opts.ReviewID)
+		return nil
 	}
 	fmt.Fprintf(opts.Stdout, "comment %s on %s\n", cmtID, opts.ReviewID)
 	return nil
@@ -297,6 +313,11 @@ func runLGTM(ctx context.Context, c *client, opts Options) error {
 	if opts.Stack {
 		return runLGTMStack(ctx, c, opts)
 	}
+	// A review that mirrors a pull request is approved on GitHub. If the
+	// review can't be read, the submit below reports why.
+	if agg, err := fetchAggregate(ctx, c, opts); err == nil && agg.isPR() {
+		return runPRApprove(ctx, c, opts, agg)
+	}
 	body := map[string]any{"verdict": "lgtm"}
 	if opts.Patchset > 0 {
 		body["view_patchset"] = opts.Patchset
@@ -393,6 +414,9 @@ func runNoLGTM(ctx context.Context, c *client, opts Options) error {
 }
 
 func runReply(ctx context.Context, c *client, opts Options) error {
+	if isPRThread(opts.ThreadID) {
+		return runPRReply(ctx, c, opts)
+	}
 	q := url.Values{"review_id": []string{opts.ReviewID}}
 	body := map[string]any{"body": opts.Message}
 	path := "/repos/" + opts.RepoName + "/threads/" + opts.ThreadID + "/reply?" + q.Encode()
@@ -404,6 +428,9 @@ func runReply(ctx context.Context, c *client, opts Options) error {
 }
 
 func runResolve(ctx context.Context, c *client, opts Options) error {
+	if isPRThread(opts.ThreadID) {
+		return fmt.Errorf("%s is a thread of the pull request on GitHub: resolve it there (GitStack does not mirror whether a GitHub thread is resolved)", render.SafeLine(opts.ThreadID))
+	}
 	q := url.Values{"review_id": []string{opts.ReviewID}}
 	path := "/repos/" + opts.RepoName + "/threads/" + opts.ThreadID + "/resolve?" + q.Encode()
 	if err := c.do(ctx, "POST", path, map[string]any{}, nil); err != nil {

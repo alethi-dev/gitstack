@@ -815,7 +815,9 @@ func fetchReviewThreadRoots(ctx context.Context, cfg *config.Config, repoName, r
 		} `json:"comments"`
 	}
 	client := reviewclient.New(cfg)
-	if err := client.Do(ctx, "GET", "/repos/"+repoName+"/reviews/"+reviewID, nil, &out); err != nil {
+	// pr_comments: a review that mirrors a pull request has the pull
+	// request's threads too.
+	if err := client.Do(ctx, "GET", "/repos/"+repoName+"/reviews/"+reviewID+"?pr_comments=1", nil, &out); err != nil {
 		return nil, err
 	}
 	seen := map[string]bool{}

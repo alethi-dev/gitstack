@@ -65,6 +65,10 @@ type Options struct {
 	AddReviewer  bool
 	RemoveReview bool
 
+	// RequestChanges asks for changes on the pull request a PR-synced
+	// review mirrors (gs review request-changes), with Message as its text.
+	RequestChanges bool
+
 	// Subverb arguments.
 	ReviewID   string
 	ReviewID2  string // for --merge (second id)
@@ -189,6 +193,8 @@ func Run(ctx context.Context, cfg *config.Config, opts Options) error {
 		return runLGTM(ctx, c, opts)
 	case opts.NoLGTM:
 		return runNoLGTM(ctx, c, opts)
+	case opts.RequestChanges:
+		return runRequestChanges(ctx, c, opts)
 	case opts.Reply:
 		return runReply(ctx, c, opts)
 	case opts.Resolve:
@@ -290,6 +296,9 @@ func apiError(status int, raw []byte) error {
 				// ReadyRaised: the land request moved the stack's ready
 				// line up to this review before the refusal.
 				ReadyRaised string `json:"ready_raised"`
+				// AuthURL is where a github_user_auth_required refusal
+				// sends the user to connect GitHub, relative to the server.
+				AuthURL string `json:"auth_url"`
 			} `json:"details"`
 		} `json:"error"`
 	}
@@ -315,6 +324,7 @@ func apiError(status int, raw []byte) error {
 		apiErr.patchset = envelope.Error.Details.Patchset
 		apiErr.ciFiles = envelope.Error.Details.Files
 		apiErr.readyRaised = envelope.Error.Details.ReadyRaised
+		apiErr.authURL = render.SafeLine(envelope.Error.Details.AuthURL)
 		switch {
 		case code == reviewclient.CodeReviewStorageUnavailable:
 			msg = reviewclient.ReviewStorageUnavailableMsg
@@ -386,6 +396,9 @@ type apiResponseError struct {
 	// lists.
 	patchset int
 	ciFiles  []reviewclient.CIFile
+	// authURL is the server path where a github_user_auth_required
+	// refusal's user connects GitHub.
+	authURL string
 }
 
 func (e *apiResponseError) Error() string { return e.message }
@@ -409,6 +422,10 @@ type aggregateView struct {
 	Reviewers        []identityView      `json:"reviewers"`
 	Patchsets        []aggregatePatchset `json:"patchsets"`
 	Comments         []aggregateComment  `json:"comments"`
+	// Origin is "github-pr" for a review that mirrors a GitHub pull
+	// request, whose number OriginRef is.
+	Origin    string `json:"origin"`
+	OriginRef string `json:"origin_ref"`
 	// Checks is the required-check state of the latest patchset's tip;
 	// nil from servers that predate it.
 	Checks *aggregateChecks `json:"checks"`

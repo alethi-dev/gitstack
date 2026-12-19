@@ -17,7 +17,9 @@ import (
 )
 
 func fetchAggregate(ctx context.Context, c *client, opts Options) (*aggregateView, error) {
-	q := url.Values{}
+	// pr_comments: a review that mirrors a pull request lists the pull
+	// request's discussion among its comments.
+	q := url.Values{"pr_comments": {"1"}}
 	if opts.Patchset > 0 {
 		q.Set("view_patchset", fmt.Sprintf("%d", opts.Patchset))
 	}
@@ -77,6 +79,9 @@ func runShow(ctx context.Context, c *client, opts Options) error {
 	fmt.Fprintln(opts.Stdout)
 	if agg.StackSize > 0 {
 		fmt.Fprintf(opts.Stdout, "stack: %d/%d\n", agg.PositionInStack, agg.StackSize)
+	}
+	if agg.isPR() {
+		fmt.Fprintf(opts.Stdout, "mirrors: %s (comments and approvals go there)\n", agg.prName())
 	}
 	if agg.DefaultMergeKind != "" {
 		fmt.Fprintf(opts.Stdout, "strategy: %s\n", render.SafeLine(agg.DefaultMergeKind))
@@ -403,14 +408,21 @@ func commentWhere(cm aggregateComment) string {
 	return where + note
 }
 
+// threadPrefixes is the shortest unique prefix of each thread root's id,
+// for the comments listing. A pull request's thread keeps its whole id
+// (gh-rc-123): a cut one would read as another comment's.
 func threadPrefixes(comments []aggregateComment) map[string]string {
 	var roots []string
+	out := map[string]string{}
 	for _, cm := range comments {
-		if cm.ParentID == "" && cm.CommentID != "" {
+		switch {
+		case cm.ParentID != "" || cm.CommentID == "":
+		case isPRThread(cm.CommentID):
+			out[cm.CommentID] = cm.CommentID
+		default:
 			roots = append(roots, cm.CommentID)
 		}
 	}
-	out := map[string]string{}
 	for _, id := range roots {
 		out[id] = uniquePrefix(id, roots)
 	}
