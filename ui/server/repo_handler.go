@@ -24,6 +24,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	gsrepo "github.com/alethi-dev/gitstack/internal/server/repos/repo"
 	"github.com/alethi-dev/gitstack/internal/server/tracing"
+	"github.com/alethi-dev/gitstack/ui/prefetch"
 	"github.com/alethi-dev/gitstack/ui/views"
 )
 
@@ -164,8 +165,12 @@ func (s *Server) handleRepoHome(w http.ResponseWriter, r *http.Request) {
 	// The Open stacks panel is live state that actions elsewhere change: after
 	// creating a review from an uncovered-commits row and pressing Back, the
 	// browser would otherwise re-render its cached copy, still offering the
-	// commits. no-store makes history navigation refetch.
-	w.Header().Set("Cache-Control", "no-store")
+	// commits. no-store makes history navigation refetch. A prefetch keeps
+	// the short lifetime ui/prefetch gives it: only the click's htmx request
+	// can reuse that copy, never a history navigation.
+	if !prefetch.Requested(r) {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	pctx, endSpan = tracing.Start(ctx, "repohome.render")
 	defer endSpan()
 	if rec.Tagline != "" {

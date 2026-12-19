@@ -14,6 +14,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 	"github.com/alethi-dev/gitstack/internal/ulid"
 	"github.com/alethi-dev/gitstack/ui/htmltest"
+	"github.com/alethi-dev/gitstack/ui/prefetch"
 	"github.com/alethi-dev/gitstack/ui/server/testutil"
 )
 
@@ -86,6 +87,11 @@ func TestRepoStacksPage(t *testing.T) {
 	}
 	if got := hdr.Get("Cache-Control"); got != "no-store" {
 		t.Errorf("Cache-Control = %q; want no-store", got)
+	}
+	// A prefetch is left to ui/prefetch's short lifetime: only the click's
+	// htmx request can reuse it, so Back still refetches.
+	if _, hdr, _ := get("/alice/site/stacks", map[string]string{prefetch.Header: "1"}); hdr.Get("Cache-Control") == "no-store" {
+		t.Error("a prefetch of the stacks page got no-store; the click could never reuse it")
 	}
 	htmltest.Parse(t, html).AssertText(`h1`, "Stacks")
 	for _, want := range []string{

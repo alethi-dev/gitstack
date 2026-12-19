@@ -73,6 +73,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/ttlstore"
 	"github.com/alethi-dev/gitstack/internal/server/vouch"
 	"github.com/alethi-dev/gitstack/ui/cspnonce"
+	"github.com/alethi-dev/gitstack/ui/prefetch"
 	"github.com/alethi-dev/gitstack/ui/theme"
 )
 
@@ -697,9 +698,11 @@ func New(cfg *config.Config, token string, usrs users.Store, rps registry.Store,
 	// gzipped, and its HTML page is compressed like any other.
 	// refuseOffHostPaths runs just before routing, so its 404 is the
 	// router's own page with everything that page needs (the viewer, the
-	// theme, the CSP nonce). goGet runs last: it answers the go command's
+	// theme, the CSP nonce). prefetch.Gate refuses a hover prefetch of any
+	// page that is not known to be read-only before routing can run its
+	// handler (ui/prefetch). goGet runs last: it answers the go command's
 	// ?go-get=1 lookups ahead of every route (goget.go).
-	r.Use(clientip.StripOriginSecret, clientip.Watch, requestid.Middleware, privateCacheDefault, s.telemetryMW, routeHeader, s.requestLog, s.recoverer, s.auth, compressResponses, s.browserErrors, s.csrf, theme.Middleware, cspnonce.Middleware, securityHeadersWith(s.formActionOrigins), s.refuseOffHostPaths, s.goGet)
+	r.Use(clientip.StripOriginSecret, clientip.Watch, requestid.Middleware, privateCacheDefault, s.telemetryMW, routeHeader, s.requestLog, s.recoverer, s.auth, compressResponses, s.browserErrors, s.csrf, theme.Middleware, cspnonce.Middleware, securityHeadersWith(s.formActionOrigins), s.refuseOffHostPaths, prefetch.Gate(r), s.goGet)
 	s.router = r
 	s.registerRoutes(r)
 	s.watchRenames()
@@ -860,12 +863,11 @@ func (s *Server) requestLog(next http.Handler) http.Handler {
 			errcount.Add(errcount.HTTP5xx)
 		}
 		path := redactedPath(r)
-		log.InfoContext(r.Context(),
-			fmt.Sprintf("%s %s %d", r.Method, path, rw.status),
-			"method", r.Method,
-			"path", path,
-			"status", rw.status,
-		)
+		attrs := []any{"method", r.Method, "path", path, "status", rw.status}
+		if prefetch.Requested(r) {
+			attrs = append(attrs, "prefetch", true)
+		}
+		log.InfoContext(r.Context(), fmt.Sprintf("%s %s %d", r.Method, path, rw.status), attrs...)
 	})
 }
 

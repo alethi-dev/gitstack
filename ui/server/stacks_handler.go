@@ -12,6 +12,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	gsrepo "github.com/alethi-dev/gitstack/internal/server/repos/repo"
+	"github.com/alethi-dev/gitstack/ui/prefetch"
 	"github.com/alethi-dev/gitstack/ui/views"
 )
 
@@ -64,8 +65,11 @@ func (s *Server) handleRepoStacks(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Add("Vary", "HX-Request, HX-Target")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	// Live state, like the repo home's Open stacks: Back must refetch.
-	w.Header().Set("Cache-Control", "no-store")
+	// Live state, like the repo home's Open stacks: Back must refetch. A
+	// prefetch is reused only by the click's htmx request (ui/prefetch).
+	if !prefetch.Requested(r) {
+		w.Header().Set("Cache-Control", "no-store")
+	}
 	if r.URL.Query().Get("fragment") == "cards" {
 		groups := stacksCardGroups(list)
 		s.addClosedStackSummaries(ctx, rec, groups)

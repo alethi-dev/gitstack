@@ -18,6 +18,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 	"github.com/alethi-dev/gitstack/internal/ulid"
 	"github.com/alethi-dev/gitstack/ui/htmltest"
+	"github.com/alethi-dev/gitstack/ui/prefetch"
 	"github.com/alethi-dev/gitstack/ui/server/testutil"
 )
 
@@ -57,6 +58,19 @@ func TestRepoHomeRendersReadmeBranchesAndTreeLink(t *testing.T) {
 	}
 	if got := resp.Header.Get("Cache-Control"); got != "no-store" {
 		t.Errorf("Cache-Control = %q; want no-store so Back refetches the stacks", got)
+	}
+	// A prefetch is left to ui/prefetch's short lifetime: only the click's
+	// htmx request can reuse it, so Back still refetches.
+	pre, _ := http.NewRequest(http.MethodGet, hs.URL+"/alice/site", nil)
+	pre.AddCookie(&http.Cookie{Name: "gs_session", Value: sid})
+	pre.Header.Set(prefetch.Header, "1")
+	if presp, err := http.DefaultClient.Do(pre); err != nil {
+		t.Fatalf("prefetch GET /alice/site: %v", err)
+	} else {
+		_ = presp.Body.Close()
+		if presp.Header.Get("Cache-Control") == "no-store" {
+			t.Error("a prefetch of the repo home got no-store; the click could never reuse it")
+		}
 	}
 	body, _ := io.ReadAll(resp.Body)
 	html := string(body)

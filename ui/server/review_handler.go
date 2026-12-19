@@ -20,6 +20,7 @@ import (
 	gsrepo "github.com/alethi-dev/gitstack/internal/server/repos/repo"
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
 	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
+	"github.com/alethi-dev/gitstack/ui/prefetch"
 	"github.com/alethi-dev/gitstack/ui/views"
 )
 
@@ -168,11 +169,15 @@ func (s *Server) renderReviewView(w http.ResponseWriter, r *http.Request, pinned
 			"render_ms", renderMS,
 			"total_ms", time.Since(started).Milliseconds(),
 		)
+		// A prefetch is counted, tagged, because the click it answers
+		// from the browser's cache never reaches the server. The hovers
+		// that never became clicks are the views carrying prefetch: true.
 		if outcome == "ok" && user != nil {
 			s.opts.Analytics.Capture(user.ULID, "review_viewed", map[string]any{
 				"repo":     ns + "/" + name,
 				"review":   reviewID,
 				"patchset": patchset,
+				"prefetch": prefetch.Requested(r),
 			})
 		}
 	}()
