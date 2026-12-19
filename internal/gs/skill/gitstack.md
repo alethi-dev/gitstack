@@ -488,7 +488,7 @@ gs detects broken states, refuses destructive verbs, and **prints the fix**. Tru
 | refused `(vouch_unavailable)` | the server could not read the repo's trust list. Retry the same command in a moment |
 | submit refused `(policy_invalid)` | `.gitstack/policy.toml` or `.gitstack/policy.star` on the base branch is broken (or the script fails on this review); only a repo owner can land (the fix). Tell the user; don't edit around it |
 | submit refused `(policy_blocked)` | the landing policy (`.gitstack/policy.star`) blocks the review; its message says what to change ("this review's policy.star fails: ..." means your edit to the script is broken: fix it, `gs policy check`). Change the review as it says; don't work around it |
-| submit refused `(behind_base)` | a review conflicts with the moved base (it names the files; a moved base alone never refuses): `gs sync` (rebases the stack onto its current base and pushes), resolve, then resubmit. Never raw `git rebase` |
+| submit refused `(behind_base)` | a review conflicts with the moved base (it names the files; a moved base alone never refuses): `gs sync` (rebases the stack onto its current base and pushes), resolve, then resubmit. Never raw `git rebase`. The refusal also flags the review `needs_rebase`, so lands, automerge's included, are refused `(needs_rebase)` until that push; automerge then lands by itself |
 | submit refused `(merge_kind_removed)` / "no longer lands with a merge commit" | history is linear; land with `--squash` (the default) or `--rebase` |
 | submit refused `(mirror_moved)` | GitHub's base branch kept moving while the land pushed to it; nothing landed. Run the same `gs submit` again |
 | submit refused `(mirror_diverged)` | GitHub's base branch and GitStack's each have commits the other lacks (or GitHub was rolled back); nothing landed. Tell the user: the refusal names both tips and the recovery command, which can drop commits on one side. Never run `gs repo resync-github --force` unasked |
@@ -507,7 +507,7 @@ gs detects broken states, refuses destructive verbs, and **prints the fix**. Tru
 | `server_upgrade_required`: "the server at ... runs GitStack X" | this gs needs a newer server. Tell the user; the server's admin upgrades it. Nothing local is wrong, so don't sync, retry in a loop, or downgrade gs |
 | `base <x> no longer exists` | the branch the stack lands into was deleted; `gs review rebase --stack --onto <branch>` |
 | `base branch ... has open reviews of its own` | a stack cannot land into another stack's branch; land or abandon that stack first, or pick another base |
-| review flagged `needs_rebase` after `gs review rebase` | `gs sync` (replays the flagged review and those above it; resolve, `gs sync --continue`) |
+| review flagged `needs_rebase` after `gs review rebase`, or submit refused `(needs_rebase)` after a land conflicted with the moved base | `gs sync` (replays the flagged review and those above it; resolve, `gs sync --continue`); the push clears the flag |
 | HEAD not at a review tip | `gs top` (or `gs review create`) |
 | push refused `(uncovered_above_stack)`: "N commits above R<n> are in no review" | you changed the stack (an amend, a carve, a restack) under commits no review covers yet; `gs review create -t "<title>"` carves them into a review on top and pushes everything |
 | `the server's review storage is unavailable` | the server's review database is down; nothing local is wrong. Retry the same command in a few minutes (see "Where review data lives") |

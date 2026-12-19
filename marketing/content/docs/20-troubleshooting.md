@@ -146,7 +146,7 @@ then, `gs sync` on `main` refuses with
 | `R2 landed on the server, but this branch's copy of it has changes main does not have; sync will not drop them` | Your branch's copy of a review has changes that didn't land with it. | `gs checkout R2` and `gs amend` it to match what landed, carrying the extra change in a review above it, then `gs sync`. |
 | `the manifest slot holds an unpushed stack for other-branch; syncing add-billing would overwrite it` | Another branch in this clone has stack changes that were never pushed. | `gs checkout other-branch && gs push`, then sync here. |
 | `the stack was rebased onto main locally, but pushing failed: ...` | The rebase worked and the push after it didn't. | `gs push`. |
-| `needs rebase: R4 (conflicts: api.go)` after a land, or a review flagged `needs_rebase` after [`gs review rebase`](/docs/reviews#gs-review-rebase) | The server rebased the reviews above a land or onto a new base, and one of them conflicts. | `gs sync`. It replays that review and the ones above it, and pauses on the conflict for `gs sync --continue`. |
+| `needs rebase: R4 (conflicts: api.go)` after a land, or a review flagged `needs_rebase` after [`gs review rebase`](/docs/reviews#gs-review-rebase) or a land that conflicted with the base | The server rebased the reviews above a land or onto a new base, or tried to land the review onto a moved base, and one of them conflicts. | `gs sync`. It replays that review and the ones above it, and pauses on the conflict for `gs sync --continue`. |
 | `base release/1.x no longer exists; retarget with gs review rebase --stack --onto <branch>` | The branch the stack lands into was deleted. | `gs review rebase --stack --onto <branch>`, then `gs sync`. |
 
 ## Submit (land) refusals
@@ -190,6 +190,11 @@ next: gs sync   (rebases the stack onto the moved base; resolve, gs add <files>,
 `gs sync` rebases the stack onto the base and pauses on the conflict.
 Resolve it, `gs add` the files, run `gs sync --continue`, which pushes, and
 then submit again.
+
+The refused land also flags the review as needing a rebase. Its page and
+`gs stack` show it, and every land until your push, an automerge's
+included, is refused with `needs_rebase`. The push clears the flag, and a
+stack with automerge on then lands by itself.
 
 ### Checks that never report
 
