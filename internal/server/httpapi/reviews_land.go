@@ -197,6 +197,7 @@ func (s *Server) landThroughEngine(w http.ResponseWriter, r *http.Request, a lan
 			writeLandErr(r.Context(), w, lerr)
 			return
 		}
+		s.publishLandConflict(repoRec, branch, err)
 		writeStackErr(r.Context(), w, "land", err)
 		return
 	}
@@ -743,4 +744,20 @@ func (s *Server) reviewURLPrefix(rec *registry.Repo) string {
 		return ""
 	}
 	return s.cfg.CanonicalPublicURL + "/" + url.PathEscape(rec.Namespace) + "/" + url.PathEscape(rec.Name) + "/reviews/"
+}
+
+// publishLandConflict tells the branch's pages when err is a land that
+// conflicted with the moved base and flagged its review needs_rebase, as a
+// rebase that conflicts does, and returns the review and its files; ok is
+// false for any other error.
+func (s *Server) publishLandConflict(rec *registry.Repo, branch string, err error) (reviewID string, files any, ok bool) {
+	var se *gitserver.StackError
+	if !errors.As(err, &se) || se.Code != "behind_base" || se.Details["needs_rebase"] != true {
+		return "", nil, false
+	}
+	reviewID, _ = se.Details["review_id"].(string)
+	files = se.Details["conflicting_files"]
+	s.publishReviewEventOnBranch(rec.RepoID(), branch, reviewID, "review.needs_rebase",
+		map[string]any{"review_id": reviewID, "conflicting_files": files})
+	return reviewID, files, true
 }

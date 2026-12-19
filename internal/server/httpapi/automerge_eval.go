@@ -115,6 +115,13 @@ func (s *Server) evaluateAutomerge(ctx context.Context, ns, name, branch string)
 			s.disarmStalePin(ctx, ns, name, branch, am.ExpectedTips, *d)
 			return
 		}
+		// A conflict with the moved base flags the review needs_rebase,
+		// so the next pass is refused early until a push rebases it.
+		if id, files, ok := s.publishLandConflict(repoRec, branch, err); ok {
+			log.InfoContext(ctx, "automerge: stack conflicts with its base; flagged needs_rebase",
+				"repo", repoQual, "branch", branch, "review", id, "files", files)
+			return
+		}
 		// Required checks that never ran on the stack's head were asked
 		// for by the land gate (requestLandChecks), and the stack lands on
 		// a later pass once they are green.

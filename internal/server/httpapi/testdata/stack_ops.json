@@ -790,6 +790,20 @@
           "repo:\u003culid1\u003e",
           "branch:\u003culid1\u003e:feat"
         ]
+      },
+      {
+        "name": "review.needs_rebase",
+        "payload": {
+          "conflicting_files": [
+            "shared.txt"
+          ],
+          "review_id": "R1"
+        },
+        "topics": [
+          "review:\u003culid1\u003e:R1",
+          "repo:\u003culid1\u003e",
+          "branch:\u003culid1\u003e:feat"
+        ]
       }
     ],
     "exchanges": [
@@ -801,6 +815,7 @@
               "conflicting_files": [
                 "shared.txt"
               ],
+              "needs_rebase": true,
               "ready_raised": "R1",
               "required_action": "rebase locally and gs push",
               "review_id": "R1"
@@ -1509,9 +1524,10 @@
             "code": "needs_rebase",
             "details": {
               "ready_raised": "R2",
+              "required_action": "gs sync, resolve, then gs push",
               "review_id": "R1"
             },
-            "message": "a landing review needs rebase"
+            "message": "review R1 conflicts with its base branch; rebase and push"
           }
         },
         "request": "POST reviews/R2/land {}",
