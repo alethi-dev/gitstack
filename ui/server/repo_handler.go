@@ -83,7 +83,10 @@ func (s *Server) handleRepoHome(w http.ResponseWriter, r *http.Request) {
 	data.CanManageAccess = perms.ManageAccess
 	data.DemoMode = demoseed.IsDemo(ns, name)
 	_, endSpan = tracing.Start(ctx, "repohome.mirror")
-	if data.CanCreateReview {
+	// An archived repo pushes nothing to GitHub (githubapp's mirror skips
+	// it), so a failure recorded before the archive would never clear, and
+	// there is nothing to fix until it is unarchived.
+	if data.CanCreateReview && !rec.Archived() {
 		refs, lerr := s.opts.Repos.ListGitHubMirrorRefStatus(ctx, ns, name)
 		if lerr != nil {
 			// The banner quietly disappearing on a status-read failure would
