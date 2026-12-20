@@ -898,19 +898,23 @@ type dashboardEvaluation struct {
 }
 
 // evaluateDashboard evaluates recs for viewer: the sorted queue and every
-// repo's stack states.
+// repo's stack states. Archived repos are left out before anything is read
+// (see evaluateDashboardStates).
 func (s *Server) evaluateDashboard(ctx context.Context, viewer *users.User, recs []registry.Repo) dashboardEvaluation {
+	recs = slices.DeleteFunc(slices.Clone(recs), func(rec registry.Repo) bool { return rec.Archived() })
 	return s.evaluateDashboardStates(ctx, viewer, recs, s.loadDashboardStates(ctx, viewer, recs))
 }
 
 // evaluateDashboardStates is evaluateDashboard over states already loaded
-// for recs.
+// for recs. An archived repo contributes nothing: its open stacks cannot
+// be reviewed, landed or abandoned until it is unarchived, so they are not
+// waiting on anyone. Its own pages still list them.
 func (s *Server) evaluateDashboardStates(ctx context.Context, viewer *users.User, recs []registry.Repo, states map[string]dashboardRepoState) dashboardEvaluation {
 	now := time.Now()
 	ev := dashboardEvaluation{Stacks: map[string][]stackView{}}
 	for _, rec := range recs {
 		st, ok := states[rec.QualifiedName()]
-		if !ok {
+		if !ok || rec.Archived() {
 			continue
 		}
 		ev.Users = st.Users

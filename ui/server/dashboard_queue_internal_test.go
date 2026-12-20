@@ -736,6 +736,13 @@ func TestDashboardEvaluationReadsGit(t *testing.T) {
 	if st := ev.Stacks["alice/site"]; len(st) != 1 || st[0].Status != stackStatusReady {
 		t.Errorf("stacks = %+v", st)
 	}
+
+	// Archived, the same repo's open stacks are frozen, not outstanding:
+	// nothing in the queue and no stack chips.
+	rec.ArchivedAt = "2026-12-19T00:00:00Z"
+	if ev := s.evaluateDashboard(context.Background(), viewer, []registry.Repo{rec}); len(ev.Queue) != 0 || len(ev.Stacks) != 0 {
+		t.Errorf("archived: queue = %q, stacks = %+v; want neither", renderQueue(ev.Queue), ev.Stacks)
+	}
 }
 
 func TestDashboardStackChips(t *testing.T) {
