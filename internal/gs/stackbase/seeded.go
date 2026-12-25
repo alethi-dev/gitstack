@@ -33,7 +33,7 @@ func CheckSeeded(ctx context.Context, wd, remote string) error {
 		return nil
 	}
 	tracking := "refs/remotes/" + remote + "/" + base
-	if !trunk.RefExists(ctx, wd, tracking) {
+	if !gitexec.RefExists(ctx, wd, tracking) {
 		if !remoteMissing(ctx, wd, remote, base) {
 			return nil
 		}

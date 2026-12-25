@@ -167,7 +167,7 @@ func baseBranchName(ctx context.Context, wd, ref string) string {
 	if name == "HEAD" || !manifest.ValidBranchName(name) {
 		return ""
 	}
-	if branchExists(ctx, wd, name) || trunk.RefExists(ctx, wd, "refs/remotes/origin/"+name) {
+	if branchExists(ctx, wd, name) || gitexec.RefExists(ctx, wd, "refs/remotes/origin/"+name) {
 		return name
 	}
 	return ""
@@ -279,7 +279,7 @@ func resolveCommit(ctx context.Context, wd, ref string) (string, error) {
 // so a network failure cannot silently create a branch from a stale local ref.
 func addBase(ctx context.Context, wd, explicit string) (string, error) {
 	if explicit != "" {
-		if !trunk.RefExists(ctx, wd, explicit) {
+		if !gitexec.RefExists(ctx, wd, explicit) {
 			return "", fmt.Errorf("invalid --base %q: ref does not resolve to a commit", explicit)
 		}
 		return explicit, nil
@@ -296,7 +296,7 @@ func addBase(ctx context.Context, wd, explicit string) (string, error) {
 			return "", originDefaultError(fmt.Errorf("fetch %s/%s before creating worktree: %w", remote, base, err))
 		}
 		remoteRef := "refs/remotes/" + remote + "/" + base
-		if !trunk.RefExists(ctx, wd, remoteRef) {
+		if !gitexec.RefExists(ctx, wd, remoteRef) {
 			return "", originDefaultError(fmt.Errorf("fetched %s/%s but %s does not resolve to a commit", remote, base, remoteRef))
 		}
 		return remoteRef, nil
@@ -304,7 +304,7 @@ func addBase(ctx context.Context, wd, explicit string) (string, error) {
 
 	base := trunk.DefaultBranch(ctx, wd, remote)
 	localRef := "refs/heads/" + base
-	if !trunk.RefExists(ctx, wd, localRef) {
+	if !gitexec.RefExists(ctx, wd, localRef) {
 		return "", fmt.Errorf("cannot choose a worktree base: no %s remote and local branch %s does not exist; pass --base <ref>", remote, base)
 	}
 	return localRef, nil
@@ -422,7 +422,7 @@ func remove(ctx context.Context, opts RemoveOptions, runCleanup cleanupFunc) err
 			}
 		}
 		baseRef := "refs/remotes/" + remote + "/" + contentBase
-		if !trunk.RefExists(ctx, opts.Workdir, baseRef) {
+		if !gitexec.RefExists(ctx, opts.Workdir, baseRef) {
 			baseRef = "refs/heads/" + contentBase
 		}
 		landed = trunk.StackChangesLanded(ctx, opts.Workdir, branch, baseRef, stackbase.ForkRefs(ctx, opts.Workdir, remote, branch)...)

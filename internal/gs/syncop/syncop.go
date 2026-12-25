@@ -19,6 +19,7 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/gs/commitop"
 	"github.com/alethi-dev/gitstack/internal/gs/config"
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/gsstate"
 	"github.com/alethi-dev/gitstack/internal/gs/lane"
 	"github.com/alethi-dev/gitstack/internal/gs/push"
@@ -318,7 +319,7 @@ func restackStep(ctx context.Context, workdir string, manifestOnly bool, pushFn 
 	var forkRefs []string
 	if tb := trunk.DefaultBranch(ctx, workdir, "origin"); tb != base && tb != branch {
 		_ = trunk.Fetch(ctx, workdir, "origin", tb) // best-effort: a stale ref still bounds the stack
-		if trunk.RefExists(ctx, workdir, "refs/remotes/origin/"+tb) {
+		if gitexec.RefExists(ctx, workdir, "refs/remotes/origin/"+tb) {
 			forkRefs = append(forkRefs, "refs/remotes/origin/"+tb)
 		}
 	}
@@ -730,7 +731,7 @@ func reconcileLandedBranch(ctx context.Context, workdir, branch, base string) st
 		return fmt.Sprintf("stack landed; %s not reset (fetch %s/%s failed: %v)\n", branch, remote, base, err)
 	}
 	baseRef := "refs/remotes/" + remote + "/" + base
-	if !trunk.RefExists(ctx, workdir, baseRef) {
+	if !gitexec.RefExists(ctx, workdir, baseRef) {
 		return ""
 	}
 	if dirty, derr := isDirty(ctx, workdir); derr != nil || dirty {

@@ -15,11 +15,11 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/gshttp"
 	"github.com/alethi-dev/gitstack/internal/gs/lane"
 	"github.com/alethi-dev/gitstack/internal/gs/render"
 	"github.com/alethi-dev/gitstack/internal/gs/repoutil"
-	"github.com/alethi-dev/gitstack/internal/gs/trunk"
 )
 
 // gs checks <rev>: a commit's checks, from GET
@@ -190,9 +190,9 @@ func resolveChecksRev(ctx context.Context, wd, remote, rev string) (sha, note st
 	}
 	localRef := "refs/heads/" + rev
 	t := lane.For(ctx, wd, rev)
-	if !trunk.RefExists(ctx, wd, localRef) {
+	if !gitexec.RefExists(ctx, wd, localRef) {
 		localRef = t.Tracking(remote)
-		if !trunk.RefExists(ctx, wd, localRef) {
+		if !gitexec.RefExists(ctx, wd, localRef) {
 			sha, err = resolveCommit(wd, rev)
 			return sha, "", err
 		}

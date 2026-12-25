@@ -182,10 +182,10 @@ func run(ctx context.Context, opts Options, sync syncFunc, fetchReviews reviewsF
 		return fmt.Errorf("fetch %s/%s: %w", remote, base, err)
 	}
 	baseRef := "refs/remotes/" + remote + "/" + base
-	if !trunk.RefExists(ctx, wd, baseRef) {
+	if !gitexec.RefExists(ctx, wd, baseRef) {
 		baseRef = "refs/heads/" + base
 	}
-	if !trunk.RefExists(ctx, wd, baseRef) {
+	if !gitexec.RefExists(ctx, wd, baseRef) {
 		return fmt.Errorf("base branch %s not found locally or on %s", base, remote)
 	}
 	// Judge landed work by content, not exact tree equality. The base may have
@@ -290,10 +290,10 @@ func dryRun(ctx context.Context, opts Options, wd string, out io.Writer, remote,
 		return fmt.Errorf("fetch %s/%s: %w", remote, base, err)
 	}
 	baseRef := "refs/remotes/" + remote + "/" + base
-	if !trunk.RefExists(ctx, wd, baseRef) {
+	if !gitexec.RefExists(ctx, wd, baseRef) {
 		baseRef = "refs/heads/" + base
 	}
-	if !trunk.RefExists(ctx, wd, baseRef) {
+	if !gitexec.RefExists(ctx, wd, baseRef) {
 		return fmt.Errorf("base branch %s not found locally or on %s", base, remote)
 	}
 
@@ -311,7 +311,7 @@ func dryRun(ctx context.Context, opts Options, wd string, out io.Writer, remote,
 	}
 	reviews = withoutCarves(reviews, carves)
 
-	localExists := trunk.RefExists(ctx, wd, "refs/heads/"+branch)
+	localExists := gitexec.RefExists(ctx, wd, "refs/heads/"+branch)
 	contentRef := baseRef
 	if localExists {
 		var err error
@@ -410,10 +410,10 @@ func runByName(ctx context.Context, opts Options, wd string, out io.Writer, remo
 		return fmt.Errorf("fetch %s/%s: %w", remote, base, err)
 	}
 	baseRef := "refs/remotes/" + remote + "/" + base
-	if !trunk.RefExists(ctx, wd, baseRef) {
+	if !gitexec.RefExists(ctx, wd, baseRef) {
 		baseRef = "refs/heads/" + base
 	}
-	if !trunk.RefExists(ctx, wd, baseRef) {
+	if !gitexec.RefExists(ctx, wd, baseRef) {
 		return fmt.Errorf("base branch %s not found locally or on %s", base, remote)
 	}
 
@@ -432,7 +432,7 @@ func runByName(ctx context.Context, opts Options, wd string, out io.Writer, remo
 		return fmt.Errorf("branch %s still has an open review (%s) on the server; not deleting\n%s", branch, r, openReviewNext(r))
 	}
 	reviews = withoutCarves(reviews, carves)
-	localExists := trunk.RefExists(ctx, wd, "refs/heads/"+branch)
+	localExists := gitexec.RefExists(ctx, wd, "refs/heads/"+branch)
 	if localExists {
 		if wt := branchWorktree(ctx, wd, branch); wt != "" {
 			return fmt.Errorf("branch %s is checked out at %s; not deleting\nnext: gs cleanup   (from that worktree, or remove the worktree first)", branch, wt)
@@ -806,7 +806,7 @@ func contentBaseRef(ctx context.Context, wd, remote, returnBase, returnRef, base
 		return "", fmt.Errorf("fetch %s/%s (the branch the stack landed into): %w", remote, base, err)
 	}
 	for _, ref := range []string{"refs/remotes/" + remote + "/" + base, "refs/heads/" + base} {
-		if trunk.RefExists(ctx, wd, ref) {
+		if gitexec.RefExists(ctx, wd, ref) {
 			return ref, nil
 		}
 	}
@@ -878,7 +878,7 @@ func headBranch(ctx context.Context, wd string) (string, error) {
 // a refusal leaves HEAD where it was (still on the feature branch), keeping
 // `gs cleanup --force-base` a valid next step.
 func checkoutBase(ctx context.Context, wd, base, baseRef string, force bool, out io.Writer, p *render.Renderer) error {
-	if !trunk.RefExists(ctx, wd, "refs/heads/"+base) {
+	if !gitexec.RefExists(ctx, wd, "refs/heads/"+base) {
 		if cout, err := exec.CommandContext(ctx, "git", "-C", wd, "checkout", "-q", "-B", base, baseRef).CombinedOutput(); err != nil {
 			return fmt.Errorf("checkout %s: %w\n%s", base, err, cout)
 		}

@@ -25,6 +25,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/stackref"
 )
 
@@ -126,7 +127,7 @@ func For(ctx context.Context, wd, branch string) Target {
 	// In a contributor's clone every branch is theirs but the repo's own:
 	// the default branch, and any branch the remote has.
 	if me := gitConfig(ctx, wd, RepoKey); me != "" && branch != DefaultBranch(ctx, wd, "origin") &&
-		!refExists(ctx, wd, "refs/remotes/origin/"+branch) {
+		!gitexec.RefExists(ctx, wd, "refs/remotes/origin/"+branch) {
 		return Target{stackref.Lane(me, branch)}
 	}
 	return Target{stackref.Owner(branch)}
@@ -189,7 +190,7 @@ func Leave(ctx context.Context, wd, remote string) ([]string, error) {
 		}
 		// A branch a push pinned (Pin) still needs its own fetch refspec
 		// once the lane-wide one goes.
-		if BranchLane(ctx, wd, branch) == "" && !refExists(ctx, wd, t.Tracking(remote)) && Lease(ctx, wd, t) == "" {
+		if BranchLane(ctx, wd, branch) == "" && !gitexec.RefExists(ctx, wd, t.Tracking(remote)) && Lease(ctx, wd, t) == "" {
 			continue // never pushed: it can start over as an owner branch
 		}
 		if err := SetBranchLane(ctx, wd, remote, branch, me); err != nil {
@@ -234,15 +235,11 @@ func DefaultBranch(ctx context.Context, wd, remote string) string {
 		}
 	}
 	for _, b := range []string{"main", "master"} {
-		if refExists(ctx, wd, "refs/remotes/"+remote+"/"+b) || refExists(ctx, wd, "refs/heads/"+b) {
+		if gitexec.RefExists(ctx, wd, "refs/remotes/"+remote+"/"+b) || gitexec.RefExists(ctx, wd, "refs/heads/"+b) {
 			return b
 		}
 	}
 	return "main"
-}
-
-func refExists(ctx context.Context, wd, ref string) bool {
-	return exec.CommandContext(ctx, "git", "-C", wd, "rev-parse", "--verify", "--quiet", ref+"^{commit}").Run() == nil
 }
 
 func gitConfig(ctx context.Context, wd, key string) string {

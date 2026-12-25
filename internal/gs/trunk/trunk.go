@@ -256,11 +256,6 @@ func standIn(ctx context.Context, wd, rev string, parent ...string) (string, err
 	return strings.TrimSpace(string(out)), nil
 }
 
-// RefExists reports whether the ref resolves to a commit locally.
-func RefExists(ctx context.Context, wd, ref string) bool {
-	return exec.CommandContext(ctx, "git", "-C", wd, "rev-parse", "--verify", "--quiet", ref+"^{commit}").Run() == nil
-}
-
 // RevParse resolves a rev to its full OID.
 func RevParse(ctx context.Context, wd, rev string) (string, error) {
 	out, err := exec.CommandContext(ctx, "git", "-C", wd, "rev-parse", "--verify", "--end-of-options", rev).Output()

@@ -48,3 +48,8 @@ func RunNoHooks(ctx context.Context, wd string, args ...string) error {
 	}
 	return nil
 }
+
+// RefExists reports whether ref resolves to a commit in wd.
+func RefExists(ctx context.Context, wd, ref string) bool {
+	return exec.CommandContext(ctx, "git", "-C", wd, "rev-parse", "--verify", "--quiet", ref+"^{commit}").Run() == nil
+}

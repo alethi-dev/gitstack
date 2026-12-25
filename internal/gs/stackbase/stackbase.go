@@ -120,7 +120,7 @@ func ForkRefs(ctx context.Context, wd, remote, branch string, bases ...string) [
 			continue
 		}
 		seen[b] = true
-		if ref := "refs/remotes/" + remote + "/" + b; trunk.RefExists(ctx, wd, ref) {
+		if ref := "refs/remotes/" + remote + "/" + b; gitexec.RefExists(ctx, wd, ref) {
 			refs = append(refs, ref)
 		}
 	}

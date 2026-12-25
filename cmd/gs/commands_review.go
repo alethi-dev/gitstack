@@ -12,6 +12,7 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/alethi-dev/gitstack/internal/gs/config"
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/push"
 	"github.com/alethi-dev/gitstack/internal/gs/rangeparse"
 	"github.com/alethi-dev/gitstack/internal/gs/render"
@@ -755,7 +756,7 @@ func ensureReviewSplittable(ctx context.Context, wd, reviewID, atSHA string) err
 		return nil
 	}
 	remoteRef := trunk.StackTracking(ctx, wd, "origin", branch)
-	if !gitRefExists(ctx, wd, remoteRef) {
+	if !gitexec.RefExists(ctx, wd, remoteRef) {
 		return nil // branch never pushed; the server's own errors apply
 	}
 	if isAncestor(ctx, wd, tip, remoteRef) {
@@ -769,12 +770,6 @@ func ensureReviewSplittable(ctx context.Context, wd, reviewID, atSHA string) err
 		fmt.Sprintf("%s has unpushed local commits above its pushed tip (local tip %s)", reviewID, short),
 		"gs push   (then re-run gs review split), or split relative to the pushed tip",
 	)
-}
-
-// gitRefExists reports whether ref resolves to a commit in wd.
-func gitRefExists(ctx context.Context, wd, ref string) bool {
-	return exec.CommandContext(ctx, "git", "-C", wd,
-		"rev-parse", "--verify", "--quiet", ref+"^{commit}").Run() == nil
 }
 
 // reviewTipFromManifest returns the manifest tip SHA recorded for reviewID on
