@@ -685,6 +685,11 @@ type PushEvaluation struct {
 	UpdatedAt  time.Time
 }
 
+type QueueMutedRepo struct {
+	UserULID string
+	RepoID   string
+}
+
 type RecoveryCode struct {
 	UserULID  string
 	CodeHash  string
