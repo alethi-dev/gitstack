@@ -53,7 +53,6 @@ func (f *approvalFixture) linkGitHub(t *testing.T, u *users.User, login string) 
 // does not meet min_lgtms; another writer's does.
 func TestLandApprovalPolicyPRAuthorLGTMDoesNotCount(t *testing.T) {
 	t.Parallel()
-	needsOwnersBypass(t)
 	f := newApprovalFixture(t, starStrict("lgtms(1)"))
 	f.linkGitHub(t, &f.bob, "Bob-GH")
 	id := f.prReview(t, "bob-gh")

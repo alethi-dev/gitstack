@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/manifest"
-	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -110,20 +109,6 @@ func star(reqs string) string { return "def review(r):\n    return [" + reqs + "
 // starStrict is star(reqs) with OWNERS_BYPASS = False: owners land
 // through the policy like anyone.
 func starStrict(reqs string) string { return "OWNERS_BYPASS = False\n\n" + star(reqs) }
-
-// needsOwnersBypass skips a test of OWNERS_BYPASS = False until the
-// policy.star engine reports it (policyscript.Result.OwnersBypass); the
-// policy package tests the bypass against that field directly.
-func needsOwnersBypass(t *testing.T) {
-	t.Helper()
-	res, err := policyscript.Run(context.Background(), []byte(starStrict("")), policyscript.Input{ID: "R1"})
-	if err != nil {
-		t.Fatalf("run a strict policy.star: %v", err)
-	}
-	if res.OwnersBypass == nil {
-		t.Skip("the policy.star engine does not report OWNERS_BYPASS yet")
-	}
-}
 
 // gitstackFiles splits a fixture policy into its .gitstack files: a body
 // that defines review(r) is policy.star, any other policy.toml.
@@ -262,7 +247,6 @@ func TestLandApprovalPolicyMinLGTMs(t *testing.T) {
 
 func TestLandApprovalPolicyOwnersBypassOff(t *testing.T) {
 	t.Parallel()
-	needsOwnersBypass(t)
 	f := newApprovalFixture(t, starStrict("lgtms(1)"))
 	own := f.review(t, f.alice)
 	status, ref := f.land(t, own, aliceToken)
@@ -286,7 +270,6 @@ func TestLandApprovalPolicyOwnersBypassOff(t *testing.T) {
 
 func TestLandApprovalPolicyOwnersBypassOffPolicyChange(t *testing.T) {
 	t.Parallel()
-	needsOwnersBypass(t)
 	f := newApprovalFixture(t, starStrict("lgtms(1)"))
 	if err := f.srv.repos.SetGrant(context.Background(), "alice", "demo", f.eve.ULID, registry.RoleOwner, ""); err != nil {
 		t.Fatal(err)
@@ -336,7 +319,6 @@ func TestLandApprovalPolicyRequestedReviewers(t *testing.T) {
 // which under reviewers() only a repo admin may.
 func TestLandRequestedReviewersOfferRemovalToAdmins(t *testing.T) {
 	t.Parallel()
-	needsOwnersBypass(t)
 	f := newApprovalFixture(t, starStrict("reviewers()"))
 	id := f.review(t, f.bob, "eve")
 	status, ref := f.land(t, id, aliceToken)
@@ -522,7 +504,6 @@ func TestManifestApprovalOwnerBypass(t *testing.T) {
 // approved review has nothing to bypass.
 func TestManifestApprovalOwnerBypassOff(t *testing.T) {
 	t.Parallel()
-	needsOwnersBypass(t)
 	f := newApprovalFixture(t, starStrict(""))
 	id := f.policyReview(t, f.alice)
 	branch := "policy-" + id
@@ -592,7 +573,6 @@ func TestManifestMayLand(t *testing.T) {
 // and no one else, that they may land it.
 func TestLandSoleOwnerPolicyChange(t *testing.T) {
 	t.Parallel()
-	needsOwnersBypass(t)
 	f := newApprovalFixture(t, starStrict("lgtms(1)"))
 	id := f.policyReview(t, f.alice)
 	branch := "policy-" + id
@@ -627,7 +607,6 @@ func TestLandSoleOwnerPolicyChange(t *testing.T) {
 // writer's LGTM is refused as before.
 func TestLandPolicyChangeWithSecondOwner(t *testing.T) {
 	t.Parallel()
-	needsOwnersBypass(t)
 	f := newApprovalFixture(t, starStrict("lgtms(1)"))
 	if err := f.srv.repos.SetGrant(context.Background(), "alice", "demo", f.eve.ULID, registry.RoleOwner, ""); err != nil {
 		t.Fatal(err)
@@ -671,7 +650,6 @@ func (unreadOrgMembers) OrgHandlesFor(context.Context, string) []string { return
 // another owner's LGTM.
 func TestSoleOwnerFailsClosedOnUnreadMembers(t *testing.T) {
 	t.Parallel()
-	needsOwnersBypass(t)
 	f := newApprovalFixture(t, starStrict("lgtms(1)"))
 	f.srv.orgMembers = unreadOrgMembers{}
 	id := f.policyReview(t, f.alice)

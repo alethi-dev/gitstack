@@ -178,7 +178,6 @@ func TestLandApprovalPolicyOrgOwnersAreRepoOwners(t *testing.T) {
 // OWNERS); a plain member's does not.
 func TestLandApprovalPolicyOrgAdminMeetsOwnersRule(t *testing.T) {
 	t.Parallel()
-	needsOwnersBypass(t)
 	f := newOrgApprovalFixture(t, starStrict("lgtms(1, by = OWNERS)"))
 	byAdmin := f.review(t, f.eve, false)
 	seedLGTM(t, f.bare, byAdmin, f.bob.ULID)
@@ -196,7 +195,6 @@ func TestLandApprovalPolicyOrgAdminMeetsOwnersRule(t *testing.T) {
 // alice/demo, so his LGTM there does not count.
 func TestLandApprovalPolicyPersonalRepoIgnoresOrgMembers(t *testing.T) {
 	t.Parallel()
-	needsOwnersBypass(t)
 	f := newOrgApprovalFixture(t, "")
 	mustCreateRepo(t, f.srv, "alice", "demo")
 	bare := registeredBare(t, f.srv, "alice", "demo")

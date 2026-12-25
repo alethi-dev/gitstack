@@ -134,7 +134,6 @@ func TestLandAgentSkipChecks(t *testing.T) {
 // land; the owner's own land goes through.
 func TestLandSoleOwnerPolicyChangeAgent(t *testing.T) {
 	t.Parallel()
-	needsOwnersBypass(t)
 	f := newApprovalFixture(t, "AGENTS_BYPASS = False\n"+starStrict("lgtms(1)"))
 	agent := f.agentToken(t, f.alice)
 	id := f.policyReview(t, f.alice)
