@@ -15,20 +15,8 @@ import (
 func newBare(t *testing.T) string {
 	t.Helper()
 	bare := filepath.Join(t.TempDir(), "repo.git")
-	gitRun(t, "", "init", "--bare", "--initial-branch=main", bare)
+	gittest.Git(t, "", "init", "--bare", "--initial-branch=main", bare)
 	return bare
-}
-
-func gitRun(t *testing.T, bare string, args ...string) string {
-	t.Helper()
-	if bare != "" {
-		args = append([]string{"--git-dir", bare}, args...)
-	}
-	out, err := exec.Command("git", args...).CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
 }
 
 func commit(t *testing.T, bare, ref string, files map[string]string) string {
@@ -91,7 +79,7 @@ func TestReadAtSeesBranchMoveImmediately(t *testing.T) {
 			bare := newBare(t)
 			commit(t, bare, "refs/heads/main", map[string]string{"a.toml": "one"})
 			if packed {
-				gitRun(t, bare, "pack-refs", "--all", "--prune")
+				gittest.Git(t, bare, "pack-refs", "--all", "--prune")
 				if _, err := os.Stat(filepath.Join(bare, "refs/heads/main")); !os.IsNotExist(err) {
 					t.Fatalf("main is still loose: %v", err)
 				}
@@ -115,7 +103,7 @@ func TestReadAtSeesBranchMoveImmediately(t *testing.T) {
 func TestReadAtPackedRefWithoutGit(t *testing.T) {
 	bare := newBare(t)
 	commit(t, bare, "refs/heads/main", map[string]string{"a.toml": "one"})
-	gitRun(t, bare, "pack-refs", "--all", "--prune")
+	gittest.Git(t, bare, "pack-refs", "--all", "--prune")
 	readOne(t, bare, "refs/heads/main", "a.toml")
 	noGit(t)
 	if got, _ := readOne(t, bare, "refs/heads/main", "a.toml"); got != "one" {
@@ -126,7 +114,7 @@ func TestReadAtPackedRefWithoutGit(t *testing.T) {
 func TestReadAtFollowsSymref(t *testing.T) {
 	bare := newBare(t)
 	commit(t, bare, "refs/heads/main", map[string]string{"a.toml": "one"})
-	gitRun(t, bare, "symbolic-ref", "refs/heads/alias", "refs/heads/main")
+	gittest.Git(t, bare, "symbolic-ref", "refs/heads/alias", "refs/heads/main")
 	if got, _ := readOne(t, bare, "refs/heads/alias", "a.toml"); got != "one" {
 		t.Fatalf("symref read = %q", got)
 	}
@@ -222,11 +210,11 @@ func TestHeadBranch(t *testing.T) {
 		t.Fatalf("HeadBranch = %q, %v", b, ok)
 	}
 	id := commit(t, bare, "refs/heads/main", map[string]string{"a": "x"})
-	gitRun(t, bare, "symbolic-ref", "HEAD", "refs/heads/trunk")
+	gittest.Git(t, bare, "symbolic-ref", "HEAD", "refs/heads/trunk")
 	if b, ok := HeadBranch(ctx, bare); !ok || b != "trunk" {
 		t.Fatalf("HeadBranch after switch = %q, %v", b, ok)
 	}
-	gitRun(t, bare, "update-ref", "--no-deref", "HEAD", id)
+	gittest.Git(t, bare, "update-ref", "--no-deref", "HEAD", id)
 	if b, ok := HeadBranch(ctx, bare); ok {
 		t.Fatalf("detached HEAD read as branch %q", b)
 	}
@@ -237,7 +225,7 @@ func TestResolveRejectsNamesOutsideRefs(t *testing.T) {
 	commit(t, bare, "refs/heads/main", map[string]string{"a": "x"})
 	// A file outside refs/ that holds a valid id must not be reachable
 	// through a crafted name.
-	id := gitRun(t, bare, "rev-parse", "refs/heads/main")
+	id := gittest.Git(t, bare, "rev-parse", "refs/heads/main")
 	if err := os.WriteFile(filepath.Join(bare, "stray"), []byte(id+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

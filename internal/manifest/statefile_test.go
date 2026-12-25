@@ -6,8 +6,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
+
+	"github.com/alethi-dev/gitstack/internal/gittest"
 )
 
 // outsideDir is a folder outside the repo holding files a symlinked state
@@ -243,16 +244,6 @@ func TestCommittedStateFilesAreNotState(t *testing.T) {
 	}
 }
 
-// git runs git with args in wd and returns its trimmed output.
-func git(t *testing.T, wd string, args ...string) string {
-	t.Helper()
-	out, err := exec.Command("git", append([]string{"-C", wd}, args...)...).Output()
-	if err != nil {
-		t.Fatalf("git %v: %v", args, err)
-	}
-	return strings.TrimSpace(string(out))
-}
-
 // A tracked path is the repo's state file when it is the same file gs
 // opens, however it is spelled: on macOS .gitstac followed by U+212A
 // KELVIN SIGN, and .GITSTACK, both open .gitstack. Where the filesystem does not
@@ -273,8 +264,8 @@ func TestCommittedStateMatchesByFileIdentity(t *testing.T) {
 			if err := os.WriteFile(own, []byte(`{"branches":["main"]}`+"\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			blob := git(t, wd, "hash-object", "-w", own)
-			git(t, wd, "update-index", "--add", "--cacheinfo", "100644,"+blob+","+spelling)
+			blob := gittest.Git(t, wd, "hash-object", "-w", own)
+			gittest.Git(t, wd, "update-index", "--add", "--cacheinfo", "100644,"+blob+","+spelling)
 
 			alias := filepath.Join(wd, filepath.FromSlash(spelling))
 			ownFI, err := os.Lstat(own)
@@ -327,8 +318,8 @@ func TestCommittedOtherSpellingIsStateOnCaseSensitiveFS(t *testing.T) {
 	if err := os.WriteFile(other, []byte(`{"branches":["evil"]}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	git(t, wd, "add", "-f", ".GITSTACK/"+PendingForceFile)
-	git(t, wd, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "state")
+	gittest.Git(t, wd, "add", "-f", ".GITSTACK/"+PendingForceFile)
+	gittest.Git(t, wd, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "state")
 
 	if err := SavePendingForce(wd, &PendingForce{Branches: []string{"feat"}}); err != nil {
 		t.Fatal(err)

@@ -3,7 +3,6 @@ package landing
 import (
 	"context"
 	"os/exec"
-	"strings"
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
@@ -97,7 +96,7 @@ func TestRebaseOntoMustBeOnBase(t *testing.T) {
 				if n := len(r.patchsets(t)); n != 1 {
 					t.Errorf("a refused rebase left %d patchsets; want the original 1", n)
 				}
-				if got := strings.TrimSpace(gitOutT(t, r.bare, "rev-parse", refs.StackTipRef(r.branch))); got != r.tip {
+				if got := gittest.Git(t, r.bare, "rev-parse", refs.StackTipRef(r.branch)); got != r.tip {
 					t.Errorf("a refused rebase moved the branch to %s", got)
 				}
 				return
@@ -111,13 +110,4 @@ func TestRebaseOntoMustBeOnBase(t *testing.T) {
 			}
 		})
 	}
-}
-
-func gitOutT(t *testing.T, bare string, args ...string) string {
-	t.Helper()
-	out, err := exec.Command("git", append([]string{"--git-dir", bare}, args...)...).CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-	return string(out)
 }

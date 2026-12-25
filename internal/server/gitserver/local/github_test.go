@@ -61,9 +61,9 @@ func newMirrorFixture(t *testing.T) mirrorFixture {
 		gittest.Commit{Parent: ":1", Files: map[string]string{"x": "x\n"}, Message: "x1"},
 	)
 	f.base, f.c1, f.c2, f.x1 = ids[0], ids[1], ids[2], ids[3]
-	git(t, f.bare, "update-ref", "refs/fixture/c2", f.c2)
-	git(t, f.bare, "update-ref", "refs/fixture/x1", f.x1)
-	git(t, f.bare, "push", f.gh, "refs/heads/main:refs/heads/main")
+	gittest.Git(t, f.bare, "update-ref", "refs/fixture/c2", f.c2)
+	gittest.Git(t, f.bare, "update-ref", "refs/fixture/x1", f.x1)
+	gittest.Git(t, f.bare, "push", f.gh, "refs/heads/main:refs/heads/main")
 	f.creds = &fixedRemote{remote: gitserver.Remote{URL: f.gh, Enabled: true}}
 	f.srv = New(root, WithCredentials(f.creds))
 	storeOnCore(t, f.bare)
@@ -176,8 +176,8 @@ func TestMirrorPushCredentialsFailure(t *testing.T) {
 func TestPullAndPrune(t *testing.T) {
 	f := newMirrorFixture(t)
 	ctx := context.Background()
-	git(t, f.bare, "push", f.gh, f.c1+":refs/heads/main", f.x1+":refs/heads/side")
-	git(t, f.bare, "update-ref", "refs/heads/side", f.c2)
+	gittest.Git(t, f.bare, "push", f.gh, f.c1+":refs/heads/main", f.x1+":refs/heads/side")
+	gittest.Git(t, f.bare, "update-ref", "refs/heads/side", f.c2)
 	sendToCore(t, f.bare, "refs/heads/side")
 
 	acts, err := f.srv.Pull(ctx, gitserver.PullBranchesRequest{Repo: devRepo, Force: []string{"side"}})
@@ -195,9 +195,9 @@ func TestPullAndPrune(t *testing.T) {
 		t.Fatal("pull did not apply")
 	}
 
-	git(t, f.bare, "update-ref", "refs/heads/merged", f.base)
-	git(t, f.bare, "update-ref", "refs/heads/kept", f.base)
-	git(t, f.bare, "push", f.gh, f.base+":refs/heads/merged")
+	gittest.Git(t, f.bare, "update-ref", "refs/heads/merged", f.base)
+	gittest.Git(t, f.bare, "update-ref", "refs/heads/kept", f.base)
+	gittest.Git(t, f.bare, "push", f.gh, f.base+":refs/heads/merged")
 	sendToCore(t, f.bare, "refs/heads/merged", "refs/heads/kept")
 	prune, err := f.srv.PruneMerged(ctx, gitserver.PruneRequest{Repo: devRepo, BaseBranch: "main", Keep: []string{"kep*"}})
 	if err != nil {
@@ -221,7 +221,7 @@ func TestPullAndPrune(t *testing.T) {
 		Ref: "refs/heads/main", Parent: tipOf(t, coreDir(t, f.bare), "refs/heads/main"),
 		Files: map[string]string{".gitstack/policy.toml": "[prune]\nkeep = [\"rel*\"]\n"}, Message: "policy",
 	})[0]
-	git(t, f.bare, "update-ref", "refs/heads/release", f.base)
+	gittest.Git(t, f.bare, "update-ref", "refs/heads/release", f.base)
 	sendToCore(t, f.bare, "refs/heads/main", "refs/heads/release")
 	prune, err = f.srv.PruneMerged(ctx, gitserver.PruneRequest{Repo: devRepo, BaseBranch: "main", DryRun: true})
 	if err != nil || len(prune.PolicyKeep) != 1 {
@@ -265,7 +265,7 @@ func TestFollowBranchDelete(t *testing.T) {
 		return got
 	}
 	for _, b := range []string{"done", "behind", "moved", "open", "gh-pr/3"} {
-		git(t, f.bare, "update-ref", "refs/heads/"+b, f.c1)
+		gittest.Git(t, f.bare, "update-ref", "refs/heads/"+b, f.c1)
 		sendToCore(t, f.bare, "refs/heads/"+b)
 	}
 	if _, err := storetest.SaveReview(ctx, f.bare, &store.Review{
@@ -295,12 +295,12 @@ func TestFollowBranchDelete(t *testing.T) {
 
 	// A deleted tip the forge lacks is fetched only when allowed.
 	ghOnly := gittest.WriteCommits(t, f.gh, gittest.Commit{Parent: f.base, Files: map[string]string{"g": "g\n"}, Message: "gh only"})[0]
-	git(t, f.bare, "update-ref", "refs/heads/stale", f.base)
+	gittest.Git(t, f.bare, "update-ref", "refs/heads/stale", f.base)
 	sendToCore(t, f.bare, "refs/heads/stale")
 	if got := follow("stale", ghOnly, false); got != gitserver.BranchDeleteKeptUnverified {
 		t.Fatalf("unfetchable tip = %q", got)
 	}
-	git(t, f.gh, "update-ref", "refs/pull/1/head", ghOnly)
+	gittest.Git(t, f.gh, "update-ref", "refs/pull/1/head", ghOnly)
 	if got := follow("stale", ghOnly, true); got != gitserver.BranchDeleteDeleted {
 		t.Fatalf("fetched tip = %q", got)
 	}
@@ -315,10 +315,10 @@ func TestForcedPullKeepsDefaultAndOpenReviewBranches(t *testing.T) {
 	ctx := context.Background()
 	// GitHub moved main, review and other back to base; GitStack has c1.
 	for _, b := range []string{"review", "other"} {
-		git(t, f.bare, "update-ref", "refs/heads/"+b, f.c1)
-		git(t, f.bare, "push", f.gh, f.base+":refs/heads/"+b)
+		gittest.Git(t, f.bare, "update-ref", "refs/heads/"+b, f.c1)
+		gittest.Git(t, f.bare, "push", f.gh, f.base+":refs/heads/"+b)
 	}
-	git(t, f.bare, "update-ref", "refs/heads/main", f.c1)
+	gittest.Git(t, f.bare, "update-ref", "refs/heads/main", f.c1)
 	sendToCore(t, f.bare, "refs/heads/main", "refs/heads/review", "refs/heads/other")
 	if _, err := storetest.SaveReview(ctx, f.bare, &store.Review{
 		ReviewID: "R1", Repo: "dev/repo", BranchName: "review", BaseBranch: "main", PositionInStack: 1,

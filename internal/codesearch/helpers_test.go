@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
+	"github.com/alethi-dev/gitstack/internal/gittest"
 )
 
 // testFile is one file of a test commit.
@@ -26,7 +27,7 @@ type testFile struct {
 func newTestRepo(t testing.TB, files ...testFile) (gitDir, sha string) {
 	t.Helper()
 	gitDir = filepath.Join(t.TempDir(), "repo.git")
-	gitT(t, "", "", "init", "--bare", "--quiet", gitDir)
+	gittest.Git(t, "", "init", "--bare", "--quiet", gitDir)
 	return gitDir, commitFiles(t, gitDir, files...)
 }
 
@@ -41,30 +42,10 @@ func commitFiles(t testing.TB, gitDir string, files ...testFile) string {
 		if mode == "" {
 			mode = "100644"
 		}
-		fmt.Fprintf(&in, "M %s inline %s\ndata %d\n%s\n", mode, fastImportQuote(f.path), len(f.body), f.body)
+		fmt.Fprintf(&in, "M %s inline %s\ndata %d\n%s\n", mode, gittest.QuotePath(f.path), len(f.body), f.body)
 	}
-	gitT(t, gitDir, in.String(), "fast-import", "--quiet", "--force")
-	return gitT(t, gitDir, "", "rev-parse", "refs/heads/main")
-}
-
-// fastImportQuote C-quotes a path for fast-import.
-func fastImportQuote(p string) string {
-	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\t", `\t`)
-	return `"` + r.Replace(p) + `"`
-}
-
-func gitT(t testing.TB, gitDir, stdin string, args ...string) string {
-	t.Helper()
-	if gitDir != "" {
-		args = append([]string{"--git-dir", gitDir}, args...)
-	}
-	cmd := exec.Command("git", args...)
-	cmd.Stdin = strings.NewReader(stdin)
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("git %v: %v", args, err)
-	}
-	return strings.TrimSpace(string(out))
+	gittest.FastImport(t, gitDir, in.String())
+	return gittest.Git(t, gitDir, "rev-parse", "refs/heads/main")
 }
 
 // argvRecorder wraps gitcmd.Command and records every git invocation the

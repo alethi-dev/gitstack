@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 	"github.com/alethi-dev/gitstack/internal/server/config"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repolock"
@@ -69,7 +70,7 @@ func TestPostReceiveRejoinsThePushByItsToken(t *testing.T) {
 	if err := storetest.SetBranchDescription(context.Background(), tr.bare, "feature", "stack overview", ""); err != nil {
 		t.Fatalf("set description: %v", err)
 	}
-	gitBareForHookTest(t, tr.bare, "update-ref", "-d", "refs/heads/feature")
+	gittest.Git(t, tr.bare, "update-ref", "-d", "refs/heads/feature")
 
 	f := &leaseFake{t: t, token: "tok", dir: tr.bare}
 	defer repolock.Use(f)()

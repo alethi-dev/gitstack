@@ -209,7 +209,7 @@ func TestReviewIndex(t *testing.T) {
 		t.Errorf("same fingerprint = %+v; want Unchanged and nothing else", again)
 	}
 	// A push moves only the manifests, which the index ignores.
-	git(t, fx.Bare, "update-ref", "refs/heads/stack", fx.Commits["c2"])
+	gittest.Git(t, fx.Bare, "update-ref", "refs/heads/stack", fx.Commits["c2"])
 	sendToCore(t, fx.Bare, "refs/heads/stack")
 	if again, _ := s.ReviewIndex(ctx, fixtureRepo, idx.Fingerprint, ""); !again.Unchanged {
 		t.Error("index changed on a branch move")
@@ -483,13 +483,6 @@ func TestSnapshotTouchesFailsTowardBlocked(t *testing.T) {
 	}
 }
 
-func git(t *testing.T, bare string, args ...string) {
-	t.Helper()
-	if out, err := exec.Command("git", append([]string{"--git-dir", bare}, args...)...).CombinedOutput(); err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-}
-
 // ChangedFiles lists a review's own changed files, and PolicyChange the
 // change facts its policy.star runs on.
 func TestReviewChangedFilesAndPolicyChange(t *testing.T) {
@@ -514,7 +507,7 @@ func TestReviewChangedFilesAndPolicyChange(t *testing.T) {
 // policy.star runs its own version (the self-check).
 func TestPolicyChangesOfSkipsReviewsThatKeepPolicyStar(t *testing.T) {
 	bare := t.TempDir()
-	git(t, bare, "init", "--bare", "-q")
+	gittest.Git(t, "", "init", "--bare", "-q", bare)
 	shas := gittest.WriteCommits(t, bare,
 		gittest.Commit{Ref: "refs/heads/main", Message: "base", Files: map[string]string{reviewpolicy.PolicyPath: "[issues]\nrequire_fixes = true\n"}},
 		gittest.Commit{Ref: "refs/heads/toml", Parent: ":1", Message: "toml", Files: map[string]string{reviewpolicy.PolicyPath: "[issues]\nrequire_fixes = false\n"}},

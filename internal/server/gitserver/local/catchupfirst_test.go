@@ -232,7 +232,7 @@ func TestOperationsCatchUpFirst(t *testing.T) {
 			return err
 		},
 		"restore base": func(t *testing.T, s *owedStack) error {
-			main := gitOutT(t, coreDir(t, s.bare), "rev-parse", "refs/heads/main")
+			main := gittest.Git(t, coreDir(t, s.bare), "rev-parse", "refs/heads/main")
 			_, err := New(s.root, WithPublisher(s.cb)).Repair(context.Background(), gitserver.RepairRequest{
 				Repo: s.repo, Kind: gitserver.RepairRestoreBase, BaseBranch: "main", SHA: main})
 			return err

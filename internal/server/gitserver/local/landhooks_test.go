@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/storage/repocache"
 )
@@ -113,7 +114,7 @@ func TestRestackLandAsksTheCommitStepOnlyAboutStoredRefs(t *testing.T) {
 	cache := coreDir(t, s.bare)
 	for _, ref := range []string{"refs/heads/main", "refs/heads/feat", "refs/gitstack/branches/feat/manifest",
 		"refs/gitstack/reviews/R2/patchsets/2", "refs/gitstack/reviews/R7/patchsets/2"} {
-		if want := gitOutT(t, cache, "rev-parse", ref); truth[ref] != want {
+		if want := gittest.Git(t, cache, "rev-parse", ref); truth[ref] != want {
 			t.Errorf("%s: truth %q, cache %q", ref, truth[ref], want)
 		}
 	}

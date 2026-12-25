@@ -27,14 +27,14 @@ func TestRaiseCountersPastPinsAndManifests(t *testing.T) {
 	tips := gittest.WriteCommits(t, bare,
 		gittest.Commit{Ref: "refs/heads/main", Message: "base", Files: map[string]string{"a.txt": "a\n"}},
 	)
-	git(t, bare, "update-ref", "refs/gitstack/reviews/R7/patchsets/1", tips[0])
+	gittest.Git(t, bare, "update-ref", "refs/gitstack/reviews/R7/patchsets/1", tips[0])
 	hash := exec.Command("git", "--git-dir", bare, "hash-object", "-w", "--stdin")
 	hash.Stdin = strings.NewReader(`{"branch":"feat","reviews":[{"review_id":"R9","tip_sha":"` + tips[0] + `"}]}`)
 	manifest, err := hash.Output()
 	if err != nil {
 		t.Fatal(err)
 	}
-	git(t, bare, "update-ref", "refs/gitstack/branches/feat/manifest", strings.TrimSpace(string(manifest)))
+	gittest.Git(t, bare, "update-ref", "refs/gitstack/branches/feat/manifest", strings.TrimSpace(string(manifest)))
 	storeOnCore(t, bare)
 
 	s := New(root)

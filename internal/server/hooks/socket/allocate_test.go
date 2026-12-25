@@ -911,7 +911,7 @@ func TestValidateReviewPushWritesNothing(t *testing.T) {
 		Resolves: []string{threadID},
 	}
 	blob := tr.hashManifestBlob(m)
-	before := gitBareForHookTest(t, tr.bare, "for-each-ref", "--format=%(refname) %(objectname)")
+	before := gittest.Git(t, tr.bare, "for-each-ref", "--format=%(refname) %(objectname)")
 
 	err := ValidateReviewPush(context.Background(), storetest.MustOpen(t, tr.bare), tr.bare, Batch{
 		Branch:   &Update{Old: zeroSHA, New: b, Ref: "refs/heads/feature"},
@@ -922,7 +922,7 @@ func TestValidateReviewPushWritesNothing(t *testing.T) {
 		t.Fatalf("ValidateReviewPush: %v", err)
 	}
 
-	if after := gitBareForHookTest(t, tr.bare, "for-each-ref", "--format=%(refname) %(objectname)"); after != before {
+	if after := gittest.Git(t, tr.bare, "for-each-ref", "--format=%(refname) %(objectname)"); after != before {
 		t.Errorf("pre-receive changed the ref namespace:\nbefore:\n%s\nafter:\n%s", before, after)
 	}
 	for _, id := range []string{"R1", "R2"} {

@@ -262,7 +262,7 @@ func TestSkipPushThenLand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("land after skip-push: %v", err)
 	}
-	if got := gitOutT(t, coreDir(t, bare), "show", res.NewBaseSHA+":c.txt"); got != "c" {
+	if got := gittest.Git(t, coreDir(t, bare), "show", res.NewBaseSHA+":c.txt"); got != "c" {
 		t.Errorf("landed c.txt = %q; want the manifest's content", got)
 	}
 }
@@ -354,7 +354,7 @@ func TestSkipPushOverAPrunedTip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("land after the push: %v", err)
 	}
-	if got := gitOutT(t, coreDir(t, bare), "show", res.NewBaseSHA+":c.txt"); got != "c" {
+	if got := gittest.Git(t, coreDir(t, bare), "show", res.NewBaseSHA+":c.txt"); got != "c" {
 		t.Errorf("landed c.txt = %q", got)
 	}
 }

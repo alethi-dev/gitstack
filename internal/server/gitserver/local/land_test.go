@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -116,15 +115,6 @@ func (f *fakeCallbacks) ResolveIdentity(_ context.Context, ulid string) (gitserv
 	return f.identity, nil
 }
 
-func gitOutT(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
-}
-
 // landRepo is acme/site with main carrying a policy file,
 // and a one-review stack R1 on feat adding a file, in the truth of the
 // test's storage core; bare is its workbench (storeOnCore).
@@ -153,7 +143,7 @@ func landRepoWith(t *testing.T, mainFiles map[string]string) (root, bare, base, 
 	)
 	base, tip = shas[0], shas[1]
 	ctx := context.Background()
-	tree := gitOutT(t, bare, "rev-parse", tip+"^{tree}")
+	tree := gittest.Git(t, bare, "rev-parse", tip+"^{tree}")
 	if _, err := storetest.SaveReview(ctx, bare, &store.Review{
 		ReviewID: "R1", Repo: "acme/site", BranchName: "feat", BaseBranch: "main", PositionInStack: 1,
 		AuthorULID: "01HAAAAAAAAAAAAAAAAAAAAAAA", Status: store.StatusOpen, DefaultMergeKind: store.MergeKindSquash,
@@ -181,7 +171,7 @@ func TestLandAsksTheAppAtEachStage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Landed) != 1 || res.Landed[0].ReviewID != "R1" || res.NewBaseSHA != gitOutT(t, coreDir(t, bare), "rev-parse", "refs/heads/main") {
+	if len(res.Landed) != 1 || res.Landed[0].ReviewID != "R1" || res.NewBaseSHA != gittest.Git(t, coreDir(t, bare), "rev-parse", "refs/heads/main") {
 		t.Fatalf("result = %+v", res)
 	}
 	var stages []gitserver.LandStage
@@ -294,7 +284,7 @@ func TestLandRefusalAtEachStage(t *testing.T) {
 			if !errors.As(err, &se) || se.Status != 409 || se.Code != "no_lgtm" || se.Message != v.Message || se.Details["review_id"] != "R1" {
 				t.Fatalf("err = %v; want the verdict as a StackError", err)
 			}
-			if got := gitOutT(t, coreDir(t, bare), "rev-parse", "refs/heads/main"); got != base {
+			if got := gittest.Git(t, coreDir(t, bare), "rev-parse", "refs/heads/main"); got != base {
 				t.Errorf("main moved to %s", got)
 			}
 			if r, _, _ := storetest.LoadReview(context.Background(), bare, "R1"); r.Status != store.StatusOpen {
@@ -315,7 +305,7 @@ func TestLandWithoutCallbacksFailsClosed(t *testing.T) {
 	if !errors.As(err, &se) || se.Status != 500 || se.Code != "approve_land" {
 		t.Fatalf("err = %v; want a 500 approve_land", err)
 	}
-	if got := gitOutT(t, coreDir(t, bare), "rev-parse", "refs/heads/main"); got != base {
+	if got := gittest.Git(t, coreDir(t, bare), "rev-parse", "refs/heads/main"); got != base {
 		t.Errorf("main moved to %s", got)
 	}
 }
@@ -349,7 +339,7 @@ func TestLandRefusesMergeKind(t *testing.T) {
 			t.Errorf("message %q does not mention %q", se.Message, want)
 		}
 	}
-	if got := gitOutT(t, coreDir(t, bare), "rev-parse", "refs/heads/main"); got != base {
+	if got := gittest.Git(t, coreDir(t, bare), "rev-parse", "refs/heads/main"); got != base {
 		t.Errorf("main moved to %s; want %s", got, base)
 	}
 	wantStillOpen(t, bare)
@@ -371,10 +361,10 @@ func TestLandStoredMergeKindLandsAsSquash(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := coreDir(t, bare)
-	if parents := gitOutT(t, dir, "rev-list", "--parents", "-n", "1", res.NewBaseSHA); parents != res.NewBaseSHA+" "+base {
+	if parents := gittest.Git(t, dir, "rev-list", "--parents", "-n", "1", res.NewBaseSHA); parents != res.NewBaseSHA+" "+base {
 		t.Errorf("landed commit parents = %q; want one parent, %s", parents, base)
 	}
-	if got, want := gitOutT(t, dir, "rev-parse", res.NewBaseSHA+"^{tree}"), gitOutT(t, dir, "rev-parse", tip+"^{tree}"); got != want {
+	if got, want := gittest.Git(t, dir, "rev-parse", res.NewBaseSHA+"^{tree}"), gittest.Git(t, dir, "rev-parse", tip+"^{tree}"); got != want {
 		t.Errorf("landed tree %s; want the review's %s", got, want)
 	}
 	rec, _, err := storetest.LoadReview(ctx, bare, "R1")
@@ -438,7 +428,7 @@ func TestLandKeepsBranchWithUncoveredCommits(t *testing.T) {
 	if res.BranchDeleted || res.BranchKept != "it has commits no review covers" {
 		t.Fatalf("deleted %v kept %q", res.BranchDeleted, res.BranchKept)
 	}
-	if got := gitOutT(t, coreDir(t, bare), "rev-parse", "refs/heads/feat"); got != extra {
+	if got := gittest.Git(t, coreDir(t, bare), "rev-parse", "refs/heads/feat"); got != extra {
 		t.Errorf("feat = %s; want %s", got, extra)
 	}
 }
@@ -453,7 +443,7 @@ func TestLandKeepsBranchByDefault(t *testing.T) {
 	if res.BranchDeleted || res.BranchKept != "" {
 		t.Fatalf("deleted %v kept %q", res.BranchDeleted, res.BranchKept)
 	}
-	if got := gitOutT(t, coreDir(t, bare), "rev-parse", "refs/heads/feat"); got != tip {
+	if got := gittest.Git(t, coreDir(t, bare), "rev-parse", "refs/heads/feat"); got != tip {
 		t.Errorf("feat = %s; want %s", got, tip)
 	}
 }
@@ -508,10 +498,10 @@ func TestLandAuthoredByTheReviewAuthor(t *testing.T) {
 			if _, err := NewStacks(root, StacksConfig{}, &fakeCallbacks{identities: tc.known}).Land(context.Background(), req); err != nil {
 				t.Fatal(err)
 			}
-			if got := gitOutT(t, coreDir(t, bare), "log", "-1", "--format=%an <%ae>", "refs/heads/main"); got != tc.want {
+			if got := gittest.Git(t, coreDir(t, bare), "log", "-1", "--format=%an <%ae>", "refs/heads/main"); got != tc.want {
 				t.Errorf("land author = %q; want %q", got, tc.want)
 			}
-			if got := gitOutT(t, coreDir(t, bare), "log", "-1", "--format=%cn <%ce>", "refs/heads/main"); got != "gitstack-server <server@gitstack>" {
+			if got := gittest.Git(t, coreDir(t, bare), "log", "-1", "--format=%cn <%ce>", "refs/heads/main"); got != "gitstack-server <server@gitstack>" {
 				t.Errorf("land committer = %q; want the server", got)
 			}
 		})
@@ -550,7 +540,7 @@ func TestLandNamesTheCommitsItAuthored(t *testing.T) {
 			if _, err := NewStacks(root, StacksConfig{}, cb).Land(context.Background(), req); err != nil {
 				t.Fatal(err)
 			}
-			tip := gitOutT(t, coreDir(t, bare), "rev-parse", "refs/heads/main")
+			tip := gittest.Git(t, coreDir(t, bare), "rev-parse", "refs/heads/main")
 			var named []gitserver.ServerCommit
 			sawMoves := false
 			for _, ev := range cb.waitForSize(t) {
@@ -580,9 +570,9 @@ func TestLandNamesTheCommitsItAuthored(t *testing.T) {
 // git process.
 func TestTouchesOwnerControlledMatchesGitDiff(t *testing.T) {
 	work := t.TempDir()
-	gitOutT(t, work, "init", "--initial-branch=main")
-	gitOutT(t, work, "config", "user.name", "T")
-	gitOutT(t, work, "config", "user.email", "t@example.com")
+	gittest.Git(t, work, "init", "--initial-branch=main")
+	gittest.Git(t, work, "config", "user.name", "T")
+	gittest.Git(t, work, "config", "user.email", "t@example.com")
 	write := func(path, body string) {
 		t.Helper()
 		full := filepath.Join(work, path)
@@ -595,9 +585,9 @@ func TestTouchesOwnerControlledMatchesGitDiff(t *testing.T) {
 	}
 	commit := func(msg string) string {
 		t.Helper()
-		gitOutT(t, work, "add", "-A")
-		gitOutT(t, work, "commit", "-q", "--allow-empty", "-m", msg)
-		return gitOutT(t, work, "rev-parse", "HEAD")
+		gittest.Git(t, work, "add", "-A")
+		gittest.Git(t, work, "commit", "-q", "--allow-empty", "-m", msg)
+		return gittest.Git(t, work, "rev-parse", "HEAD")
 	}
 	write("a.txt", "a\n")
 	write(reviewpolicy.LegacyOwnersPath, "owners = []\n")
@@ -609,7 +599,7 @@ func TestTouchesOwnerControlledMatchesGitDiff(t *testing.T) {
 	laneFiles := reviewpolicy.LaneOwnerControlledFiles([]byte(policyBody))
 	variant := func(name string, change func()) (string, string) {
 		t.Helper()
-		gitOutT(t, work, "checkout", "-q", "-B", name, base)
+		gittest.Git(t, work, "checkout", "-q", "-B", name, base)
 		change()
 		return name, commit(name)
 	}
@@ -618,7 +608,7 @@ func TestTouchesOwnerControlledMatchesGitDiff(t *testing.T) {
 	add(variant("plain-file", func() { write("a.txt", "b\n") }))
 	add(variant("legacy-owners-edit", func() { write(reviewpolicy.LegacyOwnersPath, "owners = [\"x\"]\n") }))
 	add(variant("policy-edit", func() { write(reviewpolicy.PolicyPath, "[issues]\nrequire_fixes = true\n") }))
-	add(variant("policy-delete", func() { gitOutT(t, work, "rm", "-q", reviewpolicy.PolicyPath) }))
+	add(variant("policy-delete", func() { gittest.Git(t, work, "rm", "-q", reviewpolicy.PolicyPath) }))
 	add(variant("checks-add", func() { write(".gitstack/checks.toml", "enabled = false\n") }))
 	add(variant("script-add", func() { write(policyscript.Path, "def review(r):\n    return []\n") }))
 	add(variant("policy-chmod", func() {
@@ -626,7 +616,7 @@ func TestTouchesOwnerControlledMatchesGitDiff(t *testing.T) {
 			t.Fatal(err)
 		}
 	}))
-	add(variant("policy-rename", func() { gitOutT(t, work, "mv", reviewpolicy.PolicyPath, "policy.bak") }))
+	add(variant("policy-rename", func() { gittest.Git(t, work, "mv", reviewpolicy.PolicyPath, "policy.bak") }))
 	add(variant("checks-dir", func() { write(".gitstack/checks.toml/inner", "x\n") }))
 	add(variant("nothing", func() {}))
 	add(variant("workflow-add", func() { write(".github/workflows/ci.yml", "on: push\n") }))
@@ -638,7 +628,7 @@ func TestTouchesOwnerControlledMatchesGitDiff(t *testing.T) {
 	add(variant("pipeline-buildkite-root", func() { write("buildkite.yml", "steps: []\n") }))
 	add(variant("pipeline-buildkite-folder", func() { write("buildkite/pipeline.json", "{}\n") }))
 	add(variant("buildkite-other", func() { write("buildkite/other.sh", "echo\n") }))
-	gitOutT(t, work, "checkout", "-q", "main")
+	gittest.Git(t, work, "checkout", "-q", "main")
 
 	ctx := context.Background()
 	bare := filepath.Join(work, ".git")

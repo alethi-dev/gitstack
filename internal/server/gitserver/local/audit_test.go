@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
@@ -63,7 +64,7 @@ func TestReviewAuditDrift(t *testing.T) {
 	if err := store.WritePatchsetPin(ctx, fx.Bare, "R6", 1, stray.Patchsets[0].TipSHA); err != nil {
 		t.Fatal(err)
 	}
-	git(t, fx.Bare, "update-ref", "refs/heads/fresh", fx.Commits["main"])
+	gittest.Git(t, fx.Bare, "update-ref", "refs/heads/fresh", fx.Commits["main"])
 	sendToCore(t, fx.Bare, "refs/gitstack/reviews/R6/patchsets/1", "refs/heads/fresh")
 	for id, branch := range map[string]string{"R7": "stack", "R8": "fresh"} {
 		carved := *stray
@@ -82,8 +83,8 @@ func TestReviewAuditDrift(t *testing.T) {
 	onCore(t).Git(t, repoIDOf(fx.Bare), nil, "update-ref", "-d", "refs/gitstack/reviews/R2/patchsets/1")
 	// Pins with no record: R40's names nothing; R41's is a review the owed
 	// manifest of landed-top lists, whose catch-up writes its record.
-	git(t, fx.Bare, "update-ref", "refs/gitstack/reviews/R40/patchsets/1", fx.Commits["c0"])
-	git(t, fx.Bare, "update-ref", "refs/gitstack/reviews/R41/patchsets/1", fx.Commits["c5"])
+	gittest.Git(t, fx.Bare, "update-ref", "refs/gitstack/reviews/R40/patchsets/1", fx.Commits["c0"])
+	gittest.Git(t, fx.Bare, "update-ref", "refs/gitstack/reviews/R41/patchsets/1", fx.Commits["c5"])
 	sendToCore(t, fx.Bare, "refs/gitstack/reviews/R40/patchsets/1", "refs/gitstack/reviews/R41/patchsets/1")
 	// stack's manifest lists a review nobody has a record of, and is
 	// recorded; solo's lists R3 at a tip its records never had, and is
@@ -145,7 +146,7 @@ func writeTestManifest(t *testing.T, bare string, m *manifest.Manifest) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	git(t, bare, "update-ref", ref, blob)
+	gittest.Git(t, bare, "update-ref", ref, blob)
 }
 
 // TestPruneInvalidDeletesPinsPastTheDeleteCap: the prune deletes every pin
@@ -169,7 +170,7 @@ func TestPruneInvalidDeletesPinsPastTheDeleteCap(t *testing.T) {
 	var pinRefs []string
 	for n := 1; n <= pins; n++ {
 		ref := fmt.Sprintf("refs/gitstack/reviews/R9/patchsets/%d", n)
-		git(t, fx.Bare, "update-ref", ref, fx.Commits["c1"])
+		gittest.Git(t, fx.Bare, "update-ref", ref, fx.Commits["c1"])
 		pinRefs = append(pinRefs, ref)
 	}
 	sendToCore(t, fx.Bare, pinRefs...)
@@ -181,7 +182,7 @@ func TestPruneInvalidDeletesPinsPastTheDeleteCap(t *testing.T) {
 	if !rep.Changed || len(rep.Prune.Refs) != pins || strings.Join(rep.Prune.Records, ",") != "R9" {
 		t.Fatalf("prune = %+v; want R9 and its %d pins", rep.Prune, pins)
 	}
-	if left := gitOutT(t, coreDir(t, fx.Bare), "for-each-ref", "refs/gitstack/reviews/R9/"); left != "" {
+	if left := gittest.Git(t, coreDir(t, fx.Bare), "for-each-ref", "refs/gitstack/reviews/R9/"); left != "" {
 		t.Errorf("pins left after the prune:\n%s", left)
 	}
 }

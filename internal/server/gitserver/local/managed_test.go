@@ -32,7 +32,7 @@ func TestLandIntoGitHubManagedBranchRefused(t *testing.T) {
 		gittest.Commit{Ref: "refs/heads/hotfix", Parent: ":2", Message: "fix", Files: map[string]string{"f.txt": "f\n"}},
 	)
 	prod, tip := shas[1], shas[2]
-	tree := gitOutT(t, bare, "rev-parse", tip+"^{tree}")
+	tree := gittest.Git(t, bare, "rev-parse", tip+"^{tree}")
 	if _, err := storetest.SaveReview(context.Background(), bare, &store.Review{
 		ReviewID: "R1", Repo: "acme/site", BranchName: "hotfix", BaseBranch: "production", PositionInStack: 1,
 		AuthorULID: "01HAAAAAAAAAAAAAAAAAAAAAAA", Status: store.StatusOpen, DefaultMergeKind: store.MergeKindSquash,
@@ -51,7 +51,7 @@ func TestLandIntoGitHubManagedBranchRefused(t *testing.T) {
 	if !errors.As(err, &se) || se.Code != "base_github_managed" {
 		t.Fatalf("land err = %v; want base_github_managed", err)
 	}
-	if got := gitOutT(t, coreDir(t, bare), "rev-parse", "refs/heads/production"); got != prod {
+	if got := gittest.Git(t, coreDir(t, bare), "rev-parse", "refs/heads/production"); got != prod {
 		t.Fatalf("production moved to %s", got)
 	}
 }
@@ -65,8 +65,8 @@ func TestGitHubManagedPruneAndFollowDelete(t *testing.T) {
 		Ref: "refs/heads/main", Parent: "refs/heads/main",
 		Files: map[string]string{reviewpolicy.PolicyPath: "[mirror]\ngithub_managed = [\"production\"]\n"}, Message: "policy",
 	})
-	git(t, f.bare, "update-ref", "refs/heads/production", f.base)
-	git(t, f.bare, "push", f.gh, f.base+":refs/heads/production")
+	gittest.Git(t, f.bare, "update-ref", "refs/heads/production", f.base)
+	gittest.Git(t, f.bare, "push", f.gh, f.base+":refs/heads/production")
 	sendToCore(t, f.bare, "refs/heads/main", "refs/heads/production")
 
 	prune, err := f.srv.PruneMerged(ctx, gitserver.PruneRequest{Repo: devRepo, BaseBranch: "main", DryRun: true})

@@ -35,7 +35,7 @@ func newMirroredLand(t *testing.T) mirroredLand {
 	if out, err := exec.Command("git", "init", "--bare", "--initial-branch=main", gh).CombinedOutput(); err != nil {
 		t.Fatalf("init: %v\n%s", err, out)
 	}
-	gitOutT(t, bare, "push", gh, "refs/heads/main:refs/heads/main")
+	gittest.Git(t, bare, "push", gh, "refs/heads/main:refs/heads/main")
 	cb := &fakeCallbacks{mirror: gitserver.LandMirror{Remote: gh, Known: base}}
 	return mirroredLand{root: root, bare: bare, gh: gh, base: base, tip: tip, cb: cb}
 }
@@ -103,11 +103,11 @@ func TestLandCatchesUpWithGitHubFirst(t *testing.T) {
 	if res.NewBaseSHA != newMain {
 		t.Fatalf("new base %s; main is %s", res.NewBaseSHA, newMain)
 	}
-	if parent := gitOutT(t, coreDir(t, m.bare), "rev-parse", newMain+"^"); parent != cms {
+	if parent := gittest.Git(t, coreDir(t, m.bare), "rev-parse", newMain+"^"); parent != cms {
 		t.Fatalf("landed on %s; want on GitHub's %s", parent, cms)
 	}
 	for _, f := range []string{"cms.txt", "f.txt", "m.txt"} {
-		gitOutT(t, coreDir(t, m.bare), "cat-file", "-e", newMain+":"+f)
+		gittest.Git(t, coreDir(t, m.bare), "cat-file", "-e", newMain+":"+f)
 	}
 	lands := branchMoves(m.cb, gitserver.CauseLand)
 	if len(lands) != 1 || lands[0][0].Branch != "main" || lands[0][0].Old != cms || lands[0][0].New != newMain {
@@ -206,7 +206,7 @@ func TestLandGitHubBehind(t *testing.T) {
 		if _, err := m.land(t); err != nil {
 			t.Fatal(err)
 		}
-		if parent := gitOutT(t, coreDir(t, m.bare), "rev-parse", "refs/heads/main^"); parent != pending {
+		if parent := gittest.Git(t, coreDir(t, m.bare), "rev-parse", "refs/heads/main^"); parent != pending {
 			t.Errorf("landed on %s; want on %s", parent, pending)
 		}
 	})
@@ -254,7 +254,7 @@ func TestLandWithoutGitHubLandsAsBefore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if parent := gitOutT(t, coreDir(t, m.bare), "rev-parse", res.NewBaseSHA+"^"); parent != m.base {
+			if parent := gittest.Git(t, coreDir(t, m.bare), "rev-parse", res.NewBaseSHA+"^"); parent != m.base {
 				t.Errorf("landed on %s; want on GitStack's own main %s", parent, m.base)
 			}
 			lands := branchMoves(m.cb, gitserver.CauseLand)
@@ -341,7 +341,7 @@ func TestLandRetriesWhenGitHubMovesDuringPush(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if parent := gitOutT(t, coreDir(t, m.bare), "rev-parse", res.NewBaseSHA+"^"); parent != moved {
+	if parent := gittest.Git(t, coreDir(t, m.bare), "rev-parse", res.NewBaseSHA+"^"); parent != moved {
 		t.Fatalf("landed on %s; want on the commit GitHub got mid-land, %s", parent, moved)
 	}
 	if got := tipOf(t, m.gh, "refs/heads/main"); got != res.NewBaseSHA {

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 	"github.com/alethi-dev/gitstack/internal/server/config"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
@@ -74,9 +75,9 @@ func applyUpdateRefs(t *testing.T, bare string, updates []Update) {
 	t.Helper()
 	for _, u := range updates {
 		if u.New == zeroSHA {
-			gitBareForHookTest(t, bare, "update-ref", "-d", u.Ref)
+			gittest.Git(t, bare, "update-ref", "-d", u.Ref)
 		} else {
-			gitBareForHookTest(t, bare, "update-ref", u.Ref, u.New)
+			gittest.Git(t, bare, "update-ref", u.Ref, u.New)
 		}
 	}
 }
@@ -226,7 +227,7 @@ func TestRewriteManifestRefClassifiesDiskCASRefusal(t *testing.T) {
 	if !errors.Is(err, ErrManifestContention) {
 		t.Fatalf("RewriteManifestRef with stale expectedOld = %v, want ErrManifestContention", err)
 	}
-	if got := gitBareForHookTest(t, tr.bare, "rev-parse", mRef); got != blob2 {
+	if got := gittest.Git(t, tr.bare, "rev-parse", mRef); got != blob2 {
 		t.Errorf("on-disk manifest ref = %s after refused rewrite, want %s (untouched)", got, blob2)
 	}
 
@@ -236,7 +237,7 @@ func TestRewriteManifestRefClassifiesDiskCASRefusal(t *testing.T) {
 	if !errors.Is(err, ErrManifestContention) {
 		t.Fatalf("RewriteManifestRef with empty expectedOld over existing ref = %v, want ErrManifestContention", err)
 	}
-	if got := gitBareForHookTest(t, tr.bare, "rev-parse", mRef); got != blob2 {
+	if got := gittest.Git(t, tr.bare, "rev-parse", mRef); got != blob2 {
 		t.Errorf("on-disk manifest ref = %s after refused creation, want %s (untouched)", got, blob2)
 	}
 
@@ -244,7 +245,7 @@ func TestRewriteManifestRefClassifiesDiskCASRefusal(t *testing.T) {
 	if err := RewriteManifestRef(ctx, storetest.MustOpen(t, tr.bare), tr.bare, "feature", blob3, blob2); err != nil {
 		t.Fatalf("retry with re-read expectedOld: %v", err)
 	}
-	if got := gitBareForHookTest(t, tr.bare, "rev-parse", mRef); got != blob3 {
+	if got := gittest.Git(t, tr.bare, "rev-parse", mRef); got != blob3 {
 		t.Errorf("on-disk manifest ref = %s after retry, want %s", got, blob3)
 	}
 }
@@ -293,7 +294,7 @@ func TestRewriteManifestRefDoesNotClassifyLockContention(t *testing.T) {
 	if errors.Is(err, ErrManifestContention) {
 		t.Fatalf("lock-contention error = %v; must NOT classify as ErrManifestContention", err)
 	}
-	if got := gitBareForHookTest(t, tr.bare, "rev-parse", mRef); got != blob1 {
+	if got := gittest.Git(t, tr.bare, "rev-parse", mRef); got != blob1 {
 		t.Errorf("on-disk manifest ref = %s, want %s (unmoved)", got, blob1)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
 )
@@ -135,7 +136,7 @@ func TestLowDisk(t *testing.T) {
 func TestRepairRestoreBase(t *testing.T) {
 	f := newMirrorFixture(t)
 	ctx := context.Background()
-	git(t, f.bare, "update-ref", "refs/heads/main", f.c2)
+	gittest.Git(t, f.bare, "update-ref", "refs/heads/main", f.c2)
 	sendToCore(t, f.bare, "refs/heads/main")
 	restore := func(sha string) (gitserver.RepairReport, error) {
 		return f.srv.Repair(ctx, gitserver.RepairRequest{Repo: devRepo, Kind: gitserver.RepairRestoreBase, BaseBranch: "main", SHA: sha})

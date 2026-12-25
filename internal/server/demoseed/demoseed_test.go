@@ -3,9 +3,9 @@ package demoseed_test
 import (
 	"context"
 	"os/exec"
-	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/server/db/dbtest"
 	"github.com/alethi-dev/gitstack/internal/server/demoseed"
 	"github.com/alethi-dev/gitstack/internal/server/githubinbound"
@@ -80,7 +80,7 @@ func TestSeedMaterializesStack(t *testing.T) {
 
 	// Feature branch ref must exist and point at a real commit.
 	branchRef := "refs/heads/" + demoseed.Branch
-	tipSHA := gitRevParse(t, bare, branchRef)
+	tipSHA := gittest.Git(t, bare, "rev-parse", branchRef)
 	if len(tipSHA) != 40 {
 		t.Errorf("branch tip SHA %q is not 40 chars", tipSHA)
 	}
@@ -189,7 +189,7 @@ func TestSeedMaterializesPullRequest(t *testing.T) {
 	}
 
 	// The gh-pr/7 branch ref must exist.
-	branchTip := gitRevParse(t, bare, "refs/heads/gh-pr/7")
+	branchTip := gittest.Git(t, bare, "rev-parse", "refs/heads/gh-pr/7")
 	if len(branchTip) != 40 {
 		t.Errorf("gh-pr/7 tip %q is not a 40-char SHA", branchTip)
 	}
@@ -444,17 +444,6 @@ func countThreads(agg *aggregate.Aggregate) (resolved, unresolved int) {
 		}
 	}
 	return
-}
-
-// gitRevParse runs `git --git-dir <bare> rev-parse <ref>` and returns the
-// trimmed SHA. Fatals the test on error.
-func gitRevParse(t *testing.T, bare, ref string) string {
-	t.Helper()
-	out, err := exec.Command("git", "--git-dir", bare, "rev-parse", ref).Output()
-	if err != nil {
-		t.Fatalf("git rev-parse %s: %v", ref, err)
-	}
-	return strings.TrimSpace(string(out))
 }
 
 // demoBare is where a test reads the demo repo: its cache under the

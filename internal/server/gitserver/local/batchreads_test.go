@@ -54,7 +54,7 @@ func newLinearStack(t *testing.T, n int) *linearStack {
 			ReviewID: id, Repo: "acme/" + name, BranchName: "feat", BaseBranch: "main", PositionInStack: i,
 			AuthorULID: catchUpPusher, Title: "review " + id, Status: store.StatusOpen, DefaultMergeKind: store.MergeKindSquash,
 			CreatedAt: "2026-10-21T00:00:00Z",
-			Patchsets: []store.Patchset{{Num: 1, Kind: store.PatchsetKindInitial, TipSHA: shas[i], TipTreeSHA: gitOutT(t, bare, "rev-parse", shas[i]+"^{tree}"),
+			Patchsets: []store.Patchset{{Num: 1, Kind: store.PatchsetKindInitial, TipSHA: shas[i], TipTreeSHA: gittest.Git(t, bare, "rev-parse", shas[i]+"^{tree}"),
 				BaseSHA: shas[i-1], CommitSHAs: []string{shas[i]}, BranchPushID: "P1", CreatedAt: "2026-10-21T00:00:00Z", PushedByULID: catchUpPusher}},
 		}, ""); err != nil {
 			t.Fatal(err)

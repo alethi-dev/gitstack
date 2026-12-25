@@ -68,7 +68,7 @@ func newUnitStack(t *testing.T) *unitStack {
 			ReviewID: id, Repo: "acme/site", BranchName: "feat", BaseBranch: "main", PositionInStack: i + 1,
 			AuthorULID: catchUpPusher, Title: "review " + id, Status: store.StatusOpen, DefaultMergeKind: store.MergeKindSquash,
 			CreatedAt: "2026-10-21T00:00:00Z",
-			Patchsets: []store.Patchset{{Num: 1, Kind: store.PatchsetKindInitial, TipSHA: sl.tip, TipTreeSHA: gitOutT(t, bare, "rev-parse", sl.tip+"^{tree}"),
+			Patchsets: []store.Patchset{{Num: 1, Kind: store.PatchsetKindInitial, TipSHA: sl.tip, TipTreeSHA: gittest.Git(t, bare, "rev-parse", sl.tip+"^{tree}"),
 				BaseSHA: sl.base, CommitSHAs: sl.commits, BranchPushID: "P1", CreatedAt: "2026-10-21T00:00:00Z", PushedByULID: catchUpPusher}},
 		}, ""); err != nil {
 			t.Fatal(err)
@@ -270,7 +270,7 @@ func TestLandApplyIsOneUnitAndRecovers(t *testing.T) {
 	if err == nil {
 		t.Fatal("land went through a failing save")
 	}
-	if main := gitOutT(t, s.dir(t), "rev-parse", "refs/heads/main"); main == s.main {
+	if main := gittest.Git(t, s.dir(t), "rev-parse", "refs/heads/main"); main == s.main {
 		t.Fatal("the base did not move; the failure was not after the land's linearization point")
 	}
 	checkUnchanged(t, before, s.records(t))
@@ -290,7 +290,7 @@ func TestLandApplyIsOneUnitAndRecovers(t *testing.T) {
 	if len(r3.Patchsets) != 2 || r3.PositionInStack != 1 || r3.Patchsets[1].Kind != store.PatchsetKindRebase {
 		t.Errorf("R3 after recovery = %+v; want restacked to the bottom", r3)
 	}
-	if pin := gitOutT(t, s.dir(t), "rev-parse", "refs/gitstack/reviews/R3/patchsets/2"); len(r3.Patchsets) == 2 && pin != r3.Patchsets[1].TipSHA {
+	if pin := gittest.Git(t, s.dir(t), "rev-parse", "refs/gitstack/reviews/R3/patchsets/2"); len(r3.Patchsets) == 2 && pin != r3.Patchsets[1].TipSHA {
 		t.Errorf("R3's pin %s; want its new tip %s", pin, r3.Patchsets[1].TipSHA)
 	}
 	if ids, err := storetest.LandJournals(ctx, s.bare); err != nil || len(ids) != 0 {

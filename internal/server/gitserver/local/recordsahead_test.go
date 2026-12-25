@@ -25,7 +25,7 @@ func serverMovedTop(t *testing.T, s *unitStack) string {
 	tip := gittest.WriteCommits(t, s.bare, gittest.Commit{Parent: s.c2, Message: "three, rebased", Files: map[string]string{"d.txt": "d\n"}})[0]
 	if err := storetest.Mutate(ctx, s.bare, "R3", func(r *store.Review) error {
 		r.Patchsets = append(r.Patchsets, store.Patchset{Num: 2, Kind: store.PatchsetKindRebase, TipSHA: tip,
-			TipTreeSHA: gitOutT(t, s.bare, "rev-parse", tip+"^{tree}"), BaseSHA: s.c2, CommitSHAs: []string{tip}, OldTipSHA: s.c3,
+			TipTreeSHA: gittest.Git(t, s.bare, "rev-parse", tip+"^{tree}"), BaseSHA: s.c2, CommitSHAs: []string{tip}, OldTipSHA: s.c3,
 			Predecessor: "R3/1", BranchPushID: "server-rebase-R3", CreatedAt: "2026-10-21T00:00:00Z", PushedByULID: catchUpPusher})
 		return nil
 	}); err != nil {

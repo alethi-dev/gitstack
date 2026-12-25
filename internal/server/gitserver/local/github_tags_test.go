@@ -20,10 +20,10 @@ func TestPullTags(t *testing.T) {
 	rel := gittest.WriteCommits(t, f.gh, gittest.Commit{
 		Ref: "refs/heads/release", Parent: f.base, Files: map[string]string{"r": "r\n"}, Message: "release",
 	})[0]
-	git(t, f.gh, "-c", "user.name=t", "-c", "user.email=t@example.com", "tag", "-a", "v1.0.0", "-m", "v1.0.0", rel)
+	gittest.Git(t, f.gh, "-c", "user.name=t", "-c", "user.email=t@example.com", "tag", "-a", "v1.0.0", "-m", "v1.0.0", rel)
 	annotated := tipOf(t, f.gh, "refs/tags/v1.0.0")
-	git(t, f.gh, "update-ref", "refs/tags/v0.9.0", rel)
-	git(t, f.bare, "update-ref", "refs/tags/v0.9.0", f.base)
+	gittest.Git(t, f.gh, "update-ref", "refs/tags/v0.9.0", rel)
+	gittest.Git(t, f.bare, "update-ref", "refs/tags/v0.9.0", f.base)
 	sendToCore(t, f.bare, "refs/tags/v0.9.0")
 
 	acts, err := f.srv.PullTags(ctx, gitserver.PullTagsRequest{Repo: devRepo})

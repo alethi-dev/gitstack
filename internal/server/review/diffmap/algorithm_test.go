@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alethi-dev/gitstack/internal/gittest"
 )
 
 type fakeGitOps struct {
@@ -152,15 +154,6 @@ func (e *execGitOpsTest) DiffFile(_ context.Context, oldT, newT, oldPath, newPat
 		oldT, newT, "--", oldPath, newPath).Output()
 }
 
-func revParse(t *testing.T, bare, rev string) string {
-	t.Helper()
-	out, err := exec.Command("git", "--git-dir", bare, "rev-parse", rev).Output()
-	if err != nil {
-		t.Fatalf("rev-parse %s: %v", rev, err)
-	}
-	return strings.TrimSpace(string(out))
-}
-
 // TestMapAgainstFixture runs the position-mapping algorithm against a synthetic
 // 3-patchset bare repo. ps1 has auth.go with 60 lines; ps2 inserts a 3-line
 // header (shifting later lines by +3) and modifies lines 30–35; ps3 renames
@@ -169,9 +162,9 @@ func revParse(t *testing.T, bare, rev string) string {
 func TestMapAgainstFixture(t *testing.T) {
 	bare := filepath.Join(t.TempDir(), "bare.git")
 	ps1, ps2, ps3 := buildPositionMappingFixture(t, bare)
-	t1 := revParse(t, bare, ps1+"^{tree}")
-	t2 := revParse(t, bare, ps2+"^{tree}")
-	t3 := revParse(t, bare, ps3+"^{tree}")
+	t1 := gittest.Git(t, bare, "rev-parse", ps1+"^{tree}")
+	t2 := gittest.Git(t, bare, "rev-parse", ps2+"^{tree}")
+	t3 := gittest.Git(t, bare, "rev-parse", ps3+"^{tree}")
 
 	g := &execGitOpsTest{bare: bare}
 	cases := []struct {

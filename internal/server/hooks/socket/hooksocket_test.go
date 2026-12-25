@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/server/config"
 	"github.com/alethi-dev/gitstack/internal/server/hooks/unixsock"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
@@ -100,7 +101,7 @@ func TestPostReceivePureBranchDeleteClearsDescription(t *testing.T) {
 		t.Fatal("pre-receive retired the description before git committed the delete")
 	}
 
-	gitBareForHookTest(t, tr.bare, "update-ref", "-d", "refs/heads/feature")
+	gittest.Git(t, tr.bare, "update-ref", "-d", "refs/heads/feature")
 	rec = httptest.NewRecorder()
 	srv.handlePostReceive(rec, httptest.NewRequest("POST", "/hooks/post-receive", bytes.NewReader(body)))
 	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
@@ -127,7 +128,7 @@ func TestPostReceiveBranchDeleteWaitsForRepoLock(t *testing.T) {
 	if err := storetest.SetBranchDescription(context.Background(), tr.bare, "feature", "stack overview", ""); err != nil {
 		t.Fatalf("set description: %v", err)
 	}
-	gitBareForHookTest(t, tr.bare, "update-ref", "-d", "refs/heads/feature")
+	gittest.Git(t, tr.bare, "update-ref", "-d", "refs/heads/feature")
 
 	srv := newServer(&config.Config{RepoRoot: t.TempDir()}, nil)
 	body, err := json.Marshal(withRepoEnv(Request{
@@ -226,7 +227,7 @@ func TestBaseBranchBootstrapAllowedOnlyForEmptyCreate(t *testing.T) {
 
 	batch.Branch.Old = zeroSHA
 	blob := hashBlobForHookTest(t, bare, []byte("{}"))
-	gitBareForHookTest(t, bare, "update-ref", "refs/gitstack/branches/feature/manifest", blob)
+	gittest.Git(t, bare, "update-ref", "refs/gitstack/branches/feature/manifest", blob)
 	if baseBranchBootstrapAllowed(context.Background(), repo, batch) {
 		t.Fatal("bootstrap was allowed after GitStack branch state existed")
 	}
@@ -304,15 +305,6 @@ func hashBlobForHookTest(t *testing.T, bare string, body []byte) string {
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("hash-object: %v\n%s", err, out)
-	}
-	return strings.TrimSpace(string(out))
-}
-
-func gitBareForHookTest(t *testing.T, bare string, args ...string) string {
-	t.Helper()
-	out, err := exec.Command("git", append([]string{"--git-dir", bare}, args...)...).CombinedOutput()
-	if err != nil {
-		t.Fatalf("git --git-dir %s %v: %v\n%s", bare, args, err, out)
 	}
 	return strings.TrimSpace(string(out))
 }

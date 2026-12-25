@@ -106,7 +106,7 @@ func WriteCommits(t testing.TB, gitDir string, commits ...Commit) []string {
 		fmt.Fprintf(&in, "commit %s\nmark :%d\nauthor %s %s\ncommitter %s %s\ndata %d\n%s", ref, i+1, ident, date, ident, date, len(msg), msg)
 		for _, p := range slices.Sorted(maps.Keys(c.Files)) {
 			body := c.Files[p]
-			fmt.Fprintf(&in, "M 100644 inline %s\ndata %d\n%s\n", quotePath(p), len(body), body)
+			fmt.Fprintf(&in, "M 100644 inline %s\ndata %d\n%s\n", QuotePath(p), len(body), body)
 		}
 		fmt.Fprintf(&in, "\nget-mark :%d\n", i+1)
 	}
@@ -140,8 +140,8 @@ func FastImport(t testing.TB, gitDir, stream string) string {
 // Parent.
 func Mark(n int) string { return ":" + strconv.Itoa(n) }
 
-// quotePath C-quotes a path for fast-import, so any byte is allowed.
-func quotePath(p string) string {
+// QuotePath C-quotes a path for a FastImport stream, so any byte is allowed.
+func QuotePath(p string) string {
 	r := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\t", `\t`)
 	return `"` + r.Replace(p) + `"`
 }

@@ -50,7 +50,7 @@ func (r *commitReviewRepo) dir() string {
 // the lands moved, so the next commits can sit on them.
 func (r *commitReviewRepo) catchUp() {
 	r.t.Helper()
-	gitOutT(r.t, r.bare, "fetch", "--quiet", "--no-tags", r.dir(), "+refs/heads/*:refs/heads/*")
+	gittest.Git(r.t, r.bare, "fetch", "--quiet", "--no-tags", r.dir(), "+refs/heads/*:refs/heads/*")
 }
 
 // push writes commits on top of parent ("" for a root) and points ref at
@@ -84,7 +84,7 @@ func (r *commitReviewRepo) review(id, branch, kind string, pos int, base string,
 		AuthorULID: "01HAAAAAAAAAAAAAAAAAAAAAAA", Status: store.StatusOpen, DefaultMergeKind: kind,
 		Title: id + " title", CreatedAt: "2026-05-27T00:00:00Z",
 		Patchsets: []store.Patchset{{Num: 1, Kind: "initial", TipSHA: tip,
-			TipTreeSHA: gitOutT(r.t, r.bare, "rev-parse", tip+"^{tree}"), BaseSHA: base,
+			TipTreeSHA: gittest.Git(r.t, r.bare, "rev-parse", tip+"^{tree}"), BaseSHA: base,
 			CommitSHAs: shas, CreatedAt: "2026-05-27T00:00:00Z"}},
 	}, ""); err != nil {
 		r.t.Fatal(err)
@@ -110,9 +110,9 @@ func (r *commitReviewRepo) pastMergeLand(id, tip string) string {
 	r.t.Helper()
 	r.catchUp()
 	base := r.main()
-	merge := gitOutT(r.t, r.bare, "-c", "user.name=Old Land", "-c", "user.email=old@land",
+	merge := gittest.Git(r.t, r.bare, "-c", "user.name=Old Land", "-c", "user.email=old@land",
 		"commit-tree", tip+"^{tree}", "-p", base, "-p", tip, "-m", "Merge "+id)
-	gitOutT(r.t, r.bare, "update-ref", "refs/heads/main", merge, base)
+	gittest.Git(r.t, r.bare, "update-ref", "refs/heads/main", merge, base)
 	sendToCore(r.t, r.bare, "refs/heads/main")
 	if err := storetest.Mutate(context.Background(), r.bare, id, func(rec *store.Review) error {
 		rec.Status = store.StatusLanded
@@ -127,7 +127,7 @@ func (r *commitReviewRepo) pastMergeLand(id, tip string) string {
 }
 
 func (r *commitReviewRepo) main() string {
-	return gitOutT(r.t, r.dir(), "rev-parse", "refs/heads/main")
+	return gittest.Git(r.t, r.dir(), "rev-parse", "refs/heads/main")
 }
 
 func TestReviewForCommit(t *testing.T) {
@@ -141,8 +141,8 @@ func TestReviewForCommit(t *testing.T) {
 	r.review("R1", "feat", store.MergeKindSquash, 1, direct, f[:1])
 	r.review("R2", "feat", store.MergeKindRebase, 2, f[0], f[1:])
 	r.land("feat")
-	squash := gitOutT(t, r.dir(), "rev-parse", r.main()+"~3")
-	rewritten := strings.Fields(gitOutT(t, r.dir(), "rev-list", "--reverse", squash+"..main"))
+	squash := gittest.Git(t, r.dir(), "rev-parse", r.main()+"~3")
+	rewritten := strings.Fields(gittest.Git(t, r.dir(), "rev-list", "--reverse", squash+"..main"))
 	if len(rewritten) != 3 {
 		t.Fatalf("R2 landed %d commits, want 3", len(rewritten))
 	}

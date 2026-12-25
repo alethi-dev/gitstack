@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 	"github.com/alethi-dev/gitstack/internal/server/config"
 	"github.com/alethi-dev/gitstack/internal/server/db/dbtest"
@@ -250,7 +251,7 @@ func TestWriterOpensNoLaneUnderAnotherUsersID(t *testing.T) {
 	f.tr.git("checkout", "fix")
 	b := f.tr.commit("fix.txt", "carol's fix")
 	f.tr.pushBranch("fix", "refs/scratch/fix")
-	oldBlob := gitBareForHookTest(t, f.tr.bare, "rev-parse", lane.ManifestRef())
+	oldBlob := gittest.Git(t, f.tr.bare, "rev-parse", lane.ManifestRef())
 	blob := f.tr.hashManifestBlob(&manifest.Manifest{Branch: "fix", BranchTip: b,
 		Reviews: []manifest.ManifestRow{{ReviewID: "R3", TipSHA: b}}})
 	env := map[string]string{PusherULIDEnv: laneWriter}

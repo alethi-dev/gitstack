@@ -6,11 +6,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/review/reviewfixture"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
@@ -43,8 +43,8 @@ func TestSnapshotETagInputs(t *testing.T) {
 			t.Errorf("%s versions %q and %q; want v<n>", id, records[id], opVersions[id])
 		}
 	}
-	manifest := gitTestOut(t, coreDir(t, fx.Bare), "rev-parse", "refs/gitstack/branches/stack/manifest")
-	policy := gitTestOut(t, coreDir(t, fx.Bare), "rev-parse", "main:.gitstack")
+	manifest := gittest.Git(t, coreDir(t, fx.Bare), "rev-parse", "refs/gitstack/branches/stack/manifest")
+	policy := gittest.Git(t, coreDir(t, fx.Bare), "rev-parse", "main:.gitstack")
 	if want := reviewETagOf(records["R1"], opVersions["R1"], []sibling{{"R2", records["R2"], opVersions["R2"]}}, manifest, policy); snap.ETag != want {
 		t.Errorf("ETag %s; want %s", snap.ETag, want)
 	}
@@ -106,16 +106,6 @@ func reviewETagOf(record, ops string, siblings []sibling, manifest, policy strin
 	fmt.Fprintf(sum, "ready:%s\n", "") // the fixture's stack has no ready line
 	fmt.Fprintf(sum, "policy:%s", policy)
 	return `"` + hex.EncodeToString(sum.Sum(nil)[:16]) + `"`
-}
-
-// gitTestOut runs git in bare and returns its trimmed output.
-func gitTestOut(t *testing.T, bare string, args ...string) string {
-	t.Helper()
-	out, err := exec.Command("git", append([]string{"--git-dir", bare}, args...)...).Output()
-	if err != nil {
-		t.Fatalf("git %v: %v", args, err)
-	}
-	return strings.TrimSpace(string(out))
 }
 
 // TestFingerprintsFollowRecordsNotOps pins the Reads table's fingerprints:

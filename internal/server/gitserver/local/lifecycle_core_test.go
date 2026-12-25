@@ -139,8 +139,8 @@ func TestImportRepoUnderTheStorageCore(t *testing.T) {
 		t.Fatalf("init: %v\n%s", err, out)
 	}
 	tip := gittest.WriteCommits(t, src, gittest.Commit{Ref: "refs/heads/trunk", Files: map[string]string{"big": strings.Repeat("x", 64<<10)}, Message: "seed"})[0]
-	git(t, src, "update-ref", "refs/gitstack/reviews/R1/meta", tip)
-	git(t, src, "update-ref", "refs/tags/v1", tip)
+	gittest.Git(t, src, "update-ref", "refs/gitstack/reviews/R1/meta", tip)
+	gittest.Git(t, src, "update-ref", "refs/tags/v1", tip)
 
 	s, repo, core := newCoreRepo(t, "imported")
 	ctx := context.Background()
