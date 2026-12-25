@@ -244,7 +244,7 @@ var homeSkillScript = []homeTermLine{
 }
 
 var homeAsks = []struct{ Q, Cmd string }{
-	{`"Split this branch into reviews."`, "gs autostack"},
+	{`"Split this branch into reviews."`, "gs review create"},
 	{`"Respond to the comments on r2."`, "gs review comments r2"},
 	{`"Land the stack."`, "gs submit --stack"},
 }

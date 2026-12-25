@@ -129,11 +129,11 @@ Carve-as-you-go variant for long-running work: at each natural checkpoint, bare 
 gs commit -m "billing: POST /api/billing" --review -t "billing: POST /api/billing endpoint"
 ```
 
-Already have clean commits but nothing carved? `gs autostack` decomposes the current branch into a stack of reviews in one shot (`--reset` abandons the existing carve and redoes it).
+Already have clean commits but nothing carved? Run `gs stack --commits` and carve them bottom-up with `gs review create <range> -t "..."`, as in the flow above.
 
 ### Git hooks
 
-`gs commit` and `gs amend` run the repo's `pre-commit`, `prepare-commit-msg`, `commit-msg` and `post-commit` hooks as `git commit` does (found through `core.hooksPath` or the git dir's `hooks` folder). Expect a commit to run linters or formatters, and expect what `pre-commit` stages to land in the commit. A failing `pre-commit` or `commit-msg` stops the commit with `the <hook> hook failed`; nothing is committed. Fix what the hook reports, `gs add` the fix, and commit again. `--no-verify` (`-n`) skips those two hooks, but never reach for it to get past a failing hook unless the user says to. Hooks run once, for your commit only: restacks, `gs sync`, `--continue`, revert and autostack never run them, and `gs repo commit` has no local hooks.
+`gs commit` and `gs amend` run the repo's `pre-commit`, `prepare-commit-msg`, `commit-msg` and `post-commit` hooks as `git commit` does (found through `core.hooksPath` or the git dir's `hooks` folder). Expect a commit to run linters or formatters, and expect what `pre-commit` stages to land in the commit. A failing `pre-commit` or `commit-msg` stops the commit with `the <hook> hook failed`; nothing is committed. Fix what the hook reports, `gs add` the fix, and commit again. `--no-verify` (`-n`) skips those two hooks, but never reach for it to get past a failing hook unless the user says to. Hooks run once, for your commit only: restacks, `gs sync`, `--continue` and revert never run them, and `gs repo commit` has no local hooks.
 
 ### Linking issues (`--fixes`)
 
@@ -210,7 +210,7 @@ gs commit -m "billing: add CSRF token to form" --resolves 01H3   # extends R3
 gs push                                                          # R3 patchset 2 (extended)
 ```
 
-Use `gs amend --resolves 01H3` instead when the fix belongs *inside* the existing commit rather than as a new step. `--resolves` is repeatable, expands against the current review's threads, accumulates across commits/amends (surviving a conflicted rebase's `--continue`), and is sent on the next push. Every push that carries resolves — including ones gs makes for you during sync restacks or autostack — confirms each outcome: `resolved thread <id>` per success, a warning per failure. Trust those lines, not a later look at the thread list.
+Use `gs amend --resolves 01H3` instead when the fix belongs *inside* the existing commit rather than as a new step. `--resolves` is repeatable, expands against the current review's threads, accumulates across commits/amends (surviving a conflicted rebase's `--continue`), and is sent on the next push. Every push that carries resolves — including ones gs makes for you during sync restacks — confirms each outcome: `resolved thread <id>` per success, a warning per failure. Trust those lines, not a later look at the thread list.
 
 **Comment on a lower review — never rebase by hand:**
 
@@ -423,7 +423,7 @@ gs stack ready R12 --repo acme/web                         # ready: its checks r
 
 `gs help workflow` and `gs help refs` are built-in refreshers (workflow recap; `R<n>`/`c<n>`/range/thread syntax). Global `--plain`/`--json` flags make output parseable when scripting.
 
-Every verb that creates a review (`gs review create`, `gs commit --review`, `gs review split`, `gs autostack`, `gs repo commit --review`) prints the new review's web URL alone on a line; give that URL to the user. Under `--json` a command that supports it prints one JSON document on stdout and moves its progress text to stderr:
+Every verb that creates a review (`gs review create`, `gs commit --review`, `gs review split`, `gs repo commit --review`) prints the new review's web URL alone on a line; give that URL to the user. Under `--json` a command that supports it prints one JSON document on stdout and moves its progress text to stderr:
 
 | Command | `--json` prints |
 |---|---|
