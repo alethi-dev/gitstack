@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/alethi-dev/gitstack/internal/tally"
@@ -229,8 +230,8 @@ type Options struct {
 	// context is canceled (or the process exits), Wait forcibly closes the
 	// command's I/O pipes once the delay elapses instead of blocking until
 	// every inheritor releases them. Git network verbs spawn helpers
-	// (git-remote-https, index-pack) that inherit those pipes and outlive a
-	// SIGKILL of the direct child, so a caller that cancels a clone and
+	// (git-remote-https, index-pack) that inherit those pipes and can outlive
+	// the direct child, so a caller that cancels a clone and
 	// then reads its output would otherwise hang for as long as a stalled
 	// helper does. Zero keeps the historical wait-indefinitely behavior.
 	WaitDelay time.Duration
@@ -241,7 +242,8 @@ type Options struct {
 // (hooks policy, housekeeping off, protocol policy, signing config, and
 // --git-dir). When ctx carries a write lease (WithLease) the process gets
 // its token and, by default, the lease's hooks folder, and a lost lease
-// makes the command fail to start. The caller
+// makes the command fail to start. When ctx ends git is asked to stop
+// before it is killed (stopGently). The caller
 // wires up stdin/stdout/stderr and runs it.
 func Command(ctx context.Context, opts Options, args ...string) *exec.Cmd {
 	housekeeping := HousekeepingConfig()
@@ -285,6 +287,7 @@ func Command(ctx context.Context, opts Options, args ...string) *exec.Cmd {
 	// built is run, and the caller runs it, so its time is not seen here.
 	tally.Add(ctx, tally.Git, 0)
 	cmd := exec.CommandContext(ctx, "git", full...)
+	cmd.Cancel = func() error { return stopGently(cmd.Process, killGrace) }
 	cmd.Env = append(BaseEnv(), opts.Env...)
 	if lease != nil {
 		cmd.Env = append(cmd.Env, LeaseTokenEnv+"="+lease.Token(), CommandIDEnv+"="+newCommandID())
@@ -308,6 +311,29 @@ func Command(ctx context.Context, opts Options, args ...string) *exec.Cmd {
 		}
 	}
 	return cmd
+}
+
+// killGrace is how long a git whose context ended has to stop on its own
+// before it is killed. git stops within milliseconds of a SIGTERM; the
+// grace only bounds one that cannot.
+const killGrace = 5 * time.Second
+
+// stopGently stops a git whose context ended: SIGTERM first, on which git
+// removes its lock files and temporary packs and exits, then SIGKILL if it
+// still runs after grace. A git killed outright leaves its ref locks
+// behind, and git refuses every later change of those refs while the files
+// are there.
+func stopGently(p *os.Process, grace time.Duration) error {
+	err := p.Signal(syscall.SIGTERM)
+	if errors.Is(err, os.ErrProcessDone) {
+		return err
+	}
+	if err != nil {
+		return p.Kill()
+	}
+	// Kill does nothing to a process already waited for.
+	time.AfterFunc(grace, func() { _ = p.Kill() })
+	return nil
 }
 
 type backgroundKey struct{}
