@@ -1,7 +1,7 @@
 // Package commithooks runs a repository's commit hooks for the commits a
 // user authors with gs commit and gs amend, the way git commit runs them,
 // and holds the switch that keeps every hook off for the commits gs builds
-// itself (restacks, syncs, reverts, autostack carves).
+// itself (restacks, syncs, reverts).
 //
 // gs builds the user's commit with git commit-tree, which runs no hooks, so
 // commitop calls this package at the points where git commit would:

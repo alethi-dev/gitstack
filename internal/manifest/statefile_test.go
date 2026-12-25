@@ -80,9 +80,6 @@ func TestSymlinkedStateDirIsRefused(t *testing.T) {
 	if err := SavePushRejected(wd, &PushRejected{Reason: "x"}); !errors.As(err, &unsafe) {
 		t.Errorf("SavePushRejected = %v; want an UnsafeStateError", err)
 	}
-	if err := SaveState(wd, "autostack-fixes.json", []byte("{}\n")); !errors.As(err, &unsafe) {
-		t.Errorf("SaveState = %v; want an UnsafeStateError", err)
-	}
 	assertUntouched(t, out, File, "keep.json", PendingForceFile)
 }
 

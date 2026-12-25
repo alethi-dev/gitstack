@@ -9,8 +9,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/alethi-dev/gitstack/internal/gitcmd"
 )
 
 // gs keeps its state in Dir, inside the working tree, so a repo can commit
@@ -35,17 +33,6 @@ type UnsafeStateError struct {
 func (e *UnsafeStateError) Error() string {
 	return fmt.Sprintf("%s %s, so gs will not use it for its own state; remove it (if the repo commits it: gs rm --cached %s, then commit)",
 		e.Path, e.Reason, e.Path)
-}
-
-// SaveState writes body to name in workdir's state folder, with the same
-// checks as gs's own sidecars. For state kept by other packages, such as
-// autostack's record of its fixes.
-func SaveState(workdir, name string, body []byte) error {
-	root, err := gitcmd.StateRoot(workdir)
-	if err != nil {
-		return err
-	}
-	return writeState(root, name, body)
 }
 
 // stateDir returns root's state folder after checking it is a real

@@ -562,7 +562,6 @@ func newCommand() *cli.Command {
 			worktreeCommand(),
 			reviewCommand(),
 			checksCommand(),
-			autostackCommand(),
 			skillCommand(),
 			gitPassthroughCommand("diff"),
 			gitPassthroughCommand("log"),

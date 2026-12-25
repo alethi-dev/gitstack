@@ -76,7 +76,7 @@ type Result struct {
 }
 
 // ResolveOutcomeLines renders the drained --resolves outcomes as plain text,
-// one line per outcome, for callers without a renderer (sync, autostack).
+// one line per outcome, for callers without a renderer (sync).
 // Empty when the push drained nothing or the server predates the lines.
 func (r *Result) ResolveOutcomeLines() string {
 	var b strings.Builder

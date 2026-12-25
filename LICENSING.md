@@ -11,7 +11,6 @@ agent in `contrib/check-agent`:
 <!-- apache-paths: the test in cmd/gs/licensing_test.go reads this list -->
 - `cmd/gs`
 - `contrib/check-agent`
-- `internal/autostack`
 - `internal/buildinfo`
 - `internal/gitcmd`
 - `internal/gittest`

@@ -272,9 +272,8 @@ func rewriteManifestForAbandon(ctx context.Context, bare string, h *store.Handle
 		movedRef = true
 	}
 	// socket.RewriteManifestRef also drops the pre-receive gate's record for
-	// the branch, so the next client push (e.g. an autostack --reset re-push)
-	// validates against the on-disk ref instead of being rejected with a bogus
-	// "manifest moved".
+	// the branch, so the next client push validates against the on-disk ref
+	// instead of being rejected with a bogus "manifest moved".
 	//
 	// The manifest is recorded only after the absorbed patchset below
 	// (rule 7's exception): recording it first and dying before the

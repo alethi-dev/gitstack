@@ -84,8 +84,7 @@ func TestStackIDs(t *testing.T) {
 		// R10 is on feat again after the whole stack closed: a new stack,
 		// and R11 joins it.
 		rev("R10", "feat", "2026-05-05T10:00:00Z", StatusOpen, ""),
-		// other: R4 abandoned, and R5 created the same second it closed
-		// (gs autostack --reset abandons, then carves anew).
+		// other: R4 abandoned, and R5 created the same second it closed.
 		rev("R4", "other", "2026-05-01T10:00:00Z", StatusAbandoned, "2026-05-06T10:00:00Z"),
 		rev("R5", "other", "2026-05-06T10:00:00Z", StatusOpen, ""),
 		// R6 has no dated creation: it joins the stack before it.
