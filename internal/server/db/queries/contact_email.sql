@@ -11,9 +11,6 @@ ON CONFLICT (user_ulid) DO UPDATE SET
     email = excluded.email,
     chosen_at = excluded.chosen_at;
 
--- name: ClearContactEmail :exec
-DELETE FROM user_contact_emails WHERE user_ulid = $1;
-
 -- name: CountEmailConfirmationsByUser :one
 -- Links sent for the user since since: the per-user rate limit.
 SELECT count(*) FROM email_confirmations

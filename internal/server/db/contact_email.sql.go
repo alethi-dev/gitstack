@@ -10,15 +10,6 @@ import (
 	"time"
 )
 
-const clearContactEmail = `-- name: ClearContactEmail :exec
-DELETE FROM user_contact_emails WHERE user_ulid = $1
-`
-
-func (q *Queries) ClearContactEmail(ctx context.Context, userUlid string) error {
-	_, err := q.db.ExecContext(ctx, clearContactEmail, userUlid)
-	return err
-}
-
 const countEmailConfirmationsByEmail = `-- name: CountEmailConfirmationsByEmail :one
 SELECT count(*) FROM email_confirmations
 WHERE email = $1 AND created_at > $2::timestamptz

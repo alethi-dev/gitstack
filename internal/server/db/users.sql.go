@@ -22,17 +22,6 @@ func (q *Queries) CountActiveAdminsExcept(ctx context.Context, ulid string) (int
 	return count, err
 }
 
-const countAdmins = `-- name: CountAdmins :one
-SELECT COUNT(*) FROM users WHERE is_admin = TRUE
-`
-
-func (q *Queries) CountAdmins(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countAdmins)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countUsers = `-- name: CountUsers :one
 SELECT COUNT(*) FROM users
 `

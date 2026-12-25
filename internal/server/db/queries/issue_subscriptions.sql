@@ -23,12 +23,6 @@ ON CONFLICT (integration_id, issue_key, user_id) DO UPDATE SET
 SELECT * FROM issue_subscriptions
 WHERE integration_id = sqlc.arg(integration_id) AND issue_key = sqlc.arg(issue_key) AND user_id = sqlc.arg(user_id);
 
--- name: ListIssueSubscribers :many
--- An issue's subscribers, oldest first.
-SELECT * FROM issue_subscriptions
-WHERE integration_id = sqlc.arg(integration_id) AND issue_key = sqlc.arg(issue_key) AND subscribed
-ORDER BY created_at ASC, user_id ASC;
-
 -- name: ListDueIssueSubscriptions :many
 -- The subscriptions owed an email: an event after notified_at that the
 -- subscriber did not make, of a kind the emails tell, on an issue with no
@@ -46,11 +40,6 @@ WHERE s.subscribed
 ORDER BY s.integration_id, s.issue_key, s.user_id
 LIMIT sqlc.arg(max_rows);
 
--- name: ListIssueEventsSince :many
--- One issue's events after a time, oldest first.
-SELECT * FROM issue_events
-WHERE integration_id = sqlc.arg(integration_id) AND issue_key = sqlc.arg(issue_key) AND created_at > sqlc.arg(since)::text
-ORDER BY created_at ASC, id ASC;
 
 -- name: MarkIssueSubscriptionNotified :exec
 UPDATE issue_subscriptions SET notified_at = sqlc.arg(notified_at)

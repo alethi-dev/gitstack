@@ -61,9 +61,6 @@ WHERE ulid = $5;
 -- name: SetUserGitHubAccount :execrows
 UPDATE users SET github_id = $1, github_login = $2, github_avatar_url = $3 WHERE ulid = $4;
 
--- name: CountAdmins :one
-SELECT COUNT(*) FROM users WHERE is_admin = TRUE;
-
 -- CountActiveAdminsExcept counts the admins who can sign in (not disabled),
 -- leaving one user out: the last-admin guard of SetUserAccess's caller.
 -- name: CountActiveAdminsExcept :one

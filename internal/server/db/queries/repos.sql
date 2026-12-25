@@ -53,9 +53,6 @@ SELECT * FROM repo_mirror_refs WHERE namespace = $1 AND name = $2 ORDER BY ref;
 -- name: ListAllRepoMirrorRefStatus :many
 SELECT * FROM repo_mirror_refs ORDER BY namespace, name, ref;
 
--- name: GetRepoByGitHubRepoID :one
-SELECT * FROM repos WHERE gh_repo_id = $1;
-
 -- GitHubRepoLinkedElsewhere reports whether a repo other than ns/name is
 -- linked to the GitHub repository gh_repo_id. A GitHub repository links to
 -- one GitStack repo: webhooks find the repo by this id.

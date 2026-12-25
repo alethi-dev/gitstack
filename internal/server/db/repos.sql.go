@@ -140,46 +140,6 @@ func (q *Queries) GetRepo(ctx context.Context, arg GetRepoParams) (Repo, error) 
 	return i, err
 }
 
-const getRepoByGitHubRepoID = `-- name: GetRepoByGitHubRepoID :one
-SELECT namespace, name, owner_ulid, created_at, visibility, default_branch, gh_owner, gh_repo, gh_repo_id, gh_installation_id, gh_mirror_enabled, gh_last_mirror_ref, gh_last_mirror_sha, gh_last_mirror_at, gh_last_mirror_error, allow_merge_commit, allow_squash_merge, allow_rebase_merge, id, gh_stars, gh_public, gh_stats_at, ci_integrations, issue_counter, tagline, icon_version, archived_at, archived_by FROM repos WHERE gh_repo_id = $1
-`
-
-func (q *Queries) GetRepoByGitHubRepoID(ctx context.Context, ghRepoID int64) (Repo, error) {
-	row := q.db.QueryRowContext(ctx, getRepoByGitHubRepoID, ghRepoID)
-	var i Repo
-	err := row.Scan(
-		&i.Namespace,
-		&i.Name,
-		&i.OwnerULID,
-		&i.CreatedAt,
-		&i.Visibility,
-		&i.DefaultBranch,
-		&i.GHOwner,
-		&i.GHRepo,
-		&i.GHRepoID,
-		&i.GHInstallationID,
-		&i.GHMirrorEnabled,
-		&i.GHLastMirrorRef,
-		&i.GHLastMirrorSHA,
-		&i.GHLastMirrorAt,
-		&i.GHLastMirrorError,
-		&i.AllowMergeCommit,
-		&i.AllowSquashMerge,
-		&i.AllowRebaseMerge,
-		&i.ID,
-		&i.GHStars,
-		&i.GHPublic,
-		&i.GHStatsAt,
-		&i.CIIntegrations,
-		&i.IssueCounter,
-		&i.Tagline,
-		&i.IconVersion,
-		&i.ArchivedAt,
-		&i.ArchivedBy,
-	)
-	return i, err
-}
-
 const getRepoByIDWithGrants = `-- name: GetRepoByIDWithGrants :many
 SELECT r.namespace, r.name, r.owner_ulid, r.created_at, r.visibility, r.default_branch, r.gh_owner, r.gh_repo, r.gh_repo_id, r.gh_installation_id, r.gh_mirror_enabled, r.gh_last_mirror_ref, r.gh_last_mirror_sha, r.gh_last_mirror_at, r.gh_last_mirror_error, r.allow_merge_commit, r.allow_squash_merge, r.allow_rebase_merge, r.id, r.gh_stars, r.gh_public, r.gh_stats_at, r.ci_integrations, r.issue_counter, r.tagline, r.icon_version, r.archived_at, r.archived_by, g.user_ulid AS grant_user_ulid, g.role AS grant_role,
     EXISTS (SELECT 1 FROM repo_redirects AS d WHERE d.taken_by = r.id) AS took_over_name
