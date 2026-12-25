@@ -45,7 +45,7 @@ func (s *Server) settingsPageData(ctx context.Context, user *users.User, csrf st
 		AvatarURL: user.GitHubAvatarURL,
 		OrgLinks:  s.settingsOrgLinks(ctx, user),
 		Account:   s.settingsAccountData(ctx, user, errCode),
-		Queue:     settingsQueueData(user),
+		Queue:     s.settingsQueueData(ctx, user),
 		Devices:   s.settingsDevicesData(ctx, user, now),
 	}
 	d.Account.Contact = s.settingsContactPageData(ctx, user, q)

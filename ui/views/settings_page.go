@@ -318,7 +318,8 @@ type SettingsProfileData struct {
 }
 
 // SettingsQueueData is the Queue section: how long a review imported from
-// a GitHub pull request stays in the viewer's queue.
+// a GitHub pull request stays in the viewer's queue, and the repositories
+// they keep out of it.
 type SettingsQueueData struct {
 	// Mode is the selected option's Value.
 	Mode    string
@@ -327,9 +328,27 @@ type SettingsQueueData struct {
 	// the change could not be stored (Mode is then the stored choice).
 	Saved      bool
 	SaveFailed bool
+	// Mutes is the muted repositories card; nil leaves it out.
+	Mutes *SettingsQueueMutes
 	// Rail is the section's rail line, re-rendered out of band with every
 	// fragment so the rail follows a change.
 	Rail SettingsRailItem
+}
+
+// SettingsQueueMutes is the repositories the viewer keeps out of their
+// queue, and the ones they could add. Failed reports that the change this
+// response answers was not stored.
+type SettingsQueueMutes struct {
+	Muted  []SettingsQueueRepo
+	Others []SettingsQueueRepo
+	Failed bool
+}
+
+// SettingsQueueRepo is one repository in the muted card, by id and
+// namespace/name.
+type SettingsQueueRepo struct {
+	ID   string
+	Name string
 }
 
 // SettingsQueueOption is one choice in the Queue section.

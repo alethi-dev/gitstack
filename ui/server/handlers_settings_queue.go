@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/alethi-dev/gitstack/internal/log"
@@ -10,8 +11,9 @@ import (
 
 // The Queue section of /settings: how long a review imported from a GitHub
 // pull request stays in the viewer's queue (users.PRQueueMode, decided in
-// dashboard_queue_github.go). One POST saves a choice and answers with the
-// section fragment plus its rail entry out of band.
+// dashboard_queue_github.go), and the repos they keep out of it
+// (queue_mutes.go). Each POST saves one change and answers with the section
+// fragment plus its rail entry out of band.
 
 // settingsQueueOptions is the section's copy, one entry per mode in
 // users.PRQueueModes order.
@@ -31,8 +33,8 @@ var settingsQueueOptions = []views.SettingsQueueOption{
 }
 
 // settingsQueueData builds the Queue section for user.
-func settingsQueueData(user *users.User) views.SettingsQueueData {
-	d := views.SettingsQueueData{Mode: string(user.PRQueue()), Options: settingsQueueOptions}
+func (s *Server) settingsQueueData(ctx context.Context, user *users.User) views.SettingsQueueData {
+	d := views.SettingsQueueData{Mode: string(user.PRQueue()), Options: settingsQueueOptions, Mutes: s.settingsQueueMutes(ctx, user)}
 	d.Rail = queueRailItem(d)
 	return d
 }
@@ -67,7 +69,7 @@ func (s *Server) handleSettingsQueue(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/settings#queue", http.StatusSeeOther)
 		return
 	}
-	d := settingsQueueData(user)
+	d := s.settingsQueueData(r.Context(), user)
 	d.Saved, d.SaveFailed = saved, failed
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = views.SettingsQueueFragment(d).Render(r.Context(), w)

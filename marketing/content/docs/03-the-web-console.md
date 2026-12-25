@@ -82,6 +82,11 @@ linking to the Reviews tab. The reasons, in priority order:
 
 Issues assigned to you follow, under **Assigned issues**.
 
+To keep a repository out of your Queue, such as one that holds long-lived
+example stacks, mute it under **Muted repositories** in Settings, Queue. Its
+stacks and assigned issues stop counting for you, and its open stacks still
+show under **Mine** and **All open**. Muting changes nothing for anyone else.
+
 ### How a review reaches your Queue
 
 A review shows up under **Needs your review** when both of these are true:

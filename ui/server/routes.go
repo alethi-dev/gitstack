@@ -74,6 +74,8 @@ func RegisterRoutes(r chi.Router, opts Options) error {
 	r.Get("/settings/github", settingsSectionRedirect("account"))
 	r.Get("/settings/devices", settingsSectionRedirect("devices"))
 	r.Post("/settings/queue", s.handleSettingsQueue)
+	r.Post("/settings/queue/mute", s.handleSettingsQueueMute)
+	r.Post("/settings/queue/unmute", s.handleSettingsQueueUnmute)
 	r.Post("/settings/profile", s.handleSettingsProfile)
 	r.Post("/settings/commit-identity", s.handleSettingsCommitIdentity)
 	r.Post(contactPath, s.handleSettingsContactChoose)
