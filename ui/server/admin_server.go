@@ -64,6 +64,7 @@ func (s *Server) registerAdminServerRoutes(r chi.Router) {
 	r.Get(adminServerPath, s.page(s.handleAdminServer))
 	r.Post(adminServerPath+"/signup", s.handleAdminServerSignup)
 	r.Post(adminServerPath+"/trial", s.handleAdminServerTrial)
+	r.Post(adminServerPath+"/homepage", s.handleAdminServerHomepage)
 	r.Post(adminServerPath+"/usage", s.handleAdminServerUsage)
 	r.Post(adminServerPath+"/github/start", s.handleAdminServerGitHubStart)
 	r.Get(adminServerCallbackPath, s.page(s.handleAdminServerGitHubCallback))
@@ -83,6 +84,9 @@ func (s *Server) handleAdminServer(w http.ResponseWriter, r *http.Request) {
 	d := s.adminServerData(r)
 	if s.opts.TrialAvailable {
 		d.Trial = &views.AdminServerTrial{On: s.opts.ServerSettings.PrivateTrialOn()}
+	}
+	if s.opts.Hosted {
+		d.Homepage = &views.AdminServerHomepage{Shown: s.opts.ServerSettings.HomepageShown()}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -337,6 +341,24 @@ func (s *Server) handleAdminServerTrial(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeNavFragment(w, r, views.AdminServerTrialSection(views.AdminServerTrial{On: s.opts.ServerSettings.PrivateTrialOn(), Saved: true}))
+}
+
+// handleAdminServerHomepage picks the homepage visitors get. It takes
+// effect at once: handleHomePage reads the setting on every request.
+func (s *Server) handleAdminServerHomepage(w http.ResponseWriter, r *http.Request) {
+	if !s.opts.Hosted {
+		s.renderNotFound(w, r)
+		return
+	}
+	page := r.PostFormValue("homepage")
+	if page != settings.HomepageOriginal && page != settings.HomepageFactory {
+		http.Error(w, "homepage is original or factory", http.StatusBadRequest)
+		return
+	}
+	if !s.adminServerWrite(w, r, map[settings.Name]string{settings.Homepage: page}) {
+		return
+	}
+	writeNavFragment(w, r, views.AdminServerHomepageSection(views.AdminServerHomepage{Shown: s.opts.ServerSettings.HomepageShown(), Saved: true}))
 }
 
 func (s *Server) handleAdminServerUsage(w http.ResponseWriter, r *http.Request) {

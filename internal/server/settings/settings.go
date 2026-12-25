@@ -56,9 +56,21 @@ const (
 	// anything else (the default) leaves them writable. Only the admin
 	// page sets it, so it changes without a deploy.
 	PrivateTrial Name = "private_trial"
+
+	// Homepage is which homepage the hosted service serves:
+	// HomepageFactory, or anything else (the default) for the original.
+	// Only the admin page sets it, so it changes without a deploy.
+	Homepage Name = "homepage"
+
 	// InstanceID is the random id the usage ping names the server by,
 	// made once at first boot.
 	InstanceID Name = "instance_id"
+)
+
+// The homepages Homepage picks from.
+const (
+	HomepageOriginal = "original"
+	HomepageFactory  = "factory"
 )
 
 // Def is what the server knows about a setting.
@@ -85,6 +97,7 @@ var defs = map[Name]Def{
 	GitHubAppOwnerURL:      {Name: GitHubAppOwnerURL},
 	UsagePing:              {Name: UsagePing, Env: "GITSTACK_USAGE_PING"},
 	PrivateTrial:           {Name: PrivateTrial},
+	Homepage:               {Name: Homepage},
 	InstanceID:             {Name: InstanceID},
 }
 
@@ -417,4 +430,13 @@ func (s *Store) open(name Name, c string) (string, error) {
 // private repos on (PrivateTrial). Nil-receiver safe: no store, no trial.
 func (s *Store) PrivateTrialOn() bool {
 	return s != nil && s.Value(PrivateTrial) == "on"
+}
+
+// HomepageShown is the homepage visitors get (Homepage): HomepageFactory
+// when an admin picked it, else HomepageOriginal. Nil-receiver safe.
+func (s *Store) HomepageShown() string {
+	if s != nil && s.Value(Homepage) == HomepageFactory {
+		return HomepageFactory
+	}
+	return HomepageOriginal
 }

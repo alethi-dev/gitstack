@@ -185,6 +185,37 @@ func TestPrivateTrialOn(t *testing.T) {
 	}
 }
 
+// Visitors get the original homepage until an admin stores "factory", and
+// again when they store anything else.
+func TestHomepageShown(t *testing.T) {
+	var none *settings.Store
+	if got := none.HomepageShown(); got != settings.HomepageOriginal {
+		t.Fatalf("a nil store shows %q", got)
+	}
+	ctx := context.Background()
+	s, err := settings.Open(ctx, dbtest.Open(t), "key", settings.Options{Env: noEnv})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.HomepageShown(); got != settings.HomepageOriginal {
+		t.Fatalf("shows %q by default", got)
+	}
+	for _, tc := range []struct{ value, want string }{
+		{settings.HomepageFactory, settings.HomepageFactory},
+		{settings.HomepageOriginal, settings.HomepageOriginal},
+		{settings.HomepageFactory, settings.HomepageFactory},
+		{"other", settings.HomepageOriginal},
+		{"", settings.HomepageOriginal},
+	} {
+		if err := s.Set(ctx, map[settings.Name]string{settings.Homepage: tc.value}, "01ADMIN"); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.HomepageShown(); got != tc.want {
+			t.Errorf("after storing %q: shows %q; want %q", tc.value, got, tc.want)
+		}
+	}
+}
+
 // The signup mode the server enforces: env's variable over the stored
 // mode, and closed when neither sets one.
 func TestSignupMode(t *testing.T) {
