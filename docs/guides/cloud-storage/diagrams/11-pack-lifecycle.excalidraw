@@ -1140,14 +1140,14 @@
       "updated": 1792297581192,
       "link": null,
       "locked": false,
-      "text": "  PURGE (any state)\n  repo deleted 45 days ago,\n  no live lease:\n  one tx deletes every row\n  (refs, packs, uploads,\n  sweeps, anomalies, checks,\n  shadow, state) and adds\n  repo_purged; then every\n  file under repos/<id>/.\n  A purge that dies midway:\n  the next purge finishes it.",
+      "text": "  PURGE (any state)\n  repo deleted 45 days ago,\n  no live lease:\n  one tx deletes every row\n  (refs, packs, uploads,\n  sweeps, anomalies, checks,\n  repo_shadow, state) and adds\n  repo_purged; then every\n  file under repos/<id>/.\n  A purge that dies midway:\n  the next purge finishes it.",
       "fontSize": 15,
       "fontFamily": 2,
       "textAlign": "left",
       "verticalAlign": "middle",
       "baseline": 187,
       "containerId": "box-278",
-      "originalText": "  PURGE (any state)\n  repo deleted 45 days ago,\n  no live lease:\n  one tx deletes every row\n  (refs, packs, uploads,\n  sweeps, anomalies, checks,\n  shadow, state) and adds\n  repo_purged; then every\n  file under repos/<id>/.\n  A purge that dies midway:\n  the next purge finishes it.",
+      "originalText": "  PURGE (any state)\n  repo deleted 45 days ago,\n  no live lease:\n  one tx deletes every row\n  (refs, packs, uploads,\n  sweeps, anomalies, checks,\n  repo_shadow, state) and adds\n  repo_purged; then every\n  file under repos/<id>/.\n  A purge that dies midway:\n  the next purge finishes it.",
       "lineHeight": 1.15
     }
   ],

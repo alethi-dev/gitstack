@@ -867,14 +867,14 @@
       "updated": 1792297581170,
       "link": null,
       "locked": false,
-      "text": "verify each, place .pack then .idx\nupdate-ref --stdin: every live ref\nsymbolic-ref HEAD; write {version: V}",
+      "text": "verify each, place .pack then .idx\nwrite packed-refs: every live ref\nsymbolic-ref HEAD; write {version: V}",
       "fontSize": 14,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
       "baseline": 45,
       "containerId": "box-180",
-      "originalText": "verify each, place .pack then .idx\nupdate-ref --stdin: every live ref\nsymbolic-ref HEAD; write {version: V}",
+      "originalText": "verify each, place .pack then .idx\nwrite packed-refs: every live ref\nsymbolic-ref HEAD; write {version: V}",
       "lineHeight": 1.15
     },
     {
@@ -975,14 +975,14 @@
       "updated": 1792297581171,
       "link": null,
       "locked": false,
-      "text": "large repos (not v1): background fills at boot, single-object reads by byte range,\nbundle-uri snapshots for clones",
+      "text": "a fill makes room first: when the download would pass the budget, idle caches go before it starts.\nThe budget is a target: a fill goes ahead even when every other cache is in use.",
       "fontSize": 14,
       "fontFamily": 2,
       "textAlign": "center",
       "verticalAlign": "middle",
       "baseline": 29,
       "containerId": "box-183",
-      "originalText": "large repos (not v1): background fills at boot, single-object reads by byte range,\nbundle-uri snapshots for clones",
+      "originalText": "a fill makes room first: when the download would pass the budget, idle caches go before it starts.\nThe budget is a target: a fill goes ahead even when every other cache is in use.",
       "lineHeight": 1.15
     }
   ],
