@@ -78,6 +78,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/pins"
 	"github.com/alethi-dev/gitstack/internal/server/policyevals"
 	"github.com/alethi-dev/gitstack/internal/server/pushpolicy"
+	"github.com/alethi-dev/gitstack/internal/server/queuemutes"
 	"github.com/alethi-dev/gitstack/internal/server/release"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/settings"
@@ -720,6 +721,7 @@ func run(ctx context.Context) (Output, error) {
 		AgreeCLA:                agreeCLA,
 		Automerge:               amStore,
 		Pins:                    pins.NewStoreRW(dbn.Read, dbn.DB),
+		QueueMutes:              queuemutes.NewStoreRW(dbn.Read, dbn.DB),
 		Reverts:                 arStore,
 		GitHubSyncNow:           githubSyncNow,
 		OrgNamespaces:           orgNS,

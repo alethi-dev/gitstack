@@ -111,6 +111,9 @@ type stackView struct {
 	At    time.Time
 	// Mine marks a stack the viewer authored.
 	Mine bool
+	// Muted marks a stack in a repo the viewer keeps out of their queue
+	// (queue_mutes.go): it is neither waiting on them nor one they wait on.
+	Muted bool
 	// Entries are the stack's reviews bottom-up as the repo home's stack
 	// rows and cards read them: LGTM, whether each waits on the viewer, and
 	// the top review's CI.
@@ -908,10 +911,16 @@ func (s *Server) evaluateDashboard(ctx context.Context, viewer *users.User, recs
 // evaluateDashboardStates is evaluateDashboard over states already loaded
 // for recs. An archived repo contributes nothing: its open stacks cannot
 // be reviewed, landed or abandoned until it is unarchived, so they are not
-// waiting on anyone. Its own pages still list them.
+// waiting on anyone. Its own pages still list them. A repo the viewer muted
+// keeps its stacks (its chips, the Mine and All open filters) and adds
+// nothing to the queue.
 func (s *Server) evaluateDashboardStates(ctx context.Context, viewer *users.User, recs []registry.Repo, states map[string]dashboardRepoState) dashboardEvaluation {
 	now := time.Now()
 	ev := dashboardEvaluation{Stacks: map[string][]stackView{}}
+	var muted map[string]bool
+	if len(states) > 0 {
+		muted = s.queueMutedRepos(ctx, viewer)
+	}
 	for _, rec := range recs {
 		st, ok := states[rec.QualifiedName()]
 		if !ok || rec.Archived() {
@@ -920,6 +929,12 @@ func (s *Server) evaluateDashboardStates(ctx context.Context, viewer *users.User
 		ev.Users = st.Users
 		st.ReadyOnly = true
 		items, stacks := evaluateDashboardRepo(viewer, st, s.stateHandles(ctx, st), now)
+		if muted[rec.ID] {
+			items = nil
+			for i := range stacks {
+				stacks[i].Muted = true
+			}
+		}
 		ev.Queue = append(ev.Queue, items...)
 		if len(stacks) > 0 {
 			ev.Stacks[rec.QualifiedName()] = stacks

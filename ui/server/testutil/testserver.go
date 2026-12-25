@@ -38,6 +38,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/sessions"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/pins"
+	"github.com/alethi-dev/gitstack/internal/server/queuemutes"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
 	"github.com/alethi-dev/gitstack/internal/storage/repocache/repocachetest"
@@ -100,6 +101,7 @@ func NewTestServerWithDB(t *testing.T, configure func(*server.Options, *sql.DB))
 		Plans:         plans.New(sqlDB),
 		Invites:       invites.NewService(sqlDB),
 		Pins:          pins.NewStore(sqlDB),
+		QueueMutes:    queuemutes.NewStore(sqlDB),
 		// No changelog entries: pages render no unread dot or launch card,
 		// so their snapshots do not move each time an entry ships. Tests
 		// of the changelog pass their own.

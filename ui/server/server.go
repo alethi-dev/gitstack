@@ -284,6 +284,11 @@ type Options struct {
 	// pinned section anywhere.
 	Pins PinStore
 
+	// QueueMutes keeps the repos each person leaves out of their queue
+	// (queuemutes.Store). Optional: nil mutes nothing and leaves the
+	// setting off the settings page.
+	QueueMutes QueueMuteStore
+
 	// Reverts reads how the auto-revert watcher reverted a landed review,
 	// for the review page's Reverted strip. Optional: nil shows none.
 	Reverts RevertedReader

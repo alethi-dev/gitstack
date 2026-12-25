@@ -119,7 +119,8 @@ func (s *Server) rememberQueue(ctx context.Context, viewer *users.User, items []
 }
 
 // assignedIssues is the open issues assigned to viewer on repos they read
-// and whose GitStack issues they see, for the queue.
+// and whose GitStack issues they see, for the queue. A repo they muted
+// (queueMutedRepos) adds none.
 func (s *Server) assignedIssues(ctx context.Context, viewer *users.User) []issues.AssignedIssue {
 	src, ok := s.opts.IssueTrackers.(interface {
 		Assigned(ctx context.Context, userULID string) ([]issues.AssignedIssue, error)
@@ -135,12 +136,13 @@ func (s *Server) assignedIssues(ctx context.Context, viewer *users.User) []issue
 	for _, rec := range s.sortedHydratedRepos(ctx) {
 		recs[rec.ID] = rec
 	}
+	muted := s.queueMutedRepos(ctx, viewer)
 	deps := s.issuePageDeps()
 	sees := map[string]bool{}
 	var out []issues.AssignedIssue
 	for _, a := range all {
 		rec, ok := recs[a.RepoID]
-		if !ok {
+		if !ok || muted[a.RepoID] {
 			continue
 		}
 		k := a.RepoID + "/" + a.IntegrationID

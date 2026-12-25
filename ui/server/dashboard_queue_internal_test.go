@@ -698,6 +698,15 @@ func TestByLastPushPutsTheTableTopFirst(t *testing.T) {
 	}
 }
 
+// fakeQueueMutes is a read-only QueueMuteStore: muted repo ids by user.
+type fakeQueueMutes map[string][]string
+
+func (f fakeQueueMutes) List(_ context.Context, userULID string) ([]string, error) {
+	return f[userULID], nil
+}
+func (fakeQueueMutes) Mute(context.Context, string, string) error   { return nil }
+func (fakeQueueMutes) Unmute(context.Context, string, string) error { return nil }
+
 // TestDashboardEvaluationReadsGit runs the queue over a real bare repo: a
 // two-review stack with one commit pushed above it, owned by the viewer.
 func TestDashboardEvaluationReadsGit(t *testing.T) {
@@ -735,6 +744,28 @@ func TestDashboardEvaluationReadsGit(t *testing.T) {
 	}
 	if st := ev.Stacks["alice/site"]; len(st) != 1 || st[0].Status != stackStatusReady {
 		t.Errorf("stacks = %+v", st)
+	}
+
+	// Muted by the viewer, the repo keeps its stacks and leaves the queue,
+	// and its stack is not one of theirs waiting on a review either.
+	s.opts.QueueMutes = fakeQueueMutes{author: {rec.ID}}
+	ev = s.evaluateDashboard(context.Background(), viewer, []registry.Repo{rec})
+	if len(ev.Queue) != 0 || len(ev.Stacks["alice/site"]) != 1 {
+		t.Errorf("muted: queue = %q, stacks = %+v; want no queue and the stack", renderQueue(ev.Queue), ev.Stacks)
+	}
+	for _, e := range dashboardReviewEntries(author, ev.Queue, ev.Stacks, nil, []registry.Repo{rec}) {
+		for filter, want := range map[string]bool{
+			views.DashboardReviewsNeedsYou: false, views.DashboardReviewsWaiting: false,
+			views.DashboardReviewsMine: true, views.DashboardReviewsOpen: true,
+		} {
+			if got := matchesReviewFilter(e, filter); got != want {
+				t.Errorf("muted stack under %q = %v; want %v", filter, got, want)
+			}
+		}
+	}
+	other := &users.User{ULID: qBob, Handle: "bob"}
+	if got := s.queueMutedRepos(context.Background(), other); len(got) != 0 {
+		t.Errorf("another viewer's mutes = %v; want none", got)
 	}
 
 	// Archived, the same repo's open stacks are frozen, not outstanding:

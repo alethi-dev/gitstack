@@ -674,6 +674,7 @@
       "LGTMd": 0,
       "At": "2026-05-20T10:05:00Z",
       "Mine": false,
+      "Muted": false,
       "Entries": [
         {
           "ReviewID": "R3",
@@ -717,6 +718,7 @@
       "LGTMd": 1,
       "At": "2026-05-20T10:03:00Z",
       "Mine": false,
+      "Muted": false,
       "Entries": [
         {
           "ReviewID": "R1",
@@ -776,6 +778,7 @@
       "LGTMd": 0,
       "At": "2026-05-20T10:05:00Z",
       "Mine": false,
+      "Muted": false,
       "Entries": [
         {
           "ReviewID": "R3",
@@ -819,6 +822,7 @@
       "LGTMd": 1,
       "At": "2026-05-20T10:03:00Z",
       "Mine": true,
+      "Muted": false,
       "Entries": [
         {
           "ReviewID": "R1",
@@ -878,6 +882,7 @@
       "LGTMd": 0,
       "At": "2026-05-20T10:05:00Z",
       "Mine": false,
+      "Muted": false,
       "Entries": [
         {
           "ReviewID": "R3",
@@ -921,6 +926,7 @@
       "LGTMd": 1,
       "At": "2026-05-20T10:03:00Z",
       "Mine": false,
+      "Muted": false,
       "Entries": [
         {
           "ReviewID": "R1",
@@ -980,6 +986,7 @@
       "LGTMd": 0,
       "At": "2026-05-20T10:05:00Z",
       "Mine": true,
+      "Muted": false,
       "Entries": [
         {
           "ReviewID": "R3",
@@ -1023,6 +1030,7 @@
       "LGTMd": 1,
       "At": "2026-05-20T10:03:00Z",
       "Mine": false,
+      "Muted": false,
       "Entries": [
         {
           "ReviewID": "R1",

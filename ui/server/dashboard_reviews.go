@@ -171,7 +171,7 @@ func matchesReviewFilter(e dashboardReviewEntry, filter string) bool {
 		// is the viewer's.
 		return e.Landed == nil && (e.View == nil || e.View.Mine)
 	case views.DashboardReviewsWaiting:
-		return e.View != nil && e.View.Mine && !e.needsViewer() && e.View.Approved < e.View.Reviews
+		return e.View != nil && e.View.Mine && !e.View.Muted && !e.needsViewer() && e.View.Approved < e.View.Reviews
 	case views.DashboardReviewsOpen:
 		return e.Landed == nil
 	case views.DashboardReviewsLanded:
