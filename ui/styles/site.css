@@ -20,6 +20,8 @@
 @import "./site-docs.css" layer(components);
 /* The homepage's own rules. */
 @import "./site-home.css";
+/* The other homepage, which an admin can put in its place. */
+@import "./site-home-factory.css";
 
 /* Inter Tight, the site's display face (headings, the wordmark), self-hosted
  * from Google Fonts' latin subset. font-display: swap, as the site had with

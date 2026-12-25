@@ -56,6 +56,7 @@ var pageScripts = map[string]string{
 	"changelog.js":        ChangelogJS,
 	"site-docs.js":        SiteDocsJS,
 	"home.js":             HomeJS,
+	"home-factory.js":     HomeFactoryJS,
 	"import-github.js":    ImportGitHubJS,
 }
 

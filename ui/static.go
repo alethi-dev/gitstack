@@ -389,6 +389,14 @@ var SiteDocsJS string
 //go:embed static/home.js
 var HomeJS string
 
+// HomeFactoryJS is the software factory homepage's motion and controls (its
+// scenes, the agent count, the pricing stepper), served at
+// /static/home-factory.js and referenced from that page's body. Guarded
+// like HomeJS.
+//
+//go:embed static/home-factory.js
+var HomeFactoryJS string
+
 // ImportGitHubJS is the Import from GitHub page's behavior (Choose's filter,
 // selection counts and plan meters, the first-run install wait), served at
 // /static/import-github.js and referenced from that page's body. Delegated

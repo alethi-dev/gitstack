@@ -1,0 +1,47 @@
+package views
+
+// The hosted service has two homepages, and an admin picks the one
+// visitors get (settings.Homepage, set at /admin/server#homepage). Either
+// one has a link of its own, /marketing?home=<key>, that works for anyone.
+
+// homePages are the homepages to pick from, by their settings.Homepage
+// value.
+var homePages = []struct{ Key, Name, About string }{
+	{"original", "Original", "The review demo in its hero, then a section per feature."},
+	{"factory", "Software factory", "One line from an issue to a landed stack."},
+}
+
+func homePreviewHref(key string) string { return "/marketing?home=" + key }
+
+// HomePreview is the admin's switch on a homepage: the page they are
+// looking at and the one visitors get.
+type HomePreview struct{ Shown, Live string }
+
+// homePreviewSwitch moves an admin between the homepages. It changes only
+// what they see; Set live opens the setting visitors go by.
+templ homePreviewSwitch(p *HomePreview) {
+	if p != nil {
+		<nav
+			class="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-1 rounded-md border border-console-line-strong bg-console-bg-1 p-1 text-[13px] whitespace-nowrap text-console-ink-75 shadow-lg"
+			aria-label="Homepage preview"
+			data-home-preview
+		>
+			for _, h := range homePages {
+				<a
+					class="flex min-h-9 items-center gap-2 rounded px-3 hover:text-console-ink-95 aria-[current]:bg-console-bg-3 aria-[current]:text-console-ink-95"
+					href={ templ.SafeURL(homePreviewHref(h.Key)) }
+					hx-boost="false"
+					if h.Key == p.Shown {
+						aria-current="page"
+					}
+				>
+					{ h.Name }
+					if h.Key == p.Live {
+						<span class="rounded-[3px] bg-console-add/15 px-1.5 py-px text-[11px] text-console-add" data-home-preview-live>Live</span>
+					}
+				</a>
+			}
+			<a class="flex min-h-9 items-center rounded px-3 text-console-blue hover:underline" href="/admin/server#homepage" hx-boost="false">Set live</a>
+		</nav>
+	}
+}
