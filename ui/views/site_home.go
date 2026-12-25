@@ -27,6 +27,9 @@ type HomePageData struct {
 	Preloads     []string
 	// Islands mounts the site search, which the bar's search trigger opens.
 	Islands SiteIslands
+	// Preview is the admin's switch between the homepages; nil for everyone
+	// else.
+	Preview *HomePreview
 }
 
 // HomeReview is one review of the demo stack. It is also the review-page

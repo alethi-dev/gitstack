@@ -75,6 +75,7 @@ templ HomePage(d HomePageData) {
 			@SiteFooter()
 		</div>
 		@SiteSearch(d.Islands)
+		@homePreviewSwitch(d.Preview)
 		<script src={ ui.AssetURL("home.js") } defer></script>
 		// The search island loads the same bootstrap; one tag is enough.
 		if d.BootstrapSrc != "" && d.BootstrapSrc != d.Islands.BootstrapSrc {

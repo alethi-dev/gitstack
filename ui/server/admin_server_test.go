@@ -302,6 +302,81 @@ func TestAdminServerTrialSwitch(t *testing.T) {
 	}
 }
 
+// The homepage section picks the page visitors get, at once and both ways.
+// The original is live until an admin picks the other, and a self-host,
+// which serves no homepage, has no section.
+func TestAdminServerHomepageSwitch(t *testing.T) {
+	t.Parallel()
+	const original, factory = `[data-home]`, `[data-home-factory]`
+	e := newAdminServerEnv(t, nil, func(o *uiserver.Options) { o.Hosted = false })
+	_, body := getWithSession(t, e.base, "/admin/server", e.admin)
+	if htmltest.Parse(t, body).Has(`#homepage`) {
+		t.Error("a self-host shows the homepage switch")
+	}
+	if resp, _ := postForm(t, e.base, "/admin/server/homepage", e.admin, "csrf-root", url.Values{"homepage": {"factory"}}, true); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("self-host POST = %d; want 404", resp.StatusCode)
+	}
+
+	e = newAdminServerEnv(t, nil)
+	// visitor is what everyone but an admin gets: one page, no switch.
+	visitor := func(want, not string) {
+		t.Helper()
+		for path, page := range map[string]string{
+			"/": want, "/marketing": want, "/logos": want, "/marketing?home=other": want,
+			// A link to one page shows it whichever is live.
+			"/marketing?home=original": original, "/marketing?home=factory": factory, "/?home=factory": factory,
+		} {
+			_, body := siteGet(t, e.base+path, "")
+			doc := htmltest.Parse(t, body)
+			doc.Assert(page, `link[rel="canonical"][href="https://gitstack.sh/"]`)
+			doc.AssertNone(`[data-home-preview]`)
+			if page == want {
+				doc.AssertNone(not)
+			}
+		}
+		_, body := getWithSession(t, e.base, "/marketing", e.member)
+		doc := htmltest.Parse(t, body)
+		doc.Assert(want)
+		doc.AssertNone(not, `[data-home-preview]`)
+	}
+	// admin opens either page, and sees which one is live.
+	admin := func(live string) {
+		t.Helper()
+		for query, want := range map[string]string{"?home=original": original, "?home=factory": factory, "": map[string]string{"original": original, "factory": factory}[live]} {
+			_, body := getWithSession(t, e.base, "/marketing"+query, e.admin)
+			htmltest.Parse(t, body).Assert(want,
+				`[data-home-preview] a[aria-current="page"]`,
+				`[data-home-preview] a[href="/marketing?home=`+live+`"] [data-home-preview-live]`,
+				`[data-home-preview] a[href="/admin/server#homepage"]`)
+		}
+	}
+	visitor(original, factory)
+	admin("original")
+	_, body = getWithSession(t, e.base, "/admin/server", e.admin)
+	htmltest.Parse(t, body).Assert(
+		`#homepage input[name="homepage"][value="original"][checked]`,
+		`#homepage a[href="/marketing?home=factory"]`,
+	)
+
+	if resp, _ := postForm(t, e.base, "/admin/server/homepage", e.member, "csrf-member", url.Values{"homepage": {"factory"}}, true); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("member POST = %d; want 404", resp.StatusCode)
+	}
+	if resp, _ := postForm(t, e.base, "/admin/server/homepage", e.admin, "csrf-root", url.Values{"homepage": {"other"}}, true); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("bad value POST = %d; want 400", resp.StatusCode)
+	}
+	visitor(original, factory)
+
+	for _, page := range []struct{ key, want, not string }{{"factory", factory, original}, {"original", original, factory}} {
+		resp, frag := postForm(t, e.base, "/admin/server/homepage", e.admin, "csrf-root", url.Values{"homepage": {page.key}}, true)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("POST %s = %d\n%s", page.key, resp.StatusCode, frag)
+		}
+		htmltest.Parse(t, frag).Assert(`#homepage input[value="`+page.key+`"][checked]`, `#homepage [data-admin-server-saved]`)
+		visitor(page.want, page.not)
+		admin(page.key)
+	}
+}
+
 // The usage ping is off until the admin turns it on; the section names
 // where it sends and shows the payload, and its env variable makes it
 // read only.

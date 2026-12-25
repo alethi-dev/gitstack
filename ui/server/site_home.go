@@ -10,11 +10,13 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/alethi-dev/gitstack/internal/server/account/plans"
+	"github.com/alethi-dev/gitstack/internal/server/settings"
 	"github.com/alethi-dev/gitstack/internal/syntax/treesitter"
 	"github.com/alethi-dev/gitstack/ui/views"
 )
 
-// The homepage (views.HomePage). / is auth-aware: a signed-in viewer goes
+// The homepage: views.HomePage, or views.HomeFactoryPage when an admin
+// picks it (settings.Homepage). / is auth-aware: a signed-in viewer goes
 // to their namespace page, everyone else gets the homepage. /marketing is
 // the homepage for everyone, signed in or not (the billing settings link
 // to its pricing). /logos once held the brand page; it was retired and
@@ -46,8 +48,23 @@ func (s *Server) handleRoot(w http.ResponseWriter, r *http.Request) {
 	s.sitePage(s.handleHomePage)(w, r)
 }
 
-// handleHomePage renders the homepage.
+// handleHomePage renders the homepage an admin picked for visitors.
+// ?home= names either one, so a link to one keeps showing it; both carry
+// the canonical URL /. Admins also get a switch between the two.
 func (s *Server) handleHomePage(w http.ResponseWriter, r *http.Request) {
+	live := s.opts.ServerSettings.HomepageShown()
+	shown := live
+	if q := r.URL.Query().Get("home"); q == settings.HomepageOriginal || q == settings.HomepageFactory {
+		shown = q
+	}
+	var preview *views.HomePreview
+	if u, _, ok := s.currentUser(r); ok && u.IsAdmin {
+		preview = &views.HomePreview{Shown: shown, Live: live}
+	}
+	if shown == settings.HomepageFactory {
+		s.writeHomeFactory(w, r, preview)
+		return
+	}
 	reviewSrc, bootstrapSrc := s.widgetSrc("home-review"), s.bootstrapSrc()
 	// One modulepreload list for both islands: the search island's own list
 	// repeats the bootstrap and the chunks the two share.
@@ -60,6 +77,21 @@ func (s *Server) handleHomePage(w http.ResponseWriter, r *http.Request) {
 		BootstrapSrc: bootstrapSrc,
 		Preloads:     s.modulePreloads(bootstrapSrc, reviewSrc, islands.SearchSrc),
 		Islands:      islands,
+		Preview:      preview,
+	}))
+}
+
+// writeHomeFactory renders the software factory homepage, whose only
+// island is the site search.
+func (s *Server) writeHomeFactory(w http.ResponseWriter, r *http.Request, preview *views.HomePreview) {
+	islands := s.siteIslands(false)
+	preloads := islands.Preloads
+	islands.Preloads = nil
+	writeSitePage(w, r, views.HomeFactoryPage(views.HomeFactoryData{
+		Pricing:  s.homePricing(),
+		Preloads: preloads,
+		Islands:  islands,
+		Preview:  preview,
 	}))
 }
 

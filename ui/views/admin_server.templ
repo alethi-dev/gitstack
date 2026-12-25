@@ -26,6 +26,9 @@ type AdminServerData struct {
 	// Trial is the hosted trial of private repos; nil off the hosted
 	// service or without plan enforcement, where it never applies.
 	Trial *AdminServerTrial
+	// Homepage is which homepage visitors get; nil on a self-host, which
+	// serves none.
+	Homepage *AdminServerHomepage
 	// ClientIP is how the server read the request that loaded the page.
 	ClientIP AdminServerClientIP
 	// Audit is the audit log; nil hides it (no audit provider, or the
@@ -87,6 +90,14 @@ type AdminServerInternals struct {
 // AdminServerTrial is the switch for the hosted trial of private repos.
 type AdminServerTrial struct {
 	On bool
+	// Saved shows the saved note after a change.
+	Saved bool
+}
+
+// AdminServerHomepage is the homepage visitors get: a settings.Homepage
+// value.
+type AdminServerHomepage struct {
+	Shown string
 	// Saved shows the saved note after a change.
 	Saved bool
 }
@@ -167,6 +178,9 @@ templ AdminServerPage(head AdminHeader, d AdminServerData) {
 			@AdminServerSignupSection(d.Signup)
 			if d.Trial != nil {
 				@AdminServerTrialSection(*d.Trial)
+			}
+			if d.Homepage != nil {
+				@AdminServerHomepageSection(*d.Homepage)
 			}
 			@AdminServerGitHubSection(d.GitHub)
 			@AdminServerPingSection(d.Ping)
@@ -357,6 +371,38 @@ templ AdminServerTrialSection(d AdminServerTrial) {
 				<fieldset class="m-0 grid min-w-0 grid-cols-2 gap-2.5 border-0 p-0 max-console:grid-cols-1" aria-labelledby="trial-label">
 					@adminServerOption("trial", "off", "Off", "Private repos stay writable on every plan.", !d.On)
 					@adminServerOption("trial", "on", "On", "On Free, private repos turn read-only 14 days after a namespace first uses one.", d.On)
+				</fieldset>
+			</form>
+		}
+	}
+}
+
+// AdminServerHomepageSection picks the homepage visitors get. Each option
+// links to its page, which opens whichever one is live.
+templ AdminServerHomepageSection(d AdminServerHomepage) {
+	@adminSection("homepage", "Homepage", nil) {
+		@adminRowGroup() {
+			<form
+				hx-post="/admin/server/homepage"
+				hx-trigger="change"
+				hx-target="#homepage"
+				hx-swap="outerHTML"
+				class="m-0 flex flex-col gap-3.5 px-[18px] py-4 max-console:px-3.5"
+				data-admin-server-homepage
+			>
+				<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+					@adminServerRowHead("homepage-label", "What visitors see at /", "")
+					if d.Saved {
+						<span class="font-console-mono text-[11.5px] text-console-add" role="status" data-admin-server-saved>Saved</span>
+					}
+				</div>
+				<fieldset class="m-0 grid min-w-0 grid-cols-2 gap-2.5 border-0 p-0 max-console:grid-cols-1" aria-labelledby="homepage-label">
+					for _, p := range homePages {
+						<div class="flex flex-col gap-1.5">
+							@adminServerOption("homepage", p.Key, p.Name, p.About, d.Shown == p.Key)
+							<a class="self-start px-0.5 text-[12px] text-console-blue hover:underline" href={ templ.SafeURL(homePreviewHref(p.Key)) } hx-boost="false">Preview</a>
+						</div>
+					}
 				</fieldset>
 			</form>
 		}
