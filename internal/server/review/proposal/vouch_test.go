@@ -66,9 +66,9 @@ func TestProposeVouchEditAccumulates(t *testing.T) {
 	if !first.Created || first.Branch != "settings/vouch-wren" {
 		t.Fatalf("result = %+v", first)
 	}
-	pending, ok, err := PendingReview(ctx, git, rec, first.Branch)
+	pending, ok, err := pendingReview(ctx, git, rec, first.Branch)
 	if err != nil || !ok {
-		t.Fatalf("PendingReview: %v %v", ok, err)
+		t.Fatalf("pendingReview: %v %v", ok, err)
 	}
 	if pending.AuthorULID != wren.ULID || pending.Title != "Vouch for alice" {
 		t.Fatalf("review = author %s, title %q; want wren's, \"Vouch for alice\"", pending.AuthorULID, pending.Title)
@@ -80,7 +80,7 @@ func TestProposeVouchEditAccumulates(t *testing.T) {
 	if second.Created || second.ReviewID != first.ReviewID {
 		t.Fatalf("second edit = %+v; want it added to %s", second, first.ReviewID)
 	}
-	pending, _, _ = PendingReview(ctx, git, rec, first.Branch)
+	pending, _, _ = pendingReview(ctx, git, rec, first.Branch)
 	if pending.Title != "Vouch for alice, denounce gitstack:bob" {
 		t.Errorf("title = %q", pending.Title)
 	}
@@ -116,7 +116,7 @@ func TestProposeVouchEditRefusesNoOps(t *testing.T) {
 			t.Errorf("%s: err = %v; want %v", tc.name, err, tc.want)
 		}
 	}
-	if _, ok, _ := PendingReview(ctx, git, rec, VouchBranch("wren")); ok {
+	if _, ok, _ := pendingReview(ctx, git, rec, VouchBranch("wren")); ok {
 		t.Error("a refused edit opened a review")
 	}
 }
@@ -134,7 +134,7 @@ func TestProposeVouchEditReplacesOtherNames(t *testing.T) {
 	if got := listAt(t, bare, res.Branch, "VOUCHED.td"); got != "github:carol-gh\nzed" {
 		t.Errorf("list = %q", got)
 	}
-	pending, _, _ := PendingReview(ctx, git, rec, res.Branch)
+	pending, _, _ := pendingReview(ctx, git, rec, res.Branch)
 	if pending.Title != "Vouch for carol-gh, remove gitstack:carol" {
 		t.Errorf("title = %q", pending.Title)
 	}
@@ -197,7 +197,7 @@ func TestProposeVouchOn(t *testing.T) {
 	if got := listAt(t, bare, res.Branch, "VOUCHED.td"); got != "github:alice-gh\ngitstack:bob\ngitstack:carol" {
 		t.Errorf("seeded list = %q", got)
 	}
-	pending, _, _ := PendingReview(ctx, git, rec, res.Branch)
+	pending, _, _ := pendingReview(ctx, git, rec, res.Branch)
 	if pending.AuthorULID != requester.ULID {
 		t.Errorf("author = %s; want the writer who asked, %s", pending.AuthorULID, requester.ULID)
 	}
@@ -215,7 +215,7 @@ func TestProposeVouchOn(t *testing.T) {
 	if _, err := ProposeVouchEdit(ctx, git, rec, VouchEdit{Action: VouchAdd, Entry: trustdown.ParseHandle("gitstack:dan")}, requester); err != nil {
 		t.Fatal(err)
 	}
-	pending, _, _ = PendingReview(ctx, git, rec, res.Branch)
+	pending, _, _ = pendingReview(ctx, git, rec, res.Branch)
 	if pending.Title != "Require a vouch for lane stacks, vouch for alice-gh, gitstack:bob, gitstack:dan" {
 		t.Errorf("title after a vouch = %q", pending.Title)
 	}
@@ -251,7 +251,7 @@ func TestVouchTitlesUseHandles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pending, _, _ := PendingReview(ctx, git, rec, res.Branch)
+	pending, _, _ := pendingReview(ctx, git, rec, res.Branch)
 	if pending.Title != "Vouch for @carol" {
 		t.Errorf("title = %q; want \"Vouch for @carol\"", pending.Title)
 	}
@@ -273,7 +273,7 @@ func TestProposeVouchOnKeepsPendingVouches(t *testing.T) {
 	if got := listAt(t, bare, res.Branch, "VOUCHED.td"); got != "gitstack:carol\ngitstack:dan" {
 		t.Errorf("list = %q; want dan's vouch kept", got)
 	}
-	pending, _, _ := PendingReview(ctx, git, rec, res.Branch)
+	pending, _, _ := pendingReview(ctx, git, rec, res.Branch)
 	if pending.Title != "Require a vouch for lane stacks, vouch for gitstack:dan" {
 		t.Errorf("title = %q", pending.Title)
 	}

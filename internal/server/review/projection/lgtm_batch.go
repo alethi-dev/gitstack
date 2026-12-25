@@ -40,13 +40,6 @@ func LGTMStates(ctx context.Context, r store.Reader, reviewIDs []string) (map[st
 	return summaries(ctx, r, reviewIDs, lgtmsOf)
 }
 
-// OpenThreadCounts returns, for each of reviewIDs, how many of its threads
-// are open: the count the review page and the stack view show (OpenThreads),
-// from one read of their summaries.
-func OpenThreadCounts(ctx context.Context, r store.Reader, reviewIDs []string) (map[string]int, error) {
-	return summaries(ctx, r, reviewIDs, func(s store.Summary) int { return s.OpenThreads })
-}
-
 // OpenThreads counts the thread roots among comments whose effective
 // resolution is unresolved, with auto-unresolve applied: the rule the review
 // page and gs review show use.

@@ -135,21 +135,6 @@ func GroupRequests(in GroupsInput, rev *store.Review, lgtms map[string]projectio
 	return out
 }
 
-// WaitsOnMember reports whether one of rev's group requests waits and
-// viewer is one of its members who could meet it: the review is in their
-// queue until a member's LGTM meets it.
-func WaitsOnMember(in GroupsInput, rev *store.Review, lgtms map[string]projection.LGTM, authors []string, viewer string) bool {
-	if rev == nil || len(rev.ReviewerGroups) == 0 {
-		return false
-	}
-	for _, g := range GroupRequests(in, rev, lgtms, authors) {
-		if g.Waits() && containsULID(g.Eligible, viewer) {
-			return true
-		}
-	}
-	return false
-}
-
 // ReturnsReviewers reports whether res asks for reviewers(), at any depth:
 // the review's requested reviewers then gate its land, so only a repo
 // admin may remove them.

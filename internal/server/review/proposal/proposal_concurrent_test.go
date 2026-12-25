@@ -32,9 +32,9 @@ func TestProposeConcurrentEditsAccumulate(t *testing.T) {
 			t.Fatalf("concurrent propose: %v", err)
 		}
 	}
-	pending, ok, err := PendingReview(ctx, gitFor(bare), fixtureRepo(), branch)
+	pending, ok, err := pendingReview(ctx, gitFor(bare), fixtureRepo(), branch)
 	if err != nil || !ok {
-		t.Fatalf("PendingReview: ok=%v err=%v", ok, err)
+		t.Fatalf("pendingReview: ok=%v err=%v", ok, err)
 	}
 	if len(pending.Patchsets) != 2 {
 		t.Fatalf("patchsets = %d; want one review with 2", len(pending.Patchsets))

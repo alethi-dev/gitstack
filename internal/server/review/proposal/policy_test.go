@@ -29,7 +29,7 @@ func TestProposePolicyScript(t *testing.T) {
 	if err != nil || second.Created || second.ReviewID != first.ReviewID {
 		t.Fatalf("second = %+v, %v; want %s updated", second, err, first.ReviewID)
 	}
-	pending, _, _ := PendingReview(ctx, git, rec, PolicyBranch)
+	pending, _, _ := pendingReview(ctx, git, rec, PolicyBranch)
 	if pending.Title != "Start the landing policy: Team" {
 		t.Errorf("title = %q", pending.Title)
 	}

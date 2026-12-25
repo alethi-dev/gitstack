@@ -22,11 +22,11 @@ func TestReReviewRequestsLatestPerAddresseeWins(t *testing.T) {
 		{"op": "request_re_review", "addressee": alice, "message": "again"},
 	})
 
-	state, err := ReReviewRequests(context.Background(), reader(t, bare), reviewID, bob)
+	proj, err := ProjectReview(context.Background(), reader(t, bare), reviewID, bob)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, ok := state[alice]
+	r, ok := proj.ReReviewRequests[alice]
 	if !ok {
 		t.Fatalf("no request for alice")
 	}
@@ -40,12 +40,16 @@ func TestReReviewRequestsLatestPerAddresseeWins(t *testing.T) {
 
 func TestReReviewRequestsEmptyWhenNoChangeAuthor(t *testing.T) {
 	bare := initBare(t)
-	state, err := ReReviewRequests(context.Background(), reader(t, bare),
-		"R1", "")
+	bob, _ := ulid.New()
+	alice, _ := ulid.New()
+	writeOp(t, bare, "refs/reviews/R1/users/"+bob, bob, []map[string]any{
+		{"op": "request_re_review", "addressee": alice},
+	})
+	proj, err := ProjectReview(context.Background(), reader(t, bare), "R1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(state) != 0 {
-		t.Errorf("len = %d; want 0 when change-author is empty", len(state))
+	if len(proj.ReReviewRequests) != 0 {
+		t.Errorf("requests = %v; want none when the review names no author", proj.ReReviewRequests)
 	}
 }

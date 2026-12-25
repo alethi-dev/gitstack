@@ -143,7 +143,12 @@ func TestNextOpenPositionIgnoresStrays(t *testing.T) {
 	f.review("R6", 2, false) // pending carve
 	f.manifest("R5")
 
-	got, err := store.NextOpenPosition(context.Background(), openBare(f.bare), f.bare, "myapp", "add-auth")
+	ctx := context.Background()
+	rows, err := store.ManifestRows(ctx, f.bare, "add-auth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.NextOpenPositionIn(ctx, openBare(f.bare), rows, "myapp", "add-auth")
 	if err != nil {
 		t.Fatal(err)
 	}

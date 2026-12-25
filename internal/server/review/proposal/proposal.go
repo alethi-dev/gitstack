@@ -19,7 +19,6 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
-	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
 // Origin marks reviews materialized from repo settings (Review.Origin).
@@ -57,16 +56,6 @@ type FileChange struct {
 	Path   string
 	Body   []byte
 	Delete bool
-}
-
-// PendingReview returns the open proposal review on the reserved branch, if
-// any.
-func PendingReview(ctx context.Context, git gitserver.Settings, rec *registry.Repo, branch string) (*store.Review, bool, error) {
-	p, err := git.PendingProposal(ctx, repoID(rec), branch, rec.BaseBranch())
-	if err != nil {
-		return nil, false, err
-	}
-	return p.Review, p.Review != nil, nil
 }
 
 func repoID(rec *registry.Repo) gitserver.RepoID {

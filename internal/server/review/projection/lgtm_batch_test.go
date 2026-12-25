@@ -59,10 +59,10 @@ func TestLGTMStatesMatchesPerReviewState(t *testing.T) {
 	}
 }
 
-// TestOpenThreadCounts pins the batch thread counter against the review
+// TestSignalStatesCountsOpenThreads pins the batch thread count against the review
 // page's rule: roots count, replies don't, a resolved thread drops out
 // until a newer reply reopens it, and a moved ref tip is read again.
-func TestOpenThreadCounts(t *testing.T) {
+func TestSignalStatesCountsOpenThreads(t *testing.T) {
 	ctx := context.Background()
 	bare := initBare(t)
 	alice, _ := ulid.New()
@@ -79,24 +79,24 @@ func TestOpenThreadCounts(t *testing.T) {
 		{"op": "lgtm_given", "patchset": 1},
 	})
 
-	got, err := OpenThreadCounts(ctx, reader(t, bare), []string{"R1", "R2", "R3"})
+	got, err := SignalStates(ctx, reader(t, bare), []string{"R1", "R2", "R3"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["R1"] != 1 || got["R2"] != 0 || got["R3"] != 0 {
-		t.Fatalf("counts = %v; want R1:1 R2:0 R3:0", got)
+	if got["R1"].OpenThreads != 1 || got["R2"].OpenThreads != 0 || got["R3"].OpenThreads != 0 {
+		t.Fatalf("signals = %+v; want open threads R1:1 R2:0 R3:0", got)
 	}
 
 	// A reply after the resolution reopens t2.
 	writeOp(t, bare, "refs/reviews/R1/users/"+alice, alice, []map[string]any{
 		{"op": "comment_created", "comment_id": "r2", "parent_id": "t2", "body": "not done", "created_at": "2026-09-01T10:03:00Z"},
 	})
-	got, err = OpenThreadCounts(ctx, reader(t, bare), []string{"R1"})
+	got, err = SignalStates(ctx, reader(t, bare), []string{"R1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["R1"] != 2 {
-		t.Errorf("after reopening reply: R1 = %d; want 2", got["R1"])
+	if got["R1"].OpenThreads != 2 {
+		t.Errorf("after reopening reply: R1 = %d; want 2", got["R1"].OpenThreads)
 	}
 }
 

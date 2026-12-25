@@ -12,6 +12,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/gitserver/local"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
 const (
@@ -24,6 +25,16 @@ const (
 // at <root>/alice/site.git (fixtureRepo's ID).
 func gitFor(bare string) gitserver.Settings {
 	return local.New(filepath.Dir(filepath.Dir(filepath.Dir(bare))))
+}
+
+// pendingReview returns the open proposal review on the reserved branch, if
+// any.
+func pendingReview(ctx context.Context, git gitserver.Settings, rec *registry.Repo, branch string) (*store.Review, bool, error) {
+	p, err := git.PendingProposal(ctx, repoID(rec), branch, rec.BaseBranch())
+	if err != nil {
+		return nil, false, err
+	}
+	return p.Review, p.Review != nil, nil
 }
 
 // seedPath is a file the generic engine tests seed main with.
@@ -128,11 +139,11 @@ func TestProposeWritesAndDeletesPaths(t *testing.T) {
 	if body := gitOut(t, bare, "cat-file", "-p", "refs/heads/"+branch+":.gitstack/a.toml"); body != "a = 2" {
 		t.Fatalf("a.toml = %q", body)
 	}
-	pending, ok, err := PendingReview(ctx, gitFor(bare), fixtureRepo(), branch)
+	pending, ok, err := pendingReview(ctx, gitFor(bare), fixtureRepo(), branch)
 	if err != nil || !ok || len(pending.Patchsets) != 2 || pending.Title != "test: edit" || pending.BranchName != branch {
 		t.Fatalf("pending = %+v, %v, %v", pending, ok, err)
 	}
-	if _, ok, _ := PendingReview(ctx, gitFor(bare), fixtureRepo(), VouchBranch("dev")); ok {
+	if _, ok, _ := pendingReview(ctx, gitFor(bare), fixtureRepo(), VouchBranch("dev")); ok {
 		t.Fatal("a settings/test proposal shows up as a vouch proposal")
 	}
 }

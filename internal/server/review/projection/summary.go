@@ -11,8 +11,7 @@ import (
 // data schema): the review data store keeps each review's signals, its
 // LGTM state and open-thread count, beside its op log, recomputed with
 // Summarize in the transaction of every op append. SignalStates,
-// LGTMStates, LGTMState and OpenThreadCounts read those rows; the folds
-// here are what writes them, and ReplaySignalStates is the same fold over
+// LGTMStates and LGTMState read those rows; the folds here are what writes them, and ReplaySignalStates is the same fold over
 // the op log itself, for the check that compares the two.
 
 // SummaryOpFilter is the op read Summarize needs: the kinds the signals

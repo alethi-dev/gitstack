@@ -164,21 +164,13 @@ func numbered(open []*Review, ids []string) []*Review {
 	return out
 }
 
-// NextOpenPosition returns the position a review created on top of branch's
-// stack takes: one above the highest position among the open reviews that
-// hold one (strays do not). The maximum, not the count, keeps a new review
-// above the stack even when a position conflict left the numbering
-// uncompacted. The caller holds the repo lock.
-func NextOpenPosition(ctx context.Context, rd Reader, bare, repo, branch string) (int, error) {
-	numbered, err := numberedOpenReviews(ctx, rd, bare, repo, branch)
-	if err != nil {
-		return 0, err
-	}
-	return nextPosition(numbered), nil
-}
-
-// NextOpenPositionIn is NextOpenPosition inside a unit of work: rows are
-// the branch's manifest rows as ManifestRows read them before the unit.
+// NextOpenPositionIn returns the position a review created on top of
+// branch's stack takes, inside a unit of work: one above the highest
+// position among the open reviews that hold one (strays do not). The
+// maximum, not the count, keeps a new review above the stack even when a
+// position conflict left the numbering uncompacted. rows are the branch's
+// manifest rows as ManifestRows read them before the unit; the caller holds
+// the repo lock.
 func NextOpenPositionIn(ctx context.Context, rd Reader, rows []string, repo, branch string) (int, error) {
 	numbered, err := numberedOpen(ctx, rd, rows, repo, branch)
 	if err != nil {

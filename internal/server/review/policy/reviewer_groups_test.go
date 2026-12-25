@@ -52,26 +52,29 @@ def review(r):
 	}
 }
 
-func TestGroupRequestsAndQueue(t *testing.T) {
+// TestGroupRequestsWaitUntilMet: a group request waits on the members who
+// could approve, is met by one member's LGTM, and waits again once that
+// LGTM is withdrawn.
+func TestGroupRequestsWaitUntilMet(t *testing.T) {
 	gin := GroupsInput{Repo: approvalsRepo, Resolve: resolveTest}
 	if g := ReviewerGroups(gin); len(g) != 1 || g[0].Key != "owners" || !reflect.DeepEqual(g[0].Members, []string{"owner", "boss"}) {
 		t.Fatalf("groups = %+v", g)
 	}
 	rev := &store.Review{ReviewerGroups: []string{"owners"}}
 	authors := []string{"author"}
-	if !WaitsOnMember(gin, rev, nil, authors, "boss") || WaitsOnMember(gin, rev, nil, authors, "w1") {
-		t.Fatal("owners' request should wait on boss and not on a writer")
-	}
-	// Met by the owner: it leaves boss's queue.
-	if WaitsOnMember(gin, rev, lgtms("owner"), authors, "boss") {
-		t.Fatal("a met request still waits on its other members")
-	}
-	reqs := GroupRequests(gin, rev, lgtms("owner"), authors)
-	if len(reqs) != 1 || reqs[0].MetBy != "owner" {
-		t.Fatalf("requests = %+v", reqs)
-	}
-	// A content patchset withdrew the LGTM: back in the queue.
-	if !WaitsOnMember(gin, rev, lgtms("-owner"), authors, "boss") {
-		t.Fatal("a cleared request should wait again")
+	for _, tt := range []struct {
+		name  string
+		lgtms map[string]projection.LGTM
+		metBy string
+	}{
+		{name: "no LGTM"},
+		{name: "one owner's LGTM", lgtms: lgtms("owner"), metBy: "owner"},
+		{name: "that LGTM withdrawn", lgtms: lgtms("-owner")},
+	} {
+		reqs := GroupRequests(gin, rev, tt.lgtms, authors)
+		if len(reqs) != 1 || reqs[0].MetBy != tt.metBy || reqs[0].Waits() != (tt.metBy == "") ||
+			!reflect.DeepEqual(reqs[0].Eligible, []string{"owner", "boss"}) {
+			t.Errorf("%s: requests = %+v; want one the owners can meet, met by %q", tt.name, reqs, tt.metBy)
+		}
 	}
 }

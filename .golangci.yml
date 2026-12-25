@@ -149,13 +149,13 @@ linters:
         - pattern: ^policy\.(LoadFile|LoadFileAt|ReadConfigAt|ReviewTouchesOwnersFile|ReviewTouchesPath)$
           pkg: ^github\.com/alethi/gitstack/internal/server/review/policy$
           msg: "app code reaches repos through internal/server/gitserver, never by path (git boundary)"
-        - pattern: ^projection\.(LGTMState|LGTMStates|LookupCommentByID|OpenThreadCounts|ProjectReview|ReReviewRequests|ResolutionState|SignalStates|WalkChangeRefs|WalkReviewRefs|WalkUserRef)$
+        - pattern: ^projection\.(LGTMState|LGTMStates|LookupCommentByID|ProjectReview|ResolutionState|SignalStates|WalkChangeRefs|WalkReviewRefs|WalkUserRef)$
           pkg: ^github\.com/alethi/gitstack/internal/server/review/projection$
           msg: "app code reaches repos through internal/server/gitserver, never by path (git boundary)"
         - pattern: ^refs\.(CommitTree|DeleteRef|ForceUpdateRef|GitOut|HashObject|MakeTree|ReadTip|UpdateRef)$
           pkg: ^github\.com/alethi/gitstack/internal/server/review/refs$
           msg: "app code reaches repos through internal/server/gitserver, never by path (git boundary)"
-        - pattern: ^store\.(AppendPatchset|AuditReviews|BranchHasOpenReviews|CanonicalManifest|CheckStackBase|CheckStackHome|CheckStoredBase|CompactOpenPositions|DeleteBranchDescription|DeleteReview|DependentStacks|FindDanglingPatchsets|ListReviews|LoadBranchDescription|Mutate|MutateRecord|NextOpenPosition|Open|OpenStack|PruneInvalidReviews|RepairDanglingPatchsets|SaveBranchDescription|SaveReview|SetBranchDescription|StoredStackBase|WritePatchsetPin)$
+        - pattern: ^store\.(AppendPatchset|AuditReviews|BranchHasOpenReviews|CanonicalManifest|CheckStackBase|CheckStackHome|CheckStoredBase|CompactOpenPositions|DeleteBranchDescription|DeleteReview|DependentStacks|FindDanglingPatchsets|ListReviews|LoadBranchDescription|Mutate|MutateRecord|NextOpenPositionIn|Open|OpenStack|PruneInvalidReviews|RepairDanglingPatchsets|SaveBranchDescription|SaveReview|SetBranchDescription|StoredStackBase|WritePatchsetPin)$
           pkg: ^github\.com/alethi/gitstack/internal/server/review/store$
           msg: "app code reaches repos through internal/server/gitserver, never by path (git boundary)"
         # The review data store (docs/design/2026-10-20-review-data-in-postgres.md,
