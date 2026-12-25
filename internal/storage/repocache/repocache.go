@@ -252,21 +252,17 @@ func clearDeadLocks(root string, logger *slog.Logger) {
 // its top (HEAD, packed-refs, config, ...), under refs/ and logs/, the
 // commit-graph's and the multi-pack index's, and gc.pid.
 func deadLocks(dir string) []string {
-	var locks []string
+	locks := refLocks(dir)
 	for _, pattern := range []string{"*.lock", "gc.pid",
 		filepath.Join("objects", "info", "commit-graph.lock"),
 		filepath.Join("objects", "info", "commit-graphs", "*.lock"),
 		filepath.Join("objects", "pack", "multi-pack-index.lock")} {
 		found, _ := filepath.Glob(filepath.Join(dir, pattern))
-		locks = append(locks, found...)
-	}
-	for _, sub := range []string{"refs", "logs"} {
-		filepath.WalkDir(filepath.Join(dir, sub), func(path string, d fs.DirEntry, err error) error {
-			if err == nil && !d.IsDir() && strings.HasSuffix(path, ".lock") {
-				locks = append(locks, path)
+		for _, l := range found {
+			if !slices.Contains(locks, l) {
+				locks = append(locks, l)
 			}
-			return nil
-		})
+		}
 	}
 	return locks
 }
@@ -521,7 +517,15 @@ func (m *Manager) syncHeld(ctx context.Context, c *cache, w *Write, admitted *st
 		// counts as checked when that read began.
 		known, start = &admitted.st, admitted.at
 	}
+	if w != nil {
+		// A dead lock on a ref the sync need not move would pass it and
+		// fail the write instead.
+		m.clearDeadRefLocks(c)
+	}
 	res, err := m.syncLocked(sctx, c, known)
+	if err != nil && refLocked(err) && m.clearDeadRefLocks(c) {
+		res, err = m.syncLocked(sctx, c, known)
+	}
 	trace.SpanFromContext(sctx).SetAttributes(attribute.Bool("current", res.Current), attribute.Bool("full", res.Full),
 		attribute.Int("packs", res.Packs), attribute.Bool("write", w != nil))
 	endSync()

@@ -2377,6 +2377,14 @@ chosen message, before Postgres sees it or after it answered.
    deleting the files by hand. `repocache.New` now removes the lock files
    in its caches (no git of the process runs yet, and no other process
    uses the folder) and marks those caches dirty.
+   A git killed alone, with its server left running, does the same. In
+   production a lost job lease canceled a GitHub fetch, and the locks it
+   left failed every sync of two repos until the next restart. A git
+   whose context ends now gets SIGTERM, on which it removes its locks,
+   and SIGKILL only if it still runs after a grace (`gitcmd`). For one
+   killed some other way, a sync that finds a ref locked, and each write
+   before it starts, remove the ref locks left in a cache that no write
+   of this server holds, and the cache syncs in full (`reflocks.go`).
 2. *Fixed:* when Postgres's answer to the commit step's `COMMIT` was
    lost, the commit step refused and git aborted though the transaction
    had committed (`update-ref` exited 128 while `refs/heads/main` moved
