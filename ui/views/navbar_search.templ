@@ -218,10 +218,9 @@ func markSegs(text string, ranges [][2]int, from int) []NavSearchSeg {
 	return out
 }
 
-// Go to row actions: what a row does besides following its URL.
+// Go to row actions: what a row does besides following its URL. A row with
+// no action follows its URL like any result row.
 const (
-	// NavGoToLink follows URL like any result row.
-	NavGoToLink = ""
 	// NavGoToQueue opens the bar's queue popover in place (shell.js); URL,
 	// the dashboard's queue section, is the new-tab and fallback target.
 	NavGoToQueue = "queue"

@@ -16,7 +16,6 @@ import (
 type Kind string
 
 const (
-	KindEdit             Kind = "edit"
 	KindRebaseInProgress Kind = "rebase-in-progress"
 )
 
@@ -115,14 +114,7 @@ type ManifestSnapshot struct {
 }
 
 type State struct {
-	Kind            Kind   `json:"kind"`
-	ChangeID        string `json:"change_id,omitempty"`
-	OriginalBranch  string `json:"original_branch,omitempty"`
-	OriginalTip     string `json:"original_tip,omitempty"`
-	EditedSHABefore string `json:"edited_sha_before,omitempty"`
-	NewAmendSHA     string `json:"new_amend_sha,omitempty"`
-	From            string `json:"from,omitempty"`
-	// Review-centric extensions (T15 / T16).
+	Kind      Kind              `json:"kind"`
 	Operation OperationKind     `json:"operation,omitempty"`
 	NewSHA    string            `json:"new_sha,omitempty"`
 	Manifest  *ManifestSnapshot `json:"manifest_snapshot,omitempty"`

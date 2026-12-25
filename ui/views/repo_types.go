@@ -54,13 +54,12 @@ type BranchGroup struct {
 // renders it as a warning row so users know the commits still need to be
 // carved into review coverage.
 type UncoveredCommitSegment struct {
-	BranchName     string
-	BaseSHA        string
-	TipSHA         string
-	ShortSHA       string
-	CommitCount    int
-	LatestSubject  string
-	LatestCommitBy string
+	BranchName    string
+	BaseSHA       string
+	TipSHA        string
+	ShortSHA      string
+	CommitCount   int
+	LatestSubject string
 }
 
 // OpenReviewsByBranch is the aggregate shape consumed by repo.templ.

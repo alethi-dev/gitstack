@@ -14,8 +14,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/stackref"
 )
 
-// Server-side committer identity. Author identity is per-user and is built
-// from the user's ULID via UserAuthorName/UserAuthorEmail; committer is fixed.
+// Server-side committer identity.
 const (
 	CommitterName  = "gitstack-server"
 	CommitterEmail = "server@gitstack"
@@ -49,13 +48,6 @@ const AutorevertHandle = "auto-revert"
 func Synthetic(ulid string) bool {
 	return ulid == SystemULID || ulid == AutomergeULID || ulid == AutorevertULID
 }
-
-// UserAuthorName / UserAuthorEmail derive the synthetic git identity for a
-// user from their ULID. The reviews data model never surfaces these strings —
-// they exist only so the underlying commit object has well-formed author
-// fields without consulting ambient git config.
-func UserAuthorName(userULID string) string  { return "user-" + userULID }
-func UserAuthorEmail(userULID string) string { return userULID + "@users.gitstack" }
 
 // ValidBranchName reports whether branch is a name gitstack accepts for a
 // stacked branch (stackref.ValidBranchName).

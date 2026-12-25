@@ -43,8 +43,7 @@
       "TipSHA": "41ef19a81b29c201e6db1b62f4b287032b21a7c5",
       "ShortSHA": "41ef19a",
       "CommitCount": 1,
-      "LatestSubject": "top: after land",
-      "LatestCommitBy": ""
+      "LatestSubject": "top: after land"
     },
     "HasManifest": true,
     "Description": "Top file, landed already.",
@@ -61,8 +60,7 @@
       "TipSHA": "",
       "ShortSHA": "",
       "CommitCount": 0,
-      "LatestSubject": "",
-      "LatestCommitBy": ""
+      "LatestSubject": ""
     },
     "HasManifest": false,
     "Description": "",
@@ -113,8 +111,7 @@
       "TipSHA": "",
       "ShortSHA": "",
       "CommitCount": 0,
-      "LatestSubject": "",
-      "LatestCommitBy": ""
+      "LatestSubject": ""
     },
     "HasManifest": true,
     "Description": "",
@@ -198,8 +195,7 @@
       "TipSHA": "c4eef77eef773ce2541b6de5a181558b760464c6",
       "ShortSHA": "c4eef77",
       "CommitCount": 1,
-      "LatestSubject": "notes: wip",
-      "LatestCommitBy": ""
+      "LatestSubject": "notes: wip"
     },
     "HasManifest": true,
     "Description": "Shout line two, then add the lib.\n\nThe second paragraph is detail.",
@@ -332,8 +328,7 @@
       "TipSHA": "41ef19a81b29c201e6db1b62f4b287032b21a7c5",
       "ShortSHA": "41ef19a",
       "CommitCount": 1,
-      "LatestSubject": "top: after land",
-      "LatestCommitBy": ""
+      "LatestSubject": "top: after land"
     },
     "stack": {
       "BranchName": "stack",
@@ -341,8 +336,7 @@
       "TipSHA": "c4eef77eef773ce2541b6de5a181558b760464c6",
       "ShortSHA": "c4eef77",
       "CommitCount": 1,
-      "LatestSubject": "notes: wip",
-      "LatestCommitBy": ""
+      "LatestSubject": "notes: wip"
     }
   }
 }

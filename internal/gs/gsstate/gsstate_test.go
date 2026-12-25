@@ -32,11 +32,12 @@ func TestResolveGitDirInPlainRepo(t *testing.T) {
 func TestWriteReadDelete(t *testing.T) {
 	work := initRepo(t)
 	want := State{
-		Kind:            KindEdit,
-		ChangeID:        "Iaaaa",
-		OriginalBranch:  "main",
-		OriginalTip:     "abc123",
-		EditedSHABefore: "def456",
+		Kind:          KindRebaseInProgress,
+		Operation:     OpAmendReplace,
+		NewSHA:        "def456",
+		ReviewID:      "R2",
+		BranchName:    "feat",
+		OrigBranchTip: "abc123",
 	}
 	if err := Write(work, &want); err != nil {
 		t.Fatal(err)

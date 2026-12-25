@@ -78,11 +78,6 @@ func navFrom(ctx context.Context) NavInfo {
 	return info
 }
 
-// NavInfoForTest exposes navFrom for tests in other packages.
-func NavInfoForTest(ctx context.Context) NavInfo {
-	return navFrom(ctx)
-}
-
 // navNamespace is the namespace the bar's switcher shows: the page's own, or
 // the signed-in viewer's personal namespace on a page that belongs to none.
 // "" (no switcher) for a signed-out visitor on such a page.

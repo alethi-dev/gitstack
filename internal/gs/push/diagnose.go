@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/alethi-dev/gitstack/internal/gs/clierr"
 )
 
 // http5xxRe matches git's HTTP-error stderr shapes (already lowercased by
@@ -297,7 +299,7 @@ func connDiagnosis(stderr, server, hint string) *Diagnosis {
 	if line := firstGitErrorLine(stderr); line != "" {
 		msg += "\n  (" + line + ")"
 	}
-	return &Diagnosis{Msg: msg, Next: "gs status --remote", Transient: true, Code: "server_unreachable"}
+	return &Diagnosis{Msg: msg, Next: "gs status --remote", Transient: true, Code: clierr.CodeServerUnreachable}
 }
 
 // firstGitErrorLine returns the first non-empty stderr line — for dial

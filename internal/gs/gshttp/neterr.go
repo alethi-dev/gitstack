@@ -6,6 +6,8 @@ import (
 	"net"
 	"strings"
 	"syscall"
+
+	"github.com/alethi-dev/gitstack/internal/gs/clierr"
 )
 
 // WrapConnErr converts a connection-level error from an API call into a
@@ -32,7 +34,7 @@ type ConnError struct{ msg string }
 func (e *ConnError) Error() string { return e.msg }
 
 // ErrorCode is the --json error code.
-func (e *ConnError) ErrorCode() string { return "server_unreachable" }
+func (e *ConnError) ErrorCode() string { return clierr.CodeServerUnreachable }
 
 // connHint classifies err into a human hint, or "" when err isn't a
 // connection-level failure.

@@ -11,8 +11,7 @@
         "TipSHA": "",
         "ShortSHA": "",
         "CommitCount": 0,
-        "LatestSubject": "",
-        "LatestCommitBy": ""
+        "LatestSubject": ""
       },
       "HasManifest": false,
       "Description": "",
@@ -99,8 +98,7 @@
         "TipSHA": "dfe0c15f3e4665be47614b2b9d7b68603e184585",
         "ShortSHA": "dfe0c15",
         "CommitCount": 1,
-        "LatestSubject": "huge: add",
-        "LatestCommitBy": ""
+        "LatestSubject": "huge: add"
       },
       "HasManifest": true,
       "Description": "Greeter farewell, then **fill** big.",
@@ -120,8 +118,7 @@
         "TipSHA": "",
         "ShortSHA": "",
         "CommitCount": 0,
-        "LatestSubject": "",
-        "LatestCommitBy": ""
+        "LatestSubject": ""
       },
       "HasManifest": false,
       "Description": "",
@@ -175,8 +172,7 @@
         "TipSHA": "",
         "ShortSHA": "",
         "CommitCount": 0,
-        "LatestSubject": "",
-        "LatestCommitBy": ""
+        "LatestSubject": ""
       },
       "HasManifest": true,
       "Description": "",
@@ -230,8 +226,7 @@
         "TipSHA": "",
         "ShortSHA": "",
         "CommitCount": 0,
-        "LatestSubject": "",
-        "LatestCommitBy": ""
+        "LatestSubject": ""
       },
       "HasManifest": true,
       "Description": "",
@@ -2814,8 +2809,7 @@
       "TipSHA": "dfe0c15f3e4665be47614b2b9d7b68603e184585",
       "ShortSHA": "dfe0c15",
       "CommitCount": 1,
-      "LatestSubject": "huge: add",
-      "LatestCommitBy": ""
+      "LatestSubject": "huge: add"
     }
   },
   "unknown-review": {

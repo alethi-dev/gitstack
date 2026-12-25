@@ -26,11 +26,11 @@ import (
 	"github.com/alethi-dev/gitstack/internal/ulid"
 )
 
-// Invite statuses as stored in the invites table.
+// Invite statuses as stored in the invites table. The queries that revoke
+// an invite write a fourth, "revoked".
 const (
 	StatusPending  = "pending"
 	StatusAccepted = "accepted"
-	StatusRevoked  = "revoked"
 	StatusExpired  = "expired"
 )
 

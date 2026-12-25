@@ -11,7 +11,6 @@ package revertop
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -29,10 +28,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/manifest"
 	"github.com/alethi-dev/gitstack/internal/revertplan"
 )
-
-// ErrRevertConflict is returned when a `git revert` stops on a merge conflict.
-// gsstate records the operation so Continue/Abort can resume or unwind it.
-var ErrRevertConflict = errors.New("revertop: revert conflict, run gs revert --continue|--abort")
 
 // Opts configures Start.
 type Opts struct {
@@ -56,7 +51,8 @@ func (o Opts) remote() string {
 // Start begins a forward-revert. It validates and orders the targets, creates a
 // fresh branch off the fetched base tip, reverts each landed commit newest
 // first, carves a "Revert: <title>" review per commit, and pushes. On a
-// conflict it persists gsstate and returns ErrRevertConflict.
+// conflict it persists gsstate, so Continue or Abort can pick it up, and
+// returns a repostate recovery error.
 func Start(ctx context.Context, opts Opts) error {
 	if opts.Stdout == nil {
 		opts.Stdout = os.Stdout
@@ -187,9 +183,9 @@ func Abort(ctx context.Context, wd string, w io.Writer) error {
 }
 
 // applyAndFinish reverts each remaining target in order. On a conflict it
-// persists gsstate and returns ErrRevertConflict; on a non-conflict failure it
-// unwinds the whole operation. Once every target is reverted it carves the
-// reviews and pushes.
+// persists gsstate and returns a repostate recovery error; on a non-conflict
+// failure it unwinds the whole operation. Once every target is reverted it
+// carves the reviews and pushes.
 func applyAndFinish(ctx context.Context, cfg *config.Config, wd string, renderOpts render.Options, snap *gsstate.RevertSnapshot, w io.Writer) error {
 	for snap.Done < len(snap.Targets) {
 		t := snap.Targets[snap.Done]
