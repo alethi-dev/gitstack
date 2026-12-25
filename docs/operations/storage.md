@@ -203,7 +203,7 @@ production with `gsadmin --env prod ...`, and the console shows the same at
   matching.
 - `gsadmin storage doctor` checks every invariant and names each problem
   with its fix and its playbook entry
-  ([the guide's debugging playbook](../guides/cloud-storage/README.md#16-debugging-playbook)):
+  ([the guide's debugging playbook](../guides/cloud-storage/README.md#14-debugging-playbook)):
   reachability, the link, the pause, the leases (only expired ones count
   as stuck), the uploads, the audit, the full check, the replays, the
   caches, the lease holder, every repo and the anomalies. It exits
@@ -230,8 +230,7 @@ nothing detects a Postgres restore on its own.
 
 ```sh
 gsadmin storage pause-deletes --reason "restoring Postgres"
-gsadmin storage status            # first line: DELETES PAUSED since ... by ...: reason
-gsadmin storage pending-deletes   # what the jobs would delete
+gsadmin storage status            # DELETES PAUSED since ... by ...: reason, above the repos
 gsadmin storage resume-deletes    # lists what the jobs would delete, then asks
 gsadmin storage resume-deletes --yes
 ```
@@ -420,7 +419,7 @@ Every sandbox runs the storage core, as every server does:
 
 ```sh
 mage sandbox up                        # starts gitstack-pg and gitstack-minio when they are not running
-./dev/sandbox/gs-as dev push           # every write goes to Postgres and the bucket
+(cd dev/sandbox/checkout/sandbox && ../../gs-as dev push)   # every write goes to Postgres and the bucket
 ./dev/sandbox/gsadmin storage status   # every repo, read from the truth
 ./dev/sandbox/gsadmin storage check            # the 15-minute check, now
 ./dev/sandbox/gsadmin storage check --full     # the daily full check, now
@@ -528,9 +527,8 @@ Production is **read only by construction**:
   blocks: run it outside the sandbox.
 - **The bucket** goes through `mc` (`brew install minio/stable/mc`) with a
   **read-only key made for people**, never the app's `AWS_ACCESS_KEY_ID`:
-  the app's key can write, and the deletion-safety design (a bucket and
-  keys per environment) wants the app's key unable to delete and every
-  human tool unable to write. The shortcut runs only `ls`, `cat`, `stat`,
+  the app's key can write and delete, and no tool a person runs by hand
+  should be able to. The shortcut runs only `ls`, `cat`, `stat`,
   `find`, `du` and `tree` and refuses any other mc subcommand, and `find
   --exec` (which runs any command), before it reads a setting. mc gets the
   key through `MC_HOST_prod` and a throwaway config folder, so it is never

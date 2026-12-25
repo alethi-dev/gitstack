@@ -99,7 +99,7 @@ func TestProblemGuideAnchorsExist(t *testing.T) {
 		switch {
 		case !ok:
 			t.Errorf("problems.go links %s#%s, which has no such heading", guide, a[1])
-		case h.section != "16-debugging-playbook" || h.level != 3:
+		case h.section != "14-debugging-playbook" || h.level != 3:
 			t.Errorf("problems.go links %s#%s, a level-%d heading under %q, not an entry of the Debugging playbook", guide, a[1], h.level, h.section)
 		}
 	}
