@@ -11,8 +11,7 @@ import (
 // Writes made elsewhere (another server, gsadmin's direct mode, hand-run
 // SQL) reach it as Postgres notices, so it is built suspended (o.Suspended
 // is set here): it serves nothing until appdb.ListenEntityCache, which
-// must run beside it, listens and resumes it. Requests make no version
-// read (o.Versions stays nil).
+// must run beside it, listens and resumes it.
 func Open(write *sql.DB, o Options) (*Cache, error) {
 	o.Suspended = true
 	c := New(o)

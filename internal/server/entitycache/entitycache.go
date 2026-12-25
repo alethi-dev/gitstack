@@ -24,10 +24,7 @@
 //     own (appdb.ListenEntityCache) drops what the cache holds from that
 //     table. That covers another server, gsadmin, `gitstack-server dev
 //     grant` and hand-run SQL. The cache serves only while the listener
-//     listens: it is suspended whenever the connection is down (Open). A
-//     cache can read table versions once a request instead
-//     (Options.Versions) from a source that keeps them; the server's
-//     database keeps none.
+//     listens: it is suspended whenever the connection is down (Open).
 //   - A load that raced a write is not kept. Each table has a generation
 //     that every clear of it bumps; a load notes the generations of its
 //     tables before it reads and keeps its value only if none moved, and
@@ -129,14 +126,6 @@ type Options struct {
 	MaxMisses int
 	// TTL is the longest a value is kept; 0 is DefaultTTL.
 	TTL time.Duration
-	// Versions reads each cached table's version (by table name; a table
-	// with no row is 0). With it set, the first lookup of each request
-	// reads them and drops what the cache holds from every table whose
-	// version moved since it last looked; a failed read makes that
-	// request read the database for everything. Nil means something else
-	// tells the cache of writes from elsewhere (the Postgres listener),
-	// and no request reads the versions.
-	Versions func(ctx context.Context) (map[string]int64, error)
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 	// Suspended starts the cache suspended (Suspend), for a cache that
@@ -151,15 +140,12 @@ type Options struct {
 type Cache struct {
 	max, maxMisses int
 	ttl            time.Duration
-	versions       func(ctx context.Context) (map[string]int64, error)
 	now            func() time.Time
 
 	mu sync.Mutex
 	// gens counts each table's clears. A value is current while the gens
 	// of the tables it was read from are the ones its load started with.
-	gens [numTables]uint64
-	// known is each table's version as the cache last read it.
-	known   [numTables]int64
+	gens    [numTables]uint64
 	entries map[Key]*list.Element
 	lru     *list.List // of *entry, most recently used first
 	missLRU *list.List // the misses, apart
@@ -214,7 +200,7 @@ func New(o Options) *Cache {
 		o.Now = time.Now
 	}
 	return &Cache{
-		max: o.MaxEntries, maxMisses: o.MaxMisses, ttl: o.TTL, versions: o.Versions, now: o.Now,
+		max: o.MaxEntries, maxMisses: o.MaxMisses, ttl: o.TTL, now: o.Now,
 		entries: map[Key]*list.Element{}, lru: list.New(), missLRU: list.New(), loading: map[Key]chan struct{}{},
 		suspended: o.Suspended,
 	}
@@ -249,7 +235,7 @@ type Lookup[T any] struct {
 // Without a cache, without a request memo in ctx, while suspended, or
 // when this request's version read failed, Load is l.Load.
 func Load[T any](ctx context.Context, c *Cache, l Lookup[T]) T {
-	if c == nil || !reqmemo.Active(ctx) || !c.current(ctx) {
+	if c == nil || !reqmemo.Active(ctx) || !c.serving() {
 		v, _ := l.Load()
 		return v
 	}
@@ -327,7 +313,7 @@ type Many[T any] struct {
 // not shared: each caller loads its own. Without a cache, a request memo,
 // or when Load would read every time, it loads every key.
 func LoadMany[T any](ctx context.Context, c *Cache, m Many[T]) map[Key]T {
-	if c == nil || !reqmemo.Active(ctx) || !c.current(ctx) {
+	if c == nil || !reqmemo.Active(ctx) || !c.serving() {
 		vals, _ := m.Load(m.Keys)
 		return vals
 	}
@@ -380,47 +366,11 @@ func LoadMany[T any](ctx context.Context, c *Cache, m Many[T]) map[Key]T {
 	return out
 }
 
-// current reports whether ctx's request may use the cache: it is not
-// suspended and, when the cache reads versions, this request's read of
-// them (made once, by its first lookup) succeeded.
-func (c *Cache) current(ctx context.Context) bool {
-	c.mu.Lock()
-	suspended := c.suspended
-	c.mu.Unlock()
-	if suspended {
-		return false
-	}
-	if c.versions == nil {
-		return true
-	}
-	return reqmemo.Once(ctx, onceKey{c}, func() bool { return c.check(ctx) })
-}
-
-type onceKey struct{ c *Cache }
-
-// check reads the table versions and drops what the cache holds from each
-// table whose version moved. It reports whether the read succeeded.
-func (c *Cache) check(ctx context.Context) bool {
-	vs, err := c.versions(ctx)
-	if err != nil {
-		return false
-	}
+// serving reports whether requests may use the cache: it is not suspended.
+func (c *Cache) serving() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for i, name := range Tables {
-		// Any change drops the table, a version that went back included
-		// (the table emptied, migration 00050 run down and up, the file
-		// restored under a running server): a version only compared as
-		// growing would hide every write until it passed the old value.
-		// Two requests' reads landing out of order cost a drop each,
-		// never a stale value.
-		if v := vs[name]; v != c.known[i] {
-			c.known[i] = v
-			c.gens[i]++
-			c.invalidations.Add(1)
-		}
-	}
-	return true
+	return !c.suspended
 }
 
 // hit returns the current value under k, dropping one that is stale. The

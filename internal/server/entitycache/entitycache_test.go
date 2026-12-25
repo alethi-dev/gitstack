@@ -2,7 +2,6 @@ package entitycache
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -23,23 +22,19 @@ func request() context.Context { return reqmemo.With(context.Background()) }
 // loader counts its loads and answers the value it holds.
 type loader struct {
 	n   atomic.Int32
-	val atomic.Value // []string
+	val []string
 }
 
 func newLoader(v ...string) *loader {
-	l := &loader{}
-	l.val.Store(v)
-	return l
+	return &loader{val: v}
 }
-
-func (l *loader) set(v ...string) { l.val.Store(v) }
 
 func (l *loader) lookup(id string, reads Set) Lookup[[]string] {
 	return Lookup[[]string]{
 		Key: key(id), Reads: reads, Clone: slices.Clone[[]string],
 		Load: func() ([]string, bool) {
 			l.n.Add(1)
-			return slices.Clone(l.val.Load().([]string)), true
+			return slices.Clone(l.val), true
 		},
 	}
 }
@@ -332,90 +327,6 @@ func TestTTLAndUntil(t *testing.T) {
 	}
 }
 
-// fakeVersions is a Versions source the test bumps by hand, as another
-// process's write would through the triggers.
-type fakeVersions struct {
-	mu    sync.Mutex
-	v     map[string]int64
-	err   error
-	reads int
-}
-
-func (f *fakeVersions) read(context.Context) (map[string]int64, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.reads++
-	if f.err != nil {
-		return nil, f.err
-	}
-	out := make(map[string]int64, len(f.v))
-	for k, v := range f.v {
-		out[k] = v
-	}
-	return out, nil
-}
-
-func (f *fakeVersions) bump(table string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.v[table]++
-}
-
-// Each request reads the versions once, at its first lookup, and drops
-// what the cache holds from a table whose version moved: a write from
-// another process holds from the next request.
-func TestVersionsReadOnceARequest(t *testing.T) {
-	vs := &fakeVersions{v: map[string]int64{}}
-	c := New(Options{Versions: vs.read})
-	user, repo := newLoader("alice"), newLoader("acme/app")
-
-	ctx := request()
-	Load(ctx, c, user.lookup("u1", Of(Users)))
-	Load(ctx, c, repo.lookup("r", Of(Repos)))
-	Load(ctx, c, user.lookup("u1", Of(Users)))
-	reqmemo.Clear(ctx) // a write in the request does not read them again
-	Load(ctx, c, user.lookup("u1", Of(Users)))
-	if vs.reads != 1 {
-		t.Fatalf("version reads = %d in one request; want 1", vs.reads)
-	}
-
-	vs.bump("repos")
-	user.set("alice, changed elsewhere")
-	ctx = request()
-	got := Load(ctx, c, user.lookup("u1", Of(Users)))
-	Load(ctx, c, repo.lookup("r", Of(Repos)))
-	if vs.reads != 2 || repo.loads() != 2 || user.loads() != 1 || got[0] != "alice" {
-		t.Fatalf("reads %d, repo loads %d, user loads %d (got %v); want the repo dropped and the user kept",
-			vs.reads, repo.loads(), user.loads(), got)
-	}
-
-	vs.bump("users")
-	if got := Load(request(), c, user.lookup("u1", Of(Users))); got[0] != "alice, changed elsewhere" {
-		t.Fatalf("after another process's write: %v; want the new value", got)
-	}
-}
-
-// A request whose version read fails reads the database for everything and
-// keeps nothing: it cannot know what changed.
-func TestVersionsReadFailureBypasses(t *testing.T) {
-	vs := &fakeVersions{v: map[string]int64{}}
-	c := New(Options{Versions: vs.read})
-	l := newLoader("alice")
-	Load(request(), c, l.lookup("u1", Of(Users)))
-	vs.err = errors.New("database is locked")
-	ctx := request()
-	Load(ctx, c, l.lookup("u1", Of(Users)))
-	Load(ctx, c, l.lookup("u2", Of(Users)))
-	if l.loads() != 3 || vs.reads != 2 {
-		t.Fatalf("loads %d, version reads %d; want every lookup read and the versions tried once", l.loads(), vs.reads)
-	}
-	vs.err = nil
-	Load(request(), c, l.lookup("u1", Of(Users)))
-	if l.loads() != 3 {
-		t.Fatalf("loads = %d; want the kept value once the versions read", l.loads())
-	}
-}
-
 // Suspended (the Postgres listener lost its connection), the cache serves
 // nothing and keeps nothing; Resume starts it again from empty.
 func TestSuspendAndResume(t *testing.T) {
@@ -527,32 +438,6 @@ func TestLoadMany(t *testing.T) {
 	LoadMany(context.Background(), c, many(true))
 	if len(loads) != 6 || len(loads[5]) != 4 {
 		t.Fatalf("loads = %v; want all four keys loaded outside a request", loads)
-	}
-}
-
-// A version that goes back (the versions table emptied, the migration run
-// down and up, the file restored under a running server) still drops the
-// table: a write made after it is seen at once, not once the counter
-// passes its old value.
-func TestVersionsGoingBackDrop(t *testing.T) {
-	vs := &fakeVersions{v: map[string]int64{"users": 50}}
-	c := New(Options{Versions: vs.read})
-	l := newLoader("alice")
-	Load(request(), c, l.lookup("u1", Of(Users)))
-	Load(request(), c, l.lookup("u1", Of(Users)))
-	if l.loads() != 1 {
-		t.Fatalf("loads = %d; want the value kept at version 50", l.loads())
-	}
-	vs.mu.Lock()
-	vs.v["users"] = 1 // emptied, then another process's write
-	vs.mu.Unlock()
-	l.set("alice, changed elsewhere")
-	if got := Load(request(), c, l.lookup("u1", Of(Users))); got[0] != "alice, changed elsewhere" {
-		t.Fatalf("after the version went back: %v; want the new value", got)
-	}
-	Load(request(), c, l.lookup("u1", Of(Users)))
-	if l.loads() != 2 {
-		t.Fatalf("loads = %d; want the new value kept at version 1", l.loads())
 	}
 }
 
