@@ -11,11 +11,18 @@ package local
 import (
 	"errors"
 	"fmt"
+	"os"
+	"slices"
+	"strings"
 	"sync/atomic"
 
+	"github.com/go-git/go-billy/v5"
+	"github.com/go-git/go-billy/v5/osfs"
 	gogit "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/cache"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v5/storage/filesystem"
 
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	gsrepo "github.com/alethi-dev/gitstack/internal/server/repos/repo"
@@ -55,9 +62,10 @@ func (s *Server) path(repo gitserver.RepoID) (string, error) {
 	return p, nil
 }
 
-// openBare opens the bare repo at p for read-only object access.
+// openBare opens the bare repo at p for reading its objects and refs.
 func openBare(p string) (*gogit.Repository, error) {
-	r, err := gogit.PlainOpen(p)
+	fs := noLocksFS{osfs.New(p)}
+	r, err := gogit.Open(filesystem.NewStorage(fs, cache.NewObjectLRUDefault()), nil)
 	if errors.Is(err, gogit.ErrRepositoryNotExists) {
 		return nil, gitserver.ErrRepoNotFound
 	}
@@ -65,6 +73,18 @@ func openBare(p string) (*gogit.Repository, error) {
 		return nil, fmt.Errorf("open repo: %w", err)
 	}
 	return r, nil
+}
+
+// noLocksFS leaves lock files out of folder listings. go-git lists refs by
+// reading every file under refs/, the lock git holds on a ref while it
+// moves it included: an empty one failed the whole listing, and a written
+// one was listed as a branch named main.lock. Git allows no ref name to end
+// in .lock.
+type noLocksFS struct{ billy.Filesystem }
+
+func (fs noLocksFS) ReadDir(path string) ([]os.FileInfo, error) {
+	files, err := fs.Filesystem.ReadDir(path)
+	return slices.DeleteFunc(files, func(f os.FileInfo) bool { return strings.HasSuffix(f.Name(), ".lock") }), err
 }
 
 // commitObject reads the commit with the full id sha. ErrUnknownRev when

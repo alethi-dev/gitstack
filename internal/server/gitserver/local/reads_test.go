@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -82,6 +84,44 @@ func TestRefs(t *testing.T) {
 	}
 	if _, err := s.Refs(context.Background(), gitserver.RepoID{ID: "../etc", Namespace: "acme", Name: "widgets"}); !errors.Is(err, gitserver.ErrRepoNotFound) {
 		t.Errorf("invalid id: err = %v, want ErrRepoNotFound", err)
+	}
+}
+
+// The locks git holds while it moves refs, an empty one and one already
+// written, are neither refs nor a reason to fail a listing.
+func TestRefListingsPassOverLocks(t *testing.T) {
+	s, bare := newFixture(t)
+	ctx := context.Background()
+	main := mustResolve(t, s, "main")
+	dir := coreDir(t, bare)
+	for lock, content := range map[string]string{
+		"refs/heads/main.lock": "", "refs/heads/docs.lock": main + "\n",
+		"refs/tags/v1.lock": "", "refs/tags/v2.lock": main + "\n",
+	} {
+		path := filepath.Join(dir, lock)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refs, err := s.Refs(ctx, testRepo)
+	if err != nil {
+		t.Fatalf("Refs: %v", err)
+	}
+	if len(refs.Branches) != 2 || refs.Branches[0].Name != "docs" || refs.Branches[1].Name != "main" {
+		t.Errorf("branches = %+v, want [docs main]", refs.Branches)
+	}
+	if tags, err := s.Tags(ctx, testRepo); err != nil || len(tags) != 0 {
+		t.Errorf("tags = %v, %v; want none", tags, err)
+	}
+	r, err := openBare(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tips := branchTips(r, []string{"main", "docs", "main.lock"}); len(tips) != 2 || tips["main"] != main {
+		t.Errorf("branch tips = %v, want main's and docs'", tips)
 	}
 }
 
