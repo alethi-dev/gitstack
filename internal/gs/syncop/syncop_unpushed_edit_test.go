@@ -76,7 +76,7 @@ func TestSync_KeepsUnpushedSplitWhenServerUnchanged(t *testing.T) {
 	if mirror := repostate.LoadManifestMirror(context.Background(), wd, branch); mirror == nil || !slices.Equal(repostate.RowIDs(mirror), []string{"R1", "R2"}) {
 		t.Fatalf("mirror ref must still record the server's manifest; got %+v", mirror)
 	}
-	if head := git(t, wd, "rev-parse", "refs/heads/"+branch); head != tips[2] {
+	if head := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); head != tips[2] {
 		t.Fatalf("branch moved to %s", head)
 	}
 }
@@ -112,7 +112,7 @@ func TestSync_KeepsUnpushedFoldWhenServerUnchanged(t *testing.T) {
 	if got := mustLoadLocal(t, wd); !slices.Equal(repostate.RowIDs(got), []string{"R1"}) || got.BranchTip != tips[2] {
 		t.Fatalf("local manifest = %v tip %s; want the fold kept [R1] at %s", got.Reviews, got.BranchTip, tips[2])
 	}
-	if head := git(t, wd, "rev-parse", "refs/heads/"+branch); head != tips[2] {
+	if head := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); head != tips[2] {
 		t.Fatalf("branch reset to %s; the folded commits must stay on it (%s)", head, tips[2])
 	}
 }
@@ -253,7 +253,7 @@ func TestSync_AdoptsServerWhenItHasTheLocalRows(t *testing.T) {
 	wd, tips, _ := unpushedEditRepo(t, branch)
 	// gs review abandon R2 (the top) dropped its row and moved the branch
 	// down, here and on the server.
-	git(t, wd, "reset", "-q", "--hard", tips[0])
+	gittest.Git(t, wd, "reset", "-q", "--hard", tips[0])
 	saveLocal(t, wd, branch, tips[0], manifest.ManifestRow{ReviewID: "R1", TipSHA: tips[0]})
 	server := &manifest.Manifest{
 		Branch:    branch,

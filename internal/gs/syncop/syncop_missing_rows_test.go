@@ -87,7 +87,7 @@ func TestSync_HealMissingServerRows(t *testing.T) {
 		if out != wantMsg {
 			t.Fatalf("output = %q; want %q", out, wantMsg)
 		}
-		if got := git(t, wd, "rev-parse", "refs/heads/"+branch); got != head {
+		if got := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); got != head {
 			t.Fatalf("branch moved to %s; want it left at %s", got, head)
 		}
 		m := mustLoadLocal(t, wd)
@@ -107,7 +107,7 @@ func TestSync_HealMissingServerRows(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := git(t, wd, "rev-parse", "refs/gitstack/branches/"+branch+"/manifest"); got != strings.TrimSpace(string(want)) {
+		if got := gittest.Git(t, wd, "rev-parse", "refs/gitstack/branches/"+branch+"/manifest"); got != strings.TrimSpace(string(want)) {
 			t.Fatalf("mirror ref = %s; want the server manifest blob %s", got, strings.TrimSpace(string(want)))
 		}
 		if pr, _ := manifest.LoadPushRejected(wd); pr != nil {
@@ -157,9 +157,9 @@ func TestSync_HealMissingServerRows(t *testing.T) {
 
 	t.Run("declines when the server tip is not an ancestor of HEAD", func(t *testing.T) {
 		wd, tips, server := missingRowsRepo(t, branch)
-		git(t, wd, "checkout", "-q", "-b", "side", tips[1])
+		gittest.Git(t, wd, "checkout", "-q", "-b", "side", tips[1])
 		side := newCommit(t, wd, "side\n")
-		git(t, wd, "checkout", "-q", branch)
+		gittest.Git(t, wd, "checkout", "-q", branch)
 		server.Reviews[2].TipSHA = side
 		server.BranchTip = side
 		local := saveLocal(t, wd, branch, tips[3], manifest.ManifestRow{ReviewID: "R4", TipSHA: tips[3]})

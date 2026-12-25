@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/gs/commithooks"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
@@ -30,20 +31,9 @@ func setupWT(t *testing.T) string {
 	return dir
 }
 
-func writeFile(t *testing.T, dir, path, body string) {
-	t.Helper()
-	full := filepath.Join(dir, path)
-	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestCommitAttachedAtBranchTip(t *testing.T) {
 	wd := setupWT(t)
-	writeFile(t, wd, "a.txt", "hi")
+	gittest.WriteFile(t, wd, "a.txt", "hi")
 	exec.Command("git", "-C", wd, "add", "a.txt").Run()
 
 	res, err := Commit(context.Background(), Opts{Workdir: wd, Message: "add a"})
@@ -70,7 +60,7 @@ func TestCommitCreatesInitialCommitOnUnbornBranch(t *testing.T) {
 	must("init", "-q", "-b", "main")
 	must("config", "user.name", "t")
 	must("config", "user.email", "t@x")
-	writeFile(t, wd, "first.txt", "hello\n")
+	gittest.WriteFile(t, wd, "first.txt", "hello\n")
 	must("add", "first.txt")
 
 	res, err := Commit(context.Background(), Opts{Workdir: wd, Message: "initial"})
@@ -80,10 +70,10 @@ func TestCommitCreatesInitialCommitOnUnbornBranch(t *testing.T) {
 	if !res.WasAttached || res.BranchName != "main" {
 		t.Fatalf("result = %+v; want attached main", res)
 	}
-	if got := strings.TrimSpace(string(mustOut(t, wd, "rev-list", "--count", "HEAD"))); got != "1" {
+	if got := gittest.Git(t, wd, "rev-list", "--count", "HEAD"); got != "1" {
 		t.Fatalf("commit count = %s; want 1", got)
 	}
-	if got := strings.TrimSpace(string(mustOut(t, wd, "log", "--format=%P", "-1"))); got != "" {
+	if got := gittest.Git(t, wd, "log", "--format=%P", "-1"); got != "" {
 		t.Fatalf("initial commit parents = %q; want none", got)
 	}
 }
@@ -99,7 +89,7 @@ func TestCommitRespectsLocalSigningConfig(t *testing.T) {
 	must("config", "commit.gpgsign", "true")
 	must("config", "gpg.format", "openpgp")
 	must("config", "gpg.program", "false")
-	writeFile(t, wd, "signed.txt", "hi")
+	gittest.WriteFile(t, wd, "signed.txt", "hi")
 	exec.Command("git", "-C", wd, "add", "signed.txt").Run()
 
 	_, err := Commit(context.Background(), Opts{Workdir: wd, Message: "signed"})
@@ -111,18 +101,9 @@ func TestCommitRespectsLocalSigningConfig(t *testing.T) {
 	}
 }
 
-func mustOut(t *testing.T, dir string, args ...string) []byte {
-	t.Helper()
-	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-	return out
-}
-
 func TestCommitRequiresMessage(t *testing.T) {
 	wd := setupWT(t)
-	writeFile(t, wd, "a.txt", "hi")
+	gittest.WriteFile(t, wd, "a.txt", "hi")
 	exec.Command("git", "-C", wd, "add", "a.txt").Run()
 	_, err := Commit(context.Background(), Opts{Workdir: wd})
 	if err == nil {
@@ -134,7 +115,7 @@ func TestCommitRequiresStagedChanges(t *testing.T) {
 	wd := setupWT(t)
 	pre, _ := exec.Command("git", "-C", wd, "rev-parse", "HEAD").Output()
 
-	writeFile(t, wd, "a.txt", "hi")
+	gittest.WriteFile(t, wd, "a.txt", "hi")
 	_, err := Commit(context.Background(), Opts{Workdir: wd, Message: "add a"})
 	if !errors.Is(err, ErrNoStagedChanges) {
 		t.Fatalf("Commit err = %v; want ErrNoStagedChanges", err)
@@ -147,12 +128,12 @@ func TestCommitRequiresStagedChanges(t *testing.T) {
 
 func TestAmendNoEdit(t *testing.T) {
 	wd := setupWT(t)
-	writeFile(t, wd, "a.txt", "hi")
+	gittest.WriteFile(t, wd, "a.txt", "hi")
 	exec.Command("git", "-C", wd, "add", "a.txt").Run()
 	if _, err := Commit(context.Background(), Opts{Workdir: wd, Message: "v1"}); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, wd, "a.txt", "hi2")
+	gittest.WriteFile(t, wd, "a.txt", "hi2")
 	exec.Command("git", "-C", wd, "add", "a.txt").Run()
 	if _, err := Amend(context.Background(), Opts{Workdir: wd, NoEdit: true}); err != nil {
 		t.Fatalf("Amend: %v", err)
@@ -165,7 +146,7 @@ func TestAmendNoEdit(t *testing.T) {
 
 func TestCommitResolvesAppendsSidecar(t *testing.T) {
 	wd := setupWT(t)
-	writeFile(t, wd, "a.txt", "hi")
+	gittest.WriteFile(t, wd, "a.txt", "hi")
 	exec.Command("git", "-C", wd, "add", "a.txt").Run()
 	_, err := Commit(context.Background(), Opts{
 		Workdir: wd, Message: "x", Resolves: []string{"C1"},
@@ -202,9 +183,9 @@ func conflictedMidStackAmend(t *testing.T, resolves []string) string {
 	if err := manifest.SaveLastBranch(wd, "feature"); err != nil {
 		t.Fatal(err)
 	}
-	mustOut(t, wd, "checkout", "-q", "--detach", c1)
-	writeFile(t, wd, "c2.txt", "amended\n")
-	mustOut(t, wd, "add", "c2.txt")
+	gittest.Git(t, wd, "checkout", "-q", "--detach", c1)
+	gittest.WriteFile(t, wd, "c2.txt", "amended\n")
+	gittest.Git(t, wd, "add", "c2.txt")
 	_, err := Amend(context.Background(), Opts{Workdir: wd, NoEdit: true, Resolves: resolves})
 	if !errors.Is(err, ErrRebaseConflict) {
 		t.Fatalf("Amend err = %v; want ErrRebaseConflict", err)
@@ -223,8 +204,8 @@ func TestAmendConflictContinueCarriesResolves(t *testing.T) {
 		t.Fatalf("resolves persisted before the rebase finished: %+v", p)
 	}
 
-	writeFile(t, wd, "c2.txt", "resolved\n")
-	mustOut(t, wd, "add", "c2.txt")
+	gittest.WriteFile(t, wd, "c2.txt", "resolved\n")
+	gittest.Git(t, wd, "add", "c2.txt")
 	if _, err := Continue(context.Background(), wd); err != nil {
 		t.Fatalf("Continue: %v", err)
 	}
@@ -249,12 +230,12 @@ func TestAmendConflictAbortDropsResolves(t *testing.T) {
 
 func TestAmendRecordsPendingForce(t *testing.T) {
 	wd := setupWT(t)
-	writeFile(t, wd, "a.txt", "hi")
+	gittest.WriteFile(t, wd, "a.txt", "hi")
 	exec.Command("git", "-C", wd, "add", "a.txt").Run()
 	if _, err := Commit(context.Background(), Opts{Workdir: wd, Message: "v1"}); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, wd, "a.txt", "hi2")
+	gittest.WriteFile(t, wd, "a.txt", "hi2")
 	exec.Command("git", "-C", wd, "add", "a.txt").Run()
 	if _, err := Amend(context.Background(), Opts{Workdir: wd, NoEdit: true}); err != nil {
 		t.Fatal(err)
@@ -273,7 +254,7 @@ func TestCommitHooksOnlyWhenAsked(t *testing.T) {
 	if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, wd, "a.txt", "a")
+	gittest.WriteFile(t, wd, "a.txt", "a")
 	exec.Command("git", "-C", wd, "add", "a.txt").Run()
 	if _, err := Commit(context.Background(), Opts{Workdir: wd, Message: "a", Hooks: commithooks.All}); err == nil ||
 		!strings.Contains(err.Error(), "pre-commit hook failed") {

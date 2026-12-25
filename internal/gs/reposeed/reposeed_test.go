@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alethi-dev/gitstack/internal/gittest"
 )
 
 // setIdentity gives commits an author and committer without depending on
@@ -21,20 +23,10 @@ func setIdentity(t *testing.T) {
 	t.Setenv("GIT_COMMITTER_EMAIL", "alice@gitstack.test")
 }
 
-func git(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
-	}
-	return strings.TrimSpace(string(out))
-}
-
 func emptyRemote(t *testing.T) string {
 	t.Helper()
 	remote := filepath.Join(t.TempDir(), "r.git")
-	git(t, "", "init", "-q", "--bare", "--initial-branch=main", remote)
+	gittest.Git(t, "", "init", "-q", "--bare", "--initial-branch=main", remote)
 	return remote
 }
 
@@ -42,8 +34,8 @@ func emptyRemote(t *testing.T) string {
 func cloneOf(t *testing.T, remote string) string {
 	t.Helper()
 	wd := filepath.Join(t.TempDir(), "clone")
-	git(t, "", "init", "-q", "--initial-branch=main", wd)
-	git(t, wd, "remote", "add", "origin", remote)
+	gittest.Git(t, "", "init", "-q", "--initial-branch=main", wd)
+	gittest.Git(t, wd, "remote", "add", "origin", remote)
 	return wd
 }
 
@@ -52,8 +44,8 @@ func commitFile(t *testing.T, wd, name, body string) {
 	if err := os.WriteFile(filepath.Join(wd, name), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	git(t, wd, "add", name)
-	git(t, wd, "commit", "-q", "-m", "add "+name)
+	gittest.Git(t, wd, "add", name)
+	gittest.Git(t, wd, "commit", "-q", "-m", "add "+name)
 }
 
 func TestPushSeedsEmptyCommit(t *testing.T) {
@@ -65,16 +57,16 @@ func TestPushSeedsEmptyCommit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Push: %v", err)
 	}
-	if got := git(t, remote, "rev-parse", "refs/heads/main"); got != sha {
+	if got := gittest.Git(t, remote, "rev-parse", "refs/heads/main"); got != sha {
 		t.Fatalf("remote main = %s, want %s", got, sha)
 	}
-	if got := git(t, wd, "rev-parse", "refs/remotes/origin/main"); got != sha {
+	if got := gittest.Git(t, wd, "rev-parse", "refs/remotes/origin/main"); got != sha {
 		t.Fatalf("origin/main = %s, want %s", got, sha)
 	}
-	if got := git(t, wd, "ls-tree", sha); got != "" {
+	if got := gittest.Git(t, wd, "ls-tree", sha); got != "" {
 		t.Fatalf("seed tree = %q, want empty", got)
 	}
-	if got := git(t, wd, "log", "-1", "--format=%s", sha); got != Message {
+	if got := gittest.Git(t, wd, "log", "-1", "--format=%s", sha); got != Message {
 		t.Fatalf("seed message = %q, want %q", got, Message)
 	}
 }
@@ -95,7 +87,7 @@ func TestPushFallsBackToGitStackIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Push: %v", err)
 	}
-	if got := git(t, wd, "log", "-1", "--format=%an <%ae>", sha); got != "gitstack <noreply@gitstack.local>" {
+	if got := gittest.Git(t, wd, "log", "-1", "--format=%an <%ae>", sha); got != "gitstack <noreply@gitstack.local>" {
 		t.Fatalf("seed author = %q, want the gitstack identity", got)
 	}
 }
@@ -107,7 +99,7 @@ func TestRunWithoutClone(t *testing.T) {
 	if err := Run(context.Background(), Options{Base: "main", URL: remote, Out: &out}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if got := git(t, remote, "ls-tree", "refs/heads/main"); got != "" {
+	if got := gittest.Git(t, remote, "ls-tree", "refs/heads/main"); got != "" {
 		t.Fatalf("seed tree = %q, want empty", got)
 	}
 	if !strings.Contains(out.String(), "seeded main") {
@@ -124,7 +116,7 @@ func TestRunStartsUnbornBranch(t *testing.T) {
 	setIdentity(t)
 	remote := emptyRemote(t)
 	wd := cloneOf(t, remote)
-	git(t, wd, "switch", "-q", "--orphan", "feature")
+	gittest.Git(t, wd, "switch", "-q", "--orphan", "feature")
 	if err := os.WriteFile(filepath.Join(wd, "a.txt"), []byte("a\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -132,10 +124,10 @@ func TestRunStartsUnbornBranch(t *testing.T) {
 	if err := Run(context.Background(), Options{Base: "main", Workdir: wd}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	if got, want := git(t, wd, "rev-parse", "HEAD"), git(t, remote, "rev-parse", "refs/heads/main"); got != want {
+	if got, want := gittest.Git(t, wd, "rev-parse", "HEAD"), gittest.Git(t, remote, "rev-parse", "refs/heads/main"); got != want {
 		t.Fatalf("feature = %s, want main %s", got, want)
 	}
-	if got := git(t, wd, "status", "--porcelain"); got != "?? a.txt" {
+	if got := gittest.Git(t, wd, "status", "--porcelain"); got != "?? a.txt" {
 		t.Fatalf("status = %q, want a.txt untracked", got)
 	}
 }
@@ -144,7 +136,7 @@ func TestRunMovesCommittedBranchOntoSeed(t *testing.T) {
 	setIdentity(t)
 	remote := emptyRemote(t)
 	wd := cloneOf(t, remote)
-	git(t, wd, "switch", "-q", "--orphan", "feature")
+	gittest.Git(t, wd, "switch", "-q", "--orphan", "feature")
 	commitFile(t, wd, "a.txt", "a\n")
 	commitFile(t, wd, "b.txt", "b\n")
 
@@ -152,11 +144,11 @@ func TestRunMovesCommittedBranchOntoSeed(t *testing.T) {
 	if err := Run(context.Background(), Options{Base: "main", Workdir: wd, Out: &out}); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	seed := git(t, remote, "rev-parse", "refs/heads/main")
-	if got := git(t, wd, "rev-parse", "HEAD~2"); got != seed {
+	seed := gittest.Git(t, remote, "rev-parse", "refs/heads/main")
+	if got := gittest.Git(t, wd, "rev-parse", "HEAD~2"); got != seed {
 		t.Fatalf("HEAD~2 = %s, want the seed %s", got, seed)
 	}
-	if got := git(t, wd, "ls-tree", "--name-only", "HEAD"); got != "a.txt\nb.txt" {
+	if got := gittest.Git(t, wd, "ls-tree", "--name-only", "HEAD"); got != "a.txt\nb.txt" {
 		t.Fatalf("tree = %q, want a.txt and b.txt", got)
 	}
 	if !strings.Contains(out.String(), "moved 2 commit(s) on feature onto main") {
@@ -171,7 +163,7 @@ func TestRunRefusesDirtyBranchThenFinishesOnRerun(t *testing.T) {
 	setIdentity(t)
 	remote := emptyRemote(t)
 	wd := cloneOf(t, remote)
-	git(t, wd, "switch", "-q", "--orphan", "feature")
+	gittest.Git(t, wd, "switch", "-q", "--orphan", "feature")
 	commitFile(t, wd, "a.txt", "a\n")
 	if err := os.WriteFile(filepath.Join(wd, "a.txt"), []byte("edited\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -185,11 +177,11 @@ func TestRunRefusesDirtyBranchThenFinishesOnRerun(t *testing.T) {
 		t.Fatal("main was not seeded before the refusal")
 	}
 
-	git(t, wd, "commit", "-q", "-am", "edit")
+	gittest.Git(t, wd, "commit", "-q", "-am", "edit")
 	if err := Run(context.Background(), Options{Base: "main", Workdir: wd}); err != nil {
 		t.Fatalf("rerun: %v", err)
 	}
-	if got, want := git(t, wd, "rev-parse", "HEAD~2"), git(t, remote, "rev-parse", "refs/heads/main"); got != want {
+	if got, want := gittest.Git(t, wd, "rev-parse", "HEAD~2"), gittest.Git(t, remote, "rev-parse", "refs/heads/main"); got != want {
 		t.Fatalf("HEAD~2 = %s, want the seed %s", got, want)
 	}
 }
@@ -199,7 +191,7 @@ func TestRunRefusesBranchWithCommits(t *testing.T) {
 	remote := emptyRemote(t)
 	seeder := cloneOf(t, remote)
 	commitFile(t, seeder, "a.txt", "a\n")
-	git(t, seeder, "push", "-q", "origin", "main")
+	gittest.Git(t, seeder, "push", "-q", "origin", "main")
 
 	wd := cloneOf(t, remote)
 	err := Run(context.Background(), Options{Base: "main", Workdir: wd})

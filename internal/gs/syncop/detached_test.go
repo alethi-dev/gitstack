@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/gs/clierr"
 	"github.com/alethi-dev/gitstack/internal/gs/push"
 	"github.com/alethi-dev/gitstack/internal/gs/reviewclient"
@@ -19,12 +20,12 @@ func detachedStack(t *testing.T) (wd, first, newBase string, server *manifest.Ma
 	t.Helper()
 	wd, first = initRepoWithBareOrigin(t)
 	newBase = advanceOrigin(t, wd, first, "main moved\n")
-	git(t, wd, "checkout", "-q", "-b", "feat")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feat")
 	commit := func(name string) string {
 		writeF(t, wd, name, name+"\n")
-		git(t, wd, "add", name)
-		git(t, wd, "commit", "-q", "-m", name)
-		return git(t, wd, "rev-parse", "HEAD")
+		gittest.Git(t, wd, "add", name)
+		gittest.Git(t, wd, "commit", "-q", "-m", name)
+		return gittest.Git(t, wd, "rev-parse", "HEAD")
 	}
 	r1 := commit("a.txt")
 	commit("b.txt")
@@ -50,7 +51,7 @@ func checkoutDetached(t *testing.T, wd, branch, rev string) {
 	if err := manifest.SaveLastBranch(wd, branch); err != nil {
 		t.Fatal(err)
 	}
-	git(t, wd, "checkout", "-q", "--detach", rev)
+	gittest.Git(t, wd, "checkout", "-q", "--detach", rev)
 }
 
 // syncOffline runs a full gs sync against a server that holds server and a
@@ -114,7 +115,7 @@ func TestSyncDetached(t *testing.T) {
 			if !headDetached(wd) {
 				t.Fatal("HEAD is attached after sync; want it back at the detached position")
 			}
-			if got, want := git(t, wd, "rev-parse", "HEAD"), git(t, wd, "rev-parse", tc.want(m)); got != want {
+			if got, want := gittest.Git(t, wd, "rev-parse", "HEAD"), gittest.Git(t, wd, "rev-parse", tc.want(m)); got != want {
 				t.Fatalf("HEAD = %s; want %s on the rebased stack", got, want)
 			}
 			if !strings.Contains(out, "back at "+tc.label) {
@@ -133,7 +134,7 @@ func TestSyncDetached(t *testing.T) {
 func TestSyncDetachedOutsideStackRefuses(t *testing.T) {
 	wd, first, _, server := detachedStack(t)
 	checkoutDetached(t, wd, "feat", first)
-	before := git(t, wd, "rev-parse", "refs/heads/feat")
+	before := gittest.Git(t, wd, "rev-parse", "refs/heads/feat")
 
 	pushes := 0
 	out, err := syncOffline(t, wd, server, &pushes)
@@ -152,10 +153,10 @@ func TestSyncDetachedOutsideStackRefuses(t *testing.T) {
 	if pushes != 0 {
 		t.Error("refused sync pushed")
 	}
-	if got := git(t, wd, "rev-parse", "refs/heads/feat"); got != before {
+	if got := gittest.Git(t, wd, "rev-parse", "refs/heads/feat"); got != before {
 		t.Errorf("feat moved on refusal: %s -> %s", before, got)
 	}
-	if got := git(t, wd, "rev-parse", "HEAD"); got != first || !headDetached(wd) {
+	if got := gittest.Git(t, wd, "rev-parse", "HEAD"); got != first || !headDetached(wd) {
 		t.Errorf("HEAD moved on refusal: want detached at %s, got %s", first, got)
 	}
 }
@@ -169,7 +170,7 @@ func TestSyncDetachedOnTrunkRefuses(t *testing.T) {
 		t.Helper()
 		wd, first = initRepoWithBareOrigin(t)
 		advanceOrigin(t, wd, first, "main moved\n")
-		before = git(t, wd, "rev-parse", "refs/heads/main")
+		before = gittest.Git(t, wd, "rev-parse", "refs/heads/main")
 		checkoutDetached(t, wd, "main", first)
 		return wd, first, before
 	}
@@ -178,10 +179,10 @@ func TestSyncDetachedOnTrunkRefuses(t *testing.T) {
 		if pushes != 0 {
 			t.Error("sync pushed")
 		}
-		if got := git(t, wd, "rev-parse", "refs/heads/main"); got != before {
+		if got := gittest.Git(t, wd, "rev-parse", "refs/heads/main"); got != before {
 			t.Errorf("main moved: %s -> %s", before, got)
 		}
-		if got := git(t, wd, "rev-parse", "HEAD"); got != first || !headDetached(wd) {
+		if got := gittest.Git(t, wd, "rev-parse", "HEAD"); got != first || !headDetached(wd) {
 			t.Errorf("HEAD moved: want detached at %s, got %s", first, got)
 		}
 	}
@@ -232,7 +233,7 @@ func TestSyncDetachedDirtyRefuses(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "uncommitted changes") {
 		t.Fatalf("want the uncommitted-changes refusal; got %v", err)
 	}
-	if git(t, wd, "rev-parse", "HEAD") != top || !headDetached(wd) {
+	if gittest.Git(t, wd, "rev-parse", "HEAD") != top || !headDetached(wd) {
 		t.Error("HEAD moved on the dirty-tree refusal")
 	}
 }
@@ -241,11 +242,11 @@ func TestSyncDetachedDirtyRefuses(t *testing.T) {
 // leaves HEAD where it was.
 func TestSyncDetachedAlreadyInSync(t *testing.T) {
 	wd, _, _, server := detachedStack(t)
-	git(t, wd, "fetch", "-q", "origin")
+	gittest.Git(t, wd, "fetch", "-q", "origin")
 	// Rebuild the stack on the moved main so there is nothing to rebase.
-	git(t, wd, "rebase", "-q", "origin/main")
-	server.BranchTip = git(t, wd, "rev-parse", "HEAD")
-	server.Reviews[0].TipSHA = git(t, wd, "rev-parse", "HEAD~2")
+	gittest.Git(t, wd, "rebase", "-q", "origin/main")
+	server.BranchTip = gittest.Git(t, wd, "rev-parse", "HEAD")
+	server.Reviews[0].TipSHA = gittest.Git(t, wd, "rev-parse", "HEAD~2")
 	server.Reviews[1].TipSHA = server.BranchTip
 	if err := manifest.Save(wd, server); err != nil {
 		t.Fatal(err)
@@ -263,7 +264,7 @@ func TestSyncDetachedAlreadyInSync(t *testing.T) {
 	if pushes != 0 {
 		t.Error("no-op sync pushed")
 	}
-	if git(t, wd, "rev-parse", "HEAD") != server.Reviews[0].TipSHA || !headDetached(wd) {
+	if gittest.Git(t, wd, "rev-parse", "HEAD") != server.Reviews[0].TipSHA || !headDetached(wd) {
 		t.Error("no-op sync moved HEAD")
 	}
 }
@@ -276,16 +277,16 @@ func TestSyncDetachedAdoptsServerRestack(t *testing.T) {
 	wd, _, newBase, local := detachedStack(t)
 	// The server's rebased copy of the stack: the same three changes on the
 	// moved main.
-	git(t, wd, "checkout", "-q", "--detach", newBase)
-	git(t, wd, "cherry-pick", local.Reviews[0].TipSHA, local.Reviews[1].TipSHA+"~1", local.Reviews[1].TipSHA)
+	gittest.Git(t, wd, "checkout", "-q", "--detach", newBase)
+	gittest.Git(t, wd, "cherry-pick", local.Reviews[0].TipSHA, local.Reviews[1].TipSHA+"~1", local.Reviews[1].TipSHA)
 	server := &manifest.Manifest{
-		Branch: "feat", BranchTip: git(t, wd, "rev-parse", "HEAD"),
+		Branch: "feat", BranchTip: gittest.Git(t, wd, "rev-parse", "HEAD"),
 		Reviews: []manifest.ManifestRow{
-			{ReviewID: "R1", TipSHA: git(t, wd, "rev-parse", "HEAD~2")},
-			{ReviewID: "R2", TipSHA: git(t, wd, "rev-parse", "HEAD")},
+			{ReviewID: "R1", TipSHA: gittest.Git(t, wd, "rev-parse", "HEAD~2")},
+			{ReviewID: "R2", TipSHA: gittest.Git(t, wd, "rev-parse", "HEAD")},
 		},
 	}
-	git(t, wd, "checkout", "-q", "feat")
+	gittest.Git(t, wd, "checkout", "-q", "feat")
 	checkoutDetached(t, wd, "feat", local.Reviews[0].TipSHA)
 
 	pushes := 0
@@ -296,10 +297,10 @@ func TestSyncDetachedAdoptsServerRestack(t *testing.T) {
 	if !strings.Contains(out, "reset feat to") {
 		t.Errorf("sync did not adopt the server's stack:\n%s", out)
 	}
-	if got := git(t, wd, "rev-parse", "refs/heads/feat"); got != server.BranchTip {
+	if got := gittest.Git(t, wd, "rev-parse", "refs/heads/feat"); got != server.BranchTip {
 		t.Errorf("feat = %s; want the server tip %s", got, server.BranchTip)
 	}
-	if got := git(t, wd, "rev-parse", "HEAD"); got != server.Reviews[0].TipSHA || !headDetached(wd) {
+	if got := gittest.Git(t, wd, "rev-parse", "HEAD"); got != server.Reviews[0].TipSHA || !headDetached(wd) {
 		t.Errorf("HEAD = %s; want detached at the server's R1 %s", got, server.Reviews[0].TipSHA)
 	}
 }

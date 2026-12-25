@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/gs/config"
 	"github.com/alethi-dev/gitstack/internal/gs/reviewclient"
 )
@@ -56,7 +57,7 @@ func carveOpts(out *bytes.Buffer, dryRun bool) Options {
 
 func TestCleanupAbandonsOwnUnpushedCarve(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "branch", "feature")
 	abandoned := stubCarveServer(t, "01ME", nil)
 
 	var out bytes.Buffer
@@ -78,7 +79,7 @@ func TestCleanupAbandonsOwnUnpushedCarve(t *testing.T) {
 
 func TestCleanupDryRunPredictsCarveAbandon(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "branch", "feature")
 	abandoned := stubCarveServer(t, "01ME", nil)
 
 	var out bytes.Buffer
@@ -99,7 +100,7 @@ func TestCleanupDryRunPredictsCarveAbandon(t *testing.T) {
 
 func TestCleanupRefusesSomeoneElsesCarve(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "branch", "feature")
 	abandoned := stubCarveServer(t, "01ME", nil)
 
 	var out bytes.Buffer
@@ -119,7 +120,7 @@ func TestCleanupRefusesSomeoneElsesCarve(t *testing.T) {
 
 func TestCleanupStopsWhenTheCarveAbandonFails(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "branch", "feature")
 	stubCarveServer(t, "01ME", errors.New("forbidden"))
 
 	var out bytes.Buffer
@@ -138,7 +139,7 @@ func TestCleanupStopsWhenTheCarveAbandonFails(t *testing.T) {
 // is off the branch, and the remote gate counts R1 alone.
 func TestCleanupCurrentBranchAbandonsOwnCarve(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
 	abandoned := stubCarveServer(t, "01ME", nil)
 
 	var out bytes.Buffer
@@ -150,7 +151,7 @@ func TestCleanupCurrentBranchAbandonsOwnCarve(t *testing.T) {
 	if !slices.Equal(*abandoned, []string{"R2"}) {
 		t.Errorf("abandoned %v; want [R2]", *abandoned)
 	}
-	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "main" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "main" {
 		t.Errorf("HEAD = %q; want main", got)
 	}
 	if branchExists(t, wd, "feature") {
@@ -164,7 +165,7 @@ func TestCleanupCurrentBranchAbandonsOwnCarve(t *testing.T) {
 // When gs cannot tell who is signed in, an empty review blocks as before.
 func TestCleanupCarveBlocksWithoutIdentity(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "branch", "feature")
 	abandoned := stubCarveServer(t, "", nil)
 
 	var out bytes.Buffer

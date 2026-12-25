@@ -6,24 +6,15 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/gs/render"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 )
-
-func git(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
-}
 
 func commit(t *testing.T, dir string, files map[string]string, msg string) string {
 	t.Helper()
@@ -35,10 +26,10 @@ func commit(t *testing.T, dir string, files map[string]string, msg string) strin
 		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		git(t, dir, "add", "--", name)
+		gittest.Git(t, dir, "add", "--", name)
 	}
-	git(t, dir, "commit", "-q", "-m", msg)
-	return git(t, dir, "rev-parse", "HEAD")
+	gittest.Git(t, dir, "commit", "-q", "-m", msg)
+	return gittest.Git(t, dir, "rev-parse", "HEAD")
 }
 
 // stackRepo is a clone whose branch feat holds two reviews and an
@@ -50,15 +41,15 @@ func commit(t *testing.T, dir string, files map[string]string, msg string) strin
 func stackRepo(t *testing.T) string {
 	t.Helper()
 	bare, wd := t.TempDir(), t.TempDir()
-	git(t, bare, "init", "-q", "--bare", "-b", "main")
-	git(t, wd, "init", "-q", "-b", "main")
-	git(t, wd, "config", "user.email", "dev@example.com")
-	git(t, wd, "config", "user.name", "dev")
-	git(t, wd, "config", "commit.gpgsign", "false")
-	git(t, wd, "remote", "add", "origin", bare)
+	gittest.Git(t, bare, "init", "-q", "--bare", "-b", "main")
+	gittest.Git(t, wd, "init", "-q", "-b", "main")
+	gittest.Git(t, wd, "config", "user.email", "dev@example.com")
+	gittest.Git(t, wd, "config", "user.name", "dev")
+	gittest.Git(t, wd, "config", "commit.gpgsign", "false")
+	gittest.Git(t, wd, "remote", "add", "origin", bare)
 	commit(t, wd, map[string]string{"README.md": "hello\n"}, "init")
-	git(t, wd, "push", "-q", "origin", "main")
-	git(t, wd, "checkout", "-q", "-b", "feat")
+	gittest.Git(t, wd, "push", "-q", "origin", "main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feat")
 	r1 := commit(t, wd, map[string]string{"db/queries/users.sql": "SELECT 1;\n"}, "add the users query")
 	commit(t, wd, map[string]string{"db/migrations/001.sql": "CREATE TABLE users ();\n"}, "add the users migration")
 	r2 := commit(t, wd, map[string]string{"README.md": "hello\nTODO: docs\n"}, "readme\n\nAgent: claude")
@@ -297,7 +288,7 @@ func TestCheckNothingAboveBase(t *testing.T) {
 	if err := manifest.Clear(wd); err != nil {
 		t.Fatal(err)
 	}
-	git(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 	out, err := check(t, wd, Options{}, false)
 	if err != nil || out != "main has no commits above its base; nothing to check\n" {
 		t.Fatalf("err %v, out %q", err, out)
@@ -312,14 +303,14 @@ func TestBaseInputLanes(t *testing.T) {
 		t.Fatalf("owner branch: %+v", in)
 	}
 	// A contributor's clone: feat is their own lane.
-	git(t, wd, "config", "gitstack.lane", "01JALICE")
+	gittest.Git(t, wd, "config", "gitstack.lane", "01JALICE")
 	in = baseInput(ctx, wd, "feat", "main", Options{Handle: "alice"})
 	if !in.IsLane || in.Branch != "@alice/feat" || in.Author.Handle != "alice" {
 		t.Fatalf("own lane: %+v", in)
 	}
 	// A maintainer's checkout of someone else's lane: the author is unknown.
-	git(t, wd, "config", "--unset", "gitstack.lane")
-	git(t, wd, "config", "branch.feat.gitstacklane", "01JBOB")
+	gittest.Git(t, wd, "config", "--unset", "gitstack.lane")
+	gittest.Git(t, wd, "config", "branch.feat.gitstacklane", "01JBOB")
 	in = baseInput(ctx, wd, "feat", "main", Options{Handle: "alice", Agent: true})
 	if !in.IsLane || in.Branch != "feat" || in.Author.Handle != "" || !in.Agent || !in.Author.Agent {
 		t.Fatalf("someone's lane: %+v", in)
@@ -406,12 +397,12 @@ def push(p):
 func TestCheckPush(t *testing.T) {
 	wd := stackRepo(t)
 	writePolicy(t, wd, pushPolicy)
-	start := git(t, wd, "rev-parse", "origin/main")
-	r1 := git(t, wd, "rev-parse", "feat~3")
-	r2 := git(t, wd, "rev-parse", "feat~1")
+	start := gittest.Git(t, wd, "rev-parse", "origin/main")
+	r1 := gittest.Git(t, wd, "rev-parse", "feat~3")
+	r2 := gittest.Git(t, wd, "rev-parse", "feat~1")
 	// main moves to R1 locally: pushing it updates the base branch by R1.
-	git(t, wd, "update-ref", "refs/heads/main", r1)
-	git(t, wd, "tag", "-a", "-m", "v1", "v1", r2)
+	gittest.Git(t, wd, "update-ref", "refs/heads/main", r1)
+	gittest.Git(t, wd, "tag", "-a", "-m", "v1", "v1", r2)
 	for _, tt := range []struct {
 		ref, want string
 	}{
@@ -425,7 +416,7 @@ func TestCheckPush(t *testing.T) {
 			"  runs   check(\"e2e\")\n"},
 		// feat has no remote counterpart: it is new, and its change is
 		// what it adds over the default branch.
-		{"feat", "refs/heads/feat  branch  " + git(t, wd, "rev-parse", "feat")[:12] + "\n" +
+		{"feat", "refs/heads/feat  branch  " + gittest.Git(t, wd, "rev-parse", "feat")[:12] + "\n" +
 			"  print  branch refs/heads/feat by alice: README.md,db/migrations/001.sql,db/queries/users.sql,notes.txt\n" +
 			"  runs   nothing\n"},
 		{"v1", "refs/tags/v1  tag  " + r2[:12] + "\n" +

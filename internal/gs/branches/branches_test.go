@@ -4,12 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/gs/render"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
@@ -65,9 +64,9 @@ func TestRenderBranches_JSON(t *testing.T) {
 
 func TestRunListsBranchesWithCurrentMarkerAndReviews(t *testing.T) {
 	wd, mainSHA := setupRepo(t)
-	runGit(t, wd, "update-ref", "refs/remotes/origin/main", mainSHA)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	featureSHA := commitFile(t, wd, "feature.txt", "feature\n", "feature")
+	gittest.Git(t, wd, "update-ref", "refs/remotes/origin/main", mainSHA)
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	featureSHA := gittest.CommitFile(t, wd, "feature.txt", "feature\n", "feature")
 	if err := manifest.Save(wd, &manifest.Manifest{
 		Branch:    "feature",
 		BranchTip: featureSHA,
@@ -91,8 +90,8 @@ func TestRunListsBranchesWithCurrentMarkerAndReviews(t *testing.T) {
 
 func TestRunReadsReviewCountFromBranchManifestRef(t *testing.T) {
 	wd, mainSHA := setupRepo(t)
-	runGit(t, wd, "checkout", "-q", "-b", "reviewed")
-	reviewedSHA := commitFile(t, wd, "reviewed.txt", "reviewed\n", "reviewed")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "reviewed")
+	reviewedSHA := gittest.CommitFile(t, wd, "reviewed.txt", "reviewed\n", "reviewed")
 	writeManifestRef(t, wd, &manifest.Manifest{
 		Branch:    "reviewed",
 		BranchTip: reviewedSHA,
@@ -101,7 +100,7 @@ func TestRunReadsReviewCountFromBranchManifestRef(t *testing.T) {
 			{ReviewID: "R2", TipSHA: reviewedSHA},
 		},
 	})
-	runGit(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 
 	got := plainRun(t, wd)
 	if !strings.Contains(got, "reviewed") || !strings.Contains(got, "2 reviews") {
@@ -114,13 +113,13 @@ func TestRunReadsReviewCountFromBranchManifestRef(t *testing.T) {
 func setupRemoteRefs(t *testing.T) string {
 	t.Helper()
 	wd, mainSHA := setupRepo(t)
-	runGit(t, wd, "checkout", "-q", "-b", "stacked")
-	stackedSHA := commitFile(t, wd, "stacked.txt", "stacked\n", "stacked work")
-	runGit(t, wd, "checkout", "-q", "main")
-	runGit(t, wd, "branch", "-q", "-D", "stacked")
-	runGit(t, wd, "update-ref", "refs/remotes/origin/main", mainSHA)
-	runGit(t, wd, "update-ref", "refs/remotes/origin/stacked", stackedSHA)
-	runGit(t, wd, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "stacked")
+	stackedSHA := gittest.CommitFile(t, wd, "stacked.txt", "stacked\n", "stacked work")
+	gittest.Git(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "branch", "-q", "-D", "stacked")
+	gittest.Git(t, wd, "update-ref", "refs/remotes/origin/main", mainSHA)
+	gittest.Git(t, wd, "update-ref", "refs/remotes/origin/stacked", stackedSHA)
+	gittest.Git(t, wd, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
 	writeManifestRef(t, wd, &manifest.Manifest{
 		Branch:    "stacked",
 		BranchTip: stackedSHA,
@@ -196,21 +195,11 @@ func TestRemoteRowsInJSON(t *testing.T) {
 func setupRepo(t *testing.T) (workdir, head string) {
 	t.Helper()
 	wd := t.TempDir()
-	runGit(t, wd, "init", "-q", "-b", "main")
-	runGit(t, wd, "config", "user.name", "t")
-	runGit(t, wd, "config", "user.email", "t@example.com")
-	head = commitFile(t, wd, "README.md", "hello\n", "seed")
+	gittest.Git(t, wd, "init", "-q", "-b", "main")
+	gittest.Git(t, wd, "config", "user.name", "t")
+	gittest.Git(t, wd, "config", "user.email", "t@example.com")
+	head = gittest.CommitFile(t, wd, "README.md", "hello\n", "seed")
 	return wd, head
-}
-
-func commitFile(t *testing.T, wd, path, body, msg string) string {
-	t.Helper()
-	if err := os.WriteFile(filepath.Join(wd, path), []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runGit(t, wd, "add", path)
-	runGit(t, wd, "commit", "-q", "-m", msg)
-	return gitOutTest(t, wd, "rev-parse", "HEAD")
 }
 
 func writeManifestRef(t *testing.T, wd string, m *manifest.Manifest) {
@@ -226,23 +215,5 @@ func writeManifestRef(t *testing.T, wd string, m *manifest.Manifest) {
 		t.Fatalf("hash-object: %v", err)
 	}
 	blob := strings.TrimSpace(string(out))
-	runGit(t, wd, "update-ref", "refs/gitstack/branches/"+m.Branch+"/manifest", blob)
-}
-
-func runGit(t *testing.T, wd string, args ...string) {
-	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", wd}, args...)...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-}
-
-func gitOutTest(t *testing.T, wd string, args ...string) string {
-	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", wd}, args...)...)
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("git %v: %v", args, err)
-	}
-	return strings.TrimSpace(string(out))
+	gittest.Git(t, wd, "update-ref", "refs/gitstack/branches/"+m.Branch+"/manifest", blob)
 }

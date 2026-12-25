@@ -3,20 +3,20 @@ package remoteinfo
 import (
 	"bytes"
 	"context"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alethi-dev/gitstack/internal/gittest"
 )
 
 func TestRunShowsRemoteBranchAndUpstream(t *testing.T) {
 	wd := setupRemoteWorktree(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	writeFile(t, wd, "feature.txt", "feature\n")
-	runGit(t, wd, "add", "feature.txt")
-	runGit(t, wd, "commit", "-q", "-m", "feature change")
-	runGit(t, wd, "push", "-q", "-u", "origin", "feature")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.WriteFile(t, wd, "feature.txt", "feature\n")
+	gittest.Git(t, wd, "add", "feature.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "feature change")
+	gittest.Git(t, wd, "push", "-q", "-u", "origin", "feature")
 
 	var out bytes.Buffer
 	if err := Run(context.Background(), Options{Workdir: wd, Out: &out}); err != nil {
@@ -40,7 +40,7 @@ func TestRunShowsRemoteBranchAndUpstream(t *testing.T) {
 
 func TestRunShowsMissingRemoteBranch(t *testing.T) {
 	wd := setupRemoteWorktree(t)
-	runGit(t, wd, "checkout", "-q", "-b", "local-only")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "local-only")
 
 	var out bytes.Buffer
 	if err := Run(context.Background(), Options{Workdir: wd, Out: &out}); err != nil {
@@ -60,41 +60,14 @@ func setupRemoteWorktree(t *testing.T) string {
 	root := t.TempDir()
 	bare := filepath.Join(root, "repos", "alice", "site.git")
 	wd := filepath.Join(root, "work")
-	mustRun(t, "", "git", "init", "--bare", "-q", "-b", "main", bare)
-	mustRun(t, "", "git", "init", "-q", "-b", "main", wd)
-	runGit(t, wd, "config", "user.email", "alice@gitstack.test")
-	runGit(t, wd, "config", "user.name", "alice")
-	writeFile(t, wd, "README.md", "hello\n")
-	runGit(t, wd, "add", "README.md")
-	runGit(t, wd, "commit", "-q", "-m", "initial")
-	runGit(t, wd, "remote", "add", "origin", bare)
-	runGit(t, wd, "push", "-q", "-u", "origin", "main")
+	gittest.Git(t, "", "init", "--bare", "-q", "-b", "main", bare)
+	gittest.Git(t, "", "init", "-q", "-b", "main", wd)
+	gittest.Git(t, wd, "config", "user.email", "alice@gitstack.test")
+	gittest.Git(t, wd, "config", "user.name", "alice")
+	gittest.WriteFile(t, wd, "README.md", "hello\n")
+	gittest.Git(t, wd, "add", "README.md")
+	gittest.Git(t, wd, "commit", "-q", "-m", "initial")
+	gittest.Git(t, wd, "remote", "add", "origin", bare)
+	gittest.Git(t, wd, "push", "-q", "-u", "origin", "main")
 	return wd
-}
-
-func runGit(t *testing.T, wd string, args ...string) {
-	t.Helper()
-	mustRun(t, wd, "git", args...)
-}
-
-func mustRun(t *testing.T, wd, bin string, args ...string) {
-	t.Helper()
-	cmd := exec.Command(bin, args...)
-	if wd != "" {
-		cmd.Dir = wd
-	}
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%s %s: %v\n%s", bin, strings.Join(args, " "), err, out)
-	}
-}
-
-func writeFile(t *testing.T, wd, name, body string) {
-	t.Helper()
-	path := filepath.Join(wd, name)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
 }

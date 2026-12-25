@@ -3,65 +3,44 @@ package trunk
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alethi-dev/gitstack/internal/gittest"
 )
-
-func runGit(t *testing.T, wd string, args ...string) string {
-	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", wd}, args...)...)
-	cmd.Env = append(os.Environ(),
-		"GIT_AUTHOR_NAME=test", "GIT_AUTHOR_EMAIL=test@test",
-		"GIT_COMMITTER_NAME=test", "GIT_COMMITTER_EMAIL=test@test",
-	)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
-}
-
-func commitFile(t *testing.T, wd, name, content, msg string) string {
-	t.Helper()
-	if err := os.WriteFile(filepath.Join(wd, name), []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runGit(t, wd, "add", name)
-	runGit(t, wd, "commit", "-q", "-m", msg)
-	return runGit(t, wd, "rev-parse", "HEAD")
-}
 
 // setupRepo creates a repo on main with one seed commit and returns its dir.
 func setupRepo(t *testing.T) string {
 	t.Helper()
 	wd := t.TempDir()
-	runGit(t, wd, "init", "-q", "-b", "main")
-	commitFile(t, wd, "f.txt", "one\n", "seed")
+	gittest.Git(t, wd, "init", "-q", "-b", "main")
+	gittest.Git(t, wd, "config", "user.name", "t")
+	gittest.Git(t, wd, "config", "user.email", "t@example.com")
+	gittest.CommitFile(t, wd, "f.txt", "one\n", "seed")
 	return wd
 }
 
 func TestFetchUpdatesRemoteTrackingAfterForcedRewind(t *testing.T) {
 	wd := setupRepo(t)
 	origin := filepath.Join(t.TempDir(), "origin.git")
-	runGit(t, wd, "init", "--bare", origin)
-	runGit(t, wd, "remote", "add", "origin", origin)
-	original := runGit(t, wd, "rev-parse", "main")
-	runGit(t, wd, "push", "origin", "main")
-	advanced := commitFile(t, wd, "advanced.txt", "advanced\n", "advance")
-	runGit(t, wd, "push", "origin", "main")
+	gittest.Git(t, wd, "init", "--bare", origin)
+	gittest.Git(t, wd, "remote", "add", "origin", origin)
+	original := gittest.Git(t, wd, "rev-parse", "main")
+	gittest.Git(t, wd, "push", "origin", "main")
+	advanced := gittest.CommitFile(t, wd, "advanced.txt", "advanced\n", "advance")
+	gittest.Git(t, wd, "push", "origin", "main")
 	if err := Fetch(context.Background(), wd, "origin", "main"); err != nil {
 		t.Fatalf("Fetch advance: %v", err)
 	}
-	if got := runGit(t, wd, "rev-parse", "refs/remotes/origin/main"); got != advanced {
+	if got := gittest.Git(t, wd, "rev-parse", "refs/remotes/origin/main"); got != advanced {
 		t.Fatalf("remote tracking tip = %s; want advanced %s", got, advanced)
 	}
-	runGit(t, wd, "push", "--force", "origin", original+":refs/heads/main")
+	gittest.Git(t, wd, "push", "--force", "origin", original+":refs/heads/main")
 	if err := Fetch(context.Background(), wd, "origin", "main"); err != nil {
 		t.Fatalf("Fetch forced rewind: %v", err)
 	}
-	if got := runGit(t, wd, "rev-parse", "refs/remotes/origin/main"); got != original {
+	if got := gittest.Git(t, wd, "rev-parse", "refs/remotes/origin/main"); got != original {
 		t.Fatalf("remote tracking tip = %s; want rewritten %s", got, original)
 	}
 }
@@ -70,14 +49,14 @@ func TestFetchUpdatesRemoteTrackingAfterForcedRewind(t *testing.T) {
 // for a multi-commit branch whose combined patch matches no single commit.
 func TestChangesLandedSquash(t *testing.T) {
 	wd := setupRepo(t)
-	seed := runGit(t, wd, "rev-parse", "HEAD")
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	commitFile(t, wd, "a.txt", "a\n", "add a")
-	commitFile(t, wd, "b.txt", "b\n", "add b")
-	featTree := runGit(t, wd, "rev-parse", "feature^{tree}")
-	runGit(t, wd, "checkout", "-q", "main")
-	squash := runGit(t, wd, "commit-tree", featTree, "-p", seed, "-m", "squash: land feature")
-	runGit(t, wd, "update-ref", "refs/heads/main", squash)
+	seed := gittest.Git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.CommitFile(t, wd, "a.txt", "a\n", "add a")
+	gittest.CommitFile(t, wd, "b.txt", "b\n", "add b")
+	featTree := gittest.Git(t, wd, "rev-parse", "feature^{tree}")
+	gittest.Git(t, wd, "checkout", "-q", "main")
+	squash := gittest.Git(t, wd, "commit-tree", featTree, "-p", seed, "-m", "squash: land feature")
+	gittest.Git(t, wd, "update-ref", "refs/heads/main", squash)
 
 	if !ChangesLanded(context.Background(), wd, "feature", "refs/heads/main") {
 		t.Fatal("squash-landed branch with unmoved base reported not landed")
@@ -89,11 +68,11 @@ func TestChangesLandedSquash(t *testing.T) {
 // cherry fallback still reports landed.
 func TestChangesLandedAfterBaseMovesOn(t *testing.T) {
 	wd := setupRepo(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	fix := commitFile(t, wd, "f.txt", "two\n", "fix f")
-	runGit(t, wd, "checkout", "-q", "main")
-	runGit(t, wd, "cherry-pick", fix)                 // the land: same patch, new SHA
-	commitFile(t, wd, "f.txt", "three\n", "rework f") // base moves on
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	fix := gittest.CommitFile(t, wd, "f.txt", "two\n", "fix f")
+	gittest.Git(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "cherry-pick", fix)                    // the land: same patch, new SHA
+	gittest.CommitFile(t, wd, "f.txt", "three\n", "rework f") // base moves on
 
 	if !ChangesLanded(context.Background(), wd, "feature", "refs/heads/main") {
 		t.Fatal("landed branch reported not landed after the base moved on")
@@ -104,12 +83,12 @@ func TestChangesLandedAfterBaseMovesOn(t *testing.T) {
 // base or not.
 func TestChangesLandedRefusesUnlanded(t *testing.T) {
 	wd := setupRepo(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	fix := commitFile(t, wd, "f.txt", "two\n", "fix f")
-	commitFile(t, wd, "unlanded.txt", "u\n", "unlanded work")
-	runGit(t, wd, "checkout", "-q", "main")
-	runGit(t, wd, "cherry-pick", fix)
-	commitFile(t, wd, "f.txt", "three\n", "rework f")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	fix := gittest.CommitFile(t, wd, "f.txt", "two\n", "fix f")
+	gittest.CommitFile(t, wd, "unlanded.txt", "u\n", "unlanded work")
+	gittest.Git(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "cherry-pick", fix)
+	gittest.CommitFile(t, wd, "f.txt", "three\n", "rework f")
 
 	if ChangesLanded(context.Background(), wd, "feature", "refs/heads/main") {
 		t.Fatal("branch with unlanded commit reported landed")
@@ -121,15 +100,15 @@ func TestChangesLandedRefusesUnlanded(t *testing.T) {
 // commit matches the combined patch. Pin the safe default: not landed.
 func TestChangesLandedMultiCommitSquashAfterBaseMovesOn(t *testing.T) {
 	wd := setupRepo(t)
-	seed := runGit(t, wd, "rev-parse", "HEAD")
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	commitFile(t, wd, "a.txt", "a\n", "add a")
-	commitFile(t, wd, "b.txt", "b\n", "add b")
-	featTree := runGit(t, wd, "rev-parse", "feature^{tree}")
-	runGit(t, wd, "checkout", "-q", "main")
-	squash := runGit(t, wd, "commit-tree", featTree, "-p", seed, "-m", "squash: land feature")
-	runGit(t, wd, "reset", "-q", "--hard", squash)
-	commitFile(t, wd, "a.txt", "changed\n", "rework a") // base moves on
+	seed := gittest.Git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.CommitFile(t, wd, "a.txt", "a\n", "add a")
+	gittest.CommitFile(t, wd, "b.txt", "b\n", "add b")
+	featTree := gittest.Git(t, wd, "rev-parse", "feature^{tree}")
+	gittest.Git(t, wd, "checkout", "-q", "main")
+	squash := gittest.Git(t, wd, "commit-tree", featTree, "-p", seed, "-m", "squash: land feature")
+	gittest.Git(t, wd, "reset", "-q", "--hard", squash)
+	gittest.CommitFile(t, wd, "a.txt", "changed\n", "rework a") // base moves on
 
 	if ChangesLanded(context.Background(), wd, "feature", "refs/heads/main") {
 		t.Fatal("multi-commit squash past a moved base must stay refused")
@@ -143,25 +122,25 @@ func TestChangesLandedMultiCommitSquashAfterBaseMovesOn(t *testing.T) {
 // the unlanded merge delta.
 func TestChangesLandedRefusesUnlandedMergeResolution(t *testing.T) {
 	wd := setupRepo(t)
-	seed := runGit(t, wd, "rev-parse", "HEAD")
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	a := commitFile(t, wd, "a.txt", "a\n", "add a")
-	runGit(t, wd, "checkout", "-q", "-b", "sibling", seed)
-	b := commitFile(t, wd, "b.txt", "b\n", "add b")
-	runGit(t, wd, "checkout", "-q", "feature")
-	runGit(t, wd, "merge", "-q", "--no-ff", "--no-commit", "sibling")
+	seed := gittest.Git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	a := gittest.CommitFile(t, wd, "a.txt", "a\n", "add a")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "sibling", seed)
+	b := gittest.CommitFile(t, wd, "b.txt", "b\n", "add b")
+	gittest.Git(t, wd, "checkout", "-q", "feature")
+	gittest.Git(t, wd, "merge", "-q", "--no-ff", "--no-commit", "sibling")
 	if err := os.WriteFile(filepath.Join(wd, "r.txt"), []byte("1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	runGit(t, wd, "add", "r.txt")
-	runGit(t, wd, "commit", "-q", "-m", "merge with resolution")
+	gittest.Git(t, wd, "add", "r.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "merge with resolution")
 
-	runGit(t, wd, "checkout", "-q", "main")
-	runGit(t, wd, "reset", "-q", "--hard", a)
-	runGit(t, wd, "cherry-pick", b)
-	commitFile(t, wd, "r.txt", "2\n", "rework resolution")
+	gittest.Git(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "reset", "-q", "--hard", a)
+	gittest.Git(t, wd, "cherry-pick", b)
+	gittest.CommitFile(t, wd, "r.txt", "2\n", "rework resolution")
 
-	if got := runGit(t, wd, "cherry", "main", "feature"); strings.Contains(got, "+") {
+	if got := gittest.Git(t, wd, "cherry", "main", "feature"); strings.Contains(got, "+") {
 		t.Fatalf("test setup must pin git cherry omitting the merge delta; got:\n%s", got)
 	}
 	if _, err := mergeTree(context.Background(), wd, "refs/heads/main", "refs/heads/feature"); err == nil {
@@ -180,16 +159,16 @@ func TestChangesLandedRefusesUnlandedMergeResolution(t *testing.T) {
 func setupRetargetRepo(t *testing.T) (wd, cut, mainOnly string) {
 	t.Helper()
 	wd = setupRepo(t)
-	cut = runGit(t, wd, "rev-parse", "HEAD")
-	runGit(t, wd, "checkout", "-q", "-b", "release")
-	commitFile(t, wd, "rel.txt", "rel\n", "release-only fix")
-	runGit(t, wd, "update-ref", "refs/remotes/origin/release", "HEAD")
-	runGit(t, wd, "checkout", "-q", "main")
-	mainOnly = commitFile(t, wd, "MAIN_ONLY.md", "main\n", "main-only")
-	runGit(t, wd, "update-ref", "refs/remotes/origin/main", "HEAD")
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	commitFile(t, wd, "one.txt", "one\n", "rt: one")
-	commitFile(t, wd, "two.txt", "two\n", "rt: two")
+	cut = gittest.Git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "release")
+	gittest.CommitFile(t, wd, "rel.txt", "rel\n", "release-only fix")
+	gittest.Git(t, wd, "update-ref", "refs/remotes/origin/release", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "main")
+	mainOnly = gittest.CommitFile(t, wd, "MAIN_ONLY.md", "main\n", "main-only")
+	gittest.Git(t, wd, "update-ref", "refs/remotes/origin/main", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.CommitFile(t, wd, "one.txt", "one\n", "rt: one")
+	gittest.CommitFile(t, wd, "two.txt", "two\n", "rt: two")
 	return wd, cut, mainOnly
 }
 
@@ -220,16 +199,16 @@ func TestForkPoint(t *testing.T) {
 func TestStackChangesLandedRetargetedStack(t *testing.T) {
 	ctx := context.Background()
 	wd, _, _ := setupRetargetRepo(t)
-	runGit(t, wd, "checkout", "-q", "release")
+	gittest.Git(t, wd, "checkout", "-q", "release")
 	for name, body := range map[string]string{"one.txt": "one\n", "two.txt": "two\n"} {
 		if err := os.WriteFile(filepath.Join(wd, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	runGit(t, wd, "add", "one.txt", "two.txt")
-	runGit(t, wd, "commit", "-q", "-m", "land rt: one + rt: two")
-	runGit(t, wd, "update-ref", "refs/remotes/origin/release", "HEAD")
-	runGit(t, wd, "checkout", "-q", "feature")
+	gittest.Git(t, wd, "add", "one.txt", "two.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "land rt: one + rt: two")
+	gittest.Git(t, wd, "update-ref", "refs/remotes/origin/release", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "feature")
 
 	const rel, trunkRef = "refs/remotes/origin/release", "refs/remotes/origin/main"
 	if ChangesLanded(ctx, wd, "feature", rel) {
@@ -242,7 +221,7 @@ func TestStackChangesLandedRetargetedStack(t *testing.T) {
 		t.Error("without the trunk fork ref, main's commit must still count")
 	}
 
-	commitFile(t, wd, "three.txt", "three\n", "unlanded local work")
+	gittest.CommitFile(t, wd, "three.txt", "three\n", "unlanded local work")
 	if StackChangesLanded(ctx, wd, "feature", rel, trunkRef) {
 		t.Error("an unlanded commit above the fork reported landed")
 	}
@@ -254,11 +233,11 @@ func TestStackChangesLandedRetargetedStack(t *testing.T) {
 func TestStackChangesLandedCherryFallbackUsesFork(t *testing.T) {
 	ctx := context.Background()
 	wd, _, _ := setupRetargetRepo(t)
-	runGit(t, wd, "checkout", "-q", "release")
-	runGit(t, wd, "cherry-pick", "feature~1", "feature")
-	commitFile(t, wd, "one.txt", "one\nreworked\n", "rework one")
-	runGit(t, wd, "update-ref", "refs/remotes/origin/release", "HEAD")
-	runGit(t, wd, "checkout", "-q", "feature")
+	gittest.Git(t, wd, "checkout", "-q", "release")
+	gittest.Git(t, wd, "cherry-pick", "feature~1", "feature")
+	gittest.CommitFile(t, wd, "one.txt", "one\nreworked\n", "rework one")
+	gittest.Git(t, wd, "update-ref", "refs/remotes/origin/release", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "feature")
 
 	const rel, trunkRef = "refs/remotes/origin/release", "refs/remotes/origin/main"
 	fork, err := ForkPoint(ctx, wd, "refs/heads/feature", rel, trunkRef)
@@ -278,16 +257,16 @@ func TestStackChangesLandedCherryFallbackUsesFork(t *testing.T) {
 func TestStackChangesLandedTrunkStackUnchanged(t *testing.T) {
 	ctx := context.Background()
 	wd := setupRepo(t)
-	runGit(t, wd, "update-ref", "refs/remotes/origin/main", "HEAD")
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	commitFile(t, wd, "a.txt", "a\n", "add a")
+	gittest.Git(t, wd, "update-ref", "refs/remotes/origin/main", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.CommitFile(t, wd, "a.txt", "a\n", "add a")
 	const trunkRef = "refs/remotes/origin/main"
 	if StackChangesLanded(ctx, wd, "feature", trunkRef, trunkRef) {
 		t.Error("unlanded trunk stack reported landed")
 	}
-	runGit(t, wd, "checkout", "-q", "main")
-	runGit(t, wd, "cherry-pick", "feature")
-	runGit(t, wd, "update-ref", trunkRef, "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "cherry-pick", "feature")
+	gittest.Git(t, wd, "update-ref", trunkRef, "HEAD")
 	if !StackChangesLanded(ctx, wd, "feature", trunkRef, trunkRef) {
 		t.Error("landed trunk stack reported unlanded")
 	}

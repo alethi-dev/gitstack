@@ -6,9 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/gs/gsstate"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
@@ -19,8 +19,8 @@ func TestAmendFromNestedDirectoryUpdatesRootManifest(t *testing.T) {
 	if err := os.MkdirAll(nested, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, wd, "c2.txt", "two amended\n")
-	gitAt(t, wd, "add", "c2.txt")
+	gittest.WriteFile(t, wd, "c2.txt", "two amended\n")
+	gittest.Git(t, wd, "add", "c2.txt")
 
 	if _, err := Amend(context.Background(), Opts{Workdir: nested, NoEdit: true}); err != nil {
 		t.Fatalf("Amend from nested directory: %v", err)
@@ -29,7 +29,7 @@ func TestAmendFromNestedDirectoryUpdatesRootManifest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newTip := gitAt(t, wd, "rev-parse", "HEAD")
+	newTip := gittest.Git(t, wd, "rev-parse", "HEAD")
 	if newTip == oldTip || m.BranchTip != newTip || m.Reviews[1].TipSHA != newTip {
 		t.Fatalf("root manifest was not remapped: old=%s new=%s manifest=%+v", oldTip, newTip, m)
 	}
@@ -41,29 +41,20 @@ func TestAmendFromNestedDirectoryUpdatesRootManifest(t *testing.T) {
 	}
 }
 
-func gitAt(t *testing.T, wd string, args ...string) string {
-	t.Helper()
-	out, err := exec.Command("git", append([]string{"-C", wd}, args...)...).CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
-}
-
 // buildStack creates main(seed) → feature with commits c1, c2 and a manifest
 // R1→c1, R2→c2. Returns the workdir plus c1 and c2 SHAs.
 func buildStack(t *testing.T) (wd, c1, c2 string) {
 	t.Helper()
 	wd = setupWT(t) // main has a seed commit
-	gitAt(t, wd, "checkout", "-q", "-b", "feature")
-	writeFile(t, wd, "c1.txt", "one\n")
-	gitAt(t, wd, "add", "c1.txt")
-	gitAt(t, wd, "commit", "-q", "-m", "c1")
-	c1 = gitAt(t, wd, "rev-parse", "HEAD")
-	writeFile(t, wd, "c2.txt", "two\n")
-	gitAt(t, wd, "add", "c2.txt")
-	gitAt(t, wd, "commit", "-q", "-m", "c2")
-	c2 = gitAt(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.WriteFile(t, wd, "c1.txt", "one\n")
+	gittest.Git(t, wd, "add", "c1.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "c1")
+	c1 = gittest.Git(t, wd, "rev-parse", "HEAD")
+	gittest.WriteFile(t, wd, "c2.txt", "two\n")
+	gittest.Git(t, wd, "add", "c2.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "c2")
+	c2 = gittest.Git(t, wd, "rev-parse", "HEAD")
 	m := &manifest.Manifest{
 		Branch:    "feature",
 		BranchTip: c2,
@@ -82,12 +73,12 @@ func buildStack(t *testing.T) (wd, c1, c2 string) {
 // feature checked out.
 func advanceMain(t *testing.T, wd, path, body string) string {
 	t.Helper()
-	gitAt(t, wd, "checkout", "-q", "main")
-	writeFile(t, wd, path, body)
-	gitAt(t, wd, "add", path)
-	gitAt(t, wd, "commit", "-q", "-m", "main advance")
-	sha := gitAt(t, wd, "rev-parse", "HEAD")
-	gitAt(t, wd, "checkout", "-q", "feature")
+	gittest.Git(t, wd, "checkout", "-q", "main")
+	gittest.WriteFile(t, wd, path, body)
+	gittest.Git(t, wd, "add", path)
+	gittest.Git(t, wd, "commit", "-q", "-m", "main advance")
+	sha := gittest.Git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "feature")
 	return sha
 }
 
@@ -113,7 +104,7 @@ func TestRestackOntoCleanMovesStackToNewBase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load manifest: %v", err)
 	}
-	tip := gitAt(t, wd, "rev-parse", "refs/heads/feature")
+	tip := gittest.Git(t, wd, "rev-parse", "refs/heads/feature")
 	if m.BranchTip != tip {
 		t.Fatalf("BranchTip %s != branch tip %s", m.BranchTip, tip)
 	}
@@ -126,7 +117,7 @@ func TestRestackOntoCleanMovesStackToNewBase(t *testing.T) {
 
 func TestRestackOntoNoopWhenBaseUnchanged(t *testing.T) {
 	wd, _, c2 := buildStack(t)
-	mainSHA := gitAt(t, wd, "rev-parse", "main")
+	mainSHA := gittest.Git(t, wd, "rev-parse", "main")
 	res, err := RestackOnto(context.Background(), wd, mainSHA)
 	if err != nil {
 		t.Fatalf("RestackOnto: %v", err)
@@ -134,7 +125,7 @@ func TestRestackOntoNoopWhenBaseUnchanged(t *testing.T) {
 	if len(res.Rebased) != 0 {
 		t.Fatalf("expected no-op, got Rebased=%v", res.Rebased)
 	}
-	if got := gitAt(t, wd, "rev-parse", "refs/heads/feature"); got != c2 {
+	if got := gittest.Git(t, wd, "rev-parse", "refs/heads/feature"); got != c2 {
 		t.Fatalf("branch tip moved on a no-op: %s != %s", got, c2)
 	}
 }
@@ -152,8 +143,8 @@ func TestRestackConflictThenContinue(t *testing.T) {
 		t.Fatalf("expected rebase-in-progress marker")
 	}
 	// resolve by writing a merged file and staging it
-	writeFile(t, wd, "c1.txt", "resolved\n")
-	gitAt(t, wd, "add", "c1.txt")
+	gittest.WriteFile(t, wd, "c1.txt", "resolved\n")
+	gittest.Git(t, wd, "add", "c1.txt")
 	if _, err := Continue(context.Background(), wd); err != nil {
 		t.Fatalf("Continue: %v", err)
 	}
@@ -164,7 +155,7 @@ func TestRestackConflictThenContinue(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load manifest: %v", err)
 	}
-	tip := gitAt(t, wd, "rev-parse", "refs/heads/feature")
+	tip := gittest.Git(t, wd, "rev-parse", "refs/heads/feature")
 	if m.BranchTip != tip {
 		t.Fatalf("BranchTip not remapped after Continue: %s vs %s", m.BranchTip, tip)
 	}
@@ -187,7 +178,7 @@ func TestRestackOntoKeepsAlreadyLandedCommitWithoutCorruption(t *testing.T) {
 	if len(res.Rebased) != 2 {
 		t.Fatalf("Rebased = %v, want both reviews (no commit dropped)", res.Rebased)
 	}
-	if n := gitAt(t, wd, "rev-list", "--count", b1+"..refs/heads/feature"); n != "2" {
+	if n := gittest.Git(t, wd, "rev-list", "--count", b1+"..refs/heads/feature"); n != "2" {
 		t.Fatalf("commit count above new base = %s, want 2 (empty commit kept, not dropped)", n)
 	}
 	m, err := manifest.LoadForBranch(wd, "feature")
@@ -202,7 +193,7 @@ func TestRestackOntoKeepsAlreadyLandedCommitWithoutCorruption(t *testing.T) {
 			t.Fatalf("review %s tip %s not on the new base", r.ReviewID, r.TipSHA)
 		}
 	}
-	if m.BranchTip != gitAt(t, wd, "rev-parse", "refs/heads/feature") {
+	if m.BranchTip != gittest.Git(t, wd, "rev-parse", "refs/heads/feature") {
 		t.Fatal("manifest BranchTip not updated to the branch tip")
 	}
 }
@@ -237,7 +228,7 @@ func TestRestackAbortRestoresManifest(t *testing.T) {
 // --force-with-lease off.
 func TestRemapManifestTipsMultiReview(t *testing.T) {
 	wd, c1, c2 := buildStack(t) // feature: c1 (R1), c2 (R2) on main's seed
-	oldMain := gitAt(t, wd, "rev-parse", "refs/heads/main")
+	oldMain := gittest.Git(t, wd, "rev-parse", "refs/heads/main")
 	m, err := manifest.LoadForBranch(wd, "feature")
 	if err != nil {
 		t.Fatal(err)
@@ -253,8 +244,8 @@ func TestRemapManifestTipsMultiReview(t *testing.T) {
 
 	// Rewrite the stack's history: main advances, feature is rebased onto it.
 	b1 := advanceMain(t, wd, "unrelated.txt", "x\n")
-	gitAt(t, wd, "rebase", "--onto", b1, oldMain, "feature")
-	newTip := gitAt(t, wd, "rev-parse", "refs/heads/feature")
+	gittest.Git(t, wd, "rebase", "--onto", b1, oldMain, "feature")
+	newTip := gittest.Git(t, wd, "rev-parse", "refs/heads/feature")
 	if newTip == c2 {
 		t.Fatal("rebase did not rewrite the stack")
 	}
@@ -265,7 +256,7 @@ func TestRemapManifestTipsMultiReview(t *testing.T) {
 	if m.BranchTip != newTip {
 		t.Fatalf("BranchTip = %s, want new tip %s", m.BranchTip, newTip)
 	}
-	if want := gitAt(t, wd, "rev-parse", newTip+"~1"); m.Reviews[0].TipSHA != want {
+	if want := gittest.Git(t, wd, "rev-parse", newTip+"~1"); m.Reviews[0].TipSHA != want {
 		t.Fatalf("R1 tip = %s, want %s (new tip~1)", m.Reviews[0].TipSHA, want)
 	}
 	if m.Reviews[1].TipSHA != newTip {
@@ -289,7 +280,7 @@ func TestRemapManifestTipsErrorLeavesManifestUntouched(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newTip := gitAt(t, wd, "rev-parse", "refs/heads/feature")
+	newTip := gittest.Git(t, wd, "rev-parse", "refs/heads/feature")
 
 	// Deep-copy the manifest state we assert on before the call.
 	wantTip := m.BranchTip
@@ -321,11 +312,11 @@ func TestRemapManifestTipsErrorLeavesManifestUntouched(t *testing.T) {
 // new tip itself, never <tip>~1.
 func TestRemapManifestTipsSingleReview(t *testing.T) {
 	wd := setupWT(t)
-	gitAt(t, wd, "checkout", "-q", "-b", "feature")
-	writeFile(t, wd, "only.txt", "one\n")
-	gitAt(t, wd, "add", "only.txt")
-	gitAt(t, wd, "commit", "-q", "-m", "only")
-	tip := gitAt(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.WriteFile(t, wd, "only.txt", "one\n")
+	gittest.Git(t, wd, "add", "only.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "only")
+	tip := gittest.Git(t, wd, "rev-parse", "HEAD")
 	m := &manifest.Manifest{
 		Branch:    "feature",
 		BranchTip: tip,
@@ -341,8 +332,8 @@ func TestRemapManifestTipsSingleReview(t *testing.T) {
 	}
 
 	// Rewrite the single commit (amend) and remap onto the new tip.
-	gitAt(t, wd, "commit", "-q", "--amend", "-m", "only (amended)")
-	newTip := gitAt(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "commit", "-q", "--amend", "-m", "only (amended)")
+	newTip := gittest.Git(t, wd, "rev-parse", "HEAD")
 	if newTip == tip {
 		t.Fatal("amend did not rewrite the commit")
 	}
@@ -363,20 +354,20 @@ func TestRemapManifestTipsSingleReview(t *testing.T) {
 // the release branch.
 func TestRestackOntoForkRefKeepsTrunkOut(t *testing.T) {
 	wd := setupWT(t)
-	gitAt(t, wd, "checkout", "-q", "-b", "release")
-	writeFile(t, wd, "rel.txt", "rel\n")
-	gitAt(t, wd, "add", "rel.txt")
-	gitAt(t, wd, "commit", "-q", "-m", "release fix")
-	rel := gitAt(t, wd, "rev-parse", "HEAD")
-	gitAt(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "release")
+	gittest.WriteFile(t, wd, "rel.txt", "rel\n")
+	gittest.Git(t, wd, "add", "rel.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "release fix")
+	rel := gittest.Git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 	mainOnly := advanceMainOnly(t, wd)
-	gitAt(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
 	var tips []string
 	for _, f := range []string{"c1.txt", "c2.txt"} {
-		writeFile(t, wd, f, f+"\n")
-		gitAt(t, wd, "add", f)
-		gitAt(t, wd, "commit", "-q", "-m", f)
-		tips = append(tips, gitAt(t, wd, "rev-parse", "HEAD"))
+		gittest.WriteFile(t, wd, f, f+"\n")
+		gittest.Git(t, wd, "add", f)
+		gittest.Git(t, wd, "commit", "-q", "-m", f)
+		tips = append(tips, gittest.Git(t, wd, "rev-parse", "HEAD"))
 	}
 	if err := manifest.Save(wd, &manifest.Manifest{Branch: "feature", BranchTip: tips[1],
 		Reviews: []manifest.ManifestRow{{ReviewID: "R1", TipSHA: tips[0]}, {ReviewID: "R2", TipSHA: tips[1]}}}); err != nil {
@@ -392,7 +383,7 @@ func TestRestackOntoForkRefKeepsTrunkOut(t *testing.T) {
 	if isAncestor(wd, mainOnly, "refs/heads/feature") {
 		t.Fatal("the restack carried main's commit onto the release branch")
 	}
-	if n := gitAt(t, wd, "rev-list", "--count", rel+"..refs/heads/feature"); n != "2" {
+	if n := gittest.Git(t, wd, "rev-list", "--count", rel+"..refs/heads/feature"); n != "2" {
 		t.Fatalf("feature has %s commits above release, want the stack's 2", n)
 	}
 }
@@ -400,10 +391,10 @@ func TestRestackOntoForkRefKeepsTrunkOut(t *testing.T) {
 // advanceMainOnly commits one file on the checked-out main and returns it.
 func advanceMainOnly(t *testing.T, wd string) string {
 	t.Helper()
-	writeFile(t, wd, "main-only.txt", "m\n")
-	gitAt(t, wd, "add", "main-only.txt")
-	gitAt(t, wd, "commit", "-q", "-m", "main only")
-	return gitAt(t, wd, "rev-parse", "HEAD")
+	gittest.WriteFile(t, wd, "main-only.txt", "m\n")
+	gittest.Git(t, wd, "add", "main-only.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "main only")
+	return gittest.Git(t, wd, "rev-parse", "HEAD")
 }
 
 // partialStack builds feature = c1, c2, c3 on main's seed, advances main
@@ -414,21 +405,21 @@ func advanceMainOnly(t *testing.T, wd string) string {
 func partialStack(t *testing.T, c3File, mainFile string) (wd string, c2, c3, s1, s2 string) {
 	t.Helper()
 	wd = setupWT(t)
-	gitAt(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
 	var cs []string
 	for _, f := range []string{"c1.txt", "c2.txt", c3File} {
-		writeFile(t, wd, f, "feature "+f+"\n")
-		gitAt(t, wd, "add", f)
-		gitAt(t, wd, "commit", "-q", "-m", f)
-		cs = append(cs, gitAt(t, wd, "rev-parse", "HEAD"))
+		gittest.WriteFile(t, wd, f, "feature "+f+"\n")
+		gittest.Git(t, wd, "add", f)
+		gittest.Git(t, wd, "commit", "-q", "-m", f)
+		cs = append(cs, gittest.Git(t, wd, "rev-parse", "HEAD"))
 	}
 	newMain := advanceMain(t, wd, mainFile, "main\n")
 	// The server's rebased copies, made on a scratch branch.
-	gitAt(t, wd, "checkout", "-q", "-b", "server", newMain)
-	gitAt(t, wd, "cherry-pick", cs[0], cs[1])
-	s2 = gitAt(t, wd, "rev-parse", "HEAD")
-	s1 = gitAt(t, wd, "rev-parse", "HEAD~1")
-	gitAt(t, wd, "checkout", "-q", "feature")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "server", newMain)
+	gittest.Git(t, wd, "cherry-pick", cs[0], cs[1])
+	s2 = gittest.Git(t, wd, "rev-parse", "HEAD")
+	s1 = gittest.Git(t, wd, "rev-parse", "HEAD~1")
+	gittest.Git(t, wd, "checkout", "-q", "feature")
 	if err := manifest.Save(wd, &manifest.Manifest{Branch: "feature", BranchTip: cs[2], Reviews: []manifest.ManifestRow{
 		{ReviewID: "R1", TipSHA: s1}, {ReviewID: "R2", TipSHA: s2}, {ReviewID: "R3", TipSHA: cs[2]},
 	}}); err != nil {
@@ -446,8 +437,8 @@ func TestRestackUppersReplaysAboveTheServerTips(t *testing.T) {
 	if len(res.Rebased) != 1 || res.Rebased[0] != "R3" {
 		t.Errorf("Rebased = %v, want [R3]", res.Rebased)
 	}
-	tip := gitAt(t, wd, "rev-parse", "refs/heads/feature")
-	if parent := gitAt(t, wd, "rev-parse", tip+"^"); parent != s2 {
+	tip := gittest.Git(t, wd, "rev-parse", "refs/heads/feature")
+	if parent := gittest.Git(t, wd, "rev-parse", tip+"^"); parent != s2 {
 		t.Errorf("R3's new parent = %s, want R2's server tip %s", parent, s2)
 	}
 	m, err := manifest.LoadForBranch(wd, "feature")
@@ -472,7 +463,7 @@ func TestRestackUppersConflictAbortRestores(t *testing.T) {
 	if err := Abort(context.Background(), wd); err != nil {
 		t.Fatalf("Abort: %v", err)
 	}
-	if got := gitAt(t, wd, "rev-parse", "refs/heads/feature"); got != c3 {
+	if got := gittest.Git(t, wd, "rev-parse", "refs/heads/feature"); got != c3 {
 		t.Errorf("feature = %s after abort, want %s", got, c3)
 	}
 	m, err := manifest.LoadForBranch(wd, "feature")

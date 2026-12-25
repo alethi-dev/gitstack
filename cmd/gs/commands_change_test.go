@@ -4,11 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/gs/clierr"
 	"github.com/alethi-dev/gitstack/internal/gs/commitop"
 	"github.com/alethi-dev/gitstack/internal/gs/push"
@@ -19,29 +18,10 @@ import (
 )
 
 func TestEnsureNoUserChangesForPushPropagatesBookkeepingRootError(t *testing.T) {
-	wd := bookkeepingRootFailureDir(t)
+	wd := gittest.UnresolvableRoot(t)
 	if err := ensureNoUserChangesForPush(context.Background(), wd); err == nil {
 		t.Fatal("ensureNoUserChangesForPush() = nil; want the state-root error")
 	}
-}
-
-func bookkeepingRootFailureDir(t *testing.T) string {
-	t.Helper()
-	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	wd := filepath.Join(root, "nested")
-	if err := os.Mkdir(wd, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	bin := t.TempDir()
-	script := "#!/bin/sh\ncase \" $* \" in\n  *\" status \"*) echo '?? .gitstack/test'; exit 0;;\nesac\nexit 1\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin)
-	return wd
 }
 
 func plainRenderer(buf *bytes.Buffer) *render.Renderer {

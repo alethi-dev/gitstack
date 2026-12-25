@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/gs/gsstate"
 	"github.com/alethi-dev/gitstack/internal/gs/push"
 	"github.com/alethi-dev/gitstack/internal/manifest"
@@ -32,11 +33,11 @@ func setupStackOnOrigin(t *testing.T) (wd, newBase string) {
 	t.Helper()
 	wd, _ = initRepoWithBareOrigin(t) // main + origin/main at first commit
 	// Feature branch off main with one commit (touches a distinct file).
-	git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
 	writeF(t, wd, "feature.txt", "feat\n")
-	git(t, wd, "add", "feature.txt")
-	git(t, wd, "commit", "-q", "-m", "c1")
-	c1 := git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "add", "feature.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "c1")
+	c1 := gittest.Git(t, wd, "rev-parse", "HEAD")
 	if err := manifest.Save(wd, &manifest.Manifest{
 		Branch: "feature", BranchTip: c1,
 		Reviews: []manifest.ManifestRow{{ReviewID: "R1", TipSHA: c1}},
@@ -44,13 +45,13 @@ func setupStackOnOrigin(t *testing.T) (wd, newBase string) {
 		t.Fatal(err)
 	}
 	// Advance origin/main with an unrelated file so the rebase is clean.
-	git(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 	writeF(t, wd, "main2.txt", "m2\n")
-	git(t, wd, "add", "main2.txt")
-	git(t, wd, "commit", "-q", "-m", "main advance")
-	newBase = git(t, wd, "rev-parse", "HEAD")
-	git(t, wd, "push", "-q", "origin", "main")
-	git(t, wd, "checkout", "-q", "feature")
+	gittest.Git(t, wd, "add", "main2.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "main advance")
+	newBase = gittest.Git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "push", "-q", "origin", "main")
+	gittest.Git(t, wd, "checkout", "-q", "feature")
 	return wd, newBase
 }
 
@@ -76,7 +77,7 @@ func TestRestackStep_RebasesOntoMovedBaseAndPushes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tip := git(t, wd, "rev-parse", "refs/heads/feature")
+	tip := gittest.Git(t, wd, "rev-parse", "refs/heads/feature")
 	if m.BranchTip != tip {
 		t.Fatalf("manifest BranchTip %s != branch tip %s", m.BranchTip, tip)
 	}

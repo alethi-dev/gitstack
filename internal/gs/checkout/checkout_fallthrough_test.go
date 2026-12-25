@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/alethi-dev/gitstack/internal/gittest"
 )
 
 // A stack-shaped ref (R<n>, r<n>, c<n>) that fails review resolution must
@@ -19,7 +21,7 @@ func TestCheckoutStackShapedRefDoesNotCreateBranch(t *testing.T) {
 			if got := gitOutAllowErr(t, wd, "rev-parse", "--verify", "--quiet", "refs/heads/"+ref); got != "" {
 				t.Fatalf("checkout %s created branch %s at %s", ref, ref, got)
 			}
-			if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "main" {
+			if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "main" {
 				t.Fatalf("HEAD moved to %q; must stay on main", got)
 			}
 		})
@@ -30,8 +32,8 @@ func TestCheckoutStackShapedRefDoesNotCreateBranch(t *testing.T) {
 // name, so the user knows --branch switches rather than creates.
 func TestCheckoutStackShapedRefNamesExistingBranch(t *testing.T) {
 	wd, _ := setupWorktree(t)
-	runGit(t, wd, "checkout", "-q", "-b", "r2")
-	runGit(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "r2")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 	_, err := CheckoutWithOptions(context.Background(), wd, "r2", CheckoutOpts{})
 	if err == nil {
 		t.Fatal("checkout r2 with no resolvable review must error even when branch r2 exists")

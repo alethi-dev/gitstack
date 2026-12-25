@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/gs/repostate"
 	"github.com/alethi-dev/gitstack/internal/gs/reviewclient"
 	"github.com/alethi-dev/gitstack/internal/manifest"
@@ -35,7 +36,7 @@ func TestSync_UnmirroredLandedManifestIsCleared(t *testing.T) {
 	if strings.Contains(out, "next: gs push") || !strings.Contains(out, "cleared local manifest") {
 		t.Fatalf("want the landed manifest cleared, not kept for a push; got %q", out)
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/add-auth"); tip != squashed {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/add-auth"); tip != squashed {
 		t.Fatalf("want add-auth reset to %s; got %s", squashed, tip)
 	}
 
@@ -58,9 +59,9 @@ func TestSync_UnmirroredLandedManifestIsCleared(t *testing.T) {
 func TestSync_HealDeclinesLandedRows(t *testing.T) {
 	branch := "add-auth"
 	wd, first := initRealRepo(t, branch)
-	git(t, wd, "checkout", "-q", "-b", "server-side")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "server-side")
 	serverTip := newCommit(t, wd, "r2 as the server rebased it\n")
-	git(t, wd, "checkout", "-q", branch)
+	gittest.Git(t, wd, "checkout", "-q", branch)
 	r1 := newCommit(t, wd, "r1\n")
 	r2 := newCommit(t, wd, "r2 amended locally\n")
 	if first == r1 {
@@ -90,7 +91,7 @@ func TestSync_HealDeclinesLandedRows(t *testing.T) {
 	if strings.Contains(out, "ahead of the server") {
 		t.Fatalf("healed a stack whose R1 landed; got %q", out)
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/"+branch); tip != r2 {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); tip != r2 {
 		t.Fatalf("branch must be untouched on refusal: want %s, got %s", r2, tip)
 	}
 }

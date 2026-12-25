@@ -18,35 +18,16 @@ import (
 )
 
 func TestEnsureCleanPropagatesBookkeepingRootError(t *testing.T) {
-	wd := bookkeepingRootFailureDir(t)
+	wd := gittest.UnresolvableRoot(t)
 	if err := ensureClean(context.Background(), wd); err == nil {
 		t.Fatal("ensureClean() error = nil, want root-resolution error")
 	}
 }
 
-func bookkeepingRootFailureDir(t *testing.T) string {
-	t.Helper()
-	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	wd := filepath.Join(root, "nested")
-	if err := os.Mkdir(wd, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	bin := t.TempDir()
-	script := "#!/bin/sh\ncase \" $* \" in\n  *\" status \"*) echo '?? .gitstack/test'; exit 0;;\nesac\nexit 1\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin)
-	return wd
-}
-
 func TestCleanupDeletesLandedBranchAndReturnsToMain(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	head := gitOut(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	head := gittest.Git(t, wd, "rev-parse", "HEAD")
 	if err := manifest.Save(wd, &manifest.Manifest{
 		Branch:    "feature",
 		BranchTip: head,
@@ -66,7 +47,7 @@ func TestCleanupDeletesLandedBranchAndReturnsToMain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "main" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "main" {
 		t.Fatalf("HEAD = %q; want main", got)
 	}
 	if branchExists(t, wd, "feature") {
@@ -79,12 +60,12 @@ func TestCleanupDeletesLandedBranchAndReturnsToMain(t *testing.T) {
 
 func TestCleanupDeletesRemoteBranchWhenRequested(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	runGit(t, wd, "push", "-q", "-u", "origin", "feature")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.Git(t, wd, "push", "-q", "-u", "origin", "feature")
 	if !remoteBranchExists(t, wd, "feature") {
 		t.Fatal("origin/feature was not created")
 	}
-	head := gitOut(t, wd, "rev-parse", "HEAD")
+	head := gittest.Git(t, wd, "rev-parse", "HEAD")
 	if err := manifest.Save(wd, &manifest.Manifest{
 		Branch:    "feature",
 		BranchTip: head,
@@ -124,8 +105,8 @@ func TestCleanupDeletesRemoteBranchWhenRequested(t *testing.T) {
 
 func TestCleanupRefusesBranchWhoseTreeDiffersFromMain(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	commitFile(t, wd, "feature.txt", "feature\n", "feature")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.CommitFile(t, wd, "feature.txt", "feature\n", "feature")
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
 		Workdir: wd,
@@ -138,7 +119,7 @@ func TestCleanupRefusesBranchWhoseTreeDiffersFromMain(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "content is not on") {
 		t.Fatalf("err = %v; want unlanded-content refusal", err)
 	}
-	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
 		t.Fatalf("HEAD = %q; want feature", got)
 	}
 	if !branchExists(t, wd, "feature") {
@@ -152,8 +133,8 @@ func TestCleanupRefusesBranchWhoseTreeDiffersFromMain(t *testing.T) {
 // open-review refusal.
 func TestCleanupLeavesBranchWithOpenReviews(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	head := gitOut(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	head := gittest.Git(t, wd, "rev-parse", "HEAD")
 	if err := manifest.Save(wd, &manifest.Manifest{
 		Branch:    "feature",
 		BranchTip: head,
@@ -176,7 +157,7 @@ func TestCleanupLeavesBranchWithOpenReviews(t *testing.T) {
 	if !strings.Contains(err.Error(), "still has 1 review") {
 		t.Fatalf("err = %q; want it to name the remaining review", err)
 	}
-	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
 		t.Fatalf("HEAD = %q; want feature", got)
 	}
 	if !branchExists(t, wd, "feature") {
@@ -210,8 +191,8 @@ func TestCleanupOnBaseIsNoOp(t *testing.T) {
 // branches must survive.
 func TestCleanupClearsPendingForce(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	head := gitOut(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	head := gittest.Git(t, wd, "rev-parse", "HEAD")
 	if err := manifest.Save(wd, &manifest.Manifest{
 		Branch:    "feature",
 		BranchTip: head,
@@ -255,7 +236,7 @@ func TestCleanupClearsPendingForce(t *testing.T) {
 // last entry. This is also the path `gs worktree remove` composes with.
 func TestCleanupByNameClearsPendingForce(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature") // same tip as main; content landed
+	gittest.Git(t, wd, "branch", "feature") // same tip as main; content landed
 	if err := manifest.AddPendingForce(wd, "feature"); err != nil {
 		t.Fatal(err)
 	}
@@ -285,9 +266,9 @@ func TestCleanupByNameClearsPendingForce(t *testing.T) {
 // still needs its force-with-lease.
 func TestCleanupByNameRefusalKeepsPendingForce(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	commitFile(t, wd, "unlanded.txt", "unlanded\n", "unlanded work")
-	runGit(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.CommitFile(t, wd, "unlanded.txt", "unlanded\n", "unlanded work")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 	if err := manifest.AddPendingForce(wd, "feature"); err != nil {
 		t.Fatal(err)
 	}
@@ -321,16 +302,16 @@ func TestCleanupByNameRefusalKeepsPendingForce(t *testing.T) {
 // entirely via gs, with no raw `git reset` escape hatch.
 func TestCleanupReconcilesDivergedBase(t *testing.T) {
 	wd := setupOriginClone(t)
-	seed := gitOut(t, wd, "rev-parse", "HEAD")
+	seed := gittest.Git(t, wd, "rev-parse", "HEAD")
 	// Commit X on local main (the spec doc) — becomes the stack's bottom review.
-	x := commitFile(t, wd, "spec.md", "spec\n", "spec via gs on main")
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	featTree := gitOut(t, wd, "rev-parse", "feature^{tree}")
+	x := gittest.CommitFile(t, wd, "spec.md", "spec\n", "spec via gs on main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	featTree := gittest.Git(t, wd, "rev-parse", "feature^{tree}")
 	// Server squash-land: origin/main becomes a fresh squashed commit on seed
 	// carrying the feature tree (so it contains X's content) but a different SHA
 	// than X -> local main diverges from origin/main.
-	squash := gitOut(t, wd, "commit-tree", featTree, "-p", seed, "-m", "squash: land stack")
-	runGit(t, wd, "push", "-q", "-f", "origin", squash+":refs/heads/main")
+	squash := gittest.Git(t, wd, "commit-tree", featTree, "-p", seed, "-m", "squash: land stack")
+	gittest.Git(t, wd, "push", "-q", "-f", "origin", squash+":refs/heads/main")
 	if err := manifest.Save(wd, &manifest.Manifest{
 		Branch:    "feature",
 		BranchTip: x,
@@ -351,13 +332,13 @@ func TestCleanupReconcilesDivergedBase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cleanup should reconcile a diverged base, got error: %v\noutput:\n%s", err, out.String())
 	}
-	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "main" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "main" {
 		t.Fatalf("HEAD = %q; want main", got)
 	}
 	if branchExists(t, wd, "feature") {
 		t.Fatal("feature branch still exists")
 	}
-	if got := gitOut(t, wd, "rev-parse", "refs/heads/main"); got != squash {
+	if got := gittest.Git(t, wd, "rev-parse", "refs/heads/main"); got != squash {
 		t.Fatalf("local main = %s; want reconciled to origin/main %s", got, squash)
 	}
 	if !strings.Contains(out.String(), "deleted local branch feature; now on main") {
@@ -373,21 +354,21 @@ func TestCleanupReconcilesDivergedBase(t *testing.T) {
 func TestCleanupRefusesUnsafeBaseReconcileButOffersForce(t *testing.T) {
 	setup := func(t *testing.T) (wd, squash string) {
 		wd = setupOriginClone(t)
-		seed := gitOut(t, wd, "rev-parse", "HEAD")
-		commitFile(t, wd, "spec.md", "spec\n", "spec via gs on main") // X
-		runGit(t, wd, "checkout", "-q", "-b", "feature")
-		featTree := gitOut(t, wd, "rev-parse", "feature^{tree}")
+		seed := gittest.Git(t, wd, "rev-parse", "HEAD")
+		gittest.CommitFile(t, wd, "spec.md", "spec\n", "spec via gs on main") // X
+		gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+		featTree := gittest.Git(t, wd, "rev-parse", "feature^{tree}")
 		// Unlanded work Y on main, after branching feature, so it is NOT in the
 		// landed feature tree and NOT in the squash.
-		runGit(t, wd, "checkout", "-q", "main")
-		y := commitFile(t, wd, "extra.txt", "unlanded\n", "Y unlanded on main")
-		runGit(t, wd, "checkout", "-q", "feature")
-		squash = gitOut(t, wd, "commit-tree", featTree, "-p", seed, "-m", "squash: land stack")
-		runGit(t, wd, "push", "-q", "-f", "origin", squash+":refs/heads/main")
+		gittest.Git(t, wd, "checkout", "-q", "main")
+		y := gittest.CommitFile(t, wd, "extra.txt", "unlanded\n", "Y unlanded on main")
+		gittest.Git(t, wd, "checkout", "-q", "feature")
+		squash = gittest.Git(t, wd, "commit-tree", featTree, "-p", seed, "-m", "squash: land stack")
+		gittest.Git(t, wd, "push", "-q", "-f", "origin", squash+":refs/heads/main")
 		if err := manifest.Save(wd, &manifest.Manifest{
 			Branch:    "feature",
-			BranchTip: gitOut(t, wd, "rev-parse", "feature"),
-			Reviews:   []manifest.ManifestRow{{ReviewID: "R1", TipSHA: gitOut(t, wd, "rev-parse", "feature")}},
+			BranchTip: gittest.Git(t, wd, "rev-parse", "feature"),
+			Reviews:   []manifest.ManifestRow{{ReviewID: "R1", TipSHA: gittest.Git(t, wd, "rev-parse", "feature")}},
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -425,7 +406,7 @@ func TestCleanupRefusesUnsafeBaseReconcileButOffersForce(t *testing.T) {
 		if err != nil {
 			t.Fatalf("cleanup --force-base should reconcile, got: %v\n%s", err, out.String())
 		}
-		if got := gitOut(t, wd, "rev-parse", "refs/heads/main"); got != squash {
+		if got := gittest.Git(t, wd, "rev-parse", "refs/heads/main"); got != squash {
 			t.Fatalf("local main = %s; want forced reset to %s", got, squash)
 		}
 		if branchExists(t, wd, "feature") {
@@ -441,10 +422,10 @@ func TestCleanupRefusesUnsafeBaseReconcileButOffersForce(t *testing.T) {
 // refs).
 func TestCleanupByNameDiscardUnlandedDeletesLocalOnly(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	commitFile(t, wd, "unlanded.txt", "unlanded\n", "abandoned experiment")
-	runGit(t, wd, "push", "-q", "-u", "origin", "feature")
-	runGit(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.CommitFile(t, wd, "unlanded.txt", "unlanded\n", "abandoned experiment")
+	gittest.Git(t, wd, "push", "-q", "-u", "origin", "feature")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -476,9 +457,9 @@ func TestCleanupByNameDiscardUnlandedDeletesLocalOnly(t *testing.T) {
 // junk — the open-review gate must still refuse.
 func TestCleanupByNameDiscardUnlandedRefusesOpenReviews(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	commitFile(t, wd, "wip.txt", "wip\n", "wip")
-	runGit(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.CommitFile(t, wd, "wip.txt", "wip\n", "wip")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -504,7 +485,7 @@ func TestCleanupByNameDiscardUnlandedRefusesOpenReviews(t *testing.T) {
 func TestCleanupByNameDiscardUnlandedRefusesBranchInWorktree(t *testing.T) {
 	wd := setupOriginClone(t)
 	wt := filepath.Join(wd, ".worktrees", "feature")
-	runGit(t, wd, "worktree", "add", "-q", "-b", "feature", wt)
+	gittest.Git(t, wd, "worktree", "add", "-q", "-b", "feature", wt)
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -528,8 +509,8 @@ func TestCleanupByNameDiscardUnlandedRefusesBranchInWorktree(t *testing.T) {
 // next step.
 func TestCleanupDiscardUnlandedRefusesCurrentBranch(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	commitFile(t, wd, "unlanded.txt", "unlanded\n", "unlanded")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.CommitFile(t, wd, "unlanded.txt", "unlanded\n", "unlanded")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -593,9 +574,9 @@ func TestCleanupDiscardUnlandedRejectsDryRun(t *testing.T) {
 // that the gate was not verified, rather than silently implying it passed.
 func TestCleanupDiscardUnlandedWarnsWhenServerUnavailable(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	commitFile(t, wd, "unlanded.txt", "unlanded\n", "junk")
-	runGit(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.CommitFile(t, wd, "unlanded.txt", "unlanded\n", "junk")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -624,11 +605,11 @@ func TestCleanupDiscardUnlandedWarnsWhenServerUnavailable(t *testing.T) {
 // not claim it is "discarding" anything, even with the server unreachable.
 func TestCleanupDiscardUnlandedNoWarnWhenNothingDiscarded(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	commitFile(t, wd, "landed.txt", "landed\n", "landed work")
-	runGit(t, wd, "checkout", "-q", "main")
-	runGit(t, wd, "merge", "-q", "--ff-only", "feature")
-	runGit(t, wd, "push", "-q", "origin", "main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.CommitFile(t, wd, "landed.txt", "landed\n", "landed work")
+	gittest.Git(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "merge", "-q", "--ff-only", "feature")
+	gittest.Git(t, wd, "push", "-q", "origin", "main")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -659,12 +640,12 @@ func TestCleanupDiscardUnlandedNoWarnWhenNothingDiscarded(t *testing.T) {
 // listed; the genuinely unlanded commit must be.
 func TestCleanupDiscardUnlandedListsOnlyUnlandedCommits(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	landed := commitFile(t, wd, "landed.txt", "landed\n", "cherry-landed work")
-	commitFile(t, wd, "unlanded.txt", "unlanded\n", "genuinely unlanded work")
-	runGit(t, wd, "checkout", "-q", "main")
-	runGit(t, wd, "cherry-pick", landed)
-	runGit(t, wd, "push", "-q", "origin", "main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	landed := gittest.CommitFile(t, wd, "landed.txt", "landed\n", "cherry-landed work")
+	gittest.CommitFile(t, wd, "unlanded.txt", "unlanded\n", "genuinely unlanded work")
+	gittest.Git(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "cherry-pick", landed)
+	gittest.Git(t, wd, "push", "-q", "origin", "main")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -716,8 +697,8 @@ func noReviews(context.Context, *config.Config, string, string) ([]reviewclient.
 // checked out: HEAD must not move and both branch refs must go away.
 func TestCleanupByNameFromBase(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature") // same tip as main; content landed
-	runGit(t, wd, "push", "-q", "origin", "feature")
+	gittest.Git(t, wd, "branch", "feature") // same tip as main; content landed
+	gittest.Git(t, wd, "push", "-q", "origin", "feature")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -731,7 +712,7 @@ func TestCleanupByNameFromBase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cleanup by name: %v\n%s", err, out.String())
 	}
-	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "main" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "main" {
 		t.Fatalf("HEAD = %q; want main (must not move)", got)
 	}
 	if branchExists(t, wd, "feature") {
@@ -752,14 +733,14 @@ func TestCleanupByNameFromBase(t *testing.T) {
 // would refuse) but the content is upstream, which is what counts.
 func TestCleanupByNameSquashLandedContent(t *testing.T) {
 	wd := setupOriginClone(t)
-	seed := gitOut(t, wd, "rev-parse", "HEAD")
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	commitFile(t, wd, "feat.txt", "feature\n", "feature work")
-	featTree := gitOut(t, wd, "rev-parse", "feature^{tree}")
-	runGit(t, wd, "checkout", "-q", "main")
+	seed := gittest.Git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.CommitFile(t, wd, "feat.txt", "feature\n", "feature work")
+	featTree := gittest.Git(t, wd, "rev-parse", "feature^{tree}")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 	// Squash-land on origin/main: new SHA, same content.
-	squash := gitOut(t, wd, "commit-tree", featTree, "-p", seed, "-m", "squash: land feature")
-	runGit(t, wd, "push", "-q", "-f", "origin", squash+":refs/heads/main")
+	squash := gittest.Git(t, wd, "commit-tree", featTree, "-p", seed, "-m", "squash: land feature")
+	gittest.Git(t, wd, "push", "-q", "-f", "origin", squash+":refs/heads/main")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -782,9 +763,9 @@ func TestCleanupByNameSquashLandedContent(t *testing.T) {
 // its reviews closed.
 func TestCleanupByNameRefusesUnlandedContent(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	commitFile(t, wd, "unlanded.txt", "unlanded\n", "unlanded work")
-	runGit(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.CommitFile(t, wd, "unlanded.txt", "unlanded\n", "unlanded work")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -806,7 +787,7 @@ func TestCleanupByNameRefusesUnlandedContent(t *testing.T) {
 // open reviews on the branch.
 func TestCleanupByNameRefusesOpenReviews(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "branch", "feature")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -834,9 +815,9 @@ func TestCleanupByNameRefusesOpenReviews(t *testing.T) {
 // local one is already gone — no more recreating the branch just to delete it.
 func TestCleanupByNameRemoteOnly(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
-	runGit(t, wd, "push", "-q", "origin", "feature")
-	runGit(t, wd, "branch", "-D", "feature")
+	gittest.Git(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "push", "-q", "origin", "feature")
+	gittest.Git(t, wd, "branch", "-D", "feature")
 	if !remoteBranchExists(t, wd, "feature") {
 		t.Fatal("origin/feature was not created")
 	}
@@ -866,7 +847,7 @@ func TestCleanupByNameRemoteOnly(t *testing.T) {
 func TestCleanupByNameRefusesBranchInWorktree(t *testing.T) {
 	wd := setupOriginClone(t)
 	wt := filepath.Join(wd, ".worktrees", "feature")
-	runGit(t, wd, "worktree", "add", "-q", "-b", "feature", wt)
+	gittest.Git(t, wd, "worktree", "add", "-q", "-b", "feature", wt)
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -895,7 +876,7 @@ func TestCleanupByNameRefusesBranchInWorktree(t *testing.T) {
 func TestCleanupInsideWorktreeDetachesInsteadOfFailing(t *testing.T) {
 	wd := setupOriginClone(t)
 	wt := filepath.Join(wd, ".worktrees", "feature")
-	runGit(t, wd, "worktree", "add", "-q", "-b", "feature", wt)
+	gittest.Git(t, wd, "worktree", "add", "-q", "-b", "feature", wt)
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -913,7 +894,7 @@ func TestCleanupInsideWorktreeDetachesInsteadOfFailing(t *testing.T) {
 		t.Fatal("feature branch still exists")
 	}
 	// The worktree must be left detached at the base tip, not on a branch.
-	if got := gitOut(t, wt, "rev-parse", "HEAD"); got != gitOut(t, wd, "rev-parse", "refs/remotes/origin/main") {
+	if got := gittest.Git(t, wt, "rev-parse", "HEAD"); got != gittest.Git(t, wd, "rev-parse", "refs/remotes/origin/main") {
 		t.Fatalf("worktree HEAD = %s; want origin/main tip", got)
 	}
 	if exec.Command("git", "-C", wt, "symbolic-ref", "--quiet", "HEAD").Run() == nil {
@@ -923,7 +904,7 @@ func TestCleanupInsideWorktreeDetachesInsteadOfFailing(t *testing.T) {
 		t.Fatalf("output should say where the base branch lives:\n%s", out.String())
 	}
 	// The primary checkout must be untouched.
-	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "main" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "main" {
 		t.Fatalf("primary HEAD = %q; want main", got)
 	}
 }
@@ -933,13 +914,13 @@ func TestCleanupInsideWorktreeDetachesInsteadOfFailing(t *testing.T) {
 // tools can call. Squash-landed content (different SHAs) must pass.
 func TestCleanupDryRunLandedExitsZero(t *testing.T) {
 	wd := setupOriginClone(t)
-	seed := gitOut(t, wd, "rev-parse", "HEAD")
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	commitFile(t, wd, "feat.txt", "feature\n", "feature work")
-	featTree := gitOut(t, wd, "rev-parse", "feature^{tree}")
-	runGit(t, wd, "checkout", "-q", "main")
-	squash := gitOut(t, wd, "commit-tree", featTree, "-p", seed, "-m", "squash: land feature")
-	runGit(t, wd, "push", "-q", "-f", "origin", squash+":refs/heads/main")
+	seed := gittest.Git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.CommitFile(t, wd, "feat.txt", "feature\n", "feature work")
+	featTree := gittest.Git(t, wd, "rev-parse", "feature^{tree}")
+	gittest.Git(t, wd, "checkout", "-q", "main")
+	squash := gittest.Git(t, wd, "commit-tree", featTree, "-p", seed, "-m", "squash: land feature")
+	gittest.Git(t, wd, "push", "-q", "-f", "origin", squash+":refs/heads/main")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -963,9 +944,9 @@ func TestCleanupDryRunLandedExitsZero(t *testing.T) {
 
 func TestCleanupDryRunUnlandedFails(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	commitFile(t, wd, "unlanded.txt", "unlanded\n", "unlanded work")
-	runGit(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.CommitFile(t, wd, "unlanded.txt", "unlanded\n", "unlanded work")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -979,7 +960,7 @@ func TestCleanupDryRunUnlandedFails(t *testing.T) {
 
 func TestCleanupDryRunOpenReviewsFails(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "branch", "feature")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -1007,9 +988,9 @@ func TestCleanupDryRunOpenReviewsFails(t *testing.T) {
 // case ("server did not report closed reviews"); dry-run must match.
 func TestCleanupDryRunRemoteOnlyZeroReviewsFails(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
-	runGit(t, wd, "push", "-q", "origin", "feature")
-	runGit(t, wd, "branch", "-D", "feature")
+	gittest.Git(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "push", "-q", "origin", "feature")
+	gittest.Git(t, wd, "branch", "-D", "feature")
 	if !remoteBranchExists(t, wd, "feature") {
 		t.Fatal("origin/feature was not created")
 	}
@@ -1035,9 +1016,9 @@ func TestCleanupDryRunRemoteOnlyZeroReviewsFails(t *testing.T) {
 // doesn't flip the bug into a false negative.
 func TestCleanupDryRunRemoteOnlyClosedReviewPasses(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
-	runGit(t, wd, "push", "-q", "origin", "feature")
-	runGit(t, wd, "branch", "-D", "feature")
+	gittest.Git(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "push", "-q", "origin", "feature")
+	gittest.Git(t, wd, "branch", "-D", "feature")
 	if !remoteBranchExists(t, wd, "feature") {
 		t.Fatal("origin/feature was not created")
 	}
@@ -1062,9 +1043,9 @@ func TestCleanupDryRunRemoteOnlyClosedReviewPasses(t *testing.T) {
 // actually does on the real deletion path below.
 func TestCleanupDryRunRemoteOnlyZeroReviewsForcePasses(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
-	runGit(t, wd, "push", "-q", "origin", "feature")
-	runGit(t, wd, "branch", "-D", "feature")
+	gittest.Git(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "push", "-q", "origin", "feature")
+	gittest.Git(t, wd, "branch", "-D", "feature")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -1103,8 +1084,8 @@ func stubGitStackOrigin(t *testing.T) {
 func TestCleanupDryRunPredictsKeptRemoteZeroReviews(t *testing.T) {
 	stubGitStackOrigin(t)
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature") // same tip as main; content landed
-	runGit(t, wd, "push", "-q", "origin", "feature")
+	gittest.Git(t, wd, "branch", "feature") // same tip as main; content landed
+	gittest.Git(t, wd, "push", "-q", "origin", "feature")
 
 	opts := Options{
 		Workdir: wd, Repo: "tester/demo", Remote: "origin",
@@ -1160,8 +1141,8 @@ func TestCleanupDryRunPredictsKeptRemoteZeroReviews(t *testing.T) {
 func TestCleanupDryRunCurrentBranchPredictsKeptRemote(t *testing.T) {
 	stubGitStackOrigin(t)
 	wd := setupOriginClone(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature") // same tree as main
-	runGit(t, wd, "push", "-q", "-u", "origin", "feature")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature") // same tree as main
+	gittest.Git(t, wd, "push", "-q", "-u", "origin", "feature")
 
 	cfg := &config.Config{Server: "http://localhost:0"}
 	const reason = "server did not report closed reviews"
@@ -1206,18 +1187,18 @@ func TestCleanupDryRunCurrentBranchPredictsKeptRemote(t *testing.T) {
 // Dry-run must predict the real deletion.
 func TestCleanupCurrentBranchSquashLandedAfterBaseMoves(t *testing.T) {
 	wd := setupOriginClone(t)
-	seed := gitOut(t, wd, "rev-parse", "HEAD")
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	commitFile(t, wd, "feature.txt", "feature\n", "feature work")
-	commitFile(t, wd, "second.txt", "second\n", "more feature work")
-	featureTree := gitOut(t, wd, "rev-parse", "feature^{tree}")
-	runGit(t, wd, "checkout", "-q", "main")
+	seed := gittest.Git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.CommitFile(t, wd, "feature.txt", "feature\n", "feature work")
+	gittest.CommitFile(t, wd, "second.txt", "second\n", "more feature work")
+	featureTree := gittest.Git(t, wd, "rev-parse", "feature^{tree}")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 	// Land the feature as a new commit, then advance main independently.
-	squash := gitOut(t, wd, "commit-tree", featureTree, "-p", seed, "-m", "squash: land feature")
-	runGit(t, wd, "reset", "-q", "--hard", squash)
-	commitFile(t, wd, "later.txt", "later\n", "main moves on")
-	runGit(t, wd, "push", "-q", "origin", "main")
-	runGit(t, wd, "checkout", "-q", "feature")
+	squash := gittest.Git(t, wd, "commit-tree", featureTree, "-p", seed, "-m", "squash: land feature")
+	gittest.Git(t, wd, "reset", "-q", "--hard", squash)
+	gittest.CommitFile(t, wd, "later.txt", "later\n", "main moves on")
+	gittest.Git(t, wd, "push", "-q", "origin", "main")
+	gittest.Git(t, wd, "checkout", "-q", "feature")
 
 	var dry bytes.Buffer
 	err := run(context.Background(), Options{
@@ -1243,7 +1224,7 @@ func TestCleanupCurrentBranchSquashLandedAfterBaseMoves(t *testing.T) {
 	if branchExists(t, wd, "feature") {
 		t.Fatal("real run must delete the squash-landed branch")
 	}
-	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "main" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "main" {
 		t.Fatalf("HEAD = %q; want main", got)
 	}
 }
@@ -1255,26 +1236,26 @@ func TestCleanupCurrentBranchSquashLandedAfterBaseMoves(t *testing.T) {
 // HEAD untouched.
 func TestCleanupCurrentBranchRefusesUnlandedMergeResolution(t *testing.T) {
 	wd := setupOriginClone(t)
-	seed := gitOut(t, wd, "rev-parse", "HEAD")
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	a := commitFile(t, wd, "a.txt", "a\n", "add a")
-	runGit(t, wd, "checkout", "-q", "-b", "sibling", seed)
-	b := commitFile(t, wd, "b.txt", "b\n", "add b")
-	runGit(t, wd, "checkout", "-q", "feature")
-	runGit(t, wd, "merge", "-q", "--no-ff", "--no-commit", "sibling")
+	seed := gittest.Git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	a := gittest.CommitFile(t, wd, "a.txt", "a\n", "add a")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "sibling", seed)
+	b := gittest.CommitFile(t, wd, "b.txt", "b\n", "add b")
+	gittest.Git(t, wd, "checkout", "-q", "feature")
+	gittest.Git(t, wd, "merge", "-q", "--no-ff", "--no-commit", "sibling")
 	if err := os.WriteFile(filepath.Join(wd, "r.txt"), []byte("1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	runGit(t, wd, "add", "r.txt")
-	runGit(t, wd, "commit", "-q", "-m", "merge with resolution")
-	runGit(t, wd, "push", "-q", "-u", "origin", "feature")
+	gittest.Git(t, wd, "add", "r.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "merge with resolution")
+	gittest.Git(t, wd, "push", "-q", "-u", "origin", "feature")
 
-	runGit(t, wd, "checkout", "-q", "main")
-	runGit(t, wd, "reset", "-q", "--hard", a)
-	runGit(t, wd, "cherry-pick", b)
-	commitFile(t, wd, "r.txt", "2\n", "rework resolution")
-	runGit(t, wd, "push", "-q", "origin", "main")
-	runGit(t, wd, "checkout", "-q", "feature")
+	gittest.Git(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "reset", "-q", "--hard", a)
+	gittest.Git(t, wd, "cherry-pick", b)
+	gittest.CommitFile(t, wd, "r.txt", "2\n", "rework resolution")
+	gittest.Git(t, wd, "push", "-q", "origin", "main")
+	gittest.Git(t, wd, "checkout", "-q", "feature")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -1283,7 +1264,7 @@ func TestCleanupCurrentBranchRefusesUnlandedMergeResolution(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "content is not on") {
 		t.Fatalf("err = %v; want unlanded-content refusal\n%s", err, out.String())
 	}
-	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
 		t.Fatalf("HEAD = %q; want feature", got)
 	}
 	if !branchExists(t, wd, "feature") {
@@ -1300,8 +1281,8 @@ func TestCleanupCurrentBranchRefusesUnlandedMergeResolution(t *testing.T) {
 func TestCleanupDryRunForcePredictsForcedRemoteDelete(t *testing.T) {
 	stubGitStackOrigin(t)
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
-	runGit(t, wd, "push", "-q", "origin", "feature")
+	gittest.Git(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "push", "-q", "origin", "feature")
 
 	opts := Options{
 		Workdir: wd, Repo: "tester/demo", Remote: "origin",
@@ -1343,8 +1324,8 @@ func TestCleanupDryRunForcePredictsForcedRemoteDelete(t *testing.T) {
 // keep; dry-run must attribute the kept remote to the flag, not to a gate.
 func TestCleanupDryRunKeepRemotePredictsKeptRemote(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
-	runGit(t, wd, "push", "-q", "origin", "feature")
+	gittest.Git(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "push", "-q", "origin", "feature")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -1369,9 +1350,9 @@ func TestCleanupDryRunKeepRemotePredictsKeptRemote(t *testing.T) {
 func TestCleanupByNameRemoteOnlyZeroReviewsFails(t *testing.T) {
 	stubGitStackOrigin(t)
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
-	runGit(t, wd, "push", "-q", "origin", "feature")
-	runGit(t, wd, "branch", "-D", "feature")
+	gittest.Git(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "push", "-q", "origin", "feature")
+	gittest.Git(t, wd, "branch", "-D", "feature")
 	if err := manifest.AddPendingForce(wd, "feature"); err != nil {
 		t.Fatal(err)
 	}
@@ -1412,9 +1393,9 @@ func TestCleanupByNameRemoteOnlyZeroReviewsFails(t *testing.T) {
 func TestCleanupByNameRemoteOnlyServerUnavailableFails(t *testing.T) {
 	stubGitStackOrigin(t)
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
-	runGit(t, wd, "push", "-q", "origin", "feature")
-	runGit(t, wd, "branch", "-D", "feature")
+	gittest.Git(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "push", "-q", "origin", "feature")
+	gittest.Git(t, wd, "branch", "-D", "feature")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -1453,9 +1434,9 @@ func TestCleanupByNameNothingToDoExitsZero(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			wd := setupOriginClone(t)
 			if tc.pushRemote {
-				runGit(t, wd, "branch", "feature")
-				runGit(t, wd, "push", "-q", "origin", "feature")
-				runGit(t, wd, "branch", "-D", "feature")
+				gittest.Git(t, wd, "branch", "feature")
+				gittest.Git(t, wd, "push", "-q", "origin", "feature")
+				gittest.Git(t, wd, "branch", "-D", "feature")
 			}
 			var out bytes.Buffer
 			opts := Options{
@@ -1519,9 +1500,9 @@ func TestForceableReviewGate(t *testing.T) {
 // a different, much riskier operation than this flag is meant to cover.
 func TestCleanupByNameForceDoesNotOverrideOpenReview(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
-	runGit(t, wd, "push", "-q", "origin", "feature")
-	runGit(t, wd, "branch", "-D", "feature")
+	gittest.Git(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "push", "-q", "origin", "feature")
+	gittest.Git(t, wd, "branch", "-D", "feature")
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -1541,7 +1522,7 @@ func TestCleanupByNameForceDoesNotOverrideOpenReview(t *testing.T) {
 // Dry-run on the current branch (no argument) must not move HEAD or sync.
 func TestCleanupDryRunCurrentBranch(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature") // same tree as main
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature") // same tree as main
 
 	var out bytes.Buffer
 	err := run(context.Background(), Options{
@@ -1551,7 +1532,7 @@ func TestCleanupDryRunCurrentBranch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dry-run on current branch: %v\n%s", err, out.String())
 	}
-	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
 		t.Fatalf("HEAD = %q; want feature (dry-run must not move it)", got)
 	}
 }
@@ -1566,14 +1547,14 @@ var originClone = gittest.NewTemplate(func(t *testing.T, root string) struct{} {
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	runGitNoDir(t, "init", "-q", "--bare", "--initial-branch=main", origin)
-	runGit(t, work, "init", "-q", "-b", "main")
-	runGit(t, work, "config", "user.name", "t")
-	runGit(t, work, "config", "user.email", "t@example.com")
-	commitFile(t, work, "README.md", "hello\n", "seed")
-	runGit(t, work, "remote", "add", "origin", origin)
-	runGit(t, work, "push", "-q", "-u", "origin", "main")
-	runGit(t, work, "remote", "set-head", "origin", "main")
+	gittest.Git(t, "", "init", "-q", "--bare", "--initial-branch=main", origin)
+	gittest.Git(t, work, "init", "-q", "-b", "main")
+	gittest.Git(t, work, "config", "user.name", "t")
+	gittest.Git(t, work, "config", "user.email", "t@example.com")
+	gittest.CommitFile(t, work, "README.md", "hello\n", "seed")
+	gittest.Git(t, work, "remote", "add", "origin", origin)
+	gittest.Git(t, work, "push", "-q", "-u", "origin", "main")
+	gittest.Git(t, work, "remote", "set-head", "origin", "main")
 	return struct{}{}
 })
 
@@ -1585,16 +1566,6 @@ func setupOriginClone(t *testing.T) string {
 	return filepath.Join(root, "work")
 }
 
-func commitFile(t *testing.T, wd, path, body, msg string) string {
-	t.Helper()
-	if err := os.WriteFile(filepath.Join(wd, path), []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runGit(t, wd, "add", path)
-	runGit(t, wd, "commit", "-q", "-m", msg)
-	return gitOut(t, wd, "rev-parse", "HEAD")
-}
-
 func branchExists(t *testing.T, wd, branch string) bool {
 	t.Helper()
 	return exec.Command("git", "-C", wd, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch).Run() == nil
@@ -1602,34 +1573,8 @@ func branchExists(t *testing.T, wd, branch string) bool {
 
 func remoteBranchExists(t *testing.T, wd, branch string) bool {
 	t.Helper()
-	origin := gitOut(t, wd, "config", "--get", "remote.origin.url")
+	origin := gittest.Git(t, wd, "config", "--get", "remote.origin.url")
 	return exec.Command("git", "--git-dir", origin, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch).Run() == nil
-}
-
-func runGit(t *testing.T, wd string, args ...string) {
-	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", wd}, args...)...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-}
-
-func runGitNoDir(t *testing.T, args ...string) {
-	t.Helper()
-	cmd := exec.Command("git", args...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-}
-
-func gitOut(t *testing.T, wd string, args ...string) string {
-	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", wd}, args...)...)
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("git %v: %v", args, err)
-	}
-	return strings.TrimSpace(string(out))
 }
 
 // TestCleanupNeverPushedBranchSaysNothingAboutRemote: a landed branch that was
@@ -1670,9 +1615,9 @@ func TestCleanupNeverPushedBranchSaysNothingAboutRemote(t *testing.T) {
 			}
 			wd := setupOriginClone(t)
 			if tc.checkout {
-				runGit(t, wd, "checkout", "-q", "-b", "feature") // same tree as main
+				gittest.Git(t, wd, "checkout", "-q", "-b", "feature") // same tree as main
 			} else {
-				runGit(t, wd, "branch", "feature")
+				gittest.Git(t, wd, "branch", "feature")
 			}
 			var out bytes.Buffer
 			opts := tc.opts

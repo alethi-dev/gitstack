@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/gs/reviewclient"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
@@ -18,26 +19,26 @@ func retargetedRepo(t *testing.T) (wd, mainOnly, target string, bm *reviewclient
 	t.Helper()
 	commit := func(name, body, msg string) string {
 		writeF(t, wd, name, body)
-		git(t, wd, "add", name)
-		git(t, wd, "commit", "-q", "-m", msg)
-		return git(t, wd, "rev-parse", "HEAD")
+		gittest.Git(t, wd, "add", name)
+		gittest.Git(t, wd, "commit", "-q", "-m", msg)
+		return gittest.Git(t, wd, "rev-parse", "HEAD")
 	}
 	wd, _ = initRealRepo(t, "main")
-	git(t, wd, "checkout", "-q", "-b", "release/1.x")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "release/1.x")
 	commit("rel.txt", "rel\n", "release-only fix")
-	git(t, wd, "update-ref", "refs/remotes/origin/release/1.x", "HEAD")
-	git(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "update-ref", "refs/remotes/origin/release/1.x", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 	mainOnly = commit("MAIN_ONLY.md", "main\n", "main-only")
-	git(t, wd, "update-ref", "refs/remotes/origin/main", "HEAD")
-	git(t, wd, "checkout", "-q", "-b", "feat")
+	gittest.Git(t, wd, "update-ref", "refs/remotes/origin/main", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feat")
 	one := commit("one.txt", "one\n", "rt: one")
 	two := commit("two.txt", "two\n", "rt: two")
 
-	git(t, wd, "checkout", "-q", "--detach", "origin/release/1.x")
-	git(t, wd, "cherry-pick", one, two)
-	target = git(t, wd, "rev-parse", "HEAD")
-	targetOne := git(t, wd, "rev-parse", "HEAD~1")
-	git(t, wd, "checkout", "-q", "feat")
+	gittest.Git(t, wd, "checkout", "-q", "--detach", "origin/release/1.x")
+	gittest.Git(t, wd, "cherry-pick", one, two)
+	target = gittest.Git(t, wd, "rev-parse", "HEAD")
+	targetOne := gittest.Git(t, wd, "rev-parse", "HEAD~1")
+	gittest.Git(t, wd, "checkout", "-q", "feat")
 
 	if err := manifest.Save(wd, &manifest.Manifest{
 		Branch: "feat", BranchTip: two,
@@ -78,7 +79,7 @@ func TestSync_ReconcileAfterRetargetAdoptsServerTips(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reconcile after a clean retarget: %v", err)
 	}
-	if got := git(t, wd, "rev-parse", "refs/heads/feat"); got != target {
+	if got := gittest.Git(t, wd, "rev-parse", "refs/heads/feat"); got != target {
 		t.Fatalf("feat = %s; want the server tip %s\n%s", got, target, out)
 	}
 	if isAncestorOf(wd, mainOnly, "refs/heads/feat") {
@@ -91,9 +92,9 @@ func TestSync_ReconcileAfterRetargetAdoptsServerTips(t *testing.T) {
 func TestSync_ReconcileAfterRetargetRefusesUnrecordedCommit(t *testing.T) {
 	wd, mainOnly, _, bm := retargetedRepo(t)
 	writeF(t, wd, "three.txt", "three\n")
-	git(t, wd, "add", "three.txt")
-	git(t, wd, "commit", "-q", "-m", "uncovered local work")
-	extra := git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "add", "three.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "uncovered local work")
+	extra := gittest.Git(t, wd, "rev-parse", "HEAD")
 
 	recorded := func(context.Context) ([]reviewclient.ReviewSummary, error) {
 		var shas []string
@@ -109,7 +110,7 @@ func TestSync_ReconcileAfterRetargetRefusesUnrecordedCommit(t *testing.T) {
 	if strings.Contains(err.Error(), mainOnly[:7]) {
 		t.Errorf("refusal names main's commit, which is on origin/main:\n%v", err)
 	}
-	if got := git(t, wd, "rev-parse", "refs/heads/feat"); got != extra {
+	if got := gittest.Git(t, wd, "rev-parse", "refs/heads/feat"); got != extra {
 		t.Fatalf("feat moved on refusal: %s -> %s", extra, got)
 	}
 }

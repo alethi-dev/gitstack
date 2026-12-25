@@ -45,7 +45,7 @@ var emptyRepo = gittest.NewTemplate(func(t *testing.T, dir string) struct{} {
 		{"config", "user.email", "test@example.com"},
 		{"config", "user.name", "test"},
 	} {
-		git(t, dir, args...)
+		gittest.Git(t, dir, args...)
 	}
 	return struct{}{}
 })
@@ -82,16 +82,6 @@ func branchNotFoundFetcher(ctx context.Context) (*reviewclient.BranchManifest, e
 	}
 }
 
-func git(t *testing.T, wd string, args ...string) string {
-	t.Helper()
-	c := exec.Command("git", append([]string{"-C", wd}, args...)...)
-	out, err := c.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
-}
-
 // realRepos holds one initRealRepo template per branch name.
 var realRepos sync.Map // branch -> *gittest.Template[string]
 
@@ -115,14 +105,14 @@ func buildRealRepo(t *testing.T, wd, branch string) string {
 		{"config", "user.email", "test@example.com"},
 		{"config", "user.name", "test"},
 	} {
-		git(t, wd, args...)
+		gittest.Git(t, wd, args...)
 	}
 	if err := os.WriteFile(filepath.Join(wd, "f.txt"), []byte("one\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	git(t, wd, "add", "f.txt")
-	git(t, wd, "commit", "-q", "-m", "first")
-	return git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "add", "f.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "first")
+	return gittest.Git(t, wd, "rev-parse", "HEAD")
 }
 
 // setupRestackRepo builds a clean real repo on branch with a v1 local manifest
@@ -160,14 +150,14 @@ func newCommit(t *testing.T, wd, content string) string {
 	if err := os.WriteFile(filepath.Join(wd, "f.txt"), []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	git(t, wd, "add", "f.txt")
-	git(t, wd, "commit", "-q", "-m", "next")
-	return git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "add", "f.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "next")
+	return gittest.Git(t, wd, "rev-parse", "HEAD")
 }
 
 func TestSync_LocalMatchesServer(t *testing.T) {
 	wd := initRepoWithManifest(t, demoManifest())
-	git(t, wd, "checkout", "-q", "-b", "add-auth")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "add-auth")
 	out, err := run(context.Background(), wd, fakeFetcher(demoManifest()))
 	if err != nil {
 		t.Fatal(err)
@@ -215,7 +205,7 @@ func TestSync_OverwritesLocalDrift(t *testing.T) {
 	if len(got.Reviews) != 2 {
 		t.Fatalf("want 2 reviews after sync; got %d", len(got.Reviews))
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/"+branch); tip != newTip {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); tip != newTip {
 		t.Fatalf("want branch reset to %s; got %s", newTip, tip)
 	}
 }
@@ -240,7 +230,7 @@ func TestSync_CleanRestackResetsBranch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/"+branch); tip != newTip {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); tip != newTip {
 		t.Fatalf("want branch reset to %s; got %s", newTip, tip)
 	}
 	got, err := manifest.Load(wd)
@@ -331,7 +321,7 @@ func TestSync_ReconcileAdoptsServerTipOverRecordedCommits(t *testing.T) {
 		if err != nil {
 			t.Fatalf("want reset over a recorded commit; got %v", err)
 		}
-		if after := git(t, wd, "rev-parse", "refs/heads/"+branch); after != oldTip {
+		if after := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); after != oldTip {
 			t.Fatalf("branch = %s; want reset to the server tip %s", after, oldTip)
 		}
 		if !strings.Contains(out, "dropped old local copies of R2") {
@@ -368,7 +358,7 @@ func TestSync_ReconcileAdoptsServerTipOverRecordedCommits(t *testing.T) {
 		if err != nil {
 			t.Fatalf("take-remote: %v", err)
 		}
-		if after := git(t, wd, "rev-parse", "refs/heads/"+branch); after != oldTip {
+		if after := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); after != oldTip {
 			t.Fatalf("branch = %s; want the server tip %s", after, oldTip)
 		}
 		if !strings.Contains(out, "refs/gitstack/backup/"+branch+"/") || !strings.Contains(out, "next: gs pick "+mine[:7]+", then gs push") {
@@ -378,13 +368,13 @@ func TestSync_ReconcileAdoptsServerTipOverRecordedCommits(t *testing.T) {
 
 	t.Run("one unrecognized", func(t *testing.T) {
 		wd, _, extra, bm := setup(t)
-		before := git(t, wd, "rev-parse", "refs/heads/"+branch)
+		before := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch)
 		_, err := reconcile(context.Background(), wd, branch, mustLoadLocal(t, wd), bm,
 			recordedAs(map[string]string{"0000000000000000000000000000000000000000": "R2"}))
 		if err == nil || !strings.Contains(err.Error(), "refusing to reset") || !strings.Contains(err.Error(), extra[:7]) {
 			t.Fatalf("want the orphan refusal naming %s; got %v", extra[:7], err)
 		}
-		if after := git(t, wd, "rev-parse", "refs/heads/"+branch); after != before {
+		if after := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); after != before {
 			t.Fatalf("branch moved on refusal: %s -> %s", before, after)
 		}
 	})
@@ -410,7 +400,7 @@ func TestSync_ReconcileRefusesToOrphanUncoveredCommits(t *testing.T) {
 		Manifest: server,
 		Reviews:  []reviewclient.ReviewSummary{{ReviewID: "R1", Patchsets: []reviewclient.Patchset{{Num: 1}}}},
 	}
-	before := git(t, wd, "rev-parse", "refs/heads/"+branch)
+	before := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch)
 
 	out, err := reconcile(context.Background(), wd, branch, mustLoadLocal(t, wd), bm, nil)
 	if err == nil {
@@ -426,7 +416,7 @@ func TestSync_ReconcileRefusesToOrphanUncoveredCommits(t *testing.T) {
 		}
 	}
 	assertNoRawGitWrite(t, msg)
-	if after := git(t, wd, "rev-parse", "refs/heads/"+branch); after != before {
+	if after := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); after != before {
 		t.Fatalf("branch moved on orphan refusal: %s -> %s", before, after)
 	}
 	if pf, _ := manifest.LoadPendingForce(wd); pf != nil && contains(pf.Branches, branch) {
@@ -473,7 +463,7 @@ func TestSync_LocalAheadOfServerHealsWithoutReset(t *testing.T) {
 	if !strings.Contains(out, "ahead of the server") || !strings.Contains(out, "gs push") {
 		t.Fatalf("want ahead-of-server note pointing at gs push; got %q", out)
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/"+branch); tip != extra {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); tip != extra {
 		t.Fatalf("branch must not be reset: want %s, got %s", extra, tip)
 	}
 	after, err := manifest.Load(wd)
@@ -495,7 +485,7 @@ func TestSync_LocalAheadOfServerHealsWithoutReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := git(t, wd, "rev-parse", "refs/gitstack/branches/"+branch+"/manifest"); got != strings.TrimSpace(string(wantSHA)) {
+	if got := gittest.Git(t, wd, "rev-parse", "refs/gitstack/branches/"+branch+"/manifest"); got != strings.TrimSpace(string(wantSHA)) {
 		t.Fatalf("mirror ref should record the server manifest: want %s, got %s", strings.TrimSpace(string(wantSHA)), got)
 	}
 	if pr, _ := manifest.LoadPushRejected(wd); pr != nil {
@@ -522,7 +512,7 @@ func TestSync_LocalAheadDoesNotHealOverRevisedReviews(t *testing.T) {
 	}
 	// Another clone revised R1: the server tip is a commit that exists locally
 	// (reconcile fetches it) but is on no local branch history.
-	serverTip := git(t, wd, "commit-tree", oldTip+"^{tree}", "-p", oldTip, "-m", "revised elsewhere")
+	serverTip := gittest.Git(t, wd, "commit-tree", oldTip+"^{tree}", "-p", oldTip, "-m", "revised elsewhere")
 	server := &manifest.Manifest{
 		Branch:    branch,
 		BranchTip: serverTip,
@@ -536,7 +526,7 @@ func TestSync_LocalAheadDoesNotHealOverRevisedReviews(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "refusing to reset") {
 		t.Fatalf("want orphan refusal when the server revised a tracked review; got %v", err)
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/"+branch); tip != extra {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); tip != extra {
 		t.Fatalf("branch must be untouched on refusal: want %s, got %s", extra, tip)
 	}
 }
@@ -554,9 +544,9 @@ func TestSync_HealsRebaseWedgeViaPendingForce(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(wd, "f.txt"), []byte("one, rebased\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	git(t, wd, "add", "f.txt")
-	git(t, wd, "commit", "--amend", "-q", "-m", "rebased equivalent")
-	newTip := git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "add", "f.txt")
+	gittest.Git(t, wd, "commit", "--amend", "-q", "-m", "rebased equivalent")
+	newTip := gittest.Git(t, wd, "rev-parse", "HEAD")
 	if newTip == oldTip {
 		t.Fatal("amend did not rewrite the tip")
 	}
@@ -586,7 +576,7 @@ func TestSync_HealsRebaseWedgeViaPendingForce(t *testing.T) {
 	if !strings.Contains(out, "ahead of the server") || !strings.Contains(out, "gs push") {
 		t.Fatalf("want ahead-of-server note pointing at gs push; got %q", out)
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/"+branch); tip != newTip {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); tip != newTip {
 		t.Fatalf("branch must keep the rewritten tip: want %s, got %s", newTip, tip)
 	}
 	// pending-force must survive the heal — the retry push still needs it.
@@ -608,14 +598,14 @@ func TestSync_HealRefreshesStaleTrackingRef(t *testing.T) {
 
 	// A real origin whose branch sits at the post-abandon tip.
 	origin := t.TempDir()
-	git(t, origin, "init", "-q", "--bare")
-	git(t, wd, "remote", "add", "origin", origin)
-	git(t, wd, "push", "-q", "origin", branch)
+	gittest.Git(t, origin, "init", "-q", "--bare")
+	gittest.Git(t, wd, "remote", "add", "origin", origin)
+	gittest.Git(t, wd, "push", "-q", "origin", branch)
 
 	// The abandoned review's commit: a real object, no longer on any branch,
 	// that the tracking ref was left naming.
-	abandoned := git(t, wd, "commit-tree", serverTip+"^{tree}", "-p", serverTip, "-m", "abandoned")
-	git(t, wd, "update-ref", "refs/remotes/origin/"+branch, abandoned)
+	abandoned := gittest.Git(t, wd, "commit-tree", serverTip+"^{tree}", "-p", serverTip, "-m", "abandoned")
+	gittest.Git(t, wd, "update-ref", "refs/remotes/origin/"+branch, abandoned)
 
 	// Work committed after the abandon reset; the local manifest covers it.
 	extra := newCommit(t, wd, "post-abandon work\n")
@@ -652,7 +642,7 @@ func TestSync_HealRefreshesStaleTrackingRef(t *testing.T) {
 	if !strings.Contains(out, "ahead of the server") || !strings.Contains(out, "gs push") {
 		t.Fatalf("want ahead-of-server note pointing at gs push; got %q", out)
 	}
-	if got := git(t, wd, "rev-parse", "refs/remotes/origin/"+branch); got != serverTip {
+	if got := gittest.Git(t, wd, "rev-parse", "refs/remotes/origin/"+branch); got != serverTip {
 		t.Fatalf("tracking ref must be refreshed to the real remote tip %s; still %s (the abandoned tip), so the retry push's lease is armed stale and the sync/push loop never converges", serverTip, got)
 	}
 	// The push the heal points at must now succeed: the lease matches the
@@ -707,8 +697,8 @@ func TestSync_ReconcileResetsWhenContentAlreadyOnTarget(t *testing.T) {
 	newCommit(t, wd, "feature content\n")
 	// Server tip: a DIFFERENT commit (distinct message → distinct SHA) carrying
 	// the SAME content X on top of oldTip — the rebased/squashed equivalent.
-	tree := git(t, wd, "rev-parse", branch+"^{tree}")
-	serverTip := git(t, wd, "commit-tree", tree, "-p", oldTip, "-m", "rebased equivalent")
+	tree := gittest.Git(t, wd, "rev-parse", branch+"^{tree}")
+	serverTip := gittest.Git(t, wd, "commit-tree", tree, "-p", oldTip, "-m", "rebased equivalent")
 	server := &manifest.Manifest{
 		Branch:    branch,
 		BranchTip: serverTip,
@@ -722,7 +712,7 @@ func TestSync_ReconcileResetsWhenContentAlreadyOnTarget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reconcile should proceed for rebased duplicate content; got %v", err)
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/"+branch); tip != serverTip {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); tip != serverTip {
 		t.Fatalf("want branch reset to server tip %s; got %s", serverTip, tip)
 	}
 	if !strings.Contains(out, "synced") || !strings.Contains(out, "reset") {
@@ -745,13 +735,13 @@ func TestSync_DirtyTreeRefuses(t *testing.T) {
 		Reviews:  []reviewclient.ReviewSummary{{ReviewID: "R1", Patchsets: []reviewclient.Patchset{{Num: 1}}}},
 	}
 	// Move branch back to oldTip so a (wrongful) reset to newTip would be visible.
-	git(t, wd, "reset", "--hard", oldTip)
+	gittest.Git(t, wd, "reset", "--hard", oldTip)
 	// Dirty the tree (uncommitted modification of a tracked file).
 	if err := os.WriteFile(filepath.Join(wd, "f.txt"), []byte("dirty edit\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	before := git(t, wd, "rev-parse", "refs/heads/"+branch)
+	before := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch)
 	beforeManifest, _ := manifest.Load(wd)
 
 	_, err := run(context.Background(), wd, fakeFetcherBM(bm))
@@ -761,7 +751,7 @@ func TestSync_DirtyTreeRefuses(t *testing.T) {
 	if !strings.Contains(strings.ToLower(err.Error()), "uncommitted") {
 		t.Fatalf("want 'uncommitted' in error; got %q", err.Error())
 	}
-	if after := git(t, wd, "rev-parse", "refs/heads/"+branch); after != before {
+	if after := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); after != before {
 		t.Fatalf("branch moved on dirty refusal: %s -> %s", before, after)
 	}
 	afterManifest, _ := manifest.Load(wd)
@@ -778,7 +768,7 @@ func TestSync_NeedsRebaseNamedNoReset(t *testing.T) {
 	// keeps its old tip; server manifest still differs from local.
 	newLowerTip := newCommit(t, wd, "restacked-lower\n")
 	// Reset branch back so we can observe whether sync moves it.
-	git(t, wd, "reset", "--hard", oldTip)
+	gittest.Git(t, wd, "reset", "--hard", oldTip)
 	ontoSHA := newLowerTip
 	server := &manifest.Manifest{
 		Branch:    branch,
@@ -793,7 +783,7 @@ func TestSync_NeedsRebaseNamedNoReset(t *testing.T) {
 			{ReviewID: "R5", NeedsRebase: true, RebaseOntoSHA: ontoSHA, Patchsets: []reviewclient.Patchset{{Num: 1}}},
 		},
 	}
-	before := git(t, wd, "rev-parse", "refs/heads/"+branch)
+	before := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch)
 	out, err := run(context.Background(), wd, fakeFetcherBM(bm))
 	if err != nil {
 		t.Fatalf("run: %v", err)
@@ -804,7 +794,7 @@ func TestSync_NeedsRebaseNamedNoReset(t *testing.T) {
 	if !strings.Contains(out, ontoSHA[:7]) && !strings.Contains(out, ontoSHA) {
 		t.Fatalf("want onto-sha in message; got %q", out)
 	}
-	if after := git(t, wd, "rev-parse", "refs/heads/"+branch); after != before {
+	if after := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); after != before {
 		t.Fatalf("branch moved despite needs_rebase: %s -> %s", before, after)
 	}
 }
@@ -830,9 +820,9 @@ func TestSync_DetachedHeadRefusesReset(t *testing.T) {
 	if err := manifest.SaveLastBranch(wd, branch); err != nil {
 		t.Fatal(err)
 	}
-	git(t, wd, "checkout", "-q", "--detach", oldTip)
+	gittest.Git(t, wd, "checkout", "-q", "--detach", oldTip)
 
-	before := git(t, wd, "rev-parse", "refs/heads/"+branch)
+	before := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch)
 
 	_, err := run(context.Background(), wd, fakeFetcherBM(bm))
 	if err == nil {
@@ -842,7 +832,7 @@ func TestSync_DetachedHeadRefusesReset(t *testing.T) {
 	if !strings.Contains(low, "head") || !strings.Contains(err.Error(), branch) {
 		t.Fatalf("want error mentioning HEAD and %s; got %q", branch, err.Error())
 	}
-	if after := git(t, wd, "rev-parse", "refs/heads/"+branch); after != before {
+	if after := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); after != before {
 		t.Fatalf("branch ref moved on detached-HEAD refusal: %s -> %s", before, after)
 	}
 }
@@ -866,9 +856,9 @@ func TestSync_WrongBranchRefusesReset(t *testing.T) {
 	// reconcile target = "add-auth" we instead force reconcile via headBranch
 	// mismatch: switch to "other" pinned at the same commit. Since run() derives
 	// branch from currentBranch, drive reconcile directly with branch fixed.
-	git(t, wd, "checkout", "-q", "-b", "other")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "other")
 
-	before := git(t, wd, "rev-parse", "refs/heads/"+branch)
+	before := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch)
 
 	// Call reconcile directly with the manifest's branch so we exercise the
 	// HEAD-mismatch guard regardless of which branch HEAD is on.
@@ -879,7 +869,7 @@ func TestSync_WrongBranchRefusesReset(t *testing.T) {
 	if !strings.Contains(err.Error(), branch) || !strings.Contains(strings.ToLower(err.Error()), "head") {
 		t.Fatalf("want error mentioning HEAD and %s; got %q", branch, err.Error())
 	}
-	if after := git(t, wd, "rev-parse", "refs/heads/"+branch); after != before {
+	if after := gittest.Git(t, wd, "rev-parse", "refs/heads/"+branch); after != before {
 		t.Fatalf("target branch ref moved on wrong-branch refusal: %s -> %s", before, after)
 	}
 }
@@ -907,7 +897,7 @@ func TestSync_StatusErrorSurfaces(t *testing.T) {
 
 func TestSync_ClearsPushRejectedSidecar(t *testing.T) {
 	wd := initRepoWithManifest(t, demoManifest())
-	git(t, wd, "checkout", "-q", "-b", "add-auth")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "add-auth")
 	if err := manifest.SavePushRejected(wd, &manifest.PushRejected{Reason: "non-fast-forward"}); err != nil {
 		t.Fatal(err)
 	}
@@ -949,7 +939,7 @@ func TestSync_BranchNotFoundNoLocalReviewsClearsPushRejected(t *testing.T) {
 func TestSync_RetiredLaneDropsTheLease(t *testing.T) {
 	ctx := context.Background()
 	wd := initRepoWithManifest(t, demoManifest())
-	git(t, wd, "checkout", "-q", "-b", "add-auth")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "add-auth")
 	const owner = "01HPABCDEFGHJKMNPQRSTVWXYZ"
 	if err := lane.SetContributor(ctx, wd, "origin", owner); err != nil {
 		t.Fatal(err)
@@ -981,7 +971,7 @@ func TestSync_RetiredLaneDropsTheLease(t *testing.T) {
 // landed and pointing at gs cleanup.
 func TestSync_BlockedRepeatsTheBlock(t *testing.T) {
 	wd := initRepoWithManifest(t, demoManifest())
-	git(t, wd, "checkout", "-q", "-b", "add-auth")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "add-auth")
 	if err := manifest.SavePushRejected(wd, &manifest.PushRejected{Reason: "the maintainers of acme/site blocked you", Code: "blocked"}); err != nil {
 		t.Fatal(err)
 	}
@@ -1000,7 +990,7 @@ func TestSync_BlockedRepeatsTheBlock(t *testing.T) {
 // and points at gs cleanup.
 func TestSync_BranchNotFoundAfterLandPointsAtCleanup(t *testing.T) {
 	wd := initRepoWithManifest(t, demoManifest())
-	git(t, wd, "checkout", "-q", "-b", "add-auth")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "add-auth")
 	landed := reviewsWithStatus(map[string]string{"R1": "landed", "R2": "landed"})
 	out, err := runWith(context.Background(), wd, branchNotFoundFetcher, landed, Opts{})
 	if err != nil {
@@ -1016,7 +1006,7 @@ func TestSync_BranchNotFoundAfterLandPointsAtCleanup(t *testing.T) {
 
 func TestSync_BranchNotFoundWithLocalReviewsClearsRecoveryForCreatePush(t *testing.T) {
 	wd := initRepoWithManifest(t, demoManifest())
-	git(t, wd, "checkout", "-q", "-b", "add-auth")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "add-auth")
 	if err := manifest.SavePushRejected(wd, &manifest.PushRejected{Reason: "force-with-lease rejected: remote ref changed"}); err != nil {
 		t.Fatal(err)
 	}
@@ -1075,9 +1065,9 @@ var repoWithBareOrigin = gittest.NewTemplate(func(t *testing.T, root string) str
 		}
 	}
 	first := buildRealRepo(t, wd, "main")
-	git(t, bare, "init", "-q", "--bare", "-b", "main")
-	git(t, wd, "remote", "add", "origin", bare)
-	git(t, wd, "push", "-q", "origin", "main")
+	gittest.Git(t, bare, "init", "-q", "--bare", "-b", "main")
+	gittest.Git(t, wd, "remote", "add", "origin", bare)
+	gittest.Git(t, wd, "push", "-q", "origin", "main")
 	return first
 })
 
@@ -1086,8 +1076,8 @@ var repoWithBareOrigin = gittest.NewTemplate(func(t *testing.T, root string) str
 func advanceOrigin(t *testing.T, wd, back, content string) string {
 	t.Helper()
 	tip := newCommit(t, wd, content)
-	git(t, wd, "push", "-q", "origin", "main")
-	git(t, wd, "reset", "--hard", "-q", back)
+	gittest.Git(t, wd, "push", "-q", "origin", "main")
+	gittest.Git(t, wd, "reset", "--hard", "-q", back)
 	return tip
 }
 
@@ -1106,7 +1096,7 @@ func TestSync_TrunkFastForwardsToOrigin(t *testing.T) {
 	if !strings.Contains(out, "fast-forwarded main to origin/main") {
 		t.Fatalf("want fast-forward message; got %q", out)
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/main"); tip != newTip {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/main"); tip != newTip {
 		t.Fatalf("want main at %s; got %s", newTip, tip)
 	}
 }
@@ -1125,7 +1115,7 @@ func TestSync_TrunkBranchNotFoundAlsoFastForwards(t *testing.T) {
 	if strings.Contains(out, "next: gs push") {
 		t.Fatalf("push hint is wrong advice on trunk; got %q", out)
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/main"); tip != newTip {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/main"); tip != newTip {
 		t.Fatalf("want main at %s; got %s", newTip, tip)
 	}
 }
@@ -1151,15 +1141,15 @@ func TestSync_TrunkSquashLandedReconciles(t *testing.T) {
 	newCommit(t, wd, "landed content\n")
 	// Origin main: a different commit (distinct message → distinct SHA) with
 	// the same content, simulating the server's squash-land.
-	git(t, wd, "checkout", "-q", "--detach", first)
+	gittest.Git(t, wd, "checkout", "-q", "--detach", first)
 	if err := os.WriteFile(filepath.Join(wd, "f.txt"), []byte("landed content\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	git(t, wd, "add", "f.txt")
-	git(t, wd, "commit", "-q", "-m", "squash-landed")
-	squashed := git(t, wd, "rev-parse", "HEAD")
-	git(t, wd, "push", "-q", "origin", "HEAD:main")
-	git(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "add", "f.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "squash-landed")
+	squashed := gittest.Git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "push", "-q", "origin", "HEAD:main")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 
 	out, err := run(context.Background(), wd, emptyManifestFetcher)
 	if err != nil {
@@ -1168,7 +1158,7 @@ func TestSync_TrunkSquashLandedReconciles(t *testing.T) {
 	if !strings.Contains(out, "reconciled main to origin/main") {
 		t.Fatalf("want reconcile message; got %q", out)
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/main"); tip != squashed {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/main"); tip != squashed {
 		t.Fatalf("want main reconciled to %s; got %s", squashed, tip)
 	}
 }
@@ -1189,7 +1179,7 @@ func TestSync_TrunkDivergedUnlandedRefuses(t *testing.T) {
 		}
 	}
 	assertNoRawGitWrite(t, err.Error())
-	if tip := git(t, wd, "rev-parse", "refs/heads/main"); tip != localTip {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/main"); tip != localTip {
 		t.Fatalf("main moved on refusal: want %s; got %s", localTip, tip)
 	}
 }
@@ -1208,7 +1198,7 @@ func TestSync_TrunkDirtyTreeRefuses(t *testing.T) {
 	if !strings.Contains(strings.ToLower(err.Error()), "uncommitted") {
 		t.Fatalf("want 'uncommitted' in error; got %q", err.Error())
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/main"); tip != first {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/main"); tip != first {
 		t.Fatalf("main moved on dirty refusal: want %s; got %s", first, tip)
 	}
 }
@@ -1218,7 +1208,7 @@ func TestSync_TrunkDirtyTreeRefuses(t *testing.T) {
 func TestSync_FeatureBranchSkipsTrunkUpdate(t *testing.T) {
 	wd, first := initRepoWithBareOrigin(t)
 	advanceOrigin(t, wd, first, "landed\n")
-	git(t, wd, "checkout", "-q", "-b", "add-auth")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "add-auth")
 
 	out, err := run(context.Background(), wd, branchNotFoundFetcher)
 	if err != nil {
@@ -1227,7 +1217,7 @@ func TestSync_FeatureBranchSkipsTrunkUpdate(t *testing.T) {
 	if !strings.Contains(out, "server has no branch state") || !strings.Contains(out, "next: gs push") {
 		t.Fatalf("want unchanged feature-branch message; got %q", out)
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/main"); tip != first {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/main"); tip != first {
 		t.Fatalf("main moved while on a feature branch: want %s; got %s", first, tip)
 	}
 }
@@ -1240,7 +1230,7 @@ func TestSync_DetachedHeadSkipsTrunkUpdate(t *testing.T) {
 	if err := manifest.SaveLastBranch(wd, "main"); err != nil {
 		t.Fatal(err)
 	}
-	git(t, wd, "checkout", "-q", "--detach", first)
+	gittest.Git(t, wd, "checkout", "-q", "--detach", first)
 
 	out, err := run(context.Background(), wd, branchNotFoundFetcher)
 	if err != nil {
@@ -1249,7 +1239,7 @@ func TestSync_DetachedHeadSkipsTrunkUpdate(t *testing.T) {
 	if !strings.Contains(out, "server has no branch state") {
 		t.Fatalf("want unchanged no-state message; got %q", out)
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/main"); tip != first {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/main"); tip != first {
 		t.Fatalf("main moved with detached HEAD: want %s; got %s", first, tip)
 	}
 }
@@ -1262,11 +1252,11 @@ func TestSync_DetachedHeadSkipsTrunkUpdate(t *testing.T) {
 func setupLandedStackRepo(t *testing.T) (string, string, string) {
 	t.Helper()
 	wd, first := initRepoWithBareOrigin(t)
-	git(t, wd, "checkout", "-q", "-b", "add-auth")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "add-auth")
 	featTip := newCommit(t, wd, "landed content\n")
-	featTree := git(t, wd, "rev-parse", "add-auth^{tree}")
-	squashed := git(t, wd, "commit-tree", featTree, "-p", first, "-m", "squash: land add-auth")
-	git(t, wd, "push", "-q", "origin", squashed+":refs/heads/main")
+	featTree := gittest.Git(t, wd, "rev-parse", "add-auth^{tree}")
+	squashed := gittest.Git(t, wd, "commit-tree", featTree, "-p", first, "-m", "squash: land add-auth")
+	gittest.Git(t, wd, "push", "-q", "origin", squashed+":refs/heads/main")
 	m := &manifest.Manifest{
 		Branch: "add-auth", BranchTip: featTip,
 		Reviews: []manifest.ManifestRow{{ReviewID: "R1", TipSHA: featTip}},
@@ -1303,7 +1293,7 @@ func TestSync_StackLandedReconcilesFeatureBranch(t *testing.T) {
 			t.Fatalf("want %q in output; got %q", want, out)
 		}
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/add-auth"); tip != squashed {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/add-auth"); tip != squashed {
 		t.Fatalf("want add-auth reset to %s; got %s", squashed, tip)
 	}
 	pf, _ := manifest.LoadPendingForce(wd)
@@ -1325,7 +1315,7 @@ func TestSync_StackLandedUnpushedCommitsNotReset(t *testing.T) {
 	if !strings.Contains(out, "not reset") {
 		t.Fatalf("want a not-reset note; got %q", out)
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/add-auth"); tip != extra {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/add-auth"); tip != extra {
 		t.Fatalf("branch moved despite unlanded commits: want %s; got %s", extra, tip)
 	}
 }
@@ -1334,7 +1324,7 @@ func TestSync_StackLandedUnpushedCommitsNotReset(t *testing.T) {
 // the branch must be left alone even when its content happens to be on base.
 func TestSync_ServerEmptyNoReviewsDoesNotReconcile(t *testing.T) {
 	wd, first := initRepoWithBareOrigin(t)
-	git(t, wd, "checkout", "-q", "-b", "scratch")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "scratch")
 	if err := manifest.Save(wd, &manifest.Manifest{Branch: "scratch"}); err != nil {
 		t.Fatal(err)
 	}
@@ -1346,7 +1336,7 @@ func TestSync_ServerEmptyNoReviewsDoesNotReconcile(t *testing.T) {
 	if strings.Contains(out, "reconciled") {
 		t.Fatalf("review-less branch must not be reconciled; got %q", out)
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/scratch"); tip != first {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/scratch"); tip != first {
 		t.Fatalf("scratch moved: want %s; got %s", first, tip)
 	}
 }
@@ -1366,7 +1356,7 @@ func TestSync_StackLandedDirtyTreeSkipsReset(t *testing.T) {
 	if !strings.Contains(out, "not reset") {
 		t.Fatalf("want a not-reset note; got %q", out)
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/add-auth"); tip != featTip {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/add-auth"); tip != featTip {
 		t.Fatalf("branch moved with dirty tree: want %s; got %s", featTip, tip)
 	}
 }
@@ -1396,7 +1386,7 @@ func TestSync_NoLocalNoServerNoOp(t *testing.T) {
 
 func TestSync_ServerEmptyClearsLocalManifest(t *testing.T) {
 	wd := initRepoWithManifest(t, demoManifest())
-	git(t, wd, "checkout", "-q", "-b", "add-auth")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "add-auth")
 	// The manifest was pushed at some point (mirror ref matches); the server
 	// clearing its state means the stack landed, so sync may clear the copy.
 	// Without the mirror ref this fixture would read as an unpushed carve,
@@ -1479,7 +1469,7 @@ func TestSync_TrunkKeepsForeignManifestAndReportsTrunk(t *testing.T) {
 	if !strings.Contains(out, "fast-forwarded main to origin/main") {
 		t.Fatalf("want fast-forward message; got %q", out)
 	}
-	if tip := git(t, wd, "rev-parse", "refs/heads/main"); tip != newTip {
+	if tip := gittest.Git(t, wd, "rev-parse", "refs/heads/main"); tip != newTip {
 		t.Fatalf("want main at %s; got %s", newTip, tip)
 	}
 	if m, err := manifest.Load(wd); err != nil || m == nil || m.Branch != "add-auth" {
@@ -1503,10 +1493,10 @@ func TestSync_EqualManifestsRemoteRefDivergedArmsForce(t *testing.T) {
 	// The check refreshes the tracking ref with a real fetch, so the stale tip
 	// must live on an actual origin, not just a hand-written tracking ref.
 	origin := t.TempDir()
-	git(t, origin, "init", "-q", "--bare", "-b", "feat")
-	git(t, wd, "remote", "add", "origin", origin)
-	git(t, wd, "push", "-q", "origin", "feat")
-	git(t, wd, "reset", "-q", "--hard", c1)
+	gittest.Git(t, origin, "init", "-q", "--bare", "-b", "feat")
+	gittest.Git(t, wd, "remote", "add", "origin", origin)
+	gittest.Git(t, wd, "push", "-q", "origin", "feat")
+	gittest.Git(t, wd, "reset", "-q", "--hard", c1)
 	m := &manifest.Manifest{
 		Branch: "feat", BranchTip: c1,
 		Reviews: []manifest.ManifestRow{{ReviewID: "R1", TipSHA: c1}},

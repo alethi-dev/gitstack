@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/gs/reviewclient"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
@@ -43,8 +44,8 @@ func TestSync_ServerNoManifestPreservesUnpushedCarve(t *testing.T) {
 // mirrored-foreign case reconciles normally; this is only for carves the
 // server has never seen.)
 func TestSync_ReconcileRefusesOverForeignUnpushedCarve(t *testing.T) {
-	wd, tip := setupRestackRepo(t, "feat1", "R1") // slot: feat1's unmirrored carve
-	git(t, wd, "checkout", "-q", "-b", "feat2")   // HEAD moves; slot still feat1's
+	wd, tip := setupRestackRepo(t, "feat1", "R1")       // slot: feat1's unmirrored carve
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feat2") // HEAD moves; slot still feat1's
 
 	server := &manifest.Manifest{
 		Branch:    "feat2",
@@ -85,7 +86,7 @@ func TestSync_BranchNotFoundClearsRetiredManifest(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			wd := initRepoWithManifest(t, demoManifest())
-			git(t, wd, "checkout", "-q", "-b", "add-auth")
+			gittest.Git(t, wd, "checkout", "-q", "-b", "add-auth")
 			reviews := func(context.Context) ([]reviewclient.ReviewSummary, error) {
 				return []reviewclient.ReviewSummary{
 					{ReviewID: "R1", Status: "landed"},

@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/alethi-dev/gitstack/internal/gittest"
 )
 
 func TestHasHookRun(t *testing.T) {
@@ -80,17 +82,8 @@ func both(t *testing.T, fn func(t *testing.T)) {
 func initRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	git(t, dir, "init", "-q", "-b", "main")
+	gittest.Git(t, dir, "init", "-q", "-b", "main")
 	return dir
-}
-
-func git(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
 }
 
 func writeHook(t *testing.T, dir, name, body string) {
@@ -182,7 +175,7 @@ func TestHookEnvironmentMatchesGitCommit(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, _ := os.ReadFile(log)
-		top := git(t, wd, "rev-parse", "--show-toplevel")
+		top := gittest.Git(t, wd, "rev-parse", "--show-toplevel")
 		want := "pwd=" + top + " idx=" + filepath.Join(top, ".git", "index") + " ed=:\n"
 		if string(got) != want {
 			t.Errorf("hook saw %q, want %q", got, want)
@@ -277,7 +270,7 @@ func TestHooksPathAndNonExecutable(t *testing.T) {
 		wd := initRepo(t)
 		// A relative core.hooksPath is relative to the worktree root, even
 		// when gs runs from a subdirectory.
-		git(t, wd, "config", "core.hooksPath", "githooks")
+		gittest.Git(t, wd, "config", "core.hooksPath", "githooks")
 		writeHook(t, filepath.Join(wd, "githooks"), "pre-commit", "exit 1")
 		// The default hooks folder is no longer consulted.
 		writeHook(t, filepath.Join(wd, ".git", "hooks"), "post-commit", "exit 1")
@@ -306,8 +299,8 @@ func TestHooksPathAndNonExecutable(t *testing.T) {
 func TestOffArgsDisablesHooks(t *testing.T) {
 	skipWindows(t)
 	wd := initRepo(t)
-	git(t, wd, "config", "user.name", "t")
-	git(t, wd, "config", "user.email", "t@x")
+	gittest.Git(t, wd, "config", "user.name", "t")
+	gittest.Git(t, wd, "config", "user.email", "t@x")
 	writeHook(t, filepath.Join(wd, ".git", "hooks"), "pre-commit", "exit 1")
 	if out, err := exec.Command("git", append(append([]string{"-C", wd}, OffArgs()...), "commit", "--allow-empty", "-qm", "x")...).CombinedOutput(); err != nil {
 		t.Fatalf("commit with hooks off: %v\n%s", err, out)

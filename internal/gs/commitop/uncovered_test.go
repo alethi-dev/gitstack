@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
 
@@ -17,10 +18,10 @@ import (
 func stackWithUncovered(t *testing.T) (wd, c1, c2, c3 string) {
 	t.Helper()
 	wd, c1, c2 = buildStack(t)
-	writeFile(t, wd, "c3.txt", "three\n")
-	gitAt(t, wd, "add", "c3.txt")
-	gitAt(t, wd, "commit", "-q", "-m", "c3")
-	c3 = gitAt(t, wd, "rev-parse", "HEAD")
+	gittest.WriteFile(t, wd, "c3.txt", "three\n")
+	gittest.Git(t, wd, "add", "c3.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "c3")
+	c3 = gittest.Git(t, wd, "rev-parse", "HEAD")
 	if err := manifest.SaveLastBranch(wd, "feature"); err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +41,7 @@ func loadFeature(t *testing.T, wd string) *manifest.Manifest {
 // tip, with wantBranch the subject of the commit the branch ref points at.
 func assertTips(t *testing.T, wd string, m *manifest.Manifest, want1, want2, wantBranch string) {
 	t.Helper()
-	subject := func(sha string) string { return gitAt(t, wd, "log", "-1", "--format=%s", sha) }
+	subject := func(sha string) string { return gittest.Git(t, wd, "log", "-1", "--format=%s", sha) }
 	if got := subject(m.Reviews[0].TipSHA); got != want1 {
 		t.Errorf("R1 tip = %q; want %q", got, want1)
 	}
@@ -62,9 +63,9 @@ func assertTips(t *testing.T, wd string, m *manifest.Manifest, want1, want2, wan
 // on top of it and stays uncovered, R1 is untouched.
 func TestAmendTopReviewKeepsUncoveredAbove(t *testing.T) {
 	wd, c1, c2, _ := stackWithUncovered(t)
-	gitAt(t, wd, "checkout", "-q", "--detach", c2)
-	writeFile(t, wd, "c2.txt", "two, amended\n")
-	gitAt(t, wd, "add", "c2.txt")
+	gittest.Git(t, wd, "checkout", "-q", "--detach", c2)
+	gittest.WriteFile(t, wd, "c2.txt", "two, amended\n")
+	gittest.Git(t, wd, "add", "c2.txt")
 
 	res, err := Amend(context.Background(), Opts{Workdir: wd, NoEdit: true})
 	if err != nil {
@@ -87,9 +88,9 @@ func TestAmendTopReviewKeepsUncoveredAbove(t *testing.T) {
 // R1, R2 and c3 are replayed above it.
 func TestInsertMidStackKeepsUncoveredAbove(t *testing.T) {
 	wd, c1, _, _ := stackWithUncovered(t)
-	gitAt(t, wd, "checkout", "-q", "--detach", c1)
-	writeFile(t, wd, "c1b.txt", "inserted\n")
-	gitAt(t, wd, "add", "c1b.txt")
+	gittest.Git(t, wd, "checkout", "-q", "--detach", c1)
+	gittest.WriteFile(t, wd, "c1b.txt", "inserted\n")
+	gittest.Git(t, wd, "add", "c1b.txt")
 
 	res, err := Commit(context.Background(), Opts{Workdir: wd, Message: "c1b"})
 	if err != nil {
@@ -105,8 +106,8 @@ func TestInsertMidStackKeepsUncoveredAbove(t *testing.T) {
 // commit is uncovered too. No review moves, and none is reported extended.
 func TestCommitOnUncoveredTipJoinsNoReview(t *testing.T) {
 	wd, c1, c2, _ := stackWithUncovered(t)
-	writeFile(t, wd, "c4.txt", "four\n")
-	gitAt(t, wd, "add", "c4.txt")
+	gittest.WriteFile(t, wd, "c4.txt", "four\n")
+	gittest.Git(t, wd, "add", "c4.txt")
 
 	res, err := Commit(context.Background(), Opts{Workdir: wd, Message: "c4"})
 	if err != nil {
@@ -125,8 +126,8 @@ func TestCommitOnUncoveredTipJoinsNoReview(t *testing.T) {
 // gs amend while HEAD is the uncovered c3 rewrites only c3.
 func TestAmendUncoveredTipLeavesReviewsAlone(t *testing.T) {
 	wd, c1, c2, _ := stackWithUncovered(t)
-	writeFile(t, wd, "c3.txt", "three, amended\n")
-	gitAt(t, wd, "add", "c3.txt")
+	gittest.WriteFile(t, wd, "c3.txt", "three, amended\n")
+	gittest.Git(t, wd, "add", "c3.txt")
 
 	res, err := Amend(context.Background(), Opts{Workdir: wd, NoEdit: true})
 	if err != nil {

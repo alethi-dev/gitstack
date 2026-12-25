@@ -4,23 +4,14 @@ import (
 	"context"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/gs/gsstate"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
-
-func git(t *testing.T, wd string, args ...string) string {
-	t.Helper()
-	out, err := exec.Command("git", append([]string{"-C", wd}, args...)...).CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
-}
 
 func write(t *testing.T, wd, path, body string) {
 	t.Helper()
@@ -32,9 +23,9 @@ func write(t *testing.T, wd, path, body string) {
 func commit(t *testing.T, wd, path, body, msg string) string {
 	t.Helper()
 	write(t, wd, path, body)
-	git(t, wd, "add", path)
-	git(t, wd, "commit", "-q", "-m", msg)
-	return git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "add", path)
+	gittest.Git(t, wd, "commit", "-q", "-m", msg)
+	return gittest.Git(t, wd, "rev-parse", "HEAD")
 }
 
 // stack builds main(seed) and feature with R1 (r1.txt) and R2 (r2.txt) in
@@ -43,21 +34,21 @@ func commit(t *testing.T, wd, path, body, msg string) string {
 func stack(t *testing.T) (wd, r1, r2, o1, o2 string) {
 	t.Helper()
 	wd = t.TempDir()
-	git(t, wd, "init", "-q", "-b", "main")
-	git(t, wd, "config", "user.name", "me")
-	git(t, wd, "config", "user.email", "me@example.com")
-	git(t, wd, "config", "commit.gpgsign", "false")
+	gittest.Git(t, wd, "init", "-q", "-b", "main")
+	gittest.Git(t, wd, "config", "user.name", "me")
+	gittest.Git(t, wd, "config", "user.email", "me@example.com")
+	gittest.Git(t, wd, "config", "commit.gpgsign", "false")
 	write(t, wd, "shared.txt", "base\n")
-	git(t, wd, "add", "shared.txt")
-	git(t, wd, "commit", "-q", "-m", "seed")
-	git(t, wd, "checkout", "-q", "-b", "other")
-	git(t, wd, "config", "user.name", "Other Author")
-	git(t, wd, "config", "user.email", "other@example.com")
+	gittest.Git(t, wd, "add", "shared.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "seed")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "other")
+	gittest.Git(t, wd, "config", "user.name", "Other Author")
+	gittest.Git(t, wd, "config", "user.email", "other@example.com")
 	o1 = commit(t, wd, "o1.txt", "o1\n", "other: one\n\nbody of one")
 	o2 = commit(t, wd, "o2.txt", "o2\n", "other: two")
-	git(t, wd, "config", "user.name", "me")
-	git(t, wd, "config", "user.email", "me@example.com")
-	git(t, wd, "checkout", "-q", "-b", "feature", "main")
+	gittest.Git(t, wd, "config", "user.name", "me")
+	gittest.Git(t, wd, "config", "user.email", "me@example.com")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature", "main")
 	r1 = commit(t, wd, "r1.txt", "r1\n", "r1")
 	r2 = commit(t, wd, "r2.txt", "r2\n", "r2")
 	if err := manifest.Save(wd, &manifest.Manifest{Branch: "feature", BranchTip: r2, Reviews: []manifest.ManifestRow{
@@ -86,21 +77,21 @@ func TestPickAtTopExtendsTopReview(t *testing.T) {
 	if len(res.Picked) != 2 || res.Last == nil || res.Last.ReviewID != "R2" || !res.Last.WasAttached {
 		t.Fatalf("result = %+v; want two picks extending R2", res)
 	}
-	tip := git(t, wd, "rev-parse", "HEAD")
-	if git(t, wd, "symbolic-ref", "--short", "HEAD") != "feature" || tip != res.Picked[1].SHA {
+	tip := gittest.Git(t, wd, "rev-parse", "HEAD")
+	if gittest.Git(t, wd, "symbolic-ref", "--short", "HEAD") != "feature" || tip != res.Picked[1].SHA {
 		t.Fatalf("HEAD = %s; want feature at the second pick", tip)
 	}
 	m := loadTips(t, wd)
 	if m.Reviews[0].TipSHA != r1 || m.Reviews[1].TipSHA != tip || m.BranchTip != tip {
 		t.Fatalf("manifest = %+v; want R1 kept, R2 at %s", m, tip)
 	}
-	if got := git(t, wd, "log", "-1", "--format=%an <%ae>", res.Picked[0].SHA); got != "Other Author <other@example.com>" {
+	if got := gittest.Git(t, wd, "log", "-1", "--format=%an <%ae>", res.Picked[0].SHA); got != "Other Author <other@example.com>" {
 		t.Fatalf("author = %q; want the picked commit's", got)
 	}
-	if got, want := git(t, wd, "log", "-1", "--format=%B", res.Picked[0].SHA), "other: one\n\nbody of one\n\n(cherry picked from commit "+o1+")"; got != want {
+	if got, want := gittest.Git(t, wd, "log", "-1", "--format=%B", res.Picked[0].SHA), "other: one\n\nbody of one\n\n(cherry picked from commit "+o1+")"; got != want {
 		t.Fatalf("message = %q; want %q", got, want)
 	}
-	if got := git(t, wd, "log", "-1", "--format=%ad", "--date=raw", res.Picked[0].SHA); got != git(t, wd, "log", "-1", "--format=%ad", "--date=raw", o1) {
+	if got := gittest.Git(t, wd, "log", "-1", "--format=%ad", "--date=raw", res.Picked[0].SHA); got != gittest.Git(t, wd, "log", "-1", "--format=%ad", "--date=raw", o1) {
 		t.Fatalf("author date = %s; want the picked commit's", got)
 	}
 	if _, err := gsstate.Read(wd); !os.IsNotExist(err) {
@@ -110,7 +101,7 @@ func TestPickAtTopExtendsTopReview(t *testing.T) {
 
 func TestPickMidStackInsertsAndRestacks(t *testing.T) {
 	wd, r1, r2, o1, _ := stack(t)
-	git(t, wd, "checkout", "-q", "--detach", r1)
+	gittest.Git(t, wd, "checkout", "-q", "--detach", r1)
 	if err := manifest.SaveLastBranch(wd, "feature"); err != nil {
 		t.Fatal(err)
 	}
@@ -119,15 +110,15 @@ func TestPickMidStackInsertsAndRestacks(t *testing.T) {
 		t.Fatalf("Start: %v", err)
 	}
 	picked := res.Picked[0].SHA
-	if git(t, wd, "rev-parse", "HEAD") != picked || git(t, wd, "rev-parse", picked+"^") != r1 {
+	if gittest.Git(t, wd, "rev-parse", "HEAD") != picked || gittest.Git(t, wd, "rev-parse", picked+"^") != r1 {
 		t.Fatal("want HEAD detached at the pick, on top of R1")
 	}
 	m := loadTips(t, wd)
-	branchTip := git(t, wd, "rev-parse", "refs/heads/feature")
+	branchTip := gittest.Git(t, wd, "rev-parse", "refs/heads/feature")
 	if m.Reviews[0].TipSHA != picked || m.Reviews[1].TipSHA != branchTip || branchTip == r2 {
 		t.Fatalf("manifest = %+v; want R1 at the pick and R2 restacked to %s", m, branchTip)
 	}
-	if git(t, wd, "rev-parse", branchTip+"^") != picked {
+	if gittest.Git(t, wd, "rev-parse", branchTip+"^") != picked {
 		t.Fatal("R2 not restacked onto the pick")
 	}
 }
@@ -135,10 +126,10 @@ func TestPickMidStackInsertsAndRestacks(t *testing.T) {
 func TestPickRefusals(t *testing.T) {
 	wd, _, _, o1, _ := stack(t)
 	ctx := context.Background()
-	git(t, wd, "checkout", "-q", "-b", "merged", "other")
-	git(t, wd, "merge", "-q", "--no-ff", "-m", "merge", "feature")
-	merge := git(t, wd, "rev-parse", "HEAD")
-	git(t, wd, "checkout", "-q", "feature")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "merged", "other")
+	gittest.Git(t, wd, "merge", "-q", "--no-ff", "-m", "merge", "feature")
+	merge := gittest.Git(t, wd, "rev-parse", "HEAD")
+	gittest.Git(t, wd, "checkout", "-q", "feature")
 	if _, err := Start(ctx, Opts{Workdir: wd, Revs: []string{merge}, Stdout: io.Discard}); err == nil || !strings.Contains(err.Error(), "merge commit") {
 		t.Fatalf("merge: %v; want a merge-commit refusal", err)
 	}
@@ -149,7 +140,7 @@ func TestPickRefusals(t *testing.T) {
 	if _, err := Start(ctx, Opts{Workdir: wd, Revs: []string{o1}, Stdout: io.Discard}); err == nil || !strings.Contains(err.Error(), "uncommitted changes") {
 		t.Fatalf("dirty: %v", err)
 	}
-	git(t, wd, "checkout", "--", "r1.txt")
+	gittest.Git(t, wd, "checkout", "--", "r1.txt")
 	// A pick whose change is already here is skipped, not an error.
 	if _, err := Start(ctx, Opts{Workdir: wd, Revs: []string{o1}, Stdout: io.Discard}); err != nil {
 		t.Fatal(err)

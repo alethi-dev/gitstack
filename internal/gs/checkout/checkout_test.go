@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
 
@@ -43,12 +44,12 @@ func TestCheckoutSHADetaches(t *testing.T) {
 
 func TestCheckoutBranchSwitchesBranch(t *testing.T) {
 	wd, _ := setupWorktree(t)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	runGit(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 	if _, err := CheckoutWithOptions(context.Background(), wd, "feature", CheckoutOpts{}); err != nil {
 		t.Fatalf("Checkout feature: %v", err)
 	}
-	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
 		t.Fatalf("HEAD = %q, want feature", got)
 	}
 }
@@ -62,7 +63,7 @@ func TestCheckoutMissingNameCreatesBranch(t *testing.T) {
 	if !res.SwitchedBranch {
 		t.Fatalf("Checkout feature result = %+v, want branch switch", res)
 	}
-	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
 		t.Fatalf("HEAD = %q, want feature", got)
 	}
 }
@@ -70,13 +71,13 @@ func TestCheckoutMissingNameCreatesBranch(t *testing.T) {
 func TestCheckoutExistingBranchFromMainCarriesLocalMainCommit(t *testing.T) {
 	wd, _ := setupWorktree(t)
 	addOriginMain(t, wd)
-	runGit(t, wd, "checkout", "-q", "-b", "feature")
-	runGit(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "feature")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 
-	writeFile(t, wd, "change.txt", "change\n")
-	runGit(t, wd, "add", "change.txt")
-	runGit(t, wd, "commit", "-q", "-m", "change")
-	mainTip := gitOut(t, wd, "rev-parse", "HEAD")
+	gittest.WriteFile(t, wd, "change.txt", "change\n")
+	gittest.Git(t, wd, "add", "change.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "change")
+	mainTip := gittest.Git(t, wd, "rev-parse", "HEAD")
 
 	res, err := CheckoutWithOptions(context.Background(), wd, "feature", CheckoutOpts{})
 	if err != nil {
@@ -85,10 +86,10 @@ func TestCheckoutExistingBranchFromMainCarriesLocalMainCommit(t *testing.T) {
 	if !res.SwitchedBranch {
 		t.Fatalf("Checkout feature result = %+v, want branch switch", res)
 	}
-	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
 		t.Fatalf("HEAD = %q, want feature", got)
 	}
-	if got := gitOut(t, wd, "rev-parse", "HEAD"); got != mainTip {
+	if got := gittest.Git(t, wd, "rev-parse", "HEAD"); got != mainTip {
 		t.Fatalf("feature tip = %s, want main tip %s", got, mainTip)
 	}
 }
@@ -110,8 +111,8 @@ func TestCheckoutMissingReviewLikeNameRefusesWithBranchHint(t *testing.T) {
 
 func TestCheckoutReviewWinsOverBranchConflict(t *testing.T) {
 	wd, sha := setupWorktree(t)
-	runGit(t, wd, "checkout", "-q", "-b", "R1")
-	runGit(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "R1")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 	m := &manifest.Manifest{
 		Branch:    "main",
 		BranchTip: sha,
@@ -134,8 +135,8 @@ func TestCheckoutReviewWinsOverBranchConflict(t *testing.T) {
 
 func TestCheckoutBranchFlagWinsOverReviewConflict(t *testing.T) {
 	wd, sha := setupWorktree(t)
-	runGit(t, wd, "checkout", "-q", "-b", "R1")
-	runGit(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "R1")
+	gittest.Git(t, wd, "checkout", "-q", "main")
 	m := &manifest.Manifest{
 		Branch:    "main",
 		BranchTip: sha,
@@ -151,7 +152,7 @@ func TestCheckoutBranchFlagWinsOverReviewConflict(t *testing.T) {
 	if !res.SwitchedBranch {
 		t.Fatalf("Checkout --branch R1 result = %+v, want branch switch", res)
 	}
-	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "R1" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "R1" {
 		t.Fatalf("HEAD = %q, want branch R1", got)
 	}
 }
@@ -173,7 +174,7 @@ func TestCheckoutBranchFlagCreatesReviewLikeBranch(t *testing.T) {
 	if !res.SwitchedBranch {
 		t.Fatalf("Checkout --branch R1 result = %+v, want branch switch", res)
 	}
-	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "R1" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "R1" {
 		t.Fatalf("HEAD = %q, want branch R1", got)
 	}
 }
@@ -183,7 +184,7 @@ func TestSwitchCreatesBranch(t *testing.T) {
 	if err := Switch(context.Background(), wd, "feature", SwitchOpts{Create: true}); err != nil {
 		t.Fatalf("Switch -c feature: %v", err)
 	}
-	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
 		t.Fatalf("HEAD = %q, want feature", got)
 	}
 }
@@ -195,7 +196,7 @@ func TestSwitchRefusesOptionShapedStartPoint(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "not a commit") {
 		t.Fatalf("Switch -c feature --orphan = %v; want a refusal", err)
 	}
-	if got := gitOut(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "main" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "main" {
 		t.Fatalf("HEAD = %q, want main", got)
 	}
 }
@@ -257,14 +258,6 @@ func TestSplitReviewExpr(t *testing.T) {
 	}
 }
 
-func runGit(t *testing.T, wd string, args ...string) {
-	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", wd}, args...)...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-}
-
 func addOriginMain(t *testing.T, wd string) {
 	t.Helper()
 	remote := filepath.Join(t.TempDir(), "origin.git")
@@ -272,28 +265,8 @@ func addOriginMain(t *testing.T, wd string) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git init bare: %v\n%s", err, out)
 	}
-	runGit(t, wd, "remote", "add", "origin", remote)
-	runGit(t, wd, "push", "-q", "origin", "main")
-}
-
-func writeFile(t *testing.T, wd, name, body string) {
-	t.Helper()
-	path := filepath.Join(wd, name)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func gitOut(t *testing.T, wd string, args ...string) string {
-	t.Helper()
-	out, err := exec.Command("git", append([]string{"-C", wd}, args...)...).CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-	return strings.TrimSpace(string(out))
+	gittest.Git(t, wd, "remote", "add", "origin", remote)
+	gittest.Git(t, wd, "push", "-q", "origin", "main")
 }
 
 func gitOutAllowErr(t *testing.T, wd string, args ...string) string {

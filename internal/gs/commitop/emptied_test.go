@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/gs/gsstate"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
@@ -21,10 +22,10 @@ import (
 func threeReviewStack(t *testing.T) (wd, c1, c2, c3 string) {
 	t.Helper()
 	wd, c1, c2 = buildStack(t)
-	writeFile(t, wd, "c3.txt", "three\n")
-	gitAt(t, wd, "add", "c3.txt")
-	gitAt(t, wd, "commit", "-q", "-m", "c3")
-	c3 = gitAt(t, wd, "rev-parse", "HEAD")
+	gittest.WriteFile(t, wd, "c3.txt", "three\n")
+	gittest.Git(t, wd, "add", "c3.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "c3")
+	c3 = gittest.Git(t, wd, "rev-parse", "HEAD")
 	m := loadFeature(t, wd)
 	m.Reviews = append(m.Reviews, manifest.ManifestRow{ReviewID: "R3", TipSHA: c3})
 	m.BranchTip = c3
@@ -46,7 +47,7 @@ func assertSubjects(t *testing.T, wd string, m *manifest.Manifest, want ...strin
 	}
 	seen := map[string]string{}
 	for i, r := range m.Reviews {
-		if got := gitAt(t, wd, "log", "-1", "--format=%s", r.TipSHA); got != want[i] {
+		if got := gittest.Git(t, wd, "log", "-1", "--format=%s", r.TipSHA); got != want[i] {
 			t.Errorf("%s tip = %q; want %q", r.ReviewID, got, want[i])
 		}
 		if prev, dup := seen[r.TipSHA]; dup {
@@ -54,7 +55,7 @@ func assertSubjects(t *testing.T, wd string, m *manifest.Manifest, want ...strin
 		}
 		seen[r.TipSHA] = r.ReviewID
 	}
-	if branch := gitAt(t, wd, "rev-parse", "refs/heads/feature"); m.BranchTip != branch {
+	if branch := gittest.Git(t, wd, "rev-parse", "refs/heads/feature"); m.BranchTip != branch {
 		t.Errorf("branch_tip %s != branch ref %s", m.BranchTip, branch)
 	}
 	if err := m.Validate(); err != nil {
@@ -67,9 +68,9 @@ func assertSubjects(t *testing.T, wd string, m *manifest.Manifest, want ...strin
 // names R2 as emptied.
 func TestAmendThatEmptiesReviewAboveKeepsEveryTip(t *testing.T) {
 	wd, c1, _, _ := threeReviewStack(t)
-	gitAt(t, wd, "checkout", "-q", "--detach", c1)
-	writeFile(t, wd, "c2.txt", "two\n") // exactly R2's change
-	gitAt(t, wd, "add", "c2.txt")
+	gittest.Git(t, wd, "checkout", "-q", "--detach", c1)
+	gittest.WriteFile(t, wd, "c2.txt", "two\n") // exactly R2's change
+	gittest.Git(t, wd, "add", "c2.txt")
 
 	res, err := Amend(context.Background(), Opts{Workdir: wd, NoEdit: true})
 	if err != nil {
@@ -77,7 +78,7 @@ func TestAmendThatEmptiesReviewAboveKeepsEveryTip(t *testing.T) {
 	}
 	m := loadFeature(t, wd)
 	assertSubjects(t, wd, m, "c1", "c2", "c3")
-	if got := gitAt(t, wd, "rev-list", "--count", "main..feature"); got != "3" {
+	if got := gittest.Git(t, wd, "rev-list", "--count", "main..feature"); got != "3" {
 		t.Errorf("branch has %s commits above main; want 3", got)
 	}
 	if !slices.Equal(res.Emptied, []string{"R2"}) {
@@ -91,8 +92,8 @@ func TestAmendThatEmptiesReviewAboveKeepsEveryTip(t *testing.T) {
 // says; Continue must keep it so the top review keeps a tip of its own.
 func TestAmendConflictResolvedToNothingKeepsEveryTip(t *testing.T) {
 	wd := conflictedMidStackAmend(t, nil)
-	writeFile(t, wd, "c2.txt", "amended\n") // the amended R1's version
-	gitAt(t, wd, "add", "c2.txt")
+	gittest.WriteFile(t, wd, "c2.txt", "amended\n") // the amended R1's version
+	gittest.Git(t, wd, "add", "c2.txt")
 
 	res, err := Continue(context.Background(), wd)
 	if err != nil {
@@ -108,9 +109,9 @@ func TestAmendConflictResolvedToNothingKeepsEveryTip(t *testing.T) {
 // A plain amend that empties nothing reports nothing.
 func TestAmendReportsNoEmptiedReviews(t *testing.T) {
 	wd, c1, _, _ := threeReviewStack(t)
-	gitAt(t, wd, "checkout", "-q", "--detach", c1)
-	writeFile(t, wd, "c1.txt", "one, amended\n")
-	gitAt(t, wd, "add", "c1.txt")
+	gittest.Git(t, wd, "checkout", "-q", "--detach", c1)
+	gittest.WriteFile(t, wd, "c1.txt", "one, amended\n")
+	gittest.Git(t, wd, "add", "c1.txt")
 
 	res, err := Amend(context.Background(), Opts{Workdir: wd, NoEdit: true})
 	if err != nil {
@@ -136,7 +137,7 @@ func TestContinueRefusesWhenTheRestackLostACommit(t *testing.T) {
 	if st.OrigBranchTip == "" {
 		t.Fatal("paused amend recorded no branch tip to restore")
 	}
-	gitAt(t, wd, "-c", "core.editor=true", "rebase", "--skip")
+	gittest.Git(t, wd, "-c", "core.editor=true", "rebase", "--skip")
 
 	if _, err := Continue(context.Background(), wd); err == nil {
 		t.Fatal("Continue succeeded after the restack dropped a commit")
@@ -155,10 +156,10 @@ func TestContinueRefusesWhenTheRestackLostACommit(t *testing.T) {
 	if err := Abort(context.Background(), wd); err != nil {
 		t.Fatalf("Abort: %v", err)
 	}
-	if got := gitAt(t, wd, "rev-parse", "refs/heads/feature"); got != st.OrigBranchTip {
+	if got := gittest.Git(t, wd, "rev-parse", "refs/heads/feature"); got != st.OrigBranchTip {
 		t.Errorf("abort left feature at %s; want %s", got, st.OrigBranchTip)
 	}
-	if got := gitAt(t, wd, "rev-parse", "HEAD"); got != before.Reviews[0].TipSHA {
+	if got := gittest.Git(t, wd, "rev-parse", "HEAD"); got != before.Reviews[0].TipSHA {
 		t.Errorf("abort left HEAD at %s; want R1's tip %s", got, before.Reviews[0].TipSHA)
 	}
 	assertSubjects(t, wd, loadFeature(t, wd), "c1", "c2")
@@ -171,9 +172,9 @@ func TestContinueRefusesWhenTheRestackLostACommit(t *testing.T) {
 // change, R2's replay is empty and is kept the same way.
 func TestCommitThatEmptiesReviewAboveKeepsEveryTip(t *testing.T) {
 	wd, c1, _, _ := threeReviewStack(t)
-	gitAt(t, wd, "checkout", "-q", "--detach", c1)
-	writeFile(t, wd, "c2.txt", "two\n")
-	gitAt(t, wd, "add", "c2.txt")
+	gittest.Git(t, wd, "checkout", "-q", "--detach", c1)
+	gittest.WriteFile(t, wd, "c2.txt", "two\n")
+	gittest.Git(t, wd, "add", "c2.txt")
 
 	res, err := Commit(context.Background(), Opts{Workdir: wd, Message: "c1b"})
 	if err != nil {
@@ -193,8 +194,8 @@ func TestSyncConflictResolvedToNothingKeepsEveryTip(t *testing.T) {
 	if _, err := RestackOnto(context.Background(), wd, b1); !errors.Is(err, ErrRebaseConflict) {
 		t.Fatalf("RestackOnto err = %v; want ErrRebaseConflict", err)
 	}
-	writeFile(t, wd, "c2.txt", "main\n") // keep main's: R2 is left with nothing
-	gitAt(t, wd, "add", "c2.txt")
+	gittest.WriteFile(t, wd, "c2.txt", "main\n") // keep main's: R2 is left with nothing
+	gittest.Git(t, wd, "add", "c2.txt")
 
 	res, err := Continue(context.Background(), wd)
 	if err != nil {
@@ -209,14 +210,14 @@ func TestSyncConflictResolvedToNothingKeepsEveryTip(t *testing.T) {
 // A review that was already empty before the edit is not reported again.
 func TestAmendDoesNotReportAnAlreadyEmptyReview(t *testing.T) {
 	wd, c1, _, _ := threeReviewStack(t)
-	gitAt(t, wd, "checkout", "-q", "--detach", c1)
-	writeFile(t, wd, "c2.txt", "two\n")
-	gitAt(t, wd, "add", "c2.txt")
+	gittest.Git(t, wd, "checkout", "-q", "--detach", c1)
+	gittest.WriteFile(t, wd, "c2.txt", "two\n")
+	gittest.Git(t, wd, "add", "c2.txt")
 	if _, err := Amend(context.Background(), Opts{Workdir: wd, NoEdit: true}); err != nil {
 		t.Fatalf("first Amend: %v", err)
 	}
-	writeFile(t, wd, "c1.txt", "one, again\n")
-	gitAt(t, wd, "add", "c1.txt")
+	gittest.WriteFile(t, wd, "c1.txt", "one, again\n")
+	gittest.Git(t, wd, "add", "c1.txt")
 	res, err := Amend(context.Background(), Opts{Workdir: wd, NoEdit: true})
 	if err != nil {
 		t.Fatalf("second Amend: %v", err)

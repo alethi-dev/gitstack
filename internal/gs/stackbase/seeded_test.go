@@ -3,20 +3,12 @@ package stackbase
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-)
 
-func run(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
-	}
-	return strings.TrimSpace(string(out))
-}
+	"github.com/alethi-dev/gitstack/internal/gittest"
+)
 
 // seededClone is a clone on branch feature of a bare remote whose main is
 // absent (seeded false) or holds only an empty commit (seeded true), with
@@ -28,21 +20,21 @@ func seededClone(t *testing.T, seeded bool) string {
 	t.Setenv("GIT_COMMITTER_NAME", "alice")
 	t.Setenv("GIT_COMMITTER_EMAIL", "alice@gitstack.test")
 	remote := filepath.Join(t.TempDir(), "r.git")
-	run(t, "", "init", "-q", "--bare", "--initial-branch=main", remote)
+	gittest.Git(t, "", "init", "-q", "--bare", "--initial-branch=main", remote)
 	wd := newRepo(t)
-	run(t, wd, "remote", "add", "origin", remote)
+	gittest.Git(t, wd, "remote", "add", "origin", remote)
 	if seeded {
-		tree := run(t, wd, "mktree")
-		seed := run(t, wd, "commit-tree", "-m", "initial commit", tree)
-		run(t, wd, "push", "-q", "origin", seed+":refs/heads/main")
-		run(t, wd, "fetch", "-q", "origin")
+		tree := gittest.Git(t, wd, "mktree")
+		seed := gittest.Git(t, wd, "commit-tree", "-m", "initial commit", tree)
+		gittest.Git(t, wd, "push", "-q", "origin", seed+":refs/heads/main")
+		gittest.Git(t, wd, "fetch", "-q", "origin")
 	}
-	run(t, wd, "switch", "-q", "--orphan", "feature")
+	gittest.Git(t, wd, "switch", "-q", "--orphan", "feature")
 	if err := os.WriteFile(filepath.Join(wd, "a.txt"), []byte("a\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	run(t, wd, "add", "a.txt")
-	run(t, wd, "commit", "-q", "-m", "a")
+	gittest.Git(t, wd, "add", "a.txt")
+	gittest.Git(t, wd, "commit", "-q", "-m", "a")
 	return wd
 }
 
@@ -69,7 +61,7 @@ func TestCheckSeededBranchOffSeed(t *testing.T) {
 
 func TestCheckSeededUnbornBranchOffSeed(t *testing.T) {
 	wd := seededClone(t, true)
-	run(t, wd, "switch", "-q", "--orphan", "other")
+	gittest.Git(t, wd, "switch", "-q", "--orphan", "other")
 	err := CheckSeeded(context.Background(), wd, "origin")
 	want := "other has no commits yet\n  next: gs repo seed   (starts other from main's first commit)"
 	if err == nil || err.Error() != want {
@@ -79,7 +71,7 @@ func TestCheckSeededUnbornBranchOffSeed(t *testing.T) {
 
 func TestCheckSeededBuiltOnSeed(t *testing.T) {
 	wd := seededClone(t, true)
-	run(t, wd, "rebase", "-q", "--onto", "origin/main", "--root")
+	gittest.Git(t, wd, "rebase", "-q", "--onto", "origin/main", "--root")
 	if err := CheckSeeded(context.Background(), wd, "origin"); err != nil {
 		t.Fatalf("CheckSeeded = %v, want nil", err)
 	}

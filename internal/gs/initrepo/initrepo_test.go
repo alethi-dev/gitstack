@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alethi-dev/gitstack/internal/gittest"
 )
 
 func TestRunInitializesDirectoryAgainstExistingRemote(t *testing.T) {
@@ -33,13 +35,13 @@ func TestRunInitializesDirectoryAgainstExistingRemote(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(target, ".git")); err != nil {
 		t.Fatalf("missing .git: %v", err)
 	}
-	if got := gitOut(t, target, "remote", "get-url", "origin"); got != remote {
+	if got := gittest.Git(t, target, "remote", "get-url", "origin"); got != remote {
 		t.Fatalf("origin = %q, want %q", got, remote)
 	}
-	if got := gitOut(t, target, "branch", "--show-current"); got != "main" {
+	if got := gittest.Git(t, target, "branch", "--show-current"); got != "main" {
 		t.Fatalf("branch = %q, want main", got)
 	}
-	if got := gitOut(t, target, "rev-parse", "--verify", "refs/remotes/origin/main"); got == "" {
+	if got := gittest.Git(t, target, "rev-parse", "--verify", "refs/remotes/origin/main"); got == "" {
 		t.Fatal("origin/main was not fetched")
 	}
 	if _, err := os.Stat(filepath.Join(target, "README.md")); err != nil {
@@ -71,20 +73,20 @@ func TestRunSeedsEmptyRemote(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 
-	if got := gitOut(t, target, "branch", "--show-current"); got != "main" {
+	if got := gittest.Git(t, target, "branch", "--show-current"); got != "main" {
 		t.Fatalf("branch = %q, want main", got)
 	}
-	head := gitOut(t, target, "rev-parse", "HEAD")
-	if got := gitOut(t, remote, "rev-parse", "refs/heads/main"); got != head {
+	head := gittest.Git(t, target, "rev-parse", "HEAD")
+	if got := gittest.Git(t, remote, "rev-parse", "refs/heads/main"); got != head {
 		t.Fatalf("remote main = %s, want the seed commit %s", got, head)
 	}
-	if got := gitOut(t, target, "rev-parse", "refs/remotes/origin/main"); got != head {
+	if got := gittest.Git(t, target, "rev-parse", "refs/remotes/origin/main"); got != head {
 		t.Fatalf("origin/main = %s, want the seed commit %s", got, head)
 	}
-	if got := gitOut(t, target, "ls-tree", "HEAD"); got != "" {
+	if got := gittest.Git(t, target, "ls-tree", "HEAD"); got != "" {
 		t.Fatalf("seed commit tree = %q, want empty", got)
 	}
-	if got := gitOut(t, target, "status", "--porcelain"); got != "?? README.md" {
+	if got := gittest.Git(t, target, "status", "--porcelain"); got != "?? README.md" {
 		t.Fatalf("status = %q, want README.md untracked", got)
 	}
 	if !strings.Contains(out.String(), "next: gs switch -c <branch>") {
@@ -105,10 +107,10 @@ func TestRunSeedsEmptyRemoteForOtherBranch(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 
-	if got := gitOut(t, target, "branch", "--show-current"); got != "feature/x" {
+	if got := gittest.Git(t, target, "branch", "--show-current"); got != "feature/x" {
 		t.Fatalf("branch = %q, want feature/x", got)
 	}
-	if got, want := gitOut(t, target, "rev-parse", "HEAD"), gitOut(t, remote, "rev-parse", "refs/heads/main"); got != want {
+	if got, want := gittest.Git(t, target, "rev-parse", "HEAD"), gittest.Git(t, remote, "rev-parse", "refs/heads/main"); got != want {
 		t.Fatalf("HEAD = %s, want remote main %s", got, want)
 	}
 	if err := exec.Command("git", "-C", remote, "rev-parse", "--verify", "refs/heads/feature/x").Run(); err == nil {
@@ -118,7 +120,7 @@ func TestRunSeedsEmptyRemoteForOtherBranch(t *testing.T) {
 
 func TestRunRefusesExistingGitRepository(t *testing.T) {
 	target := t.TempDir()
-	runGit(t, target, "init", "-q", "--initial-branch=main")
+	gittest.Git(t, target, "init", "-q", "--initial-branch=main")
 
 	err := Run(context.Background(), Options{
 		Workdir:  target,
@@ -157,43 +159,21 @@ func setCommitIdentity(t *testing.T) {
 func newEmptyBareRemote(t *testing.T) string {
 	t.Helper()
 	remote := filepath.Join(t.TempDir(), "site.git")
-	runGit(t, "", "init", "-q", "--bare", "--initial-branch=main", remote)
+	gittest.Git(t, "", "init", "-q", "--bare", "--initial-branch=main", remote)
 	return remote
 }
 
 func newBareRemoteWithMain(t *testing.T) string {
 	t.Helper()
 	remote := filepath.Join(t.TempDir(), "site.git")
-	runGit(t, "", "init", "-q", "--bare", "--initial-branch=main", remote)
+	gittest.Git(t, "", "init", "-q", "--bare", "--initial-branch=main", remote)
 
 	seed := filepath.Join(t.TempDir(), "seed")
-	runGit(t, "", "init", "-q", "--initial-branch=main", seed)
-	runGit(t, seed, "config", "user.email", "alice@gitstack.test")
-	runGit(t, seed, "config", "user.name", "alice")
-	runGit(t, seed, "commit", "-q", "--allow-empty", "-m", "initial")
-	runGit(t, seed, "remote", "add", "origin", remote)
-	runGit(t, seed, "push", "-q", "origin", "main")
+	gittest.Git(t, "", "init", "-q", "--initial-branch=main", seed)
+	gittest.Git(t, seed, "config", "user.email", "alice@gitstack.test")
+	gittest.Git(t, seed, "config", "user.name", "alice")
+	gittest.Git(t, seed, "commit", "-q", "--allow-empty", "-m", "initial")
+	gittest.Git(t, seed, "remote", "add", "origin", remote)
+	gittest.Git(t, seed, "push", "-q", "origin", "main")
 	return remote
-}
-
-func gitOut(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
-	}
-	return strings.TrimSpace(string(out))
-}
-
-func runGit(t *testing.T, dir string, args ...string) {
-	t.Helper()
-	cmdArgs := args
-	if dir != "" {
-		cmdArgs = append([]string{"-C", dir}, args...)
-	}
-	cmd := exec.Command("git", cmdArgs...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("git %s: %v\n%s", strings.Join(cmdArgs, " "), err, out)
-	}
 }

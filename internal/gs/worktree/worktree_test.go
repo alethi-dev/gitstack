@@ -10,41 +10,23 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/gs/cleanup"
 	"github.com/alethi-dev/gitstack/internal/gs/stackbase"
 )
 
 func TestEnsureCleanWorktreePropagatesBookkeepingRootError(t *testing.T) {
-	wd := bookkeepingRootFailureDir(t)
+	wd := gittest.UnresolvableRoot(t)
 	if err := ensureCleanWorktree(context.Background(), wd); err == nil {
 		t.Fatal("ensureCleanWorktree() error = nil, want root-resolution error")
 	}
 }
 
-func bookkeepingRootFailureDir(t *testing.T) string {
-	t.Helper()
-	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	wd := filepath.Join(root, "nested")
-	if err := os.Mkdir(wd, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	bin := t.TempDir()
-	script := "#!/bin/sh\ncase \" $* \" in\n  *\" status \"*) echo '?? .gitstack/test'; exit 0;;\nesac\nexit 1\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin)
-	return wd
-}
-
 func TestAddCreatesBranchWorktreeAndExcludeEntry(t *testing.T) {
 	wd := setupOriginClone(t)
-	trunkTip := gitOut(t, wd, "rev-parse", "refs/remotes/origin/main")
-	runGit(t, wd, "checkout", "-q", "-b", "foreign-feature")
-	commitFile(t, wd, "foreign.txt", "foreign\n", "foreign work")
+	trunkTip := gittest.Git(t, wd, "rev-parse", "refs/remotes/origin/main")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "foreign-feature")
+	gittest.CommitFile(t, wd, "foreign.txt", "foreign\n", "foreign work")
 
 	var out bytes.Buffer
 	err := Add(context.Background(), AddOptions{Workdir: wd, Branch: "feature", Out: &out})
@@ -52,10 +34,10 @@ func TestAddCreatesBranchWorktreeAndExcludeEntry(t *testing.T) {
 		t.Fatalf("Add: %v\n%s", err, out.String())
 	}
 	wt := filepath.Join(wd, ".worktrees", "feature")
-	if got := gitOut(t, wt, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
+	if got := gittest.Git(t, wt, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
 		t.Fatalf("worktree HEAD = %q; want feature", got)
 	}
-	if got := gitOut(t, wt, "rev-parse", "HEAD"); got != trunkTip {
+	if got := gittest.Git(t, wt, "rev-parse", "HEAD"); got != trunkTip {
 		t.Fatalf("worktree tip = %s; want remote trunk %s", got, trunkTip)
 	}
 	// The ignore rule goes to the machine-local info/exclude, never to a
@@ -77,31 +59,31 @@ func TestAddCreatesBranchWorktreeAndExcludeEntry(t *testing.T) {
 
 func TestAddFetchesRemoteTrunkBeforeCreatingBranch(t *testing.T) {
 	wd := setupOriginClone(t)
-	oldTip := gitOut(t, wd, "rev-parse", "refs/heads/main")
-	newTree := gitOut(t, wd, "mktree")
-	newTip := gitOut(t, wd, "commit-tree", newTree, "-m", "remote rewrite")
-	runGit(t, wd, "push", "-q", "--force", "origin", newTip+":refs/heads/main")
+	oldTip := gittest.Git(t, wd, "rev-parse", "refs/heads/main")
+	newTree := gittest.Git(t, wd, "mktree")
+	newTip := gittest.Git(t, wd, "commit-tree", newTree, "-m", "remote rewrite")
+	gittest.Git(t, wd, "push", "-q", "--force", "origin", newTip+":refs/heads/main")
 	// Model another actor rewriting origin: keep our remote-tracking ref stale.
-	runGit(t, wd, "update-ref", "refs/remotes/origin/main", oldTip)
+	gittest.Git(t, wd, "update-ref", "refs/remotes/origin/main", oldTip)
 
 	if err := Add(context.Background(), AddOptions{Workdir: wd, Branch: "feature"}); err != nil {
 		t.Fatalf("Add: %v", err)
 	}
 	wt := filepath.Join(wd, ".worktrees", "feature")
-	if got := gitOut(t, wt, "rev-parse", "HEAD"); got != newTip {
+	if got := gittest.Git(t, wt, "rev-parse", "HEAD"); got != newTip {
 		t.Fatalf("worktree tip = %s; want freshly fetched tip %s", got, newTip)
 	}
 }
 
 func TestAddUsesRemoteHEADDefaultBranch(t *testing.T) {
 	wd := setupOriginClone(t)
-	origin := gitOut(t, wd, "remote", "get-url", "origin")
-	runGit(t, wd, "checkout", "-q", "-b", "stable")
-	stableTip := commitFile(t, wd, "stable.txt", "stable\n", "stable trunk")
-	runGit(t, wd, "push", "-q", "-u", "origin", "stable")
-	runGitNoDir(t, "--git-dir="+origin, "symbolic-ref", "HEAD", "refs/heads/stable")
-	runGit(t, wd, "checkout", "-q", "main")
-	if got := gitOut(t, wd, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"); got != "origin/main" {
+	origin := gittest.Git(t, wd, "remote", "get-url", "origin")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "stable")
+	stableTip := gittest.CommitFile(t, wd, "stable.txt", "stable\n", "stable trunk")
+	gittest.Git(t, wd, "push", "-q", "-u", "origin", "stable")
+	gittest.Git(t, "", "--git-dir="+origin, "symbolic-ref", "HEAD", "refs/heads/stable")
+	gittest.Git(t, wd, "checkout", "-q", "main")
+	if got := gittest.Git(t, wd, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"); got != "origin/main" {
 		t.Fatalf("cached origin/HEAD = %q; test requires stale origin/main", got)
 	}
 
@@ -109,35 +91,35 @@ func TestAddUsesRemoteHEADDefaultBranch(t *testing.T) {
 		t.Fatalf("Add: %v", err)
 	}
 	wt := filepath.Join(wd, ".worktrees", "feature")
-	if got := gitOut(t, wt, "rev-parse", "HEAD"); got != stableTip {
+	if got := gittest.Git(t, wt, "rev-parse", "HEAD"); got != stableTip {
 		t.Fatalf("worktree tip = %s; want origin/HEAD stable tip %s", got, stableTip)
 	}
 }
 
 func TestAddDiscoversRemoteDefaultWithoutCachedHEADOrLocalFallback(t *testing.T) {
 	wd := setupOriginClone(t)
-	origin := gitOut(t, wd, "remote", "get-url", "origin")
-	runGit(t, wd, "checkout", "-q", "-b", "stable")
-	stableTip := commitFile(t, wd, "stable.txt", "stable\n", "stable trunk")
-	runGit(t, wd, "push", "-q", "origin", "stable")
-	runGitNoDir(t, "--git-dir="+origin, "symbolic-ref", "HEAD", "refs/heads/stable")
-	runGit(t, wd, "checkout", "-q", "main")
-	runGit(t, wd, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+	origin := gittest.Git(t, wd, "remote", "get-url", "origin")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "stable")
+	stableTip := gittest.CommitFile(t, wd, "stable.txt", "stable\n", "stable trunk")
+	gittest.Git(t, wd, "push", "-q", "origin", "stable")
+	gittest.Git(t, "", "--git-dir="+origin, "symbolic-ref", "HEAD", "refs/heads/stable")
+	gittest.Git(t, wd, "checkout", "-q", "main")
+	gittest.Git(t, wd, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
 
 	if err := Add(context.Background(), AddOptions{Workdir: wd, Branch: "feature"}); err != nil {
 		t.Fatalf("Add: %v", err)
 	}
 	wt := filepath.Join(wd, ".worktrees", "feature")
-	if got := gitOut(t, wt, "rev-parse", "HEAD"); got != stableTip {
+	if got := gittest.Git(t, wt, "rev-parse", "HEAD"); got != stableTip {
 		t.Fatalf("worktree tip = %s; want live remote default %s", got, stableTip)
 	}
 }
 
 func TestAddRefusesRemoteWithoutHEADSymref(t *testing.T) {
 	wd := setupOriginClone(t)
-	origin := gitOut(t, wd, "remote", "get-url", "origin")
-	tip := gitOut(t, wd, "rev-parse", "main")
-	runGitNoDir(t, "--git-dir="+origin, "update-ref", "--no-deref", "HEAD", tip)
+	origin := gittest.Git(t, wd, "remote", "get-url", "origin")
+	tip := gittest.Git(t, wd, "rev-parse", "main")
+	gittest.Git(t, "", "--git-dir="+origin, "update-ref", "--no-deref", "HEAD", tip)
 
 	err := Add(context.Background(), AddOptions{Workdir: wd, Branch: "feature"})
 	if err == nil || !strings.Contains(err.Error(), "unable to discover origin default") || !strings.Contains(err.Error(), "use --base <ref>") {
@@ -148,23 +130,23 @@ func TestAddRefusesRemoteWithoutHEADSymref(t *testing.T) {
 
 func TestAddFallsBackToLocalTrunkWithoutOrigin(t *testing.T) {
 	wd := setupOriginClone(t)
-	mainTip := gitOut(t, wd, "rev-parse", "refs/heads/main")
-	runGit(t, wd, "remote", "remove", "origin")
-	runGit(t, wd, "checkout", "-q", "-b", "foreign-feature")
-	commitFile(t, wd, "foreign.txt", "foreign\n", "foreign work")
+	mainTip := gittest.Git(t, wd, "rev-parse", "refs/heads/main")
+	gittest.Git(t, wd, "remote", "remove", "origin")
+	gittest.Git(t, wd, "checkout", "-q", "-b", "foreign-feature")
+	gittest.CommitFile(t, wd, "foreign.txt", "foreign\n", "foreign work")
 
 	if err := Add(context.Background(), AddOptions{Workdir: wd, Branch: "feature"}); err != nil {
 		t.Fatalf("Add: %v", err)
 	}
 	wt := filepath.Join(wd, ".worktrees", "feature")
-	if got := gitOut(t, wt, "rev-parse", "HEAD"); got != mainTip {
+	if got := gittest.Git(t, wt, "rev-parse", "HEAD"); got != mainTip {
 		t.Fatalf("worktree tip = %s; want local trunk %s", got, mainTip)
 	}
 }
 
 func TestAddFetchFailureCreatesNothing(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "missing.git"))
+	gittest.Git(t, wd, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "missing.git"))
 
 	err := Add(context.Background(), AddOptions{Workdir: wd, Branch: "feature"})
 	if err == nil || !strings.Contains(err.Error(), "unable to discover origin default") || !strings.Contains(err.Error(), "use --base <ref>") {
@@ -212,7 +194,7 @@ func TestAddExplicitBase(t *testing.T) {
 	for _, base := range []string{"main", "origin/main", "sha"} {
 		t.Run(base, func(t *testing.T) {
 			wd := setupOriginClone(t)
-			want := gitOut(t, wd, "rev-parse", "main")
+			want := gittest.Git(t, wd, "rev-parse", "main")
 			value := base
 			if base == "sha" {
 				value = want
@@ -221,7 +203,7 @@ func TestAddExplicitBase(t *testing.T) {
 				t.Fatalf("Add --base %s: %v", value, err)
 			}
 			wt := filepath.Join(wd, ".worktrees", "feature")
-			if got := gitOut(t, wt, "rev-parse", "HEAD"); got != want {
+			if got := gittest.Git(t, wt, "rev-parse", "HEAD"); got != want {
 				t.Fatalf("worktree tip = %s; want explicit base %s", got, want)
 			}
 		})
@@ -244,21 +226,21 @@ func TestAddInvalidBaseCreatesNothing(t *testing.T) {
 
 func TestAddUsesExistingBranch(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "branch", "feature")
 
 	var out bytes.Buffer
 	if err := Add(context.Background(), AddOptions{Workdir: wd, Branch: "feature", Out: &out}); err != nil {
 		t.Fatalf("Add: %v\n%s", err, out.String())
 	}
 	wt := filepath.Join(wd, ".worktrees", "feature")
-	if got := gitOut(t, wt, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
+	if got := gittest.Git(t, wt, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
 		t.Fatalf("worktree HEAD = %q; want feature", got)
 	}
 }
 
 func TestAddRejectsBaseForExistingBranch(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "feature")
+	gittest.Git(t, wd, "branch", "feature")
 	err := Add(context.Background(), AddOptions{Workdir: wd, Branch: "feature", Base: "main"})
 	if err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Fatalf("err = %v; want existing branch --base refusal", err)
@@ -274,14 +256,14 @@ func TestAddFromLinkedWorktreeStillUsesPrimaryPathAndRemoteTrunk(t *testing.T) {
 		t.Fatalf("Add agent-a: %v", err)
 	}
 	agentA := filepath.Join(wd, ".worktrees", "agent-a")
-	commitFile(t, agentA, "agent-a.txt", "agent a\n", "agent a work")
-	trunkTip := gitOut(t, wd, "rev-parse", "refs/remotes/origin/main")
+	gittest.CommitFile(t, agentA, "agent-a.txt", "agent a\n", "agent a work")
+	trunkTip := gittest.Git(t, wd, "rev-parse", "refs/remotes/origin/main")
 
 	if err := Add(context.Background(), AddOptions{Workdir: agentA, Branch: "agent-b"}); err != nil {
 		t.Fatalf("Add agent-b from linked worktree: %v", err)
 	}
 	agentB := filepath.Join(wd, ".worktrees", "agent-b")
-	if got := gitOut(t, agentB, "rev-parse", "HEAD"); got != trunkTip {
+	if got := gittest.Git(t, agentB, "rev-parse", "HEAD"); got != trunkTip {
 		t.Fatalf("agent-b tip = %s; want remote trunk %s", got, trunkTip)
 	}
 }
@@ -294,7 +276,7 @@ func TestAddExplicitPath(t *testing.T) {
 	if err := Add(context.Background(), AddOptions{Workdir: wd, Branch: "feature", Path: dest, Out: &out}); err != nil {
 		t.Fatalf("Add: %v\n%s", err, out.String())
 	}
-	if got := gitOut(t, dest, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
+	if got := gittest.Git(t, dest, "symbolic-ref", "--quiet", "--short", "HEAD"); got != "feature" {
 		t.Fatalf("worktree HEAD = %q; want feature", got)
 	}
 }
@@ -438,15 +420,15 @@ func TestAddNewBranchEnsureExcludedFailureCreatesNothing(t *testing.T) {
 // created under the old `git worktree add -b` sequencing.
 func TestAddNewBranchSmudgeFailureLeavesNoOrphan(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "config", "filter.failfilter.clean", "cat")
-	runGit(t, wd, "config", "filter.failfilter.smudge", "false")
-	runGit(t, wd, "config", "filter.failfilter.required", "true")
+	gittest.Git(t, wd, "config", "filter.failfilter.clean", "cat")
+	gittest.Git(t, wd, "config", "filter.failfilter.smudge", "false")
+	gittest.Git(t, wd, "config", "filter.failfilter.required", "true")
 	if err := os.WriteFile(filepath.Join(wd, ".gitattributes"), []byte("bad.txt filter=failfilter\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	runGit(t, wd, "add", ".gitattributes")
-	runGit(t, wd, "commit", "-q", "-m", "attr")
-	badTip := commitFile(t, wd, "bad.txt", "hello\n", "add bad.txt")
+	gittest.Git(t, wd, "add", ".gitattributes")
+	gittest.Git(t, wd, "commit", "-q", "-m", "attr")
+	badTip := gittest.CommitFile(t, wd, "bad.txt", "hello\n", "add bad.txt")
 
 	err := Add(context.Background(), AddOptions{Workdir: wd, Branch: "feature", Base: badTip})
 	if err == nil || !strings.Contains(err.Error(), "smudge filter") {
@@ -458,7 +440,7 @@ func TestAddNewBranchSmudgeFailureLeavesNoOrphan(t *testing.T) {
 	if _, statErr := os.Stat(filepath.Join(wd, ".worktrees", "feature")); !os.IsNotExist(statErr) {
 		t.Fatalf("worktree path left behind after smudge failure: %v", statErr)
 	}
-	if out := gitOut(t, wd, "worktree", "list", "--porcelain"); strings.Count(out, "worktree ") != 1 {
+	if out := gittest.Git(t, wd, "worktree", "list", "--porcelain"); strings.Count(out, "worktree ") != 1 {
 		t.Fatalf("stale worktree registration left behind:\n%s", out)
 	}
 }
@@ -478,7 +460,7 @@ func TestAddNewBranchSymbolicRefFailureRemovesDetachedWorktree(t *testing.T) {
 	if localBranchExists(t, wd, "feature") {
 		t.Fatal("orphan branch left behind after symbolic-ref failure")
 	}
-	out := gitOut(t, wd, "worktree", "list", "--porcelain")
+	out := gittest.Git(t, wd, "worktree", "list", "--porcelain")
 	if strings.Contains(out, "feature") || strings.Count(out, "worktree ") != 1 {
 		t.Fatalf("owned worktree not cleaned up after symbolic-ref failure:\n%s", out)
 	}
@@ -495,21 +477,21 @@ func TestAddNewBranchSymbolicRefFailureRemovesDetachedWorktree(t *testing.T) {
 // the primary worktree's HEAD) must come through untouched.
 func TestAddNewBranchConcurrentCreatorWinsRaceKeepsWinnersBranch(t *testing.T) {
 	wd := setupOriginClone(t)
-	base := gitOut(t, wd, "rev-parse", "refs/heads/main")
+	base := gittest.Git(t, wd, "rev-parse", "refs/heads/main")
 	t.Setenv("PATH", racingGitPath(t, wd, "racer"))
 
 	err := Add(context.Background(), AddOptions{Workdir: wd, Branch: "racer"})
 	if err == nil || !strings.Contains(err.Error(), "update-ref") {
 		t.Fatalf("err = %v; want update-ref CAS failure", err)
 	}
-	if got := gitOut(t, wd, "rev-parse", "refs/heads/racer"); got != base {
+	if got := gittest.Git(t, wd, "rev-parse", "refs/heads/racer"); got != base {
 		t.Fatalf("concurrent winner's branch was overwritten: got %s want %s", got, base)
 	}
-	out := gitOut(t, wd, "worktree", "list", "--porcelain")
+	out := gittest.Git(t, wd, "worktree", "list", "--porcelain")
 	if strings.Count(out, "worktree ") != 1 {
 		t.Fatalf("owned worktree not cleaned up after CAS loss:\n%s", out)
 	}
-	if got := gitOut(t, wd, "symbolic-ref", "--short", "HEAD"); got != "main" {
+	if got := gittest.Git(t, wd, "symbolic-ref", "--short", "HEAD"); got != "main" {
 		t.Fatalf("primary checkout HEAD disturbed by CAS loss cleanup: %s", got)
 	}
 }
@@ -525,7 +507,7 @@ func TestAddNewBranchConcurrentCreatorWinsRaceKeepsWinnersBranch(t *testing.T) {
 // branch, and registration completely untouched.
 func TestAddNewBranchWorktreePathRaceLoserDoesNotDeleteWinnersWorktree(t *testing.T) {
 	wd := setupOriginClone(t)
-	base := gitOut(t, wd, "rev-parse", "refs/heads/main")
+	base := gittest.Git(t, wd, "rev-parse", "refs/heads/main")
 	path := filepath.Join(wd, ".worktrees", "shared")
 
 	// Winner: a real, fully-created worktree+branch at path, standing in for
@@ -546,10 +528,10 @@ func TestAddNewBranchWorktreePathRaceLoserDoesNotDeleteWinnersWorktree(t *testin
 	}
 
 	// The winner's branch and worktree must survive completely untouched.
-	if got := gitOut(t, wd, "rev-parse", "refs/heads/winner"); got != base {
+	if got := gittest.Git(t, wd, "rev-parse", "refs/heads/winner"); got != base {
 		t.Fatalf("winner's branch was disturbed by loser's failed attempt: got %s want %s", got, base)
 	}
-	out := gitOut(t, wd, "worktree", "list", "--porcelain")
+	out := gittest.Git(t, wd, "worktree", "list", "--porcelain")
 	if !strings.Contains(out, path) {
 		t.Fatalf("winner's worktree registration was deleted by loser's cleanup:\n%s", out)
 	}
@@ -614,13 +596,13 @@ func racingGitPath(t *testing.T, wd, branch string) string {
 // branch is cleaned up too.
 func TestRemoveLandedBranch(t *testing.T) {
 	wd := setupOriginClone(t)
-	seed := gitOut(t, wd, "rev-parse", "HEAD")
+	seed := gittest.Git(t, wd, "rev-parse", "HEAD")
 	mustAdd(t, wd, "feature")
 	wt := filepath.Join(wd, ".worktrees", "feature")
-	commitFile(t, wt, "feat.txt", "feature\n", "feature work")
-	featTree := gitOut(t, wt, "rev-parse", "HEAD^{tree}")
-	squash := gitOut(t, wd, "commit-tree", featTree, "-p", seed, "-m", "squash: land feature")
-	runGit(t, wd, "push", "-q", "-f", "origin", squash+":refs/heads/main")
+	gittest.CommitFile(t, wt, "feat.txt", "feature\n", "feature work")
+	featTree := gittest.Git(t, wt, "rev-parse", "HEAD^{tree}")
+	squash := gittest.Git(t, wd, "commit-tree", featTree, "-p", seed, "-m", "squash: land feature")
+	gittest.Git(t, wd, "push", "-q", "-f", "origin", squash+":refs/heads/main")
 
 	var out bytes.Buffer
 	err := remove(context.Background(), RemoveOptions{Workdir: wd, Target: "feature", Out: &out}, cleanup.Run)
@@ -639,7 +621,7 @@ func TestRemoveRefusesUnlandedCommitsThenForceKeepsBranch(t *testing.T) {
 	wd := setupOriginClone(t)
 	mustAdd(t, wd, "feature")
 	wt := filepath.Join(wd, ".worktrees", "feature")
-	commitFile(t, wt, "unlanded.txt", "unlanded\n", "unlanded work")
+	gittest.CommitFile(t, wt, "unlanded.txt", "unlanded\n", "unlanded work")
 
 	var out bytes.Buffer
 	err := remove(context.Background(), RemoveOptions{Workdir: wd, Target: "feature", Out: &out}, cleanup.Run)
@@ -725,25 +707,15 @@ func setupOriginClone(t *testing.T) string {
 	if err := os.MkdirAll(work, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	runGitNoDir(t, "init", "-q", "--bare", "--initial-branch=main", origin)
-	runGit(t, work, "init", "-q", "-b", "main")
-	runGit(t, work, "config", "user.name", "t")
-	runGit(t, work, "config", "user.email", "t@example.com")
-	commitFile(t, work, "README.md", "hello\n", "seed")
-	runGit(t, work, "remote", "add", "origin", origin)
-	runGit(t, work, "push", "-q", "-u", "origin", "main")
-	runGit(t, work, "remote", "set-head", "origin", "main")
+	gittest.Git(t, "", "init", "-q", "--bare", "--initial-branch=main", origin)
+	gittest.Git(t, work, "init", "-q", "-b", "main")
+	gittest.Git(t, work, "config", "user.name", "t")
+	gittest.Git(t, work, "config", "user.email", "t@example.com")
+	gittest.CommitFile(t, work, "README.md", "hello\n", "seed")
+	gittest.Git(t, work, "remote", "add", "origin", origin)
+	gittest.Git(t, work, "push", "-q", "-u", "origin", "main")
+	gittest.Git(t, work, "remote", "set-head", "origin", "main")
 	return work
-}
-
-func commitFile(t *testing.T, wd, path, body, msg string) string {
-	t.Helper()
-	if err := os.WriteFile(filepath.Join(wd, path), []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runGit(t, wd, "add", path)
-	runGit(t, wd, "commit", "-q", "-m", msg)
-	return gitOut(t, wd, "rev-parse", "HEAD")
 }
 
 func localBranchExists(t *testing.T, wd, branch string) bool {
@@ -761,42 +733,16 @@ func assertAddCreatedNothing(t *testing.T, wd, branch string) {
 	}
 }
 
-func runGit(t *testing.T, wd string, args ...string) {
-	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", wd}, args...)...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-}
-
-func runGitNoDir(t *testing.T, args ...string) {
-	t.Helper()
-	cmd := exec.Command("git", args...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("git %v: %v\n%s", args, err, out)
-	}
-}
-
-func gitOut(t *testing.T, wd string, args ...string) string {
-	t.Helper()
-	cmd := exec.Command("git", append([]string{"-C", wd}, args...)...)
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("git %v: %v", args, err)
-	}
-	return strings.TrimSpace(string(out))
-}
-
 // TestAddRecordsStackBaseOnlyForBranches pins which --base values make the
 // new branch's stack land somewhere other than trunk: a non-trunk branch
 // (local or origin/), never HEAD, origin/HEAD, trunk, or a commit id. A new
 // branch without one drops a stale entry for its name.
 func TestAddRecordsStackBaseOnlyForBranches(t *testing.T) {
 	wd := setupOriginClone(t)
-	runGit(t, wd, "branch", "release/1.x")
-	runGit(t, wd, "push", "-q", "origin", "release/1.x")
-	runGit(t, wd, "fetch", "-q", "origin")
-	sha := gitOut(t, wd, "rev-parse", "main")
+	gittest.Git(t, wd, "branch", "release/1.x")
+	gittest.Git(t, wd, "push", "-q", "origin", "release/1.x")
+	gittest.Git(t, wd, "fetch", "-q", "origin")
+	sha := gittest.Git(t, wd, "rev-parse", "main")
 	for i, tc := range []struct{ base, want string }{
 		{"origin/release/1.x", "release/1.x"},
 		{"release/1.x", "release/1.x"},
@@ -834,7 +780,7 @@ func TestRemoveReportsRemoteBranchOnlyWhenItExists(t *testing.T) {
 			wd := setupOriginClone(t)
 			mustAdd(t, wd, "feature")
 			if pushed {
-				runGit(t, wd, "push", "-q", "origin", "feature")
+				gittest.Git(t, wd, "push", "-q", "origin", "feature")
 			}
 			var out bytes.Buffer
 			if err := remove(context.Background(), RemoveOptions{Workdir: wd, Target: "feature", Out: &out}, cleanup.Run); err != nil {
