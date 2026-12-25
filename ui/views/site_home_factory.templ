@@ -1,0 +1,722 @@
+package views
+
+import (
+	"fmt"
+	"net/url"
+	"strconv"
+
+	"github.com/alethi-dev/gitstack/ui"
+	"github.com/alethi-dev/gitstack/ui/components"
+)
+
+// HomeFactoryPage is the software factory homepage. It stands in for
+// HomePage at the same URLs when an admin picks it (Admin, Server,
+// Homepage); the two share the site's bar, footer, search and copy facts,
+// and nothing else.
+//
+// One green line, main, runs down the page and carries work from an issue
+// to a landed stack, a scene per claim. Every scene is rendered finished,
+// which is what crawlers, no-JS visitors and reduced motion get;
+// home-factory.js arms the scenes still below the fold and plays each once
+// when it scrolls into view.
+templ HomeFactoryPage(d HomeFactoryData) {
+	@SiteLayout(SiteSEO{
+		Title:       "GitStack | Source control built for agents",
+		SocialTitle: "GitStack | Source control built for agents",
+		Description: HomeDescription,
+		Path:        "/",
+		// The headline's face, so it does not swap in after first paint.
+		Fonts: []string{"InterTight-SemiBold.woff2"},
+	}) {
+		@components.ModulePreloads(d.Preloads)
+		<div class="hf-page" data-home-factory>
+			@SiteNav(SiteNavProps{Reveal: true})
+			<div class="hf-body">
+				@hfDefs()
+				@hfHero()
+				<main>
+					@hfWhy()
+					@hfRun()
+					@hfPricing(hfPriceOf(d.Pricing))
+					@hfQuestions()
+					@hfEnd()
+				</main>
+			</div>
+			@SiteFooter()
+		</div>
+		@SiteSearch(d.Islands)
+		@homePreviewSwitch(d.Preview)
+		<script src={ ui.AssetURL("home-factory.js") } defer></script>
+	}
+}
+
+// ── Drawing parts ───────────────────────────────────────────────────────
+
+// hfDefs is what the drawings share: the plates' shading, the plate itself
+// in each color, and the code on its sides.
+templ hfDefs() {
+	<svg class="hf-defs" width="0" height="0" aria-hidden="true" focusable="false">
+		<defs>
+			for _, k := range hfPlateKinds {
+				<linearGradient id={ "hf-side-" + k } gradientUnits="userSpaceOnUse" x1="-205" y1="0" x2="205" y2="0">
+					<stop class={ "hf-s1", "hf-of-" + k } offset="0"></stop>
+					<stop class={ "hf-s2", "hf-of-" + k } offset=".45"></stop>
+					<stop class={ "hf-s3", "hf-of-" + k } offset=".5"></stop>
+					<stop class={ "hf-s4", "hf-of-" + k } offset=".55"></stop>
+					<stop class={ "hf-s5", "hf-of-" + k } offset="1"></stop>
+				</linearGradient>
+				<linearGradient id={ "hf-face-" + k } x1="0" y1="0" x2=".7" y2="1">
+					<stop class={ "hf-f1", "hf-of-" + k } offset="0"></stop>
+					<stop class={ "hf-f2", "hf-of-" + k } offset="1"></stop>
+				</linearGradient>
+				<g id={ "hf-plate-" + k }>
+					@hfSlabShape(hfPlateSlab(k))
+				</g>
+			}
+			<linearGradient id="hf-scan" x1="0" y1="0" x2="1" y2="0">
+				<stop offset="0" stop-color="#e0f2fe" stop-opacity="0"></stop>
+				<stop offset=".5" stop-color="#e0f2fe" stop-opacity=".75"></stop>
+				<stop offset="1" stop-color="#e0f2fe" stop-opacity="0"></stop>
+			</linearGradient>
+			<linearGradient id="hf-beam" x1="0" y1="0" x2="0" y2="1">
+				<stop class="hf-beam-stop" offset="0" stop-opacity=".5"></stop>
+				<stop class="hf-beam-stop" offset="1" stop-opacity=".1"></stop>
+			</linearGradient>
+			<radialGradient id="hf-glow">
+				<stop class="hf-glow-stop" offset="0"></stop>
+				<stop class="hf-glow-stop" offset="1" stop-opacity="0"></stop>
+			</radialGradient>
+			<clipPath id="hf-plate-clip">
+				<path d={ hfPlateSlab("b").top() }></path>
+				<path d={ hfPlateSlab("b").wall() }></path>
+				<path d={ hfPlateSlab("b").top() } transform={ hfPlateSlab("b").foot() }></path>
+			</clipPath>
+			<pattern id="hf-tiles" x="0" y="0" width={ hfRound(hfTilePitch) } height={ hfRound(hfTilePitch) } patternUnits="userSpaceOnUse">
+				<rect class="hf-tile" x={ hfRound((hfTilePitch - hfTileSize) / 2) } y={ hfRound((hfTilePitch - hfTileSize) / 2) } width={ hfRound(hfTileSize) } height={ hfRound(hfTileSize) } rx="1.7"></rect>
+			</pattern>
+			for i := range 4 {
+				@hfCodeDef(i, true)
+				@hfCodeDef(i, false)
+			}
+		</defs>
+	</svg>
+}
+
+func hfCodeID(i int, named bool) string {
+	if named {
+		return fmt.Sprintf("hf-code-%d", i)
+	}
+	return fmt.Sprintf("hf-code-%d-plain", i)
+}
+
+templ hfCodeDef(i int, named bool) {
+	{{ left, right := hfCode(i, named) }}
+	<g id={ hfCodeID(i, named) }>
+		<g transform={ hfLeftSide }>
+			for _, b := range left {
+				<rect x={ num(b.X) } y={ num(b.Y) } width={ num(b.W) } height="6" rx="3"></rect>
+			}
+		</g>
+		<g transform={ hfRightSide }>
+			for _, b := range right {
+				<rect x={ num(b.X) } y={ num(b.Y) } width={ num(b.W) } height="6" rx="3"></rect>
+			}
+		</g>
+	</g>
+}
+
+// hfSlabShape is a slab's three shapes: the wall, its foot and the face.
+templ hfSlabShape(s hfSlab) {
+	<path d={ s.wall() } fill={ "url(#hf-side-" + s.Kind + ")" }></path>
+	<path d={ s.top() } transform={ s.foot() } fill={ "url(#hf-side-" + s.Kind + ")" }></path>
+	<path class={ "hf-face", "hf-edge-" + s.Kind } d={ s.top() } fill={ "url(#hf-face-" + s.Kind + ")" }></path>
+}
+
+templ hfUse(id string) {
+	<use href={ "#" + id }></use>
+}
+
+// hfLines is the line in one state, lit or not: three strokes, the wide
+// two its glow.
+templ hfLines(class string, lit bool, lines []hfLine) {
+	<div class={ "hf-ln " + class } aria-hidden="true">
+		for _, l := range lines {
+			<svg class={ l.Class } viewBox={ l.viewBox() }>
+				if lit {
+					<path class="hf-g2" d={ l.path(true) } stroke-width={ num(l.Width * 5) }></path>
+					<path class="hf-g1" d={ l.path(true) } stroke-width={ hfRound(l.Width * 2.4) }></path>
+				}
+				<path class="hf-g0" d={ l.path(lit) } stroke-width={ num(l.Width) }></path>
+			</svg>
+		}
+	</div>
+}
+
+// hfMain is the line as it fills with the page's scroll: the dark track,
+// then the lit line over it, clipped to where the visitor has read.
+templ hfMain(lines []hfLine) {
+	@hfLines("hf-track", false, lines)
+	@hfLines("hf-fill", true, lines)
+}
+
+templ hfStackSVG(s hfStack) {
+	<svg class="hf-svg" viewBox={ s.viewBox() } aria-hidden="true" focusable="false">
+		<ellipse { s.Glow.attrs("hf-glow")... } cx="0" cy={ num(-s.Top/2 + 90) } rx="420" ry={ hfRound(s.Top * .95) }></ellipse>
+		if s.Pad {
+			<g transform="translate(0 46) scale(1.14)">
+				@hfSlabShape(hfSlab{Kind: "n", Half: hfHalf, Corner: hfCorner, Thick: 10})
+			</g>
+		}
+		for _, p := range s.Plates {
+			@hfPlateShape(p)
+		}
+	</svg>
+}
+
+templ hfPlateShape(p hfPlate) {
+	<g { p.Move.attrs(p.Class)... }>
+		if p.Dim {
+			@hfUse("hf-plate-d")
+		} else {
+			@hfUse("hf-plate-b")
+		}
+		if p.Amber != nil {
+			<g { p.Amber.attrs("hf-amber")... }>
+				@hfUse("hf-plate-a")
+			</g>
+		}
+		if p.Green != nil {
+			<g { p.Green.attrs("hf-green")... }>
+				@hfUse("hf-plate-g")
+			</g>
+		}
+		<g class="hf-code">
+			@hfUse(hfCodeID(p.I, p.Name != ""))
+		</g>
+		if p.Name != "" {
+			<text class="hf-name" transform={ hfLeftSide } x="30" y="27">{ p.Name }</text>
+		}
+		<g transform={ hfRightSide }>
+			if p.Check != nil {
+				<path { p.Check.attrs("hf-mark")... } d="M162 19l7 7 13-15"></path>
+			}
+			switch p.Mark {
+				case "comment":
+					<path { p.MarkMove.attrs("hf-mark hf-solid")... } d="M156 9h26v16h-15l-6 6v-6h-5z"></path>
+				case "person":
+					<path { p.MarkMove.attrs("hf-mark")... } d="M168 12a5.5 5.5 0 1 0 .01 0M157 31c1-9 21-9 22 0"></path>
+			}
+		</g>
+		if p.Scan {
+			<g { p.ScanMove.attrs("hf-scan")... } clip-path="url(#hf-plate-clip)">
+				<rect class="hf-sweep" x="-45" y="-130" width="90" height="300" fill="url(#hf-scan)"></rect>
+			</g>
+		}
+		if p.Wire {
+			<path class="hf-wire" d="M209 19H290"></path>
+		}
+	</g>
+}
+
+// hfText is a scene's words.
+templ hfText(at, title, body string) {
+	<div class="hf-at hf-text" { styleAttr(at)... }>
+		<h2>{ title }</h2>
+		<p>{ body }</p>
+		{ children... }
+	</div>
+}
+
+// ── Hero ────────────────────────────────────────────────────────────────
+
+templ hfHero() {
+	<header id="top" class="hf-hero">
+		<i class="hf-sky" aria-hidden="true"></i>
+		@hfTop()
+		<div class="hf-shop" data-hf-loop>
+			@hfLines("hf-track", false, hfHeroLines)
+			@hfLines("hf-now", true, hfHeroLines)
+			@hfLines("hf-fill", true, hfHeroLines)
+			<div class="hf-at hf-fig hf-quiet" { styleAttr(hfOnLine(hfBox{930, 488, 430}, hfBox{126, 494, 196}, hfStackTop))... }>
+				@hfStackSVG(hfHeroStack())
+			</div>
+			<ol class="hf-at hf-steps" { styleAttr(hfAt(hfBox{1172, 352, 250}, hfBox{230, 424, 158}))... }>
+				for i, st := range hfHeroSteps {
+					<li class={ "hf-step" + strconv.Itoa(i) }>
+						<svg viewBox="-118 -62 236 146" aria-hidden="true" focusable="false">
+							<g transform="scale(.5)">
+								@hfSlabShape(hfSlab{Kind: "n", Half: hfHalf, Corner: hfCorner, Thick: 30})
+								<g class="hf-step-on">
+									@hfSlabShape(hfSlab{Kind: st.Kind, Half: hfHalf, Corner: hfCorner, Thick: 30})
+								</g>
+							</g>
+						</svg>
+						{ st.Label }
+					</li>
+				}
+			</ol>
+		</div>
+		<div class="hf-pitch">
+			<h1>Source control <br/>built for agents.</h1>
+			<p>Land code as fast as your agents write it, with fewer bugs getting through.</p>
+			@hfActions("hero")
+		</div>
+	</header>
+}
+
+// hfTop is the hero's own row of links. The full bar (SiteNav, Reveal)
+// slides in once the hero's actions scroll away.
+templ hfTop() {
+	<nav class="hf-top" aria-label="Main">
+		<a class="hf-brand" href="/" aria-label="gitstack home">
+			@StackLogoSized("hf-logo")
+			<span>gitstack</span>
+		</a>
+		<div class="hf-links">
+			<a href={ templ.URL(DocsHomeHref()) }>Docs</a>
+			<a href="/blog">Blog</a>
+			<a href="#pricing" data-site-scroll-to="pricing">Pricing</a>
+			<a href={ templ.SafeURL(siteSourceURL) } hx-boost="false" data-site-source="gitstack">Source code</a>
+		</div>
+		<div class="hf-tools">
+			@SiteThemeToggle("home")
+			if handle := siteHandleFrom(ctx); handle != "" {
+				<a class="hf-session" href={ templ.SafeURL("/" + url.PathEscape(handle)) } hx-boost="false" data-home-session>Console</a>
+			} else {
+				<a class="hf-session" href={ templ.SafeURL(LoginHref(ctx)) } hx-boost="false" data-home-session>Sign in</a>
+			}
+			@siteNavMenu(SiteNavProps{})
+		</div>
+	</nav>
+}
+
+// hfActions is the page's one call to action, in the hero and at the end.
+// Both links open console pages, which load in full.
+templ hfActions(where string) {
+	<div class="hf-actions" data-hf-actions={ where }>
+		<a class="hf-btn" href={ templ.SafeURL(siteSignupHref(ctx)) } hx-boost="false" data-ph-capture-attribute-cta={ "signup_" + where } data-ph-capture-attribute-home="factory">
+			Get started
+			@icoArrowRight("hf-icon")
+		</a>
+		<a class="hf-demo" href={ templ.SafeURL(homeDemoURL) } hx-boost="false" data-ph-capture-attribute-cta={ "demo_" + where } data-ph-capture-attribute-home="factory">
+			<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M4 2.5v15l13-7.5z"></path></svg>
+			Live demo
+		</a>
+	</div>
+}
+
+// ── Why ─────────────────────────────────────────────────────────────────
+
+templ hfWhy() {
+	<section class="hf-why" aria-label="Why GitStack">
+		@hfMain(hfWhyLines)
+		@hfText(
+			hfAt(hfBox{850, -130, 530}, hfBox{20, 105, 320}),
+			"Pull requests were built for code written by hand.",
+			"An agent writes a feature in an afternoon, then it waits for someone to read thousands of lines. Run your repo as a software factory, and the work keeps moving while it gets checked.",
+		)
+	</section>
+}
+
+// ── The run: an issue on its way to main ────────────────────────────────
+
+templ hfRun() {
+	{{ o, f := hfRunPhone, hfRunPhoneFork }}
+	<section class="hf-run" aria-label="From an issue to main">
+		@hfMain(hfRunLines)
+		// An issue becomes a stack.
+		<div class="hf-at hf-issue" { styleAttr(hfAt(hfBox{190, 86, 340}, hfBox{46, 392, 298}))... }>
+			<h3>
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><circle cx="12" cy="12" r="1.6" fill="currentColor"></circle></svg>
+				<b>I12</b>
+				Add team invites
+			</h3>
+			<code>gs issue start I12</code>
+		</div>
+		for k, st := range hfBuildSteps {
+			<div class="hf-at hf-fig" { styleAttr(st.At)... } data-hf-scene>
+				@hfStackSVG(st.Stack)
+				<div class="hf-tag" { styleAttr("--top:" + st.LabelTop)... }>
+					<p { st.LabelMove.attrs("")... }><b>R{ strconv.Itoa(k + 1) }</b> { st.Label }</p>
+				</div>
+			</div>
+		}
+		@hfText(
+			hfAt(hfBox{48, 545, 440}, hfBox{20, 105, 320}),
+			"Build big features in small steps.",
+			"Hand an agent an issue, and it builds a stack of small reviews. It keeps going while you read the first one.",
+		)
+		// One repo, many agents.
+		<div class="hf-at hf-fig" { styleAttr(hfAt(hfBox{520, 935, 860}, hfBox{8, o[1] + 558, 374}))... } data-hf-scene>
+			@hfFloor()
+		</div>
+		@hfText(
+			hfAt(hfBox{48, 975, 420}, hfBox{20, o[1] + 105, 322}),
+			"Run ten agents without ten clones.",
+			"An agent can read, search and commit over the API, and download only the files it needs. That saves time and tokens.",
+		) {
+			@hfScalePicker()
+		}
+		// Parallel review.
+		<div class="hf-at hf-fig" { styleAttr(hfOnLine(hfBox{330, 2195, 400}, hfBox{116, o[2] + 590, 196}, hfReviewTop))... } data-hf-scene data-hf-loop>
+			@hfStackSVG(hfReviewScene.Stack)
+			for _, r := range hfReviewScene.Readers {
+				<p class="hf-reader" { styleAttr("top:" + r.Top)... }>
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7l5 5-5 5M12.5 17H19"></path></svg>
+					<span { r.Reading.attrs("hf-reading")... } aria-hidden="true">Reading { r.ID }</span>
+					<span { r.Done.attrs(hfVerdictClass(r.OK))... }>{ r.Verdict }</span>
+				</p>
+			}
+		</div>
+		@hfText(
+			hfAt(hfBox{860, 1960, 500}, hfBox{20, o[2] + 105, 320}),
+			"Review keeps up with your agents.",
+			"Point a reviewer agent at each review, so each one reads a small change instead of the full diff. A fix to R2 takes one push, and R3 and R4 keep their approvals.",
+		)
+		// The policy.
+		@hfText(
+			hfAt(hfBox{48, 2560, 500}, hfBox{20, o[3] + 105, 320}),
+			"You decide what lands.",
+			"Let a docs fix land on its checks, and hold billing code for a person. The server holds your agents to it.",
+		)
+		<div class="hf-at hf-policy" { styleAttr(hfAt(hfBox{740, 2478, 652}, hfBox{16, o[3] + 292, 358}))... }>
+			<p>.gitstack/policy.star</p>
+			@hfPolicyCode()
+		</div>
+		<div class="hf-at hf-fig hf-quiet" { styleAttr(hfOnLine(hfBox{420, hfRunFork + 322, 290}, hfBox{96, f + 186, 146}, hfStackTop))... } data-hf-scene>
+			@hfStackSVG(hfPolicyLands)
+		</div>
+		<p class="hf-at hf-way hf-way-left" { styleAttr(hfAt(hfBox{40, hfRunFork + 255, 215}, hfBox{11, f + 232, 170}))... }><code>docs/setup.md</code><b>Lands on its own</b></p>
+		<div class="hf-at hf-fig" { styleAttr(hfOnLine(hfBox{1020, hfRunFork + 322, 290}, hfBox{294, f + 186, 146}, hfStackTop))... } data-hf-scene>
+			@hfStackSVG(hfPolicyWaits)
+		</div>
+		<p class="hf-at hf-way" { styleAttr(hfAt(hfBox{1186, hfRunFork + 255, 215}, hfBox{209, f + 232, 170}))... }><code>billing/store.go</code><b>Waits for a person</b></p>
+		// Auto-revert.
+		<div class="hf-at hf-fig hf-quiet" { styleAttr(hfOnLine(hfBox{1040, 3895, 360}, hfBox{180, o[4] + 566, 206}, hfStackTop))... } data-hf-scene>
+			@hfStackSVG(hfRevert)
+		</div>
+		@hfText(
+			hfAt(hfBox{48, 3680, 520}, hfBox{20, o[4] + 105, 322}),
+			"A bad change backs itself out.",
+			"With auto-merge on, a stack lands as soon as it meets your policy. If its tests then fail on main, GitStack runs them again, and if they fail twice it reverts the land for you.",
+		) {
+			<pre class="hf-cmd">{ "check(" }<i>"tests"</i>{ ", by = " }<i>"ci"</i>{ ",\n      on_fail = " }<i>"revert"</i>{ ")" }</pre>
+		}
+		// GitHub.
+		<div class="hf-at hf-fig" { styleAttr(hfAt(hfBox{150, 4391.56, 680}, hfBox{25, o[5] + 383.28, 340}))... } data-hf-loop>
+			@hfSync()
+		</div>
+		<p class="hf-at hf-lane" { styleAttr(hfAt(hfBox{520, 4535, 190}, hfBox{180, o[5] + 440, 140}))... }>Landed commits</p>
+		<p class="hf-at hf-lane hf-lane-back" { styleAttr(hfAt(hfBox{326, 4655, 200}, hfBox{112, o[5] + 548, 104}))... }>Pull requests, comments, checks</p>
+		@hfText(
+			hfAt(hfBox{900, 4440, 460}, hfBox{20, o[5] + 105, 320}),
+			"GitHub stays in sync.",
+			"Import a repo and try it on one branch. Every commit that lands is copied to GitHub, and teammates can keep opening pull requests there.",
+		)
+	</section>
+}
+
+func hfVerdictClass(ok bool) string {
+	if ok {
+		return "hf-verdict"
+	}
+	return "hf-verdict hf-verdict-bad"
+}
+
+// hfFloor is the repo as a floor of files with agents over it.
+templ hfFloor() {
+	{{ side := hfTilePitch * hfFiles }}
+	<svg class="hf-svg" viewBox="-230 -190 460 330" aria-hidden="true" focusable="false">
+		<ellipse class="hf-glow" cx="0" cy="0" rx="330" ry="180"></ellipse>
+		@hfSlabShape(hfSlab{Kind: "n", Half: hfHalf, Corner: hfCorner, Thick: 12})
+		<g transform={ hfFloorMatrix }>
+			<g transform={ fmt.Sprintf("translate(%s %s)", hfRound(-side/2), hfRound(-side/2)) }>
+				<rect width={ hfRound(side) } height={ hfRound(side) } fill="url(#hf-tiles)"></rect>
+			</g>
+		</g>
+		for _, a := range hfAgents {
+			<g class={ a.class() }>
+				<g { a.Move.attrs("")... }>
+					<g class="hf-file" transform={ hfFloorMatrix }>
+						for _, p := range a.Files {
+							<rect x={ hfRound(p.X) } y={ hfRound(p.Y) } width={ hfRound(hfTileSize) } height={ hfRound(hfTileSize) } rx="1.7"></rect>
+						}
+					</g>
+					<path fill="url(#hf-beam)" d={ a.beam() }></path>
+					if a.big() {
+						<g transform={ fmt.Sprintf("translate(%s %s) scale(.82)", hfRound(a.X), hfRound(a.Y-a.Lift)) }>
+							<circle class="hf-bot" r="11"></circle>
+							<path class="hf-bot-face" d="M-4.6 -3.6l3.6 3.6-3.6 3.6M1 4h4.4"></path>
+						</g>
+					} else {
+						<circle class="hf-dot" cx={ hfRound(a.X) } cy={ hfRound(a.Y - a.Lift) } r="4"></circle>
+					}
+				</g>
+			</g>
+		}
+	</svg>
+}
+
+// hfScalePicker changes how many agents are on the floor and what they
+// download (home-factory.js).
+templ hfScalePicker() {
+	{{ shown := hfScales[hfScaleShown] }}
+	<div class="hf-scale">
+		<div class="hf-seg" role="group" aria-label="How many agents">
+			for i, s := range hfScales {
+				<button
+					type="button"
+					aria-pressed={ strconv.FormatBool(i == hfScaleShown) }
+					data-hf-agents={ strconv.Itoa(s.Agents) }
+					data-files={ homeThousands(s.Files) }
+					data-cloned={ homeThousands(s.Cloned) }
+				>{ strconv.Itoa(s.Agents) }</button>
+			}
+			<span data-hf-agents-word>agents</span>
+		</div>
+		<dl aria-live="polite">
+			<div class="hf-tally-files">
+				<dt>Files downloaded</dt>
+				<dd data-hf-files>{ homeThousands(shown.Files) }</dd>
+			</div>
+			<div class="hf-tally-cloned">
+				<dt>With a clone each</dt>
+				<dd data-hf-cloned>{ homeThousands(shown.Cloned) }</dd>
+			</div>
+		</dl>
+	</div>
+}
+
+// hfPolicyCode is a sample policy. Its line breaks and indents are string
+// expressions, since templ folds whitespace in text.
+templ hfPolicyCode() {
+	<pre>
+		{ "AGENTS_BYPASS = " }<b>False</b>{ "\n\n" }<b>def</b>{ " review(r):\n    reqs = [\n        check(" }<i>"tests"</i>{ ", by = " }<i>"ci"</i>{ "),\n        check(" }<i>"review"</i>{ ", by = " }<i>"reviewer"</i>{ ",\n              per = " }<i>"review"</i>{ "),\n    ]\n    " }<b>if</b>{ " r.touches(" }<i>"billing/**"</i>{ "):\n        reqs.append(lgtms(1, by = HUMANS))\n    " }<b>return</b>{ " reqs" }
+	</pre>
+}
+
+// hfSync is main in two places, with landed commits going out to GitHub
+// and pull requests, comments and checks coming back.
+templ hfSync() {
+	<svg class="hf-svg hf-sync" viewBox="-230 -220 1043 681" aria-hidden="true" focusable="false">
+		<ellipse class="hf-glow" cx="291.5" cy="145.5" rx="560" ry="330"></ellipse>
+		<g class="hf-road">
+			<path d={ hfSyncOut }></path>
+			<path d="M371 175l27 2-15-22"></path>
+		</g>
+		<g class="hf-road hf-road-back">
+			<path d={ hfSyncBack }></path>
+			<path d="M161 90l-27-2 15 22"></path>
+		</g>
+		@hfMainCopy("g", "GitStack", "hf-sync-land")
+		@hfBubble("hf-sync-reply")
+		<g transform="translate(583 291)">
+			@hfMainCopy("n", "GitHub", "hf-sync-copy")
+			@hfBubble("hf-sync-comment")
+		</g>
+		<circle class="hf-light hf-light-out" r="9"></circle>
+		<circle class="hf-light hf-light-back" r="9"></circle>
+	</svg>
+}
+
+templ hfMainCopy(kind, name, newest string) {
+	@hfUse("hf-plate-" + kind)
+	<text class={ "hf-name", "hf-name-big", templ.KV("hf-name-dim", kind == "n") } transform={ hfLeftSide } x="34" y="29">{ name }</text>
+	<g transform="translate(0 -44)">
+		@hfUse("hf-plate-" + kind)
+	</g>
+	<g transform="translate(0 -88)">
+		<g class={ newest }>
+			@hfUse("hf-plate-g")
+		</g>
+	</g>
+}
+
+templ hfBubble(class string) {
+	<g transform="translate(0 -118)">
+		<g class={ "hf-bubble", class }>
+			<path d="M-34 -58h68a10 10 0 0 1 10 10v34a10 10 0 0 1-10 10h-44l-20 18v-18h-4a10 10 0 0 1-10-10v-34a10 10 0 0 1 10-10z"></path>
+			<path class="hf-bubble-text" d="M-24 -39H24M-24 -24H8"></path>
+		</g>
+	</g>
+}
+
+// ── Pricing ─────────────────────────────────────────────────────────────
+
+// hfPricing is a stepper for how many people work on private repos, with
+// main branching to the plan that covers them. home-factory.js moves it;
+// data-hf-plan picks the lit plan, and the caps and prices it needs are on
+// the section.
+templ hfPricing(p hfPrice) {
+	{{ n := min(hfPeopleShown, p.ProMax) }}
+	<section
+		id="pricing"
+		class="hf-pricing"
+		aria-labelledby="hf-pricing-h"
+		data-hf-plan={ strconv.Itoa(p.plan(n)) }
+		data-hf-people={ strconv.Itoa(n) }
+		data-least={ strconv.Itoa(p.least()) }
+		data-free-up-to={ strconv.Itoa(p.freeUpTo()) }
+		data-pro-max={ strconv.Itoa(p.ProMax) }
+		data-monthly={ strconv.Itoa(hfProMonthly) }
+		data-annual={ strconv.Itoa(hfProAnnual) }
+	>
+		<div class="hf-mid">
+			<h2 id="hf-pricing-h">Open source control.</h2>
+			<p>
+				The server is AGPL-3.0 and the <code>gs</code> CLI is Apache-2.0, so you can run it yourself for free. On gitstack.sh you pay only for the people on your private repos.
+				<a href={ templ.SafeURL(siteSourceURL) } hx-boost="false">Read the code</a>
+			</p>
+		</div>
+		<div class="hf-stepper" role="group" aria-label="People on private repos">
+			<button type="button" data-hf-step="-1" aria-label="One person fewer">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M4 12h16"></path></svg>
+			</button>
+			<p aria-live="polite" data-hf-people-label>{ p.people(n) }</p>
+			<button type="button" data-hf-step="1" aria-label="One person more">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>
+			</button>
+		</div>
+		<div class="hf-plans">
+			<div class="hf-plates" data-hf-scene>
+				for i := range hfPlans {
+					@hfLines("hf-track", false, []hfLine{hfPlanBranch(i)})
+				}
+				@hfLines("hf-track", false, []hfLine{hfPlanTrunk})
+				<div class="hf-plan-lines">
+					for i := range hfPlans {
+						@hfLines("hf-lit hf-branch"+strconv.Itoa(i), true, []hfLine{hfPlanBranch(i)})
+					}
+					@hfLines("hf-lit", true, []hfLine{hfPlanTrunk})
+				</div>
+				for _, plan := range hfPlans {
+					@hfPlanPlate(plan, n, p.plan(n))
+				}
+			</div>
+			<div class="hf-cards">
+				<div class="hf-card hf-card0">
+					<h3>Free</h3>
+					<div class="hf-price">$0</div>
+					<p>{ p.freeCovers() }</p>
+					<a class="hf-btn hf-btn-quiet" href={ templ.SafeURL(siteSignupHref(ctx)) } hx-boost="false" data-ph-capture-attribute-cta="signup_pricing" data-ph-capture-attribute-home="factory">Start free</a>
+				</div>
+				<div class="hf-card hf-card1">
+					<h3>Pro</h3>
+					<div class="hf-price">${ strconv.Itoa(hfProMonthly) }</div>
+					<p data-hf-pro-cost>{ p.proCost(n) }</p>
+					<a class="hf-btn hf-btn-quiet" href={ templ.SafeURL(siteSignupHref(ctx)) } hx-boost="false" data-ph-capture-attribute-cta="signup_pricing_pro" data-ph-capture-attribute-home="factory">Get Pro</a>
+				</div>
+				<div class="hf-card hf-card2">
+					<h3>Enterprise</h3>
+					<div class="hf-price hf-price-words">Let's talk</div>
+					<p>More than { strconv.Itoa(p.ProMax) } people on private repos.</p>
+					<a class="hf-btn hf-btn-quiet" href="mailto:dev@alethi.dev?subject=GitStack%20Enterprise" hx-boost="false">Email us</a>
+				</div>
+			</div>
+		</div>
+	</section>
+}
+
+// hfPlanPlate is a plan's plate with its seats; the first n are taken when
+// it is the plan shown.
+templ hfPlanPlate(p hfPlan, n, shown int) {
+	<div class={ "hf-at", "hf-fig", "hf-plan" + strconv.Itoa(p.I) } { styleAttr(p.At)... } data-hf-plate={ strconv.Itoa(p.I) }>
+		<svg class="hf-svg" viewBox={ p.ViewBox } aria-hidden="true" focusable="false">
+			<ellipse class="hf-glow" cx="0" cy="0" rx={ num(3 * p.Half) } ry={ num(2 * p.Half) }></ellipse>
+			@hfSlabShape(p.slab("n"))
+			<g class="hf-plan-on">
+				@hfSlabShape(p.slab("b"))
+			</g>
+			for _, s := range p.Seats {
+				<path class="hf-seat" d={ s.Tile }></path>
+			}
+			for _, s := range p.Seats {
+				if s.Person > 0 {
+					<g class={ "hf-person", templ.KV("is-in", p.I == shown && s.Person <= n) } data-hf-person={ strconv.Itoa(s.Person) }>
+						<path class="hf-seat-taken" d={ s.Tile }></path>
+						<path fill="url(#hf-beam)" d={ s.beam() }></path>
+						<g transform={ fmt.Sprintf("translate(%s %s)", hfRound(s.At.X), hfRound(s.At.Y-36)) }>
+							<circle class="hf-bot" r="16"></circle>
+							<circle fill="#fff" cy="-4" r="4.6"></circle>
+							<path fill="#fff" d="M-8.4 8.6a8.4 7.4 0 0 1 16.8 0z"></path>
+						</g>
+					</g>
+				}
+			}
+		</svg>
+	</div>
+}
+
+// ── Questions ───────────────────────────────────────────────────────────
+
+templ hfQuestions() {
+	<section id="questions" class="hf-faq" aria-labelledby="hf-faq-h">
+		<div class="hf-mid">
+			<h2 id="hf-faq-h">Questions</h2>
+			<p>Ask us anything else in <a href={ templ.SafeURL(DiscordInviteURL) } hx-boost="false">Discord</a>.</p>
+		</div>
+		<div class="hf-qs">
+			<i class="hf-qs-line" aria-hidden="true"></i>
+			@hfQuestion("Why not GitHub's stacked pull requests?", true) {
+				On GitHub, each pull request in a stack has its own branch, so a fix low in the stack force-pushes every branch above it. A GitStack stack is one branch, so your agent and your team have only that one to keep up to date.
+			}
+			@hfQuestion("Which agents can I use?", false) {
+				Any agent that can run a shell command. They run on your machines with your model keys. GitStack holds the repo, the reviews and the policy.
+			}
+			@hfQuestion("How do my agents learn it?", false) {
+				Run <code>gs skill install ~/.claude/skills/</code> once. Your agent then opens each review with <code>gs review create</code>, reads feedback with <code>gs review comments r2</code> and updates the stack with <code>gs push</code>.
+			}
+			@hfQuestion("Do I have to leave GitHub?", false) {
+				You can keep your GitHub repo, which stays linked as a mirror. GitStack holds the main copy, issues and comments move both ways, and pull requests and CI results come in from GitHub.
+			}
+			@hfQuestion("Can I self-host it, or leave later?", false) {
+				You can <a href="/docs/self-hosting">run the server on your own machine</a> with Docker Compose, and it has no plan limits. Your repo is plain Git either way, so you can clone it and leave whenever you want.
+			}
+		</div>
+	</section>
+}
+
+// hfQuestion is one question on the line; opening it closes the others
+// (they share a name).
+templ hfQuestion(q string, open bool) {
+	<details name="hf-questions" open?={ open }>
+		<summary>
+			<svg class="hf-knot" viewBox="-118 -62 236 146" aria-hidden="true" focusable="false">
+				<g transform="scale(.5)">
+					@hfSlabShape(hfSlab{Kind: "n", Half: hfHalf, Corner: hfCorner, Thick: 30})
+					<g class="hf-knot-on">
+						<ellipse class="hf-glow" cx="0" cy="10" rx="420" ry="250"></ellipse>
+						@hfSlabShape(hfSlab{Kind: "b", Half: hfHalf, Corner: hfCorner, Thick: 30})
+					</g>
+				</g>
+			</svg>
+			<span>{ q }</span>
+			<svg class="hf-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>
+		</summary>
+		<p>
+			{ children... }
+		</p>
+	</details>
+}
+
+// ── End ─────────────────────────────────────────────────────────────────
+
+// hfEnd is the hero's actions again, with the install command. #access
+// stays for older links to the old waitlist section.
+templ hfEnd() {
+	<section id="try" class="hf-end" aria-labelledby="hf-end-h">
+		<span id="access" aria-hidden="true"></span>
+		@hfLines("hf-lit", true, hfEndLines)
+		<div class="hf-fig hf-quiet hf-end-stack">
+			@hfStackSVG(hfLanded)
+		</div>
+		<h2 id="hf-end-h">Try it on your next issue.</h2>
+		<button type="button" class="hf-install" aria-label="Copy the install command" data-hf-copy={ homeInstallCmd } data-ph-capture-attribute-cta="copy_install_cta" data-ph-capture-attribute-home="factory">
+			<code>{ homeInstallCmd }</code>
+			<svg class="hf-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h11v11H9zM5 15H4V4h11v1"></path></svg>
+			<svg class="hf-copied" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5 10 18 20 6.5"></path></svg>
+		</button>
+		<span class="hf-sr" role="status" data-hf-copy-status></span>
+		@hfActions("cta")
+	</section>
+}

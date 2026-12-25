@@ -302,7 +302,7 @@ func RegisterRoutes(r chi.Router, opts Options) error {
 		"settings.js", "codebrowse.js", "admin-nav.js",
 		"admin-lists.js", "admin-server.js", "history.js", "stacks.js", "debug-info.js",
 		"server-error.js", "vendor/htmx.min.js", "theme.js", "site.js",
-		"changelog.js", "home.js", "site.css", "site-docs.js",
+		"changelog.js", "home.js", "home-factory.js", "site.css", "site-docs.js",
 		"dashboard-cards.js", "dashboard-fit.js", "dashboard-live.js",
 		"import-github.js", "pinned.js", "login.js", "subscribe.js", "passkeys.js", "login-link.js",
 		"recovery-codes.js", "issues.js", "review-reviewers.js",
