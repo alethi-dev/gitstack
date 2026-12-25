@@ -37,7 +37,7 @@ func TestDocsPage(t *testing.T) {
 		`meta[property="article:section"][content="Reference"]`,
 		`meta[property="article:author"][content="GitStack"]`,
 		`meta[property="article:published_time"][content="2026-07-17"]`,
-		`meta[property="article:tag"][content="autostack"], meta[property="article:tag"][content="reviews"]`,
+		`meta[property="article:tag"][content="reviews"]`,
 		`.site-nav-section.is-active[href="/docs/getting-started"]`,
 		`[data-site-search-open]`,
 		`[data-site-focus-toggle].sd-focus-btn:not([disabled])`,
@@ -384,9 +384,9 @@ func TestSiteSearchIndex(t *testing.T) {
 	if !ok || records[intro].Hash != "" || !strings.HasPrefix(records[intro].Body, "Getting Started\nGitStack keeps") {
 		t.Errorf("getting-started intro = %+v", records[intro])
 	}
-	sec, ok := byID["docs/reviews::gs-autostack"]
-	if !ok || records[sec].SectionTitle != "gs autostack" || records[sec].PageTitle != "Reviews" || records[sec].Source != "docs" {
-		t.Errorf("gs autostack section = %+v", records[sec])
+	sec, ok := byID["docs/reviews::gs-review-list"]
+	if !ok || records[sec].SectionTitle != "gs review list" || records[sec].PageTitle != "Reviews" || records[sec].Source != "docs" {
+		t.Errorf("gs review list section = %+v", records[sec])
 	}
 	if _, ok := byID["blog/introducing-gitstack::what-gitstack-is"]; !ok {
 		t.Error("no blog section records")

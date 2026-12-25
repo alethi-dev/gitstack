@@ -258,7 +258,6 @@
     "gs-review-rebase",
     "gs-review-abandon",
     "gs-review-list",
-    "gs-autostack",
     "where-to-go-next"
   ],
   "marketing/content/docs/15-feedback-and-approvals.md": [
@@ -288,7 +287,6 @@
     "the-gitstack-directory",
     "gitstackbranch-reviewsjson",
     "gitstacklast-branch",
-    "gitstackautostack-fixesjson",
     "repository-access",
     "gitstackpolicytoml",
     "retired-keys",

@@ -197,9 +197,9 @@ command again.
 
 Hooks run once, for the commit you make or amend. The commits gs replays or
 builds itself never run hooks: the reviews above a mid-stack commit or amend,
-`gs sync`, `--continue` after a conflict, `gs revert`, `gs autostack`, splits,
-folds, reorders and lands. `gs repo commit` runs no hooks either, since it
-works without a local repo. When `gs commit` opens your editor for the message
+`gs sync`, `--continue` after a conflict, `gs revert`, splits, folds, reorders
+and lands. `gs repo commit` runs no hooks either, since it works without a
+local repo. When `gs commit` opens your editor for the message
 (no `-m`), the editor opens before the hooks run.
 
 ## gs pick

@@ -40,8 +40,8 @@ func TestSiteSearchIndex_Kinds(t *testing.T) {
 		t.Errorf("blog section date = %q; want 2026-07-29", records[i].Date)
 	}
 	// Docs rows show no date, so docs records carry none.
-	if i, ok := byID["docs/reviews::gs-autostack"]; !ok {
-		t.Error("no record for the gs autostack docs section")
+	if i, ok := byID["docs/reviews::gs-review-list"]; !ok {
+		t.Error("no record for the gs review list docs section")
 	} else if records[i].Date != "" {
 		t.Errorf("docs section date = %q; want none", records[i].Date)
 	}

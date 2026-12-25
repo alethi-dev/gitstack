@@ -40,12 +40,12 @@ const hit = (over: Partial<SearchHit>): SearchHit => ({
 describe("site search", () => {
   const index = buildIndex(MiniSearch, [
     rec({
-      id: "docs/reviews::gs-autostack",
+      id: "docs/reviews::gs-review-fold",
       path: "docs/reviews",
-      hash: "gs-autostack",
+      hash: "gs-review-fold",
       pageTitle: "Reviews",
-      sectionTitle: "gs autostack",
-      body: "Decompose the current branch into reviews.",
+      sectionTitle: "gs review fold",
+      body: "Join two adjacent reviews into one.",
     }),
     rec({
       id: "docs/reviews::gs-review-split",
@@ -53,7 +53,7 @@ describe("site search", () => {
       hash: "gs-review-split",
       pageTitle: "Reviews",
       sectionTitle: "gs review split",
-      body: "Split a review in two; autostack can redo it.",
+      body: "Split a review in two; fold can redo it.",
     }),
     rec({
       id: "blog/intro::intro",
@@ -64,11 +64,11 @@ describe("site search", () => {
       date: "2026-07-29",
     }),
     rec({
-      id: "changelog::autostack-redo",
+      id: "changelog::fold-redo",
       path: "changelog",
-      hash: "autostack-redo",
-      pageTitle: "gs autostack can redo a carve",
-      body: "Pass --reset to start over.",
+      hash: "fold-redo",
+      pageTitle: "gs review fold can redo a carve",
+      body: "Pass two adjacent reviews.",
       source: "changelog",
       date: "2026-10-01",
       gsVersion: "0.7.0",
@@ -76,12 +76,12 @@ describe("site search", () => {
   ]);
 
   it("ranks a section title hit first and links to its heading", () => {
-    const hits = index.search("autostack");
-    expect(hits.map((h) => h.hash)).toEqual(["gs-autostack", "autostack-redo", "gs-review-split"]);
+    const hits = index.search("fold");
+    expect(hits.map((h) => h.hash)).toEqual(["gs-review-fold", "fold-redo", "gs-review-split"]);
     expect(hits[0]).toMatchObject({
       path: "docs/reviews",
       pageTitle: "Reviews",
-      sectionTitle: "gs autostack",
+      sectionTitle: "gs review fold",
       source: "docs",
     });
   });
@@ -166,7 +166,7 @@ describe("site search", () => {
   it("carries a changelog entry's date and release", () => {
     expect(index.search("redo")[0]).toMatchObject({
       source: "changelog",
-      hash: "autostack-redo",
+      hash: "fold-redo",
       date: "2026-10-01",
       gsVersion: "0.7.0",
     });
@@ -196,8 +196,8 @@ describe("site search", () => {
   });
 
   it("links a hit to its heading and labels its date or release", () => {
-    expect(hitURL(hit({ path: "docs/reviews", hash: "gs-autostack" }))).toBe(
-      "/docs/reviews#gs-autostack",
+    expect(hitURL(hit({ path: "docs/reviews", hash: "gs-review-fold" }))).toBe(
+      "/docs/reviews#gs-review-fold",
     );
     expect(hitURL(hit({ path: "blog/intro" }))).toBe("/blog/intro");
     const now = new Date(2026, 9, 4);

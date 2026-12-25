@@ -162,8 +162,8 @@ thread belongs to. The ids accumulate across every commit and amend (including a
 rebase conflict you resume with `--continue`) and drain on the next `gs push`. The push
 prints one outcome line per id, `resolved thread <id>` on success and
 `warning: thread <id> was not resolved: <reason>` when the server rejects it, so trust those
-lines rather than re-checking the thread list. Pushes made on your behalf by `gs sync` or
-autostack print the same lines.
+lines rather than re-checking the thread list. Pushes made on your behalf by `gs sync` print
+the same lines.
 
 > [!tip] `--resolves` avoids the reopen trap
 >

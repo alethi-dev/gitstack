@@ -1,6 +1,6 @@
 ---
 title: Reviews
-description: Carve, split, fold, reorder, and rebase the reviews that make up a stack, and decompose a branch automatically with autostack.
+description: Carve, split, fold, reorder, and rebase the reviews that make up a stack.
 section: reference
 date: 2026-07-17
 tags: [reviews, stacks, cli]
@@ -13,8 +13,7 @@ A branch holds a stack of reviews, and each review is a contiguous slice of
 commits. The `gs review` subtree is how you shape that stack after the commits
 exist: carve a range into a review, split one in two, fold two into one, reorder
 them, or rebase them onto a new base. This page covers the shape-changing verbs
-plus the read-only inspectors (`show`, `diff`, `for`, `list`) and
-`gs autostack`, which builds the whole stack for you.
+plus the read-only inspectors (`show`, `diff`, `for`, `list`).
 
 Every command below accepts `--repo <name>` (default: inferred from the origin
 remote) and the shared output flags (`--plain`, `--json`, `--no-color`,
@@ -483,43 +482,6 @@ gs review list [options]
 gs review list --mine --status open
 gs review list --branch add-billing --all
 ```
-
-## gs autostack
-
-Decompose the current branch into a clean stack of reviews in one command.
-Autostack proposes a split, validates it against the repo's build, test, and
-format commands, applies fixes across a few rounds, then carves and pushes the
-reviews.
-
-```bash
-gs autostack [options]
-```
-
-| Flag | Description |
-| --- | --- |
-| `--reset` | Abandon the branch's existing reviews and re-autostack a pushed branch. |
-
-Autostack needs a clean working tree. It rewrites the branch in place to lay
-out the new stack, then pushes the branch, creates the reviews, and pushes the
-manifest. If the split flagged any open questions, they are posted as comments
-on the reviews. When it finishes it prints the branch, the review ids, and the
-count of flagged questions.
-
-If the branch already has reviews, autostack refuses so it does not clobber
-existing work. Re-run with `--reset` to abandon those reviews and rebuild the
-stack from scratch.
-
-```bash
-gs autostack
-gs autostack --reset
-```
-
-> [!warn] Autostack rewrites the branch
->
-> Because it lays out a new commit sequence, autostack rewrites the branch in
-> place (a force-push on `--reset`). It saves the previous tip at
-> `refs/autostack/backup/<branch>` so you can recover if something goes wrong
-> mid-run.
 
 ## Where to go next
 

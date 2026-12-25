@@ -84,11 +84,11 @@ and `signals` may change between pages.
   every review created while the stack still has an open review joins it.
   The id does not change as the stack lands (landing the bottom review
   keeps it), and a branch name reused after its stack closed starts a new
-  stack with a new id. Abandoning every review and carving again (`gs
-  autostack --reset`) also starts a new stack. Nothing about a stack is
-  stored; the id is read back from the review records' timestamps, which
-  makes it stable for native reviews. A PR-synced review whose GitHub pull
-  request is reopened can change it.
+  stack with a new id. Abandoning every review and carving again also
+  starts a new stack. Nothing about a stack is stored; the id is read back
+  from the review records' timestamps, which makes it stable for native
+  reviews. A PR-synced review whose GitHub pull request is reopened can
+  change it.
 - `stack.url` is the stack's page in the web UI, the branch page, under
   the server's public URL (a bare path on a server with none configured).
   It shows the stack the branch holds now, so for a closed stack it may

@@ -52,7 +52,6 @@ that line on its next manifest write, and `gs add` force-stages
 | `pending-resolves.json` | Thread resolves accumulated from `--resolves` flags, sent with the next push.                                                                                                                                                                       |
 | `push-rejected.json`    | The last rejected push. Drives the recovery banner in `gs status` and the `gs sync` hint.                                                                                                                                                           |
 | `last-branch`           | The branch HEAD was on before a detached checkout (`gs checkout rN`). `gs top`, `gs push`, `gs commit`, and `gs sync` use it to find the stack while detached; `gs sync` checks that branch out to rebase it, then returns HEAD to the same review. |
-| `autostack-fixes.json`  | Autostack pipeline record: the findings its review gate flagged and the diff its auto-fixes introduced.                                                                                                                                             |
 
 The sidecars are how one `gs` invocation hands state to the next. Do not
 edit or delete them by hand. A wrong manifest silently corrupts the stack,

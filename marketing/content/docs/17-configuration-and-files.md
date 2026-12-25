@@ -187,15 +187,13 @@ that ignore the whole directory.
 > pushed verbatim, so a manual edit either gets clobbered or desynchronizes
 > your local view from the server.
 
-The directory holds the manifest, a couple of navigation and autostack
-sidecars, and a set of short-lived files that carry state from one command to
-the next:
+The directory holds the manifest, a navigation sidecar, and a set of
+short-lived files that carry state from one command to the next:
 
 | File | Written by | Read by |
 | --- | --- | --- |
 | `branch-reviews.json` | most review verbs | everything that needs the stack shape |
 | `last-branch` | `gs checkout` when it detaches | `gs checkout` on the way back |
-| `autostack-fixes.json` | `gs autostack` | inspection after a gated autostack run |
 | `pending-force.json` | `gs commit` / `gs amend` after a non-fast-forward rewrite | `gs push` (then cleared) |
 | `pending-resolves.json` | commits carrying `--resolves` | `gs push` (then cleared) |
 | `push-rejected.json` | `gs push` on a rejected push | reconciliation gates (then cleared) |
@@ -239,20 +237,6 @@ A one-line file naming the branch you were on. `gs checkout r5` detaches HEAD at
 a review's tip so you can inspect it; before detaching, gs records your branch
 here. Switching back to a real branch clears the file. That is how gs knows
 which branch to return you to after you finish looking at a detached review.
-
-## .gitstack/autostack-fixes.json
-
-A sidecar written by `gs autostack` when its gate applies auto-fixes on top of
-your reorganized work. It records what the gate flagged and the exact diff the
-fixes introduced, kept separate from "your work, reorganized" so you can review
-the machine's changes on their own.
-
-```json
-{
-  "flags": [ /* findings the gate raised */ ],
-  "gate_delta": "diff --git a/... (unified diff of the auto-fixes)"
-}
-```
 
 ## Repository access
 
