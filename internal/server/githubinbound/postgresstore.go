@@ -12,19 +12,19 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/db"
 )
 
-type SQLiteStore struct {
+type PostgresStore struct {
 	q  *db.Queries // reads (read pool)
 	qw *db.Queries // writes (write pool)
 }
 
-// NewSQLiteStore binds one handle for both reads and writes.
-func NewSQLiteStore(sqlDB *sql.DB) *SQLiteStore {
-	return NewSQLiteStoreRW(sqlDB, sqlDB)
+// NewPostgresStore binds one handle for both reads and writes.
+func NewPostgresStore(sqlDB *sql.DB) *PostgresStore {
+	return NewPostgresStoreRW(sqlDB, sqlDB)
 }
 
-// NewSQLiteStoreRW splits reads onto readDB and writes onto writeDB.
-func NewSQLiteStoreRW(readDB, writeDB *sql.DB) *SQLiteStore {
-	return &SQLiteStore{q: db.New(readDB), qw: db.New(writeDB)}
+// NewPostgresStoreRW splits reads onto readDB and writes onto writeDB.
+func NewPostgresStoreRW(readDB, writeDB *sql.DB) *PostgresStore {
+	return &PostgresStore{q: db.New(readDB), qw: db.New(writeDB)}
 }
 
 func marshalLabels(labels []string) string {
@@ -89,7 +89,7 @@ func boolToInt(b bool) int64 {
 	return 0
 }
 
-func (s *SQLiteStore) UpsertIssue(ctx context.Context, in Issue) error {
+func (s *PostgresStore) UpsertIssue(ctx context.Context, in Issue) error {
 	return s.qw.UpsertGitHubIssue(ctx, db.UpsertGitHubIssueParams{
 		Namespace: in.Namespace, Name: in.Name, Number: int64(in.Number),
 		GitHubID: in.GitHubID, Title: in.Title, Body: in.Body, State: in.State,
@@ -119,7 +119,7 @@ func mapIssues(rows []db.GhIssue) []Issue {
 	return out
 }
 
-func (s *SQLiteStore) ListIssues(ctx context.Context, ns, name string, q IssueQuery) ([]Issue, error) {
+func (s *PostgresStore) ListIssues(ctx context.Context, ns, name string, q IssueQuery) ([]Issue, error) {
 	p := db.ListGitHubIssuesParams{
 		Namespace: ns, Name: name, State: q.State, Title: q.Title, Number: int64(q.Number), Label: q.Label, Author: q.Author,
 		OnlyNumbers: q.OnlyNumbers, Numbers: issueNumberList(q.Numbers), RowOffset: int64(max(q.Offset, 0)),
@@ -134,7 +134,7 @@ func (s *SQLiteStore) ListIssues(ctx context.Context, ns, name string, q IssueQu
 	return mapIssues(rows), nil
 }
 
-func (s *SQLiteStore) CountIssues(ctx context.Context, ns, name string, q IssueQuery) (IssueCounts, error) {
+func (s *PostgresStore) CountIssues(ctx context.Context, ns, name string, q IssueQuery) (IssueCounts, error) {
 	rows, err := s.q.CountGitHubIssuesByState(ctx, db.CountGitHubIssuesByStateParams{
 		Namespace: ns, Name: name, Title: q.Title, Number: int64(q.Number), Label: q.Label, Author: q.Author,
 		OnlyNumbers: q.OnlyNumbers, Numbers: issueNumberList(q.Numbers),
@@ -163,7 +163,7 @@ func issueNumberList(numbers []int) db.TextList {
 	return out
 }
 
-func (s *SQLiteStore) GetIssue(ctx context.Context, ns, name string, number int) (Issue, bool, error) {
+func (s *PostgresStore) GetIssue(ctx context.Context, ns, name string, number int) (Issue, bool, error) {
 	row, err := s.q.GetGitHubIssue(ctx, db.GetGitHubIssueParams{Namespace: ns, Name: name, Number: int64(number)})
 	if errors.Is(err, sql.ErrNoRows) {
 		return Issue{}, false, nil
@@ -176,7 +176,7 @@ func (s *SQLiteStore) GetIssue(ctx context.Context, ns, name string, number int)
 
 // ListIssueLabels is the labels on the repo's issues, one per name, each
 // with its color.
-func (s *SQLiteStore) ListIssueLabels(ctx context.Context, ns, name string) ([]Label, error) {
+func (s *PostgresStore) ListIssueLabels(ctx context.Context, ns, name string) ([]Label, error) {
 	rows, err := s.q.ListGitHubIssueLabels(ctx, db.ListGitHubIssueLabelsParams{Namespace: ns, Name: name})
 	if err != nil {
 		return nil, err
@@ -190,11 +190,11 @@ func (s *SQLiteStore) ListIssueLabels(ctx context.Context, ns, name string) ([]L
 
 // IssueLabelsMissingColor reports whether an issue of the repo still holds
 // a label stored before label colors were kept (LabelColorFiller).
-func (s *SQLiteStore) IssueLabelsMissingColor(ctx context.Context, ns, name string) (bool, error) {
+func (s *PostgresStore) IssueLabelsMissingColor(ctx context.Context, ns, name string) (bool, error) {
 	return s.q.GitHubIssueLabelsMissingColor(ctx, db.GitHubIssueLabelsMissingColorParams{Namespace: ns, Name: name})
 }
 
-func (s *SQLiteStore) MaxIssueUpdatedAt(ctx context.Context, ns, name string) (string, error) {
+func (s *PostgresStore) MaxIssueUpdatedAt(ctx context.Context, ns, name string) (string, error) {
 	v, err := s.q.MaxGitHubIssueUpdatedAt(ctx, db.MaxGitHubIssueUpdatedAtParams{Namespace: ns, Name: name})
 	if err != nil {
 		return "", err
@@ -212,7 +212,7 @@ func (s *SQLiteStore) MaxIssueUpdatedAt(ctx context.Context, ns, name string) (s
 	}
 }
 
-func (s *SQLiteStore) UpsertComment(ctx context.Context, in IssueComment) error {
+func (s *PostgresStore) UpsertComment(ctx context.Context, in IssueComment) error {
 	origin := in.Origin
 	if origin == "" {
 		origin = "github"
@@ -235,7 +235,7 @@ func commentFromRow(r db.GhIssueComment) IssueComment {
 	}
 }
 
-func (s *SQLiteStore) ListComments(ctx context.Context, ns, name string, number int) ([]IssueComment, error) {
+func (s *PostgresStore) ListComments(ctx context.Context, ns, name string, number int) ([]IssueComment, error) {
 	rows, err := s.q.ListGitHubIssueComments(ctx, db.ListGitHubIssueCommentsParams{Namespace: ns, Name: name, IssueNumber: int64(number)})
 	if err != nil {
 		return nil, err
@@ -247,7 +247,7 @@ func (s *SQLiteStore) ListComments(ctx context.Context, ns, name string, number 
 	return out, nil
 }
 
-func (s *SQLiteStore) UpsertCheck(ctx context.Context, in Check) error {
+func (s *PostgresStore) UpsertCheck(ctx context.Context, in Check) error {
 	kind := in.Kind
 	if kind == "" {
 		kind = "check_run"
@@ -264,7 +264,7 @@ func (s *SQLiteStore) UpsertCheck(ctx context.Context, in Check) error {
 // keepNames (the set GitHub currently reports). It clears orphans the
 // upsert-by-(commit,check_name) path can never overwrite: a check whose job was
 // renamed or removed. An empty keepNames is a no-op, never a mass delete.
-func (s *SQLiteStore) PruneChecksNotIn(ctx context.Context, ns, name, commitSHA string, keepNames []string) error {
+func (s *PostgresStore) PruneChecksNotIn(ctx context.Context, ns, name, commitSHA string, keepNames []string) error {
 	if len(keepNames) == 0 {
 		return nil
 	}
@@ -273,7 +273,7 @@ func (s *SQLiteStore) PruneChecksNotIn(ctx context.Context, ns, name, commitSHA 
 	})
 }
 
-func (s *SQLiteStore) GetCheck(ctx context.Context, ns, name, commitSHA, checkName string) (Check, bool, error) {
+func (s *PostgresStore) GetCheck(ctx context.Context, ns, name, commitSHA, checkName string) (Check, bool, error) {
 	row, err := s.q.GetGitHubCheck(ctx, db.GetGitHubCheckParams{
 		Namespace: ns, Name: name, CommitSHA: commitSHA, CheckName: checkName,
 	})
@@ -295,7 +295,7 @@ func checkFromRow(r db.GhCheck) Check {
 	}
 }
 
-func (s *SQLiteStore) ChecksForCommits(ctx context.Context, ns, name string, shas []string) (map[string][]Check, error) {
+func (s *PostgresStore) ChecksForCommits(ctx context.Context, ns, name string, shas []string) (map[string][]Check, error) {
 	out := map[string][]Check{}
 	if len(shas) == 0 {
 		return out, nil
@@ -311,7 +311,7 @@ func (s *SQLiteStore) ChecksForCommits(ctx context.Context, ns, name string, sha
 	return out, nil
 }
 
-func (s *SQLiteStore) UpsertPullRequest(ctx context.Context, in PullRequest) error {
+func (s *PostgresStore) UpsertPullRequest(ctx context.Context, in PullRequest) error {
 	return s.qw.UpsertGitHubPullRequest(ctx, db.UpsertGitHubPullRequestParams{
 		Namespace: in.Namespace, Name: in.Name, Number: int64(in.Number), GitHubID: in.GitHubID,
 		Title: in.Title, Body: in.Body, State: in.State, Merged: boolToInt(in.Merged), Draft: boolToInt(in.Draft),
@@ -324,7 +324,7 @@ func (s *SQLiteStore) UpsertPullRequest(ctx context.Context, in PullRequest) err
 	})
 }
 
-func (s *SQLiteStore) SetPullRequestRequestedReviewers(ctx context.Context, ns, name string, number int, reviewers []PRReviewer, updatedAt string) (bool, error) {
+func (s *PostgresStore) SetPullRequestRequestedReviewers(ctx context.Context, ns, name string, number int, reviewers []PRReviewer, updatedAt string) (bool, error) {
 	n, err := s.qw.SetGitHubPullRequestRequestedReviewers(ctx, db.SetGitHubPullRequestRequestedReviewersParams{
 		RequestedReviewers: marshalPRReviewers(reviewers),
 		Namespace:          ns, Name: name, Number: int64(number), UpdatedAt: updatedAt,
@@ -376,7 +376,7 @@ func mapPullRequests(rows []db.GhPullRequest) []PullRequest {
 	return out
 }
 
-func (s *SQLiteStore) ListPullRequests(ctx context.Context, ns, name, state string) ([]PullRequest, error) {
+func (s *PostgresStore) ListPullRequests(ctx context.Context, ns, name, state string) ([]PullRequest, error) {
 	if state == "" {
 		rows, err := s.q.ListGitHubPullRequests(ctx, db.ListGitHubPullRequestsParams{Namespace: ns, Name: name})
 		if err != nil {
@@ -391,7 +391,7 @@ func (s *SQLiteStore) ListPullRequests(ctx context.Context, ns, name, state stri
 	return mapPullRequests(rows), nil
 }
 
-func (s *SQLiteStore) GetPullRequest(ctx context.Context, ns, name string, number int) (PullRequest, bool, error) {
+func (s *PostgresStore) GetPullRequest(ctx context.Context, ns, name string, number int) (PullRequest, bool, error) {
 	row, err := s.q.GetGitHubPullRequest(ctx, db.GetGitHubPullRequestParams{Namespace: ns, Name: name, Number: int64(number)})
 	if errors.Is(err, sql.ErrNoRows) {
 		return PullRequest{}, false, nil
@@ -402,7 +402,7 @@ func (s *SQLiteStore) GetPullRequest(ctx context.Context, ns, name string, numbe
 	return pullRequestFromRow(row), true, nil
 }
 
-func (s *SQLiteStore) GetPullRequestByReviewID(ctx context.Context, ns, name, reviewID string) (PullRequest, bool, error) {
+func (s *PostgresStore) GetPullRequestByReviewID(ctx context.Context, ns, name, reviewID string) (PullRequest, bool, error) {
 	row, err := s.q.GetGitHubPullRequestByReviewID(ctx, db.GetGitHubPullRequestByReviewIDParams{Namespace: ns, Name: name, ReviewID: reviewID})
 	if errors.Is(err, sql.ErrNoRows) {
 		return PullRequest{}, false, nil
@@ -413,13 +413,13 @@ func (s *SQLiteStore) GetPullRequestByReviewID(ctx context.Context, ns, name, re
 	return pullRequestFromRow(row), true, nil
 }
 
-func (s *SQLiteStore) SetPullRequestReviewID(ctx context.Context, ns, name string, number int, reviewID string) error {
+func (s *PostgresStore) SetPullRequestReviewID(ctx context.Context, ns, name string, number int, reviewID string) error {
 	return s.qw.SetGitHubPullRequestReviewID(ctx, db.SetGitHubPullRequestReviewIDParams{
 		ReviewID: reviewID, Namespace: ns, Name: name, Number: int64(number),
 	})
 }
 
-func (s *SQLiteStore) MaxPullRequestUpdatedAt(ctx context.Context, ns, name string) (string, error) {
+func (s *PostgresStore) MaxPullRequestUpdatedAt(ctx context.Context, ns, name string) (string, error) {
 	v, err := s.q.MaxGitHubPullRequestUpdatedAt(ctx, db.MaxGitHubPullRequestUpdatedAtParams{Namespace: ns, Name: name})
 	if err != nil {
 		return "", err
@@ -437,7 +437,7 @@ func (s *SQLiteStore) MaxPullRequestUpdatedAt(ctx context.Context, ns, name stri
 	}
 }
 
-func (s *SQLiteStore) UpsertPRReview(ctx context.Context, in PRReview) error {
+func (s *PostgresStore) UpsertPRReview(ctx context.Context, in PRReview) error {
 	return s.qw.UpsertGitHubPRReview(ctx, db.UpsertGitHubPRReviewParams{
 		Namespace: in.Namespace, Name: in.Name, GitHubID: in.GitHubID, PRNumber: int64(in.PRNumber),
 		State: in.State, Body: in.Body, AuthorLogin: in.AuthorLogin, AuthorAvatarURL: in.AuthorAvatarURL,
@@ -457,7 +457,7 @@ func prReviewFromRow(r db.GhPrReview) PRReview {
 
 // PRQueueActivity implements Reader with the one ListPRQueueActivity query.
 // A viewer with neither a GitHub id nor a login matches no reviews.
-func (s *SQLiteStore) PRQueueActivity(ctx context.Context, ns, name string, viewerID int64, viewerLogin string) ([]PRQueueActivity, error) {
+func (s *PostgresStore) PRQueueActivity(ctx context.Context, ns, name string, viewerID int64, viewerLogin string) ([]PRQueueActivity, error) {
 	rows, err := s.q.ListPRQueueActivity(ctx, db.ListPRQueueActivityParams{
 		ViewerID: viewerID, ViewerLogin: viewerLogin, Namespace: ns, Name: name,
 	})
@@ -482,7 +482,7 @@ func (s *SQLiteStore) PRQueueActivity(ctx context.Context, ns, name string, view
 	return out, nil
 }
 
-func (s *SQLiteStore) ListPRReviews(ctx context.Context, ns, name string, number int) ([]PRReview, error) {
+func (s *PostgresStore) ListPRReviews(ctx context.Context, ns, name string, number int) ([]PRReview, error) {
 	rows, err := s.q.ListGitHubPRReviews(ctx, db.ListGitHubPRReviewsParams{Namespace: ns, Name: name, PRNumber: int64(number)})
 	if err != nil {
 		return nil, err
@@ -494,7 +494,7 @@ func (s *SQLiteStore) ListPRReviews(ctx context.Context, ns, name string, number
 	return out, nil
 }
 
-func (s *SQLiteStore) UpsertPRReviewComment(ctx context.Context, in PRReviewComment) error {
+func (s *PostgresStore) UpsertPRReviewComment(ctx context.Context, in PRReviewComment) error {
 	origin := in.Origin
 	if origin == "" {
 		origin = "github"
@@ -520,7 +520,7 @@ func prReviewCommentFromRow(r db.GhPrReviewComment) PRReviewComment {
 	}
 }
 
-func (s *SQLiteStore) ListPRReviewComments(ctx context.Context, ns, name string, number int) ([]PRReviewComment, error) {
+func (s *PostgresStore) ListPRReviewComments(ctx context.Context, ns, name string, number int) ([]PRReviewComment, error) {
 	rows, err := s.q.ListGitHubPRReviewComments(ctx, db.ListGitHubPRReviewCommentsParams{Namespace: ns, Name: name, PRNumber: int64(number)})
 	if err != nil {
 		return nil, err
@@ -533,4 +533,4 @@ func (s *SQLiteStore) ListPRReviewComments(ctx context.Context, ns, name string,
 }
 
 // compile-time interface check
-var _ Store = (*SQLiteStore)(nil)
+var _ Store = (*PostgresStore)(nil)

@@ -27,7 +27,7 @@ func (u *User) ActiveAdmin() bool {
 }
 
 // SetAccess applies c to the user. See the Store docstring.
-func (s *SQLiteStore) SetAccess(ctx context.Context, uid string, c AccessChange) (*User, error) {
+func (s *PostgresStore) SetAccess(ctx context.Context, uid string, c AccessChange) (*User, error) {
 	var out *User
 	err := db.Tx(ctx, s.sqlDB, func(q *db.Queries) error {
 		// A retried transaction runs this again: start from no answer.

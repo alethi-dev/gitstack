@@ -18,7 +18,7 @@ import (
 func TestRemoveIdentityRaceKeepsLastMethod(t *testing.T) {
 	ctx := context.Background()
 	read, write := dbtest.OpenRW(t)
-	us := users.NewSQLiteStoreRW(read, write)
+	us := users.NewPostgresStoreRW(read, write)
 	for i := range 20 {
 		u, err := us.Create(ctx, users.NewGitHubUser(users.GitHubProfile{ID: int64(500 + i), Login: fmt.Sprintf("racer%d", i)}, "", ""))
 		if err != nil {
@@ -53,7 +53,7 @@ func TestRemoveIdentityRaceKeepsLastMethod(t *testing.T) {
 func TestRemoveIdentityRaceKeepsAWorkingMethod(t *testing.T) {
 	ctx := context.Background()
 	read, write := dbtest.OpenRW(t)
-	us := users.NewSQLiteStoreRW(read, write)
+	us := users.NewPostgresStoreRW(read, write)
 	works := func(id users.Identity) bool {
 		return id.Method == users.MethodGitHub || id.Provider == "gitstack.example"
 	}
@@ -99,7 +99,7 @@ func TestRemoveIdentityRaceKeepsAWorkingMethod(t *testing.T) {
 func TestCreateRaceSameHandle(t *testing.T) {
 	ctx := context.Background()
 	read, write := dbtest.OpenRW(t)
-	us := users.NewSQLiteStoreRW(read, write)
+	us := users.NewPostgresStoreRW(read, write)
 	for i := range 20 {
 		handle := fmt.Sprintf("same%d", i)
 		var errs [2]error
@@ -127,7 +127,7 @@ func TestCreateRaceSameHandle(t *testing.T) {
 func TestCreateRaceConnect(t *testing.T) {
 	ctx := context.Background()
 	read, write := dbtest.OpenRW(t)
-	us := users.NewSQLiteStoreRW(read, write)
+	us := users.NewPostgresStoreRW(read, write)
 	for i := range 20 {
 		holder, err := us.Create(ctx, users.NewUser{Handle: fmt.Sprintf("holder%d", i), Identity: users.Identity{
 			Method: users.MethodPasskey, Provider: "gitstack.example", Subject: fmt.Sprintf("cred-h%d", i)}})
@@ -166,7 +166,7 @@ func TestCreateRaceConnect(t *testing.T) {
 func TestSetAccessRaceKeepsAnAdmin(t *testing.T) {
 	ctx := context.Background()
 	read, write := dbtest.OpenRW(t)
-	us := users.NewSQLiteStoreRW(read, write)
+	us := users.NewPostgresStoreRW(read, write)
 	no := false
 	for i := range 20 {
 		var pair [2]string

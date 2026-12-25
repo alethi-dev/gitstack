@@ -30,8 +30,8 @@ func (s *Server) handleAdminDemoReseed(w http.ResponseWriter, r *http.Request) {
 	// records for EVERY branch along with the directory, so user pushes to
 	// other branches of an old demo repo leave no stale entries behind.
 	deps := demoseed.Deps{
-		Users:   users.NewSQLiteStore(s.sqlDB),
-		Repos:   registry.NewSQLiteStore(s.sqlDB),
+		Users:   users.NewPostgresStore(s.sqlDB),
+		Repos:   registry.NewPostgresStore(s.sqlDB),
 		DB:      s.sqlDB,
 		Git:     s.lifecycle,
 		Reviews: s.reviewWrites,

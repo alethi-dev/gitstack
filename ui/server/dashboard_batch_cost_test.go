@@ -45,7 +45,7 @@ type dashboardBatchEnv struct {
 func newDashboardBatchEnv(t *testing.T, prefix string, k, members int) *dashboardBatchEnv {
 	t.Helper()
 	router, _, opts := testutil.NewTestServerWithDB(t, func(o *server.Options, db *sql.DB) {
-		o.Issues = githubinbound.NewSQLiteStore(db)
+		o.Issues = githubinbound.NewPostgresStore(db)
 		// The repo table's base branch checks, and the lands behind the
 		// tips with none, are read too.
 		o.Checks = checks.NewStore(db)

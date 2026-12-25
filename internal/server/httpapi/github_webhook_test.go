@@ -32,11 +32,11 @@ func webhookSign(secret, body string) string {
 	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
 }
 
-// newWebhookTestServer builds a fully wired server on a shared SQLite database
-// so that the githubinbound.SQLiteStore (which has FK references to repos) and
-// the registry.SQLiteStore live in the same file. Returns the *Server,
-// *httptest.Server, *githubinbound.SQLiteStore, and the sqlDB for further setup.
-func newWebhookTestServer(t *testing.T) (*Server, *httptest.Server, *githubinbound.SQLiteStore, *sql.DB) {
+// newWebhookTestServer builds a fully wired server on one shared database
+// so that the githubinbound.PostgresStore (which has FK references to repos)
+// sees the registry.PostgresStore's rows. Returns the *Server,
+// *httptest.Server, *githubinbound.PostgresStore, and the sqlDB for further setup.
+func newWebhookTestServer(t *testing.T) (*Server, *httptest.Server, *githubinbound.PostgresStore, *sql.DB) {
 	t.Helper()
 	dir := repocachetest.Root(t)
 	sqlDB := dbtest.Open(t)
@@ -44,12 +44,12 @@ func newWebhookTestServer(t *testing.T) (*Server, *httptest.Server, *githubinbou
 	// Seed the "acme" namespace owner.
 	aUID, _ := ulid.New()
 	acme := users.User{ULID: aUID, Handle: "acme", DisplayName: "Acme Corp", CreatedAt: time.Now().UTC().Format(time.RFC3339)}
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	if err := us.Add(context.Background(), acme); err != nil {
 		t.Fatal(err)
 	}
 
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	cfg := &config.Config{Listen: "127.0.0.1:0", RepoRoot: dir}
 	sess := sessions.NewStore(nil)
 	ds := seedDevicesForUsers(t, []users.User{acme}, sqlDB)
@@ -59,7 +59,7 @@ func newWebhookTestServer(t *testing.T) (*Server, *httptest.Server, *githubinbou
 	}
 
 	// The inbound store must share the same database so FK (repos) resolves.
-	store := githubinbound.NewSQLiteStore(sqlDB)
+	store := githubinbound.NewPostgresStore(sqlDB)
 
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
@@ -69,7 +69,7 @@ func newWebhookTestServer(t *testing.T) (*Server, *httptest.Server, *githubinbou
 // TestGitHubWebhookInboundPipeline is an end-to-end proof of the inbound
 // GitHub webhook pipeline:
 //
-//  1. A valid-signed issues/opened payload lands in the SQLite projection.
+//  1. A valid-signed issues/opened payload lands in the projection.
 //  2. A bad-signed payload is rejected 401 and does NOT write to the store.
 //  3. (Bonus) A valid-signed check_run payload lands in the projection.
 func TestGitHubWebhookInboundPipeline(t *testing.T) {

@@ -72,8 +72,8 @@ func TestGitHubAppInstallCallbackIgnoresUnlistedInstallationID(t *testing.T) {
 	srv, ts := newServerWithUsersAndRepos(t, []users.User{aliceWithGitHubToken(t)}, nil)
 	provider := &redirectInstallProvider{installs: []githubapp.UserInstallation{{ID: 7, Account: "alice"}}}
 	srv.WithGitHubApp(provider, githubapp.NewPendingStore(timeNow), nil)
-	ons := registry.NewOrgNamespaceSQLiteStore(srv.sqlDB)
-	oms := registry.NewOrgMemberSQLiteStore(srv.sqlDB)
+	ons := registry.NewOrgNamespacePostgresStore(srv.sqlDB)
+	oms := registry.NewOrgMemberPostgresStore(srv.sqlDB)
 	if err := ons.Add(context.Background(), registry.OrgNamespace{Handle: "acme", GitHubOwner: "acme", InstallationID: 42, CreatedAt: "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -184,8 +184,8 @@ func TestGitHubAppInstallCallbackAddsOnlyConfirmedOrgMembers(t *testing.T) {
 				members:  map[string]bool{"acme": tc.member},
 			}
 			srv.WithGitHubApp(provider, githubapp.NewPendingStore(timeNow), nil)
-			ons := registry.NewOrgNamespaceSQLiteStore(srv.sqlDB)
-			oms := registry.NewOrgMemberSQLiteStore(srv.sqlDB)
+			ons := registry.NewOrgNamespacePostgresStore(srv.sqlDB)
+			oms := registry.NewOrgMemberPostgresStore(srv.sqlDB)
 			if err := ons.Add(context.Background(), registry.OrgNamespace{Handle: "acme", GitHubOwner: "acme", InstallationID: 42, CreatedAt: "t"}); err != nil {
 				t.Fatal(err)
 			}

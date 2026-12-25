@@ -14,10 +14,10 @@ import (
 
 // fixture opens a migrated database holding the named repos in the alice
 // namespace and returns the pin store, the registry, and each repo's id.
-func fixture(t *testing.T, names ...string) (*pins.Store, *registry.SQLiteStore, map[string]string) {
+func fixture(t *testing.T, names ...string) (*pins.Store, *registry.PostgresStore, map[string]string) {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	ids := map[string]string{}
 	for _, name := range names {
 		id, err := registry.NewID()

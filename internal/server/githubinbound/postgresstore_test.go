@@ -28,7 +28,7 @@ func TestUpsertIssueAndList(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	seedRepo(t, db.New(sqlDB))
-	s := githubinbound.NewSQLiteStore(sqlDB)
+	s := githubinbound.NewPostgresStore(sqlDB)
 
 	in := githubinbound.Issue{
 		Namespace: "acme", Name: "site", Number: 7, GitHubID: 1001,
@@ -57,7 +57,7 @@ func TestIssueLabelsStoredAsNamesReadBack(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	seedRepo(t, db.New(sqlDB))
-	s := githubinbound.NewSQLiteStore(sqlDB)
+	s := githubinbound.NewPostgresStore(sqlDB)
 	if err := s.UpsertIssue(ctx, githubinbound.Issue{
 		Namespace: "acme", Name: "site", Number: 7, GitHubID: 1001, Title: "Bug", State: "open",
 		CreatedAt: "2026-06-13T01:00:00Z", UpdatedAt: "2026-06-13T01:00:00Z",
@@ -81,7 +81,7 @@ func TestGetCheckRoundTripAndAbsent(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	seedRepo(t, db.New(sqlDB))
-	s := githubinbound.NewSQLiteStore(sqlDB)
+	s := githubinbound.NewPostgresStore(sqlDB)
 
 	if _, found, err := s.GetCheck(ctx, "acme", "site", "deadbeef", "build"); err != nil || found {
 		t.Fatalf("GetCheck absent = (found %v, err %v); want (false, nil)", found, err)
@@ -112,7 +112,7 @@ func TestUpsertCheckNewestRunWins(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	seedRepo(t, db.New(sqlDB))
-	s := githubinbound.NewSQLiteStore(sqlDB)
+	s := githubinbound.NewPostgresStore(sqlDB)
 	run := func(id int64, status, conclusion, updated string) githubinbound.Check {
 		return githubinbound.Check{
 			Namespace: "acme", Name: "site", CommitSHA: "deadbeef", CheckName: "build",
@@ -161,7 +161,7 @@ func TestUpsertPullRequestAndList(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	seedRepo(t, db.New(sqlDB))
-	s := githubinbound.NewSQLiteStore(sqlDB)
+	s := githubinbound.NewPostgresStore(sqlDB)
 
 	in := githubinbound.PullRequest{
 		Namespace: "acme", Name: "site", Number: 12, GitHubID: 9001,
@@ -209,7 +209,7 @@ func TestPullRequestRequestedReviewersRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	seedRepo(t, db.New(sqlDB))
-	s := githubinbound.NewSQLiteStore(sqlDB)
+	s := githubinbound.NewPostgresStore(sqlDB)
 	octocat := githubinbound.PRReviewer{ID: 583231, Login: "octocat"}
 	hubot := githubinbound.PRReviewer{ID: 2, Login: "hubot"}
 
@@ -266,7 +266,7 @@ func TestUpsertIssueMonotonicGuard(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	seedRepo(t, db.New(sqlDB))
-	s := githubinbound.NewSQLiteStore(sqlDB)
+	s := githubinbound.NewPostgresStore(sqlDB)
 
 	newer := githubinbound.Issue{Namespace: "acme", Name: "site", Number: 7, Title: "Newer", State: "open", UpdatedAt: "2026-06-13T05:00:00Z"}
 	if err := s.UpsertIssue(ctx, newer); err != nil {
@@ -292,7 +292,7 @@ func TestListIssuesQuery(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	seedRepo(t, db.New(sqlDB))
-	s := githubinbound.NewSQLiteStore(sqlDB)
+	s := githubinbound.NewPostgresStore(sqlDB)
 	for _, in := range []githubinbound.Issue{
 		{Number: 1, Title: "Login drops the CSRF token", State: "open", Labels: []githubinbound.Label{{Name: "Bug", Color: "d73a4a"}}, UpdatedAt: "2026-06-13T01:00:00Z"},
 		{Number: 2, Title: "Document the webhook payload", State: "open", Labels: []githubinbound.Label{{Name: "docs"}}, UpdatedAt: "2026-06-13T02:00:00Z"},
@@ -355,7 +355,7 @@ func TestListIssueLabels(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	seedRepo(t, db.New(sqlDB))
-	s := githubinbound.NewSQLiteStore(sqlDB)
+	s := githubinbound.NewPostgresStore(sqlDB)
 	for _, in := range []githubinbound.Issue{
 		{Number: 1, GitHubID: 1, Labels: []githubinbound.Label{{Name: "bug", Color: "aaaaaa"}, {Name: "later"}}, UpdatedAt: "2026-06-01T00:00:00Z"},
 		{Number: 2, GitHubID: 2, Labels: []githubinbound.Label{{Name: "Bug", Color: "d73a4a"}}, UpdatedAt: "2026-06-02T00:00:00Z"},

@@ -58,7 +58,7 @@ var prHeadFiles = map[string]string{
 // It is idempotent: the gh-pr branch ref and the projection's review pointer
 // both make a second run a no-op (the materializer short-circuits when the head
 // is unchanged).
-func seedPullRequest(ctx context.Context, d Deps, ghStore *githubinbound.SQLiteStore, spec *repoSpec, repo gitserver.RepoID, baseSHA, headSHA string) error {
+func seedPullRequest(ctx context.Context, d Deps, ghStore *githubinbound.PostgresStore, spec *repoSpec, repo gitserver.RepoID, baseSHA, headSHA string) error {
 	fakeGHRepo := spec.GitHubRepo
 	// The PR head commit (base = demo main, so the synthetic review renders
 	// a real one-file diff) was written with the rest of the seed
@@ -160,7 +160,7 @@ func healPullRequest(ctx context.Context, d Deps, spec *repoSpec, repo gitserver
 	if !spec.PR || d.DB == nil || d.PullRequests == nil {
 		return nil
 	}
-	gh := githubinbound.NewSQLiteStore(d.DB)
+	gh := githubinbound.NewPostgresStore(d.DB)
 	pr, ok, err := gh.GetPullRequest(ctx, Namespace, Name, prNumber)
 	if err != nil {
 		return fmt.Errorf("heal pull request: %w", err)

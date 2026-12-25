@@ -95,7 +95,7 @@ func TestCountNamespaceRepos(t *testing.T) {
 
 func TestRepoQuotaExceeded(t *testing.T) {
 	t.Parallel()
-	reg := registry.NewSQLiteStore(dbtest.Open(t))
+	reg := registry.NewPostgresStore(dbtest.Open(t))
 	for i := range plans.For(plans.TierFree).MaxRepos {
 		if err := reg.Create(context.Background(), registry.Repo{ID: repotest.ID("alice", fmt.Sprintf("r%d", i)), Namespace: "alice", Name: fmt.Sprintf("r%d", i),
 			OwnerULID: "alice", CreatedAt: "t", Visibility: registry.VisibilityPrivate}); err != nil {
@@ -174,7 +174,7 @@ func TestRepoQuotaGatedByOrgPlan(t *testing.T) {
 	if err := q.InsertOrgNamespace(ctx, db.InsertOrgNamespaceParams{Handle: "acme", CreatedByULID: ulidAlice, CreatedAt: "t"}); err != nil {
 		t.Fatalf("InsertOrgNamespace: %v", err)
 	}
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	for i := range plans.For(plans.TierFree).MaxRepos {
 		if err := reg.Create(ctx, registry.Repo{ID: repotest.ID("acme", fmt.Sprintf("r%d", i)), Namespace: "acme", Name: fmt.Sprintf("r%d", i),
 			OwnerULID: ulidAlice, CreatedAt: "t", Visibility: registry.VisibilityPrivate}); err != nil {
@@ -213,7 +213,7 @@ func memberGateServer(t *testing.T, tier plans.Tier) *Server {
 		t.Fatalf("InsertUser: %v", err)
 	}
 	s := &Server{
-		repos:    registry.NewSQLiteStore(sqlDB),
+		repos:    registry.NewPostgresStore(sqlDB),
 		cfg:      &config.Config{Plans: config.PlanConfig{Enforce: true}},
 		plans:    plans.New(sqlDB),
 		resolver: billing.NewResolver(billing.NewStore(sqlDB), true),
@@ -318,7 +318,7 @@ func TestSeatQuotaExceeded_ProCapsAtTenMembers(t *testing.T) {
 // is off, matching every other plan gate's fail-open default.
 func TestNamespaceWritable_EnforcementOff(t *testing.T) {
 	t.Parallel()
-	reg := registry.NewSQLiteStore(dbtest.Open(t))
+	reg := registry.NewPostgresStore(dbtest.Open(t))
 	for i := range 50 {
 		if err := reg.Create(context.Background(), registry.Repo{ID: repotest.ID("alice", fmt.Sprintf("r%d", i)), Namespace: "alice", Name: fmt.Sprintf("r%d", i),
 			OwnerULID: "alice", CreatedAt: "t", Visibility: registry.VisibilityPrivate}); err != nil {
@@ -358,7 +358,7 @@ func TestNamespaceWritable_NilResolverFailsOpen(t *testing.T) {
 func TestNamespaceWritable_ResolverWired(t *testing.T) {
 	t.Parallel()
 	sqlDB := dbtest.Open(t)
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	for i := range plans.For(plans.TierFree).MaxRepos + 1 {
 		if err := reg.Create(context.Background(), registry.Repo{ID: repotest.ID("alice", fmt.Sprintf("r%d", i)), Namespace: "alice", Name: fmt.Sprintf("r%d", i),
 			OwnerULID: "alice", CreatedAt: "t", Visibility: registry.VisibilityPrivate}); err != nil {
@@ -398,7 +398,7 @@ func TestNamespaceWritable_ResolverWired(t *testing.T) {
 func TestSeatQuotaExceeded_CountByOrgErrorFailsClosed(t *testing.T) {
 	t.Parallel()
 	sqlDB := dbtest.Open(t)
-	oms := registry.NewOrgMemberSQLiteStore(sqlDB)
+	oms := registry.NewOrgMemberPostgresStore(sqlDB)
 	s := &Server{
 		cfg:        &config.Config{Plans: config.PlanConfig{Enforce: true}},
 		plans:      plans.New(sqlDB),

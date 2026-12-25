@@ -86,8 +86,8 @@ func TestRepoCreateUnknownNamespace(t *testing.T) {
 // per-request membership load sees the rows.
 func wireOrgNamespace(t *testing.T, srv *Server, handle string, memberULIDs ...string) {
 	t.Helper()
-	orgNS := registry.NewOrgNamespaceSQLiteStore(srv.sqlDB)
-	orgMembers := registry.NewOrgMemberSQLiteStore(srv.sqlDB)
+	orgNS := registry.NewOrgNamespacePostgresStore(srv.sqlDB)
+	orgMembers := registry.NewOrgMemberPostgresStore(srv.sqlDB)
 	if err := orgNS.Add(context.Background(), registry.OrgNamespace{Handle: handle, GitHubOwner: handle, CreatedAt: "t"}); err != nil {
 		t.Fatalf("add org: %v", err)
 	}
@@ -196,7 +196,7 @@ func TestRepoCreateOrgNamespaceWithoutOrgStore(t *testing.T) {
 func TestRepoCreateOrgNamespacesWithoutMembersStore(t *testing.T) {
 	t.Parallel()
 	srv, ts := newServerWithUsersAndRepos(t, []users.User{aliceUser()}, nil)
-	orgNS := registry.NewOrgNamespaceSQLiteStore(srv.sqlDB)
+	orgNS := registry.NewOrgNamespacePostgresStore(srv.sqlDB)
 	if err := orgNS.Add(context.Background(), registry.OrgNamespace{Handle: "acme", GitHubOwner: "acme", CreatedAt: "t"}); err != nil {
 		t.Fatalf("add org: %v", err)
 	}
@@ -563,8 +563,8 @@ func TestGitHubRepoImport_ReservedOrgLoginRejected(t *testing.T) {
 	}
 	srv.WithGitHubApp(provider, githubapp.NewPendingStore(timeNow), nil)
 	orgDB := dbtest.Open(t)
-	srv.WithOrgNamespaces(registry.NewOrgNamespaceSQLiteStore(orgDB))
-	srv.WithOrgMembers(registry.NewOrgMemberSQLiteStore(orgDB))
+	srv.WithOrgNamespaces(registry.NewOrgNamespacePostgresStore(orgDB))
+	srv.WithOrgMembers(registry.NewOrgMemberPostgresStore(orgDB))
 
 	res := doAuthPOST(t, ts, "/api/v1/repos/import/github",
 		`{"github_owner":"settings","github_repo":"upstream"}`, adminToken)

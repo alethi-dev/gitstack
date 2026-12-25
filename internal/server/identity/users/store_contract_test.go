@@ -11,7 +11,7 @@ import (
 
 // runStoreContract is the shared contract every Store impl must pass.
 // Call it from each impl's test file:
-// runStoreContract(t, func(t *testing.T) Store { return NewSQLiteStore(...) }).
+// runStoreContract(t, func(t *testing.T) Store { return NewPostgresStore(...) }).
 func runStoreContract(t *testing.T, newStore func(t *testing.T) Store) {
 	t.Helper()
 

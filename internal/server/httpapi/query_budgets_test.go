@@ -65,15 +65,15 @@ func newQueryCountFixture(t *testing.T, wiring lookupWiring) *queryCountFixture 
 	sqlDB := dbtest.Open(t)
 	alice, bob, eve, admin := aliceUser(), bobUser(), eveUser(), adminUser()
 	all := []users.User{alice, bob, eve, admin}
-	var us users.Store = users.NewSQLiteStore(sqlDB)
+	var us users.Store = users.NewPostgresStore(sqlDB)
 	for _, u := range all {
 		if err := us.Add(context.Background(), u); err != nil {
 			t.Fatal(err)
 		}
 	}
-	var reg registry.Store = registry.NewSQLiteStore(sqlDB)
-	var members registry.OrgMemberStore = registry.NewOrgMemberSQLiteStore(sqlDB)
-	var orgNS registry.OrgNamespaceStore = registry.NewOrgNamespaceSQLiteStore(sqlDB)
+	var reg registry.Store = registry.NewPostgresStore(sqlDB)
+	var members registry.OrgMemberStore = registry.NewOrgMemberPostgresStore(sqlDB)
+	var orgNS registry.OrgNamespaceStore = registry.NewOrgNamespacePostgresStore(sqlDB)
 	planStore := plans.New(sqlDB)
 	billingStore := billing.NewStore(sqlDB)
 	resolver := billing.NewResolver(billingStore, true)
@@ -105,7 +105,7 @@ func newQueryCountFixture(t *testing.T, wiring lookupWiring) *queryCountFixture 
 	srv.WithBillingResolver(resolver)
 	if err := uiserver.RegisterRoutes(srv.Router(), uiserver.Options{
 		Users: us, Repos: reg, RepoRoot: cfg.RepoRoot, Sessions: sess, Bus: bus, Devices: devs,
-		Feedback:                feedback.NewSQLiteStore(sqlDB),
+		Feedback:                feedback.NewPostgresStore(sqlDB),
 		OrgNamespaces:           orgNS,
 		OrgMembers:              members,
 		Plans:                   planStore,

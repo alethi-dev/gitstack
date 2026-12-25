@@ -139,9 +139,9 @@ func run(ctx context.Context) (Output, error) {
 		Repos:        reg.Store,
 		// Memoized per hook request (reqmemo) and kept across requests in
 		// the cache of app entities, as the repo store is.
-		Users: users.Memoized(users.Cached(users.NewSQLiteStoreRW(dbn.Read, dbn.DB), dbn.Cache)),
+		Users: users.Memoized(users.Cached(users.NewPostgresStoreRW(dbn.Read, dbn.DB), dbn.Cache)),
 		// An org member writes to the org's repos without a grant.
-		OrgMembers: registry.MemoizedOrgMembers(registry.CachedOrgMembers(registry.NewOrgMemberSQLiteStoreRW(dbn.Read, dbn.DB), dbn.Cache)),
+		OrgMembers: registry.MemoizedOrgMembers(registry.CachedOrgMembers(registry.NewOrgMemberPostgresStoreRW(dbn.Read, dbn.DB), dbn.Cache)),
 		// One read of the plan state a namespace; the hooks ignore the grace
 		// deadline it reads.
 		Resolver: billing.NewResolver(billingStore, false).WithTrials(billingStore, serverSettings.Store.PrivateTrialOn).Cached(dbn.Cache).Memoized(),

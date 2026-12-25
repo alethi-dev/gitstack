@@ -29,7 +29,7 @@ type Store struct {
 func New(sqlDB *sql.DB) *Store { return NewRW(sqlDB, sqlDB) }
 
 // NewRW splits reads onto readDB and writes onto writeDB, like the other
-// stores production builds over the read pool and the single writer.
+// stores production builds over the read and write pools.
 func NewRW(readDB, writeDB *sql.DB) *Store {
 	return &Store{q: db.New(readDB), qw: db.New(writeDB)}
 }

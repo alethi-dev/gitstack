@@ -142,15 +142,15 @@ func kitServer(t *testing.T) designkit.Fetch {
 	t.Cleanup(hs.Close)
 	git := local.New(opts.RepoRoot)
 	if err := demoseed.Seed(context.Background(), demoseed.Deps{
-		Users:   opts.Users.(*users.SQLiteStore),
-		Repos:   opts.Repos.(*registry.SQLiteStore),
+		Users:   opts.Users.(*users.PostgresStore),
+		Repos:   opts.Repos.(*registry.PostgresStore),
 		Git:     git,
 		Reviews: git,
 	}); err != nil {
 		t.Fatalf("demoseed.Seed: %v", err)
 	}
 	// Linked to GitHub, so the repo shows its issues and checks.
-	if err := opts.Repos.(*registry.SQLiteStore).SetGitHubLink(context.Background(), demoseed.Namespace, demoseed.Name, registry.GitHubLink{
+	if err := opts.Repos.(*registry.PostgresStore).SetGitHubLink(context.Background(), demoseed.Namespace, demoseed.Name, registry.GitHubLink{
 		Owner: "acme", Repo: "acme-pay", RepoID: 1, InstallationID: 1, MirrorEnabled: true,
 	}); err != nil {
 		t.Fatalf("SetGitHubLink: %v", err)

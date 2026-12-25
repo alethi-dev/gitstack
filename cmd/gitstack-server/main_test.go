@@ -473,9 +473,9 @@ func TestServeStartsWithAReservedNamespaceRepo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	registry.NewSQLiteStore(sqlDB).SeedForTest(registry.Repo{ID: repotest.ID("auth", "panel"), Namespace: "auth", Name: "panel",
+	registry.NewPostgresStore(sqlDB).SeedForTest(registry.Repo{ID: repotest.ID("auth", "panel"), Namespace: "auth", Name: "panel",
 		OwnerULID: "01HZAAAAAAAAAAAAAAAAAAAAAA", CreatedAt: "2026-05-22T00:00:00Z", Visibility: registry.VisibilityPublic})
-	if err := users.NewSQLiteStore(sqlDB).Add(t.Context(), users.User{ULID: "01HZBBBBBBBBBBBBBBBBBBBBBB", Handle: "hooks", CreatedAt: "2026-05-22T00:00:00Z"}); err != nil {
+	if err := users.NewPostgresStore(sqlDB).Add(t.Context(), users.User{ULID: "01HZBBBBBBBBBBBBBBBBBBBBBB", Handle: "hooks", CreatedAt: "2026-05-22T00:00:00Z"}); err != nil {
 		t.Fatal(err)
 	}
 	sqlDB.Close()

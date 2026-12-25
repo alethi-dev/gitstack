@@ -24,7 +24,7 @@ var updateGolden = flag.Bool("update", false, "rewrite testdata golden files")
 func fixtureDeps(t *testing.T, root string, fx reviewfixture.Repo) Deps {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	for ulid, handle := range map[string]string{
 		reviewfixture.Owner:    reviewfixture.OwnerHandle,
 		reviewfixture.Writer:   reviewfixture.WriterHandle,
@@ -34,7 +34,7 @@ func fixtureDeps(t *testing.T, root string, fx reviewfixture.Repo) Deps {
 			t.Fatal(err)
 		}
 	}
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	if err := rps.Create(context.Background(), fx.Rec); err != nil {
 		t.Fatal(err)
 	}

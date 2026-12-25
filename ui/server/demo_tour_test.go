@@ -14,7 +14,7 @@ import (
 	"github.com/alethi-dev/gitstack/ui/server/testutil"
 )
 
-func mustSeedDemo(t *testing.T, repoRoot string, us *users.SQLiteStore, rs *registry.SQLiteStore) {
+func mustSeedDemo(t *testing.T, repoRoot string, us *users.PostgresStore, rs *registry.PostgresStore) {
 	t.Helper()
 	gs := local.New(repoRoot)
 	if err := demoseed.Seed(context.Background(), demoseed.Deps{
@@ -35,7 +35,7 @@ func mustSeedDemo(t *testing.T, repoRoot string, us *users.SQLiteStore, rs *regi
 func TestDemoNamespaceHome_DashboardForAnon(t *testing.T) {
 	t.Parallel()
 	_, hs, opts := testutil.NewTestServer(t)
-	mustSeedDemo(t, opts.RepoRoot, opts.Users.(*users.SQLiteStore), opts.Repos.(*registry.SQLiteStore))
+	mustSeedDemo(t, opts.RepoRoot, opts.Users.(*users.PostgresStore), opts.Repos.(*registry.PostgresStore))
 
 	resp, body := getBody(t, http.DefaultClient, hs.URL+"/demo")
 	if resp.StatusCode != http.StatusOK {
@@ -145,7 +145,7 @@ func TestNamespaceHome_NonDemoNoPanelsForAnon(t *testing.T) {
 func TestDemoRepoHome_TourTargetsForAnon(t *testing.T) {
 	t.Parallel()
 	_, hs, opts := testutil.NewTestServer(t)
-	mustSeedDemo(t, opts.RepoRoot, opts.Users.(*users.SQLiteStore), opts.Repos.(*registry.SQLiteStore))
+	mustSeedDemo(t, opts.RepoRoot, opts.Users.(*users.PostgresStore), opts.Repos.(*registry.PostgresStore))
 
 	resp, body := getBody(t, http.DefaultClient, hs.URL+"/demo/acme-pay")
 	if resp.StatusCode != http.StatusOK {
@@ -169,7 +169,7 @@ func TestDemoRepoHome_TourTargetsForAnon(t *testing.T) {
 func TestDemoReviewPage_FakedActionsForAnon(t *testing.T) {
 	t.Parallel()
 	_, hs, opts := testutil.NewTestServer(t)
-	mustSeedDemo(t, opts.RepoRoot, opts.Users.(*users.SQLiteStore), opts.Repos.(*registry.SQLiteStore))
+	mustSeedDemo(t, opts.RepoRoot, opts.Users.(*users.PostgresStore), opts.Repos.(*registry.PostgresStore))
 
 	resp, body := getBody(t, http.DefaultClient, hs.URL+"/demo/acme-pay/reviews/R23/1")
 	if resp.StatusCode != http.StatusOK {

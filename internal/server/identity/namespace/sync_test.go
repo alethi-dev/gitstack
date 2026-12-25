@@ -8,19 +8,19 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 )
 
-// syncStores returns real SQLite org stores holding the "acme" org, linked
+// syncStores returns real org stores holding the "acme" org, linked
 // to GitHub App installation 42, with owner1 as its owner.
 func syncStores(t *testing.T) (registry.OrgNamespaceStore, registry.OrgMemberStore) {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	ons := registry.NewOrgNamespaceSQLiteStore(sqlDB)
+	ons := registry.NewOrgNamespacePostgresStore(sqlDB)
 	if err := ons.Add(context.Background(), registry.OrgNamespace{
 		Handle: "acme", GitHubOwner: "acme", InstallationID: 42,
 		CreatedByULID: "owner1", CreatedAt: "2026-07-10T00:00:00Z",
 	}); err != nil {
 		t.Fatalf("add org: %v", err)
 	}
-	oms := registry.NewOrgMemberSQLiteStore(sqlDB)
+	oms := registry.NewOrgMemberPostgresStore(sqlDB)
 	if err := oms.SeedOwner(context.Background(), "acme", "owner1", "2026-07-10T00:00:00Z"); err != nil {
 		t.Fatalf("seed owner: %v", err)
 	}

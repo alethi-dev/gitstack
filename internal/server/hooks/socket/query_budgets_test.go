@@ -88,7 +88,7 @@ func countPush(t *testing.T, wiring pushWiring) (pre, post, warmPre, warmPost in
 	}
 	memoized := wiring != pushPlain
 	f.rewire(func(d *pushPathDeps) {
-		d.orgMembers = registry.NewOrgMemberSQLiteStore(f.db)
+		d.orgMembers = registry.NewOrgMemberPostgresStore(f.db)
 		if wiring == pushCached {
 			cache := entitycachetest.Start(t, f.db)
 			d.repos, d.users, d.resolver = registry.Cached(d.repos, cache), users.Cached(d.users, cache), d.resolver.Cached(cache)

@@ -49,7 +49,7 @@ func TestReviewsRepair(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()
 	sqlDB := dbtest.Open(t)
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	if err := reg.Create(ctx, registry.Repo{ID: repotest.ID("acme", "web"), Namespace: "acme", Name: "web",
 		OwnerULID: "01HV0000000000000000000OWN", CreatedAt: "2026-10-20T00:00:00Z"}); err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func TestReviewsRepairUnderTheCore(t *testing.T) {
 	}
 
 	sqlDB := dbtest.Open(t)
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	repo := gitserver.RepoIDFor(repotest.ID("acme", "web"), "acme", "web")
 	if err := reg.Create(ctx, registry.Repo{ID: repo.ID, Namespace: "acme", Name: "web",
 		OwnerULID: "01HV0000000000000000000OWN", CreatedAt: "2026-11-08T00:00:00Z"}); err != nil {

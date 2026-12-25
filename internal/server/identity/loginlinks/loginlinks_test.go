@@ -19,7 +19,7 @@ const aliceULID = "01HZAAAAAAAAAAAAAAAAAAAAAA"
 func newStore(t *testing.T) *loginlinks.Store {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	if err := users.NewSQLiteStore(sqlDB).Add(context.Background(), users.User{ULID: aliceULID, Handle: "alice"}); err != nil {
+	if err := users.NewPostgresStore(sqlDB).Add(context.Background(), users.User{ULID: aliceULID, Handle: "alice"}); err != nil {
 		t.Fatalf("add user: %v", err)
 	}
 	return loginlinks.NewStore(sqlDB)

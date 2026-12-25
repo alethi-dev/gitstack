@@ -28,7 +28,7 @@ func init() {
 			}
 			// Memoized: a request reads each repo once (reqmemo), and
 			// requests share what the cache of app entities keeps.
-			return Output{Store: registry.Memoized(registry.Cached(registry.NewSQLiteStoreRW(dbn.Read, dbn.DB), dbn.Cache))}, nil
+			return Output{Store: registry.Memoized(registry.Cached(registry.NewPostgresStoreRW(dbn.Read, dbn.DB), dbn.Cache))}, nil
 		},
 	})
 }

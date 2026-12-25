@@ -54,7 +54,7 @@ func inviteCallbackInput(t *testing.T, mode string, red signup.InviteRedeemer, t
 	now := time.Date(2026, 7, 16, 12, 0, 0, 0, time.UTC)
 	ps := newPendingStoreAt(now)
 	ps.Put(context.Background(), "s", Pending{Next: "/", ExpiresAt: now.Add(10 * time.Minute)})
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	return CallbackInput{
 		Code: "c", State: "s",
 		States: ps,

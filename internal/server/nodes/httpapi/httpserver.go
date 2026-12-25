@@ -132,7 +132,7 @@ func run(ctx context.Context) (Output, error) {
 	// The user, org member and plan reads are memoized per request
 	// (reqmemo) and kept across requests in the cache of app entities, as
 	// the repo store's are (registrystore).
-	us := users.Memoized(users.Cached(users.NewSQLiteStoreRW(dbn.Read, dbn.DB), dbn.Cache))
+	us := users.Memoized(users.Cached(users.NewPostgresStoreRW(dbn.Read, dbn.DB), dbn.Cache))
 	// Bootstrap-admin sweep (GITSTACK_ADMIN_ACCOUNTS): promote already-
 	// existing users at boot; sign-in paths handle users created later.
 	rg.Gate.Boot("bootstrap admins", func(ctx context.Context) error {
@@ -152,8 +152,8 @@ func run(ctx context.Context) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	orgNS := registry.CachedOrgNamespaces(registry.NewOrgNamespaceSQLiteStoreRW(dbn.Read, dbn.DB), dbn.Cache)
-	orgMembers := registry.MemoizedOrgMembers(registry.CachedOrgMembers(registry.NewOrgMemberSQLiteStoreRW(dbn.Read, dbn.DB), dbn.Cache))
+	orgNS := registry.CachedOrgNamespaces(registry.NewOrgNamespacePostgresStoreRW(dbn.Read, dbn.DB), dbn.Cache)
+	orgMembers := registry.MemoizedOrgMembers(registry.CachedOrgMembers(registry.NewOrgMemberPostgresStoreRW(dbn.Read, dbn.DB), dbn.Cache))
 	ghApp, err := graft.Dep[githubappnode.Output](ctx)
 	if err != nil {
 		return Output{}, err
@@ -198,8 +198,8 @@ func run(ctx context.Context) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	ds := devices.NewSQLiteStoreRW(dbn.Read, dbn.DB)
-	fs := feedback.NewSQLiteStoreRW(dbn.Read, dbn.DB)
+	ds := devices.NewPostgresStoreRW(dbn.Read, dbn.DB)
+	fs := feedback.NewPostgresStoreRW(dbn.Read, dbn.DB)
 	sess := dbn.Sessions
 	sess.StartSweep(ctx, jb.Runner)
 	srv, err := httpapi.New(cfg.Config, cfg.Token, us, reg.Store, sess, ds, bus.Bus)

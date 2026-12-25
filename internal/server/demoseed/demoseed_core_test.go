@@ -29,8 +29,8 @@ func TestReseedUnderTheStorageCore(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	root := t.TempDir()
-	rs := registry.NewSQLiteStore(sqlDB)
-	d := gitDeps(root, demoseed.Deps{Users: users.NewSQLiteStore(sqlDB), Repos: rs, DB: sqlDB})
+	rs := registry.NewPostgresStore(sqlDB)
+	d := gitDeps(root, demoseed.Deps{Users: users.NewPostgresStore(sqlDB), Repos: rs, DB: sqlDB})
 
 	// stored checks every demo repo is in the truth alone, and returns
 	// their ids by name.
@@ -118,7 +118,7 @@ func TestReseedUnderTheStorageCore(t *testing.T) {
 	if len(lgtms[ids[0]]) != 1 || len(lgtms[ids[2]]) != 0 {
 		t.Errorf("LGTMs = %v; want the seeded conversations' (one on %s, none on %s)", lgtms, ids[0], ids[2])
 	}
-	if _, ok, err := githubinbound.NewSQLiteStore(sqlDB).GetPullRequest(ctx, demoseed.Namespace, demoseed.Name, 7); err != nil || !ok {
+	if _, ok, err := githubinbound.NewPostgresStore(sqlDB).GetPullRequest(ctx, demoseed.Namespace, demoseed.Name, 7); err != nil || !ok {
 		t.Fatalf("PR #7 missing after Reseed (ok=%v, err=%v)", ok, err)
 	}
 }

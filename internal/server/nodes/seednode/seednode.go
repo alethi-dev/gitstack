@@ -39,8 +39,8 @@ func seedIfEnabled(ctx context.Context, cfg config.Config, db *sql.DB, gs gitser
 		return nil
 	}
 	deps := demoseed.Deps{
-		Users:        users.NewSQLiteStore(db),
-		Repos:        registry.NewSQLiteStore(db),
+		Users:        users.NewPostgresStore(db),
+		Repos:        registry.NewPostgresStore(db),
 		DB:           db,
 		Git:          gs.Lifecycle,
 		Reviews:      gs.ReviewWrites,

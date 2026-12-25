@@ -26,7 +26,7 @@ func newGraceEnv(t *testing.T) *graceEnv {
 	t.Helper()
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	for _, u := range []users.User{
 		{ULID: "01J0000000000000000000PAY1", Handle: "payer", CreatedAt: "t"},
 		{ULID: "01J0000000000000000000WNR1", Handle: "owner", CreatedAt: "t"},
@@ -37,11 +37,11 @@ func newGraceEnv(t *testing.T) *graceEnv {
 			t.Fatal(err)
 		}
 	}
-	ons := registry.NewOrgNamespaceSQLiteStore(sqlDB)
+	ons := registry.NewOrgNamespacePostgresStore(sqlDB)
 	if err := ons.Add(ctx, registry.OrgNamespace{Handle: "acme", GitHubOwner: "acme", CreatedByULID: "01J0000000000000000000WNR1", CreatedAt: "t"}); err != nil {
 		t.Fatal(err)
 	}
-	oms := registry.NewOrgMemberSQLiteStore(sqlDB)
+	oms := registry.NewOrgMemberPostgresStore(sqlDB)
 	for _, m := range []registry.OrgMember{
 		{OrgHandle: "acme", UserULID: "01J0000000000000000000WNR1", Role: registry.OrgRoleOwner},
 		{OrgHandle: "acme", UserULID: "01J0000000000000000000ADM1", Role: registry.OrgRoleAdmin},

@@ -44,7 +44,7 @@ func mirrorStaleFixture(t *testing.T) (bare, tip string, rec *registry.Repo, rep
 	rec = &registry.Repo{ID: repotest.ID("dev", "repo"), Namespace: "dev", Name: "repo", OwnerULID: "01J000000000000000000000A0",
 		CreatedAt: "t", Visibility: registry.VisibilityPrivate,
 		GitHubLink: registry.GitHubLink{Owner: "dev", Repo: "upstream", InstallationID: 1, MirrorEnabled: true}}
-	repos = registry.NewSQLiteStore(dbtest.Open(t))
+	repos = registry.NewPostgresStore(dbtest.Open(t))
 	if err := repos.Create(context.Background(), *rec); err != nil {
 		t.Fatal(err)
 	}

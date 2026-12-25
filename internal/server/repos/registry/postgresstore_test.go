@@ -8,14 +8,14 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
 )
 
-func TestSQLiteStoreContract(t *testing.T) {
+func TestPostgresStoreContract(t *testing.T) {
 	runStoreContract(t, func(t *testing.T) Store {
-		return NewSQLiteStore(dbtest.Open(t))
+		return NewPostgresStore(dbtest.Open(t))
 	})
 }
 
 func TestByGitHubRepoID(t *testing.T) {
-	s := NewSQLiteStore(dbtest.Open(t))
+	s := NewPostgresStore(dbtest.Open(t))
 	rec := Repo{
 		ID:        repotest.ID("acme", "site"),
 		Namespace: "acme", Name: "site", OwnerULID: "01OWNER",
@@ -34,13 +34,13 @@ func TestByGitHubRepoID(t *testing.T) {
 	}
 }
 
-// TestSQLiteListByNamespaceSurfacesReadErrors is the reason the method
+// TestListByNamespaceSurfacesReadErrors is the reason the method
 // exists: List swallows read failures into an empty slice, which a deletion
 // safety gate would misread as "no repos". ListByNamespace must return the
 // error instead.
-func TestSQLiteListByNamespaceSurfacesReadErrors(t *testing.T) {
+func TestListByNamespaceSurfacesReadErrors(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	s := NewSQLiteStore(sqlDB)
+	s := NewPostgresStore(sqlDB)
 	if err := sqlDB.Close(); err != nil {
 		t.Fatal(err)
 	}

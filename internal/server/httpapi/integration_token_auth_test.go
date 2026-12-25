@@ -40,12 +40,12 @@ func newFetchTokenServer(t *testing.T) (ts *httptest.Server, demoToken, otherTok
 		}
 	}
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	uid, _ := ulid.New()
 	if err := us.Add(ctx, users.User{ULID: uid, Handle: "tester", CreatedAt: "2026-11-22T00:00:00Z"}); err != nil {
 		t.Fatal(err)
 	}
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	ints := integrations.NewStore(sqlDB, sqlDB, "server-secret")
 	tokens := map[string]string{}
 	for _, name := range []string{"demo", "other"} {
@@ -61,7 +61,7 @@ func newFetchTokenServer(t *testing.T) (ts *httptest.Server, demoToken, otherTok
 			t.Fatal(err)
 		}
 	}
-	ds := devices.NewSQLiteStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	devULID, _ := ulid.New()
 	if err := ds.Create(ctx, devices.Device{ULID: devULID, UserULID: uid, Name: "d", TokenHash: auth.HashToken("test-token"), CreatedAt: "2026-11-22T00:00:00Z"}); err != nil {
 		t.Fatal(err)

@@ -16,8 +16,8 @@ import (
 
 func TestMintDeviceTokenInsertsUserAndDevice(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	ds := devices.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 
 	tok, deviceULID, err := MintDeviceToken(context.Background(), us, ds, "joel", "test-cli", false)
 	if err != nil {
@@ -58,8 +58,8 @@ func TestMintDeviceTokenInsertsUserAndDevice(t *testing.T) {
 // agent mints an agent's token for the same user.
 func TestMintDeviceTokenMintsAnAgentToken(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	ds := devices.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 
 	tok, _, err := MintDeviceToken(context.Background(), us, ds, "joel", "joel-agent", true)
 	if err != nil {
@@ -73,8 +73,8 @@ func TestMintDeviceTokenMintsAnAgentToken(t *testing.T) {
 
 func TestMintDeviceTokenReusesExistingUser(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	ds := devices.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 
 	_, _, err := MintDeviceToken(context.Background(), us, ds, "joel", "first", false)
 	if err != nil {
@@ -104,8 +104,8 @@ func TestMintDeviceTokenReusesExistingUser(t *testing.T) {
 
 func TestMintDeviceTokenRejectsInvalidHandle(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	ds := devices.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 
 	if _, _, err := MintDeviceToken(context.Background(), us, ds, "Bad Handle!", "x", false); err == nil {
 		t.Errorf("invalid handle: nil error; want failure")
@@ -117,8 +117,8 @@ func TestMintDeviceTokenRejectsInvalidHandle(t *testing.T) {
 
 func TestMintDeviceTokenRejectsEmptyDeviceName(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	ds := devices.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	if _, _, err := MintDeviceToken(context.Background(), us, ds, "joel", "", false); err == nil {
 		t.Errorf("empty device name: nil error; want failure")
 	}
@@ -134,7 +134,7 @@ func recordMint(signedIn *[]string) Mint {
 }
 
 func TestHandleDevLoginSignsInThroughMint(t *testing.T) {
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	var signedIn []string
 	h := HandleDevLogin(us, recordMint(&signedIn))
 
@@ -166,7 +166,7 @@ func TestHandleDevLoginSignsInThroughMint(t *testing.T) {
 }
 
 func TestHandleDevLoginRefusesDisabledAccount(t *testing.T) {
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	if err := us.Add(context.Background(), users.User{ULID: "01HZ" + strings.Repeat("D", 22), Handle: "gone", Disabled: true}); err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +181,7 @@ func TestHandleDevLoginRefusesDisabledAccount(t *testing.T) {
 }
 
 func TestHandleDevLoginUpsertsMissingUser(t *testing.T) {
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	var signedIn []string
 	h := HandleDevLogin(us, recordMint(&signedIn))
 
@@ -202,7 +202,7 @@ func TestHandleDevLoginUpsertsMissingUser(t *testing.T) {
 }
 
 func TestHandleDevLoginRejectsInvalidHandle(t *testing.T) {
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	var signedIn []string
 	h := HandleDevLogin(us, recordMint(&signedIn))
 
@@ -222,7 +222,7 @@ func TestHandleDevLoginRejectsInvalidHandle(t *testing.T) {
 }
 
 func TestHandleDevLoginRejectsMalformedJSON(t *testing.T) {
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	var signedIn []string
 	h := HandleDevLogin(us, recordMint(&signedIn))
 	req := httptest.NewRequest(http.MethodPost, "/auth/dev/login",

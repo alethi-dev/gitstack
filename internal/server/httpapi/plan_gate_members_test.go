@@ -299,8 +299,8 @@ func TestCollabQuotaExceeded_OrgMembersConsumeSlots(t *testing.T) {
 	if err := srv.plans.Set(ctx, "acme", plans.TierPro); err != nil {
 		t.Fatalf("set pro: %v", err)
 	}
-	orgNS := registry.NewOrgNamespaceSQLiteStore(srv.sqlDB)
-	orgMembers := registry.NewOrgMemberSQLiteStore(srv.sqlDB)
+	orgNS := registry.NewOrgNamespacePostgresStore(srv.sqlDB)
+	orgMembers := registry.NewOrgMemberPostgresStore(srv.sqlDB)
 	if err := orgNS.Add(ctx, registry.OrgNamespace{Handle: "acme", CreatedByULID: alice.ULID, CreatedAt: "t"}); err != nil {
 		t.Fatalf("add org: %v", err)
 	}
@@ -332,8 +332,8 @@ func TestNamespaceMemberCount_PublicOnlyOrgDoesNotCountOrgMembers(t *testing.T) 
 	all := append([]users.User{alice}, collabUsers(0, 12)...)
 	srv, _ := newServerWithUsersAndRepos(t, all, nil)
 	enforcePlans(t, srv)
-	orgNS := registry.NewOrgNamespaceSQLiteStore(srv.sqlDB)
-	orgMembers := registry.NewOrgMemberSQLiteStore(srv.sqlDB)
+	orgNS := registry.NewOrgNamespacePostgresStore(srv.sqlDB)
+	orgMembers := registry.NewOrgMemberPostgresStore(srv.sqlDB)
 	if err := orgNS.Add(context.Background(), registry.OrgNamespace{Handle: "acme", CreatedByULID: alice.ULID, CreatedAt: "t"}); err != nil {
 		t.Fatalf("add org: %v", err)
 	}

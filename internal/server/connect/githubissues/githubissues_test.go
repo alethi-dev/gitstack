@@ -81,7 +81,7 @@ func (f *fakeGitHub) CreatePRReview(context.Context, registry.GitHubLink, int, g
 // service is the fake service the suite drives: the projection, filled as
 // GitHub's webhooks fill it.
 type service struct {
-	store *githubinbound.SQLiteStore
+	store *githubinbound.PostgresStore
 	n     int
 	at    time.Time
 }
@@ -141,7 +141,7 @@ func newFixture(t *testing.T) fixture {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	store := githubinbound.NewSQLiteStore(sqlDB)
+	store := githubinbound.NewPostgresStore(sqlDB)
 	gh := &fakeGitHub{}
 	svc := &service{store: store, at: time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)}
 	return fixture{

@@ -179,7 +179,7 @@ func TestCheckConfigWithASealedSecretKey(t *testing.T) {
 // add GitHub, so it does not warn.
 func TestLoginLinkCountsTheStoredGitHubApp(t *testing.T) {
 	sqlDB, url := dbtest.OpenURL(t)
-	if err := users.NewSQLiteStore(sqlDB).Add(t.Context(), users.User{ULID: "01HZAAAAAAAAAAAAAAAAAAAAAA", Handle: "alice"}); err != nil {
+	if err := users.NewPostgresStore(sqlDB).Add(t.Context(), users.User{ULID: "01HZAAAAAAAAAAAAAAAAAAAAAA", Handle: "alice"}); err != nil {
 		t.Fatal(err)
 	}
 	cfg := httpDomain(url)

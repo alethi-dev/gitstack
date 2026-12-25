@@ -140,7 +140,7 @@ func TestRepoPermissionField(t *testing.T) {
 		{ID: repotest.ID("alice", "pub"), Namespace: "alice", Name: "pub", OwnerULID: alice.ULID,
 			CreatedAt: "2026-10-31T00:00:00Z", Visibility: registry.VisibilityPublic},
 	})
-	if err := srv.repos.(*registry.SQLiteStore).SetGrant(t.Context(), "alice", "pub", bob.ULID, registry.RoleWrite, alice.ULID); err != nil {
+	if err := srv.repos.(*registry.PostgresStore).SetGrant(t.Context(), "alice", "pub", bob.ULID, registry.RoleWrite, alice.ULID); err != nil {
 		t.Fatal(err)
 	}
 	for tok, want := range map[string]string{aliceToken: "admin", bobToken: "write", eveToken: "lane", "": "read"} {

@@ -12,8 +12,8 @@ import (
 	"github.com/alethi-dev/gitstack/internal/ulid"
 )
 
-func TestSQLiteStoreContract(t *testing.T) {
-	runStoreContract(t, func(t *testing.T) Store { return NewSQLiteStore(dbtest.Open(t)) })
+func TestPostgresStoreContract(t *testing.T) {
+	runStoreContract(t, func(t *testing.T) Store { return NewPostgresStore(dbtest.Open(t)) })
 }
 
 type flakyDBTX struct {
@@ -40,7 +40,7 @@ func (f *flakyDBTX) QueryRowContext(ctx context.Context, q string, args ...any) 
 func TestTouchFailureDoesNotArmDebounce(t *testing.T) {
 	sqlDB := dbtest.Open(t)
 	flaky := &flakyDBTX{real: sqlDB}
-	s := &SQLiteStore{q: db.New(flaky), qw: db.New(flaky), lastTouchedAt: map[string]time.Time{}}
+	s := &PostgresStore{q: db.New(flaky), qw: db.New(flaky), lastTouchedAt: map[string]time.Time{}}
 
 	dULID, _ := ulid.New()
 	uULID, _ := ulid.New()

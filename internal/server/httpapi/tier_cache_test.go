@@ -274,7 +274,7 @@ func TestEntCacheNilReceiverSafe(t *testing.T) {
 func orgRateServer(t *testing.T, tiers map[string]plans.Tier) (*Server, registry.OrgMemberStore) {
 	t.Helper()
 	srv, _, _ := tierCacheServer(t)
-	oms := registry.NewOrgMemberSQLiteStore(srv.sqlDB)
+	oms := registry.NewOrgMemberPostgresStore(srv.sqlDB)
 	srv.WithOrgMembers(oms)
 	alice, _ := srv.users.ByHandle(context.Background(), "alice")
 	ctx := context.Background()

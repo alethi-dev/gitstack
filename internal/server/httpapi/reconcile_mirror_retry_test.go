@@ -50,7 +50,7 @@ func TestReconcileOnceRetriesFailingMirrorRefs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	store := registry.NewSQLiteStore(dbtest.Open(t))
+	store := registry.NewPostgresStore(dbtest.Open(t))
 	rec := registry.Repo{
 		ID:        repotest.ID("acme", "app"),
 		Namespace: "acme", Name: "app", OwnerULID: "01J000000000000000000000A0",

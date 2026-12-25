@@ -37,7 +37,7 @@ func newTestServer(t *testing.T) (*httptest.Server, *Server) {
 	// Hosted, as production is: the marketing routes are mounted.
 	cfg := &config.Config{Listen: "127.0.0.1:0", RepoRoot: dir, Hosted: true}
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	uid, _ := ulid.New()
 	testerUser := users.User{
 		ULID:        uid,
@@ -59,7 +59,7 @@ func newTestServer(t *testing.T) (*httptest.Server, *Server) {
 	if err := us.Add(context.Background(), adminU); err != nil {
 		t.Fatal(err)
 	}
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	sess := sessions.NewStore(nil)
 	// "tester" isn't in tokenFor; seed its device directly with the
 	// plaintext "test-token" mapped to a fresh hash so the suite's

@@ -100,8 +100,8 @@ func listingServer(t *testing.T, us []users.User, rs []registry.Repo, p *listing
 	srv, _ := newServerWithUsersAndRepos(t, us, rs)
 	srv.cfg.GitHubApp.Mode = "local"
 	srv.WithGitHubApp(p, githubapp.NewPendingStore(timeNow), nil)
-	srv.WithOrgNamespaces(registry.NewOrgNamespaceSQLiteStore(srv.sqlDB))
-	srv.WithOrgMembers(registry.NewOrgMemberSQLiteStore(srv.sqlDB))
+	srv.WithOrgNamespaces(registry.NewOrgNamespacePostgresStore(srv.sqlDB))
+	srv.WithOrgMembers(registry.NewOrgMemberPostgresStore(srv.sqlDB))
 	return srv
 }
 

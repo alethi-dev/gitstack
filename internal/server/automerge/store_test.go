@@ -20,7 +20,7 @@ const (
 func newStore(t *testing.T) *automerge.Store {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	id, err := registry.NewID()
 	if err != nil {
 		t.Fatal(err)

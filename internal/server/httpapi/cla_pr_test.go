@@ -47,7 +47,7 @@ type prCLAFixture struct {
 	rev  store.Review
 	head string
 	// gstore is the GitHub inbound store; wb the write-back's provider.
-	gstore *githubinbound.SQLiteStore
+	gstore *githubinbound.PostgresStore
 	wb     *fakePRProvider
 	// source is the bare repo standing in for GitHub; #12's head is
 	// refs/pull/12/head there.

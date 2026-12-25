@@ -51,10 +51,10 @@ func TestSetupE2E(t *testing.T) {
 	defer clientip.Use(proxies)()
 
 	sqlDB := dbtest.Open(t)
-	usrs := users.NewSQLiteStore(sqlDB)
-	rps := registry.NewSQLiteStore(sqlDB)
+	usrs := users.NewPostgresStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	sess := sessions.NewStore(sqlDB)
-	devs := devices.NewSQLiteStore(sqlDB)
+	devs := devices.NewPostgresStore(sqlDB)
 	bus := events.New()
 	root := repocachetest.Root(t)
 	srv, err := httpserver.New(&config.Config{RepoRoot: root}, "srv-token", usrs, rps, sess, devs, bus)
@@ -91,7 +91,7 @@ func TestSetupE2E(t *testing.T) {
 	}
 	if err := uiserver.RegisterRoutes(srv.Router(), uiserver.Options{
 		Users: usrs, Repos: rps, RepoRoot: root, Sessions: sess, Devices: devs, Bus: bus,
-		Feedback:       feedback.NewSQLiteStore(sqlDB),
+		Feedback:       feedback.NewPostgresStore(sqlDB),
 		SignInMethods:  srv.SignInMethods,
 		RecoveryCodes:  srv.RecoveryCodes(),
 		SetupOpen:      srv.SetupOpen,

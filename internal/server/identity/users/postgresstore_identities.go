@@ -20,7 +20,7 @@ func identityFromRow(r db.Identity) Identity {
 }
 
 // ByIdentity reads the user who signs in with the identity.
-func (s *SQLiteStore) ByIdentity(ctx context.Context, method, provider, subject string) (*User, bool, error) {
+func (s *PostgresStore) ByIdentity(ctx context.Context, method, provider, subject string) (*User, bool, error) {
 	if err := checkKey(method, provider, subject); err != nil {
 		return nil, false, err
 	}
@@ -35,7 +35,7 @@ func (s *SQLiteStore) ByIdentity(ctx context.Context, method, provider, subject 
 }
 
 // Identities reads the user's identities.
-func (s *SQLiteStore) Identities(ctx context.Context, uid string) ([]Identity, error) {
+func (s *PostgresStore) Identities(ctx context.Context, uid string) ([]Identity, error) {
 	rows, err := s.q.ListIdentitiesByUser(ctx, uid)
 	if err != nil {
 		return nil, err
@@ -48,7 +48,7 @@ func (s *SQLiteStore) Identities(ctx context.Context, uid string) ([]Identity, e
 }
 
 // Create writes a signup in one transaction. See the Store docstring.
-func (s *SQLiteStore) Create(ctx context.Context, nu NewUser) (*User, error) {
+func (s *PostgresStore) Create(ctx context.Context, nu NewUser) (*User, error) {
 	var created *User
 	err := db.Tx(ctx, s.sqlDB, func(q *db.Queries) error {
 		// A retried transaction runs this again: start from no answer.
@@ -151,7 +151,7 @@ func insertIdentity(ctx context.Context, q *db.Queries, id Identity) error {
 }
 
 // AddIdentity links id to its user. See the Store docstring.
-func (s *SQLiteStore) AddIdentity(ctx context.Context, id Identity) error {
+func (s *PostgresStore) AddIdentity(ctx context.Context, id Identity) error {
 	if err := checkKey(id.Method, id.Provider, id.Subject); err != nil {
 		return err
 	}
@@ -183,7 +183,7 @@ func (s *SQLiteStore) AddIdentity(ctx context.Context, id Identity) error {
 // transaction, so two removals at once cannot each leave the other's
 // identity as the one that works and both go: one of them runs again and
 // sees what the other left.
-func (s *SQLiteStore) RemoveIdentity(ctx context.Context, uid, method, provider, subject string, works Works) error {
+func (s *PostgresStore) RemoveIdentity(ctx context.Context, uid, method, provider, subject string, works Works) error {
 	if err := checkKey(method, provider, subject); err != nil {
 		return err
 	}
@@ -219,7 +219,7 @@ func (s *SQLiteStore) RemoveIdentity(ctx context.Context, uid, method, provider,
 }
 
 // TouchIdentity records a sign-in with the identity, now.
-func (s *SQLiteStore) TouchIdentity(ctx context.Context, method, provider, subject string) error {
+func (s *PostgresStore) TouchIdentity(ctx context.Context, method, provider, subject string) error {
 	if err := checkKey(method, provider, subject); err != nil {
 		return err
 	}
@@ -238,7 +238,7 @@ func (s *SQLiteStore) TouchIdentity(ctx context.Context, method, provider, subje
 
 // SetIdentityCredential replaces one of the user's credentials. See the
 // Store docstring.
-func (s *SQLiteStore) SetIdentityCredential(ctx context.Context, uid, method, provider, subject, credential string) error {
+func (s *PostgresStore) SetIdentityCredential(ctx context.Context, uid, method, provider, subject, credential string) error {
 	if err := checkKey(method, provider, subject); err != nil {
 		return err
 	}
@@ -256,7 +256,7 @@ func (s *SQLiteStore) SetIdentityCredential(ctx context.Context, uid, method, pr
 
 // RenameIdentity sets one of the user's identity labels. See the Store
 // docstring.
-func (s *SQLiteStore) RenameIdentity(ctx context.Context, uid, method, provider, subject, name string) error {
+func (s *PostgresStore) RenameIdentity(ctx context.Context, uid, method, provider, subject, name string) error {
 	if err := checkKey(method, provider, subject); err != nil {
 		return err
 	}
@@ -303,7 +303,7 @@ func linkGitHubIdentity(ctx context.Context, q *db.Queries, uid string, acct Git
 
 // SetOIDCEmails replaces the user's emails from issuer. See the Store
 // docstring.
-func (s *SQLiteStore) SetOIDCEmails(ctx context.Context, uid, issuer string, emails []string) error {
+func (s *PostgresStore) SetOIDCEmails(ctx context.Context, uid, issuer string, emails []string) error {
 	if issuer == "" {
 		return errors.New("users: oidc emails with no issuer")
 	}
@@ -328,7 +328,7 @@ func (s *SQLiteStore) SetOIDCEmails(ctx context.Context, uid, issuer string, ema
 }
 
 // PruneOIDCEmails drops the emails of OIDC providers other than trusted.
-func (s *SQLiteStore) PruneOIDCEmails(ctx context.Context, trusted string) (int64, error) {
+func (s *PostgresStore) PruneOIDCEmails(ctx context.Context, trusted string) (int64, error) {
 	keep := ""
 	if trusted != "" {
 		keep = EmailSourceOIDC(trusted)
@@ -341,7 +341,7 @@ var errDryRun = errors.New("users: dry run")
 
 // RewriteOIDCIssuer moves the identities at one issuer to another. See the
 // Store docstring.
-func (s *SQLiteStore) RewriteOIDCIssuer(ctx context.Context, from, to string, dryRun bool) (OIDCIssuerRewrite, error) {
+func (s *PostgresStore) RewriteOIDCIssuer(ctx context.Context, from, to string, dryRun bool) (OIDCIssuerRewrite, error) {
 	if from == "" || to == "" || from == to {
 		return OIDCIssuerRewrite{}, fmt.Errorf("users: rewrite oidc issuer %q to %q", from, to)
 	}

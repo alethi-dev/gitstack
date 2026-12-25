@@ -63,7 +63,7 @@ func init() {
 			if err != nil {
 				return Output{}, err
 			}
-			store := githubinbound.NewSQLiteStoreRW(dbn.Read, dbn.DB)
+			store := githubinbound.NewPostgresStoreRW(dbn.Read, dbn.DB)
 
 			// remoteOf yields the base repo's fetch URL (installation token
 			// embedded) via the GitHub App provider, keyed off the registry's
@@ -83,7 +83,7 @@ func init() {
 			prCallbacks := gitcallbacks.NewPullRequests(store, remoteOf)
 			// A PR's requested GitHub reviewers become its review's
 			// reviewers through each account's linked GitHub identity.
-			prCallbacks.SetAccounts(users.NewSQLiteStoreRW(dbn.Read, dbn.DB))
+			prCallbacks.SetAccounts(users.NewPostgresStoreRW(dbn.Read, dbn.DB))
 			prCallbacks.SetRepos(reg.Store)
 			sizes, err := graft.Dep[reposizesnode.Output](ctx)
 			if err != nil {

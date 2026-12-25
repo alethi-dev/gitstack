@@ -55,9 +55,9 @@ type passkeyEnv struct {
 func newPasskeyEnv(t *testing.T, auth config.AuthConfig) *passkeyEnv {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	sess := sessions.NewStore(nil)
-	srv, err := New(&config.Config{Auth: auth}, "", us, registry.NewSQLiteStore(sqlDB), sess, devices.NewSQLiteStore(sqlDB), nil)
+	srv, err := New(&config.Config{Auth: auth}, "", us, registry.NewPostgresStore(sqlDB), sess, devices.NewPostgresStore(sqlDB), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

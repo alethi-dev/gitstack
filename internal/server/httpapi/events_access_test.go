@@ -203,13 +203,13 @@ func TestEventStreamFollowsOrgMembership(t *testing.T) {
 	alice, bob := aliceUser(), bobUser()
 	srv, ts := newServerWithUsersAndRepos(t, []users.User{alice, bob}, nil)
 	srv.eventsRecheck = streamTestRecheck
-	orgNS := registry.NewOrgNamespaceSQLiteStore(srv.sqlDB)
+	orgNS := registry.NewOrgNamespacePostgresStore(srv.sqlDB)
 	if err := orgNS.Add(ctx, registry.OrgNamespace{
 		Handle: "acme", GitHubOwner: "acme", CreatedByULID: bob.ULID, CreatedAt: "2026-05-19T00:00:00Z",
 	}); err != nil {
 		t.Fatal(err)
 	}
-	members := registry.NewOrgMemberSQLiteStore(srv.sqlDB)
+	members := registry.NewOrgMemberPostgresStore(srv.sqlDB)
 	for _, m := range []registry.OrgMember{
 		{OrgHandle: "acme", UserULID: bob.ULID, Role: registry.OrgRoleOwner, CreatedAt: "2026-05-19T00:00:00Z"},
 		{OrgHandle: "acme", UserULID: alice.ULID, Role: registry.OrgRoleMember, CreatedAt: "2026-05-19T00:00:00Z"},

@@ -26,8 +26,8 @@ type cliLoginsFixture struct {
 func newCLILoginsFixture(t *testing.T) cliLoginsFixture {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	ds := devices.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	store := clihandshake.NewStore(time.Now, ds)
 	uid, _ := ulid.New()
 	if err := us.Add(context.Background(), users.User{

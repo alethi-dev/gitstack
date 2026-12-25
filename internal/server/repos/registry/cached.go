@@ -20,7 +20,7 @@ import (
 // overrides only its reads and passes every other method through, writes
 // included: the app database reports its writes to the cache itself, so a
 // write through the store, round it, or from another process drops what it
-// changed. Over the SQLite stores a miss and an empty list are kept too
+// changed. Over the Postgres stores a miss and an empty list are kept too
 // (the insert that would change them drops them), since those stores tell
 // them from a failed read; over any other store only a found value is
 // kept. Misses count against the cache's misses' cap, not its values'.
@@ -55,7 +55,7 @@ type cachedRepos struct {
 	c *entitycache.Cache
 }
 
-// checkedRepoReads is the SQLite store's repo reads that report a failed
+// checkedRepoReads is the Postgres store's repo reads that report a failed
 // read apart from a miss.
 type checkedRepoReads interface {
 	getChecked(ctx context.Context, ns, name string) (*Repo, bool, error)
@@ -127,7 +127,7 @@ func (s cachedRepos) ByID(ctx context.Context, id string) (*Repo, bool) {
 
 // getChecked is Get with a failed read reported apart from a miss: the
 // repo and its grants in one query, as Get reads them.
-func (s *SQLiteStore) getChecked(ctx context.Context, ns, name string) (*Repo, bool, error) {
+func (s *PostgresStore) getChecked(ctx context.Context, ns, name string) (*Repo, bool, error) {
 	rows, err := s.q.GetRepoWithGrants(ctx, db.GetRepoWithGrantsParams{Namespace: ns, Name: name})
 	if err != nil {
 		log.ErrorContext(ctx, "registry store: get repo", "err", err)
@@ -140,7 +140,7 @@ func (s *SQLiteStore) getChecked(ctx context.Context, ns, name string) (*Repo, b
 }
 
 // byGitHubRepoIDChecked is getChecked for ByGitHubRepoID.
-func (s *SQLiteStore) byGitHubRepoIDChecked(ctx context.Context, repoID int64) (*Repo, bool, error) {
+func (s *PostgresStore) byGitHubRepoIDChecked(ctx context.Context, repoID int64) (*Repo, bool, error) {
 	rows, err := s.q.GetRepoByGitHubRepoIDWithGrants(ctx, repoID)
 	if err != nil {
 		log.ErrorContext(ctx, "registry store: get repo by github id", "err", err)
@@ -169,7 +169,7 @@ type cachedOrgMembers struct {
 	c *entitycache.Cache
 }
 
-// checkedMemberReads is the SQLite store's member reads that report a
+// checkedMemberReads is the Postgres store's member reads that report a
 // failed read apart from none.
 type checkedMemberReads interface {
 	membershipsForChecked(ctx context.Context, userULID string) (map[string]string, error)
@@ -231,7 +231,7 @@ func (s cachedOrgMembers) ListByOrgChecked(ctx context.Context, orgHandle string
 }
 
 // membershipsForChecked is MembershipsFor with a failed read reported.
-func (s *OrgMemberSQLiteStore) membershipsForChecked(ctx context.Context, userULID string) (map[string]string, error) {
+func (s *OrgMemberPostgresStore) membershipsForChecked(ctx context.Context, userULID string) (map[string]string, error) {
 	rows, err := s.q.ListOrgMembershipsForUser(ctx, userULID)
 	if err != nil {
 		log.ErrorContext(ctx, "orgmember store: memberships for user", "err", err)
@@ -248,7 +248,7 @@ func (s *OrgMemberSQLiteStore) membershipsForChecked(ctx context.Context, userUL
 }
 
 // ListByOrgChecked is ListByOrg with a failed read reported.
-func (s *OrgMemberSQLiteStore) ListByOrgChecked(ctx context.Context, orgHandle string) ([]OrgMember, error) {
+func (s *OrgMemberPostgresStore) ListByOrgChecked(ctx context.Context, orgHandle string) ([]OrgMember, error) {
 	rows, err := s.q.ListOrgMembers(ctx, strings.ToLower(orgHandle))
 	if err != nil {
 		log.ErrorContext(ctx, "orgmember store: list by org", "err", err)
@@ -290,7 +290,7 @@ type cachedOrgNamespaces struct {
 	c *entitycache.Cache
 }
 
-// profileFiller is the SQLite store's FillGitHubProfile, which the
+// profileFiller is the Postgres store's FillGitHubProfile, which the
 // GitHub import listing finds by asserting it on the store it holds.
 type profileFiller interface {
 	FillGitHubProfile(ctx context.Context, handle, avatarURL string, githubID int64) (bool, error)
@@ -332,7 +332,7 @@ func (s cachedOrgNamespaces) ByHandle(ctx context.Context, handle string) (*OrgN
 
 // byHandleChecked is ByHandle with a failed read reported apart from a
 // miss.
-func (s *OrgNamespaceSQLiteStore) byHandleChecked(ctx context.Context, handle string) (*OrgNamespace, bool, error) {
+func (s *OrgNamespacePostgresStore) byHandleChecked(ctx context.Context, handle string) (*OrgNamespace, bool, error) {
 	row, err := s.q.GetOrgNamespaceByHandle(ctx, strings.ToLower(handle))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil

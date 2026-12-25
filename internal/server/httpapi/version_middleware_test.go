@@ -120,8 +120,8 @@ func TestVersionGateAllowsDevClient(t *testing.T) {
 func TestVersionFloorDefaultsToBuiltIn(t *testing.T) {
 	t.Parallel()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	rps := registry.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	sess := sessions.NewStore(nil)
 	srv, err := New(&config.Config{Listen: "127.0.0.1:0", RepoRoot: repocachetest.Root(t)}, "test-token", us, rps, sess, seedDevicesForUsers(t, nil, sqlDB), nil)
 	if err != nil {
@@ -190,11 +190,11 @@ func TestVersionFloorOnRealRouter(t *testing.T) {
 	t.Parallel()
 	alice := aliceUser()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	if err := us.Add(context.Background(), alice); err != nil {
 		t.Fatal(err)
 	}
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	if err := rps.Create(context.Background(), registry.Repo{ID: repotest.ID("alice", "site"), Namespace: "alice", Name: "site",
 		OwnerULID: alice.ULID, CreatedAt: "t", Visibility: registry.VisibilityPublic}); err != nil {
 		t.Fatal(err)

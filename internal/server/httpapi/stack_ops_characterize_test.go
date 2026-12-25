@@ -61,7 +61,7 @@ func newCharRepo(t *testing.T) *charRepo {
 	t.Helper()
 	alice, bob := aliceUser(), bobUser()
 	sqlDB := dbtest.Open(t)
-	st := users.NewSQLiteStore(sqlDB)
+	st := users.NewPostgresStore(sqlDB)
 	for _, u := range []users.User{alice, bob} {
 		if err := st.Add(context.Background(), u); err != nil {
 			t.Fatal(err)
@@ -69,7 +69,7 @@ func newCharRepo(t *testing.T) *charRepo {
 	}
 	sess := sessions.NewStore(nil)
 	srv, err := New(&config.Config{Listen: "127.0.0.1:0", RepoRoot: repocachetest.Root(t)}, "legacy-test-token", st,
-		registry.NewSQLiteStore(sqlDB), sess, seedDevicesForUsers(t, []users.User{alice, bob}, sqlDB), nil)
+		registry.NewPostgresStore(sqlDB), sess, seedDevicesForUsers(t, []users.User{alice, bob}, sqlDB), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

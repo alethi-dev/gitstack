@@ -60,7 +60,7 @@ func IconVersionOf(png []byte) string {
 }
 
 // SetTagline implements Store.
-func (s *SQLiteStore) SetTagline(ctx context.Context, ns, name, tagline string) error {
+func (s *PostgresStore) SetTagline(ctx context.Context, ns, name, tagline string) error {
 	rows, err := s.qw.SetRepoTagline(ctx, db.SetRepoTaglineParams{Tagline: tagline, Namespace: ns, Name: name})
 	if err != nil {
 		return err
@@ -73,7 +73,7 @@ func (s *SQLiteStore) SetTagline(ctx context.Context, ns, name, tagline string) 
 
 // SetIcon implements Store: the bytes and the version change in one
 // transaction, so a version never names bytes that are not stored.
-func (s *SQLiteStore) SetIcon(ctx context.Context, ns, name string, png []byte) error {
+func (s *PostgresStore) SetIcon(ctx context.Context, ns, name string, png []byte) error {
 	version := ""
 	if len(png) > 0 {
 		version = IconVersionOf(png)
@@ -94,7 +94,7 @@ func (s *SQLiteStore) SetIcon(ctx context.Context, ns, name string, png []byte) 
 }
 
 // Icon implements Store.
-func (s *SQLiteStore) Icon(ctx context.Context, ns, name string) ([]byte, error) {
+func (s *PostgresStore) Icon(ctx context.Context, ns, name string) ([]byte, error) {
 	body, err := s.q.GetRepoIcon(ctx, db.GetRepoIconParams{Namespace: ns, Name: name})
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound

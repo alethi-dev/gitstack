@@ -767,8 +767,8 @@ func (s *Server) ImportGitHubRepo(ctx context.Context, req uiserver.GitHubImport
 	// check above only proves the volume is not already below the mark. A
 	// repo whose reported size alone would drive it below the mark must be
 	// refused here, before a byte of it is cloned, not discovered at ENOSPC
-	// with SQLite on the same volume (nothing but the operator freeing or
-	// adding space can make it succeed, so no Retry-After).
+	// on the disk every repo write runs on (nothing but the operator
+	// freeing or adding space can make it succeed, so no Retry-After).
 	if !s.disk.canFit(info.SizeKB * 1024) {
 		return registry.Repo{}, githubRepoRefusal(http.StatusInsufficientStorage, "insufficient_storage", fmt.Sprintf(
 			"GitHub reports this repository as %s, which does not fit in the free space remaining on this server's data volume; ask the operator to free or add space",

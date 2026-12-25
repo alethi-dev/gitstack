@@ -43,11 +43,11 @@ func newPushGateFixture(t *testing.T, demoBytes int64) pushGateFixture {
 	t.Helper()
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	if err := us.Add(ctx, users.User{ULID: "01J000000000000000000000A1", Handle: "alice", CreatedAt: "t"}); err != nil {
 		t.Fatal(err)
 	}
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	root := t.TempDir()
 	if err := repotest.CreateWithOptions(root, "alice", "demo", repo.CreateOptions{Seed: true}); err != nil {
 		t.Fatal(err)

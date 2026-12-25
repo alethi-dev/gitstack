@@ -110,7 +110,7 @@ func MatchOrgGitHubID(org *registry.OrgNamespace, githubID int64) error {
 }
 
 // githubProfileFiller is the org store's one-time fill of a GitHub avatar
-// and id (registry.OrgNamespaceSQLiteStore.FillGitHubProfile).
+// and id (registry.OrgNamespacePostgresStore.FillGitHubProfile).
 type githubProfileFiller interface {
 	FillGitHubProfile(ctx context.Context, handle, avatarURL string, githubID int64) (bool, error)
 }

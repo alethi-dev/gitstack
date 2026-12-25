@@ -31,8 +31,8 @@ func TestSeedMaterializesStack(t *testing.T) {
 	sqlDB := dbtest.Open(t)
 	repoRoot := t.TempDir()
 
-	us := users.NewSQLiteStore(sqlDB)
-	rs := registry.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	rs := registry.NewPostgresStore(sqlDB)
 
 	d := gitDeps(repoRoot, demoseed.Deps{Users: us, Repos: rs})
 
@@ -137,8 +137,8 @@ func TestSeedMaterializesPullRequest(t *testing.T) {
 	sqlDB := dbtest.Open(t)
 	repoRoot := t.TempDir()
 
-	us := users.NewSQLiteStore(sqlDB)
-	rs := registry.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	rs := registry.NewPostgresStore(sqlDB)
 
 	d := gitDeps(repoRoot, demoseed.Deps{Users: us, Repos: rs, DB: sqlDB})
 	if err := demoseed.Seed(ctx, d); err != nil {
@@ -157,7 +157,7 @@ func TestSeedMaterializesPullRequest(t *testing.T) {
 	}
 
 	// The PR projection must exist and point at a materialized review.
-	ghStore := githubinbound.NewSQLiteStore(sqlDB)
+	ghStore := githubinbound.NewPostgresStore(sqlDB)
 	pr, ok, err := ghStore.GetPullRequest(ctx, demoseed.Namespace, demoseed.Name, 7)
 	if err != nil {
 		t.Fatalf("GetPullRequest: %v", err)
@@ -245,13 +245,13 @@ func TestSeedHealsThePullRequestPusher(t *testing.T) {
 	onCore(t)
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
-	rs := registry.NewSQLiteStore(sqlDB)
-	d := gitDeps(t.TempDir(), demoseed.Deps{Users: users.NewSQLiteStore(sqlDB), Repos: rs, DB: sqlDB})
+	rs := registry.NewPostgresStore(sqlDB)
+	d := gitDeps(t.TempDir(), demoseed.Deps{Users: users.NewPostgresStore(sqlDB), Repos: rs, DB: sqlDB})
 	if err := demoseed.Seed(ctx, d); err != nil {
 		t.Fatalf("Seed: %v", err)
 	}
 	bare := demoBare(t, rs)
-	gh := githubinbound.NewSQLiteStore(sqlDB)
+	gh := githubinbound.NewPostgresStore(sqlDB)
 	pr, ok, err := gh.GetPullRequest(ctx, demoseed.Namespace, demoseed.Name, 7)
 	if err != nil || !ok {
 		t.Fatalf("GetPullRequest: ok=%v err=%v", ok, err)
@@ -314,8 +314,8 @@ func TestReseedRebuildsExistingRepo(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	repoRoot := t.TempDir()
-	us := users.NewSQLiteStore(sqlDB)
-	rs := registry.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	rs := registry.NewPostgresStore(sqlDB)
 	d := gitDeps(repoRoot, demoseed.Deps{Users: us, Repos: rs, DB: sqlDB})
 
 	if err := demoseed.Seed(ctx, d); err != nil {
@@ -354,7 +354,7 @@ func TestReseedRebuildsExistingRepo(t *testing.T) {
 	if len(reviews) != 3 {
 		t.Fatalf("after Reseed: want 3 reviews, got %d", len(reviews))
 	}
-	if _, ok, err := githubinbound.NewSQLiteStore(sqlDB).GetPullRequest(ctx, demoseed.Namespace, demoseed.Name, 7); err != nil || !ok {
+	if _, ok, err := githubinbound.NewPostgresStore(sqlDB).GetPullRequest(ctx, demoseed.Namespace, demoseed.Name, 7); err != nil || !ok {
 		t.Fatalf("PR #7 missing after Reseed (ok=%v, err=%v)", ok, err)
 	}
 }
@@ -448,7 +448,7 @@ func countThreads(agg *aggregate.Aggregate) (resolved, unresolved int) {
 
 // demoBare is where a test reads the demo repo: its cache under the
 // test's core (onCore), synced to the truth (the seed mints the id).
-func demoBare(t *testing.T, rs *registry.SQLiteStore) string {
+func demoBare(t *testing.T, rs *registry.PostgresStore) string {
 	t.Helper()
 	rec, ok := rs.Get(context.Background(), demoseed.Namespace, demoseed.Name)
 	if !ok {
@@ -475,8 +475,8 @@ func TestDemoHandleCannotBeClaimed(t *testing.T) {
 	onCore(t)
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	rs := registry.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	rs := registry.NewPostgresStore(sqlDB)
 	if err := demoseed.Seed(ctx, gitDeps(t.TempDir(), demoseed.Deps{Users: us, Repos: rs})); err != nil {
 		t.Fatalf("Seed: %v", err)
 	}

@@ -38,7 +38,7 @@ func set(t *testing.T, s *recoverycodes.Store, userULID string) []string {
 func newStore(t *testing.T) *recoverycodes.Store {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	for _, u := range []users.User{{ULID: aliceULID, Handle: "alice"}, {ULID: bobULID, Handle: "bob"}} {
 		if err := us.Add(context.Background(), u); err != nil {
 			t.Fatalf("add user: %v", err)

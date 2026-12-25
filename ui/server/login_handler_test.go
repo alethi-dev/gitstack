@@ -421,13 +421,13 @@ func newLoginTestServer(t *testing.T, overrides server.Options) *httptest.Server
 	sess := sessions.NewStore(sqlDB)
 	opts := server.Options{
 		Hosted:             true,
-		Users:              users.NewSQLiteStore(sqlDB),
-		Repos:              registry.NewSQLiteStore(sqlDB),
+		Users:              users.NewPostgresStore(sqlDB),
+		Repos:              registry.NewPostgresStore(sqlDB),
 		RepoRoot:           repocachetest.Root(t),
 		Sessions:           sess,
 		Bus:                events.New(),
-		Devices:            devices.NewSQLiteStore(sqlDB),
-		Feedback:           feedback.NewSQLiteStore(sqlDB),
+		Devices:            devices.NewPostgresStore(sqlDB),
+		Feedback:           feedback.NewPostgresStore(sqlDB),
 		DevAuth:            overrides.DevAuth,
 		GitHubOAuthEnabled: overrides.GitHubOAuthEnabled,
 		SignupOpen:         overrides.SignupOpen,

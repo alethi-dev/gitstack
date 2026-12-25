@@ -382,14 +382,14 @@ func ownerProfile(in githubapp.UserInstallation, owner string, repos []githubapp
 }
 
 // orgProfileFiller is the org store's one-time fill of a GitHub avatar and
-// id (registry.OrgNamespaceSQLiteStore.FillGitHubProfile).
+// id (registry.OrgNamespacePostgresStore.FillGitHubProfile).
 type orgProfileFiller interface {
 	FillGitHubProfile(ctx context.Context, handle, avatarURL string, githubID int64) (bool, error)
 }
 
 // The fill is found by a type assertion, so a signature change in the store
 // must fail the build rather than skip the fill.
-var _ orgProfileFiller = (*registry.OrgNamespaceSQLiteStore)(nil)
+var _ orgProfileFiller = (*registry.OrgNamespacePostgresStore)(nil)
 
 // orgState decides an org account's state the way importOrgNamespace gates
 // an org import: GitHub must confirm the membership; an org on GitStack

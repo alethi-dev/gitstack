@@ -16,7 +16,7 @@ func TestMain(m *testing.M) { dbtest.Main(m) }
 
 type fixture struct {
 	store *contactemail.Store
-	users *users.SQLiteStore
+	users *users.PostgresStore
 	now   time.Time
 	mu    sync.Mutex
 }
@@ -38,7 +38,7 @@ func (f *fixture) add(d time.Duration) {
 func newFixture(t *testing.T) (*fixture, *users.User, *users.User) {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	ctx := context.Background()
 	joel, err := us.Create(ctx, users.NewGitHubUser(users.GitHubProfile{
 		ID: 4102, Login: "joel-gh", Email: "joel@work.example",

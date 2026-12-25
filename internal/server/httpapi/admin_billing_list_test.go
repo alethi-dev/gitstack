@@ -27,7 +27,7 @@ func TestAdminBillingList(t *testing.T) {
 	if err := q.InsertOrgNamespace(ctx, db.InsertOrgNamespaceParams{Handle: "labs", CreatedByULID: ulidAlice, CreatedAt: "t"}); err != nil {
 		t.Fatal(err)
 	}
-	members := registry.NewOrgMemberSQLiteStore(s.sqlDB)
+	members := registry.NewOrgMemberPostgresStore(s.sqlDB)
 	s.WithOrgMembers(members)
 	for _, u := range []string{ulidAlice, "01J000000000000000000000B0"} {
 		if err := members.SeedOwner(ctx, "acme", u, "t"); err != nil {

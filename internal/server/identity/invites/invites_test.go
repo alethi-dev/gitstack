@@ -19,7 +19,7 @@ func newTestService(t *testing.T) (*Service, users.Store) {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
 	svc := NewService(sqlDB).WithNow(func() time.Time { return testNow })
-	return svc, users.NewSQLiteStore(sqlDB)
+	return svc, users.NewPostgresStore(sqlDB)
 }
 
 func seedUser(t *testing.T, us users.Store, handle string, admin bool) *users.User {

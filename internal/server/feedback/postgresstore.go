@@ -14,12 +14,12 @@ import (
 	"github.com/alethi-dev/gitstack/internal/ulid"
 )
 
-// SQLiteStore is the feedback Store on the app database. Item metadata,
+// PostgresStore is the feedback Store on the app database. Item metadata,
 // votes and screenshots live in the database: votes as one row per voter,
 // so upvote is a single idempotent insert, and a screenshot's bytes in
 // feedback_screenshots, beside its item, whose screenshot column keeps
 // the file name the MIME type is read from.
-type SQLiteStore struct {
+type PostgresStore struct {
 	sqlDB *sql.DB     // write pool; used by db.Tx
 	q     *db.Queries // reads (read pool)
 	qw    *db.Queries // writes (write pool)
@@ -28,26 +28,26 @@ type SQLiteStore struct {
 	now func() time.Time
 }
 
-// NewSQLiteStore binds one handle for both reads and writes.
-func NewSQLiteStore(sqlDB *sql.DB) *SQLiteStore {
-	return NewSQLiteStoreRW(sqlDB, sqlDB)
+// NewPostgresStore binds one handle for both reads and writes.
+func NewPostgresStore(sqlDB *sql.DB) *PostgresStore {
+	return NewPostgresStoreRW(sqlDB, sqlDB)
 }
 
-// NewSQLiteStoreRW splits reads onto readDB and writes onto writeDB.
-func NewSQLiteStoreRW(readDB, writeDB *sql.DB) *SQLiteStore {
-	return &SQLiteStore{
+// NewPostgresStoreRW splits reads onto readDB and writes onto writeDB.
+func NewPostgresStoreRW(readDB, writeDB *sql.DB) *PostgresStore {
+	return &PostgresStore{
 		sqlDB: writeDB, q: db.New(readDB), qw: db.New(writeDB), now: time.Now,
 	}
 }
 
 // SetNow overrides the store clock for tests.
-func (s *SQLiteStore) SetNow(now func() time.Time) {
+func (s *PostgresStore) SetNow(now func() time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.now = now
 }
 
-func (s *SQLiteStore) clock() func() time.Time {
+func (s *PostgresStore) clock() func() time.Time {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.now
@@ -67,7 +67,7 @@ func itemFromRow(r db.Feedback, voters []string) Item {
 }
 
 // withVotes joins every feedback vote onto rows and builds their Items.
-func (s *SQLiteStore) withVotes(ctx context.Context, rows []db.Feedback) []Item {
+func (s *PostgresStore) withVotes(ctx context.Context, rows []db.Feedback) []Item {
 	votes, err := s.q.ListAllFeedbackVotes(ctx)
 	if err != nil {
 		log.Error("feedback store: list all votes", "err", err)
@@ -84,7 +84,7 @@ func (s *SQLiteStore) withVotes(ctx context.Context, rows []db.Feedback) []Item 
 	return out
 }
 
-func (s *SQLiteStore) List(ctx context.Context) []Item {
+func (s *PostgresStore) List(ctx context.Context) []Item {
 	rows, err := s.q.ListFeedback(ctx)
 	if err != nil {
 		log.Error("feedback store: list items", "err", err)
@@ -95,7 +95,7 @@ func (s *SQLiteStore) List(ctx context.Context) []Item {
 
 // ListArchived returns only archived (soft-deleted) items, newest archive
 // first. Active items are served by List.
-func (s *SQLiteStore) ListArchived(ctx context.Context) []Item {
+func (s *PostgresStore) ListArchived(ctx context.Context) []Item {
 	rows, err := s.q.ListArchivedFeedback(ctx)
 	if err != nil {
 		log.Error("feedback store: list archived items", "err", err)
@@ -104,7 +104,7 @@ func (s *SQLiteStore) ListArchived(ctx context.Context) []Item {
 	return s.withVotes(ctx, rows)
 }
 
-func (s *SQLiteStore) Get(ctx context.Context, id string) (Item, bool) {
+func (s *PostgresStore) Get(ctx context.Context, id string) (Item, bool) {
 	row, err := s.q.GetFeedback(ctx, id)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -120,7 +120,7 @@ func (s *SQLiteStore) Get(ctx context.Context, id string) (Item, bool) {
 	return itemFromRow(row, voters), true
 }
 
-func (s *SQLiteStore) Create(ctx context.Context, in CreateInput) (Item, error) {
+func (s *PostgresStore) Create(ctx context.Context, in CreateInput) (Item, error) {
 	in, err := normalizeCreateInput(in)
 	if err != nil {
 		return Item{}, err
@@ -164,7 +164,7 @@ func (s *SQLiteStore) Create(ctx context.Context, in CreateInput) (Item, error) 
 	return item, nil
 }
 
-func (s *SQLiteStore) Screenshot(ctx context.Context, id string) (string, []byte, error) {
+func (s *PostgresStore) Screenshot(ctx context.Context, id string) (string, []byte, error) {
 	item, ok := s.Get(ctx, id)
 	if !ok || item.Screenshot == "" {
 		return "", nil, ErrNotFound
@@ -183,18 +183,18 @@ func (s *SQLiteStore) Screenshot(ctx context.Context, id string) (string, []byte
 	return mime, body, nil
 }
 
-func (s *SQLiteStore) Upvote(ctx context.Context, id, userULID string) (Item, error) {
+func (s *PostgresStore) Upvote(ctx context.Context, id, userULID string) (Item, error) {
 	return s.setVote(ctx, id, userULID, true)
 }
 
-func (s *SQLiteStore) Unvote(ctx context.Context, id, userULID string) (Item, error) {
+func (s *PostgresStore) Unvote(ctx context.Context, id, userULID string) (Item, error) {
 	return s.setVote(ctx, id, userULID, false)
 }
 
 // setVote casts (on) or takes back (!on) userULID's vote on a public item.
 // Both directions are idempotent: the vote row is inserted-or-ignored and
 // deleted-if-present.
-func (s *SQLiteStore) setVote(ctx context.Context, id, userULID string, on bool) (Item, error) {
+func (s *PostgresStore) setVote(ctx context.Context, id, userULID string, on bool) (Item, error) {
 	userULID = strings.TrimSpace(userULID)
 	if !ulid.Valid(userULID) {
 		return Item{}, ErrVoterRequired
@@ -234,7 +234,7 @@ func (s *SQLiteStore) setVote(ctx context.Context, id, userULID string, on bool)
 	return out, nil
 }
 
-func (s *SQLiteStore) Respond(ctx context.Context, id string, in RespondInput) (Item, error) {
+func (s *PostgresStore) Respond(ctx context.Context, id string, in RespondInput) (Item, error) {
 	in, err := normalizeRespondInput(in)
 	if err != nil {
 		return Item{}, err
@@ -275,7 +275,7 @@ func (s *SQLiteStore) Respond(ctx context.Context, id string, in RespondInput) (
 
 // SetStatus flips an item's open/resolved status. Status is orthogonal to the
 // archive state, so it may be changed on an archived item as well.
-func (s *SQLiteStore) SetStatus(ctx context.Context, id, status string) error {
+func (s *PostgresStore) SetStatus(ctx context.Context, id, status string) error {
 	status, err := NormalizeStatus(status)
 	if err != nil {
 		return err
@@ -293,7 +293,7 @@ func (s *SQLiteStore) SetStatus(ctx context.Context, id, status string) error {
 // Archive soft-deletes an item by stamping archived_at, hiding it from List
 // (and every consumer built on it) while keeping the row recoverable via
 // Restore. The status field is left untouched.
-func (s *SQLiteStore) Archive(ctx context.Context, id string) error {
+func (s *PostgresStore) Archive(ctx context.Context, id string) error {
 	archivedAt := s.clock()().UTC().Format(time.RFC3339)
 	n, err := s.qw.ArchiveFeedback(ctx, db.ArchiveFeedbackParams{ArchivedAt: archivedAt, ID: id})
 	if err != nil {
@@ -307,7 +307,7 @@ func (s *SQLiteStore) Archive(ctx context.Context, id string) error {
 
 // Restore clears archived_at, returning a previously archived item to List
 // with its prior status preserved.
-func (s *SQLiteStore) Restore(ctx context.Context, id string) error {
+func (s *PostgresStore) Restore(ctx context.Context, id string) error {
 	n, err := s.qw.RestoreFeedback(ctx, id)
 	if err != nil {
 		return err
@@ -318,7 +318,7 @@ func (s *SQLiteStore) Restore(ctx context.Context, id string) error {
 	return nil
 }
 
-func (s *SQLiteStore) Delete(ctx context.Context, id string) error {
+func (s *PostgresStore) Delete(ctx context.Context, id string) error {
 	if _, ok := s.Get(ctx, id); !ok {
 		return ErrNotFound
 	}

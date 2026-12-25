@@ -20,7 +20,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/ulid"
 )
 
-// inviteTestServer bundles a Server with the shared SQLite handle so tests
+// inviteTestServer bundles a Server with the shared database handle so tests
 // can drive both the HTTP surface and the invites service directly.
 type inviteTestServer struct {
 	*Server
@@ -36,7 +36,7 @@ type inviteTestServer struct {
 func newInviteTestServer(t *testing.T, profile users.GitHubProfile) *inviteTestServer {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	uid, err := ulid.New()
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +49,7 @@ func newInviteTestServer(t *testing.T, profile users.GitHubProfile) *inviteTestS
 	alice, _ := us.ByULID(context.Background(), uid)
 
 	sess := sessions.NewStore(nil)
-	srv, err := New(nil, "", us, registry.NewSQLiteStore(sqlDB), sess, devices.NewSQLiteStore(sqlDB), nil)
+	srv, err := New(nil, "", us, registry.NewPostgresStore(sqlDB), sess, devices.NewPostgresStore(sqlDB), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,14 +349,14 @@ func newInviteStatsAdminServer(t *testing.T) (*httptest.Server, users.Store, *in
 	sqlDB := dbtest.Open(t)
 	admin := adminUser()
 	alice := aliceUser()
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	for _, u := range []users.User{admin, alice} {
 		if err := us.Add(context.Background(), u); err != nil {
 			t.Fatal(err)
 		}
 	}
 	sess := sessions.NewStore(nil)
-	srv, err := New(nil, "test-token", us, registry.NewSQLiteStore(sqlDB), sess,
+	srv, err := New(nil, "test-token", us, registry.NewPostgresStore(sqlDB), sess,
 		seedDevicesForUsers(t, []users.User{admin, alice}, sqlDB), nil)
 	if err != nil {
 		t.Fatal(err)

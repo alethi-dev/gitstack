@@ -21,13 +21,13 @@ func itemIDs(items []Item) []string {
 	return out
 }
 
-func newSQLite(t *testing.T) *SQLiteStore {
+func newStore(t *testing.T) *PostgresStore {
 	t.Helper()
-	return NewSQLiteStore(dbtest.Open(t))
+	return NewPostgresStore(dbtest.Open(t))
 }
 
-func TestSQLiteCreateGetList(t *testing.T) {
-	s := newSQLite(t)
+func TestCreateGetList(t *testing.T) {
+	s := newStore(t)
 	author, _ := ulid.New()
 	a, err := s.Create(context.Background(), CreateInput{Kind: KindBug, Title: "first", Details: "d", AuthorULID: author})
 	if err != nil {
@@ -52,10 +52,10 @@ func TestSQLiteCreateGetList(t *testing.T) {
 	}
 }
 
-// TestSQLiteCreateStoresDebugContext pins that the build, browser and gs
+// TestCreateStoresDebugContext pins that the build, browser and gs
 // version round-trip, normalized to one capped line each.
-func TestSQLiteCreateStoresDebugContext(t *testing.T) {
-	s := newSQLite(t)
+func TestCreateStoresDebugContext(t *testing.T) {
+	s := newStore(t)
 	author, _ := ulid.New()
 	ua := "Mozilla/5.0 (Macintosh) Chrome/129.0 " + strings.Repeat("x", MaxUserAgentLen)
 	item, err := s.Create(context.Background(), CreateInput{
@@ -80,8 +80,8 @@ func TestSQLiteCreateStoresDebugContext(t *testing.T) {
 	}
 }
 
-func TestSQLiteUpvote(t *testing.T) {
-	s := newSQLite(t)
+func TestUpvote(t *testing.T) {
+	s := newStore(t)
 	author, _ := ulid.New()
 	voter, _ := ulid.New()
 	feat, err := s.Create(context.Background(), CreateInput{Kind: KindFeature, Title: "feat", AuthorULID: author})
@@ -124,8 +124,8 @@ func TestSQLiteUpvote(t *testing.T) {
 	}
 }
 
-func TestSQLiteUnvote(t *testing.T) {
-	s := newSQLite(t)
+func TestUnvote(t *testing.T) {
+	s := newStore(t)
 	ctx := context.Background()
 	author, _ := ulid.New()
 	voter, _ := ulid.New()
@@ -168,8 +168,8 @@ func TestSQLiteUnvote(t *testing.T) {
 	}
 }
 
-func TestSQLiteCreateStoresScreenshot(t *testing.T) {
-	s := NewSQLiteStore(dbtest.Open(t))
+func TestCreateStoresScreenshot(t *testing.T) {
+	s := NewPostgresStore(dbtest.Open(t))
 	author, _ := ulid.New()
 	item, err := s.Create(context.Background(), CreateInput{
 		Kind: KindBug, Title: "shot", AuthorULID: author,
@@ -194,8 +194,8 @@ func TestSQLiteCreateStoresScreenshot(t *testing.T) {
 	}
 }
 
-func TestSQLiteRespond(t *testing.T) {
-	s := newSQLite(t)
+func TestRespond(t *testing.T) {
+	s := newStore(t)
 	author, _ := ulid.New()
 	admin, _ := ulid.New()
 	item, err := s.Create(context.Background(), CreateInput{Kind: KindFeature, Title: "feat", AuthorULID: author})
@@ -226,9 +226,9 @@ func TestSQLiteRespond(t *testing.T) {
 	}
 }
 
-func TestSQLiteDelete(t *testing.T) {
+func TestDelete(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	s := NewSQLiteStore(sqlDB)
+	s := NewPostgresStore(sqlDB)
 	author, _ := ulid.New()
 	voter, _ := ulid.New()
 	item, err := s.Create(context.Background(), CreateInput{
@@ -255,8 +255,8 @@ func TestSQLiteDelete(t *testing.T) {
 	}
 }
 
-func TestSQLiteSetStatus(t *testing.T) {
-	s := newSQLite(t)
+func TestSetStatus(t *testing.T) {
+	s := newStore(t)
 	author, _ := ulid.New()
 	item, err := s.Create(context.Background(), CreateInput{Kind: KindBug, Title: "bug", AuthorULID: author})
 	if err != nil {
@@ -289,8 +289,8 @@ func TestSQLiteSetStatus(t *testing.T) {
 	}
 }
 
-func TestSQLiteArchiveRestore(t *testing.T) {
-	s := newSQLite(t)
+func TestArchiveRestore(t *testing.T) {
+	s := newStore(t)
 	author, _ := ulid.New()
 	keep, err := s.Create(context.Background(), CreateInput{Kind: KindFeature, Title: "keep", AuthorULID: author})
 	if err != nil {
@@ -353,9 +353,9 @@ func TestSQLiteArchiveRestore(t *testing.T) {
 	}
 }
 
-func TestSQLiteDeletePurgesVotes(t *testing.T) {
+func TestDeletePurgesVotes(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	s := NewSQLiteStore(sqlDB)
+	s := NewPostgresStore(sqlDB)
 	q := db.New(sqlDB)
 	author, _ := ulid.New()
 	voter, _ := ulid.New()
@@ -388,8 +388,8 @@ func TestSQLiteDeletePurgesVotes(t *testing.T) {
 	}
 }
 
-func TestSQLiteCreateValidates(t *testing.T) {
-	s := newSQLite(t)
+func TestCreateValidates(t *testing.T) {
+	s := newStore(t)
 	if _, err := s.Create(context.Background(), CreateInput{Kind: "weird", Title: "x"}); !errors.Is(err, ErrInvalidKind) {
 		t.Errorf("invalid kind err = %v", err)
 	}
@@ -398,8 +398,8 @@ func TestSQLiteCreateValidates(t *testing.T) {
 	}
 }
 
-func TestSQLiteCreateVisibility(t *testing.T) {
-	s := newSQLite(t)
+func TestCreateVisibility(t *testing.T) {
+	s := newStore(t)
 	author, _ := ulid.New()
 	cases := []struct {
 		name string
@@ -443,8 +443,8 @@ func TestSQLiteCreateVisibility(t *testing.T) {
 	}
 }
 
-func TestSQLiteCreateComposesDetails(t *testing.T) {
-	s := newSQLite(t)
+func TestCreateComposesDetails(t *testing.T) {
+	s := newStore(t)
 	author, _ := ulid.New()
 	item, err := s.Create(context.Background(), CreateInput{
 		Kind: KindBug, Title: "t", AuthorULID: author,

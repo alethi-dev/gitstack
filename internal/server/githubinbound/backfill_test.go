@@ -95,7 +95,7 @@ func TestUpsertChecksCountsBackfill(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed repo: %v", err)
 	}
-	store := NewSQLiteStore(sqlDB)
+	store := NewPostgresStore(sqlDB)
 	// A stale pending row, as a dropped completing delivery would leave it.
 	if err := store.UpsertCheck(ctx, Check{
 		Namespace: "acme", Name: "site", CommitSHA: "c1", CheckName: "build",
@@ -143,7 +143,7 @@ func TestUpsertChecksPendingNotCounted(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed repo: %v", err)
 	}
-	store := NewSQLiteStore(sqlDB)
+	store := NewPostgresStore(sqlDB)
 	counter := NewBackfillCounter()
 	p := NewPoller(nil, store).WithBackfillCounter(counter)
 	rec := registry.Repo{ID: repotest.ID("acme", "site"), Namespace: "acme", Name: "site"}

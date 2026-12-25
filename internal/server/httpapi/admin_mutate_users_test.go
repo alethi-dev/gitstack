@@ -350,8 +350,8 @@ func TestAdminUserDeleteTakesOrgWithItsOnlyMember(t *testing.T) {
 	srv, ts := newServerWithUsersAndRepos(t, []users.User{admin, bob},
 		[]registry.Repo{{ID: repotest.ID("acme", "api"), Namespace: "acme", Name: "api", OwnerULID: bob.ULID,
 			CreatedAt: "t", Visibility: registry.VisibilityPrivate}})
-	ons := registry.NewOrgNamespaceSQLiteStore(srv.sqlDB)
-	oms := registry.NewOrgMemberSQLiteStore(srv.sqlDB)
+	ons := registry.NewOrgNamespacePostgresStore(srv.sqlDB)
+	oms := registry.NewOrgMemberPostgresStore(srv.sqlDB)
 	srv.WithOrgNamespaces(ons)
 	srv.WithOrgMembers(oms)
 	if err := ons.Add(context.Background(), registry.OrgNamespace{Handle: "acme", GitHubOwner: "acme", CreatedByULID: bob.ULID, CreatedAt: "t"}); err != nil {

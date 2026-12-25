@@ -227,7 +227,7 @@ func TestUnknownKindIsInert(t *testing.T) {
 }
 
 // TestConcurrentAddsAllLand pins the reason the increment is an
-// ON CONFLICT DO UPDATE inside SQLite rather than a read-modify-write in Go:
+// ON CONFLICT DO UPDATE in the database rather than a read-modify-write in Go:
 // concurrent pushes to one namespace must not lose counts to a race. Both
 // kinds are interleaved because that is now the steady state, not an edge
 // case: the hook-socket node writes the push row while the HTTP node writes

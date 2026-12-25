@@ -34,11 +34,11 @@ func newOrgApprovalFixture(t *testing.T, policyBody string) *orgApprovalFixture 
 	}
 	srv, ts := newServerWithUsersAndRepos(t, []users.User{f.alice, f.bob, f.eve, f.admin, f.dana, f.zed}, nil)
 	f.client, f.url, f.srv = ts.Client(), ts.URL, srv
-	orgNS := registry.NewOrgNamespaceSQLiteStore(srv.sqlDB)
+	orgNS := registry.NewOrgNamespacePostgresStore(srv.sqlDB)
 	if err := orgNS.Add(context.Background(), registry.OrgNamespace{Handle: "acme", CreatedByULID: f.alice.ULID, CreatedAt: "t"}); err != nil {
 		t.Fatal(err)
 	}
-	members := registry.NewOrgMemberSQLiteStore(srv.sqlDB)
+	members := registry.NewOrgMemberPostgresStore(srv.sqlDB)
 	for ulid, role := range map[string]string{
 		f.alice.ULID: registry.OrgRoleOwner, f.bob.ULID: registry.OrgRoleMember,
 		f.eve.ULID: registry.OrgRoleAdmin, f.dana.ULID: registry.OrgRoleMember,

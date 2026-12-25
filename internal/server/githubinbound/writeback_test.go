@@ -272,7 +272,7 @@ func TestWriteBackReviewPRRecordsAndWebhookIsIdempotent(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	seedRepo(t, db.New(sqlDB))
-	store := githubinbound.NewSQLiteStore(sqlDB)
+	store := githubinbound.NewPostgresStore(sqlDB)
 	prov := &fakeWBProvider{}
 	wb := githubinbound.NewWriteBack(prov, store)
 	rec := registry.Repo{ID: repotest.ID("acme", "site"), Namespace: "acme", Name: "site", GitHubLink: registry.GitHubLink{Owner: "acme", Repo: "site", RepoID: 4242, InstallationID: 9}}

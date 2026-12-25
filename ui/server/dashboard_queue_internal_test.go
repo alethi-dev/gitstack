@@ -720,7 +720,7 @@ func TestDashboardEvaluationReadsGit(t *testing.T) {
 	const author = "01HX0000000000000000000000" // the fixture's review author
 	rec := registry.Repo{ID: repotest.ID("alice", "site"), Namespace: "alice", Name: "site", OwnerULID: author, Visibility: registry.VisibilityPrivate}
 
-	s := &Server{opts: Options{RepoRoot: root, Users: users.NewSQLiteStore(dbtest.Open(t))}}
+	s := &Server{opts: Options{RepoRoot: root, Users: users.NewPostgresStore(dbtest.Open(t))}}
 	facts, err := s.loadRepoFacts(context.Background(), &rec)
 	if err != nil {
 		t.Fatalf("loadRepoFacts: %v", err)

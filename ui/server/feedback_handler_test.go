@@ -290,7 +290,7 @@ func TestFeedbackBoardFiltersAndSort(t *testing.T) {
 	authorID, authorCookie := seedFeedbackUser(t, opts)
 	voterID, voterCookie := seedFeedbackUserWithHandle(t, opts, "feedback-voter", false)
 	adminID, _ := seedFeedbackAdmin(t, opts)
-	fs := opts.Feedback.(*feedback.SQLiteStore)
+	fs := opts.Feedback.(*feedback.PostgresStore)
 	ctx := context.Background()
 
 	day := 0

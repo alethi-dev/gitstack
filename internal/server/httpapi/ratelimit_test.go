@@ -87,7 +87,7 @@ func TestIPRateLimiterKeyMapIsBounded(t *testing.T) {
 func TestCLIBeginRateLimited429AndOthersUnaffected(t *testing.T) {
 	t.Parallel()
 	srv := newTestServerWithSeed(t)
-	srv.WithCLIHandshake(clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t))))
+	srv.WithCLIHandshake(clihandshake.NewStore(time.Now, devices.NewPostgresStore(dbtest.Open(t))))
 
 	body := func() string {
 		return `{"code_challenge":"` + sha256Hex("v") + `","device_name":"flood"}`

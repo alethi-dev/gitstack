@@ -42,7 +42,7 @@ type testServer struct {
 func newTestServerWithSeed(t *testing.T) *testServer {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	uid, _ := ulid.New()
 	plaintext := "test-bearer-token-aaaaaaaaaaaaaaaa"
 	hash := auth.HashToken(plaintext)
@@ -51,7 +51,7 @@ func newTestServerWithSeed(t *testing.T) *testServer {
 	if err := us.Add(context.Background(), u); err != nil {
 		t.Fatalf("seed user: %v", err)
 	}
-	ds := devices.NewSQLiteStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	dULID, _ := ulid.New()
 	if err := ds.Create(context.Background(), devices.Device{
 		ULID: dULID, UserULID: uid, Name: "test-device",
@@ -59,7 +59,7 @@ func newTestServerWithSeed(t *testing.T) *testServer {
 	}); err != nil {
 		t.Fatalf("seed device: %v", err)
 	}
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	sess := sessions.NewStore(nil)
 	srv, err := New(nil, "", us, rps, sess, ds, nil)
 	if err != nil {
@@ -225,13 +225,13 @@ func newTestServerWithUIRoutesAndSessions(t *testing.T, us []users.User) (http.H
 func newTestServerWithUIRoutesRepos(t *testing.T, us []users.User, rs []registry.Repo) (http.Handler, *sessions.Store) {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	store := users.NewSQLiteStore(sqlDB)
+	store := users.NewPostgresStore(sqlDB)
 	for _, u := range us {
 		if err := store.Add(context.Background(), u); err != nil {
 			t.Fatalf("seed user: %v", err)
 		}
 	}
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	for _, r := range rs {
 		if err := rps.Create(context.Background(), r); err != nil {
 			t.Fatalf("seed repo: %v", err)
@@ -241,7 +241,7 @@ func newTestServerWithUIRoutesRepos(t *testing.T, us []users.User, rs []registry
 	bus := events.New()
 	// Hosted, as production is: the public site is mounted.
 	cfg := &config.Config{Listen: "127.0.0.1:0", RepoRoot: repocachetest.Root(t), Hosted: true}
-	ds := devices.NewSQLiteStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	srv, err := New(cfg, "", store, rps, sess, ds, bus)
 	if err != nil {
 		t.Fatalf("httpapi.New: %v", err)
@@ -254,7 +254,7 @@ func newTestServerWithUIRoutesRepos(t *testing.T, us []users.User, rs []registry
 		Sessions: sess,
 		Bus:      bus,
 		Devices:  ds,
-		Feedback: feedback.NewSQLiteStore(sqlDB),
+		Feedback: feedback.NewPostgresStore(sqlDB),
 		// Production wiring (nodes/httpapi): panics on page requests
 		// render the UI's 500 page.
 		InstallServerErrorPage: srv.WithServerErrorPage,

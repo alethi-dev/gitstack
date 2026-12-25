@@ -40,7 +40,7 @@ func (r *recordedLinks) UnlinkFixes(_ context.Context, rec registry.Repo, branch
 // or for a repo the registry does not know, links nothing.
 func TestReviewsChangedLinksFixes(t *testing.T) {
 	ctx := context.Background()
-	reg := registry.NewSQLiteStore(dbtest.Open(t))
+	reg := registry.NewPostgresStore(dbtest.Open(t))
 	if err := reg.Create(ctx, registry.Repo{ID: repotest.ID("dev", "repo"), Namespace: "dev", Name: "repo",
 		OwnerULID: "01J000000000000000000000A0", CreatedAt: "2026-11-24T00:00:00Z", Visibility: registry.VisibilityPrivate}); err != nil {
 		t.Fatal(err)
@@ -68,7 +68,7 @@ func TestReviewsChangedLinksFixes(t *testing.T) {
 // fails, goes on.
 func TestPushRefusesUnknownIssuePrefix(t *testing.T) {
 	ctx := context.Background()
-	reg := registry.NewSQLiteStore(dbtest.Open(t))
+	reg := registry.NewPostgresStore(dbtest.Open(t))
 	if err := reg.Create(ctx, registry.Repo{ID: repotest.ID("dev", "repo"), Namespace: "dev", Name: "repo",
 		OwnerULID: "01J000000000000000000000A0", CreatedAt: "2026-11-24T00:00:00Z", Visibility: registry.VisibilityPrivate}); err != nil {
 		t.Fatal(err)

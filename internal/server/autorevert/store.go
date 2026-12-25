@@ -164,7 +164,7 @@ type Reverted struct {
 	At             time.Time
 }
 
-// Store keeps the watcher's state in SQLite.
+// Store keeps the watcher's state in the app database.
 type Store struct {
 	q  *db.Queries // reads
 	qw *db.Queries // writes

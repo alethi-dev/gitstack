@@ -42,7 +42,7 @@ func throttleInput(t *testing.T, us users.Store, gate signup.Gate, th signup.Thr
 }
 
 func TestHandleCallbackThrottlesOpenModeSignup(t *testing.T) {
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	th := &throttleStub{allow: false}
 
 	_, err := signIn(context.Background(),
@@ -71,7 +71,7 @@ func TestHandleCallbackThrottlesOpenModeSignup(t *testing.T) {
 }
 
 func TestHandleCallbackThrottleSkipsExistingUsers(t *testing.T) {
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	// Provision the account first (throttle admits).
 	if _, err := signIn(context.Background(),
 		throttleInput(t, us, signup.Gate{Mode: "open"}, &throttleStub{allow: true}, 7, "veteran")); err != nil {
@@ -109,7 +109,7 @@ func (f *failingLookupStore) ByIdentity(context.Context, string, string, string)
 }
 
 func TestHandleCallbackStoreFailureDoesNotBurnSignupCap(t *testing.T) {
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	// Provision an existing account (throttle admits).
 	if _, err := signIn(context.Background(),
 		throttleInput(t, us, signup.Gate{Mode: "open"}, &throttleStub{allow: true}, 7, "veteran")); err != nil {
@@ -152,7 +152,7 @@ func TestHandleCallbackStoreFailureDoesNotBurnSignupCap(t *testing.T) {
 }
 
 func TestHandleCallbackThrottleSkipsInvitedSignup(t *testing.T) {
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	th := &throttleStub{allow: false}
 	red := &fakeRedeemer{inviteULID: "inv-1", inviterULID: "user-inviter"}
 
@@ -180,7 +180,7 @@ func TestHandleCallbackThrottleSkipsInvitedSignup(t *testing.T) {
 func TestHandleCallbackThrottleNotConsultedOutsideOpenMode(t *testing.T) {
 	// Closed mode: the gate refuses first; the throttle stays untouched
 	// so closed-mode behavior is byte-for-byte unchanged.
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	th := &throttleStub{allow: false}
 	_, err := signIn(context.Background(),
 		throttleInput(t, us, signup.Gate{Mode: "closed"}, th, 42, "newbie"))

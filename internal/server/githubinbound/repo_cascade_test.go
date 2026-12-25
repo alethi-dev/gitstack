@@ -22,8 +22,8 @@ import (
 // repo, and stale sync watermarks would corrupt incremental sync.
 func TestProjectionRowsDieWithTheRegistryRow(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	rs := registry.NewSQLiteStore(sqlDB)
-	gs := NewSQLiteStore(sqlDB)
+	rs := registry.NewPostgresStore(sqlDB)
+	gs := NewPostgresStore(sqlDB)
 	ctx := context.Background()
 
 	seed := func(ns string) {

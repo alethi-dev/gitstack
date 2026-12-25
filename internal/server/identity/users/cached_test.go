@@ -118,7 +118,7 @@ func (f *batchUsers) ByULIDs(_ context.Context, ids []string) (map[string]*User,
 // Misses go under the cache's misses' cap: asking for many handles nobody
 // has keeps the last few of them and never pushes out a user found.
 func TestCachedMissesDoNotEvictUsers(t *testing.T) {
-	inner := NewSQLiteStore(dbtest.Open(t))
+	inner := NewPostgresStore(dbtest.Open(t))
 	uid, _ := ulid.New()
 	if err := inner.Add(context.Background(), User{ULID: uid, Handle: "alice", CreatedAt: "t"}); err != nil {
 		t.Fatal(err)

@@ -33,7 +33,7 @@ func diffsServer(t *testing.T, ns string) (*Server, reviewfixture.DiffsRepo, agg
 	root := repocachetest.Root(t)
 	fx := reviewfixture.BuildDiffs(t, root, ns)
 	db := dbtest.Open(t)
-	us := users.NewSQLiteStore(db)
+	us := users.NewPostgresStore(db)
 	for ulid, handle := range map[string]string{
 		reviewfixture.Owner:    reviewfixture.OwnerHandle,
 		reviewfixture.Writer:   reviewfixture.WriterHandle,
@@ -43,7 +43,7 @@ func diffsServer(t *testing.T, ns string) (*Server, reviewfixture.DiffsRepo, agg
 			t.Fatal(err)
 		}
 	}
-	rps := registry.NewSQLiteStore(db)
+	rps := registry.NewPostgresStore(db)
 	if err := rps.Create(context.Background(), fx.Rec); err != nil {
 		t.Fatal(err)
 	}

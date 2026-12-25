@@ -12,7 +12,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/tally"
 )
 
-func newGrantsTestStore(t *testing.T) *SQLiteStore {
+func newGrantsTestStore(t *testing.T) *PostgresStore {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
 	for _, u := range [][2]string{{"O1", "olivia"}, {"A1", "alice"}, {"B1", "bob"}} {
@@ -20,7 +20,7 @@ func newGrantsTestStore(t *testing.T) *SQLiteStore {
 			t.Fatal(err)
 		}
 	}
-	s := NewSQLiteStore(sqlDB)
+	s := NewPostgresStore(sqlDB)
 	if err := s.Create(context.Background(), Repo{ID: repotest.ID("olivia", "app"), Namespace: "olivia", Name: "app", OwnerULID: "O1"}); err != nil {
 		t.Fatal(err)
 	}

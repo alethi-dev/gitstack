@@ -43,7 +43,7 @@ func emailSources(t *testing.T, s Store, uid string) map[string]string {
 // source, and leave an address the user has from GitHub on GitHub's row.
 func TestSetOIDCEmails(t *testing.T) {
 	ctx := context.Background()
-	s := NewSQLiteStore(dbtest.Open(t))
+	s := NewPostgresStore(dbtest.Open(t))
 	u, err := s.Create(ctx, NewGitHubUser(GitHubProfile{ID: 7, Login: "ann", VerifiedEmails: []string{"ann@gh.example"}}, "ann", ""))
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +75,7 @@ func TestSetOIDCEmails(t *testing.T) {
 // another identity at the same issuer keeps them.
 func TestRemoveOIDCIdentityDropsItsEmails(t *testing.T) {
 	ctx := context.Background()
-	s := NewSQLiteStore(dbtest.Open(t))
+	s := NewPostgresStore(dbtest.Open(t))
 	u := oidcUser(t, s, "bea", testIssuer, "sub-1")
 	for _, id := range []Identity{
 		{UserULID: u.ULID, Method: MethodOIDC, Provider: testIssuer, Subject: "sub-2"},
@@ -105,7 +105,7 @@ func TestRemoveOIDCIdentityDropsItsEmails(t *testing.T) {
 // Pruning keeps only the trusted issuer's emails, or none.
 func TestPruneOIDCEmails(t *testing.T) {
 	ctx := context.Background()
-	s := NewSQLiteStore(dbtest.Open(t))
+	s := NewPostgresStore(dbtest.Open(t))
 	u, err := s.Create(ctx, NewGitHubUser(GitHubProfile{ID: 8, Login: "cy", VerifiedEmails: []string{"cy@gh.example"}}, "cy", ""))
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +135,7 @@ func TestPruneOIDCEmails(t *testing.T) {
 func TestOIDCEmailLosesToAGitHubHolder(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
-	s := NewSQLiteStore(sqlDB)
+	s := NewPostgresStore(sqlDB)
 	maint, err := s.Create(ctx, NewGitHubUser(GitHubProfile{ID: 9, Login: "maint", Email: "lead@proj.example", VerifiedEmails: []string{"maint@proj.example"}}, "maint", ""))
 	if err != nil {
 		t.Fatal(err)
@@ -191,7 +191,7 @@ func TestOIDCEmailLosesToAGitHubHolder(t *testing.T) {
 // refuses the whole move. A dry run counts and moves nothing.
 func TestRewriteOIDCIssuer(t *testing.T) {
 	ctx := context.Background()
-	s := NewSQLiteStore(dbtest.Open(t))
+	s := NewPostgresStore(dbtest.Open(t))
 	ann := oidcUser(t, s, "ann", otherIssuer, "a-1")
 	bo := oidcUser(t, s, "bo", otherIssuer, "b-1")
 	if err := s.SetOIDCEmails(ctx, ann.ULID, otherIssuer, []string{"ann@acme.example"}); err != nil {

@@ -31,9 +31,9 @@ const setupTestToken = "the-setup-token-the-setup-token-the-setup-token"
 func newSetupEnv(t *testing.T) *passkeyEnv {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	sess := sessions.NewStore(nil)
-	srv, err := New(&config.Config{}, "", us, registry.NewSQLiteStore(sqlDB), sess, devices.NewSQLiteStore(sqlDB), nil)
+	srv, err := New(&config.Config{}, "", us, registry.NewPostgresStore(sqlDB), sess, devices.NewPostgresStore(sqlDB), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

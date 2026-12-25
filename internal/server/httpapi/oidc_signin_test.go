@@ -53,9 +53,9 @@ func newOIDCEnv(t *testing.T, o oidcOpts) *oidcEnv {
 		o.auth.SignupMode = "open"
 	}
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	sess := sessions.NewStore(nil)
-	srv, err := New(&config.Config{Auth: o.auth}, "", us, registry.NewSQLiteStore(sqlDB), sess, devices.NewSQLiteStore(sqlDB), nil)
+	srv, err := New(&config.Config{Auth: o.auth}, "", us, registry.NewPostgresStore(sqlDB), sess, devices.NewPostgresStore(sqlDB), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -712,7 +712,7 @@ func TestOIDCSlowDiscoveryBlocksNothingElse(t *testing.T) {
 	defer close(release)
 	sqlDB := dbtest.Open(t)
 	sess := sessions.NewStore(nil)
-	srv, err := New(&config.Config{Auth: config.AuthConfig{SignupMode: "open"}}, "", users.NewSQLiteStore(sqlDB), registry.NewSQLiteStore(sqlDB), sess, devices.NewSQLiteStore(sqlDB), nil)
+	srv, err := New(&config.Config{Auth: config.AuthConfig{SignupMode: "open"}}, "", users.NewPostgresStore(sqlDB), registry.NewPostgresStore(sqlDB), sess, devices.NewPostgresStore(sqlDB), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -77,7 +77,7 @@ func (f *fakeAuthorLog) AuthorLog(_ context.Context, req gitserver.AuthorLogRequ
 func TestDefaultBranchMovesKickTheCommitIndex(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
-	store := registry.NewSQLiteStore(sqlDB)
+	store := registry.NewPostgresStore(sqlDB)
 	if err := store.Create(ctx, registry.Repo{
 		ID: repotest.ID("dev", "repo"), Namespace: "dev", Name: "repo", OwnerULID: "o", CreatedAt: "t",
 		Visibility: registry.VisibilityPrivate, DefaultBranch: "trunk",

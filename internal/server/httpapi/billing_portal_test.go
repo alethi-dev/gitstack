@@ -95,7 +95,7 @@ func billingStateFixture(t *testing.T) (*Server, *db.Queries) {
 	if err := q.InsertOrgNamespace(ctx, db.InsertOrgNamespaceParams{Handle: "acme", CreatedByULID: "01J000000000000000000000A0", CreatedAt: "t"}); err != nil {
 		t.Fatalf("InsertOrgNamespace: %v", err)
 	}
-	orgMembers := registry.NewOrgMemberSQLiteStoreRW(sqlDB, sqlDB)
+	orgMembers := registry.NewOrgMemberPostgresStoreRW(sqlDB, sqlDB)
 	for i, ulid := range []string{"01J000000000000000000000A0", "01J000000000000000000000B0", "01J000000000000000000000C0"} {
 		if i == 0 {
 			if err := orgMembers.SeedOwner(ctx, "acme", ulid, "t"); err != nil {
@@ -112,7 +112,7 @@ func billingStateFixture(t *testing.T) (*Server, *db.Queries) {
 		plans:         planStore,
 		billingStore:  billing.NewStore(sqlDB),
 		resolver:      billing.NewResolver(billing.NewStore(sqlDB), true),
-		orgNamespaces: registry.NewOrgNamespaceSQLiteStoreRW(sqlDB, sqlDB),
+		orgNamespaces: registry.NewOrgNamespacePostgresStoreRW(sqlDB, sqlDB),
 		orgMembers:    orgMembers,
 	}
 	return s, q

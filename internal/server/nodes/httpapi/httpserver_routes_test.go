@@ -29,13 +29,13 @@ import (
 func buildCombinedHandler(t *testing.T) (http.Handler, *sessions.Store, users.Store) {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	rps := registry.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	sess := sessions.NewStore(nil)
 	bus := events.New()
 	// Hosted, as production is: the public site is mounted.
 	cfg := &config.Config{Listen: "127.0.0.1:0", RepoRoot: t.TempDir(), Hosted: true}
-	ds := devices.NewSQLiteStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	srv, err := httpapi.New(cfg, "", us, rps, sess, ds, bus)
 	if err != nil {
 		t.Fatalf("httpapi.New: %v", err)
@@ -48,7 +48,7 @@ func buildCombinedHandler(t *testing.T) (http.Handler, *sessions.Store, users.St
 		Sessions: sess,
 		Bus:      bus,
 		Devices:  ds,
-		Feedback: feedback.NewSQLiteStore(sqlDB),
+		Feedback: feedback.NewPostgresStore(sqlDB),
 	}); err != nil {
 		t.Fatalf("uiserver.RegisterRoutes: %v", err)
 	}

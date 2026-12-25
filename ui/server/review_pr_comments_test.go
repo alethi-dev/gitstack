@@ -192,11 +192,11 @@ func TestReviewPRCommentsChronological(t *testing.T) {
 // mirrors GitHub PR #12, and returns the inbound store to seed comments into.
 // The pr-comments endpoint reads the PR + comments straight from that store,
 // so no git review is needed.
-func newPRSyncedServer(t *testing.T) (*githubinbound.SQLiteStore, *httptest.Server) {
+func newPRSyncedServer(t *testing.T) (*githubinbound.PostgresStore, *httptest.Server) {
 	t.Helper()
 	ctx := context.Background()
 	issueDB := dbtest.Open(t)
-	issueStore := githubinbound.NewSQLiteStore(issueDB)
+	issueStore := githubinbound.NewPostgresStore(issueDB)
 
 	_, hs, opts := testutil.NewTestServerWithOptions(t, func(o *server.Options) {
 		o.Issues = issueStore
@@ -221,7 +221,7 @@ func newPRSyncedServer(t *testing.T) (*githubinbound.SQLiteStore, *httptest.Serv
 	}
 	// The inbound store lives on its own DB; gh_pull_requests FKs to
 	// repos(namespace,name) there, so seed the repo row in that DB too.
-	if err := registry.NewSQLiteStore(issueDB).Create(ctx, registry.Repo{
+	if err := registry.NewPostgresStore(issueDB).Create(ctx, registry.Repo{
 		ID:        repotest.ID(ns, name),
 		Namespace: ns, Name: name,
 		CreatedAt:  time.Now().UTC().Format(time.RFC3339),

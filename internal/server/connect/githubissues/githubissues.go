@@ -71,7 +71,7 @@ var (
 )
 
 // labelLister is a projection that lists a repo's labels
-// (githubinbound.SQLiteStore).
+// (githubinbound.PostgresStore).
 type labelLister interface {
 	ListIssueLabels(ctx context.Context, ns, name string) ([]githubinbound.Label, error)
 }

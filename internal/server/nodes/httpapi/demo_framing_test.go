@@ -30,8 +30,8 @@ import (
 func TestDemoFraming_OnlyReadOnlyPages(t *testing.T) {
 	httpapinode.OnCore(t)
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	rps := registry.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	root := t.TempDir()
 	git := local.New(root)
 	if err := demoseed.Seed(context.Background(), demoseed.Deps{Users: us, Repos: rps, Git: git, Reviews: git}); err != nil {
@@ -40,14 +40,14 @@ func TestDemoFraming_OnlyReadOnlyPages(t *testing.T) {
 	sess := sessions.NewStore(nil)
 	bus := events.New()
 	cfg := &config.Config{Listen: "127.0.0.1:0", RepoRoot: root}
-	ds := devices.NewSQLiteStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	srv, err := httpapi.New(cfg, "", us, rps, sess, ds, bus)
 	if err != nil {
 		t.Fatalf("httpapi.New: %v", err)
 	}
 	if err := uiserver.RegisterRoutes(srv.Router(), uiserver.Options{
 		Users: us, Repos: rps, RepoRoot: root, Sessions: sess, Bus: bus, Devices: ds,
-		Feedback: feedback.NewSQLiteStore(sqlDB),
+		Feedback: feedback.NewPostgresStore(sqlDB),
 	}); err != nil {
 		t.Fatalf("uiserver.RegisterRoutes: %v", err)
 	}

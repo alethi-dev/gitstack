@@ -113,10 +113,10 @@ func TestLookupsDeclareTheTablesTheyRead(t *testing.T) {
 	w := newWorld(t)
 	rec, r := openRecorder(t, w)
 	c := entitycache.New(entitycache.Options{})
-	us := users.Cached(users.NewSQLiteStoreRW(rec, w.write), c)
-	repos := registry.Cached(registry.NewSQLiteStoreRW(rec, w.write), c)
-	members := registry.CachedOrgMembers(registry.NewOrgMemberSQLiteStoreRW(rec, w.write), c)
-	orgs := registry.CachedOrgNamespaces(registry.NewOrgNamespaceSQLiteStoreRW(rec, w.write), c)
+	us := users.Cached(users.NewPostgresStoreRW(rec, w.write), c)
+	repos := registry.Cached(registry.NewPostgresStoreRW(rec, w.write), c)
+	members := registry.CachedOrgMembers(registry.NewOrgMemberPostgresStoreRW(rec, w.write), c)
+	orgs := registry.CachedOrgNamespaces(registry.NewOrgNamespacePostgresStoreRW(rec, w.write), c)
 	resolver := billing.NewResolver(billing.NewStore(rec), true).Cached(c)
 
 	for name, lookup := range map[string]func(context.Context){

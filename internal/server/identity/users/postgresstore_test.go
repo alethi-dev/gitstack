@@ -10,9 +10,9 @@ import (
 	"github.com/alethi-dev/gitstack/internal/ulid"
 )
 
-func TestSQLiteStoreContract(t *testing.T) {
+func TestPostgresStoreContract(t *testing.T) {
 	runStoreContract(t, func(t *testing.T) Store {
-		return NewSQLiteStore(dbtest.Open(t))
+		return NewPostgresStore(dbtest.Open(t))
 	})
 }
 
@@ -22,7 +22,7 @@ func TestSQLiteStoreContract(t *testing.T) {
 // members access to that user's personal repos.
 func TestHandleTakenIncludesOrgNamespaces(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	store := NewSQLiteStore(sqlDB)
+	store := NewPostgresStore(sqlDB)
 	q := db.New(sqlDB)
 	if err := q.InsertOrgNamespace(context.Background(), db.InsertOrgNamespaceParams{
 		Handle: "acme", CreatedByULID: "creator", CreatedAt: "2026-07-10T00:00:00Z",
@@ -66,14 +66,14 @@ func TestHandleTakenIncludesOrgNamespaces(t *testing.T) {
 	}
 }
 
-// TestSQLiteStoreByGitHubIDSurfacesReadErrors is the reason ByGitHubID
+// TestPostgresStoreByGitHubIDSurfacesReadErrors is the reason ByGitHubID
 // returns an error: a failed read used to collapse silently to "not found",
 // which the OAuth callback then treated as a NEW user, spending
 // signup-throttle budget on (or refusing the login of) someone who already
 // has an account.
-func TestSQLiteStoreByGitHubIDSurfacesReadErrors(t *testing.T) {
+func TestPostgresStoreByGitHubIDSurfacesReadErrors(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	store := NewSQLiteStore(sqlDB)
+	store := NewPostgresStore(sqlDB)
 	if err := sqlDB.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -82,14 +82,14 @@ func TestSQLiteStoreByGitHubIDSurfacesReadErrors(t *testing.T) {
 	}
 }
 
-// TestSQLiteStoreAllSurfacesReadErrors is the reason All() returns an error:
+// TestPostgresStoreAllSurfacesReadErrors is the reason All() returns an error:
 // a failed read used to collapse silently to an empty slice, which the
 // admin list/tree endpoints then served as a misleading 200 ("no users").
 // Same DB-close injection recipe as registry's
-// TestSQLiteListByNamespaceSurfacesReadErrors.
-func TestSQLiteStoreAllSurfacesReadErrors(t *testing.T) {
+// TestListByNamespaceSurfacesReadErrors.
+func TestPostgresStoreAllSurfacesReadErrors(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	store := NewSQLiteStore(sqlDB)
+	store := NewPostgresStore(sqlDB)
 	if err := sqlDB.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestSQLiteStoreAllSurfacesReadErrors(t *testing.T) {
 }
 
 func TestPostAsSelfRoundTrips(t *testing.T) {
-	store := NewSQLiteStore(dbtest.Open(t))
+	store := NewPostgresStore(dbtest.Open(t))
 	uid, err := ulid.New()
 	if err != nil {
 		t.Fatalf("ulid.New: %v", err)
@@ -125,7 +125,7 @@ func TestPostAsSelfRoundTrips(t *testing.T) {
 // records one, and a full-row Update (which every profile write goes
 // through) leaves it alone.
 func TestChangelogSeenAtRoundTrips(t *testing.T) {
-	store := NewSQLiteStore(dbtest.Open(t))
+	store := NewPostgresStore(dbtest.Open(t))
 	uid, err := ulid.New()
 	if err != nil {
 		t.Fatalf("ulid.New: %v", err)
@@ -163,7 +163,7 @@ func TestChangelogSeenAtRoundTrips(t *testing.T) {
 // records a choice, a full-row Update leaves it alone, and an unknown mode
 // or a missing user is refused.
 func TestGitHubPRQueueRoundTrips(t *testing.T) {
-	store := NewSQLiteStore(dbtest.Open(t))
+	store := NewPostgresStore(dbtest.Open(t))
 	uid, err := ulid.New()
 	if err != nil {
 		t.Fatalf("ulid.New: %v", err)

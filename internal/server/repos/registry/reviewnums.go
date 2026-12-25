@@ -10,12 +10,12 @@ import (
 )
 
 // ReviewNumbers is the store's read of the review numbers the app's tables
-// name; SQLiteStore implements it.
+// name; PostgresStore implements it.
 type ReviewNumbers interface {
 	HighestReviewNamed(ctx context.Context, ns, name string) (int, error)
 }
 
-var _ ReviewNumbers = (*SQLiteStore)(nil)
+var _ ReviewNumbers = (*PostgresStore)(nil)
 
 // HighestReviewNamed is the highest review number the app's own tables name
 // for the repo ns/name (a pull request's review, an issue link, a reverted
@@ -23,11 +23,11 @@ var _ ReviewNumbers = (*SQLiteStore)(nil)
 // the repo's review counter past it, so a number those rows hold is never
 // handed out to a new review (docs/design/2026-10-20-review-data-in-
 // postgres.md, Restore and rollback).
-func (s *SQLiteStore) HighestReviewNamed(ctx context.Context, ns, name string) (int, error) {
+func (s *PostgresStore) HighestReviewNamed(ctx context.Context, ns, name string) (int, error) {
 	return HighestReviewNamed(ctx, s.q, ns, name)
 }
 
-// HighestReviewNamed is SQLiteStore.HighestReviewNamed over q, for a caller
+// HighestReviewNamed is PostgresStore.HighestReviewNamed over q, for a caller
 // with the database and no store (gitstack-server reviews raise-counters).
 func HighestReviewNamed(ctx context.Context, q *db.Queries, ns, name string) (int, error) {
 	ids, err := q.ReviewIDsNamedByApp(ctx, db.ReviewIDsNamedByAppParams{Namespace: ns, Name: name})

@@ -59,7 +59,7 @@ func TestUsersCreateRejectsOrgHandleCollision(t *testing.T) {
 	t.Parallel()
 	sqlDB := dbtest.Open(t)
 	admin := adminUser()
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	if err := us.Add(context.Background(), admin); err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestUsersCreateRejectsOrgHandleCollision(t *testing.T) {
 	}
 	cfg := &config.Config{Listen: "127.0.0.1:0", RepoRoot: repocachetest.Root(t)}
 	sess := sessions.NewStore(nil)
-	srv, err := New(cfg, "test-token", us, registry.NewSQLiteStore(sqlDB), sess,
+	srv, err := New(cfg, "test-token", us, registry.NewPostgresStore(sqlDB), sess,
 		seedDevicesForUsers(t, []users.User{admin}, sqlDB), nil)
 	if err != nil {
 		t.Fatal(err)

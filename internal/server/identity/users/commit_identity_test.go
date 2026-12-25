@@ -134,7 +134,7 @@ func TestIsNoreply(t *testing.T) {
 // connected account's) nor one a provider vouched for.
 func TestCommitEmails(t *testing.T) {
 	ctx := context.Background()
-	s := NewSQLiteStore(dbtest.Open(t))
+	s := NewPostgresStore(dbtest.Open(t))
 	ann, err := s.Create(ctx, NewGitHubUser(GitHubProfile{ID: 7, Login: "ann", VerifiedEmails: []string{
 		"ann@shared.example", "ann@gh.example", "7+ann@users.noreply.github.com",
 	}}, "ann", ""))

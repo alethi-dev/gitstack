@@ -11,21 +11,21 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/db"
 )
 
-// OrgNamespaceSQLiteStore is the SQLite-backed OrgNamespaceStore.
-type OrgNamespaceSQLiteStore struct {
+// OrgNamespacePostgresStore is the OrgNamespaceStore in Postgres.
+type OrgNamespacePostgresStore struct {
 	q   *db.Queries // reads (read pool)
 	qw  *db.Queries // writes (write pool)
 	wdb *sql.DB
 }
 
-// NewOrgNamespaceSQLiteStore binds one handle for both reads and writes.
-func NewOrgNamespaceSQLiteStore(sqlDB *sql.DB) *OrgNamespaceSQLiteStore {
-	return NewOrgNamespaceSQLiteStoreRW(sqlDB, sqlDB)
+// NewOrgNamespacePostgresStore binds one handle for both reads and writes.
+func NewOrgNamespacePostgresStore(sqlDB *sql.DB) *OrgNamespacePostgresStore {
+	return NewOrgNamespacePostgresStoreRW(sqlDB, sqlDB)
 }
 
-// NewOrgNamespaceSQLiteStoreRW splits reads onto readDB and writes onto writeDB.
-func NewOrgNamespaceSQLiteStoreRW(readDB, writeDB *sql.DB) *OrgNamespaceSQLiteStore {
-	return &OrgNamespaceSQLiteStore{q: db.New(readDB), qw: db.New(writeDB), wdb: writeDB}
+// NewOrgNamespacePostgresStoreRW splits reads onto readDB and writes onto writeDB.
+func NewOrgNamespacePostgresStoreRW(readDB, writeDB *sql.DB) *OrgNamespacePostgresStore {
+	return &OrgNamespacePostgresStore{q: db.New(readDB), qw: db.New(writeDB), wdb: writeDB}
 }
 
 func orgNamespaceFromRow(r db.OrgNamespace) OrgNamespace {
@@ -36,7 +36,7 @@ func orgNamespaceFromRow(r db.OrgNamespace) OrgNamespace {
 	}
 }
 
-func (s *OrgNamespaceSQLiteStore) ByHandle(ctx context.Context, handle string) (*OrgNamespace, bool) {
+func (s *OrgNamespacePostgresStore) ByHandle(ctx context.Context, handle string) (*OrgNamespace, bool) {
 	row, err := s.q.GetOrgNamespaceByHandle(ctx, strings.ToLower(handle))
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -56,7 +56,7 @@ const handleKindOrg = "org"
 // already exists fails the insert as before; a handle a user holds fails
 // the claim with ErrHandleTaken, which the database enforces however many
 // writers race.
-func (s *OrgNamespaceSQLiteStore) Add(ctx context.Context, n OrgNamespace) error {
+func (s *OrgNamespacePostgresStore) Add(ctx context.Context, n OrgNamespace) error {
 	h := strings.ToLower(n.Handle)
 	return db.Tx(ctx, s.wdb, func(q *db.Queries) error {
 		if err := q.InsertOrgNamespace(ctx, db.InsertOrgNamespaceParams{
@@ -78,7 +78,7 @@ func (s *OrgNamespaceSQLiteStore) Add(ctx context.Context, n OrgNamespace) error
 // still unset, never overwriting one that is set. It reports whether
 // anything changed. Orgs created before GitStack passed them get them the
 // next time GitHub shows the org to a member.
-func (s *OrgNamespaceSQLiteStore) FillGitHubProfile(ctx context.Context, handle, avatarURL string, githubID int64) (bool, error) {
+func (s *OrgNamespacePostgresStore) FillGitHubProfile(ctx context.Context, handle, avatarURL string, githubID int64) (bool, error) {
 	n, err := s.qw.FillOrgNamespaceGitHubProfile(ctx, db.FillOrgNamespaceGitHubProfileParams{
 		Handle: strings.ToLower(handle), AvatarURL: avatarURL, GitHubID: githubID,
 	})
@@ -87,14 +87,14 @@ func (s *OrgNamespaceSQLiteStore) FillGitHubProfile(ctx context.Context, handle,
 
 // SetGitHubOwner records the org's renamed GitHub login, guarded in the
 // statement by the org's GitHub id (set, and githubID).
-func (s *OrgNamespaceSQLiteStore) SetGitHubOwner(ctx context.Context, handle, login string, githubID int64) error {
+func (s *OrgNamespacePostgresStore) SetGitHubOwner(ctx context.Context, handle, login string, githubID int64) error {
 	_, err := s.qw.SetOrgNamespaceGitHubOwner(ctx, db.SetOrgNamespaceGitHubOwnerParams{
 		GitHubOwner: login, Handle: strings.ToLower(handle), GitHubID: githubID,
 	})
 	return err
 }
 
-func (s *OrgNamespaceSQLiteStore) All(ctx context.Context) []OrgNamespace {
+func (s *OrgNamespacePostgresStore) All(ctx context.Context) []OrgNamespace {
 	rows, err := s.q.ListOrgNamespaces(ctx)
 	if err != nil {
 		log.Error("orgnamespace store: list", "err", err)
@@ -110,7 +110,7 @@ func (s *OrgNamespaceSQLiteStore) All(ctx context.Context) []OrgNamespace {
 // Delete removes the org row with its membership and removal rows and frees
 // its handle, in one transaction. The caller has already removed the org's
 // repos and billing.
-func (s *OrgNamespaceSQLiteStore) Delete(ctx context.Context, handle string) error {
+func (s *OrgNamespacePostgresStore) Delete(ctx context.Context, handle string) error {
 	h := strings.ToLower(handle)
 	return db.Tx(ctx, s.wdb, func(q *db.Queries) error {
 		if err := q.DeleteOrgMemberRemovalsForOrg(ctx, h); err != nil {

@@ -59,7 +59,7 @@ func MovedTo(ctx context.Context, s Store, ns, name string) (*Repo, bool) {
 }
 
 // ByID implements Store.
-func (s *SQLiteStore) ByID(ctx context.Context, id string) (*Repo, bool) {
+func (s *PostgresStore) ByID(ctx context.Context, id string) (*Repo, bool) {
 	r, ok, err := s.byIDChecked(ctx, id)
 	if err != nil {
 		return nil, false
@@ -68,7 +68,7 @@ func (s *SQLiteStore) ByID(ctx context.Context, id string) (*Repo, bool) {
 }
 
 // byIDChecked is ByID with a failed read reported apart from a miss.
-func (s *SQLiteStore) byIDChecked(ctx context.Context, id string) (*Repo, bool, error) {
+func (s *PostgresStore) byIDChecked(ctx context.Context, id string) (*Repo, bool, error) {
 	if id == "" {
 		return nil, false, nil
 	}
@@ -84,7 +84,7 @@ func (s *SQLiteStore) byIDChecked(ctx context.Context, id string) (*Repo, bool, 
 }
 
 // ByIDs implements Store: one query for every id.
-func (s *SQLiteStore) ByIDs(ctx context.Context, ids []string) ([]Repo, error) {
+func (s *PostgresStore) ByIDs(ctx context.Context, ids []string) ([]Repo, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -110,7 +110,7 @@ func (s *SQLiteStore) ByIDs(ctx context.Context, ids []string) ([]Repo, error) {
 
 // Rename implements Store, in one transaction: the row's new name, the
 // old name's redirect, and the take-over of any redirect newName held.
-func (s *SQLiteStore) Rename(ctx context.Context, id, newName, when string) error {
+func (s *PostgresStore) Rename(ctx context.Context, id, newName, when string) error {
 	if !ValidName(newName) {
 		return ErrInvalidName
 	}
@@ -155,7 +155,7 @@ func takeOverName(ctx context.Context, q *db.Queries, ns, name, id string) error
 }
 
 // SetArchived implements Store.
-func (s *SQLiteStore) SetArchived(ctx context.Context, ns, name, when, by string) error {
+func (s *PostgresStore) SetArchived(ctx context.Context, ns, name, when, by string) error {
 	if when == "" {
 		by = ""
 	}
@@ -170,7 +170,7 @@ func (s *SQLiteStore) SetArchived(ctx context.Context, ns, name, when, by string
 }
 
 // Redirect implements Store.
-func (s *SQLiteStore) Redirect(ctx context.Context, ns, name string) (Redirect, error) {
+func (s *PostgresStore) Redirect(ctx context.Context, ns, name string) (Redirect, error) {
 	row, err := s.q.GetRepoRedirect(ctx, db.GetRepoRedirectParams{Namespace: ns, Name: name})
 	if errors.Is(err, sql.ErrNoRows) {
 		return Redirect{}, ErrNotFound
@@ -182,7 +182,7 @@ func (s *SQLiteStore) Redirect(ctx context.Context, ns, name string) (Redirect, 
 }
 
 // TakenOver implements Store.
-func (s *SQLiteStore) TakenOver(ctx context.Context, id string) ([]TakenName, error) {
+func (s *PostgresStore) TakenOver(ctx context.Context, id string) ([]TakenName, error) {
 	if id == "" {
 		return nil, nil
 	}
@@ -202,7 +202,7 @@ func (s *SQLiteStore) TakenOver(ctx context.Context, id string) ([]TakenName, er
 
 // ReleaseTakenOver implements Store. The rows go rather than redirect
 // again: the name stays the repo's for good.
-func (s *SQLiteStore) ReleaseTakenOver(ctx context.Context, id string) (int, error) {
+func (s *PostgresStore) ReleaseTakenOver(ctx context.Context, id string) (int, error) {
 	if id == "" {
 		return 0, nil
 	}

@@ -38,7 +38,7 @@ func TestForkCheckRunDoesNotSatisfyRequiredCheck(t *testing.T) {
 	t.Parallel()
 	l := newLaneCITest(t, nil, false)
 	ctx := context.Background()
-	recv := githubinbound.NewReceiver("secret", githubinbound.NewSQLiteStore(l.db),
+	recv := githubinbound.NewReceiver("secret", githubinbound.NewPostgresStore(l.db),
 		func(context.Context, int64, int64) (string, string, bool) { return "tester", "demo", true })
 	// The workflow run lookup: suite 100 ran the fork's commit, suite 200
 	// the repo's.

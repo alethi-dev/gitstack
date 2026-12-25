@@ -52,7 +52,7 @@ func TestReceivePackCapArithmetic(t *testing.T) {
 	root := repocachetest.Root(t)
 	bare := repotest.Path(root, "alice", "demo")
 	// The git side measures the repo by the id the registry holds for it.
-	reg := registry.NewSQLiteStore(dbtest.Open(t))
+	reg := registry.NewPostgresStore(dbtest.Open(t))
 	if err := reg.Create(context.Background(), registry.Repo{ID: repotest.ID("alice", "demo"), Namespace: "alice", Name: "demo", OwnerULID: "01J000000000000000000000A0"}); err != nil {
 		t.Fatal(err)
 	}

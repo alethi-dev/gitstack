@@ -7,9 +7,9 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/db/dbtest"
 )
 
-func newOrgNSTestStore(t *testing.T) *OrgNamespaceSQLiteStore {
+func newOrgNSTestStore(t *testing.T) *OrgNamespacePostgresStore {
 	t.Helper()
-	return NewOrgNamespaceSQLiteStore(dbtest.Open(t))
+	return NewOrgNamespacePostgresStore(dbtest.Open(t))
 }
 
 func TestOrgNamespaceStore_AddAndByHandle(t *testing.T) {

@@ -120,7 +120,7 @@ func TestServerErrorLogsWithRequestID(t *testing.T) {
 // carries the dialog shell it swaps into.
 func TestServerErrorPageSignedInOpensFeedbackDialog(t *testing.T) {
 	t.Parallel()
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	if err := us.Add(context.Background(), users.User{ULID: "01HZZZZZZZZZZZZZZZZZZZZZZZ", Handle: "dev", CreatedAt: "2026-10-02T00:00:00Z"}); err != nil {
 		t.Fatalf("Users.Add: %v", err)
 	}

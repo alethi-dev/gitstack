@@ -36,7 +36,7 @@ func TestProofCheck(t *testing.T) {
 // identity.
 func store(t *testing.T) (users.Store, *users.User, *users.User) {
 	t.Helper()
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	octo, err := us.Create(context.Background(), users.NewGitHubUser(users.GitHubProfile{ID: 4242, Login: "Octo"}, "octo", ""))
 	if err != nil {
 		t.Fatal(err)

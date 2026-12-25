@@ -17,7 +17,7 @@ const prReviewURL = "/api/v1/repos/root/site/reviews/R1/pr/review"
 
 // seedPRReviewTarget seeds PR 12 (open, by octocat, head abc123) mirrored
 // by R1, and gives root a stored GitHub user token unless token is "".
-func seedPRReviewTarget(t *testing.T, srv *Server, store *githubinbound.SQLiteStore, token string) {
+func seedPRReviewTarget(t *testing.T, srv *Server, store *githubinbound.PostgresStore, token string) {
 	t.Helper()
 	seedPRSyncedRepo(t, srv, store, 12, "R1")
 	if err := store.UpsertPullRequest(context.Background(), githubinbound.PullRequest{

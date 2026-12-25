@@ -40,7 +40,7 @@ func TestReviewPageSeedsAPIAggregate(t *testing.T) {
 			if err := uiserver.RegisterRoutes(srv.Router(), uiserver.Options{
 				Users: srv.users, Repos: srv.repos, RepoRoot: srv.cfg.RepoRoot,
 				Sessions: srv.sessions, Devices: srv.devices, Bus: events.New(),
-				Feedback:        feedback.NewSQLiteStore(dbtest.Open(t)),
+				Feedback:        feedback.NewPostgresStore(dbtest.Open(t)),
 				Issues:          checks,
 				ReviewAggregate: srv.LiveReviewAggregate,
 			}); err != nil {

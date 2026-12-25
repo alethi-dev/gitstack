@@ -38,12 +38,12 @@ func TestRecoveryOnAServerWithNoMethodToAdd(t *testing.T) {
 		t.Fatalf("passkeys on %s; want them off", publicURL)
 	}
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	rps := registry.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	sess := sessions.NewStore(nil)
 	bus := events.New()
 	cfg := &config.Config{Listen: "127.0.0.1:0", RepoRoot: t.TempDir(), CanonicalPublicURL: publicURL, PublicURL: publicURL}
-	ds := devices.NewSQLiteStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	srv, err := httpapi.New(cfg, "", us, rps, sess, ds, bus)
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +53,7 @@ func TestRecoveryOnAServerWithNoMethodToAdd(t *testing.T) {
 	srv.WithLoginLinks(links)
 	if err := uiserver.RegisterRoutes(srv.Router(), uiserver.Options{
 		Users: us, Repos: rps, RepoRoot: cfg.RepoRoot, Sessions: sess, Bus: bus, Devices: ds,
-		Feedback:      feedback.NewSQLiteStore(sqlDB),
+		Feedback:      feedback.NewPostgresStore(sqlDB),
 		SignInMethods: srv.SignInMethods,
 		ReauthMethods: srv.ReauthMethods,
 	}); err != nil {

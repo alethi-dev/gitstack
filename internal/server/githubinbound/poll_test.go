@@ -467,7 +467,7 @@ func TestSyncIssuesFillsMissingLabelColors(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	seedRepo(t, db.New(sqlDB))
-	store := githubinbound.NewSQLiteStore(sqlDB)
+	store := githubinbound.NewPostgresStore(sqlDB)
 	old := githubinbound.Issue{Namespace: "acme", Name: "site", Number: 3, GitHubID: 33, Title: "Old", State: "open",
 		Labels: []githubinbound.Label{{Name: "later"}}, CreatedAt: "2026-06-01T00:00:00Z", UpdatedAt: "2026-06-01T00:00:00Z"}
 	recent := githubinbound.Issue{Namespace: "acme", Name: "site", Number: 9, GitHubID: 99, Title: "Recent", State: "open",
@@ -511,11 +511,11 @@ func TestSyncIssuesLabelColorFillIsNotActivity(t *testing.T) {
 	rec := registry.Repo{ID: repotest.ID("acme", "site"), Namespace: "acme", Name: "site", GitHubLink: registry.GitHubLink{Owner: "acme", Repo: "site", RepoID: 4242, InstallationID: 9}}
 	recentGH := githubapp.GitHubIssue{Number: 9, ID: 99, Title: "Recent", State: "open", Labels: []githubapp.GitHubLabel{{Name: "bug", Color: "d73a4a"}},
 		CreatedAt: "2026-06-10T00:00:00Z", UpdatedAt: "2026-06-10T00:00:00Z"}
-	seed := func(t *testing.T) *githubinbound.SQLiteStore {
+	seed := func(t *testing.T) *githubinbound.PostgresStore {
 		t.Helper()
 		sqlDB := dbtest.Open(t)
 		seedRepo(t, db.New(sqlDB))
-		store := githubinbound.NewSQLiteStore(sqlDB)
+		store := githubinbound.NewPostgresStore(sqlDB)
 		for _, in := range []githubinbound.Issue{
 			{Namespace: "acme", Name: "site", Number: 3, GitHubID: 33, Title: "Old", State: "open",
 				Labels: []githubinbound.Label{{Name: "later"}}, CreatedAt: "2026-06-01T00:00:00Z", UpdatedAt: "2026-06-01T00:00:00Z"},

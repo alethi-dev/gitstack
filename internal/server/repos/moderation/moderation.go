@@ -1,9 +1,9 @@
 // Package moderation keeps what a repo's maintainers did to moderate it: the
 // users they blocked and the comments they hid. A blocked user's pushes and
 // comments on the repo are refused, their comments there are hidden, and
-// their lanes in it are dropped when the block is made. Both live in SQLite
-// (repo_blocks, hidden_comments), keyed by ULID so a renamed account stays
-// blocked, and go with the repo.
+// their lanes in it are dropped when the block is made. Both live in the
+// app database (repo_blocks, hidden_comments), keyed by ULID so a renamed
+// account stays blocked, and go with the repo.
 package moderation
 
 import (

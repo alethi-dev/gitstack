@@ -24,8 +24,8 @@ const txBackoff = 5 * time.Millisecond
 //
 // Each transaction is serializable, and one that fails because a
 // concurrent transaction made it impossible to serialize (a serialization
-// failure or a deadlock) runs again, up to three more times. That keeps
-// what SQLite's single writer gave the app's read-then-write transactions
+// failure or a deadlock) runs again, up to three more times. That
+// makes the app's read-then-write transactions safe, as if one ran at a time
 // (docs/design/2026-10-30-app-tables-to-postgres.md, code that assumes one
 // writer). Each retry first waits a random moment (up to txBackoff,
 // doubling), and each attempt is bounded by TxTimeout.

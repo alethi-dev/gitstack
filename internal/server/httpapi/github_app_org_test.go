@@ -19,11 +19,11 @@ import (
 func TestEnsureOrgNamespace_CreatesAndIdempotent(t *testing.T) {
 	t.Parallel()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	ons := registry.NewOrgNamespaceSQLiteStore(sqlDB)
-	oms := registry.NewOrgMemberSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	ons := registry.NewOrgNamespacePostgresStore(sqlDB)
+	oms := registry.NewOrgMemberPostgresStore(sqlDB)
 
-	ns, err := namespace.EnsureOrg(context.Background(), ons, oms, us, registry.NewSQLiteStore(sqlDB), "alethi-dev", "", 0, 42, "alice")
+	ns, err := namespace.EnsureOrg(context.Background(), ons, oms, us, registry.NewPostgresStore(sqlDB), "alethi-dev", "", 0, 42, "alice")
 	if err != nil {
 		t.Fatalf("first call: unexpected error: %v", err)
 	}
@@ -56,7 +56,7 @@ func TestEnsureOrgNamespace_CreatesAndIdempotent(t *testing.T) {
 	}
 
 	// Second call must be idempotent.
-	ns2, err2 := namespace.EnsureOrg(context.Background(), ons, oms, us, registry.NewSQLiteStore(sqlDB), "alethi-dev", "", 0, 42, "alice")
+	ns2, err2 := namespace.EnsureOrg(context.Background(), ons, oms, us, registry.NewPostgresStore(sqlDB), "alethi-dev", "", 0, 42, "alice")
 	if err2 != nil {
 		t.Fatalf("second call: unexpected error: %v", err2)
 	}
@@ -81,9 +81,9 @@ func TestEnsureOrgNamespace_CreatesAndIdempotent(t *testing.T) {
 func TestEnsureOrgNamespace_HealsMissingOwner(t *testing.T) {
 	t.Parallel()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	ons := registry.NewOrgNamespaceSQLiteStore(sqlDB)
-	oms := registry.NewOrgMemberSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	ons := registry.NewOrgNamespacePostgresStore(sqlDB)
+	oms := registry.NewOrgMemberPostgresStore(sqlDB)
 
 	// The heal only re-seeds creators that still exist in the users store.
 	aliceULID, _ := ulid.New()
@@ -91,7 +91,7 @@ func TestEnsureOrgNamespace_HealsMissingOwner(t *testing.T) {
 		t.Fatalf("setup add creator: %v", err)
 	}
 
-	if _, err := namespace.EnsureOrg(context.Background(), ons, oms, us, registry.NewSQLiteStore(sqlDB), "acme", "", 0, 42, aliceULID); err != nil {
+	if _, err := namespace.EnsureOrg(context.Background(), ons, oms, us, registry.NewPostgresStore(sqlDB), "acme", "", 0, 42, aliceULID); err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
@@ -99,7 +99,7 @@ func TestEnsureOrgNamespace_HealsMissingOwner(t *testing.T) {
 	if err := oms.Remove(context.Background(), "acme", aliceULID); err != nil {
 		t.Fatalf("setup remove: %v", err)
 	}
-	if _, err := namespace.EnsureOrg(context.Background(), ons, oms, us, registry.NewSQLiteStore(sqlDB), "acme", "", 0, 42, "bob"); err != nil {
+	if _, err := namespace.EnsureOrg(context.Background(), ons, oms, us, registry.NewPostgresStore(sqlDB), "acme", "", 0, 42, "bob"); err != nil {
 		t.Fatalf("touch: %v", err)
 	}
 	member, ok := oms.Get(context.Background(), "acme", aliceULID)
@@ -119,7 +119,7 @@ func TestEnsureOrgNamespace_HealsMissingOwner(t *testing.T) {
 	if err := oms.Upsert(context.Background(), registry.OrgMember{OrgHandle: "acme", UserULID: aliceULID, Role: registry.OrgRoleMember}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := namespace.EnsureOrg(context.Background(), ons, oms, us, registry.NewSQLiteStore(sqlDB), "acme", "", 0, 42, "carol"); err != nil {
+	if _, err := namespace.EnsureOrg(context.Background(), ons, oms, us, registry.NewPostgresStore(sqlDB), "acme", "", 0, 42, "carol"); err != nil {
 		t.Fatal(err)
 	}
 	member, _ = oms.Get(context.Background(), "acme", aliceULID)
@@ -138,7 +138,7 @@ func TestEnsureOrgNamespace_HealsMissingOwner(t *testing.T) {
 	if changed, err := oms.SetRoleGuarded(context.Background(), "acme", aliceULID, registry.OrgRoleMember, true); err != nil || !changed {
 		t.Fatalf("demote alice: changed=%v err=%v", changed, err)
 	}
-	if _, err := namespace.EnsureOrg(context.Background(), ons, oms, us, registry.NewSQLiteStore(sqlDB), "acme", "", 0, 42, aliceULID); err != nil {
+	if _, err := namespace.EnsureOrg(context.Background(), ons, oms, us, registry.NewPostgresStore(sqlDB), "acme", "", 0, 42, aliceULID); err != nil {
 		t.Fatal(err)
 	}
 	member, _ = oms.Get(context.Background(), "acme", aliceULID)
@@ -152,9 +152,9 @@ func TestEnsureOrgNamespace_HealsMissingOwner(t *testing.T) {
 func TestEnsureOrgNamespace_RejectsUserHandleCollision(t *testing.T) {
 	t.Parallel()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	ons := registry.NewOrgNamespaceSQLiteStore(sqlDB)
-	oms := registry.NewOrgMemberSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	ons := registry.NewOrgNamespacePostgresStore(sqlDB)
+	oms := registry.NewOrgMemberPostgresStore(sqlDB)
 
 	// Pre-add a user with handle "taken".
 	uid, _ := ulid.New()
@@ -167,7 +167,7 @@ func TestEnsureOrgNamespace_RejectsUserHandleCollision(t *testing.T) {
 		t.Fatalf("setup: add user: %v", err)
 	}
 
-	_, err := namespace.EnsureOrg(context.Background(), ons, oms, us, registry.NewSQLiteStore(sqlDB), "taken", "", 0, 42, "creator")
+	_, err := namespace.EnsureOrg(context.Background(), ons, oms, us, registry.NewPostgresStore(sqlDB), "taken", "", 0, 42, "creator")
 	if err == nil {
 		t.Fatal("expected error when handle belongs to a user, got nil")
 	}
@@ -184,7 +184,7 @@ func TestEnsureOrgNamespace_RejectsUserHandleCollision(t *testing.T) {
 func TestSetUserInstallations(t *testing.T) {
 	t.Parallel()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	aliceULID, _ := ulid.New()
 	if err := us.Add(context.Background(), users.User{ULID: aliceULID, Handle: "alice", GitHubInstallations: []int64{9}}); err != nil {
 		t.Fatal(err)
@@ -218,9 +218,9 @@ func TestSetUserInstallations(t *testing.T) {
 func TestSyncConfirmedOrgMemberships(t *testing.T) {
 	t.Parallel()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	ons := registry.NewOrgNamespaceSQLiteStore(sqlDB)
-	oms := registry.NewOrgMemberSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	ons := registry.NewOrgNamespacePostgresStore(sqlDB)
+	oms := registry.NewOrgMemberPostgresStore(sqlDB)
 	aliceULID, _ := ulid.New()
 	if err := us.Add(context.Background(), users.User{ULID: aliceULID, Handle: "alice"}); err != nil {
 		t.Fatal(err)

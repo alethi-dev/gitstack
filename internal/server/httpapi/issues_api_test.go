@@ -36,7 +36,7 @@ import (
 type issuesFixture struct {
 	srv  *Server
 	base string
-	gh   *githubinbound.SQLiteStore
+	gh   *githubinbound.PostgresStore
 	prov *fakeIssueProvider
 }
 
@@ -45,8 +45,8 @@ func newIssuesFixture(t *testing.T) issuesFixture {
 	ctx := context.Background()
 	dir := repocachetest.Root(t)
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	ds := devices.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	ids := map[string]string{}
 	for _, h := range []string{"root", "alice", "bob"} {
 		uid, _ := ulid.New()
@@ -59,14 +59,14 @@ func newIssuesFixture(t *testing.T) issuesFixture {
 			t.Fatal(err)
 		}
 	}
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	srv, err := New(&config.Config{Listen: "127.0.0.1:0", RepoRoot: dir, PublicURL: "https://gitstack.test"}, "root-token", us, rps, sessions.NewStore(nil), ds, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv.WithAdminDB(sqlDB)
 	prov := newFakeIssueProvider()
-	store := githubinbound.NewSQLiteStore(sqlDB)
+	store := githubinbound.NewPostgresStore(sqlDB)
 	wb := githubinbound.NewWriteBack(prov, store)
 	srv.WithGitHubInbound(store, wb, nil, "topsecret")
 	ints := integrations.NewStore(sqlDB, sqlDB, "test-secret")
@@ -339,11 +339,11 @@ func TestIssueAssigneeOrgMember(t *testing.T) {
 	ctx := context.Background()
 	root, _ := f.srv.users.ByHandle(ctx, "root")
 	alice, _ := f.srv.users.ByHandle(ctx, "alice")
-	orgNS := registry.NewOrgNamespaceSQLiteStore(f.srv.sqlDB)
+	orgNS := registry.NewOrgNamespacePostgresStore(f.srv.sqlDB)
 	if err := orgNS.Add(ctx, registry.OrgNamespace{Handle: "acme", CreatedByULID: root.ULID, CreatedAt: "t"}); err != nil {
 		t.Fatal(err)
 	}
-	members := registry.NewOrgMemberSQLiteStore(f.srv.sqlDB)
+	members := registry.NewOrgMemberPostgresStore(f.srv.sqlDB)
 	if err := members.Upsert(ctx, registry.OrgMember{OrgHandle: "acme", UserULID: alice.ULID, Role: registry.OrgRoleMember, CreatedAt: "t"}); err != nil {
 		t.Fatal(err)
 	}

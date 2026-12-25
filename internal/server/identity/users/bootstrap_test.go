@@ -22,7 +22,7 @@ func seedBootstrapUser(t *testing.T, s Store, handle string, githubID int64, adm
 }
 
 func TestBootstrapAdminsPromotesListedAccounts(t *testing.T) {
-	s := NewSQLiteStore(dbtest.Open(t))
+	s := NewPostgresStore(dbtest.Open(t))
 	seedBootstrapUser(t, s, "joel", 42, false)
 	seedBootstrapUser(t, s, "mallory", 43, false)
 	seedBootstrapUser(t, s, "root", 44, true) // already admin: not re-promoted
@@ -45,7 +45,7 @@ func TestBootstrapAdminsPromotesListedAccounts(t *testing.T) {
 // A handle match is not an account match: whoever holds a listed admin's
 // old handle gets nothing.
 func TestEnsureAdminPromotesOnlyListedAccounts(t *testing.T) {
-	s := NewSQLiteStore(dbtest.Open(t))
+	s := NewPostgresStore(dbtest.Open(t))
 	seedBootstrapUser(t, s, "joel", 42, false)
 	seedBootstrapUser(t, s, "mallory", 43, false)
 	seedBootstrapUser(t, s, "dev", 0, false)
@@ -83,7 +83,7 @@ func TestEnsureAdminPromotesOnlyListedAccounts(t *testing.T) {
 // both ways is promoted once.
 func TestBootstrapAdminsByULID(t *testing.T) {
 	ctx := context.Background()
-	s := NewSQLiteStore(dbtest.Open(t))
+	s := NewPostgresStore(dbtest.Open(t))
 	passkeyOnly := seedBootstrapUser(t, s, "ana", 0, false)
 	both := seedBootstrapUser(t, s, "joel", 42, false)
 	seedBootstrapUser(t, s, "mallory", 0, false)
@@ -108,7 +108,7 @@ func TestBootstrapAdminsByULID(t *testing.T) {
 
 func TestEnsureAdminByULID(t *testing.T) {
 	ctx := context.Background()
-	s := NewSQLiteStore(dbtest.Open(t))
+	s := NewPostgresStore(dbtest.Open(t))
 	anaID := seedBootstrapUser(t, s, "ana", 0, false)
 	seedBootstrapUser(t, s, "mallory", 0, false)
 	admins := AdminAccounts{ULIDs: []string{anaID}}

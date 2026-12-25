@@ -102,7 +102,7 @@ func uiE2E(ctx context.Context, root string) error {
 
 // uiDev runs the parallel watch loop: templ --watch + vite dev server +
 // tailwind --watch + air (Go reload). Ctrl-C tears the whole group down.
-// Ports the Makefile `ui-dev` target (sessions persist in SQLite, so no
+// Ports the Makefile `ui-dev` target (sessions persist in the database, so no
 // GS_SESSIONS_FILE is needed).
 func uiDev(ctx context.Context, root string) error {
 	uiDir := filepath.Join(root, "ui")

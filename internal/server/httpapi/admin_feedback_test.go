@@ -13,13 +13,13 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 )
 
-func newAdminFeedbackServer(t *testing.T) (*httptest.Server, *feedback.SQLiteStore, users.User, users.User) {
+func newAdminFeedbackServer(t *testing.T) (*httptest.Server, *feedback.PostgresStore, users.User, users.User) {
 	t.Helper()
 	admin := adminUser()
 	bob := bobUser()
 	bob.Email = "bob@example.com"
 	srv, ts := newServerWithUsersAndRepos(t, []users.User{admin, bob}, nil)
-	fs := feedback.NewSQLiteStore(dbtest.Open(t))
+	fs := feedback.NewPostgresStore(dbtest.Open(t))
 	// created_at has second resolution; tick a deterministic clock so
 	// "newest first" assertions cannot tie.
 	base := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
@@ -32,7 +32,7 @@ func newAdminFeedbackServer(t *testing.T) (*httptest.Server, *feedback.SQLiteSto
 	return ts, fs, admin, bob
 }
 
-func seedAdminFeedbackItem(t *testing.T, fs *feedback.SQLiteStore, kind feedback.Kind, title, author, page string) feedback.Item {
+func seedAdminFeedbackItem(t *testing.T, fs *feedback.PostgresStore, kind feedback.Kind, title, author, page string) feedback.Item {
 	t.Helper()
 	item, err := fs.Create(context.Background(), feedback.CreateInput{
 		Kind: kind, Title: title, AuthorULID: author, Page: page,

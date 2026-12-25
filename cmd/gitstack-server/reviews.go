@@ -107,7 +107,7 @@ func runRaiseCounters(ctx context.Context, c *cli.Command, w io.Writer) error {
 // not hold is skipped as not found.
 func raiseCounters(ctx context.Context, sqlDB *sql.DB, repoRoot string, names []string, w io.Writer) error {
 	q := db.New(sqlDB)
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	var repos []*registry.Repo
 	if len(names) == 0 {
 		for _, r := range reg.List(ctx) {

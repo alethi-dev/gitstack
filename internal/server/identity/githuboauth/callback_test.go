@@ -72,7 +72,7 @@ func TestHandleCallbackInsertsNewUser(t *testing.T) {
 	ps := newPendingStoreAt(now)
 	ps.Put(context.Background(), "state-x", Pending{Next: "/joel/site", ExpiresAt: now.Add(10 * time.Minute)})
 
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	client := &fakeClient{profile: users.GitHubProfile{
 		ID: 42, Login: "newbie", Email: "n@example.com", DisplayName: "Newbie",
 	}}
@@ -114,7 +114,7 @@ func TestHandleCallbackInsertsNewUser(t *testing.T) {
 func TestHandleCallbackRejectsBadState(t *testing.T) {
 	now := time.Date(2026, 5, 30, 12, 0, 0, 0, time.UTC)
 	ps := newPendingStoreAt(now)
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	client := &fakeClient{}
 	gate := signup.Gate{Mode: "open"}
 
@@ -131,7 +131,7 @@ func TestHandleCallbackSignupGateBlocks(t *testing.T) {
 	now := time.Date(2026, 5, 30, 12, 0, 0, 0, time.UTC)
 	ps := newPendingStoreAt(now)
 	ps.Put(context.Background(), "s", Pending{Next: "/", ExpiresAt: now.Add(10 * time.Minute)})
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	client := &fakeClient{profile: users.GitHubProfile{ID: 99, Login: "eve", Email: "e@example.com"}}
 	gate := signup.Gate{Mode: "closed"}
 
@@ -155,7 +155,7 @@ func TestHandleCallbackKeepsHandleWhenGitHubLoginChanges(t *testing.T) {
 	ps := newPendingStoreAt(now)
 	ps.Put(context.Background(), "s", Pending{Next: "/", ExpiresAt: now.Add(10 * time.Minute)})
 
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	if _, err := us.Create(context.Background(), users.NewGitHubUser(users.GitHubProfile{
 		ID: 7, Login: "alice", Email: "a@example.com", DisplayName: "Alice",
 	}, "", "")); err != nil {
@@ -185,7 +185,7 @@ func TestHandleCallbackRefusesTakenHandle(t *testing.T) {
 	ps := newPendingStoreAt(now)
 	ps.Put(context.Background(), "s", Pending{Next: "/", ExpiresAt: now.Add(10 * time.Minute)})
 
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	if _, err := us.Create(context.Background(), users.NewGitHubUser(users.GitHubProfile{ID: 7, Login: "alice"}, "", "")); err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestHandleCallbackRefusesTakenHandle(t *testing.T) {
 func TestHandleCallbackStoresVerifiedEmails(t *testing.T) {
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	ps := newPendingStoreAt(now)
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	if _, err := us.Create(context.Background(), users.NewGitHubUser(users.GitHubProfile{ID: 7, Login: "joel", Email: "joel@personal.example"}, "", "")); err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,7 @@ func TestHandleCallbackLeavesNewUserPending(t *testing.T) {
 	now := time.Date(2026, 11, 5, 12, 0, 0, 0, time.UTC)
 	ps := newPendingStoreAt(now)
 	ps.Put(context.Background(), "s", Pending{Next: "/joel/site", Handle: "octo", UTM: map[string]string{"utm_source": "bsky"}, ExpiresAt: now.Add(10 * time.Minute)})
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	in := CallbackInput{
 		Code: "c", State: "s", States: ps, Users: us,
 		Admission: signup.Admission{Gate: signup.Gate{Mode: "open"}},
@@ -280,7 +280,7 @@ func TestHandleCallbackLeavesNewUserPending(t *testing.T) {
 // Syntax refusals come before admission: an invalid handle spends no
 // invite.
 func TestCompleteSignupInvalidHandleSpendsNothing(t *testing.T) {
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	red := &fakeRedeemer{inviteULID: "01INVITE", inviterULID: "01ALICE"}
 	_, err := CompleteSignup(context.Background(), SignupInput{
 		Pending: signup.Pending{GitHub: users.GitHubProfile{ID: 42, Login: "newbie"}, InviteToken: "tok"},
@@ -301,7 +301,7 @@ func TestCompleteSignupInvalidHandleSpendsNothing(t *testing.T) {
 func TestHandleCallbackReauth(t *testing.T) {
 	now := time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
 	ctx := context.Background()
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	octo, err := us.Create(ctx, users.NewGitHubUser(users.GitHubProfile{ID: 7, Login: "octo"}, "octo", ""))
 	if err != nil {
 		t.Fatal(err)

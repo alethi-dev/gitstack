@@ -18,12 +18,12 @@ import (
 // request; without debounce, every API call would issue a DB write.
 const debounceWindow = 60 * time.Second
 
-// SQLiteStore is the database-backed Store (Postgres). Touch keeps a
+// PostgresStore is the database-backed Store (Postgres). Touch keeps a
 // per-device 60s debounce in memory: the auth middleware calls it on every
 // authenticated request, and a row UPDATE per request is pointless
 // write amplification. The debounce window lives in memory only; on
 // restart it resets, which costs at most one extra write per device.
-type SQLiteStore struct {
+type PostgresStore struct {
 	q  *db.Queries // reads (read pool)
 	qw *db.Queries // writes (write pool)
 
@@ -31,14 +31,14 @@ type SQLiteStore struct {
 	lastTouchedAt map[string]time.Time
 }
 
-// NewSQLiteStore binds one handle for both reads and writes.
-func NewSQLiteStore(sqlDB *sql.DB) *SQLiteStore {
-	return NewSQLiteStoreRW(sqlDB, sqlDB)
+// NewPostgresStore binds one handle for both reads and writes.
+func NewPostgresStore(sqlDB *sql.DB) *PostgresStore {
+	return NewPostgresStoreRW(sqlDB, sqlDB)
 }
 
-// NewSQLiteStoreRW splits reads onto readDB and writes onto writeDB.
-func NewSQLiteStoreRW(readDB, writeDB *sql.DB) *SQLiteStore {
-	return &SQLiteStore{
+// NewPostgresStoreRW splits reads onto readDB and writes onto writeDB.
+func NewPostgresStoreRW(readDB, writeDB *sql.DB) *PostgresStore {
+	return &PostgresStore{
 		q:             db.New(readDB),
 		qw:            db.New(writeDB),
 		lastTouchedAt: map[string]time.Time{},
@@ -55,7 +55,7 @@ func deviceFromRow(r db.Device) Device {
 	}
 }
 
-func (s *SQLiteStore) ByULID(ctx context.Context, dULID string) (Device, bool) {
+func (s *PostgresStore) ByULID(ctx context.Context, dULID string) (Device, bool) {
 	row, err := s.q.GetDeviceByULID(ctx, dULID)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -66,7 +66,7 @@ func (s *SQLiteStore) ByULID(ctx context.Context, dULID string) (Device, bool) {
 	return deviceFromRow(row), true
 }
 
-func (s *SQLiteStore) ByTokenHash(ctx context.Context, hash string) (Device, bool) {
+func (s *PostgresStore) ByTokenHash(ctx context.Context, hash string) (Device, bool) {
 	if hash == "" {
 		return Device{}, false
 	}
@@ -80,7 +80,7 @@ func (s *SQLiteStore) ByTokenHash(ctx context.Context, hash string) (Device, boo
 	return deviceFromRow(row), true
 }
 
-func (s *SQLiteStore) ByUser(ctx context.Context, userULID string) []Device {
+func (s *PostgresStore) ByUser(ctx context.Context, userULID string) []Device {
 	rows, err := s.q.ListDevicesByUser(ctx, userULID)
 	if err != nil {
 		log.Error("devices store: list by user", "err", err)
@@ -93,7 +93,7 @@ func (s *SQLiteStore) ByUser(ctx context.Context, userULID string) []Device {
 	return out
 }
 
-func (s *SQLiteStore) Create(ctx context.Context, d Device) error {
+func (s *PostgresStore) Create(ctx context.Context, d Device) error {
 	if !ulid.Valid(d.ULID) {
 		return fmt.Errorf("invalid ULID %q", d.ULID)
 	}
@@ -113,7 +113,7 @@ func (s *SQLiteStore) Create(ctx context.Context, d Device) error {
 // mutex guards only the lastTouchedAt map and is not held across the write,
 // so one device's slow write does not stall other requests. Two touches
 // racing at window expiry may both write, which is idempotent.
-func (s *SQLiteStore) Touch(ctx context.Context, dULID string, when time.Time, ip string) error {
+func (s *PostgresStore) Touch(ctx context.Context, dULID string, when time.Time, ip string) error {
 	s.mu.Lock()
 	prev, ok := s.lastTouchedAt[dULID]
 	s.mu.Unlock()
@@ -141,7 +141,7 @@ func (s *SQLiteStore) Touch(ctx context.Context, dULID string, when time.Time, i
 	return nil
 }
 
-func (s *SQLiteStore) SetClientVersion(ctx context.Context, dULID, version string) error {
+func (s *PostgresStore) SetClientVersion(ctx context.Context, dULID, version string) error {
 	rows, err := s.qw.SetDeviceClientVersion(ctx, db.SetDeviceClientVersionParams{
 		LastClientVersion: version,
 		ULID:              dULID,
@@ -155,7 +155,7 @@ func (s *SQLiteStore) SetClientVersion(ctx context.Context, dULID, version strin
 	return nil
 }
 
-func (s *SQLiteStore) LatestClientVersion(ctx context.Context, userULID string) string {
+func (s *PostgresStore) LatestClientVersion(ctx context.Context, userULID string) string {
 	v, err := s.q.GetUserClientVersion(ctx, userULID)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -166,7 +166,7 @@ func (s *SQLiteStore) LatestClientVersion(ctx context.Context, userULID string) 
 	return v
 }
 
-func (s *SQLiteStore) Delete(ctx context.Context, dULID string) error {
+func (s *PostgresStore) Delete(ctx context.Context, dULID string) error {
 	rows, err := s.qw.DeleteDevice(ctx, dULID)
 	if err != nil {
 		return err

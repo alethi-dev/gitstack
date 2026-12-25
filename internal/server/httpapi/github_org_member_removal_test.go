@@ -93,9 +93,9 @@ func newOrgRemovalFixture(t *testing.T) *orgRemovalFixture {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
 	f := &orgRemovalFixture{
-		us:  users.NewSQLiteStore(sqlDB),
-		ons: registry.NewOrgNamespaceSQLiteStore(sqlDB),
-		oms: registry.NewOrgMemberSQLiteStore(sqlDB),
+		us:  users.NewPostgresStore(sqlDB),
+		ons: registry.NewOrgNamespacePostgresStore(sqlDB),
+		oms: registry.NewOrgMemberPostgresStore(sqlDB),
 		provider: &rosterProvider{
 			redirectInstallProvider: &redirectInstallProvider{}, t: t,
 			installs: map[int64]installAnswer{42: {inst: githubapp.OrgInstallation{AccountID: 100, Login: "acme"}}},

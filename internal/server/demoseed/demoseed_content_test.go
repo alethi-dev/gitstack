@@ -64,8 +64,8 @@ func seedContent(t *testing.T) []byte {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	root := t.TempDir()
-	rs := registry.NewSQLiteStore(sqlDB)
-	d := gitDeps(root, demoseed.Deps{Users: users.NewSQLiteStore(sqlDB), Repos: rs, DB: sqlDB})
+	rs := registry.NewPostgresStore(sqlDB)
+	d := gitDeps(root, demoseed.Deps{Users: users.NewPostgresStore(sqlDB), Repos: rs, DB: sqlDB})
 	if err := demoseed.Seed(ctx, d); err != nil {
 		t.Fatalf("Seed: %v", err)
 	}

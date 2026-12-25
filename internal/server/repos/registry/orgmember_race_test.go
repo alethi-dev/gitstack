@@ -7,9 +7,8 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/db/dbtest"
 )
 
-// The race tests below start the writes that a single SQLite writer keeps
-// apart. They pass on SQLite; on Postgres they are what proves the
-// transactions hold (docs/design/2026-10-30-app-tables-to-postgres.md, Code
+// The race tests below start conflicting writes at the same moment, to prove
+// the transactions keep them apart (docs/design/2026-10-30-app-tables-to-postgres.md, Code
 // that assumes one writer).
 
 const raceRounds = 20
@@ -19,7 +18,7 @@ const raceRounds = 20
 func TestSetRoleGuardedConcurrentDemotionsKeepAnOwner(t *testing.T) {
 	ctx := context.Background()
 	read, write := dbtest.OpenRW(t)
-	oms, ons := NewOrgMemberSQLiteStoreRW(read, write), NewOrgNamespaceSQLiteStoreRW(read, write)
+	oms, ons := NewOrgMemberPostgresStoreRW(read, write), NewOrgNamespacePostgresStoreRW(read, write)
 	mustAddOrg(t, ons, "acme")
 	for i := range raceRounds {
 		for _, u := range []string{"alice", "bob"} {
@@ -47,7 +46,7 @@ func TestSetRoleGuardedConcurrentDemotionsKeepAnOwner(t *testing.T) {
 func TestRemoveGuardedConcurrentRemovalsKeepAnOwner(t *testing.T) {
 	ctx := context.Background()
 	read, write := dbtest.OpenRW(t)
-	oms, ons := NewOrgMemberSQLiteStoreRW(read, write), NewOrgNamespaceSQLiteStoreRW(read, write)
+	oms, ons := NewOrgMemberPostgresStoreRW(read, write), NewOrgNamespacePostgresStoreRW(read, write)
 	mustAddOrg(t, ons, "acme")
 	for i := range raceRounds {
 		for _, u := range []string{"alice", "bob"} {
@@ -86,7 +85,7 @@ func TestRemoveGuardedConcurrentRemovalsKeepAnOwner(t *testing.T) {
 func TestRemoveGuardedRacingSyncDoesNotReadd(t *testing.T) {
 	ctx := context.Background()
 	read, write := dbtest.OpenRW(t)
-	oms, ons := NewOrgMemberSQLiteStoreRW(read, write), NewOrgNamespaceSQLiteStoreRW(read, write)
+	oms, ons := NewOrgMemberPostgresStoreRW(read, write), NewOrgNamespacePostgresStoreRW(read, write)
 	mustAddOrg(t, ons, "acme")
 	if err := oms.SeedOwner(ctx, "acme", "owner", "t"); err != nil {
 		t.Fatal(err)

@@ -58,8 +58,8 @@ func newAccessFixture(t *testing.T, us []users.User, wrap func(githubapp.Provide
 		p = wrap(local)
 	}
 	srv.WithGitHubApp(p, githubapp.NewPendingStore(timeNow), nil)
-	srv.WithOrgNamespaces(registry.NewOrgNamespaceSQLiteStore(srv.sqlDB))
-	srv.WithOrgMembers(registry.NewOrgMemberSQLiteStore(srv.sqlDB))
+	srv.WithOrgNamespaces(registry.NewOrgNamespacePostgresStore(srv.sqlDB))
+	srv.WithOrgMembers(registry.NewOrgMemberPostgresStore(srv.sqlDB))
 	return &accessFixture{srv: srv, ts: ts, root: root}
 }
 

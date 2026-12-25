@@ -12,25 +12,25 @@ import (
 	"github.com/alethi-dev/gitstack/internal/ulid"
 )
 
-// SQLiteStore is the SQLite-backed Store. Records come back with their
+// PostgresStore is the Store in Postgres. Records come back with their
 // grants filled (grants.go).
-type SQLiteStore struct {
-	sqlDB *sql.DB     // write pool (single writer); used by db.Tx
+type PostgresStore struct {
+	sqlDB *sql.DB     // write pool; used by db.Tx
 	q     *db.Queries // reads (read pool)
 	qw    *db.Queries // writes (write pool)
 }
 
-// NewSQLiteStore binds one handle for both reads and writes (tests, CLI, and
+// NewPostgresStore binds one handle for both reads and writes (tests, CLI, and
 // any single-pool caller).
-func NewSQLiteStore(sqlDB *sql.DB) *SQLiteStore {
-	return NewSQLiteStoreRW(sqlDB, sqlDB)
+func NewPostgresStore(sqlDB *sql.DB) *PostgresStore {
+	return NewPostgresStoreRW(sqlDB, sqlDB)
 }
 
-// NewSQLiteStoreRW splits reads onto readDB and writes onto writeDB. Production
-// passes a query_only read pool plus the single-writer pool so read traffic does
-// not serialize behind writes.
-func NewSQLiteStoreRW(readDB, writeDB *sql.DB) *SQLiteStore {
-	return &SQLiteStore{sqlDB: writeDB, q: db.New(readDB), qw: db.New(writeDB)}
+// NewPostgresStoreRW splits reads onto readDB and writes onto writeDB. Production
+// passes its read pool and its write pool, so reads never wait for a
+// connection behind writes.
+func NewPostgresStoreRW(readDB, writeDB *sql.DB) *PostgresStore {
+	return &PostgresStore{sqlDB: writeDB, q: db.New(readDB), qw: db.New(writeDB)}
 }
 
 func repoFromRow(r db.Repo) Repo {
@@ -57,7 +57,7 @@ func repoFromRow(r db.Repo) Repo {
 }
 
 // Get reads the repo and its grants in one query.
-func (s *SQLiteStore) Get(ctx context.Context, ns, name string) (*Repo, bool) {
+func (s *PostgresStore) Get(ctx context.Context, ns, name string) (*Repo, bool) {
 	rows, err := s.q.GetRepoWithGrants(ctx, db.GetRepoWithGrantsParams{Namespace: ns, Name: name})
 	if err != nil {
 		log.Error("registry store: get repo", "err", err)
@@ -69,7 +69,7 @@ func (s *SQLiteStore) Get(ctx context.Context, ns, name string) (*Repo, bool) {
 }
 
 // ByGitHubRepoID reads the repo and its grants in one query.
-func (s *SQLiteStore) ByGitHubRepoID(ctx context.Context, repoID int64) (*Repo, bool) {
+func (s *PostgresStore) ByGitHubRepoID(ctx context.Context, repoID int64) (*Repo, bool) {
 	rows, err := s.q.GetRepoByGitHubRepoIDWithGrants(ctx, repoID)
 	if err != nil {
 		log.Error("registry store: get repo by github id", "err", err)
@@ -101,7 +101,7 @@ func repoWithGrants(n int, at func(i int) (db.Repo, sql.NullString, sql.NullStri
 	return &r, true
 }
 
-func (s *SQLiteStore) List(ctx context.Context) []Repo {
+func (s *PostgresStore) List(ctx context.Context) []Repo {
 	out, err := s.ListChecked(ctx)
 	if err != nil {
 		log.Error("registry store: list repos", "err", err)
@@ -111,7 +111,7 @@ func (s *SQLiteStore) List(ctx context.Context) []Repo {
 }
 
 // ListChecked implements Store.
-func (s *SQLiteStore) ListChecked(ctx context.Context) ([]Repo, error) {
+func (s *PostgresStore) ListChecked(ctx context.Context) ([]Repo, error) {
 	rows, err := s.q.ListRepos(ctx)
 	if err != nil {
 		return nil, err
@@ -131,7 +131,7 @@ func (s *SQLiteStore) ListChecked(ctx context.Context) ([]Repo, error) {
 // ListByNamespace surfaces read errors instead of swallowing them: it backs
 // deletion/claim safety gates that must fail closed on an uncertain read.
 // Records carry their grants, as Get's do.
-func (s *SQLiteStore) ListByNamespace(ctx context.Context, ns string) ([]Repo, error) {
+func (s *PostgresStore) ListByNamespace(ctx context.Context, ns string) ([]Repo, error) {
 	rows, err := s.q.ListReposByNamespace(ctx, ns)
 	if err != nil {
 		return nil, fmt.Errorf("list repos by namespace %s: %w", ns, err)
@@ -159,7 +159,7 @@ func (s *SQLiteStore) ListByNamespace(ctx context.Context, ns string) ([]Repo, e
 // Create registers r. r.ID must be a ULID (NewID): the git side placed
 // the repo under it before the row exists. A link to a GitHub repository
 // another repo is linked to already is refused with ErrGitHubRepoLinked.
-func (s *SQLiteStore) Create(ctx context.Context, r Repo) error {
+func (s *PostgresStore) Create(ctx context.Context, r Repo) error {
 	if !gsrepo.ValidNamespace(r.Namespace) {
 		return ErrInvalidNS
 	}
@@ -202,7 +202,7 @@ func (s *SQLiteStore) Create(ctx context.Context, r Repo) error {
 // (docs/design/2026-11-24-issue-trackers.md): an integrations row with job
 // "issues" answering to "I". An owner turns GitStack issues off by
 // removing it.
-func (s *SQLiteStore) ensureGitStackTracker(ctx context.Context, repoID string) error {
+func (s *PostgresStore) ensureGitStackTracker(ctx context.Context, repoID string) error {
 	id, err := ulid.New()
 	if err != nil {
 		return err
@@ -219,7 +219,7 @@ func (s *SQLiteStore) ensureGitStackTracker(ctx context.Context, repoID string) 
 // with job "issues", added on the first link and turned back on by a
 // later one. An unlink leaves the row, so the stacks that named its
 // issues stay as history.
-func (s *SQLiteStore) ensureGitHubTracker(ctx context.Context, repoID string, link GitHubLink) error {
+func (s *PostgresStore) ensureGitHubTracker(ctx context.Context, repoID string, link GitHubLink) error {
 	if !link.Configured() {
 		return nil
 	}
@@ -234,7 +234,7 @@ func (s *SQLiteStore) ensureGitHubTracker(ctx context.Context, repoID string, li
 	return nil
 }
 
-func (s *SQLiteStore) SetVisibility(ctx context.Context, ns, name string, v Visibility) error {
+func (s *PostgresStore) SetVisibility(ctx context.Context, ns, name string, v Visibility) error {
 	if !ValidVisibility(v) {
 		return ErrInvalidVisibility
 	}
@@ -255,7 +255,7 @@ func (s *SQLiteStore) SetVisibility(ctx context.Context, ns, name string, v Visi
 // to it, refusing with ErrGitHubRepoLinked. db.Tx is serializable, so two
 // links racing to the same id cannot both pass the check: the one that
 // loses is retried and then sees the other.
-func (s *SQLiteStore) linkOnce(ctx context.Context, ns, name string, repoID int64, write func(q *db.Queries) error) error {
+func (s *PostgresStore) linkOnce(ctx context.Context, ns, name string, repoID int64, write func(q *db.Queries) error) error {
 	return db.Tx(ctx, s.sqlDB, func(q *db.Queries) error {
 		taken, err := q.GitHubRepoLinkedElsewhere(ctx, db.GitHubRepoLinkedElsewhereParams{GHRepoID: repoID, Namespace: ns, Name: name})
 		if err != nil {
@@ -271,7 +271,7 @@ func (s *SQLiteStore) linkOnce(ctx context.Context, ns, name string, repoID int6
 // SetGitHubLink replaces ns/name's GitHub link. A link to a GitHub
 // repository another repo is linked to already is refused with
 // ErrGitHubRepoLinked.
-func (s *SQLiteStore) SetGitHubLink(ctx context.Context, ns, name string, link GitHubLink) error {
+func (s *PostgresStore) SetGitHubLink(ctx context.Context, ns, name string, link GitHubLink) error {
 	params := db.SetRepoGitHubLinkParams{
 		GHOwner: link.Owner, GHRepo: link.Repo, GHRepoID: link.RepoID,
 		GHInstallationID: link.InstallationID, GHMirrorEnabled: link.MirrorEnabled,
@@ -308,7 +308,7 @@ func (s *SQLiteStore) SetGitHubLink(ctx context.Context, ns, name string, link G
 	return s.ensureGitHubTracker(ctx, row.ID, link)
 }
 
-func (s *SQLiteStore) SetGitHubMirrorStatus(ctx context.Context, ns, name, ref, sha, when, errMsg string) error {
+func (s *PostgresStore) SetGitHubMirrorStatus(ctx context.Context, ns, name, ref, sha, when, errMsg string) error {
 	rows, err := s.qw.SetRepoMirrorStatus(ctx, db.SetRepoMirrorStatusParams{
 		GHLastMirrorRef: ref, GHLastMirrorSHA: sha,
 		GHLastMirrorAt: when, GHLastMirrorError: errMsg,
@@ -323,7 +323,7 @@ func (s *SQLiteStore) SetGitHubMirrorStatus(ctx context.Context, ns, name, ref, 
 	return nil
 }
 
-func (s *SQLiteStore) SetGitHubStats(ctx context.Context, ns, name string, stars int, public bool, when string) error {
+func (s *PostgresStore) SetGitHubStats(ctx context.Context, ns, name string, stars int, public bool, when string) error {
 	rows, err := s.qw.SetRepoGitHubStats(ctx, db.SetRepoGitHubStatsParams{
 		GHStars: int64(stars), GHPublic: public, GHStatsAt: when,
 		Namespace: ns, Name: name,
@@ -337,20 +337,20 @@ func (s *SQLiteStore) SetGitHubStats(ctx context.Context, ns, name string, stars
 	return nil
 }
 
-func (s *SQLiteStore) SetGitHubMirrorRefStatus(ctx context.Context, ns, name, ref, sha, when, errMsg string) error {
+func (s *PostgresStore) SetGitHubMirrorRefStatus(ctx context.Context, ns, name, ref, sha, when, errMsg string) error {
 	return s.qw.UpsertRepoMirrorRefStatus(ctx, db.UpsertRepoMirrorRefStatusParams{
 		Namespace: ns, Name: name, Ref: ref,
 		SHA: sha, At: when, Error: errMsg,
 	})
 }
 
-func (s *SQLiteStore) DeleteGitHubMirrorRefStatus(ctx context.Context, ns, name, ref string) error {
+func (s *PostgresStore) DeleteGitHubMirrorRefStatus(ctx context.Context, ns, name, ref string) error {
 	return s.qw.DeleteRepoMirrorRefStatus(ctx, db.DeleteRepoMirrorRefStatusParams{
 		Namespace: ns, Name: name, Ref: ref,
 	})
 }
 
-func (s *SQLiteStore) ListGitHubMirrorRefStatus(ctx context.Context, ns, name string) ([]MirrorRefStatus, error) {
+func (s *PostgresStore) ListGitHubMirrorRefStatus(ctx context.Context, ns, name string) ([]MirrorRefStatus, error) {
 	rows, err := s.q.ListRepoMirrorRefStatus(ctx, db.ListRepoMirrorRefStatusParams{
 		Namespace: ns, Name: name,
 	})
@@ -368,7 +368,7 @@ func (s *SQLiteStore) ListGitHubMirrorRefStatus(ctx context.Context, ns, name st
 // foreign key), and the old names it took over from renamed repos redirect
 // to those repos again, in the same transaction: no repo holds the names
 // any more.
-func (s *SQLiteStore) Delete(ctx context.Context, ns, name string) error {
+func (s *PostgresStore) Delete(ctx context.Context, ns, name string) error {
 	return db.Tx(ctx, s.sqlDB, func(q *db.Queries) error {
 		if err := q.ReleaseRepoRedirectsOf(ctx, db.ReleaseRepoRedirectsOfParams{Namespace: ns, Name: name}); err != nil {
 			return err
@@ -387,7 +387,7 @@ func (s *SQLiteStore) Delete(ctx context.Context, ns, name string) error {
 // SeedForTest inserts r without validation. Test-only seam: simulates
 // pre-existing rows that pre-date ValidateNamespace. Never call from
 // production code.
-func (s *SQLiteStore) SeedForTest(r Repo) {
+func (s *PostgresStore) SeedForTest(r Repo) {
 	if r.DefaultBranch == "" {
 		r.DefaultBranch = "main"
 	}

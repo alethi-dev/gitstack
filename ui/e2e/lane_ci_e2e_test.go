@@ -60,10 +60,10 @@ func TestLaneCIApprovalE2E(t *testing.T) {
 	lanes := buildLaneRepo(t, bare, aliceULID)
 
 	sqlDB := dbtest.Open(t)
-	usrs := users.NewSQLiteStore(sqlDB)
+	usrs := users.NewPostgresStore(sqlDB)
 	mustAdd(t, usrs, users.User{ULID: ownerULID, Handle: "bob", DisplayName: "Bob"})
 	mustAdd(t, usrs, users.User{ULID: aliceULID, Handle: "alice", DisplayName: "Alice"})
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	if err := rps.Create(t.Context(), registry.Repo{ID: repotest.ID(ns, name), Namespace: ns, Name: name,
 		OwnerULID: ownerULID, Visibility: registry.VisibilityPublic}); err != nil {
 		t.Fatalf("repo create: %v", err)
@@ -95,7 +95,7 @@ func TestLaneCIApprovalE2E(t *testing.T) {
 	aliceCookie, _ := session(aliceULID)
 
 	bus := events.New()
-	devs := devices.NewSQLiteStore(sqlDB)
+	devs := devices.NewPostgresStore(sqlDB)
 	srv, err := httpserver.New(&config.Config{RepoRoot: root}, "srv-token", usrs, rps, sess, devs, bus)
 	if err != nil {
 		t.Fatalf("httpserver.New: %v", err)
@@ -111,7 +111,7 @@ func TestLaneCIApprovalE2E(t *testing.T) {
 	srv.WithCIConnectors(connect.Registry{bk.Kind(): bk})
 	if err := uiserver.RegisterRoutes(srv.Router(), uiserver.Options{
 		Users: usrs, Repos: rps, RepoRoot: root, Sessions: sess, Devices: devs, Bus: bus,
-		Feedback:        feedback.NewSQLiteStore(sqlDB),
+		Feedback:        feedback.NewPostgresStore(sqlDB),
 		ReviewAggregate: srv.LiveReviewAggregate,
 		Builders:        srv.BuildersService(),
 	}); err != nil {

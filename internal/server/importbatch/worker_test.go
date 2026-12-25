@@ -84,7 +84,7 @@ func newStore(t *testing.T) (*Store, *sql.DB, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := users.NewSQLiteStore(sqlDB).Add(context.Background(), users.User{ULID: id, Handle: "alice", CreatedAt: "t"}); err != nil {
+	if err := users.NewPostgresStore(sqlDB).Add(context.Background(), users.User{ULID: id, Handle: "alice", CreatedAt: "t"}); err != nil {
 		t.Fatal(err)
 	}
 	return NewStore(sqlDB, sqlDB), sqlDB, id

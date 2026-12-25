@@ -48,7 +48,7 @@ func mountWebForms(t *testing.T, srv *Server, ts *httptest.Server, handle string
 	if err := uiserver.RegisterRoutes(srv.Router(), uiserver.Options{
 		Users: srv.users, Repos: srv.repos, RepoRoot: srv.cfg.RepoRoot,
 		Sessions: srv.sessions, Devices: srv.devices, Bus: srv.bus,
-		Feedback:          feedback.NewSQLiteStore(dbtest.Open(t)),
+		Feedback:          feedback.NewPostgresStore(dbtest.Open(t)),
 		OrgNamespaces:     srv.orgNamespaces,
 		OrgMembers:        srv.orgMembers,
 		GitHubAppEnabled:  true,
@@ -115,8 +115,8 @@ func localImportServer(t *testing.T, upstreamRoot string, wrap func(githubapp.Pr
 		provider = wrap(provider)
 	}
 	srv.WithGitHubApp(provider, githubapp.NewPendingStore(timeNow), nil)
-	srv.WithOrgNamespaces(registry.NewOrgNamespaceSQLiteStore(srv.sqlDB))
-	srv.WithOrgMembers(registry.NewOrgMemberSQLiteStore(srv.sqlDB))
+	srv.WithOrgNamespaces(registry.NewOrgNamespacePostgresStore(srv.sqlDB))
+	srv.WithOrgMembers(registry.NewOrgMemberPostgresStore(srv.sqlDB))
 	return srv, ts
 }
 
@@ -307,8 +307,8 @@ func TestWebGitHubImportIntoOrgRefusedAtRepoCap(t *testing.T) {
 	t.Parallel()
 	srv, ts, upstreamRoot := importQuotaServer(t, plans.TierFree)
 	srv.cfg.GitHubApp.Mode = "local"
-	srv.WithOrgNamespaces(registry.NewOrgNamespaceSQLiteStore(srv.sqlDB))
-	srv.WithOrgMembers(registry.NewOrgMemberSQLiteStore(srv.sqlDB))
+	srv.WithOrgNamespaces(registry.NewOrgNamespacePostgresStore(srv.sqlDB))
+	srv.WithOrgMembers(registry.NewOrgMemberPostgresStore(srv.sqlDB))
 	alice, _ := srv.users.ByHandle(context.Background(), "alice")
 	if err := srv.orgNamespaces.Add(context.Background(), registry.OrgNamespace{
 		Handle: "acme", GitHubOwner: "acme", CreatedByULID: alice.ULID, CreatedAt: "t",

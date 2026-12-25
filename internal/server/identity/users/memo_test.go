@@ -13,11 +13,11 @@ import (
 	"github.com/alethi-dev/gitstack/internal/ulid"
 )
 
-// memoFixture is a memoized SQLite store holding alice, and a request
+// memoFixture is a memoized Postgres store holding alice, and a request
 // context whose queries are counted.
 func memoFixture(t *testing.T) (Store, User, context.Context, *tally.Totals) {
 	t.Helper()
-	inner := NewSQLiteStore(dbtest.Open(t))
+	inner := NewPostgresStore(dbtest.Open(t))
 	uid, _ := ulid.New()
 	alice := User{ULID: uid, Handle: "alice", DisplayName: "Alice", CreatedAt: "2026-11-01T00:00:00Z",
 		GitHubInstallations: []int64{7}}

@@ -31,13 +31,13 @@ import (
 func newAutorevertGateServer(t *testing.T) (*Server, *autorevert.Store, string) {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	uid, _ := ulid.New()
 	if err := us.Add(context.Background(), users.User{ULID: uid, Handle: "tester", DisplayName: "tester", CreatedAt: time.Now().UTC().Format(time.RFC3339)}); err != nil {
 		t.Fatal(err)
 	}
 	sess := sessions.NewStore(nil)
-	s, err := New(&config.Config{Listen: "127.0.0.1:0", RepoRoot: repocachetest.Root(t)}, "test-token", us, registry.NewSQLiteStore(sqlDB), sess, seedDevicesForUsers(t, nil, sqlDB), nil)
+	s, err := New(&config.Config{Listen: "127.0.0.1:0", RepoRoot: repocachetest.Root(t)}, "test-token", us, registry.NewPostgresStore(sqlDB), sess, seedDevicesForUsers(t, nil, sqlDB), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

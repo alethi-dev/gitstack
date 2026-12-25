@@ -50,8 +50,8 @@ func newCITestServer(t *testing.T) ciTestServer {
 	t.Helper()
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	ds := devices.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	for handle, token := range map[string]string{"tester": "test-token", "dev2": "dev2-token"} {
 		uid, _ := ulid.New()
 		if err := us.Add(ctx, users.User{ULID: uid, Handle: handle, CreatedAt: "2026-11-22T00:00:00Z"}); err != nil {
@@ -63,7 +63,7 @@ func newCITestServer(t *testing.T) ciTestServer {
 		}
 	}
 	srv, err := New(&config.Config{Listen: "127.0.0.1:0", RepoRoot: repocachetest.Root(t), PublicURL: "https://gitstack.test"},
-		"test-token", us, registry.NewSQLiteStore(sqlDB), sessions.NewStore(nil), ds, nil)
+		"test-token", us, registry.NewPostgresStore(sqlDB), sessions.NewStore(nil), ds, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

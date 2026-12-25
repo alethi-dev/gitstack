@@ -24,7 +24,7 @@ import (
 func TestRepoSettingsData_PermissionSplit(t *testing.T) {
 	t.Parallel()
 	root := repocachetest.Root(t)
-	s := &Server{opts: Options{RepoRoot: root, Settings: local.New(root), Users: users.NewSQLiteStore(dbtest.Open(t))}}
+	s := &Server{opts: Options{RepoRoot: root, Settings: local.New(root), Users: users.NewPostgresStore(dbtest.Open(t))}}
 	rec := &registry.Repo{ID: repotest.ID("acme", "tools"), Namespace: "acme", Name: "tools", Visibility: registry.VisibilityPrivate}
 	render := func(d views.RepoSettingsData) string {
 		t.Helper()

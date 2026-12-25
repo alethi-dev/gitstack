@@ -54,7 +54,7 @@ func TestRejectPlanReadOnlyNamesTheLimit(t *testing.T) {
 // repo with an enabled mirror when a mirror is wired at all.
 func TestMirrorFailures(t *testing.T) {
 	ctx := context.Background()
-	store := registry.NewSQLiteStore(dbtest.Open(t))
+	store := registry.NewPostgresStore(dbtest.Open(t))
 	rec := registry.Repo{
 		ID:        repotest.ID("dev", "repo"),
 		Namespace: "dev", Name: "repo", OwnerULID: "01J000000000000000000000A0",
@@ -106,7 +106,7 @@ func TestMirrorFailures(t *testing.T) {
 // registry does not know or when there is no registry.
 func TestRepoPolicyBaseBranch(t *testing.T) {
 	ctx := context.Background()
-	store := registry.NewSQLiteStore(dbtest.Open(t))
+	store := registry.NewPostgresStore(dbtest.Open(t))
 	if err := store.Create(ctx, registry.Repo{
 		ID:        repotest.ID("dev", "repo"),
 		Namespace: "dev", Name: "repo", OwnerULID: "o", CreatedAt: "t",

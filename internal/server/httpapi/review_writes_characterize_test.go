@@ -40,7 +40,7 @@ func newWriteRepo(t *testing.T) (*charRepo, users.User) {
 	t.Helper()
 	alice, bob, eve := aliceUser(), bobUser(), eveUser()
 	sqlDB := dbtest.Open(t)
-	st := users.NewSQLiteStore(sqlDB)
+	st := users.NewPostgresStore(sqlDB)
 	for _, u := range []users.User{alice, bob, eve} {
 		if err := st.Add(context.Background(), u); err != nil {
 			t.Fatal(err)
@@ -48,7 +48,7 @@ func newWriteRepo(t *testing.T) (*charRepo, users.User) {
 	}
 	sess := sessions.NewStore(nil)
 	srv, err := New(&config.Config{Listen: "127.0.0.1:0", RepoRoot: repocachetest.Root(t)}, "legacy-test-token", st,
-		registry.NewSQLiteStore(sqlDB), sess, seedDevicesForUsers(t, []users.User{alice, bob, eve}, sqlDB), nil)
+		registry.NewPostgresStore(sqlDB), sess, seedDevicesForUsers(t, []users.User{alice, bob, eve}, sqlDB), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

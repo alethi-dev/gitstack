@@ -12,7 +12,7 @@ import (
 // An agreement is to one blob of one repo's CLA, by one account.
 func TestAgreements(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	for _, name := range []string{"pub", "other"} {
 		if err := reg.Create(t.Context(), registry.Repo{ID: repotest.ID("alice", name), Namespace: "alice", Name: name, OwnerULID: "A", CreatedAt: "t"}); err != nil {
 			t.Fatal(err)

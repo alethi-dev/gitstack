@@ -20,8 +20,8 @@ import (
 // Deps are the runtime stores and the git side Seed needs to materialize
 // the demo.
 type Deps struct {
-	Users *users.SQLiteStore
-	Repos *registry.SQLiteStore
+	Users *users.PostgresStore
+	Repos *registry.PostgresStore
 	// DB is the raw handle used to project the GitHub side of the demo (the
 	// fake link, CI checks, issues, the PR with its conversation) and run
 	// the PR materializer. Optional: when nil (e.g. the in-memory demoseed
@@ -225,7 +225,7 @@ func seedRepo(ctx context.Context, d Deps, spec *repoSpec) error {
 	}); err != nil {
 		return fmt.Errorf("set github link: %w", err)
 	}
-	gh := githubinbound.NewSQLiteStore(d.DB)
+	gh := githubinbound.NewPostgresStore(d.DB)
 	if err := seedChecks(ctx, gh, spec, plan, res); err != nil {
 		return err
 	}
@@ -391,7 +391,7 @@ func overlay(files, changes map[string]string) {
 }
 
 // seedChecks writes each review's CI checks against its tip.
-func seedChecks(ctx context.Context, gh *githubinbound.SQLiteStore, spec *repoSpec, plan repoPlan, res gitserver.SeedRepoResult) error {
+func seedChecks(ctx context.Context, gh *githubinbound.PostgresStore, spec *repoSpec, plan repoPlan, res gitserver.SeedRepoResult) error {
 	id := int64(0)
 	for si, st := range spec.Stacks {
 		for ri, rv := range st.Reviews {
@@ -453,7 +453,7 @@ func demoLabels(names []string) []githubinbound.Label {
 }
 
 // seedIssues writes the repo's issues.
-func seedIssues(ctx context.Context, gh *githubinbound.SQLiteStore, spec *repoSpec) error {
+func seedIssues(ctx context.Context, gh *githubinbound.PostgresStore, spec *repoSpec) error {
 	for _, is := range spec.Issues {
 		state, reason, updated := "open", "", is.At
 		if is.ClosedAt != "" {
@@ -507,7 +507,7 @@ func ensureUsers(ctx context.Context, d Deps) error {
 	return nil
 }
 
-// isAlreadyExistsErr returns true for errors produced by users.SQLiteStore.Add
+// isAlreadyExistsErr returns true for errors produced by users.PostgresStore.Add
 // on a duplicate ULID, handle, or github_id (the store returns a formatted
 // error containing "already exists").
 func isAlreadyExistsErr(err error) bool {

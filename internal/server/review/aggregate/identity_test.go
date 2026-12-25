@@ -11,7 +11,7 @@ import (
 )
 
 func TestResolveIdentitySurfacesAvatarURL(t *testing.T) {
-	store := users.NewSQLiteStore(dbtest.Open(t))
+	store := users.NewPostgresStore(dbtest.Open(t))
 	uid, _ := ulid.New()
 	if err := store.Add(context.Background(), users.User{
 		ULID:            uid,
@@ -51,7 +51,7 @@ func TestResolveIdentitySystemULIDIsGitstack(t *testing.T) {
 }
 
 func TestResolveIdentityEmptyAvatarForUnknownULID(t *testing.T) {
-	store := users.NewSQLiteStore(dbtest.Open(t))
+	store := users.NewPostgresStore(dbtest.Open(t))
 	id := resolveIdentity(context.Background(), Deps{Users: store}, "01HZZZZZZZZZZZZZZZZZZZZZZZ")
 	if id.AvatarURL != "" {
 		t.Errorf("AvatarURL = %q; want empty for unknown ULID", id.AvatarURL)

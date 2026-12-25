@@ -837,7 +837,7 @@ func (m *Mirror) queue(ctx context.Context, rec registry.Repo) *mirrorQueue {
 	// Seed the lease bases from the persisted per-ref outcomes so the first
 	// push after a restart leases on the last known-mirrored tip instead of
 	// the caller's point-in-time pre-image. The read runs OUTSIDE m.mu: it is
-	// DB I/O (SQLite busy_timeout can stall it for seconds) and m.mu gates
+	// DB I/O (a slow database can stall it for seconds) and m.mu gates
 	// Enqueue for every repo. Losing the install race below just discards an
 	// equivalent snapshot — pushes only complete through an installed queue,
 	// so the winner's lease state is at least as fresh as this read.

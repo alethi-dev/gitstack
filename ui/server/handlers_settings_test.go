@@ -33,8 +33,8 @@ func TestRegisterRoutesRequiresDevicesStore(t *testing.T) {
 	sqlDB := dbtest.Open(t)
 	sess := sessions.NewStore(sqlDB)
 	opts := server.Options{
-		Users:    users.NewSQLiteStore(sqlDB),
-		Repos:    registry.NewSQLiteStore(sqlDB),
+		Users:    users.NewPostgresStore(sqlDB),
+		Repos:    registry.NewPostgresStore(sqlDB),
 		RepoRoot: repocachetest.Root(t),
 		Sessions: sess,
 		Bus:      events.New(),

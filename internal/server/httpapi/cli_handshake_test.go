@@ -29,7 +29,7 @@ func sha256Hex(s string) string {
 func TestCLIHandshakeBeginReturnsHandshakeIDAndBrowserURL(t *testing.T) {
 	t.Parallel()
 	srv := newTestServerWithSeed(t)
-	store := clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t)))
+	store := clihandshake.NewStore(time.Now, devices.NewPostgresStore(dbtest.Open(t)))
 	srv.WithCLIHandshake(store)
 
 	body := `{"code_challenge":"` + sha256Hex("v") + `","device_name":"joel-mbp"}`
@@ -71,7 +71,7 @@ func TestCLIHandshakeBeginReturnsHandshakeIDAndBrowserURL(t *testing.T) {
 func TestCLIHandshakeClaimAfterCancelReturns410(t *testing.T) {
 	t.Parallel()
 	srv := newTestServerWithSeed(t)
-	store := clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t)))
+	store := clihandshake.NewStore(time.Now, devices.NewPostgresStore(dbtest.Open(t)))
 	srv.WithCLIHandshake(store)
 
 	verifier := "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -101,7 +101,7 @@ func TestCLIHandshakeClaimAfterCancelReturns410(t *testing.T) {
 func TestCLIHandshakeBeginRejectsEmptyChallenge(t *testing.T) {
 	t.Parallel()
 	srv := newTestServerWithSeed(t)
-	srv.WithCLIHandshake(clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t))))
+	srv.WithCLIHandshake(clihandshake.NewStore(time.Now, devices.NewPostgresStore(dbtest.Open(t))))
 
 	body := `{"code_challenge":"","device_name":"joel-mbp"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/cli/begin", strings.NewReader(body))
@@ -115,7 +115,7 @@ func TestCLIHandshakeBeginRejectsEmptyChallenge(t *testing.T) {
 func TestCLIHandshakeClaimBeforeMarkReadyReturns425(t *testing.T) {
 	t.Parallel()
 	srv := newTestServerWithSeed(t)
-	store := clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t)))
+	store := clihandshake.NewStore(time.Now, devices.NewPostgresStore(dbtest.Open(t)))
 	srv.WithCLIHandshake(store)
 
 	id, _, err := store.Begin(context.Background(), sha256Hex("v"), "joel-mbp", "203.0.113.7", clihandshake.BeginOptions{})
@@ -137,7 +137,7 @@ func TestCLIHandshakeClaimBeforeMarkReadyReturns425(t *testing.T) {
 func TestCLIHandshakeClaimWrongVerifierReturns401AndDeletesRow(t *testing.T) {
 	t.Parallel()
 	srv := newTestServerWithSeed(t)
-	store := clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t)))
+	store := clihandshake.NewStore(time.Now, devices.NewPostgresStore(dbtest.Open(t)))
 	srv.WithCLIHandshake(store)
 
 	verifier := "v-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -166,7 +166,7 @@ func TestCLIHandshakeClaimWrongVerifierReturns401AndDeletesRow(t *testing.T) {
 func TestCLIHandshakeClaimUnknownIDReturns404(t *testing.T) {
 	t.Parallel()
 	srv := newTestServerWithSeed(t)
-	srv.WithCLIHandshake(clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t))))
+	srv.WithCLIHandshake(clihandshake.NewStore(time.Now, devices.NewPostgresStore(dbtest.Open(t))))
 
 	body := `{"handshake_id":"never-existed","code_verifier":"v"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/cli/claim", strings.NewReader(body))
@@ -180,7 +180,7 @@ func TestCLIHandshakeClaimUnknownIDReturns404(t *testing.T) {
 func TestCLIHandshakeClaimHappyPathReturnsTokenAndUser(t *testing.T) {
 	t.Parallel()
 	srv := newTestServerWithSeed(t)
-	store := clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t)))
+	store := clihandshake.NewStore(time.Now, devices.NewPostgresStore(dbtest.Open(t)))
 	srv.WithCLIHandshake(store)
 
 	verifier := "v-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -222,7 +222,7 @@ func TestCLIHandshakeBeginOverloadedReturns503AndRecovers(t *testing.T) {
 	t.Parallel()
 	srv := newTestServerWithSeed(t)
 	clk := time.Date(2026, 7, 11, 12, 0, 0, 0, time.UTC)
-	store := clihandshake.NewStore(func() time.Time { return clk }, devices.NewSQLiteStore(dbtest.Open(t)))
+	store := clihandshake.NewStore(func() time.Time { return clk }, devices.NewPostgresStore(dbtest.Open(t)))
 	srv.WithCLIHandshake(store)
 
 	// Fill the store directly (an HTTP flood would also trip the per-IP
@@ -263,7 +263,7 @@ func TestCLIHandshakeBeginOverloadedReturns503AndRecovers(t *testing.T) {
 func TestCLIHandshakeBeginBoundsInputs(t *testing.T) {
 	t.Parallel()
 	srv := newTestServerWithSeed(t)
-	srv.WithCLIHandshake(clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t))))
+	srv.WithCLIHandshake(clihandshake.NewStore(time.Now, devices.NewPostgresStore(dbtest.Open(t))))
 	for name, body := range map[string]string{
 		"challenge too long":     `{"code_challenge":"` + strings.Repeat("a", 4096) + `","device_name":"joel-mbp"}`,
 		"challenge not RFC 7636": `{"code_challenge":"` + strings.Repeat("%", 64) + `","device_name":"joel-mbp"}`,
@@ -299,7 +299,7 @@ func cliBegin(t *testing.T, srv *testServer, clientVersion string) *httptest.Res
 func TestCLIHandshakeBeginReturnsTheUserCode(t *testing.T) {
 	t.Parallel()
 	srv := newTestServerWithSeed(t)
-	store := clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t)))
+	store := clihandshake.NewStore(time.Now, devices.NewPostgresStore(dbtest.Open(t)))
 	srv.WithCLIHandshake(store)
 
 	w := cliBegin(t, srv, "")
@@ -329,7 +329,7 @@ func TestCLIHandshakeBeginAsksAnOldGSToUpgrade(t *testing.T) {
 	t.Parallel()
 	srv := newTestServerWithSeed(t)
 	srv.WithRelease(release.NewStatic("0.18.1"))
-	store := clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t)))
+	store := clihandshake.NewStore(time.Now, devices.NewPostgresStore(dbtest.Open(t)))
 	srv.WithCLIHandshake(store)
 
 	w := cliBegin(t, srv, "0.18.0")
@@ -363,7 +363,7 @@ func TestCLIHandshakeBeginLetsAnOldGSInBeforeTheRelease(t *testing.T) {
 		if checker != nil {
 			srv.WithRelease(checker)
 		}
-		store := clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t)))
+		store := clihandshake.NewStore(time.Now, devices.NewPostgresStore(dbtest.Open(t)))
 		srv.WithCLIHandshake(store)
 
 		for _, tc := range []struct {
@@ -422,7 +422,7 @@ func TestLoginCodeEnforced(t *testing.T) {
 func TestCLIHandshakeClaimAfterLockReturns410(t *testing.T) {
 	t.Parallel()
 	srv := newTestServerWithSeed(t)
-	store := clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t)))
+	store := clihandshake.NewStore(time.Now, devices.NewPostgresStore(dbtest.Open(t)))
 	srv.WithCLIHandshake(store)
 
 	verifier := "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -444,7 +444,7 @@ func TestCLIHandshakeClaimAfterLockReturns410(t *testing.T) {
 func TestCLIHandshakeBeginRecordsTheAgentFlag(t *testing.T) {
 	t.Parallel()
 	srv := newTestServerWithSeed(t)
-	store := clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t)))
+	store := clihandshake.NewStore(time.Now, devices.NewPostgresStore(dbtest.Open(t)))
 	srv.WithCLIHandshake(store)
 
 	for _, tc := range []struct {

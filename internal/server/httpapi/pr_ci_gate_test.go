@@ -83,7 +83,7 @@ func TestPRCIFromTheRepoNeedsNoApproval(t *testing.T) {
 		if err := l.srv.repos.SetGitHubLink(ctx, "tester", "demo", registry.GitHubLink{Owner: "tester", Repo: "demo", InstallationID: 1}); err != nil {
 			t.Fatal(err)
 		}
-		gstore := githubinbound.NewSQLiteStore(l.db)
+		gstore := githubinbound.NewPostgresStore(l.db)
 		l.srv.WithGitHubInbound(gstore, nil, nil, "secret")
 		if err := gstore.UpsertPullRequest(ctx, githubinbound.PullRequest{Namespace: "tester", Name: "demo", Number: 7, State: "open",
 			BaseRef: "main", BaseSHA: l.base, HeadSHA: l.c1, HeadRef: "fix", HeadRepoFullName: tc.head,
@@ -166,7 +166,7 @@ func TestPRMergeAfterCIApprovalOnAnActionsOnlyRepo(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	gstore := githubinbound.NewSQLiteStore(l.db)
+	gstore := githubinbound.NewPostgresStore(l.db)
 	wb := &fakePRProvider{mergeSHA: "m1"}
 	l.srv.WithGitHubInbound(gstore, githubinbound.NewWriteBack(wb, gstore), nil, "secret")
 	if err := gstore.UpsertPullRequest(ctx, githubinbound.PullRequest{

@@ -14,7 +14,7 @@ import (
 // the gate reads it as shared.
 func TestResolveAndSharedLogins(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	for _, u := range []users.User{
 		{ULID: "01J000000000000000000000A1", Handle: "alice", GitHubID: 1, GitHubLogin: "Alice-GH", CreatedAt: "t"},
 		{ULID: "01J000000000000000000000B2", Handle: "bob", CreatedAt: "t"},

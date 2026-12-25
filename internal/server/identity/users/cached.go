@@ -14,7 +14,7 @@ import (
 // Cached wraps s so that ByULID, ByULIDs and ByHandle, in a request, read through
 // the process's cache of app entities (entitycache): a user read by one key
 // is kept under the other too, and a write to the users table drops it.
-// Over the SQLite store a miss is kept as well (a signup's insert drops
+// Over the Postgres store a miss is kept as well (a signup's insert drops
 // it), since that store tells a miss from a failed read; over any other
 // store only a found user is. Every other method passes through, writes
 // included: the app database reports its writes to the cache itself. A
@@ -36,7 +36,7 @@ type (
 	cachedByHandleKind struct{}
 )
 
-// checkedReads is the SQLite store's lookups that report a failed read
+// checkedReads is the Postgres store's lookups that report a failed read
 // apart from a miss.
 type checkedReads interface {
 	byULIDChecked(ctx context.Context, ulid string) (*User, bool, error)
@@ -139,13 +139,13 @@ func (s cachedStore) ByULIDs(ctx context.Context, ulids []string) (map[string]*U
 
 // byULIDChecked is ByULID with a failed read reported apart from a miss,
 // for the cache, which must not keep a miss that was a failure.
-func (s *SQLiteStore) byULIDChecked(ctx context.Context, uid string) (*User, bool, error) {
+func (s *PostgresStore) byULIDChecked(ctx context.Context, uid string) (*User, bool, error) {
 	row, err := s.q.GetUserByULID(ctx, uid)
 	return checkedUser(ctx, "users store: lookup by ulid", row, err)
 }
 
 // byHandleChecked is byULIDChecked for ByHandle.
-func (s *SQLiteStore) byHandleChecked(ctx context.Context, h string) (*User, bool, error) {
+func (s *PostgresStore) byHandleChecked(ctx context.Context, h string) (*User, bool, error) {
 	row, err := s.q.GetUserByHandle(ctx, strings.ToLower(h))
 	return checkedUser(ctx, "users store: lookup by handle", row, err)
 }

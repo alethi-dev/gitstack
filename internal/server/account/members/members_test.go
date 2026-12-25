@@ -19,10 +19,10 @@ import (
 
 type fixture struct {
 	t          *testing.T
-	users      *users.SQLiteStore
-	repos      *registry.SQLiteStore
-	orgNS      *registry.OrgNamespaceSQLiteStore
-	orgMembers *registry.OrgMemberSQLiteStore
+	users      *users.PostgresStore
+	repos      *registry.PostgresStore
+	orgNS      *registry.OrgNamespacePostgresStore
+	orgMembers *registry.OrgMemberPostgresStore
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -30,10 +30,10 @@ func newFixture(t *testing.T) *fixture {
 	sqlDB := dbtest.Open(t)
 	return &fixture{
 		t:          t,
-		users:      users.NewSQLiteStore(sqlDB),
-		repos:      registry.NewSQLiteStore(sqlDB),
-		orgNS:      registry.NewOrgNamespaceSQLiteStore(sqlDB),
-		orgMembers: registry.NewOrgMemberSQLiteStore(sqlDB),
+		users:      users.NewPostgresStore(sqlDB),
+		repos:      registry.NewPostgresStore(sqlDB),
+		orgNS:      registry.NewOrgNamespacePostgresStore(sqlDB),
+		orgMembers: registry.NewOrgMemberPostgresStore(sqlDB),
 	}
 }
 

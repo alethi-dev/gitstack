@@ -18,7 +18,7 @@ import (
 // repo or a missing provider.
 func TestMirrorCredentials(t *testing.T) {
 	ctx := context.Background()
-	store := registry.NewSQLiteStore(dbtest.Open(t))
+	store := registry.NewPostgresStore(dbtest.Open(t))
 	for _, rec := range []registry.Repo{
 		{ID: repotest.ID("dev", "linked"), Namespace: "dev", Name: "linked", OwnerULID: "01J000000000000000000000A0", CreatedAt: "2026-07-14T00:00:00Z",
 			Visibility: registry.VisibilityPrivate,
@@ -62,7 +62,7 @@ func TestMirrorCredentials(t *testing.T) {
 // nothing for a repo that pushes nothing to GitHub.
 func TestLandMirror(t *testing.T) {
 	ctx := context.Background()
-	store := registry.NewSQLiteStore(dbtest.Open(t))
+	store := registry.NewPostgresStore(dbtest.Open(t))
 	link := registry.GitHubLink{Owner: "dev", Repo: "upstream", InstallationID: 1, MirrorEnabled: true}
 	if err := store.Create(ctx, registry.Repo{ID: repotest.ID("dev", "repo"), Namespace: "dev", Name: "repo",
 		OwnerULID: "01J000000000000000000000A0", CreatedAt: "2026-07-14T00:00:00Z",
@@ -147,7 +147,7 @@ func TestTagMirrorUpdates(t *testing.T) {
 // renamed repo's remote, never the new repo's.
 func TestMirrorCredentialsFollowRenameNotReuse(t *testing.T) {
 	ctx := context.Background()
-	store := registry.NewSQLiteStore(dbtest.Open(t))
+	store := registry.NewPostgresStore(dbtest.Open(t))
 	oldLink := registry.GitHubLink{Owner: "dev", Repo: "archive-upstream", RepoID: 11, InstallationID: 1, MirrorEnabled: true}
 	newLink := registry.GitHubLink{Owner: "dev", Repo: "fresh-upstream", RepoID: 12, InstallationID: 1, MirrorEnabled: true}
 	if err := store.Create(ctx, registry.Repo{ID: repotest.ID("dev", "web"), Namespace: "dev", Name: "web",

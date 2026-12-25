@@ -42,7 +42,7 @@ func TestUpsertCheckProjectsNeutralRowAsClassify(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	seedRepo(t, db.New(sqlDB))
-	s := githubinbound.NewSQLiteStore(sqlDB)
+	s := githubinbound.NewPostgresStore(sqlDB)
 	neutral := checks.NewStore(sqlDB)
 	matrix := ghCheckMatrix()
 	var shas []string
@@ -76,7 +76,7 @@ func TestUpsertCheckOlderRunLeavesNeutralRow(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	seedRepo(t, db.New(sqlDB))
-	s := githubinbound.NewSQLiteStore(sqlDB)
+	s := githubinbound.NewPostgresStore(sqlDB)
 	newer := githubinbound.Check{Namespace: "acme", Name: "site", CommitSHA: "abc", CheckName: "build", GitHubID: 20,
 		Kind: "check_run", Status: "in_progress", UpdatedAt: "2026-11-22T00:00:01Z"}
 	older := githubinbound.Check{Namespace: "acme", Name: "site", CommitSHA: "abc", CheckName: "build", GitHubID: 10,

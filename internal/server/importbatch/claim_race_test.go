@@ -8,10 +8,9 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/db/dbtest"
 )
 
-// The worker's two slots claiming at once take a queued item once. With a
-// single SQLite writer they cannot interleave; on Postgres the claim's
-// transaction and its status re-check are what keep the second slot off
-// the item the first took.
+// The worker's two slots claiming at once take a queued item once: the
+// claim's transaction and its status re-check keep the second slot off the
+// item the first took.
 func TestClaimConcurrentSlotsTakeAnItemOnce(t *testing.T) {
 	ctx := context.Background()
 	s, _, owner := newStore(t)

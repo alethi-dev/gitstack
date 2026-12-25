@@ -100,7 +100,7 @@ func ejectCommitInBare(t *testing.T, bare, refName, fileName, content, parent st
 type ejectFixture struct {
 	srv        *Server
 	ts         *httptest.Server
-	gstore     *githubinbound.SQLiteStore
+	gstore     *githubinbound.PostgresStore
 	serverBare string
 	reviewID   string
 }

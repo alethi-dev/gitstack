@@ -269,7 +269,7 @@ func newGovernedGitServer(t *testing.T) (*httptest.Server, *Server) {
 	}
 	cfg := &config.Config{Listen: "127.0.0.1:0", RepoRoot: root}
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	uid, _ := ulid.New()
 	if err := us.Add(context.Background(), users.User{
 		ULID: uid, Handle: "tester", DisplayName: "tester",
@@ -277,7 +277,7 @@ func newGovernedGitServer(t *testing.T) (*httptest.Server, *Server) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	if err := rps.Create(context.Background(), registry.Repo{
 		ID:        repotest.ID("tester", "demo"),
 		Namespace: "tester", Name: "demo", OwnerULID: uid,
@@ -287,7 +287,7 @@ func newGovernedGitServer(t *testing.T) (*httptest.Server, *Server) {
 		t.Fatal(err)
 	}
 	sess := sessions.NewStore(nil)
-	ds := devices.NewSQLiteStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	s, err := New(cfg, "test-token", us, rps, sess, ds, nil)
 	if err != nil {
 		t.Fatal(err)

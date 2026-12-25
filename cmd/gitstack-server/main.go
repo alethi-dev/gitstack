@@ -54,8 +54,8 @@ func mintDeviceTokenAction(ctx context.Context, cfg *config.Config, handle, name
 		return fmt.Errorf("open database: %w", err)
 	}
 	defer sqlDB.Close()
-	us := users.NewSQLiteStore(sqlDB)
-	ds := devices.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	tok, _, err := devauth.MintDeviceToken(ctx, us, ds, handle, name, agent)
 	if err != nil {
 		return err
@@ -101,11 +101,11 @@ func grantAction(ctx context.Context, cfg *config.Config, repo, handle, role str
 		return fmt.Errorf("open database: %w", err)
 	}
 	defer sqlDB.Close()
-	u, found := users.NewSQLiteStore(sqlDB).ByHandle(ctx, handle)
+	u, found := users.NewPostgresStore(sqlDB).ByHandle(ctx, handle)
 	if !found {
 		return fmt.Errorf("no user %q", handle)
 	}
-	repos := registry.NewSQLiteStore(sqlDB)
+	repos := registry.NewPostgresStore(sqlDB)
 	if role == "none" {
 		_, err := repos.RemoveGrant(ctx, ns, name, u.ULID)
 		return err
@@ -128,7 +128,7 @@ func repoPathAction(ctx context.Context, cfg *config.Config, repo string, w io.W
 		return fmt.Errorf("open database: %w", err)
 	}
 	defer sqlDB.Close()
-	rec, found := registry.NewSQLiteStore(sqlDB).Get(ctx, ns, name)
+	rec, found := registry.NewPostgresStore(sqlDB).Get(ctx, ns, name)
 	if !found {
 		return fmt.Errorf("no repo %q", repo)
 	}
@@ -478,7 +478,7 @@ func waitForReady(ctx context.Context, out serve.Output, repoRoot string) {
 	})
 	gate.Boot("land journals", func(ctx context.Context) error {
 		// Best-effort; per-repo failures are logged.
-		reconcileAllRepos(ctx, registry.NewSQLiteStore(out.DB), repoRoot)
+		reconcileAllRepos(ctx, registry.NewPostgresStore(out.DB), repoRoot)
 		return nil
 	})
 	out.HTTP.Handler = gate.Wrap(out.HTTP.Handler)

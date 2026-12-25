@@ -19,7 +19,7 @@ func TestPRQueueActivity(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	seedRepo(t, db.New(sqlDB))
-	s := githubinbound.NewSQLiteStore(sqlDB)
+	s := githubinbound.NewPostgresStore(sqlDB)
 
 	pr := func(n int, state, reviewID string) {
 		t.Helper()

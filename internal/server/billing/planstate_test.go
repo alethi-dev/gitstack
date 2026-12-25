@@ -24,7 +24,7 @@ func TestResolverOverTheStore(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := registry.NewOrgNamespaceSQLiteStore(sqlDB).Add(ctx, registry.OrgNamespace{Handle: "acme", CreatedByULID: "U1", CreatedAt: "t"}); err != nil {
+	if err := registry.NewOrgNamespacePostgresStore(sqlDB).Add(ctx, registry.OrgNamespace{Handle: "acme", CreatedByULID: "U1", CreatedAt: "t"}); err != nil {
 		t.Fatal(err)
 	}
 	planStore := plans.New(sqlDB)

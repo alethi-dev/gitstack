@@ -29,7 +29,7 @@ const (
 func laneAccessFixture(t *testing.T) *Callbacks {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	for _, u := range []users.User{
 		{ULID: laneOwnerULID, Handle: "alice", CreatedAt: "t"},
 		{ULID: laneContribULID, Handle: "bob", CreatedAt: "t"},
@@ -39,7 +39,7 @@ func laneAccessFixture(t *testing.T) *Callbacks {
 			t.Fatal(err)
 		}
 	}
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	for name, vis := range map[string]registry.Visibility{"pub": registry.VisibilityPublic, "priv": registry.VisibilityPrivate} {
 		if err := reg.Create(t.Context(), registry.Repo{
 			ID: repotest.ID("alice", name), Namespace: "alice", Name: name, OwnerULID: laneOwnerULID,
@@ -192,10 +192,10 @@ func TestMirrorUpdatesSkipLanes(t *testing.T) {
 // push that writes only lanes.
 func TestPlanGateLetsLanePushesThrough(t *testing.T) {
 	fx := newPushGateFixture(t, 3<<30)
-	if err := fx.reg.(*registry.SQLiteStore).SetVisibility(t.Context(), "alice", "demo", registry.VisibilityPublic); err != nil {
+	if err := fx.reg.(*registry.PostgresStore).SetVisibility(t.Context(), "alice", "demo", registry.VisibilityPublic); err != nil {
 		t.Fatal(err)
 	}
-	if err := fx.cb.d.Users.(*users.SQLiteStore).Add(t.Context(), users.User{ULID: laneContribULID, Handle: "bob", CreatedAt: "t"}); err != nil {
+	if err := fx.cb.d.Users.(*users.PostgresStore).Add(t.Context(), users.User{ULID: laneContribULID, Handle: "bob", CreatedAt: "t"}); err != nil {
 		t.Fatal(err)
 	}
 	demo := repotest.RepoID("alice", "demo")
@@ -236,14 +236,14 @@ func TestLanePushIsNotMetered(t *testing.T) {
 // counts, and the next past the cap is refused before any ref moves.
 func TestNewAccountLanePushCap(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	now := time.Now().UTC().Format(time.RFC3339)
 	for _, u := range []users.User{{ULID: laneOwnerULID, Handle: "alice", CreatedAt: "2026-01-01T00:00:00Z"}, {ULID: laneContribULID, Handle: "bob", CreatedAt: now}} {
 		if err := us.Add(t.Context(), u); err != nil {
 			t.Fatal(err)
 		}
 	}
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	if err := reg.Create(t.Context(), registry.Repo{ID: repotest.ID("alice", "pub"), Namespace: "alice", Name: "pub", OwnerULID: laneOwnerULID,
 		CreatedAt: "t", Visibility: registry.VisibilityPublic, DefaultBranch: "main"}); err != nil {
 		t.Fatal(err)
@@ -272,13 +272,13 @@ func TestNewAccountLanePushCap(t *testing.T) {
 // A user the repo's owners blocked cannot push to it at all.
 func TestBlockedUserCannotPush(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	for _, u := range []users.User{{ULID: laneOwnerULID, Handle: "alice", CreatedAt: "t"}, {ULID: laneContribULID, Handle: "bob", CreatedAt: "t"}} {
 		if err := us.Add(t.Context(), u); err != nil {
 			t.Fatal(err)
 		}
 	}
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	if err := reg.Create(t.Context(), registry.Repo{ID: repotest.ID("alice", "pub"), Namespace: "alice", Name: "pub", OwnerULID: laneOwnerULID,
 		CreatedAt: "t", Visibility: registry.VisibilityPublic, DefaultBranch: "main"}); err != nil {
 		t.Fatal(err)

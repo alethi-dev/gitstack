@@ -35,7 +35,7 @@ func leaseRepo(t *testing.T) (m *Mirror, rec registry.Repo, source, target, base
 	// Seed the target with the same base so both sides share history.
 	mustGit(t, "", "--git-dir", source, "push", target, "refs/heads/main:refs/heads/main")
 
-	store := registry.NewSQLiteStore(dbtest.Open(t))
+	store := registry.NewPostgresStore(dbtest.Open(t))
 	rec = registry.Repo{
 		ID:        repotest.ID("dev", "repo"),
 		Namespace: "dev", Name: "repo", OwnerULID: "01J000000000000000000000A0",

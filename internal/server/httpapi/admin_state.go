@@ -21,7 +21,7 @@ import (
 // admin_disabled; the UI providers treat it as "skip the block".
 var errAdminDisabled = errors.New("admin state is not available")
 
-// adminQueries returns a *db.Queries over the server's SQLite handle, or nil
+// adminQueries returns a *db.Queries over the server's database handle, or nil
 // when admin state is disabled (no DB wired via WithAdminDB).
 func (s *Server) adminQueries() *db.Queries {
 	if s.sqlDB == nil {

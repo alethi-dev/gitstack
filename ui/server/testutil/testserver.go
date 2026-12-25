@@ -79,10 +79,10 @@ func NewTestServerWithDB(t *testing.T, configure func(*server.Options, *sql.DB))
 	bareRoot := repocachetest.Root(t)
 
 	sqlDB := dbtest.Open(t)
-	usr := users.NewSQLiteStore(sqlDB)
-	rps := registry.NewSQLiteStore(sqlDB)
-	devs := devices.NewSQLiteStore(sqlDB)
-	fb := feedback.NewSQLiteStore(sqlDB)
+	usr := users.NewPostgresStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
+	devs := devices.NewPostgresStore(sqlDB)
+	fb := feedback.NewPostgresStore(sqlDB)
 	sess := sessions.NewStore(sqlDB)
 	bus := events.New()
 
@@ -96,8 +96,8 @@ func NewTestServerWithDB(t *testing.T, configure func(*server.Options, *sql.DB))
 		Bus:           bus,
 		Devices:       devs,
 		Feedback:      fb,
-		OrgNamespaces: registry.NewOrgNamespaceSQLiteStore(sqlDB),
-		OrgMembers:    registry.NewOrgMemberSQLiteStore(sqlDB),
+		OrgNamespaces: registry.NewOrgNamespacePostgresStore(sqlDB),
+		OrgMembers:    registry.NewOrgMemberPostgresStore(sqlDB),
 		Plans:         plans.New(sqlDB),
 		Invites:       invites.NewService(sqlDB),
 		Pins:          pins.NewStore(sqlDB),

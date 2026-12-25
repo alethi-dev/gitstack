@@ -127,11 +127,11 @@ func TestReviewViewerE2E(t *testing.T) {
 
 	// Stores. All share one app database so foreign-key references resolve.
 	sqlDB := dbtest.Open(t)
-	usrs := users.NewSQLiteStore(sqlDB)
+	usrs := users.NewPostgresStore(sqlDB)
 	mustAdd(t, usrs, users.User{ULID: authorULID, Handle: "alice", DisplayName: "Alice"})
 	mustAdd(t, usrs, users.User{ULID: ownerULID, Handle: "bob", DisplayName: "Bob"})
 
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	if err := rps.Create(t.Context(), registry.Repo{ID: repotest.ID(ns, name), Namespace: ns, Name: name, OwnerULID: ownerULID}); err != nil {
 		t.Fatalf("repo create: %v", err)
 	}
@@ -302,7 +302,7 @@ func TestReviewViewerE2E(t *testing.T) {
 	// Hosted, as production is: specs walk the public site too.
 	cfg := &config.Config{RepoRoot: root, Hosted: true, Auth: config.AuthConfig{SignupMode: "open"}}
 	bus := events.New()
-	devs := devices.NewSQLiteStore(sqlDB)
+	devs := devices.NewPostgresStore(sqlDB)
 	srv, err := httpserver.New(cfg, "srv-token", usrs, rps, sess, devs, bus)
 	if err != nil {
 		t.Fatalf("httpserver.New: %v", err)
@@ -424,7 +424,7 @@ func TestReviewViewerE2E(t *testing.T) {
 	if err := uiserver.RegisterRoutes(srv.Router(), uiserver.Options{
 		Hosted: true,
 		Users:  usrs, Repos: rps, RepoRoot: root, Sessions: sess, Devices: devs, Bus: bus,
-		Feedback:           feedback.NewSQLiteStore(sqlDB),
+		Feedback:           feedback.NewPostgresStore(sqlDB),
 		ReviewAggregate:    srv.LiveReviewAggregate,
 		CLILogins:          e2eCLILogins{cliStore},
 		ReauthMethods:      srv.ReauthMethods,

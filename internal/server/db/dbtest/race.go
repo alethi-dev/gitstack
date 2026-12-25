@@ -25,8 +25,8 @@ func OpenRW(t testing.TB) (read, write *sql.DB) {
 }
 
 // Together runs fns on their own goroutines, released at the same moment,
-// and returns once all have returned. Race tests use it to start the writes
-// that a single SQLite writer used to keep apart.
+// and returns once all have returned. Race tests use it to start writes
+// that only the database's transactions keep apart.
 func Together(fns ...func()) {
 	var start, done sync.WaitGroup
 	start.Add(1)

@@ -18,7 +18,7 @@ func TestAutomergeToggleIsForAuthorsAndOwners(t *testing.T) {
 	// repo row in its own.
 	db := dbtest.Open(t)
 	rec, _ := f.srv.repos.Get(context.Background(), "alice", "demo")
-	if err := registry.NewSQLiteStore(db).Create(context.Background(), *rec); err != nil {
+	if err := registry.NewPostgresStore(db).Create(context.Background(), *rec); err != nil {
 		t.Fatal(err)
 	}
 	f.srv.WithAutomerge(automerge.NewStore(db))

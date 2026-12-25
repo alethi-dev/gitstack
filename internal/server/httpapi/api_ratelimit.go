@@ -46,7 +46,7 @@ import (
 // unreadable tier degrades that namespace to free's rate rather than to no
 // limit. apiEntitlements memoizes each namespace's resolve for a short TTL
 // (see tier_cache.go) so an enforced deploy does not pay
-// resolver.Effective's SQLite reads on every token request; failed reads are
+// resolver.Effective's database reads on every token request; failed reads are
 // never cached, so the degraded budget lasts one request, not one TTL.
 
 // accountRateLimiter is a bounded set of token buckets whose rate and burst

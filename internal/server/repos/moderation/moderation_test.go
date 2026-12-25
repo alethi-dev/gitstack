@@ -12,7 +12,7 @@ import (
 
 func TestBlocks(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	if err := reg.Create(t.Context(), registry.Repo{ID: repotest.ID("alice", "pub"), Namespace: "alice", Name: "pub", OwnerULID: "A", CreatedAt: "t"}); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestBlocks(t *testing.T) {
 
 func TestHiddenComments(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	if err := reg.Create(t.Context(), registry.Repo{ID: repotest.ID("alice", "pub"), Namespace: "alice", Name: "pub", OwnerULID: "A", CreatedAt: "t"}); err != nil {
 		t.Fatal(err)
 	}

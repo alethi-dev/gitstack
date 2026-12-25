@@ -75,7 +75,7 @@ func loginLinkAction(ctx context.Context, cfg *config.Config, secretKey, handle 
 		return fmt.Errorf("open database: %w", err)
 	}
 	defer sqlDB.Close()
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 
 	created := false
 	u, found := us.ByHandle(ctx, handle)

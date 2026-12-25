@@ -33,7 +33,7 @@ func newAutomergeServer(t *testing.T) (*httptest.Server, *Server, githubinbound.
 	dir := repocachetest.Root(t)
 	cfg := &config.Config{Listen: "127.0.0.1:0", RepoRoot: dir}
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	uid, _ := ulid.New()
 	tester := users.User{ULID: uid, Handle: "tester", DisplayName: "tester",
 		CreatedAt: time.Now().UTC().Format(time.RFC3339)}
@@ -46,7 +46,7 @@ func newAutomergeServer(t *testing.T) (*httptest.Server, *Server, githubinbound.
 	if err := us.Add(context.Background(), adminU); err != nil {
 		t.Fatal(err)
 	}
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	sess := sessions.NewStore(nil)
 	ds := seedDevicesForUsers(t, []users.User{adminU}, sqlDB)
 	devULID, _ := ulid.New()
@@ -58,7 +58,7 @@ func newAutomergeServer(t *testing.T) (*httptest.Server, *Server, githubinbound.
 	if err != nil {
 		t.Fatal(err)
 	}
-	ghStore := githubinbound.NewSQLiteStore(sqlDB)
+	ghStore := githubinbound.NewPostgresStore(sqlDB)
 	s.WithGitHubInbound(ghStore, nil, nil, "secret")
 	s.WithChecks(ghCheckReader{ghStore})
 	wireRequested(s, sqlDB)

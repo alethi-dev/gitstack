@@ -16,7 +16,7 @@ import (
 // address when GitHub is connected, else GitStack's noreply address on
 // the public URL's host.
 func TestResolveIdentityCommitAuthor(t *testing.T) {
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	for _, u := range []users.User{
 		{ULID: "01HAAAAAAAAAAAAAAAAAAAAAA1", Handle: "joel", DisplayName: "Joel Holsteen", GitHubID: 4242, GitHubLogin: "grindlemire", PostAsSelf: true, CreatedAt: "t"},
 		{ULID: "01HAAAAAAAAAAAAAAAAAAAAAA2", Handle: "nodisplay", GitHubID: 7, GitHubLogin: "octo", PostAsSelf: true, CreatedAt: "t"},

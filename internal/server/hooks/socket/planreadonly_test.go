@@ -45,7 +45,7 @@ type planReadOnlyFixture struct {
 func newPlanReadOnlyFixture(t *testing.T, poolBytes int64, enforce bool) planReadOnlyFixture {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	if err := reg.Create(context.Background(), registry.Repo{
 		ID:        repotest.ID("acme", "proj"),
 		Namespace: "acme", Name: "proj",
@@ -54,7 +54,7 @@ func newPlanReadOnlyFixture(t *testing.T, poolBytes int64, enforce bool) planRea
 		t.Fatalf("seed repo: %v", err)
 	}
 	resolver := billing.NewResolver(billing.NewStore(sqlDB), false)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	adminID, _ := ulid.New()
 	if err := us.Add(context.Background(), users.User{ULID: adminID, Handle: "root", CreatedAt: "t", IsAdmin: true}); err != nil {
 		t.Fatalf("seed admin user: %v", err)

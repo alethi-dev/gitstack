@@ -18,7 +18,7 @@ type ActionPanelProps struct {
 	InitialAggregate           *aggregate.Aggregate   `json:"initialAggregate"`
 	InitialAggregateEtag       string                 `json:"initialAggregateEtag"`
 	// AutomergeEnabled is the current stack-level automerge flag value, read
-	// fresh per page render from SQLite (not from the git-ETag aggregate cache).
+	// fresh per page render from the database (not from the git-ETag aggregate cache).
 	AutomergeEnabled bool `json:"automergeEnabled"`
 	// MergeMethods are the repo-allowed GitHub merge methods (squash first),
 	// populated only for PR-synced reviews. Drives the "Merge PR" strategy

@@ -11,21 +11,21 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/db"
 )
 
-// OrgMemberSQLiteStore is the SQLite-backed OrgMemberStore.
-type OrgMemberSQLiteStore struct {
+// OrgMemberPostgresStore is the OrgMemberStore in Postgres.
+type OrgMemberPostgresStore struct {
 	q   *db.Queries // reads (read pool)
 	qw  *db.Queries // writes (write pool)
 	wdb *sql.DB     // write pool, for the writes that pair a removal record with the row change
 }
 
-// NewOrgMemberSQLiteStore binds one handle for both reads and writes.
-func NewOrgMemberSQLiteStore(sqlDB *sql.DB) *OrgMemberSQLiteStore {
-	return NewOrgMemberSQLiteStoreRW(sqlDB, sqlDB)
+// NewOrgMemberPostgresStore binds one handle for both reads and writes.
+func NewOrgMemberPostgresStore(sqlDB *sql.DB) *OrgMemberPostgresStore {
+	return NewOrgMemberPostgresStoreRW(sqlDB, sqlDB)
 }
 
-// NewOrgMemberSQLiteStoreRW splits reads onto readDB and writes onto writeDB.
-func NewOrgMemberSQLiteStoreRW(readDB, writeDB *sql.DB) *OrgMemberSQLiteStore {
-	return &OrgMemberSQLiteStore{q: db.New(readDB), qw: db.New(writeDB), wdb: writeDB}
+// NewOrgMemberPostgresStoreRW splits reads onto readDB and writes onto writeDB.
+func NewOrgMemberPostgresStoreRW(readDB, writeDB *sql.DB) *OrgMemberPostgresStore {
+	return &OrgMemberPostgresStore{q: db.New(readDB), qw: db.New(writeDB), wdb: writeDB}
 }
 
 func orgMemberFromRow(r db.OrgMember) OrgMember {
@@ -39,7 +39,7 @@ func orgMemberFromRow(r db.OrgMember) OrgMember {
 // (Postgres), a sync racing RemoveGuarded either sees the removal record or
 // conflicts with it and retries. A plain statement would not see the
 // removal's uncommitted record, wait on the deleted row, and insert it back.
-func (s *OrgMemberSQLiteStore) Upsert(ctx context.Context, m OrgMember) error {
+func (s *OrgMemberPostgresStore) Upsert(ctx context.Context, m OrgMember) error {
 	return db.Tx(ctx, s.wdb, func(q *db.Queries) error {
 		return q.UpsertOrgMember(ctx, db.UpsertOrgMemberParams{
 			OrgHandle: strings.ToLower(m.OrgHandle), UserULID: m.UserULID,
@@ -48,7 +48,7 @@ func (s *OrgMemberSQLiteStore) Upsert(ctx context.Context, m OrgMember) error {
 	})
 }
 
-func (s *OrgMemberSQLiteStore) SeedOwner(ctx context.Context, orgHandle, userULID, createdAt string) error {
+func (s *OrgMemberPostgresStore) SeedOwner(ctx context.Context, orgHandle, userULID, createdAt string) error {
 	return s.qw.SeedOrgOwner(ctx, db.SeedOrgOwnerParams{
 		OrgHandle: strings.ToLower(orgHandle), UserULID: userULID, CreatedAt: createdAt,
 	})
@@ -57,7 +57,7 @@ func (s *OrgMemberSQLiteStore) SeedOwner(ctx context.Context, orgHandle, userULI
 // Insert is the explicit add, so in the same transaction it clears any
 // removal on record: an owner or admin re-adding a user is what lifts a
 // removal, and automatic sync may maintain the row from then on.
-func (s *OrgMemberSQLiteStore) Insert(ctx context.Context, m OrgMember) (bool, error) {
+func (s *OrgMemberPostgresStore) Insert(ctx context.Context, m OrgMember) (bool, error) {
 	org := strings.ToLower(m.OrgHandle)
 	var inserted bool
 	err := db.Tx(ctx, s.wdb, func(q *db.Queries) error {
@@ -82,7 +82,7 @@ func (s *OrgMemberSQLiteStore) Insert(ctx context.Context, m OrgMember) (bool, e
 }
 
 // boolToInt64 encodes a Go bool for the guarded statements, which take the
-// actor-is-owner flag as an integer compared against 1 (sqlite has no BOOLEAN).
+// actor-is-owner flag as an integer compared against 1.
 func boolToInt64(b bool) int64 {
 	if b {
 		return 1
@@ -92,10 +92,10 @@ func boolToInt64(b bool) int64 {
 
 // SetRoleGuarded runs its guarded statement in a transaction: the owner
 // count in its guard is only safe while no other demotion can commit
-// between that count and the write, which a single SQLite writer gives
-// today and a serializable transaction gives on Postgres. Two owners
+// between that count and the write, which a serializable transaction
+// gives. Two owners
 // demoting each other at once must not leave the org with none.
-func (s *OrgMemberSQLiteStore) SetRoleGuarded(ctx context.Context, orgHandle, userULID, role string, actorIsOwner bool) (bool, error) {
+func (s *OrgMemberPostgresStore) SetRoleGuarded(ctx context.Context, orgHandle, userULID, role string, actorIsOwner bool) (bool, error) {
 	var n int64
 	err := db.Tx(ctx, s.wdb, func(q *db.Queries) error {
 		var err error
@@ -116,7 +116,7 @@ func (s *OrgMemberSQLiteStore) SetRoleGuarded(ctx context.Context, orgHandle, us
 // keeps it from coming back, and hands the person's org repos on
 // (HandOffOrgRepos) so no repo keeps a recorded owner outside the org. The
 // guarded delete counts owners like SetRoleGuarded, in the same transaction.
-func (s *OrgMemberSQLiteStore) RemoveGuarded(ctx context.Context, orgHandle, userULID string, actorIsOwner bool) (bool, error) {
+func (s *OrgMemberPostgresStore) RemoveGuarded(ctx context.Context, orgHandle, userULID string, actorIsOwner bool) (bool, error) {
 	org := strings.ToLower(orgHandle)
 	var removed bool
 	err := db.Tx(ctx, s.wdb, func(q *db.Queries) error {
@@ -148,7 +148,7 @@ func (s *OrgMemberSQLiteStore) RemoveGuarded(ctx context.Context, orgHandle, use
 
 // Remove deletes the row and hands the person's org repos on, like
 // RemoveGuarded, but records no removal.
-func (s *OrgMemberSQLiteStore) Remove(ctx context.Context, orgHandle, userULID string) error {
+func (s *OrgMemberPostgresStore) Remove(ctx context.Context, orgHandle, userULID string) error {
 	org := strings.ToLower(orgHandle)
 	return db.Tx(ctx, s.wdb, func(q *db.Queries) error {
 		if err := q.DeleteOrgMember(ctx, db.DeleteOrgMemberParams{
@@ -164,7 +164,7 @@ func (s *OrgMemberSQLiteStore) Remove(ctx context.Context, orgHandle, userULID s
 
 // RemoveGitHubSourced deletes a GitHub row and hands the person's org repos
 // on in one transaction, as Remove does, and records no removal.
-func (s *OrgMemberSQLiteStore) RemoveGitHubSourced(ctx context.Context, orgHandle, userULID string) (bool, error) {
+func (s *OrgMemberPostgresStore) RemoveGitHubSourced(ctx context.Context, orgHandle, userULID string) (bool, error) {
 	org := strings.ToLower(orgHandle)
 	var removed bool
 	err := db.Tx(ctx, s.wdb, func(q *db.Queries) error {
@@ -187,7 +187,7 @@ func (s *OrgMemberSQLiteStore) RemoveGitHubSourced(ctx context.Context, orgHandl
 	return removed, nil
 }
 
-func (s *OrgMemberSQLiteStore) GitHubSourced(ctx context.Context, userULID string) ([]OrgMember, error) {
+func (s *OrgMemberPostgresStore) GitHubSourced(ctx context.Context, userULID string) ([]OrgMember, error) {
 	rows, err := s.q.ListGitHubOrgMembers(ctx, userULID)
 	if err != nil {
 		return nil, err
@@ -199,7 +199,7 @@ func (s *OrgMemberSQLiteStore) GitHubSourced(ctx context.Context, userULID strin
 	return out, nil
 }
 
-func (s *OrgMemberSQLiteStore) Get(ctx context.Context, orgHandle, userULID string) (*OrgMember, bool) {
+func (s *OrgMemberPostgresStore) Get(ctx context.Context, orgHandle, userULID string) (*OrgMember, bool) {
 	row, err := s.q.GetOrgMember(ctx, db.GetOrgMemberParams{
 		OrgHandle: strings.ToLower(orgHandle), UserULID: userULID,
 	})
@@ -213,13 +213,13 @@ func (s *OrgMemberSQLiteStore) Get(ctx context.Context, orgHandle, userULID stri
 	return &m, true
 }
 
-func (s *OrgMemberSQLiteStore) RemovalOnRecord(ctx context.Context, orgHandle, userULID string) (bool, error) {
+func (s *OrgMemberPostgresStore) RemovalOnRecord(ctx context.Context, orgHandle, userULID string) (bool, error) {
 	return s.q.OrgMemberRemovalExists(ctx, db.OrgMemberRemovalExistsParams{
 		OrgHandle: strings.ToLower(orgHandle), UserULID: userULID,
 	})
 }
 
-func (s *OrgMemberSQLiteStore) ListByOrg(ctx context.Context, orgHandle string) []OrgMember {
+func (s *OrgMemberPostgresStore) ListByOrg(ctx context.Context, orgHandle string) []OrgMember {
 	rows, err := s.q.ListOrgMembers(ctx, strings.ToLower(orgHandle))
 	if err != nil {
 		log.Error("orgmember store: list by org", "err", err)
@@ -232,7 +232,7 @@ func (s *OrgMemberSQLiteStore) ListByOrg(ctx context.Context, orgHandle string) 
 	return out
 }
 
-func (s *OrgMemberSQLiteStore) OrgHandlesFor(ctx context.Context, userULID string) []string {
+func (s *OrgMemberPostgresStore) OrgHandlesFor(ctx context.Context, userULID string) []string {
 	handles, err := s.q.ListOrgHandlesForUser(ctx, userULID)
 	if err != nil {
 		log.Error("orgmember store: org handles for user", "err", err)
@@ -241,7 +241,7 @@ func (s *OrgMemberSQLiteStore) OrgHandlesFor(ctx context.Context, userULID strin
 	return handles
 }
 
-func (s *OrgMemberSQLiteStore) CountOwners(ctx context.Context, orgHandle string) (int, error) {
+func (s *OrgMemberPostgresStore) CountOwners(ctx context.Context, orgHandle string) (int, error) {
 	n, err := s.q.CountOrgOwners(ctx, strings.ToLower(orgHandle))
 	if err != nil {
 		return 0, err
@@ -249,7 +249,7 @@ func (s *OrgMemberSQLiteStore) CountOwners(ctx context.Context, orgHandle string
 	return int(n), nil
 }
 
-func (s *OrgMemberSQLiteStore) MembershipsFor(ctx context.Context, userULID string) map[string]string {
+func (s *OrgMemberPostgresStore) MembershipsFor(ctx context.Context, userULID string) map[string]string {
 	rows, err := s.q.ListOrgMembershipsForUser(ctx, userULID)
 	if err != nil {
 		log.Error("orgmember store: memberships for user", "err", err)
@@ -265,7 +265,7 @@ func (s *OrgMemberSQLiteStore) MembershipsFor(ctx context.Context, userULID stri
 	return out
 }
 
-func (s *OrgMemberSQLiteStore) CountByOrg(ctx context.Context, orgHandle string) (int, error) {
+func (s *OrgMemberPostgresStore) CountByOrg(ctx context.Context, orgHandle string) (int, error) {
 	n, err := s.q.CountOrgMembers(ctx, strings.ToLower(orgHandle))
 	if err != nil {
 		return 0, err

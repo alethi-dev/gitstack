@@ -87,7 +87,7 @@ func TestLinkOrgGitHubID(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			ons := registry.NewOrgNamespaceSQLiteStore(dbtest.Open(t))
+			ons := registry.NewOrgNamespacePostgresStore(dbtest.Open(t))
 			ctx := context.Background()
 			if err := ons.Add(ctx, registry.OrgNamespace{
 				Handle: "acme", GitHubOwner: "acme", GitHubID: tc.orgGitHubID, InstallationID: tc.orgInstall,

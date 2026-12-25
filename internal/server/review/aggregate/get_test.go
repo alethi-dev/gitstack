@@ -21,7 +21,7 @@ func newDeps(t *testing.T) (Deps, string) {
 	t.Helper()
 	dir := repocachetest.Root(t)
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	uid, _ := ulid.New()
 	if err := us.Add(context.Background(), users.User{
 		ULID: uid, Handle: "tester", DisplayName: "Tester",
@@ -29,7 +29,7 @@ func newDeps(t *testing.T) (Deps, string) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	if err := repotest.Create(dir, "tester", "demo"); err != nil {
 		t.Fatal(err)
 	}

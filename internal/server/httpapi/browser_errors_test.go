@@ -303,10 +303,10 @@ func gunzipBody(t *testing.T, w *httptest.ResponseRecorder) string {
 func TestBrowserErrorsServerFaultIsThe500Page(t *testing.T) {
 	t.Parallel()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	rps := registry.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	sess := sessions.NewStore(nil)
-	ds := devices.NewSQLiteStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	bus := events.New()
 	cfg := &config.Config{Listen: "127.0.0.1:0", RepoRoot: repocachetest.Root(t)}
 	srv, err := New(cfg, "", us, rps, sess, ds, bus)
@@ -315,7 +315,7 @@ func TestBrowserErrorsServerFaultIsThe500Page(t *testing.T) {
 	}
 	if err := uiserver.RegisterRoutes(srv.Router(), uiserver.Options{
 		Users: us, Repos: rps, RepoRoot: cfg.RepoRoot, Sessions: sess, Bus: bus, Devices: ds,
-		Feedback:                feedback.NewSQLiteStore(sqlDB),
+		Feedback:                feedback.NewPostgresStore(sqlDB),
 		InstallServerErrorPage:  srv.WithServerErrorPage,
 		InstallBrowserErrorPage: srv.WithBrowserErrorPage,
 	}); err != nil {

@@ -26,8 +26,8 @@
 //     grant` and hand-run SQL. The cache serves only while the listener
 //     listens: it is suspended whenever the connection is down (Open). A
 //     cache can read table versions once a request instead
-//     (Options.Versions), as it did on SQLite, from a source that keeps
-//     them; the server's Postgres keeps none.
+//     (Options.Versions) from a source that keeps them; the server's
+//     database keeps none.
 //   - A load that raced a write is not kept. Each table has a generation
 //     that every clear of it bumps; a load notes the generations of its
 //     tables before it reads and keeps its value only if none moved, and

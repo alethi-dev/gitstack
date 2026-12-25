@@ -68,8 +68,8 @@ func orgImportFromHomeAs(t *testing.T, answer membershipProvider, setup func(srv
 	}
 	answer.Provider = local
 	srv.WithGitHubApp(answer, githubapp.NewPendingStore(timeNow), nil)
-	srv.WithOrgNamespaces(registry.NewOrgNamespaceSQLiteStore(srv.sqlDB))
-	srv.WithOrgMembers(registry.NewOrgMemberSQLiteStore(srv.sqlDB))
+	srv.WithOrgNamespaces(registry.NewOrgNamespacePostgresStore(srv.sqlDB))
+	srv.WithOrgMembers(registry.NewOrgMemberPostgresStore(srv.sqlDB))
 	if setup != nil {
 		setup(srv, alice)
 	}

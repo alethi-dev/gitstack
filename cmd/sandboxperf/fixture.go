@@ -81,7 +81,7 @@ func fixture(ctx context.Context, args []string) error {
 	}
 	defer sqlDB.Close()
 	ns, name, _ := strings.Cut(*repoName, "/")
-	rec, ok := registry.NewSQLiteStore(sqlDB).Get(ctx, ns, name)
+	rec, ok := registry.NewPostgresStore(sqlDB).Get(ctx, ns, name)
 	if !ok {
 		return fmt.Errorf("no repo %s (create it first: gs repo create %s)", *repoName, name)
 	}
@@ -110,7 +110,7 @@ func fixture(ctx context.Context, args []string) error {
 	} else if _, err := os.Stat(*marks); err != nil {
 		return fmt.Errorf("batch %d needs the marks of the batches before it: %w", *batch, err)
 	}
-	u, ok := users.NewSQLiteStore(sqlDB).ByHandle(ctx, *owner)
+	u, ok := users.NewPostgresStore(sqlDB).ByHandle(ctx, *owner)
 	if !ok {
 		return fmt.Errorf("no user %s", *owner)
 	}

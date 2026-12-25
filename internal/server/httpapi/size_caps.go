@@ -1,10 +1,9 @@
 package httpapi
 
-// Server-side size caps for the git transport. The SQLite database and
-// every bare repository share one data volume, so pack size cannot be left to
-// the reverse proxy alone: an oversized push or import fills the volume and
-// takes sessions, signup, and every other SQLite write down with it. Both caps
-// are opt-in (config.LimitsConfig; zero = unlimited) and enforced here in the
+// Server-side size caps for the git transport. Every repo's cache shares one
+// disk, so pack size cannot be left to the reverse proxy alone: an oversized
+// push or import fills the disk and takes every other repo's writes down with
+// it. Both caps are opt-in (config.LimitsConfig; zero = unlimited) and enforced here in the
 // app so they hold regardless of proxy configuration.
 
 import (

@@ -358,7 +358,7 @@ func persistGSCredsWithEnv(t *testing.T, envFile, home, url, token string) error
 // setGitHubLink configures the repo's GitHubLink through the running server's
 // admin API (PUT /api/v1/admin/repos/{ns}/{name}/github-link) as the suite's
 // bootstrap admin — the same write path an operator uses, so the live server
-// applies the write itself and no second process ever touches its SQLite DB.
+// applies the write itself and no second process ever touches its database.
 func setGitHubLink(t *testing.T, srv *prSyncServer, ns, name string, link registry.GitHubLink) {
 	t.Helper()
 	apiPutTo(t, srv, srv.adminToken, "/admin/repos/"+ns+"/"+name+"/github-link", map[string]any{

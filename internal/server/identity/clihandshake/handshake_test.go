@@ -25,7 +25,7 @@ func (c *fixedClock) Now() time.Time { return c.t }
 func newTestStore(t *testing.T) (*Store, *fixedClock, devices.Store) {
 	t.Helper()
 	clk := &fixedClock{t: time.Date(2026, 5, 31, 12, 0, 0, 0, time.UTC)}
-	ds := devices.NewSQLiteStore(dbtest.Open(t))
+	ds := devices.NewPostgresStore(dbtest.Open(t))
 	s := NewStore(clk.Now, ds)
 	return s, clk, ds
 }

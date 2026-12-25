@@ -40,7 +40,7 @@ const laneWriter = "01HQCAR0000000000000000000"
 func (f *laneFixture) withApp(t *testing.T) {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	for _, u := range []users.User{
 		{ULID: "01HQ0WNER00000000000000000", Handle: "acme", CreatedAt: "t"},
 		{ULID: laneOwner, Handle: "bob", CreatedAt: "t"},
@@ -50,7 +50,7 @@ func (f *laneFixture) withApp(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	f.reg = reg
 	if err := reg.Create(t.Context(), registry.Repo{ID: testRepoID.ID, Namespace: "acme", Name: "hooks",
 		OwnerULID: "01HQ0WNER00000000000000000", CreatedAt: "t", Visibility: registry.VisibilityPublic,

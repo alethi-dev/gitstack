@@ -78,7 +78,7 @@ func batchUsers(t *testing.T, c *charRepo, prefix string, n int) []string {
 func batchStack(t *testing.T, n int) *charRepo {
 	t.Helper()
 	c, _ := newWriteRepo(t)
-	gh := githubinbound.NewSQLiteStore(c.db)
+	gh := githubinbound.NewPostgresStore(c.db)
 	c.srv.ghInbound = gh
 	c.srv.checks = ghCheckReader{gh}
 	c.charStack(t, c.bob.ULID, n, star(`check("build")`))

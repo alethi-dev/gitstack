@@ -212,7 +212,7 @@ func fakeRows(ids ...string) []manifest.ManifestRow {
 	return rows
 }
 
-func seedOpenIssue(t *testing.T, st *githubinbound.SQLiteStore, number int) {
+func seedOpenIssue(t *testing.T, st *githubinbound.PostgresStore, number int) {
 	t.Helper()
 	if err := st.UpsertIssue(context.Background(), githubinbound.Issue{
 		Namespace: "root", Name: "site", Number: number, GitHubID: int64(number),
@@ -486,7 +486,7 @@ func TestStackFixesNoopWithoutGitHubLinkOrManifest(t *testing.T) {
 // main with a manifest blob declaring fixes, plus an open projected issue for
 // each fix. Reviews carry no author (empty AuthorULID) so the admin caller may
 // both land and abandon them.
-func seedStackFixesE2E(t *testing.T, srv *Server, st *githubinbound.SQLiteStore, bare string, fixes []int) {
+func seedStackFixesE2E(t *testing.T, srv *Server, st *githubinbound.PostgresStore, bare string, fixes []int) {
 	t.Helper()
 	must(t, newGitCmd(bare, "symbolic-ref", "HEAD", "refs/heads/main"))
 	base := commitFile(t, bare, "", "m.txt", "m\n")

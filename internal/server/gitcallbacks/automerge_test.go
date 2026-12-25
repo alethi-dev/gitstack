@@ -33,7 +33,7 @@ func openReviewAt(id, tip string) gitserver.ReviewRecord {
 func TestReviewsChangedDisarmsStalePin(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	if err := reg.Create(ctx, registry.Repo{ID: repotest.ID("dev", "repo"), Namespace: "dev", Name: "repo",
 		OwnerULID: "01J000000000000000000000A0", CreatedAt: "2026-11-01T00:00:00Z", Visibility: registry.VisibilityPrivate}); err != nil {
 		t.Fatal(err)

@@ -35,7 +35,7 @@ const (
 func orgMemberServer(t *testing.T) *Server {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	for _, u := range []users.User{
 		{ULID: ulidOwner, Handle: "root", CreatedAt: "t"},
 		{ULID: ulidBob, Handle: "bob", CreatedAt: "t"},
@@ -45,22 +45,22 @@ func orgMemberServer(t *testing.T) *Server {
 			t.Fatalf("Users.Add(%s): %v", u.Handle, err)
 		}
 	}
-	ons := registry.NewOrgNamespaceSQLiteStore(sqlDB)
+	ons := registry.NewOrgNamespacePostgresStore(sqlDB)
 	if err := ons.Add(context.Background(), registry.OrgNamespace{
 		Handle: orgMembersTestOrg, GitHubOwner: orgMembersTestOrg,
 		CreatedByULID: ulidOwner, CreatedAt: "t",
 	}); err != nil {
 		t.Fatalf("OrgNamespaces.Add: %v", err)
 	}
-	oms := registry.NewOrgMemberSQLiteStore(sqlDB)
+	oms := registry.NewOrgMemberPostgresStore(sqlDB)
 	if err := oms.SeedOwner(context.Background(), orgMembersTestOrg, ulidOwner, "t"); err != nil {
 		t.Fatalf("SeedOwner: %v", err)
 	}
 	sess := sessions.NewStore(nil)
 	return &Server{
 		users: us, orgNamespaces: ons, orgMembers: oms,
-		repos: registry.NewSQLiteStore(sqlDB),
-		sqlDB: sqlDB, sessions: sess, devices: devices.NewSQLiteStore(sqlDB),
+		repos: registry.NewPostgresStore(sqlDB),
+		sqlDB: sqlDB, sessions: sess, devices: devices.NewPostgresStore(sqlDB),
 	}
 }
 

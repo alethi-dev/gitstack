@@ -9,7 +9,7 @@ import (
 
 // githubTrackers reads the repo's GitHub issue trackers as id, status and
 // settings.
-func githubTrackers(t *testing.T, s *SQLiteStore, repoID string) [][3]string {
+func githubTrackers(t *testing.T, s *PostgresStore, repoID string) [][3]string {
 	t.Helper()
 	rows, err := s.sqlDB.Query(`SELECT id, status, settings_json FROM integrations
 		WHERE repo_id = $1 AND kind = 'github' AND job = 'issues'`, repoID)

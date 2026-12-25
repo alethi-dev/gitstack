@@ -74,7 +74,7 @@ func auditRows(t *testing.T, sqlDB *sql.DB) []map[string]any {
 
 func TestLoginLinkForAnAccount(t *testing.T) {
 	sqlDB, url := dbtest.OpenURL(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	const alice = "01HZAAAAAAAAAAAAAAAAAAAAAA"
 	if err := us.Add(t.Context(), users.User{ULID: alice, Handle: "alice"}); err != nil {
 		t.Fatal(err)
@@ -107,7 +107,7 @@ func TestLoginLinkForAnAccount(t *testing.T) {
 
 func TestLoginLinkRefuses(t *testing.T) {
 	sqlDB, url := dbtest.OpenURL(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	if err := us.Add(t.Context(), users.User{ULID: "01HZAAAAAAAAAAAAAAAAAAAAAA", Handle: "alice"}); err != nil {
 		t.Fatal(err)
 	}
@@ -155,11 +155,11 @@ func TestLoginLinkCreatesTheFirstAccount(t *testing.T) {
 	if !strings.Contains(notes, "created @root") {
 		t.Fatalf("notes = %q, want the account named as created", notes)
 	}
-	u, ok := users.NewSQLiteStore(sqlDB).ByHandle(t.Context(), "root")
+	u, ok := users.NewPostgresStore(sqlDB).ByHandle(t.Context(), "root")
 	if !ok || u.IsAdmin {
 		t.Fatalf("root = %+v, %v; want a new account, not an admin yet", u, ok)
 	}
-	ids, err := users.NewSQLiteStore(sqlDB).Identities(t.Context(), u.ULID)
+	ids, err := users.NewPostgresStore(sqlDB).Identities(t.Context(), u.ULID)
 	if err != nil || len(ids) != 0 {
 		t.Fatalf("identities = %v, %v; want none until the recovery adds one", ids, err)
 	}
@@ -179,7 +179,7 @@ func TestLoginLinkCreatesTheFirstAccount(t *testing.T) {
 // to open it.
 func TestLoginLinkWithoutAPublicURL(t *testing.T) {
 	sqlDB, url := dbtest.OpenURL(t)
-	if err := users.NewSQLiteStore(sqlDB).Add(t.Context(), users.User{ULID: "01HZAAAAAAAAAAAAAAAAAAAAAA", Handle: "alice"}); err != nil {
+	if err := users.NewPostgresStore(sqlDB).Add(t.Context(), users.User{ULID: "01HZAAAAAAAAAAAAAAAAAAAAAA", Handle: "alice"}); err != nil {
 		t.Fatal(err)
 	}
 	cfg := loginLinkConfig(url)
@@ -199,7 +199,7 @@ func TestLoginLinkWithoutAPublicURL(t *testing.T) {
 // before the link prints.
 func TestLoginLinkWarnsWithNoMethodToAdd(t *testing.T) {
 	sqlDB, url := dbtest.OpenURL(t)
-	if err := users.NewSQLiteStore(sqlDB).Add(t.Context(), users.User{ULID: "01HZAAAAAAAAAAAAAAAAAAAAAA", Handle: "alice"}); err != nil {
+	if err := users.NewPostgresStore(sqlDB).Add(t.Context(), users.User{ULID: "01HZAAAAAAAAAAAAAAAAAAAAAA", Handle: "alice"}); err != nil {
 		t.Fatal(err)
 	}
 	cfg := &config.Config{
@@ -230,7 +230,7 @@ func TestLoginLinkWarnsWithNoMethodToAdd(t *testing.T) {
 // nothing to add: the command warns, and still prints the link.
 func TestLoginLinkWarnsWithNothingLeftToAdd(t *testing.T) {
 	sqlDB, url := dbtest.OpenURL(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	if err := us.Add(t.Context(), users.User{ULID: "01HZAAAAAAAAAAAAAAAAAAAAAA", Handle: "alice", GitHubID: 4242, GitHubLogin: "alice"}); err != nil {
 		t.Fatal(err)
 	}

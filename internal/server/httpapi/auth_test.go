@@ -76,7 +76,7 @@ func newServerWithUsers(t *testing.T, in []users.User) (*httptest.Server, *Serve
 	t.Helper()
 	dir := repocachetest.Root(t)
 	sqlDB := dbtest.Open(t)
-	st := users.NewSQLiteStore(sqlDB)
+	st := users.NewPostgresStore(sqlDB)
 	for _, u := range in {
 		if err := st.Add(context.Background(), u); err != nil {
 			t.Fatal(err)
@@ -86,7 +86,7 @@ func newServerWithUsers(t *testing.T, in []users.User) (*httptest.Server, *Serve
 		Listen:   "127.0.0.1:0",
 		RepoRoot: dir,
 	}
-	rs := registry.NewSQLiteStore(sqlDB)
+	rs := registry.NewPostgresStore(sqlDB)
 	sess := sessions.NewStore(nil)
 	srv, err := New(cfg, "legacy-test-token", st, rs, sess, seedDevicesForUsers(t, in, sqlDB), nil)
 	if err != nil {
@@ -98,7 +98,7 @@ func newServerWithUsers(t *testing.T, in []users.User) (*httptest.Server, *Serve
 	return ts, srv
 }
 
-// seedDevicesForUsers builds a SQLite-backed devices.Store with one device
+// seedDevicesForUsers builds a database-backed devices.Store with one device
 // row per supplied user whose handle is registered in tokenFor. Test
 // helpers use this so Bearer/Basic-authenticated requests resolve via
 // the post-Phase-G two-step lookup (devices.ByTokenHash → users.ByULID).
@@ -112,7 +112,7 @@ func seedDevicesForUsers(t *testing.T, in []users.User, sqlDB ...*sql.DB) device
 	} else {
 		db = dbtest.Open(t)
 	}
-	ds := devices.NewSQLiteStore(db)
+	ds := devices.NewPostgresStore(db)
 	for _, u := range in {
 		plaintext := tokenFor(u.Handle)
 		if plaintext == "" {
@@ -136,13 +136,13 @@ func newServerWithUsersAndRepos(t *testing.T, in []users.User, rs []registry.Rep
 	t.Helper()
 	dir := repocachetest.Root(t)
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	for _, u := range in {
 		if err := us.Add(context.Background(), u); err != nil {
 			t.Fatal(err)
 		}
 	}
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	for _, r := range rs {
 		if err := rps.Create(context.Background(), r); err != nil {
 			t.Fatal(err)
@@ -415,21 +415,21 @@ func TestAuthAttachesOrgMemberships(t *testing.T) {
 	t.Parallel()
 	alice := aliceUser()
 	sqlDB := dbtest.Open(t)
-	st := users.NewSQLiteStore(sqlDB)
+	st := users.NewPostgresStore(sqlDB)
 	if err := st.Add(context.Background(), alice); err != nil {
 		t.Fatal(err)
 	}
-	ons := registry.NewOrgNamespaceSQLiteStore(sqlDB)
+	ons := registry.NewOrgNamespacePostgresStore(sqlDB)
 	if err := ons.Add(context.Background(), registry.OrgNamespace{Handle: "acme", GitHubOwner: "acme", CreatedByULID: alice.ULID, CreatedAt: "t"}); err != nil {
 		t.Fatal(err)
 	}
-	oms := registry.NewOrgMemberSQLiteStore(sqlDB)
+	oms := registry.NewOrgMemberPostgresStore(sqlDB)
 	if err := oms.Upsert(context.Background(), registry.OrgMember{OrgHandle: "acme", UserULID: alice.ULID, Role: registry.OrgRoleAdmin, CreatedAt: "t"}); err != nil {
 		t.Fatal(err)
 	}
 	cfg := &config.Config{Listen: "127.0.0.1:0", RepoRoot: repocachetest.Root(t)}
 	sess := sessions.NewStore(nil)
-	srv, err := New(cfg, "legacy-test-token", st, registry.NewSQLiteStore(sqlDB), sess, seedDevicesForUsers(t, []users.User{alice}, sqlDB), nil)
+	srv, err := New(cfg, "legacy-test-token", st, registry.NewPostgresStore(sqlDB), sess, seedDevicesForUsers(t, []users.User{alice}, sqlDB), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

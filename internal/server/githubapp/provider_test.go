@@ -373,7 +373,7 @@ func TestMirrorPushesBranchToLocalRemote(t *testing.T) {
 	commit := commitEmpty(t, source, "feature commit")
 	mustGit(t, "", "--git-dir", source, "update-ref", "refs/heads/feature", commit)
 
-	store := registry.NewSQLiteStore(dbtest.Open(t))
+	store := registry.NewPostgresStore(dbtest.Open(t))
 	rec := registry.Repo{
 		ID:        repotest.ID("dev", "repo"),
 		Namespace: "dev", Name: "repo", OwnerULID: "01J000000000000000000000A0",

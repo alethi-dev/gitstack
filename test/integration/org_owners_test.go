@@ -25,10 +25,10 @@ func newOrgRepoAndCloneWith(t *testing.T, files map[string]string) (string, stri
 	ctx := context.Background()
 	now := time.Now().UTC().Format(time.RFC3339)
 	sqlDB := openServerDB(t, suiteDataDir())
-	if err := registry.NewOrgNamespaceSQLiteStore(sqlDB).Add(ctx, registry.OrgNamespace{Handle: org, CreatedByULID: aliceULID, CreatedAt: now}); err != nil {
+	if err := registry.NewOrgNamespacePostgresStore(sqlDB).Add(ctx, registry.OrgNamespace{Handle: org, CreatedByULID: aliceULID, CreatedAt: now}); err != nil {
 		t.Fatalf("add org %s: %v", org, err)
 	}
-	members := registry.NewOrgMemberSQLiteStore(sqlDB)
+	members := registry.NewOrgMemberPostgresStore(sqlDB)
 	for _, m := range []struct{ ulid, role string }{
 		{aliceULID, registry.OrgRoleOwner}, {carolULID, registry.OrgRoleAdmin},
 		{bobULID, registry.OrgRoleMember}, {daveULID, registry.OrgRoleMember},

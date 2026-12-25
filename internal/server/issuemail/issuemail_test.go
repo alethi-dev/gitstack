@@ -80,7 +80,7 @@ func (contacts) Contact(_ context.Context, u *users.User) (string, error) {
 func TestIssueEmails(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	ids := map[string]string{}
 	for _, h := range []string{"alice", "bob", "carol", "dave"} {
 		id, _ := ulid.New()
@@ -89,7 +89,7 @@ func TestIssueEmails(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	regs := registry.NewSQLiteStore(sqlDB)
+	regs := registry.NewPostgresStore(sqlDB)
 	rec := registry.Repo{ID: repotest.ID("acme", "pay"), Namespace: "acme", Name: "pay", OwnerULID: ids["alice"], CreatedAt: "t",
 		Visibility: registry.VisibilityPublic}
 	if err := regs.Create(ctx, rec); err != nil {

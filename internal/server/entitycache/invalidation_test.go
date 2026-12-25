@@ -76,10 +76,10 @@ func newWorld(t *testing.T) *world {
 	w.read, w.write = dbtest.OpenRW(t)
 	w.cache = entitycachetest.Start(t, w.write)
 	w.plansStore, w.billing = plans.New(w.write), billing.NewStore(w.write)
-	us := users.NewSQLiteStoreRW(w.read, w.write)
-	reg := registry.NewSQLiteStoreRW(w.read, w.write)
-	members := registry.NewOrgMemberSQLiteStoreRW(w.read, w.write)
-	orgs := registry.NewOrgNamespaceSQLiteStoreRW(w.read, w.write)
+	us := users.NewPostgresStoreRW(w.read, w.write)
+	reg := registry.NewPostgresStoreRW(w.read, w.write)
+	members := registry.NewOrgMemberPostgresStoreRW(w.read, w.write)
+	orgs := registry.NewOrgNamespacePostgresStoreRW(w.read, w.write)
 	resolver := billing.NewResolver(w.billing, true)
 	w.plain = stores{users: us, repos: reg, members: members, orgs: orgs, resolver: resolver}
 	w.cached = stores{
@@ -408,7 +408,7 @@ var writeCases = []writeCase{
 	{name: "registry.OrgNamespaceStore.SetGitHubOwner", write: func(t *testing.T, ctx context.Context, w *world, _ execer) {
 		must(t, w.cached.orgs.SetGitHubOwner(ctx, "acme", "acme-inc", 99))
 	}},
-	{name: "registry.OrgNamespaceStore.FillGitHubProfile (the SQLite store's)", write: func(t *testing.T, ctx context.Context, w *world, _ execer) {
+	{name: "registry.OrgNamespaceStore.FillGitHubProfile (the Postgres store's)", write: func(t *testing.T, ctx context.Context, w *world, _ execer) {
 		// The import listing finds it by asserting it on the store it holds.
 		f, ok := w.cached.orgs.(interface {
 			FillGitHubProfile(context.Context, string, string, int64) (bool, error)
@@ -630,9 +630,9 @@ func TestWriteCasesCoverEveryWrite(t *testing.T) {
 			[]string{"Upsert", "SeedOwner", "Insert", "SetRoleGuarded", "RemoveGuarded", "Remove", "RemoveGitHubSourced"}, nil},
 		{"registry.OrgNamespaceStore", reflect.TypeFor[registry.OrgNamespaceStore](),
 			[]string{"ByHandle"}, []string{"All"}, []string{"Add", "Delete", "SetGitHubOwner"}, nil},
-		// The SQLite store has one write more, which the GitHub import
+		// The Postgres store has one write more, which the GitHub import
 		// listing asserts for.
-		{"registry.OrgNamespaceStore", reflect.TypeFor[*registry.OrgNamespaceSQLiteStore](),
+		{"registry.OrgNamespaceStore", reflect.TypeFor[*registry.OrgNamespacePostgresStore](),
 			[]string{"ByHandle"}, []string{"All"}, []string{"Add", "Delete", "FillGitHubProfile", "SetGitHubOwner"}, nil},
 		// The plan resolution's sources: their reads are the resolver's,
 		// cached whole as Effective.

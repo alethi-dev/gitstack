@@ -12,7 +12,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
 )
 
-func register(t *testing.T, reg *registry.SQLiteStore, ns, name string) {
+func register(t *testing.T, reg *registry.PostgresStore, ns, name string) {
 	t.Helper()
 	if err := reg.Create(context.Background(), registry.Repo{
 		ID:        repotest.ID(ns, name),
@@ -70,7 +70,7 @@ func TestRecordKeepsTheLatestReport(t *testing.T) {
 func TestNamespaceSizesAndUnreported(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
-	s, reg := New(sqlDB), registry.NewSQLiteStore(sqlDB)
+	s, reg := New(sqlDB), registry.NewPostgresStore(sqlDB)
 	now := time.Now()
 	if err := s.Record(ctx, "alice", "imported", 7, now); err != nil {
 		t.Fatalf("report before registration: %v", err)
@@ -102,7 +102,7 @@ func TestNamespaceSizesAndUnreported(t *testing.T) {
 func TestRowsFollowTheRegistry(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
-	s, reg := New(sqlDB), registry.NewSQLiteStore(sqlDB)
+	s, reg := New(sqlDB), registry.NewPostgresStore(sqlDB)
 	register(t, reg, "alice", "demo")
 	if err := s.Record(ctx, "alice", "demo", 42, time.Now()); err != nil {
 		t.Fatal(err)

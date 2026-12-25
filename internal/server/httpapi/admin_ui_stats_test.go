@@ -167,7 +167,7 @@ func TestAdminHealthStatusNamesReservedNamespaces(t *testing.T) {
 	if err != nil || len(st.ReservedNamespaces) != 0 {
 		t.Fatalf("reserved = %v, %v; want none", st.ReservedNamespaces, err)
 	}
-	srv.repos.(*registry.SQLiteStore).SeedForTest(registry.Repo{ID: repotest.ID("og", "cards"), Namespace: "og", Name: "cards",
+	srv.repos.(*registry.PostgresStore).SeedForTest(registry.Repo{ID: repotest.ID("og", "cards"), Namespace: "og", Name: "cards",
 		OwnerULID: adminUser().ULID, CreatedAt: "2026-06-10T00:00:00Z", Visibility: registry.VisibilityPublic})
 	st, err = srv.AdminHealthStatus(context.Background())
 	if err != nil || strings.Join(st.ReservedNamespaces, ",") != "og/cards" {

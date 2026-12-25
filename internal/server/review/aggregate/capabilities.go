@@ -81,9 +81,8 @@ type Capabilities struct {
 	// CanSetAutomerge reports whether the caller may toggle the stack-level
 	// automerge flag (write access, the review's author or a repo owner, and
 	// an open native review). This is the permission to set the flag, not
-	// its current value — the value is
-	// SQLite-backed and threaded separately so it stays out of the
-	// git-ETag-keyed aggregate cache.
+	// its current value, which lives in the app database and is threaded
+	// separately so it stays out of the git-ETag-keyed aggregate cache.
 	CanSetAutomerge bool `json:"can_set_automerge"`
 	// CanSetReady: the caller may move the stack's ready line at this
 	// review (POST .../reviews/{id}/ready): it is open in its stack, and

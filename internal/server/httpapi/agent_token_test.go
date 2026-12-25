@@ -20,7 +20,7 @@ func TestAgentTokenStampsClientKind(t *testing.T) {
 	c.charStack(t, c.bob.ULID, 2, "")
 	const aliceAgentToken = "alice-agent-token"
 	dULID, _ := ulid.New()
-	if err := devices.NewSQLiteStore(c.db).Create(context.Background(), devices.Device{
+	if err := devices.NewPostgresStore(c.db).Create(context.Background(), devices.Device{
 		ULID: dULID, UserULID: c.alice.ULID, Name: "alice-agent",
 		TokenHash: auth.HashToken(aliceAgentToken), CreatedAt: c.alice.CreatedAt, Agent: true,
 	}); err != nil {

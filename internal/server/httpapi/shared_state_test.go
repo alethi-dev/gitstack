@@ -36,15 +36,15 @@ type sharedServer struct {
 func newSharedServers(t *testing.T, n int) ([]sharedServer, string) {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	uid, _ := ulid.New()
 	if err := us.Add(context.Background(), users.User{ULID: uid, Handle: "joel", DisplayName: "Joel", CreatedAt: "2026-11-21T00:00:00Z"}); err != nil {
 		t.Fatal(err)
 	}
-	ds := devices.NewSQLiteStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	out := make([]sharedServer, n)
 	for i := range out {
-		srv, err := New(nil, "", us, registry.NewSQLiteStore(sqlDB), sessions.NewStore(nil), ds, nil)
+		srv, err := New(nil, "", us, registry.NewPostgresStore(sqlDB), sessions.NewStore(nil), ds, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -147,7 +147,7 @@ func TestCLIClaimWhileSharedStateIsDown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv.WithCLIHandshake(clihandshake.NewSharedStore(pg, time.Now, devices.NewSQLiteStore(dbtest.Open(t))))
+	srv.WithCLIHandshake(clihandshake.NewSharedStore(pg, time.Now, devices.NewPostgresStore(dbtest.Open(t))))
 	closeDB(t, dead)
 
 	w := postJSONTo(t, srv.Server, "/api/v1/auth/cli/claim", `{"handshake_id":"h","code_verifier":"v"}`)

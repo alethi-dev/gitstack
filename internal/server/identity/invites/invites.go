@@ -143,11 +143,11 @@ type Invite struct {
 	DeliveryError  string
 }
 
-// Service is the SQLite-backed invite store + business rules. Reads go to
-// the read pool, writes (and read-check-write transactions) to the single
-// writer, matching the other identity stores.
+// Service is the invite store + business rules. Reads go to the read
+// pool, writes (and read-check-write transactions) to the write pool,
+// matching the other identity stores.
 type Service struct {
-	sqlDB *sql.DB     // write pool (single writer); used by db.Tx
+	sqlDB *sql.DB     // write pool; used by db.Tx
 	q     *db.Queries // reads
 	qw    *db.Queries // writes
 	now   func() time.Time
@@ -209,8 +209,8 @@ func inviteFromRow(r db.Invite) Invite {
 // refuses it with ErrEmailLimit once the inviter sent EmailsPerDay in the
 // last day (see EmailsPerDay).
 //
-// The dedupe check, quota check, and the insert run in one transaction on
-// the single-writer pool, so two concurrent Creates cannot both squeeze into
+// The dedupe check, quota check, and the insert run in one serializable
+// transaction (db.Tx), so two concurrent Creates cannot both squeeze into
 // the last slot (or both pass the dedupe check). Admins skip the quota check
 // entirely but are still subject to the dedupe rule.
 func (s *Service) Create(ctx context.Context, inviter *users.User, email string) (Invite, string, error) {
@@ -250,7 +250,7 @@ func (s *Service) Create(ctx context.Context, inviter *users.User, email string)
 	}
 	err = db.Tx(ctx, s.sqlDB, func(q *db.Queries) error {
 		// Duplicate-pending guard: one live pending invite per email per
-		// inviter. Runs inside the transaction on the single-writer pool,
+		// inviter. Runs inside the serializable transaction (db.Tx),
 		// so two concurrent Creates for the same address cannot both pass
 		// the check. Applies to admins too (it is a hygiene rule, not a
 		// quota rule); link-only invites (empty email) and label rows are
@@ -589,7 +589,7 @@ func (s *Service) StatsFor(ctx context.Context, inviterULID string) (Stats, erro
 // link. They refuse with ErrLinkOnly.
 //
 // Rotation races safely against a concurrent claim of the old link: the
-// single writer serializes them, so either the claim wins (rotation then
+// database serializes the two updates of the row, so either the claim wins (rotation then
 // sees a non-pending row and returns ErrNotPending) or the rotation wins
 // (the claim's hash lookup misses and the invitee sees a dead link).
 // Returns ErrNotFound for an unknown invite (or someone else's),
@@ -603,7 +603,7 @@ func (s *Service) RotateToken(ctx context.Context, inviter *users.User, inviteUL
 	}
 	inviterULID := inviter.ULID
 	// The email-shape gate runs on a plain read BEFORE the guarded UPDATE:
-	// SQLite cannot express IsEmail, and the email column is immutable
+	// SQL cannot express IsEmail, and the email column is immutable
 	// after insert, so the read cannot race the update. It also fronts the
 	// ownership check, which keeps the zero-rows diagnosis below to a
 	// single meaning (not pending / delivery-gated).

@@ -743,10 +743,10 @@ func sortQueue(items []queueItem) {
 // loadDashboardStates reads each repo's facts (one batched RepoFacts call)
 // plus the LGTM and CI state of its open reviews. However many repos there
 // are, the LGTMs of every repo's open reviews are one read (SignalsOf), the
-// checks on their tips one SQLite query, the users they name one query
+// checks on their tips one database query, the users they name one query
 // (loadDashboardUsers), and an org's members whose LGTM counts one read
 // per org (orgApprovers). A GitHub-linked repo with an imported PR adds
-// one SQLite query for viewer's GitHub reviews of it when their PR queue
+// one database query for viewer's GitHub reviews of it when their PR queue
 // mode reads them (githubPRActivity), and a PR-synced review its author's
 // accounts (readPRAuthors). A repo that can't be read is logged and
 // skipped.

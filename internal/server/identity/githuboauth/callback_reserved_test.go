@@ -17,7 +17,7 @@ import (
 func TestReservedLoginPicksAnotherHandle(t *testing.T) {
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
 	ps := newPendingStoreAt(now)
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	adm := signup.Admission{Gate: signup.Gate{Mode: "open"}}
 
 	for i, login := range []string{"Changelog", "Terms", "privacy", "DMCA", "signup"} {
@@ -54,7 +54,7 @@ func TestHandleCallbackKeepsHandleOnRenameToReservedLogin(t *testing.T) {
 	now := time.Date(2026, 10, 3, 12, 0, 0, 0, time.UTC)
 	ps := newPendingStoreAt(now)
 	ps.Put(context.Background(), "s", Pending{Next: "/", ExpiresAt: now.Add(10 * time.Minute)})
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	if _, err := us.Create(context.Background(), users.NewGitHubUser(users.GitHubProfile{ID: 7, Login: "alice"}, "", "")); err != nil {
 		t.Fatal(err)
 	}

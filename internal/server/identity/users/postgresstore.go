@@ -14,22 +14,22 @@ import (
 	"github.com/alethi-dev/gitstack/internal/ulid"
 )
 
-// SQLiteStore is the SQLite-backed Store. Uniqueness of ULID, handle,
+// PostgresStore is the Store in Postgres. Uniqueness of ULID, handle,
 // and GitHubID is enforced by the schema, not in-memory maps.
-type SQLiteStore struct {
-	sqlDB *sql.DB     // write pool (single writer); used by db.Tx
+type PostgresStore struct {
+	sqlDB *sql.DB     // write pool; used by db.Tx
 	q     *db.Queries // reads (read pool)
 	qw    *db.Queries // writes (write pool)
 }
 
-// NewSQLiteStore binds one handle for both reads and writes.
-func NewSQLiteStore(sqlDB *sql.DB) *SQLiteStore {
-	return NewSQLiteStoreRW(sqlDB, sqlDB)
+// NewPostgresStore binds one handle for both reads and writes.
+func NewPostgresStore(sqlDB *sql.DB) *PostgresStore {
+	return NewPostgresStoreRW(sqlDB, sqlDB)
 }
 
-// NewSQLiteStoreRW splits reads onto readDB and writes onto writeDB.
-func NewSQLiteStoreRW(readDB, writeDB *sql.DB) *SQLiteStore {
-	return &SQLiteStore{sqlDB: writeDB, q: db.New(readDB), qw: db.New(writeDB)}
+// NewPostgresStoreRW splits reads onto readDB and writes onto writeDB.
+func NewPostgresStoreRW(readDB, writeDB *sql.DB) *PostgresStore {
+	return &PostgresStore{sqlDB: writeDB, q: db.New(readDB), qw: db.New(writeDB)}
 }
 
 func userFromRow(r db.User) *User {
@@ -65,7 +65,7 @@ func installationsJSON(ids []int64) string {
 	return string(b)
 }
 
-func (s *SQLiteStore) ByULID(ctx context.Context, uid string) (*User, bool) {
+func (s *PostgresStore) ByULID(ctx context.Context, uid string) (*User, bool) {
 	row, err := s.q.GetUserByULID(ctx, uid)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -76,7 +76,7 @@ func (s *SQLiteStore) ByULID(ctx context.Context, uid string) (*User, bool) {
 	return userFromRow(row), true
 }
 
-func (s *SQLiteStore) ByULIDs(ctx context.Context, ulids []string) (map[string]*User, error) {
+func (s *PostgresStore) ByULIDs(ctx context.Context, ulids []string) (map[string]*User, error) {
 	out := make(map[string]*User, len(ulids))
 	seen := make(map[string]bool, len(ulids))
 	want := make([]string, 0, len(ulids))
@@ -99,7 +99,7 @@ func (s *SQLiteStore) ByULIDs(ctx context.Context, ulids []string) (map[string]*
 	return out, nil
 }
 
-func (s *SQLiteStore) ByHandle(ctx context.Context, h string) (*User, bool) {
+func (s *PostgresStore) ByHandle(ctx context.Context, h string) (*User, bool) {
 	row, err := s.q.GetUserByHandle(ctx, strings.ToLower(h))
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -110,7 +110,7 @@ func (s *SQLiteStore) ByHandle(ctx context.Context, h string) (*User, bool) {
 	return userFromRow(row), true
 }
 
-func (s *SQLiteStore) ByEmail(ctx context.Context, email string) (*User, bool) {
+func (s *PostgresStore) ByEmail(ctx context.Context, email string) (*User, bool) {
 	if email == "" {
 		return nil, false
 	}
@@ -124,7 +124,7 @@ func (s *SQLiteStore) ByEmail(ctx context.Context, email string) (*User, bool) {
 	return userFromRow(row), true
 }
 
-func (s *SQLiteStore) ByGitHubID(ctx context.Context, id int64) (*User, bool, error) {
+func (s *PostgresStore) ByGitHubID(ctx context.Context, id int64) (*User, bool, error) {
 	if id == 0 {
 		return nil, false, nil
 	}
@@ -138,7 +138,7 @@ func (s *SQLiteStore) ByGitHubID(ctx context.Context, id int64) (*User, bool, er
 	return userFromRow(row), true, nil
 }
 
-func (s *SQLiteStore) All(ctx context.Context) ([]User, error) {
+func (s *PostgresStore) All(ctx context.Context) ([]User, error) {
 	rows, err := s.q.ListUsers(ctx)
 	if err != nil {
 		return nil, err
@@ -150,7 +150,7 @@ func (s *SQLiteStore) All(ctx context.Context) ([]User, error) {
 	return out, nil
 }
 
-func (s *SQLiteStore) Add(ctx context.Context, u User) error {
+func (s *PostgresStore) Add(ctx context.Context, u User) error {
 	if !ulid.Valid(u.ULID) {
 		return fmt.Errorf("invalid ULID %q", u.ULID)
 	}
@@ -185,7 +185,7 @@ func (s *SQLiteStore) Add(ctx context.Context, u User) error {
 	})
 }
 
-func (s *SQLiteStore) Update(ctx context.Context, u User) error {
+func (s *PostgresStore) Update(ctx context.Context, u User) error {
 	if !ulid.Valid(u.ULID) {
 		return fmt.Errorf("invalid ULID %q", u.ULID)
 	}
@@ -232,13 +232,13 @@ func (s *SQLiteStore) Update(ctx context.Context, u User) error {
 
 // SetGitHubAccount writes the GitHub account columns alone, after its
 // checks, in one transaction. See the Store docstring.
-func (s *SQLiteStore) SetGitHubAccount(ctx context.Context, uid string, acct GitHubAccount) (bool, error) {
+func (s *PostgresStore) SetGitHubAccount(ctx context.Context, uid string, acct GitHubAccount) (bool, error) {
 	return s.writeGitHubAccount(ctx, uid, acct, false)
 }
 
 // LinkGitHub records acct as the user's GitHub account and its sign-in, in
 // one transaction. See the Store docstring.
-func (s *SQLiteStore) LinkGitHub(ctx context.Context, uid string, acct GitHubAccount) (bool, error) {
+func (s *PostgresStore) LinkGitHub(ctx context.Context, uid string, acct GitHubAccount) (bool, error) {
 	return s.writeGitHubAccount(ctx, uid, acct, true)
 }
 
@@ -246,7 +246,7 @@ func (s *SQLiteStore) LinkGitHub(ctx context.Context, uid string, acct GitHubAcc
 // account's checks and columns, then its github identity on a first
 // connect, or always when link. added reports whether it wrote the
 // identity (false when the user had it already).
-func (s *SQLiteStore) writeGitHubAccount(ctx context.Context, uid string, acct GitHubAccount, link bool) (added bool, err error) {
+func (s *PostgresStore) writeGitHubAccount(ctx context.Context, uid string, acct GitHubAccount, link bool) (added bool, err error) {
 	if acct.ID <= 0 {
 		return false, fmt.Errorf("github account id must be positive, got %d", acct.ID)
 	}
@@ -315,13 +315,13 @@ func setGitHubAccount(ctx context.Context, q *db.Queries, uid string, acct GitHu
 
 // SetPostAsSelf writes post_as_self alone, so a full-row Update from a
 // stale copy never rolls it back, nor it anything else.
-func (s *SQLiteStore) SetPostAsSelf(ctx context.Context, uid string, on bool) error {
+func (s *PostgresStore) SetPostAsSelf(ctx context.Context, uid string, on bool) error {
 	rows, err := s.qw.SetUserPostAsSelf(ctx, db.SetUserPostAsSelfParams{PostAsSelf: on, ULID: uid})
 	return oneRow(rows, err)
 }
 
 // SetGitHubInstallations writes github_installations alone.
-func (s *SQLiteStore) SetGitHubInstallations(ctx context.Context, uid string, ids []int64) error {
+func (s *PostgresStore) SetGitHubInstallations(ctx context.Context, uid string, ids []int64) error {
 	rows, err := s.qw.SetUserGitHubInstallations(ctx, db.SetUserGitHubInstallationsParams{
 		GitHubInstallations: installationsJSON(ids), ULID: uid,
 	})
@@ -329,7 +329,7 @@ func (s *SQLiteStore) SetGitHubInstallations(ctx context.Context, uid string, id
 }
 
 // SetGitHubAppTokens writes the GitHub App token columns alone.
-func (s *SQLiteStore) SetGitHubAppTokens(ctx context.Context, uid string, t GitHubAppTokens) error {
+func (s *PostgresStore) SetGitHubAppTokens(ctx context.Context, uid string, t GitHubAppTokens) error {
 	rows, err := s.qw.SetUserGitHubAppTokens(ctx, db.SetUserGitHubAppTokensParams{
 		GitHubAppAccessToken:           t.AccessToken,
 		GitHubAppAccessTokenExpiresAt:  t.AccessTokenExpiresAt,
@@ -354,7 +354,7 @@ func oneRow(rows int64, err error) error {
 
 // SetChangelogSeenAt writes changelog_seen_at alone, so it never races a
 // full-row Update into rolling it back.
-func (s *SQLiteStore) SetChangelogSeenAt(ctx context.Context, uid, at string) error {
+func (s *PostgresStore) SetChangelogSeenAt(ctx context.Context, uid, at string) error {
 	rows, err := s.qw.SetUserChangelogSeenAt(ctx, db.SetUserChangelogSeenAtParams{
 		ChangelogSeenAt: at, ULID: uid,
 	})
@@ -369,7 +369,7 @@ func (s *SQLiteStore) SetChangelogSeenAt(ctx context.Context, uid, at string) er
 
 // SetGitHubPRQueue writes github_pr_queue alone, so it never races a
 // full-row Update into rolling it back.
-func (s *SQLiteStore) SetGitHubPRQueue(ctx context.Context, uid string, mode PRQueueMode) error {
+func (s *PostgresStore) SetGitHubPRQueue(ctx context.Context, uid string, mode PRQueueMode) error {
 	if !mode.Valid() {
 		return fmt.Errorf("users: unknown PR queue mode %q", mode)
 	}
@@ -387,7 +387,7 @@ func (s *SQLiteStore) SetGitHubPRQueue(ctx context.Context, uid string, mode PRQ
 
 // SetCommitIdentity writes commit_name and commit_email alone, so they
 // never race a full-row Update into rolling them back.
-func (s *SQLiteStore) SetCommitIdentity(ctx context.Context, uid, name, email string) error {
+func (s *PostgresStore) SetCommitIdentity(ctx context.Context, uid, name, email string) error {
 	name, err := CleanCommitName(name)
 	if err != nil {
 		return err
@@ -405,7 +405,7 @@ func (s *SQLiteStore) SetCommitIdentity(ctx context.Context, uid, name, email st
 }
 
 // Delete removes the user and frees their handle, in one transaction.
-func (s *SQLiteStore) Delete(ctx context.Context, uid string) error {
+func (s *PostgresStore) Delete(ctx context.Context, uid string) error {
 	return db.Tx(ctx, s.sqlDB, func(q *db.Queries) error {
 		cur, err := q.GetUserByULID(ctx, uid)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -428,7 +428,7 @@ func (s *SQLiteStore) Delete(ctx context.Context, uid string) error {
 // RefreshGitHub is a GitHub sign-in's write. See the Store docstring.
 // Runs in one transaction so the lookup and the writes cannot interleave
 // with another sign-in or an unlink.
-func (s *SQLiteStore) RefreshGitHub(ctx context.Context, gh GitHubProfile) (*User, error) {
+func (s *PostgresStore) RefreshGitHub(ctx context.Context, gh GitHubProfile) (*User, error) {
 	if gh.ID <= 0 {
 		return nil, fmt.Errorf("github id must be positive, got %d", gh.ID)
 	}
@@ -483,7 +483,7 @@ func (s *SQLiteStore) RefreshGitHub(ctx context.Context, gh GitHubProfile) (*Use
 
 // SetGitHubEmails writes a link's or connect's GitHub emails. See the
 // Store docstring.
-func (s *SQLiteStore) SetGitHubEmails(ctx context.Context, uid string, githubID int64, email string, verified []string) error {
+func (s *PostgresStore) SetGitHubEmails(ctx context.Context, uid string, githubID int64, email string, verified []string) error {
 	return db.Tx(ctx, s.sqlDB, func(q *db.Queries) error {
 		row, err := q.GetUserByULID(ctx, uid)
 		if errors.Is(err, sql.ErrNoRows) {
@@ -535,7 +535,7 @@ func setGitHubEmails(ctx context.Context, q *db.Queries, uid string, emails []st
 }
 
 // Emails reads the user's verified emails.
-func (s *SQLiteStore) Emails(ctx context.Context, uid string) ([]Email, error) {
+func (s *PostgresStore) Emails(ctx context.Context, uid string) ([]Email, error) {
 	rows, err := s.q.ListUserEmails(ctx, uid)
 	if err != nil {
 		return nil, err
@@ -548,7 +548,7 @@ func (s *SQLiteStore) Emails(ctx context.Context, uid string) ([]Email, error) {
 }
 
 // EmailHeldByOthers asks whether another user holds email.
-func (s *SQLiteStore) EmailHeldByOthers(ctx context.Context, uid, email string) (bool, error) {
+func (s *PostgresStore) EmailHeldByOthers(ctx context.Context, uid, email string) (bool, error) {
 	email = NormalizeEmail(email)
 	if email == "" {
 		return false, nil

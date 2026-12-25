@@ -58,8 +58,8 @@ func TestImportBatch_ThroughImportGitHubRepo(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv.WithGitHubApp(membershipProvider{Provider: local, member: true}, githubapp.NewPendingStore(timeNow), nil)
-	srv.WithOrgNamespaces(registry.NewOrgNamespaceSQLiteStore(srv.sqlDB))
-	srv.WithOrgMembers(registry.NewOrgMemberSQLiteStore(srv.sqlDB))
+	srv.WithOrgNamespaces(registry.NewOrgNamespacePostgresStore(srv.sqlDB))
+	srv.WithOrgMembers(registry.NewOrgMemberPostgresStore(srv.sqlDB))
 	enforcePlans(t, srv)
 	for i := range plans.For(plans.TierFree).MaxRepos - 3 {
 		name := fmt.Sprintf("pre%d", i)

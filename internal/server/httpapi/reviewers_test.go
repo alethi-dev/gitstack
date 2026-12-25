@@ -104,7 +104,7 @@ func TestMeReviewerScope(t *testing.T) {
 		t.Fatal("no tester")
 	}
 	srv.sqlDB = dbtest.Open(t)
-	if err := users.NewSQLiteStore(srv.sqlDB).Add(context.Background(), *tester); err != nil {
+	if err := users.NewPostgresStore(srv.sqlDB).Add(context.Background(), *tester); err != nil {
 		t.Fatal(err)
 	}
 	scope := func() string {

@@ -361,13 +361,13 @@ func TestMeEventsLeavesOutUnreadable(t *testing.T) {
 func wireAcme(t *testing.T, f *meFixture) registry.OrgMemberStore {
 	t.Helper()
 	ctx := context.Background()
-	orgNS := registry.NewOrgNamespaceSQLiteStore(f.srv.sqlDB)
+	orgNS := registry.NewOrgNamespacePostgresStore(f.srv.sqlDB)
 	if err := orgNS.Add(ctx, registry.OrgNamespace{
 		Handle: "acme", GitHubOwner: "acme", CreatedByULID: f.bob.ULID, CreatedAt: "2026-05-19T00:00:00Z",
 	}); err != nil {
 		t.Fatal(err)
 	}
-	members := registry.NewOrgMemberSQLiteStore(f.srv.sqlDB)
+	members := registry.NewOrgMemberPostgresStore(f.srv.sqlDB)
 	for _, m := range []registry.OrgMember{
 		{OrgHandle: "acme", UserULID: f.bob.ULID, Role: registry.OrgRoleOwner, CreatedAt: "2026-05-19T00:00:00Z"},
 		{OrgHandle: "acme", UserULID: f.alice.ULID, Role: registry.OrgRoleMember, CreatedAt: "2026-05-19T00:00:00Z"},

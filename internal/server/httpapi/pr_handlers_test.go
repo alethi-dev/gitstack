@@ -108,24 +108,24 @@ func (f *fakePRProvider) CreatePRReview(_ context.Context, _ registry.GitHubLink
 }
 
 // newPRWriteBackServer wires a server with an admin user (token=adminToken),
-// a shared SQLite db so the registry + inbound stores resolve FKs, an inbound
-// SQLiteStore, and a WriteBack backed by the supplied fake provider.
-func newPRWriteBackServer(t *testing.T, prov githubinbound.WriteBackProvider) (*Server, *httptest.Server, *githubinbound.SQLiteStore) {
+// a shared database so the registry + inbound stores resolve FKs, an inbound
+// PostgresStore, and a WriteBack backed by the supplied fake provider.
+func newPRWriteBackServer(t *testing.T, prov githubinbound.WriteBackProvider) (*Server, *httptest.Server, *githubinbound.PostgresStore) {
 	t.Helper()
 	dir := repocachetest.Root(t)
 	sqlDB := dbtest.Open(t)
 
 	adminUID, _ := ulid.New()
 	admin := users.User{ULID: adminUID, Handle: "root", DisplayName: "root", IsAdmin: true, CreatedAt: time.Now().UTC().Format(time.RFC3339)}
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	if err := us.Add(context.Background(), admin); err != nil {
 		t.Fatal(err)
 	}
 
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	cfg := &config.Config{Listen: "127.0.0.1:0", RepoRoot: dir}
 	sess := sessions.NewStore(nil)
-	ds := devices.NewSQLiteStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	devULID, _ := ulid.New()
 	if err := ds.Create(context.Background(), devices.Device{
 		ULID: devULID, UserULID: adminUID, Name: "root-device",
@@ -140,7 +140,7 @@ func newPRWriteBackServer(t *testing.T, prov githubinbound.WriteBackProvider) (*
 	serverDBs.Store(srv, sqlDB)
 	srv.WithAdminDB(sqlDB) // share the DB so plan owner-resolution sees users/orgs
 
-	store := githubinbound.NewSQLiteStore(sqlDB)
+	store := githubinbound.NewPostgresStore(sqlDB)
 	wb := githubinbound.NewWriteBack(prov, store)
 	srv.WithGitHubInbound(store, wb, nil, "topsecret")
 	ints := integrations.NewStore(sqlDB, sqlDB, "test-secret")
@@ -291,7 +291,7 @@ func TestReviewCommentExists(t *testing.T) {
 	}
 }
 
-func seedPRSyncedRepo(t *testing.T, srv *Server, store *githubinbound.SQLiteStore, prNumber int, reviewID string) {
+func seedPRSyncedRepo(t *testing.T, srv *Server, store *githubinbound.PostgresStore, prNumber int, reviewID string) {
 	t.Helper()
 	mustCreateRepo(t, srv, "root", "site")
 	if err := srv.repos.SetGitHubLink(context.Background(), "root", "site", registry.GitHubLink{

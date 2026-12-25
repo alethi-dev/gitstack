@@ -35,7 +35,7 @@ func TestSeedNodeWithSeedDemoTrue(t *testing.T) {
 		t.Fatalf("seedIfEnabled: %v", err)
 	}
 
-	rs := registry.NewSQLiteStore(sqlDB)
+	rs := registry.NewPostgresStore(sqlDB)
 	if _, ok := rs.Get(ctx, demoseed.Namespace, demoseed.Name); !ok {
 		t.Errorf("SeedDemo=true: expected %s/%s registered after seed", demoseed.Namespace, demoseed.Name)
 	}
@@ -59,7 +59,7 @@ func TestSeedNodeWithSeedDemoFalse(t *testing.T) {
 		t.Fatalf("seedIfEnabled: %v", err)
 	}
 
-	rs := registry.NewSQLiteStore(sqlDB)
+	rs := registry.NewPostgresStore(sqlDB)
 	if _, ok := rs.Get(ctx, demoseed.Namespace, demoseed.Name); ok {
 		t.Errorf("SeedDemo=false: expected %s/%s NOT registered, but it was", demoseed.Namespace, demoseed.Name)
 	}
@@ -84,7 +84,7 @@ func TestSeedNodeIdempotent(t *testing.T) {
 		}
 	}
 
-	rs := registry.NewSQLiteStore(sqlDB)
+	rs := registry.NewPostgresStore(sqlDB)
 	count := 0
 	for _, r := range rs.List(ctx) {
 		if r.Namespace == demoseed.Namespace && r.Name == demoseed.Name {

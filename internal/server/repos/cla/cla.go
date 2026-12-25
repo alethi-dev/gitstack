@@ -1,7 +1,7 @@
 // Package cla keeps contributors' agreements to a repo's contributor license
 // agreement. An agreement names the account, the repo and the blob of the CLA
 // file on the base branch the contributor agreed to, so editing the CLA asks
-// everyone again. It lives in SQLite (cla_agreements) and goes with the repo.
+// everyone again. It lives in the app database (cla_agreements) and goes with the repo.
 package cla
 
 import (

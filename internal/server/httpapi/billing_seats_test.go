@@ -79,19 +79,19 @@ func newSeatSyncServer(t *testing.T) *Server {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
 
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	if err := us.Add(context.Background(), users.User{ULID: seatSyncOwnerULID, Handle: seatSyncUserHandle, CreatedAt: "t"}); err != nil {
 		t.Fatalf("users.Add: %v", err)
 	}
 
-	ons := registry.NewOrgNamespaceSQLiteStore(sqlDB)
+	ons := registry.NewOrgNamespacePostgresStore(sqlDB)
 	if err := ons.Add(context.Background(), registry.OrgNamespace{
 		Handle: seatSyncOrgHandle, GitHubOwner: seatSyncOrgHandle,
 		CreatedByULID: seatSyncOwnerULID, CreatedAt: "t",
 	}); err != nil {
 		t.Fatalf("OrgNamespaces.Add: %v", err)
 	}
-	oms := registry.NewOrgMemberSQLiteStore(sqlDB)
+	oms := registry.NewOrgMemberPostgresStore(sqlDB)
 	if err := oms.SeedOwner(context.Background(), seatSyncOrgHandle, seatSyncOwnerULID, "t"); err != nil {
 		t.Fatalf("SeedOwner: %v", err)
 	}

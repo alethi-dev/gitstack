@@ -23,7 +23,7 @@ func ValidRole(role Role) bool {
 // SetGrant gives userULID role on ns/name, replacing any role they held.
 // by is the acting user's ULID, kept for the record. The repo's recorded
 // owner already holds everything and is refused (ErrOwnerGrant).
-func (s *SQLiteStore) SetGrant(ctx context.Context, ns, name, userULID string, role Role, by string) error {
+func (s *PostgresStore) SetGrant(ctx context.Context, ns, name, userULID string, role Role, by string) error {
 	if !ValidRole(role) {
 		return ErrInvalidRole
 	}
@@ -41,7 +41,7 @@ func (s *SQLiteStore) SetGrant(ctx context.Context, ns, name, userULID string, r
 }
 
 // RemoveGrant drops userULID's grant on ns/name. false means they held none.
-func (s *SQLiteStore) RemoveGrant(ctx context.Context, ns, name, userULID string) (bool, error) {
+func (s *PostgresStore) RemoveGrant(ctx context.Context, ns, name, userULID string) (bool, error) {
 	n, err := s.qw.DeleteRepoGrant(ctx, db.DeleteRepoGrantParams{
 		Namespace: ns, Name: name, UserULID: userULID,
 	})
@@ -50,7 +50,7 @@ func (s *SQLiteStore) RemoveGrant(ctx context.Context, ns, name, userULID string
 
 // allGrants returns every repo's grants keyed "ns/name". A failed read
 // returns none and is logged, as withGrants.
-func (s *SQLiteStore) allGrants(ctx context.Context) map[string][]db.ListAllRepoGrantsRow {
+func (s *PostgresStore) allGrants(ctx context.Context) map[string][]db.ListAllRepoGrantsRow {
 	rows, err := s.q.ListAllRepoGrants(ctx)
 	if err != nil {
 		log.Error("registry store: list all repo grants", "err", err)

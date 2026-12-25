@@ -257,11 +257,11 @@ func TestDecorateCheckCapabilityUsesExactTip(t *testing.T) {
 	}
 	rec := &registry.Repo{ID: repotest.ID("ns", "repo"), Namespace: "ns", Name: "repo", DefaultBranch: "main", GitHubLink: registry.GitHubLink{Owner: "ns", Repo: "repo", InstallationID: 1, MirrorEnabled: true}}
 	db := dbtest.Open(t)
-	rps := registry.NewSQLiteStore(db)
+	rps := registry.NewPostgresStore(db)
 	if err := rps.Create(context.Background(), *rec); err != nil {
 		t.Fatal(err)
 	}
-	gh := githubinbound.NewSQLiteStore(db)
+	gh := githubinbound.NewPostgresStore(db)
 	if err := gh.UpsertCheck(context.Background(), githubinbound.Check{Namespace: "ns", Name: "repo", CommitSHA: "stale", CheckName: "build", Status: "completed", Conclusion: "success"}); err != nil {
 		t.Fatal(err)
 	}

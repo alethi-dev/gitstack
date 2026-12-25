@@ -197,7 +197,7 @@ func TestHistoryPeopleLabels(t *testing.T) {
 // else the login with the avatar GitHub sent, looked up once per login.
 func TestHistoryPeopleAuthorOfPRSyncedReview(t *testing.T) {
 	t.Parallel()
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	const joel = "01HX0000000000000000000000"
 	if err := us.Add(context.Background(), users.User{ULID: joel, Handle: "joel", GitHubLogin: "Grindlemire", GitHubAvatarURL: "https://avatars.example/joel"}); err != nil {
 		t.Fatal(err)
@@ -243,7 +243,7 @@ func TestHistoryPeopleAuthorOfPRSyncedReview(t *testing.T) {
 func TestHistoryPeopleAuthorMatchesPRAuthorByGitHubID(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	const joel, mallory = "01HX0000000000000000000000", "01HX0000000000000000000001"
 	for _, u := range []users.User{
 		{ULID: joel, Handle: "joel", GitHubID: 100, GitHubLogin: "grindlemire", GitHubAvatarURL: "https://avatars.example/joel"},

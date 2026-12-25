@@ -35,7 +35,7 @@ func statsServer(t *testing.T, prov githubapp.Provider) (*Server, registry.Store
 	reconcileNow = func() time.Time { return now }
 	t.Cleanup(func() { reconcileNow = oldNow })
 
-	repos := registry.NewSQLiteStore(dbtest.Open(t))
+	repos := registry.NewPostgresStore(dbtest.Open(t))
 	if err := repos.Create(context.Background(), registry.Repo{
 		ID:        repotest.ID("acme", "site"),
 		Namespace: "acme", Name: "site", Visibility: registry.VisibilityPublic,

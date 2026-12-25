@@ -231,18 +231,18 @@ func (a *e2eApp) set(w http.ResponseWriter, r *http.Request) {
 func newSignInServer(t *testing.T, host string, auth config.AuthConfig, extras signInExtras) *signInServer {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	usrs := users.NewSQLiteStore(sqlDB)
-	rps := registry.NewSQLiteStore(sqlDB)
+	usrs := users.NewPostgresStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	sess := sessions.NewStore(sqlDB)
-	devs := devices.NewSQLiteStore(sqlDB)
+	devs := devices.NewPostgresStore(sqlDB)
 	bus := events.New()
 	root := repocachetest.Root(t)
 	cfg := &config.Config{RepoRoot: root, Auth: auth, Hosted: auth.Hosted}
 	if extras.githubApp {
 		cfg.GitHubApp = config.GitHubAppConfig{Mode: "local", LocalRepoRoot: t.TempDir()}
 	}
-	orgNS := registry.NewOrgNamespaceSQLiteStore(sqlDB)
-	orgMembers := registry.NewOrgMemberSQLiteStore(sqlDB)
+	orgNS := registry.NewOrgNamespacePostgresStore(sqlDB)
+	orgMembers := registry.NewOrgMemberPostgresStore(sqlDB)
 	srv, err := httpserver.New(cfg, "srv-token", usrs, rps, sess, devs, bus)
 	if err != nil {
 		t.Fatalf("httpserver.New: %v", err)
@@ -285,7 +285,7 @@ func newSignInServer(t *testing.T, host string, auth config.AuthConfig, extras s
 	opts := uiserver.Options{
 		Hosted: auth.Hosted,
 		Users:  usrs, Repos: rps, RepoRoot: root, Sessions: sess, Devices: devs, Bus: bus,
-		Feedback:            feedback.NewSQLiteStore(sqlDB),
+		Feedback:            feedback.NewPostgresStore(sqlDB),
 		ReviewAggregate:     srv.LiveReviewAggregate,
 		ReauthMethods:       srv.ReauthMethods,
 		SignInMethods:       srv.SignInMethods,

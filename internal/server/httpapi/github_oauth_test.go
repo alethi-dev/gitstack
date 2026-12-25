@@ -357,7 +357,7 @@ func TestGitHubOAuthCallbackForGSLoginLeavesHandshakePending(t *testing.T) {
 		CallbackURL: "https://gs.dev/auth/github/callback",
 	}
 	srv.testAuth().SignupMode = "open"
-	store := clihandshake.NewStore(time.Now, devices.NewSQLiteStore(dbtest.Open(t)))
+	store := clihandshake.NewStore(time.Now, devices.NewPostgresStore(dbtest.Open(t)))
 	srv.WithCLIHandshake(store)
 	verifier := "verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	id, _, err := store.Begin(context.Background(), sha256Hex(verifier), "joel-mbp", "203.0.113.7", clihandshake.BeginOptions{})

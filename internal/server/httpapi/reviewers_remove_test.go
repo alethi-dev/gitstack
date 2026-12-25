@@ -17,7 +17,7 @@ import (
 // user can pick such a handle).
 func TestReviewerSpellingsMatchExactly(t *testing.T) {
 	t.Parallel()
-	st := users.NewSQLiteStore(dbtest.Open(t))
+	st := users.NewPostgresStore(dbtest.Open(t))
 	eve := eveUser()
 	mallory := bobUser()
 	mallory.Handle = strings.ToLower(eve.ULID)

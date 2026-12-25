@@ -21,11 +21,11 @@ import (
 func TestAuthorizePushTrialEnded(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	if err := us.Add(ctx, users.User{ULID: "01J000000000000000000000A1", Handle: "alice", CreatedAt: "t"}); err != nil {
 		t.Fatal(err)
 	}
-	reg := registry.NewSQLiteStore(sqlDB)
+	reg := registry.NewPostgresStore(sqlDB)
 	for _, r := range []registry.Repo{
 		{ID: repotest.ID("alice", "secret"), Namespace: "alice", Name: "secret", OwnerULID: "01J000000000000000000000A1", CreatedAt: "t", Visibility: registry.VisibilityPrivate, DefaultBranch: "main"},
 		{ID: repotest.ID("alice", "open"), Namespace: "alice", Name: "open", OwnerULID: "01J000000000000000000000A1", CreatedAt: "t", Visibility: registry.VisibilityPublic, DefaultBranch: "main"},

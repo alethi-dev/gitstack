@@ -77,7 +77,7 @@ func TestReviewRoutesUnknownIDIsNotFound(t *testing.T) {
 // newReviewIDServer builds a server with root/site created and the
 // GitHub-backed routes wired (inbound store, write-back, materializer) so
 // their id handling is reached rather than the feature-disabled 503.
-func newReviewIDServer(t *testing.T) (*httptest.Server, *githubinbound.SQLiteStore) {
+func newReviewIDServer(t *testing.T) (*httptest.Server, *githubinbound.PostgresStore) {
 	t.Helper()
 	srv, ts, gstore := newPRWriteBackServer(t, &fakePRProvider{})
 	mustCreateRepo(t, srv, "root", "site")

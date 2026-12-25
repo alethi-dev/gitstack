@@ -45,7 +45,7 @@ func (s *Server) handleRepoHome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Each step of the page gets a repohome.<step> span, so a slow load's
-	// trace shows which one it waited on, with the git and SQLite spans of
+	// trace shows which one it waited on, with the git and database spans of
 	// that step under it.
 	ctx := r.Context()
 	reqSpan := trace.SpanFromContext(ctx)

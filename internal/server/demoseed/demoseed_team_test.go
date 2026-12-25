@@ -29,8 +29,8 @@ func TestSeedTeamAndHistory(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	repoRoot := t.TempDir()
-	us := users.NewSQLiteStore(sqlDB)
-	rs := registry.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	rs := registry.NewPostgresStore(sqlDB)
 	if err := demoseed.Seed(ctx, gitDeps(repoRoot, demoseed.Deps{Users: us, Repos: rs, DB: sqlDB})); err != nil {
 		t.Fatalf("Seed: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestSeedTeamAndHistory(t *testing.T) {
 		t.Errorf("add-auth description = %+v, %v", desc, err)
 	}
 
-	gh := githubinbound.NewSQLiteStore(sqlDB)
+	gh := githubinbound.NewPostgresStore(sqlDB)
 	tips := []string{byID["R23"].Patchsets[0].TipSHA, byID["R24"].Patchsets[0].TipSHA}
 	ghChecks, err := gh.ChecksForCommits(ctx, demoseed.Namespace, demoseed.Name, tips)
 	if err != nil {

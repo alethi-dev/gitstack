@@ -31,7 +31,7 @@ func newGitTestServer(t *testing.T) (*httptest.Server, string) {
 	}
 	cfg := &config.Config{Listen: "127.0.0.1:0", RepoRoot: root}
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	uid, _ := ulid.New()
 	testerU := users.User{
 		ULID: uid, Handle: "tester", DisplayName: "tester",
@@ -40,7 +40,7 @@ func newGitTestServer(t *testing.T) (*httptest.Server, string) {
 	if err := us.Add(context.Background(), testerU); err != nil {
 		t.Fatal(err)
 	}
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	if err := rps.Create(context.Background(), registry.Repo{
 		ID:        repotest.ID("tester", "demo"),
 		Namespace: "tester", Name: "demo", OwnerULID: uid,
@@ -49,7 +49,7 @@ func newGitTestServer(t *testing.T) (*httptest.Server, string) {
 		t.Fatal(err)
 	}
 	sess := sessions.NewStore(nil)
-	ds := devices.NewSQLiteStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	devULID, _ := ulid.New()
 	if err := ds.Create(context.Background(), devices.Device{
 		ULID: devULID, UserULID: uid, Name: "tester-device",
@@ -77,7 +77,7 @@ func newGitTestServerPublic(t *testing.T) (*httptest.Server, string) {
 	}
 	cfg := &config.Config{Listen: "127.0.0.1:0", RepoRoot: root}
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	uid, _ := ulid.New()
 	testerU := users.User{
 		ULID: uid, Handle: "tester", DisplayName: "tester",
@@ -86,7 +86,7 @@ func newGitTestServerPublic(t *testing.T) (*httptest.Server, string) {
 	if err := us.Add(context.Background(), testerU); err != nil {
 		t.Fatal(err)
 	}
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	if err := rps.Create(context.Background(), registry.Repo{
 		ID:        repotest.ID("tester", "demo"),
 		Namespace: "tester", Name: "demo", OwnerULID: uid,
@@ -96,7 +96,7 @@ func newGitTestServerPublic(t *testing.T) (*httptest.Server, string) {
 		t.Fatal(err)
 	}
 	sess := sessions.NewStore(nil)
-	ds := devices.NewSQLiteStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	devULID, _ := ulid.New()
 	if err := ds.Create(context.Background(), devices.Device{
 		ULID: devULID, UserULID: uid, Name: "tester-device",

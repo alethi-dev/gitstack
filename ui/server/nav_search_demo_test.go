@@ -21,7 +21,7 @@ import (
 func TestNavSearch_SignedOutOnTheDemo(t *testing.T) {
 	t.Parallel()
 	_, hs, opts := testutil.NewTestServer(t)
-	mustSeedDemo(t, opts.RepoRoot, opts.Users.(*users.SQLiteStore), opts.Repos.(*registry.SQLiteStore))
+	mustSeedDemo(t, opts.RepoRoot, opts.Users.(*users.PostgresStore), opts.Repos.(*registry.PostgresStore))
 
 	status, body := navGet(t, searchURL(hs.URL, url.Values{"q": {"checkpass"}, "repo": {"demo/acme-pay"}, "rev": {"add-auth"}, "scope": {"all"}}), "")
 	if status != http.StatusOK {

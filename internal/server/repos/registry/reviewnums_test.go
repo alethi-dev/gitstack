@@ -12,7 +12,7 @@ import (
 // repos' rows do not count.
 func TestHighestReviewNamed(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	s := NewSQLiteStore(sqlDB)
+	s := NewPostgresStore(sqlDB)
 	for _, r := range []Repo{
 		{ID: "01HV0000000000000000000RP1", Namespace: "acme", Name: "web", OwnerULID: "01HV0000000000000000000OWN", CreatedAt: "2026-10-20T00:00:00Z"},
 		{ID: "01HV0000000000000000000RP2", Namespace: "acme", Name: "other", OwnerULID: "01HV0000000000000000000OWN", CreatedAt: "2026-10-20T00:00:00Z"},

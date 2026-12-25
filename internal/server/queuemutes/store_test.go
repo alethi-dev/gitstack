@@ -19,7 +19,7 @@ const (
 func TestMuteIsPerPersonAndGoesWithTheRepo(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
-	us, reg, st := users.NewSQLiteStore(sqlDB), registry.NewSQLiteStore(sqlDB), queuemutes.NewStore(sqlDB)
+	us, reg, st := users.NewPostgresStore(sqlDB), registry.NewPostgresStore(sqlDB), queuemutes.NewStore(sqlDB)
 	for ulid, handle := range map[string]string{alice: "alice", bob: "bob"} {
 		if err := us.Add(ctx, users.User{ULID: ulid, Handle: handle, CreatedAt: "2026-10-01T00:00:00Z"}); err != nil {
 			t.Fatal(err)

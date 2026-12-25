@@ -16,7 +16,7 @@ import (
 // the server's own included, and the policy the git side reads says so.
 func TestArchivedRepoRefusesEveryWrite(t *testing.T) {
 	ctx := context.Background()
-	store := registry.NewSQLiteStore(dbtest.Open(t))
+	store := registry.NewPostgresStore(dbtest.Open(t))
 	rec := registry.Repo{ID: repotest.ID("dev", "web"), Namespace: "dev", Name: "web",
 		OwnerULID: "01J000000000000000000000A0", CreatedAt: "t", Visibility: registry.VisibilityPublic}
 	if err := store.Create(ctx, rec); err != nil {
@@ -55,7 +55,7 @@ func TestArchivedRepoRefusesEveryWrite(t *testing.T) {
 // turns the check off; an ordinary repo never runs the check.
 func TestUnrelatedHistoryRefusedOnATakenName(t *testing.T) {
 	ctx := context.Background()
-	store := registry.NewSQLiteStore(dbtest.Open(t))
+	store := registry.NewPostgresStore(dbtest.Open(t))
 	old := registry.Repo{ID: repotest.ID("dev", "web"), Namespace: "dev", Name: "web",
 		OwnerULID: "01J000000000000000000000A0", CreatedAt: "t", Visibility: registry.VisibilityPrivate}
 	if err := store.Create(ctx, old); err != nil {

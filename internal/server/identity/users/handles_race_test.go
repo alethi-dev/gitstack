@@ -18,8 +18,8 @@ import (
 func TestHandleRaceUserAndOrg(t *testing.T) {
 	ctx := context.Background()
 	read, write := dbtest.OpenRW(t)
-	us := users.NewSQLiteStoreRW(read, write)
-	ons := registry.NewOrgNamespaceSQLiteStoreRW(read, write)
+	us := users.NewPostgresStoreRW(read, write)
+	ons := registry.NewOrgNamespacePostgresStoreRW(read, write)
 	for i := range 20 {
 		handle := fmt.Sprintf("race%d", i)
 		uid, err := ulid.New()
@@ -48,8 +48,8 @@ func TestHandleRaceUserAndOrg(t *testing.T) {
 func TestHandleRaceSignupAndOrg(t *testing.T) {
 	ctx := context.Background()
 	read, write := dbtest.OpenRW(t)
-	us := users.NewSQLiteStoreRW(read, write)
-	ons := registry.NewOrgNamespaceSQLiteStoreRW(read, write)
+	us := users.NewPostgresStoreRW(read, write)
+	ons := registry.NewOrgNamespacePostgresStoreRW(read, write)
 	for i := range 20 {
 		handle := fmt.Sprintf("signup%d", i)
 		var userErr, orgErr error
@@ -78,8 +78,8 @@ func TestHandleRaceSignupAndOrg(t *testing.T) {
 func TestHandleClaimFollowsRenameAndDelete(t *testing.T) {
 	ctx := context.Background()
 	read, write := dbtest.OpenRW(t)
-	us := users.NewSQLiteStoreRW(read, write)
-	ons := registry.NewOrgNamespaceSQLiteStoreRW(read, write)
+	us := users.NewPostgresStoreRW(read, write)
+	ons := registry.NewOrgNamespacePostgresStoreRW(read, write)
 	uid, err := ulid.New()
 	if err != nil {
 		t.Fatal(err)

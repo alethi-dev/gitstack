@@ -198,7 +198,7 @@ func TestSelfHostServesNoSiteFiles(t *testing.T) {
 	t.Parallel()
 	sqlDB := dbtest.Open(t)
 	sess := sessions.NewStore(nil)
-	s, err := New(&config.Config{RepoRoot: repocachetest.Root(t)}, "test-token", users.NewSQLiteStore(sqlDB), registry.NewSQLiteStore(sqlDB), sess, seedDevicesForUsers(t, nil, sqlDB), nil)
+	s, err := New(&config.Config{RepoRoot: repocachetest.Root(t)}, "test-token", users.NewPostgresStore(sqlDB), registry.NewPostgresStore(sqlDB), sess, seedDevicesForUsers(t, nil, sqlDB), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

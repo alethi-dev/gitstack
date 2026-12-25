@@ -9,19 +9,19 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 )
 
-// memberStore returns a fresh SQLite-backed OrgMemberStore seeded with the
+// memberStore returns a fresh database-backed OrgMemberStore seeded with the
 // "acme" org and its owner. The migrations enforce the role CHECK and the
 // org_namespaces FK, so exercising the real store keeps the guard tests
 // honest.
 func memberStore(t *testing.T) registry.OrgMemberStore {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	if err := registry.NewOrgNamespaceSQLiteStore(sqlDB).Add(context.Background(), registry.OrgNamespace{
+	if err := registry.NewOrgNamespacePostgresStore(sqlDB).Add(context.Background(), registry.OrgNamespace{
 		Handle: "acme", GitHubOwner: "acme", CreatedByULID: "owner1", CreatedAt: "2026-07-10T00:00:00Z",
 	}); err != nil {
 		t.Fatalf("add org: %v", err)
 	}
-	oms := registry.NewOrgMemberSQLiteStore(sqlDB)
+	oms := registry.NewOrgMemberPostgresStore(sqlDB)
 	if err := oms.SeedOwner(context.Background(), "acme", "owner1", "2026-07-10T00:00:00Z"); err != nil {
 		t.Fatalf("seed owner: %v", err)
 	}

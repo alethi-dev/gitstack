@@ -36,9 +36,9 @@ type creatorFixture struct {
 	t     *testing.T
 	ts    *httptest.Server
 	srv   *Server
-	users *users.SQLiteStore
-	repos *registry.SQLiteStore
-	orgs  *registry.OrgMemberSQLiteStore
+	users *users.PostgresStore
+	repos *registry.PostgresStore
+	orgs  *registry.OrgMemberPostgresStore
 	ints  *integrations.Store
 	// ids are the users' ULIDs by handle.
 	ids map[string]string
@@ -64,8 +64,8 @@ func newCreatorFixtureReading(t *testing.T, wrap func(users.Store) users.Store) 
 		}
 	}
 	sqlDB := dbtest.Open(t)
-	f := &creatorFixture{t: t, users: users.NewSQLiteStore(sqlDB), repos: registry.NewSQLiteStore(sqlDB),
-		orgs: registry.NewOrgMemberSQLiteStore(sqlDB), ints: integrations.NewStore(sqlDB, sqlDB, "server-secret"), ids: map[string]string{}}
+	f := &creatorFixture{t: t, users: users.NewPostgresStore(sqlDB), repos: registry.NewPostgresStore(sqlDB),
+		orgs: registry.NewOrgMemberPostgresStore(sqlDB), ints: integrations.NewStore(sqlDB, sqlDB, "server-secret"), ids: map[string]string{}}
 	for _, h := range []string{"tester", "alice", "carol", "root"} {
 		id, _ := ulid.New()
 		f.ids[h] = id
@@ -79,7 +79,7 @@ func newCreatorFixtureReading(t *testing.T, wrap func(users.Store) users.Store) 
 			t.Fatal(err)
 		}
 	}
-	ds := devices.NewSQLiteStore(sqlDB)
+	ds := devices.NewPostgresStore(sqlDB)
 	dev, _ := ulid.New()
 	if err := ds.Create(ctx, devices.Device{ULID: dev, UserULID: f.ids["tester"], Name: "d", TokenHash: auth.HashToken("test-token"), CreatedAt: "2026-11-22T00:00:00Z"}); err != nil {
 		t.Fatal(err)

@@ -40,9 +40,9 @@ func characterizeServer(t *testing.T) (*Server, reviewfixture.Repo, string) {
 	root := repocachetest.Root(t)
 	fx := reviewfixture.Build(t, root)
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	// The registry names the fixture repo to the git side by its id.
-	repos := registry.NewSQLiteStore(sqlDB)
+	repos := registry.NewPostgresStore(sqlDB)
 	if err := repos.Create(context.Background(), fx.Rec); err != nil {
 		t.Fatal(err)
 	}

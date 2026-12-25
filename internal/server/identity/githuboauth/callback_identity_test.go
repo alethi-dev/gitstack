@@ -17,7 +17,7 @@ import (
 func connectedNotSignIn(t *testing.T) (users.Store, *users.User) {
 	t.Helper()
 	ctx := context.Background()
-	us := users.NewSQLiteStore(dbtest.Open(t))
+	us := users.NewPostgresStore(dbtest.Open(t))
 	kit, err := us.Create(ctx, users.NewUser{Handle: "kit", Identity: users.Identity{
 		Method: users.MethodPasskey, Provider: "gitstack.example", Subject: "cred-kit"}})
 	if err != nil {
@@ -129,7 +129,7 @@ func (s *firstMiss) ByGitHubID(ctx context.Context, id int64) (*users.User, bool
 // taken signs in the account the other made, and gives its invite back.
 func TestCompleteSignupLosingTabSignsInTheWinner(t *testing.T) {
 	ctx := context.Background()
-	base := users.NewSQLiteStore(dbtest.Open(t))
+	base := users.NewPostgresStore(dbtest.Open(t))
 	gh := users.GitHubProfile{ID: 42, Login: "newbie"}
 	winner, err := base.Create(ctx, users.NewGitHubUser(gh, "newbie", ""))
 	if err != nil {

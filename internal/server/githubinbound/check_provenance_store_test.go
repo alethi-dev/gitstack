@@ -22,7 +22,7 @@ func TestUpsertCheckKeepsForkProvenance(t *testing.T) {
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
 	seedRepo(t, db.New(sqlDB))
-	s := githubinbound.NewSQLiteStore(sqlDB)
+	s := githubinbound.NewPostgresStore(sqlDB)
 	neutral := checks.NewStore(sqlDB)
 	run := func(sha string, id int64, fork bool, conclusion string) githubinbound.Check {
 		return githubinbound.Check{Namespace: "acme", Name: "site", CommitSHA: sha, CheckName: "build", GitHubID: id,

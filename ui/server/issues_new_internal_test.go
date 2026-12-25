@@ -19,8 +19,8 @@ func TestIssueTagChoicesOfferOrgMembers(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	sqlDB := dbtest.Open(t)
-	us := users.NewSQLiteStore(sqlDB)
-	members := registry.NewOrgMemberSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
+	members := registry.NewOrgMemberPostgresStore(sqlDB)
 	id := map[string]string{}
 	for _, h := range []string{"owner", "collab", "member", "reader", "outsider"} {
 		id[h], _ = ulid.New()
@@ -28,7 +28,7 @@ func TestIssueTagChoicesOfferOrgMembers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := registry.NewOrgNamespaceSQLiteStore(sqlDB).Add(ctx, registry.OrgNamespace{Handle: "acme", GitHubOwner: "acme", CreatedByULID: id["owner"], CreatedAt: "t"}); err != nil {
+	if err := registry.NewOrgNamespacePostgresStore(sqlDB).Add(ctx, registry.OrgNamespace{Handle: "acme", GitHubOwner: "acme", CreatedByULID: id["owner"], CreatedAt: "t"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := members.Upsert(ctx, registry.OrgMember{OrgHandle: "acme", UserULID: id["member"], Role: registry.OrgRoleMember, CreatedAt: "t"}); err != nil {

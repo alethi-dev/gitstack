@@ -19,7 +19,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
 )
 
-// newAdminStateServer builds a sqlite-backed server with the admin state DB
+// newAdminStateServer builds a database-backed server with the admin state DB
 // wired, seeded with admin "root" + non-admin "bob" and one repo (root/acme)
 // owned by root, including a bare git repo on disk so RepoDetail can read it.
 func newAdminStateServer(t *testing.T) *httptest.Server {
@@ -47,14 +47,14 @@ func newAdminStateSrv(t *testing.T) (*Server, string) {
 
 	admin := adminUser()
 	bob := bobUser()
-	us := users.NewSQLiteStore(sqlDB)
+	us := users.NewPostgresStore(sqlDB)
 	for _, u := range []users.User{admin, bob} {
 		if err := us.Add(context.Background(), u); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	rps := registry.NewSQLiteStore(sqlDB)
+	rps := registry.NewPostgresStore(sqlDB)
 	if err := rps.Create(context.Background(), registry.Repo{
 		ID:        repotest.ID("acme", "api"),
 		Namespace: "acme", Name: "api", OwnerULID: admin.ULID,

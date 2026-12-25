@@ -12,13 +12,13 @@ import (
 // newOrgMemberTestStore returns a member store plus an org namespace store on
 // the same DB. org_members.org_handle has a foreign key onto org_namespaces,
 // so tests must create the org row before inserting members.
-func newOrgMemberTestStore(t *testing.T) (*OrgMemberSQLiteStore, *OrgNamespaceSQLiteStore) {
+func newOrgMemberTestStore(t *testing.T) (*OrgMemberPostgresStore, *OrgNamespacePostgresStore) {
 	t.Helper()
 	sqlDB := dbtest.Open(t)
-	return NewOrgMemberSQLiteStore(sqlDB), NewOrgNamespaceSQLiteStore(sqlDB)
+	return NewOrgMemberPostgresStore(sqlDB), NewOrgNamespacePostgresStore(sqlDB)
 }
 
-func mustAddOrg(t *testing.T, ons *OrgNamespaceSQLiteStore, handle string) {
+func mustAddOrg(t *testing.T, ons *OrgNamespacePostgresStore, handle string) {
 	t.Helper()
 	if err := ons.Add(context.Background(), OrgNamespace{Handle: handle, GitHubOwner: handle, CreatedByULID: "creator"}); err != nil {
 		t.Fatalf("add org %q: %v", handle, err)
@@ -202,7 +202,7 @@ func TestOrgMemberStore_Remove(t *testing.T) {
 func TestOrgMemberStore_RemoveHandsOffOrgRepos(t *testing.T) {
 	for _, guarded := range []bool{true, false} {
 		sqlDB := dbtest.Open(t)
-		oms, ons, repos := NewOrgMemberSQLiteStore(sqlDB), NewOrgNamespaceSQLiteStore(sqlDB), NewSQLiteStore(sqlDB)
+		oms, ons, repos := NewOrgMemberPostgresStore(sqlDB), NewOrgNamespacePostgresStore(sqlDB), NewPostgresStore(sqlDB)
 		mustAddOrg(t, ons, "acme")
 		for _, m := range []OrgMember{
 			{OrgHandle: "acme", UserULID: "olivia", Role: OrgRoleOwner, CreatedAt: "2026-01-01T00:00:00Z"},
@@ -243,7 +243,7 @@ func TestOrgMemberStore_RemoveHandsOffOrgRepos(t *testing.T) {
 // recorded owner rather than losing it.
 func TestOrgMemberStore_RemoveKeepsOwnerWithNoOneToHandTo(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	oms, ons, repos := NewOrgMemberSQLiteStore(sqlDB), NewOrgNamespaceSQLiteStore(sqlDB), NewSQLiteStore(sqlDB)
+	oms, ons, repos := NewOrgMemberPostgresStore(sqlDB), NewOrgNamespacePostgresStore(sqlDB), NewPostgresStore(sqlDB)
 	mustAddOrg(t, ons, "acme")
 	if err := oms.Upsert(context.Background(), OrgMember{OrgHandle: "acme", UserULID: "sam", Role: OrgRoleOwner}); err != nil {
 		t.Fatal(err)
@@ -306,12 +306,12 @@ func TestOrgMemberStore_ListByOrgAndHandlesFor(t *testing.T) {
 // returns an error: a swallowed-to-0 read failure is billing-authoritative
 // input for seat sync and must not be mistaken for a genuinely empty
 // org. Same injection recipe as registry's
-// TestSQLiteListByNamespaceSurfacesReadErrors: close the DB out from under
+// TestListByNamespaceSurfacesReadErrors: close the DB out from under
 // the store.
 func TestOrgMemberStore_CountByOrgSurfacesReadErrors(t *testing.T) {
 	sqlDB := dbtest.Open(t)
-	oms := NewOrgMemberSQLiteStore(sqlDB)
-	ons := NewOrgNamespaceSQLiteStore(sqlDB)
+	oms := NewOrgMemberPostgresStore(sqlDB)
+	ons := NewOrgNamespacePostgresStore(sqlDB)
 	mustAddOrg(t, ons, "acme")
 	if err := sqlDB.Close(); err != nil {
 		t.Fatal(err)
