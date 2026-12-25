@@ -659,7 +659,7 @@ func (s *Server) admitInboundFetch(ctx context.Context, ns, name, what string) e
 		log.WarnContext(ctx, what+": fetch skipped, repository at its size cap",
 			"repo", ns+"/"+name, "plan_cap", over.plan,
 			"limit", over.limit, "used", over.used)
-		return fmt.Errorf("repository %s/%s: %s", ns, name, repoOverCapAPIMsg(s, over))
+		return fmt.Errorf("repository %s/%s: %s", ns, name, repoOverCapAPIMsg(over))
 	}
 	// Low-disk read-only mode: the fetch writes objects, so it
 	// must not run while the volume is below its free-space low-water

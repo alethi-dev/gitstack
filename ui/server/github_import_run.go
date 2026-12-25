@@ -157,7 +157,7 @@ func (s *Server) handleImportReview(w http.ResponseWriter, r *http.Request) {
 	// Everything but GitHub's branch rules is local and renders now; the
 	// Landing cells load from importReviewLandingPath once the page is up.
 	plan := planImport(res.listing, selected)
-	d := buildImportReview(plan, nil, viewer)
+	d := buildImportReview(plan, nil)
 	if d.Pending {
 		d.LandingURL = importReviewLandingPath + importSelectionQuery(selected)
 	}
@@ -213,7 +213,7 @@ func (s *Server) handleImportReviewLanding(w http.ResponseWriter, r *http.Reques
 	res := s.importListing(r.Context(), viewer, false)
 	selected := importSelection(r.URL.Query())
 	plan := planImport(res.listing, selected)
-	d := buildImportReview(plan, s.importLandingChecks(r.Context(), plan), viewer)
+	d := buildImportReview(plan, s.importLandingChecks(r.Context(), plan))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = views.ImportLandingFragment(d, importReviewRail(res, selected, d.Warnings, false)).Render(r.Context(), w)
 }
@@ -427,7 +427,7 @@ func importLeftReason(why string) string {
 // buildImportReview lays the plan out as the Review step: a callout per
 // org the import creates, a preflight table per destination, and the
 // "Left out" lines.
-func buildImportReview(p importPlan, landing map[string]importLanding, viewer *users.User) views.ImportReviewData {
+func buildImportReview(p importPlan, landing map[string]importLanding) views.ImportReviewData {
 	d := views.ImportReviewData{}
 	left := map[string][]string{}
 	var leftOrder []string

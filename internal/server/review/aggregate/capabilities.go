@@ -300,7 +300,7 @@ func computeCapabilities(
 	// does, with the landing policy read from the base branch.
 	var approval approvalFunc
 	if hasRepo {
-		policyFile := reviewPolicyFile(deps, rec)
+		policyFile := reviewPolicyFile(deps)
 		approver := reviewpolicy.AgentApproverOf(callerUser, caller.Agent)
 		if canWrite && statusOpen && callerIsOwner {
 			script := scriptFuncsOf(ctx, deps, policyFile, rev).Script
@@ -718,7 +718,7 @@ func touchesOrAssume(deps Deps, rev *store.Review) bool {
 // reviewPolicyFile is the landing policy on rec's base branch, as the
 // snapshot GetReview built from read it; the default policy when there is
 // none.
-func reviewPolicyFile(deps Deps, rec *registry.Repo) reviewpolicy.File {
+func reviewPolicyFile(deps Deps) reviewpolicy.File {
 	if deps.landingPolicy != nil {
 		return *deps.landingPolicy
 	}

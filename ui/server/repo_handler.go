@@ -125,7 +125,7 @@ func (s *Server) handleRepoHome(w http.ResponseWriter, r *http.Request) {
 	}
 	endSpan()
 	pctx, endSpan = tracing.Start(ctx, "repohome.checks")
-	s.applyRepoHomeStackChecks(pctx, rec, ns, name, data.BranchGroups)
+	s.applyRepoHomeStackChecks(pctx, ns, name, data.BranchGroups)
 	data.BranchChecks = s.repoHomeBranchChecks(pctx, rec, data.PrimaryCommit.SHA, r.URL.Query().Get(branchChecksOpen) == "open")
 	data.PolicyBroken = s.repoHomePolicyBroken(pctx, rec)
 	// The ref bar shows the base branch at the commit whose push(p) failed:
@@ -187,7 +187,7 @@ func (s *Server) handleRepoHome(w http.ResponseWriter, r *http.Request) {
 // applyRepoHomeStackChecks colors each stack's top review with its CI state
 // (applyStackTopChecks), from every integration's reports. Best-effort: a read failure leaves the
 // stacks uncolored.
-func (s *Server) applyRepoHomeStackChecks(ctx context.Context, rec *registry.Repo, ns, name string, groups []views.RepoHomeBranchGroup) {
+func (s *Server) applyRepoHomeStackChecks(ctx context.Context, ns, name string, groups []views.RepoHomeBranchGroup) {
 	if s.opts.Checks == nil {
 		return
 	}

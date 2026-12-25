@@ -73,7 +73,7 @@ func (s *Server) handleRepoPull(w http.ResponseWriter, r *http.Request) {
 	// the push seam where the pushing identity is the thing being exempted.
 	if _, over := s.receivePackCap(r.Context(), repoRec.Namespace, repoRec.Name, false); over != nil {
 		writeErr(w, http.StatusRequestEntityTooLarge, "repo_too_large",
-			repoOverCapAPIMsg(s, over))
+			repoOverCapAPIMsg(over))
 		return
 	}
 

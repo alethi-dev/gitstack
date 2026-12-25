@@ -94,10 +94,7 @@ func Amend(ctx context.Context, opts Opts) (*Result, error) {
 }
 
 func runOp(ctx context.Context, opts Opts, amend bool) (*Result, error) {
-	attached, branchName, err := headBranch(ctx, opts.Workdir)
-	if err != nil {
-		return nil, err
-	}
+	attached, branchName := headBranch(ctx, opts.Workdir)
 	headSHA, err := gitOut(ctx, opts.Workdir, "rev-parse", "HEAD")
 	unborn := false
 	if err != nil {
@@ -740,12 +737,14 @@ func abortCommand(st *gsstate.State) string {
 
 // --- git plumbing -----------------------------------------------------------
 
-func headBranch(ctx context.Context, workdir string) (attached bool, branch string, err error) {
+// headBranch is the branch HEAD is on; attached is false when it is
+// detached.
+func headBranch(ctx context.Context, workdir string) (attached bool, branch string) {
 	out, err := exec.CommandContext(ctx, "git", "-C", workdir, "symbolic-ref", "--quiet", "--short", "HEAD").Output()
 	if err != nil {
-		return false, "", nil
+		return false, ""
 	}
-	return true, strings.TrimSpace(string(out)), nil
+	return true, strings.TrimSpace(string(out))
 }
 
 func commitTree(ctx context.Context, workdir, tree, parent, msg string, author *Author) (string, error) {

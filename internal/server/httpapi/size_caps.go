@@ -263,7 +263,7 @@ func (s *Server) receivePackCap(ctx context.Context, ns, name string, adminBypas
 // repoOverCapAPIMsg is the JSON-API phrasing of the over-cap refusal, for
 // the explicit repair pull. Same facts as the transport's plain-text body,
 // one sentence: which cap, the measured size, and the remedy.
-func repoOverCapAPIMsg(s *Server, over *overRepoCap) string {
+func repoOverCapAPIMsg(over *overRepoCap) string {
 	if over == nil {
 		return "this repository is at its size limit"
 	}

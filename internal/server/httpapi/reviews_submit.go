@@ -100,7 +100,7 @@ func (s *Server) handleReviewsSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if submitIncludesLGTM(req) {
-		if refused, err := s.lgtmNeedsOwner(ctx, repoRec, *rev, ctxUser(r), authorULID); err != nil {
+		if refused, err := s.lgtmNeedsOwner(ctx, repoRec, *rev, ctxUser(r)); err != nil {
 			writeInternalErr(r.Context(), w, "owners_file_check", err)
 			return
 		} else if refused {
@@ -382,7 +382,7 @@ const (
 // as the caller loaded it; a push can land a patchset in between, as it
 // always could (AppendOps takes no repo lock, so no check here can close
 // that window).
-func (s *Server) lgtmNeedsOwner(ctx context.Context, repoRec *registry.Repo, rev store.Review, caller *users.User, authorULID string) (bool, error) {
+func (s *Server) lgtmNeedsOwner(ctx context.Context, repoRec *registry.Repo, rev store.Review, caller *users.User) (bool, error) {
 	touchesOwners, err := s.reviewWrites.TouchesConfig(ctx, repoID(repoRec), rev)
 	if err != nil || !touchesOwners {
 		return false, err

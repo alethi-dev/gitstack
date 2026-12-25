@@ -207,7 +207,7 @@ func (s *Server) landThroughEngine(w http.ResponseWriter, r *http.Request, a lan
 		return
 	}
 	analyticsULID, _ := AuthorULID(r.Context())
-	s.afterLand(r.Context(), repoRec, branch, res, s.issueActor(r), analyticsULID)
+	s.afterLand(repoRec, branch, res, s.issueActor(r), analyticsULID)
 	resp := landResponse(res)
 	// Additive field: older gs clients ignore it and print the default branch.
 	resp["base_branch"] = res.BaseBranch
@@ -245,7 +245,7 @@ func recoverLogged(ctx context.Context, what string) {
 // contribution chart counts, and the review_landed analytics event
 // (skipped for an empty analyticsULID, i.e. automerge). actor is who the
 // closes record as completing the stack.
-func (s *Server) afterLand(ctx context.Context, repoRec *registry.Repo, branch string, res gitserver.LandResult, actor connect.Actor, analyticsULID string) {
+func (s *Server) afterLand(repoRec *registry.Repo, branch string, res gitserver.LandResult, actor connect.Actor, analyticsULID string) {
 	repoQual := repoQualFromRec(repoRec.Namespace, repoRec.Name)
 	// The contribution chart credits each landed review's author, not the
 	// lander: one land operation is one stack per author.

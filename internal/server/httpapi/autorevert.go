@@ -574,7 +574,7 @@ func (a autorevertReverter) LandRevert(ctx context.Context, rec *registry.Repo, 
 		return res, err
 	}
 	if len(res.Landed) > 0 {
-		a.s.afterLand(ctx, rec, branch, res, autorevertActor, "")
+		a.s.afterLand(rec, branch, res, autorevertActor, "")
 	}
 	return res, nil
 }

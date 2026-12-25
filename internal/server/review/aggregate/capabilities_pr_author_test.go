@@ -55,7 +55,7 @@ func TestCapabilitiesPRAuthorLGTMDoesNotCount(t *testing.T) {
 	}
 
 	rec, _ := deps.Repos.Get(context.Background(), "tester", "demo")
-	if st := reviewApproval(context.Background(), deps, rec, reviewPolicyFile(deps, rec), rev, activeLGTMs("U_REVIEWER")); st.Approved() || st.LGTMs != 0 {
+	if st := reviewApproval(context.Background(), deps, rec, reviewPolicyFile(deps), rev, activeLGTMs("U_REVIEWER")); st.Approved() || st.LGTMs != 0 {
 		t.Errorf("approval verdict = %+v; want not approved, 0 LGTMs", st)
 	}
 

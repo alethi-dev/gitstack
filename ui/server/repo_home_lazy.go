@@ -57,7 +57,7 @@ func (s *Server) handleRepoStackCards(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	groups = keepStackBranches(groups, r.URL.Query()["b"])
-	s.applyRepoHomeStackChecks(r.Context(), src.rec, src.ns, src.name, groups)
+	s.applyRepoHomeStackChecks(r.Context(), src.ns, src.name, groups)
 	for i := range groups {
 		groups[i] = s.withStackPRURL(r.Context(), src.ns, src.name, groups[i])
 	}

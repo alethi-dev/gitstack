@@ -137,6 +137,6 @@ func (s *Server) evaluateAutomerge(ctx context.Context, ns, name, branch string)
 	if len(res.Landed) == 0 {
 		return
 	}
-	s.afterLand(ctx, repoRec, branch, res, automergeActor, "")
+	s.afterLand(repoRec, branch, res, automergeActor, "")
 	log.InfoContext(ctx, "automerge: landed stack", "repo", repoQual, "branch", branch)
 }

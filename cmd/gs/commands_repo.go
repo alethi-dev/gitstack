@@ -235,7 +235,7 @@ func repoCreateAction(ctx context.Context, c *cli.Command) error {
 			Name:        name,
 			GitHubOwner: c.String("github-owner"),
 			Visibility:  visibility,
-			FirstReview: int(c.Int("first-review")),
+			FirstReview: c.Int("first-review"),
 		})
 		cloneURL = res.CloneURL
 		printServerWarnings(os.Stderr, res.Warnings)
@@ -245,7 +245,7 @@ func repoCreateAction(ctx context.Context, c *cli.Command) error {
 			Name:        name,
 			Seed:        c.Bool("seed"),
 			Visibility:  visibility,
-			FirstReview: int(c.Int("first-review")),
+			FirstReview: c.Int("first-review"),
 		})
 	}
 	if err != nil {

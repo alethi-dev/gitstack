@@ -69,25 +69,25 @@ func okf(c *cli.Command, format string, args ...any) {
 
 func setAdminCommand() *cli.Command {
 	return &cli.Command{Name: "set-admin", Usage: "Grant site admin", ArgsUsage: "<handle>", Action: func(ctx context.Context, c *cli.Command) error {
-		return patchUserAction(ctx, c, ptrBool(true), nil, nil, "granted admin to")
+		return patchUserAction(ctx, c, ptrBool(true), nil, "granted admin to")
 	}}
 }
 
 func unsetAdminCommand() *cli.Command {
 	return &cli.Command{Name: "unset-admin", Usage: "Revoke site admin", ArgsUsage: "<handle>", Action: func(ctx context.Context, c *cli.Command) error {
-		return patchUserAction(ctx, c, ptrBool(false), nil, nil, "revoked admin from")
+		return patchUserAction(ctx, c, ptrBool(false), nil, "revoked admin from")
 	}}
 }
 
 func disableUserCommand() *cli.Command {
 	return &cli.Command{Name: "disable", Usage: "Block login and revoke active credentials", ArgsUsage: "<handle>", Action: func(ctx context.Context, c *cli.Command) error {
-		return patchUserAction(ctx, c, nil, ptrBool(true), nil, "disabled")
+		return patchUserAction(ctx, c, nil, ptrBool(true), "disabled")
 	}}
 }
 
 func enableUserCommand() *cli.Command {
 	return &cli.Command{Name: "enable", Usage: "Re-enable a disabled user", ArgsUsage: "<handle>", Action: func(ctx context.Context, c *cli.Command) error {
-		return patchUserAction(ctx, c, nil, ptrBool(false), nil, "enabled")
+		return patchUserAction(ctx, c, nil, ptrBool(false), "enabled")
 	}}
 }
 
@@ -122,7 +122,7 @@ func setInviteQuotaCommand() *cli.Command {
 	}
 }
 
-func patchUserAction(ctx context.Context, c *cli.Command, isAdmin, disabled *bool, inviteQuota *int, verb string) error {
+func patchUserAction(ctx context.Context, c *cli.Command, isAdmin, disabled *bool, verb string) error {
 	handle, err := userArg(c)
 	if err != nil {
 		return err
@@ -131,7 +131,7 @@ func patchUserAction(ctx context.Context, c *cli.Command, isAdmin, disabled *boo
 	if err != nil {
 		return err
 	}
-	if err := cl.PatchUser(ctx, handle, isAdmin, disabled, inviteQuota); err != nil {
+	if err := cl.PatchUser(ctx, handle, isAdmin, disabled, nil); err != nil {
 		return err
 	}
 	okf(c, "%s %s", verb, handle)

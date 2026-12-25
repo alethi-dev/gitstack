@@ -156,7 +156,7 @@ func (s *Server) lgtmLatest(ctx context.Context, repoRec *registry.Repo, caller 
 	} else if refusal != nil {
 		return refusal
 	}
-	if refused, err := s.lgtmNeedsOwner(ctx, repoRec, rev, caller, authorULID); err != nil {
+	if refused, err := s.lgtmNeedsOwner(ctx, repoRec, rev, caller); err != nil {
 		return err
 	} else if refused {
 		return &apiRefusal{403, codeOwnersApprovalRequired, msgOwnersApprovalRequired}

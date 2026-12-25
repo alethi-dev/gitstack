@@ -395,7 +395,7 @@ func pendingBaseErr(err error, pending string) error {
 // resolveCreateRange resolves the positional range argument for gs review create.
 func resolveCreateRange(ctx context.Context, wd string, c *cli.Command) (string, error) {
 	expr := c.Args().First()
-	return rangeparse.Resolve(ctx, wd, expr, int(c.Int("last")))
+	return rangeparse.Resolve(ctx, wd, expr, c.Int("last"))
 }
 
 // translateCreateRangeErr rewrites the bare "uncovered region is empty" sentinel
@@ -1057,7 +1057,7 @@ func reviewDiffAction(ctx context.Context, c *cli.Command) error {
 		Workdir:  wd,
 		Diff:     true,
 		ReviewID: id,
-		Patchset: int(c.Int("patchset")),
+		Patchset: c.Int("patchset"),
 	})
 }
 
@@ -1209,7 +1209,7 @@ func reviewCommentAction(ctx context.Context, c *cli.Command) error {
 		Comment:      true,
 		ReviewID:     id,
 		Message:      body,
-		Patchset:     int(c.Int("patchset")),
+		Patchset:     c.Int("patchset"),
 		AnchorFile:   c.String("file"),
 		AnchorLine:   c.String("line"),
 		AnchorCommit: c.String("commit"),
@@ -1241,7 +1241,7 @@ func reviewCommentsAction(ctx context.Context, c *cli.Command) error {
 		Workdir:    wd,
 		Comments:   true,
 		ReviewID:   id,
-		Patchset:   int(c.Int("patchset")),
+		Patchset:   c.Int("patchset"),
 		Filter:     c.String("filter"),
 		Unresolved: c.Bool("unresolved"),
 	})
@@ -1270,7 +1270,7 @@ func reviewLGTMAction(ctx context.Context, c *cli.Command) error {
 		LGTM:     true,
 		Stack:    c.Bool("stack"),
 		ReviewID: id,
-		Patchset: int(c.Int("patchset")),
+		Patchset: c.Int("patchset"),
 	})
 }
 
@@ -1296,7 +1296,7 @@ func reviewNoLGTMAction(ctx context.Context, c *cli.Command) error {
 		Workdir:  wd,
 		NoLGTM:   true,
 		ReviewID: id,
-		Patchset: int(c.Int("patchset")),
+		Patchset: c.Int("patchset"),
 	})
 }
 

@@ -749,7 +749,7 @@ func reviewBaseOptionAge(data ReviewPageData, opt ReviewBaseOption) string {
 }
 
 // reviewBaseOptionHint explains each compare base in plain language.
-func reviewBaseOptionHint(data ReviewPageData, opt ReviewBaseOption) string {
+func reviewBaseOptionHint(opt ReviewBaseOption) string {
 	switch {
 	case isPatchsetBaseKey(opt.Key):
 		if num := reviewBaseOptionPatchset(opt); num > 1 {

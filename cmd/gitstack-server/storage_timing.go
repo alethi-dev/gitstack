@@ -57,7 +57,7 @@ func timeReadsCommand() *cli.Command {
 			if err != nil {
 				return err
 			}
-			return timeReads(ctx, objs, int(c.Int("rounds")), int(c.Int("parts")), os.Stdout)
+			return timeReads(ctx, objs, c.Int("rounds"), c.Int("parts"), os.Stdout)
 		},
 	}
 }

@@ -202,7 +202,7 @@ func seedRepo(ctx context.Context, d Deps, spec *repoSpec) error {
 		for ri, rv := range st.Reviews {
 			id := res.ReviewIDs[si][ri]
 			tip := res.Commits[plan.commits[si][ri]]
-			if err := converse(ctx, d.Reviews, repoID, id, tip, st.Author, rv); err != nil {
+			if err := converse(ctx, d.Reviews, repoID, id, tip, rv); err != nil {
 				return fmt.Errorf("%s conversation: %w", id, err)
 			}
 		}
@@ -570,8 +570,8 @@ const seedTime = "2026-07-20T16:00:00Z"
 
 // converse writes rv's conversation on review id (tip is its patchset-1
 // tip): the threads with their replies and resolves, then the LGTMs, each
-// at its own time. author is the stack's author.
-func converse(ctx context.Context, git gitserver.Reviews, repo gitserver.RepoID, id, tip string, author person, rv reviewSpec) error {
+// at its own time.
+func converse(ctx context.Context, git gitserver.Reviews, repo gitserver.RepoID, id, tip string, rv reviewSpec) error {
 	for _, th := range rv.Threads {
 		anchor := map[string]any{"kind": "change"}
 		if th.File != "" {

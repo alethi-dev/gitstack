@@ -101,8 +101,7 @@ func Switch(ctx context.Context, workdir, branch string, opts SwitchOpts) error 
 }
 
 func detachAt(ctx context.Context, workdir, target string) error {
-	branch, err := currentBranch(ctx, workdir)
-	if err == nil && branch != "" {
+	if branch := currentBranch(ctx, workdir); branch != "" {
 		if err := manifest.SaveLastBranch(workdir, branch); err != nil {
 			return fmt.Errorf("save last-branch: %w", err)
 		}
@@ -155,8 +154,7 @@ func checkoutBranch(ctx context.Context, workdir, branch string) error {
 }
 
 func maybeCarryMainCommits(ctx context.Context, workdir, targetBranch string) error {
-	current, err := currentBranch(ctx, workdir)
-	if err != nil || current != "main" || targetBranch == "main" {
+	if currentBranch(ctx, workdir) != "main" || targetBranch == "main" {
 		return nil
 	}
 	head, err := revParse(ctx, workdir, "HEAD")
@@ -329,12 +327,13 @@ func validBranchName(ctx context.Context, workdir, branch string) bool {
 	return exec.CommandContext(ctx, "git", "-C", workdir, "check-ref-format", "--branch", branch).Run() == nil
 }
 
-func currentBranch(ctx context.Context, workdir string) (string, error) {
+// currentBranch is the branch HEAD is on, "" when it is detached.
+func currentBranch(ctx context.Context, workdir string) string {
 	out, err := exec.CommandContext(ctx, "git", "-C", workdir, "symbolic-ref", "--quiet", "--short", "HEAD").Output()
 	if err != nil {
-		return "", nil // detached
+		return ""
 	}
-	return strings.TrimSpace(string(out)), nil
+	return strings.TrimSpace(string(out))
 }
 
 func isReviewExpr(s string) bool {

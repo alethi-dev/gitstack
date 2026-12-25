@@ -209,7 +209,7 @@ templ reviewBaseOptionLink(data ReviewPageData, opt ReviewBaseOption) {
 			if age := reviewBaseOptionAge(data, opt); age != "" {
 				<span class="dim">· { age }</span>
 			}
-			<small>{ reviewBaseOptionHint(data, opt) }</small>
+			<small>{ reviewBaseOptionHint(opt) }</small>
 		</span>
 	</a>
 }

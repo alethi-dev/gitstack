@@ -244,7 +244,7 @@ func captures(langID string, src, query []byte) ([]rawCapture, error) {
 		return nil, err
 	}
 	defer func() { _, _ = in.call("ts_query_cursor_delete", cursor) }()
-	if _, err := in.call("ts_query_cursor_exec", cursor, q, uint64(rootPtr)); err != nil {
+	if _, err := in.call("ts_query_cursor_exec", cursor, q, rootPtr); err != nil {
 		return nil, err
 	}
 

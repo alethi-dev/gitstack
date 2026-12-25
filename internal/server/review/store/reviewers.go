@@ -123,8 +123,8 @@ func (r *Review) HasReviewer(key string, spellings ...string) bool {
 
 // addReviewer requests key on r, noting when; it reports whether r
 // changed.
-func (r *Review) addReviewer(key string, spellings []string, at time.Time) bool {
-	if r.HasReviewer(key, spellings...) {
+func (r *Review) addReviewer(key string, at time.Time) bool {
+	if r.HasReviewer(key) {
 		return false
 	}
 	if IsGroupKey(key) {
@@ -142,7 +142,7 @@ func (r *Review) addReviewer(key string, spellings []string, at time.Time) bool 
 // removeReviewer drops key, and every other spelling of the same person,
 // from r; it reports whether r changed.
 func (r *Review) removeReviewer(key string, spellings []string) bool {
-	changed := false
+	var changed bool
 	if IsGroupKey(key) {
 		n := len(r.ReviewerGroups)
 		r.ReviewerGroups = slices.DeleteFunc(r.ReviewerGroups, func(g string) bool { return g == key })
@@ -320,7 +320,7 @@ func EditReviewers(ctx context.Context, w Writer, stack []Record, e ReviewerEdit
 					skip(r, key, SkipOverride)
 					continue
 				}
-				changed[i] = r.addReviewer(key, nil, now) || changed[i]
+				changed[i] = r.addReviewer(key, now) || changed[i]
 			}
 		}
 		for _, key := range e.Remove {
@@ -359,7 +359,7 @@ func EditReviewers(ctx context.Context, w Writer, stack []Record, e ReviewerEdit
 			case !slices.Contains(inList, key):
 				c = self.setOverride(key, OverrideAdd)
 			}
-			c = self.addReviewer(key, nil, now) || c
+			c = self.addReviewer(key, now) || c
 			changed[at] = c || changed[at]
 		}
 		for _, key := range e.Remove {
@@ -393,7 +393,7 @@ func EditReviewers(ctx context.Context, w Writer, stack []Record, e ReviewerEdit
 				}
 			case OverrideRemove:
 				if slices.Contains(inList, key) {
-					self.addReviewer(key, nil, now)
+					self.addReviewer(key, now)
 				}
 			}
 			self.setOverride(key, "")
@@ -427,7 +427,7 @@ func SeedReviewers(ctx context.Context, rd Reader, rev *Review) error {
 	}
 	now := time.Now()
 	for _, r := range list {
-		rev.addReviewer(r.Key, nil, now)
+		rev.addReviewer(r.Key, now)
 	}
 	return nil
 }

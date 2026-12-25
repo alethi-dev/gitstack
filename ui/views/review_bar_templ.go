@@ -802,9 +802,9 @@ func reviewBaseOptionLink(data ReviewPageData, opt ReviewBaseOption) templ.Compo
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var37 string
-		templ_7745c5c3_Var37, templ_7745c5c3_Err = templ.JoinStringErrs(reviewBaseOptionHint(data, opt))
+		templ_7745c5c3_Var37, templ_7745c5c3_Err = templ.JoinStringErrs(reviewBaseOptionHint(opt))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `ui/views/review_bar.templ`, Line: 212, Col: 43}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `ui/views/review_bar.templ`, Line: 212, Col: 37}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var37))
 		if templ_7745c5c3_Err != nil {

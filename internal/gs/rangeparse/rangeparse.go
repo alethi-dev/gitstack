@@ -188,8 +188,8 @@ func uncoveredBase(ctx context.Context, wd string) (string, error) {
 	}
 
 	// No reviews — use merge-base with the default branch.
-	defaultBranch, err := inferDefaultBranch(ctx, wd)
-	if err != nil || defaultBranch == "" {
+	defaultBranch := inferDefaultBranch(ctx, wd)
+	if defaultBranch == "" {
 		return "", ErrUncoveredBaseUnknown
 	}
 
@@ -252,8 +252,8 @@ func resolveCommitNum(ctx context.Context, wd string, n int) (string, error) {
 // what internal/stack.CollectCommits uses so c<n> numbering is consistent
 // between the resolver and the renderer.
 func branchBase(ctx context.Context, wd string) (string, error) {
-	defaultBranch, err := inferDefaultBranch(ctx, wd)
-	if err != nil || defaultBranch == "" {
+	defaultBranch := inferDefaultBranch(ctx, wd)
+	if defaultBranch == "" {
 		return "", ErrUncoveredBaseUnknown
 	}
 	mb, err := gitOut(ctx, wd, "merge-base", "HEAD", defaultBranch)
@@ -267,16 +267,16 @@ func branchBase(ctx context.Context, wd string) (string, error) {
 // the stack's base branch (the remote's default branch unless the stack
 // lands into another one; see internal/gs/stackbase) as its remote-tracking
 // ref origin/<base>. Returns "" when that ref does not resolve.
-func inferDefaultBranch(ctx context.Context, wd string) (string, error) {
+func inferDefaultBranch(ctx context.Context, wd string) string {
 	branch, _ := gitOut(ctx, wd, "symbolic-ref", "--quiet", "--short", "HEAD")
 	if branch == "" {
 		branch, _ = manifest.LoadLastBranch(wd)
 	}
 	candidate := "origin/" + stackbase.Resolve(ctx, wd, "origin", branch)
 	if _, err := gitOut(ctx, wd, "rev-parse", "--verify", "--quiet", candidate+"^{commit}"); err != nil {
-		return "", nil
+		return ""
 	}
-	return candidate, nil
+	return candidate
 }
 
 // revListCount returns the number of commits in from..to.

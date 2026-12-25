@@ -203,7 +203,7 @@ func repoSearchAction(ctx context.Context, c *cli.Command) error {
 		WholeWord:     c.Bool("word"),
 		Regex:         c.Bool("regex"),
 		Paths:         c.StringSlice("path"),
-		Limit:         int(c.Int("limit")),
+		Limit:         c.Int("limit"),
 	})
 	if err != nil {
 		return err
@@ -220,7 +220,7 @@ func repoSymbolsAction(ctx context.Context, c *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	res, err := client.Symbols(ctx, args[0], c.String("rev"), int(c.Int("limit")))
+	res, err := client.Symbols(ctx, args[0], c.String("rev"), c.Int("limit"))
 	if err != nil {
 		return err
 	}
@@ -240,7 +240,7 @@ func repoRefsAction(ctx context.Context, c *cli.Command) error {
 		return fmt.Errorf("--line needs --from, the file the line is in")
 	}
 	res, err := client.References(ctx, reporead.RefsOptions{
-		Name: args[0], Rev: c.String("rev"), From: c.String("from"), Line: int(c.Int("line")),
+		Name: args[0], Rev: c.String("rev"), From: c.String("from"), Line: c.Int("line"),
 	})
 	if err != nil {
 		return err
@@ -265,7 +265,7 @@ func repoLogAction(ctx context.Context, c *cli.Command) error {
 	if len(args) > 1 {
 		path = strings.Trim(args[1], "/")
 	}
-	l, err := client.Log(ctx, rev, path, int(c.Int("limit")))
+	l, err := client.Log(ctx, rev, path, c.Int("limit"))
 	if err != nil {
 		return err
 	}

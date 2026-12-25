@@ -455,7 +455,8 @@ func (r *Receiver) Process(ctx context.Context, event string, body []byte) (int,
 			return 400, err
 		}
 		if strings.HasPrefix(ev.Ref, "refs/tags/") {
-			return r.applyTagPush(ctx, ev, inst), nil
+			r.applyTagPush(ctx, ev, inst)
+			return 200, nil
 		}
 		if !strings.HasPrefix(ev.Ref, "refs/heads/") || r.ownEcho(ctx, ev, inst) {
 			return 200, nil
@@ -474,7 +475,8 @@ func (r *Receiver) Process(ctx context.Context, event string, body []byte) (int,
 			return 200, nil
 		}
 		if ev.Deleted || ev.After == zeroSHA {
-			return r.applyBranchDelete(ctx, ev, inst), nil
+			r.applyBranchDelete(ctx, ev, inst)
+			return 200, nil
 		}
 		if ev.After == "" {
 			return 200, nil
@@ -544,40 +546,38 @@ func (r *Receiver) Process(ctx context.Context, event string, body []byte) (int,
 
 // applyBranchDelete hands a branch deletion to the branch-delete hook. It is
 // dropped when no hook is wired or the event carries no before tip, since the
-// hook's compare-and-delete would have nothing to compare against. Always 200:
-// nothing here is worth a retry.
-func (r *Receiver) applyBranchDelete(ctx context.Context, ev pushEvent, inst int64) int {
+// hook's compare-and-delete would have nothing to compare against.
+// Nothing here is worth a retry, so it reports nothing.
+func (r *Receiver) applyBranchDelete(ctx context.Context, ev pushEvent, inst int64) {
 	if r.branchDelete == nil || ev.Before == "" || ev.Before == zeroSHA {
-		return 200
+		return
 	}
 	ns, name, ok := r.resolve(ctx, ev.RepoID, inst)
 	if !ok {
-		return 200
+		return
 	}
 	r.branchDelete(ctx, ns, name, ev.Ref, ev.Before)
 	r.applied(ns, name)
-	return 200
 }
 
-// applyTagPush hands a tag create or delete to the tag-sync hook. Always
-// 200: the hook is best effort, and `gs repo pull-github --tags` backstops a
+// applyTagPush hands a tag create or delete to the tag-sync hook. It reports
+// nothing: the hook is best effort, and `gs repo pull-github --tags` backstops a
 // delivery it missed.
-func (r *Receiver) applyTagPush(ctx context.Context, ev pushEvent, inst int64) int {
+func (r *Receiver) applyTagPush(ctx context.Context, ev pushEvent, inst int64) {
 	tag := strings.TrimPrefix(ev.Ref, "refs/tags/")
 	after := ev.After
 	if ev.Deleted {
 		after = zeroSHA
 	}
 	if r.tagSync == nil || tag == "" || after == "" {
-		return 200
+		return
 	}
 	ns, name, ok := r.resolve(ctx, ev.RepoID, inst)
 	if !ok {
-		return 200
+		return
 	}
 	r.tagSync(ctx, ns, name, tag, after)
 	r.applied(ns, name)
-	return 200
 }
 
 // actionsLookupRetries is how long applyCheck waits, in turn, before it

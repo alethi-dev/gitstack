@@ -162,7 +162,7 @@ func Bind(ctx context.Context, refs *refstore.Store, objs objstore.Store, opts B
 			return BindResult{}, fmt.Errorf("%w: the bucket's marker says %s and %s", ErrMarkerExists, m.ID, why)
 		}
 		if row.ID == "" {
-			if row, err = refs.CreateBinding(ctx, refstore.Binding{ID: m.ID, Identity: live}); err != nil {
+			if _, err := refs.CreateBinding(ctx, refstore.Binding{ID: m.ID, Identity: live}); err != nil {
 				return BindResult{}, err
 			}
 			res.CreatedRow = true

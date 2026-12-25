@@ -362,7 +362,7 @@ func Run(ctx context.Context, cfg *config.Config, repo, workdir string, rd *rend
 		if rev.Status == "landed" || rev.Status == "abandoned" {
 			continue
 		}
-		patch, _ := lastPatch(rev)
+		patch := lastPatch(rev)
 		lgtmCount, open, warnings := reviewSignals(rev, mrow.ReviewID)
 		v.Warnings = append(v.Warnings, warnings...)
 
@@ -484,7 +484,7 @@ func RunCommits(ctx context.Context, cfg *config.Config, repo, workdir string, r
 			if rev.Status == "landed" || rev.Status == "abandoned" {
 				continue
 			}
-			patch, _ := lastPatch(rev)
+			patch := lastPatch(rev)
 			// The commits view is about commit coverage and deliberately does
 			// not spend a request per review on signals, so it labels rows
 			// with the coarse server status only. Deriving draft/approved here
@@ -530,11 +530,11 @@ func shortBaseSHA(ctx context.Context, workdir, base string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-func lastPatch(r reviewclient.ReviewSummary) (int, string) {
+func lastPatch(r reviewclient.ReviewSummary) int {
 	if n := len(r.Patchsets); n > 0 {
-		return r.Patchsets[n-1].Num, r.Patchsets[n-1].Kind
+		return r.Patchsets[n-1].Num
 	}
-	return 0, ""
+	return 0
 }
 
 // dispatchHint is the hint for missing checks in a repo whose lands start

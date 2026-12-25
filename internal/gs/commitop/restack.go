@@ -33,10 +33,7 @@ import (
 // replaying from the release fork point would copy every default-branch
 // commit since the release was cut onto the release branch.
 func RestackOnto(ctx context.Context, workdir, newBase string, forkRefs ...string) (*Result, error) {
-	attached, branchName, err := headBranch(ctx, workdir)
-	if err != nil {
-		return nil, err
-	}
+	attached, branchName := headBranch(ctx, workdir)
 	if !attached {
 		return nil, repostate.RecoveryErr("not on a branch; nothing to restack", "gs checkout R<n>")
 	}
@@ -104,10 +101,7 @@ func RestackOnto(ctx context.Context, workdir, newBase string, forkRefs ...strin
 // manifest as found when snapshot is nil, and puts the branch back) and
 // returns ErrRebaseConflict.
 func RestackUppers(ctx context.Context, workdir string, k int, oldBase string, snapshot []byte) (*Result, error) {
-	attached, branchName, err := headBranch(ctx, workdir)
-	if err != nil {
-		return nil, err
-	}
+	attached, branchName := headBranch(ctx, workdir)
 	if !attached {
 		return nil, repostate.RecoveryErr("not on a branch; nothing to restack", "gs checkout R<n>")
 	}

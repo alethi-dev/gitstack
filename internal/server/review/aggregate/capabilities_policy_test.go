@@ -212,7 +212,7 @@ func TestCanMergePRFollowsApprovalPolicy(t *testing.T) {
 func TestReviewApprovalIsCallerIndependent(t *testing.T) {
 	deps := depsWithPolicy(t, starOf("lgtms(2)"))
 	rec, _ := deps.Repos.Get(context.Background(), "tester", "demo")
-	file := reviewPolicyFile(deps, rec)
+	file := reviewPolicyFile(deps)
 	if st := reviewApproval(context.Background(), deps, rec, file, policyReview("U_WRITER"), activeLGTMs("U_REVIEWER")); st.Approved() || st.Summary() != "needs 1 more LGTM (1 of 2)" {
 		t.Fatalf("one of two LGTMs = %+v; want not approved", st)
 	}
@@ -294,7 +294,7 @@ func TestReviewApprovalCountsOrgMembers(t *testing.T) {
 	us["U_ORG"] = &users.User{ULID: "U_ORG", Handle: "orgdev"}
 	us["U_GONE"] = &users.User{ULID: "U_GONE", Handle: "gone", Disabled: true}
 	rec, _ := deps.Repos.Get(context.Background(), "tester", "demo")
-	file := reviewPolicyFile(deps, rec)
+	file := reviewPolicyFile(deps)
 	if st := reviewApproval(context.Background(), deps, rec, file, policyReview("U_WRITER"), activeLGTMs("U_ORG")); st.Approved() {
 		t.Fatalf("no org members wired: %+v; want not approved", st)
 	}

@@ -184,7 +184,7 @@ func (s *Server) loadStackAggregates(
 	g.SetLimit(stackOverviewAggregates)
 	for i, id := range ids {
 		g.Go(func() error {
-			agg, _, _, err := s.loadReviewAggregate(gctx, ns, name, id, "", callerULID)
+			agg, _, err := s.loadReviewAggregate(gctx, ns, name, id, "", callerULID)
 			if err != nil {
 				return fmt.Errorf("load %s: %w", id, err)
 			}

@@ -356,7 +356,7 @@ func dryRun(ctx context.Context, opts Options, wd string, out io.Writer, remote,
 	case opts.KeepRemote:
 		remoteReason = "--keep-remote"
 	default:
-		deleteRemote, remoteReason = remoteDeletionVerdict(ctx, opts, wd, remote, branch, reviews, serverChecked)
+		deleteRemote, remoteReason = remoteDeletionVerdict(ctx, opts, wd, remote, reviews, serverChecked)
 	}
 	if remoteReason != "" && !remoteBranchPresent(ctx, wd, remote, branch) {
 		// No remote branch to keep (or force-delete): predict only what the
@@ -471,7 +471,7 @@ func runByName(ctx context.Context, opts Options, wd string, out io.Writer, remo
 		deleteRemote = false
 	case !deleteRemote && !opts.KeepRemote:
 		var reason string
-		deleteRemote, reason = remoteDeletionVerdict(ctx, opts, wd, remote, branch, reviews, serverChecked)
+		deleteRemote, reason = remoteDeletionVerdict(ctx, opts, wd, remote, reviews, serverChecked)
 		if reason != "" && !remoteBranchPresent(ctx, wd, remote, branch) {
 			// Never pushed, or already gone: there is no remote branch to
 			// keep or force-delete, so say nothing about one.
@@ -699,7 +699,7 @@ func remoteBranchPresent(ctx context.Context, wd, remote, branch string) bool {
 // remoteDeletionVerdict is shouldDeleteRemoteBranch for the by-name path,
 // which has already fetched the review list (and already refused on open
 // reviews).
-func remoteDeletionVerdict(ctx context.Context, opts Options, wd, remote, branch string, reviews []reviewclient.ReviewSummary, serverChecked bool) (bool, string) {
+func remoteDeletionVerdict(ctx context.Context, opts Options, wd, remote string, reviews []reviewclient.ReviewSummary, serverChecked bool) (bool, string) {
 	if opts.Config == nil {
 		return false, "server config unavailable"
 	}

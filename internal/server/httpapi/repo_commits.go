@@ -197,7 +197,7 @@ func (s *Server) handleRepoCommit(w http.ResponseWriter, r *http.Request) {
 	packCap, over := s.receivePackCap(r.Context(), ns, repoRec.Name, admin)
 	switch {
 	case over != nil:
-		writeErr(w, http.StatusRequestEntityTooLarge, "repo_over_size_cap", repoOverCapAPIMsg(s, over))
+		writeErr(w, http.StatusRequestEntityTooLarge, "repo_over_size_cap", repoOverCapAPIMsg(over))
 		return
 	case packCap > 0 && contentBytes > packCap:
 		writeErr(w, http.StatusRequestEntityTooLarge, "commit_too_large", fmt.Sprintf(

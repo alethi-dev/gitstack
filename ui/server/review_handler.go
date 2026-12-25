@@ -19,7 +19,6 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	gsrepo "github.com/alethi-dev/gitstack/internal/server/repos/repo"
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
-	"github.com/alethi-dev/gitstack/internal/server/review/checkpolicy"
 	"github.com/alethi-dev/gitstack/ui/prefetch"
 	"github.com/alethi-dev/gitstack/ui/views"
 )
@@ -183,7 +182,7 @@ func (s *Server) renderReviewView(w http.ResponseWriter, r *http.Request, pinned
 	}()
 
 	aggregateStart := time.Now()
-	agg, reviewETag, _, err := s.loadReviewAggregate(
+	agg, reviewETag, err := s.loadReviewAggregate(
 		r.Context(), ns, name, reviewID, viewPatchset, reviewCallerULID(user),
 	)
 	aggregateMS = time.Since(aggregateStart).Milliseconds()
@@ -510,7 +509,7 @@ func (s *Server) handleReviewRail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	agg, _, _, err := s.loadReviewAggregate(ctx, ns, name, reviewID, strconv.Itoa(patchset), reviewCallerULID(user))
+	agg, _, err := s.loadReviewAggregate(ctx, ns, name, reviewID, strconv.Itoa(patchset), reviewCallerULID(user))
 	if err != nil {
 		s.writeReviewLoadError(w, r, ns, name, reviewID, err)
 		return
@@ -656,8 +655,8 @@ func (s *Server) renderReviewPendingPush(
 }
 
 // loadReviewAggregate returns the aggregate the review page renders and
-// seeds its islands' shared store with, the ETag to seed alongside it, and
-// the review's own required-check result. Through Options.ReviewAggregate
+// seeds its islands' shared store with, and the ETag to seed alongside it.
+// Through Options.ReviewAggregate
 // the body and ETag are the ones the JSON API serves for the islands' own
 // GET (live check and CI gates included), so the first revalidation 304s.
 // Without that seam, or when it fails reading live state, the page falls
@@ -665,16 +664,16 @@ func (s *Server) renderReviewPendingPush(
 // is correct where a mismatched body/ETag pair would pin stale data.
 func (s *Server) loadReviewAggregate(
 	ctx context.Context, ns, name, reviewID, viewPatchset, callerULID string,
-) (*aggregate.Aggregate, string, checkpolicy.Result, error) {
+) (*aggregate.Aggregate, string, error) {
 	if s.opts.ReviewAggregate != nil {
-		agg, etag, checks, err := s.opts.ReviewAggregate(ctx, ns, name, reviewID, viewPatchset, "all", callerULID)
+		agg, etag, _, err := s.opts.ReviewAggregate(ctx, ns, name, reviewID, viewPatchset, "all", callerULID)
 		if err == nil || isRequestCanceled(err) || isReviewAggregateSentinel(err) {
-			return agg, etag, checks, err
+			return agg, etag, err
 		}
 		log.WarnContext(ctx, "ui review live aggregate", "ns", ns, "name", name, "review", reviewID, "err", err)
 	}
 	agg, _, err := aggregate.GetReview(ctx, s.reviewDeps(), ns, name, reviewID, viewPatchset, "all", callerULID)
-	return agg, "", checkpolicy.Result{}, err
+	return agg, "", err
 }
 
 // isReviewAggregateSentinel reports whether err is one of GetReview's typed

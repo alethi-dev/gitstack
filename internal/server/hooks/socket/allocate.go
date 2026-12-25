@@ -204,12 +204,11 @@ func readPushedManifest(ctx context.Context, bare string, env map[string]string,
 // names the branch it was pushed under. A lane's manifest names the plain
 // branch (the manifest grammar has no lanes); the lane is in its ref.
 func checkManifestAgainstBranch(ctx context.Context, bare string, b Batch, m *manifest.Manifest) error {
-	branchTip := ""
+	var branchTip string
 	if b.Branch != nil && !isDelete(b.Branch) {
 		branchTip = b.Branch.New
 	} else {
-		s, _ := readRefTip(ctx, bare, b.Stack().TipRef())
-		branchTip = s
+		branchTip, _ = readRefTip(ctx, bare, b.Stack().TipRef())
 	}
 	if m.BranchTip == "" || m.BranchTip != branchTip {
 		return fmt.Errorf("manifest branch_tip %s != actual branch tip %s", m.BranchTip, branchTip)
