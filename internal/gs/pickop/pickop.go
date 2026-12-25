@@ -177,9 +177,9 @@ func (e *errConflict) Error() string {
 // committing. git's own cherry-pick state is cleared at once: gs records
 // the commit, and a raw `git cherry-pick --continue` must not.
 func apply(ctx context.Context, wd, sha string) error {
-	err := gitRun(ctx, wd, "cherry-pick", "--no-commit", sha)
-	_ = gitRun(ctx, wd, "cherry-pick", "--quit")
-	_ = gitRun(ctx, wd, "update-ref", "-d", "CHERRY_PICK_HEAD")
+	err := gitexec.RunNoHooks(ctx, wd, "cherry-pick", "--no-commit", sha)
+	_ = gitexec.RunNoHooks(ctx, wd, "cherry-pick", "--quit")
+	_ = gitexec.RunNoHooks(ctx, wd, "update-ref", "-d", "CHERRY_PICK_HEAD")
 	if err == nil {
 		return nil
 	}
@@ -299,25 +299,25 @@ func attachToRestack(wd string, snap *gsstate.PickSnapshot) error {
 // stay.
 func restore(ctx context.Context, wd string, snap *gsstate.PickSnapshot) error {
 	if gsstate.RebaseInProgress(wd) {
-		_ = gitRun(ctx, wd, "rebase", "--abort")
+		_ = gitexec.RunNoHooks(ctx, wd, "rebase", "--abort")
 	}
-	_ = gitRun(ctx, wd, "cherry-pick", "--quit")
-	_ = gitRun(ctx, wd, "update-ref", "-d", "CHERRY_PICK_HEAD")
+	_ = gitexec.RunNoHooks(ctx, wd, "cherry-pick", "--quit")
+	_ = gitexec.RunNoHooks(ctx, wd, "update-ref", "-d", "CHERRY_PICK_HEAD")
 	// Settle a conflicted index first: checkout refuses to move over one.
-	if err := gitRun(ctx, wd, "reset", "-q", "--hard"); err != nil {
+	if err := gitexec.RunNoHooks(ctx, wd, "reset", "-q", "--hard"); err != nil {
 		return err
 	}
-	if err := gitRun(ctx, wd, "checkout", "-q", "--detach"); err != nil {
+	if err := gitexec.RunNoHooks(ctx, wd, "checkout", "-q", "--detach"); err != nil {
 		return err
 	}
-	if err := gitRun(ctx, wd, "reset", "-q", "--hard", snap.OrigHead); err != nil {
+	if err := gitexec.RunNoHooks(ctx, wd, "reset", "-q", "--hard", snap.OrigHead); err != nil {
 		return err
 	}
-	if err := gitRun(ctx, wd, "update-ref", "refs/heads/"+snap.Branch, snap.OrigBranchTip); err != nil {
+	if err := gitexec.RunNoHooks(ctx, wd, "update-ref", "refs/heads/"+snap.Branch, snap.OrigBranchTip); err != nil {
 		return err
 	}
 	if snap.OrigAttached {
-		if err := gitRun(ctx, wd, "checkout", "-q", snap.Branch); err != nil {
+		if err := gitexec.RunNoHooks(ctx, wd, "checkout", "-q", snap.Branch); err != nil {
 			return err
 		}
 	}
@@ -454,22 +454,4 @@ func short(sha string) string {
 		return sha[:7]
 	}
 	return sha
-}
-
-// gitRun runs the git commands that move HEAD, the index and the branch
-// with every hook off and no editor, surfacing git's output on failure.
-func gitRun(ctx context.Context, wd string, args ...string) error {
-	full := append(append([]string{"-C", wd}, commithooks.OffArgs()...), args...)
-	cmd := exec.CommandContext(ctx, "git", full...)
-	cmd.Env = append(cmd.Environ(), "GIT_EDITOR=true", "GIT_SEQUENCE_EDITOR=true")
-	var output bytes.Buffer
-	cmd.Stdout = &output
-	cmd.Stderr = &output
-	if err := cmd.Run(); err != nil {
-		if msg := strings.TrimSpace(output.String()); msg != "" {
-			return fmt.Errorf("git %s: %w\n%s", args[0], err, msg)
-		}
-		return fmt.Errorf("git %s: %w", args[0], err)
-	}
-	return nil
 }

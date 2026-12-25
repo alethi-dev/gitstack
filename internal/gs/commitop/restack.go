@@ -160,7 +160,7 @@ func RestackUppers(ctx context.Context, workdir string, k int, oldBase string, s
 func replayStack(ctx context.Context, workdir string, m *manifest.Manifest, branchName, branchTip, oldBase, newBase string, commitsAbove map[string]int, oldCount int, snapshot []byte, droppedOn string) (string, error) {
 	// Clear the index/worktree so `git rebase` won't refuse (the caller already
 	// guaranteed a clean tree; this mirrors runOp's belt-and-suspenders reset).
-	if err := gitRun(ctx, workdir, "reset", "--hard", "HEAD"); err != nil {
+	if err := gitexec.RunNoHooks(ctx, workdir, "reset", "--hard", "HEAD"); err != nil {
 		return "", err
 	}
 	// --empty=keep preserves commits that become empty on the new base (a stack
@@ -195,7 +195,7 @@ func replayStack(ctx context.Context, workdir string, m *manifest.Manifest, bran
 		// this should not trigger. If some git build drops empty commits anyway,
 		// the positional remap can no longer be trusted — unwind to the old tip
 		// and defer to a per-review rebase rather than write wrong tips.
-		_ = gitRun(ctx, workdir, "reset", "--hard", branchTip)
+		_ = gitexec.RunNoHooks(ctx, workdir, "reset", "--hard", branchTip)
 		return "", repostate.RecoveryErr(
 			fmt.Sprintf("%d of the stack's commit(s) were dropped as empty %s", oldCount-newCount, droppedOn),
 			"gs review rebase --stack --onto <base>",

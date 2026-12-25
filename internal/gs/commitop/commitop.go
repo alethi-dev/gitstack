@@ -264,7 +264,7 @@ func runOp(ctx context.Context, opts Opts, amend bool) (*Result, error) {
 		if err := updateRef(ctx, opts.Workdir, "refs/heads/"+branchName, newSHA, headSHA); err != nil {
 			return nil, err
 		}
-		if err := gitRun(ctx, opts.Workdir, "checkout", branchName); err != nil {
+		if err := gitexec.RunNoHooks(ctx, opts.Workdir, "checkout", branchName); err != nil {
 			return nil, err
 		}
 	} else {
@@ -280,7 +280,7 @@ func runOp(ctx context.Context, opts Opts, amend bool) (*Result, error) {
 		// The user's staged change is now captured in newSHA; clear the index
 		// and working tree back to HEAD so `git rebase` doesn't refuse with
 		// "index contains uncommitted changes." Untracked files are preserved.
-		if err := gitRun(ctx, opts.Workdir, "reset", "--hard", "HEAD"); err != nil {
+		if err := gitexec.RunNoHooks(ctx, opts.Workdir, "reset", "--hard", "HEAD"); err != nil {
 			return nil, err
 		}
 		// --empty=keep: a commit above that the edit made empty (everything
@@ -330,7 +330,7 @@ func runOp(ctx context.Context, opts Opts, amend bool) (*Result, error) {
 				"gs stack --commits   (check the stack, then run it again)",
 			)
 		}
-		if err := gitRun(ctx, opts.Workdir, "checkout", newSHA); err != nil {
+		if err := gitexec.RunNoHooks(ctx, opts.Workdir, "checkout", newSHA); err != nil {
 			return nil, err
 		}
 		res.BranchTip = bt
@@ -392,7 +392,7 @@ func Continue(ctx context.Context, workdir string) (*Result, error) {
 		if err := keepEmptyResolution(ctx, workdir); err != nil {
 			return nil, err
 		}
-		if err := gitRun(ctx, workdir, "rebase", "--continue"); err != nil {
+		if err := gitexec.RunNoHooks(ctx, workdir, "rebase", "--continue"); err != nil {
 			return nil, fmt.Errorf("rebase --continue: %w", err)
 		}
 	}
@@ -475,7 +475,7 @@ func Abort(ctx context.Context, workdir string) error {
 		return errors.New("nothing to abort (no operation in progress)")
 	}
 	if gsstate.RebaseInProgress(workdir) {
-		_ = gitRun(ctx, workdir, "rebase", "--abort")
+		_ = gitexec.RunNoHooks(ctx, workdir, "rebase", "--abort")
 	} else if st.Kind == gsstate.KindRebaseInProgress && st.OrigBranchTip != "" && st.BranchName != "" {
 		// The rebase finished (a Continue refused to remap it, or a raw git
 		// rebase --continue ended it) and git's own abort is gone: put the
@@ -515,10 +515,10 @@ func checkReplayed(ctx context.Context, workdir, onto, tip string, want int) err
 // detached first, so neither step can move the branch by accident; the
 // first failure stops the unwind.
 func unwindReplay(ctx context.Context, workdir, branch, branchTip, headSHA, newSHA string) error {
-	if err := gitRun(ctx, workdir, "checkout", "-q", "--detach", newSHA); err != nil {
+	if err := gitexec.RunNoHooks(ctx, workdir, "checkout", "-q", "--detach", newSHA); err != nil {
 		return err
 	}
-	if err := gitRun(ctx, workdir, "reset", "--soft", headSHA); err != nil {
+	if err := gitexec.RunNoHooks(ctx, workdir, "reset", "--soft", headSHA); err != nil {
 		return err
 	}
 	return updateRef(ctx, workdir, "refs/heads/"+branch, branchTip, "")
@@ -542,7 +542,7 @@ func keepEmptyResolution(ctx context.Context, workdir string) error {
 	if err != nil || tree != headTree {
 		return nil
 	}
-	if err := gitRun(ctx, workdir, "commit", "--quiet", "--allow-empty", "--no-verify", "-C", "REBASE_HEAD"); err != nil {
+	if err := gitexec.RunNoHooks(ctx, workdir, "commit", "--quiet", "--allow-empty", "--no-verify", "-C", "REBASE_HEAD"); err != nil {
 		return fmt.Errorf("keep the emptied commit: %w", err)
 	}
 	return nil
@@ -556,17 +556,17 @@ func restoreBranch(ctx context.Context, workdir string, st *gsstate.State) error
 	if st.WasAttached || target == "" {
 		target = st.OrigBranchTip
 	}
-	if err := gitRun(ctx, workdir, "checkout", "-q", "--detach"); err != nil {
+	if err := gitexec.RunNoHooks(ctx, workdir, "checkout", "-q", "--detach"); err != nil {
 		return err
 	}
-	if err := gitRun(ctx, workdir, "reset", "--hard", target); err != nil {
+	if err := gitexec.RunNoHooks(ctx, workdir, "reset", "--hard", target); err != nil {
 		return err
 	}
 	if err := updateRef(ctx, workdir, "refs/heads/"+st.BranchName, st.OrigBranchTip, ""); err != nil {
 		return err
 	}
 	if st.WasAttached {
-		return gitRun(ctx, workdir, "checkout", "-q", st.BranchName)
+		return gitexec.RunNoHooks(ctx, workdir, "checkout", "-q", st.BranchName)
 	}
 	return nil
 }
@@ -793,31 +793,9 @@ func updateRef(ctx context.Context, workdir, ref, newSHA, oldSHA string) error {
 	return nil
 }
 
-// gitRun runs the git commands that move HEAD, the index and the branch
-// (checkout, reset, rebase) with every hook off: gs's own rewrites never run
-// the user's hooks, and the rebase that restacks the reviews above an edit
-// would otherwise run prepare-commit-msg and post-commit on every commit it
-// replays.
-func gitRun(ctx context.Context, workdir string, args ...string) error {
-	full := append(append([]string{"-C", workdir}, commithooks.OffArgs()...), args...)
-	cmd := exec.CommandContext(ctx, "git", full...)
-	cmd.Env = append(cmd.Environ(), "GIT_EDITOR=true", "GIT_SEQUENCE_EDITOR=true")
-	var output bytes.Buffer
-	cmd.Stdout = &output
-	cmd.Stderr = &output
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(output.String())
-		if msg != "" {
-			return fmt.Errorf("git %s: %w\n%s", args[0], err, msg)
-		}
-		return fmt.Errorf("git %s: %w", args[0], err)
-	}
-	return nil
-}
-
 func gitRunRebase(ctx context.Context, workdir string, args ...string) error {
 	if localCommitSigningEnabled(ctx, workdir) {
 		args = append([]string{"--gpg-sign"}, args...)
 	}
-	return gitRun(ctx, workdir, append([]string{"rebase"}, args...)...)
+	return gitexec.RunNoHooks(ctx, workdir, append([]string{"rebase"}, args...)...)
 }

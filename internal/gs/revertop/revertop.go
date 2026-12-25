@@ -17,7 +17,6 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/alethi-dev/gitstack/internal/gs/commithooks"
 	"github.com/alethi-dev/gitstack/internal/gs/config"
 	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/gsstate"
@@ -112,7 +111,7 @@ func Start(ctx context.Context, opts Opts) error {
 	if branchName == "" {
 		branchName = deriveBranchName(targets)
 	}
-	if err := gitRun(ctx, wd, "checkout", "-q", "-b", branchName, baseTip); err != nil {
+	if err := gitexec.RunNoHooks(ctx, wd, "checkout", "-q", "-b", branchName, baseTip); err != nil {
 		return repostate.RecoveryErr(
 			fmt.Sprintf("could not create revert branch %s: %v", branchName, err),
 			"pick another name with --as <branch>, or delete the existing branch")
@@ -146,7 +145,7 @@ func Continue(ctx context.Context, cfg *config.Config, wd string, renderOpts ren
 			"resolve them, gs add <files>, then gs revert --continue")
 	}
 	snap := st.Revert
-	if err := gitRun(ctx, wd, "revert", "--continue"); err != nil {
+	if err := gitexec.RunNoHooks(ctx, wd, "revert", "--continue"); err != nil {
 		return err
 	}
 	if snap.Done < len(snap.Targets) {
@@ -173,7 +172,7 @@ func Abort(ctx context.Context, wd string, w io.Writer) error {
 	}
 	snap := st.Revert
 	if gsstate.RevertInProgress(wd) {
-		_ = gitRun(ctx, wd, "revert", "--abort")
+		_ = gitexec.RunNoHooks(ctx, wd, "revert", "--abort")
 	}
 	if err := unwindBranch(ctx, wd, snap); err != nil {
 		return err
@@ -259,7 +258,7 @@ func carveAndPush(ctx context.Context, cfg *config.Config, wd string, renderOpts
 // conflict: any in-progress git revert, the revert branch, and the paused
 // state, leaving the user where they started.
 func unwind(ctx context.Context, wd string, snap *gsstate.RevertSnapshot) {
-	_ = gitRun(ctx, wd, "revert", "--abort")
+	_ = gitexec.RunNoHooks(ctx, wd, "revert", "--abort")
 	_ = unwindBranch(ctx, wd, snap)
 	_ = gsstate.Delete(wd)
 }
@@ -282,11 +281,11 @@ func unwindBranch(ctx context.Context, wd string, snap *gsstate.RevertSnapshot) 
 	if target == "" {
 		return nil
 	}
-	if err := gitRun(ctx, wd, "checkout", "-q", "--force", target); err != nil {
+	if err := gitexec.RunNoHooks(ctx, wd, "checkout", "-q", "--force", target); err != nil {
 		return fmt.Errorf("return to %s: %w", target, err)
 	}
 	if snap.RevertBranch != "" {
-		_ = gitRun(ctx, wd, "branch", "-D", snap.RevertBranch)
+		_ = gitexec.RunNoHooks(ctx, wd, "branch", "-D", snap.RevertBranch)
 	}
 	return nil
 }
@@ -307,7 +306,7 @@ func gitRevertOne(ctx context.Context, wd string, t gsstate.RevertTarget) (confl
 	if isRange(t) {
 		// The range must run down first parents from the top to its base,
 		// or the stand-in would undo commits the review never landed.
-		if err := gitRun(ctx, wd, "merge-base", "--is-ancestor", t.LandedBaseSHA, t.LandedSHA); err != nil {
+		if err := gitexec.RunNoHooks(ctx, wd, "merge-base", "--is-ancestor", t.LandedBaseSHA, t.LandedSHA); err != nil {
 			return false, fmt.Errorf("%s's recorded base %s is not below its landed commit %s, so its range cannot be reverted; revert it manually",
 				t.ReviewID, short(t.LandedBaseSHA), short(t.LandedSHA))
 		}
@@ -317,7 +316,7 @@ func gitRevertOne(ctx context.Context, wd string, t gsstate.RevertTarget) (confl
 		}
 	}
 	args = append(args, sha)
-	if err := gitRun(ctx, wd, args...); err != nil {
+	if err := gitexec.RunNoHooks(ctx, wd, args...); err != nil {
 		if paths, _ := unmergedPaths(ctx, wd); len(paths) > 0 {
 			return true, err
 		}
@@ -336,7 +335,7 @@ func wordRangeRevert(ctx context.Context, wd string, t gsstate.RevertTarget) err
 	if !isRange(t) {
 		return nil
 	}
-	if err := gitRun(ctx, wd, "commit", "--amend", "--quiet", "--no-verify", "-m", revertplan.RangeMessage(fromStateTarget(t))); err != nil {
+	if err := gitexec.RunNoHooks(ctx, wd, "commit", "--amend", "--quiet", "--no-verify", "-m", revertplan.RangeMessage(fromStateTarget(t))); err != nil {
 		return fmt.Errorf("word the revert of %s: %w", t.ReviewID, err)
 	}
 	return nil
@@ -404,25 +403,6 @@ func fromStateTarget(t gsstate.RevertTarget) Target {
 }
 
 // --- git plumbing -----------------------------------------------------------
-
-// gitRun runs a git subcommand with the editor disabled so revert/continue
-// never blocks on a message prompt, surfacing git's output on failure. Hooks
-// are off: a revert is a commit gs builds, not one the user authors.
-func gitRun(ctx context.Context, wd string, args ...string) error {
-	full := append(append([]string{"-C", wd}, commithooks.OffArgs()...), args...)
-	cmd := exec.CommandContext(ctx, "git", full...)
-	cmd.Env = append(cmd.Environ(), "GIT_EDITOR=true", "GIT_SEQUENCE_EDITOR=true")
-	var output bytes.Buffer
-	cmd.Stdout = &output
-	cmd.Stderr = &output
-	if err := cmd.Run(); err != nil {
-		if msg := strings.TrimSpace(output.String()); msg != "" {
-			return fmt.Errorf("git %s: %w\n%s", args[0], err, msg)
-		}
-		return fmt.Errorf("git %s: %w", args[0], err)
-	}
-	return nil
-}
 
 func headSHA(ctx context.Context, wd string) (string, error) {
 	return gitexec.Output(ctx, wd, "rev-parse", "HEAD")

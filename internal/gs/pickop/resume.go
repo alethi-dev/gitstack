@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/gs/commitop"
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/gsstate"
 	"github.com/alethi-dev/gitstack/internal/gs/repostate"
 )
@@ -45,7 +46,7 @@ func Continue(ctx context.Context, wd string, w io.Writer) (*Result, error) {
 		// The finished rebase leaves HEAD on the branch; a mid-stack pick
 		// goes on from the commit it inserted, as gs commit leaves it.
 		if !st.WasAttached && st.NewSHA != "" {
-			if err := gitRun(ctx, wd, "checkout", "-q", "--detach", st.NewSHA); err != nil {
+			if err := gitexec.RunNoHooks(ctx, wd, "checkout", "-q", "--detach", st.NewSHA); err != nil {
 				return res, err
 			}
 		}
