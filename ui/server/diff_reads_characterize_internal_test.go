@@ -22,8 +22,7 @@ import (
 // web UI compute from fixture repos (review compare bases including a
 // replayed patchset base, file lists, highlighted file diffs, context
 // expansion, commit pages, uncovered segments, branch-delta previews,
-// history lists and lookups), and how many git processes they cost, so
-// moving those reads behind the gitserver boundary changes neither.
+// history lists and lookups), and how many git processes they cost.
 // Regenerate the golden files with -update only for an intended change.
 
 // diffsServer builds the diffs fixture as ns/diffs with its people and

@@ -19,8 +19,7 @@ import (
 
 // These tests pin what the review read paths of the dashboard, queue, nav
 // search, history, code browse and repo home compute from one fixture repo
-// with review state in every shape, and how many git processes they cost,
-// so moving those reads behind the gitserver boundary changes neither.
+// with review state in every shape, and how many git processes they cost.
 // Regenerate the golden files (testdata/snapshots) with -update only for
 // an intended change.
 

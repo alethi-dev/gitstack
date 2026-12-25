@@ -32,10 +32,9 @@ import (
 var updateCreateGolden = flag.Bool("update-create", false, "rewrite testdata/snapshots/characterize_stack_create.json")
 
 // TestCharacterizeWebReviewCreate pins the two web forms that open a review
-// (a branch-delta review and a review over a stack's uncovered commits)
-// before they move behind gitserver.Stacks.CreateReview: status, body,
-// redirect, live events, and the review record and manifest each create
-// writes. SHAs, ULIDs and times are normalized.
+// (a branch-delta review and a review over a stack's uncovered commits):
+// status, body, redirect, live events, and the review record and manifest
+// each create writes. SHAs, ULIDs and times are normalized.
 func TestCharacterizeWebReviewCreate(t *testing.T) {
 	t.Parallel()
 	_, hs, opts := testutil.NewTestServer(t)
