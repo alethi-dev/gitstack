@@ -5,7 +5,8 @@
 //
 // WriteCommits writes any number of commits with one git fast-import.
 // Template builds a fixture directory once per test binary and hands each
-// test a private copy. Only test code imports this package.
+// test a private copy. Git runs any other git command a test needs. Only
+// test code imports this package.
 package gittest
 
 import (
