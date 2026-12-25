@@ -135,12 +135,12 @@ func consoleTokens(src fs.FS) ([]token, error) {
 }
 
 // siteTokens are the public site's --mk-* tokens (site.css), most of them
-// aliases of console tokens, resolved through consoleTokens; the light
-// overrides sit under [data-theme="light"].
+// aliases of console tokens, resolved through consoleTokens. Neither theme
+// overrides one: what differs between the themes comes from the console
+// tokens.
 func siteTokens(src fs.FS) ([]token, error) {
 	ts, err := themedTokens(src, "styles/site.css", ":root,\n  [data-theme]",
-		[2]string{},
-		[2]string{"styles/site.css", `[data-theme="light"]`})
+		[2]string{}, [2]string{})
 	if err != nil {
 		return nil, err
 	}

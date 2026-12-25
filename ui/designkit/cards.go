@@ -53,7 +53,7 @@ var Cards = []Card{
 	{
 		Group: "Foundations", Name: "Site colors",
 		Doc:      "The public site's tokens (--mk-*), dark and light: aliases of the console palette, so site pages look like the app in both themes. Site rules read them; new markup can use the console tokens directly.",
-		Source:   "ui/styles/site.css :root and [data-theme=light]",
+		Source:   "ui/styles/site.css :root",
 		Generate: siteColors, Sheets: []string{"app.css", "site.css"},
 	},
 	{

@@ -248,7 +248,6 @@
 
   [data-theme="dark"] {
     --color-fg: #e8eaed;
-    --color-fg-muted: #9ba1ac;
     --color-bg: #0e1116;
     --color-bg-subtle: #161a21;
     --color-bg-hover: #1d222b;
@@ -258,21 +257,6 @@
     --color-danger: #ef6f6c;
   }
 
-  /* Toggle shows the icon for the theme you would switch TO. */
-  .gs-theme-toggle {
-    display: inline-flex;
-    align-items: center;
-    cursor: pointer;
-  }
-  .gs-theme-icon {
-    display: none;
-  }
-  [data-theme="dark"] .gs-theme-icon-sun {
-    display: inline-flex;
-  }
-  [data-theme="light"] .gs-theme-icon-moon {
-    display: inline-flex;
-  }
   /* A theme or palette switch (theme.js) cross-fades the page as one
    * snapshot. The browser's default fade is 250ms and linear-feeling, too
    * quick for the whole page changing color; this one eases in and out

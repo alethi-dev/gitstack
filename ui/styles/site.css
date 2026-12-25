@@ -74,24 +74,15 @@
     --mk-ink-50: var(--color-console-ink-50);
     --mk-ink-38: var(--color-console-ink-38);
     --mk-green: var(--color-console-add);
-    --mk-red: var(--color-console-del);
-    --mk-violet: #a78bfa;
-    --mk-nav-frost: color-mix(in srgb, var(--color-console-bg-1) 85%, transparent);
     --mk-hairline: var(--color-console-line-strong);
-    --mk-raised: var(--color-console-bg-1);
     --mk-border-faint: var(--color-console-line);
     --mk-amber: var(--color-console-amber);
     /* Frosted overlay panels (the scroll-to-top button). */
     --mk-overlay: color-mix(in srgb, var(--color-console-bg-2) 95%, transparent);
-    /* Inline code in prose. */
-    --mk-code-inline: var(--color-console-ink-95);
 
     --mk-display: "Inter Tight", "Inter", system-ui, sans-serif;
     --mk-sans: "IBM Plex Sans", "Inter", system-ui, sans-serif;
     --mk-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, monospace;
-  }
-  [data-theme="light"] {
-    --mk-violet: #8250df;
   }
 
   /* scrollbar-gutter keeps the layout width identical whether or not the

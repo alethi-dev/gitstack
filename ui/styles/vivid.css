@@ -44,7 +44,6 @@
     --color-btn-secondary-border-hover: rgba(30, 70, 160, 0.38);
     /* Legacy family (body, the standard Layout nav). */
     --color-fg: #0b1730;
-    --color-fg-muted: #4a5b80;
     --color-bg: #ffffff;
     --color-bg-subtle: #eef3fc;
     --color-bg-hover: #dfe8f8;
@@ -88,7 +87,6 @@
     --color-btn-secondary-border-hover: rgba(160, 190, 240, 0.32);
     /* Legacy family (body, the standard Layout nav). */
     --color-fg: #f2f5fa;
-    --color-fg-muted: #a3afc2;
     --color-bg: #090c11;
     --color-bg-subtle: #0f141c;
     --color-bg-hover: #151c27;

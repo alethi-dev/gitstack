@@ -48,12 +48,10 @@
     min-width: 0;
   }
   /* Text variants for the three width steps (see "Shrink steps" below):
-       .bw-wide   wide only            .bw-med      medium only
-       .bw-full   wide and medium      .bw-short    narrow only
-                                       .bw-compact  medium and narrow
+       .bw-wide   wide only            .bw-short    narrow only
+       .bw-full   wide and medium      .bw-compact  medium and narrow
      Whatever a step drops stays in the control's tooltip and aria-label. */
   .page-review .c__rv-bar .bw-short,
-  .page-review .c__rv-bar .bw-med,
   .page-review .c__rv-bar .bw-compact {
     display: none;
   }
@@ -1670,7 +1668,6 @@
     .page-review .c__rv-bar .rv-caret {
       display: none;
     }
-    .page-review .c__rv-bar .bw-med,
     .page-review .c__rv-bar .bw-compact {
       display: inline;
     }
@@ -1683,7 +1680,7 @@
      vs R…") while the primary action slid off the edge. barFit measures the
      bar instead and sets data-fit="tight" while the current wording
      overflows, and the bar takes the narrow wording early. */
-  .page-review .c__rv-bar[data-fit="tight"] :is(.bw-wide, .bw-full, .bw-med) {
+  .page-review .c__rv-bar[data-fit="tight"] :is(.bw-wide, .bw-full) {
     display: none;
   }
   .page-review .c__rv-bar[data-fit="tight"] :is(.bw-short, .bw-compact) {
@@ -1698,8 +1695,7 @@
     width: 5ch;
   }
   @container rv-bar (max-width: 720px) {
-    .page-review .c__rv-bar .bw-full,
-    .page-review .c__rv-bar .bw-med {
+    .page-review .c__rv-bar .bw-full {
       display: none;
     }
     .page-review .c__rv-bar .bw-short {
