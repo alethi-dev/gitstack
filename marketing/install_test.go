@@ -85,7 +85,8 @@ func TestInstallScript_OpenSSLVerifiesMinisignCLI(t *testing.T) {
 	}
 	dir := t.TempDir()
 	pub, sec := filepath.Join(dir, "k.pub"), filepath.Join(dir, "k.key")
-	if out, err := exec.Command("minisign", "-G", "-W", "-p", pub, "-s", sec).CombinedOutput(); err != nil {
+	gen := append(ed25519KeyArgs(t), "-W", "-p", pub, "-s", sec)
+	if out, err := exec.Command("minisign", gen...).CombinedOutput(); err != nil {
 		t.Fatalf("minisign -G: %v\n%s", err, out)
 	}
 	pubFile, err := os.ReadFile(pub)
@@ -454,6 +455,21 @@ func availableVerifiers(t *testing.T) []string {
 		t.Log("neither minisign nor OpenSSL 3 is installed; the signature cases are skipped")
 	}
 	return out
+}
+
+// ed25519KeyArgs makes minisign generate an Ed25519 key, the kind releases
+// are signed with. minisign 2 makes an SLH-DSA key unless given -E, which
+// 0.x does not know.
+func ed25519KeyArgs(t *testing.T) []string {
+	t.Helper()
+	out, err := exec.Command("minisign", "-v").CombinedOutput()
+	if err != nil {
+		t.Fatalf("minisign -v: %v\n%s", err, out)
+	}
+	if strings.HasPrefix(string(out), "minisign 0.") {
+		return []string{"-G"}
+	}
+	return []string{"-G", "-E"}
 }
 
 func hasVerifier(t *testing.T, name string) bool {

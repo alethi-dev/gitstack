@@ -187,8 +187,12 @@ To create the key, on a trusted machine and outside every checkout:
 
 ```sh
 cd "$(mktemp -d)"
-minisign -G -p minisign.pub -s minisign.key   # asks for a password
+minisign -G -E -p minisign.pub -s minisign.key   # asks for a password
 ```
+
+`-E` makes an Ed25519 key, the only kind `gs`, the server and the installer
+check. minisign 2 makes an SLH-DSA key without it; minisign 0.x makes only
+Ed25519 keys and does not know the flag, so leave it out there.
 
 Keep `minisign.key` and its password offline: it is the copy that
 outlives the environment. The environment gets a copy without the
@@ -230,7 +234,7 @@ root of a checkout of the review that replaces the placeholders:
 ```sh
 dir=~/.config/gitstack/release-root
 mkdir -p "$dir" && chmod 700 "$dir"
-minisign -G -W -p "$dir/root.pub" -s "$dir/root.key"   # no password
+minisign -G -E -W -p "$dir/root.pub" -s "$dir/root.key"   # no password; no -E on minisign 0.x
 chmod 600 "$dir/root.key"
 ```
 
