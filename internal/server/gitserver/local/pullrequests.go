@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
+	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 	"github.com/alethi-dev/gitstack/internal/redact"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
@@ -386,7 +387,13 @@ func (p *PullRequests) sync(ctx context.Context, r prRepo, branch string, pr git
 	}
 	kind := store.PatchsetKindForcePush
 	if oldTip != "" {
-		if anc, _ := p.isAncestor(ctx, r.bare, oldTip, headSHA); anc {
+		// The kind is only a label: every head move withdraws the LGTMs, so
+		// a git failure here must not hold up the patchset.
+		extends, err := isAncestor(ctx, r.bare, oldTip, headSHA)
+		if err != nil {
+			log.WarnContext(ctx, "materialize: compare pull request heads", "review", pr.ReviewID, "old", oldTip, "new", headSHA, "err", err)
+		}
+		if extends {
 			kind = store.PatchsetKindFastForward
 		}
 	}
@@ -849,14 +856,6 @@ func (p *PullRequests) commitSHAsBetween(ctx context.Context, bare, baseSHA, tip
 		commits = append(commits, line)
 	}
 	return commits, nil
-}
-
-func (p *PullRequests) isAncestor(ctx context.Context, bare, ancestor, descendant string) (bool, error) {
-	_, err := p.runGit(ctx, bare, "merge-base", "--is-ancestor", ancestor, descendant)
-	if err == nil {
-		return true, nil
-	}
-	return false, nil
 }
 
 // dedupeReviews collapses duplicate github-pr reviews for one PR down to a

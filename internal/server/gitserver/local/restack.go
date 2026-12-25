@@ -524,7 +524,11 @@ func (st *Stacks) ReorderStack(ctx context.Context, req gitserver.ReorderRequest
 		if lo == hi {
 			continue
 		}
-		if err := gitCommand(ctx, bare, "merge-base", "--is-ancestor", lo, hi).Run(); err != nil {
+		ok, err := isAncestor(ctx, bare, lo, hi)
+		if err != nil {
+			return gitserver.StackChange{}, internalErr("ancestry", err)
+		}
+		if !ok {
 			return gitserver.StackChange{}, stackErr(400, "invalid_reorder",
 				loaded[i].ReviewID+" tip is not an ancestor of "+loaded[i+1].ReviewID+" tip", nil)
 		}

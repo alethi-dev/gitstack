@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -644,6 +645,31 @@ func TestReviewsReorderRejectsInvertedAncestry(t *testing.T) {
 	_ = json.NewDecoder(res.Body).Decode(&body)
 	if body.Error.Code != "invalid_reorder" {
 		t.Errorf("error code %q; want invalid_reorder", body.Error.Code)
+	}
+}
+
+// TestReviewsReorderReportsGitFailure: a tip git cannot read is the
+// server's failure, not a wrong order from the caller.
+func TestReviewsReorderReportsGitFailure(t *testing.T) {
+	t.Parallel()
+	ts, srv := newTestServer(t)
+	mustCreateRepo(t, srv, "tester", "demo")
+	bare := registeredBare(t, srv, "tester", "demo")
+	_, c1, _, _ := seedTwoCommits(t, bare)
+	for i, tip := range []string{c1, strings.Repeat("1", 40)} {
+		if _, err := storetest.SaveReview(context.Background(), bare, &store.Review{
+			ReviewID: fmt.Sprintf("R%d", i+1), Repo: "tester/demo", BranchName: "f", BaseBranch: "main",
+			PositionInStack: i + 1, Status: store.StatusOpen, DefaultMergeKind: "squash",
+			CreatedAt: "2026-05-17T10:00:00Z",
+			Patchsets: []store.Patchset{{Num: 1, Kind: "initial", TipSHA: tip, CommitSHAs: []string{tip}}},
+		}, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := authedPost(t, ts.URL+"/api/v1/repos/tester/demo/reviews/reorder",
+		`{"branch":"f","order":["R1","R2"]}`)
+	if code := errCode(t, res); res.StatusCode != 500 || code != "ancestry" {
+		t.Errorf("status %d, code %q; want 500 ancestry", res.StatusCode, code)
 	}
 }
 

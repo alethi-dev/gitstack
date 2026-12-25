@@ -658,6 +658,10 @@ func nextPatchsetNum(rec *store.Review) (int, string) {
 	return num, predecessor
 }
 
+// patchsetCommitBase is the commit a patchset's slice starts after: its
+// recorded base, or for the bottom row, which records none, the merge base
+// with the base branch (or main, when the base branch gives none). "" means
+// there is none, and the slice is the tip's whole history.
 func patchsetCommitBase(ctx context.Context, bare string, env map[string]string, baseBranch, baseSHA, tipSHA string) (string, error) {
 	if baseSHA != "" || tipSHA == "" {
 		return baseSHA, nil
@@ -665,17 +669,39 @@ func patchsetCommitBase(ctx context.Context, bare string, env map[string]string,
 	if baseBranch == "" {
 		baseBranch = "main"
 	}
-	out, err := gitOutput(ctx, bare, env, "merge-base", tipSHA, "refs/heads/"+baseBranch)
+	base, err := mergeBaseWithBranch(ctx, bare, env, tipSHA, baseBranch)
+	if err != nil || base != "" || baseBranch == "main" {
+		return base, err
+	}
+	return mergeBaseWithBranch(ctx, bare, env, tipSHA, "main")
+}
+
+// mergeBaseWithBranch is the merge base of tipSHA and branch, "" when they
+// share no history or the branch does not exist (a repo's first push).
+func mergeBaseWithBranch(ctx context.Context, bare string, env map[string]string, tipSHA, branch string) (string, error) {
+	ref := "refs/heads/" + branch
+	out, err := gitOutput(ctx, bare, env, "merge-base", tipSHA, ref)
 	if err == nil {
 		return strings.TrimSpace(string(out)), nil
 	}
-	if baseBranch != "main" {
-		out, err = gitOutput(ctx, bare, env, "merge-base", tipSHA, "refs/heads/main")
-		if err == nil {
-			return strings.TrimSpace(string(out)), nil
-		}
+	if exitCode(err) == 1 {
+		return "", nil
 	}
-	return "", nil
+	// git answers a missing ref and an unreadable commit with the same exit
+	// code, so ask for the ref on its own.
+	if _, refErr := readRefTip(ctx, bare, ref); exitCode(refErr) == 1 {
+		return "", nil
+	}
+	return "", err
+}
+
+// exitCode is the exit code git ended with, -1 when err is not one.
+func exitCode(err error) int {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exit.ExitCode()
+	}
+	return -1
 }
 
 func validateAncestry(ctx context.Context, bare string, env map[string]string, m *manifest.Manifest) error {
