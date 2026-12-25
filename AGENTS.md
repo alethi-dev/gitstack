@@ -159,10 +159,11 @@ rules live in `changelog/changelog.go`; `go test ./changelog/` enforces them.
   confirm. Never add one unasked.
 - Add a confirmed entry in the same stack as the change, usually its top
   review, so it ships with the deploy that contains the feature.
-- Pick the weight. The default counts as new and lights the help menu's dot.
-  `quiet: true` lists the entry without lighting the dot: small improvements
-  and fixes worth recording but not announcing. `highlight: true` is for big
-  launches only and also shows the one-time corner card. Never both.
+- Pick the weight. Propose `quiet: true` unless the change is big: it lists
+  the entry without lighting the help menu's dot. Leave it off for a big
+  change, so the entry counts as new and lights the dot. `highlight: true` is
+  for major launches only and also shows the one-time corner card. Never set
+  both.
 - Copy is plain and specific, with no hype and no em dashes; the summary is at
   most 160 characters. Check every claim against the code.
 
