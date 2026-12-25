@@ -2,18 +2,21 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/alethi-dev/gitstack/internal/server/identity/sessions"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/review/reviewfixture"
+	"github.com/alethi-dev/gitstack/ui"
 	uiserver "github.com/alethi-dev/gitstack/ui/server"
 	"github.com/alethi-dev/gitstack/ui/server/internal/fixtures"
 	"github.com/alethi-dev/gitstack/ui/server/testutil"
@@ -88,20 +91,41 @@ var relTimeRE = regexp.MustCompile(`\b(\d+ ?(s|m|h|d|w|mo|y|sec|secs|min|mins|hr
 // run; absolute URLs (canonical, og:url) carry it.
 var testOriginRE = regexp.MustCompile(`http://127\.0\.0\.1:\d+`)
 
-// modulePreloadRE and hashedAssetRE match what a built UI bundle adds to
-// a page: vite modulepreload links, and content-hashed chunk names
-// ("diff-viewer-D3fnANDJ.js") where an unbuilt checkout serves the plain
-// name ("diff-viewer.js"). CI builds the bundle before the Go tests; local
-// runs often have none, so pages are compared in the unbuilt form.
-var (
-	modulePreloadRE = regexp.MustCompile(`<link rel="modulepreload" href="/static/dist/[^"]*">`)
-	hashedAssetRE   = regexp.MustCompile(`(/static/dist/[a-z][a-z-]*?)-[A-Za-z0-9_-]{8}\.js`)
-)
+// modulePreloadRE matches the vite modulepreload links a built UI bundle
+// adds to a page. CI builds the bundle before the Go tests; local runs
+// often have none, or an older one, so pages are compared in the unbuilt
+// form.
+var modulePreloadRE = regexp.MustCompile(`<link rel="modulepreload" href="/static/dist/[^"]*">`)
+
+// unhashAssets turns each content-hashed file the embedded vite manifest
+// names ("diff-viewer-D3fnANDJ.js") back into the plain name an unbuilt
+// checkout serves ("diff-viewer.js"). It touches only files the bundle
+// built: guessing the hash from the name alone would read the "-overview"
+// of an unbuilt "stack-overview.js" as one.
+var unhashAssets = sync.OnceValue(func() *strings.Replacer {
+	f, err := ui.StaticFS.Open("static/dist/.vite/manifest.json")
+	if err != nil {
+		return strings.NewReplacer()
+	}
+	defer f.Close()
+	var entries map[string]struct {
+		File string `json:"file"`
+	}
+	if err := json.NewDecoder(f).Decode(&entries); err != nil {
+		return strings.NewReplacer()
+	}
+	hash := regexp.MustCompile(`-[A-Za-z0-9_-]{8}\.js$`)
+	var pairs []string
+	for _, e := range entries {
+		pairs = append(pairs, "/static/dist/"+e.File, "/static/dist/"+hash.ReplaceAllString(e.File, ".js"))
+	}
+	return strings.NewReplacer(pairs...)
+})
 
 func normalizePage(body string) string {
 	body = testOriginRE.ReplaceAllString(body, "http://ORIGIN")
 	body = modulePreloadRE.ReplaceAllString(body, "")
-	body = hashedAssetRE.ReplaceAllString(body, "$1.js")
+	body = unhashAssets().Replace(body)
 	return relTimeRE.ReplaceAllString(body, "REL_TIME")
 }
 
