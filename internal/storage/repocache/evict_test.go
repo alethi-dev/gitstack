@@ -296,12 +296,6 @@ func TestEvictionRacesWritesAndReads(t *testing.T) {
 		}
 	}()
 
-	whole := func(dir string) error {
-		if r := finish(t, gitAt(dir, "fsck", "--connectivity-only", "--no-dangling", "--no-progress"), ""); r.code != 0 {
-			return fmt.Errorf("fsck: %s", r.err)
-		}
-		return nil
-	}
 	var wrote sync.Map // repo -> the last commit written
 	var work sync.WaitGroup
 	for i, repo := range repos {
@@ -318,7 +312,7 @@ func TestEvictionRacesWritesAndReads(t *testing.T) {
 				}
 				c, err := raceCommit(w, fmt.Sprintf("w%d-%d", i, n))
 				if err == nil {
-					err = whole(w.Dir())
+					err = whole(t, w.Dir())
 				}
 				if eerr := w.End(ctx); err == nil {
 					err = eerr
@@ -338,7 +332,7 @@ func TestEvictionRacesWritesAndReads(t *testing.T) {
 					t.Errorf("repo %d, read %d: %v", i, n, err)
 					return
 				}
-				err = whole(v.Dir())
+				err = whole(t, v.Dir())
 				v.Close()
 				if err != nil {
 					t.Errorf("repo %d, read %d: the folder is not whole under the read: %v", i, n, err)

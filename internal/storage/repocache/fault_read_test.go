@@ -103,8 +103,8 @@ func TestFaultReadsAcrossWritesAndEvictions(t *testing.T) {
 				} else if anc := finish(t, gitAt(v.Dir(), "merge-base", "--is-ancestor", before, main), ""); anc.code != 0 {
 					t.Errorf("reader %d, read %d: main %s does not contain %s, committed before the read began", r, i, main, before)
 				}
-				if fsck := finish(t, gitAt(v.Dir(), "fsck", "--connectivity-only", "--no-dangling", "--no-progress"), ""); fsck.code != 0 {
-					t.Errorf("reader %d, read %d: the folder is not whole under the read: %s", r, i, fsck.err)
+				if err := whole(t, v.Dir()); err != nil {
+					t.Errorf("reader %d, read %d: the folder is not whole under the read: %v", r, i, err)
 				}
 				v.Close()
 			}

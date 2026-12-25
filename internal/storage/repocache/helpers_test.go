@@ -325,6 +325,29 @@ func finish(t *testing.T, cmd *exec.Cmd, stdin string) result {
 	return r
 }
 
+// whole reports what fsck finds wrong in the repo at dir while writes may
+// run in it. Newer gits check the content of every file under refs/, the
+// lock a running write holds on a ref included; that is no damage.
+func whole(t *testing.T, dir string) error {
+	t.Helper()
+	r := finish(t, gitAt(dir, "fsck", "--connectivity-only", "--no-dangling", "--no-progress"), "")
+	if r.code == 0 {
+		return nil
+	}
+	var bad []string
+	for line := range strings.Lines(r.err) {
+		if line = strings.TrimSpace(line); line != "" && !liveRefLock.MatchString(line) {
+			bad = append(bad, line)
+		}
+	}
+	if len(bad) == 0 && r.err != "" {
+		return nil
+	}
+	return fmt.Errorf("fsck: exit %d: %s", r.code, strings.Join(bad, "; "))
+}
+
+var liveRefLock = regexp.MustCompile(`^error: refs/\S+\.lock: badRefContent:`)
+
 // must runs git under w and fails the test on a non-zero exit.
 func (s *server) must(t *testing.T, w *Write, stdin string, args ...string) string {
 	t.Helper()
