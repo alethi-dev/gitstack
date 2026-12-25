@@ -42,6 +42,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/stackbase"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
@@ -83,7 +84,7 @@ func resolve(ctx context.Context, wd string, expr string, last int) (string, err
 		if expr != "" {
 			return "", ErrConflictingArgs
 		}
-		head, err := gitOut(ctx, wd, "rev-parse", "HEAD")
+		head, err := gitexec.Output(ctx, wd, "rev-parse", "HEAD")
 		if err != nil {
 			return "", fmt.Errorf("git rev-parse HEAD: %w", err)
 		}
@@ -131,7 +132,7 @@ func resolve(ctx context.Context, wd string, expr string, last int) (string, err
 	if err != nil {
 		return "", err
 	}
-	base, err := gitOut(ctx, wd, "rev-parse", ep+"^")
+	base, err := gitexec.Output(ctx, wd, "rev-parse", ep+"^")
 	if err != nil {
 		return "", fmt.Errorf("git rev-parse %s^: %w", ep, err)
 	}
@@ -146,7 +147,7 @@ func ResolveEndpoint(ctx context.Context, wd string, expr string) (string, error
 
 // resolveDefaultRange returns <top-uncovered-base>..HEAD.
 func resolveDefaultRange(ctx context.Context, wd string) (string, error) {
-	head, err := gitOut(ctx, wd, "rev-parse", "HEAD")
+	head, err := gitexec.Output(ctx, wd, "rev-parse", "HEAD")
 	if err != nil {
 		return "", fmt.Errorf("git rev-parse HEAD: %w", err)
 	}
@@ -193,7 +194,7 @@ func uncoveredBase(ctx context.Context, wd string) (string, error) {
 		return "", ErrUncoveredBaseUnknown
 	}
 
-	mb, err := gitOut(ctx, wd, "merge-base", "HEAD", defaultBranch)
+	mb, err := gitexec.Output(ctx, wd, "merge-base", "HEAD", defaultBranch)
 	if err != nil {
 		return "", ErrUncoveredBaseUnknown
 	}
@@ -209,7 +210,7 @@ func resolveEndpoint(ctx context.Context, wd string, expr string) (string, error
 	}
 
 	// Fall through to git rev-parse.
-	sha, err := gitOut(ctx, wd, "rev-parse", "--verify", expr+"^{commit}")
+	sha, err := gitexec.Output(ctx, wd, "rev-parse", "--verify", expr+"^{commit}")
 	if err != nil {
 		return "", fmt.Errorf("git rev-parse %q: %w", expr, err)
 	}
@@ -225,7 +226,7 @@ func resolveCommitNum(ctx context.Context, wd string, n int) (string, error) {
 		return "", ErrCommitNumOutOfRange
 	}
 
-	head, err := gitOut(ctx, wd, "rev-parse", "HEAD")
+	head, err := gitexec.Output(ctx, wd, "rev-parse", "HEAD")
 	if err != nil {
 		return "", fmt.Errorf("git rev-parse HEAD: %w", err)
 	}
@@ -256,7 +257,7 @@ func branchBase(ctx context.Context, wd string) (string, error) {
 	if defaultBranch == "" {
 		return "", ErrUncoveredBaseUnknown
 	}
-	mb, err := gitOut(ctx, wd, "merge-base", "HEAD", defaultBranch)
+	mb, err := gitexec.Output(ctx, wd, "merge-base", "HEAD", defaultBranch)
 	if err != nil {
 		return "", ErrUncoveredBaseUnknown
 	}
@@ -268,12 +269,12 @@ func branchBase(ctx context.Context, wd string) (string, error) {
 // lands into another one; see internal/gs/stackbase) as its remote-tracking
 // ref origin/<base>. Returns "" when that ref does not resolve.
 func inferDefaultBranch(ctx context.Context, wd string) string {
-	branch, _ := gitOut(ctx, wd, "symbolic-ref", "--quiet", "--short", "HEAD")
+	branch, _ := gitexec.Output(ctx, wd, "symbolic-ref", "--quiet", "--short", "HEAD")
 	if branch == "" {
 		branch, _ = manifest.LoadLastBranch(wd)
 	}
 	candidate := "origin/" + stackbase.Resolve(ctx, wd, "origin", branch)
-	if _, err := gitOut(ctx, wd, "rev-parse", "--verify", "--quiet", candidate+"^{commit}"); err != nil {
+	if _, err := gitexec.Output(ctx, wd, "rev-parse", "--verify", "--quiet", candidate+"^{commit}"); err != nil {
 		return ""
 	}
 	return candidate
@@ -281,7 +282,7 @@ func inferDefaultBranch(ctx context.Context, wd string) string {
 
 // revListCount returns the number of commits in from..to.
 func revListCount(ctx context.Context, wd string, rangeExpr string) (int, error) {
-	out, err := gitOut(ctx, wd, "rev-list", "--count", "--end-of-options", rangeExpr)
+	out, err := gitexec.Output(ctx, wd, "rev-list", "--count", "--end-of-options", rangeExpr)
 	if err != nil {
 		return 0, fmt.Errorf("git rev-list --count %s: %w", rangeExpr, err)
 	}
@@ -302,15 +303,6 @@ func nonEmptyLines(s string) []string {
 		}
 	}
 	return out
-}
-
-// gitOut runs git with the given args in wd, returns trimmed stdout.
-func gitOut(ctx context.Context, wd string, args ...string) (string, error) {
-	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", wd}, args...)...).Output()
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(out)), nil
 }
 
 // gitOutRaw returns untrimmed stdout (preserves newlines for line splitting).

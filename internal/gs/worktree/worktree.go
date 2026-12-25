@@ -20,6 +20,7 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/gs/cleanup"
 	"github.com/alethi-dev/gitstack/internal/gs/config"
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/render"
 	"github.com/alethi-dev/gitstack/internal/gs/stackbase"
 	"github.com/alethi-dev/gitstack/internal/gs/trunk"
@@ -265,7 +266,7 @@ func bestEffortRemoveWorktree(ctx context.Context, wd, path string) error {
 // worktree-add step and the atomic branch creation that follows it both
 // pin the same object even if ref itself moves in between.
 func resolveCommit(ctx context.Context, wd, ref string) (string, error) {
-	out, err := gitOutput(ctx, wd, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+	out, err := gitexec.Output(ctx, wd, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
 	if err != nil {
 		return "", fmt.Errorf("resolve %s: %w", ref, err)
 	}
@@ -391,7 +392,7 @@ func remove(ctx context.Context, opts RemoveOptions, runCleanup cleanupFunc) err
 	if samePath(entry.Path, primary) {
 		return fmt.Errorf("%s is the primary checkout, not a linked worktree; refusing to remove it", entry.Path)
 	}
-	if top, terr := gitOutput(ctx, opts.Workdir, "rev-parse", "--show-toplevel"); terr == nil && samePath(top, entry.Path) {
+	if top, terr := gitexec.Output(ctx, opts.Workdir, "rev-parse", "--show-toplevel"); terr == nil && samePath(top, entry.Path) {
 		return fmt.Errorf("cannot remove the worktree you are inside; run this from %s", primary)
 	}
 
@@ -475,7 +476,7 @@ type wtEntry struct {
 // worktrees parses `git worktree list --porcelain`. The primary checkout is
 // always the first entry.
 func worktrees(ctx context.Context, wd string) ([]wtEntry, error) {
-	raw, err := gitOutput(ctx, wd, "worktree", "list", "--porcelain")
+	raw, err := gitexec.Output(ctx, wd, "worktree", "list", "--porcelain")
 	if err != nil {
 		return nil, fmt.Errorf("git worktree list: %w", err)
 	}
@@ -601,12 +602,4 @@ func samePath(a, b string) bool {
 
 func branchExists(ctx context.Context, wd, branch string) bool {
 	return exec.CommandContext(ctx, "git", "-C", wd, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch).Run() == nil
-}
-
-func gitOutput(ctx context.Context, wd string, args ...string) (string, error) {
-	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", wd}, args...)...).Output()
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(out)), nil
 }

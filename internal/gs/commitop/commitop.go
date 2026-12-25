@@ -17,6 +17,7 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
 	"github.com/alethi-dev/gitstack/internal/gs/commithooks"
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/gsstate"
 	"github.com/alethi-dev/gitstack/internal/gs/repostate"
 	"github.com/alethi-dev/gitstack/internal/manifest"
@@ -95,7 +96,7 @@ func Amend(ctx context.Context, opts Opts) (*Result, error) {
 
 func runOp(ctx context.Context, opts Opts, amend bool) (*Result, error) {
 	attached, branchName := headBranch(ctx, opts.Workdir)
-	headSHA, err := gitOut(ctx, opts.Workdir, "rev-parse", "HEAD")
+	headSHA, err := gitexec.Output(ctx, opts.Workdir, "rev-parse", "HEAD")
 	unborn := false
 	if err != nil {
 		if amend || !attached {
@@ -135,7 +136,7 @@ func runOp(ctx context.Context, opts Opts, amend bool) (*Result, error) {
 	// both inline (this function) and on --continue (gsstate).
 	branchRef := headSHA
 	if !attached {
-		if branchRef, err = gitOut(ctx, opts.Workdir, "rev-parse", "refs/heads/"+branchName); err != nil {
+		if branchRef, err = gitexec.Output(ctx, opts.Workdir, "rev-parse", "refs/heads/"+branchName); err != nil {
 			return nil, err
 		}
 	}
@@ -183,7 +184,7 @@ func runOp(ctx context.Context, opts Opts, amend bool) (*Result, error) {
 
 	msg := opts.Message
 	if msg == "" && amend && opts.NoEdit {
-		msg, _ = gitOut(ctx, opts.Workdir, "log", "-1", "--format=%B", headSHA)
+		msg, _ = gitexec.Output(ctx, opts.Workdir, "log", "-1", "--format=%B", headSHA)
 	}
 	if msg == "" {
 		return nil, fmt.Errorf("--m message required (use --no-edit on amend to reuse the prior message)")
@@ -216,14 +217,14 @@ func runOp(ctx context.Context, opts Opts, amend bool) (*Result, error) {
 	}
 
 	// Write the new commit object.
-	tree, err := gitOut(ctx, opts.Workdir, "write-tree")
+	tree, err := gitexec.Output(ctx, opts.Workdir, "write-tree")
 	if err != nil {
 		return nil, fmt.Errorf("write-tree: %w", err)
 	}
 	if !amend {
 		headTree := emptyTreeSHA
 		if !unborn {
-			headTree, err = gitOut(ctx, opts.Workdir, "rev-parse", "HEAD^{tree}")
+			headTree, err = gitexec.Output(ctx, opts.Workdir, "rev-parse", "HEAD^{tree}")
 			if err != nil {
 				return nil, fmt.Errorf("rev-parse HEAD^{tree}: %w", err)
 			}
@@ -234,7 +235,7 @@ func runOp(ctx context.Context, opts Opts, amend bool) (*Result, error) {
 	}
 	parent := headSHA
 	if amend {
-		parent, err = gitOut(ctx, opts.Workdir, "rev-parse", "HEAD^")
+		parent, err = gitexec.Output(ctx, opts.Workdir, "rev-parse", "HEAD^")
 		if err != nil {
 			return nil, fmt.Errorf("rev-parse HEAD^: %w", err)
 		}
@@ -313,7 +314,7 @@ func runOp(ctx context.Context, opts Opts, amend bool) (*Result, error) {
 			})
 			return res, ErrRebaseConflict
 		}
-		bt, err := gitOut(ctx, opts.Workdir, "rev-parse", "refs/heads/"+branchName)
+		bt, err := gitexec.Output(ctx, opts.Workdir, "rev-parse", "refs/heads/"+branchName)
 		if err != nil {
 			return nil, err
 		}
@@ -406,7 +407,7 @@ func Continue(ctx context.Context, workdir string) (*Result, error) {
 	// Apply the manifest update that runOp deferred when the rebase stopped on
 	// conflict. Without this, gs stack and gs push would see stale TipSHAs.
 	if st.BranchName != "" {
-		bt, err := gitOut(ctx, workdir, "rev-parse", "refs/heads/"+st.BranchName)
+		bt, err := gitexec.Output(ctx, workdir, "rev-parse", "refs/heads/"+st.BranchName)
 		if err != nil {
 			return res, fmt.Errorf("rev-parse refs/heads/%s: %w", st.BranchName, err)
 		}
@@ -530,14 +531,14 @@ func unwindReplay(ctx context.Context, workdir, branch, branchTip, headSHA, newS
 // It does nothing outside a paused pick or when the resolution changes
 // something.
 func keepEmptyResolution(ctx context.Context, workdir string) error {
-	if _, err := gitOut(ctx, workdir, "rev-parse", "--verify", "--quiet", "REBASE_HEAD"); err != nil {
+	if _, err := gitexec.Output(ctx, workdir, "rev-parse", "--verify", "--quiet", "REBASE_HEAD"); err != nil {
 		return nil
 	}
-	tree, err := gitOut(ctx, workdir, "write-tree")
+	tree, err := gitexec.Output(ctx, workdir, "write-tree")
 	if err != nil {
 		return fmt.Errorf("write-tree: %w", err)
 	}
-	headTree, err := gitOut(ctx, workdir, "rev-parse", "HEAD^{tree}")
+	headTree, err := gitexec.Output(ctx, workdir, "rev-parse", "HEAD^{tree}")
 	if err != nil || tree != headTree {
 		return nil
 	}
@@ -587,7 +588,7 @@ func emptiedReviews(ctx context.Context, workdir string, m *manifest.Manifest) [
 	for _, r := range m.Reviews {
 		args = append(args, r.TipSHA+"^{tree}")
 	}
-	out, err := gitOut(ctx, workdir, args...)
+	out, err := gitexec.Output(ctx, workdir, args...)
 	if err != nil {
 		return nil
 	}
@@ -610,7 +611,7 @@ func commitsBetween(ctx context.Context, workdir, from, to string) (int, error) 
 	if from == "" || to == "" || from == to {
 		return 0, nil
 	}
-	out, err := gitOut(ctx, workdir, "rev-list", "--count", "--end-of-options", from+".."+to)
+	out, err := gitexec.Output(ctx, workdir, "rev-list", "--count", "--end-of-options", from+".."+to)
 	if err != nil {
 		return 0, err
 	}
@@ -677,7 +678,7 @@ func RemapManifestTips(ctx context.Context, workdir string, m *manifest.Manifest
 		if n > 0 {
 			ref = fmt.Sprintf("%s~%d", branchTip, n)
 		}
-		sha, err := gitOut(ctx, workdir, "rev-parse", ref)
+		sha, err := gitexec.Output(ctx, workdir, "rev-parse", ref)
 		if err != nil {
 			return fmt.Errorf("rev-parse %s: %w", ref, err)
 		}
@@ -774,7 +775,7 @@ func commitTree(ctx context.Context, workdir, tree, parent, msg string, author *
 }
 
 func localCommitSigningEnabled(ctx context.Context, workdir string) bool {
-	out, err := gitOut(ctx, workdir, "config", "--bool", "commit.gpgsign")
+	out, err := gitexec.Output(ctx, workdir, "config", "--bool", "commit.gpgsign")
 	return err == nil && strings.EqualFold(strings.TrimSpace(out), "true")
 }
 
@@ -790,14 +791,6 @@ func updateRef(ctx context.Context, workdir, ref, newSHA, oldSHA string) error {
 		return fmt.Errorf("update-ref %s: %w\n%s", ref, err, stderr.String())
 	}
 	return nil
-}
-
-func gitOut(ctx context.Context, workdir string, args ...string) (string, error) {
-	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", workdir}, args...)...).Output()
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(out)), nil
 }
 
 // gitRun runs the git commands that move HEAD, the index and the branch

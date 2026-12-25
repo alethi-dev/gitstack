@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/gs/commitop"
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/stackbase"
 	"github.com/alethi-dev/gitstack/internal/gs/trunk"
 	"github.com/alethi-dev/gitstack/internal/manifest"
@@ -95,14 +96,6 @@ func adoptCleanRestack(ctx context.Context, workdir, branch string, m *manifest.
 	return true, nil
 }
 
-func gitLine(ctx context.Context, workdir string, args ...string) (string, error) {
-	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", workdir}, args...)...).Output()
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(out)), nil
-}
-
 func isAncestor(ctx context.Context, workdir, ancestor, descendant string) bool {
 	return exec.CommandContext(ctx, "git", "-C", workdir,
 		"merge-base", "--is-ancestor", "--end-of-options", ancestor, descendant).Run() == nil
@@ -114,7 +107,7 @@ func countRange(ctx context.Context, workdir, from, to string) (int, error) {
 	if from == "" || to == "" || from == to {
 		return 0, nil
 	}
-	out, err := gitLine(ctx, workdir, "rev-list", "--count", "--end-of-options", from+".."+to)
+	out, err := gitexec.Output(ctx, workdir, "rev-list", "--count", "--end-of-options", from+".."+to)
 	if err != nil {
 		return 0, err
 	}

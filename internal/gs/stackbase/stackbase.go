@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/trunk"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
@@ -136,11 +137,11 @@ func CheckBuiltOn(ctx context.Context, wd, head, base, trunkBranch string) error
 	if base == trunkBranch {
 		return nil
 	}
-	forkTrunk, err := gitLine(ctx, wd, "merge-base", head, "refs/remotes/origin/"+trunkBranch)
+	forkTrunk, err := gitexec.Output(ctx, wd, "merge-base", head, "refs/remotes/origin/"+trunkBranch)
 	if err != nil {
 		return nil
 	}
-	forkBase, err := gitLine(ctx, wd, "merge-base", head, "refs/remotes/origin/"+base)
+	forkBase, err := gitexec.Output(ctx, wd, "merge-base", head, "refs/remotes/origin/"+base)
 	if err != nil || forkTrunk == forkBase {
 		return nil
 	}
@@ -149,14 +150,6 @@ func CheckBuiltOn(ctx context.Context, wd, head, base, trunkBranch string) error
 	}
 	return fmt.Errorf("this branch is built on %s, so its reviews would carry %s commits into %s; start the branch from %s with gs worktree add <branch> --base origin/%s",
 		trunkBranch, trunkBranch, base, base, base)
-}
-
-func gitLine(ctx context.Context, wd string, args ...string) (string, error) {
-	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", wd}, args...)...).Output()
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(out)), nil
 }
 
 func pendingPath(wd string) (string, error) {

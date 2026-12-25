@@ -19,6 +19,7 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/gs/commithooks"
 	"github.com/alethi-dev/gitstack/internal/gs/config"
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/gsstate"
 	"github.com/alethi-dev/gitstack/internal/gs/push"
 	"github.com/alethi-dev/gitstack/internal/gs/render"
@@ -310,7 +311,7 @@ func gitRevertOne(ctx context.Context, wd string, t gsstate.RevertTarget) (confl
 			return false, fmt.Errorf("%s's recorded base %s is not below its landed commit %s, so its range cannot be reverted; revert it manually",
 				t.ReviewID, short(t.LandedBaseSHA), short(t.LandedSHA))
 		}
-		sha, err = gitOut(ctx, wd, "commit-tree", "--no-gpg-sign", "-p", t.LandedBaseSHA, "-m", t.Title, t.LandedSHA+"^{tree}")
+		sha, err = gitexec.Output(ctx, wd, "commit-tree", "--no-gpg-sign", "-p", t.LandedBaseSHA, "-m", t.Title, t.LandedSHA+"^{tree}")
 		if err != nil {
 			return false, fmt.Errorf("stand-in commit for %s: %w", t.ReviewID, err)
 		}
@@ -345,7 +346,7 @@ func wordRangeRevert(ctx context.Context, wd string, t gsstate.RevertTarget) err
 // topological (newest-first) order, so orderForRevert can put the tip-most
 // landed commit first.
 func historyRank(ctx context.Context, wd, baseTip string) (map[string]int, error) {
-	out, err := gitOut(ctx, wd, "rev-list", "--topo-order", baseTip)
+	out, err := gitexec.Output(ctx, wd, "rev-list", "--topo-order", baseTip)
 	if err != nil {
 		return nil, fmt.Errorf("rev-list %s: %w", short(baseTip), err)
 	}
@@ -368,11 +369,11 @@ type headInfo struct {
 }
 
 func captureHead(ctx context.Context, wd string) (headInfo, error) {
-	tip, err := gitOut(ctx, wd, "rev-parse", "HEAD")
+	tip, err := gitexec.Output(ctx, wd, "rev-parse", "HEAD")
 	if err != nil {
 		return headInfo{}, err
 	}
-	branch, berr := gitOut(ctx, wd, "symbolic-ref", "--quiet", "--short", "HEAD")
+	branch, berr := gitexec.Output(ctx, wd, "symbolic-ref", "--quiet", "--short", "HEAD")
 	return headInfo{attached: berr == nil && branch != "", branch: branch, tip: tip}, nil
 }
 
@@ -404,14 +405,6 @@ func fromStateTarget(t gsstate.RevertTarget) Target {
 
 // --- git plumbing -----------------------------------------------------------
 
-func gitOut(ctx context.Context, wd string, args ...string) (string, error) {
-	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", wd}, args...)...).Output()
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(out)), nil
-}
-
 // gitRun runs a git subcommand with the editor disabled so revert/continue
 // never blocks on a message prompt, surfacing git's output on failure. Hooks
 // are off: a revert is a commit gs builds, not one the user authors.
@@ -432,11 +425,11 @@ func gitRun(ctx context.Context, wd string, args ...string) error {
 }
 
 func headSHA(ctx context.Context, wd string) (string, error) {
-	return gitOut(ctx, wd, "rev-parse", "HEAD")
+	return gitexec.Output(ctx, wd, "rev-parse", "HEAD")
 }
 
 func unmergedPaths(ctx context.Context, wd string) ([]string, error) {
-	out, err := gitOut(ctx, wd, "diff", "--name-only", "--diff-filter=U")
+	out, err := gitexec.Output(ctx, wd, "diff", "--name-only", "--diff-filter=U")
 	if err != nil {
 		return nil, err
 	}

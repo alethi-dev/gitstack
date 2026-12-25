@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os/exec"
 
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/repostate"
 	"github.com/alethi-dev/gitstack/internal/gs/trunk"
 )
@@ -26,7 +27,7 @@ func CheckSeeded(ctx context.Context, wd, remote string) error {
 	if remote == "" {
 		remote = "origin"
 	}
-	branch, _ := gitLine(ctx, wd, "symbolic-ref", "--quiet", "--short", "HEAD")
+	branch, _ := gitexec.Output(ctx, wd, "symbolic-ref", "--quiet", "--short", "HEAD")
 	base := Resolve(ctx, wd, remote, branch)
 	if base != trunk.DefaultBranch(ctx, wd, remote) {
 		return nil
@@ -41,21 +42,21 @@ func CheckSeeded(ctx context.Context, wd, remote string) error {
 			fmt.Sprintf("gs repo seed   (gives %s an empty first commit; your commits move on top of it)", base),
 		)
 	}
-	if tree, err := gitLine(ctx, wd, "ls-tree", tracking); err != nil || tree != "" {
+	if tree, err := gitexec.Output(ctx, wd, "ls-tree", tracking); err != nil || tree != "" {
 		return nil
 	}
 	name := branch
 	if name == "" {
 		name = "HEAD"
 	}
-	head, err := gitLine(ctx, wd, "rev-parse", "--verify", "--quiet", "HEAD")
+	head, err := gitexec.Output(ctx, wd, "rev-parse", "--verify", "--quiet", "HEAD")
 	if err != nil || head == "" {
 		return repostate.RecoveryErr(
 			fmt.Sprintf("%s has no commits yet", name),
 			fmt.Sprintf("gs repo seed   (starts %s from %s's first commit)", name, base),
 		)
 	}
-	if _, err := gitLine(ctx, wd, "merge-base", head, tracking); err == nil {
+	if _, err := gitexec.Output(ctx, wd, "merge-base", head, tracking); err == nil {
 		return nil
 	}
 	return repostate.RecoveryErr(

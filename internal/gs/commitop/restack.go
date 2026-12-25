@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/gsstate"
 	"github.com/alethi-dev/gitstack/internal/gs/repostate"
 	"github.com/alethi-dev/gitstack/internal/gs/trunk"
@@ -45,7 +46,7 @@ func RestackOnto(ctx context.Context, workdir, newBase string, forkRefs ...strin
 		return &Result{BranchName: branchName, WasAttached: true}, nil
 	}
 
-	branchTip, err := gitOut(ctx, workdir, "rev-parse", "refs/heads/"+branchName)
+	branchTip, err := gitexec.Output(ctx, workdir, "rev-parse", "refs/heads/"+branchName)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +114,7 @@ func RestackUppers(ctx context.Context, workdir string, k int, oldBase string, s
 		return nil, fmt.Errorf("restack uppers: row %d is not below the top of a %d-review stack", k, len(m.Reviews))
 	}
 	newBase := m.Reviews[k].TipSHA
-	branchTip, err := gitOut(ctx, workdir, "rev-parse", "refs/heads/"+branchName)
+	branchTip, err := gitexec.Output(ctx, workdir, "rev-parse", "refs/heads/"+branchName)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +182,7 @@ func replayStack(ctx context.Context, workdir string, m *manifest.Manifest, bran
 		return "", ErrRebaseConflict
 	}
 
-	newTip, err := gitOut(ctx, workdir, "rev-parse", "refs/heads/"+branchName)
+	newTip, err := gitexec.Output(ctx, workdir, "rev-parse", "refs/heads/"+branchName)
 	if err != nil {
 		return "", err
 	}

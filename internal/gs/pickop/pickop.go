@@ -25,6 +25,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
 	"github.com/alethi-dev/gitstack/internal/gs/commithooks"
 	"github.com/alethi-dev/gitstack/internal/gs/commitop"
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/gsstate"
 	"github.com/alethi-dev/gitstack/internal/gs/render"
 	"github.com/alethi-dev/gitstack/internal/gs/repostate"
@@ -94,19 +95,19 @@ func Start(ctx context.Context, opts Opts) (*Result, error) {
 // first pick. Detached, HEAD must be a review's tip: that is the review
 // the picks are inserted into.
 func snapshot(ctx context.Context, wd string) (*gsstate.PickSnapshot, error) {
-	head, err := gitOut(ctx, wd, "rev-parse", "HEAD")
+	head, err := gitexec.Output(ctx, wd, "rev-parse", "HEAD")
 	if err != nil {
 		return nil, fmt.Errorf("rev-parse HEAD: %w", err)
 	}
 	snap := &gsstate.PickSnapshot{OrigHead: head}
-	if branch, berr := gitOut(ctx, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); berr == nil && branch != "" {
+	if branch, berr := gitexec.Output(ctx, wd, "symbolic-ref", "--quiet", "--short", "HEAD"); berr == nil && branch != "" {
 		snap.Branch, snap.OrigAttached, snap.OrigBranchTip = branch, true, head
 	} else {
 		snap.Branch, _ = manifest.LoadLastBranch(wd)
 		if snap.Branch == "" {
 			return nil, repostate.RecoveryErr("HEAD is detached and not in a recognized stack", "gs top   (or gs checkout R<n>)")
 		}
-		if snap.OrigBranchTip, err = gitOut(ctx, wd, "rev-parse", "refs/heads/"+snap.Branch); err != nil {
+		if snap.OrigBranchTip, err = gitexec.Output(ctx, wd, "rev-parse", "refs/heads/"+snap.Branch); err != nil {
 			return nil, fmt.Errorf("rev-parse %s: %w", snap.Branch, err)
 		}
 	}
@@ -343,7 +344,7 @@ func resolveCommits(ctx context.Context, wd string, revs []string) ([]string, er
 		}
 		var shas []string
 		if strings.Contains(rev, "..") {
-			out, err := gitOut(ctx, wd, "rev-list", "--reverse", rev)
+			out, err := gitexec.Output(ctx, wd, "rev-list", "--reverse", rev)
 			if err != nil {
 				return nil, fmt.Errorf("gs pick: %s is not a commit range", rev)
 			}
@@ -352,14 +353,14 @@ func resolveCommits(ctx context.Context, wd string, revs []string) ([]string, er
 				return nil, fmt.Errorf("gs pick: %s holds no commits", rev)
 			}
 		} else {
-			sha, err := gitOut(ctx, wd, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
+			sha, err := gitexec.Output(ctx, wd, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
 			if err != nil || sha == "" {
 				return nil, fmt.Errorf("gs pick: %s is not a commit", rev)
 			}
 			shas = []string{sha}
 		}
 		for _, sha := range shas {
-			parents, err := gitOut(ctx, wd, "rev-list", "--parents", "-n", "1", sha)
+			parents, err := gitexec.Output(ctx, wd, "rev-list", "--parents", "-n", "1", sha)
 			if err != nil {
 				return nil, err
 			}
@@ -453,14 +454,6 @@ func short(sha string) string {
 		return sha[:7]
 	}
 	return sha
-}
-
-func gitOut(ctx context.Context, wd string, args ...string) (string, error) {
-	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", wd}, args...)...).Output()
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(out)), nil
 }
 
 // gitRun runs the git commands that move HEAD, the index and the branch

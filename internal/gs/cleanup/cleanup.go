@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/gs/config"
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/lane"
 	"github.com/alethi-dev/gitstack/internal/gs/render"
 	"github.com/alethi-dev/gitstack/internal/gs/repoutil"
@@ -715,7 +716,7 @@ func remoteDeletionVerdict(ctx context.Context, opts Options, wd, remote string,
 // branchWorktree returns the path of the worktree that has branch checked
 // out, or "" when no worktree does (or the listing fails).
 func branchWorktree(ctx context.Context, wd, branch string) string {
-	out, err := gitOutput(ctx, wd, "worktree", "list", "--porcelain")
+	out, err := gitexec.Output(ctx, wd, "worktree", "list", "--porcelain")
 	if err != nil {
 		return ""
 	}
@@ -735,7 +736,7 @@ func branchWorktree(ctx context.Context, wd, branch string) string {
 
 // repoToplevel returns wd's worktree root, or "" when not in a worktree.
 func repoToplevel(ctx context.Context, wd string) string {
-	top, err := gitOutput(ctx, wd, "rev-parse", "--show-toplevel")
+	top, err := gitexec.Output(ctx, wd, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return ""
 	}
@@ -830,7 +831,7 @@ var remoteLooksLikeGitStack = func(ctx context.Context, wd, remote string, cfg *
 	if repoName == "" || repoutil.InferRepoFromOrigin(wd) != repoName {
 		return false
 	}
-	remoteURL, err := gitOutput(ctx, wd, "remote", "get-url", remote)
+	remoteURL, err := gitexec.Output(ctx, wd, "remote", "get-url", remote)
 	if err != nil {
 		return false
 	}
@@ -844,14 +845,6 @@ var remoteLooksLikeGitStack = func(ctx context.Context, wd, remote string, cfg *
 	}
 	return strings.EqualFold(remoteParsed.Scheme, serverParsed.Scheme) &&
 		strings.EqualFold(remoteParsed.Host, serverParsed.Host)
-}
-
-func gitOutput(ctx context.Context, wd string, args ...string) (string, error) {
-	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", wd}, args...)...).Output()
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(out)), nil
 }
 
 func ensureClean(ctx context.Context, wd string) error {
@@ -925,7 +918,7 @@ func checkoutBase(ctx context.Context, wd, base, baseRef string, force bool, out
 // simply skips the listing (the deletion still proceeds under the explicit
 // flag).
 func printDiscarded(ctx context.Context, wd string, out io.Writer, branch, baseRef string) {
-	log, err := gitOutput(ctx, wd, "log", "--format=%h %s", "--reverse", "--right-only", "--cherry-pick", baseRef+"...refs/heads/"+branch)
+	log, err := gitexec.Output(ctx, wd, "log", "--format=%h %s", "--reverse", "--right-only", "--cherry-pick", baseRef+"...refs/heads/"+branch)
 	if err != nil || log == "" {
 		return
 	}

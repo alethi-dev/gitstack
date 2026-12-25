@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/lane"
 )
 
@@ -113,12 +114,12 @@ func revChangesLanded(ctx context.Context, wd, branchRef, baseRef string) bool {
 // release branch keeps main's newer commits below its own until it is
 // rebased, and those commits are not the stack's.
 func ForkPoint(ctx context.Context, wd, branch, baseRef string, forkRefs ...string) (string, error) {
-	fork, err := gitLine(ctx, wd, "merge-base", "--end-of-options", branch, baseRef)
+	fork, err := gitexec.Output(ctx, wd, "merge-base", "--end-of-options", branch, baseRef)
 	if err != nil {
 		return "", fmt.Errorf("merge-base %s %s: %w", branch, baseRef, err)
 	}
 	for _, ref := range forkRefs {
-		f, err := gitLine(ctx, wd, "merge-base", "--end-of-options", branch, ref)
+		f, err := gitexec.Output(ctx, wd, "merge-base", "--end-of-options", branch, ref)
 		if err != nil || f == fork {
 			continue
 		}
@@ -147,7 +148,7 @@ func StackChangesLanded(ctx context.Context, wd, branch, baseRef string, forkRef
 // rev introduces above its fork point is already on baseRef.
 func CommitChangesLanded(ctx context.Context, wd, rev, baseRef string, forkRefs ...string) bool {
 	branchRef := rev
-	mergeBase, err := gitLine(ctx, wd, "merge-base", "--end-of-options", branchRef, baseRef)
+	mergeBase, err := gitexec.Output(ctx, wd, "merge-base", "--end-of-options", branchRef, baseRef)
 	if err != nil {
 		return revChangesLanded(ctx, wd, branchRef, baseRef)
 	}
@@ -251,14 +252,6 @@ func standIn(ctx context.Context, wd, rev string, parent ...string) (string, err
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("commit-tree %s: %w", rev, err)
-	}
-	return strings.TrimSpace(string(out)), nil
-}
-
-func gitLine(ctx context.Context, wd string, args ...string) (string, error) {
-	out, err := exec.CommandContext(ctx, "git", append([]string{"-C", wd}, args...)...).Output()
-	if err != nil {
-		return "", err
 	}
 	return strings.TrimSpace(string(out)), nil
 }
