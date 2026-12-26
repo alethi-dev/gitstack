@@ -43,7 +43,9 @@ import (
 // GitHub before each plan (checkMirror) and the new base pushed there before
 // it moves here, leased on the tip just fetched. GitHub moving in between
 // refuses that lease, and the land starts over from the fetch, up to
-// landMirrorAttempts times.
+// landMirrorAttempts times. The first plan skips the fetch when the base is
+// at the tip GitStack last confirmed on GitHub, which is nearly always; if
+// GitHub moved since, the lease refuses the push and the land fetches.
 func (st *Stacks) Land(ctx context.Context, req gitserver.LandRequest) (out gitserver.LandResult, err error) {
 	// A land request marks what it lands ready, whether or not it lands
 	// now (a missing approval, checks still running): the result, or the
@@ -191,6 +193,8 @@ func (st *Stacks) Land(ctx context.Context, req gitserver.LandRequest) (out gits
 			st.publishMoves(ctx, h, req.Repo, gitserver.CausePull, req.LanderULID, []gitserver.BranchMove{*caughtUp})
 		}
 	}()
+	assumeMirror := true
+	misses := 0 // pushes refused because GitHub left the tip just fetched
 	for attempt := 1; ; attempt++ {
 		sctx, end := tracing.Start(ctx, "land.plan")
 		var plan *landing.Plan
@@ -227,7 +231,7 @@ func (st *Stacks) Land(ctx context.Context, req gitserver.LandRequest) (out gits
 			}
 		}
 		sctx, end = tracing.Start(ctx, "land.check_mirror")
-		mirror, moved, serr := st.checkMirror(sctx, req, bare, baseBranch)
+		mirror, moved, serr := st.checkMirror(sctx, req, bare, baseBranch, assumeMirror)
 		end()
 		if serr != nil {
 			return gitserver.LandResult{}, serr
@@ -291,6 +295,12 @@ func (st *Stacks) Land(ctx context.Context, req gitserver.LandRequest) (out gits
 		if berr != nil {
 			var lc *landing.LandConflictErr
 			if errors.As(berr, &lc) {
+				if lc.Code == "behind_base" && mirror != nil && mirror.assumed {
+					// Name the conflict against GitHub's real tip, so the
+					// rebase it asks for is onto a base that is current.
+					assumeMirror = false
+					continue
+				}
 				details := map[string]any{"review_id": lc.ReviewID}
 				if lc.Code == "behind_base" {
 					details["required_action"] = "rebase locally and gs push"
@@ -337,11 +347,16 @@ func (st *Stacks) Land(ctx context.Context, req gitserver.LandRequest) (out gits
 		end()
 		if cerr != nil {
 			if errors.Is(cerr, errMirrorMoved) {
-				if attempt < landMirrorAttempts {
+				if mirror.assumed {
+					log.InfoContext(ctx, "land: GitHub is not at the tip last confirmed there; fetching it", "repo", repoQual, "branch", baseBranch)
+					assumeMirror = false
+					continue
+				}
+				if misses++; misses < landMirrorAttempts {
 					log.InfoContext(ctx, "land: GitHub moved during the push; trying again", "repo", repoQual, "branch", baseBranch, "attempt", attempt)
 					continue
 				}
-				return gitserver.LandResult{}, mirrorMovedErr(baseBranch, attempt)
+				return gitserver.LandResult{}, mirrorMovedErr(baseBranch, misses)
 			}
 			if le, ok := landing.AsLandErr(cerr); ok {
 				return gitserver.LandResult{}, fromLandErr(le)

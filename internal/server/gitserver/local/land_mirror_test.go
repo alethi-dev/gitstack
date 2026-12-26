@@ -257,9 +257,18 @@ func TestLandWithoutGitHubLandsAsBefore(t *testing.T) {
 			if parent := gittest.Git(t, coreDir(t, m.bare), "rev-parse", res.NewBaseSHA+"^"); parent != m.base {
 				t.Errorf("landed on %s; want on GitStack's own main %s", parent, m.base)
 			}
+			// Unreachable, the land's push fails instead of its fetch: the
+			// queue's push is leased on the tip last confirmed there.
+			want := gitserver.BranchMove{Branch: "main", Old: m.base, New: res.NewBaseSHA}
+			if name == "unreachable" {
+				want.Lease = m.base
+			}
+			if (res.MirrorPushErr != "") != (name == "unreachable") {
+				t.Errorf("MirrorPushErr = %q", res.MirrorPushErr)
+			}
 			lands := branchMoves(m.cb, gitserver.CauseLand)
-			if want := (gitserver.BranchMove{Branch: "main", Old: m.base, New: res.NewBaseSHA}); len(lands) != 1 || lands[0][0] != want {
-				t.Errorf("land moves = %+v; want %+v with no lease", lands, want)
+			if len(lands) != 1 || lands[0][0] != want {
+				t.Errorf("land moves = %+v; want %+v", lands, want)
 			}
 		})
 	}
@@ -326,14 +335,49 @@ func TestLandPushesNewBaseToGitHub(t *testing.T) {
 	}
 }
 
+// A base at the tip GitStack last confirmed on GitHub lands without a
+// fetch: here GitHub serves none, and the land still reaches it.
+func TestLandSkipsTheFetchWhenGitHubIsConfirmedLevel(t *testing.T) {
+	m := newMirroredLand(t)
+	gittest.Git(t, m.gh, "config", "uploadpack.hideRefs", "refs/heads/main")
+	res, err := m.land(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := tipOf(t, m.gh, "refs/heads/main"); got != res.NewBaseSHA {
+		t.Fatalf("GitHub main = %s; want the land %s", got, res.NewBaseSHA)
+	}
+	if res.MirrorPushErr != "" {
+		t.Errorf("MirrorPushErr = %q", res.MirrorPushErr)
+	}
+}
+
+// A conflict found on a base that was assumed level with GitHub is checked
+// again on GitHub's real tip, so the rebase it asks for is onto that tip.
+func TestLandConflictOnAnAssumedBaseCatchesUpFirst(t *testing.T) {
+	m := newMirroredLand(t)
+	m.cb.mirror.Known = m.commitOnForge(t, map[string]string{"f.txt": "landed earlier\n"})
+	gittest.Git(t, m.bare, "push", m.gh, "refs/heads/main:refs/heads/main")
+	cms := commitOnMain(t, m.gh, map[string]string{"cms.txt": "post\n"})
+
+	_, err := m.land(t)
+	wantRefusal(t, err, "behind_base")
+	if got := tipOf(t, coreDir(t, m.bare), "refs/heads/main"); got != cms {
+		t.Errorf("forge main = %s; want caught up to %s", got, cms)
+	}
+	wantStillOpen(t, m.bare)
+}
+
 // GitHub moving between the land's fetch and its push refuses the push's
 // lease; the land fetches again and lands on top of the new commit.
 func TestLandRetriesWhenGitHubMovesDuringPush(t *testing.T) {
 	m := newMirroredLand(t)
 	var moved string
+	n := 0
 	setHooks(t, func() {
-		if moved == "" {
-			moved = commitOnMain(t, m.gh, map[string]string{"late.txt": "late\n"})
+		// The first push assumed GitHub's tip; the second fetched it.
+		if n++; n <= 2 {
+			moved = commitOnMain(t, m.gh, map[string]string{"late.txt": strings.Repeat("x", n) + "\n"})
 		}
 	}, nil)
 
@@ -370,8 +414,9 @@ func TestLandGivesUpWhenGitHubKeepsMoving(t *testing.T) {
 	if !strings.Contains(se.Message, "gs submit") {
 		t.Errorf("message %q; want the retry command", se.Message)
 	}
-	if n != landMirrorAttempts {
-		t.Errorf("pushed %d times; want %d", n, landMirrorAttempts)
+	// One push on the tip assumed, then landMirrorAttempts on fetched ones.
+	if want := landMirrorAttempts + 1; n != want {
+		t.Errorf("pushed %d times; want %d", n, want)
 	}
 	wantStillOpen(t, m.bare)
 	forge := tipOf(t, coreDir(t, m.bare), "refs/heads/main")

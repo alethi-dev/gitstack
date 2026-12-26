@@ -28,6 +28,9 @@ type landMirror struct {
 	// tip the land's base sits on or descends from, and the lease for
 	// pushing the land there.
 	github string
+	// assumed is set when github was not fetched: it is the tip GitStack
+	// last confirmed there, and only the push's lease checks it.
+	assumed bool
 }
 
 // checkMirror brings a land's base branch level with GitHub before the land
@@ -50,12 +53,17 @@ type landMirror struct {
 //     tip confirmed the two cannot be told apart: mirror_diverged.
 //   - Neither an ancestor of the other: mirror_diverged.
 //
+// With assume set, a base still at the tip GitStack last confirmed on GitHub
+// skips the fetch: GitHub is taken to be there too, and the land's push,
+// leased on that tip, is refused if it is not. The caller then asks again
+// without assume.
+//
 // A refusal moves nothing. When GitHub cannot be consulted (no mirror, no
 // credentials, the app's fetch gate refuses, GitHub unreachable) mirror is
 // nil and the land goes on as it always did, leaving the push to the app's
 // queue. A caller that went away aborts the land instead: its failed fetch
 // says nothing about GitHub.
-func (st *Stacks) checkMirror(ctx context.Context, req gitserver.LandRequest, bare, branch string) (mirror *landMirror, caughtUp *gitserver.BranchMove, serr *gitserver.StackError) {
+func (st *Stacks) checkMirror(ctx context.Context, req gitserver.LandRequest, bare, branch string, assume bool) (mirror *landMirror, caughtUp *gitserver.BranchMove, serr *gitserver.StackError) {
 	if st.cb == nil {
 		return nil, nil, nil
 	}
@@ -72,6 +80,15 @@ func (st *Stacks) checkMirror(ctx context.Context, req gitserver.LandRequest, ba
 		return nil, nil, nil
 	case lm.Remote == "":
 		return nil, nil, nil
+	}
+	if assume && lm.Known != "" {
+		local, err := refs.ReadTip(ctx, bare, "refs/heads/"+branch)
+		if err != nil {
+			return nil, nil, internalErr("mirror_check", err)
+		}
+		if local == lm.Known {
+			return &landMirror{remote: lm.Remote, branch: branch, github: local, assumed: true}, nil, nil
+		}
 	}
 	fetchCtx, cancel := context.WithTimeout(ctx, landFetchTimeout)
 	github, err := mirrorgit.FetchBranch(fetchCtx, bare, lm.Remote, branch)
@@ -177,6 +194,7 @@ func mirrorOwnerFilesErr(branch, github, local string) *gitserver.StackError {
 // GitHub moved between its fetch and its push. Each start over is a fetch
 // and a rebuild under the repo lock, and GitHub moving twice in that window
 // is already unusual; a third miss is better answered by the user retrying.
+// A miss on a tip the land assumed rather than fetched is not counted.
 const landMirrorAttempts = 3
 
 // landPushTimeout bounds a land's push to GitHub, under the repo lock like
