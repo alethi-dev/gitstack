@@ -862,7 +862,7 @@ func (a *cliLoginsAdapter) Approve(ctx context.Context, handshakeID, code string
 			return "", err
 		}
 	}
-	plaintext, err := auth.NewToken()
+	plaintext, err := auth.NewDeviceToken()
 	if err != nil {
 		return "", fmt.Errorf("mint token: %w", err)
 	}

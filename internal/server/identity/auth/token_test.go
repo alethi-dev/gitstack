@@ -28,3 +28,18 @@ func TestNewTokenIsURLSafeAndUnique(t *testing.T) {
 		}
 	}
 }
+
+// A device token never starts with a prefix the auth middleware reads as
+// another kind of token: one that does is drawn again.
+func TestNewDeviceTokenAvoidsReservedPrefixes(t *testing.T) {
+	draws := []string{"gst_scoped", "gsi_integration", "plain"}
+	drawToken = func() (string, error) {
+		tok := draws[0]
+		draws = draws[1:]
+		return tok, nil
+	}
+	t.Cleanup(func() { drawToken = NewToken })
+	if tok, err := NewDeviceToken(); err != nil || tok != "plain" {
+		t.Fatalf("NewDeviceToken = %q, %v; want the first draw with no reserved prefix", tok, err)
+	}
+}

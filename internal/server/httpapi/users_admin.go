@@ -44,7 +44,7 @@ func (s *Server) handleUsersCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "bad_request", "display_name required")
 		return
 	}
-	tok, err := auth.NewToken()
+	tok, err := auth.NewDeviceToken()
 	if err != nil {
 		writeInternalErr(r.Context(), w, "mint_token", err)
 		return

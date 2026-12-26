@@ -251,3 +251,39 @@ func ownerNewToken(t *testing.T, base, body string) (int, string) {
 	b, _ := io.ReadAll(res.Body)
 	return res.StatusCode, string(b)
 }
+
+// The git and integration route checks judge the path chi routes on, in
+// full: a git route is /{ns}/{name}.git/ and its endpoint, never a suffix,
+// and an encoded slash that would put the path on another route is no git
+// or integration route.
+func TestTokenRouteClassifiers(t *testing.T) {
+	for _, tc := range []struct {
+		method, path       string
+		fetch, push, integ bool
+	}{
+		{"GET", "/alice/demo.git/info/refs?service=git-upload-pack", true, false, false},
+		{"POST", "/alice/demo.git/git-upload-pack", true, false, false},
+		{"GET", "/alice/demo.git/info/refs?service=git-receive-pack", false, true, false},
+		{"POST", "/alice/demo.git/git-receive-pack", false, true, false},
+		{"POST", "/alice/demo.git/info/refs", false, false, false},
+		{"GET", "/alice/demo.git/git-upload-pack", false, false, false},
+		{"GET", "/api/v1/admin/feedback/x.git%2Finfo%2Frefs?service=git-upload-pack", false, false, false},
+		{"POST", "/api/v1/admin/feedback/x.git%2Fgit-upload-pack", false, false, false},
+		{"POST", "/api/v1/admin/x.git/git-upload-pack", false, false, false},
+		{"POST", "/alice/demo.git%2Fgit-receive-pack", false, false, false},
+		{"POST", "/api/v1/repos/alice/demo/tags", false, false, true},
+		{"POST", "/api/v1/repos/alice%2Fx/demo/tags", false, false, false},
+		{"POST", "/api/v1%2Frepos/alice/demo/tags", false, false, false},
+	} {
+		r := httptest.NewRequest(tc.method, "http://x"+tc.path, nil)
+		if got := isGitFetchRequest(r); got != tc.fetch {
+			t.Errorf("%s %s: fetch = %v, want %v", tc.method, tc.path, got, tc.fetch)
+		}
+		if got := isGitPushRequest(r); got != tc.push {
+			t.Errorf("%s %s: push = %v, want %v", tc.method, tc.path, got, tc.push)
+		}
+		if got := isIntegrationAPIRequest(r); got != tc.integ {
+			t.Errorf("%s %s: integration API = %v, want %v", tc.method, tc.path, got, tc.integ)
+		}
+	}
+}

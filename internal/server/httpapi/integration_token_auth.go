@@ -93,27 +93,63 @@ func (s *Server) authIntegrationToken(w http.ResponseWriter, r *http.Request, pl
 	next.ServeHTTP(w, r.WithContext(ctx))
 }
 
+// routedPath is r's path as the router matches it: chi routes on the
+// escaped form (RawPath) when the request has one, so an encoded slash
+// (%2F) stays inside one path segment there while the decoded Path splits
+// it in two. The token admission checks below match on this form, so
+// they judge the route that will serve the request.
+func routedPath(r *http.Request) string {
+	if r.URL.RawPath != "" {
+		return r.URL.RawPath
+	}
+	return r.URL.Path
+}
+
+// hasEncodedSlash reports whether p, a routedPath, carries an encoded
+// slash: a request a path-shaped admission check could read as another
+// route than the one chi serves it on.
+func hasEncodedSlash(p string) bool {
+	return strings.Contains(p, "%2F") || strings.Contains(p, "%2f")
+}
+
+// gitTransportPath is the git smart-HTTP routes
+// (registerGitTransportRoutes), in full: /{ns}/{name}.git/ and the
+// endpoint.
+var gitTransportPath = regexp.MustCompile(`^/[^/]+/[^/]+\.git/(info/refs|git-upload-pack|git-receive-pack)$`)
+
+// gitTransportEndpoint is the git smart-HTTP endpoint r is on (info/refs,
+// git-upload-pack or git-receive-pack), "" for any other route. An encoded
+// slash is no git route.
+func gitTransportEndpoint(r *http.Request) string {
+	p := routedPath(r)
+	if hasEncodedSlash(p) {
+		return ""
+	}
+	if m := gitTransportPath.FindStringSubmatch(p); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
 // isGitFetchRequest reports whether r is one half of a git fetch: the
 // upload-pack advertisement or the upload-pack exchange.
 func isGitFetchRequest(r *http.Request) bool {
-	p := r.URL.Path
-	switch {
-	case r.Method == http.MethodGet && strings.HasSuffix(p, ".git/info/refs"):
-		return r.URL.Query().Get("service") == "git-upload-pack"
-	case r.Method == http.MethodPost && strings.HasSuffix(p, ".git/git-upload-pack"):
-		return true
+	switch gitTransportEndpoint(r) {
+	case "info/refs":
+		return r.Method == http.MethodGet && r.URL.Query().Get("service") == "git-upload-pack"
+	case "git-upload-pack":
+		return r.Method == http.MethodPost
 	}
 	return false
 }
 
 // isGitPushRequest reports whether r is one half of a git push.
 func isGitPushRequest(r *http.Request) bool {
-	p := r.URL.Path
-	switch {
-	case r.Method == http.MethodGet && strings.HasSuffix(p, ".git/info/refs"):
-		return r.URL.Query().Get("service") == "git-receive-pack"
-	case r.Method == http.MethodPost && strings.HasSuffix(p, ".git/git-receive-pack"):
-		return true
+	switch gitTransportEndpoint(r) {
+	case "info/refs":
+		return r.Method == http.MethodGet && r.URL.Query().Get("service") == "git-receive-pack"
+	case "git-receive-pack":
+		return r.Method == http.MethodPost
 	}
 	return false
 }
@@ -130,8 +166,12 @@ var integrationReadRoutes = regexp.MustCompile(`^/api/v1/repos/[^/]+/[^/]+/commi
 // isIntegrationAPIRequest reports whether r is a call an integration
 // token may make on the API.
 func isIntegrationAPIRequest(r *http.Request) bool {
-	return (r.Method == http.MethodPost && integrationAPIRoutes.MatchString(r.URL.Path)) ||
-		(r.Method == http.MethodGet && integrationReadRoutes.MatchString(r.URL.Path))
+	p := routedPath(r)
+	if hasEncodedSlash(p) {
+		return false
+	}
+	return (r.Method == http.MethodPost && integrationAPIRoutes.MatchString(p)) ||
+		(r.Method == http.MethodGet && integrationReadRoutes.MatchString(p))
 }
 
 // principalOf is the integration token r authenticated with for repo.
@@ -151,7 +191,7 @@ func integrationReads(r *http.Request, repo *registry.Repo) bool {
 // repo may make on the API (integrationReadRoutes).
 func integrationAPIReads(r *http.Request, repo *registry.Repo) bool {
 	_, ok := principalOf(r, repo)
-	return ok && r.Method == http.MethodGet && integrationReadRoutes.MatchString(r.URL.Path)
+	return ok && r.Method == http.MethodGet && isIntegrationAPIRequest(r)
 }
 
 // integrationPushes reports whether r is a git push by a token of repo

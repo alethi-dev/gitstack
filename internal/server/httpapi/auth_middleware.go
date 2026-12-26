@@ -10,6 +10,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/server/clientip"
 	"github.com/alethi-dev/gitstack/internal/server/identity/auth"
+	"github.com/alethi-dev/gitstack/internal/server/identity/scopedtokens"
 	"github.com/alethi-dev/gitstack/internal/server/identity/sessions"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
@@ -137,6 +138,10 @@ func (s *Server) authDeviceToken(w http.ResponseWriter, r *http.Request, token, 
 	}
 	if integrations.IsToken(token) {
 		s.authIntegrationToken(w, r, token, next)
+		return
+	}
+	if scopedtokens.IsToken(token) {
+		s.authScopedToken(w, r, token, via, next)
 		return
 	}
 	d, ok := s.devices.ByTokenHash(r.Context(), auth.HashToken(token))

@@ -103,6 +103,9 @@ const (
 	// ctxKeyAgent is set (true) when the request authenticated with an
 	// agent's device token (devices.Device.Agent); AgentToken reads it.
 	ctxKeyAgent ctxKey = 6
+	// ctxKeyScoped carries the scoped token a request authenticated with
+	// (scopedPrincipal); the user it acts as is ctxKeyUser.
+	ctxKeyScoped ctxKey = 7
 )
 
 // AgentToken reports whether the request authenticated with an agent's

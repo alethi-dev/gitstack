@@ -44,7 +44,7 @@ func MintDeviceToken(ctx context.Context, us users.Store, ds devices.Store, hand
 		return "", "", fmt.Errorf("device name is required")
 	}
 
-	plaintext, err := auth.NewToken()
+	plaintext, err := auth.NewDeviceToken()
 	if err != nil {
 		return "", "", fmt.Errorf("mint token: %w", err)
 	}
