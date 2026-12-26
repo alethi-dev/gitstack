@@ -627,10 +627,8 @@ func abandonCarves(ctx context.Context, opts Options, out io.Writer, p *render.R
 // Package-level vars so tests can stand in for the server.
 var (
 	whoAmI = func(ctx context.Context, cfg *config.Config) (string, error) {
-		var me struct {
-			ULID string `json:"ulid"`
-		}
-		if err := reviewclient.New(cfg).Do(ctx, "GET", "/me", nil, &me); err != nil {
+		me, err := reviewclient.New(cfg).Me(ctx)
+		if err != nil {
 			return "", err
 		}
 		return me.ULID, nil

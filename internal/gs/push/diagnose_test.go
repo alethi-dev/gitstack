@@ -394,3 +394,78 @@ func TestDiagnoseRefMovedSinceFetch(t *testing.T) {
 		t.Fatalf("Msg = %q", d.Msg)
 	}
 }
+
+// TestDiagnoseScopedToken covers a push refused for a scoped token: the
+// pre-receive hook's gs-token-scope: line, and the transport's 403 for a
+// token that may only read, or one that is unknown or revoked.
+func TestDiagnoseScopedToken(t *testing.T) {
+	cases := []struct {
+		name, stderr, wantMsg, wantNext, wantCode string
+	}{
+		{
+			"another branch",
+			"remote: gs-token-scope: this token may push only sync-upstream on alice/dotfiles, not feature\n" +
+				" ! [remote rejected] feature -> feature (pre-receive hook declined)\n" +
+				"error: failed to push some refs to 'https://gitstack.sh/alice/dotfiles.git'\n",
+			"push rejected: this token may push only sync-upstream on alice/dotfiles, not feature",
+			"push sync-upstream, or make a token that allows feature: gs token create --repo alice/dotfiles --push feature --name <name>",
+			"token_scope",
+		},
+		{
+			"base branch",
+			"remote: gs-token-scope: this token may push only sync-* on alice/dotfiles, not main (the base branch, which changes only through a land)\n" +
+				" ! [remote rejected] main -> main (pre-receive hook declined)\n",
+			"push rejected: this token may push only sync-* on alice/dotfiles, not main (the base branch, which changes only through a land)",
+			"push a branch the token allows and open a review; a person lands it into the base branch",
+			"token_scope",
+		},
+		{
+			"a tag",
+			"remote: gs-token-scope: this token may push only sync-upstream on alice/dotfiles, not refs/tags/v1\n",
+			"push rejected: this token may push only sync-upstream on alice/dotfiles, not refs/tags/v1",
+			"push sync-upstream; a token pushes branches only",
+			"token_scope",
+		},
+		{
+			"revoked",
+			"remote: gs-token-scope: this token was revoked\n",
+			"push rejected: this token was revoked",
+			"make a new one (gs token create, or Settings > Tokens) and store it as GS_TOKEN",
+			"token_scope",
+		},
+		{
+			"expired",
+			"remote: gs-token-scope: this token expired on 2027-03-24\n",
+			"push rejected: this token expired on 2027-03-24",
+			"make a new one (gs token create, or Settings > Tokens) and store it as GS_TOKEN",
+			"token_expired",
+		},
+		{
+			"read only: transport 403",
+			"remote: gs-token-scope: this token may only read alice/dotfiles; it cannot push.\n" +
+				"fatal: unable to access 'https://gitstack.sh/alice/dotfiles.git/': The requested URL returned error: 403\n",
+			"push rejected: this token may only read alice/dotfiles; it cannot push.",
+			"make a token that may push: gs token create --repo alice/dotfiles --push <branch> --name <name>",
+			"token_scope",
+		},
+		{
+			"unknown or revoked: transport 403",
+			"remote: gs-token-scope: this token is not valid: it was revoked, or it does not exist\n" +
+				"fatal: unable to access 'https://gitstack.sh/alice/dotfiles.git/': The requested URL returned error: 403\n",
+			"push rejected: this token is not valid: it was revoked, or it does not exist",
+			"make a new one (gs token create, or Settings > Tokens) and store it as GS_TOKEN",
+			"token_scope",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := Diagnose(tc.stderr, "")
+			if d == nil {
+				t.Fatal("Diagnose = nil")
+			}
+			if d.Msg != tc.wantMsg || d.Next != tc.wantNext || d.Code != tc.wantCode || !d.Transient {
+				t.Errorf("Diagnose = %+v\nwant msg %q\n     next %q\n     code %q, transient", *d, tc.wantMsg, tc.wantNext, tc.wantCode)
+			}
+		})
+	}
+}

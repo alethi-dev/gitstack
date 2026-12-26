@@ -289,10 +289,8 @@ func listIssues(ctx context.Context, c *cli.Command, o issueListOpts) error {
 		q.Set("source", o.tracker)
 	}
 	if o.mine {
-		var me struct {
-			Handle string `json:"handle"`
-		}
-		if err := rc.Do(ctx, "GET", "/me", nil, &me); err != nil {
+		me, err := rc.Me(ctx)
+		if err != nil {
 			return err
 		}
 		o.assignee = me.Handle

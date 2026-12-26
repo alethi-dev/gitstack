@@ -62,12 +62,21 @@ const (
 
 // TokenEnv and ServerEnv let a machine with no browser (a CI runner, a
 // headless server, an integration) use gs without `gs login`: GS_TOKEN is a
-// device token, GS_SERVER the server it belongs to. GS_SERVER means nothing
-// without GS_TOKEN.
+// device token or a scoped token, GS_SERVER the server it belongs to.
+// GS_SERVER means nothing without GS_TOKEN.
 const (
 	TokenEnv  = "GS_TOKEN"
 	ServerEnv = "GS_SERVER"
 )
+
+// ScopedTokenPrefix starts a scoped token (gs token create): one repo,
+// read and push to some branches, until it expires. It cannot call the
+// account's routes (/me, /devices); GET /api/v1/tokens/self says who it
+// acts as.
+const ScopedTokenPrefix = "gst_"
+
+// IsScopedToken reports whether token is a scoped token.
+func IsScopedToken(token string) bool { return strings.HasPrefix(token, ScopedTokenPrefix) }
 
 // ResolvedProfile is the outcome of profile resolution: which identity
 // answers for this invocation and why.

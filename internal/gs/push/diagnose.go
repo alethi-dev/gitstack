@@ -77,6 +77,19 @@ func Diagnose(stderr, server string) *Diagnosis {
 			Next: next,
 			Code: "trial_ended",
 		}
+	// A scoped token (gs token create) pushed a ref it may not: the
+	// pre-receive hook's "gs-token-scope:" line, or the transport's 403
+	// body for a token that may only read, has expired, or is unknown or
+	// revoked. Transient: nothing diverged, and no sync changes what the
+	// token may push.
+	case strings.Contains(s, "gs-token-scope:"):
+		reason := tokenRefusalLine(stderr)
+		code := clierr.CodeTokenScope
+		if strings.HasPrefix(reason, "this token expired on ") {
+			code = clierr.CodeTokenExpired
+		}
+		msg, next := clierr.TokenRefusal(code, reason)
+		return &Diagnosis{Msg: "push rejected: " + msg, Next: next, Code: code, Transient: true}
 	// An archived repo refuses every push: the pre-receive hook's
 	// "gs-repo-archived:" line, or the transport's 403 body with the same
 	// tag (handleInfoRefs).
@@ -266,6 +279,14 @@ func Diagnose(stderr, server string) *Diagnosis {
 		}
 	}
 	return nil
+}
+
+// tokenRefusalLine is the text after the first gs-token-scope: tag in
+// stderr, to the end of its line.
+func tokenRefusalLine(stderr string) string {
+	_, rest, _ := strings.Cut(stderr, clierr.TokenRefusalTag)
+	line, _, _ := strings.Cut(rest, "\n")
+	return strings.TrimSpace(line)
 }
 
 // blockedMessage is the server's block sentence ("the maintainers of

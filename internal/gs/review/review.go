@@ -328,6 +328,13 @@ func apiError(status int, raw []byte) error {
 		switch {
 		case code == reviewclient.CodeReviewStorageUnavailable:
 			msg = reviewclient.ReviewStorageUnavailableMsg
+		case clierr.IsTokenCode(code) && message != "":
+			// A scoped token's refusal: what the token may do, and what
+			// to do instead. Not a session to sign in again to, so it
+			// skips the 401 advice below.
+			m, hint := clierr.TokenRefusal(code, message)
+			apiErr.message = (&clierr.Error{Msg: m, Hint: hint}).Error()
+			return apiErr
 		case message != "" && code != "":
 			msg = fmt.Sprintf("%s (%s)", message, code)
 		case message != "":
@@ -340,6 +347,12 @@ func apiError(status int, raw []byte) error {
 		if rid := envelope.Error.Details.ReviewID; rid != "" && msg != "" {
 			msg = rid + ": " + msg
 		}
+	}
+	if status == http.StatusUnauthorized && config.IsScopedToken(os.Getenv(config.TokenEnv)) {
+		// A revoked scoped token: gs login cannot help.
+		m, hint := clierr.TokenRejected()
+		apiErr.message = (&clierr.Error{Msg: m, Hint: hint}).Error()
+		return apiErr
 	}
 	if status == http.StatusUnauthorized {
 		if msg == "" {

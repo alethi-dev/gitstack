@@ -8,11 +8,13 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/gs/clierr"
 	clientconfig "github.com/alethi-dev/gitstack/internal/gs/config"
 	"github.com/alethi-dev/gitstack/internal/gs/gshttp"
 	"github.com/alethi-dev/gitstack/internal/gs/render"
+	"github.com/alethi-dev/gitstack/internal/gs/reviewclient"
 )
 
 // WhoAmI is `gs whoami --json`: who the answering profile signs in as.
@@ -21,6 +23,9 @@ type WhoAmI struct {
 	ULID    string `json:"ulid"`
 	Server  string `json:"server"`
 	Profile string `json:"profile"`
+	// Token is the scoped token GS_TOKEN holds, when it holds one: its
+	// repo, scopes, branch patterns and expiry. Absent for a device token.
+	Token *reviewclient.ScopedToken `json:"token,omitempty"`
 }
 
 // Status prints the current login summary: the answering auth profile,
@@ -43,6 +48,9 @@ func Status(w io.Writer, asJSON bool) error {
 			return &clierr.Error{Code: clierr.CodeNotSignedIn, Msg: msg, Hint: "gs login", Reported: !asJSON}
 		}
 		return err
+	}
+	if clientconfig.IsScopedToken(cfg.Token) {
+		return scopedStatus(w, cfg, prof, asJSON)
 	}
 	meRaw, err := getMe(context.Background(), cfg)
 	if err != nil {
@@ -86,6 +94,52 @@ func Status(w io.Writer, asJSON bool) error {
 			fmt.Fprintf(w, "  - %s  (ulid=%s, last_seen=%s)\n", render.SafeLine(d.Name), d.ULID, d.LastSeenAt)
 		}
 	}
+	return nil
+}
+
+// scopedStatus is Status for a scoped token, which may not read /me or
+// /devices: GET /api/v1/tokens/self names its user, repo, scopes, branch
+// patterns and expiry.
+func scopedStatus(w io.Writer, cfg *clientconfig.Config, prof clientconfig.ResolvedProfile, asJSON bool) error {
+	var self reviewclient.TokenSelf
+	if err := reviewclient.New(cfg).Do(context.Background(), "GET", "/tokens/self", nil, &self); err != nil {
+		e := &clierr.Error{Code: clierr.Code(err), Msg: err.Error(), Reported: !asJSON}
+		var apiErr *reviewclient.APIError
+		switch {
+		case e.Code == clierr.CodeTokenRejected:
+			e.Msg, e.Hint = clierr.TokenRejected()
+		case errors.As(err, &apiErr) && clierr.IsTokenCode(apiErr.Code):
+			e.Msg, e.Hint = clierr.TokenRefusal(apiErr.Code, apiErr.Message)
+			e.Msg, e.Hint = render.SafeLine(e.Msg), render.SafeLine(e.Hint)
+		}
+		if !asJSON {
+			fmt.Fprintf(w, "Profile: %s\nServer: %s\nToken: a scoped token, but /api/v1/tokens/self failed: %s\n", describeProfile(prof), cfg.Server, render.Safe(e.Error()))
+		}
+		return e
+	}
+	tok := self.Token
+	if asJSON {
+		name := prof.Name
+		if name == "" {
+			name = clientconfig.DefaultProfileName
+		}
+		return json.NewEncoder(w).Encode(WhoAmI{Handle: self.User.Handle, ULID: self.User.ULID, Server: cfg.Server, Profile: name, Token: &tok})
+	}
+	branches := "none (it may only read)"
+	if len(tok.Branches) > 0 {
+		branches = strings.Join(tok.Branches, ", ")
+	}
+	expires, _, _ := strings.Cut(tok.ExpiresAt, "T")
+	if tok.Expired {
+		expires += " (expired)"
+	}
+	fmt.Fprintf(w, "Signed in as %s (ulid: %s) with a scoped token\n", render.SafeLine(self.User.Handle), render.SafeLine(self.User.ULID))
+	fmt.Fprintf(w, "Token:       %s (%s)\n", render.SafeLine(tok.Name), render.SafeLine(tok.ID))
+	fmt.Fprintf(w, "Repo:        %s\n", render.SafeLine(tok.Repo))
+	fmt.Fprintf(w, "Scopes:      %s\n", render.SafeLine(strings.Join(tok.Scopes, ", ")))
+	fmt.Fprintf(w, "Push:        %s\n", render.SafeLine(branches))
+	fmt.Fprintf(w, "Expires:     %s\n", render.SafeLine(expires))
+	fmt.Fprintf(w, "Profile:     %s\nServer:      %s\n", describeProfile(prof), cfg.Server)
 	return nil
 }
 

@@ -101,6 +101,19 @@ func TestCreateRefused(t *testing.T) {
 	}
 }
 
+// Made with a scoped token, the refusal says to use your own login.
+func TestCreateWithAScopedToken(t *testing.T) {
+	rc, _ := fakeServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":{"code":"token_scope","message":"this token may read alice/dotfiles and push only sync-upstream there; it cannot be used for POST /api/v1/tokens"}}`))
+	})
+	err := Create(context.Background(), rc, render.New(io.Discard, render.Options{}), CreateOptions{Repo: "alice/dotfiles", Name: "x"})
+	d := clierr.Describe(err)
+	if d.Code != "token_scope" || !strings.HasSuffix(d.Message, "POST /api/v1/tokens") || d.Hint != "run it with your own login instead (unset GS_TOKEN)" {
+		t.Errorf("error = %+v", d)
+	}
+}
+
 func TestList(t *testing.T) {
 	rc, _ := fakeServer(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"tokens":[

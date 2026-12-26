@@ -86,6 +86,12 @@ func baseBranchHint() string {
 	return "push a branch the token allows and open a review; a person lands it into the base branch"
 }
 
+// TokenRejected words a plain 401 to a scoped token, which the server
+// gives a revoked token as it does an unknown one.
+func TokenRejected() (string, string) {
+	return "the server rejected this token: it was revoked, or belongs to another server", newTokenHint
+}
+
 // IsTokenCode reports whether code is a scoped token's refusal.
 func IsTokenCode(code string) bool {
 	return code == CodeTokenScope || code == CodeTokenExpired

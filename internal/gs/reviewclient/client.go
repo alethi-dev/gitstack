@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/gs/clierr"
@@ -51,6 +52,17 @@ const CodeRepoArchived = "repo_archived"
 func (e *APIError) Error() string {
 	if e.Code == CodeReviewStorageUnavailable {
 		return ReviewStorageUnavailableMsg
+	}
+	// A scoped token's refusal says what the token may do; the hint says
+	// what to do instead.
+	if clierr.IsTokenCode(e.Code) && e.Message != "" {
+		msg, hint := clierr.TokenRefusal(e.Code, e.Message)
+		return (&clierr.Error{Msg: render.SafeLine(msg), Hint: render.SafeLine(hint)}).Error()
+	}
+	// A revoked scoped token gets the plain 401 an unknown one does.
+	if e.Status == http.StatusUnauthorized && (e.Code == "" || e.Code == "unauthorized") && config.IsScopedToken(os.Getenv(config.TokenEnv)) {
+		msg, hint := clierr.TokenRejected()
+		return (&clierr.Error{Msg: msg, Hint: hint}).Error()
 	}
 	// An archived repo refuses every write; the server's message names it.
 	if e.Code == CodeRepoArchived && e.Message != "" {

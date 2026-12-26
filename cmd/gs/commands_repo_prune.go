@@ -124,6 +124,10 @@ func resolveRepoTarget(ctx context.Context, c *cli.Command, cfg *config.Config) 
 // resolveRepoArg is resolveRepoTarget for an argument that is not the
 // command's first: "" infers the repo from origin.
 func resolveRepoArg(ctx context.Context, cfg *config.Config, arg string) (ns, name string, err error) {
+	if strings.Count(arg, "/") == 1 {
+		// Qualified: no need to ask who the caller is.
+		return repocreate.ParseRepoArg(arg, "")
+	}
 	if arg != "" {
 		handle, herr := fetchMyHandle(ctx, cfg)
 		if herr != nil {

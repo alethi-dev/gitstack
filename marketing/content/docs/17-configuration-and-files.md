@@ -158,6 +158,15 @@ sets to use it, `GS_TOKEN` and `GS_SERVER`. Its flags:
 last use (`--json` prints the records). `gs token revoke <id>` stops a
 token at once.
 
+`gs whoami` run with a scoped token in `GS_TOKEN` names the account, the
+repo, the scopes, the branch patterns and the expiry. A refusal starts
+with what the token may do and ends with a `next:` line, for example:
+
+```text
+gs: push rejected: this token may push only sync-upstream on alice/dotfiles, not feature
+  next: push sync-upstream, or make a token that allows feature: gs token create --repo alice/dotfiles --push feature --name <name>
+```
+
 ## The git credential helper
 
 `gs login` also sets up plain `git push` to authenticate against the same

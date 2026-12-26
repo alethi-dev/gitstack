@@ -370,15 +370,14 @@ func printServerWarnings(w io.Writer, warnings []string) {
 	}
 }
 
-// fetchMyHandle is the signed-in user's handle (GET /api/v1/me).
+// fetchMyHandle is the signed-in user's handle (GET /api/v1/me, or the
+// token's user for a scoped token).
 func fetchMyHandle(ctx context.Context, cfg *config.Config) (string, error) {
-	var out struct {
-		Handle string `json:"handle"`
-	}
-	if err := reviewclient.New(cfg).Do(ctx, "GET", "/me", nil, &out); err != nil {
+	me, err := reviewclient.New(cfg).Me(ctx)
+	if err != nil {
 		return "", err
 	}
-	return out.Handle, nil
+	return me.Handle, nil
 }
 
 func cloneAction(ctx context.Context, c *cli.Command) error {

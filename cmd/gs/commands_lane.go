@@ -112,12 +112,11 @@ func repoPermission(ctx context.Context, rc *reviewclient.Client, repo string) (
 	return out.Permission, nil
 }
 
-// fetchMyULID is the signed-in user's ULID (GET /api/v1/me).
+// fetchMyULID is the signed-in user's ULID (GET /api/v1/me, or the
+// token's user for a scoped token).
 func fetchMyULID(ctx context.Context, rc *reviewclient.Client) (string, error) {
-	var out struct {
-		ULID string `json:"ulid"`
-	}
-	if err := rc.Do(ctx, "GET", "/me", nil, &out); err != nil {
+	out, err := rc.Me(ctx)
+	if err != nil {
 		return "", err
 	}
 	if out.ULID == "" {
