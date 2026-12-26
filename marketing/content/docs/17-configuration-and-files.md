@@ -115,7 +115,7 @@ remote server, set two environment variables instead:
 
 | Variable | Meaning |
 | --- | --- |
-| `GS_TOKEN` | A device token. gs sends it on every API call and gives it to git for clones, fetches and pushes to the server. |
+| `GS_TOKEN` | A device token, or a [scoped token](#scoped-tokens). gs sends it on every API call and gives it to git for clones, fetches and pushes to the server. |
 | `GS_SERVER` | The server the token belongs to, such as `https://gitstack.sh`. Without it, gs uses the server of the profile it would otherwise pick, and fails if there is none. It has no effect unless `GS_TOKEN` is set. |
 
 `GS_TOKEN` wins over `--profile`, `GS_PROFILE` and a repo pin, the way an
@@ -125,6 +125,38 @@ prints it, and `gs login` and `gs logout` refuse to run until you unset it,
 since there is no stored login for them to change. Nothing is written to disk:
 gs hands git the token for its own invocations only, through a credential
 helper scoped to the server's URL. Plain `git` run outside gs does not see it.
+
+## Scoped tokens
+
+A device token can do anything your account can. For a job that runs
+without you, such as a scheduled CI run, make a scoped token instead: it
+reaches one repo, may read it, and may push only the branches its
+patterns match. With it a job can open reviews on those branches, push
+new patchsets to them and delete them once they land. It cannot land,
+approve, comment, push the base branch or any other branch, reach another
+repo, or call the account's routes. It acts as you, and what it pushes
+counts as an agent's, so a landing policy that asks for a person's
+approval applies to it.
+
+```bash
+gs token create --repo alice/dotfiles --push sync-upstream --name "upstream sync"
+gs token list
+gs token revoke 01JFXR6S2Q8V3K4M5N6P7Q8R9T
+```
+
+`gs token create` prints the token once, with the two variables a job
+sets to use it, `GS_TOKEN` and `GS_SERVER`. Its flags:
+
+| Flag | Meaning |
+| --- | --- |
+| `--repo` | The repo, `<ns>/<name>`. Inside a clone it defaults to the clone's origin. You need write access to it. |
+| `--push` | A branch the token may push, or a pattern (`sync-*`, matched as by Go's `path.Match`, so `*` does not cross a `/`). Repeat it for more. Without it the token may only read. The base branch is never allowed. |
+| `--expires` | How long the token lives: days (`90d`) or a duration (`36h`), from one hour to 365 days. The default is 90 days. |
+| `--name` | What the token is for, shown in lists and the audit log. Required. |
+
+`gs token list` shows your tokens with their repo, branches, expiry and
+last use (`--json` prints the records). `gs token revoke <id>` stops a
+token at once.
 
 ## The git credential helper
 

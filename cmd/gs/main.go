@@ -534,6 +534,7 @@ func newCommand() *cli.Command {
 			logoutCommand(),
 			whoamiCommand(),
 			authCommand(),
+			tokenCommand(),
 			repoCommand(),
 			cloneCommand(),
 			initCommand(),

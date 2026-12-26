@@ -283,6 +283,7 @@
     "configgsconfigtoml",
     "auth-profiles",
     "tokens-for-scripts-and-headless-machines",
+    "scoped-tokens",
     "the-git-credential-helper",
     "the-gitstack-directory",
     "gitstackbranch-reviewsjson",
