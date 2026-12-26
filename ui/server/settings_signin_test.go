@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,8 +15,11 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/server/db/dbtest"
 	"github.com/alethi-dev/gitstack/internal/server/identity/methods"
+	"github.com/alethi-dev/gitstack/internal/server/identity/scopedtokens"
 	"github.com/alethi-dev/gitstack/internal/server/identity/sessions"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
+	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
 	"github.com/alethi-dev/gitstack/internal/ulid"
 	"github.com/alethi-dev/gitstack/ui/htmltest"
 	"github.com/alethi-dev/gitstack/ui/server"
@@ -211,7 +215,7 @@ func TestSettingsSignIn_RemoveNeedsRecentAuth(t *testing.T) {
 	doc.AssertNone(`[data-sign-in-row="passkey"] input[name="devices"][checked]`)
 	doc.Assert(`[data-sign-in-row="passkey"] [data-settings-confirm-error][hidden]`)
 
-	// A ticked "Sign out every device" box comes back ticked.
+	// A ticked "Sign out every device and token" box comes back ticked.
 	_, redirect, _ = signInPost(t, base, sid, removeForm(pk, true))
 	next, _ = url.ParseQuery(strings.TrimPrefix(redirect, "/login/reauth?"))
 	back = next.Get("next")
@@ -273,6 +277,56 @@ func TestSettingsSignIn_RemoveRevokes(t *testing.T) {
 	}
 	if a := audit.args[len(audit.args)-1]; a["devices_revoked"] != 1 {
 		t.Errorf("audit args = %v; want one device revoked", a)
+	}
+}
+
+// With the box ticked a removal revokes the user's scoped tokens with
+// their devices, and the audit row counts them; unticked, they stay.
+func TestSettingsSignIn_RemoveRevokesScopedTokens(t *testing.T) {
+	t.Parallel()
+	audit := &signInAudit{}
+	set := methods.NewSet(pageMethod{"github", "GitHub"}, pageMethod{"passkey", "Passkey"})
+	var tokens *scopedtokens.Store
+	_, base, opts := testutil.NewTestServerWithDB(t, func(o *server.Options, sqlDB *sql.DB) {
+		o.SignInMethods = func() methods.Set { return set }
+		o.Audit = audit.record
+		tokens = scopedtokens.NewStore(sqlDB, sqlDB)
+		o.RevokeScopedTokens = tokens.DeleteByUser
+	})
+	u, sid := signInUser(t, opts, "joel", 4120, time.Now())
+	pk := addPasskey(t, opts, u, "cred-5")
+	pk2 := addPasskey(t, opts, u, "cred-6")
+	ctx := context.Background()
+	if err := opts.Repos.Create(ctx, registry.Repo{
+		ID: repotest.ID("joel", "site"), Namespace: "joel", Name: "site", OwnerULID: u.ULID,
+		CreatedAt: "2026-06-10T00:00:00Z", Visibility: registry.VisibilityPrivate,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, _, err := tokens.Create(ctx, u.ULID, repotest.ID("joel", "site"), "ci", scopedtokens.Spec{}, time.Now().Add(24*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left := func() int {
+		t.Helper()
+		toks, err := tokens.ByUser(ctx, u.ULID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(toks)
+	}
+
+	signInPost(t, base, sid, removeForm(pk, false))
+	if n := left(); n != 2 {
+		t.Errorf("%d scoped tokens left after a removal without the box; want 2", n)
+	}
+	signInPost(t, base, sid, removeForm(pk2, true))
+	if n := left(); n != 0 {
+		t.Errorf("%d scoped tokens left after a removal with the box ticked; want none", n)
+	}
+	if a := audit.args[len(audit.args)-1]; a["scoped_tokens_revoked"] != int64(2) || a["scoped_tokens_failed"] != nil {
+		t.Errorf("audit args = %v; want two scoped tokens revoked", a)
 	}
 }
 

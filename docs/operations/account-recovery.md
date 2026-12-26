@@ -34,8 +34,8 @@ passkey alone: it has no email or GitHub identity an operator could check.
   with or without the dashes. A good code is spent and opens the same
   recovery session a link opens ([below](#what-the-person-sees)): adding a
   sign-in method finishes the recovery, signs out the account's other
-  browsers, and revokes its `gs` devices unless "Sign out every device"
-  is unticked.
+  browsers, and revokes its `gs` devices and scoped tokens unless "Sign
+  out every device and token" is unticked.
 - **Wrong codes.** An unknown handle, a wrong code and a spent one get the
   same answer. Attempts are limited per client IP, and per handle from
   each IP ("Too many tries"), so no one can lock a handle out from
@@ -132,9 +132,10 @@ gets its first admin when no one can sign up yet.
    browser gets an ordinary session and lands on Settings, Sign-in
    methods; `--admin` applies; every other session of the account is
    signed out.
-5. **"Sign out every device"** is ticked by default, and then the account's
-   `gs` devices are revoked too. Unticking it keeps them, for someone who
-   lost a sign-in method but still trusts their machines.
+5. **"Sign out every device and token"** is ticked by default, and then
+   the account's `gs` devices and scoped tokens are revoked too. Unticking
+   it keeps them, for someone who lost a sign-in method but still trusts
+   their machines.
 
 A used or expired link shows "This link has expired or was already used.
 Ask the server's operator for a new one."

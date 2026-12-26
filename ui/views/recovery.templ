@@ -59,7 +59,7 @@ type RecoverData struct {
 	Passkeys bool
 	// Add is the provider methods the account can link.
 	Add []RecoverAdd
-	// KeepDevices is the "Sign out every device" box unticked.
+	// KeepDevices is the "Sign out every device and token" box unticked.
 	KeepDevices bool
 	// Offered is a server that offers a method an account can add
 	// (passkeys, GitHub, the OIDC provider). With nothing to add, it tells
@@ -143,7 +143,7 @@ templ RecoverPage(d RecoverData) {
 						hx-swap="none"
 						data-recover-devices
 					/>
-					Sign out every device
+					Sign out every device and token
 				</label>
 			}
 		}

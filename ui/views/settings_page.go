@@ -247,7 +247,8 @@ type SettingsSignInRow struct {
 	Removable bool
 	// Confirm renders the row with its confirm strip open, for a removal
 	// that came back from re-authenticating; DevicesChecked ticks its
-	// "Sign out every device" box, as the removal that went had it.
+	// "Sign out every device and token" box, as the removal that went had
+	// it.
 	Confirm        bool
 	DevicesChecked bool
 }

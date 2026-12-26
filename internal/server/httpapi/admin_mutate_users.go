@@ -352,7 +352,7 @@ func (s *Server) handleAdminUserDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	// Revoke before deleting the user, and abort on failure: the user row
 	// still exists, so the admin can simply retry the delete.
-	if err := s.revokeUserCreds(r.Context(), target.ULID, ""); err != nil {
+	if _, err := s.revokeUserCreds(r.Context(), target.ULID, ""); err != nil {
 		writeInternalErr(r.Context(), w, "admin_user_delete", err)
 		return
 	}

@@ -251,7 +251,7 @@ templ settingsSignInRow(row SettingsSignInRow) {
 				<input type="hidden" name="subject" value={ row.Subject }/>
 				<label class="inline-flex cursor-pointer items-center gap-2 text-[12.5px] text-console-ink-80 max-console:w-full">
 					<input type="checkbox" class="gs-check" name="devices" value="1" checked?={ row.DevicesChecked }/>
-					Sign out every device
+					Sign out every device and token
 				</label>
 				<button type="button" class={ setBtnClass("neutral", true) } data-settings-confirm-cancel>Cancel</button>
 				<button type="submit" class={ setBtnClass("danger-solid", true) } data-remove-sign-in={ row.Method }>Remove method</button>

@@ -120,6 +120,12 @@ type Options struct {
 	// inject an in-memory fake.
 	Devices devices.Store
 
+	// RevokeScopedTokens deletes every scoped token a user made and
+	// returns how many went (scopedtokens.Store.DeleteByUser); removing a
+	// sign-in method with "Sign out every device and token" ticked calls
+	// it. Optional: nil revokes none.
+	RevokeScopedTokens func(ctx context.Context, userULID string) (int64, error)
+
 	// Feedback is the site-wide bug report / feature request store.
 	// Required — RegisterRoutes returns an error if nil, matching the
 	// behaviour of all other store fields.

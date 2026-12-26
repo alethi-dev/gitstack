@@ -312,7 +312,8 @@ func (s *Server) handleSettingsSignInRemove(w http.ResponseWriter, r *http.Reque
 
 // signInRemoved is what follows a removal (the plan's revocation table):
 // every other session of the user's is signed out, this one kept; their gs
-// login devices too when the form asks; and the audit row. It reports
+// login devices and scoped tokens too when the form asks; and the audit
+// row. It reports
 // whether the other sessions' revocation stuck
 // (sessions.Store.DeleteByUserExcept).
 func (s *Server) signInRemoved(r *http.Request, user *users.User, id users.Identity) bool {
@@ -326,7 +327,7 @@ func (s *Server) signInRemoved(r *http.Request, user *users.User, id users.Ident
 		log.ErrorContext(ctx, "ui settings remove sign-in method: sign out other sessions", "err", err)
 		signedOut = false
 	}
-	revoked := 0
+	revoked, scoped, scopedFailed := 0, int64(0), false
 	if r.PostFormValue("devices") == "1" {
 		for _, dev := range s.opts.Devices.ByUser(ctx, user.ULID) {
 			if err := s.opts.Devices.Delete(ctx, dev.ULID); err != nil && !errors.Is(err, devices.ErrNotFound) {
@@ -335,12 +336,24 @@ func (s *Server) signInRemoved(r *http.Request, user *users.User, id users.Ident
 			}
 			revoked++
 		}
+		if s.opts.RevokeScopedTokens != nil {
+			n, err := s.opts.RevokeScopedTokens(ctx, user.ULID)
+			if err != nil {
+				log.ErrorContext(ctx, "ui settings remove sign-in method: revoke scoped tokens", "err", err)
+				scopedFailed = true
+			}
+			scoped = n
+		}
 	}
 	if s.opts.Audit != nil {
-		s.opts.Audit(ctx, user.ULID, "auth.method_remove", "user", user.ULID, map[string]any{
+		args := map[string]any{
 			"method": id.Method, "provider": id.Provider, "subject": id.Subject,
-			"devices_revoked": revoked, "sessions_revoked": signedOut,
-		})
+			"devices_revoked": revoked, "scoped_tokens_revoked": scoped, "sessions_revoked": signedOut,
+		}
+		if scopedFailed {
+			args["scoped_tokens_failed"] = true
+		}
+		s.opts.Audit(ctx, user.ULID, "auth.method_remove", "user", user.ULID, args)
 	}
 	s.opts.Notices.SignInChanged(ctx, user, id, s.oidcLabel(), false)
 	return signedOut

@@ -527,7 +527,8 @@ func run(ctx context.Context) (Output, error) {
 	srv.WithGitHubInbound(ghIn.Store, ghIn.WriteBack, ghIn.Poller, ghIn.Secret)
 	srv.WithChecks(checkStore)
 	srv.WithIntegrations(intStore)
-	srv.WithScopedTokens(scopedtokens.NewStore(dbn.Read, dbn.DB))
+	scopedTokens := scopedtokens.NewStore(dbn.Read, dbn.DB)
+	srv.WithScopedTokens(scopedTokens)
 	srv.WithCIRequests(cirequests.NewStore(dbn.Read, dbn.DB))
 	srv.WithPushPolicy(pushpolicy.NewStore(dbn.Read, dbn.DB))
 	srv.WithFindingDismissals(findings.NewStore(dbn.Read, dbn.DB))
@@ -682,6 +683,7 @@ func run(ctx context.Context) (Output, error) {
 		Sessions:           sess,
 		Bus:                bus.Bus,
 		Devices:            ds,
+		RevokeScopedTokens: scopedTokens.DeleteByUser,
 		Feedback:           fs,
 		Analytics:          an.Client,
 		AhrefsAnalyticsKey: cfg.Config.AhrefsAnalyticsKey,

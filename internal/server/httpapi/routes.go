@@ -205,6 +205,14 @@ func (s *Server) registerAccountRoutes(r chi.Router) {
 	r.With(s.requireAuth).Get("/devices", s.handleDevicesList)
 	r.With(s.requireAuth).Delete("/devices/{ulid}", s.handleDeviceDelete)
 
+	// Scoped tokens (tokens_api.go). requireAuth refuses a scoped token,
+	// so one never makes, lists or revokes tokens; /tokens/self is the
+	// one route that answers it.
+	r.With(s.requireAuth).Post("/tokens", s.handleTokenCreate)
+	r.With(s.requireAuth).Get("/tokens", s.handleTokensList)
+	r.With(s.requireAuth).Delete("/tokens/{id}", s.handleTokenDelete)
+	r.Get("/tokens/self", s.handleTokenSelf)
+
 	// Comment editors' Preview tab: renders a draft through the posted-comment
 	// markdown pipeline. Read-only, but authenticated so it isn't an open
 	// rendering service.

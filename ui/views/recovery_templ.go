@@ -225,7 +225,7 @@ type RecoverData struct {
 	Passkeys bool
 	// Add is the provider methods the account can link.
 	Add []RecoverAdd
-	// KeepDevices is the "Sign out every device" box unticked.
+	// KeepDevices is the "Sign out every device and token" box unticked.
 	KeepDevices bool
 	// Offered is a server that offers a method an account can add
 	// (passkeys, GitHub, the OIDC provider). With nothing to add, it tells
@@ -566,7 +566,7 @@ func RecoverPage(d RecoverData) templ.Component {
 							return templ_7745c5c3_Err
 						}
 					}
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, " hx-post=\"/settings/recover/devices\" hx-trigger=\"change\" hx-swap=\"none\" data-recover-devices> Sign out every device</label>")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, " hx-post=\"/settings/recover/devices\" hx-trigger=\"change\" hx-swap=\"none\" data-recover-devices> Sign out every device and token</label>")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

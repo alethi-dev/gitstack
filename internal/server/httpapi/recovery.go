@@ -23,7 +23,7 @@ import (
 // /logout. Adding a method that works here completes the recovery
 // (completeRecovery): only then does --admin apply, the session rotate,
 // the user's other sessions end and their gs login devices go, unless the
-// recovery page's "Sign out every device" box was unticked.
+// recovery page's "Sign out every device and token" box was unticked.
 
 const (
 	// recoverPath is the recovery page.
@@ -171,20 +171,30 @@ func (s *Server) completeRecovery(w http.ResponseWriter, r *http.Request, u *use
 		log.ErrorContext(ctx, "recovery: sign out other sessions", "handle", u.Handle, "err", err)
 		signedOut = false
 	}
-	revoked := 0
+	revoked, scoped := 0, int64(0)
+	var scopedErr error
 	if !sessions.KeepDevicesChosen(r, isSecureRequest(r)) {
-		revoked = s.revokeDevices(ctx, u.ULID)
+		revoked, scoped, scopedErr = s.revokeDevices(ctx, u.ULID)
 	}
 	clearRecoveryDevicesCookie(w, r)
-	s.auditAuth(ctx, u.ULID, "auth.recovery_complete", map[string]any{
+	args := map[string]any{
 		"method": method, "admin": admin, "sessions_revoked": signedOut, "devices_revoked": revoked,
-	})
+		"scoped_tokens_revoked": scoped,
+	}
+	if scopedErr != nil {
+		// Recovery still completes, as it does when signing out the
+		// other sessions fails; the row records that the tokens stayed.
+		args["scoped_tokens_failed"] = true
+	}
+	s.auditAuth(ctx, u.ULID, "auth.recovery_complete", args)
 	return nil
 }
 
-// revokeDevices revokes every gs login device of the user's and returns
-// how many went.
-func (s *Server) revokeDevices(ctx context.Context, userULID string) int {
+// revokeDevices revokes every gs login device of the user's, and every
+// scoped token they made, and returns how many of each went. A device
+// that fails to go is logged and skipped; the error is the scoped
+// tokens' delete failing, when none of them went.
+func (s *Server) revokeDevices(ctx context.Context, userULID string) (int, int64, error) {
 	revoked := 0
 	for _, d := range s.devices.ByUser(ctx, userULID) {
 		if err := s.devices.Delete(ctx, d.ULID); err != nil && !errors.Is(err, devices.ErrNotFound) {
@@ -193,7 +203,8 @@ func (s *Server) revokeDevices(ctx context.Context, userULID string) int {
 		}
 		revoked++
 	}
-	return revoked
+	scoped, err := s.revokeScopedTokens(ctx, userULID)
+	return revoked, scoped, err
 }
 
 // clearRecoveryDevicesCookie forgets the box's choice, under the name of

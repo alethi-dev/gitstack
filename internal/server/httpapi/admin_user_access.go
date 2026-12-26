@@ -68,7 +68,7 @@ func (s *Server) AdminSetUserAccess(ctx context.Context, actorULID, handle strin
 		s.RecordAuditAs(ctx, actorULID, "user.patch", "user", target.Handle, changed)
 	}
 	if c.Disabled != nil && *c.Disabled {
-		if err := s.revokeUserCreds(ctx, target.ULID, ""); err != nil {
+		if _, err := s.revokeUserCreds(ctx, target.ULID, ""); err != nil {
 			return updated, fmt.Errorf("%w: %w", adminstate.ErrSignOutIncomplete, err)
 		}
 	}
@@ -87,16 +87,22 @@ func (s *Server) AdminSignOutUser(ctx context.Context, actorULID, handle, keepSe
 	if !ok {
 		return adminstate.ErrUserNotFound
 	}
-	err := s.revokeUserCreds(ctx, target.ULID, keepSession)
+	scoped, err := s.revokeUserCreds(ctx, target.ULID, keepSession)
 	var args map[string]any
-	if keepSession != "" {
-		args = map[string]any{"kept_session": true}
-	}
-	if err != nil {
+	note := func(k string, v any) {
 		if args == nil {
 			args = map[string]any{}
 		}
-		args["incomplete"] = true
+		args[k] = v
+	}
+	if keepSession != "" {
+		note("kept_session", true)
+	}
+	if scoped > 0 {
+		note("scoped_tokens_revoked", scoped)
+	}
+	if err != nil {
+		note("incomplete", true)
 	}
 	s.RecordAuditAs(ctx, actorULID, "user.logout", "user", target.Handle, args)
 	if err != nil {
@@ -106,12 +112,13 @@ func (s *Server) AdminSignOutUser(ctx context.Context, actorULID, handle, keepSe
 }
 
 // revokeUserCreds force-logs-out a user: it removes their sessions (all
-// of them, or all but keepSession when that is not "") and every device
-// token, so existing credentials stop working immediately. A non-nil error
+// of them, or all but keepSession when that is not ""), every device
+// token and every scoped token, so existing credentials stop working
+// immediately, and returns how many scoped tokens went. A non-nil error
 // means at least one credential may not be durably revoked (it could come
 // back after a restart); in-memory state is still cleared where possible,
 // but callers must fail the operation rather than report success.
-func (s *Server) revokeUserCreds(ctx context.Context, userULID, keepSession string) error {
+func (s *Server) revokeUserCreds(ctx context.Context, userULID, keepSession string) (int64, error) {
 	var errs []error
 	var err error
 	if keepSession != "" {
@@ -128,7 +135,25 @@ func (s *Server) revokeUserCreds(ctx context.Context, userULID, keepSession stri
 			errs = append(errs, fmt.Errorf("delete device %s: %w", d.ULID, err))
 		}
 	}
-	return errors.Join(errs...)
+	scoped, err := s.revokeScopedTokens(ctx, userULID)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	return scoped, errors.Join(errs...)
+}
+
+// revokeScopedTokens deletes every scoped token userULID made and returns
+// how many went.
+func (s *Server) revokeScopedTokens(ctx context.Context, userULID string) (int64, error) {
+	if s.scopedTokens == nil {
+		return 0, nil
+	}
+	n, err := s.scopedTokens.DeleteByUser(ctx, userULID)
+	if err != nil {
+		log.ErrorContext(ctx, "revoke scoped tokens", "user", userULID, "err", err)
+		return 0, fmt.Errorf("delete scoped tokens: %w", err)
+	}
+	return n, nil
 }
 
 // adminWriteRecent holds a cookie-authed admin write to a recent sign-in
