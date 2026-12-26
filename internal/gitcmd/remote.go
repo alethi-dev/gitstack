@@ -1,6 +1,7 @@
 package gitcmd
 
 import (
+	"encoding/base64"
 	"fmt"
 	"net/url"
 	"path/filepath"
@@ -91,4 +92,33 @@ func MirrorCloneArgs(remote, dst string) []string {
 		args = append(args, "--no-local")
 	}
 	return append(args, "--", remote, dst)
+}
+
+// RemoteAuth takes the credentials out of an HTTPS remote: it returns the
+// remote without them and the environment that makes git send them as a
+// header on its first request. With credentials in the URL git asks without
+// them first and only sends them once refused, a wasted round trip on every
+// fetch and push; http.proactiveAuth would do the same but needs git 2.46.
+// The header is scoped to the remote's host, and in the environment the
+// token stays out of the process list. A remote without a password (a local
+// path) comes back as it is, with no environment.
+func RemoteAuth(remote string) (bare string, env []string) {
+	if !strings.Contains(remote, "://") {
+		return remote, nil
+	}
+	u, err := url.Parse(remote)
+	if err != nil || u.User == nil {
+		return remote, nil
+	}
+	password, ok := u.User.Password()
+	if !ok {
+		return remote, nil
+	}
+	basic := base64.StdEncoding.EncodeToString([]byte(u.User.Username() + ":" + password))
+	u.User = nil
+	return u.String(), []string{
+		"GIT_CONFIG_COUNT=1",
+		"GIT_CONFIG_KEY_0=http." + u.Scheme + "://" + u.Host + "/.extraHeader",
+		"GIT_CONFIG_VALUE_0=Authorization: Basic " + basic,
+	}
 }

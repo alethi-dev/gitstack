@@ -3,6 +3,8 @@ package mirrorgit
 import (
 	"context"
 	"fmt"
+	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
@@ -213,8 +215,7 @@ func pushRef(ctx context.Context, bare, remote string, update refUpdate, lease s
 	default:
 		args = append(args, remote, "+"+update.New+":"+update.Ref)
 	}
-	cmd := gitcmd.Command(ctx, gitcmd.Options{GitDir: bare, Network: true}, args...)
-	out, err := cmd.CombinedOutput()
+	out, err := netCommand(ctx, bare, args...).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("git push mirror: %w: %s", err, redact.URLCreds(strings.TrimSpace(string(out))))
 	}
@@ -237,9 +238,22 @@ func gitOut(ctx context.Context, bare string, args ...string) (string, error) {
 // from ever selecting ext/ssh/http/git transports even if a remote slipped
 // through validation.
 func gitNetOut(ctx context.Context, bare string, args ...string) (string, error) {
-	out, err := gitcmd.Command(ctx, gitcmd.Options{GitDir: bare, Network: true}, args...).CombinedOutput()
+	out, err := netCommand(ctx, bare, args...).CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w: %s", redact.URLCreds(strings.Join(args, " ")), err, redact.URLCreds(strings.TrimSpace(string(out))))
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+// netCommand builds a network git command, sending the credentials of the
+// remote among args with its first request (gitcmd.RemoteAuth).
+func netCommand(ctx context.Context, bare string, args ...string) *exec.Cmd {
+	args = slices.Clone(args)
+	var env []string
+	for i, a := range args {
+		if remote, auth := gitcmd.RemoteAuth(a); auth != nil {
+			args[i], env = remote, auth
+		}
+	}
+	return gitcmd.Command(ctx, gitcmd.Options{GitDir: bare, Network: true, Env: env}, args...)
 }
