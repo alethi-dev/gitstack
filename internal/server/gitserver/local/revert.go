@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -186,21 +185,11 @@ func rebaseBases(ctx context.Context, bare string, h *store.Handle, targets []re
 // off as one commit (rangeRevertCommit). conflict names the target whose
 // revert stopped on a conflict; nothing is kept then.
 func revertCommits(ctx context.Context, bare, baseTip string, targets []revertplan.Target, opts gitcmd.CommitOptions) (commits []string, conflict string, err error) {
-	tmpDir, err := os.MkdirTemp("", "gs-revert-")
+	wt, err := landing.NewScratch(ctx, bare, baseTip)
 	if err != nil {
 		return nil, "", err
 	}
-	defer os.RemoveAll(tmpDir)
-	if err := os.Remove(tmpDir); err != nil && !os.IsNotExist(err) {
-		return nil, "", err
-	}
-	if out, err := gitcmd.Command(ctx, gitcmd.Options{GitDir: bare}, "worktree", "add", "--detach", tmpDir, baseTip).CombinedOutput(); err != nil {
-		return nil, "", fmt.Errorf("worktree add: %w\n%s", err, out)
-	}
-	defer func() {
-		// Cleanup must not be tied to a cancelled ctx.
-		_ = gitcmd.Command(context.Background(), gitcmd.Options{GitDir: bare}, "worktree", "remove", "--force", tmpDir).Run()
-	}()
+	defer wt.Close(bare)
 	identity := opts.Identity.WithFallback(landCommitIdentity)
 	env := []string{
 		"GIT_AUTHOR_NAME=" + identity.AuthorName, "GIT_AUTHOR_EMAIL=" + identity.AuthorEmail,
@@ -211,7 +200,7 @@ func revertCommits(ctx context.Context, bare, baseTip string, targets []revertpl
 		// pinning it here keeps the match from depending on that.
 		"LC_ALL=C",
 	}
-	in := gitcmd.Options{Dir: tmpDir, Env: env, Config: gitcmd.WithSigningConfig(nil, opts.Signing)}
+	in := wt.Options(env, gitcmd.WithSigningConfig(nil, opts.Signing))
 	for _, t := range targets {
 		args := []string{"revert", "--no-edit"}
 		if t.MergeKind == store.MergeKindMerge {

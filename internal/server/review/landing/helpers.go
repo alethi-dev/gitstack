@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -197,25 +196,14 @@ func TryRebaseSliceWithOptions(ctx context.Context, bare string, patchset *store
 	if sliceBase == newBase {
 		return patchset.TipSHA, nil, nil
 	}
-	tmpDir, err := os.MkdirTemp("", "gs-rebase-")
+	wt, err := NewScratch(ctx, bare, patchset.TipSHA)
 	if err != nil {
 		return "", nil, err
 	}
-	defer os.RemoveAll(tmpDir)
-	if err := os.Remove(tmpDir); err != nil && !os.IsNotExist(err) {
-		return "", nil, err
-	}
-	addCmd := gitcmd.Command(ctx, gitcmd.Options{GitDir: bare}, "worktree", "add", "--detach", tmpDir, patchset.TipSHA)
-	if out, err := addCmd.CombinedOutput(); err != nil {
-		return "", nil, fmt.Errorf("worktree add: %w\n%s", err, out)
-	}
-	defer func() {
-		// Cleanup must not be tied to a cancelled ctx.
-		_ = gitcmd.Command(context.Background(), gitcmd.Options{GitDir: bare}, "worktree", "remove", "--force", tmpDir).Run()
-	}()
+	defer wt.Close(bare)
 	identity := opts.Identity.WithFallback(landCommitIdentity)
-	// The rebase runs inside the scratch worktree (cmd.Dir=tmpDir); only the
-	// commit identity is added on top of the runner's sanitized base env.
+	// Only the commit identity is added on top of the runner's sanitized
+	// base env.
 	identEnv := []string{
 		"GIT_AUTHOR_NAME=" + identity.AuthorName, "GIT_AUTHOR_EMAIL=" + identity.AuthorEmail,
 		"GIT_COMMITTER_NAME=" + identity.CommitterName, "GIT_COMMITTER_EMAIL=" + identity.CommitterEmail,
@@ -223,25 +211,22 @@ func TryRebaseSliceWithOptions(ctx context.Context, bare string, patchset *store
 	rebaseSub := []string{"rebase"}
 	rebaseSub = append(rebaseSub, gitcmd.RebaseSignArgs(opts.Signing)...)
 	rebaseSub = append(rebaseSub, "--onto", newBase, sliceBase, "HEAD")
-	rebaseCmd := gitcmd.Command(ctx, gitcmd.Options{
-		Dir:    tmpDir,
-		Env:    identEnv,
-		Config: gitcmd.WithSigningConfig(nil, opts.Signing),
-	}, rebaseSub...)
+	in := wt.Options(identEnv, gitcmd.WithSigningConfig(nil, opts.Signing))
+	rebaseCmd := gitcmd.Command(ctx, in, rebaseSub...)
 	if out, err := rebaseCmd.CombinedOutput(); err != nil {
 		// Determine whether this is a content conflict vs a hard error.
-		uCmd := gitcmd.Command(ctx, gitcmd.Options{Dir: tmpDir, Env: identEnv},
+		uCmd := gitcmd.Command(ctx, in,
 			"diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "--diff-filter=U")
 		uOut, _ := uCmd.Output()
 		conflicts := gitcmd.SplitZ(uOut)
 		// Abort the rebase IN THE WORKTREE (fixes the cwd bug).
-		_ = gitcmd.Command(context.Background(), gitcmd.Options{Dir: tmpDir, Env: identEnv}, "rebase", "--abort").Run()
+		_ = gitcmd.Command(context.Background(), in, "rebase", "--abort").Run()
 		if len(conflicts) > 0 {
 			return "", conflicts, nil
 		}
 		return "", nil, fmt.Errorf("rebase --onto %s %s HEAD: %w\n%s", newBase, sliceBase, err, out)
 	}
-	revParse := gitcmd.Command(ctx, gitcmd.Options{Dir: tmpDir}, "rev-parse", "HEAD")
+	revParse := gitcmd.Command(ctx, in, "rev-parse", "HEAD")
 	out, err := revParse.Output()
 	if err != nil {
 		return "", nil, fmt.Errorf("rev-parse HEAD: %w", err)
