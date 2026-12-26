@@ -12,6 +12,7 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/reviewid"
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
+	"github.com/alethi-dev/gitstack/internal/server/identity/scopedtokens"
 	"github.com/alethi-dev/gitstack/internal/server/review/aggregate"
 )
 
@@ -33,6 +34,10 @@ type stackOfRequest func(s *Server, r *http.Request) (key string, ok bool, msg s
 func (s *Server) requireWriteOrOwnLane(stackOf stackOfRequest) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if sp, ok := scopedOf(r); ok {
+				s.scopedStackOp(w, r, sp, stackOf, next)
+				return
+			}
 			u, rec := ctxUser(r), ctxRepo(r)
 			if authz.CanWrite(u, rec) {
 				next.ServeHTTP(w, r)
@@ -57,6 +62,40 @@ func (s *Server) requireWriteOrOwnLane(stackOf stackOfRequest) func(http.Handler
 			}
 			next.ServeHTTP(w, r)
 		})
+	}
+}
+
+// scopedStackOp is requireWriteOrOwnLane for a request made with a scoped
+// token. Only the stack operations the token's push scope covers
+// (isScopedStackOp: create a review, describe a branch, abandon or retitle
+// a review) are let through, and only when the token has push, its user
+// can still write the repo, and the stack the request acts on is a branch
+// one of the token's patterns matches, never the base branch or a lane.
+func (s *Server) scopedStackOp(w http.ResponseWriter, r *http.Request, sp scopedPrincipal, stackOf stackOfRequest, next http.Handler) {
+	u, rec, tok := ctxUser(r), ctxRepo(r), sp.Token
+	ctx := r.Context()
+	if !isScopedStackOp(r) || !tok.Has(scopedtokens.ScopePush) {
+		writeErr(w, 403, "token_scope", s.scopedRefusal(ctx, tok, "it cannot be used for "+r.Method+" "+r.URL.Path))
+		return
+	}
+	if !authz.CanWrite(u, rec) {
+		writeErr(w, 403, "forbidden", "the token's user no longer has write access to "+rec.QualifiedName())
+		return
+	}
+	key, ok, msg := stackOf(s, r)
+	if !ok {
+		writeErr(w, 400, "bad_request", msg)
+		return
+	}
+	switch {
+	case key == "":
+		writeErr(w, 403, "token_scope", s.scopedRefusal(ctx, tok, "the request names no branch it may change"))
+	case key == rec.BaseBranch():
+		writeErr(w, 403, "token_scope", s.scopedRefusal(ctx, tok, "it may not change "+key+", the base branch"))
+	case !tok.MatchesBranch(key):
+		writeErr(w, 403, "token_scope", s.scopedRefusal(ctx, tok, "it may not change "+key))
+	default:
+		next.ServeHTTP(w, r)
 	}
 }
 

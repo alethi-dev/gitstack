@@ -324,7 +324,13 @@ func (s *Server) NamespaceWritable(ctx context.Context, ns string) bool {
 // gate this issue adds (git transport, review landing): NamespaceWritable
 // itself is identity-agnostic (a pure namespace-over-quota check), so the
 // admin exemption lives here, at each call site, instead.
+//
+// A site admin's scoped token is no site admin: it is a narrow credential
+// the admin handed to a job, and carries none of the staff bypasses.
 func (s *Server) isSiteAdmin(r *http.Request) bool {
+	if _, scoped := scopedOf(r); scoped {
+		return false
+	}
 	u := ctxUser(r)
 	return u != nil && u.IsAdmin
 }

@@ -39,6 +39,14 @@ func (s *Server) handleReviewsCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "repo_not_found", err.Error())
 		return
 	}
+	// A scoped token's stacks land into the default branch only: a stack
+	// based on another branch would land into one its patterns may not
+	// match, past the token's reach.
+	if sp, ok := scopedOf(r); ok && req.Base != "" && req.Base != repoRec.BaseBranch() {
+		writeErr(w, 403, "token_scope", s.scopedRefusal(r.Context(), sp.Token,
+			"its stacks land only into "+repoRec.BaseBranch()+", the default branch, not "+req.Base))
+		return
+	}
 	// The git side holds the repo lock across the branch check, the base
 	// checks and the save, serializing against split/abandon/land, which
 	// renumber stack positions.

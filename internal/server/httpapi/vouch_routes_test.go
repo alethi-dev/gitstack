@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
+	"github.com/alethi-dev/gitstack/internal/server/identity/scopedtokens"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
 	reviewpolicy "github.com/alethi-dev/gitstack/internal/server/review/policy"
@@ -119,6 +121,16 @@ func TestVouchWriterBitOnlyForAdminsAndSelf(t *testing.T) {
 		if st := d.vouchGet(t, tc.query, tc.tok); st.User == nil || st.User.Writer != tc.writer {
 			t.Errorf("%s: user = %+v; want writer %v", tc.name, st.User, tc.writer)
 		}
+	}
+	// The admin's read-only scoped token learns no more than a reader.
+	tokens := scopedtokens.NewStore(d.srv.sqlDB, d.srv.sqlDB)
+	d.srv.WithScopedTokens(tokens)
+	scoped, _, err := tokens.Create(t.Context(), d.alice.ULID, repotest.ID("acme", "site"), "test", scopedtokens.Spec{}, time.Now().Add(24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := d.vouchGet(t, "?user=eve", scoped); st.User == nil || st.User.Writer {
+		t.Errorf("the admin's scoped token about a writer: user = %+v; want writer false", st.User)
 	}
 	res, err := http.Get(d.ts.URL + "/api/v1/repos/acme/site/vouch?user=alice")
 	if err != nil {

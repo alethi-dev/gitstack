@@ -12,6 +12,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/account/plans"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
+	"github.com/alethi-dev/gitstack/internal/server/identity/scopedtokens"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	gsrepo "github.com/alethi-dev/gitstack/internal/server/repos/repo"
@@ -266,10 +267,22 @@ func (s *Server) repoResponse(ctx context.Context, rec *registry.Repo) map[strin
 // Both carry the caller's permission: admin, write, lane (signed in,
 // without write, on a public repo: they push stacks into their own lane,
 // refs/lanes/<their ulid>/*) or read.
+//
+// A scoped token gets the reader's envelope whatever its user may do, and
+// its own permission: write for a token with push whose user can write,
+// read otherwise.
 func (s *Server) handleRepoGet(w http.ResponseWriter, r *http.Request) {
 	rec := ctxRepo(r)
 	u := ctxUser(r)
 	out := s.repoReadResponse(r.Context(), rec)
+	if sp, ok := scopedOf(r); ok {
+		out["permission"] = "read"
+		if sp.Token.Has(scopedtokens.ScopePush) && authz.CanWrite(u, rec) {
+			out["permission"] = "write"
+		}
+		writeJSON(w, 200, out)
+		return
+	}
 	if authz.CanAdmin(u, rec) {
 		out = s.repoResponse(r.Context(), rec)
 	}

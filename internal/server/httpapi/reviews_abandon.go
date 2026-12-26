@@ -106,12 +106,15 @@ func (s *Server) handleReviewsAbandonStack(w http.ResponseWriter, r *http.Reques
 // false.
 func (s *Server) abandonOne(w http.ResponseWriter, r *http.Request, repoRec *registry.Repo, reviewID, reason string) bool {
 	authorULID, _ := AuthorULID(r.Context())
+	// A scoped token abandons only its user's own reviews: the owner's
+	// right to abandon anyone's is not one a token carries.
+	_, scoped := scopedOf(r)
 	result, err := s.gitStacks().Abandon(r.Context(), gitserver.AbandonRequest{
 		Repo:      repoRec.RepoID(),
 		ReviewID:  reviewID,
 		Reason:    reason,
 		ActorULID: authorULID,
-		ByOwner:   callerOwnsRepo(repoRec, ctxUser(r)),
+		ByOwner:   !scoped && callerOwnsRepo(repoRec, ctxUser(r)),
 	})
 	if err != nil {
 		writeStackErr(r.Context(), w, "abandon", err)

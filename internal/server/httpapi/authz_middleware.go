@@ -78,6 +78,9 @@ func (s *Server) gitRepoCtx(next http.Handler) http.Handler {
 // Readers who lack write or admin are not handled here; they already know
 // the repo exists, so requirePerm answers them with 403.
 func (s *Server) resolveReadableRepo(w http.ResponseWriter, r *http.Request, ns, name string) (*registry.Repo, bool) {
+	if p, ok := scopedOf(r); ok {
+		return s.resolveScopedRepo(w, r, p, ns, name)
+	}
 	repo, ok := s.repos.Get(r.Context(), ns, name)
 	u := ctxUser(r)
 	if _, mine := principalOf(r, repo); ok && mine {
@@ -109,6 +112,33 @@ func (s *Server) resolveReadableRepo(w http.ResponseWriter, r *http.Request, ns,
 	return repo, true
 }
 
+// resolveScopedRepo is resolveReadableRepo for a request made with a
+// scoped token: the token's own repo, compared by its stable id, while the
+// token's user may read it. Any other repo is answered as one that does
+// not exist, whatever the user may read. The comparison is explicit, not
+// an authz check: authz grants a site admin every repo, and a site
+// admin's token must stay in its one. A renamed repo's old name leads to
+// it as it does for anyone (movedRepo).
+func (s *Server) resolveScopedRepo(w http.ResponseWriter, r *http.Request, p scopedPrincipal, ns, name string) (*registry.Repo, bool) {
+	repo, ok := s.repos.Get(r.Context(), ns, name)
+	if !ok {
+		if moved := s.movedRepo(r, ns, name); moved != nil && moved.ID == p.Token.RepoID {
+			if !strings.HasPrefix(r.URL.Path, "/api/v1/repos/") {
+				w.Header().Set(RepoMovedHeader, moved.QualifiedName())
+				return moved, true
+			}
+			if s.redirectMoved(w, r, ns, name, moved) {
+				return nil, false
+			}
+		}
+	}
+	if !ok || repo.ID == "" || repo.ID != p.Token.RepoID || !authz.CanRead(ctxUser(r), repo) {
+		writeErr(w, 404, "not_found", "repo not found")
+		return nil, false
+	}
+	return repo, true
+}
+
 // requirePerm returns a middleware that enforces perm via the authz policy.
 // Under repoCtx/gitRepoCtx the caller has already passed the read gate
 // (resolveReadableRepo), so a failure here is a reader asking for write or
@@ -121,6 +151,10 @@ func (s *Server) resolveReadableRepo(w http.ResponseWriter, r *http.Request, ns,
 func (s *Server) requirePerm(p authz.Perm) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if sp, ok := scopedOf(r); ok {
+				s.scopedPerm(w, r, sp, p, next)
+				return
+			}
 			u := ctxUser(r)
 			if authz.Allows(p, u, ctxRepo(r)) || (p == authz.PermRead && (integrationReads(r, ctxRepo(r)) || integrationPushes(r, ctxRepo(r)) || integrationAPIReads(r, ctxRepo(r)))) ||
 				(p == authz.PermLanePush && integrationPushes(r, ctxRepo(r))) {
@@ -136,9 +170,34 @@ func (s *Server) requirePerm(p authz.Perm) func(http.Handler) http.Handler {
 	}
 }
 
+// scopedPerm is requirePerm for a request made with a scoped token: the
+// user's own permission first, then the token's, which reads only. A read
+// is a GET (or HEAD) or a git fetch; PermWrite, PermAdmin and PermLanePush
+// routes, and a PermRead route that writes (a comment, an LGTM), are
+// refused with token_scope.
+func (s *Server) scopedPerm(w http.ResponseWriter, r *http.Request, sp scopedPrincipal, p authz.Perm, next http.Handler) {
+	rec := ctxRepo(r)
+	if rec == nil || rec.ID != sp.Token.RepoID {
+		writeErr(w, 404, "not_found", "repo not found")
+		return
+	}
+	if !authz.Allows(p, ctxUser(r), rec) {
+		writeErr(w, 403, "forbidden", "")
+		return
+	}
+	read := r.Method == http.MethodGet || r.Method == http.MethodHead || isGitFetchRequest(r)
+	if p != authz.PermRead || !read {
+		writeErr(w, 403, "token_scope", s.scopedRefusal(r.Context(), sp.Token, "it cannot be used for "+r.Method+" "+r.URL.Path))
+		return
+	}
+	next.ServeHTTP(w, r)
+}
+
+// requireAuthPerm is requirePerm(p) for a signed-in caller only. A scoped
+// token is signed in; requirePerm narrows it.
 func (s *Server) requireAuthPerm(p authz.Perm) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
-		return s.requireAuth(s.requirePerm(p)(next))
+		return s.requireSignedIn(s.requirePerm(p)(next))
 	}
 }
 
@@ -147,7 +206,23 @@ func (s *Server) requireAuthPerm(p authz.Perm) func(http.Handler) http.Handler {
 // POST/GET). User-admin routes are gated by requireAdmin, which also
 // denies anonymous, so requireAuth is not chained there. Anonymous
 // callers receive the audience-appropriate deny() response.
+//
+// A scoped token is refused here with token_scope: these routes act on the
+// account (its credentials, settings and repos), never inside the token's
+// one repo.
 func (s *Server) requireAuth(next http.Handler) http.Handler {
+	signedIn := s.requireSignedIn(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if sp, ok := scopedOf(r); ok {
+			writeErr(w, 403, "token_scope", s.scopedRefusal(r.Context(), sp.Token, "it cannot be used for the account's routes"))
+			return
+		}
+		signedIn.ServeHTTP(w, r)
+	})
+}
+
+// requireSignedIn denies an anonymous caller the audience's way (deny).
+func (s *Server) requireSignedIn(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if ctxUser(r) == nil {
 			s.deny(w, r)
@@ -159,11 +234,16 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 
 // requireAdmin gates routes that should only be reachable by site admins.
 // Same split as requirePerm: anonymous → deny(); authenticated non-admin → 403.
+// A scoped token is refused whatever its user's IsAdmin says.
 func (s *Server) requireAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u := ctxUser(r)
 		if u == nil {
 			s.deny(w, r)
+			return
+		}
+		if sp, ok := scopedOf(r); ok {
+			writeErr(w, 403, "token_scope", s.scopedRefusal(r.Context(), sp.Token, "it cannot be used for site administration"))
 			return
 		}
 		if !u.IsAdmin {

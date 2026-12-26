@@ -114,8 +114,9 @@ func (s *Server) apiRateBudget(r *http.Request) (perMinute int, key string, limi
 		// future auth change cannot pool every keyless request together.
 		return 0, "", false
 	}
-	if u.IsAdmin {
-		// Site admins are staff: the universal plan-gate bypass.
+	if s.isSiteAdmin(r) {
+		// Site admins are staff: the universal plan-gate bypass. Not for
+		// an admin's scoped token (isSiteAdmin).
 		return 0, "", false
 	}
 	ent := s.apiEntitlements(r.Context(), u)

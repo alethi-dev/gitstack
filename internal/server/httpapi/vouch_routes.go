@@ -176,8 +176,10 @@ func (s *Server) handleVouchGet(w http.ResponseWriter, r *http.Request) {
 		}
 		// Who has write is the collaborator list's, which only a repo
 		// admin reads (handleRepoGet): anyone else learns it only about
-		// themself.
-		if u := ctxUser(r); !authz.CanAdmin(u, rec) && (u == nil || standing.Handle == "" || u.Handle != standing.Handle) {
+		// themself. A scoped token is answered as a non-admin, as
+		// handleRepoGet answers it, whatever its user may do.
+		_, scoped := scopedOf(r)
+		if u := ctxUser(r); (scoped || !authz.CanAdmin(u, rec)) && (u == nil || standing.Handle == "" || u.Handle != standing.Handle) {
 			standing.Writer = false
 		}
 		st.User = &standing

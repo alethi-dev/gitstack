@@ -130,7 +130,7 @@ func scopedReach(repo string, tok scopedtokens.Token) string {
 // tokenRepoName is the current name of tok's repo, or its id when it
 // cannot be read.
 func (s *Server) tokenRepoName(ctx context.Context, tok scopedtokens.Token) string {
-	if rec, ok := s.repoByID(ctx, tok.RepoID); ok {
+	if rec, ok := s.repos.ByID(ctx, tok.RepoID); ok && rec != nil {
 		return rec.QualifiedName()
 	}
 	return "repo " + tok.RepoID
