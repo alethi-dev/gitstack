@@ -35,7 +35,7 @@ templ HomeFactoryPage(d HomeFactoryData) {
 				@hfDefs()
 				@hfHero()
 				<main>
-					@hfWhy()
+					@hfProblem()
 					@hfRun()
 					@hfPricing(hfPriceOf(d.Pricing))
 					@hfQuestions()
@@ -53,7 +53,7 @@ templ HomeFactoryPage(d HomeFactoryData) {
 // ── Drawing parts ───────────────────────────────────────────────────────
 
 // hfDefs is what the drawings share: the plates' shading, the plate itself
-// in each color, and the code on its sides.
+// in each color with the weave on its face, and the code on its sides.
 templ hfDefs() {
 	<svg class="hf-defs" width="0" height="0" aria-hidden="true" focusable="false">
 		<defs>
@@ -71,6 +71,9 @@ templ hfDefs() {
 				</linearGradient>
 				<g id={ "hf-plate-" + k }>
 					@hfSlabShape(hfPlateSlab(k))
+					if k != "n" {
+						<path d={ hfPlateSlab(k).top() } fill="url(#hf-weave)"></path>
+					}
 				</g>
 			}
 			<linearGradient id="hf-scan" x1="0" y1="0" x2="1" y2="0">
@@ -93,6 +96,9 @@ templ hfDefs() {
 			</clipPath>
 			<pattern id="hf-tiles" x="0" y="0" width={ hfRound(hfTilePitch) } height={ hfRound(hfTilePitch) } patternUnits="userSpaceOnUse">
 				<rect class="hf-tile" x={ hfRound((hfTilePitch - hfTileSize) / 2) } y={ hfRound((hfTilePitch - hfTileSize) / 2) } width={ hfRound(hfTileSize) } height={ hfRound(hfTileSize) } rx="1.7"></rect>
+			</pattern>
+			<pattern id="hf-weave" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform={ hfFloorMatrix }>
+				<path class="hf-thread" d="M0 .5h11M.5 0v11"></path>
 			</pattern>
 			for i := range 4 {
 				@hfCodeDef(i, true)
@@ -143,17 +149,29 @@ templ hfLines(class string, lit bool, lines []hfLine) {
 		for _, l := range lines {
 			<svg class={ l.Class } viewBox={ l.viewBox() }>
 				if lit {
-					<path class="hf-g2" d={ l.path(true) } stroke-width={ num(l.Width * 5) }></path>
-					<path class="hf-g1" d={ l.path(true) } stroke-width={ hfRound(l.Width * 2.4) }></path>
+					@hfLight("hf-g2", l, l.Width*5)
+					@hfLight("hf-g1", l, l.Width*2.4)
+					@hfLight("hf-g0", l, l.Width)
+				} else {
+					<path d={ l.path() } stroke-width={ num(l.Width) }></path>
 				}
-				<path class="hf-g0" d={ l.path(lit) } stroke-width={ num(l.Width) }></path>
 			</svg>
 		}
 	</div>
 }
 
+// hfLight is one stroke of the lit line, a path per stretch so that each
+// can light along its own length.
+templ hfLight(class string, l hfLine, width float64) {
+	<g class={ class } stroke-width={ hfRound(width) }>
+		for _, t := range l.lit() {
+			<path d={ hfBend(t.Pts, l.Radius) } pathLength="10000" { styleAttr(l.along(t))... }></path>
+		}
+	</g>
+}
+
 // hfMain is the line as it fills with the page's scroll: the dark track,
-// then the lit line over it, clipped to where the visitor has read.
+// then the lit line over it, drawn to where the visitor has read.
 templ hfMain(lines []hfLine) {
 	@hfLines("hf-track", false, lines)
 	@hfLines("hf-fill", true, lines)
@@ -237,24 +255,9 @@ templ hfHero() {
 			@hfLines("hf-track", false, hfHeroLines)
 			@hfLines("hf-now", true, hfHeroLines)
 			@hfLines("hf-fill", true, hfHeroLines)
-			<div class="hf-at hf-fig hf-quiet" { styleAttr(hfOnLine(hfBox{930, 488, 430}, hfBox{126, 494, 196}, hfStackTop))... }>
+			<div class="hf-at hf-fig hf-quiet" { styleAttr(hfOnLine(hfBox{930, 488, 430}, hfBox{195, 512, 226}, hfStackTop))... }>
 				@hfStackSVG(hfHeroStack())
 			</div>
-			<ol class="hf-at hf-steps" { styleAttr(hfAt(hfBox{1172, 352, 250}, hfBox{230, 424, 158}))... }>
-				for i, st := range hfHeroSteps {
-					<li class={ "hf-step" + strconv.Itoa(i) }>
-						<svg viewBox="-118 -62 236 146" aria-hidden="true" focusable="false">
-							<g transform="scale(.5)">
-								@hfSlabShape(hfSlab{Kind: "n", Half: hfHalf, Corner: hfCorner, Thick: 30})
-								<g class="hf-step-on">
-									@hfSlabShape(hfSlab{Kind: st.Kind, Half: hfHalf, Corner: hfCorner, Thick: 30})
-								</g>
-							</g>
-						</svg>
-						{ st.Label }
-					</li>
-				}
-			</ol>
 		</div>
 		<div class="hf-pitch">
 			<h1>Source control <br/>built for agents.</h1>
@@ -276,9 +279,11 @@ templ hfTop() {
 			<a href={ templ.URL(DocsHomeHref()) }>Docs</a>
 			<a href="/blog">Blog</a>
 			<a href="#pricing" data-site-scroll-to="pricing">Pricing</a>
-			<a href={ templ.SafeURL(siteSourceURL) } hx-boost="false" data-site-source="gitstack">Source code</a>
 		</div>
 		<div class="hf-tools">
+			<span class="hf-source">
+				@SiteSourceLinks()
+			</span>
 			@SiteThemeToggle("home")
 			if handle := siteHandleFrom(ctx); handle != "" {
 				<a class="hf-session" href={ templ.SafeURL("/" + url.PathEscape(handle)) } hx-boost="false" data-home-session>Console</a>
@@ -305,17 +310,61 @@ templ hfActions(where string) {
 	</div>
 }
 
-// ── Why ─────────────────────────────────────────────────────────────────
+// ── The problem ───────────────────────────────────────────────────────────
 
-templ hfWhy() {
-	<section class="hf-why" aria-label="Why GitStack">
-		@hfMain(hfWhyLines)
+// hfProblem is what the rest of the page answers: a whole feature in one
+// pull request. The line runs into it and stops, and lights again at the
+// issue the run starts from.
+templ hfProblem() {
+	<section class="hf-problem" aria-label="The problem">
+		@hfMain(hfProblemLines)
+		<div class="hf-at hf-fig" { styleAttr(hfAt(hfBox{170, 70, 380}, hfBox{18, 460, 196}))... } data-hf-scene data-hf-loop>
+			@hfPile()
+			<p class="hf-reader hf-waiting" { styleAttr("top:" + hfPileWaits)... }>
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 12h3.5"></path><path class="hf-hand" d="M12 12V7"></path></svg>
+				<span>Waiting</span>
+			</p>
+		</div>
 		@hfText(
-			hfAt(hfBox{850, -130, 530}, hfBox{20, 105, 320}),
-			"Pull requests were built for code written by hand.",
-			"An agent writes a feature in an afternoon, then it waits for someone to read thousands of lines. Run your repo as a software factory, and the work keeps moving while it gets checked.",
+			hfAt(hfBox{850, 140, 500}, hfBox{20, 105, 320}),
+			"Agents write code faster than you can review it.",
+			"A whole feature arrives as one big pull request, and it sits there until someone reads it all.",
 		)
 	</section>
+}
+
+// hfPile is the pull request: one slab as deep as hfPileLayers reviews. It
+// starts as deep as one and grows out of the ground.
+templ hfPile() {
+	<svg class="hf-svg" viewBox="-230 -130 460 530" aria-hidden="true" focusable="false">
+		<clipPath id="hf-pile-clip">
+			<path d={ fmt.Sprintf("M-240-420H240V%sH-240z", hfRound(hfPileSlab.Thick)) }></path>
+			<path d={ hfPileSlab.top() } transform={ hfPileSlab.foot() }></path>
+		</clipPath>
+		<g transform={ fmt.Sprintf("translate(0 %s) scale(1.14)", hfRound(hfPileSlab.Thick+8)) }>
+			@hfSlabShape(hfSlab{Kind: "n", Half: hfHalf, Corner: hfCorner, Thick: 10})
+		</g>
+		<path class="hf-wire" d="M209 60H290"></path>
+		<g clip-path="url(#hf-pile-clip)">
+			<g { hfPileGrows.attrs("")... }>
+				@hfSlabShape(hfPileSlab)
+				<g class="hf-code">
+					<g transform={ hfRightSide }>
+						{{ _, right := hfCode(0, true) }}
+						for _, b := range right {
+							<rect x={ num(b.X) } y={ num(b.Y) } width={ num(b.W) } height="6" rx="3"></rect>
+						}
+					</g>
+					for i := range hfPileLayers - 1 {
+						<g transform={ fmt.Sprintf("translate(0 %s)", hfRound(float64(i+1)*hfThick)) }>
+							@hfUse(hfCodeID((i+1)%4, false))
+						</g>
+					}
+				</g>
+				<text class="hf-name hf-name-dim" transform={ hfLeftSide } x="30" y="29">1 pull request</text>
+			</g>
+		</g>
+	</svg>
 }
 
 // ── The run: an issue on its way to main ────────────────────────────────
@@ -346,19 +395,8 @@ templ hfRun() {
 			"Build big features in small steps.",
 			"Hand an agent an issue, and it builds a stack of small reviews. It keeps going while you read the first one.",
 		)
-		// One repo, many agents.
-		<div class="hf-at hf-fig" { styleAttr(hfAt(hfBox{520, 935, 860}, hfBox{8, o[1] + 558, 374}))... } data-hf-scene>
-			@hfFloor()
-		</div>
-		@hfText(
-			hfAt(hfBox{48, 975, 420}, hfBox{20, o[1] + 105, 322}),
-			"Run ten agents without ten clones.",
-			"An agent can read, search and commit over the API, and download only the files it needs. That saves time and tokens.",
-		) {
-			@hfScalePicker()
-		}
 		// Parallel review.
-		<div class="hf-at hf-fig" { styleAttr(hfOnLine(hfBox{330, 2195, 400}, hfBox{116, o[2] + 590, 196}, hfReviewTop))... } data-hf-scene data-hf-loop>
+		<div class="hf-at hf-fig" { styleAttr(hfOnLine(hfBox{330, 1625, 400}, hfBox{116, o[2] + 590, 196}, hfReviewTop))... } data-hf-scene data-hf-loop>
 			@hfStackSVG(hfReviewScene.Stack)
 			for _, r := range hfReviewScene.Readers {
 				<p class="hf-reader" { styleAttr("top:" + r.Top)... }>
@@ -369,17 +407,17 @@ templ hfRun() {
 			}
 		</div>
 		@hfText(
-			hfAt(hfBox{860, 1960, 500}, hfBox{20, o[2] + 105, 320}),
+			hfAt(hfBox{860, 1390, 500}, hfBox{20, o[2] + 105, 320}),
 			"Review keeps up with your agents.",
 			"Point a reviewer agent at each review, so each one reads a small change instead of the full diff. A fix to R2 takes one push, and R3 and R4 keep their approvals.",
 		)
 		// The policy.
 		@hfText(
-			hfAt(hfBox{48, 2560, 500}, hfBox{20, o[3] + 105, 320}),
+			hfAt(hfBox{48, 1990, 500}, hfBox{20, o[3] + 105, 320}),
 			"You decide what lands.",
 			"Let a docs fix land on its checks, and hold billing code for a person. The server holds your agents to it.",
 		)
-		<div class="hf-at hf-policy" { styleAttr(hfAt(hfBox{740, 2478, 652}, hfBox{16, o[3] + 292, 358}))... }>
+		<div class="hf-at hf-policy" { styleAttr(hfAt(hfBox{740, 1908, 652}, hfBox{16, o[3] + 292, 358}))... }>
 			<p>.gitstack/policy.star</p>
 			@hfPolicyCode()
 		</div>
@@ -392,24 +430,35 @@ templ hfRun() {
 		</div>
 		<p class="hf-at hf-way" { styleAttr(hfAt(hfBox{1186, hfRunFork + 255, 215}, hfBox{209, f + 232, 170}))... }><code>billing/store.go</code><b>Waits for a person</b></p>
 		// Auto-revert.
-		<div class="hf-at hf-fig hf-quiet" { styleAttr(hfOnLine(hfBox{1040, 3895, 360}, hfBox{180, o[4] + 566, 206}, hfStackTop))... } data-hf-scene>
+		<div class="hf-at hf-fig hf-quiet" { styleAttr(hfOnLine(hfBox{1040, 3325, 360}, hfBox{180, o[4] + 566, 206}, hfStackTop))... } data-hf-scene>
 			@hfStackSVG(hfRevert)
 		</div>
 		@hfText(
-			hfAt(hfBox{48, 3680, 520}, hfBox{20, o[4] + 105, 322}),
+			hfAt(hfBox{48, 3110, 520}, hfBox{20, o[4] + 105, 322}),
 			"A bad change backs itself out.",
 			"With auto-merge on, a stack lands as soon as it meets your policy. If its tests then fail on main, GitStack runs them again, and if they fail twice it reverts the land for you.",
 		) {
 			<pre class="hf-cmd">{ "check(" }<i>"tests"</i>{ ", by = " }<i>"ci"</i>{ ",\n      on_fail = " }<i>"revert"</i>{ ")" }</pre>
 		}
+		// One repo, many agents.
+		<div class="hf-at hf-fig" { styleAttr(hfAt(hfBox{520, 3610, 860}, hfBox{8, o[1] + 558, 374}))... } data-hf-scene>
+			@hfFloor()
+		</div>
+		@hfText(
+			hfAt(hfBox{48, 3650, 420}, hfBox{20, o[1] + 105, 322}),
+			"Run ten agents without ten clones.",
+			"An agent can read, search and commit over the API, and download only the files it needs. That saves time and tokens.",
+		) {
+			@hfScalePicker()
+		}
 		// GitHub.
-		<div class="hf-at hf-fig" { styleAttr(hfAt(hfBox{150, 4391.56, 680}, hfBox{25, o[5] + 383.28, 340}))... } data-hf-loop>
+		<div class="hf-at hf-fig" { styleAttr(hfAt(hfBox{150, 4511.56, 680}, hfBox{25, o[5] + 383.28, 340}))... } data-hf-loop>
 			@hfSync()
 		</div>
-		<p class="hf-at hf-lane" { styleAttr(hfAt(hfBox{520, 4535, 190}, hfBox{180, o[5] + 440, 140}))... }>Landed commits</p>
-		<p class="hf-at hf-lane hf-lane-back" { styleAttr(hfAt(hfBox{326, 4655, 200}, hfBox{112, o[5] + 548, 104}))... }>Pull requests, comments, checks</p>
+		<p class="hf-at hf-lane" { styleAttr(hfAt(hfBox{520, 4655, 190}, hfBox{180, o[5] + 440, 140}))... }>Landed commits</p>
+		<p class="hf-at hf-lane hf-lane-back" { styleAttr(hfAt(hfBox{326, 4775, 200}, hfBox{112, o[5] + 548, 104}))... }>Pull requests, comments, checks</p>
 		@hfText(
-			hfAt(hfBox{900, 4440, 460}, hfBox{20, o[5] + 105, 320}),
+			hfAt(hfBox{900, 4560, 460}, hfBox{20, o[5] + 105, 320}),
 			"GitHub stays in sync.",
 			"Import a repo and try it on one branch. Every commit that lands is copied to GitHub, and teammates can keep opening pull requests there.",
 		)

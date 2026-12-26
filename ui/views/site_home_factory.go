@@ -57,7 +57,8 @@ func hfAt(wide, narrow hfBox) string {
 // ── Main, the line ──────────────────────────────────────────────────────
 
 // hfTrack is one stretch of the line. Dim stretches are never lit: the
-// branch that waits for a person has not reached main.
+// line past the pull request no one has read, and the branch that waits for
+// a person.
 type hfTrack struct {
 	Pts []hfPt
 	Dim bool
@@ -83,16 +84,66 @@ func hfNarrowLine(h float64, tracks ...hfTrack) hfLine {
 // viewBox is the drawing's box.
 func (l hfLine) viewBox() string { return "0 0 " + hfRound(l.W) + " " + hfRound(l.H) }
 
-// path is the drawing's stretches as one path, without the dim ones when
-// lit.
-func (l hfLine) path(lit bool) string {
+// path is all the drawing's stretches as one path.
+func (l hfLine) path() string {
 	var b strings.Builder
 	for _, t := range l.Tracks {
-		if !lit || !t.Dim {
-			b.WriteString(hfBend(t.Pts, l.Radius))
-		}
+		b.WriteString(hfBend(t.Pts, l.Radius))
 	}
 	return b.String()
+}
+
+// lit is the stretches that light.
+func (l hfLine) lit() []hfTrack {
+	return slices.DeleteFunc(slices.Clone(l.Tracks), func(t hfTrack) bool { return t.Dim })
+}
+
+// along is the easing that lights a stretch at an even pace down the page:
+// how much of its length is above each height of the drawing. A slope is
+// longer than it is tall, so the light runs faster there than on a drop.
+func (l hfLine) along(t hfTrack) string {
+	pts := []hfPt{t.Pts[0]}
+	for _, c := range hfCorners(t.Pts, l.Radius) {
+		pts = append(pts, c.In)
+		for _, u := range []float64{.25, .5, .75, 1} {
+			v := 1 - u
+			pts = append(pts, hfPt{
+				v*v*c.In.X + 2*u*v*c.At.X + u*u*c.Out.X,
+				v*v*c.In.Y + 2*u*v*c.At.Y + u*u*c.Out.Y,
+			})
+		}
+	}
+	pts = append(pts, t.Pts[len(t.Pts)-1])
+	lens := make([]float64, len(pts))
+	for i := 1; i < len(pts); i++ {
+		lens[i] = lens[i-1] + math.Hypot(pts[i].X-pts[i-1].X, pts[i].Y-pts[i-1].Y)
+	}
+	stops := []string{"0 0%"}
+	for i, p := range pts {
+		at := min(max(p.Y/l.H, 0), 1) * 100
+		stops = append(stops, fmt.Sprintf("%.5f %.3f%%", lens[i]/lens[len(lens)-1], at))
+	}
+	return "--hf-along:linear(" + strings.Join(append(stops, "1 100%"), ",") + ")"
+}
+
+// hfCurve is a rounded corner: the curve from In to Out that bends
+// toward At.
+type hfCurve struct{ In, At, Out hfPt }
+
+// hfCorners is the corners of the path through pts, each rounded by up to r.
+func hfCorners(pts []hfPt, r float64) []hfCurve {
+	var out []hfCurve
+	for i := 1; i < len(pts)-1; i++ {
+		p, q, next := pts[i-1], pts[i], pts[i+1]
+		before, after := math.Hypot(q.X-p.X, q.Y-p.Y), math.Hypot(next.X-q.X, next.Y-q.Y)
+		c := min(r, before/2, after/2)
+		out = append(out, hfCurve{
+			In:  hfPt{q.X - (q.X-p.X)/before*c, q.Y - (q.Y-p.Y)/before*c},
+			At:  q,
+			Out: hfPt{q.X + (next.X-q.X)/after*c, q.Y + (next.Y-q.Y)/after*c},
+		})
+	}
+	return out
 }
 
 // hfBend is the path through pts with each corner rounded by up to r.
@@ -100,46 +151,55 @@ func hfBend(pts []hfPt, r float64) string {
 	var b strings.Builder
 	at := func(cmd string, p hfPt) { b.WriteString(cmd + hfRound(p.X) + " " + hfRound(p.Y)) }
 	at("M", pts[0])
-	for i := 1; i < len(pts); i++ {
-		p, q := pts[i-1], pts[i]
-		if i == len(pts)-1 {
-			at("L", q)
-			break
-		}
-		next := pts[i+1]
-		in, out := math.Hypot(q.X-p.X, q.Y-p.Y), math.Hypot(next.X-q.X, next.Y-q.Y)
-		c := min(r, in/2, out/2)
-		at("L", hfPt{q.X - (q.X-p.X)/in*c, q.Y - (q.Y-p.Y)/in*c})
-		at("Q", q)
-		at(" ", hfPt{q.X + (next.X-q.X)/out*c, q.Y + (next.Y-q.Y)/out*c})
+	for _, c := range hfCorners(pts, r) {
+		at("L", c.In)
+		at("Q", c.At)
+		at(" ", c.Out)
 	}
+	at("L", pts[len(pts)-1])
 	return b.String()
 }
 
 // hfRunFork is where the run's line splits in two for the policy scene, in
 // the wide layout; hfRunPhone holds each scene's top in the narrow one.
 const (
-	hfRunHeight      = 4965.0
+	hfRunHeight      = 5085.0
 	hfRunPhoneHeight = 4775.0
-	hfRunFork        = 2905.0
+	hfRunFork        = 2335.0
 )
 
 var (
-	hfRunPhone     = [6]float64{0, 790, 1625, 2345, 3365, 4035}
+	hfRunPhone     = [6]float64{0, 3200, 790, 1510, 2530, 4035}
 	hfRunPhoneFork = hfRunPhone[3] + 640
 )
 
 // The hero's line, from the stack down to the run, in both layouts.
 var hfHeroLines = []hfLine{
-	hfWideLine(980, hfTrack{Pts: []hfPt{{930, 560}, {930, 655}, {360, 940}, {360, 980.4}}}),
-	hfNarrowLine(650, hfTrack{Pts: []hfPt{{126, 540}, {126, 590}, {195, 624.5}, {195, 650.2}}}),
+	hfWideLine(980, hfTrack{Pts: []hfPt{{930, 560}, {930, 655}, {360, 940}, {360, 980}}}),
+	hfNarrowLine(650, hfTrack{Pts: []hfPt{{195, 550}, {195, 650}}}),
 }
 
-// hfWhyLines is the line beside the why section, which only the narrow
-// layout gives a height of its own.
-var hfWhyLines = []hfLine{
-	hfNarrowLine(400, hfTrack{Pts: []hfPt{{195, 0}, {195, 14}, {366, 99.5}, {366, 315}, {195, 400.4}}}),
+// hfProblemLines is the line into the pull request, and dark past it.
+var hfProblemLines = []hfLine{
+	hfWideLine(560,
+		hfTrack{Pts: []hfPt{{360, 0}, {360, 87}}},
+		hfTrack{Pts: []hfPt{{360, 80}, {360, 560}}, Dim: true},
+	),
+	hfNarrowLine(780,
+		hfTrack{Pts: []hfPt{{195, 0}, {195, 14}, {366, 99.5}, {366, 300}, {116, 425}, {116, 468}}},
+		hfTrack{Pts: []hfPt{{116, 460}, {116, 720}, {195, 759.5}, {195, 780}}, Dim: true},
+	),
 }
+
+// hfPileSlab is as deep as hfPileLayers reviews, and hfPileGrows is how
+// it gets there. hfPileWaits is the height of its label.
+const hfPileLayers = 6
+
+var (
+	hfPileSlab  = hfSlab{Kind: "n", Half: hfHalf, Corner: hfCorner, Thick: hfPileLayers * hfThick}
+	hfPileGrows = hfClock{Beat: .05}.move(hfUp(0, 1), hfUp((hfPileLayers-1)*hfThick, 1), 4, 40)
+	hfPileWaits = hfRound((60+130)/5.3) + "%"
+)
 
 // hfRunLines is the line through the run: out to the right past each
 // scene's text on a phone, side to side between the scenes on a desktop.
@@ -152,30 +212,32 @@ var hfRunLines = func() []hfLine {
 		return []hfPt{{195, o[k]}, {195, o[k] + 14}, {366, o[k] + 99.5}, {366, o[k] + n}, {195, o[k] + n + 85.5}}
 	}
 	first := []hfPt{
-		{195, 0}, {195, 14}, {366, 99.5}, {366, 275}, {195, 360.5}, {195, 575}, {36, 654.5}, {36, 668}, {366, 833},
-		{366, o[1] + 530}, {195, o[1] + 615.5},
+		{195, 425}, {195, 575}, {36, 654.5}, {36, 668}, {366, 833}, {366, o[2] + 290}, {116, o[2] + 415},
+		{116, o[2] + 675}, {195, o[2] + 714.5},
 	}
-	first = append(first, side(2, 290)[:4]...)
-	first = append(first, hfPt{116, o[2] + 415}, hfPt{116, o[2] + 675}, hfPt{195, o[2] + 714.5})
 	first = append(first, side(3, 530)[1:]...)
 	first = append(first, hfPt{195, f + .5})
 	last := append([]hfPt{{195, o[4] - 32}}, side(4, 300)...)
+	last = append(last, side(1, 530)...)
 	last = append(last, side(5, 235)[:4]...)
 	last = append(last, hfPt{100, o[5] + 368}, hfPt{100, o[5] + 640}, hfPt{195, o[5] + 687.5}, hfPt{195, hfRunPhoneHeight + .2})
 	return []hfLine{
 		hfWideLine(h,
+			hfTrack{Pts: []hfPt{{360, 0}, {360, 140}}, Dim: true},
 			hfTrack{Pts: []hfPt{
-				{360, 0}, {360, 275}, {1220, 705}, {1220, 815}, {950, 950}, {950, 1520}, {330, 1830}, {330, 2330},
-				{640, 2485}, {640, 2840}, {720, 2880}, {720, a + 1},
+				{360, 130}, {360, 275}, {1220, 705}, {1220, 815}, {330, 1260}, {330, 1760}, {640, 1915}, {640, 2270},
+				{720, 2310}, {720, a + 1},
 			}},
 			hfTrack{Pts: []hfPt{
-				{720, a + 589}, {720, a + 615}, {1040, a + 775}, {1040, 4030}, {300, 4400}, {300, 4700}, {720, 4910}, {720, h + .4},
+				{720, a + 589}, {720, a + 615}, {1040, a + 775}, {1040, 3580}, {950, 3625}, {950, 4195}, {300, 4520},
+				{300, 4820}, {720, 5030}, {720, h + .4},
 			}},
 			hfTrack{Pts: []hfPt{{720, a}, {420, a + 150}, {420, a + 440}, {720, a + 590}}},
 			hfTrack{Pts: []hfPt{{720, a}, {1020, a + 150}, {1020, a + 370}}},
 			hfTrack{Pts: []hfPt{{1020, a + 330}, {1020, a + 440}, {720, a + 590}}, Dim: true},
 		),
 		hfNarrowLine(hfRunPhoneHeight,
+			hfTrack{Pts: []hfPt{{195, 0}, {195, 14}, {366, 99.5}, {366, 275}, {195, 360.5}, {195, 430}}, Dim: true},
 			hfTrack{Pts: first},
 			hfTrack{Pts: last},
 			hfTrack{Pts: []hfPt{{195, f}, {96, f + 49.5}, {96, f + 290}, {195, f + 339.5}, {195, f + 350}}},
@@ -395,20 +457,17 @@ const hfStackTop = 290.0
 
 func hfPtr(m hfMove) *hfMove { return &m }
 
-// hfHeroStack is the hero's stack: three reviews that are built, read and
-// landed, over and over (the hf-hero-* keyframes).
+// hfHeroStack is the hero's stack: three reviews that are built and landed,
+// over and over (the hf-hero-* keyframes).
 func hfHeroStack() hfStack {
 	s := hfStack{Top: hfStackTop, Pad: true}
 	for i := range 3 {
 		s.Plates = append(s.Plates, hfPlate{
-			Class: "hf-hero-p" + strconv.Itoa(i), I: i, Name: "R" + strconv.Itoa(i+1), Green: &hfMove{}, Scan: true,
+			Class: "hf-hero-p" + strconv.Itoa(i), I: i, Name: "R" + strconv.Itoa(i+1), Green: &hfMove{},
 		})
 	}
 	return s
 }
-
-// hfHeroSteps label the hero's three beats.
-var hfHeroSteps = []struct{ Label, Kind string }{{"Build", "b"}, {"Review", "b"}, {"Land", "g"}}
 
 // hfBuildStep is the stack after its k-th review, and that review's name.
 type hfBuildStep struct {
