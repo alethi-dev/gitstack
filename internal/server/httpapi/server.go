@@ -299,11 +299,14 @@ type Server struct {
 	// Reconcile backstop scheduler state (reconcile_poll.go). reconcileDue
 	// tracks each GitHub-linked repo's adaptive poll interval + next-due time;
 	// reconcileLast is the previous cycle's summary surfaced on /admin/status.
-	// Both guarded by reconcileMu, which the reconcile goroutine and the admin
+	// reconcileChecked is what the check backstop knows of each repo's
+	// branches, by repo id and branch name (reconcile_checks.go).
+	// All guarded by reconcileMu, which the reconcile goroutine and the admin
 	// status handler share.
-	reconcileMu   sync.Mutex
-	reconcileDue  map[string]reconcileEntry
-	reconcileLast reconcileSnapshot
+	reconcileMu      sync.Mutex
+	reconcileDue     map[string]reconcileEntry
+	reconcileLast    reconcileSnapshot
+	reconcileChecked map[string]map[string]checkedTip
 
 	// webhookQueue + webhookWorker provide async webhook ingest, wired via
 	// WithWebhookQueue. When nil (tests / minimal setups), /hooks/github

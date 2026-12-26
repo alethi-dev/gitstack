@@ -25,7 +25,7 @@ type Poller struct {
 	prov        IssueProvider
 	store       Store
 	materialize func(ctx context.Context, ns, name string, number int) error
-	branchSync  func(ctx context.Context, rec registry.Repo) error
+	branchSync  func(ctx context.Context, rec registry.Repo, full bool) error
 	checkChange func(ctx context.Context, rec registry.Repo, commitSHAs []string)
 	backfill    *BackfillCounter
 }
@@ -61,8 +61,9 @@ func (p *Poller) WithMaterializer(materialize func(ctx context.Context, ns, name
 // branches from GitHub. It runs at the end of Sync and Resync so a branch that
 // drifted (a dropped push webhook, a stale import, a branch pushed with no PR
 // opened against it) self-heals on the poll cycle, complementing the
-// real-time push handler. The HTTP wiring sets it.
-func (p *Poller) WithBranchSync(fn func(ctx context.Context, rec registry.Repo) error) *Poller {
+// real-time push handler. full is set for Resync, an operator's repair, which
+// must skip nothing. The HTTP wiring sets it.
+func (p *Poller) WithBranchSync(fn func(ctx context.Context, rec registry.Repo, full bool) error) *Poller {
 	p.branchSync = fn
 	return p
 }
@@ -404,7 +405,7 @@ func (p *Poller) Sync(ctx context.Context, rec registry.Repo) (int, error) {
 		changed += n
 	}
 	if p.branchSync != nil {
-		if err := p.branchSync(ctx, rec); err != nil {
+		if err := p.branchSync(ctx, rec, false); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -445,7 +446,7 @@ func (p *Poller) Resync(ctx context.Context, rec registry.Repo) error {
 		return err
 	}
 	if p.branchSync != nil {
-		return p.branchSync(ctx, rec)
+		return p.branchSync(ctx, rec, true)
 	}
 	return nil
 }

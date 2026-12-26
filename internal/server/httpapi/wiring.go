@@ -424,14 +424,15 @@ func (s *Server) WithGitHubInbound(store githubinbound.Store, wb *githubinbound.
 			s.autorevertOnChecks(rec.Namespace, rec.Name, commitSHAs...)
 			s.publishChecksUpdated(ctx, rec.Namespace, rec.Name, commitSHAs...)
 		})
-		poller.WithBranchSync(func(ctx context.Context, rec registry.Repo) error {
+		poller.WithBranchSync(func(ctx context.Context, rec registry.Repo, full bool) error {
 			onGitHub, err := s.pullAllBranchesFromGitHub(ctx, &rec)
 			if err != nil {
 				return err
 			}
 			// Backstop dropped check_run deliveries the same way: re-pull each
 			// branch head's check state so a stale pending/missing tip self-heals.
-			return s.reconcileRepoChecks(ctx, &rec, onGitHub)
+			// The poll leaves settled branches out; a resync asks about all.
+			return s.reconcileRepoChecks(ctx, &rec, onGitHub, full)
 		})
 	}
 }

@@ -250,14 +250,14 @@ func (s *Server) reconcileDueRepos(ctx context.Context, now time.Time) (due []re
 	if s.reconcileDue == nil {
 		s.reconcileDue = make(map[string]reconcileEntry)
 	}
-	seen := make(map[string]bool)
+	seen, ids := make(map[string]bool), make(map[string]bool)
 	for _, rec := range s.repos.List(ctx) {
 		if !rec.GitHubLink.Configured() || demoseed.IsDemo(rec.Namespace, rec.Name) {
 			continue
 		}
 		linked++
 		key := rec.QualifiedName()
-		seen[key] = true
+		seen[key], ids[rec.ID] = true, true
 		e, ok := s.reconcileDue[key]
 		if !ok {
 			e = reconcileEntry{
@@ -273,6 +273,11 @@ func (s *Server) reconcileDueRepos(ctx context.Context, now time.Time) (due []re
 	for key := range s.reconcileDue {
 		if !seen[key] {
 			delete(s.reconcileDue, key)
+		}
+	}
+	for id := range s.reconcileChecked {
+		if !ids[id] {
+			delete(s.reconcileChecked, id)
 		}
 	}
 	return due, linked

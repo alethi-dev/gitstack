@@ -3,6 +3,8 @@ package githubinbound_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/alethi-dev/gitstack/internal/server/db"
@@ -109,23 +111,27 @@ func TestPollResyncFullSyncsPullRequests(t *testing.T) {
 	}
 }
 
-// TestPollSyncCallsBranchSync verifies the periodic Sync runs the injected
+// TestPollSyncCallsBranchSync verifies the periodic Sync and the operator's
+// Resync (which asks for the full one) run the injected
 // branch-sync backstop, so a default branch that drifted from GitHub (a dropped
 // push webhook) self-heals within a poll cycle.
 func TestPollSyncCallsBranchSync(t *testing.T) {
 	store := &fakeStore{}
 	prov := &fakeProvider{}
 	var synced []string
-	p := githubinbound.NewPoller(prov, store).WithBranchSync(func(_ context.Context, rec registry.Repo) error {
-		synced = append(synced, rec.Namespace+"/"+rec.Name)
+	p := githubinbound.NewPoller(prov, store).WithBranchSync(func(_ context.Context, rec registry.Repo, full bool) error {
+		synced = append(synced, fmt.Sprintf("%s full=%v", rec.QualifiedName(), full))
 		return nil
 	})
 	rec := registry.Repo{ID: repotest.ID("acme", "site"), Namespace: "acme", Name: "site", GitHubLink: registry.GitHubLink{Owner: "acme", Repo: "site", RepoID: 4242, InstallationID: 9}}
 	if _, err := p.Sync(context.Background(), rec); err != nil {
 		t.Fatalf("sync: %v", err)
 	}
-	if len(synced) != 1 || synced[0] != "acme/site" {
-		t.Fatalf("branchSync calls = %v; want [acme/site]", synced)
+	if err := p.Resync(context.Background(), rec); err != nil {
+		t.Fatalf("resync: %v", err)
+	}
+	if want := []string{"acme/site full=false", "acme/site full=true"}; !slices.Equal(synced, want) {
+		t.Fatalf("branchSync calls = %v; want %v", synced, want)
 	}
 }
 

@@ -254,10 +254,11 @@ func (s *Server) pullBranch(ctx context.Context, rec *registry.Repo, branch stri
 // left in the local mirror rather than removed (see PullFromGitHub's
 // Force/PullDivergent semantics).
 //
-// It returns the set of branch names GitHub has, so reconcileRepoChecks can
-// skip forge branches GitHub no longer knows. The set is nil when no fetch
-// ran (unlinked, or skipped for the size cap or low disk).
-func (s *Server) pullAllBranchesFromGitHub(ctx context.Context, rec *registry.Repo) (map[string]bool, error) {
+// It returns GitHub's branch tips by name, so reconcileRepoChecks can skip
+// forge branches GitHub no longer knows and ones that have not moved. The map
+// is nil when GitHub was not read (unlinked, or skipped for the size cap or
+// low disk).
+func (s *Server) pullAllBranchesFromGitHub(ctx context.Context, rec *registry.Repo) (map[string]string, error) {
 	if rec == nil || !rec.GitHubLink.Configured() || s.ghAppProvider == nil {
 		return nil, nil
 	}
@@ -291,10 +292,10 @@ func (s *Server) pullAllBranchesFromGitHub(ctx context.Context, rec *registry.Re
 		return nil, stepCause(err)
 	}
 	s.recordPulledInSync(ctx, rec, actions, mark)
-	onGitHub := make(map[string]bool, len(actions))
+	onGitHub := make(map[string]string, len(actions))
 	for _, a := range actions {
 		if a.GitHub != "" {
-			onGitHub[a.Branch] = true
+			onGitHub[a.Branch] = a.GitHub
 		}
 		if a.Action == gitserver.PullDivergent {
 			log.WarnContext(ctx, "branch sync: branch diverged from GitHub; not auto-advanced",
@@ -312,16 +313,19 @@ func (s *Server) pullAllBranchesFromGitHub(ctx context.Context, rec *registry.Re
 // land forever. Without this the check store is webhook-only, with no recovery
 // path for a lost delivery.
 //
-// onGitHub is the branch set the preceding fetch saw on GitHub. A forge branch
+// onGitHub is the branch tips the preceding pull saw on GitHub. A forge branch
 // outside it (merged and deleted on GitHub, or a gh-pr/<n> mirror ref) has no
 // GitHub checks to re-pull, and asking by name gets a 422, so it is skipped.
-// A nil set means no fetch ran this cycle, so every branch is tried.
+// A nil map means GitHub was not read this cycle, so every branch is tried.
+//
+// Unless full is set, a settled branch (reconcile_checks.go) is left alone:
+// one that has not moved since its checks finished.
 //
 // Runs after the branch fast-forward and outside the repo lock: it only reads
 // refs and calls GitHub + the inbound store, never writes refs. Per-branch
 // errors are collected, not fatal, so one unreachable branch does not strand
 // the rest.
-func (s *Server) reconcileRepoChecks(ctx context.Context, rec *registry.Repo, onGitHub map[string]bool) error {
+func (s *Server) reconcileRepoChecks(ctx context.Context, rec *registry.Repo, onGitHub map[string]string, full bool) error {
 	if rec == nil || !rec.GitHubLink.Configured() || s.ghPoller == nil {
 		return nil
 	}
@@ -330,15 +334,22 @@ func (s *Server) reconcileRepoChecks(ctx context.Context, rec *registry.Repo, on
 	if err != nil {
 		return err
 	}
+	var settled map[string]bool
+	if onGitHub != nil {
+		settled = s.settledBranches(ctx, rec, onGitHub, reconcileNow())
+	}
 	var errs []error
 	for _, b := range forge.Branches {
 		branch := b.Name
-		if onGitHub != nil && !onGitHub[branch] {
+		tip, ok := onGitHub[branch]
+		if onGitHub != nil && (!ok || (settled[branch] && !full)) {
 			continue
 		}
 		if err := s.ghPoller.SyncChecksForRef(ctx, *rec, branch); err != nil {
 			errs = append(errs, fmt.Errorf("branch %s: %w", branch, err))
+			continue
 		}
+		s.markChecked(rec.ID, branch, tip, reconcileNow())
 	}
 	// The auto-revert watcher's commits sit below the branch head: the
 	// base-branch commits it re-ran or probed are re-pulled by SHA.
