@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -64,7 +65,7 @@ func (s *Server) path(repo gitserver.RepoID) (string, error) {
 
 // openBare opens the bare repo at p for reading its objects and refs.
 func openBare(p string) (*gogit.Repository, error) {
-	fs := noLocksFS{osfs.New(p)}
+	fs := settledFS{osfs.New(p)}
 	r, err := gogit.Open(filesystem.NewStorage(fs, cache.NewObjectLRUDefault()), nil)
 	if errors.Is(err, gogit.ErrRepositoryNotExists) {
 		return nil, gitserver.ErrRepoNotFound
@@ -75,16 +76,46 @@ func openBare(p string) (*gogit.Repository, error) {
 	return r, nil
 }
 
-// noLocksFS leaves lock files out of folder listings. go-git lists refs by
-// reading every file under refs/, the lock git holds on a ref while it
-// moves it included: an empty one failed the whole listing, and a written
-// one was listed as a branch named main.lock. Git allows no ref name to end
-// in .lock.
-type noLocksFS struct{ billy.Filesystem }
+// settledFS leaves out of folder listings the files git is still writing.
+//
+// Lock files: go-git lists refs by reading every file under refs/, the lock
+// git holds on a ref while it moves it included: an empty one failed the
+// whole listing, and a written one was listed as a branch named main.lock.
+// Git allows no ref name to end in .lock.
+//
+// Packs with no index yet: a pack is placed before its index, and go-git,
+// which finds packs by their .pack file, failed every read in between.
+//
+// Files gone since the folder was read, as git's temporary ones are: the
+// wrapped listing failed on one, which go-git took for a repo with no packs.
+type settledFS struct{ billy.Filesystem }
 
-func (fs noLocksFS) ReadDir(path string) ([]os.FileInfo, error) {
-	files, err := fs.Filesystem.ReadDir(path)
-	return slices.DeleteFunc(files, func(f os.FileInfo) bool { return strings.HasSuffix(f.Name(), ".lock") }), err
+func (fs settledFS) ReadDir(path string) ([]os.FileInfo, error) {
+	entries, err := os.ReadDir(filepath.Join(fs.Root(), path))
+	if err != nil {
+		return nil, err
+	}
+	files := make([]os.FileInfo, 0, len(entries))
+	for _, e := range entries {
+		f, err := e.Info()
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, f)
+	}
+	indexed := map[string]bool{}
+	for _, f := range files {
+		if name, ok := strings.CutSuffix(f.Name(), ".idx"); ok {
+			indexed[name] = true
+		}
+	}
+	return slices.DeleteFunc(files, func(f os.FileInfo) bool {
+		pack, isPack := strings.CutSuffix(f.Name(), ".pack")
+		return strings.HasSuffix(f.Name(), ".lock") || (isPack && strings.HasPrefix(pack, "pack-") && !indexed[pack])
+	}), nil
 }
 
 // commitObject reads the commit with the full id sha. ErrUnknownRev when
