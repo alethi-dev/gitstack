@@ -50,6 +50,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/loginlinks"
 	"github.com/alethi-dev/gitstack/internal/server/identity/passkeys"
 	"github.com/alethi-dev/gitstack/internal/server/identity/recoverycodes"
+	"github.com/alethi-dev/gitstack/internal/server/identity/scopedtokens"
 	"github.com/alethi-dev/gitstack/internal/server/identity/sessions"
 	"github.com/alethi-dev/gitstack/internal/server/identity/signup"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
@@ -252,6 +253,9 @@ type Server struct {
 	// integrations is the repos' integrations and their tokens
 	// (WithIntegrations); nil turns integration tokens away.
 	integrations *integrations.Store
+	// scopedTokens is the users' scoped tokens (WithScopedTokens); nil
+	// turns scoped tokens away.
+	scopedTokens *scopedtokens.Store
 	// lapsed is the integration credentials refused lately because their
 	// creator no longer administers the repo, so each is audited once an
 	// hour (credential_creator.go).

@@ -30,6 +30,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/invites"
 	"github.com/alethi-dev/gitstack/internal/server/identity/loginlinks"
 	"github.com/alethi-dev/gitstack/internal/server/identity/recoverycodes"
+	"github.com/alethi-dev/gitstack/internal/server/identity/scopedtokens"
 	"github.com/alethi-dev/gitstack/internal/server/identity/signup"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
@@ -348,6 +349,11 @@ func (s *Server) WithGitHubApp(provider githubapp.Provider, states *githubapp.Pe
 // WithIntegrations wires the repos' integrations with outside services and
 // the tokens that belong to them.
 func (s *Server) WithIntegrations(st *integrations.Store) { s.integrations = st }
+
+// WithScopedTokens wires the users' scoped tokens
+// (docs/design/2026-12-24-scoped-tokens.md): credentials that act as their
+// maker in one repo, within their scopes.
+func (s *Server) WithScopedTokens(st *scopedtokens.Store) { s.scopedTokens = st }
 
 // WithIssues wires the repos' issue trackers (package issues): the land
 // and abandon paths queue a completed stack's closes through it, and the

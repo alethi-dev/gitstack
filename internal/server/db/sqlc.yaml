@@ -34,6 +34,7 @@ sql:
           github_app_refresh_token_expires_at: "GitHubAppRefreshTokenExpiresAt"
           csrf_token: "CSRFToken"
           last_seen_ip: "LastSeenIP"
+          last_used_ip: "LastUsedIP"
           gs_version: "GSVersion"
           gh_owner: "GHOwner"
           gh_repo: "GHRepo"

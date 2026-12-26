@@ -53,6 +53,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/invites"
 	"github.com/alethi-dev/gitstack/internal/server/identity/oidc"
 	"github.com/alethi-dev/gitstack/internal/server/identity/passkeys"
+	"github.com/alethi-dev/gitstack/internal/server/identity/scopedtokens"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/importbatch"
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
@@ -526,6 +527,7 @@ func run(ctx context.Context) (Output, error) {
 	srv.WithGitHubInbound(ghIn.Store, ghIn.WriteBack, ghIn.Poller, ghIn.Secret)
 	srv.WithChecks(checkStore)
 	srv.WithIntegrations(intStore)
+	srv.WithScopedTokens(scopedtokens.NewStore(dbn.Read, dbn.DB))
 	srv.WithCIRequests(cirequests.NewStore(dbn.Read, dbn.DB))
 	srv.WithPushPolicy(pushpolicy.NewStore(dbn.Read, dbn.DB))
 	srv.WithFindingDismissals(findings.NewStore(dbn.Read, dbn.DB))

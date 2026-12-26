@@ -793,6 +793,20 @@ type RevertedReview struct {
 	RevertedAt     string
 }
 
+type ScopedToken struct {
+	ID         string
+	UserULID   string
+	RepoID     string
+	Name       string
+	Hash       string
+	Scopes     string
+	Branches   string
+	ExpiresAt  string
+	CreatedAt  string
+	LastUsedAt string
+	LastUsedIP string
+}
+
 type ServerCommit struct {
 	RepoID   string
 	SHA      string
