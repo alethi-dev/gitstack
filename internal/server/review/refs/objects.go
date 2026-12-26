@@ -179,6 +179,40 @@ func ForceUpdateRef(ctx context.Context, bare, refName, newSHA string) error {
 	return nil
 }
 
+// RefTarget is one ref and the full object id it is to point at.
+type RefTarget struct {
+	Ref string
+	SHA string
+}
+
+// ForceUpdateRefs is ForceUpdateRef for several refs in one transaction:
+// all of them move or none does. A ref transaction on a served repo costs
+// one commit to storage however many refs it moves, so refs written
+// together go through here rather than one at a time. No ref may appear
+// twice. With no targets it does nothing.
+func ForceUpdateRefs(ctx context.Context, bare string, targets []RefTarget) error {
+	if len(targets) == 0 {
+		return nil
+	}
+	var in bytes.Buffer
+	for _, t := range targets {
+		// An empty id would delete the ref, and a line break in either
+		// would start a command of its own.
+		if t.SHA == "" || strings.ContainsAny(t.Ref+t.SHA, " \n\x00") {
+			return fmt.Errorf("update-ref: bad target %q for %q", t.SHA, t.Ref)
+		}
+		fmt.Fprintf(&in, "update %s %s\n", t.Ref, t.SHA)
+	}
+	cmd := gitcmd.Command(ctx, gitcmd.Options{GitDir: bare}, "update-ref", "--stdin")
+	cmd.Stdin = &in
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("update-ref: %w\n%s", err, stderr.String())
+	}
+	return nil
+}
+
 // DeleteRef removes refName. Deleting a ref that does not exist is a no-op
 // (git update-ref -d without an old-value succeeds on an absent ref).
 func DeleteRef(ctx context.Context, bare, refName string) error {

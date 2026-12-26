@@ -246,6 +246,15 @@ func SetCatchUpFault(f func(branch string) error) (restore func()) {
 	return func() { catchUpFault = prev }
 }
 
+// pinsOf is the pin of each patchset in plans.
+func pinsOf(plans []*plannedPatchset) []store.PatchsetPin {
+	pins := make([]store.PatchsetPin, len(plans))
+	for i, p := range plans {
+		pins[i] = store.PatchsetPin{ReviewID: p.reviewID, Num: p.num, TipSHA: p.newRow.TipSHA}
+	}
+	return pins
+}
+
 func catchUp(ctx context.Context, h *store.Handle, bare, branch, repoDefault, repoQual string) (*CatchUp, error) {
 	out := &CatchUp{Branch: branch}
 	// 1. What git has, and what the records reflect.
@@ -317,10 +326,8 @@ func catchUp(ctx context.Context, h *store.Handle, bare, branch, repoDefault, re
 	// unit of work then fails points at a commit the repo has, under a
 	// number no record holds yet: the next catch-up plans the same number
 	// and rewrites it.
-	for _, plan := range plans {
-		if err := store.WritePatchsetPin(ctx, bare, plan.reviewID, plan.num, plan.newRow.TipSHA); err != nil {
-			return nil, fmt.Errorf("patchset pin %s/%d: %w", plan.reviewID, plan.num, err)
-		}
+	if err := store.WritePatchsetPins(ctx, bare, pinsOf(plans)); err != nil {
+		return nil, fmt.Errorf("patchset pins: %w", err)
 	}
 	if afterCatchUpPins != nil {
 		afterCatchUpPins(branch)

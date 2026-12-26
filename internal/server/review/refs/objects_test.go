@@ -308,3 +308,39 @@ func makeOpCommit(t *testing.T, bare, parent string) string {
 	}
 	return sha
 }
+
+// ForceUpdateRefs moves its refs in one transaction: a target git refuses
+// leaves every other ref where it was.
+func TestForceUpdateRefsMovesAllOrNone(t *testing.T) {
+	ctx := context.Background()
+	bare := initBareForTest(t)
+	at := func(ref string) string {
+		out, _ := exec.Command("git", "--git-dir", bare, "rev-parse", "--verify", "--quiet", ref).Output()
+		return strings.TrimSpace(string(out))
+	}
+	one := makeOpCommit(t, bare, "")
+	two := makeOpCommit(t, bare, one)
+	const a, b = "refs/gitstack/reviews/R1/patchsets/1", "refs/gitstack/reviews/R2/patchsets/1"
+
+	if err := ForceUpdateRefs(ctx, bare, nil); err != nil {
+		t.Fatalf("no targets: %v", err)
+	}
+	if err := ForceUpdateRefs(ctx, bare, []RefTarget{{Ref: a, SHA: one}, {Ref: b, SHA: one}}); err != nil {
+		t.Fatal(err)
+	}
+	if at(a) != one || at(b) != one {
+		t.Fatalf("a, b = %q, %q; want both at %s", at(a), at(b), one)
+	}
+	for name, bad := range map[string]string{
+		"missing object": "1111111111111111111111111111111111111111",
+		"empty":          "",
+		"line break":     two + "\ndelete " + a,
+	} {
+		if err := ForceUpdateRefs(ctx, bare, []RefTarget{{Ref: a, SHA: two}, {Ref: b, SHA: bad}}); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+		if at(a) != one || at(b) != one {
+			t.Fatalf("%s: a, b = %q, %q; want neither moved", name, at(a), at(b))
+		}
+	}
+}

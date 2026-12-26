@@ -625,11 +625,13 @@ func CommitLandPushing(ctx context.Context, h *store.Handle, bare string, plan *
 	}
 	// Pin restacked tips BEFORE the pivot so they survive a gc (objects exist;
 	// the pin makes them reachable).
-	for _, rr := range restacked {
-		if err := store.WritePatchsetPin(ctx, bare, rr.ReviewID, rr.NewPatchsetNum, rr.NewTip); err != nil {
-			_ = deleteJournal(ctx, h, j.ULID)
-			return fmt.Errorf("pin %s: %w", rr.ReviewID, err)
-		}
+	pins := make([]store.PatchsetPin, len(restacked))
+	for i, rr := range restacked {
+		pins[i] = store.PatchsetPin{ReviewID: rr.ReviewID, Num: rr.NewPatchsetNum, TipSHA: rr.NewTip}
+	}
+	if err := store.WritePatchsetPins(ctx, bare, pins); err != nil {
+		_ = deleteJournal(ctx, h, j.ULID)
+		return fmt.Errorf("pin the restacked tips: %w", err)
 	}
 	// Roll back the pins we wrote above so an abandoned land doesn't leak
 	// reachable orphan tips; main and review records are untouched.
@@ -738,12 +740,14 @@ func applyJournal(ctx context.Context, h *store.Handle, bare string, j *Journal,
 	// pinned them before the base moved; recovery may run without them).
 	// A pin is forced and names the tip the record will hold, so pinning a
 	// record that is already applied rewrites the same pin.
+	var pins []store.PatchsetPin
 	for _, rec := range j.Records {
 		if rec.Action == "restacked" {
-			if err := store.WritePatchsetPin(ctx, bare, rec.ReviewID, rec.NewPatchsetNum, rec.NewTip); err != nil {
-				return err
-			}
+			pins = append(pins, store.PatchsetPin{ReviewID: rec.ReviewID, Num: rec.NewPatchsetNum, TipSHA: rec.NewTip})
 		}
+	}
+	if err := store.WritePatchsetPins(ctx, bare, pins); err != nil {
+		return err
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	// The unit writes a record per landed and restacked review: a big

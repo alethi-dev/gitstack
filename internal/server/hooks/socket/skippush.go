@@ -97,10 +97,8 @@ func SkipPush(ctx context.Context, h *store.Handle, bare, branch, repoDefault, r
 		return rep, nil
 	}
 
-	for _, p := range plans {
-		if err := store.WritePatchsetPin(ctx, bare, p.reviewID, p.num, p.newRow.TipSHA); err != nil {
-			return nil, fmt.Errorf("patchset pin %s/%d: %w", p.reviewID, p.num, err)
-		}
+	if err := store.WritePatchsetPins(ctx, bare, pinsOf(plans)); err != nil {
+		return nil, fmt.Errorf("patchset pins: %w", err)
 	}
 	err = store.Apply(ctx, h, func(w store.Writer) error {
 		if err := w.RecordManifest(ctx, branch, recorded.Manifest, blob, body); err != nil {

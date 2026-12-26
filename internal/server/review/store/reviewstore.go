@@ -444,11 +444,29 @@ func DeleteReview(ctx context.Context, h *Handle, bare, reviewID string) error {
 // last-writer-wins is correct; a CAS "must not exist" create would wedge
 // exactly those recovery paths.
 func WritePatchsetPin(ctx context.Context, bare, reviewID string, num int, tipSHA string) error {
-	pinRef, err := refs.PatchsetRef(reviewID, num)
-	if err != nil {
-		return err
+	return WritePatchsetPins(ctx, bare, []PatchsetPin{{ReviewID: reviewID, Num: num, TipSHA: tipSHA}})
+}
+
+// PatchsetPin is the pin of one patchset: patchset Num of ReviewID keeps
+// TipSHA reachable.
+type PatchsetPin struct {
+	ReviewID string
+	Num      int
+	TipSHA   string
+}
+
+// WritePatchsetPins is WritePatchsetPin for the patchsets of several
+// reviews, in one ref transaction: every pin is written or none is.
+func WritePatchsetPins(ctx context.Context, bare string, pins []PatchsetPin) error {
+	targets := make([]refs.RefTarget, len(pins))
+	for i, p := range pins {
+		ref, err := refs.PatchsetRef(p.ReviewID, p.Num)
+		if err != nil {
+			return err
+		}
+		targets[i] = refs.RefTarget{Ref: ref, SHA: p.TipSHA}
 	}
-	return refs.ForceUpdateRef(ctx, bare, pinRef, tipSHA)
+	return refs.ForceUpdateRefs(ctx, bare, targets)
 }
 
 // marshalReview renders r exactly as SaveReview persists it (pretty-printed
