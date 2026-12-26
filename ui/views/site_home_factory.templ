@@ -255,7 +255,7 @@ templ hfHero() {
 			@hfLines("hf-track", false, hfHeroLines)
 			@hfLines("hf-now", true, hfHeroLines)
 			@hfLines("hf-fill", true, hfHeroLines)
-			<div class="hf-at hf-fig hf-quiet" { styleAttr(hfOnLine(hfBox{930, 488, 430}, hfBox{195, 512, 226}, hfStackTop))... }>
+			<div class="hf-at hf-fig hf-quiet" { styleAttr(hfOnLine(hfBox{1050, 480, 620}, hfBox{195, 508, 286}, hfStackTop))... }>
 				@hfStackSVG(hfHeroStack())
 			</div>
 		</div>
@@ -313,12 +313,11 @@ templ hfActions(where string) {
 // ── The problem ───────────────────────────────────────────────────────────
 
 // hfProblem is what the rest of the page answers: a whole feature in one
-// pull request. The line runs into it and stops, and lights again at the
-// issue the run starts from.
+// pull request.
 templ hfProblem() {
 	<section class="hf-problem" aria-label="The problem">
 		@hfMain(hfProblemLines)
-		<div class="hf-at hf-fig" { styleAttr(hfAt(hfBox{170, 70, 380}, hfBox{18, 460, 196}))... } data-hf-scene data-hf-loop>
+		<div class="hf-at hf-fig" { styleAttr(hfAt(hfBox{835, 70, 430}, hfBox{18, 460, 196}))... } data-hf-scene data-hf-loop>
 			@hfPile()
 			<p class="hf-reader hf-waiting" { styleAttr("top:" + hfPileWaits)... }>
 				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 12h3.5"></path><path class="hf-hand" d="M12 12V7"></path></svg>
@@ -326,7 +325,7 @@ templ hfProblem() {
 			</p>
 		</div>
 		@hfText(
-			hfAt(hfBox{850, 140, 500}, hfBox{20, 105, 320}),
+			hfAt(hfBox{48, 170, 500}, hfBox{20, 105, 320}),
 			"Agents write code faster than you can review it.",
 			"A whole feature arrives as one big pull request, and it sits there until someone reads it all.",
 		)
@@ -344,7 +343,7 @@ templ hfPile() {
 		<g transform={ fmt.Sprintf("translate(0 %s) scale(1.14)", hfRound(hfPileSlab.Thick+8)) }>
 			@hfSlabShape(hfSlab{Kind: "n", Half: hfHalf, Corner: hfCorner, Thick: 10})
 		</g>
-		<path class="hf-wire" d="M209 60H290"></path>
+		<path class="hf-wire hf-wait-wire" d="M-209 60H-290"></path>
 		<g clip-path="url(#hf-pile-clip)">
 			<g { hfPileGrows.attrs("")... }>
 				@hfSlabShape(hfPileSlab)
@@ -374,7 +373,7 @@ templ hfRun() {
 	<section class="hf-run" aria-label="From an issue to main">
 		@hfMain(hfRunLines)
 		// An issue becomes a stack.
-		<div class="hf-at hf-issue" { styleAttr(hfAt(hfBox{190, 86, 340}, hfBox{46, 392, 298}))... }>
+		<div class="hf-at hf-issue" { styleAttr(hfAt(hfBox{470, 86, 340}, hfBox{46, 392, 298}))... }>
 			<h3>
 				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><circle cx="12" cy="12" r="1.6" fill="currentColor"></circle></svg>
 				<b>I12</b>
@@ -391,7 +390,7 @@ templ hfRun() {
 			</div>
 		}
 		@hfText(
-			hfAt(hfBox{48, 545, 440}, hfBox{20, 105, 320}),
+			hfAt(hfBox{48, 400, 420}, hfBox{20, 105, 320}),
 			"Build big features in small steps.",
 			"Hand an agent an issue, and it builds a stack of small reviews. It keeps going while you read the first one.",
 		)
