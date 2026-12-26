@@ -38,6 +38,8 @@ listed here for completeness but marked `transport: git-push`.
 | `repo_archived`            | git-push  | A push to an archived repo, from anyone. The first line starts `gs-repo-archived:`, the tag gs reads; the transport refuses `git-receive-pack` at `info/refs` with the same line. |
 | `forbidden`                | git-push  | A signed-in reader of a private repo (where there are no lanes) pushes. The transport refuses `git-receive-pack` at `info/refs`, and at the RPC, with a 403 and a plain-text body git prints as `remote:` lines: "error: you have read access to <repo>, but pushing to it needs write access." and "Ask an owner of <repo> for write access." Anonymous and bad-token pushes still get 401 with a Basic challenge. |
 | `unrelated_history`        | git-push  | A push to a repo that took over a renamed repo's name moves a branch to history unrelated to the repo's (a clone of the renamed repo still pointed at its old name). The message names where the renamed repo went and the `gs remote set-url` that points the clone there. An owner turns the check off with `PATCH {unrelated_history_check: false}` or the settings page. |
+| `token_scope`              | git-push  | A push made with a scoped token (`gst_`) updates a ref the token may not: a branch none of its patterns match, the base branch, a tag, a lane or any other `refs/gitstack/*` ref; or its manifest resolves review threads, or names a review whose record has no branch; or the token was revoked, does not reach the repo, or may only read. The first line starts `gs-token-scope:`, the tag gs reads, as in "gs-token-scope: this token may push only sync-upstream on alice/dotfiles, not main (the base branch, which changes only through a land)". The transport refuses `git-receive-pack` for a token that may only read with a 403 and the same tag: "gs-token-scope: this token may only read <repo>; it cannot push." A revoked or unknown scoped token gets a 403 on any git request, fetch included: "gs-token-scope: this token is not valid: it was revoked, or it does not exist". |
+| `token_expired`            | git-push  | A fetch or push with a scoped token past its expiry. The transport refuses it with a 403 (not a 401, which git's credential helpers would read as a bad password) and a plain-text body git prints as a `remote:` line: "gs-token-scope: this token expired on YYYY-MM-DD; make a new one". Pre-receive refuses a token that expired during the push with the same tag. |
 | `review_storage_unavailable` | git-push | A manifest push to a repo whose review data the server cannot reach (Postgres not answering, or a review data setting in error). Message: "review storage is unavailable, try again". Plain branch pushes are not affected. An API commit gets it as a 503. |
 
 ---
@@ -349,6 +351,23 @@ name after a rename.
 |----------------------------|--------|------------------------------------------------------------------------------------------|---------|
 | `invalid_thread_op`        | 400    | Thread op references a comment that is itself a reply.                                   | —       |
 | `forbidden_thread`         | 403    | Thread resolve/unresolve attempted by neither thread author nor change author. (Surfaced as code `forbidden`.) | — |
+
+### Scoped tokens
+
+A scoped token (`gst_`, `POST /api/v1/tokens`) reaches one repo: it may read it and, with `push`, push the branches its patterns match and create, describe, retitle and abandon reviews on them. Outside that it is refused.
+
+| code               | status | when                                                                                     | details |
+|--------------------|--------|------------------------------------------------------------------------------------------|---------|
+| `token_scope`      | 403    | A request a scoped token may not make: any route outside its repo's reads and the stack operations on its branches (land, LGTM, comments, settings, `/me`, `/devices`, the token routes, the event stream), a stack operation on a branch its patterns do not match or on the base branch, a review created into a base other than the default branch, or any write by a token that may only read. Message: "this token may read <repo> and push only <patterns> there; <why>" or "this token may only read <repo>; <why>". | |
+| `token_expired`    | 401    | A request with a scoped token past its expiry. Message: "this token expired on YYYY-MM-DD; make a new one". A revoked or unknown token gets plain `unauthorized`. | |
+| `not_scoped`       | 404    | `GET /api/v1/tokens/self` with any credential other than a scoped token. | |
+| `invalid_repo`     | 400    | `POST /api/v1/tokens` with a `repo` that is not `namespace/name`. | |
+| `invalid_scope`    | 400    | `POST /api/v1/tokens` with an unknown scope, an invalid branch pattern, `push` without a pattern, or a pattern without `push`. | |
+| `invalid_name`     | 400    | `POST /api/v1/tokens` with no `name`, one over 100 characters, or one with a line break or another control character. | |
+| `invalid_expiry`   | 400    | `POST /api/v1/tokens` with an `expires_in` that is neither days (`90d`) nor a Go duration (`36h`), or outside 1h to 365d. | |
+| `tokens_disabled`  | 503    | `POST /api/v1/tokens` on a server built without the scoped token store. | |
+
+`POST /api/v1/tokens` also answers `not_found` for a repo the caller cannot read and `forbidden` for one they cannot write; `DELETE /api/v1/tokens/{id}` answers `not_found` to anyone but the token's user, a site admin or an admin of its repo.
 
 ### Vouch
 

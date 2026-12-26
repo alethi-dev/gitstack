@@ -156,7 +156,11 @@ sets to use it, `GS_TOKEN` and `GS_SERVER`. Its flags:
 
 `gs token list` shows your tokens with their repo, branches, expiry and
 last use (`--json` prints the records). `gs token revoke <id>` stops a
-token at once.
+token at once. Settings, Tokens in the web console does the same three
+things, and a repo's settings page lists every token that reaches the
+repo, so its admins can revoke a writer's token there.
+[Scoped tokens for CI](/docs/tokens-for-ci) walks through a job that
+uses one.
 
 `gs whoami` run with a scoped token in `GS_TOKEN` names the account, the
 repo, the scopes, the branch patterns and the expiry. A refusal starts

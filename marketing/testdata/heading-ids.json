@@ -190,6 +190,13 @@
     "switch-over-without-a-gap",
     "what-doesnt-carry-over"
   ],
+  "marketing/content/docs/09-tokens-for-ci.md": [
+    "make-the-token",
+    "store-it-in-ci",
+    "the-job",
+    "when-the-token-says-no",
+    "rotate-and-revoke"
+  ],
   "marketing/content/docs/10-cli-conventions.md": [
     "global-flags",
     "json-output-and-errors",

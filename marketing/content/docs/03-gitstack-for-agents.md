@@ -156,6 +156,11 @@ to git for its own clones, fetches and pushes, and writes nothing to disk.
 run while it is set. See
 [Tokens for scripts and headless machines](/docs/configuration-and-files#tokens-for-scripts-and-headless-machines).
 
+An agent token can do anything your account can. For a scheduled job
+that only proposes changes on one branch, give it a scoped token
+instead: one repo, the branches you name, and an expiry. See
+[Scoped tokens for CI](/docs/tokens-for-ci).
+
 ## How an agent reads gs
 
 A command that leaves something to do ends with a `next:` line naming
