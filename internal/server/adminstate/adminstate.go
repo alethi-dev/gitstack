@@ -36,6 +36,8 @@ type RepoSummary struct {
 	Collaborators int    `json:"collaborators"`
 	GHMirror      string `json:"gh_mirror"`
 	CreatedAt     string `json:"created_at"`
+	// Archived is true while the repo is archived (read-only).
+	Archived bool `json:"archived,omitempty"`
 }
 
 // Collaborator pairs a resolved handle with its role on a repo.
@@ -236,6 +238,7 @@ func summarizeRepo(r db.Repo, collaborators int, handles map[string]string, mirr
 		Collaborators: collaborators,
 		GHMirror:      mirrorStatus(r, mirror),
 		CreatedAt:     r.CreatedAt,
+		Archived:      r.ArchivedAt != "",
 	}
 }
 
@@ -316,6 +319,7 @@ func RepoDetail(ctx context.Context, q *db.Queries, repos Repos, ns, name string
 			Collaborators: len(collabs),
 			GHMirror:      mirrorStatus(r, mirror),
 			CreatedAt:     r.CreatedAt,
+			Archived:      r.ArchivedAt != "",
 		},
 		CollaboratorList: collabs,
 		Reviews:          stats,
@@ -610,10 +614,15 @@ func summarizeMirror(refs []db.RepoMirrorRef, defaultBranch string) mirrorHealth
 }
 
 // mirrorStatus reduces the repo's GitHub mirror state to a one-word status.
+// An archived repo's mirror is "paused": githubapp pushes nothing for it, so
+// an error recorded before the archive (GitHub refusing a push because its
+// side is archived too, say) can never clear and needs no action.
 func mirrorStatus(r db.Repo, h mirrorHealth) string {
 	switch {
 	case !r.GHMirrorEnabled:
 		return "off"
+	case r.ArchivedAt != "":
+		return "paused"
 	case h.Err != "":
 		return "error"
 	case h.Refs > 0:

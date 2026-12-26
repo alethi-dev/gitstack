@@ -20,7 +20,8 @@ type AdminRepoRow struct {
 	NeedsRebase  int
 	Disk         string
 	// Mirror is "ok" (synced), "fail", "pending" (enabled, no branch
-	// confirmed on GitHub yet), or "off"; MirrorLabel is the cell text and
+	// confirmed on GitHub yet), "paused" (enabled on an archived repo), or
+	// "off"; MirrorLabel is the cell text and
 	// MirrorTitle the full timestamp or error.
 	Mirror       string
 	MirrorLabel  string
@@ -85,8 +86,8 @@ type AdminRepoDetailData struct {
 	OpenReviews      []AdminOpenReviewRow
 
 	MirrorEnabled bool
-	// MirrorState is the list's mirror state: "ok", "fail", "pending" or
-	// "off".
+	// MirrorState is the list's mirror state: "ok", "fail", "pending",
+	// "paused" or "off". LastMirrorErr is empty when paused.
 	MirrorState string
 	MirrorSlug  string
 	// LastMirror is the last push to GitHub ("2m ago", "never"), with the
@@ -370,6 +371,8 @@ templ adminRepoMirrorChip(state string) {
 			case "pending":
 				@icoClock("size-[11px] flex-none")
 				Pending
+			case "paused":
+				Paused
 			default:
 				Off
 		}

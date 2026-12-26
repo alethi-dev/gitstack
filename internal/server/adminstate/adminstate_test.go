@@ -146,6 +146,7 @@ func TestMirrorStatus(t *testing.T) {
 		{"nothing confirmed yet", on, nil, "pending"},
 		{"in sync", on, []db.RepoMirrorRef{ok}, "ok"},
 		{"one branch failing", on, []db.RepoMirrorRef{failing, ok}, "error"},
+		{"archived, failure left from before", db.Repo{GHMirrorEnabled: true, DefaultBranch: "main", ArchivedAt: "2026-06-04T00:00:00Z"}, []db.RepoMirrorRef{failing, ok}, "paused"},
 	} {
 		if got := mirrorStatus(tc.repo, summarizeMirror(tc.refs, "main")); got != tc.want {
 			t.Errorf("%s: mirrorStatus = %q; want %q", tc.name, got, tc.want)

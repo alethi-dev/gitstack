@@ -51,12 +51,15 @@ func (s *Server) handleAdminRepos(w http.ResponseWriter, r *http.Request) {
 }
 
 // adminRepoMirrorState reduces a listing's mirror columns to the table's
-// state: "off", "fail" (enabled with a last error), "ok" (synced), or
-// "pending" (enabled, never synced).
+// state: "off", "paused" (enabled on an archived repo, which pushes
+// nothing, so its last error is stale), "fail" (enabled with a last
+// error), "ok" (synced), or "pending" (enabled, never synced).
 func adminRepoMirrorState(l adminstate.RepoListing) string {
 	switch {
 	case !l.MirrorEnabled:
 		return "off"
+	case l.Archived:
+		return "paused"
 	case l.LastMirrorErr != "":
 		return "fail"
 	case l.LastMirrorAt != "":
@@ -246,6 +249,9 @@ func adminRepoRow(l adminstate.RepoListing, org bool, now time.Time) views.Admin
 	case "fail":
 		row.MirrorLabel = "failing: " + adminShortError(l.LastMirrorErr)
 		row.MirrorTitle = l.LastMirrorErr
+	case "paused":
+		row.MirrorLabel = "paused"
+		row.MirrorTitle = "Archived: nothing is pushed to GitHub until the repo is unarchived."
 	case "pending":
 		row.MirrorLabel = "pending"
 		row.MirrorTitle = "Mirroring is on; no branch has been confirmed on GitHub yet."
@@ -324,13 +330,15 @@ func (s *Server) handleAdminRepoDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	gh := rep.GitHub
 	data.MirrorEnabled = gh.MirrorEnabled
-	data.MirrorState = adminRepoMirrorState(adminstate.RepoListing{MirrorEnabled: gh.MirrorEnabled, LastMirrorAt: gh.LastMirrorAt, LastMirrorErr: gh.LastMirrorErr})
+	data.MirrorState = adminRepoMirrorState(adminstate.RepoListing{RepoSummary: rep.RepoSummary, MirrorEnabled: gh.MirrorEnabled, LastMirrorAt: gh.LastMirrorAt, LastMirrorErr: gh.LastMirrorErr})
 	data.MirrorSlug = gh.Slug
 	data.LastMirror = "never"
 	if t, ok := parseSettingsTime(gh.LastMirrorAt); ok {
 		data.LastMirror, data.LastMirrorTitle = adminhealth.FormatAgo(t, now), adminFullTime(t)
 	}
-	data.LastMirrorErr = gh.LastMirrorErr
+	if data.MirrorState != "paused" {
+		data.LastMirrorErr = gh.LastMirrorErr
+	}
 	data.OpenIssueCount = gh.OpenIssueCount
 	data.Policy, data.CI = s.adminRepoPolicyAndCI(r.Context(), ns, name)
 	data.Storage = s.adminRepoStorage(r.Context(), ns, name, now)

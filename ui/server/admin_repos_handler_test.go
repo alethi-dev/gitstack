@@ -508,3 +508,45 @@ func TestAdminRailReposNoneFailing(t *testing.T) {
 	}
 	doc.AssertNone(`[data-settings-rail-item="repos"] [data-tone="red"]`)
 }
+
+// An archived repo pushes nothing to GitHub, so a mirror error left from
+// before the archive reads as paused: grey in the table, out of the failing
+// segment and the rail's count, and the detail page drops the error row.
+func TestAdminReposArchivedMirrorPaused(t *testing.T) {
+	t.Parallel()
+	_, hs, opts := testutil.NewTestServerWithOptions(t, func(o *server.Options) {
+		fakeAdminRepos(o)
+		listings, detail := o.AdminRepoListings, o.AdminRepoDetail
+		o.AdminRepoListings = func(ctx context.Context) ([]adminstate.RepoListing, error) {
+			rows, err := listings(ctx)
+			for i := range rows {
+				rows[i].Archived = rows[i].Name == "api"
+			}
+			return rows, err
+		}
+		o.AdminRepoDetail = func(ctx context.Context, ns, name string) (*adminstate.RepoReport, error) {
+			rep, err := detail(ctx, ns, name)
+			if rep != nil {
+				rep.Archived = true
+			}
+			return rep, err
+		}
+	})
+	adminRegisterRepos(t, opts)
+	_, adminCookie := seedFeedbackAdmin(t, opts)
+
+	doc := htmltest.Parse(t, adminGetHTML(t, hs.URL+"/admin/repos", adminCookie))
+	doc.AssertText(`tr[data-admin-repo="acme/api"] td[data-admin-mirror="paused"]`, "paused")
+	doc.AssertNone(`tr[data-admin-repo="acme/api"][data-admin-alert]`)
+
+	doc = htmltest.Parse(t, adminGetHTML(t, hs.URL+"/admin/repos?segment=failing", adminCookie))
+	doc.AssertNone(`tr[data-admin-repo="acme/api"]`)
+
+	if got := adminRailStatus(adminOverviewDoc(t, hs.URL, adminCookie), "repos"); got != "none failing" {
+		t.Fatalf("rail Repos = %q; want none failing", got)
+	}
+
+	doc = htmltest.Parse(t, adminGetHTML(t, hs.URL+"/admin/repos/acme/api", adminCookie))
+	doc.AssertText(`#github [data-admin-repo-fact="mirror"] [data-admin-mirror="paused"]`, "Paused")
+	doc.AssertNone(`#github [data-admin-repo-fact="mirror-error"]`)
+}
