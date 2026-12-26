@@ -175,20 +175,18 @@ var (
 
 // The hero's line, from the stack down to the run, in both layouts.
 var hfHeroLines = []hfLine{
-	hfWideLine(980, hfTrack{Pts: []hfPt{{930, 560}, {930, 655}, {360, 940}, {360, 980}}}),
+	hfWideLine(760, hfTrack{Pts: []hfPt{{1050, 600}, {1050, 760}}}),
 	hfNarrowLine(650, hfTrack{Pts: []hfPt{{195, 550}, {195, 650}}}),
 }
 
-// hfProblemLines is the line into the pull request, and dark past it.
+// hfProblemLines is the line behind the pull request and on to the issue.
+// The wide one is taller than its section: it ends behind the issue's card,
+// where the run's line starts.
 var hfProblemLines = []hfLine{
-	hfWideLine(560,
-		hfTrack{Pts: []hfPt{{360, 0}, {360, 87}}},
-		hfTrack{Pts: []hfPt{{360, 80}, {360, 560}}, Dim: true},
-	),
-	hfNarrowLine(780,
-		hfTrack{Pts: []hfPt{{195, 0}, {195, 14}, {366, 99.5}, {366, 300}, {116, 425}, {116, 468}}},
-		hfTrack{Pts: []hfPt{{116, 460}, {116, 720}, {195, 759.5}, {195, 780}}, Dim: true},
-	),
+	hfWideLine(830, hfTrack{Pts: []hfPt{{1050, 0}, {1050, 535}, {640, 740}, {640, 830}}}),
+	hfNarrowLine(780, hfTrack{Pts: []hfPt{
+		{195, 0}, {195, 14}, {366, 99.5}, {366, 300}, {116, 425}, {116, 720}, {195, 759.5}, {195, 780},
+	}}),
 }
 
 // hfPileSlab is as deep as hfPileLayers reviews, and hfPileGrows is how
@@ -212,7 +210,7 @@ var hfRunLines = func() []hfLine {
 		return []hfPt{{195, o[k]}, {195, o[k] + 14}, {366, o[k] + 99.5}, {366, o[k] + n}, {195, o[k] + n + 85.5}}
 	}
 	first := []hfPt{
-		{195, 425}, {195, 575}, {36, 654.5}, {36, 668}, {366, 833}, {366, o[2] + 290}, {116, o[2] + 415},
+		{195, 0}, {195, 14}, {366, 99.5}, {366, 275}, {195, 360.5}, {195, 575}, {36, 654.5}, {36, 668}, {366, 833}, {366, o[2] + 290}, {116, o[2] + 415},
 		{116, o[2] + 675}, {195, o[2] + 714.5},
 	}
 	first = append(first, side(3, 530)[1:]...)
@@ -223,9 +221,8 @@ var hfRunLines = func() []hfLine {
 	last = append(last, hfPt{100, o[5] + 368}, hfPt{100, o[5] + 640}, hfPt{195, o[5] + 687.5}, hfPt{195, hfRunPhoneHeight + .2})
 	return []hfLine{
 		hfWideLine(h,
-			hfTrack{Pts: []hfPt{{360, 0}, {360, 140}}, Dim: true},
 			hfTrack{Pts: []hfPt{
-				{360, 130}, {360, 275}, {1220, 705}, {1220, 815}, {330, 1260}, {330, 1760}, {640, 1915}, {640, 2270},
+				{640, 130}, {640, 415}, {1220, 705}, {1220, 815}, {330, 1260}, {330, 1760}, {640, 1915}, {640, 2270},
 				{720, 2310}, {720, a + 1},
 			}},
 			hfTrack{Pts: []hfPt{
@@ -237,7 +234,6 @@ var hfRunLines = func() []hfLine {
 			hfTrack{Pts: []hfPt{{1020, a + 330}, {1020, a + 440}, {720, a + 590}}, Dim: true},
 		),
 		hfNarrowLine(hfRunPhoneHeight,
-			hfTrack{Pts: []hfPt{{195, 0}, {195, 14}, {366, 99.5}, {366, 275}, {195, 360.5}, {195, 430}}, Dim: true},
 			hfTrack{Pts: first},
 			hfTrack{Pts: last},
 			hfTrack{Pts: []hfPt{{195, f}, {96, f + 49.5}, {96, f + 290}, {195, f + 339.5}, {195, f + 350}}},

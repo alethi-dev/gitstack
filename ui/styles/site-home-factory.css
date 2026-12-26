@@ -414,14 +414,12 @@
     --hf-drop: 0px;
     position: relative;
     z-index: 2;
-    height: calc(68.056cqw + var(--hf-drop));
+    height: calc(52.778cqw + var(--hf-drop));
   }
   .hf-sky {
     position: absolute;
-    inset: 0 0 -20cqw;
-    background:
-      radial-gradient(46cqw 34cqw at 78% 26%, rgba(37, 99, 235, 0.3), transparent 72%),
-      radial-gradient(40cqw 26cqw at 30% 70%, rgba(52, 197, 111, 0.1), transparent 72%);
+    inset: 0;
+    background: radial-gradient(52cqw 40cqw at 76% 40%, rgba(37, 99, 235, 0.3), transparent 72%);
     pointer-events: none;
   }
   [data-theme="light"] .hf-sky {
@@ -479,21 +477,21 @@
   .hf-pitch {
     position: absolute;
     z-index: 3;
-    top: calc(76px + 4.4cqw);
+    top: calc(76px + 8.4cqw);
     left: var(--hf-side);
     width: 47cqw;
   }
   .hf-body h1 {
-    font-size: 6.1cqw;
+    font-size: 7.2cqw;
     letter-spacing: -0.04em;
     line-height: 1;
     white-space: nowrap;
   }
   .hf-pitch p {
-    width: 35cqw;
-    margin: 1.9cqw 0 2.1cqw;
+    width: 38cqw;
+    margin: 2.1cqw 0 2.4cqw;
     color: var(--hf-muted);
-    font-size: clamp(16px, 1.46cqw, 27px);
+    font-size: clamp(16px, 1.6cqw, 29px);
     line-height: 1.5;
     text-wrap: pretty;
   }
@@ -508,10 +506,18 @@
   .hf-problem {
     position: relative;
     z-index: 1;
-    height: 38.889cqw;
+    height: 48.611cqw;
+  }
+  /* As tall as its drawing, which ends behind the next section's card. */
+  .hf-problem > .hf-ln {
+    bottom: auto;
   }
   .hf-reader.hf-waiting :is(svg, span) {
     color: var(--hf-warn);
+  }
+  .hf-reader.hf-waiting {
+    right: 112.5%;
+    left: auto;
   }
   .hf-hand {
     transform-origin: 12px 12px;
@@ -1174,10 +1180,7 @@
   }
   @container (max-width: 1000px) {
     .hf-hero {
-      --hf-drop: 96px;
-    }
-    .hf-body h1 {
-      font-size: 7cqw;
+      --hf-drop: 44px;
     }
     .hf-pitch p {
       width: 44cqw;
@@ -1254,6 +1257,13 @@
     }
     .hf-problem {
       height: 200cqw;
+    }
+    .hf-reader.hf-waiting {
+      right: auto;
+      left: 112.5%;
+    }
+    .hf-wait-wire {
+      transform: scaleX(-1);
     }
     .hf-run {
       height: 1224.359cqw;
