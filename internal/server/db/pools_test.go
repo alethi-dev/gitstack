@@ -45,7 +45,7 @@ func TestOpenMigrates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	for _, table := range []string{"users", "devices", "repos", "sessions", "feedback", "app_import", "app_goose_version"} {
+	for _, table := range []string{"users", "devices", "repos", "sessions", "feedback", "app_goose_version"} {
 		var exists bool
 		if err := sqlDB.QueryRowContext(ctx, `SELECT to_regclass($1) IS NOT NULL`, table).Scan(&exists); err != nil || !exists {
 			t.Errorf("table %s: exists=%v err=%v", table, exists, err)

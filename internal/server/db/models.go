@@ -33,17 +33,6 @@ type AdminAudit struct {
 	CreatedAt  string
 }
 
-type AppImport struct {
-	ID           int64
-	ImportedAt   string
-	Source       string
-	SourceBytes  int64
-	SourceMtime  string
-	GooseVersion int64
-	Tables       string
-	Method       string
-}
-
 type BillingCheckoutSession struct {
 	Namespace       string
 	StripeSessionID string
@@ -188,11 +177,6 @@ type EmailOutbox struct {
 	LastError string
 	CreatedAt time.Time
 	Scrubbed  bool
-}
-
-type EntityCacheVersion struct {
-	Tbl     string
-	Version int64
 }
 
 type ErrorCount struct {

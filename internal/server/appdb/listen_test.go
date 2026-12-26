@@ -113,15 +113,6 @@ func TestListenEntityCache(t *testing.T) {
 	exec(`INSERT INTO feedback (id, kind, title) VALUES ('F1', 'bug', 'b')`)
 	events.quiet(t)
 
-	// The notices are the trigger's only effect: it writes no row.
-	var versions int
-	if err := pg.QueryRow(ctx, `SELECT count(*) FROM entity_cache_versions`).Scan(&versions); err != nil {
-		t.Fatal(err)
-	}
-	if versions != 0 {
-		t.Errorf("entity_cache_versions holds %d rows; the trigger should write none", versions)
-	}
-
 	// Cut the listen connection: the cache stops serving at once, and
 	// serves again, emptied, once a new connection listens.
 	var cut bool
