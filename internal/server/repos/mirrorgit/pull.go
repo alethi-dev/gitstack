@@ -95,7 +95,69 @@ func PullFromGitHub(ctx context.Context, bare, remote string, opts PullOptions) 
 		return PullReport{}, err
 	}
 
-	// 2) Decide and apply per branch.
+	// 2) Decide per branch, then apply.
+	acts, err := planPull(ctx, bare, pullNames(ctx, bare, github, local, opts), github, local, opts)
+	if err != nil {
+		return PullReport{}, err
+	}
+	for _, a := range acts {
+		old := ""
+		switch a.Action {
+		case PullFastForward:
+			old = a.Local
+		case PullCreated, PullForced:
+		default:
+			continue
+		}
+		if err := applyRef(ctx, bare, a.Branch, a.GitHub, old, opts.DryRun); err != nil {
+			return PullReport{}, err
+		}
+	}
+	return PullReport{Actions: acts}, nil
+}
+
+// PullWouldKeep reports what PullFromGitHub would, given GitHub's branch
+// tips (RemoteHeads), when that pull would move no branch. It only reads
+// bare, so a caller can ask it before taking the repo's write lock. ok is
+// false when a branch would move, or when deciding needs a commit bare does
+// not have: the pull must run.
+func PullWouldKeep(ctx context.Context, bare string, github map[string]string, opts PullOptions) (_ PullReport, ok bool, _ error) {
+	local, err := refMap(ctx, bare, "refs/heads/")
+	if err != nil {
+		return PullReport{}, false, err
+	}
+	names := pullNames(ctx, bare, github, local, opts)
+	for _, b := range names {
+		gh, hasGH := github[b]
+		loc, hasLoc := local[b]
+		if !hasGH || loc == gh {
+			continue
+		}
+		if !hasLoc || !hasCommit(ctx, bare, gh) {
+			return PullReport{}, false, nil
+		}
+	}
+	acts, err := planPull(ctx, bare, names, github, local, opts)
+	if err != nil {
+		return PullReport{}, false, err
+	}
+	for _, a := range acts {
+		switch a.Action {
+		case PullCreated, PullFastForward, PullForced:
+			return PullReport{}, false, nil
+		}
+	}
+	return PullReport{Actions: acts}, true, nil
+}
+
+// hasCommit reports whether bare holds commit sha.
+func hasCommit(ctx context.Context, bare, sha string) bool {
+	return gitcmd.Command(ctx, gitcmd.Options{GitDir: bare}, "cat-file", "-e", sha+"^{commit}").Run() == nil
+}
+
+// pullNames is the branches a pull reports on, sorted: those on either side
+// that opts asks for and that a pull may touch.
+func pullNames(ctx context.Context, bare string, github, local map[string]string, opts PullOptions) []string {
 	want := map[string]bool{}
 	for _, b := range opts.Branches {
 		want[b] = true
@@ -126,15 +188,22 @@ func PullFromGitHub(ctx context.Context, bare, remote string, opts PullOptions) 
 	var names []string
 	for _, set := range []map[string]string{github, local} {
 		for b := range set {
-			if include(b) && !seen[b] {
+			if !seen[b] {
 				seen[b] = true
-				names = append(names, b)
+				if include(b) {
+					names = append(names, b)
+				}
 			}
 		}
 	}
 	sort.Strings(names)
+	return names
+}
 
-	rep := PullReport{}
+// planPull decides what a pull does with each of names, given both sides'
+// tips. It only reads bare, which must hold GitHub's commits.
+func planPull(ctx context.Context, bare string, names []string, github, local map[string]string, opts PullOptions) ([]BranchAction, error) {
+	var acts []BranchAction
 	for _, b := range names {
 		gh, hasGH := github[b]
 		loc, hasLoc := local[b]
@@ -144,50 +213,41 @@ func PullFromGitHub(ctx context.Context, bare, remote string, opts PullOptions) 
 			act.Action = PullLocalOnly
 		case !hasLoc:
 			act.Action = PullCreated
-			if err := applyRef(ctx, bare, b, gh, "", opts.DryRun); err != nil {
-				return PullReport{}, err
-			}
 		case loc == gh:
 			act.Action = PullUpToDate
 		default:
 			locAncestor, err := isAncestor(ctx, bare, loc, gh)
 			if err != nil {
-				return PullReport{}, err
+				return nil, err
 			}
 			ghAncestor, err := isAncestor(ctx, bare, gh, loc)
 			if err != nil {
-				return PullReport{}, err
+				return nil, err
 			}
 			held := false
 			if b == opts.HoldBranch && (locAncestor || opts.Force[b]) {
 				if held, err = PathsDiffer(ctx, bare, loc, gh, opts.HoldPaths); err != nil {
-					return PullReport{}, err
+					return nil, err
 				}
 			}
 			switch {
 			case held:
 				act.Action = PullHeld
-			case locAncestor: // GitHub is strictly ahead — fast-forward local.
+			case locAncestor: // GitHub is strictly ahead: fast-forward local.
 				act.Action = PullFastForward
-				if err := applyRef(ctx, bare, b, gh, loc, opts.DryRun); err != nil {
-					return PullReport{}, err
-				}
 			case opts.Force[b]:
 				// Named in Force: take GitHub's version whether the two
 				// diverged or GitHub is behind (a rollback done on GitHub).
 				act.Action = PullForced
-				if err := applyRef(ctx, bare, b, gh, "", opts.DryRun); err != nil {
-					return PullReport{}, err
-				}
-			case ghAncestor: // local is strictly ahead — pull-only leaves it.
+			case ghAncestor: // local is strictly ahead: pull-only leaves it.
 				act.Action = PullLocalAhead
 			default:
 				act.Action = PullDivergent
 			}
 		}
-		rep.Actions = append(rep.Actions, act)
+		acts = append(acts, act)
 	}
-	return rep, nil
+	return acts, nil
 }
 
 func applyRef(ctx context.Context, bare, branch, newSHA, old string, dryRun bool) error {

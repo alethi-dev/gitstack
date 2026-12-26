@@ -11,6 +11,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/gittest"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo/repotest"
+	"github.com/alethi-dev/gitstack/internal/server/repos/repolock"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/internal/server/review/store/storetest"
 )
@@ -343,5 +344,62 @@ func TestForcedPullKeepsDefaultAndOpenReviewBranches(t *testing.T) {
 	dir := coreDir(t, f.bare)
 	if tipOf(t, dir, "refs/heads/main") != f.c1 || tipOf(t, dir, "refs/heads/review") != f.c1 || tipOf(t, dir, "refs/heads/other") != f.base {
 		t.Fatal("pull moved a kept branch, or did not force the other")
+	}
+}
+
+// A pull of every branch takes the repo's write lock only when it has
+// something to bring in: a level repo is answered by listing GitHub's tips,
+// so the poll's pull never holds a push or a land up while it waits on
+// GitHub.
+func TestPullLocksOnlyWhenABranchMoves(t *testing.T) {
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	locks := 0
+	defer repolock.OnAcquire(func(string) { locks++ })()
+	pull := func(req gitserver.PullBranchesRequest) string {
+		t.Helper()
+		locks = 0
+		req.Repo, req.DefaultBranch = devRepo, "main"
+		acts, err := f.srv.Pull(ctx, req)
+		if err != nil || len(acts) != 1 || acts[0].Branch != "main" {
+			t.Fatalf("pull = %+v, %v; want one action on main", acts, err)
+		}
+		return acts[0].Action
+	}
+
+	if got := pull(gitserver.PullBranchesRequest{}); got != gitserver.PullUpToDate || locks != 0 {
+		t.Fatalf("level repo: %s with %d locks; want %s with none", got, locks, gitserver.PullUpToDate)
+	}
+
+	gittest.Git(t, f.bare, "push", f.gh, f.c1+":refs/heads/main")
+	if got := pull(gitserver.PullBranchesRequest{}); got != gitserver.PullFastForward || locks == 0 {
+		t.Fatalf("GitHub ahead: %s with %d locks; want %s under the lock", got, locks, gitserver.PullFastForward)
+	}
+	if got := tipOf(t, coreDir(t, f.bare), "refs/heads/main"); got != f.c1 {
+		t.Fatalf("main = %s; want GitHub's %s", got, f.c1)
+	}
+	if got := pull(gitserver.PullBranchesRequest{}); got != gitserver.PullUpToDate || locks != 0 {
+		t.Fatalf("after the pull: %s with %d locks; want %s with none", got, locks, gitserver.PullUpToDate)
+	}
+
+	// GitHub rolled back: only a pull that may force the branch has work to
+	// decide, and it decides it under the lock.
+	gittest.Git(t, f.bare, "push", "--force", f.gh, f.base+":refs/heads/main")
+	if got := pull(gitserver.PullBranchesRequest{}); got != gitserver.PullLocalAhead || locks != 0 {
+		t.Fatalf("GitHub behind: %s with %d locks; want %s with none", got, locks, gitserver.PullLocalAhead)
+	}
+	if got := pull(gitserver.PullBranchesRequest{Force: []string{"main"}}); got != gitserver.PullKeptDefault || locks == 0 {
+		t.Fatalf("GitHub behind, forced: %s with %d locks; want %s under the lock", got, locks, gitserver.PullKeptDefault)
+	}
+}
+
+// GitHub out of reach fails the pull before the lock is taken.
+func TestPullUnreachableGitHubTakesNoLock(t *testing.T) {
+	f := newMirrorFixture(t)
+	f.creds.remote.URL = filepath.Join(t.TempDir(), "gone.git")
+	locks := 0
+	defer repolock.OnAcquire(func(string) { locks++ })()
+	if _, err := f.srv.Pull(context.Background(), gitserver.PullBranchesRequest{Repo: devRepo}); err == nil || locks != 0 {
+		t.Fatalf("pull = %v with %d locks; want an error and none", err, locks)
 	}
 }

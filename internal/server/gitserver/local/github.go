@@ -90,6 +90,9 @@ func (s *Server) MirrorTags(ctx context.Context, repo gitserver.RepoID) (map[str
 func (s *Server) Pull(ctx context.Context, req gitserver.PullBranchesRequest) (_ []gitserver.BranchAction, err error) {
 	ctx, endSpan := tracing.Start(ctx, "gitserver.Pull")
 	defer endSpan()
+	if out, ok, err := s.pullKeepsAll(ctx, req); err != nil || ok {
+		return out, err
+	}
 	bare, err := s.path(req.Repo)
 	if err != nil {
 		return nil, err
@@ -150,6 +153,15 @@ func (s *Server) Pull(ctx context.Context, req gitserver.PullBranchesRequest) (_
 			force[b] = true
 		}
 	}
+	rep, err := mirrorgit.PullFromGitHub(ctx, bare, remote, pullOptions(req, force))
+	if err != nil {
+		return nil, err
+	}
+	return pullActions(ctx, req, rep, held), nil
+}
+
+// pullOptions is req's options for the git side, forcing force.
+func pullOptions(req gitserver.PullBranchesRequest, force map[string]bool) mirrorgit.PullOptions {
 	opts := mirrorgit.PullOptions{
 		Branches: req.Branches,
 		Force:    force,
@@ -158,10 +170,12 @@ func (s *Server) Pull(ctx context.Context, req gitserver.PullBranchesRequest) (_
 	if req.DefaultBranch != "" && !req.AcceptOwnerFiles {
 		opts.HoldBranch, opts.HoldPaths = req.DefaultBranch, reviewpolicy.OwnerControlledPaths
 	}
-	rep, err := mirrorgit.PullFromGitHub(ctx, bare, remote, opts)
-	if err != nil {
-		return nil, err
-	}
+	return opts
+}
+
+// pullActions is rep as Pull reports it. held names the branches that were
+// not forced though req asked, with the reason.
+func pullActions(ctx context.Context, req gitserver.PullBranchesRequest, rep mirrorgit.PullReport, held map[string]string) []gitserver.BranchAction {
 	out := make([]gitserver.BranchAction, len(rep.Actions))
 	for i, a := range rep.Actions {
 		action := a.Action
@@ -175,7 +189,52 @@ func (s *Server) Pull(ctx context.Context, req gitserver.PullBranchesRequest) (_
 		}
 		out[i] = gitserver.BranchAction{Branch: a.Branch, Local: a.Local, GitHub: a.GitHub, Action: action}
 	}
-	return out, nil
+	return out
+}
+
+// pullKeepsAll answers a pull of every branch that would move none of them,
+// which is nearly every one the reconcile poll makes: it lists GitHub's
+// tips and compares, with no fetch and without the repo's write lock, which
+// a fetch holds against pushes and lands while it waits on GitHub. ok is
+// false when the pull must run under the lock: a branch would move, GitHub
+// has a commit the repo lacks, or a cut-off land is waiting to be finished.
+//
+// A pull that names its branches skips the look. It follows a push GitHub
+// reported, so there is almost always something to fetch.
+func (s *Server) pullKeepsAll(ctx context.Context, req gitserver.PullBranchesRequest) (_ []gitserver.BranchAction, ok bool, _ error) {
+	if len(req.Branches) > 0 {
+		return nil, false, nil
+	}
+	bare, err := s.path(req.Repo)
+	if err != nil {
+		return nil, false, err
+	}
+	if pending, err := hasPendingLand(ctx, req.Repo, bare); err != nil || pending {
+		return nil, false, nil // the pull itself reports what it can't read
+	}
+	github, err := s.MirrorHeads(ctx, req.Repo)
+	if err != nil {
+		return nil, false, err
+	}
+	// Whether a branch may really be forced is decided under the lock, so
+	// here each one asked for counts: any that would move takes the lock.
+	force := map[string]bool{}
+	for _, b := range req.Force {
+		force[b] = true
+	}
+	var rep mirrorgit.PullReport
+	err = s.readRepo(ctx, req.Repo, func(bare string) (err error) {
+		rep, ok, err = mirrorgit.PullWouldKeep(ctx, bare, github, pullOptions(req, force))
+		return err
+	})
+	if err != nil {
+		log.DebugContext(ctx, "github pull: could not compare without the lock; pulling", "repo", req.Repo.String(), "err", err)
+		return nil, false, nil
+	}
+	if !ok {
+		return nil, false, nil
+	}
+	return pullActions(ctx, req, rep, nil), true, nil
 }
 
 // PullTags implements gitserver.GitHub. A failure to reach the mirror's

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -296,6 +297,91 @@ func TestPullHoldsBranchWhenHeldPathsChange(t *testing.T) {
 				if a := actionFor(rep, "feature"); a.Action != PullFastForward {
 					t.Fatalf("feature action = %q; want %q", a.Action, PullFastForward)
 				}
+			}
+		})
+	}
+}
+
+// PullWouldKeep answers for a pull that moves nothing with the pull's own
+// report, and leaves every pull that would move a branch, or needs a commit
+// the repo lacks, to the pull.
+func TestPullWouldKeep(t *testing.T) {
+	ctx := context.Background()
+	look := func(t *testing.T, gs, gh string, opts PullOptions) (PullReport, bool) {
+		t.Helper()
+		heads, err := RemoteHeads(ctx, gs, gh)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := gitCapture(t, gs, "for-each-ref")
+		rep, ok, err := PullWouldKeep(ctx, gs, heads, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if after := gitCapture(t, gs, "for-each-ref"); after != before {
+			t.Fatalf("the look moved refs:\n%s\nwas\n%s", after, before)
+		}
+		return rep, ok
+	}
+	// Each case sets up main (level) plus a branch "b", and says whether
+	// the look can answer.
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, gs, gh, base string)
+		opts  PullOptions
+		want  string // b's action; "" when the pull must run
+	}{
+		{"level", func(t *testing.T, gs, gh, base string) {
+			mustGit(t, "", "--git-dir", gs, "update-ref", "refs/heads/b", base)
+			mustGit(t, "", "--git-dir", gh, "update-ref", "refs/heads/b", base)
+		}, PullOptions{}, PullUpToDate},
+		{"only here", func(t *testing.T, gs, gh, base string) {
+			mustGit(t, "", "--git-dir", gs, "update-ref", "refs/heads/b", base)
+		}, PullOptions{}, PullLocalOnly},
+		{"ahead here", func(t *testing.T, gs, gh, base string) {
+			mustGit(t, "", "--git-dir", gs, "update-ref", "refs/heads/b", commitOnParent(t, gs, base, "ours"))
+			mustGit(t, "", "--git-dir", gh, "update-ref", "refs/heads/b", base)
+		}, PullOptions{}, PullLocalAhead},
+		{"ahead here, forced", func(t *testing.T, gs, gh, base string) {
+			mustGit(t, "", "--git-dir", gs, "update-ref", "refs/heads/b", commitOnParent(t, gs, base, "ours"))
+			mustGit(t, "", "--git-dir", gh, "update-ref", "refs/heads/b", base)
+		}, PullOptions{Force: map[string]bool{"b": true}}, ""},
+		{"only on GitHub", func(t *testing.T, gs, gh, base string) {
+			mustGit(t, "", "--git-dir", gh, "update-ref", "refs/heads/b", base)
+		}, PullOptions{}, ""},
+		{"ahead on GitHub, commit missing here", func(t *testing.T, gs, gh, base string) {
+			mustGit(t, "", "--git-dir", gs, "update-ref", "refs/heads/b", base)
+			mustGit(t, "", "--git-dir", gh, "update-ref", "refs/heads/b", commitOnParent(t, gh, base, "theirs"))
+		}, PullOptions{}, ""},
+		{"ahead on GitHub, commit already here", func(t *testing.T, gs, gh, base string) {
+			mustGit(t, "", "--git-dir", gs, "update-ref", "refs/heads/b", base)
+			next := commitOnParent(t, gs, base, "ours")
+			mustGit(t, "", "--git-dir", gs, "push", gh, next+":refs/heads/b")
+		}, PullOptions{}, ""},
+		{"diverged, both commits here", func(t *testing.T, gs, gh, base string) {
+			mustGit(t, "", "--git-dir", gs, "update-ref", "refs/heads/b", commitOnParent(t, gs, base, "ours"))
+			mustGit(t, "", "--git-dir", gs, "push", gh, commitOnParent(t, gs, base, "theirs")+":refs/heads/b")
+		}, PullOptions{}, PullDivergent},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gs, gh, base := pullRepos(t)
+			tc.setup(t, gs, gh, base)
+			rep, ok := look(t, gs, gh, tc.opts)
+			if ok != (tc.want != "") {
+				t.Fatalf("look answered = %v; want %v (%+v)", ok, tc.want != "", rep)
+			}
+			if !ok {
+				return
+			}
+			if a := actionFor(rep, "b"); a.Action != tc.want {
+				t.Fatalf("b = %+v; want %s", a, tc.want)
+			}
+			pulled, err := PullFromGitHub(ctx, gs, gh, tc.opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(rep, pulled) {
+				t.Fatalf("the look reports %+v; the pull %+v", rep, pulled)
 			}
 		})
 	}
