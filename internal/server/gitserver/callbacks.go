@@ -77,6 +77,11 @@ type Verdict struct {
 type PushAuthorization struct {
 	Repo       RepoID
 	PusherULID string
+	// TokenID is the scoped token the pusher pushed with
+	// (TransportRequest.ActorToken), "" for any other credential. The app
+	// holds such a push to the token's repo and branches before the
+	// pusher's own access check.
+	TokenID string
 	// Refs is every ref the push updates, as receive-pack named it. The
 	// transport admits a signed-in non-writer to receive-pack on a public
 	// repo (authz.PermLanePush); the app refuses a push whose refs reach

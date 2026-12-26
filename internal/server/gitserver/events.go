@@ -62,7 +62,14 @@ type BranchesMoved struct {
 	// ActorAgent: ActorULID pushed with an agent's token (gs login
 	// --agent), which push(p) reads as p.pusher.agent.
 	ActorAgent bool
-	Moves      []BranchMove
+	// ActorToken is the scoped token ActorULID pushed with, "" for any
+	// other credential; the app audits what such a push moved.
+	ActorToken string
+	// TokenUpdates are every ref update of a push made with a scoped token
+	// (ActorToken), manifests and deletes included, for its audit row; nil
+	// for any other push.
+	TokenUpdates []RefUpdate
+	Moves        []BranchMove
 	// Lanes are the contributors' lanes a push moved, by stack key
 	// (@<ulid>/<branch>). A lane is never a BranchMove: it is never
 	// mirrored, and its push is no sync operation of the namespace.

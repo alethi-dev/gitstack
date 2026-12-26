@@ -50,7 +50,7 @@ func (st *Stacks) CreateTag(ctx context.Context, req gitserver.CreateTagRequest)
 		return internalErr("read_tag", err)
 	}
 	accepted, err := socket.AcceptServerPush(ctx, st.cb, socket.ServerPush{
-		Bare: bare, Repo: req.Repo, PusherULID: req.ActorULID,
+		Bare: bare, Repo: req.Repo, PusherULID: req.ActorULID, PusherToken: req.ActorToken,
 		Branch: socket.Update{Ref: ref, New: sha}, Limits: st.limits,
 	})
 	if err != nil {

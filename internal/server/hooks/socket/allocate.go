@@ -93,6 +93,11 @@ func ValidateReviewPush(ctx context.Context, h *store.Handle, bare string, b Bat
 	if err != nil {
 		return err
 	}
+	if env[PusherTokenEnv] != "" {
+		if err := checkScopedManifest(ctx, h, mNew); err != nil {
+			return err
+		}
+	}
 	if err := checkManifestAgainstBranch(ctx, bare, b, mNew); err != nil {
 		return err
 	}
@@ -102,6 +107,9 @@ func ValidateReviewPush(ctx context.Context, h *store.Handle, bare string, b Bat
 	base, err := validateStackBase(ctx, h, bare, b.BranchOf, mNew, repoDefault)
 	if err != nil {
 		return err
+	}
+	if env[PusherTokenEnv] != "" && base != repoDefault {
+		return &tokenScopeError{msg: "this token's stacks land only into " + repoDefault + ", the default branch, not " + base}
 	}
 	if err := rejectTrunkCommits(ctx, bare, env, mNew, base, repoDefault); err != nil {
 		return err
@@ -374,6 +382,40 @@ func autoCreatedReview(plan *plannedPatchset, branch, baseBranch, pusher string,
 		CreatedAt:        time.Now().UTC().Format(time.RFC3339),
 		Patchsets:        []store.Patchset{p},
 	}
+}
+
+// tokenScopeError is a refusal of a push made with a scoped token
+// (PusherTokenEnv) for what its manifest asks: pre-receive reports it under
+// the gs-token-scope: tag gs reads, not as a plain push error.
+type tokenScopeError struct{ msg string }
+
+func (e *tokenScopeError) Error() string { return e.msg }
+
+// checkScopedManifest refuses a scoped token's manifest that asks for more
+// than its branches (docs/design/2026-12-24-scoped-tokens.md):
+//
+//   - resolves: a resolve acts on a review thread as the token's user,
+//     which a token cannot do on the API either;
+//   - a row whose review record names no branch (written before records
+//     carried one): rejectNonOpenReviewRows lets such a row through on any
+//     branch, so a token could give another stack's review a patchset.
+func checkScopedManifest(ctx context.Context, h *store.Handle, m *manifest.Manifest) error {
+	if len(m.Resolves) > 0 {
+		return &tokenScopeError{msg: "this token cannot resolve review threads; resolve them with your own sign-in, then push again"}
+	}
+	for _, row := range m.Reviews {
+		rec, _, err := h.LoadReview(ctx, row.ReviewID)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("load review %s: %w", row.ReviewID, err)
+		}
+		if rec.BranchName == "" {
+			return &tokenScopeError{msg: fmt.Sprintf("this token cannot push review %s: its record names no branch, so it cannot be held to the token's branches", row.ReviewID)}
+		}
+	}
+	return nil
 }
 
 // rejectNonOpenReviewRows fails the push when any manifest row references a

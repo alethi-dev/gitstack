@@ -35,6 +35,12 @@ type TransportRequest struct {
 	// token (gs login --agent): the patchsets the push allocates are
 	// recorded as pushed by an agent (store.Patchset.PushedByAgent).
 	ActorAgent bool
+	// ActorToken is the id of the scoped token ActorULID authenticated
+	// with (docs/design/2026-12-24-scoped-tokens.md), "" for any other
+	// credential. Pre-receive holds the push to the token's branches
+	// (PushAuthorization.TokenID). It reaches the hooks only through the
+	// environment the transport sets, never from anything the client sends.
+	ActorToken string
 }
 
 // ReceivePackRequest is a push. MaxPackBytes caps the incoming pack: the

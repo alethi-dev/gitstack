@@ -2,6 +2,7 @@ package gitcallbacks
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
@@ -37,6 +38,7 @@ type pushGateFixture struct {
 	root  string
 	reg   registry.Store
 	sizes *reposizes.Store
+	db    *sql.DB
 }
 
 func newPushGateFixture(t *testing.T, demoBytes int64) pushGateFixture {
@@ -74,7 +76,7 @@ func newPushGateFixture(t *testing.T, demoBytes int64) pushGateFixture {
 	cfg := &config.Config{RepoRoot: root, PublicURL: "https://gitstack.example"}
 	cfg.Plans.Enforce = true
 	cb := New(cfg, Deps{Repos: reg, Users: us, Resolver: billing.NewResolver(billing.NewStore(sqlDB), false), Measure: diskMeasurer(root)})
-	return pushGateFixture{cb: cb, root: root, reg: reg, sizes: reposizes.New(sqlDB)}
+	return pushGateFixture{cb: cb, root: root, reg: reg, sizes: reposizes.New(sqlDB), db: sqlDB}
 }
 
 // The push hook's freeze refusal quotes the pool usage a fresh walk gives,

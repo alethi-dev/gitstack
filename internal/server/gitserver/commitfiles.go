@@ -37,6 +37,10 @@ type CommitFilesRequest struct {
 	// ActorAgent is set when ActorULID committed with an agent's token:
 	// the patchset is recorded as pushed by an agent.
 	ActorAgent bool
+	// ActorToken is the scoped token ActorULID committed with, "" for any
+	// other credential: the push is then held to the token's branches as
+	// a git push made with it is (PushAuthorization.TokenID).
+	ActorToken string
 	NewReview  bool
 	Title      string
 	// DefaultBranch is the repo's default branch, which a new stack lands

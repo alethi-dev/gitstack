@@ -104,8 +104,8 @@ func TestReceiveHookTimeoutIsTheSubprocessTimeout(t *testing.T) {
 }
 
 // requestEnv carries the wire protocol, the repo (so the hooks never read
-// it off their path) and the pusher, whether an agent's token pushed, and
-// nothing when the request has none.
+// it off their path) and the pusher, whether an agent's token pushed and
+// which scoped token, and nothing when the request has none.
 func TestRequestEnv(t *testing.T) {
 	got := requestEnv(gitserver.TransportRequest{Protocol: "version=2", ActorULID: "01ULID", Repo: testRepo})
 	if want := []string{"GIT_PROTOCOL=version=2", "GITSTACK_REPO_ID=" + testRepo.ID, "GITSTACK_REPO_NAME=acme/widgets", "GITSTACK_PUSHER_ULID=01ULID"}; !slices.Equal(got, want) {
@@ -117,6 +117,10 @@ func TestRequestEnv(t *testing.T) {
 	got = requestEnv(gitserver.TransportRequest{ActorULID: "01ULID", ActorAgent: true})
 	if want := []string{"GITSTACK_PUSHER_ULID=01ULID", "GITSTACK_PUSHER_AGENT=1"}; !slices.Equal(got, want) {
 		t.Errorf("agent env = %q; want %q", got, want)
+	}
+	got = requestEnv(gitserver.TransportRequest{ActorULID: "01ULID", ActorAgent: true, ActorToken: "01TOKEN"})
+	if want := []string{"GITSTACK_PUSHER_ULID=01ULID", "GITSTACK_PUSHER_AGENT=1", "GITSTACK_PUSHER_TOKEN=01TOKEN"}; !slices.Equal(got, want) {
+		t.Errorf("scoped token env = %q; want %q", got, want)
 	}
 }
 

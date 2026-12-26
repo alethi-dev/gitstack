@@ -129,7 +129,8 @@ func TestLeaseHookSendsTheTransaction(t *testing.T) {
 	lines := "0000000000000000000000000000000000000000 1111111111111111111111111111111111111111 refs/heads/it's \"q\"\n"
 	code, stderr := runLeaseHook(t, hooks, gitDir, "prepared", lines,
 		"GITSTACK_LEASE_TOKEN=tok", "GITSTACK_GIT_COMMAND=cmd1", "GITSTACK_RECEIVE_PACK=1",
-		"GITSTACK_PUSHER_ULID=pusher", "GITSTACK_PUSH_TOKEN=push", "GITSTACK_REPO_ID=repo", "GITSTACK_REPO_NAME=acme/it's")
+		"GITSTACK_PUSHER_ULID=pusher", "GITSTACK_PUSHER_AGENT=1", "GITSTACK_PUSHER_TOKEN=scoped",
+		"GITSTACK_PUSH_TOKEN=push", "GITSTACK_REPO_ID=repo", "GITSTACK_REPO_NAME=acme/it's")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr)
 	}
@@ -138,14 +139,16 @@ func TestLeaseHookSendsTheTransaction(t *testing.T) {
 		t.Fatalf("call to %s with body %q, want %s and %q", c.path, c.body, repocache.HookPath, lines)
 	}
 	want := map[string]string{
-		"X-Gitstack-State":                    "prepared",
-		"X-Gitstack-Lease-Token":              "tok",
-		"X-Gitstack-Command":                  "cmd1",
-		"X-Gitstack-Receive-Pack":             "1",
-		"X-Gitstack-Env-GITSTACK_PUSHER_ULID": "pusher",
-		"X-Gitstack-Env-GITSTACK_PUSH_TOKEN":  "push",
-		"X-Gitstack-Env-GITSTACK_REPO_ID":     "repo",
-		"X-Gitstack-Env-GITSTACK_REPO_NAME":   "acme/it's",
+		"X-Gitstack-State":                     "prepared",
+		"X-Gitstack-Lease-Token":               "tok",
+		"X-Gitstack-Command":                   "cmd1",
+		"X-Gitstack-Receive-Pack":              "1",
+		"X-Gitstack-Env-GITSTACK_PUSHER_ULID":  "pusher",
+		"X-Gitstack-Env-GITSTACK_PUSHER_AGENT": "1",
+		"X-Gitstack-Env-GITSTACK_PUSHER_TOKEN": "scoped",
+		"X-Gitstack-Env-GITSTACK_PUSH_TOKEN":   "push",
+		"X-Gitstack-Env-GITSTACK_REPO_ID":      "repo",
+		"X-Gitstack-Env-GITSTACK_REPO_NAME":    "acme/it's",
 	}
 	for k, v := range want {
 		if got := c.header.Get(k); got != v {

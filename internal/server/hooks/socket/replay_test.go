@@ -29,7 +29,7 @@ import (
 // The pending-push row keeps exactly what post-receive reads of the
 // push's environment.
 func TestPushEnvIsWhatPostReceiveReads(t *testing.T) {
-	want := []string{PusherULIDEnv, PushTokenEnv, RepoIDEnv, RepoNameEnv}
+	want := []string{PusherULIDEnv, PusherAgentEnv, PusherTokenEnv, PushTokenEnv, RepoIDEnv, RepoNameEnv}
 	if got := slices.Sorted(slices.Values(repocache.PushEnv)); !slices.Equal(got, slices.Sorted(slices.Values(want))) {
 		t.Fatalf("repocache.PushEnv = %v, want %v", repocache.PushEnv, want)
 	}

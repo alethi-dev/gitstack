@@ -33,6 +33,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/events"
 	"github.com/alethi-dev/gitstack/internal/server/githubapp"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
+	"github.com/alethi-dev/gitstack/internal/server/identity/scopedtokens"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
 	"github.com/alethi-dev/gitstack/internal/server/issues"
@@ -97,7 +98,11 @@ type Deps struct {
 	// Integrations are the repos' integrations and tokens: a push by an
 	// integration's token is decided by its scopes. Nil refuses them.
 	Integrations *integrations.Store
-	// Audit records what integrations' tokens push; nil records nothing.
+	// ScopedTokens are the users' scoped tokens: a push made with one is
+	// held to its repo and branches (scopedPushAccess). Nil refuses them.
+	ScopedTokens *scopedtokens.Store
+	// Audit records what integrations' tokens and scoped tokens push; nil
+	// records nothing.
 	Audit *adminstate.AuditWriter
 	// Vouch is the repos' vouch gate: with a [vouch] policy, lane pushes
 	// need a vouch or are refused to a denounced account. Nil gates
@@ -185,7 +190,8 @@ func New(cfg *config.Config, d Deps) *Callbacks {
 // errNotWired is ApproveLand's error when no land gate (Deps.Lands) is wired.
 var errNotWired = errors.New("gitcallbacks: not wired yet")
 
-// AuthorizePush is the ref access check (refAccess), then the plan gate
+// AuthorizePush is the ref access check (refAccess, after a scoped
+// token's rule, scopedPushAccess, for a push made with one), then the plan gate
 // on a push, with the site-admin bypass, checked in that order: the admin
 // lookup first, then the namespace's read-only state. It never returns an error: an unknown or unreadable
 // pusher is simply not an admin (fail closed on the bypass), and every
@@ -207,8 +213,17 @@ func (c *Callbacks) AuthorizePush(ctx context.Context, req gitserver.PushAuthori
 		if v := c.integrationPushAccess(ctx, ns, name, req, id); v != nil {
 			return *v, nil
 		}
-	} else if v := c.refAccess(ctx, ns, name, req); v != nil {
-		return *v, nil
+	} else {
+		// A scoped token's push is held to the token's repo and branches
+		// first; the pusher's own access check follows.
+		if req.TokenID != "" {
+			if v := c.scopedPushAccess(ctx, ns, name, req); v != nil {
+				return *v, nil
+			}
+		}
+		if v := c.refAccess(ctx, ns, name, req); v != nil {
+			return *v, nil
+		}
 	}
 	if len(req.UnrelatedBranches) > 0 {
 		if rec, found := c.repo(ctx, req.Repo); found {
@@ -226,7 +241,9 @@ func (c *Callbacks) AuthorizePush(ctx context.Context, req gitserver.PushAuthori
 		// (pre-receive) bound it instead.
 		return allow, nil
 	}
-	if c.pusherIsAdmin(ctx, req.PusherULID) {
+	// A site admin's scoped token is no site admin: it keeps none of the
+	// staff bypasses.
+	if req.TokenID == "" && c.pusherIsAdmin(ctx, req.PusherULID) {
 		return allow, nil
 	}
 	reason := c.repoReadOnlyReason(ctx, ns, req.Repo)
@@ -705,6 +722,7 @@ func (c *Callbacks) recordPushActivity(e gitserver.BranchesMoved) {
 		c.auditIntegrationPush(e)
 		return
 	}
+	c.auditScopedPush(e)
 	c.d.Activity.Later(func(ctx context.Context) {
 		c.d.Activity.RecordPush(ctx, e.ActorULID, e.Repo.ID, e.At)
 	})

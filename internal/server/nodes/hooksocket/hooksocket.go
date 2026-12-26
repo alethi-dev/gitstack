@@ -29,6 +29,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/gitserver/local/storagecore"
 	hookcli "github.com/alethi-dev/gitstack/internal/server/hooks/cli"
 	"github.com/alethi-dev/gitstack/internal/server/hooks/socket"
+	"github.com/alethi-dev/gitstack/internal/server/identity/scopedtokens"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/integrations"
 	"github.com/alethi-dev/gitstack/internal/server/issues"
@@ -135,6 +136,8 @@ func run(ctx context.Context) (Output, error) {
 	billingStore := billing.NewStore(dbn.DB)
 	cb := gitcallbacks.New(cfg.Config, gitcallbacks.Deps{
 		Integrations: intStore,
+		// Scoped tokens push only their branches of their repo.
+		ScopedTokens: scopedtokens.NewStore(dbn.Read, dbn.DB),
 		Audit:        adminstate.NewAuditWriter(dbn.DB),
 		Repos:        reg.Store,
 		// Memoized per hook request (reqmemo) and kept across requests in

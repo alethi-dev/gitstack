@@ -98,7 +98,7 @@ func (st *Stacks) CommitFiles(ctx context.Context, req gitserver.CommitFilesRequ
 	if err != nil && !errors.Is(err, refs.ErrNoSuchRef) {
 		return gitserver.CommitFilesResult{}, internalErr("read_branch", err)
 	}
-	if err := socket.PrecheckServerPush(ctx, st.cb, bare, req.Repo, req.ActorULID, branchRef, tip); err != nil {
+	if err := socket.PrecheckServerPush(ctx, st.cb, bare, req.Repo, req.ActorULID, req.ActorToken, branchRef, tip); err != nil {
 		return gitserver.CommitFilesResult{}, pushErr(req, err)
 	}
 	r, err := openBare(bare)
@@ -187,6 +187,7 @@ func (st *Stacks) CommitFiles(ctx context.Context, req gitserver.CommitFilesRequ
 		Repo:        req.Repo,
 		PusherULID:  req.ActorULID,
 		PusherAgent: req.ActorAgent,
+		PusherToken: req.ActorToken,
 		Branch:      socket.Update{Ref: branchRef, Old: tip, New: commit},
 		Quarantine:  q,
 		Limits:      st.limits,

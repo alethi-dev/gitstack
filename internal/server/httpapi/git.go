@@ -14,6 +14,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/clientip"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
+	"github.com/alethi-dev/gitstack/internal/server/identity/scopedtokens"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repo"
 	uiserver "github.com/alethi-dev/gitstack/ui/server"
@@ -40,6 +41,9 @@ func (s *Server) handleInfoRefs(w http.ResponseWriter, r *http.Request) {
 	// then failing later. It is the receive-pack route's PermLanePush: a
 	// writer, or a signed-in user who may push into their own lane, whose
 	// refs pre-receive then checks.
+	if service == "git-receive-pack" && !s.admitScopedPush(w, r, repoRec) {
+		return
+	}
 	if service == "git-receive-pack" && !authz.Allows(authz.PermLanePush, ctxUser(r), repoRec) && !integrationPushes(r, repoRec) {
 		s.refusePush(w, r, repoRec)
 		return
@@ -118,12 +122,49 @@ func (s *Server) handleInfoRefs(w http.ResponseWriter, r *http.Request) {
 func (s *Server) requirePush(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		repoRec := ctxRepo(r)
+		if !s.admitScopedPush(w, r, repoRec) {
+			return
+		}
 		if authz.Allows(authz.PermLanePush, ctxUser(r), repoRec) || integrationPushes(r, repoRec) {
 			next.ServeHTTP(w, r)
 			return
 		}
 		s.refusePush(w, r, repoRec)
 	})
+}
+
+// scopedTokenID is the id of the scoped token r authenticated with, "" for
+// any other credential: what a server-built push carries so the git side
+// holds it to the token's branches.
+func scopedTokenID(r *http.Request) string {
+	if sp, ok := scopedOf(r); ok {
+		return sp.Token.ID
+	}
+	return ""
+}
+
+// admitScopedPush reports whether a push made with a scoped token may go
+// on to receive-pack: the token has push and its user can write rec.
+// Pre-receive then judges each ref (gitcallbacks.scopedPushAccess). A
+// refusal is a 403 with a plain-text body git prints as remote: lines,
+// never a 401: git would read a 401 as bad credentials, and its helpers
+// would erase the token. True, writing nothing, for any other credential.
+func (s *Server) admitScopedPush(w http.ResponseWriter, r *http.Request, rec *registry.Repo) bool {
+	sp, ok := scopedOf(r)
+	if !ok {
+		return true
+	}
+	name := rec.QualifiedName()
+	switch {
+	case !sp.Token.Has(scopedtokens.ScopePush):
+		http.Error(w, "gs-token-scope: this token may only read "+name+"; it cannot push.", http.StatusForbidden)
+		return false
+	case !authz.CanWrite(ctxUser(r), rec):
+		http.Error(w, "error: the token's user has no write access to "+name+".\n"+
+			"Ask an owner of "+name+" for write access.", http.StatusForbidden)
+		return false
+	}
+	return true
 }
 
 // refusePush answers a push its caller may not make. A signed-in reader
@@ -426,6 +467,10 @@ func gitTransportRequest(r *http.Request, repoRec *registry.Repo, service string
 	if ulid, ok := AuthorULID(r.Context()); ok {
 		req.ActorULID = ulid
 		req.ActorAgent = AgentToken(r.Context())
+		if sp, ok := scopedOf(r); ok {
+			// A scoped token: pre-receive holds the push to its branches.
+			req.ActorToken = sp.Token.ID
+		}
 	} else if p, ok := principalOf(r, repoRec); ok {
 		// An integration's token: the push gate reads its scopes.
 		req.ActorULID = p.Actor()

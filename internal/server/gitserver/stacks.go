@@ -69,11 +69,15 @@ type Stacks interface {
 }
 
 // CreateTagRequest creates refs/tags/<Tag> at SHA as ActorULID.
+// ActorToken is the scoped token ActorULID acts with, "" for any other
+// credential; such a push is judged as a git push made with it (no scoped
+// token pushes a tag).
 type CreateTagRequest struct {
-	Repo      RepoID
-	Tag       string
-	SHA       string
-	ActorULID string
+	Repo       RepoID
+	Tag        string
+	SHA        string
+	ActorULID  string
+	ActorToken string
 }
 
 // DropLanesRequest drops OwnerULID's lanes in Repo, by ActorULID, giving

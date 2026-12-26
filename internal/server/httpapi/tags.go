@@ -33,6 +33,7 @@ func (s *Server) handleTagCreate(w http.ResponseWriter, r *http.Request) {
 	rec := ctxRepo(r)
 	err := s.gitStacks().CreateTag(r.Context(), gitserver.CreateTagRequest{
 		Repo: rec.RepoID(), Tag: req.Tag, SHA: strings.ToLower(strings.TrimSpace(req.SHA)), ActorULID: actorOf(r),
+		ActorToken: scopedTokenID(r),
 	})
 	if err != nil {
 		writeStackErr(r.Context(), w, "tag_create", err)

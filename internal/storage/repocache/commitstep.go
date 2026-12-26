@@ -132,12 +132,13 @@ const ReceivePackEnv = "GITSTACK_RECEIVE_PACK"
 
 // PushEnv names the variables of receive-pack's environment that its
 // pending-push rows keep (refstore.PendingPush.Env): what post-receive
-// reads besides the ref lines (who pushed, the push's id, the repo's id
-// and name), so whoever finishes that work later does it as the push's
-// own post-receive would have. They are the hook socket's PusherULIDEnv,
-// PushTokenEnv, RepoIDEnv and RepoNameEnv; a test there keeps the two
-// lists in step.
-var PushEnv = []string{"GITSTACK_PUSHER_ULID", "GITSTACK_PUSH_TOKEN", "GITSTACK_REPO_ID", "GITSTACK_REPO_NAME"}
+// reads besides the ref lines (who pushed, whether with an agent's token
+// and which scoped token, the push's id, the repo's id and name), so
+// whoever finishes that work later does it as the push's own post-receive
+// would have. They are the hook socket's PusherULIDEnv, PusherAgentEnv,
+// PusherTokenEnv, PushTokenEnv, RepoIDEnv and RepoNameEnv; a test there
+// keeps the two lists in step.
+var PushEnv = []string{"GITSTACK_PUSHER_ULID", "GITSTACK_PUSHER_AGENT", "GITSTACK_PUSHER_TOKEN", "GITSTACK_PUSH_TOKEN", "GITSTACK_REPO_ID", "GITSTACK_REPO_NAME"}
 
 // pushEnv is env limited to PushEnv's variables; nil when it has none.
 func pushEnv(env map[string]string) map[string]string {

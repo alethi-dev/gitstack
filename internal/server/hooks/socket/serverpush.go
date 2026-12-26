@@ -59,6 +59,11 @@ type ServerPush struct {
 	PusherULID string
 	// PusherAgent is set when PusherULID pushed with an agent's token.
 	PusherAgent bool
+	// PusherToken is the scoped token PusherULID acts with, "" for any
+	// other credential. The push is then judged as a git push made with
+	// it (PusherTokenEnv): held to the token's repo and branches, so a
+	// server-built push never gives a scoped token its user's full write.
+	PusherToken string
 	Branch      Update
 	Manifest    *Update
 	Quarantine  *Quarantine
@@ -143,10 +148,10 @@ func SetAfterRefMoveHook(f func()) (restore func()) {
 // rules, the GitHub-managed refusal and the base-branch refusal. A caller
 // runs it before building objects, so a push that can never be accepted
 // writes nothing. AcceptServerPush runs the same checks again.
-func PrecheckServerPush(ctx context.Context, cb gitserver.Callbacks, bare string, repo gitserver.RepoID, pusherULID, branchRef, oldTip string) error {
+func PrecheckServerPush(ctx context.Context, cb gitserver.Callbacks, bare string, repo gitserver.RepoID, pusherULID, pusherToken, branchRef, oldTip string) error {
 	s := newServer(nil, cb)
 	// The new tip is not built yet; any non-zero id stands in for it.
-	req := serverPushRequest(ServerPush{Bare: bare, Repo: repo, PusherULID: pusherULID,
+	req := serverPushRequest(ServerPush{Bare: bare, Repo: repo, PusherULID: pusherULID, PusherToken: pusherToken,
 		Branch: Update{Ref: branchRef, Old: oldTip, New: strings.Repeat("1", 40)}})
 	if _, _, _, ref := s.admit(ctx, req); ref != nil {
 		return ref.refusal()
@@ -257,6 +262,9 @@ func serverPushRequest(p ServerPush) Request {
 		env[PusherULIDEnv] = p.PusherULID
 		if p.PusherAgent {
 			env[PusherAgentEnv] = "1"
+		}
+		if p.PusherToken != "" {
+			env[PusherTokenEnv] = p.PusherToken
 		}
 	}
 	updates := []Update{{Ref: p.Branch.Ref, Old: orZero(p.Branch.Old), New: p.Branch.New}}

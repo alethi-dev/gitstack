@@ -161,6 +161,13 @@ const PusherULIDEnv = "GITSTACK_PUSHER_ULID"
 // the patchsets the push allocates carry it (store.Patchset.PushedByAgent).
 const PusherAgentEnv = "GITSTACK_PUSHER_AGENT"
 
+// PusherTokenEnv carries the id of the scoped token the pusher
+// authenticated with (gitserver.TransportRequest.ActorToken). The
+// transport sets it; the push options a client sends never reach it.
+// Pre-receive passes it to the app (PushAuthorization.TokenID), which
+// holds the push to the token's branches.
+const PusherTokenEnv = "GITSTACK_PUSHER_TOKEN"
+
 // pusherAgent reports whether the hook's environment names an agent's
 // push.
 func pusherAgent(env map[string]string) bool { return env[PusherAgentEnv] == "1" }
@@ -234,6 +241,7 @@ func (s *server) authorizePush(ctx context.Context, req Request) *refusal {
 	pa := gitserver.PushAuthorization{
 		Repo:       repo,
 		PusherULID: req.GitEnv[PusherULIDEnv],
+		TokenID:    req.GitEnv[PusherTokenEnv],
 		Refs:       updatedRefs(req.Updates),
 		TagDeletes: tagDeletes(req.Updates),
 	}
@@ -464,6 +472,11 @@ func (s *server) validateLocked(ctx context.Context, req Request, batch Batch, b
 	}
 
 	if err := ValidateReviewPush(ctx, h, req.RepoPath, batch, baseBranch, req.GitEnv); err != nil {
+		var scoped *tokenScopeError
+		if errors.As(err, &scoped) {
+			// No "remote: " prefix: git adds one to each line it relays.
+			return cu, &refusal{code: "token_scope", msg: "gs-token-scope: " + scoped.msg + "\n"}
+		}
 		return cu, &refusal{code: "push_rejected", msg: "remote: error: " + err.Error() + "\n"}
 	}
 	if ref := s.checkLaneCaps(ctx, req, batch, h); ref != nil {
@@ -991,15 +1004,23 @@ func (s *server) mirrorFailures(ctx context.Context, req Request, repo gitserver
 // which the app turns into the sync-op meter, the mirror enqueue and the
 // CI sweep.
 func pushedBranches(repo gitserver.RepoID, req Request) gitserver.BranchesMoved {
+	var tokenUpdates []gitserver.RefUpdate
+	if req.GitEnv[PusherTokenEnv] != "" {
+		for _, u := range req.Updates {
+			tokenUpdates = append(tokenUpdates, gitserver.RefUpdate{Ref: u.Ref, Old: u.Old, New: u.New})
+		}
+	}
 	return gitserver.BranchesMoved{
-		EventHeader: newEventHeader(repo),
-		Cause:       gitserver.CausePush,
-		ActorULID:   req.GitEnv[PusherULIDEnv],
-		ActorAgent:  pusherAgent(req.GitEnv),
-		Moves:       branchMoves(req.Updates),
-		Lanes:       laneMoves(req.Updates),
-		Tags:        tagMoves(req.Updates),
-		StackPush:   carriesManifest(req.Updates),
+		EventHeader:  newEventHeader(repo),
+		Cause:        gitserver.CausePush,
+		ActorULID:    req.GitEnv[PusherULIDEnv],
+		ActorAgent:   pusherAgent(req.GitEnv),
+		ActorToken:   req.GitEnv[PusherTokenEnv],
+		TokenUpdates: tokenUpdates,
+		Moves:        branchMoves(req.Updates),
+		Lanes:        laneMoves(req.Updates),
+		Tags:         tagMoves(req.Updates),
+		StackPush:    carriesManifest(req.Updates),
 	}
 }
 

@@ -158,7 +158,8 @@ func Run(ctx context.Context, opts ...Option) int {
 // option itself. GITSTACK_PUSHER_ULID and GITSTACK_PUSH_TOKEN are added
 // by the upstream HTTP server's git.go: the first from the authenticated
 // session so the hook knows who pushed (and GITSTACK_PUSHER_AGENT whether
-// with an agent's token), the second a per-receive-pack
+// with an agent's token, GITSTACK_PUSHER_TOKEN which scoped token), the
+// second a per-receive-pack
 // token so the hook server can match a pre-receive's in-flight record to
 // the receive-pack that exits. GITSTACK_REPO_ID and GITSTACK_REPO_NAME
 // name the repo being pushed to (socket.RepoEnv), so the hook server
@@ -174,6 +175,7 @@ var ForwardedEnv = []string{
 	"GIT_PUSH_OPTION_COUNT",
 	"GITSTACK_PUSHER_ULID",
 	"GITSTACK_PUSHER_AGENT",
+	"GITSTACK_PUSHER_TOKEN",
 	"GITSTACK_PUSH_TOKEN",
 	"GITSTACK_REPO_ID",
 	"GITSTACK_REPO_NAME",
