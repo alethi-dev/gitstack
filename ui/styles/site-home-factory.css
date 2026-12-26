@@ -28,6 +28,7 @@
     --hf-warn: #f0b75a;
     --hf-tile: rgba(148, 174, 214, 0.1);
     --hf-glow: rgba(59, 130, 246, 0.26);
+    --hf-grid: rgba(148, 174, 214, 0.2);
     --hf-beam: #7dd3fc;
     --hf-hover: #bfe0ff;
     /* The neutral plate. */
@@ -56,6 +57,7 @@
     --hf-warn: #8f5f16;
     --hf-tile: rgba(30, 64, 175, 0.09);
     --hf-glow: rgba(59, 130, 246, 0.16);
+    --hf-grid: rgba(30, 64, 175, 0.16);
     --hf-beam: #3b82f6;
     --hf-hover: #1e3a8a;
     --hf-n1: #aebccf;
@@ -116,6 +118,31 @@
   .hf-fig {
     pointer-events: none;
   }
+  /* The floor under a drawing: a grid at the line's own slope, two to one,
+     that fades out before the words. */
+  .hf-fig::before {
+    --hf-cell: 8.333cqw;
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -34% -42%;
+    background:
+      linear-gradient(
+        to top right,
+        transparent calc(50% - 0.6px),
+        var(--hf-grid) 50%,
+        transparent calc(50% + 0.6px)
+      ),
+      linear-gradient(
+        to bottom right,
+        transparent calc(50% - 0.6px),
+        var(--hf-grid) 50%,
+        transparent calc(50% + 0.6px)
+      );
+    background-position: center;
+    background-size: var(--hf-cell) calc(var(--hf-cell) / 2);
+    mask-image: radial-gradient(closest-side, #000 25%, transparent);
+  }
   .hf-svg {
     display: block;
     width: 100%;
@@ -156,6 +183,19 @@
   }
   .hf-track path {
     stroke: var(--hf-track);
+  }
+  /* The light ends in a round tip. The clip lets it cross onto the next
+     drawing of the line by a pixel, so no track shows at the joint. */
+  :is(.hf-now, .hf-fill) {
+    clip-path: inset(0 -10cqw -1px);
+  }
+  :is(.hf-now, .hf-fill) path {
+    stroke-linecap: round;
+  }
+  /* The hero's own light fades out before the next drawing of the line, where
+     its glow would end in a step. */
+  .hf-now {
+    mask-image: linear-gradient(#000 calc(100% - 6cqw), transparent);
   }
   .hf-ln .hf-g1 {
     opacity: 0.17;
@@ -243,6 +283,10 @@
   .hf-face {
     stroke: rgba(255, 255, 255, 0.3);
     stroke-width: 1.4;
+  }
+  .hf-thread {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.17);
   }
   .hf-edge-d {
     stroke: rgba(255, 255, 255, 0.16);
@@ -427,6 +471,11 @@
     gap: 14px;
     margin-left: 28px;
   }
+  .hf-source {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
   .hf-pitch {
     position: absolute;
     z-index: 3;
@@ -448,24 +497,6 @@
     line-height: 1.5;
     text-wrap: pretty;
   }
-  .hf-steps {
-    display: grid;
-    gap: 1.35cqw;
-    font-size: clamp(16px, 1.5cqw, 28px);
-    font-weight: 500;
-    line-height: 1.3;
-    list-style: none;
-  }
-  .hf-steps li {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-  }
-  .hf-steps svg {
-    flex: none;
-    width: 3.2cqw;
-    overflow: visible;
-  }
   .hf-hero-p1 {
     transform: translateY(-38px);
   }
@@ -474,18 +505,21 @@
   }
 
   /* ---------- the scenes ---------- */
-  .hf-why {
+  .hf-problem {
     position: relative;
-    z-index: 3;
-    height: 0;
+    z-index: 1;
+    height: 38.889cqw;
   }
-  .hf-why .hf-ln {
-    display: none;
+  .hf-reader.hf-waiting :is(svg, span) {
+    color: var(--hf-warn);
+  }
+  .hf-hand {
+    transform-origin: 12px 12px;
   }
   .hf-run {
     position: relative;
     z-index: 1;
-    height: 344.792cqw;
+    height: 353.125cqw;
   }
   .hf-run > .hf-ln {
     mask-image: linear-gradient(#000 calc(100% - 7cqw), transparent calc(100% - 1cqw));
@@ -1152,22 +1186,14 @@
     .hf-text h2 {
       font-size: max(28px, 3.55cqw);
     }
-    .hf-steps {
-      font-size: 16px;
-    }
-    .hf-steps li {
-      gap: 10px;
-    }
-    .hf-steps svg {
-      width: 30px;
-    }
     .hf-links {
       gap: 22px;
     }
   }
   /* The phone menu (siteNavMenu) shows below the console breakpoint. */
   @media (max-width: 819px) {
-    .hf-links {
+    .hf-links,
+    .hf-source {
       display: none;
     }
     .hf-tools {
@@ -1185,6 +1211,9 @@
       top: calc(var(--ny) * 100cqw / 390);
       left: calc(var(--nx) * 100cqw / 390);
       width: calc(var(--nw) * 100cqw / 390);
+    }
+    .hf-fig::before {
+      --hf-cell: 16cqw;
     }
     .hf-ln .hf-wide {
       display: none;
@@ -1223,22 +1252,8 @@
     .hf-pitch .hf-btn {
       min-height: 50px;
     }
-    .hf-steps {
-      gap: 3cqw;
-      margin-left: 2cqw;
-      font-size: 4.4cqw;
-    }
-    .hf-steps li {
-      gap: 7px;
-    }
-    .hf-steps svg {
-      width: 8cqw;
-    }
-    .hf-why {
-      height: 102.564cqw;
-    }
-    .hf-why .hf-ln {
-      display: block;
+    .hf-problem {
+      height: 200cqw;
     }
     .hf-run {
       height: 1224.359cqw;
@@ -1468,45 +1483,39 @@
       animation: hf-sweep 2.2s linear infinite;
     }
 
-    /* The hero, 15s: three reviews drop in, a light reads them, the stack
-       closes up, turns green and lights the line to the next section. The
-       step beside it lights as each beat starts. Everything starts 1.4s
-       in, so the first paint has a plate in it. */
+    /* The hero, 5s: three reviews drop in, close up as they turn green, and
+       light the line to the next section. Everything starts half a second in, so the first
+       paint has a plate in it. */
+    .hf-shop {
+      --hf-clock: 5s;
+      --hf-start: -0.5s;
+    }
     .hf-hero-p0 {
-      animation: hf-hero-p0 15s ease-in-out -1.4s infinite;
+      animation: hf-hero-p0 var(--hf-clock) ease-out var(--hf-start) infinite;
     }
     .hf-hero-p1 {
-      animation: hf-hero-p1 15s ease-in-out -1.4s infinite;
+      animation: hf-hero-p1 var(--hf-clock) ease-out var(--hf-start) infinite;
     }
     .hf-hero-p2 {
-      animation: hf-hero-p2 15s ease-in-out -1.4s infinite;
+      animation: hf-hero-p2 var(--hf-clock) ease-out var(--hf-start) infinite;
     }
     .hf-shop .hf-green {
-      animation: hf-hero-land 15s linear -1.4s infinite;
+      animation: hf-hero-land var(--hf-clock) linear var(--hf-start) infinite;
     }
-    .hf-shop .hf-scan {
-      animation: hf-hero-read 15s linear -1.4s infinite;
+    /* The light runs along the line. */
+    :is(.hf-now, .hf-fill) path {
+      stroke-dasharray: 10002 30000;
     }
     .hf-now {
-      animation: hf-hero-line 15s linear -1.4s infinite;
+      animation: hf-hero-line var(--hf-clock) linear var(--hf-start) infinite;
     }
-    .hf-step0 {
-      animation: hf-step0 15s linear -1.4s infinite;
+    .hf-now path {
+      animation: hf-hero-light var(--hf-clock) linear var(--hf-start) infinite;
     }
-    .hf-step1 {
-      animation: hf-step1 15s linear -1.4s infinite;
-    }
-    .hf-step2 {
-      animation: hf-step2 15s linear -1.4s infinite;
-    }
-    .hf-step0 .hf-step-on {
-      animation: hf-step0-on 15s linear -1.4s infinite;
-    }
-    .hf-step1 .hf-step-on {
-      animation: hf-step1-on 15s linear -1.4s infinite;
-    }
-    .hf-step2 .hf-step-on {
-      animation: hf-step2-on 15s linear -1.4s infinite;
+
+    /* The pull request's clock, going round while it waits. */
+    .hf-hand {
+      animation: hf-hand 4s linear infinite;
     }
 
     /* The sync, 9s: a change lands on GitStack and is copied to GitHub,
@@ -1536,8 +1545,8 @@
         view-timeline: --hf-line block;
         view-timeline-inset: 64vh calc(99.9vh - 64vh);
       }
-      .hf-fill {
-        animation: hf-fill 1s linear both;
+      .hf-fill path {
+        animation: hf-fill 1s var(--hf-along, linear) both;
         animation-timeline: --hf-line;
       }
     }
@@ -1552,10 +1561,10 @@
 
 @keyframes hf-fill {
   from {
-    clip-path: inset(0 -10cqw 100%);
+    stroke-dashoffset: 10003;
   }
   to {
-    clip-path: inset(0 -10cqw 0);
+    stroke-dashoffset: 1;
   }
 }
 @keyframes hf-sweep {
@@ -1568,16 +1577,16 @@
 }
 @keyframes hf-hero-p0 {
   0%,
-  3.33% {
+  1% {
     opacity: 0;
-    transform: translateY(-60px);
+    transform: translateY(-40px);
   }
-  8.67%,
-  94% {
+  9%,
+  93% {
     opacity: 1;
     transform: translateY(0);
   }
-  98.67%,
+  98%,
   to {
     opacity: 0;
     transform: translateY(0);
@@ -1585,21 +1594,22 @@
 }
 @keyframes hf-hero-p1 {
   0%,
-  11.67% {
+  11% {
     opacity: 0;
-    transform: translateY(-134px);
+    transform: translateY(-102px);
   }
-  17%,
-  58% {
+  19%,
+  37% {
     opacity: 1;
-    transform: translateY(-74px);
+    transform: translateY(-62px);
+    animation-timing-function: ease-in-out;
   }
-  66.67%,
-  94% {
+  47%,
+  93% {
     opacity: 1;
     transform: translateY(-38px);
   }
-  98.67%,
+  98%,
   to {
     opacity: 0;
     transform: translateY(-38px);
@@ -1607,21 +1617,22 @@
 }
 @keyframes hf-hero-p2 {
   0%,
-  20% {
+  21% {
     opacity: 0;
-    transform: translateY(-208px);
+    transform: translateY(-164px);
   }
-  25.33%,
-  58% {
+  29%,
+  37% {
     opacity: 1;
-    transform: translateY(-148px);
+    transform: translateY(-124px);
+    animation-timing-function: ease-in-out;
   }
-  66.67%,
-  94% {
+  47%,
+  93% {
     opacity: 1;
     transform: translateY(-76px);
   }
-  98.67%,
+  98%,
   to {
     opacity: 0;
     transform: translateY(-76px);
@@ -1629,127 +1640,37 @@
 }
 @keyframes hf-hero-land {
   0%,
-  60% {
+  39% {
     opacity: 0;
   }
-  68%,
+  47%,
   to {
     opacity: 1;
-  }
-}
-@keyframes hf-hero-read {
-  0%,
-  32% {
-    opacity: 0;
-  }
-  34.67%,
-  54.67% {
-    opacity: 1;
-  }
-  57.33%,
-  to {
-    opacity: 0;
   }
 }
 @keyframes hf-hero-line {
   0%,
-  66.67% {
-    clip-path: inset(0 -10cqw 100%);
+  93% {
     opacity: 1;
   }
-  80%,
-  94% {
-    clip-path: inset(0 -10cqw 0);
-    opacity: 1;
-  }
-  98.67%,
-  to {
-    clip-path: inset(0 -10cqw 0);
-    opacity: 0;
-  }
-}
-@keyframes hf-step0 {
-  0%,
-  2% {
-    opacity: 0.42;
-  }
-  4.67%,
-  94% {
-    opacity: 1;
-  }
-  98.67%,
-  to {
-    opacity: 0.42;
-  }
-}
-@keyframes hf-step1 {
-  0%,
-  32% {
-    opacity: 0.42;
-  }
-  34.67%,
-  94% {
-    opacity: 1;
-  }
-  98.67%,
-  to {
-    opacity: 0.42;
-  }
-}
-@keyframes hf-step2 {
-  0%,
-  57.33% {
-    opacity: 0.42;
-  }
-  60%,
-  94% {
-    opacity: 1;
-  }
-  98.67%,
-  to {
-    opacity: 0.42;
-  }
-}
-@keyframes hf-step0-on {
-  0%,
-  2% {
-    opacity: 0;
-  }
-  5.33%,
-  94% {
-    opacity: 1;
-  }
-  98.67%,
+  98%,
   to {
     opacity: 0;
   }
 }
-@keyframes hf-step1-on {
+@keyframes hf-hero-light {
   0%,
-  32% {
-    opacity: 0;
+  45% {
+    stroke-dashoffset: 10003;
   }
-  35.33%,
-  94% {
-    opacity: 1;
-  }
-  98.67%,
+  64%,
   to {
-    opacity: 0;
+    stroke-dashoffset: 1;
   }
 }
-@keyframes hf-step2-on {
-  0%,
-  57.33% {
-    opacity: 0;
-  }
-  60.67%,
-  94% {
-    opacity: 1;
-  }
-  98.67%,
+@keyframes hf-hand {
   to {
-    opacity: 0;
+    transform: rotate(1turn);
   }
 }
 @keyframes hf-sync-land {
