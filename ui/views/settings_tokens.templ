@@ -1,0 +1,385 @@
+package views
+
+import (
+	"context"
+	"io"
+	"net/url"
+	"strconv"
+	"strings"
+)
+
+// SettingsTokensData is the Tokens section of /settings: the viewer's
+// scoped tokens and the form that makes one
+// (docs/design/2026-12-24-scoped-tokens.md).
+type SettingsTokensData struct {
+	// Rows are the viewer's tokens, live ones first, newest first.
+	Rows []SettingsTokenRow
+	// Repos are the repos ("ns/name") the form offers: those the viewer
+	// can write. None replaces the form with a line saying so.
+	Repos []string
+	// Expiry are the form's lifetimes in days.
+	Expiry []int
+	// Form is the form's values: as sent after a refusal, the defaults
+	// otherwise.
+	Form SettingsTokenForm
+	// Error is why the last create was refused, "" when it was not.
+	Error string
+	// Created is the token just made, set only on the answer to its
+	// create: only its hash is kept, so this is the one time it shows.
+	Created *SettingsTokenCreated
+	// RevokeFailed is the id of the token whose revoke just failed; that
+	// row shows an inline error.
+	RevokeFailed string
+	// Rail is the section's rail line, re-rendered out of band with every
+	// fragment.
+	Rail SettingsRailItem
+}
+
+// SettingsTokenForm is the create form's values.
+type SettingsTokenForm struct {
+	Repo string
+	// Branches is the branch field as typed.
+	Branches    string
+	Name        string
+	ExpiresDays int
+	// Push is the Access choice "Read and push"; false is "Read".
+	Push bool
+}
+
+// SettingsTokenCreated is a token just made.
+type SettingsTokenCreated struct {
+	ID   string
+	Name string
+	// Token is the plaintext, GS_TOKEN's value.
+	Token string
+	// Server is this server's public URL, GS_SERVER's value; "" leaves
+	// the line off.
+	Server string
+}
+
+// SettingsTokenRow is one scoped token, on /settings or on a repo's
+// settings.
+type SettingsTokenRow struct {
+	ID   string
+	Name string
+	// Repo is the repo it reaches ("ns/name") and RepoURL its page; both
+	// "" when the repo is gone.
+	Repo    string
+	RepoURL string
+	// Maker is the handle of who made it, on the repo page; "" on
+	// /settings, where every row is the viewer's.
+	Maker string
+	// Push is set for a token that can push Branches; one without can
+	// only read.
+	Push     bool
+	Branches []string
+	Created  TimeLabel
+	// Expiry is "expires in 89 days", or "expired Dec 2" once Expired.
+	// ExpiresSoon marks a live token within a week of it.
+	Expiry      TimeLabel
+	Expired     bool
+	ExpiresSoon bool
+	// Used is false for a token never used; LastUsed and IP are its last
+	// use.
+	Used     bool
+	LastUsed TimeLabel
+	IP       string
+}
+
+// RepoSettingsTokens is a repo's Tokens section: every scoped token that
+// reaches it, whoever made it, for the repo's admins.
+type RepoSettingsTokens struct {
+	Rows []SettingsTokenRow
+	// MakeURL is /settings' Tokens section with this repo picked.
+	MakeURL string
+	// Revoked names the token just revoked; Error is why a revoke failed.
+	Revoked string
+	Error   string
+}
+
+// SettingsTokensFragment is the htmx answer to a token create or revoke:
+// the section (swapped in place of #tokens) plus its rail entry out of
+// band. No <script>: the Copy buttons are shell.js's data-copy-from, and
+// the revoke confirm is settings.js's.
+templ SettingsTokensFragment(d SettingsTokensData) {
+	@settingsTokensSection(d)
+	@SettingsRailEntry(d.Rail, false, true)
+}
+
+// settingsTokensSection is the Tokens section: the token just made (once),
+// the create form, and the viewer's tokens with Revoke behind an inline
+// confirm.
+templ settingsTokensSection(d SettingsTokensData) {
+	@settingsSection("tokens") {
+		@settingsSectionHead("tokens", "Tokens") {
+			A token acts as you in one repository: it can read it, and push only the branches it names, never the base branch. Set it as{ " " }
+			@settingsMono("GS_TOKEN")
+			{ " " }in a CI job or script.
+		}
+		if d.Created != nil {
+			@settingsTokenCreated(d.Created)
+		}
+		if len(d.Repos) == 0 {
+			<p class="m-0 text-[13px] text-console-ink-65" data-token-no-repos>You can't push to any repository yet, so there is none to make a token for.</p>
+		} else {
+			@settingsTokenForm(d)
+		}
+		@settingsCard() {
+			if len(d.Rows) == 0 {
+				<p class="m-0 px-[18px] py-9 text-center text-[14px] text-console-ink-65" data-tokens-empty>No tokens yet.</p>
+			}
+			for _, row := range d.Rows {
+				@settingsTokenRow(row, "/settings/tokens/"+url.PathEscape(row.ID)+"/revoke", "#tokens", d.RevokeFailed == row.ID)
+			}
+		}
+	}
+}
+
+// settingsTokenForm makes a token. Branch patterns give it push; with none
+// it can only read.
+templ settingsTokenForm(d SettingsTokensData) {
+	<form
+		method="post"
+		action="/settings/tokens"
+		hx-post="/settings/tokens"
+		hx-target="#tokens"
+		hx-swap="outerHTML"
+		class="group/token m-0 flex flex-col gap-3 rounded border border-console-line-strong bg-console-bg-1 px-[18px] py-3.5 max-console:px-3.5"
+		data-token-form
+	>
+		<div class="grid grid-cols-2 gap-3 max-console:grid-cols-1">
+			<div class="flex min-w-0 flex-col gap-1.5">
+				<label for="token-name" class="text-[13px] text-console-ink-80">Name</label>
+				<input id="token-name" name="name" type="text" required maxlength="100" autocomplete="off" spellcheck="false" placeholder="dotfiles-sync" value={ d.Form.Name } class={ setInputClass() }/>
+			</div>
+			<div class="flex min-w-0 flex-col gap-1.5">
+				<label for="token-repo" class="text-[13px] text-console-ink-80">Repository</label>
+				<select id="token-repo" name="repo" required class={ settingsSelectClass() + " h-8 w-full" }>
+					for _, repo := range d.Repos {
+						<option value={ repo } selected?={ repo == d.Form.Repo }>{ repo }</option>
+					}
+				</select>
+			</div>
+			<div class="flex min-w-0 flex-col gap-1.5">
+				<span id="token-access-label" class="text-[13px] text-console-ink-80">Access</span>
+				<div role="radiogroup" aria-labelledby="token-access-label" class={ settingsSegmentClass + " self-start" }>
+					@settingsTokenAccessChoice("token-access-read", "read", "Read", !d.Form.Push)
+					@settingsTokenAccessChoice("token-access-push", "push", "Read and push", d.Form.Push)
+				</div>
+			</div>
+			<div class="flex min-w-0 flex-col gap-1.5">
+				<label for="token-expires" class="text-[13px] text-console-ink-80">Expires after</label>
+				<select id="token-expires" name="expires" class={ settingsSelectClass() + " h-8 w-full" }>
+					for _, days := range d.Expiry {
+						<option value={ strconv.Itoa(days) } selected?={ days == d.Form.ExpiresDays }>{ strconv.Itoa(days) } days</option>
+					}
+				</select>
+			</div>
+			<div class="col-span-2 flex min-w-0 flex-col gap-1.5 group-has-[#token-access-read:checked]/token:hidden max-console:col-span-1" data-token-branches-field>
+				<label for="token-branches" class="text-[13px] text-console-ink-80">Branches it may push</label>
+				<input id="token-branches" name="branches" type="text" autocomplete="off" spellcheck="false" placeholder="sync-upstream agent/*" value={ d.Form.Branches } class={ setInputClass() }/>
+			</div>
+		</div>
+		if d.Error != "" {
+			<span class={ settingsFieldErrorClass() } role="alert" data-token-error>
+				@settingsAlertIcon()
+				{ d.Error }
+			</span>
+		}
+		<div>
+			<button type="submit" class={ setBtnClass("primary", false) } data-token-create>Make token</button>
+		</div>
+	</form>
+}
+
+// settingsTokenAccessChoice is one segment of the Access control: a radio
+// in the look of the settings Theme segments, as the admin server page's
+// Owner control draws them.
+templ settingsTokenAccessChoice(id, value, label string, checked bool) {
+	<label for={ id } class="flex h-7 cursor-pointer items-center rounded-[2px] px-3 font-console-mono text-[11px] text-console-ink-50 hover:text-console-ink-80 has-[:checked]:bg-console-bg-3 has-[:checked]:text-console-ink-95 has-[:focus-visible]:outline has-[:focus-visible]:outline-1 has-[:focus-visible]:outline-console-blue">
+		<input id={ id } class="sr-only" type="radio" name="access" value={ value } checked?={ checked }/>
+		{ label }
+	</label>
+}
+
+// settingsTokenCreated shows a token just made, once, as the two variables
+// a CI job sets, each with its own Copy.
+templ settingsTokenCreated(c *SettingsTokenCreated) {
+	<div class={ setCalloutClass(ToneBlue) + " flex-col" } data-token-created={ c.ID }>
+		<span>Token <span class="font-console-mono text-console-ink-95">{ c.Name }</span> created. Copy it now; it is shown only once.</span>
+		<div class="ph-no-capture grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
+			@settingsTokenEnvLine("token-plain", "GS_TOKEN", c.Token)
+			if c.Server != "" {
+				@settingsTokenEnvLine("token-server", "GS_SERVER", c.Server)
+			}
+		</div>
+	</div>
+}
+
+// settingsTokenEnvLine is one variable: its name, its value in a read-only
+// field, and Copy, which copies the value.
+templ settingsTokenEnvLine(id, name, value string) {
+	<label for={ id } class="font-console-mono text-[11.5px] text-console-ink-65">{ name }</label>
+	<input id={ id } readonly value={ value } class={ setInputClass() }/>
+	<button type="button" class={ setCopyBtnClass() } data-copy-from={ "#" + id } aria-label={ "Copy " + name }>Copy</button>
+}
+
+// settingsTokenRow is one token, with its confirm strip hidden behind it.
+// revokeURL is the confirm's post; target is the element its answer
+// replaces, "" when the answer is a redirect (the repo page).
+templ settingsTokenRow(row SettingsTokenRow, revokeURL, target string, failed bool) {
+	<div class="border-t border-console-line first:border-t-0" data-token-row={ row.ID } data-settings-confirm-scope>
+		<div class="flex items-center gap-3.5 px-[18px] py-3.5 max-console:items-start max-console:px-3.5" data-settings-confirm-base>
+			@settingsTokenIcon(false)
+			<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
+				<span class="flex min-w-0 flex-wrap items-center gap-2">
+					<span class="truncate font-console-mono text-[13px] text-console-ink-95">{ row.Name }</span>
+					if row.Push {
+						<span class={ setTagClass(ToneGray) } data-token-scope="push">push</span>
+					} else {
+						<span class={ setTagClass(ToneGray) } data-token-scope="read">read only</span>
+					}
+					if row.Expired {
+						<span class={ setTagClass(ToneRed) } data-token-expired>expired</span>
+					}
+				</span>
+				<span class="flex min-w-0 flex-wrap items-center gap-x-[7px] gap-y-0.5 text-[12.5px] text-console-ink-65">
+					if row.Maker != "" {
+						<span>by <a href={ templ.SafeURL("/" + url.PathEscape(row.Maker)) } class="font-console-mono text-[12px] text-console-blue hover:underline" data-token-maker={ row.Maker }>{ "@" + row.Maker }</a></span>
+					} else if row.Repo != "" {
+						<a href={ templ.SafeURL(row.RepoURL) } class="font-console-mono text-[12px] text-console-blue hover:underline" data-token-repo={ row.Repo }>{ row.Repo }</a>
+					} else {
+						<span class="italic">repository removed</span>
+					}
+					if len(row.Branches) > 0 {
+						<span class="text-console-ink-38" aria-hidden="true">·</span>
+						<span class="min-w-0" data-token-branches={ strings.Join(row.Branches, " ") }>branches{ " " }@tokenBranchList(row.Branches)</span>
+					}
+				</span>
+				<span class="flex flex-wrap items-center gap-x-[7px] gap-y-0.5 text-[12.5px] text-console-ink-65">
+					if row.Used {
+						<span title={ row.LastUsed.Title }>Last used { row.LastUsed.Text }</span>
+						if row.IP != "" {
+							<span class="text-console-ink-38" aria-hidden="true">·</span>
+							<span class="font-console-mono text-[11.5px]">{ row.IP }</span>
+						}
+					} else {
+						<span data-token-never-used>Never used</span>
+					}
+					<span class="text-console-ink-38" aria-hidden="true">·</span>
+					<span title={ row.Created.Title }>made { row.Created.Text }</span>
+					<span class="text-console-ink-38" aria-hidden="true">·</span>
+					<span title={ row.Expiry.Title } class={ templ.KV("text-console-amber", row.ExpiresSoon), templ.KV("text-console-del", row.Expired) }>{ row.Expiry.Text }</span>
+				</span>
+				<span class={ settingsFieldErrorClass() } role="alert" data-settings-confirm-error hidden?={ !failed }>
+					@settingsAlertIcon()
+					Couldn't revoke this token. Try again.
+				</span>
+			</div>
+			<button type="button" class={ setBtnClass("danger", true) } aria-label={ tokenRevokeVerb(row) + " " + row.Name } data-settings-confirm-open>{ tokenRevokeVerb(row) }</button>
+		</div>
+		<div class="flex items-center gap-3.5 bg-console-del/5 px-[18px] py-3.5 max-console:flex-wrap max-console:px-3.5" data-settings-confirm hidden>
+			@settingsTokenIcon(true)
+			<div class="flex min-w-0 flex-1 flex-col gap-[3px]">
+				<span class="text-[13.5px] text-console-ink-95">{ tokenRevokeVerb(row) } <span class="font-console-mono">{ row.Name }</span>?</span>
+				if row.Expired {
+					<span class="text-[12.5px] text-console-ink-65">It no longer works; this takes it off the list.</span>
+				} else if row.Maker != "" {
+					<span class="text-[12.5px] text-console-ink-65">Anything using it is refused from its next request. <span class="font-console-mono">{ "@" + row.Maker }</span> can make another.</span>
+				} else {
+					<span class="text-[12.5px] text-console-ink-65">Anything using it is refused from its next request.</span>
+				}
+			</div>
+			<button type="button" class={ setBtnClass("neutral", true) } data-settings-confirm-cancel>Cancel</button>
+			<form
+				class="m-0"
+				method="post"
+				action={ templ.URL(revokeURL) }
+				hx-post={ revokeURL }
+				if target != "" {
+					hx-target={ target }
+					hx-swap="outerHTML"
+				}
+			>
+				<button type="submit" class={ setBtnClass("danger-solid", true) } data-revoke-token={ row.ID }>{ tokenRevokeVerb(row) } token</button>
+			</form>
+		</div>
+	</div>
+}
+
+// tokenRevokeVerb is the row's action: an expired token no longer works,
+// so it is deleted rather than revoked.
+func tokenRevokeVerb(row SettingsTokenRow) string {
+	if row.Expired {
+		return "Delete"
+	}
+	return "Revoke"
+}
+
+// settingsTokenIcon is the key glyph in its square; danger tints it for the
+// confirm strip.
+templ settingsTokenIcon(danger bool) {
+	<span
+		class={ "inline-flex size-8 flex-none items-center justify-center rounded-[3px] border bg-console-bg-0",
+			templ.KV("border-console-line-strong text-console-ink-65", !danger),
+			templ.KV("border-console-del/35 text-console-del", danger) }
+		aria-hidden="true"
+	>
+		<svg class="size-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+			<circle cx="5" cy="11" r="3"></circle>
+			<path d="M7.2 8.8 13.5 2.5M11 5l1.5 1.5M9.5 6.5 11 8"></path>
+		</svg>
+	</span>
+}
+
+// repoTokensSection is a repo's Tokens section, for its admins: every
+// token that reaches the repo, with who made it and Revoke.
+templ repoTokensSection(d RepoSettingsData) {
+	@settingsSection("tokens") {
+		@settingsSectionHead("tokens", "Tokens") {
+			Scoped tokens that reach this repository, whoever made them.{ " " }
+			<a href={ templ.SafeURL(d.Tokens.MakeURL) } class="text-console-blue hover:underline" data-repo-token-make>Make a token</a>
+		}
+		if d.Tokens.Revoked != "" {
+			<div class={ setCalloutClass(ToneBlue) + " items-center max-console:flex-wrap" } role="status" data-repo-token-revoked>
+				@icoCheck("size-3.5 flex-none text-console-blue")
+				<span class="min-w-0 flex-1">Revoked <span class="font-console-mono">{ d.Tokens.Revoked }</span>.</span>
+			</div>
+		}
+		if d.Tokens.Error != "" {
+			<div class={ setCalloutClass(ToneRed) + " items-center max-console:flex-wrap" } role="alert" data-repo-token-error>
+				<span class="text-console-del">
+					@settingsAlertIcon()
+				</span>
+				<span class="min-w-0 flex-1">{ d.Tokens.Error }</span>
+			</div>
+		}
+		@settingsCard() {
+			if len(d.Tokens.Rows) == 0 {
+				<p class="m-0 px-[18px] py-[26px] text-center text-[13.5px] text-console-ink-65" data-repo-tokens-empty>No tokens reach this repository.</p>
+			}
+			for _, row := range d.Tokens.Rows {
+				@settingsTokenRow(row, repoSettingsHref(d.Namespace, d.Name)+"/tokens/"+url.PathEscape(row.ID)+"/revoke", "", false)
+			}
+		}
+	}
+}
+
+// tokenBranchList is "a, b" with each pattern in mono, kept whole where it
+// fits so a narrow row wraps between patterns, not inside one. Written by
+// hand rather than as a templ loop so no whitespace lands before a comma.
+func tokenBranchList(branches []string) templ.Component {
+	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
+		var b strings.Builder
+		for i, g := range branches {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString(`<span class="break-words font-console-mono text-[12px] text-console-ink-80">`)
+			b.WriteString(templ.EscapeString(g))
+			b.WriteString(`</span>`)
+		}
+		_, err := io.WriteString(w, b.String())
+		return err
+	})
+}

@@ -88,6 +88,7 @@ type SettingsPageData struct {
 	Profile  SettingsProfileData
 	Queue    SettingsQueueData
 	Devices  SettingsDevicesData
+	Tokens   SettingsTokensData
 	Invites  SettingsInvitesData
 	Billing  SettingsBillingData
 	Feedback SettingsFeedbackData

@@ -275,6 +275,11 @@ type Options struct {
 	// settings page's Blocked section.
 	Moderation RepoModeration
 
+	// ScopedTokens makes, lists and revokes scoped tokens: /settings'
+	// Tokens section and a repo's settings' Tokens section. Wired from
+	// httpapi.Server. Optional: nil hides both.
+	ScopedTokens ScopedTokens
+
 	// Vouch reads and edits a repo's trust list: the review page's vouch
 	// strip and the settings page's Vouch section. Wired from
 	// httpapi.Server. Optional: nil hides both.

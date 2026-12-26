@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"time"
 
@@ -33,8 +34,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 // Account or the billing section shows, ?sign_in_err= the Sign-in methods
 // section's, ?remove= the sign-in method whose removal confirm opens
 // (with its device box ticked for ?devices=1), ?commit_err= the Commit
-// identity section's, and ?commit_name= and ?commit_email= that section's
-// form as sent before a re-authentication.
+// identity section's, ?commit_name= and ?commit_email= that section's
+// form as sent before a re-authentication, and ?token_repo= the repo the
+// Tokens form starts on.
 //
 // A section whose data cannot be read is left off the page (and the rail)
 // rather than shown half-empty; the failure is logged.
@@ -74,6 +76,15 @@ func (s *Server) settingsPageData(ctx context.Context, user *users.User, csrf st
 		d.Rail = append(d.Rail, p.Rail)
 	}
 	d.Rail = append(d.Rail, d.Queue.Rail, d.Devices.Rail)
+	if tk, ok := s.settingsTokensData(ctx, user, now); ok {
+		// ?token_repo= picks the form's repo: the repo settings page's
+		// Make a token link.
+		if repo := q.Get("token_repo"); slices.Contains(tk.Repos, repo) {
+			tk.Form.Repo = repo
+		}
+		d.Tokens = tk
+		d.Rail = append(d.Rail, tk.Rail)
+	}
 	if s.opts.Invites != nil {
 		inv, err := s.settingsInvitesData(ctx, user, now)
 		if err != nil {

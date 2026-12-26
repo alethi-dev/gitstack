@@ -38,6 +38,9 @@ templ SettingsPage(d SettingsPageData, csrf string) {
 			if d.has("devices") {
 				@settingsDevicesSection(d.Devices)
 			}
+			if d.has("tokens") {
+				@settingsTokensSection(d.Tokens)
+			}
 			if d.has("invites") {
 				@settingsInvitesSection(d.Invites)
 			}
@@ -514,6 +517,16 @@ func setCalloutClass(tone SettingsTone) string {
 	default:
 		return base + "border-console-blue/40 bg-console-blue/[0.08]"
 	}
+}
+
+// setCopyBtnClass is a Copy button for shell.js's data-copy-from (the
+// one-time invite link and token). The copied and copy-failed states are
+// pure CSS off the data-copy-state attribute, which shell.js sets. The full
+// state class literals must live here: Tailwind's source scan covers
+// *.templ, not ui/static/*.js, so classes assembled in the script would
+// never be emitted.
+func setCopyBtnClass() string {
+	return setBtnClass("neutral", false) + " data-[copy-state=copied]:border-console-add/50 data-[copy-state=copied]:text-console-add data-[copy-state=copied]:hover:text-console-add data-[copy-state=failed]:border-console-del/60 data-[copy-state=failed]:text-console-del data-[copy-state=failed]:hover:text-console-del"
 }
 
 // setRowClass is one label/control row inside a settingsCard.

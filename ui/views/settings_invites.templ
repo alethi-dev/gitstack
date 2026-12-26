@@ -203,16 +203,7 @@ templ settingsInviteCreated(d SettingsInvitesData) {
 		</span>
 		<div class="ph-no-capture flex w-full gap-2">
 			<input id="invite-link" readonly value={ d.CreatedLink } aria-label="Invite link" class={ setInputClass() + " flex-1" }/>
-			// The copied / copy-failed states are pure CSS off the
-			// data-copy-state attribute, which shell.js sets on success or
-			// failure. The full state class literals must live
-			// HERE: Tailwind's source scan covers *.templ, not ui/static/*.js,
-			// so classes assembled in the script would never be emitted.
-			<button
-				type="button"
-				class={ setBtnClass("neutral", false) + " data-[copy-state=copied]:border-console-add/50 data-[copy-state=copied]:text-console-add data-[copy-state=copied]:hover:text-console-add data-[copy-state=failed]:border-console-del/60 data-[copy-state=failed]:text-console-del data-[copy-state=failed]:hover:text-console-del" }
-				data-copy-from="#invite-link"
-			>Copy</button>
+			<button type="button" class={ setCopyBtnClass() } data-copy-from="#invite-link">Copy</button>
 		</div>
 	</div>
 }

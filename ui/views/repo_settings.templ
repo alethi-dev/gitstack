@@ -83,6 +83,9 @@ type RepoSettingsData struct {
 	// Issues is the Issues section, for a viewer who manages access on a
 	// server that keeps issues; nil otherwise.
 	Issues *RepoSettingsIssues
+	// Tokens is the Tokens section, for a viewer who manages access on a
+	// server with scoped tokens; nil otherwise.
+	Tokens *RepoSettingsTokens
 	// Rail lists the sections in page order with their status lines.
 	Rail []SettingsRailItem
 }
@@ -140,6 +143,9 @@ templ RepoSettings(d RepoSettingsData, csrf string) {
 			}
 			if d.CanManageAccess {
 				@repoAccessSection(d)
+			}
+			if d.Tokens != nil {
+				@repoTokensSection(d)
 			}
 			if d.Blocks != nil {
 				@repoBlockedSection(d)

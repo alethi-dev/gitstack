@@ -171,7 +171,7 @@ func (s *Server) repoSettingsData(ctx context.Context, effective *registry.Repo,
 	// An outcome routed to another section is not the Access section's to
 	// show.
 	errCode := q.Get("err")
-	if q.Get("section") == blockedSection || q.Get("section") == githubSection || q.Get("section") == vouchSection || q.Get("section") == profileSection {
+	if q.Get("section") == blockedSection || q.Get("section") == githubSection || q.Get("section") == vouchSection || q.Get("section") == profileSection || q.Get("section") == tokensSection {
 		errCode = ""
 	}
 	switch {
@@ -189,10 +189,13 @@ func (s *Server) repoSettingsData(ctx context.Context, effective *registry.Repo,
 	default:
 		data.AddError = repoSettingsErrMessage(errCode)
 	}
-	if q.Get("section") != blockedSection && q.Get("section") != githubSection && q.Get("section") != vouchSection && q.Get("section") != profileSection {
+	if q.Get("section") != blockedSection && q.Get("section") != githubSection && q.Get("section") != vouchSection && q.Get("section") != profileSection && q.Get("section") != tokensSection {
 		data.Notice = accessNotice(data.Collaborators, q.Get("granted"), q.Get("removed"))
 	}
 	data.Rail = []views.SettingsRailItem{repoProfileRailItem(data.Profile), accessRailItem(data)}
+	if s.fillRepoTokens(ctx, &data, effective, q); data.Tokens != nil {
+		data.Rail = append(data.Rail, repoTokensRailItem(data.Tokens))
+	}
 	if s.fillRepoBlocked(ctx, &data, effective, q); data.Blocks != nil {
 		data.Rail = append(data.Rail, blockedRailItem(data.Blocks))
 	}

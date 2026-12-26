@@ -720,6 +720,7 @@ func run(ctx context.Context) (Output, error) {
 		ReviewAggregate:         srv.LiveReviewAggregate,
 		ScriptChecks:            srv.ScriptCheckReader,
 		Moderation:              uiModeration{srv},
+		ScopedTokens:            uiScopedTokens{srv},
 		Vouch:                   uiVouch{srv},
 		ContributedRepos:        contributedRepos(rd.LaneRepos),
 		AgreeCLA:                agreeCLA,
