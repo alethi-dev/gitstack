@@ -679,8 +679,8 @@ If you want to see the pattern in a real app, try GitStack. It replaces one
 big pull request with a stack of small reviews that land in order, so each
 review is small enough to read carefully, whether an agent or a person wrote
 the code. A repository you
-import from GitHub stays connected as a mirror, so issues, comments, and CI
-checks flow both ways. The [getting started guide](/docs/getting-started) walks you from
-installation to your first landed stack.
+import from GitHub stays connected as a mirror. Issues and comments flow both
+ways, and CI results come in from GitHub. The [getting started guide](/docs/getting-started)
+walks you from installation to your first landed stack.
 
 Cheers!

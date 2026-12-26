@@ -1269,7 +1269,7 @@ templ homePricing(p HomePricing) {
 							A pull request covers every commit on a branch, so the reviewer has to read all of it at once. A GitStack review covers one small slice of a branch, and a branch holds a stack of them that reviewers read and approve one at a time. When you fix a lower review, GitStack rebases the reviews above it, and they keep their approvals if only their base moved.
 						}
 						@homeFAQItem("Do I have to leave GitHub?") {
-							You don't have to leave GitHub, because GitStack keeps a linked repo in sync with it. GitStack holds the main copy and the GitHub repo stays connected as a mirror, so issues, comments and CI checks move in both directions.
+							You don't have to leave GitHub, because GitStack keeps a linked repo in sync with it. GitStack holds the main copy and the GitHub repo stays connected as a mirror. Issues and comments move in both directions, and CI results come in from GitHub.
 						}
 						@homeFAQItem("Can my teammates keep using GitHub?") {
 							Teammates who haven't switched can still open pull requests on GitHub, and GitStack shows those as reviews. Your comments, merges and closes post back to GitHub under your account.
