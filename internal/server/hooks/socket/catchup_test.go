@@ -325,6 +325,60 @@ func TestConcurrentCatchUpsRecordOnce(t *testing.T) {
 	}
 }
 
+// A tall stack's rows are classified side by side; its patchsets still come
+// out in the manifest's order, each with its own kind, and each pinned.
+func TestCatchUpOfATallStackKeepsItsOrder(t *testing.T) {
+	s := newCatchUpStack(t)
+	const n = 3 * classifyParallelism
+	stack := func(content string) (tip string, rows []string) {
+		for i := range n {
+			tip = s.tr.commit(fmt.Sprintf("f%d.txt", i), fmt.Sprintf("%s %d", content, i))
+			rows = append(rows, fmt.Sprintf("R%d", i+1), tip)
+		}
+		return tip, rows
+	}
+	wantLines := func(cu *CatchUp, num int, kind string) {
+		t.Helper()
+		var got, want []string
+		for line := range strings.Lines(cu.Result.Stdout) {
+			if f := strings.Fields(line); len(f) > 4 && f[1] == "gs-patchset" {
+				got = append(got, strings.Join(f[2:5], " "))
+			}
+		}
+		for i := range n {
+			want = append(want, fmt.Sprintf("R%d %d %s", i+1, num, kind))
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("patchset lines %q, want %q", got, want)
+		}
+	}
+	wantPins := func(num int, rows []string) {
+		t.Helper()
+		for i := 0; i < len(rows); i += 2 {
+			ref := fmt.Sprintf("refs/gitstack/reviews/%s/patchsets/%d", rows[i], num)
+			if got, err := readRefTip(context.Background(), s.tr.bare, ref); err != nil || got != rows[i+1] {
+				t.Errorf("%s = %q (%v), want %s", ref, got, err, rows[i+1])
+			}
+		}
+	}
+
+	tip1, rows1 := stack("first")
+	blob1 := s.manifest(t, tip1, nil, rows1...)
+	s.tr.pushBranch("feature", "refs/heads/feature")
+	applyUpdateRefs(t, s.tr.bare, []Update{manifestUpdate(zeroSHA, blob1)})
+	wantLines(s.catchUp(t), 1, store.PatchsetKindInitial)
+	wantPins(1, rows1)
+
+	// Every review rewritten with other content, on the same base.
+	s.tr.git("reset", "--hard", s.b)
+	tip2, rows2 := stack("second")
+	blob2 := s.manifest(t, tip2, nil, rows2...)
+	s.tr.pushBranch("feature", "refs/heads/feature")
+	applyUpdateRefs(t, s.tr.bare, []Update{manifestUpdate(blob1, blob2)})
+	wantLines(s.catchUp(t), 2, store.PatchsetKindForcePush)
+	wantPins(2, rows2)
+}
+
 // The compare and set holds at its narrowest: a catch-up that read the
 // recorded manifest, classified and wrote its pins, and then lost the race
 // to another catch-up, writes nothing and reports nothing recorded.

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
@@ -246,6 +248,38 @@ func SetCatchUpFault(f func(branch string) error) (restore func()) {
 	return func() { catchUpFault = prev }
 }
 
+// classifyParallelism caps the rows one catch-up classifies at once. Each
+// runs one git process at a time, and a restack of a tall stack must not
+// take every core of a server that serves other pushes.
+const classifyParallelism = 4
+
+// classifyRows is the patchsets mNew owes against the recorded mOld, in
+// manifest order. The rows are independent (each reads git and its own
+// review's record, and writes nothing), so they are classified side by
+// side.
+func classifyRows(ctx context.Context, h *store.Handle, bare string, mOld, mNew *manifest.Manifest, baseBranch string) ([]*plannedPatchset, error) {
+	oracle := newGitTreeOracle(bare, nil)
+	plans := make([]*plannedPatchset, len(mNew.Reviews))
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(classifyParallelism)
+	for i := range mNew.Reviews {
+		g.Go(func() error {
+			plan, err := classifyRow(gctx, h, bare, nil, mOld, mNew, i, baseBranch, oracle, true)
+			if err != nil || plan == nil {
+				return err
+			}
+			plan.num, _ = nextPatchsetNum(plan.stored)
+			plan.clearNeedsRebase = needsRebaseCleared(gctx, bare, plan.stored, plan.newRow.TipSHA)
+			plans[i] = plan
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(plans, func(p *plannedPatchset) bool { return p == nil }), nil
+}
+
 // pinsOf is the pin of each patchset in plans.
 func pinsOf(plans []*plannedPatchset) []store.PatchsetPin {
 	pins := make([]store.PatchsetPin, len(plans))
@@ -308,19 +342,9 @@ func catchUp(ctx context.Context, h *store.Handle, bare, branch, repoDefault, re
 		repoDefault = "main"
 	}
 	baseBranch := recordedStackBase(ctx, h, bare, branch, mNew, repoDefault)
-	oracle := newGitTreeOracle(bare, nil)
-	var plans []*plannedPatchset
-	for i := range mNew.Reviews {
-		plan, err := classifyRow(ctx, h, bare, nil, &mOld, mNew, i, baseBranch, oracle, true)
-		if err != nil {
-			return nil, err
-		}
-		if plan == nil {
-			continue
-		}
-		plan.num, _ = nextPatchsetNum(plan.stored)
-		plan.clearNeedsRebase = needsRebaseCleared(ctx, bare, plan.stored, plan.newRow.TipSHA)
-		plans = append(plans, plan)
+	plans, err := classifyRows(ctx, h, bare, &mOld, mNew, baseBranch)
+	if err != nil {
+		return nil, err
 	}
 	// The pins, before the transaction (no git inside it). A pin whose
 	// unit of work then fails points at a commit the repo has, under a
