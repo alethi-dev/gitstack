@@ -874,8 +874,10 @@ func withdrawLGTMs(ctx context.Context, w store.Writer, reviewID string) error {
 
 // threadOp is emitThreadOp inside a unit of work, reading and writing
 // through w. An agent's push (agent) writes it as client_kind "agent", as
-// ops.ApplyServerOverrides stamps an agent token's ops.
-func threadOp(ctx context.Context, w store.Writer, pusherULID string, agent bool, opKind, commentID string) error {
+// ops.ApplyServerOverrides stamps an agent token's ops. The comment must be
+// on one of reviews, the reviews of the pushed stack: a push acts on its
+// own stack's threads, never on another review of the repo.
+func threadOp(ctx context.Context, w store.Writer, pusherULID string, agent bool, opKind, commentID string, reviews map[string]bool) error {
 	reviewID, err := w.CommentReview(ctx, commentID)
 	if err == nil {
 		_, err = projection.LookupCommentByID(ctx, w, reviewID, commentID)
@@ -885,6 +887,9 @@ func threadOp(ctx context.Context, w store.Writer, pusherULID string, agent bool
 	}
 	if err != nil {
 		return err
+	}
+	if !reviews[reviewID] {
+		return fmt.Errorf("comment %q is not on a review in this stack; resolve it from its own review", commentID)
 	}
 	if err := store.CheckOpAuthor(reviewID, pusherULID); err != nil {
 		return err

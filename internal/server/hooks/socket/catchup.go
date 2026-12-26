@@ -442,9 +442,16 @@ func catchUp(ctx context.Context, h *store.Handle, bare, branch, repoDefault, re
 				return err
 			}
 		}
+		// A push resolves threads of its own stack only: the reviews its
+		// manifest lists. A thread elsewhere in the repo is reported as a
+		// failed resolve, and left as it is.
+		stack := make(map[string]bool, len(mNew.Reviews))
+		for _, row := range mNew.Reviews {
+			stack[row.ReviewID] = true
+		}
 		for _, cid := range mNew.Resolves {
 			res.Stdout += resolveLine(ctx, cid, pusher, func() error {
-				return threadOp(ctx, w, pusher, pusherAgent, "thread_resolved", cid)
+				return threadOp(ctx, w, pusher, pusherAgent, "thread_resolved", cid, stack)
 			})
 		}
 		return w.SetPushOutput(ctx, branch, blob, res.Stdout)
