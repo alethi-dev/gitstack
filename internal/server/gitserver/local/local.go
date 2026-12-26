@@ -65,8 +65,13 @@ func (s *Server) path(repo gitserver.RepoID) (string, error) {
 
 // openBare opens the bare repo at p for reading its objects and refs.
 func openBare(p string) (*gogit.Repository, error) {
+	return openBareWith(p, cache.NewObjectLRUDefault())
+}
+
+// openBareWith is openBare with the cache the repo keeps its objects in.
+func openBareWith(p string, objects cache.Object) (*gogit.Repository, error) {
 	fs := settledFS{osfs.New(p)}
-	r, err := gogit.Open(filesystem.NewStorage(fs, cache.NewObjectLRUDefault()), nil)
+	r, err := gogit.Open(filesystem.NewStorage(fs, objects), nil)
 	if errors.Is(err, gogit.ErrRepositoryNotExists) {
 		return nil, gitserver.ErrRepoNotFound
 	}

@@ -246,12 +246,36 @@ func (s *Server) OpenBlob(ctx context.Context, req gitserver.BlobRequest) (gitse
 	return info, viewReader{ReadCloser: rd, v: v}, nil
 }
 
-// openBlob opens req's blob in the bare repo at bare.
+// openBlob opens req's blob in the bare repo at bare. The reader gives the
+// open repo back when it is closed.
 func openBlob(bare string, req gitserver.BlobRequest) (gitserver.BlobInfo, io.ReadCloser, error) {
-	r, err := openBare(bare)
+	r, err := borrowRepo(bare)
 	if err != nil {
 		return gitserver.BlobInfo{}, nil, err
 	}
+	info, rd, err := openBlobIn(r.Repository, req)
+	if err != nil {
+		return gitserver.BlobInfo{}, nil, err
+	}
+	return info, &repoReader{ReadCloser: rd, r: r}, nil
+}
+
+// repoReader is a blob read through a borrowed repo.
+type repoReader struct {
+	io.ReadCloser
+	r *openRepo
+}
+
+func (rd *repoReader) Close() error {
+	err := rd.ReadCloser.Close()
+	if rd.r != nil && err == nil {
+		rd.r.giveBack()
+	}
+	rd.r = nil // a second Close must not give it to two readers
+	return err
+}
+
+func openBlobIn(r *gogit.Repository, req gitserver.BlobRequest) (gitserver.BlobInfo, io.ReadCloser, error) {
 	entry, err := blobEntry(r, req)
 	if err != nil {
 		return gitserver.BlobInfo{}, nil, err

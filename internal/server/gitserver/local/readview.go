@@ -94,15 +94,20 @@ func readBare[T any](ctx context.Context, s *Server, repo gitserver.RepoID, fn f
 	return out, err
 }
 
-// readGit is readBare with the repo opened for go-git's object reads.
+// readGit is readBare with the repo opened for go-git's object reads. fn's
+// result must not read through r once fn returned: r is the next read's.
 func readGit[T any](ctx context.Context, s *Server, repo gitserver.RepoID, fn func(r *gogit.Repository, bare string) (T, error)) (T, error) {
 	return readBare(ctx, s, repo, func(bare string) (T, error) {
-		r, err := openBare(bare)
+		r, err := borrowRepo(bare)
 		if err != nil {
 			var zero T
 			return zero, err
 		}
-		return fn(r, bare)
+		out, err := fn(r.Repository, bare)
+		if err == nil {
+			r.giveBack()
+		}
+		return out, err
 	})
 }
 
