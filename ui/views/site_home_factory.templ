@@ -76,11 +76,6 @@ templ hfDefs() {
 					}
 				</g>
 			}
-			<linearGradient id="hf-scan" x1="0" y1="0" x2="1" y2="0">
-				<stop offset="0" stop-color="#e0f2fe" stop-opacity="0"></stop>
-				<stop offset=".5" stop-color="#e0f2fe" stop-opacity=".75"></stop>
-				<stop offset="1" stop-color="#e0f2fe" stop-opacity="0"></stop>
-			</linearGradient>
 			<linearGradient id="hf-beam" x1="0" y1="0" x2="0" y2="1">
 				<stop class="hf-beam-stop" offset="0" stop-opacity=".5"></stop>
 				<stop class="hf-beam-stop" offset="1" stop-opacity=".1"></stop>
@@ -89,11 +84,6 @@ templ hfDefs() {
 				<stop class="hf-glow-stop" offset="0"></stop>
 				<stop class="hf-glow-stop" offset="1" stop-opacity="0"></stop>
 			</radialGradient>
-			<clipPath id="hf-plate-clip">
-				<path d={ hfPlateSlab("b").top() }></path>
-				<path d={ hfPlateSlab("b").wall() }></path>
-				<path d={ hfPlateSlab("b").top() } transform={ hfPlateSlab("b").foot() }></path>
-			</clipPath>
 			<pattern id="hf-tiles" x="0" y="0" width={ hfRound(hfTilePitch) } height={ hfRound(hfTilePitch) } patternUnits="userSpaceOnUse">
 				<rect class="hf-tile" x={ hfRound((hfTilePitch - hfTileSize) / 2) } y={ hfRound((hfTilePitch - hfTileSize) / 2) } width={ hfRound(hfTileSize) } height={ hfRound(hfTileSize) } rx="1.7"></rect>
 			</pattern>
@@ -208,9 +198,13 @@ templ hfPlateShape(p hfPlate) {
 				@hfUse("hf-plate-g")
 			</g>
 		}
-		<g class="hf-code">
-			@hfUse(hfCodeID(p.I, p.Name != ""))
-		</g>
+		if p.Read != nil {
+			@hfReading(p.Read)
+		} else {
+			<g class="hf-code">
+				@hfUse(hfCodeID(p.I, p.Name != ""))
+			</g>
+		}
 		if p.Name != "" {
 			<text class="hf-name" transform={ hfLeftSide } x="30" y="27">{ p.Name }</text>
 		}
@@ -225,13 +219,34 @@ templ hfPlateShape(p hfPlate) {
 					<path { p.MarkMove.attrs("hf-mark")... } d="M168 12a5.5 5.5 0 1 0 .01 0M157 31c1-9 21-9 22 0"></path>
 			}
 		</g>
-		if p.Scan {
-			<g { p.ScanMove.attrs("hf-scan")... } clip-path="url(#hf-plate-clip)">
-				<rect class="hf-sweep" x="-45" y="-130" width="90" height="300" fill="url(#hf-scan)"></rect>
-			</g>
-		}
 		if p.Wire {
 			<path class="hf-wire" d="M209 19H290"></path>
+		}
+	</g>
+}
+
+// hfReading is a plate's code with an agent reading it.
+templ hfReading(r *hfRead) {
+	@hfReadingSide(hfLeftSide, r.Left, r.Done)
+	@hfReadingSide(hfRightSide, r.Right, r.Done)
+	if r.Found != nil {
+		<g transform={ hfRightSide }>
+			<rect { r.Found.Move.attrs("hf-found")... } x={ num(r.Found.X - 5) } y={ num(r.Found.Y - 4) } width={ num(r.Found.W + 10) } height="14" rx="4"></rect>
+		</g>
+	}
+}
+
+templ hfReadingSide(side string, s hfReadSide, done hfMove) {
+	<g transform={ side }>
+		<g { done.attrs("")... }>
+			for _, m := range s.Marks {
+				<g transform={ fmt.Sprintf("translate(%s %s)", num(m.X-4), num(m.Y-3)) }>
+					<rect { m.Move.attrs("hf-even hf-marker")... } width={ num(m.W + 8) } height="12" rx="3"></rect>
+				</g>
+			}
+		</g>
+		for _, b := range s.Bars {
+			<rect { b.Move.attrs("hf-even hf-read")... } x={ num(b.X) } y={ num(b.Y) } width={ num(b.W) } height="6" rx="3"></rect>
 		}
 	</g>
 }
@@ -251,11 +266,11 @@ templ hfHero() {
 	<header id="top" class="hf-hero">
 		<i class="hf-sky" aria-hidden="true"></i>
 		@hfTop()
-		<div class="hf-shop" data-hf-loop>
+		<div class="hf-shop">
 			@hfLines("hf-track", false, hfHeroLines)
 			@hfLines("hf-now", true, hfHeroLines)
 			@hfLines("hf-fill", true, hfHeroLines)
-			<div class="hf-at hf-fig hf-quiet" { styleAttr(hfOnLine(hfBox{1050, 480, 620}, hfBox{195, 508, 286}, hfStackTop))... }>
+			<div class="hf-at hf-fig hf-quiet" { styleAttr(hfSpot{hfBox{1050, 453.04, 620}, hfBox{195, 495.57, 286}}.at(hfStackTop))... }>
 				@hfStackSVG(hfHeroStack())
 			</div>
 		</div>
@@ -317,7 +332,7 @@ templ hfActions(where string) {
 templ hfProblem() {
 	<section class="hf-problem" aria-label="The problem">
 		@hfMain(hfProblemLines)
-		<div class="hf-at hf-fig" { styleAttr(hfAt(hfBox{835, 70, 430}, hfBox{18, 460, 196}))... } data-hf-scene data-hf-loop>
+		<div class="hf-at hf-fig" { styleAttr(hfPileAt.at(130))... } data-hf-scene data-hf-loop>
 			@hfPile()
 			<p class="hf-reader hf-waiting" { styleAttr("top:" + hfPileWaits)... }>
 				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 12h3.5"></path><path class="hf-hand" d="M12 12V7"></path></svg>
@@ -382,7 +397,7 @@ templ hfRun() {
 			<code>gs issue start I12</code>
 		</div>
 		for k, st := range hfBuildSteps {
-			<div class="hf-at hf-fig" { styleAttr(st.At)... } data-hf-scene>
+			<div class="hf-at hf-fig" { styleAttr(st.At)... } data-hf-scene data-hf-turn={ st.Turn }>
 				@hfStackSVG(st.Stack)
 				<div class="hf-tag" { styleAttr("--top:" + st.LabelTop)... }>
 					<p { st.LabelMove.attrs("")... }><b>R{ strconv.Itoa(k + 1) }</b> { st.Label }</p>
@@ -395,7 +410,7 @@ templ hfRun() {
 			"Hand an agent an issue, and it builds a stack of small reviews. It keeps going while you read the first one.",
 		)
 		// Parallel review.
-		<div class="hf-at hf-fig" { styleAttr(hfOnLine(hfBox{330, 1625, 400}, hfBox{116, o[2] + 590, 196}, hfReviewTop))... } data-hf-scene data-hf-loop>
+		<div class="hf-at hf-fig" { styleAttr(hfReviewAt.at(hfReviewTop))... } data-hf-scene>
 			@hfStackSVG(hfReviewScene.Stack)
 			for _, r := range hfReviewScene.Readers {
 				<p class="hf-reader" { styleAttr("top:" + r.Top)... }>
@@ -406,58 +421,58 @@ templ hfRun() {
 			}
 		</div>
 		@hfText(
-			hfAt(hfBox{860, 1390, 500}, hfBox{20, o[2] + 105, 320}),
+			hfAt(hfBox{860, 1430, 500}, hfBox{20, o[2] + 105, 320}),
 			"Review keeps up with your agents.",
 			"Point a reviewer agent at each review, so each one reads a small change instead of the full diff. A fix to R2 takes one push, and R3 and R4 keep their approvals.",
 		)
 		// The policy.
 		@hfText(
-			hfAt(hfBox{48, 1990, 500}, hfBox{20, o[3] + 105, 320}),
+			hfAt(hfBox{48, 2060, 500}, hfBox{20, o[3] + 105, 320}),
 			"You decide what lands.",
 			"Let a docs fix land on its checks, and hold billing code for a person. The server holds your agents to it.",
 		)
-		<div class="hf-at hf-policy" { styleAttr(hfAt(hfBox{740, 1908, 652}, hfBox{16, o[3] + 292, 358}))... }>
+		<div class="hf-at hf-policy" { styleAttr(hfAt(hfBox{740, 1978, 652}, hfBox{16, o[3] + 292, 358}))... }>
 			<p>.gitstack/policy.star</p>
 			@hfPolicyCode()
 		</div>
-		<div class="hf-at hf-fig hf-quiet" { styleAttr(hfOnLine(hfBox{420, hfRunFork + 322, 290}, hfBox{96, f + 186, 146}, hfStackTop))... } data-hf-scene>
+		<div class="hf-at hf-fig hf-quiet" { styleAttr(hfLandsAt.at(hfStackTop))... } data-hf-scene>
 			@hfStackSVG(hfPolicyLands)
 		</div>
-		<p class="hf-at hf-way hf-way-left" { styleAttr(hfAt(hfBox{40, hfRunFork + 255, 215}, hfBox{11, f + 232, 170}))... }><code>docs/setup.md</code><b>Lands on its own</b></p>
-		<div class="hf-at hf-fig" { styleAttr(hfOnLine(hfBox{1020, hfRunFork + 322, 290}, hfBox{294, f + 186, 146}, hfStackTop))... } data-hf-scene>
+		<p class="hf-at hf-way hf-way-left" { styleAttr(hfAt(hfBox{40, hfRunFork + 308, 215}, hfBox{11, f + 232, 170}))... }><code>docs/setup.md</code><b>Lands on its own</b></p>
+		<div class="hf-at hf-fig" { styleAttr(hfWaitsAt.at(hfStackTop))... } data-hf-scene>
 			@hfStackSVG(hfPolicyWaits)
 		</div>
-		<p class="hf-at hf-way" { styleAttr(hfAt(hfBox{1186, hfRunFork + 255, 215}, hfBox{209, f + 232, 170}))... }><code>billing/store.go</code><b>Waits for a person</b></p>
+		<p class="hf-at hf-way" { styleAttr(hfAt(hfBox{1186, hfRunFork + 308, 215}, hfBox{209, f + 232, 170}))... }><code>billing/store.go</code><b>Waits for a person</b></p>
 		// Auto-revert.
-		<div class="hf-at hf-fig hf-quiet" { styleAttr(hfOnLine(hfBox{1040, 3325, 360}, hfBox{180, o[4] + 566, 206}, hfStackTop))... } data-hf-scene>
+		<div class="hf-at hf-fig hf-quiet" { styleAttr(hfRevertAt.at(hfStackTop))... } data-hf-scene>
 			@hfStackSVG(hfRevert)
 		</div>
 		@hfText(
-			hfAt(hfBox{48, 3110, 520}, hfBox{20, o[4] + 105, 322}),
+			hfAt(hfBox{48, 3277, 520}, hfBox{20, o[4] + 105, 322}),
 			"A bad change backs itself out.",
 			"With auto-merge on, a stack lands as soon as it meets your policy. If its tests then fail on main, GitStack runs them again, and if they fail twice it reverts the land for you.",
 		) {
 			<pre class="hf-cmd">{ "check(" }<i>"tests"</i>{ ", by = " }<i>"ci"</i>{ ",\n      on_fail = " }<i>"revert"</i>{ ")" }</pre>
 		}
 		// One repo, many agents.
-		<div class="hf-at hf-fig" { styleAttr(hfAt(hfBox{520, 3610, 860}, hfBox{8, o[1] + 558, 374}))... } data-hf-scene>
+		<div class="hf-at hf-fig" { styleAttr(hfFloorAt.at(190))... } data-hf-scene>
 			@hfFloor()
 		</div>
 		@hfText(
-			hfAt(hfBox{48, 3650, 420}, hfBox{20, o[1] + 105, 322}),
+			hfAt(hfBox{48, 3817, 420}, hfBox{20, o[1] + 105, 322}),
 			"Run ten agents without ten clones.",
 			"An agent can read, search and commit over the API, and download only the files it needs. That saves time and tokens.",
 		) {
 			@hfScalePicker()
 		}
 		// GitHub.
-		<div class="hf-at hf-fig" { styleAttr(hfAt(hfBox{150, 4511.56, 680}, hfBox{25, o[5] + 383.28, 340}))... } data-hf-loop>
+		<div class="hf-at hf-fig" { styleAttr(hfSyncAt.in(1043, 220))... } data-hf-loop>
 			@hfSync()
 		</div>
-		<p class="hf-at hf-lane" { styleAttr(hfAt(hfBox{520, 4655, 190}, hfBox{180, o[5] + 440, 140}))... }>Landed commits</p>
-		<p class="hf-at hf-lane hf-lane-back" { styleAttr(hfAt(hfBox{326, 4775, 200}, hfBox{112, o[5] + 548, 104}))... }>Pull requests, comments, checks</p>
+		<p class="hf-at hf-lane" { styleAttr(hfAt(hfBox{520, 4906, 190}, hfBox{180, o[5] + 440, 140}))... }>Landed commits</p>
+		<p class="hf-at hf-lane hf-lane-back" { styleAttr(hfAt(hfBox{326, 5026, 200}, hfBox{112, o[5] + 548, 104}))... }>Pull requests, comments, checks</p>
 		@hfText(
-			hfAt(hfBox{900, 4560, 460}, hfBox{20, o[5] + 105, 320}),
+			hfAt(hfBox{900, 4811, 460}, hfBox{20, o[5] + 105, 320}),
 			"GitHub stays in sync.",
 			"Import a repo and try it on one branch. Every commit that lands is copied to GitHub, and teammates can keep opening pull requests there.",
 		)
@@ -755,7 +770,7 @@ templ hfEnd() {
 	<section id="try" class="hf-end" aria-labelledby="hf-end-h">
 		<span id="access" aria-hidden="true"></span>
 		@hfLines("hf-lit", true, hfEndLines)
-		<div class="hf-fig hf-quiet hf-end-stack">
+		<div class="hf-fig hf-quiet hf-end-stack" { styleAttr(hfEndAt.at(hfEndTop))... }>
 			@hfStackSVG(hfLanded)
 		</div>
 		<h2 id="hf-end-h">Try it on your next issue.</h2>

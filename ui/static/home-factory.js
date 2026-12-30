@@ -7,7 +7,8 @@
 //     scroll away.
 //   - Scenes: a [data-hf-scene] below the fold is armed (its moving parts
 //     at their start) and plays once, on its own clock, when it scrolls
-//     into view. How fast the visitor scrolls changes nothing.
+//     into view. How fast the visitor scrolls changes nothing. Scenes with
+//     a data-hf-turn, the seconds they take, play one after another.
 //   - Loops: a [data-hf-loop] pauses while it is off screen.
 //   - The agent count (1, 10, 25) changes the repo scene and its numbers.
 //   - The pricing stepper moves the people and picks the plan they need.
@@ -85,15 +86,36 @@
     ) {
       return;
     }
+    var turns = []; // the armed scenes that take turns, first to last
+    var free = 0; // when the last one started is done
+    // takeTurns starts every scene up to el, each after the one before it.
+    function takeTurns(el) {
+      turns.splice(0, turns.indexOf(el) + 1).forEach(function (scene) {
+        var now = performance.now();
+        var at = Math.max(now, free);
+        free = at + Number(scene.getAttribute("data-hf-turn")) * 1000;
+        setTimeout(function () {
+          scene.setAttribute("data-hf-scene", "play");
+        }, at - now);
+      });
+    }
     root.querySelectorAll("[data-hf-scene]").forEach(function (el) {
       if (el.getBoundingClientRect().top < window.innerHeight) {
         return;
       }
       el.setAttribute("data-hf-scene", "armed");
+      var turn = el.hasAttribute("data-hf-turn");
+      if (turn) {
+        turns.push(el);
+      }
       watch(el, "0px 0px -30% 0px", function (e, io) {
         if (e.isIntersecting) {
           io.disconnect();
-          el.setAttribute("data-hf-scene", "play");
+          if (turn) {
+            takeTurns(el);
+          } else {
+            el.setAttribute("data-hf-scene", "play");
+          }
         }
       });
     });

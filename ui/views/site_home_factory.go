@@ -163,14 +163,41 @@ func hfBend(pts []hfPt, r float64) string {
 // hfRunFork is where the run's line splits in two for the policy scene, in
 // the wide layout; hfRunPhone holds each scene's top in the narrow one.
 const (
-	hfRunHeight      = 5085.0
+	hfRunHeight      = 5336.0
 	hfRunPhoneHeight = 4775.0
-	hfRunFork        = 2335.0
+	hfRunFork        = 2405.0
 )
 
 var (
 	hfRunPhone     = [6]float64{0, 3200, 790, 1510, 2530, 4035}
 	hfRunPhoneFork = hfRunPhone[3] + 640
+)
+
+// hfSpot is where a drawing stands on the line in both layouts: the middle
+// of its lowest plate and the drawing's width.
+type hfSpot struct{ Wide, Narrow hfBox }
+
+// in places a drawing whose viewBox is w wide and starts 230 left of the
+// spot and top above it.
+func (s hfSpot) in(w, top float64) string {
+	f := func(b hfBox) hfBox { return hfBox{b.X - 230*b.W/w, b.Y - top*b.W/w, b.W} }
+	return hfAt(f(s.Wide), f(s.Narrow))
+}
+
+// at places a stack drawn with top units of room above its lowest plate.
+func (s hfSpot) at(top float64) string { return s.in(460, top) }
+
+// Where the page's drawings stand. The line meets each at the corners of its
+// plates, so its bends keep clear of them (TestHomeFactoryLineMeetsStacks).
+var (
+	hfPileAt   = hfSpot{hfBox{1050, 191.52, 430}, hfBox{116, 515.39, 196}}
+	hfReviewAt = hfSpot{hfBox{330, 1650, 400}, hfBox{116, hfRunPhone[2] + 581.48, 196}}
+	hfLandsAt  = hfSpot{hfBox{420, hfRunFork + 362.5, 290}, hfBox{96, hfRunPhoneFork + 179.65, 146}}
+	hfWaitsAt  = hfSpot{hfBox{1020, hfRunFork + 362.5, 290}, hfBox{294, hfRunPhoneFork + 179.65, 146}}
+	hfRevertAt = hfSpot{hfBox{1040, 3476, 360}, hfBox{195, hfRunPhone[4] + 557, 190}}
+	hfFloorAt  = hfSpot{hfBox{950, 4132, 860}, hfBox{195, hfRunPhone[1] + 728.5, 374}}
+	hfSyncAt   = hfSpot{hfBox{300, 4906, 680}, hfBox{100, hfRunPhone[5] + 455, 340}}
+	hfEndAt    = hfSpot{hfBox{720, 369.5, 265}, hfBox{195, 212.12, 202.8}}
 )
 
 // The hero's line, from the stack down to the run, in both layouts.
@@ -183,7 +210,7 @@ var hfHeroLines = []hfLine{
 // The wide one is taller than its section: it ends behind the issue's card,
 // where the run's line starts.
 var hfProblemLines = []hfLine{
-	hfWideLine(830, hfTrack{Pts: []hfPt{{1050, 0}, {1050, 535}, {640, 740}, {640, 830}}}),
+	hfWideLine(886, hfTrack{Pts: []hfPt{{1050, 0}, {1050, 586}, {640, 791}, {640, 886}}}),
 	hfNarrowLine(780, hfTrack{Pts: []hfPt{
 		{195, 0}, {195, 14}, {366, 99.5}, {366, 300}, {116, 425}, {116, 720}, {195, 759.5}, {195, 780},
 	}}),
@@ -210,7 +237,7 @@ var hfRunLines = func() []hfLine {
 		return []hfPt{{195, o[k]}, {195, o[k] + 14}, {366, o[k] + 99.5}, {366, o[k] + n}, {195, o[k] + n + 85.5}}
 	}
 	first := []hfPt{
-		{195, 0}, {195, 14}, {366, 99.5}, {366, 275}, {195, 360.5}, {195, 575}, {36, 654.5}, {36, 668}, {366, 833}, {366, o[2] + 290}, {116, o[2] + 415},
+		{195, 0}, {195, 14}, {366, 99.5}, {366, 275}, {195, 360.5}, {195, 575}, {36, 654.5}, {36, 668}, {366, 833}, {366, o[2] + 276}, {116, o[2] + 401},
 		{116, o[2] + 675}, {195, o[2] + 714.5},
 	}
 	first = append(first, side(3, 530)[1:]...)
@@ -222,16 +249,16 @@ var hfRunLines = func() []hfLine {
 	return []hfLine{
 		hfWideLine(h,
 			hfTrack{Pts: []hfPt{
-				{640, 130}, {640, 415}, {1220, 705}, {1220, 815}, {330, 1260}, {330, 1760}, {640, 1915}, {640, 2270},
-				{720, 2310}, {720, a + 1},
+				{640, 130}, {640, 415}, {1220, 705}, {1220, 834}, {330, 1279}, {330, 1828}, {640, 1983}, {640, 2340},
+				{720, 2380}, {720, a + 1},
 			}},
 			hfTrack{Pts: []hfPt{
-				{720, a + 589}, {720, a + 615}, {1040, a + 775}, {1040, 3580}, {950, 3625}, {950, 4195}, {300, 4520},
-				{300, 4820}, {720, 5030}, {720, h + .4},
+				{720, a + 661}, {720, a + 687}, {1040, a + 847}, {1040, 3747}, {950, 3792}, {950, 4402}, {300, 4727},
+				{300, 5071}, {720, 5281}, {720, h + .4},
 			}},
-			hfTrack{Pts: []hfPt{{720, a}, {420, a + 150}, {420, a + 440}, {720, a + 590}}},
-			hfTrack{Pts: []hfPt{{720, a}, {1020, a + 150}, {1020, a + 370}}},
-			hfTrack{Pts: []hfPt{{1020, a + 330}, {1020, a + 440}, {720, a + 590}}, Dim: true},
+			hfTrack{Pts: []hfPt{{720, a}, {420, a + 150}, {420, a + 512}, {720, a + 662}}},
+			hfTrack{Pts: []hfPt{{720, a}, {1020, a + 150}, {1020, a + 425}}},
+			hfTrack{Pts: []hfPt{{1020, a + 385}, {1020, a + 512}, {720, a + 662}}, Dim: true},
 		),
 		hfNarrowLine(hfRunPhoneHeight,
 			hfTrack{Pts: first},
@@ -321,6 +348,9 @@ const (
 // hfBar is one dash of the code drawn on a plate's side.
 type hfBar struct{ X, Y, W float64 }
 
+// hfCodeRows are the heights of the two lines of code on a side.
+var hfCodeRows = []float64{9, 22}
+
 // hfCode is the code on plate i's two sides, with room left for the
 // review's name when named. Plate i always carries the same code, so a
 // review looks like itself in every scene.
@@ -332,7 +362,7 @@ func hfCode(i int, named bool) (left, right []hfBar) {
 	}
 	row := func(x0, x1 float64) []hfBar {
 		var out []hfBar
-		for _, y := range []float64{9, 22} {
+		for _, y := range hfCodeRows {
 			for x := x0; ; {
 				w := 14 + next(30)
 				if x+w > x1-next(30) {
@@ -424,10 +454,10 @@ type hfPlate struct {
 	// Mark is another drawing on the side: "comment" or "person".
 	Mark     string
 	MarkMove hfMove
-	// Scan is a light that passes over the plate while an agent reads it,
-	// Wire the line to that agent's label.
-	Scan, Wire bool
-	ScanMove   hfMove
+	// Read is an agent reading the plate's code, Wire the line to that
+	// agent's label.
+	Read *hfRead
+	Wire bool
 }
 
 // hfStack is a stack of plates drawn over a glow. Top is the room above
@@ -441,12 +471,6 @@ type hfStack struct {
 
 func (s hfStack) viewBox() string {
 	return fmt.Sprintf("-230 %s 460 %s", hfRound(-s.Top), hfRound(s.Top+170))
-}
-
-// hfOnLine places a stack whose lowest plate's middle is at (X, Y), W wide.
-func hfOnLine(wide, narrow hfBox, top float64) string {
-	f := func(b hfBox) hfBox { return hfBox{b.X - b.W/2, b.Y - (top+20)*b.W/460, b.W} }
-	return hfAt(f(wide), f(narrow))
 }
 
 const hfStackTop = 290.0
@@ -466,33 +490,43 @@ func hfHeroStack() hfStack {
 }
 
 // hfBuildStep is the stack after its k-th review, and that review's name.
+// Turn is how many seconds it takes; the next one starts after it.
 type hfBuildStep struct {
+	Turn                string
 	At, Label, LabelTop string
 	LabelMove           hfMove
 	Stack               hfStack
 }
 
+// hfBuildAt is where they stand, a step apart on the slope.
+var hfBuildAt = [3]hfSpot{
+	{hfBox{640, 402.83, 280}, hfBox{70, 665.43, 128}},
+	{hfBox{930, 547.83, 280}, hfBox{190, 725.43, 128}},
+	{hfBox{1220, 692.83, 280}, hfBox{310, 785.43, 128}},
+}
+
 // hfBuildSteps are the issue's stack as it grows: one review, two, three.
 var hfBuildSteps = func() []hfBuildStep {
-	at := [3][2]hfBox{
-		{{640, 415, 280}, {70, 671, 128}},
-		{{930, 560, 280}, {190, 731, 128}},
-		{{1220, 705, 280}, {310, 791, 128}},
-	}
 	out := make([]hfBuildStep, 0, 3)
 	for k, label := range []string{"Database", "API", "Invite page"} {
-		c := hfClock{Zero: 4, Beat: .036, Wait: float64(k) * .25}
-		st := hfStack{Top: hfStackTop, Glow: c.fade(0, 1, 0, 40)}
+		// The stack so far slides down the line from the step before, then
+		// the new review drops onto it.
+		c, carry := hfClock{Beat: 1}, 0.0
+		if k > 0 {
+			carry = .5
+		}
+		st := hfStack{Top: hfStackTop, Glow: c.fade(0, 1, 0, carry+.4)}
 		for i := range k + 1 {
 			y := hfLift(i, hfGap)
-			p := hfPlate{I: i, Name: "R" + strconv.Itoa(i+1), Dim: i < k, Move: c.move(hfUp(y, 1), hfUp(y, 0), 4, 16)}
+			p := hfPlate{I: i, Name: "R" + strconv.Itoa(i+1), Dim: i < k, Move: c.move(hfUp(y, 1), hfPose{Transform: fmt.Sprintf("translate(-150px,%spx)", hfRound(y-75))}, 0, carry)}
 			if i == k {
-				p.Move = c.move(hfUp(y, 1), hfUp(y-70, 0), 18, 46)
+				p.Move = c.move(hfUp(y, 1), hfUp(y-90, 0), carry, carry+.5)
 			}
 			st.Plates = append(st.Plates, p)
 		}
 		out = append(out, hfBuildStep{
-			At: hfOnLine(at[k][0], at[k][1], hfStackTop), Label: label, Stack: st, LabelMove: c.fade(0, 1, 30, 50),
+			Turn: num(carry + .65),
+			At:   hfBuildAt[k].at(hfStackTop), Label: label, Stack: st, LabelMove: c.fade(0, 1, carry+.3, carry+.6),
 			LabelTop: hfRound((hfStackTop+hfLift(k, hfGap)-112)/4.6) + "%",
 		})
 	}
@@ -510,23 +544,86 @@ type hfReader struct {
 
 const hfReviewTop = 380.0
 
+// hfRead is an agent reading a plate's code a line at a time, around the
+// plate's front corner: a highlight runs along each line and the code
+// behind it lights. Left and Right are the plate's two sides; Found is the
+// line it leaves a comment on.
+type hfRead struct {
+	Left, Right hfReadSide
+	Done        hfMove
+	Found       *hfReadBar
+}
+
+// hfReadSide is one side's code and its highlights.
+type hfReadSide struct{ Bars, Marks []hfReadBar }
+
+type hfReadBar struct {
+	hfBar
+	Move hfMove
+}
+
+// hfReadPlate is plate i read from start to end, in seconds. found is when
+// the agent finds something, or 0.
+func hfReadPlate(i int, start, end, found float64) *hfRead {
+	c := hfClock{Beat: 1}
+	r := &hfRead{Done: c.fade(1, 0, end, end+.25)}
+	left, right := hfCode(i, true)
+	type run struct {
+		side *hfReadSide
+		bars []hfBar
+	}
+	var runs []run
+	total := 0.0
+	width := func(b []hfBar) float64 { return b[len(b)-1].X + b[len(b)-1].W - b[0].X }
+	for _, y := range hfCodeRows {
+		for _, side := range []run{{&r.Left, left}, {&r.Right, right}} {
+			line := slices.DeleteFunc(slices.Clone(side.bars), func(b hfBar) bool { return b.Y != y })
+			runs = append(runs, run{side.side, line})
+			total += width(line)
+		}
+	}
+	at, pace := start, (end-start)/total
+	for _, l := range runs {
+		w := width(l.bars)
+		l.side.Marks = append(l.side.Marks, hfReadBar{
+			hfBar{l.bars[0].X, l.bars[0].Y, w},
+			c.move(hfPose{Transform: "scaleX(1)", Opacity: 1}, hfPose{Transform: "scaleX(0)", Opacity: 1}, at, at+w*pace),
+		})
+		for _, b := range l.bars {
+			lit := at + (b.X-l.bars[0].X)*pace
+			bar := hfReadBar{b, c.fade(.34, .85, lit, lit+b.W*pace)}
+			l.side.Bars = append(l.side.Bars, bar)
+			if found > 0 && l.side == &r.Right && lit+b.W*pace <= found {
+				r.Found = &hfReadBar{b, c.fade(0, 1, found, found+.2)}
+			}
+		}
+		at += w * pace
+	}
+	return r
+}
+
 // hfReviewScene is parallel review: four reviews read at once by four
-// agents, one of which finds something.
+// agents, each at its own pace, one of which finds something on its way.
 var hfReviewScene = func() (s struct {
 	Stack   hfStack
 	Readers []hfReader
 }) {
-	c := hfClock{Zero: 5, Beat: .065}
-	reading, done := c.fade(1, 0, 38, 44), c.fade(0, 1, 44, 50)
+	c := hfClock{Beat: 1}
+	ends := [4]float64{2.8, 3.6, 2.3, 3.2}
 	s.Stack = hfStack{Top: hfReviewTop}
 	for i := range 4 {
 		id, y := "R"+strconv.Itoa(i+1), hfLift(i, 46)
-		p := hfPlate{I: i, Name: id, Move: hfStill(hfUp(y, 1)), Scan: true, Wire: true, ScanMove: reading}
+		reading, done := c.fade(1, 0, ends[i], ends[i]+.2), c.fade(0, 1, ends[i]+.15, ends[i]+.4)
+		p := hfPlate{I: i, Name: id, Move: hfStill(hfUp(y, 1)), Wire: true}
 		r := hfReader{ID: id, Verdict: "LGTM", OK: true, Top: hfRound((hfReviewTop+y+19)/550*100) + "%", Reading: reading, Done: done}
 		if i == 1 {
-			p.Amber, p.Mark, p.MarkMove = &done, "comment", done
+			const found = 2.2
+			note := c.fade(0, 1, found, found+.3)
+			p.Read = hfReadPlate(i, .2, ends[i], found)
+			p.Amber, p.Mark, p.MarkMove = &note, "comment", note
 			r.Verdict, r.OK = "1 finding", false
 		} else {
+			p.Read = hfReadPlate(i, .2, ends[i], 0)
 			p.Check = &done
 		}
 		s.Stack.Plates = append(s.Stack.Plates, p)
@@ -588,9 +685,11 @@ var hfRevert = func() hfStack {
 	return s
 }()
 
+const hfEndTop = 260.0
+
 // hfLanded is the closing stack, landed.
 var hfLanded = func() hfStack {
-	s := hfStack{Top: 260}
+	s := hfStack{Top: hfEndTop}
 	on := hfStill(hfPose{Opacity: 1})
 	for i := range 4 {
 		s.Plates = append(s.Plates, hfPlate{I: i, Green: &on, Check: &on, Move: hfStill(hfUp(hfLift(i, 0), 1))})
@@ -837,8 +936,8 @@ func (p hfPlan) slab(kind string) hfSlab {
 
 // The plans' plates hang from the stepper on three branches of the line.
 const (
-	hfPlanY           = 240.0
-	hfPlanLineHeight  = 322.0
+	hfPlanY           = 276.0
+	hfPlanLineHeight  = 358.0
 	hfPlanPhoneHeight = 632.0
 )
 

@@ -333,8 +333,19 @@
   [data-theme="light"] .hf-wire {
     stroke: var(--hf-n1);
   }
-  .hf-scan {
-    opacity: 0;
+  /* An agent reading: a highlight along the line, lit code behind it, and a
+     box on what it found. */
+  .hf-read {
+    fill: #fff;
+  }
+  .hf-marker {
+    fill: #7dd3fc;
+    fill-opacity: 0.5;
+  }
+  .hf-found {
+    fill: none;
+    stroke: #fff;
+    stroke-width: 2.4;
   }
 
   /* ---------- a scene's moving parts (hfMove) ---------- */
@@ -351,6 +362,9 @@
     transition:
       transform var(--d) cubic-bezier(0.3, 0.1, 0.2, 1) var(--wait),
       opacity var(--d) cubic-bezier(0.3, 0.1, 0.2, 1) var(--wait);
+  }
+  [data-hf-scene="play"] .hf-even {
+    transition-timing-function: linear;
   }
 
   /* ---------- buttons ---------- */
@@ -506,7 +520,7 @@
   .hf-problem {
     position: relative;
     z-index: 1;
-    height: 48.611cqw;
+    height: 52.5cqw;
   }
   /* As tall as its drawing, which ends behind the next section's card. */
   .hf-problem > .hf-ln {
@@ -525,7 +539,7 @@
   .hf-run {
     position: relative;
     z-index: 1;
-    height: 353.125cqw;
+    height: 370.556cqw;
   }
   .hf-run > .hf-ln {
     mask-image: linear-gradient(#000 calc(100% - 7cqw), transparent calc(100% - 1cqw));
@@ -902,7 +916,7 @@
   }
   .hf-plates {
     position: relative;
-    height: 22.362cqw;
+    height: 24.862cqw;
   }
   .hf-plan-lines {
     position: absolute;
@@ -1099,8 +1113,8 @@
   }
   .hf-end-stack {
     position: relative;
-    width: 18.4cqw;
-    margin-top: 10.8cqw;
+    width: calc(var(--w) * 100cqw / 1440);
+    margin-top: calc(var(--y) * 100cqw / 1440);
   }
   .hf-end h2 {
     margin-top: 1cqw;
@@ -1440,8 +1454,8 @@
       padding-bottom: 11cqw;
     }
     .hf-end-stack {
-      width: 52cqw;
-      margin-top: 25cqw;
+      width: calc(var(--nw) * 100cqw / 390);
+      margin-top: calc(var(--ny) * 100cqw / 390);
     }
     .hf-end h2 {
       margin-top: 3cqw;
@@ -1489,38 +1503,32 @@
     [data-hf-loop="off"] * {
       animation-play-state: paused !important;
     }
-    .hf-sweep {
-      animation: hf-sweep 2.2s linear infinite;
-    }
 
-    /* The hero, 5s: three reviews drop in, close up as they turn green, and
-       light the line to the next section. Everything starts half a second in, so the first
-       paint has a plate in it. */
+    /* The hero, once: three reviews drop in, close up as they turn green, and
+       light the line to the next section, and there it stays. Everything
+       starts half a second in, so the first paint has a plate in it. */
     .hf-shop {
       --hf-clock: 5s;
       --hf-start: -0.5s;
     }
     .hf-hero-p0 {
-      animation: hf-hero-p0 var(--hf-clock) ease-out var(--hf-start) infinite;
+      animation: hf-hero-p0 var(--hf-clock) ease-out var(--hf-start) both;
     }
     .hf-hero-p1 {
-      animation: hf-hero-p1 var(--hf-clock) ease-out var(--hf-start) infinite;
+      animation: hf-hero-p1 var(--hf-clock) ease-out var(--hf-start) both;
     }
     .hf-hero-p2 {
-      animation: hf-hero-p2 var(--hf-clock) ease-out var(--hf-start) infinite;
+      animation: hf-hero-p2 var(--hf-clock) ease-out var(--hf-start) both;
     }
     .hf-shop .hf-green {
-      animation: hf-hero-land var(--hf-clock) linear var(--hf-start) infinite;
+      animation: hf-hero-land var(--hf-clock) linear var(--hf-start) both;
     }
     /* The light runs along the line. */
     :is(.hf-now, .hf-fill) path {
       stroke-dasharray: 10002 30000;
     }
-    .hf-now {
-      animation: hf-hero-line var(--hf-clock) linear var(--hf-start) infinite;
-    }
     .hf-now path {
-      animation: hf-hero-light var(--hf-clock) linear var(--hf-start) infinite;
+      animation: hf-hero-light var(--hf-clock) linear var(--hf-start) both;
     }
 
     /* The pull request's clock, going round while it waits. */
@@ -1577,14 +1585,6 @@
     stroke-dashoffset: 1;
   }
 }
-@keyframes hf-sweep {
-  from {
-    transform: translateX(-260px);
-  }
-  to {
-    transform: translateX(260px);
-  }
-}
 @keyframes hf-hero-p0 {
   0%,
   1% {
@@ -1592,13 +1592,8 @@
     transform: translateY(-40px);
   }
   9%,
-  93% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  98%,
   to {
-    opacity: 0;
+    opacity: 1;
     transform: translateY(0);
   }
 }
@@ -1615,13 +1610,8 @@
     animation-timing-function: ease-in-out;
   }
   47%,
-  93% {
-    opacity: 1;
-    transform: translateY(-38px);
-  }
-  98%,
   to {
-    opacity: 0;
+    opacity: 1;
     transform: translateY(-38px);
   }
 }
@@ -1638,13 +1628,8 @@
     animation-timing-function: ease-in-out;
   }
   47%,
-  93% {
-    opacity: 1;
-    transform: translateY(-76px);
-  }
-  98%,
   to {
-    opacity: 0;
+    opacity: 1;
     transform: translateY(-76px);
   }
 }
@@ -1656,16 +1641,6 @@
   47%,
   to {
     opacity: 1;
-  }
-}
-@keyframes hf-hero-line {
-  0%,
-  93% {
-    opacity: 1;
-  }
-  98%,
-  to {
-    opacity: 0;
   }
 }
 @keyframes hf-hero-light {

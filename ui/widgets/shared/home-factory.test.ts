@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 // The page script under test is plain served JS (ui/static/home-factory.js),
 // not a module: load its source and run it once against jsdom.
 import src from "../../static/home-factory.js?raw";
@@ -61,5 +61,58 @@ describe("home-factory.js pricing stepper", () => {
     step(-1);
     expect([text("[data-hf-people-label]"), plan()]).toEqual(["Public repos only", "0"]);
     expect(seated()).toEqual([0, 0, 0]);
+  });
+});
+
+// The build scene is three stacks, each a scene of its own that takes a
+// turn (data-hf-turn, in seconds).
+describe("home-factory.js scenes that take turns", () => {
+  const seen = new Map<Element, () => void>();
+  const states = (): string[] =>
+    [...document.querySelectorAll("[data-hf-scene]")].map((s) => s.getAttribute("data-hf-scene")!);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private readonly fn: (entries: unknown[]) => void) {}
+        observe(el: Element): void {
+          seen.set(el, () => this.fn([{ isIntersecting: true }]));
+        }
+        disconnect(): void {}
+      },
+    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ top: 5000 } as DOMRect);
+    document.body.innerHTML = `<div data-home-factory>${'<div data-hf-scene data-hf-turn="1"></div>'.repeat(3)}</div>`;
+    document.dispatchEvent(new Event("htmx:afterSettle"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  const show = (i: number): void => seen.get(document.querySelectorAll("[data-hf-scene]")[i]!)!();
+
+  it("plays them one after another when they all come into view at once", () => {
+    expect(states()).toEqual(["armed", "armed", "armed"]);
+    [0, 1, 2].forEach(show);
+    vi.advanceTimersByTime(0);
+    expect(states()).toEqual(["play", "armed", "armed"]);
+    vi.advanceTimersByTime(999);
+    expect(states()).toEqual(["play", "armed", "armed"]);
+    vi.advanceTimersByTime(1);
+    expect(states()).toEqual(["play", "play", "armed"]);
+    vi.advanceTimersByTime(1000);
+    expect(states()).toEqual(["play", "play", "play"]);
+  });
+
+  it("starts at the first when a later one is seen first", () => {
+    show(2);
+    vi.advanceTimersByTime(0);
+    expect(states()).toEqual(["play", "armed", "armed"]);
+    vi.advanceTimersByTime(2000);
+    expect(states()).toEqual(["play", "play", "play"]);
   });
 });
