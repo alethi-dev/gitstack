@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -82,6 +83,53 @@ func TestCanceledErrorLogsAtInfo(t *testing.T) {
 		}
 		if rec["level"] != c.want {
 			t.Errorf("err %v: level %v, want %s", c.err, rec["level"], c.want)
+		}
+	}
+}
+
+// A command stopped because its request was canceled returns the signal, not
+// context.Canceled. It logs at Info only while the record's context is
+// canceled: a command killed under a live request, one stopped at a deadline
+// and one that failed on its own stay errors.
+func TestCanceledCommandLogsAtInfo(t *testing.T) {
+	var buf bytes.Buffer
+	Init(WithWriter(&buf))
+	t.Cleanup(func() { Init() })
+
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	stopped := exec.CommandContext(canceledCtx, "sleep", "30")
+	if err := stopped.Start(); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	signalErr := stopped.Wait()
+	if signalErr == nil || errors.Is(signalErr, context.Canceled) {
+		t.Fatalf("stopped command's err = %v, want its signal", signalErr)
+	}
+	exitErr := exec.Command("sh", "-c", "exit 3").Run()
+	expired, stop := context.WithTimeout(context.Background(), 0)
+	defer stop()
+
+	cases := []struct {
+		name string
+		ctx  context.Context
+		err  error
+		want string
+	}{
+		{"canceled request", canceledCtx, fmt.Errorf("git rev-parse: %w", signalErr), "INFO"},
+		{"live request", context.Background(), signalErr, "ERROR"},
+		{"deadline passed", expired, signalErr, "ERROR"},
+		{"failed on its own", canceledCtx, exitErr, "ERROR"},
+	}
+	for _, c := range cases {
+		buf.Reset()
+		ErrorContext(c.ctx, "internal error", "code", "diff_failed", "err", c.err)
+		var rec map[string]any
+		if err := json.Unmarshal(buf.Bytes(), &rec); err != nil {
+			t.Fatalf("%s: not JSON: %v\n%s", c.name, err, buf.String())
+		}
+		if rec["level"] != c.want {
+			t.Errorf("%s: level %v, want %s", c.name, rec["level"], c.want)
 		}
 	}
 }

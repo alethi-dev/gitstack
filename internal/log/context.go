@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os/exec"
 	"sync/atomic"
+	"syscall"
 )
 
 type ctxAttrsKey struct{}
@@ -70,10 +72,10 @@ func (h contextHandler) Enabled(ctx context.Context, lvl slog.Level) bool {
 }
 
 func (h contextHandler) Handle(ctx context.Context, r slog.Record) error {
-	if r.Level >= slog.LevelError && canceled(r) {
+	if r.Level >= slog.LevelError && canceled(ctx, r) {
 		// A request the client gave up on (a closed tab, a dropped
-		// connection) fails its reads with context.Canceled; that is not
-		// the server failing, so it logs at Info and never reaches the
+		// connection) fails its reads with context.Canceled, or with the
+		// signal that stopped its git; that is not the server failing, so it logs at Info and never reaches the
 		// Error-level exception capture (analytics.slogCaptureHandler).
 		if !h.inner.Enabled(ctx, slog.LevelInfo) {
 			return nil
@@ -103,17 +105,30 @@ func (h contextHandler) WithGroup(name string) slog.Handler {
 	return contextHandler{inner: h.inner.WithGroup(name)}
 }
 
-// canceled reports whether one of r's error attrs is context.Canceled.
-// A deadline that passed (context.DeadlineExceeded) stays an error: that
-// is the server too slow, not the client gone.
-func canceled(r slog.Record) bool {
+// canceled reports whether one of r's error attrs is a canceled request's:
+// context.Canceled, or a command ended by a signal once ctx was canceled.
+// exec.CommandContext stops a command whose context ends and returns the
+// signal, not context.Canceled, so ctx tells that from a command something
+// else killed (the kernel, out of memory). A deadline that passed
+// (context.DeadlineExceeded) stays an error: that is the server too slow,
+// not the client gone.
+func canceled(ctx context.Context, r slog.Record) bool {
+	gone := ctx != nil && errors.Is(ctx.Err(), context.Canceled)
 	found := false
 	r.Attrs(func(a slog.Attr) bool {
-		if err, ok := a.Value.Any().(error); ok && errors.Is(err, context.Canceled) {
-			found = true
-			return false
-		}
-		return true
+		err, ok := a.Value.Any().(error)
+		found = ok && (errors.Is(err, context.Canceled) || gone && signaled(err))
+		return !found
 	})
 	return found
+}
+
+// signaled reports whether err is a command's that ended on a signal.
+func signaled(err error) bool {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return false
+	}
+	ws, ok := exit.Sys().(syscall.WaitStatus)
+	return ok && ws.Signaled()
 }
