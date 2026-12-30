@@ -721,7 +721,7 @@ func homeHeadline(rs []HomeReview) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "</div><h1 class=\"hs-h1 hs-in\" style=\"--d: 0ms\"><span class=\"hs-line\">Source control</span> <span class=\"hs-line\">built for <span class=\"hs-key-blue\">agents.</span></span></h1><div class=\"hs-body\"><div class=\"hs-copy\"><p class=\"hs-sub hs-in\" style=\"--d: 100ms\">Land code as fast as your agents write it, with fewer bugs getting through.</p><div class=\"hs-cta hs-in\" style=\"--d: 200ms\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "</div><h1 class=\"hs-h1 hs-in\" style=\"--d: 0ms\"><span class=\"hs-line\">Source control</span> <span class=\"hs-line\">built for <span class=\"hs-key-blue\">agents.</span></span></h1><div class=\"hs-body\"><div class=\"hs-copy\"><p class=\"hs-sub hs-in\" style=\"--d: 100ms\">Land code as fast as your agents write it, in reviews small enough to catch the bugs.</p><div class=\"hs-cta hs-in\" style=\"--d: 200ms\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

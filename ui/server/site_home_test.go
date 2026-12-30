@@ -28,7 +28,7 @@ func TestRoot_AnonymousHomepage(t *testing.T) {
 	doc := htmltest.Parse(t, body)
 	doc.AssertText("title", "GitStack | Source control built for agents")
 	doc.AssertText("h1", "Source control built for agents.")
-	doc.AssertText(".hs-sub", "Land code as fast as your agents write it, with fewer bugs getting through.")
+	doc.AssertText(".hs-sub", "Land code as fast as your agents write it, in reviews small enough to catch the bugs.")
 	doc.Assert(
 		`link[rel="canonical"][href="https://gitstack.sh/"]`,
 		`meta[property="og:title"][content="GitStack | Source control built for agents"]`,

@@ -1873,7 +1873,7 @@ func hfHero() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 147, "</div></div><div class=\"hf-pitch\"><h1>Source control <br>built for agents.</h1><p>Land code as fast as your agents write it, with fewer bugs getting through.</p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 147, "</div></div><div class=\"hf-pitch\"><h1>Source control <br>built for agents.</h1><p>Land code as fast as your agents write it, in reviews small enough to catch the bugs.</p>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
