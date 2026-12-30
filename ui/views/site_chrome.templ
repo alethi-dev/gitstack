@@ -284,11 +284,11 @@ templ siteNavMenuItem(sec siteSection, current bool) {
 
 // SiteSourceLinks are the links to GitStack's source: the repo on
 // gitstack.sh, where it is developed, and its GitHub mirror with the star
-// count (WithSiteSourceStars), then the community Discord. All are icons,
-// so they fit the bar and the homepage's top row.
+// count (WithSiteSourceStars), then the community Discord. All are icons
+// in the text color, so they fit the bar and the homepage's top row.
 templ SiteSourceLinks() {
 	<a href={ templ.SafeURL(siteSourceURL) } class={ siteIconLinkClass("w-8") } hx-boost="false" aria-label="Source on GitStack" title="Source on GitStack" data-site-source="gitstack">
-		@StackLogoSized("size-[18px]")
+		@icoStack("size-[17px]")
 	</a>
 	<a
 		href={ templ.SafeURL(SourceRepo) }

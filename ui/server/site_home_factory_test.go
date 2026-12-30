@@ -43,6 +43,8 @@ func TestHomeFactory(t *testing.T) {
 		`.hf-top a[href="/docs/getting-started"]`,
 		`.hf-top a[href="/blog"]`,
 		`.hf-top a[data-site-source="gitstack"]`,
+		// In the text color, like GitHub's and Discord's beside it.
+		`.hf-top a[data-site-source="gitstack"] svg[fill="currentColor"]`,
 		`.hf-top [data-theme-toggle]`,
 		`.hf-top a[data-home-session][href="/login"][hx-boost="false"]`,
 		`[data-widget="site-search"]`,

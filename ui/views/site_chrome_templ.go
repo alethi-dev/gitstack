@@ -1023,8 +1023,8 @@ func siteNavMenuItem(sec siteSection, current bool) templ.Component {
 
 // SiteSourceLinks are the links to GitStack's source: the repo on
 // gitstack.sh, where it is developed, and its GitHub mirror with the star
-// count (WithSiteSourceStars), then the community Discord. All are icons,
-// so they fit the bar and the homepage's top row.
+// count (WithSiteSourceStars), then the community Discord. All are icons
+// in the text color, so they fit the bar and the homepage's top row.
 func SiteSourceLinks() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -1077,7 +1077,7 @@ func SiteSourceLinks() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = StackLogoSized("size-[18px]").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = icoStack("size-[17px]").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
