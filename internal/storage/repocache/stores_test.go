@@ -181,3 +181,38 @@ func TestRemoveDeletesTheCurrentStore(t *testing.T) {
 		t.Fatalf("a second Remove = %v", err)
 	}
 }
+
+// A server that never touches a repo again after its switch still loses
+// the old store's cache, at its next eviction pass and whatever the
+// budget; a cache in use, and every live repo's, stays.
+func TestDropRetired(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := context.Background()
+	wr, kept := e.writer(t), e.writer(t)
+	wr.set("refs/heads/main")
+	kept.set("refs/heads/main")
+	other := e.server(t, "other", serverOpts{})
+	sync1(t, other, wr.repo)
+	sync1(t, other, kept.repo)
+	reading, err := other.m.Open(ctx, wr.repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, _ := e.clean(t, wr)
+	w := wr.s.begin(t, wr.repo)
+	e.switchTo(t, w, wr.repo, store)
+	end(t, w)
+
+	if got, err := other.m.DropRetired(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("while a read uses the cache: dropped %v, %v", got, err)
+	}
+	reading.Close()
+	other.m.EvictJob().Run(ctx)
+	if _, err := os.Stat(dirOf(other, wr.repo)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the replaced store's cache stayed: %v", err)
+	}
+	if _, err := os.Stat(dirOf(other, kept.repo)); err != nil {
+		t.Fatalf("a live repo's cache went: %v", err)
+	}
+}

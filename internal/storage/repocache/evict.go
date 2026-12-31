@@ -78,14 +78,50 @@ func (m *Manager) CacheStats() CacheStats {
 // EvictJob is the eviction job: every EvictEvery, once at start, and
 // after a full sync (a fill), it measures the caches and evicts idle ones,
 // least recently used first, until they fit in Options.Budget, then tidies
-// the rest (Evict). It runs on every server, over its own caches.
+// the rest (Evict). First it drops the caches of deleted stores,
+// whatever the budget (DropRetired). It runs on every server, over its own caches.
 func (m *Manager) EvictJob() jobs.Job {
 	return jobs.Job{Name: "storage-cache-evict", Scope: jobs.PerServer, Interval: EvictEvery, Immediate: true, Wake: m.filled,
 		Run: func(ctx context.Context) {
+			if _, err := m.DropRetired(ctx); err != nil && ctx.Err() == nil {
+				m.opts.Logger.Warn("repocache: drop the caches of deleted stores; the next pass tries again", "err", err)
+			}
 			if _, err := m.Evict(ctx); err != nil && ctx.Err() == nil {
 				m.opts.Logger.Warn("repocache: the eviction pass did not finish; the next one tries again", "err", err)
 			}
 		}}
+}
+
+// DropRetired deletes this server's idle caches of stores the truth marks
+// deleted or no longer has, and returns their ids. An operation that finds
+// its store gone drops that cache itself (dropIfGone); this is for the
+// ones nothing asks for again, such as the store a repo had before its
+// history was rewritten, whose content must not stay on a server's disk.
+func (m *Manager) DropRetired(ctx context.Context) ([]string, error) {
+	entries, err := os.ReadDir(m.opts.Root)
+	if err != nil {
+		return nil, fmt.Errorf("repocache: drop retired: %w", err)
+	}
+	var ids []string
+	for _, e := range entries {
+		if id, ok := strings.CutSuffix(e.Name(), ".git"); ok && e.IsDir() && repoIDRe.MatchString(id) {
+			ids = append(ids, id)
+		}
+	}
+	states, err := m.opts.Refs.States(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	var dropped []string
+	for _, id := range ids {
+		if st, ok := states[id]; ok && !st.Deleted {
+			continue
+		}
+		if m.Drop(id) {
+			dropped = append(dropped, id)
+		}
+	}
+	return dropped, nil
 }
 
 // Evict deletes idle caches, least recently used first, until the caches
