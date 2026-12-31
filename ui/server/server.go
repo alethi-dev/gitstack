@@ -676,7 +676,9 @@ type Options struct {
 
 	// WarmSite renders the docs, blog and changelog in the background at
 	// startup, so the first visitor to a site page does not wait seconds
-	// for the highlighting. Tests leave it off and render on first use.
+	// for the highlighting. Only the hosted service sets it, since a
+	// self-host serves none of them. Tests leave it off and render on first
+	// use.
 	WarmSite bool
 
 	// InstallServerErrorPage, when set, receives the UI's 500 responder at

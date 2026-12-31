@@ -788,7 +788,7 @@ func run(ctx context.Context) (Output, error) {
 		InstallServerErrorPage:  srv.WithServerErrorPage,
 		InstallDashboardRepos:   srv.WithDashboardRepos,
 		InstallBrowserErrorPage: srv.WithBrowserErrorPage,
-		WarmSite:                true,
+		WarmSite:                cfg.Config.Hosted,
 	}); err != nil {
 		return Output{}, fmt.Errorf("ui register routes: %w", err)
 	}
