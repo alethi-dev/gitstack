@@ -3,7 +3,9 @@ package policyscript
 import (
 	"context"
 	"os"
+	"regexp"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -73,6 +75,83 @@ func TestRepoPolicyStar(t *testing.T) {
 				t.Fatalf("OwnersBypass = %v, want true", res.OwnersBypass)
 			}
 		})
+	}
+}
+
+// A review that changes only docs asks for the checks that read them: lint
+// (its secret scan) for notes and runbooks, build-and-test too for what the
+// server embeds or a test reads. Anything else in the review, a rename's
+// old path included, asks for all three.
+func TestRepoPolicyStarDocs(t *testing.T) {
+	src, err := os.ReadFile("../../.gitstack/policy.star")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := Compile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	docs := []string{"lint"}
+	site := []string{"build-and-test", "lint"}
+	all := []string{"build-and-test", "integration", "lint"}
+	for _, tt := range []struct {
+		name  string
+		files []File
+		want  []string
+	}{
+		{"no files", nil, all},
+		{"a design note and the README", []File{{Path: "docs/design/x.md"}, {Path: "README.md"}}, docs},
+		{"a runbook a test reads", []File{{Path: "docs/operations/storage.md"}}, site},
+		{"a root file a test reads", []File{{Path: "LICENSING.md"}}, site},
+		{"a docs page and its card", []File{{Path: "marketing/content/docs/14-reviews.md"}, {Path: "marketing/public/og/docs/reviews.png"}, {Path: "marketing/testdata/heading-ids.json"}}, site},
+		{"a changelog entry and a note", []File{{Path: "changelog/2026-12-31-x.md"}, {Path: "docs/design/x.md"}}, site},
+		{"short links", []File{{Path: "marketing/links.txt"}}, site},
+		{"the changelog's parser", []File{{Path: "changelog/changelog.go"}}, all},
+		{"the installer", []File{{Path: "marketing/public/install.sh"}}, all},
+		{"markdown that code embeds", []File{{Path: "internal/gs/skill/gitstack.md"}}, all},
+		{"a note and code", []File{{Path: "docs/design/x.md"}, {Path: "main.go"}}, all},
+		{"code moved into docs", []File{{Path: "docs/main.go", OldPath: "cmd/gs/main.go", Status: StatusRenamed}}, all},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			res, err := p.Run(context.Background(), Input{Change: Change{Files: tt.files, StackFiles: tt.files}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, r := range res.Requirements {
+				got = append(got, r.Name)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("checks = %q; want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// The policy and ci-scope.sh name the same docs that a Go test reads.
+func TestTestedDocsAgree(t *testing.T) {
+	policy, err := os.ReadFile("../../.gitstack/policy.star")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := os.ReadFile("../../.github/ci-scope.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := regexp.MustCompile(`(?m)^TESTED_DOCS = \[(.*)\]$`).FindSubmatch(policy)
+	pattern := regexp.MustCompile(`(?m)^tested_docs='\^\((.*)\)\$'$`).FindSubmatch(scope)
+	if list == nil || pattern == nil {
+		t.Fatalf("TESTED_DOCS found = %v, tested_docs found = %v", list != nil, pattern != nil)
+	}
+	want := strings.Split(strings.ReplaceAll(string(list[1]), `"`, ""), ", ")
+	got := strings.Split(strings.ReplaceAll(string(pattern[1]), `\.`, "."), "|")
+	if !slices.Equal(got, want) {
+		t.Fatalf("ci-scope.sh tests %q; policy.star %q", got, want)
+	}
+	for _, path := range want {
+		if _, err := os.Stat("../../" + path); err != nil {
+			t.Error(err)
+		}
 	}
 }
 

@@ -8,10 +8,31 @@
 OWNERS_BYPASS = True
 
 # Each land's batch: one run on the stack's tip at its ready line, which
-# counts for every review below it. lint also covers the UI format,
+# counts for every review below it and runs each check one of them asks for. lint also covers the UI format,
 # typecheck and unit tests. git-probes, e2e (slow, browser) and vulncheck
 # (live advisory DB, scheduled) stay off the land path.
 PRE_LAND = ["build-and-test", "integration", "lint"]
+
+# A review that changes only docs asks for less. lint stays, since its
+# secret scan reads every file. Main runs every check after the land
+# either way, except what .github/ci-scope.sh skips.
+#
+# Notes and runbooks: nothing builds or tests them.
+DOCS_CHECKS = ["lint"]
+
+# The site's pages, share cards and changelog are built into the server,
+# and Go tests read them; the integration suite does not.
+SITE_CHECKS = ["build-and-test", "lint"]
+SITE_PATHS = (
+    "marketing/content/",
+    "marketing/public/og/",
+    "marketing/public/assets/",
+    "marketing/testdata/",
+    "changelog/",
+)
+
+# Docs a Go test reads (the same list as tested_docs in ci-scope.sh).
+TESTED_DOCS = ["docs/operations/storage.md", "LICENSING.md", "THIRD_PARTY_NOTICES.md"]
 
 # Main after each land: the pre-land checks again on the landed commit,
 # where a red one reverts the land, plus the checks that run only on main.
@@ -21,6 +42,28 @@ MAIN_ONLY = ["git-probes", "e2e"]
 
 def is_migration(path):
     return "/migrations/" in path and path.endswith(".sql")
+
+def is_docs(path):
+    if path in TESTED_DOCS:
+        return False
+    return path.startswith("docs/") or ("/" not in path and path.endswith(".md"))
+
+def is_site(path):
+    if path in TESTED_DOCS or path == "marketing/links.txt":
+        return True
+    return path.startswith(SITE_PATHS) and not path.endswith(".go")
+
+# The checks a review needs before it lands. A rename counts at both paths,
+# so moving code into docs/ is still a code change.
+def pre_land(r):
+    paths = [f.path for f in r.files] + [f.old_path for f in r.files if f.old_path]
+    if not paths:
+        return PRE_LAND
+    if all([is_docs(p) for p in paths]):
+        return DOCS_CHECKS
+    if all([is_docs(p) or is_site(p) for p in paths]):
+        return SITE_CHECKS
+    return PRE_LAND
 
 def is_query(path):
     return path.startswith("internal/server/db/queries/") and path.endswith(".sql")
@@ -50,7 +93,7 @@ def landed_migrations_changed(r):
     return paths
 
 def review(r):
-    reqs = [check(name, by = "gha") for name in PRE_LAND]
+    reqs = [check(name, by = "gha") for name in pre_land(r)]
 
     # The build production runs must keep working over the schema a
     # migration makes, since a rollback deploys it over that schema

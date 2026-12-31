@@ -285,11 +285,15 @@ rules live in `changelog/changelog.go`; `go test ./changelog/` enforces them.
   job is a check of the same name and runs only when listed. `review(r)` in
   `.gitstack/policy.star` asks for `build-and-test`, `integration` and
   `lint` on a stack's tip at its ready line, plus `migration-compat` when
-  the stack touches a migration; `push(p)` asks for them again
+  the stack touches a migration; a review that changes only docs asks for
+  less (`lint` for `docs/` and root markdown, `build-and-test` too for
+  the site's pages and the changelog). `push(p)` asks for all three again
   on main after each land (red reverts the land), plus `git-probes` and
   `e2e`, which gate the deploy. `vulncheck` runs on the daily schedule
   (`docs/operations/required-checks.md`).
-  `.github/ci-scope.sh` skips the code steps for a docs-only change. gs
+  `.github/ci-scope.sh` skips the code steps when nothing builds or tests
+  what changed; a doc that a Go test reads goes on its `tested_docs` and
+  the policy's `TESTED_DOCS`. gs
   releases run on `release.yml`. The Buildkite and webhook CI connectors
   are product features; this repo's own CI does not use them.
 - Production deploys are manual: `mage deploy [sha] [--rollback]` runs
