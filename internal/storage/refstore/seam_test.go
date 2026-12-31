@@ -15,7 +15,7 @@ import (
 
 var (
 	// tableSQL is SQL naming one of the four tables.
-	tableSQL = regexp.MustCompile(`(?is)\b(from|into|update|join|table)\s+(repo_state|repo_refs|repo_packs|repo_push_pending|repo_ref_anomalies|repo_pack_sweeps|storage_binding|repo_pack_uploads|repo_purged|repo_checks|repo_shadow|storage_guard|storage_schedule)\b`)
+	tableSQL = regexp.MustCompile(`(?is)\b(from|into|update|join|table)\s+(repo_state|repo_refs|repo_packs|repo_push_pending|repo_ref_anomalies|repo_pack_sweeps|storage_binding|repo_pack_uploads|repo_purged|repo_checks|repo_shadow|storage_guard|storage_schedule|repo_stores)\b`)
 	// refRowWrite is SQL that writes ref rows.
 	refRowWrite = regexp.MustCompile(`(?is)\b(insert\s+into|update|delete\s+from)\s+repo_refs\b`)
 )

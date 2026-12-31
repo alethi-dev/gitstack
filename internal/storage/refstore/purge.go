@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -13,11 +14,20 @@ import (
 // deleted less than the purge age ago.
 var ErrNotDue = errors.New("refstore: repo is not due for purge")
 
-// PurgeDue lists the repos deleted more than age ago, by Postgres's clock.
+// purgeDueSQL is whether a repo_state row may be purged, with the age in
+// seconds as $AGE: its own date when it has one (repo_stores' migration),
+// else the age since its delete.
+const purgeDueSQL = `(deleted_at IS NOT NULL AND CASE WHEN purge_after IS NOT NULL
+	THEN purge_after < now() ELSE deleted_at < now() - make_interval(secs => $AGE) END)`
+
+func purgeDue(ageArg string) string { return strings.ReplaceAll(purgeDueSQL, "$AGE", ageArg) }
+
+// PurgeDue lists the repos deleted more than age ago, by Postgres's clock,
+// and the stores whose own date has passed (ReleaseStore).
 func (s *Store) PurgeDue(ctx context.Context, age time.Duration) ([]string, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT repo_id FROM repo_state
-		 WHERE deleted_at < now() - make_interval(secs => $1) ORDER BY repo_id`, age.Seconds())
+		 WHERE `+purgeDue("$1")+` ORDER BY repo_id`, age.Seconds())
 	if err != nil {
 		return nil, fmt.Errorf("refstore: repos due for purge: %w", err)
 	}
@@ -51,7 +61,7 @@ func (s *Store) Purge(ctx context.Context, repoID string, age time.Duration) err
 	defer tx.Rollback(context.WithoutCancel(ctx))
 	var due, leased bool
 	err = tx.QueryRow(ctx,
-		`SELECT coalesce(deleted_at < now() - make_interval(secs => $2), false),
+		`SELECT `+purgeDue("$2")+`,
 		        lease_holder IS NOT NULL AND coalesce(lease_expires > clock_timestamp(), false)
 		 FROM repo_state WHERE repo_id = $1 FOR UPDATE`, repoID, age.Seconds()).Scan(&due, &leased)
 	switch {
@@ -79,6 +89,7 @@ func (s *Store) Purge(ctx context.Context, repoID string, age time.Duration) err
 		`DELETE FROM repo_packs WHERE repo_id = $1`,
 		`DELETE FROM repo_refs WHERE repo_id = $1`,
 		`DELETE FROM repo_state WHERE repo_id = $1`,
+		`DELETE FROM repo_stores WHERE store_id = $1`,
 		`INSERT INTO repo_purged (repo_id) VALUES ($1) ON CONFLICT (repo_id) DO NOTHING`,
 	} {
 		if _, err := tx.Exec(ctx, q, repoID); err != nil {

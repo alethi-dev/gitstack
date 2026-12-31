@@ -36,13 +36,15 @@ func (s *Store) Repos(ctx context.Context) ([]RepoInfo, error) {
 // RecentlyWritten lists the live repos that have packs, the most recently
 // written first: by the newest pack each has, whose name ends in its
 // upload's ULID, which sorts by time. A compaction's pack counts as a
-// write. Repos with no pack are left out.
+// write. Repos with no pack are left out. The ids are the repos' own, not
+// their stores'.
 func (s *Store) RecentlyWritten(ctx context.Context) ([]string, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT p.repo_id FROM repo_packs p JOIN repo_state r USING (repo_id)
+		`SELECT coalesce(m.repo_id, p.repo_id) FROM repo_packs p JOIN repo_state r USING (repo_id)
+		  LEFT JOIN repo_stores m ON m.store_id = p.repo_id
 		  WHERE r.deleted_at IS NULL
-		  GROUP BY p.repo_id
-		  ORDER BY max(split_part(p.file, '-', 2) COLLATE "C") DESC, p.repo_id`)
+		  GROUP BY 1
+		  ORDER BY max(split_part(p.file, '-', 2) COLLATE "C") DESC, 1`)
 	if err != nil {
 		return nil, fmt.Errorf("refstore: recently written repos: %w", err)
 	}
