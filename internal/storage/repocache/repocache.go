@@ -95,6 +95,8 @@ type Manager struct {
 	mu     sync.Mutex
 	caches map[string]*cache
 	writes map[string]*Write // by lease token
+	// stores is where the repos not under their own id are (stores.go).
+	stores stores
 	// queues are the writes waiting for a repo's lease on this server,
 	// by repo id (queue.go).
 	queues map[string]*writeQueue

@@ -1,0 +1,183 @@
+package repocache
+
+import (
+	"context"
+	"errors"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/alethi-dev/gitstack/internal/server/repos/repolock"
+	"github.com/alethi-dev/gitstack/internal/storage/refstore"
+)
+
+// clean builds a store beside repo holding one commit of its own, set
+// aside for a switch, and returns its id and that commit.
+func (e *env) clean(t *testing.T, wr *writer) (store, main string) {
+	t.Helper()
+	next := &writer{t: t, s: wr.s, repo: e.newRepo(t)}
+	main = next.set("refs/heads/main")["refs/heads/main"]
+	if err := e.refs.StageStore(context.Background(), next.repo, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	return next.repo, main
+}
+
+// switchTo moves repo to store under w, a write on its current one.
+func (e *env) switchTo(t *testing.T, w *Write, repo, store string) {
+	t.Helper()
+	ctx := context.Background()
+	st, err := e.refs.State(ctx, w.lease.RepoID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.refs.SwitchStore(ctx, refstore.Switch{RepoID: repo, Lease: w.lease, Version: st.Version, To: store}, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mainAt(t *testing.T, l *Locker, repo string) string {
+	t.Helper()
+	v, err := l.OpenRead(context.Background(), repolock.Repo{ID: repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	return cacheRefsOf(t, v.Dir())["refs/heads/main"]
+}
+
+// Two servers with warm caches of a repo both serve the new store, and
+// nothing of the old one, from their first operation after the switch.
+// Neither was told of it.
+func TestEveryOperationFollowsASwitch(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := context.Background()
+	wr := e.writer(t)
+	old := wr.set("refs/heads/main")["refs/heads/main"]
+	repo := repolock.Repo{ID: wr.repo}
+	store, main := e.clean(t, wr)
+
+	ops := map[string]func(t *testing.T, l *Locker){
+		"read": func(t *testing.T, l *Locker) {},
+		"write": func(t *testing.T, l *Locker) {
+			w := acquire(t, l, wr.repo)
+			defer endOK(t, w)
+			if got := cacheRefsOf(t, w.Dir())["refs/heads/main"]; got != main {
+				t.Errorf("a write starts from %s, want %s", got, main)
+			}
+		},
+		"exists": func(t *testing.T, l *Locker) {
+			if err := l.Exists(ctx, repo); err != nil {
+				t.Error(err)
+			}
+		},
+		"bytes": func(t *testing.T, l *Locker) {
+			if n, err := l.Bytes(ctx, repo); err != nil || n == 0 {
+				t.Errorf("Bytes = %d, %v", n, err)
+			}
+		},
+		"version": func(t *testing.T, l *Locker) {
+			if v, settled, err := l.Version(ctx, repo); err != nil || !settled || v == 0 {
+				t.Errorf("Version = %d, %v, %v", v, settled, err)
+			}
+		},
+	}
+	lockers := map[string]*Locker{}
+	for name := range ops {
+		l := NewLocker(e.server(t, name, serverOpts{}).m)
+		if got := mainAt(t, l, wr.repo); got != old {
+			t.Fatalf("%s before the switch reads %s", name, got)
+		}
+		lockers[name] = l
+	}
+
+	w := wr.s.begin(t, wr.repo)
+	e.switchTo(t, w, wr.repo, store)
+	end(t, w)
+
+	for name, op := range ops {
+		op(t, lockers[name])
+		if got := mainAt(t, lockers[name], wr.repo); got != main {
+			t.Errorf("after %s, a read has main at %s, want %s", name, got, main)
+		}
+		dir, err := lockers[name].Dir(repo)
+		if err != nil || !strings.HasSuffix(dir, store+".git") {
+			t.Errorf("after %s, Dir = %s, %v", name, dir, err)
+		}
+		if _, err := os.Stat(strings.Replace(dir, store, wr.repo, 1)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("after %s, the old store's cache is still on disk: %v", name, err)
+		}
+	}
+	ids, err := lockers["read"].RecentlyWritten(ctx)
+	if err != nil || !slices.Contains(ids, wr.repo) || slices.Contains(ids, store) {
+		t.Errorf("RecentlyWritten names the repo: %v, its store: %v (%v)", slices.Contains(ids, wr.repo), slices.Contains(ids, store), err)
+	}
+}
+
+// A write that was waiting for the old store's lease when the switch
+// happened gets the new store.
+func TestAWaitingWriteFollowsASwitch(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	wr := e.writer(t)
+	wr.set("refs/heads/main")
+	store, main := e.clean(t, wr)
+	other := NewLocker(e.server(t, "other", serverOpts{}).m)
+
+	w := wr.s.begin(t, wr.repo)
+	type acquired struct {
+		w   repolock.Write
+		err error
+	}
+	got := make(chan acquired, 1)
+	go func() {
+		w, err := other.Acquire(context.Background(), repolock.Repo{ID: wr.repo})
+		got <- acquired{w, err}
+	}()
+	time.Sleep(200 * time.Millisecond)
+	e.switchTo(t, w, wr.repo, store)
+	end(t, w)
+	a := <-got
+	if a.err != nil {
+		t.Fatal(a.err)
+	}
+	defer endOK(t, a.w)
+	if head := cacheRefsOf(t, a.w.Dir())["refs/heads/main"]; head != main {
+		t.Fatalf("the waiting write has main at %s, want %s", head, main)
+	}
+}
+
+// Deleting a repo that moved deletes the store it is on, on a server that
+// did not know it had moved, and a repo that is gone stays gone.
+func TestRemoveDeletesTheCurrentStore(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := context.Background()
+	wr := e.writer(t)
+	wr.set("refs/heads/main")
+	store, _ := e.clean(t, wr)
+	w := wr.s.begin(t, wr.repo)
+	e.switchTo(t, w, wr.repo, store)
+	end(t, w)
+
+	l := NewLocker(e.server(t, "other", serverOpts{}).m)
+	repo := repolock.Repo{ID: wr.repo}
+	if err := l.Remove(ctx, repo); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := e.refs.State(ctx, store); err != nil || !st.Deleted {
+		t.Fatalf("the current store after Remove: %+v, %v", st, err)
+	}
+	if err := l.Exists(ctx, repo); !errors.Is(err, repolock.ErrRepoGone) {
+		t.Fatalf("Exists = %v, want ErrRepoGone", err)
+	}
+	if _, err := l.OpenRead(ctx, repo); !errors.Is(err, repolock.ErrRepoGone) {
+		t.Fatalf("OpenRead = %v, want ErrRepoGone", err)
+	}
+	if err := l.Remove(ctx, repo); err != nil {
+		t.Fatalf("a second Remove = %v", err)
+	}
+}

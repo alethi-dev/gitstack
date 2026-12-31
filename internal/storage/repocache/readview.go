@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/alethi-dev/gitstack/internal/server/repos/repolock"
-	"github.com/alethi-dev/gitstack/internal/storage/refstore"
 )
 
 var _ repolock.Reader = (*Locker)(nil)
@@ -25,7 +24,8 @@ func (l *Locker) OpenRead(ctx context.Context, repo repolock.Repo) (repolock.Vie
 	if repo.ID == "" {
 		return nil, errors.New("repocache: a read needs the repo's id")
 	}
-	h, err := l.m.Open(ctx, repo.ID)
+	open := func(store string) (*Handle, error) { return l.m.Open(ctx, store) }
+	h, err := onStore(ctx, l.m, repo.ID, open)
 	if err != nil && refLocked(err) {
 		// A write that lost its lease here may still run a git that holds
 		// a ref's lock; the sync tries once more after it had a moment to
@@ -34,11 +34,11 @@ func (l *Locker) OpenRead(ctx context.Context, repo repolock.Repo) (repolock.Vie
 		select {
 		case <-ctx.Done():
 		case <-time.After(refLockedPause):
-			h, err = l.m.Open(ctx, repo.ID)
+			h, err = onStore(ctx, l.m, repo.ID, open)
 		}
 	}
 	if err != nil {
-		if errors.Is(err, refstore.ErrRepoDeleted) || errors.Is(err, refstore.ErrRepoNotFound) {
+		if storeGone(err) {
 			return nil, fmt.Errorf("%w: %w", repolock.ErrRepoGone, err)
 		}
 		return nil, err

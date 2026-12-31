@@ -18,6 +18,10 @@ import (
 // its fencing epoch, renewed while it runs, and runs git in the repo's
 // cache. Writes on one server queue in process in front of the lease.
 //
+// It is also where a repo's id becomes the id of the store that holds its
+// data (stores.go): every operation but Create, which makes the repo's
+// first store, under its own id.
+//
 // storagecore.Install makes it repolock's backend.
 type Locker struct {
 	m *Manager
@@ -45,11 +49,16 @@ func (l *Locker) RecentlyWritten(ctx context.Context) ([]string, error) {
 // repo_state row. It is settled unless the row has pending-push rows or
 // this server holds a write on the repo.
 func (l *Locker) Version(ctx context.Context, repo repolock.Repo) (int64, bool, error) {
-	st, err := l.m.opts.Refs.State(ctx, repo.ID)
+	st, err := onStore(ctx, l.m, repo.ID, func(store string) (refstore.State, error) {
+		return l.liveState(ctx, store)
+	})
 	if err != nil {
+		if st.Deleted {
+			return st.Version, false, nil
+		}
 		return 0, false, err
 	}
-	return st.Version, !st.PendingPushes && !st.Deleted && !l.m.writing(repo.ID), nil
+	return st.Version, !st.PendingPushes && !l.m.writing(st.RepoID), nil
 }
 
 // Exists answers from the truth whether repo.ID is kept and live: one
@@ -63,18 +72,28 @@ func (l *Locker) Exists(ctx context.Context, repo repolock.Repo) error {
 	if repo.ID == "" {
 		return errors.New("repocache: a repo's existence needs its id")
 	}
-	at := time.Now()
-	st, err := l.m.opts.Refs.State(ctx, repo.ID)
-	switch {
-	case errors.Is(err, refstore.ErrRepoNotFound):
+	_, err := onStore(ctx, l.m, repo.ID, func(store string) (refstore.State, error) {
+		at := time.Now()
+		st, err := l.liveState(ctx, store)
+		if err == nil {
+			l.m.noteAdmitted(store, st, at)
+		}
+		return st, err
+	})
+	if storeGone(err) {
 		return fmt.Errorf("%w: %w", repolock.ErrRepoGone, err)
-	case err != nil:
-		return err
-	case st.Deleted:
-		return fmt.Errorf("%w: %s is deleted", repolock.ErrRepoGone, repo.ID)
 	}
-	l.m.noteAdmitted(repo.ID, st, at)
-	return nil
+	return err
+}
+
+// liveState is a store's state, with a deleted store's as an error beside
+// it (refstore.ErrRepoDeleted).
+func (l *Locker) liveState(ctx context.Context, store string) (refstore.State, error) {
+	st, err := l.m.opts.Refs.State(ctx, store)
+	if err == nil && st.Deleted {
+		err = fmt.Errorf("%w: %s", refstore.ErrRepoDeleted, store)
+	}
+	return st, err
 }
 
 // Prime implements repolock.Primer: Manager.Prime over the repos' ids.
@@ -82,7 +101,7 @@ func (l *Locker) Prime(ctx context.Context, repos []repolock.Repo) error {
 	ids := make([]string, 0, len(repos))
 	for _, r := range repos {
 		if r.ID != "" {
-			ids = append(ids, r.ID)
+			ids = append(ids, l.m.StoreOf(r.ID))
 		}
 	}
 	return l.m.Prime(ctx, ids)
@@ -100,9 +119,11 @@ func (l *Locker) Acquire(ctx context.Context, repo repolock.Repo) (repolock.Writ
 	if repo.ID == "" {
 		return nil, errors.New("repocache: a leased write needs the repo's id")
 	}
-	w, err := l.m.BeginWrite(ctx, repo.ID, WriteOptions{LeaseWait: repolock.LeaseWait(ctx), BulkDelete: repolock.BulkDelete(ctx)})
+	w, err := onStore(ctx, l.m, repo.ID, func(store string) (*Write, error) {
+		return l.m.BeginWrite(ctx, store, WriteOptions{LeaseWait: repolock.LeaseWait(ctx), BulkDelete: repolock.BulkDelete(ctx)})
+	})
 	if err != nil {
-		if errors.Is(err, refstore.ErrRepoDeleted) || errors.Is(err, refstore.ErrRepoNotFound) {
+		if storeGone(err) {
 			return nil, fmt.Errorf("%w: %w", repolock.ErrRepoGone, err)
 		}
 		return nil, err
@@ -118,20 +139,24 @@ func (l *Locker) Bytes(ctx context.Context, repo repolock.Repo) (int64, error) {
 	if repo.ID == "" {
 		return 0, errors.New("repocache: a repo's size needs its id")
 	}
-	n, err := l.m.opts.Refs.LiveBytes(ctx, repo.ID)
-	if errors.Is(err, refstore.ErrRepoDeleted) || errors.Is(err, refstore.ErrRepoNotFound) {
+	n, err := onStore(ctx, l.m, repo.ID, func(store string) (int64, error) {
+		return l.m.opts.Refs.LiveBytes(ctx, store)
+	})
+	if storeGone(err) {
 		return 0, fmt.Errorf("%w: %w", repolock.ErrRepoGone, err)
 	}
 	return n, err
 }
 
 // Dir is repo.ID's cache folder, named without making, syncing or
-// filling it.
+// filling it. It asks the truth nothing, so just after a switch it may
+// name the folder of the store the repo left: a name only, as repolock
+// says.
 func (l *Locker) Dir(repo repolock.Repo) (string, error) {
 	if !repoIDRe.MatchString(repo.ID) {
 		return "", fmt.Errorf("repocache: bad repo id %q", repo.ID)
 	}
-	return filepath.Join(l.m.opts.Root, repo.ID+".git"), nil
+	return filepath.Join(l.m.opts.Root, l.m.StoreOf(repo.ID)+".git"), nil
 }
 
 // WorkDir makes a work folder under the cache root (Manager.WorkDir).
@@ -151,9 +176,16 @@ func (l *Locker) Remove(ctx context.Context, repo repolock.Repo) error {
 	if repo.ID == "" {
 		return errors.New("repocache: deleting a repo needs its id")
 	}
-	err := l.m.opts.Refs.MarkDeleted(ctx, repo.ID)
+	// Asked, not guessed: marking a store the repo has left would succeed,
+	// and leave the repo live.
+	store, err := l.m.opts.Refs.StoreOf(ctx, repo.ID)
+	if err != nil {
+		return err
+	}
+	l.m.moveTo(repo.ID, store)
+	err = l.m.opts.Refs.MarkDeleted(ctx, store)
 	if errors.Is(err, refstore.ErrRepoNotFound) {
-		purged, perr := l.m.opts.Refs.IsPurged(ctx, repo.ID)
+		purged, perr := l.m.opts.Refs.IsPurged(ctx, store)
 		switch {
 		case perr != nil:
 			return perr
@@ -165,7 +197,7 @@ func (l *Locker) Remove(ctx context.Context, repo repolock.Repo) error {
 	if err != nil {
 		return err
 	}
-	l.m.Drop(repo.ID)
+	l.m.Drop(store)
 	return nil
 }
 
