@@ -54,7 +54,8 @@
 # on main, so no review run has tested the tree in it. First attempts only,
 # like the rest of this script.
 #
-# Allowlist (paths nothing in the build, the tests, or the lint reads):
+# Allowlist (paths nothing in the build, the tests, or the lint reads,
+# except by the steps named here):
 #   docs/**   design notes, runbooks, API references; nothing embeds them
 #   *.md      at the repo root only (README, AGENTS, CONTRIBUTING, ...)
 #   changelog/YYYY-MM-DD-*.md
@@ -65,6 +66,10 @@
 #             short links for social posts. Embedded in the server binary, but
 #             only marketing.ShortLink reads it, and its tests are the
 #             links=true step in build-and-test
+# Three files it would match run everything, since a Go test reads them
+# (tested_docs below):
+#   docs/operations/storage.md   internal/server/health
+#   LICENSING.md, THIRD_PARTY_NOTICES.md   cmd/gs
 # Markdown below the root is NOT docs: internal/gs/skill/gitstack.md is
 # //go:embed'ed into gs, the rest of marketing/ is embedded into the server
 # binary, and ui/ is code. A skipped main push can still be deployed, so an
@@ -84,6 +89,10 @@ tested_steps() {
 	git-probes) echo '["git-probes/Git behavior probes"]' ;;
 	esac
 }
+
+# tested_docs matches the docs a Go test reads, so a change to one runs
+# everything. .gitstack/policy.star keeps the same list (TESTED_DOCS).
+tested_docs='^(docs/operations/storage\.md|LICENSING\.md|THIRD_PARTY_NOTICES\.md)$'
 
 # full_jobs are the jobs main's push(p) asks for (.gitstack/policy.star),
 # as a JSON list: a run of main counts as the base above only when each
@@ -187,7 +196,7 @@ elif [ -n "$base" ]; then
 		echo "changed since ${base}:"
 		printf '%s\n' "$files" | sed 's/^/  /'
 		other=$(printf '%s\n' "$files" | grep -vE '^(docs/.+|[^/]+\.md|changelog/[0-9][^/]*\.md|marketing/links\.txt)$' || true)
-		if [ -z "$other" ]; then
+		if [ -z "$other" ] && ! printf '%s\n' "$files" | grep -qE "$tested_docs"; then
 			code=false
 			if printf '%s\n' "$files" | grep -qE '^changelog/'; then
 				changelog=true
