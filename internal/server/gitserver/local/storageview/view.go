@@ -202,25 +202,25 @@ func (vw *View) StorageStatus(ctx context.Context, repos []gitserver.RepoID) (gi
 	}
 	known := map[string]refstore.RepoRecord{}
 	for _, r := range records {
-		known[r.RepoID] = r
+		known[r.Repo] = r
 	}
 	// Every repo's pending pushes in one query, not one a repo.
 	pending, err := vw.refs.PendingPushCounts(ctx, vw.replayAfter)
 	if err != nil {
 		return rep, err
 	}
-	pendingOf := func(id string) *refstore.PendingCount {
-		c := pending[id]
+	pendingOf := func(rec refstore.RepoRecord) *refstore.PendingCount {
+		c := pending[rec.RepoID]
 		return &c
 	}
 	listed := map[string]bool{}
 	for _, repo := range repos {
 		listed[repo.ID] = true
-		rep.Repos = append(rep.Repos, vw.repoStatus(ctx, repo, known[repo.ID], true, pendingOf(repo.ID)))
+		rep.Repos = append(rep.Repos, vw.repoStatus(ctx, repo, known[repo.ID], true, pendingOf(known[repo.ID])))
 	}
 	for _, rec := range records {
-		if !listed[rec.RepoID] && rec.Stored {
-			rep.Repos = append(rep.Repos, vw.repoStatus(ctx, recordRepo(rec), rec, false, pendingOf(rec.RepoID)))
+		if !listed[rec.Repo] && rec.Stored {
+			rep.Repos = append(rep.Repos, vw.repoStatus(ctx, recordRepo(rec), rec, false, pendingOf(rec)))
 		}
 	}
 	if rep.Core, err = vw.coreState(ctx); err != nil {
@@ -289,6 +289,9 @@ const (
 func (vw *View) repoStatus(ctx context.Context, repo gitserver.RepoID, rec refstore.RepoRecord, listed bool, pending *refstore.PendingCount) gitserver.StorageRepo {
 	out := gitserver.StorageRepo{Repo: repo, Version: rec.Version, Refs: rec.Refs,
 		LastCheck: rec.PassedAt, LastFullCheck: rec.FullAt}
+	if rec.Stored && rec.RepoID != repo.ID {
+		out.Store = rec.RepoID
+	}
 	if rec.CheckFailing() {
 		out.CheckError, out.CheckKind = rec.CheckKind+" check: "+rec.CheckError, rec.CheckKind
 	}
@@ -306,7 +309,14 @@ func (vw *View) repoStatus(ctx context.Context, repo gitserver.RepoID, rec refst
 		return out
 	case rec.Deleted:
 		out.State, out.Problem, out.DeletedAt = gitserver.StorageDeleted, gitserver.StoragePurgeWaiting, rec.DeletedAt
+		if rec.PurgeHeld {
+			out.Reason = "replaced by a history rewrite that has steps left; the purge waits for it to finish"
+			return out
+		}
 		out.PurgeAt = rec.DeletedAt.Add(vw.deleteAge()).UTC()
+		if !rec.PurgeAfter.IsZero() {
+			out.PurgeAt = rec.PurgeAfter.UTC()
+		}
 		out.Reason = "marked deleted in the truth; the purge removes it after " + out.PurgeAt.Format(time.RFC3339)
 		return out
 	case !listed:
@@ -314,7 +324,7 @@ func (vw *View) repoStatus(ctx context.Context, repo gitserver.RepoID, rec refst
 		return out
 	}
 	if pending == nil {
-		rows, err := vw.refs.PendingPushes(ctx, repo.ID, vw.replayAfter)
+		rows, err := vw.refs.PendingPushes(ctx, rec.RepoID, vw.replayAfter)
 		if err != nil {
 			out.State, out.Problem = gitserver.StorageMismatched, gitserver.StoragePendingUnread
 			out.Reason = "cannot read the pending pushes: " + err.Error()
@@ -365,11 +375,15 @@ func (vw *View) replays(ctx context.Context, id string) ([]gitserver.StoragePend
 
 // StorageCheck implements gitserver.Storage.
 func (vw *View) StorageCheck(ctx context.Context, repo gitserver.RepoID, full bool) (gitserver.StorageRepo, error) {
-	if err := vw.roomForPacks(ctx, repo.ID); err != nil && !errors.Is(err, refstore.ErrRepoNotFound) {
+	store, err := vw.refs.StoreOf(ctx, repo.ID)
+	if err != nil {
+		return gitserver.StorageRepo{}, err
+	}
+	if err := vw.roomForPacks(ctx, store); err != nil && !errors.Is(err, refstore.ErrRepoNotFound) {
 		return gitserver.StorageRepo{}, err
 	}
 	vw.checkMu.Lock()
-	_, failed := vw.checker.CheckRepo(gitcmd.WithBackground(ctx, true), repo.ID, full)
+	_, failed := vw.checker.CheckRepo(gitcmd.WithBackground(ctx, true), store, full)
 	vw.checkMu.Unlock()
 	if failed != nil && errors.Is(failed.Err, repocache.ErrNotChecked) {
 		// No answer (the storage could not be read): an error, never a
@@ -381,7 +395,7 @@ func (vw *View) StorageCheck(ctx context.Context, repo gitserver.RepoID, full bo
 
 // StorageCheckedAll implements gitserver.Storage.
 func (vw *View) StorageCheckedAll(ctx context.Context, checked []gitserver.RepoID) (bool, error) {
-	stored, err := vw.refs.Repos(ctx)
+	stored, err := vw.refs.RepoRecords(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -390,8 +404,8 @@ func (vw *View) StorageCheckedAll(ctx context.Context, checked []gitserver.RepoI
 		covered[r.ID] = true
 	}
 	for _, r := range stored {
-		if !r.Deleted && !covered[r.ID] {
-			log.Info("storage core: a full check by hand missed a stored repo; the daily full check keeps its schedule", "repo", r.ID)
+		if r.Stored && !r.Deleted && !covered[r.Repo] {
+			log.Info("storage core: a full check by hand missed a stored repo; the daily full check keeps its schedule", "repo", r.RepoID)
 			return false, nil
 		}
 	}
@@ -406,11 +420,7 @@ func (vw *View) statusOf(ctx context.Context, repo gitserver.RepoID) (gitserver.
 	if err != nil {
 		return gitserver.StorageRepo{}, err
 	}
-	i := slices.IndexFunc(records, func(r refstore.RepoRecord) bool { return r.RepoID == repo.ID })
-	var rec refstore.RepoRecord
-	if i >= 0 {
-		rec = records[i]
-	}
+	rec := recordOf(records, repo)
 	return vw.repoStatus(ctx, repo, rec, true, nil), nil
 }
 
@@ -474,6 +484,22 @@ func (vw *View) StorageBind(ctx context.Context, req gitserver.StorageBindReques
 
 func storagePause(p refstore.DeletePause) *gitserver.StoragePause {
 	return &gitserver.StoragePause{Paused: p.Paused, At: p.At, By: p.By, Reason: p.Reason}
+}
+
+// recordOf is the record of the store that holds repo's data, or, for a
+// repo named by a store's own id (one the app does not list, or a store a
+// rewrite replaced), that store's. A repo with neither has an empty
+// record, under its own id.
+func recordOf(records []refstore.RepoRecord, repo gitserver.RepoID) refstore.RepoRecord {
+	for _, is := range []func(refstore.RepoRecord) bool{
+		func(r refstore.RepoRecord) bool { return r.Repo == repo.ID },
+		func(r refstore.RepoRecord) bool { return r.RepoID == repo.ID },
+	} {
+		if i := slices.IndexFunc(records, is); i >= 0 {
+			return records[i]
+		}
+	}
+	return refstore.RepoRecord{RepoID: repo.ID}
 }
 
 // recordRepo is a repo the storage holds that the app does not list, by

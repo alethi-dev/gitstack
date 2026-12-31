@@ -166,6 +166,10 @@ func storageProblemLabel(r gitserver.StorageRepo, now time.Time) ([]views.Settin
 	)
 	switch r.Problem {
 	case gitserver.StoragePurgeWaiting:
+		if r.PurgeAt.IsZero() {
+			parts, tone, title = []views.SettingsRailPart{words("Purge on hold")}, "", r.Reason
+			break
+		}
 		parts, tone = []views.SettingsRailPart{words("Purge"), data(storageDay(r.PurgeAt, now))}, ""
 		title = "Purge after " + storageStamp(r.PurgeAt)
 	case gitserver.StorageCheckFailed:
@@ -388,6 +392,10 @@ func storageStateRows(st gitserver.StorageRepo, now time.Time) []views.AdminStor
 	switch st.Problem {
 	case gitserver.StoragePurgeWaiting:
 		when("deleted", "Deleted", st.DeletedAt)
+		if st.PurgeAt.IsZero() {
+			text("purge", "Purge", st.Reason)
+			break
+		}
 		when("purge", "Purge after", st.PurgeAt)
 	case gitserver.StorageDeletedListed:
 		when("deleted", "Deleted", st.DeletedAt)

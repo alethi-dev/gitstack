@@ -23,7 +23,13 @@ import (
 func (vw *View) StorageHistory(ctx context.Context, repo gitserver.RepoID, req gitserver.StorageHistoryRequest) (gitserver.StorageHistory, error) {
 	h := gitserver.StorageHistory{Repo: repo, Versions: []gitserver.StorageVersion{}, Events: []gitserver.StorageEvent{}}
 	ref := historyRef(req.Ref)
-	row, err := vw.refs.RepoRow(ctx, repo.ID)
+	records, err := vw.refs.RepoRecords(ctx)
+	if err != nil {
+		return h, err
+	}
+	rec := recordOf(records, repo)
+	store := rec.RepoID
+	row, err := vw.refs.RepoRow(ctx, store)
 	if errors.Is(err, refstore.ErrRepoNotFound) {
 		h.Notes = append(h.Notes, "The storage has no rows for this repo: it was never stored, or the purge removed it.")
 		return h, nil
@@ -32,25 +38,17 @@ func (vw *View) StorageHistory(ctx context.Context, repo gitserver.RepoID, req g
 		return h, err
 	}
 	h.Version = row.Version
-	refs, err := vw.refs.RefRows(ctx, repo.ID)
+	refs, err := vw.refs.RefRows(ctx, store)
 	if err != nil {
 		return h, err
 	}
-	packs, err := vw.refs.PackRows(ctx, repo.ID)
+	packs, err := vw.refs.PackRows(ctx, store)
 	if err != nil {
 		return h, err
 	}
-	checks, err := vw.refs.CheckRow(ctx, repo.ID)
+	checks, err := vw.refs.CheckRow(ctx, store)
 	if err != nil {
 		return h, err
-	}
-	records, err := vw.refs.RepoRecords(ctx)
-	if err != nil {
-		return h, err
-	}
-	var rec refstore.RepoRecord
-	if i := slices.IndexFunc(records, func(r refstore.RepoRecord) bool { return r.RepoID == repo.ID }); i >= 0 {
-		rec = records[i]
 	}
 
 	versions := map[int64]*gitserver.StorageVersion{}

@@ -176,6 +176,9 @@ const (
 type StorageRepo struct {
 	Repo  RepoID       `json:"repo"`
 	State StorageState `json:"state"`
+	// Store is the id the repo's rows and files are under, when a history
+	// rewrite moved them from the repo's own id.
+	Store string `json:"store,omitempty"`
 	// Reason says why the repo is not matching; "" when it is. Problem is
 	// the same fact in short, with its data in the fields below.
 	Reason  string             `json:"reason,omitempty"`
@@ -193,7 +196,8 @@ type StorageRepo struct {
 	CheckError string    `json:"check_error,omitempty"`
 	CheckKind  string    `json:"check_kind,omitempty"`
 	DeletedAt  time.Time `json:"deleted_at,omitzero"`
-	// PurgeAt is when the purge may remove a deleted repo.
+	// PurgeAt is when the purge may remove a deleted repo; zero while a
+	// history rewrite holds it.
 	PurgeAt time.Time `json:"purge_at,omitzero"`
 	// PendingPushes counts the repo's pushes
 	// whose post-receive work never ran and that the replay has not

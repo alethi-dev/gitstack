@@ -17,13 +17,23 @@ import (
 // RepoRecord is one repo as the operator's view sees it: its repo_state
 // row and its last checks.
 type RepoRecord struct {
+	// RepoID is the id of the repo_state row: a store's.
 	RepoID string
+	// Repo is the repo the store holds the data of; "" for a store a
+	// history rewrite replaced, or one staged for a rewrite of a repo
+	// that already moved once.
+	Repo string
 	// Stored is true when the repo has a repo_state row.
 	Stored  bool
 	Version int64
 	Deleted bool
 	// DeletedAt is when the repo was marked deleted; zero when it is not.
 	DeletedAt time.Time
+	// PurgeAfter is the store's own purge date, which replaces the general
+	// age; zero when it has none. PurgeHeld is set while a rewrite holds
+	// the store from the purge with no date yet.
+	PurgeAfter time.Time
+	PurgeHeld  bool
 	// Refs is the number of live ref rows.
 	Refs int
 
@@ -90,7 +100,12 @@ func (s *Store) RecordCheckFailure(ctx context.Context, repoID, kind, msg string
 // by id.
 func (s *Store) RepoRecords(ctx context.Context) ([]RepoRecord, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT coalesce(s.repo_id, sh.repo_id), s.repo_id IS NOT NULL, coalesce(s.version, 0), s.deleted_at,
+		`SELECT coalesce(s.repo_id, sh.repo_id),
+		        CASE WHEN m.repo_id IS NOT NULL THEN m.repo_id
+		             WHEN EXISTS (SELECT 1 FROM repo_stores o WHERE o.repo_id = s.repo_id) THEN ''
+		             ELSE coalesce(s.repo_id, sh.repo_id) END,
+		        CASE WHEN isfinite(s.purge_after) THEN s.purge_after END, s.purge_after = 'infinity',
+		        s.repo_id IS NOT NULL, coalesce(s.version, 0), s.deleted_at,
 		        (SELECT count(*) FROM repo_refs r WHERE r.repo_id = s.repo_id AND r.target IS NOT NULL),
 		        coalesce(sh.check_kind, ''), coalesce(sh.check_error, ''),
 		        sh.check_failed_at, c.passed_at, c.full_at,
@@ -98,18 +113,21 @@ func (s *Store) RepoRecords(ctx context.Context) ([]RepoRecord, error) {
 		 FROM repo_state s
 		 FULL OUTER JOIN repo_shadow sh ON sh.repo_id = s.repo_id
 		 LEFT JOIN repo_checks c ON c.repo_id = s.repo_id
+		 LEFT JOIN repo_stores m ON m.store_id = s.repo_id
 		 ORDER BY 1`)
 	if err != nil {
 		return nil, fmt.Errorf("refstore: repo records: %w", err)
 	}
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (RepoRecord, error) {
 		var (
-			r                                RepoRecord
-			deleted, checkFailed, pass, full *time.Time
+			r                                       RepoRecord
+			deleted, checkFailed, pass, full, purge *time.Time
+			held                                    *bool
 		)
-		err := row.Scan(&r.RepoID, &r.Stored, &r.Version, &deleted, &r.Refs,
+		err := row.Scan(&r.RepoID, &r.Repo, &purge, &held, &r.Stored, &r.Version, &deleted, &r.Refs,
 			&r.CheckKind, &r.CheckError, &checkFailed, &pass, &full, &r.CheckDue)
 		r.Deleted = deleted != nil
+		r.PurgeAfter, r.PurgeHeld = orZero(purge), held != nil && *held
 		r.DeletedAt, r.CheckFailedAt, r.PassedAt, r.FullAt = orZero(deleted), orZero(checkFailed), orZero(pass), orZero(full)
 		return r, err
 	})

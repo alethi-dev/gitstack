@@ -108,6 +108,14 @@ func problem(sev, code string, repo gitserver.RepoID, what, fix, anchor string) 
 	return gitserver.StorageProblem{Severity: sev, Code: code, Repo: repo, What: what, Fix: fix, Guide: guide + anchor}
 }
 
+// storeOf is the id a repo's storage rows and files are under.
+func storeOf(st gitserver.StorageRepo) string {
+	if st.Store != "" {
+		return st.Store
+	}
+	return st.Repo.ID
+}
+
 // repoArg is how a command names repo: ns/name, else its id.
 func repoArg(repo gitserver.RepoID) string {
 	if _, _, ok := repo.NamespaceName(); ok {
@@ -143,7 +151,7 @@ func repoProblems(e *gitserver.StorageExplain, now time.Time, h hints) []gitserv
 	if p := e.Packs; len(p.Unrecorded) > 0 {
 		add(problem(gitserver.ProblemWarn, "unrecorded_files", repo,
 			fmt.Sprintf("%d bucket files have no pack row, upload record or claim. Nothing deletes them; they are only space unless a restore lost their rows.", len(p.Unrecorded)),
-			h.mage("bucket", "ls", "--recursive", "repos/"+repo.ID+"/packs/"), pbUnrecorded))
+			h.mage("bucket", "ls", "--recursive", "repos/"+storeOf(e.Status)+"/packs/"), pbUnrecorded))
 	}
 	// Unfinished uploads are no problem of the repo's: they wait for the
 	// orphan sweep, and the doctor reports a sweep that falls behind.
@@ -194,11 +202,11 @@ func coreProblems(e *gitserver.StorageExplain, now time.Time, h hints) []gitserv
 		out = append(out, problem(gitserver.ProblemFail, "deleted_in_truth", repo,
 			fmt.Sprintf("The app lists this repo but storage marks it deleted since %s, so it reads as not found: a delete that ended before the app's row went, or a mark made by hand. Delete the repo in the app if it is gone; the purge removes its storage rows after the delete age.",
 				st.DeletedAt.UTC().Format(time.RFC3339)),
-			h.psqlRead(refstore.RepoStateQuery(repo.ID)), pbTruthApp))
+			h.psqlRead(refstore.RepoStateQuery(storeOf(st))), pbTruthApp))
 	case strings.HasPrefix(st.Reason, truthOnlyReason):
 		out = append(out, problem(gitserver.ProblemWarn, "truth_only", repo,
 			"Storage holds this live repo but the app does not list it: its registry row is gone, so nothing serves it.",
-			h.psqlRead(refstore.RepoStateQuery(repo.ID)), pbTruthApp))
+			h.psqlRead(refstore.RepoStateQuery(storeOf(st))), pbTruthApp))
 	}
 	if st.PendingPushes > 0 && len(e.Replays) > 0 {
 		wait := now.Sub(e.Replays[0].Created)

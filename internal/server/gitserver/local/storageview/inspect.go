@@ -48,10 +48,7 @@ func (vw *View) explain(ctx context.Context, repo gitserver.RepoID, req gitserve
 	if err != nil {
 		return e, err
 	}
-	var rec refstore.RepoRecord
-	if i := slices.IndexFunc(records, func(r refstore.RepoRecord) bool { return r.RepoID == repo.ID }); i >= 0 {
-		rec = records[i]
-	}
+	rec := recordOf(records, repo)
 	e = gitserver.StorageExplain{Pause: storagePause(pause)}
 	if err := vw.explainInto(ctx, &e, repo, rec, nil, req, true); err != nil {
 		return e, err
@@ -69,6 +66,12 @@ func (vw *View) explain(ctx context.Context, repo gitserver.RepoID, req gitserve
 func (vw *View) explainInto(ctx context.Context, e *gitserver.StorageExplain, repo gitserver.RepoID,
 	rec refstore.RepoRecord, files map[string][]objstore.Object, req gitserver.StorageExplainRequest, listed bool) error {
 	now := time.Now()
+	// The rows and files are the store's, which is the repo's own id
+	// unless a history rewrite moved it.
+	store := rec.RepoID
+	if store == "" {
+		store = repo.ID
+	}
 	e.Ready, e.Mode = true, "core"
 	e.Status = vw.repoStatus(ctx, repo, rec, listed, nil)
 	e.Stored = rec.Stored
@@ -76,7 +79,7 @@ func (vw *View) explainInto(ctx context.Context, e *gitserver.StorageExplain, re
 		Due: rec.CheckDue, FailedKind: rec.CheckKind, FailedError: rec.CheckError, FailedAt: rec.CheckFailedAt, Failing: rec.CheckFailing(),
 	}
 	if rec.Stored {
-		row, err := vw.refs.RepoRow(ctx, repo.ID)
+		row, err := vw.refs.RepoRow(ctx, store)
 		if err != nil && !errors.Is(err, refstore.ErrRepoNotFound) {
 			return err
 		}
@@ -85,7 +88,7 @@ func (vw *View) explainInto(ctx context.Context, e *gitserver.StorageExplain, re
 			e.Lease = &gitserver.StorageLease{Holder: row.LeaseHolder, Epoch: row.LeaseEpoch, Expires: row.LeaseExpires,
 				Live: row.LeaseLive, Ours: row.LeaseHolder == vw.cfg.Holder}
 		}
-		c, err := vw.refs.CheckRow(ctx, repo.ID)
+		c, err := vw.refs.CheckRow(ctx, store)
 		if err != nil {
 			return err
 		}
@@ -99,25 +102,25 @@ func (vw *View) explainInto(ctx context.Context, e *gitserver.StorageExplain, re
 	// accounted for by the rows read after it, unless it is unrecorded.
 	// Read the other way round, an upload that started in between would
 	// show as unrecorded.
-	prefix := "repos/" + repo.ID + "/packs/"
+	prefix := "repos/" + store + "/packs/"
 	var objs []objstore.Object
 	if files != nil {
-		objs = files[repo.ID]
+		objs = files[store]
 	} else if err := vw.objs.List(ctx, prefix, func(o objstore.Object) error {
 		objs = append(objs, o)
 		return nil
 	}); err != nil {
 		e.Packs.ListError = err.Error()
 	}
-	packs, err := vw.refs.PackRows(ctx, repo.ID)
+	packs, err := vw.refs.PackRows(ctx, store)
 	if err != nil {
 		return err
 	}
-	uploads, err := vw.refs.Uploads(ctx, repo.ID)
+	uploads, err := vw.refs.Uploads(ctx, store)
 	if err != nil {
 		return err
 	}
-	sweeps, err := vw.refs.Sweeps(ctx, repo.ID)
+	sweeps, err := vw.refs.Sweeps(ctx, store)
 	if err != nil {
 		return err
 	}
@@ -178,7 +181,7 @@ func (vw *View) explainInto(ctx context.Context, e *gitserver.StorageExplain, re
 	}
 	e.Packs.Files = len(bucketFiles)
 
-	anomalies, err := vw.refs.Anomalies(ctx, repo.ID)
+	anomalies, err := vw.refs.Anomalies(ctx, store)
 	if err != nil {
 		return err
 	}
@@ -186,7 +189,7 @@ func (vw *View) explainInto(ctx context.Context, e *gitserver.StorageExplain, re
 		e.Anomalies = append(e.Anomalies, gitserver.StorageAnomaly{ID: a.ID, Ref: a.Name, Old: a.Old, Kind: a.Kind, Detail: a.Detail, Seen: a.Seen})
 	}
 	if rec.Stored {
-		if e.Replays, err = vw.replays(ctx, repo.ID); err != nil {
+		if e.Replays, err = vw.replays(ctx, store); err != nil {
 			return err
 		}
 	}
@@ -196,7 +199,7 @@ func (vw *View) explainInto(ctx context.Context, e *gitserver.StorageExplain, re
 	}
 
 	d := &gitserver.StorageExplainDetail{Files: bucketFiles}
-	refs, err := vw.refs.RefRows(ctx, repo.ID)
+	refs, err := vw.refs.RefRows(ctx, store)
 	if err != nil {
 		return err
 	}
@@ -316,9 +319,11 @@ func (vw *View) doctor(ctx context.Context, repos []gitserver.RepoID) (gitserver
 	if err != nil {
 		return d, err
 	}
-	known := map[string]refstore.RepoRecord{}
+	// known is by store, byRepoID by the repo whose data the store holds.
+	known, byRepoID := map[string]refstore.RepoRecord{}, map[string]refstore.RepoRecord{}
 	for _, r := range records {
 		known[r.RepoID] = r
+		byRepoID[r.Repo] = r
 	}
 	for _, l := range leases {
 		// Every write takes a lease, and a deploy's old and new processes
@@ -410,7 +415,7 @@ func (vw *View) doctor(ctx context.Context, repos []gitserver.RepoID) (gitserver
 		all = append(all, r)
 	}
 	for _, rec := range records {
-		if !listed[rec.RepoID] && rec.Stored {
+		if !listed[rec.Repo] && rec.Stored {
 			all = append(all, recordRepo(rec))
 		}
 	}
@@ -419,7 +424,11 @@ func (vw *View) doctor(ctx context.Context, repos []gitserver.RepoID) (gitserver
 		if ctx.Err() != nil {
 			return d, ctx.Err()
 		}
-		if err := vw.explainInto(ctx, &explains[i], repo, known[repo.ID], byRepo, gitserver.StorageExplainRequest{}, i < len(repos)); err != nil {
+		rec := byRepoID[repo.ID]
+		if i >= len(repos) {
+			rec = known[repo.ID]
+		}
+		if err := vw.explainInto(ctx, &explains[i], repo, rec, byRepo, gitserver.StorageExplainRequest{}, i < len(repos)); err != nil {
 			return d, err
 		}
 	}
