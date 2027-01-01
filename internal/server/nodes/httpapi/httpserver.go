@@ -226,6 +226,7 @@ func run(ctx context.Context) (Output, error) {
 	srv.WithGitReads(gs.Reads)
 	srv.WithGitDiffs(gs.Diffs)
 	srv.WithGitHistory(gs.History)
+	srv.WithRewrites(gs.Rewrites)
 	srv.WithGitSearch(gs.Search)
 	srv.WithGitTransport(gs.Transport)
 	srv.WithReviewReads(gs.Reviews)
@@ -675,6 +676,7 @@ func run(ctx context.Context) (Output, error) {
 		RepoRoot:           cfg.Config.RepoRoot,
 		Git:                gs.Reads,
 		History:            gs.History,
+		Rewrites:           gs.Rewrites,
 		Diffs:              gs.Diffs,
 		Search:             gs.Search,
 		Reviews:            gs.Reviews,

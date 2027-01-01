@@ -3,6 +3,7 @@ package server
 import (
 	"sync"
 
+	"github.com/alethi-dev/gitstack/internal/gitcaches"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 )
 
@@ -32,6 +33,15 @@ type hunkCacheStore struct {
 }
 
 var reviewHunkCache = &hunkCacheStore{entries: map[string]*FileDiff{}}
+
+func init() { gitcaches.Register(reviewHunkCache.clear) }
+
+func (c *hunkCacheStore) clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	clear(c.entries)
+	c.order = nil
+}
 
 func (c *hunkCacheStore) get(key string) (*FileDiff, bool) {
 	c.mu.Lock()

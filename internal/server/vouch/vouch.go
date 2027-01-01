@@ -24,6 +24,7 @@ import (
 
 	lru "github.com/hashicorp/golang-lru/v2"
 
+	"github.com/alethi-dev/gitstack/internal/gitcaches"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/identity/authz"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
@@ -178,6 +179,7 @@ func New(cfg Config) *Gate {
 	if err != nil {
 		panic("vouch: cache: " + err.Error())
 	}
+	gitcaches.Register(lists.Purge)
 	return &Gate{cfg: cfg, platform: Platform(cfg.PublicURL), lists: lists}
 }
 

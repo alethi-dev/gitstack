@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 
+	"github.com/alethi-dev/gitstack/internal/gitcaches"
 	"github.com/alethi-dev/gitstack/internal/storage/refstore"
 )
 
@@ -27,6 +29,10 @@ import (
 type stores struct {
 	mu    sync.RWMutex
 	moved map[string]string
+	// clearAgain is set by a move and taken by the next eviction pass: a
+	// read of the old store that was still running may have put its content
+	// back in memory after the move cleared it.
+	clearAgain atomic.Bool
 }
 
 // of is the store repoID was last known to be on.
@@ -76,7 +82,9 @@ func (m *Manager) follow(ctx context.Context, repoID, from string) (string, bool
 }
 
 // moveTo records that repoID is on store from now on, and drops this
-// server's cache of the store it was on, once nothing uses it.
+// server's cache of the store it was on, once nothing uses it. What the
+// process keeps in memory of any repo is forgotten first (gitcaches), so
+// the read that goes on finds nothing of the old store.
 func (m *Manager) moveTo(repoID, store string) {
 	was := m.stores.of(repoID)
 	if was == store {
@@ -84,6 +92,8 @@ func (m *Manager) moveTo(repoID, store string) {
 	}
 	m.stores.set(repoID, store)
 	m.opts.Logger.Info("repocache: a repo moved to another store", "repo", repoID, "from", was, "to", store)
+	gitcaches.Clear()
+	m.stores.clearAgain.Store(true)
 	m.Drop(was)
 }
 

@@ -153,3 +153,11 @@ func ValidSHA(s string) bool {
 	}
 	return true
 }
+
+// ClearCaches forgets everything the engine read from any repo.
+func (e *Engine) ClearCaches() {
+	e.listings.lru.clear()
+	e.blobs.clear()
+	e.refs.clear()
+	e.symbols.lru.clear()
+}

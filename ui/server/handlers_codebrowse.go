@@ -89,7 +89,7 @@ func (s *Server) handleTreePage(w http.ResponseWriter, r *http.Request) {
 	ct, err := openCodeTree(ctx, s.opts.Git, s.repoID(ctx, ns, name), rev)
 	if err != nil {
 		if errors.Is(err, ErrUnknownRev) {
-			s.renderNotFound(w, r)
+			s.renderUnknownRev(w, r, s.repoID(ctx, ns, name), rev)
 		} else {
 			s.serverError(w, r, "tree load failed", err)
 		}
@@ -158,7 +158,7 @@ func (s *Server) handleBlobPage(w http.ResponseWriter, r *http.Request) {
 	ct, err := openCodeTree(ctx, s.opts.Git, s.repoID(ctx, ns, name), rev)
 	if err != nil {
 		if errors.Is(err, ErrUnknownRev) {
-			s.renderNotFound(w, r)
+			s.renderUnknownRev(w, r, s.repoID(ctx, ns, name), rev)
 		} else {
 			s.serverError(w, r, "blob load failed", err)
 		}

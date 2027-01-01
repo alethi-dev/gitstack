@@ -31,6 +31,11 @@ type Rewrites interface {
 	// RewrittenCommits returns the current id of each of shas that an
 	// applied rewrite replaced; the others are left out.
 	RewrittenCommits(ctx context.Context, repo RepoID, shas []string) (map[string]string, error)
+	// CurrentRev is rev, one that names no commit (ErrUnknownRev), with the
+	// commit id in it replaced by the id an applied rewrite gave that
+	// commit; "" when there is none. An abbreviated id has to match one
+	// replaced commit only. It costs nothing on a repo never rewritten.
+	CurrentRev(ctx context.Context, repo RepoID, rev string) (string, error)
 }
 
 // RewriteWait is how long a checked rewrite can be applied, and how long

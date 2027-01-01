@@ -387,6 +387,39 @@ func (s *Server) RewrittenCommits(ctx context.Context, repo gitserver.RepoID, sh
 	return admin.RewrittenCommits(ctx, store.Repo{ID: repo.ID, Bare: p}, shas)
 }
 
+// CurrentRev implements gitserver.Rewrites.
+func (s *Server) CurrentRev(ctx context.Context, repo gitserver.RepoID, rev string) (string, error) {
+	if !repolock.Moved(repolock.Repo{ID: repo.ID}) {
+		return "", nil
+	}
+	p, ok := gitserver.ParseRev(rev)
+	if !ok || !gitserver.IsHexID(p.Base) {
+		return "", nil
+	}
+	ctx, endSpan := tracing.Start(ctx, "gitserver.CurrentRev")
+	defer endSpan()
+	bare, err := s.path(repo)
+	if err != nil {
+		return "", err
+	}
+	admin := store.Rewrites()
+	if admin == nil {
+		return "", nil
+	}
+	rec := store.Repo{ID: repo.ID, Bare: bare}
+	old := strings.ToLower(p.Base)
+	if !isFullSHA(old) {
+		if old, err = admin.RewrittenByPrefix(ctx, rec, old); err != nil || old == "" {
+			return "", err
+		}
+	}
+	now, err := admin.RewrittenCommits(ctx, rec, []string{old})
+	if err != nil || now[old] == "" {
+		return "", err
+	}
+	return now[old] + rev[len(p.Base):], nil
+}
+
 func (s *Server) rewriteParts(repo gitserver.RepoID) (string, store.RewriteAdmin, repolock.Switcher, error) {
 	p, err := s.path(repo)
 	if err != nil {

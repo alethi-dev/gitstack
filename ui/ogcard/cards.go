@@ -6,6 +6,8 @@ import (
 
 	lru "github.com/hashicorp/golang-lru/v2"
 	"golang.org/x/sync/singleflight"
+
+	"github.com/alethi-dev/gitstack/internal/gitcaches"
 )
 
 // designRev names the card design. Bump it with any change to how a card
@@ -104,6 +106,7 @@ func NewCache(size int) *Cache {
 	if err != nil {
 		panic(err) // only for size <= 0
 	}
+	gitcaches.Register(cards.Purge)
 	return &Cache{cards: cards, slot: make(chan struct{}, 1)}
 }
 

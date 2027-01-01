@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/alethi-dev/gitstack/internal/gitcaches"
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
 	"github.com/alethi-dev/gitstack/internal/policyscript"
 	"github.com/alethi-dev/gitstack/internal/server/cisetup"
@@ -477,4 +478,22 @@ func containsULID(s []string, target string) bool {
 		}
 	}
 	return false
+}
+
+func init() {
+	gitcaches.Register(policyscript.ClearMemos)
+	gitcaches.Register(func() {
+		filesMemo.mu.Lock()
+		filesMemo.m, filesMemo.paths = map[string][]string{}, 0
+		filesMemo.mu.Unlock()
+		touchesMemo.mu.Lock()
+		clear(touchesMemo.m)
+		touchesMemo.mu.Unlock()
+		stackBaseMemo.mu.Lock()
+		clear(stackBaseMemo.m)
+		stackBaseMemo.mu.Unlock()
+		changeMemo.mu.Lock()
+		changeMemo.m, changeMemo.bytes = map[string]ReviewChange{}, 0
+		changeMemo.mu.Unlock()
+	})
 }

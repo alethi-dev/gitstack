@@ -187,6 +187,9 @@ type Server struct {
 	// file diffs, context expansion). New reads cfg.RepoRoot in-process;
 	// WithGitDiffs replaces it.
 	diffs gitserver.Diffs
+	// rewrites follows commit ids from before a history rewrite; nil in
+	// tests that need none.
+	rewrites gitserver.Rewrites
 	// history is the git side's commit history reads (the /log route).
 	// New reads cfg.RepoRoot in-process; WithGitHistory replaces it.
 	history gitserver.History

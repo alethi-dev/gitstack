@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 
 	lru "github.com/hashicorp/golang-lru/v2"
+
+	"github.com/alethi-dev/gitstack/internal/gitcaches"
 )
 
 // cacheKey identifies a render: comment_id keeps caches per-comment so
@@ -25,6 +27,7 @@ func init() {
 		panic("markdown: lru init: " + err.Error())
 	}
 	htmlCache = c
+	gitcaches.Register(c.Purge)
 }
 
 func keyFor(commentID, body string) cacheKey {

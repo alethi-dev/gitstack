@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/alethi-dev/gitstack/internal/codesearch"
+	"github.com/alethi-dev/gitstack/internal/gitcaches"
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/reviewid"
 	"github.com/alethi-dev/gitstack/internal/searchmatch"
@@ -839,7 +840,16 @@ type fingerprintEntry[V any] struct {
 }
 
 func newFingerprintCache[V any](limit int) *fingerprintCache[V] {
-	return &fingerprintCache[V]{limit: limit, entries: map[string]fingerprintEntry[V]{}}
+	c := &fingerprintCache[V]{limit: limit, entries: map[string]fingerprintEntry[V]{}}
+	gitcaches.Register(c.clear)
+	return c
+}
+
+func (c *fingerprintCache[V]) clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	clear(c.entries)
+	c.order = nil
 }
 
 func (c *fingerprintCache[V]) get(bare, fingerprint string) (V, bool) {

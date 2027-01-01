@@ -55,7 +55,7 @@ func newDeps(t *testing.T) (Deps, string) {
 }
 
 func TestGetReviewReturnsAggregateWithETag(t *testing.T) {
-	resetReviewAggregateCacheForTests()
+	clearReviewAggregateCache()
 	deps, callerULID := newDeps(t)
 	agg, etag, err := GetReview(context.Background(), deps,
 		"tester", "demo", "R1", "", "", callerULID)
@@ -80,8 +80,8 @@ func TestGetReviewReturnsAggregateWithETag(t *testing.T) {
 }
 
 func TestGetReviewUsesETagKeyedCache(t *testing.T) {
-	resetReviewAggregateCacheForTests()
-	t.Cleanup(resetReviewAggregateCacheForTests)
+	clearReviewAggregateCache()
+	t.Cleanup(clearReviewAggregateCache)
 	deps, callerULID := newDeps(t)
 	ctx := context.Background()
 	agg1, etag1, err := GetReview(ctx, deps, "tester", "demo", "R1", "", "", callerULID)
@@ -143,8 +143,8 @@ func (h hangUpAfterSnapshot) Snapshot(ctx context.Context, req gitserver.Snapsho
 // script that could not run shows no checks), and a cached copy would
 // show that to every later view of the review until its next push.
 func TestGetReviewDoesNotCacheACancelledBuild(t *testing.T) {
-	resetReviewAggregateCacheForTests()
-	t.Cleanup(resetReviewAggregateCacheForTests)
+	clearReviewAggregateCache()
+	t.Cleanup(clearReviewAggregateCache)
 	deps, callerULID := newDeps(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -187,8 +187,8 @@ func TestGetReviewInvalidFilter(t *testing.T) {
 // so the next read builds a fresh aggregate with a new ETag rather than
 // serving the cached one.
 func TestGetReviewRebuildsWhenAccessChanges(t *testing.T) {
-	resetReviewAggregateCacheForTests()
-	t.Cleanup(resetReviewAggregateCacheForTests)
+	clearReviewAggregateCache()
+	t.Cleanup(clearReviewAggregateCache)
 	deps, ownerULID := newDeps(t)
 	ctx := context.Background()
 	writer, _ := ulid.New()
@@ -217,8 +217,8 @@ func TestGetReviewRebuildsWhenAccessChanges(t *testing.T) {
 // Becoming a site admin moves no git state, but it changes what the
 // caller may do, so an unchanged review must not serve the cached copy.
 func TestGetReviewRebuildsWhenCallerBecomesAdmin(t *testing.T) {
-	resetReviewAggregateCacheForTests()
-	t.Cleanup(resetReviewAggregateCacheForTests)
+	clearReviewAggregateCache()
+	t.Cleanup(clearReviewAggregateCache)
 	deps, _ := newDeps(t)
 	ctx := context.Background()
 	other, _ := ulid.New()
@@ -249,8 +249,8 @@ func TestGetReviewRebuildsWhenCallerBecomesAdmin(t *testing.T) {
 // client signed in as two accounts (or signed out) must never get a 304
 // onto the other account's copy.
 func TestGetReviewETagDiffersPerViewer(t *testing.T) {
-	resetReviewAggregateCacheForTests()
-	t.Cleanup(resetReviewAggregateCacheForTests)
+	clearReviewAggregateCache()
+	t.Cleanup(clearReviewAggregateCache)
 	deps, author := newDeps(t)
 	ctx := context.Background()
 	other, _ := ulid.New()

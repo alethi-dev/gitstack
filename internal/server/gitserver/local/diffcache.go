@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/alethi-dev/gitstack/internal/gitcaches"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 )
 
@@ -35,7 +36,16 @@ func newFIFOCache[V any](clone func(V) V) *fifoCache[V] {
 
 // newSizedFIFOCache is a cache of at most max entries.
 func newSizedFIFOCache[V any](max int, clone func(V) V) *fifoCache[V] {
-	return &fifoCache[V]{entries: map[string]V{}, clone: clone, max: max}
+	c := &fifoCache[V]{entries: map[string]V{}, clone: clone, max: max}
+	gitcaches.Register(c.clear)
+	return c
+}
+
+func (c *fifoCache[V]) clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	clear(c.entries)
+	c.order = nil
 }
 
 func (c *fifoCache[V]) get(key string) (V, bool) {

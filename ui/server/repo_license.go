@@ -9,6 +9,7 @@ import (
 	lru "github.com/hashicorp/golang-lru/v2"
 
 	"github.com/alethi-dev/gitstack/internal/codesearch"
+	"github.com/alethi-dev/gitstack/internal/gitcaches"
 	"github.com/alethi-dev/gitstack/internal/licenseinfo"
 	"github.com/alethi-dev/gitstack/ui/views"
 )
@@ -28,6 +29,7 @@ func newLicenseIDCache() *lru.Cache[string, licenseinfo.Match] {
 	if err != nil {
 		panic("license id cache: " + err.Error())
 	}
+	gitcaches.Register(c.Purge)
 	return c
 }
 

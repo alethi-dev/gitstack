@@ -1,6 +1,10 @@
 package aggregate
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/alethi-dev/gitstack/internal/gitcaches"
+)
 
 const reviewAggregateCacheMaxEntries = 128
 
@@ -28,6 +32,8 @@ type reviewAggregateCacheStore struct {
 var reviewAggregateCache = &reviewAggregateCacheStore{
 	entries: map[string]reviewAggregateCacheEntry{},
 }
+
+func init() { gitcaches.Register(clearReviewAggregateCache) }
 
 // reviewAggregateCacheKey names one request shape. The snapshot ETag is
 // not part of it: an entry is checked against the current ETag on every
@@ -65,7 +71,7 @@ func putCachedReviewAggregate(key string, agg *Aggregate, gitETag, etag, checksK
 	}
 }
 
-func resetReviewAggregateCacheForTests() {
+func clearReviewAggregateCache() {
 	reviewAggregateCache.mu.Lock()
 	defer reviewAggregateCache.mu.Unlock()
 	reviewAggregateCache.entries = map[string]reviewAggregateCacheEntry{}

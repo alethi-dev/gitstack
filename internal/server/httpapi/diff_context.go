@@ -15,7 +15,7 @@ import (
 // returning a range of unchanged, syntax-highlighted lines from path's blob
 // at commit sha. The diff viewer uses it to expand the collapsed context
 // between hunks. GET-only, immutable by SHA, so it ETags on the query
-// identity alone.
+// identity.
 func (s *Server) handleDiffContext(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	path := q.Get("path")
@@ -72,14 +72,26 @@ func (s *Server) handleDiffContext(w http.ResponseWriter, r *http.Request) {
 	etag := uiserver.ContextETag(sha, path, start, end, anchor)
 	w.Header().Set("ETag", etag)
 	if match := r.Header.Get("If-None-Match"); match != "" && match == etag {
-		w.WriteHeader(http.StatusNotModified)
-		return
+		// The lines of a commit never change, but a history rewrite can take
+		// the commit away, and its lines with it.
+		commits, err := s.git.Commits(r.Context(), repo, []string{sha})
+		if err != nil {
+			writeInternalErr(r.Context(), w, "context_failed", err)
+			return
+		}
+		if len(commits) == 1 && commits[0].SHA == sha {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
 	}
 
 	cl, err := uiserver.ComputeContextLines(r.Context(), s.diffs, repo, sha, path, start, end, anchor)
 	switch {
 	case errors.Is(err, uiserver.ErrContextFileNotFound):
-		writeErr(w, 404, "file_not_found", "file not found at sha")
+		// The git side reads sha:path in one step, so a commit it does not
+		// have ends here too.
+		w.Header().Del("ETag")
+		s.writeUnknownRev(w, r, sha, "file_not_found", "file not found at sha")
 		return
 	case errors.Is(err, uiserver.ErrContextTooLarge):
 		writeErr(w, 413, "blob_too_large", "file too large for context expansion")

@@ -52,8 +52,8 @@ func (c *reportMidBuild) checksVersion(context.Context, *registry.Repo, []string
 // build, which already counted the report its verdict had not seen, so
 // the review stayed "Waiting on triage" after triage passed.
 func TestGetReviewRebuildsAfterACheckReportsMidBuild(t *testing.T) {
-	resetReviewAggregateCacheForTests()
-	t.Cleanup(resetReviewAggregateCacheForTests)
+	clearReviewAggregateCache()
+	t.Cleanup(clearReviewAggregateCache)
 	deps, callerULID := newDeps(t)
 	commitMainPolicy(t, repotest.Path(deps.RepoRoot, "tester", "demo"), `
 def review(r):

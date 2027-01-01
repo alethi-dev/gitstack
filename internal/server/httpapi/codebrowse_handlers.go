@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"bytes"
-	"context"
 	"encoding/xml"
 	"errors"
 	"io"
@@ -78,7 +77,7 @@ func (s *Server) handleTreeJSON(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, err := uiserver.LoadTree(r.Context(), s.git, rec.RepoID(), rev, path)
 	if err != nil {
-		writeCodeBrowseErr(r.Context(), w, err, rev, path)
+		s.writeCodeBrowseErr(w, r, err, rev, path)
 		return
 	}
 	etag := uiserver.TreeETag(resp.ResolvedSHA, resp.Path)
@@ -124,7 +123,7 @@ func (s *Server) handleBlobMarkdown(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, "not_markdown", "path is not a markdown file: "+path)
 			return
 		}
-		writeCodeBrowseErr(r.Context(), w, err, rev, path)
+		s.writeCodeBrowseErr(w, r, err, rev, path)
 		return
 	}
 	etag := `"md-` + blobSHA + `-` + theme.FromContext(r.Context()) + `"`
@@ -145,7 +144,7 @@ func (s *Server) handleBlobJSON(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, err := uiserver.LoadBlob(r.Context(), s.git, rec.RepoID(), rev, path, uiserver.SharedHighlightCache())
 	if err != nil {
-		writeCodeBrowseErr(r.Context(), w, err, rev, path)
+		s.writeCodeBrowseErr(w, r, err, rev, path)
 		return
 	}
 	if resp.Binary {
@@ -175,7 +174,7 @@ func (s *Server) handleBlobRaw(w http.ResponseWriter, r *http.Request) {
 	}
 	body, blobSHA, _, _, err := uiserver.LoadBlobRaw(r.Context(), s.git, rec.RepoID(), rev, path)
 	if err != nil {
-		writeCodeBrowseErr(r.Context(), w, err, rev, path)
+		s.writeCodeBrowseErr(w, r, err, rev, path)
 		return
 	}
 	ctype, body, attachment := rawContentType(path, body, r.URL.Query().Get("inline_image") == "1")
@@ -255,12 +254,12 @@ func svgResponseCSP(base string) string {
 
 // writeCodeBrowseErr maps the shared loader errors onto the canonical JSON
 // error envelope.
-func writeCodeBrowseErr(ctx context.Context, w http.ResponseWriter, err error, rev, path string) {
+func (s *Server) writeCodeBrowseErr(w http.ResponseWriter, r *http.Request, err error, rev, path string) {
 	switch {
 	case errors.Is(err, gitserver.ErrInvalidRev):
 		writeErr(w, 400, "invalid_ref", "invalid rev")
 	case errors.Is(err, uiserver.ErrUnknownRev):
-		writeErr(w, 404, "unknown_rev", "rev not found: "+rev)
+		s.writeUnknownRev(w, r, rev, "unknown_rev", "rev not found: "+rev)
 	case errors.Is(err, uiserver.ErrPathNotFound):
 		writeErr(w, 404, "path_not_found", "path not found: "+path)
 	case errors.Is(err, uiserver.ErrNotATree):
@@ -270,7 +269,7 @@ func writeCodeBrowseErr(ctx context.Context, w http.ResponseWriter, err error, r
 	case errors.Is(err, uiserver.ErrBlobTooLarge):
 		writeErr(w, 413, "blob_too_large", "file too large to display: "+path)
 	default:
-		writeInternalErr(ctx, w, "code_browse_load", err)
+		writeInternalErr(r.Context(), w, "code_browse_load", err)
 	}
 }
 

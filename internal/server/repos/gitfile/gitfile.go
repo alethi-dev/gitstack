@@ -28,6 +28,7 @@ import (
 
 	lru "github.com/hashicorp/golang-lru/v2"
 
+	"github.com/alethi-dev/gitstack/internal/gitcaches"
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
 )
 
@@ -61,6 +62,7 @@ func mustNewCache() *lru.Cache[cacheKey, cacheEntry] {
 	if err != nil {
 		panic("gitfile: cache: " + err.Error())
 	}
+	gitcaches.Register(c.Purge)
 	return c
 }
 

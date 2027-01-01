@@ -19,6 +19,7 @@ import (
 	lru "github.com/hashicorp/golang-lru/v2"
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/alethi-dev/gitstack/internal/gitcaches"
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/tracing"
@@ -108,6 +109,7 @@ func init() {
 		panic("gitserver/local: tree listing cache: " + err.Error())
 	}
 	treeListings = c
+	gitcaches.Register(c.Purge)
 }
 
 // ListTrees implements gitserver.Reads. The commit and its root tree are

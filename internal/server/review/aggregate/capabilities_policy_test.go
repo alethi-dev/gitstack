@@ -226,7 +226,7 @@ func TestReviewApprovalIsCallerIndependent(t *testing.T) {
 }
 
 func TestGetReviewCarriesApproval(t *testing.T) {
-	resetReviewAggregateCacheForTests()
+	clearReviewAggregateCache()
 	deps, callerULID := newDeps(t)
 	agg, _, err := GetReview(context.Background(), deps, "tester", "demo", "R1", "", "", callerULID)
 	if err != nil {

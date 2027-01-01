@@ -37,10 +37,29 @@ func (s *Server) resolveReadRev(w http.ResponseWriter, r *http.Request, rev stri
 		return "", "", false
 	}
 	if len(commits) == 0 || commits[0].SHA == "" {
-		writeErr(w, http.StatusNotFound, "unknown_rev", "rev not found: "+rev)
+		s.writeUnknownRev(w, r, rev, "unknown_rev", "rev not found: "+rev)
 		return "", "", false
 	}
 	return rev, commits[0].SHA, true
+}
+
+// writeUnknownRev answers a request for rev, which names no commit of the
+// request's repo: 410 commit_rewritten with the commit it is now when a
+// history rewrite replaced it, else 404 with code and msg.
+func (s *Server) writeUnknownRev(w http.ResponseWriter, r *http.Request, rev, code, msg string) {
+	if s.rewrites != nil {
+		now, err := s.rewrites.CurrentRev(r.Context(), ctxRepo(r).RepoID(), rev)
+		if err != nil {
+			writeInternalErr(r.Context(), w, "rewritten_commit", err)
+			return
+		}
+		if now != "" {
+			writeErrDetails(w, http.StatusGone, "commit_rewritten",
+				rev+" was replaced when an owner rewrote this repo's history; it is now "+now, map[string]any{"rev": now})
+			return
+		}
+	}
+	writeErr(w, http.StatusNotFound, code, msg)
 }
 
 // cleanReadPath validates a path parameter: a clean path relative to the

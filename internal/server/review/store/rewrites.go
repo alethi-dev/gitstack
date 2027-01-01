@@ -138,6 +138,10 @@ type RewriteAdmin interface {
 	// an applied rewrite replaced. It follows every rewrite since, in
 	// order, so an id from before two rewrites gives the newest one.
 	RewrittenCommits(ctx context.Context, repo Repo, shas []string) (map[string]string, error)
+	// RewrittenByPrefix is the full id of the one commit an applied rewrite
+	// replaced whose id starts with prefix, in lower case; "" when none or
+	// several do.
+	RewrittenByPrefix(ctx context.Context, repo Repo, prefix string) (string, error)
 	// RemovedBlobs returns which of shas are files an applied rewrite
 	// removed and nobody let back in.
 	RemovedBlobs(ctx context.Context, repo Repo, shas []string) ([]string, error)

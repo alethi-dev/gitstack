@@ -3,6 +3,7 @@ package local
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -34,6 +35,21 @@ import (
 func (s *Server) ReviewForCommit(ctx context.Context, repo gitserver.RepoID, rev string) (gitserver.CommitReview, error) {
 	ctx, endSpan := tracing.Start(ctx, "gitserver.ReviewForCommit", attribute.String("repo", repo.String()))
 	defer endSpan()
+	res, err := s.reviewForCommit(ctx, repo, rev)
+	if errors.Is(err, gitserver.ErrUnknownRev) {
+		// A commit a history rewrite replaced still answers with its review.
+		now, nerr := s.CurrentRev(ctx, repo, rev)
+		if nerr != nil {
+			return gitserver.CommitReview{}, nerr
+		}
+		if now != "" {
+			return s.reviewForCommit(ctx, repo, now)
+		}
+	}
+	return res, err
+}
+
+func (s *Server) reviewForCommit(ctx context.Context, repo gitserver.RepoID, rev string) (gitserver.CommitReview, error) {
 	return readBare(ctx, s, repo, func(bare string) (gitserver.CommitReview, error) {
 		h, err := store.Open(ctx, store.Repo{ID: repo.ID, Bare: bare})
 		if err != nil {

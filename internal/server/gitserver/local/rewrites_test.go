@@ -258,6 +258,25 @@ func TestRewrite(t *testing.T) {
 	if now, err := w.s.RewrittenCommits(ctx, w.repo, old); err != nil || len(now) != 3 || now[old[2]] != commits[old[2]] {
 		t.Errorf("old commits became %v, %v", now, err)
 	}
+	// An old id leads on, in every form a page takes one, and anything else
+	// stays unknown.
+	for rev, want := range map[string]string{
+		old[2]:                       commits[old[2]],
+		strings.ToUpper(old[2][:12]): commits[old[2]],
+		old[4][:9] + "~1":            commits[old[4]] + "~1",
+		strings.Repeat("0", 40):      "",
+		"main":                       "",
+		"not a rev":                  "",
+	} {
+		if now, err := w.s.CurrentRev(ctx, w.repo, rev); err != nil || now != want {
+			t.Errorf("%q is now %q, %v; want %q", rev, now, err, want)
+		}
+	}
+	for _, rev := range []string{old[2], old[2][:10]} {
+		if cr, err := w.s.ReviewForCommit(ctx, w.repo, rev); err != nil || cr.Record.Review.ReviewID != "R2" {
+			t.Errorf("the review of old commit %s: %+v, %v", rev, cr.Record.Review.ReviewID, err)
+		}
+	}
 	h, err := store.Open(ctx, store.Repo{ID: w.repo.ID, Bare: coreDir(t, w.bare)})
 	if err != nil {
 		t.Fatal(err)

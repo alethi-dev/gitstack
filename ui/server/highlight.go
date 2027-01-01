@@ -15,6 +15,7 @@ import (
 	"github.com/alecthomas/chroma/v2/styles"
 
 	"github.com/alethi-dev/gitstack/internal/codesearch"
+	"github.com/alethi-dev/gitstack/internal/gitcaches"
 	"github.com/alethi-dev/gitstack/internal/syntax/scopes"
 	"github.com/alethi-dev/gitstack/internal/syntax/treesitter"
 )
@@ -344,11 +345,20 @@ func SharedHighlightCache() *HighlightCache { return sharedHighlightCache }
 // NewHighlightCache returns an empty cache with the given capacity. A
 // capacity of ~1000 is appropriate for typical workloads.
 func NewHighlightCache(capacity int) *HighlightCache {
-	return &HighlightCache{
+	c := &HighlightCache{
 		ll:       list.New(),
 		idx:      make(map[string]*list.Element),
 		capacity: capacity,
 	}
+	gitcaches.Register(c.clear)
+	return c
+}
+
+func (c *HighlightCache) clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ll.Init()
+	clear(c.idx)
 }
 
 // Highlight returns the rendered HTML and detected language for the blob.

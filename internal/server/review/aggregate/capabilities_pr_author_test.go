@@ -75,7 +75,7 @@ func TestCapabilitiesPRAuthorLGTMDoesNotCount(t *testing.T) {
 // writer whose linked GitHub login wrote the ejected PR is not offered
 // the LGTM; the owner is.
 func TestGetReviewPRAuthorCannotLGTM(t *testing.T) {
-	resetReviewAggregateCacheForTests()
+	clearReviewAggregateCache()
 	deps, owner := newDeps(t)
 	prAuthor, _ := ulid.New()
 	if err := deps.Users.Add(context.Background(), users.User{ULID: prAuthor, Handle: "contributor", GitHubLogin: "Octo", CreatedAt: "2026-05-22T00:00:00Z"}); err != nil {
@@ -111,7 +111,7 @@ func TestGetReviewPRAuthorCannotLGTM(t *testing.T) {
 // once, and the ETag changes, so neither the server cache nor a client's
 // If-None-Match keeps the old verdict.
 func TestGetReviewPRAuthorLinkedLaterChangesVerdict(t *testing.T) {
-	resetReviewAggregateCacheForTests()
+	clearReviewAggregateCache()
 	deps, owner := newDeps(t)
 	bare := repotest.Path(deps.RepoRoot, "tester", "demo")
 	git := func(stdin string, args ...string) string {

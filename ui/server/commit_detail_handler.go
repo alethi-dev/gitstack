@@ -31,7 +31,7 @@ func (s *Server) handleCommitDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !found {
-		s.renderNotFound(w, r)
+		s.renderUnknownRev(w, r, s.repoID(r.Context(), ns, name), sha)
 		return
 	}
 	s.commitHistoryContext(r.Context(), ns, name, &data)

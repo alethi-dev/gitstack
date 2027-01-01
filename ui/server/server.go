@@ -90,6 +90,9 @@ type Options struct {
 	History gitserver.History
 	Diffs   gitserver.Diffs
 	Search  gitserver.Search
+	// Rewrites follows commit ids from before a history rewrite. Nil finds
+	// none.
+	Rewrites gitserver.Rewrites
 
 	// Reviews is the git side's review reads: review pages, the dashboard
 	// and queue, search, history and stack views read review state through

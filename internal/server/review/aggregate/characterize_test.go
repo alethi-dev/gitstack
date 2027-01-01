@@ -46,7 +46,7 @@ func fixtureDeps(t *testing.T, root string, fx reviewfixture.Repo) Deps {
 // errors GetReview maps. Regenerate with -update only for an intended
 // change to the payload.
 func TestCharacterizeGetReview(t *testing.T) {
-	resetReviewAggregateCacheForTests()
+	clearReviewAggregateCache()
 	root := repocachetest.Root(t)
 	fx := reviewfixture.Build(t, root)
 	deps := fixtureDeps(t, root, fx)
@@ -84,7 +84,7 @@ func TestCharacterizeGetReview(t *testing.T) {
 // aggregate costs: cold, warm (served from the ETag-keyed cache), and for a
 // second caller at the same ETag.
 func TestCharacterizeGetReviewGitCost(t *testing.T) {
-	resetReviewAggregateCacheForTests()
+	clearReviewAggregateCache()
 	root := repocachetest.Root(t)
 	fx := reviewfixture.Build(t, root)
 	deps := fixtureDeps(t, root, fx)

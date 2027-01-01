@@ -48,7 +48,7 @@ func (s *Server) resolveHistory(w http.ResponseWriter, r *http.Request) (history
 		// A branch name, "HEAD" (headBranch's fallback), a tag, or a SHA;
 		// anything else is a 404.
 		if _, err := resolveCommitID(r.Context(), s.gitReads(), repo, q); err != nil {
-			s.renderNotFound(w, r)
+			s.renderUnknownRev(w, r, repo, q)
 			return historyRequest{}, false
 		}
 		branch = q

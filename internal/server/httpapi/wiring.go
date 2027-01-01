@@ -82,6 +82,10 @@ func (s *Server) WithGitDiffs(d gitserver.Diffs) {
 	s.diffs = d
 }
 
+// WithRewrites wires the history rewrites. Without it an old commit id
+// reads as unknown.
+func (s *Server) WithRewrites(rw gitserver.Rewrites) { s.rewrites = rw }
+
 // WithGitHistory wires the git side's history reads, so the API and the
 // UI share one instance. Called by the serve graft node.
 func (s *Server) WithGitHistory(h gitserver.History) {

@@ -78,6 +78,14 @@ var (
 	checked  = newMemo(programMemoMax, programMemoMaxBytes, func(c compileCheck) int { return c.size })
 )
 
+// ClearMemos forgets every compile and result. The server calls it when a
+// repo's history was rewritten, since a result can quote a removed file.
+func ClearMemos() {
+	programs.clear()
+	results.clear()
+	checked.clear()
+}
+
 // Cached is Run's memoized result for src on in, ok false when there is
 // none. It needs in.Key: the change's content (its Diffs above all) may
 // be left out of in, so a caller holding a change without its diffs can
@@ -175,6 +183,12 @@ type memo[V any] struct {
 
 func newMemo[V any](max, maxBytes int, size func(V) int) *memo[V] {
 	return &memo[V]{m: map[[32]byte]V{}, max: max, maxBytes: maxBytes, size: size}
+}
+
+func (m *memo[V]) clear() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.m, m.bytes = map[[32]byte]V{}, 0
 }
 
 func (m *memo[V]) get(k [32]byte) (V, bool) {

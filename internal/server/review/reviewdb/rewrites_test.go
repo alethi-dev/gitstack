@@ -129,6 +129,11 @@ func TestRewrittenCommitsFollowEveryRewrite(t *testing.T) {
 		}
 		markApplied(t, db, rw.ID)
 	}
+	for prefix, want := range map[string]string{a1[:12]: a1, a3[:12]: "", b1: b1, "": ""} {
+		if got, err := c.RewrittenByPrefix(ctx, repo, prefix); err != nil || got != want {
+			t.Errorf("the commit %q was: %q, %v; want %q", prefix, got, err, want)
+		}
+	}
 	got, err := c.RewrittenCommits(ctx, repo, []string{a1, a2, a3, b1, b2})
 	if want := map[string]string{a1: a3, a2: a3, b2: b1}; err != nil || !maps.Equal(got, want) {
 		t.Fatalf("got %v, %v; want %v", got, err, want)

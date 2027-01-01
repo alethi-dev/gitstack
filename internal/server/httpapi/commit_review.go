@@ -46,7 +46,7 @@ func (s *Server) handleCommitReview(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "repo_not_found", err.Error())
 		return
 	case errors.Is(err, gitserver.ErrUnknownRev):
-		writeErr(w, 404, "commit_not_found", "no single commit matches "+sha+" in this repository")
+		s.writeUnknownRev(w, r, sha, "commit_not_found", "no single commit matches "+sha+" in this repository")
 		return
 	case errors.Is(err, gitserver.ErrReviewNotFound):
 		writeErr(w, 404, "not_landed", "commit "+sha+" was not landed through a GitStack review")

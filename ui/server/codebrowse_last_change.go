@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/alethi-dev/gitstack/internal/gitcaches"
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/ui/views"
@@ -33,6 +34,7 @@ func newLastPathCommitCache() *lru.Cache[lastPathCommitKey, lastPathCommitResult
 	if err != nil {
 		panic("codebrowse: last change cache: " + err.Error())
 	}
+	gitcaches.Register(c.Purge)
 	return c
 }
 

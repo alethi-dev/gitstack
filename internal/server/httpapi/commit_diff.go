@@ -50,7 +50,7 @@ func (s *Server) handleCommitDiff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errors.Is(err, uiserver.ErrUnknownRev) {
-		writeErr(w, 404, "commit_not_found", "commit not found")
+		s.writeUnknownRev(w, r, sha, "commit_not_found", "commit not found")
 		return
 	}
 	if err != nil {

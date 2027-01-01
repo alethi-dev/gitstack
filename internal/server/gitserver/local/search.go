@@ -10,6 +10,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/alethi-dev/gitstack/internal/codesearch"
+	"github.com/alethi-dev/gitstack/internal/gitcaches"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/tracing"
 	"github.com/alethi-dev/gitstack/internal/syntax/scopes"
@@ -21,7 +22,9 @@ var _ gitserver.Search = (*Server)(nil)
 // cat-file processes and concurrent-search slots are bounded once per
 // process however many Servers exist.
 var defaultCodeSearch = sync.OnceValue(func() *codesearch.Engine {
-	return codesearch.New(codesearch.Options{})
+	e := codesearch.New(codesearch.Options{})
+	gitcaches.Register(e.ClearCaches)
+	return e
 })
 
 // WithCodeSearch sets the engine search runs on instead of the process
@@ -132,5 +135,6 @@ var scopeCache = func() *lru.Cache[string, []codesearch.Scope] {
 	if err != nil {
 		panic("gitserver/local: scope cache: " + err.Error())
 	}
+	gitcaches.Register(c.Purge)
 	return c
 }()

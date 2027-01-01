@@ -106,7 +106,7 @@ func saveOpenReview(t *testing.T, bare, reviewID, title, authorULID string, pos 
 // stack-wide comment rail. Off-manifest siblings are excluded: their refs
 // are outside the ETag's inputs, so including them could serve stale rows.
 func TestGetReviewCollectsStackThreads(t *testing.T) {
-	resetReviewAggregateCacheForTests()
+	clearReviewAggregateCache()
 	deps, uid := newDeps(t)
 	bare := repotest.Path(deps.RepoRoot, "tester", "demo")
 
@@ -165,7 +165,7 @@ func TestGetReviewCollectsStackThreads(t *testing.T) {
 	}
 
 	// The sibling's own aggregate must not list its own threads as stack rows.
-	resetReviewAggregateCacheForTests()
+	clearReviewAggregateCache()
 	agg2, _, err := GetReview(context.Background(), deps, "tester", "demo", "R2", "", "", uid)
 	if err != nil {
 		t.Fatalf("GetReview R2: %v", err)
@@ -180,7 +180,7 @@ func TestGetReviewCollectsStackThreads(t *testing.T) {
 // Retitling a sibling must move the review's ETag: StackThreads carries the
 // sibling's title, so a stable ETag would serve the old title from cache.
 func TestReviewETagMovesOnSiblingRetitle(t *testing.T) {
-	resetReviewAggregateCacheForTests()
+	clearReviewAggregateCache()
 	deps, uid := newDeps(t)
 	bare := repotest.Path(deps.RepoRoot, "tester", "demo")
 

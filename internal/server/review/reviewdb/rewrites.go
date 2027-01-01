@@ -253,6 +253,27 @@ func (db *DB) rewrites(ctx context.Context, key string) ([]store.Rewrite, error)
 	return out, nil
 }
 
+// rewrittenByPrefix searches a range of the primary key per rewrite: every
+// id that starts with prefix sorts before prefix+"g", ids being hex.
+func (db *DB) rewrittenByPrefix(ctx context.Context, key, prefix string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, db.queryTimeout)
+	defer cancel()
+	rows, err := db.pool.Query(ctx,
+		`SELECT DISTINCT c.old_sha FROM repo_rewrites w JOIN repo_rewritten_commits c ON c.rewrite_id = w.id
+		 WHERE w.repo_id = $1 AND `+appliedRewrites+` AND c.old_sha >= $2 AND c.old_sha < $3 LIMIT 2`, key, prefix, prefix+"g")
+	if err != nil {
+		return "", transient(fmt.Errorf("reviewdb: rewritten commit: %w", err))
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return "", transient(fmt.Errorf("reviewdb: rewritten commit: %w", err))
+	}
+	if len(ids) != 1 {
+		return "", nil
+	}
+	return ids[0], nil
+}
+
 // rewrittenCommits walks shas through the repo's applied rewrites, oldest
 // first. The order matters: a later rewrite may bring an old id back, and
 // that id is then current.
@@ -398,6 +419,15 @@ func (c *Conn) RewrittenCommits(ctx context.Context, repo store.Repo, shas []str
 		return nil, err
 	}
 	return db.rewrittenCommits(ctx, key, shas)
+}
+
+// RewrittenByPrefix implements store.RewriteAdmin.
+func (c *Conn) RewrittenByPrefix(ctx context.Context, repo store.Repo, prefix string) (string, error) {
+	key, db, err := c.keyed(repo)
+	if err != nil {
+		return "", err
+	}
+	return db.rewrittenByPrefix(ctx, key, prefix)
 }
 
 // RemovedBlobs implements store.RewriteAdmin.
