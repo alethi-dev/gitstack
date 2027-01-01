@@ -240,6 +240,11 @@ type RewriteGitHub struct {
 	// Unknown are other branches and tags at something GitStack does not
 	// have: it cannot tell whether they hold what is being removed.
 	Unknown []string `json:"unknown,omitempty"`
+	// Pulls are the pull requests whose head is a commit the rewrite
+	// replaces, and PullsUnknown counts those at one GitStack does not have.
+	// GitHub keeps a pull request's commits, and takes no push over them.
+	Pulls        []int `json:"pulls,omitempty"`
+	PullsUnknown int   `json:"pulls_unknown,omitempty"`
 	// Rules are, by branch, GitHub's rules that refuse the push.
 	Rules map[string]string `json:"rules,omitempty"`
 	// Error says what could not be read there.

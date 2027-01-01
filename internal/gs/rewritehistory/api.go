@@ -84,13 +84,15 @@ type Report struct {
 	} `json:"lost"`
 	CommentCount int `json:"comment_count"`
 	GitHub       *struct {
-		Repo     string            `json:"repo"`
-		Branches []string          `json:"branches"`
-		Tags     []string          `json:"tags"`
-		Ahead    []string          `json:"ahead"`
-		Unknown  []string          `json:"unknown"`
-		Rules    map[string]string `json:"rules"`
-		Error    string            `json:"error"`
+		Pulls        []int             `json:"pulls"`
+		PullsUnknown int               `json:"pulls_unknown"`
+		Repo         string            `json:"repo"`
+		Branches     []string          `json:"branches"`
+		Tags         []string          `json:"tags"`
+		Ahead        []string          `json:"ahead"`
+		Unknown      []string          `json:"unknown"`
+		Rules        map[string]string `json:"rules"`
+		Error        string            `json:"error"`
 	} `json:"github"`
 }
 
@@ -220,9 +222,9 @@ func apiError(status int, raw []byte) error {
 
 // hints is what to do about a refusal, by its code.
 var hints = map[string]string{
-	"refs_moved":     "gs repo rewrite-history prepare <repo> <new folder>, and rewrite that clone; gs repo archive <repo> first keeps it still",
-	"commit_dropped": "prepare a new clone, and run git filter-repo there with --prune-empty never",
-	"not_found":      "check the repo's name; only its owners can rewrite its history",
+	"refs_moved":      "gs repo rewrite-history prepare <repo> <new folder>, and rewrite that clone; gs repo archive <repo> first keeps it still",
+	"commit_dropped":  "prepare a new clone, and run git filter-repo there with --prune-empty never",
+	"not_found":       "check the repo's name; only its owners can rewrite its history",
 }
 
 // explain gives a refusal its message and what to do about it.

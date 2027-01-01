@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
@@ -162,6 +163,31 @@ func RemoteTags(ctx context.Context, bare, remote string) (map[string]string, er
 		}
 	}
 	return tags, nil
+}
+
+// RemotePulls lists the head commit of every pull request remote has had, by
+// number, with one ls-remote and no object fetch.
+func RemotePulls(ctx context.Context, bare, remote string) (map[int]string, error) {
+	if err := gitcmd.ValidateRemote(remote); err != nil {
+		return nil, err
+	}
+	out, err := gitNetOut(ctx, bare, "ls-remote", remote, "refs/pull/*/head")
+	if err != nil {
+		return nil, err
+	}
+	pulls := map[int]string{}
+	for line := range strings.Lines(out) {
+		fields := strings.Fields(line)
+		if len(fields) != 2 {
+			continue
+		}
+		name, isPull := strings.CutPrefix(fields[1], "refs/pull/")
+		name, isHead := strings.CutSuffix(name, "/head")
+		if n, err := strconv.Atoi(name); err == nil && isPull && isHead {
+			pulls[n] = fields[0]
+		}
+	}
+	return pulls, nil
 }
 
 // remoteRefSHA resolves what the mirror currently has for ref ("" when the

@@ -1,6 +1,7 @@
 package local
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -147,7 +148,33 @@ func (s *Server) reportGitHub(ctx context.Context, repo gitserver.RepoID, dir st
 		log.WarnContext(ctx, "rewrite: GitHub's branch rules could not be read for the report", "repo", repo.String(), "err", err)
 		out.Error = "GitHub's branch rules could not be read"
 	}
-	return out, nil
+	return out, s.reportPulls(ctx, repo, dir, replaced, out)
+}
+
+// reportPulls fills in the pull requests that keep replaced commits.
+func (s *Server) reportPulls(ctx context.Context, repo gitserver.RepoID, dir string, replaced map[string]string, out *gitserver.RewriteGitHub) error {
+	remote, err := s.remote(ctx, repo)
+	var pulls map[int]string
+	if err == nil {
+		pulls, err = mirrorgit.RemotePulls(ctx, dir, remote)
+	}
+	if err != nil {
+		log.WarnContext(ctx, "rewrite: GitHub's pull requests could not be read for the report", "repo", repo.String(), "err", err)
+		out.Error = cmp.Or(out.Error, "GitHub's pull requests could not be read")
+		return nil
+	}
+	has, err := mirrorgit.Known(ctx, dir, slices.Compact(slices.Sorted(maps.Values(pulls))))
+	if err != nil {
+		return err
+	}
+	for _, n := range slices.Sorted(maps.Keys(pulls)) {
+		if replaced[pulls[n]] != "" {
+			out.Pulls = append(out.Pulls, n)
+		} else if !has[pulls[n]] {
+			out.PullsUnknown++
+		}
+	}
+	return nil
 }
 
 // pushRewritten gives GitHub the repo's current history wherever it still

@@ -313,6 +313,20 @@ templ repoRewriteGitHub(g gitserver.RewriteGitHub) {
 				@repoRewriteNames(g.Unknown)
 			</span>
 		}
+		if n := len(g.Pulls); n > 0 {
+			<span data-rewrite-github-pulls>
+				{ plural(n, "Pull request that keeps", "Pull requests that keep") } the old commits, for GitHub Support to clear:{ " " }
+				for i, pr := range cut(g.Pulls) {
+					<a href={ templ.URL("https://github.com/" + g.Repo + "/pull/" + itoa(pr)) } class="font-console-mono text-console-blue no-underline hover:underline" target="_blank" rel="noopener noreferrer">{ "#" + itoa(pr) }</a>{ listComma(i, len(cut(g.Pulls))) }
+				}
+				if more := rewriteMore(n); more != "" {
+					{ " " + more }
+				}
+			</span>
+		}
+		if g.PullsUnknown > 0 {
+			<span data-rewrite-github-pulls-unknown>{ itoa(g.PullsUnknown) } { plural(g.PullsUnknown, "pull request is", "pull requests are") } at commits GitStack does not have, so they may hold the content too.</span>
+		}
 		if g.Error != "" {
 			<span class="text-console-amber">{ g.Error }</span>
 		}

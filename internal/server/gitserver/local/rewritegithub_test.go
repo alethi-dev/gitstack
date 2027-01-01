@@ -28,7 +28,12 @@ func newMirroredLeak(t *testing.T) (*leakRepo, string) {
 	dir := coreDir(t, w.bare)
 	gh := filepath.Join(t.TempDir(), "github.git")
 	bareGit(t, dir, "init", "--quiet", "--bare", "--initial-branch=main", gh)
-	bareGit(t, dir, "push", "--quiet", gh, "refs/heads/main", "refs/heads/early", "refs/tags/v1", "refs/tags/light", w.commits[2]+":refs/heads/stale")
+	bareGit(t, dir, "push", "--quiet", gh, "refs/heads/main", "refs/heads/early", "refs/tags/v1", "refs/tags/light", w.commits[2]+":refs/heads/stale",
+		// Two pull requests on the secret, one from before it, and one at a
+		// commit GitStack never had.
+		w.commits[2]+":refs/pull/7/head", w.commits[3]+":refs/pull/12/head", w.commits[3]+":refs/pull/12/merge", w.commits[0]+":refs/pull/3/head")
+	theirs := bareGit(t, gh, "-c", "user.name=A", "-c", "user.email=a@example.com", "commit-tree", "-m", "theirs", "refs/heads/main^{tree}")
+	bareGit(t, gh, "update-ref", "refs/pull/20/head", theirs)
 	w.s = New(w.root, WithRewriter(w.app), WithCredentials(&fixedRemote{remote: gitserver.Remote{URL: gh, Enabled: true}}))
 	w.app.github, w.app.push = "acme/leak", w.s.MirrorPush
 	return w, gh
@@ -38,7 +43,7 @@ func newMirroredLeak(t *testing.T) (*leakRepo, string) {
 func onGitHub(t *testing.T, gh string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for line := range strings.Lines(bareGit(t, gh, "for-each-ref", "--format=%(refname) %(objectname) %(*objectname)")) {
+	for line := range strings.Lines(bareGit(t, gh, "for-each-ref", "--format=%(refname) %(objectname) %(*objectname)", "refs/heads", "refs/tags")) {
 		f := strings.Fields(line)
 		out[f[0]] = f[len(f)-1]
 	}
@@ -51,7 +56,7 @@ func TestRewriteReachesGitHub(t *testing.T) {
 	rw, commits := w.check()
 	r := rw.Report.GitHub
 	if r == nil || r.Repo != "acme/leak" || !slices.Equal(r.Branches, []string{"main", "stale"}) || !slices.Equal(r.Tags, []string{"light", "v1"}) ||
-		len(r.Ahead)+len(r.Unknown) != 0 || r.Error != "" || r.Rules["main"] == "" {
+		!slices.Equal(r.Pulls, []int{7, 12}) || r.PullsUnknown != 1 || len(r.Ahead)+len(r.Unknown) != 0 || r.Error != "" || r.Rules["main"] == "" {
 		t.Fatalf("the report on GitHub: %+v", r)
 	}
 	before := onGitHub(t, gh)

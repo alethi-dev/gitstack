@@ -64,7 +64,8 @@ func rewriteFixture(t *testing.T, deletes bool) (*repoSettingsFixture, *fakeRewr
 			Diffs:    []gitserver.RewrittenPatchset{{ReviewID: "R4", Patchset: 2}},
 			Lost:     []gitserver.RewrittenPatchset{{ReviewID: "R5", Patchset: 1}},
 			Comments: []gitserver.RewrittenFileComment{{ReviewID: "R4", CommentID: "c1", File: "docs/partners.md"}}, CommentCount: 1,
-			GitHub: &gitserver.RewriteGitHub{Repo: "acme/site", Branches: []string{"main"}, Ahead: []string{"hotfix"}, Rules: map[string]string{"main": "a ruleset blocks it"}}}}
+			GitHub: &gitserver.RewriteGitHub{Repo: "acme/site", Branches: []string{"main"}, Ahead: []string{"hotfix"}, Rules: map[string]string{"main": "a ruleset blocks it"},
+				Pulls: []int{7, 12}, PullsUnknown: 1}}}
 	for _, handle := range []string{"rowan", "root", "remy"} {
 		f.signIn(handle, time.Now())
 	}
@@ -104,6 +105,13 @@ func TestRepoRewriteReport(t *testing.T) {
 	}
 	if got := doc.One(`[data-rewrite-file]`).Text(); !strings.Contains(got, "docs/partners.md") || !strings.Contains(got, "in 38 commits") {
 		t.Errorf("file = %q", got)
+	}
+	if got := doc.One(`[data-rewrite-github-pulls]`).Text(); !strings.Contains(got, "Pull requests that keep the old commits") || !strings.Contains(got, "#7, #12") {
+		t.Errorf("pull requests = %q", got)
+	}
+	doc.One(`[data-rewrite-github-pulls] a[href="https://github.com/acme/site/pull/12"]`)
+	if got := doc.One(`[data-rewrite-github-pulls-unknown]`).Text(); !strings.HasPrefix(got, "1 pull request is at commits") {
+		t.Errorf("unknown pull requests = %q", got)
 	}
 	doc.One(`[data-rewrite-diffs] a[href="/rowan/widgets/reviews/R4/2"]`)
 	doc.One(`[data-rewrite-lost] a[href="/rowan/widgets/reviews/R5/1"]`)

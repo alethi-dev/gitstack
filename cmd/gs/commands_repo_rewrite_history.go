@@ -381,6 +381,20 @@ func printRewriteReport(w io.Writer, r rewritehistory.Report) {
 		for _, branch := range slices.Sorted(maps.Keys(g.Rules)) {
 			row("  refuses "+branch, "%s", g.Rules[branch])
 		}
+		var pulls []string
+		for _, n := range g.Pulls {
+			pulls = append(pulls, fmt.Sprintf("#%d", n))
+		}
+		if n := len(pulls); n > 0 {
+			of := strings.Join(pulls[:min(n, 20)], ", ")
+			if n > 20 {
+				of += fmt.Sprintf(" and %d more", n-20)
+			}
+			row("  pull requests", "%s %s the old commits; only GitHub Support can clear them", of, plural(n, "keeps", "keep"))
+		}
+		if g.PullsUnknown > 0 {
+			row("", "%s at commits GitStack does not have; look at those yourself", countOf(g.PullsUnknown, "pull request is", "pull requests are"))
+		}
 	}
 	list("in the way", r.Blocking, len(r.Blocking))
 }
