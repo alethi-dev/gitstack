@@ -36,6 +36,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/alethi-dev/gitstack/internal/gitcaches"
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
 	"github.com/alethi-dev/gitstack/internal/server/jobs"
 	"github.com/alethi-dev/gitstack/internal/server/tracing"
@@ -86,6 +87,11 @@ type Options struct {
 	// post-receive. A negative age replays a row of any age, and is for
 	// tests only, which do not wait on Postgres's clock.
 	ReplayAfter time.Duration
+	// Forget empties what the process keeps in memory of the content it
+	// read, for when a repo moves to another store. Nil is
+	// gitcaches.Clear; a test that runs two servers in one process gives
+	// the other one its own.
+	Forget func()
 }
 
 // Manager owns one server's caches.
@@ -173,6 +179,9 @@ func New(ctx context.Context, opts Options) (*Manager, error) {
 	}
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
+	}
+	if opts.Forget == nil {
+		opts.Forget = gitcaches.Clear
 	}
 	if !linked {
 		opts.Logger.Warn("repocache: the bucket is not linked to this database; every delete is refused until gsadmin storage bind")

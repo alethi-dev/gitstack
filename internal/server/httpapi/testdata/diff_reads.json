@@ -320,7 +320,7 @@
         "message": "file not found at sha"
       }
     },
-    "etag": "\"369e659e9eb601f62e036dd2057636aa\"",
+    "etag": "",
     "status": 404
   },
   "context/missing": {
@@ -330,7 +330,7 @@
         "message": "file not found at sha"
       }
     },
-    "etag": "\"d0dacb893608ada1e56ab6f25f84ac49\"",
+    "etag": "",
     "status": 404
   },
   "context/plain": {

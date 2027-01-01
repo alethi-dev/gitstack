@@ -193,6 +193,12 @@ func TestRewrite(t *testing.T) {
 	w := newLeakRepo(t)
 	before := w.truth()
 	rw, commits := w.check()
+	// A folder's listing is kept in memory by its commit's id, and answers
+	// from there without a look at the repo.
+	listing := gitserver.ListTreesRequest{Repo: w.repo, Commit: w.commits[2], Paths: []string{""}}
+	if _, err := w.s.ListTrees(ctx, listing); err != nil {
+		t.Fatal(err)
+	}
 
 	// The check changes nothing anyone reads.
 	if got := w.truth(); !maps.Equal(got, before) {
@@ -245,6 +251,10 @@ func TestRewrite(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+
+	if got, err := w.s.ListTrees(ctx, listing); !errors.Is(err, gitserver.ErrUnknownRev) {
+		t.Errorf("a removed commit still lists its files: %+v, %v", got, err)
 	}
 
 	// The records name the new commits, and the reviews still show.

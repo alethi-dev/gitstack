@@ -6,7 +6,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/alethi-dev/gitstack/internal/gitcaches"
 	"github.com/alethi-dev/gitstack/internal/storage/refstore"
 )
 
@@ -92,7 +91,7 @@ func (m *Manager) moveTo(repoID, store string) {
 	}
 	m.stores.set(repoID, store)
 	m.opts.Logger.Info("repocache: a repo moved to another store", "repo", repoID, "from", was, "to", store)
-	gitcaches.Clear()
+	m.opts.Forget()
 	m.stores.clearAgain.Store(true)
 	m.Drop(was)
 }

@@ -49,6 +49,8 @@ type Options struct {
 	// bucket folder: a server restarted on the same machine and truth.
 	// The earlier Core must run no git any more (one manager per root).
 	Root, Bucket string
+	// Forget is the manager's (repocache.Options).
+	Forget func()
 }
 
 // Core is one test's storage core.
@@ -167,7 +169,7 @@ func start(refs *refstore.Store, opts Options, dir string) (c *Core, stop func()
 	}
 	m, err := repocache.New(context.Background(), repocache.Options{
 		Root: root, Refs: refs, Objects: objs, Holder: "repocachetest-" + ulid.Make().String(),
-		HooksDir: hooks, LeaseTTL: opts.LeaseTTL, Replay: opts.Replay, ReplayAfter: opts.ReplayAfter,
+		HooksDir: hooks, LeaseTTL: opts.LeaseTTL, Replay: opts.Replay, ReplayAfter: opts.ReplayAfter, Forget: opts.Forget,
 		Logger: slog.New(slog.NewTextHandler(logs, nil)),
 	})
 	if err != nil {

@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/alethi-dev/gitstack/internal/gitcaches"
 	"github.com/alethi-dev/gitstack/internal/log"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
@@ -157,8 +156,6 @@ type repoFactsCacheStore struct {
 }
 
 var repoFactsCache = &repoFactsCacheStore{entries: map[gitserver.RepoID]repoFactsEntry{}}
-
-func init() { gitcaches.Register(repoFactsCache.clear) }
 
 func (c *repoFactsCacheStore) clear() {
 	c.mu.Lock()

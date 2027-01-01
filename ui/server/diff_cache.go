@@ -34,7 +34,10 @@ type hunkCacheStore struct {
 
 var reviewHunkCache = &hunkCacheStore{entries: map[string]*FileDiff{}}
 
-func init() { gitcaches.Register(reviewHunkCache.clear) }
+func init() {
+	gitcaches.Register(reviewHunkCache.clear)
+	gitcaches.Register(repoFactsCache.clear)
+}
 
 func (c *hunkCacheStore) clear() {
 	c.mu.Lock()

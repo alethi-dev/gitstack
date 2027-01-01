@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alethi-dev/gitstack/internal/gitcaches"
 	"github.com/alethi-dev/gitstack/internal/server/jobs"
 	"github.com/alethi-dev/gitstack/internal/storage/refstore"
 )
@@ -123,7 +122,7 @@ func (m *Manager) DropRetired(ctx context.Context) ([]string, error) {
 		}
 	}
 	if m.stores.clearAgain.Swap(false) {
-		gitcaches.Clear()
+		m.opts.Forget()
 	}
 	return dropped, nil
 }
