@@ -1,0 +1,641 @@
+package views
+
+import (
+	"github.com/alethi-dev/gitstack/ui"
+	"github.com/alethi-dev/gitstack/ui/components"
+)
+
+// The page of one history rewrite: what it changes, how far it got, and the
+// dialog that starts it. While its steps run, the progress region asks for
+// itself again and carries the heading and the step list with it. The
+// commits sit outside that region, so a row someone opened stays open.
+
+// RepoRewriteData is /{ns}/{name}/settings/rewrites/{id}.
+type RepoRewriteData struct {
+	Namespace string
+	Name      string
+	CSRF      string
+	// Base is the page's own path, which everything else is under.
+	Base     string
+	Progress RepoRewriteProgress
+	// Files and Commits are nil where there is nothing to list.
+	Files   *RepoRewriteFiles
+	Commits *RepoRewriteCommits
+	// Confirm is nil unless the rewrite can be started.
+	Confirm        *RepoRewriteConfirm
+	DiffViewerSrc  string
+	BootstrapSrc   string
+	ModulePreloads []string
+}
+
+// RepoRewriteProgress is how far a rewrite got.
+type RepoRewriteProgress struct {
+	Title string
+	Mark  RepoRewriteMark
+	Line  string
+	// LineTitle is the full time of a date in Line.
+	LineTitle string
+	// Steps is empty once the rewrite is over without having happened.
+	Steps   []RepoRewriteStep
+	Notices []RepoRewriteNotice
+	Todos   []RepoRewriteTodo
+	// URL and Poll are where the region asks for itself, and how often; ""
+	// once nothing is left to change.
+	URL  string
+	Poll string
+}
+
+// RepoRewriteMark is the icon of a state or a step.
+type RepoRewriteMark string
+
+// The marks.
+const (
+	RewriteMarkYou   RepoRewriteMark = "you"   // waits for a person
+	RewriteMarkAuto  RepoRewriteMark = "auto"  // has not started yet
+	RewriteMarkRun   RepoRewriteMark = "run"   // runs now
+	RewriteMarkDone  RepoRewriteMark = "done"  // finished
+	RewriteMarkBad   RepoRewriteMark = "bad"   // failed
+	RewriteMarkWarn  RepoRewriteMark = "warn"  // cannot go on as it is
+	RewriteMarkUndo  RepoRewriteMark = "undo"  // taken back
+	RewriteMarkClose RepoRewriteMark = "close" // dropped
+)
+
+// RepoRewriteStep is one line of the step list.
+type RepoRewriteStep struct {
+	Key    string
+	Label  string
+	Status string
+	Mark   RepoRewriteMark
+}
+
+func (s RepoRewriteStep) current() bool {
+	return s.Mark == RewriteMarkYou || s.Mark == RewriteMarkRun || s.Mark == RewriteMarkBad
+}
+
+// RepoRewriteNotice is something in the way, and what to do about it.
+type RepoRewriteNotice struct {
+	Key  string
+	Tone SettingsTone
+	Text string
+	// Items are names or messages, More counts those left out.
+	Items    []string
+	More     int
+	Actions  []RepoRewriteAction
+	Commands []string
+}
+
+// RepoRewriteAction is a link, or with Post a button that posts to Href.
+type RepoRewriteAction struct {
+	Label  string
+	Kind   string
+	Href   string
+	Post   bool
+	GitHub bool
+}
+
+// RepoRewriteTodo is something left for a person to do after a rewrite, with
+// the command, the link or the reviews it takes.
+type RepoRewriteTodo struct {
+	Key     string
+	Text    string
+	Command string
+	Action  *RepoRewriteAction
+	Reviews []RepoRewriteLink
+	// More counts the reviews left out.
+	More int
+}
+
+// RepoRewriteLink is a name and where it leads.
+type RepoRewriteLink struct{ Text, URL string }
+
+// RepoRewriteFiles is the changed files, each at its newest commit.
+type RepoRewriteFiles struct {
+	Count int
+	// Listed are in the viewer; the rest are counted.
+	Listed int
+	// Current are the branches whose files change now, not only in the past.
+	Current string
+	Viewer  DiffViewerProps
+}
+
+// RepoRewriteCommits is the changed commits, by branch.
+type RepoRewriteCommits struct {
+	Base  string
+	Count string
+	Lost  string
+	// Open lets a row open to its diff: the rewrite still waits.
+	Open    bool
+	Shown   []RepoRewriteBranch
+	Further []RepoRewriteBranch
+}
+
+// RepoRewriteBranch is the commits under one branch or tag.
+type RepoRewriteBranch struct {
+	Ref   string
+	Label string
+	URL   string
+	Tag   bool
+	Rows  []RepoRewriteCommit
+	More  RepoRewriteMore
+}
+
+// RepoRewriteMore is the button that lists the next commits of a branch, ""
+// when there are none.
+type RepoRewriteMore struct {
+	Label string
+	URL   string
+}
+
+// RepoRewriteCommit is one commit's old and new id.
+type RepoRewriteCommit struct {
+	Old, New string
+	// URL is the page of the one the repo has now.
+	URL       string
+	Title     string
+	ReviewID  string
+	ReviewURL string
+	DiffURL   string
+}
+
+// RepoRewriteConfirm is the dialog that starts a rewrite.
+type RepoRewriteConfirm struct {
+	Expires TimeLabel
+	// Loses is what the commits lose besides the content, "" for nothing.
+	Loses string
+	// NeedReason asks a site admin who does not own the repo for one.
+	NeedReason bool
+	// Deletes is whether this server deletes old files.
+	Deletes bool
+}
+
+// RepoRewritePage is one rewrite.
+templ RepoRewritePage(d RepoRewriteData) {
+	@ConsoleShell(ConsoleShellData{
+		Title:     d.Progress.Title + " · " + d.Namespace + "/" + d.Name,
+		CSRF:      d.CSRF,
+		BodyClass: "page-console page-repo-rewrite",
+		Namespace: d.Namespace,
+		Repo:      d.Name,
+	}) {
+		if d.BootstrapSrc != "" {
+			@ReviewStylesheet()
+			@components.ModulePreloads(d.ModulePreloads)
+		}
+		<main class="flex min-h-0 flex-col overflow-auto bg-console-bg-0">
+			<div class="mx-auto flex w-full max-w-[1100px] flex-1 flex-col gap-[22px] px-4 pt-7 pb-6">
+				<div class="flex flex-col gap-1.5">
+					<a href={ templ.URL(repoSettingsURL(d.Namespace, d.Name)) } class="flex items-center gap-1.5 self-start text-[13px] text-console-ink-65 no-underline hover:text-console-ink-95">
+						@icoArrowLeft("size-3.5")
+						Settings
+					</a>
+					@repoRewriteHeading(d.Progress, false)
+				</div>
+				<div class="flex flex-wrap items-start gap-6">
+					if len(d.Progress.Steps) > 0 {
+						@repoRewriteRail(d.Progress.Steps, false)
+					}
+					<section class="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
+						@repoRewriteProgress(d.Progress)
+						if d.Files != nil {
+							@repoRewriteFiles(*d.Files, d.DiffViewerSrc)
+						}
+						if d.Commits != nil {
+							@repoRewriteCommits(*d.Commits)
+						}
+					</section>
+				</div>
+			</div>
+			if d.Confirm != nil {
+				@repoRewriteFooter(d)
+				@repoRewriteDialog(d)
+				<script src={ ui.AssetURL("rewrite.js") } defer></script>
+			}
+		</main>
+		if d.BootstrapSrc != "" {
+			<script type="module" src={ d.BootstrapSrc }></script>
+		}
+	}
+}
+
+// RepoRewriteProgressFragment is the progress region's answer to itself,
+// with the heading and the steps swapped out of band.
+templ RepoRewriteProgressFragment(p RepoRewriteProgress) {
+	@repoRewriteProgress(p)
+	@repoRewriteHeading(p, true)
+	if len(p.Steps) > 0 {
+		@repoRewriteRail(p.Steps, true)
+	}
+}
+
+templ repoRewriteHeading(p RepoRewriteProgress, oob bool) {
+	<div
+		id="rewrite-heading"
+		class="flex flex-col gap-1.5"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		<h1 class="m-0 text-[22px] font-semibold leading-tight tracking-[-0.01em] text-console-ink-95">{ p.Title }</h1>
+		<div role="status" class="flex items-center gap-2 text-[15px] font-medium text-console-ink-95" data-rewrite-state={ string(p.Mark) }>
+			<span class="flex w-4 flex-none justify-center">
+				@repoRewriteStateIcon(p.Mark)
+			</span>
+			<span
+				if p.LineTitle != "" {
+					title={ p.LineTitle }
+				}
+			>{ p.Line }</span>
+		</div>
+	</div>
+}
+
+templ repoRewriteStateIcon(m RepoRewriteMark) {
+	switch m {
+		case RewriteMarkRun:
+			@importSpinner()
+		case RewriteMarkDone:
+			@icoCircleCheck("size-4 flex-none text-console-add")
+		case RewriteMarkBad:
+			@icoCircleX("size-4 flex-none text-console-del")
+		case RewriteMarkWarn:
+			@icoWarnTriangle("size-4 flex-none text-console-amber")
+		case RewriteMarkUndo:
+			@icoRevert("size-4 flex-none text-console-ink-50")
+		case RewriteMarkClose:
+			@icoCircleMinus("size-4 flex-none text-console-ink-50")
+		default:
+			@icoClock("size-4 flex-none text-console-blue")
+	}
+}
+
+templ repoRewriteRail(steps []RepoRewriteStep, oob bool) {
+	<nav
+		id="rewrite-steps"
+		aria-label="Steps"
+		class="flex max-w-[240px] flex-[1_1_200px] flex-col gap-0.5 max-console:max-w-none max-console:basis-full"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		for _, st := range steps {
+			<div
+				class={ repoRewriteStepClass(st.current()) }
+				data-rewrite-step={ st.Key }
+				if st.current() {
+					aria-current="step"
+				}
+			>
+				<span class="flex h-5 w-3.5 flex-none items-center justify-center">
+					switch st.Mark {
+						case RewriteMarkDone:
+							@icoCheck("size-3.5 text-console-add")
+						case RewriteMarkBad:
+							@icoX("size-3.5 text-console-del")
+						case RewriteMarkYou, RewriteMarkRun:
+							@settingsDot(ToneBlue, "")
+						default:
+							@settingsDot(ToneGray, "")
+					}
+				</span>
+				<span class="flex min-w-0 flex-col gap-0.5">
+					<span class="font-medium">{ st.Label }</span>
+					<span class="font-console-mono text-[11px] text-console-ink-50">{ st.Status }</span>
+				</span>
+			</div>
+		}
+	</nav>
+}
+
+func repoRewriteStepClass(current bool) string {
+	base := "flex gap-2.5 rounded border px-2.5 py-[9px] text-[13px] "
+	if current {
+		return base + "border-console-line-strong bg-console-bg-1 text-console-ink-95"
+	}
+	return base + "border-transparent text-console-ink-65"
+}
+
+// repoRewriteProgress is hidden while it has nothing to show, so it leaves
+// no gap; it still asks for itself.
+templ repoRewriteProgress(p RepoRewriteProgress) {
+	<div
+		id="rewrite-progress"
+		class="flex flex-col gap-3 empty:hidden"
+		hx-disinherit="*"
+		if p.URL != "" {
+			hx-get={ p.URL }
+			hx-trigger={ "every " + p.Poll }
+			hx-target="this"
+			hx-swap="outerHTML"
+		}
+	>
+		for _, n := range p.Notices {
+			@repoRewriteNotice(n)
+		}
+		if len(p.Todos) > 0 {
+			@repoRewriteTodos(p.Todos)
+		}
+	</div>
+}
+
+templ repoRewriteNotice(n RepoRewriteNotice) {
+	<div class={ setCalloutClass(n.Tone) + " flex-wrap items-center" } role="status" data-rewrite-notice={ n.Key }>
+		<span class="flex min-w-[220px] flex-1 flex-col gap-1">
+			<span>{ n.Text }</span>
+			for _, it := range n.Items {
+				<span class="break-words font-console-mono text-[12px] text-console-ink-65">{ it }</span>
+			}
+			if n.More > 0 {
+				<span class="text-[12px] text-console-ink-50">{ "and " + itoa(n.More) + " more" }</span>
+			}
+		</span>
+		if len(n.Actions) > 0 {
+			<span class="flex flex-wrap items-center gap-2">
+				for _, a := range n.Actions {
+					@repoRewriteAction(a)
+				}
+			</span>
+		}
+	</div>
+	for _, c := range n.Commands {
+		@repoRewriteCommand(c)
+	}
+}
+
+templ repoRewriteCommand(c string) {
+	<div class="iss-cmd max-w-[460px] self-start" data-rewrite-command>
+		<code class="min-w-0 truncate">{ c }</code>
+		<button type="button" class="iss-icon-btn" data-copy-text={ c } data-copy-icon aria-label="Copy command" data-tip="Copy command">
+			@icoCopy("w-3.5 h-3.5 iss-copy-ico")
+			@icoCheck("w-3.5 h-3.5 iss-copied text-console-add")
+		</button>
+	</div>
+}
+
+templ repoRewriteAction(a RepoRewriteAction) {
+	if a.Post {
+		<button type="button" class={ setBtnClass(a.Kind, true) } hx-post={ a.Href } hx-swap="none" hx-disabled-elt="this">{ a.Label }</button>
+	} else {
+		<a class={ setBtnClass(a.Kind, true) } href={ templ.SafeURL(a.Href) } target="_blank" rel="noopener noreferrer" hx-boost="false">
+			if a.GitHub {
+				@GitHubMark("w-[13px] h-[13px] flex-none")
+			}
+			{ a.Label }
+		</a>
+	}
+}
+
+templ repoRewriteSectionHead(title, count string) {
+	<h2 class="m-0 flex flex-wrap items-baseline gap-x-2.5 border-b border-console-line pt-2 pb-2 text-[13px] font-normal">
+		<span class="font-semibold text-console-ink-95">{ title }</span>
+		if count != "" {
+			<span class="rounded-[3px] bg-console-bg-2 px-1.5 font-console-mono text-[10.5px] leading-[17px] text-console-ink-65">{ count }</span>
+		}
+		{ children... }
+	</h2>
+}
+
+// repoRewriteTodos is what only a person can do once the steps are done.
+templ repoRewriteTodos(list []RepoRewriteTodo) {
+	<section data-rewrite-todos>
+		@repoRewriteSectionHead("Left to do", "")
+		<ul class="m-0 list-none divide-y divide-console-line p-0">
+			for _, t := range list {
+				<li class="flex min-h-[52px] flex-wrap items-center gap-x-4 gap-y-2 py-2.5" data-rewrite-todo={ t.Key }>
+					<span class="min-w-[200px] flex-1 text-[13.5px] text-console-ink-95">{ t.Text }</span>
+					if t.Command != "" {
+						@repoRewriteCommand(t.Command)
+					}
+					if t.Action != nil {
+						@repoRewriteAction(*t.Action)
+					}
+					if len(t.Reviews) > 0 {
+						<span class="flex flex-wrap items-center gap-1.5">
+							for _, r := range t.Reviews {
+								<a class={ repoRewritePillClass } href={ templ.URL(r.URL) }>{ r.Text }</a>
+							}
+							if t.More > 0 {
+								<span class="text-[12px] text-console-ink-50">{ "and " + itoa(t.More) + " more" }</span>
+							}
+						</span>
+					}
+				</li>
+			}
+		</ul>
+	</section>
+}
+
+const repoRewritePillClass = "justify-self-start px-1.5 py-px rounded-[5px] bg-console-blue-bg text-console-blue font-console-mono text-[11.5px] font-medium whitespace-nowrap no-underline hover:underline"
+
+templ repoRewriteFiles(f RepoRewriteFiles, src string) {
+	<section class="flex flex-col gap-3" data-rewrite-files>
+		@repoRewriteSectionHead("Files", itoa(f.Count)) {
+			if f.Current != "" {
+				<span class="ml-auto text-[12px] text-console-amber">{ f.Current }</span>
+			}
+		}
+		if f.Listed > 0 {
+			<div class="diff-viewer-slot" data-review-css-gate>
+				@components.WidgetMount("diff-viewer", "rewrite-files", src, f.Viewer)
+			</div>
+		}
+		if n := f.Count - f.Listed; n > 0 {
+			<span class="text-[12.5px] text-console-ink-50">
+				if f.Listed > 0 {
+					{ "and " + itoa(n) + " more" }
+				} else {
+					{ itoa(n) + " more" }
+				}
+			</span>
+		}
+	</section>
+}
+
+templ repoRewriteCommits(c RepoRewriteCommits) {
+	<section class="flex flex-col gap-1" data-rewrite-commits>
+		@repoRewriteSectionHead("Commits", c.Count) {
+			if c.Lost != "" {
+				<span class="ml-auto text-[12px] text-console-amber">{ c.Lost }</span>
+			}
+		}
+		for _, b := range c.Shown {
+			@repoRewriteBranch(b, c.Open)
+		}
+		if n := len(c.Further); n > 0 {
+			<details class="group/branches">
+				<summary class="cursor-pointer list-none pl-8 text-[12.5px] leading-[26px] text-console-blue select-none hover:underline group-open/branches:hidden [&::-webkit-details-marker]:hidden">Show { itoa(n) } more { plural(n, "branch", "branches") }</summary>
+				for _, b := range c.Further {
+					@repoRewriteBranch(b, c.Open)
+				}
+			</details>
+		}
+	</section>
+}
+
+templ repoRewriteBranch(b RepoRewriteBranch, open bool) {
+	<div class="pb-2" data-rewrite-branch={ b.Ref }>
+		<h3 class="m-0 grid h-8 grid-cols-[20px_minmax(0,1fr)] items-center gap-x-3 text-[12px] font-normal text-console-ink-50">
+			<span class="c__hx-rl self-stretch" aria-hidden="true">
+				<span class="c__hx-rl-mark">
+					if b.Tag {
+						@icoTag("w-2.5 h-2.5")
+					} else {
+						@icoBranch("w-2.5 h-2.5")
+					}
+				</span>
+			</span>
+			<span class="flex min-w-0 items-center">
+				if b.URL != "" {
+					<a href={ templ.URL(b.URL) } class="inline-flex h-5 min-w-0 items-center rounded-[5px] border border-console-line-strong bg-console-bg-1 px-1.5 font-console-mono text-[11.5px] text-console-ink-80 no-underline hover:border-console-blue/45 hover:text-console-blue">
+						<span class="truncate">{ b.Label }</span>
+					</a>
+				} else {
+					<span class="truncate">{ b.Label }</span>
+				}
+			</span>
+		</h3>
+		<ul class="m-0 list-none p-0">
+			@RepoRewriteCommitRows(b.Rows, b.More, open)
+		</ul>
+	</div>
+}
+
+// RepoRewriteCommitRows is some commits of one branch and the button for
+// the next ones, which the next ones replace.
+templ RepoRewriteCommitRows(rows []RepoRewriteCommit, more RepoRewriteMore, open bool) {
+	for _, r := range rows {
+		<li data-rewrite-commit={ r.Old }>
+			if open {
+				<details class="group/commit" hx-get={ r.DiffURL } hx-trigger="toggle once" hx-target="find [data-rewrite-diff]" hx-swap="innerHTML">
+					<summary class="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+						@repoRewriteCommitRow(r, true)
+					</summary>
+					<div class="grid grid-cols-[20px_minmax(0,1fr)] gap-x-3">
+						<span class="c__hx-rl self-stretch" aria-hidden="true"></span>
+						<div class="min-w-0 pt-1 pb-3" data-rewrite-diff>
+							<span class="flex h-8 items-center">
+								@importSpinner()
+							</span>
+						</div>
+					</div>
+				</details>
+			} else {
+				@repoRewriteCommitRow(r, false)
+			}
+		</li>
+	}
+	if more.Label != "" {
+		<li class="grid h-[26px] grid-cols-[20px_minmax(0,1fr)] items-center gap-x-3" data-rewrite-more>
+			<span class="c__hx-rl self-stretch" aria-hidden="true"></span>
+			<button type="button" class="justify-self-start border-0 bg-transparent p-0 text-[12.5px] text-console-blue cursor-pointer hover:underline disabled:cursor-default disabled:opacity-60" hx-get={ more.URL } hx-target="closest li" hx-swap="outerHTML" hx-disabled-elt="this">{ more.Label }</button>
+		</li>
+	}
+}
+
+// repoRewriteCommitRow is one commit. The id the repo has now is the one
+// that links: the old one until the rewrite starts, then the new one.
+templ repoRewriteCommitRow(r RepoRewriteCommit, open bool) {
+	<div class="grid h-10 grid-cols-[20px_156px_minmax(0,1fr)_auto] items-center gap-x-3 hover:bg-console-bg-1 max-console:grid-cols-[20px_64px_minmax(0,1fr)]">
+		<span class="c__hx-rl c__hx-rl--solo self-stretch" aria-hidden="true"><b></b><i></i></span>
+		<span class="flex items-center gap-1.5">
+			if open {
+				@repoRewriteLiveID(r.Old, r.URL)
+				<span class="flex items-center gap-1.5 text-console-ink-50 max-console:hidden">
+					@icoArrowRight("size-3")
+					@repoRewriteOtherID(r.New)
+				</span>
+			} else {
+				<span class="flex items-center gap-1.5 text-console-ink-50 max-console:hidden">
+					@repoRewriteOtherID(r.Old)
+					@icoArrowRight("size-3")
+				</span>
+				@repoRewriteLiveID(r.New, r.URL)
+			}
+		</span>
+		if open {
+			<span class="flex min-w-0 items-center gap-1.5">
+				<span class="min-w-0 truncate text-[13.5px] text-console-ink-95 group-hover/commit:text-console-blue" title={ r.Title }>{ r.Title }</span>
+				@icoChevronRight("size-3 flex-none text-console-ink-50 group-open/commit:rotate-90")
+			</span>
+		} else {
+			<a class="min-w-0 truncate text-[13.5px] text-console-ink-95 no-underline hover:text-console-blue" href={ templ.URL(r.URL) } title={ r.Title }>{ r.Title }</a>
+		}
+		if r.ReviewID != "" {
+			<a class={ repoRewritePillClass + " max-console:hidden" } href={ templ.URL(r.ReviewURL) }>{ r.ReviewID }</a>
+		} else {
+			<span class="max-console:hidden"></span>
+		}
+	</div>
+}
+
+templ repoRewriteLiveID(sha, url string) {
+	<a href={ templ.URL(url) } class="whitespace-nowrap font-console-mono text-[12px] font-medium text-console-blue no-underline hover:underline" title={ sha }>{ rewriteShortID(sha) }</a>
+}
+
+templ repoRewriteOtherID(sha string) {
+	<span class="font-console-mono text-[12px] text-console-ink-50" title={ sha }>{ rewriteShortID(sha) }</span>
+}
+
+func rewriteShortID(sha string) string { return sha[:min(len(sha), 7)] }
+
+// RepoRewriteCommitDiff is an opened row: its diff, or why there is none.
+templ RepoRewriteCommitDiff(id, src string, props DiffViewerProps, msg string) {
+	if msg != "" {
+		<p class="m-0 text-[12.5px] leading-8 text-console-ink-50">{ msg }</p>
+	} else {
+		<div class="diff-viewer-slot">
+			@components.WidgetMount("diff-viewer", id, src, props)
+		</div>
+	}
+}
+
+templ repoRewriteFooter(d RepoRewriteData) {
+	<footer class="sticky bottom-0 z-10 mt-7 border-t border-console-line-strong bg-console-bg-1">
+		<div class="mx-auto flex w-full max-w-[1100px] flex-wrap items-center gap-3 px-4 py-3">
+			<span class="font-console-mono text-[12px] text-console-ink-50" title={ d.Confirm.Expires.Title } data-rewrite-expires>Expires { d.Confirm.Expires.Text }</span>
+			<span class="flex-1"></span>
+			<button type="button" class="gs-btn gs-btn-ghost" hx-post={ d.Base + "/cancel" } hx-swap="none" hx-disabled-elt="this" data-rewrite-cancel>Discard</button>
+			<button type="button" class={ setBtnClass("danger", false) } aria-haspopup="dialog" data-rewrite-ask>Rewrite history</button>
+		</div>
+	</footer>
+}
+
+// repoRewriteDialog is gsConfirm's dialog with a form in it. rewrite.js
+// opens it, and enables its button once the repo's name is typed.
+templ repoRewriteDialog(d RepoRewriteData) {
+	<dialog id="rewrite-dialog" class="gs-confirm-panel m-auto p-0 backdrop:bg-[rgba(8,10,14,0.72)] backdrop:backdrop-blur-[3px]" aria-labelledby="rewrite-dialog-title">
+		<form
+			class="m-0"
+			hx-post={ d.Base + "/apply" }
+			hx-target="#rewrite-error"
+			hx-swap="innerHTML"
+			hx-disabled-elt="find button[type=submit]"
+			data-rewrite-confirm={ d.Namespace + "/" + d.Name }
+		>
+			<h2 id="rewrite-dialog-title" class="gs-confirm-title">Rewrite history?</h2>
+			<p class="gs-confirm-msg">You can't undo this. { d.Confirm.Loses } If it is a secret, revoke it too.</p>
+			<div class="flex flex-col gap-3.5 px-[18px] pt-3.5">
+				@repoRewriteNameField(d.Namespace + "/" + d.Name)
+				if d.Confirm.NeedReason {
+					<div class="flex flex-col gap-1.5">
+						<label for="rewrite-reason" class="text-[13px] text-console-ink-80">Reason</label>
+						<input id="rewrite-reason" name="reason" type="text" maxlength="500" autocomplete="off" required class={ setInputClass() }/>
+					</div>
+				}
+				if d.Confirm.Deletes {
+					<label class="flex items-center gap-2.5 text-[13px] leading-[1.5] text-console-ink-80">
+						<input type="checkbox" name="delete_now" value="1" class="flex-none" data-rewrite-delete-now/>
+						Delete the old files now, not in 7 days
+					</label>
+				}
+				<div id="rewrite-error" aria-live="polite" class="empty:hidden"></div>
+			</div>
+			<div class="gs-confirm-actions">
+				<button type="button" class={ setBtnClass("neutral", false) } data-rewrite-close>Cancel</button>
+				<button type="submit" class={ setBtnClass("danger-solid", false) } disabled data-rewrite-apply>
+					<span class="hidden size-3 flex-none animate-spin rounded-full border-2 border-current/30 border-t-current in-[.htmx-request]:inline-block motion-reduce:animate-none" aria-hidden="true"></span>
+					Rewrite history
+				</button>
+			</div>
+		</form>
+	</dialog>
+}

@@ -58,6 +58,7 @@ var pageScripts = map[string]string{
 	"home.js":             HomeJS,
 	"home-factory.js":     HomeFactoryJS,
 	"import-github.js":    ImportGitHubJS,
+	"rewrite.js":          RewriteJS,
 }
 
 func init() {

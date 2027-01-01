@@ -405,6 +405,13 @@ var HomeFactoryJS string
 //go:embed static/import-github.js
 var ImportGitHubJS string
 
+// RewriteJS is the history rewrite page's dialog, served at
+// /static/rewrite.js and referenced from that page's body. Delegated and
+// guarded like ChangelogJS.
+//
+//go:embed static/rewrite.js
+var RewriteJS string
+
 // HtmxJS is the self-hosted htmx minified build served at
 // /static/vendor/htmx.min.js. Copied from node_modules by
 // ui/scripts/copy-htmx.mjs during `bun run build`.
