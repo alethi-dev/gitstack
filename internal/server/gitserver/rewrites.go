@@ -32,6 +32,15 @@ type Rewrites interface {
 	ResumeRewrite(ctx context.Context, repo RepoID, id string) (Rewrite, error)
 	// ListRewrites lists the repo's rewrites, newest first.
 	ListRewrites(ctx context.Context, repo RepoID) ([]Rewrite, error)
+	// GetRewrite is one of them. For one that waits it also says which refs
+	// changed since (Rewrite.Moved). RewriteNotFound.
+	GetRewrite(ctx context.Context, repo RepoID, id string) (Rewrite, error)
+	// RewriteCommits lists the commits a rewrite gives a new id, each once,
+	// under the first branch that has it: the default branch, then the
+	// others by name, lanes, tags, and last the ones only reviews keep.
+	// Titles are the new commits', since an old one can hold what was
+	// removed. Nothing for a rewrite that was dropped or taken back.
+	RewriteCommits(ctx context.Context, req RewriteCommitsRequest) ([]RewrittenBranch, error)
 
 	// AllowRemovedFile lets a file that a rewrite removed back in: a push
 	// may bring blob, its object id, again. RewriteFileNotRemoved when no
@@ -120,6 +129,39 @@ type Rewrite struct {
 	// Steps are the steps after the switch, or after the undo, by name
 	// (RewriteStep*).
 	Steps map[string]RewriteStep `json:"steps,omitempty"`
+	// Moved are the refs that changed since a waiting rewrite was made, so
+	// it can no longer be applied. Only GetRewrite fills it in.
+	Moved []string `json:"moved,omitempty"`
+}
+
+// RewriteCommitsRequest asks for a rewrite's commits: Limit of them in all,
+// with every branch's count, or with Ref set, Limit of that one's after the
+// first Skip.
+type RewriteCommitsRequest struct {
+	Repo        RepoID
+	ID          string
+	Ref         string
+	Skip, Limit int
+}
+
+// RewrittenInReviews is the RewrittenBranch.Ref of the commits no branch or
+// tag has any more, and only reviews keep.
+const RewrittenInReviews = "refs/gitstack/reviews"
+
+// RewrittenBranch is the commits of a rewrite listed under one ref, newest
+// first. Total counts them all.
+type RewrittenBranch struct {
+	Ref     string
+	Total   int
+	Commits []RewrittenCommit
+}
+
+// RewrittenCommit is a commit's old and new id, its title, and the review it
+// landed with or is the tip of, if any.
+type RewrittenCommit struct {
+	Old, New string
+	Title    string
+	ReviewID string
 }
 
 // The steps after the switch, in the order they run.
