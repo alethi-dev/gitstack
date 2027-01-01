@@ -61,7 +61,7 @@ func TestPushMovesJoinsAPush(t *testing.T) {
 	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho 'GH006: Protected branch update failed.'\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	moves := []gitserver.MirrorMove{{Branch: "main", New: fresh, Lease: base}}
+	moves := []gitserver.MirrorMove{{Branch: "main", New: fresh, Lease: base}, {Branch: "not-tried-yet", New: fresh, Lease: ZeroSHA}}
 	short, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
 	defer cancel()
 	if err := m.PushMoves(short, rec, moves); err == nil || err.Error() != "main: GitHub says: GH006: Protected branch update failed." {

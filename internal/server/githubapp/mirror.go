@@ -675,6 +675,7 @@ func (m *Mirror) PushMoves(ctx context.Context, rec registry.Repo, moves []gitse
 		t, _ := q.addOrJoin(rec, u)
 		tickets = append(tickets, t)
 	}
+	var untried error
 	var refused []error
 	refuse := func(ref string, err error) {
 		refused = append(refused, fmt.Errorf("%s: %w", strings.TrimPrefix(strings.TrimPrefix(ref, "refs/heads/"), "refs/"), saidByGitHub(err)))
@@ -686,10 +687,11 @@ func (m *Mirror) PushMoves(ctx context.Context, rec registry.Repo, moves []gitse
 			q.mu.Lock()
 			why := t.p.refused
 			q.mu.Unlock()
-			if why == nil {
-				return ctx.Err()
+			if why != nil {
+				refuse(t.Ref, why)
+			} else {
+				untried = ctx.Err()
 			}
-			refuse(t.Ref, why)
 		case out.Err != nil:
 			refuse(out.Ref, out.Err)
 		case out.SHA != moves[i].New:
@@ -701,6 +703,8 @@ func (m *Mirror) PushMoves(ctx context.Context, rec registry.Repo, moves []gitse
 		return fmt.Errorf("%w (and %d more)", refused[0], len(refused)-1)
 	case len(refused) == 1:
 		return refused[0]
+	case untried != nil:
+		return untried
 	case left != "":
 		return fmt.Errorf("%s: another push to it went first", left)
 	}
