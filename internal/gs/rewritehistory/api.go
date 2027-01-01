@@ -194,6 +194,21 @@ func Submit(ctx context.Context, cfg *config.Config, dir, commitMap string) (*Re
 	return &out, json.Unmarshal(raw, &out)
 }
 
+// waitFor is how long the server keeps a checked rewrite to be confirmed.
+const waitFor = 7 * 24 * time.Hour
+
+// Waiting refuses to start on a repo whose last rewrite waits to be
+// confirmed: the server takes no other one until that is dropped.
+func (l *List) Waiting(repo string) error {
+	for _, rw := range l.Rewrites {
+		if rw.State == Verified && time.Since(rw.CreatedAt) < waitFor {
+			return &clierr.Error{Code: "rewrite_waiting", Msg: "a rewrite of " + repo + " waits to be confirmed at " + render.SafeLine(rw.URL),
+				Hint: "confirm it there, or drop it: gs repo rewrite-history cancel " + repo}
+		}
+	}
+	return nil
+}
+
 func part(form *multipart.Writer, name string, write func(io.Writer) error) error {
 	w, err := form.CreateFormFile(name, name)
 	if err != nil {
@@ -224,6 +239,8 @@ func apiError(status int, raw []byte) error {
 var hints = map[string]string{
 	"refs_moved":      "gs repo rewrite-history prepare <repo> <new folder>, and rewrite that clone; gs repo archive <repo> first keeps it still",
 	"commit_dropped":  "prepare a new clone, and run git filter-repo there with --prune-empty never",
+	"rewrite_waiting": "gs repo rewrite-history status <repo> has its link; to drop it: gs repo rewrite-history cancel <repo>",
+	"removed_content": "an owner can allow a removed file again in the repo's settings, under History rewrites",
 	"not_found":       "check the repo's name; only its owners can rewrite its history",
 }
 

@@ -169,8 +169,8 @@ func TestRepoRewriteApply(t *testing.T) {
 		t.Fatalf("a refused confirm applied %+v", fake.applied)
 	}
 
-	fake.err = &gitserver.RewriteRefusal{Code: gitserver.RewriteRefsMoved, Message: "the repo changed after the rewrite was prepared; prepare it again", Items: []string{"refs/heads/<x>"}}
-	if _, to, body := f.send(t, "rowan", rewritePath+"/apply", good); to != "" || !strings.Contains(body, "The repo changed after the rewrite was prepared; prepare it again.") || !strings.Contains(body, "refs/heads/&lt;x&gt;") {
+	fake.err = &gitserver.RewriteRefusal{Code: gitserver.RewriteRefsMoved, Message: "the repo changed after the rewrite was prepared; discard it and start again", Items: []string{"refs/heads/<x>"}}
+	if _, to, body := f.send(t, "rowan", rewritePath+"/apply", good); to != "" || !strings.Contains(body, "The repo changed after the rewrite was prepared; discard it and start again.") || !strings.Contains(body, "refs/heads/&lt;x&gt;") {
 		t.Errorf("a refusal: %q %s", to, body)
 	}
 	fake.err = nil

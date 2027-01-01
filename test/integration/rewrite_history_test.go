@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // rewriteWithGit takes word out of every file and message of the clone at
@@ -97,6 +98,8 @@ func TestRewriteHistory(t *testing.T) {
 			testRewriteHistory(t, tool.rewrite)
 		})
 	}
+	t.Run("gs alone", testRewriteRemove)
+	t.Run("text already landed", testRewriteToLanded)
 }
 
 func testRewriteHistory(t *testing.T, rewrite func(t *testing.T, dir, word string)) {
@@ -241,5 +244,249 @@ func testRewriteHistory(t *testing.T, rewrite func(t *testing.T, dir, word strin
 	mustGS(t, clone, "cleanup")
 	if refExists(clone, "refs/heads/feat") {
 		t.Error("cleanup kept the landed branch")
+	}
+}
+
+var rewritePage = regexp.MustCompile(`http\S+/settings/rewrites/\S+`)
+
+// applyRewrite confirms the rewrite on the page at, as alice, and reports
+// whether it was applied and what the page answered.
+func applyRewrite(t *testing.T, repo, at string) (bool, string) {
+	t.Helper()
+	cookie := peerSignIn(t, serverURL, "alice")
+	_, body := asBrowser(t, cookie, "", http.MethodGet, at, nil)
+	csrf := regexp.MustCompile(`name="csrf-token" content="([^"]+)"`).FindStringSubmatch(body)
+	if csrf == nil {
+		t.Fatalf("GET %s:\n%s", at, body)
+	}
+	res, body := asBrowser(t, cookie, csrf[1], http.MethodPost, at+"/apply", url.Values{"confirm": {repo}})
+	return res.Header.Get("HX-Redirect") != "", body
+}
+
+// A line was already swapped for a better one in a landed review. Putting
+// the better one in the older versions too makes them the file as it is
+// now, and leaves that review's commit with nothing to change.
+func testRewriteToLanded(t *testing.T) {
+	const old, now = `- "it's" **zqoldq** ` + "`a`", `- "it's" **fine** ` + "`a`"
+	repo, clone := newSingleReviewClone(t, "notes.md", "# Notes\n"+old+"\nend\n")
+	mustGS(t, clone, "submit", "R1")
+	mustGitIn(t, clone, "fetch", "-q", "origin")
+	mustGitIn(t, clone, "checkout", "-q", "-b", "swap", "origin/main")
+	commitNewFile(t, clone, "notes.md", "# Notes\n"+now+"\nend\n", "swap")
+	mustGS(t, clone, "push")
+	reviewCreate(t, clone, "HEAD~1..HEAD", "swap")
+	mustGS(t, clone, "push")
+	mustGS(t, clone, "submit", "R2")
+
+	work := t.TempDir()
+	text := writeFile(t, t.TempDir(), "text", old+"==>"+now+"\n")
+	out, err := runGS(work, "repo", "rewrite-history", "remove", repo, "copy.git", "--text-file", text)
+	if err != nil {
+		t.Fatalf("remove: %v\n%s", err, out)
+	}
+	if done, body := applyRewrite(t, repo, rewritePage.FindString(out)); !done {
+		t.Fatalf("not applied:\n%s", body)
+	}
+
+	fresh := t.TempDir()
+	mustGS(t, "", "clone", repo, fresh)
+	mustGitIn(t, fresh, "config", "user.email", "alice@gitstack.test")
+	mustGitIn(t, fresh, "config", "user.name", "alice")
+	if log := mustGitIn(t, fresh, "log", "-p", "--all"); strings.Contains(log, "zqoldq") || !strings.Contains(log, "swap") {
+		t.Errorf("a new clone's history:\n%s", log)
+	}
+	if a, b := revParse(t, fresh, "origin/main^{tree}"), revParse(t, fresh, "origin/main~1^{tree}"); a != b {
+		t.Errorf("the swap still changes something: %s, %s", a, b)
+	}
+	cookie := peerSignIn(t, serverURL, "alice")
+	for _, at := range []string{"/reviews/R1", "/reviews/R2"} {
+		if res, body := asBrowser(t, cookie, "", http.MethodGet, serverURL+"/"+repo+at, nil); res.StatusCode != http.StatusOK || strings.Contains(body, "zqoldq") {
+			t.Errorf("GET %s = %d\n%s", at, res.StatusCode, body)
+		}
+	}
+	if out, err := runGS(fresh, "review", "diff", "R2"); err != nil {
+		t.Errorf("the diff of a review that changes nothing: %v\n%s", err, out)
+	}
+
+	// The current file is in the repo, so it is not one to keep out.
+	mustGitIn(t, fresh, "checkout", "-q", "-b", "after", "origin/main")
+	commitNewFile(t, fresh, "copy.md", "# Notes\n"+now+"\nend\n", "the same file again")
+	mustGS(t, fresh, "push")
+	reviewCreate(t, fresh, "HEAD~1..HEAD", "copy")
+	mustGS(t, fresh, "push")
+	mustGS(t, fresh, "submit", "R3")
+	mustGitIn(t, fresh, "checkout", "-q", "-b", "back", "origin/main")
+	commitNewFile(t, fresh, "back.md", "# Notes\n"+old+"\nend\n", "the old file")
+	if out, err := runGS(fresh, "push"); err == nil || !strings.Contains(out, "back.md") {
+		t.Errorf("the old file came back: %v\n%s", err, out)
+	}
+}
+
+// gs repo rewrite-history remove does it in one command, and whatever stops
+// it leaves nothing behind to clean up: not in the repo, and not here.
+func testRewriteRemove(t *testing.T) {
+	const word = "zqkeyq"
+	repo, clone := newSingleReviewClone(t, "early.md", "early\n")
+	mustGS(t, clone, "submit", "R1")
+	mustGitIn(t, clone, "fetch", "-q", "origin")
+	early := revParse(t, clone, "origin/main")
+	land := func(name, id string, files map[string]string) {
+		t.Helper()
+		mustGitIn(t, clone, "checkout", "-q", "-b", name, "origin/main")
+		for path, body := range files {
+			writeFile(t, clone, path, body)
+		}
+		mustGitIn(t, clone, "add", "-A", ".")
+		mustGitIn(t, clone, "commit", "-q", "-m", name)
+		mustGS(t, clone, "push")
+		reviewCreate(t, clone, "HEAD~1..HEAD", name)
+		mustGS(t, clone, "push")
+		if id != "" {
+			mustGS(t, clone, "submit", id)
+			mustGitIn(t, clone, "fetch", "-q", "origin")
+		}
+	}
+	land("leak", "R2", map[string]string{"config.txt": "key " + word + "\n", "vendor/empty": "", "vendor/list, old.csv": "names\n"})
+	land("open", "", map[string]string{"open.md": "open\n"})
+
+	work := t.TempDir()
+	text := writeFile(t, t.TempDir(), "text", word+"\n")
+	typo := writeFile(t, t.TempDir(), "typo", word+"\n"+word+" typo\n")
+	remove := func(args ...string) (string, error) {
+		return runGS(work, append([]string{"repo", "rewrite-history", "remove", repo, "copy.git"}, args...)...)
+	}
+	refused := func(what, want string, args ...string) {
+		t.Helper()
+		out, err := remove(args...)
+		if err == nil || !strings.Contains(out, want) || strings.Contains(out, word) {
+			t.Fatalf("%s: %v\n%s", what, err, out)
+		}
+		if _, err := os.Stat(filepath.Join(work, "copy.git")); !os.IsNotExist(err) {
+			t.Fatalf("%s left its folder: %v", what, err)
+		}
+	}
+	refused("nothing named", "say what to remove")
+	if out, err := runGSAs(t, "bob", work, "repo", "rewrite-history", "remove", repo, "copy.git", "--text-file", text); err == nil || !strings.Contains(out, "only an owner of "+repo) {
+		t.Fatalf("someone who may only write: %v\n%s", err, out)
+	}
+	refused("a typo", "nowhere in the history: line 2", "--text-file", typo)
+	refused("a path that never was", "nowhere in the history: vendor/none", "--path", "vendor/none", "--allow-missing")
+	if out, err := remove("--text-file", text, "--path", "vendor/list, old.csv", "--dry-run"); err != nil || !strings.Contains(out, "line 1: in 3 commits") ||
+		!strings.Contains(out, "config.txt") || !strings.Contains(out, "vendor/list, old.csv: in ") || !strings.Contains(out, "nothing was uploaded") {
+		t.Fatalf("a dry run: %v\n%s", err, out)
+	}
+	refused("an open stack", "next: land or abandon them, then run this command again", "--text-file", text)
+	mustGS(t, clone, "review", "abandon", "R3")
+	if out := mustGS(t, "", "repo", "rewrite-history", "status", repo); !strings.Contains(out, "has no history rewrites") {
+		t.Fatalf("a refusal left a rewrite:\n%s", out)
+	}
+
+	// An interrupt while it copies takes the copy along. It has to come at
+	// once: one during the upload, a moment later, keeps the folder.
+	cmd := exec.Command(binGS, "repo", "rewrite-history", "remove", repo, "copy.git", "--text-file", text)
+	cmd.Dir, cmd.Env = work, append(os.Environ(), "HOME="+homeDir)
+	var said strings.Builder
+	cmd.Stdout, cmd.Stderr = &said, &said
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(work, "copy.git")); err == nil {
+			break
+		} else if time.Now().After(deadline) {
+			t.Fatal("no copy was made")
+		}
+	}
+	_ = cmd.Process.Signal(os.Interrupt)
+	if err := cmd.Wait(); err == nil || !strings.Contains(said.String(), "stopped; nothing has changed on the server") {
+		t.Fatalf("an interrupted remove: %v\n%s", err, said.String())
+	}
+	if _, err := os.Stat(filepath.Join(work, "copy.git")); !os.IsNotExist(err) {
+		t.Fatalf("an interrupt left the folder: %v\n%s", err, said.String())
+	}
+
+	page := rewritePage
+	apply := func(at string) (bool, string) {
+		t.Helper()
+		return applyRewrite(t, repo, at)
+	}
+	full := []string{"--text-file", text, "--path", "vendor"}
+	out, err := remove(full...)
+	at := page.FindString(out)
+	if err != nil || at == "" || !strings.Contains(out, "copy.git/before-rewrite.bundle has the history as it was") {
+		t.Fatalf("remove: %v\n%s", err, out)
+	}
+	if out, err := runGS(work, "repo", "rewrite-history", "remove", repo, "other.git", "--text-file", text); err == nil || !strings.Contains(out, "waits to be confirmed at "+at) ||
+		!strings.Contains(out, "gs repo rewrite-history cancel "+repo) {
+		t.Fatalf("a second one while the first waits: %v\n%s", err, out)
+	}
+	// Work that lands before the owner confirms is not lost: the page
+	// refuses, and the way on is to drop it and run the command again.
+	land("between", "R4", map[string]string{"between.md": "between\n"})
+	if done, body := apply(at); done || !strings.Contains(body, "The repo changed after") {
+		t.Fatalf("applied over newer work: %v\n%s", done, body)
+	}
+	mustGS(t, "", "repo", "rewrite-history", "cancel", repo)
+	if out, err := remove(full...); err == nil || !strings.Contains(out, "copy.git already exists") {
+		t.Fatalf("over the kept folder: %v\n%s", err, out)
+	}
+	if err := os.RemoveAll(filepath.Join(work, "copy.git")); err != nil {
+		t.Fatal(err)
+	}
+	if out, err = remove(full...); err != nil {
+		t.Fatalf("again: %v\n%s", err, out)
+	}
+	if done, body := apply(page.FindString(out)); !done {
+		t.Fatalf("not applied:\n%s", body)
+	}
+
+	fresh := t.TempDir()
+	mustGS(t, "", "clone", repo, fresh)
+	if log := mustGitIn(t, fresh, "log", "-p", "--all"); strings.Contains(log, word) || strings.Contains(log, "vendor") || !strings.Contains(log, "key ***REMOVED***") || !strings.Contains(log, "between.md") {
+		t.Errorf("a new clone's history:\n%s", log)
+	}
+	mustGitIn(t, fresh, "merge-base", "--is-ancestor", early, "origin/main") // the commit from before the key is as it was
+
+	// The folder held the repo's only empty file. Another one is welcome.
+	mustGitIn(t, fresh, "config", "user.email", "alice@gitstack.test")
+	mustGitIn(t, fresh, "config", "user.name", "alice")
+	mustGitIn(t, fresh, "checkout", "-q", "-b", "after")
+	commitNewFile(t, fresh, "pkg/__init__.py", "", "an empty file")
+	mustGS(t, fresh, "push")
+	commitNewFile(t, fresh, "back.txt", "names\n", "a removed file")
+	if out, err := runGS(fresh, "push"); err == nil || !strings.Contains(out, "back.txt") {
+		t.Errorf("a removed file came back: %v\n%s", err, out)
+	}
+
+	// Removing something the first commit had changes every commit, so old
+	// clones share none with the new history. gs sync still moves them.
+	stale := t.TempDir()
+	mustGS(t, "", "clone", repo, stale)
+	mustGitIn(t, stale, "config", "user.email", "alice@gitstack.test")
+	mustGitIn(t, stale, "config", "user.name", "alice")
+	mustGitIn(t, stale, "checkout", "-q", "-b", "mine")
+	commitNewFile(t, stale, "mine.md", "mine\n", "mine")
+	root := strings.Fields(mustGitIn(t, stale, "rev-list", "--max-parents=0", "HEAD"))[0]
+	first := strings.Fields(mustGitIn(t, stale, "ls-tree", "--name-only", root))[0]
+	if out, err = runGS(work, "repo", "rewrite-history", "remove", repo, "second.git", "--path", first); err != nil {
+		t.Fatalf("from the first commit: %v\n%s", err, out)
+	}
+	if done, body := apply(page.FindString(out)); !done {
+		t.Fatalf("not applied:\n%s", body)
+	}
+	if out, err := runGS(stale, "push"); err == nil {
+		t.Fatalf("the old commits came back:\n%s", out)
+	}
+	if out := mustGS(t, stale, "sync"); !strings.Contains(out, "moved mine to the new history") {
+		t.Fatalf("sync on a branch:\n%s", out)
+	}
+	mustGS(t, stale, "push")
+	mustGitIn(t, stale, "checkout", "-q", "main")
+	mustGS(t, stale, "sync")
+	if got, want := revParse(t, stale, "main"), revParse(t, stale, "origin/main"); got != want {
+		t.Errorf("main = %s, want %s", got, want)
+	}
+	if out, err := exec.Command("git", "-C", stale, "merge-base", root, "main").CombinedOutput(); err == nil {
+		t.Errorf("the first commit did not change: %s", out)
 	}
 }

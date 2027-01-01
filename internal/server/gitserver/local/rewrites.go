@@ -226,7 +226,7 @@ func (s *Server) ApplyRewrite(ctx context.Context, req gitserver.ApplyRewriteReq
 	case rw.State != store.RewriteVerified:
 		return none, refuseRewrite(gitserver.RewriteNotFound, "this rewrite was cancelled")
 	case rewriteExpired(rw.CreatedAt):
-		return none, refuseRewrite(gitserver.RewriteExpired, "this rewrite was prepared too long ago; prepare it again")
+		return none, refuseRewrite(gitserver.RewriteExpired, "this rewrite was prepared too long ago; discard it and start again")
 	}
 	if err := earlierFinished(ctx, admin, rec, req.ID); err != nil {
 		return none, err
@@ -294,7 +294,7 @@ func (s *Server) switchTo(ctx context.Context, admin store.RewriteAdmin, sw repo
 		return err
 	}
 	if moved := rewrite.Moved(now, rw.Refs); len(moved) > 0 {
-		return refuseRewrite(gitserver.RewriteRefsMoved, "the repo changed after the rewrite was prepared; prepare it again", moved...)
+		return refuseRewrite(gitserver.RewriteRefsMoved, "the repo changed after the rewrite was prepared; discard it and start again", moved...)
 	}
 	repo := repolock.Repo{ID: req.Repo.ID, Bare: p}
 	on, err := sw.Store(wctx, repo)
@@ -302,7 +302,7 @@ func (s *Server) switchTo(ctx context.Context, admin store.RewriteAdmin, sw repo
 		return err
 	}
 	if on != rw.OldStore {
-		return refuseRewrite(gitserver.RewriteRefsMoved, "another rewrite was applied since this one was prepared; prepare it again")
+		return refuseRewrite(gitserver.RewriteRefsMoved, "another rewrite was applied since this one was prepared; discard it and start again")
 	}
 	var report gitserver.RewriteReport
 	if err := json.Unmarshal(rw.Report, &report); err != nil {
@@ -322,7 +322,7 @@ func (s *Server) switchTo(ctx context.Context, admin store.RewriteAdmin, sw repo
 	case errors.Is(err, store.ErrLandUnfinished), errors.Is(err, refstore.ErrStoreBusy), errors.Is(err, refstore.ErrStoreMoved):
 		return refuseRewrite(gitserver.RewriteBusy, "a push or a land of this repo has not finished; try again in a moment")
 	case errors.Is(err, refstore.ErrNotStaged):
-		return refuseRewrite(gitserver.RewriteExpired, "this rewrite was prepared too long ago; prepare it again")
+		return refuseRewrite(gitserver.RewriteExpired, "this rewrite was prepared too long ago; discard it and start again")
 	}
 	return err
 }

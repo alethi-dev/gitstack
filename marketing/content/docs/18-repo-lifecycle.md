@@ -621,15 +621,12 @@ Revoke a leaked key before anything else. Anyone who cloned the repository, or
 read it before the rewrite, still has it.
 
 ```bash
-gs repo rewrite-history prepare acme/payments
-cd payments-rewrite.git
-git filter-repo --prune-empty never --replace-text ../removed.txt
-gs repo rewrite-history check --text-file ../removed.txt
-gs repo rewrite-history submit
+gs repo rewrite-history remove acme/payments --text-file removed.txt --path docs/partners.md
 ```
 
 | Command | Does |
 | --- | --- |
+| `gs repo rewrite-history remove [<ns>/<name>] [<dir>]` | Copies the repository's history into a new folder, takes the texts and paths you name out of every commit, checks the copy, and uploads it. `--text-file` has one text per line, and `--path` names a file or folder (repeatable). `--dry-run` shows where each one is and uploads nothing. A text or path that is nowhere stops it, unless you pass `--allow-missing`. |
 | `gs repo rewrite-history prepare [<ns>/<name>] [<dir>]` | Clones every branch, tag, lane and patchset into a new folder, and saves the history as it is there in `before-rewrite.bundle`. |
 | `gs repo rewrite-history check --text-file <file>` | Searches every file, file name and commit message of the rewritten clone. The file has one text per line, or is the one you gave `git filter-repo --replace-text`. The text never leaves your machine. |
 | `gs repo rewrite-history submit` | Uploads the rewritten clone. The server checks it, prints what would change, and changes nothing. `--commit-map` names another tool's map of old to new commit ids; `--json` prints the server's answer. |
@@ -637,7 +634,7 @@ gs repo rewrite-history submit
 | `gs repo rewrite-history retry [<ns>/<name>]` | Runs the steps that are left now, rather than at the server's next try. |
 | `gs repo rewrite-history cancel [<ns>/<name>]` | Discards a rewrite that was not applied. |
 
-`submit` ends with a link. The rewrite is applied on that page, by an owner who
+`remove` and `submit` end with a link. The rewrite is applied on that page, by an owner who
 signed in within the last 10 minutes. No token can apply it, and an agent's
 token cannot upload one either. It waits 7 days, then expires.
 
@@ -649,7 +646,17 @@ refuses one that drops, adds or reorders commits, which is what
 repository can still be rewritten.
 
 Open stacks built on commits that change are in the way. Land or abandon them,
-then prepare again.
+then start again.
+
+A rewrite that `remove` cannot make, such as one that changes an author's name
+throughout or renames files, takes another tool in between:
+
+```bash
+gs repo rewrite-history prepare acme/payments
+cd payments-rewrite.git
+git filter-repo --prune-empty never --mailmap ../names.txt
+gs repo rewrite-history submit
+```
 
 ## Read a repo without a clone
 

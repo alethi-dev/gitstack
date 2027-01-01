@@ -28,6 +28,7 @@ func repoRewriteHistoryCommand() *cli.Command {
 		Name:  "rewrite-history",
 		Usage: "Remove content from a repository you own, its landed history included",
 		Commands: []*cli.Command{
+			repoRewriteRemoveCommand(),
 			{
 				Name:      "prepare",
 				Usage:     "Clone every branch, tag and patchset into a new folder to rewrite with git filter-repo",
