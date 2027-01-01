@@ -608,6 +608,47 @@ GitHub mirror. Prune is part of the cleanup flow and is documented in
 gs repo prune [<ns>/<name>]
 ```
 
+## gs repo rewrite-history
+
+Remove content from a repository you own, its landed history included: a leaked
+key, a customer's data, a file that should never have been committed. Every
+commit after the first one that had it gets a new id, and reviews, comments and
+approvals move over to the new commits.
+
+Revoke a leaked key before anything else. Anyone who cloned the repository, or
+read it before the rewrite, still has it.
+
+```bash
+gs repo rewrite-history prepare acme/payments
+cd payments-rewrite.git
+git filter-repo --prune-empty never --replace-text ../removed.txt
+gs repo rewrite-history check --text-file ../removed.txt
+gs repo rewrite-history submit
+```
+
+| Command | Does |
+| --- | --- |
+| `gs repo rewrite-history prepare [<ns>/<name>] [<dir>]` | Clones every branch, tag, lane and patchset into a new folder, and saves the history as it is there in `before-rewrite.bundle`. |
+| `gs repo rewrite-history check --text-file <file>` | Searches every file, file name and commit message of the rewritten clone. The file has one text per line, or is the one you gave `git filter-repo --replace-text`. The text never leaves your machine. |
+| `gs repo rewrite-history submit` | Uploads the rewritten clone. The server checks it, prints what would change, and changes nothing. `--commit-map` names another tool's map of old to new commit ids; `--json` prints the server's answer. |
+| `gs repo rewrite-history status [<ns>/<name>]` | Shows the repository's rewrites, and the steps left of one that was applied. |
+| `gs repo rewrite-history retry [<ns>/<name>]` | Runs the steps that are left now, rather than at the server's next try. |
+| `gs repo rewrite-history cancel [<ns>/<name>]` | Discards a rewrite that was not applied. |
+
+`submit` ends with a link. The rewrite is applied on that page, by an owner who
+signed in within the last 10 minutes. No token can apply it, and an agent's
+token cannot upload one either. It waits 7 days, then expires.
+
+The server takes a rewrite that changes content, messages, authors or dates. It
+refuses one that drops, adds or reorders commits, which is what
+`--prune-empty never` is for. It also refuses when a branch or tag moved since
+`prepare`: prepare a new clone and rewrite that. On a busy repository, run
+[gs repo archive](#gs-repo-archive-and-gs-repo-unarchive) first; an archived
+repository can still be rewritten.
+
+Open stacks built on commits that change are in the way. Land or abandon them,
+then prepare again.
+
 ## Read a repo without a clone
 
 These commands read a repository over the API, from any directory, with no

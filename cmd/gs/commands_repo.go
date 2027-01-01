@@ -168,7 +168,7 @@ func repoCommand() *cli.Command {
 		},
 	}
 	cmd.Commands = append(cmd.Commands, repoReadCommands()...)
-	cmd.Commands = append(cmd.Commands, repoGetCommand(), repoCommitCommand())
+	cmd.Commands = append(cmd.Commands, repoGetCommand(), repoCommitCommand(), repoRewriteHistoryCommand())
 	return cmd
 }
 

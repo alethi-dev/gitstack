@@ -321,6 +321,7 @@
     "gs-repo-mirror-status",
     "gs-repo-pull-github",
     "gs-repo-prune",
+    "gs-repo-rewrite-history",
     "read-a-repo-without-a-clone",
     "edit-a-repo-without-a-clone"
   ],
