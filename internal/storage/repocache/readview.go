@@ -11,7 +11,10 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/repos/repolock"
 )
 
-var _ repolock.Reader = (*Locker)(nil)
+var (
+	_ repolock.Reader   = (*Locker)(nil)
+	_ repolock.Switcher = (*Locker)(nil)
+)
 
 // OpenRead implements repolock.Reader: the read paths' view of a repo
 // under the storage core (docs/design/2026-10-17-cloud-storage.md, Reads,

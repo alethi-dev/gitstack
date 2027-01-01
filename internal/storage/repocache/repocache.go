@@ -691,6 +691,11 @@ func (m *Manager) syncFrom(ctx context.Context, c *cache, local *diskState, full
 	// would take the caches past their budget evicts idle ones first.
 	packDir := filepath.Join(c.dir, "objects", "pack")
 	removeTempPacks(packDir)
+	if local == nil {
+		if err := m.notReplaced(ctx, c.repoID); err != nil {
+			return SyncResult{}, err
+		}
+	}
 	need := missingBytes(packDir, packs)
 	m.makeRoom(ctx, c.repoID, need)
 	placed := map[string]bool{}

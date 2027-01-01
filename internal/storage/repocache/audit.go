@@ -89,7 +89,7 @@ func Audit(ctx context.Context, refs *refstore.Store, objs objstore.Store) (Audi
 			rep.ByRepo[id] = append(rep.ByRepo[id], o)
 		}
 		switch {
-		case o.Key == BindingKey:
+		case o.Key == BindingKey, isMarker(o.Key):
 		case strings.HasPrefix(o.Key, LeftoverPrefix):
 			rep.Leftovers++
 		case isPack && accounts[repo][file] != "":

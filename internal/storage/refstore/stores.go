@@ -123,6 +123,23 @@ func (s *Store) retire(ctx context.Context, storeID string, keep time.Duration, 
 // Postgres driver to pass on to one that may (the review data).
 type Tx = pgx.Tx
 
+// RefsOn is a store's live refs, read on SwitchStore's transaction.
+func RefsOn(ctx context.Context, tx Tx, storeID string) (map[string]string, error) {
+	rows, err := tx.Query(ctx, `SELECT name, target FROM repo_refs WHERE repo_id = $1 AND target IS NOT NULL AND target <> ''`, storeID)
+	if err != nil {
+		return nil, fmt.Errorf("refstore: refs of %s: %w", storeID, err)
+	}
+	out := map[string]string{}
+	var name, target string
+	if _, err := pgx.ForEachRow(rows, []any{&name, &target}, func() error {
+		out[name] = target
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("refstore: refs of %s: %w", storeID, err)
+	}
+	return out, nil
+}
+
 // Switch is one move of a repo to another store.
 type Switch struct {
 	// RepoID is the repo, and Lease the write lease its current store is

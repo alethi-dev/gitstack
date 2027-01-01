@@ -175,7 +175,8 @@ func (m *Manager) usedAfterDelete(ctx context.Context, repoID string, opts Purge
 	}
 	var newest objstore.Object
 	if err := m.opts.Objects.List(ctx, "repos/"+repoID+"/", func(o objstore.Object) error {
-		if o.Modified.After(newest.Modified) {
+		// A marker is written after the store was marked deleted.
+		if !isMarker(o.Key) && o.Modified.After(newest.Modified) {
 			newest = o
 		}
 		return nil
@@ -227,8 +228,9 @@ func (m *Manager) finishPurge(ctx context.Context, repoID string, dry bool, res 
 	return res, nil
 }
 
-// purgedKeys lists the bucket keys under a purged repo's prefix: the one
-// bucket listing a delete may follow (deletes.go). It refuses unless
+// purgedKeys lists the bucket keys under a purged repo's prefix, its
+// markers left out (marker.go): the one bucket listing a delete may follow
+// (deletes.go). It refuses unless
 // repo_purged lists the repo with its files not yet deleted.
 func (m *Manager) purgedKeys(ctx context.Context, repoID string) ([]string, error) {
 	unfinished, err := m.opts.Refs.PurgeUnfinished(ctx, repoID)
@@ -240,7 +242,9 @@ func (m *Manager) purgedKeys(ctx context.Context, repoID string) ([]string, erro
 	}
 	var keys []string
 	if err := m.opts.Objects.List(ctx, "repos/"+repoID+"/", func(o objstore.Object) error {
-		keys = append(keys, o.Key)
+		if !isMarker(o.Key) {
+			keys = append(keys, o.Key)
+		}
 		return nil
 	}); err != nil {
 		return nil, fmt.Errorf("repocache: purge %s: %w", repoID, err)

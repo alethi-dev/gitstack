@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oklog/ulid/v2"
+
 	"github.com/alethi-dev/gitstack/internal/server/repos/repolock"
 	"github.com/alethi-dev/gitstack/internal/storage/objstore"
 	"github.com/alethi-dev/gitstack/internal/storage/refstore"
@@ -303,4 +305,101 @@ func storesUnder(t *testing.T, e *env) map[string]bool {
 		t.Fatal(err)
 	}
 	return out
+}
+
+// A replaced store's marker outlives its purge, which it neither blocks
+// nor is reported by, and stops a server from serving the store when a
+// restored database names it as live again.
+func TestMarker(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := context.Background()
+	wr := e.writer(t)
+	old := wr.set("refs/heads/main")["refs/heads/main"]
+	repo := repolock.Repo{ID: wr.repo}
+	store, main := e.clean(t, wr)
+	l := NewLocker(wr.s.m)
+	id := ulid.Make().String()
+
+	if err := l.MarkReplaced(ctx, repo, wr.repo, id, nil); err == nil {
+		t.Fatal("marked the store the repo is on")
+	}
+	w := acquire(t, l, wr.repo)
+	var saw map[string]string
+	if err := l.Switch(ctx, repo, w, store, func(_ context.Context, _ refstore.Tx, refs map[string]string) error {
+		saw = refs
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_ = w.End(ctx)
+	if saw["refs/heads/main"] != main {
+		t.Errorf("the switch showed main at %s, want the new store's %s", saw["refs/heads/main"], main)
+	}
+	for range 2 {
+		if err := l.MarkReplaced(ctx, repo, wr.repo, id, []byte(`{"a":1}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk, err := ReadMarker(ctx, e.objs, wr.repo, id)
+	if err != nil || mk.Repo != wr.repo || mk.To != store || mk.Refs["refs/heads/main"] != main || len(mk.Packs) == 0 || string(mk.Rewrite) != `{"a":1}` {
+		t.Fatalf("marker %+v, %v", mk, err)
+	}
+	if rep, err := Audit(ctx, e.refs, e.objs); err != nil || slices.ContainsFunc(rep.Unrecorded, isMarker) {
+		t.Errorf("the audit reports the marker: %v, %v", rep.Unrecorded, err)
+	}
+
+	// The database as it was before the switch.
+	w = acquire(t, l, wr.repo)
+	if err := l.Switch(ctx, repo, w, wr.repo, func(context.Context, refstore.Tx, map[string]string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	_ = w.End(ctx)
+	fresh := NewLocker(e.server(t, "restored", serverOpts{}).m)
+	if _, err := fresh.OpenRead(ctx, repo); !errors.Is(err, ErrReplaced) {
+		t.Fatalf("a server filled a cache from a replaced store: %v", err)
+	}
+	if err := l.MarkRestored(ctx, wr.repo, id); err != nil {
+		t.Fatal(err)
+	}
+	if got := mainAt(t, fresh, wr.repo); got != old {
+		t.Fatalf("after an undo main is %s, want %s", got, old)
+	}
+}
+
+// The purge takes a replaced store's packs and leaves its marker.
+func TestPurgeKeepsTheMarker(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := context.Background()
+	wr := e.writer(t)
+	wr.set("refs/heads/main")
+	repo := repolock.Repo{ID: wr.repo}
+	store, _ := e.clean(t, wr)
+	l := NewLocker(wr.s.m)
+	w := acquire(t, l, wr.repo)
+	if err := l.Switch(ctx, repo, w, store, func(context.Context, refstore.Tx, map[string]string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	_ = w.End(ctx)
+	id := ulid.Make().String()
+	if err := l.MarkReplaced(ctx, repo, wr.repo, id, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Release(ctx, wr.repo, 0); err != nil {
+		t.Fatal(err)
+	}
+	res, err := wr.s.m.Purge(ctx, wr.repo, PurgeOptions{usedSlack: time.Nanosecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Files) == 0 || slices.ContainsFunc(res.Files, isMarker) {
+		t.Errorf("the purge deleted %v", res.Files)
+	}
+	if _, err := ReadMarker(ctx, e.objs, wr.repo, id); err != nil {
+		t.Errorf("the marker after the purge: %v", err)
+	}
+	if err := l.Release(ctx, wr.repo, 0); err != nil {
+		t.Errorf("release a purged store: %v", err)
+	}
 }

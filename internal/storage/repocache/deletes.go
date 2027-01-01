@@ -16,7 +16,10 @@ import "time"
 //     Before a purge the repo's own prefix is listed once more, to refuse
 //     a repo with a file newer than its delete (usedAfterDelete).
 //   - Waits MinDeleteAge first: an upload record, a replaced pack and a
-//     deleted repo must all be at least that old, by Postgres's clock.
+//     deleted repo must all be at least that old, by Postgres's clock. A
+//     store a history rewrite replaced waits for a date of its own instead
+//     (refstore.ReleaseStore), and leaves a marker behind in its place
+//     (marker.go), so a restored database cannot serve it.
 //   - Deletes only from a bucket linked to this database (VerifyBinding)
 //     and never while deletes are paused (pauseStands), checked right
 //     before it deletes.

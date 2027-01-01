@@ -24,6 +24,8 @@ import (
 	"fmt"
 	"sync/atomic"
 	"time"
+
+	"github.com/alethi-dev/gitstack/internal/storage/refstore"
 )
 
 // Repo names the repo a write is for.
@@ -405,6 +407,45 @@ func Import(ctx context.Context, repo Repo, dir, defaultBranch string) error {
 		return err
 	}
 	return m.Import(ctx, repo, dir, defaultBranch)
+}
+
+// Switcher is a backend that can move a repo to another store, for a
+// history rewrite (docs/design/2026-12-26-rewrite-landed-history.md).
+type Switcher interface {
+	Locker
+	// Stage builds a store from the bare repo at dir, proves it holds no
+	// object of removed, and sets it aside for Switch. The backend removes
+	// it once keep has passed, unless a repo was moved to it.
+	Stage(ctx context.Context, dir, defaultBranch string, removed map[string]bool, keep time.Duration) (store string, err error)
+	// Store is the id of the store repo is on.
+	Store(ctx context.Context, repo Repo) (string, error)
+	// Switch moves repo to a store kept aside, under w, repo's write, and
+	// runs during in the same transaction, with the refs of the store the
+	// repo is on from then: both happen or neither. The store it leaves is
+	// kept until Release. w writes nothing more; the caller still ends it,
+	// and its End may report ErrLost.
+	Switch(ctx context.Context, repo Repo, w Write, to string, during func(ctx context.Context, tx refstore.Tx, refs map[string]string) error) error
+	// Release lets the backend delete a store no repo is on once keep has
+	// passed from now.
+	Release(ctx context.Context, store string, keep time.Duration) error
+	// MarkReplaced leaves a file with a replaced store, which outlives the
+	// database's memory of the switch: no server fills a cache from a
+	// marked store. rewrite is what a recovery needs of the review data.
+	// Marking again is a no-op.
+	MarkReplaced(ctx context.Context, repo Repo, from, id string, rewrite []byte) error
+	// MarkRestored takes the mark of rewrite id back: a repo is on store
+	// again.
+	MarkRestored(ctx context.Context, store, id string) error
+}
+
+// Switchers returns the backend in use as a Switcher. A backend that is
+// not one is ErrNoBackend.
+func Switchers() (Switcher, error) {
+	s, ok := (*backend.Load()).(Switcher)
+	if !ok {
+		return nil, fmt.Errorf("%w: it cannot move a repo to another store", ErrNoBackend)
+	}
+	return s, nil
 }
 
 // backend is the Locker Acquire uses.
