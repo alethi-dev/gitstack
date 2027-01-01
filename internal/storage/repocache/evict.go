@@ -114,7 +114,7 @@ func (m *Manager) DropRetired(ctx context.Context) ([]string, error) {
 	}
 	var dropped []string
 	for _, id := range ids {
-		if st, ok := states[id]; ok && !st.Deleted {
+		if st, ok := states[id]; ok && !st.Deleted && !m.isTainted(id) {
 			continue
 		}
 		if m.Drop(id) {
@@ -122,6 +122,27 @@ func (m *Manager) DropRetired(ctx context.Context) ([]string, error) {
 		}
 	}
 	return dropped, nil
+}
+
+// dropTainted deletes a cache that holds objects the commit step refused,
+// so that nobody reads them from it by id. One still in use goes with the
+// next DropRetired.
+func (m *Manager) dropTainted(c *cache) {
+	if m.isTainted(c.repoID) {
+		m.Drop(c.repoID)
+	}
+}
+
+func (m *Manager) isTainted(repoID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c := m.caches[repoID]
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.tainted
 }
 
 // Evict deletes idle caches, least recently used first, until the caches

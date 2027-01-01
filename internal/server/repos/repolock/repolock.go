@@ -417,6 +417,10 @@ type Switcher interface {
 	// object of removed, and sets it aside for Switch. The backend removes
 	// it once keep has passed, unless a repo was moved to it.
 	Stage(ctx context.Context, dir, defaultBranch string, removed map[string]bool, keep time.Duration) (store string, err error)
+	// Moved reports whether a rewrite moved repo off the store it was made
+	// with, from what this server knows, without asking the database. The
+	// answer is sure under repo's write or read.
+	Moved(repo Repo) bool
 	// Store is the id of the store repo is on.
 	Store(ctx context.Context, repo Repo) (string, error)
 	// Switch moves repo to a store kept aside, under w, repo's write, and
@@ -446,6 +450,13 @@ func Switchers() (Switcher, error) {
 		return nil, fmt.Errorf("%w: it cannot move a repo to another store", ErrNoBackend)
 	}
 	return s, nil
+}
+
+// Moved is Switcher.Moved on the backend in use, false for one that moves
+// no repos.
+func Moved(repo Repo) bool {
+	s, ok := (*backend.Load()).(Switcher)
+	return ok && s.Moved(repo)
 }
 
 // backend is the Locker Acquire uses.

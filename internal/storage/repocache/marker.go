@@ -138,6 +138,9 @@ func (m *Manager) putMarker(ctx context.Context, key string, body any) error {
 	return nil
 }
 
+// Moved implements repolock.Switcher.
+func (l *Locker) Moved(repo repolock.Repo) bool { return l.m.StoreOf(repo.ID) != repo.ID }
+
 // Store implements repolock.Switcher.
 func (l *Locker) Store(ctx context.Context, repo repolock.Repo) (string, error) {
 	return l.m.opts.Refs.StoreOf(ctx, repo.ID)

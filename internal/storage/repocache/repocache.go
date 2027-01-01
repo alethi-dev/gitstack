@@ -297,6 +297,9 @@ type cache struct {
 	// Either one keeps the cache dirty.
 	inflight map[int64]bool
 	stale    bool
+	// tainted is set when the commit step refused objects that are in the
+	// cache already: it is deleted once nothing uses it (dropTainted).
+	tainted bool
 	// packsChecked is set once a sync of this process has checked the
 	// cache's recorded packs; MarkStale clears it.
 	packsChecked bool

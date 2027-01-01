@@ -291,10 +291,20 @@ func (h *harness) create(repo gitserver.RepoID) {
 	}
 }
 
+// store is the store repo is on: its own id until a history rewrite.
+func (h *harness) store(repo gitserver.RepoID) string {
+	h.t.Helper()
+	id, err := h.refs.StoreOf(context.Background(), repo.ID)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return id
+}
+
 // truth is every live ref row of repo.
 func (h *harness) truth(repo gitserver.RepoID) map[string]string {
 	h.t.Helper()
-	rows, _, err := h.refs.LiveRefs(context.Background(), repo.ID)
+	rows, _, err := h.refs.LiveRefs(context.Background(), h.store(repo))
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -309,7 +319,7 @@ func (h *harness) truth(repo gitserver.RepoID) map[string]string {
 // alone, passes the integrity check.
 func (h *harness) whole(repo gitserver.RepoID) {
 	h.t.Helper()
-	if _, err := repocache.CheckIntegrity(context.Background(), h.refs, h.objs, repo.ID, h.t.TempDir()); err != nil {
+	if _, err := repocache.CheckIntegrity(context.Background(), h.refs, h.objs, h.store(repo), h.t.TempDir()); err != nil {
 		h.t.Fatalf("the truth of %s is not whole: %v", repo, err)
 	}
 }
@@ -329,7 +339,7 @@ func (h *harness) pending(repo gitserver.RepoID) int {
 // operations use, which under the core is the cache).
 func (h *harness) cacheDir(repo gitserver.RepoID) string {
 	h.t.Helper()
-	c, err := h.core.Manager.Open(context.Background(), repo.ID)
+	c, err := h.core.Manager.Open(context.Background(), h.store(repo))
 	if err != nil {
 		h.t.Fatal(err)
 	}

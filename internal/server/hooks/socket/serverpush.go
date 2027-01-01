@@ -153,7 +153,7 @@ func PrecheckServerPush(ctx context.Context, cb gitserver.Callbacks, bare string
 	// The new tip is not built yet; any non-zero id stands in for it.
 	req := serverPushRequest(ServerPush{Bare: bare, Repo: repo, PusherULID: pusherULID, PusherToken: pusherToken,
 		Branch: Update{Ref: branchRef, Old: oldTip, New: strings.Repeat("1", 40)}})
-	if _, _, _, ref := s.admit(ctx, req); ref != nil {
+	if _, _, _, ref := s.admit(ctx, req, nil); ref != nil {
 		return ref.refusal()
 	}
 	return nil
@@ -177,17 +177,17 @@ func AcceptServerPush(ctx context.Context, cb gitserver.Callbacks, p ServerPush)
 	req := serverPushRequest(p)
 	out := ServerPushResult{srv: s}
 
-	batch, baseBranch, done, ref := s.admit(ctx, req)
+	// Pre-receive reads the pushed objects through the quarantine.
+	vreq := req
+	if p.Quarantine != nil {
+		vreq.GitEnv = maps.Clone(req.GitEnv)
+		maps.Copy(vreq.GitEnv, p.Quarantine.envMap())
+	}
+	batch, baseBranch, done, ref := s.admit(ctx, req, vreq.GitEnv)
 	if ref != nil {
 		return out, ref.refusal()
 	}
 	if !done {
-		// Pre-receive reads the pushed objects through the quarantine.
-		vreq := req
-		if p.Quarantine != nil {
-			vreq.GitEnv = maps.Clone(req.GitEnv)
-			maps.Copy(vreq.GitEnv, p.Quarantine.envMap())
-		}
 		cu, ref := s.validateLocked(ctx, vreq, batch, baseBranch)
 		if repo, named := s.repoID(req); named {
 			// What the catch-up recorded for an earlier push: the caller

@@ -114,6 +114,7 @@ const (
 	RewriteTagInvalid      = "tag_invalid"
 	RewriteBundleInvalid   = "bundle_invalid"
 	RewriteNothingToChange = "nothing_changed"
+	RewriteBringsBack      = "removed_content"
 	RewriteWaiting         = "rewrite_waiting"
 	RewriteNotFound        = "rewrite_not_found"
 	RewriteExpired         = "rewrite_expired"
@@ -193,4 +194,25 @@ type RewrittenFileComment struct {
 	ReviewID  string `json:"review_id"`
 	CommentID string `json:"comment_id"`
 	File      string `json:"file"`
+}
+
+// RewrittenRepo is what changed in a repo's history.
+type RewrittenRepo struct {
+	Repo RepoID
+	// Commits maps each removed commit to its replacement.
+	Commits map[string]string
+	// Files are the paths whose content changed; nil when there were too
+	// many to list.
+	Files []string
+}
+
+// AppliedRewrite is what the audit log says of a rewrite. It names no file:
+// a name can be the content being removed.
+type AppliedRewrite struct {
+	Repo           RepoID
+	ID             string
+	ActorULID      string
+	Reason         string
+	OldTip, NewTip string // the default branch's
+	Rewritten      int    // commits
 }

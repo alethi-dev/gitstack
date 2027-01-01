@@ -120,7 +120,11 @@ func (l *Locker) Acquire(ctx context.Context, repo repolock.Repo) (repolock.Writ
 		return nil, errors.New("repocache: a leased write needs the repo's id")
 	}
 	w, err := onStore(ctx, l.m, repo.ID, func(store string) (*Write, error) {
-		return l.m.BeginWrite(ctx, store, WriteOptions{LeaseWait: repolock.LeaseWait(ctx), BulkDelete: repolock.BulkDelete(ctx)})
+		opts := WriteOptions{LeaseWait: repolock.LeaseWait(ctx), BulkDelete: repolock.BulkDelete(ctx)}
+		if store != repo.ID {
+			opts.RepoID = repo.ID
+		}
+		return l.m.BeginWrite(ctx, store, opts)
 	})
 	if err != nil {
 		if storeGone(err) {

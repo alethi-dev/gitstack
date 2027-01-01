@@ -29,6 +29,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/hooks/stubs"
 	"github.com/alethi-dev/gitstack/internal/server/jobs"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repolock"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/internal/storage/objstore"
 	"github.com/alethi-dev/gitstack/internal/storage/refstore"
 	"github.com/alethi-dev/gitstack/internal/storage/repocache"
@@ -201,7 +202,7 @@ func Install(ctx context.Context, r jobs.Runner, opts Options) (*Core, error) {
 	if _, err := opts.Refs.ReleaseHolderLeases(ctx, opts.Holder); err != nil {
 		return nil, fmt.Errorf("storagecore: free this server's old leases: %w", err)
 	}
-	c.Manager, c.Locker, c.step = m, repocache.NewLocker(m), repocache.NewCommitStep(m, crashDrill(ctx, opts))
+	c.Manager, c.Locker, c.step = m, repocache.NewLocker(m), repocache.NewCommitStep(m, crashDrill(ctx, opts), repocache.WithRemovedCheck(checkRemoved))
 	if !active.CompareAndSwap(nil, c.step) {
 		return nil, errors.New("storagecore: a storage core is installed already")
 	}
@@ -219,6 +220,12 @@ func Install(ctx context.Context, r jobs.Runner, opts Options) (*Core, error) {
 		r.Start(ctx, jobs.Traced(j))
 	}
 	return c, nil
+}
+
+// checkRemoved refuses new objects that a rewrite of the repo's history
+// removed.
+func checkRemoved(ctx context.Context, repoID string, objects []string) error {
+	return store.CheckRemoved(ctx, store.Repo{ID: repoID}, objects)
 }
 
 // crashDrill is the commit step's crash drill: each step logs and waits

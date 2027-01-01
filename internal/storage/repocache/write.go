@@ -28,6 +28,10 @@ type WriteOptions struct {
 	// lease is held the write runs under the caller's context: the sync
 	// and anything after it are not cut short by the bound.
 	LeaseWait time.Duration
+	// RepoID is set when a history rewrite moved the repo to this store:
+	// the repo's own id, which the commit step checks new objects by
+	// (WithRemovedCheck).
+	RepoID string
 }
 
 // Write is one operation writing a repo under its lease. The commit step
@@ -342,6 +346,7 @@ func (w *Write) end(ctx context.Context) (lost, err error) {
 	// The lease is free before the next write in line asks for it.
 	w.leave()
 	w.endSpan()
+	w.m.dropTainted(w.c)
 	return lost, err
 }
 

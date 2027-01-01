@@ -70,6 +70,7 @@ const (
 	ReasonUpload         Reason = "upload failed"
 	ReasonPackSwept      Reason = "upload swept" // the orphan sweep claimed the upload first
 	ReasonStore          Reason = "ref store failed"
+	ReasonRemoved        Reason = "removed content" // a history rewrite took it out
 	// ReasonUnknown is a transaction whose answer from Postgres was lost
 	// and whose outcome no read-back could settle in time: it may have
 	// committed. Not retryable: a retry could repeat a write that
@@ -173,6 +174,7 @@ type CommitStep struct {
 	m         *Manager
 	deleteCap int
 	crash     func(CrashPoint) error
+	removed   func(ctx context.Context, repoID string, objects []string) error
 }
 
 // CommitStepOption configures a CommitStep.
@@ -182,6 +184,15 @@ type CommitStepOption func(*CommitStep)
 // step there, as a server dying at that moment would.
 func WithCrashPoints(fn func(CrashPoint) error) CommitStepOption {
 	return func(cs *CommitStep) { cs.crash = fn }
+}
+
+// WithRemovedCheck has check judge the new objects of every write to a
+// repo whose history was rewritten; its error refuses them. Pushes and
+// fetches are checked before their objects enter the cache, so this is the
+// last guard, for a way in that nobody thought of. repoID is the repo's
+// id, not its store's.
+func WithRemovedCheck(check func(ctx context.Context, repoID string, objects []string) error) CommitStepOption {
+	return func(cs *CommitStep) { cs.removed = check }
 }
 
 // WithDeleteCap overrides DefaultDeleteCap.
@@ -484,6 +495,9 @@ func (cs *CommitStep) upload(ctx context.Context, w *Write, updates []refstore.U
 	if objects == "" {
 		return nil, nil
 	}
+	if err := cs.checkRemoved(ctx, w, objects); err != nil {
+		return nil, err
+	}
 	count := strings.Count(objects, "\n") + 1
 
 	tmp, err := os.MkdirTemp(filepath.Join(w.c.dir, "objects", "pack"), "tmp_upload_")
@@ -521,6 +535,27 @@ func (cs *CommitStep) upload(ctx context.Context, w *Write, updates []refstore.U
 		return nil, refuse(ReasonUpload, err)
 	}
 	return []refstore.Pack{{File: file, Bytes: size, Objects: count}}, nil
+}
+
+// checkRemoved runs the removed check over rev-list's lines. The objects
+// are in the cache by now, so a refusal gives the cache up.
+func (cs *CommitStep) checkRemoved(ctx context.Context, w *Write, objects string) error {
+	if w.opts.RepoID == "" || cs.removed == nil {
+		return nil
+	}
+	var ids []string
+	for l := range strings.Lines(objects) {
+		id, _, _ := strings.Cut(strings.TrimSpace(l), " ")
+		ids = append(ids, id)
+	}
+	err := cs.removed(ctx, w.opts.RepoID, ids)
+	if err == nil {
+		return nil
+	}
+	w.c.mu.Lock()
+	w.c.tainted = true
+	w.c.mu.Unlock()
+	return refuse(ReasonRemoved, err)
 }
 
 // whyMissing tells apart the ways rev-list finds an object missing. A

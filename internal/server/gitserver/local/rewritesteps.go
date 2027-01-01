@@ -134,8 +134,8 @@ func (s *Server) rewriteStep(ctx context.Context, admin store.RewriteAdmin, sw r
 	return fmt.Errorf("no step %q", name)
 }
 
-func rewrittenRepo(repo gitserver.RepoID, rw store.NewRewrite) (RewrittenRepo, error) {
-	out := RewrittenRepo{Repo: repo, Commits: make(map[string]string, len(rw.Commits))}
+func rewrittenRepo(repo gitserver.RepoID, rw store.NewRewrite) (gitserver.RewrittenRepo, error) {
+	out := gitserver.RewrittenRepo{Repo: repo, Commits: make(map[string]string, len(rw.Commits))}
 	for old, now := range rw.Commits {
 		out.Commits[old] = now.SHA
 	}

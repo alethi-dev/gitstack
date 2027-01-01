@@ -191,7 +191,7 @@ func TestLanePushReauthorizedUnderTheLock(t *testing.T) {
 		{Old: zeroSHA, New: f.a, Ref: lane.TipRef()},
 		{Old: zeroSHA, New: blob, Ref: lane.ManifestRef()},
 	}}))
-	batch, base, done, ref := f.srv.admit(ctx, req)
+	batch, base, done, ref := f.srv.admit(ctx, req, req.GitEnv)
 	if ref != nil || done {
 		t.Fatalf("admit = %+v, done %v; want admitted for the locked half", ref, done)
 	}

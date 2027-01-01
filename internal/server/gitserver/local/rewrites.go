@@ -44,31 +44,10 @@ var (
 type Rewriter interface {
 	// CommitRewrite writes the audit record on tx, the transaction that
 	// moves the repo. Its error stops the move and is returned as it is.
-	CommitRewrite(ctx context.Context, tx refstore.Tx, rw AppliedRewrite) error
+	CommitRewrite(ctx context.Context, tx refstore.Tx, rw gitserver.AppliedRewrite) error
 	// UpdateRewritten carries the app's own tables over, a step after the
 	// move. It may run again after it succeeded.
-	UpdateRewritten(ctx context.Context, rw RewrittenRepo) error
-}
-
-// RewrittenRepo is what changed in a repo's history.
-type RewrittenRepo struct {
-	Repo gitserver.RepoID
-	// Commits maps each removed commit to its replacement.
-	Commits map[string]string
-	// Files are the paths whose content changed; nil when there were too
-	// many to list.
-	Files []string
-}
-
-// AppliedRewrite is what the audit log says of a rewrite. It names no file:
-// a name can be the content being removed.
-type AppliedRewrite struct {
-	Repo           gitserver.RepoID
-	ID             string
-	ActorULID      string
-	Reason         string
-	OldTip, NewTip string // the default branch's
-	Rewritten      int    // commits
+	UpdateRewritten(ctx context.Context, rw gitserver.RewrittenRepo) error
 }
 
 // WithRewriter sets the app's part of a rewrite. Without it ApplyRewrite
@@ -147,6 +126,13 @@ func (s *Server) CheckRewrite(ctx context.Context, req gitserver.CheckRewriteReq
 	}
 	res, err := rewrite.Verify(ctx, in)
 	if err != nil {
+		return none, err
+	}
+	// A second rewrite made from an old clone must not undo the first.
+	var again *store.RemovedError
+	if err := store.CheckRemoved(ctx, rec, res.Added); errors.As(err, &again) {
+		return none, refuseRewrite(gitserver.RewriteBringsBack, "the new history contains "+again.Error(), append(again.Commits, again.Files...)...)
+	} else if err != nil {
 		return none, err
 	}
 	// The owner lands or abandons reviews, so the report names those too.
@@ -317,7 +303,7 @@ func (s *Server) switchTo(ctx context.Context, admin store.RewriteAdmin, sw repo
 			return err
 		}
 		tip := "refs/heads/" + head
-		return s.opts.rewriter.CommitRewrite(ctx, tx, AppliedRewrite{Repo: req.Repo, ID: rw.ID, ActorULID: req.ActorULID,
+		return s.opts.rewriter.CommitRewrite(ctx, tx, gitserver.AppliedRewrite{Repo: req.Repo, ID: rw.ID, ActorULID: req.ActorULID,
 			Reason: req.Reason, OldTip: now[tip], NewTip: refs[tip], Rewritten: report.Rewritten})
 	})
 	switch {

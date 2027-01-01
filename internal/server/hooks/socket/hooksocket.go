@@ -361,13 +361,19 @@ type refusal struct {
 }
 
 // admit runs the checks every push passes before the repo lock: the plan
-// gate, the batch's shape, the GitHub-managed branch refusal, the lane
+// gate, content a history rewrite removed (read in env, the push's git
+// environment with its quarantine), the batch's shape, the GitHub-managed branch refusal, the lane
 // caps and the base-branch refusal. It returns the batch and the repo's
 // default branch. done is true when the push needs no further check: a
 // pure branch push, a tag push, or the first push of the base branch into
 // a repo with no GitStack state.
-func (s *server) admit(ctx context.Context, req Request) (batch Batch, baseBranch string, done bool, ref *refusal) {
+func (s *server) admit(ctx context.Context, req Request, env map[string]string) (batch Batch, baseBranch string, done bool, ref *refusal) {
 	if ref := s.authorizePush(ctx, req); ref != nil {
+		return Batch{}, "", false, ref
+	}
+	// Before the checks on shape, whose advice would not help a clone from
+	// before a rewrite.
+	if ref := s.checkRemoved(ctx, req, env); ref != nil {
 		return Batch{}, "", false, ref
 	}
 	baseBranch, err := s.baseBranch(ctx, req)
@@ -593,7 +599,7 @@ func (s *server) preReceive(r *http.Request, req Request) Response {
 	r = r.WithContext(reqmemo.With(ctx))
 	log.InfoContext(r.Context(), "pre-receive", "repo", req.RepoPath, "updates", len(req.Updates))
 
-	batch, baseBranch, done, ref := s.admit(r.Context(), req)
+	batch, baseBranch, done, ref := s.admit(r.Context(), req, req.GitEnv)
 	if ref != nil {
 		return Response{Stderr: ref.msg, ExitCode: 1}
 	}

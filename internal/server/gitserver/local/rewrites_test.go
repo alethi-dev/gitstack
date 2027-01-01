@@ -37,16 +37,16 @@ const (
 type fakeRewriter struct {
 	commit  error
 	update  error
-	applied []AppliedRewrite
-	updated []RewrittenRepo
+	applied []gitserver.AppliedRewrite
+	updated []gitserver.RewrittenRepo
 }
 
-func (f *fakeRewriter) CommitRewrite(_ context.Context, _ refstore.Tx, rw AppliedRewrite) error {
+func (f *fakeRewriter) CommitRewrite(_ context.Context, _ refstore.Tx, rw gitserver.AppliedRewrite) error {
 	f.applied = append(f.applied, rw)
 	return f.commit
 }
 
-func (f *fakeRewriter) UpdateRewritten(_ context.Context, rw RewrittenRepo) error {
+func (f *fakeRewriter) UpdateRewritten(_ context.Context, rw gitserver.RewrittenRepo) error {
 	f.updated = append(f.updated, rw)
 	return f.update
 }

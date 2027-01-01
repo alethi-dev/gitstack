@@ -85,7 +85,9 @@ type Result struct {
 	// empty file is not one: it says nothing, and most repos add one again.
 	Removed      map[string]bool
 	RemovedBlobs []string
-	Report       gitserver.RewriteReport
+	// Added is every object the new refs reach and the old ones do not.
+	Added  []string
+	Report gitserver.RewriteReport
 	// Files are every path of Report.Files, however many.
 	Files []string
 
@@ -440,6 +442,11 @@ func (v *verifier) findRemoved(ctx context.Context) error {
 	kept, err := objects(ctx, v.in.Scratch, after)
 	if err != nil {
 		return err
+	}
+	for oid := range kept {
+		if !old[oid] {
+			v.res.Added = append(v.res.Added, oid)
+		}
 	}
 	maps.DeleteFunc(old, func(oid string, _ bool) bool { return kept[oid] })
 	v.res.Removed = old
