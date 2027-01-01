@@ -97,6 +97,62 @@ func (s *Server) viewRewrite(ctx context.Context, repo gitserver.RepoID, id stri
 	return v, nil
 }
 
+// RewriteFiles implements gitserver.Rewrites.
+func (s *Server) RewriteFiles(ctx context.Context, repo gitserver.RepoID, id string, limit int) ([]gitserver.RewrittenFileChange, error) {
+	ctx, endSpan := tracing.Start(ctx, "gitserver.RewriteFiles")
+	defer endSpan()
+	rw, err := s.GetRewrite(ctx, repo, id)
+	if err != nil {
+		return nil, err
+	}
+	v, err := s.viewRewrite(ctx, repo, id)
+	if err != nil {
+		return nil, err
+	}
+	defer v.Close()
+	type pair struct{ old, new string }
+	var tip pair
+	if rw.Report.Files = rw.Report.Files[:min(limit, len(rw.Report.Files))]; len(rw.Report.Files) > 0 && rw.Report.Files[0].Old == "" {
+		head, err := readBare(ctx, s, repo, func(dir string) (string, error) {
+			_, head, err := refsAndHead(ctx, dir)
+			return head, err
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rw.Report.Refs {
+			if r.Name == "refs/heads/"+head {
+				tip = pair{r.Old, r.New}
+			}
+		}
+	}
+	changes := map[pair]map[string]gitserver.FileChange{{}: nil}
+	var out []gitserver.RewrittenFileChange
+	for _, f := range rw.Report.Files {
+		at := pair{f.Old, f.New}
+		if f.Old == "" {
+			at = tip
+		}
+		byPath, read := changes[at]
+		if !read {
+			list, err := cachedFileList(ctx, v.Dir(), at.old, at.new)
+			if err != nil {
+				return nil, err
+			}
+			byPath = make(map[string]gitserver.FileChange, len(list))
+			for _, c := range list {
+				byPath[c.Path] = c
+			}
+			changes[at] = byPath
+		}
+		// The source of a rename is listed with the file it became.
+		if c, ok := byPath[f.Path]; ok {
+			out = append(out, gitserver.RewrittenFileChange{FileChange: c, Old: at.old, New: at.new})
+		}
+	}
+	return out, nil
+}
+
 type joinedView struct {
 	now, next repolock.View
 	dir       string

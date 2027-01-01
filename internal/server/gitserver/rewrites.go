@@ -42,6 +42,12 @@ type Rewrites interface {
 	// Titles are the new commits', since an old one can hold what was
 	// removed. Nothing for a rewrite that was dropped or taken back.
 	RewriteCommits(ctx context.Context, req RewriteCommitsRequest) ([]RewrittenBranch, error)
+	// RewriteFiles lists how the first limit files of a waiting rewrite's
+	// report change in the newest commit each one changes in. A file whose
+	// commit is not on record (RewrittenFile.Old) is listed as it changes at
+	// the default branch's tip, or left out. RewriteNotFound once the
+	// rewrite no longer waits.
+	RewriteFiles(ctx context.Context, repo RepoID, id string, limit int) ([]RewrittenFileChange, error)
 
 	// AllowRemovedFile lets a file that a rewrite removed back in: a push
 	// may bring blob, its object id, again. RewriteFileNotRemoved when no
@@ -329,6 +335,13 @@ type RewrittenFile struct {
 	Commits int    `json:"commits"`
 	Old     string `json:"old,omitempty"`
 	New     string `json:"new,omitempty"`
+}
+
+// RewrittenFileChange is how a file differs between Old, a commit, and New,
+// the one that replaces it.
+type RewrittenFileChange struct {
+	FileChange
+	Old, New string
 }
 
 // RewrittenRef is one branch or tag of a RewriteReport. SameFiles is set

@@ -110,6 +110,10 @@ func TestRewriteDiffs(t *testing.T) {
 	if err != nil || !slices.Equal(list.Files, []gitserver.FileChange{{Path: "config", Status: "M", Added: 1, Removed: 1}}) {
 		t.Errorf("the files: %+v, %v", list, err)
 	}
+	files, err := w.s.RewriteFiles(ctx, w.repo, rw.ID, 10)
+	if err != nil || len(files) != 1 || files[0] != (gitserver.RewrittenFileChange{FileChange: list.Files[0], Old: old, New: to[old]}) {
+		t.Errorf("the newest change of each file: %+v, %v", files, err)
+	}
 	var diff strings.Builder
 	req := gitserver.FileDiffRequest{Repo: w.repo, Range: rng, Path: "config", MaxBytes: 1 << 20}
 	if _, err := w.s.FileDiff(ctx, req, &diff); err != nil || !strings.Contains(diff.String(), "-"+leaked+"\n+"+blanked+"\n") {
