@@ -97,42 +97,41 @@ These shaped the design. Each would quietly defeat a simpler version.
 
 ```
 $ gs repo rewrite-history prepare acme/web
-Cloned 14 branches, 6 tags and 212 patchset pins into ./web-rewrite.git
-next: cd web-rewrite.git
-      git filter-repo --prune-empty never --replace-text <file>
-      gs repo rewrite-history submit
+$ cd web-rewrite.git
+$ git filter-repo --prune-empty never --replace-text ../removed.txt
+$ gs repo rewrite-history check --text-file ../removed.txt
 
 $ gs repo rewrite-history submit
-Uploaded. Nothing has changed on the server.
-
-  commits rewritten    340 of 1,204, the first is 4c1d09a
+  commits rewritten    340 of 1204, the first is 4c1d09a
   files that change    docs/partners.md (in 38 commits)
-  main                 9f2ab10 -> 77de0c4, same files at the tip
-  reviews              61 landed reviews and 97 patchsets get new commits
-                       4 patchsets have a different diff
-  comments             9 are on docs/partners.md: read them before confirming
-  in the way           1 open stack: alice/partners-page (R88, R89)
-  GitHub               main and 3 branches will be force-pushed
-                       a ruleset blocks force pushes to main: allow the app first
-
-next: land or abandon R88 and R89, then run submit again
+  branches and tags    main  9f2ab10 to 77de0c4
+  reviewed diffs       4 patchsets read differently, of R31, R57, R58
+  comments             9 on files that change; they stay as they are, so read them first
+  GitHub               acme/web: 4 branches and 0 tags will be force-pushed
+    refuses main       <the rule on GitHub that blocks it>
 ```
 
-When nothing is in the way, `submit` prints a link in place of the last
-line. The page shows the same report, asks for the repo's name, and has the
+An open stack on a changed commit is refused by name, and nothing is kept:
+land or abandon it, then prepare again.
+
+When nothing is in the way, `submit` ends with a link. The page shows the
+same report, asks for the repo's name, and has the
 one button that applies it.
 
 `gs repo rewrite-history status` reports the steps that follow the switch,
-and `cancel` discards a rewrite that has not been applied.
+`retry` runs the ones that are left now, and `cancel` discards a rewrite
+that has not been applied. Once a rewrite is applied, its report no longer
+names files, since a name can be what was removed.
 
 ### Input: a bundle and a commit map
 
-`prepare` makes a mirror clone holding `refs/heads/*`, `refs/tags/*` and
-the pins, and records the value of each ref. `submit` sends three things:
+`prepare` makes a bare clone of the branches, tags, lanes and pins, and
+records the value of every ref the server lists. `submit` sends three
+things:
 
 - a git bundle of the rewritten refs;
-- `commit-map` and `ref-map`, which `git filter-repo` writes. Any tool can
-  be used if it produces the same two files;
+- the `commit-map` that `git filter-repo` writes. Any tool can be used if
+  it produces the same file. Where each ref must point follows from it;
 - the ref values `prepare` recorded. These are the lease.
 
 This was tried on a small repo with two pins, a stack manifest, a light tag
@@ -150,7 +149,7 @@ commit (`commit_dropped`) and names this flag.
 A bundle rather than a push, because a push would need a staging
 namespace, an exception to the base branch rule and one push per branch.
 It would also put new objects in the store about to be retired. The upload
-takes the same size cap as a push.
+may be as large as a push plus the repo itself, since it is a whole copy.
 
 ### What the server verifies
 
@@ -166,6 +165,8 @@ All of this runs in a scratch folder with no lock held.
 4. The new value of every ref is the mapped old value. The server computes
    this itself; the bundle only supplies objects.
 5. The bundle passes git's object checks.
+6. It brings back nothing an earlier rewrite removed (`removed_content`).
+   To do that on purpose, an owner allows the files first.
 
 Then it computes the **removed set**: every object the old refs reach, less
 every object the new refs reach. The report also lists differences in
@@ -205,9 +206,9 @@ CREATE TABLE repo_stores (
 ```
 
 A repo with no row uses its own id, so nothing is backfilled and only
-rewritten repos ever have a row. The lookup joins the read of `repo_state`
-that every request already makes before it uses a cache, so it costs no
-extra round trip. It lives in `repocache.Locker`, the one door through
+rewritten repos ever have a row. A server looks the store up when the one it
+knows turns out to be gone, and remembers the answer, so a repo that was
+never rewritten pays nothing. The lookup lives in `repocache.Locker`, the one door through
 which the rest of the server reaches storage. The 18 places that build a
 `repolock.Repo` do not change.
 
@@ -217,12 +218,16 @@ Review data and app tables stay keyed by the repo's id.
 
 **Before the switch** (nothing is visible, and any failure is discarded):
 
-1. Record the rewrite in `repo_rewrites`, state `verified`, with its report.
-2. Import the scratch folder as a new store, with `Locker.Import`, which
+1. Import the scratch folder as a new store, with `Locker.Import`, which
    imports from GitHub already use. It holds the rewritten refs, the
-   manifests of unaffected open stacks, and nothing else.
-3. Prove it: read back the new store's packs and check that no id in the
+   manifests of unaffected open stacks, and nothing else. It has a purge
+   date from the start, which the switch clears, so one that is never used
+   goes away by itself.
+2. Prove it: read back the new store's packs and check that no id in the
    removed set is in them. A store that fails is never used.
+3. Record the rewrite in `repo_rewrites`, state `verified`, with its report,
+   the commit map and the removed file ids. The two lists count only once
+   the switch happens. Writing them here keeps the switch short.
 
 **The switch.** The server takes the old store's write lease, which waits
 for a running push or land and holds off new ones. It checks again that
@@ -231,8 +236,7 @@ that no open stack is in the way. Then, in one Postgres transaction:
 
 - point `repo_stores` at the new store;
 - mark the old store deleted, with a purge date;
-- write the commit map and the removed file ids;
-- replace old commit ids in the review data;
+- replace old commit ids in the review data, and save the old values;
 - write the audit row, and set the rewrite's state to `switched`.
 
 **After the switch** (each step is recorded, and safe to run again):
@@ -243,7 +247,8 @@ that no open stack is in the way. Then, in one Postgres transaction:
 6. Force-push GitHub, each ref leased.
 7. Purge the old store when its date comes.
 
-A cluster job resumes any rewrite that has a step left.
+A cluster job resumes any rewrite that has a step left, and `repo_rewrites`
+keeps how each stands: `marker`, `app`, `github` and `files`.
 
 ### Why one transaction works, and what is new about it
 
@@ -293,7 +298,7 @@ store can only write under the old store's prefix, which is purged whole.
 | Ref | What happens |
 |---|---|
 | `refs/heads/*` | mapped |
-| `refs/tags/*` | mapped; an annotated tag is taken from `ref-map` and must point at the mapped commit |
+| `refs/tags/*` | mapped; an annotated tag is taken from the bundle and must point at the mapped commit |
 | `refs/gitstack/reviews/<R>/patchsets/<n>` | mapped |
 | `refs/gitstack/branches/<b>/manifest` | unaffected open stack: copied. Affected open stack: refused in the first version. Finished stack (every review landed or abandoned): left behind |
 | `refs/lanes/*`, `refs/gitstack/lanes/*` | the same three rules |
@@ -309,8 +314,8 @@ store can only write under the old store's prefix, which is purged whole.
 | Storage | `repo_refs`, `repo_push_pending`, `repo_ref_anomalies` | the new store starts with its own rows; the old rows go with the purge |
 | Review data, in the switch | `reviews` (`landed_commit_sha`, `tip_sha`, and `landed_base_sha`, `rebase_onto_sha` in `record`), `review_patchsets` (6 columns), `review_ops` (the comment anchor's commit), `review_branches` | ids replaced through the map; the `review_branches` row of a finished stack is retired with its manifest |
 | Must be empty to switch | `land_journals`; `land_reds` in an open state; `stack_automerge` for an affected stack | refused with a reason |
-| App tables, step 5 | `server_commits`, `repo_mirror_refs`, `repos.gh_last_mirror_sha`, `cla_agreements` | ids replaced; an agreement carries over only if the CLA file is unchanged |
-| Left alone | `checks`, `gh_checks`, `check_requests`, `check_results`, `push_evaluations`, `land_red_commits`, `reverted_reviews`, `lane_ci_approvals`, `issue_closes`, the GitHub pull request tables, `review_pushes`, `admin_audit`, `webhook_events` | history about commits that no longer exist here; the pages reach them through the map |
+| App tables, step 5 | `server_commits` | ids replaced |
+| Left alone | `repo_mirror_refs` and `repos.gh_last_mirror_sha`, which the push to GitHub in step 6 writes; `cla_agreements`, which name the CLA file by its own id; `checks`, `gh_checks`, `check_requests`, `check_results`, `push_evaluations`, `land_red_commits`, `reverted_reviews`, `lane_ci_approvals`, `issue_closes`, the GitHub pull request tables, `review_pushes`, `admin_audit`, `webhook_events` | history about commits that no longer exist here; the pages reach them through the map |
 
 `repo_commit_index` rebuilds itself when its tip is not in the history.
 
@@ -322,6 +327,9 @@ New: `repo_stores` and `repo_state.purge_after` in storage;
 `repo_rewrites`, `repo_rewritten_commits` (old id, new id),
 `repo_removed_blobs` and a `review_patchsets.rewrite_id` column in review
 data. The last marks patchsets whose own diff changed.
+
+A patchset whose commit no ref keeps has nothing to map to. The report
+counts those.
 
 ### What readers see
 
@@ -346,14 +354,16 @@ file text, diffs or commit messages.
 - **13 are keyed by the cache folder's path.** The new store has a new path,
   so they miss, and old entries age out.
 - **18 are not**, and 7 of these have no repo in the key at all (for
-  example highlighted HTML by file id). When a server sees a repo's store
-  change, it empties all 18 before that read goes on. They refill on use.
+  example highlighted HTML by file id). They register with one small package,
+  `internal/gitcaches`. When a server sees a repo's store change, it empties
+  all of them before that read goes on, and once more shortly after, for a
+  request that was still filling one. They refill on use.
   Emptying them all is easier to prove than working out which entries
   matter, and rewrites are rare.
 
 One response needs a fix of its own: `GET /diff-context` answers
 `304 Not Modified` from the request's parameters without looking at git
-(`internal/server/httpapi/diff_context.go`). It will resolve the commit
+(`internal/server/httpapi/diff_context.go`). It now resolves the commit
 first.
 
 On disk, cache folders of retired stores are dropped by the eviction pass.
@@ -370,7 +380,7 @@ separate:
 |---|---|
 | Comment bodies, review titles, stack descriptions, issues | The report lists comments on changed files. The owner edits or deletes them. |
 | Earlier versions of edited and deleted comments | Still in `review_ops`, though no page shows them. The scrub in [stack 3](#proposed-stacks) removes them. |
-| `gh_pr_review_comments.diff_hunk` | Lines of code from GitHub. Nothing reads the column. Stop storing it, for every repo, and clear it. |
+| `gh_pr_review_comments.diff_hunk` | Lines of code from GitHub. Nothing reads the column. It is no longer stored, for any repo, and is cleared. |
 | `check_results.findings_json`, `push_evaluations.error_line` | Cleared in step 5 for removed commits when they concern a changed file. |
 | `webhook_events.payload` | Raw deliveries from GitHub. No page shows them. Applied ones are deleted after 30 days. Failed ones are kept, and have no repo column to find them by. |
 
@@ -398,8 +408,8 @@ The check has to run while objects are still in quarantine:
    too. It is the backstop. A refusal there also drops that server's cache,
    since the objects are already in it.
 
-A repo that was never rewritten skips all three on one read of
-`repo_rewrites`.
+A repo that was never rewritten skips all three without a query, since the
+server already knows whether it left its first store.
 
 This stops exact copies. A file with the removed text and one other byte
 changed has a new id and gets through. A scanner for patterns is a
@@ -410,7 +420,7 @@ different feature.
 ```
 remote: gs-history-rewritten: this push contains commits the owner removed
 remote: from acme/web on 26 Dec 2026.
-next: gs sync   (needs gs 0.25 or newer)
+next: gs sync   (needs gs 0.25.0 or newer)
 ```
 
 `gs sync` is the right command, but not as it works today. After a rewrite,
@@ -425,13 +435,14 @@ already removed the text.
 
 The fix is small, because the map says exactly where each stack starts:
 
-- On `main`: if the local tip is an old commit in the map, nothing local is
-  lost, so reset to the new `main`.
+- On `main`: if everything local is landed content, nothing is lost, so
+  reset to the new `main`. With commits of its own, refuse as today.
 - On a stack: walk down to the first commit that is in the map. Replay only
   what is above it, onto that commit's new id. Then sync as usual.
 
-The client asks the server to translate its commits only when `origin`'s
-base branch has moved to something that is not a descendant of what it was.
+The client asks the server about its branch's commits on each sync, 50 at a
+time, from the newest down. The first old one is where its own work starts.
+A server answers for a repo that was never rewritten without a query.
 
 `gs cleanup --force-base` is the wrong command: run on the base branch it
 does nothing.
@@ -446,8 +457,12 @@ The switch comes first and GitHub second. Stopping GitStack from serving
 the content should not wait on a setting in another system.
 
 - Every mirrored branch and tag that changed is pushed with
-  `--force-with-lease`, on the value GitHub had when the report was made.
-  The mirror never moves a tag today, so moving tags is new.
+  `--force-with-lease`, on the value read from GitHub just before. A branch
+  is moved only from a commit the rewrite replaced, or one GitStack had
+  pushed. The mirror never moves a tag today, so moving tags is new.
+- That includes branches the policy gives to GitHub, and branches only
+  GitHub has when they point at a replaced commit. A branch with commits
+  only GitHub has is left alone and named, for the owner to decide.
 - The report reads branch protection first, as the repo's GitHub settings
   page does. A rule against force pushes only warns today; here it is shown as a
   step to take before confirming.
@@ -455,7 +470,7 @@ the content should not wait on a setting in another system.
   `gs repo rewrite-history status` show the refusal and how to retry.
 
 **Until that step finishes, the server does not fetch from GitHub for this
-repo.** Otherwise the reconcile poll, about every 15 minutes, would try to
+repo, or prune its branches there.** Otherwise the reconcile poll, about every 15 minutes, would try to
 bring the old commits back. Lands on a mirrored repo are refused in that
 time, with this reason in place of the general `mirror_diverged` message,
 whose advice would be wrong here.
@@ -472,8 +487,8 @@ The confirm page and `status` say this in full:
   [GitHub's guide](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository)
   says Support may remove its internal references to affected pull
   requests, for sensitive data whose risk rotation cannot remove. It asks
-  for the number of affected pull requests and the first changed commit.
-  `status` prints both.
+  for the first changed commit, which the report shows, and the number of
+  affected pull requests, which the owner counts on GitHub.
 - **Open pull requests from forks** still contain the old commits. They stop
   syncing until their author rebases, and the pull request's page says so.
 - **Existing clones, builder caches and module proxies.** A public Go module
@@ -494,7 +509,7 @@ The confirm page and `status` say this in full:
 | about 4 weeks after the switch | gone from database backups (text in rows only) |
 
 The first two rows are GitStack's to promise. The others depend on how the
-server is hosted, so `status` prints the operator's values. **Deletes are
+server is hosted. **Deletes are
 off unless `GITSTACK_STORAGE_DELETES=on`.** On a server without it, the
 report says that the files will stop being served but will stay in the
 bucket.
@@ -504,8 +519,7 @@ its own date in `purge_after`, so the general rule does not change.
 
 **Undo.** Because the old store is unserved but intact, "stop serving at
 once" and "can be undone" do not conflict. Undo points `repo_stores` back
-and runs the map in reverse, using the old values saved on the rewrite's
-row. It is allowed only while no ref has moved since the switch; later work
+and restores the old values saved on the rewrite's row. It is allowed only while no ref has moved since the switch; later work
 has no old commits to return to.
 
 In the first version undo is an operator command. The strict map and the
@@ -523,9 +537,9 @@ store as live and serve the content again.
 
 So step 4 writes `repos/<old store>/replaced.json`, with the new store's
 id, its refs, its packs and the commit map. Filling a cache checks for that file and
-refuses a store that has it. `gsadmin storage doctor` lists such stores and
-can point the repo at the replacement, replacing the commit ids in the
-review data in the same step. Without the map, the restored review data
+refuses a store that has it. `gsadmin storage doctor` lists such stores, and
+`gsadmin rewrite recover` points the repo at the replacement and replaces the
+commit ids in the review data in the same step. Without the map, the restored review data
 would name missing commits and repair would delete it. The purge leaves the marker in
 place.
 
@@ -537,11 +551,11 @@ of it, and nothing is deleted while a step is unfinished.**
 ### Guardrails before the switch
 
 - The server checks the finished result, not only the input. Inside the
-  switch's transaction, every commit id the review data now names must be
-  in the new store. One missing id rolls the whole switch back.
-- `prepare` saves the untouched history as `before-rewrite.bundle` beside
-  the clone. It is a copy that does not depend on the server. `status` says
-  when it is safe to delete, since it still holds the removed content.
+  switch's transaction, every patchset the review data now names must match
+  its pin in the new store. One that does not rolls the whole switch back.
+- `prepare` saves the untouched history as `before-rewrite.bundle` in the
+  clone's folder. It is a copy that does not depend on the server. Delete it
+  with the folder, since it still holds the removed content.
 - An owner may abandon anyone's review, so another person's open stack
   cannot block a rewrite for good.
 
@@ -553,7 +567,9 @@ of it, and nothing is deleted while a step is unfinished.**
   the id instead of deleting the patchset row. On a rewritten repo it also
   saves any row it does delete, so an operator can put it back.
 - **The deploy command refuses to roll back past stack 1** while any repo
-  has a row in `repo_stores`, and names those repos.
+  has a row in `repo_stores`, and names those repos. When it cannot ask the
+  server, it warns and goes on, so that it never blocks a fix. An operator
+  can also skip the check.
 
 ### The way out of each state
 
@@ -561,12 +577,13 @@ of it, and nothing is deleted while a step is unfinished.**
 |---|---|
 | The rewrite was wrong, and nothing has landed or been pushed since | An operator undoes it, while the old files are kept. |
 | The rewrite was wrong, and work has landed since | Undo is no longer possible without losing that work. Restore a file with a normal review, or fix the history with a second rewrite. |
-| The file to restore is on the removed list, so its push is refused | An owner allows that file again, on the same kind of confirm page. A second rewrite that brings removed objects back lists them in its report, and applying it allows them. |
-| GitHub keeps refusing the force push, so landing is paused | Fix the rule and retry, or stop mirroring to GitHub. Landing resumes either way. |
+| The file to restore is on the removed list, so its push is refused | An owner allows that file again, on the same kind of confirm page. A second rewrite that brings removed files back is refused until they are allowed the same way. |
+| GitHub keeps refusing the force push, so landing is paused | Fix the rule and retry, or stop mirroring to GitHub. An operator can also skip the step. Landing resumes each way. |
 | Stopping the mirror is itself refused | Today open reviews made from pull requests, and branches the policy gives to GitHub, block it. The second needs a land to change, and landing is paused. So while this step is open, neither blocks it. The page lists what will stop following GitHub. |
 | A second rewrite is needed while GitHub's step is open | Allowed. It takes over the pending force push. |
 | Updating the app tables keeps failing | An operator skips the step. Only history on pages is affected, and those pages can follow the map. |
-| The database was restored to before the rewrite | `gsadmin storage doctor` applies the marker file, which holds the commit map as well as the refs and packs, so storage and review data move together. Until then the repo is offline, not wrong. |
+| The server dies in the middle of an undo | The rewrite is in the state `undoing`, and the job finishes it. |
+| The database was restored to before the rewrite | `gsadmin rewrite recover` applies the marker file, which holds the commit map as well as the refs and packs, so storage and review data move together. Until then the repo is offline, not wrong. |
 | An old server version is running | Deploy the newer version again. No data has changed. |
 
 One thing has no way back, on purpose: removed content, once the old files
@@ -586,7 +603,7 @@ are deleted and nobody kept a copy.
 | A push was waiting for the lease | It finds the old store retired, resolves the new one and is judged there. If it carries old commits, it is refused. |
 | An older server binary runs after a rewrite (a rolling deploy or a rollback) | It knows only the repo's own id, finds that store deleted, and answers "not found". It cannot serve removed content, but the repo is down on that server. |
 | GitHub is unreachable, or refuses | GitStack is clean. The step retries, fetches stay off, and the page says so. |
-| GitHub moved since the report | The lease refuses. The report names the branch, and the owner decides. |
+| GitHub moved since the report | A branch with commits GitStack never had is left alone and named, and the owner decides. |
 | The repo is deleted | Its current store is marked deleted. A retired one keeps its own purge date. |
 | A second rewrite starts while one is unfinished | Before the switch: refused, cancel the first. After it: allowed once the app tables are done or skipped ([why](#no-dead-ends)). |
 | The same content must be removed again later | A second rewrite. The map answers for older ids by following both steps. |
@@ -686,7 +703,7 @@ can be used**, so that no running server is too old to follow the pointer.
 | 10 | rewrite: the ways out: operator undo and skip, repair that follows the map, recovery from the marker, the rollback check | `dangling.go`, `gsadmin`, the deploy command |
 | 11 | github: force-push the rewrite, hold fetches and lands until it is done, and let an owner stop mirroring instead | `githubapp`, `land_mirror.go`, `github_mirror_remove.go` |
 | 12 | api, web: upload, report, confirm page, allowing a file again, settings record, note on changed diffs | 6 routes, 1 page, 2 partials |
-| 13 | gs: `repo rewrite-history` prepare, check, submit, status, cancel | 5 subcommands |
+| 13 | gs: `repo rewrite-history` prepare, check, submit, status, retry, cancel | 6 subcommands |
 | 14 | gs: `sync` moves an old clone over | `syncop`, `trunk`, `restack` |
 | 15 | docs: guide, error codes, skill, and the default-branch exception in `pull-github --force` help | 4 files |
 

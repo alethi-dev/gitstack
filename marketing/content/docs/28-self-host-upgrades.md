@@ -145,6 +145,12 @@ before upgrading, then run the previous image:
 Everything written after the backup is gone, including pushes, reviews,
 comments and accounts.
 
+A repo whose history was
+[rewritten](/docs/removing-content-from-history) after the backup stays offline
+when only the database goes back, so that the removed content does not return.
+`gsadmin rewrite recover <ns>/<name>` applies the rewrite again and brings the
+repo back. A release from before 0.25.0 cannot serve a rewritten repo at all.
+
 ## gs and the server
 
 The server and `gs` each hold the other to a minimum version, built into

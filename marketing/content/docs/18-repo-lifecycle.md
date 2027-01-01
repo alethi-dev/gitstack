@@ -614,6 +614,8 @@ Remove content from a repository you own, its landed history included: a leaked
 key, a customer's data, a file that should never have been committed. Every
 commit after the first one that had it gets a new id, and reviews, comments and
 approvals move over to the new commits.
+[Removing content from history](/docs/removing-content-from-history) walks
+through it.
 
 Revoke a leaked key before anything else. Anyone who cloned the repository, or
 read it before the rewrite, still has it.

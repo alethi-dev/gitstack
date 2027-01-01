@@ -286,6 +286,13 @@
     "gs-tag",
     "gs-repo-prune"
   ],
+  "marketing/content/docs/16-removing-content-from-history.md": [
+    "before-you-start",
+    "make-the-new-history",
+    "read-the-report-and-confirm",
+    "after-the-switch",
+    "what-a-rewrite-cannot-reach"
+  ],
   "marketing/content/docs/17-configuration-and-files.md": [
     "configgsconfigtoml",
     "auth-profiles",
@@ -528,6 +535,7 @@
     "gsadmin-user",
     "gsadmin-org",
     "gsadmin-storage",
+    "gsadmin-rewrite",
     "gsadmin-reviews",
     "gsadmin-activity",
     "gsadmin-webhooks",

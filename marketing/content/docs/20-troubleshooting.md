@@ -85,6 +85,8 @@ gs write verb refuses with the paused command's `next:` line.
 | `--fixes ENG-12: no issue tracker of this repo uses that prefix (its prefixes: #, I)` (`issue_prefix_unknown` or `issue_ref_invalid`) | The stack names an issue reference no tracker of the repo answers to. | `gs stack fixes remove ENG-12`, then add the right one with [`gs stack fixes add`](/docs/stacks-and-navigation#gs-stack-fixes). |
 | `release is managed on GitHub (.gitstack/policy.toml [mirror] github_managed); push it there` (`github_managed`) | The repo's policy says GitHub owns that branch, and GitStack only follows it. | Push that branch to GitHub. |
 | `push rejected: the trial of private repos for this namespace ended, so this repo is read-only` (`trial_ended`), or `push rejected: this namespace is over its plan limits and is read-only` (`plan_read_only`) | The namespace's plan no longer covers the repo. | See [Billing and plans](/docs/billing-and-plans#when-a-plan-lapses-or-you-downgrade). |
+| `gs-history-rewritten: this push contains commits the owner removed` (`history_rewritten`) | An owner [rewrote the repo's history](/docs/removing-content-from-history) after you cloned it, and your branch is on the old commits. | `gs sync`, then push again. It needs gs 0.25.0 or newer; with an older one, `gs update` first. |
+| `gs-file-removed: this push contains a file the owner removed` (`file_removed`) | Your commits hold a file a rewrite took out of the repo. | Take the file out of your commits and push again. If it belongs in the repo, an owner can allow it under **History rewrites** in the repo's settings. |
 | `tag_unlanded`, `tag_exists` | A tag must name a landed commit, and tags never move. | See [gs tag](/docs/landing-and-cleanup#gs-tag). |
 
 ### The stack changed somewhere else
@@ -223,6 +225,7 @@ where each branch stands on both sides
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
+| `The repo's history was rewritten, and GitHub does not have the new one yet` (`rewrite_github_open`) | GitHub refused the force push of a [rewritten history](/docs/removing-content-from-history#after-the-switch). Lands and fetches from GitHub wait for it. | A repo owner allows the GitStack app past the rule the message names, then runs `gs repo rewrite-history retry`. |
 | `GitHub has not received this commit yet; the push is on its way` (`mirror_pending`) | Only with `--no-wait`. The push to GitHub hasn't finished. | `gs submit` again without `--no-wait`. It waits for the push, then for the checks. |
 | `GitHub's main kept moving while this land pushed to it (3 attempts). Nothing was landed. Run gs submit again.` (`mirror_moved`) | Someone kept pushing to GitHub's base branch during the land. | Run the same `gs submit` again. |
 | `GitHub's main (...) and GitStack's main (...) have diverged` (`mirror_diverged`) | The two copies of the base branch each have commits the other lacks, or GitHub's was moved back. Nothing was landed. | See [When GitHub and GitStack disagree](#when-github-and-gitstack-disagree). |

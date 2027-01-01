@@ -357,6 +357,18 @@ To get someone back into an account, use
 The deleting jobs delete only with `GITSTACK_STORAGE_DELETES=on`; see
 [Storage](/docs/self-host-storage).
 
+### gsadmin rewrite
+
+The ways out of a [history rewrite](/docs/removing-content-from-history) that
+went wrong. Owners start and confirm rewrites themselves.
+
+| Command | Does |
+| --- | --- |
+| `gsadmin rewrite list <ns>/<name>` | The repo's rewrites, newest first, and how each step stands. |
+| `gsadmin rewrite undo <ns>/<name> <id>` | Go back to the history from before the last rewrite. Refused once anything was pushed or landed after it, or once the old files are deleted. |
+| `gsadmin rewrite skip <ns>/<name> <id> <step>` | Give up a step that keeps failing (`app` or `github`), so the ones after it go on. |
+| `gsadmin rewrite recover <ns>/<name>` | Apply a rewrite again after the database was restored to a moment before it. |
+
 ### gsadmin reviews
 
 | Command | Does |
