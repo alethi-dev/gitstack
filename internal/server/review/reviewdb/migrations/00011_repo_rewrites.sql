@@ -21,6 +21,8 @@ CREATE TABLE repo_rewrites (
     refs       jsonb NOT NULL,                       -- each ref's value when it was made: the lease
     report     jsonb NOT NULL,                       -- what the owner is shown before confirming
     steps      jsonb NOT NULL DEFAULT '{}',          -- the steps after the switch, by name
+    patchsets  jsonb NOT NULL DEFAULT '[]',          -- the patchsets whose own diff changes: [[num, patchset], ...]
+    stacks     jsonb NOT NULL DEFAULT '[]',          -- the finished stacks whose manifests are left behind, by stack key
     undo       jsonb,                                -- the values the switch replaced in the review data
     created_at timestamptz NOT NULL,
     created_by text NOT NULL,                        -- user ulid
@@ -35,6 +37,7 @@ CREATE TABLE repo_rewritten_commits (
     rewrite_id text NOT NULL,
     old_sha    text COLLATE "C" NOT NULL,            -- "C", so a shortened id is a range of the key
     new_sha    text COLLATE "C" NOT NULL,
+    new_tree   text NOT NULL,                        -- the new commit's folder
     PRIMARY KEY (rewrite_id, old_sha)
 );
 

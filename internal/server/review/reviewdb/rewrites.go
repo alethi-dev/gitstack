@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
+	"github.com/alethi-dev/gitstack/internal/storage/refstore"
 )
 
 // History rewrites (store.RewriteAdmin): repo_rewrites and its two lists.
@@ -41,18 +42,26 @@ func lockRepo(ctx context.Context, tx pgx.Tx, key string) error {
 func (db *DB) recordRewrite(ctx context.Context, key string, rw store.NewRewrite) error {
 	ctx, cancel := context.WithTimeout(ctx, recordRewriteTimeout)
 	defer cancel()
-	refs, err := json.Marshal(rw.Refs)
-	if err != nil {
-		return fmt.Errorf("reviewdb: rewrite %s: %w", rw.ID, err)
+	pairs := make([][2]int, len(rw.Patchsets))
+	for i, p := range rw.Patchsets {
+		pairs[i] = [2]int{p.Review, p.Patchset}
 	}
-	err = pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
+	var lists [3]string
+	for i, v := range []any{rw.Refs, pairs, append([]string{}, rw.Stacks...)} {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return fmt.Errorf("reviewdb: rewrite %s: %w", rw.ID, err)
+		}
+		lists[i] = string(b)
+	}
+	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if err := lockRepo(ctx, tx, key); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx,
-			`INSERT INTO repo_rewrites (id, repo_id, state, old_store, new_store, refs, report, created_at, created_by, reason)
-			 VALUES ($1, $2, $3, $4, $5, $6::text::jsonb, $7::text::jsonb, now(), $8, $9)`,
-			rw.ID, key, store.RewriteVerified, rw.OldStore, rw.NewStore, string(refs), string(rw.Report), rw.CreatedBy, rw.Reason); err != nil {
+			`INSERT INTO repo_rewrites (id, repo_id, state, old_store, new_store, refs, patchsets, stacks, report, created_at, created_by, reason)
+			 VALUES ($1, $2, $3, $4, $5, $6::text::jsonb, $7::text::jsonb, $8::text::jsonb, $9::text::jsonb, now(), $10, $11)`,
+			rw.ID, key, store.RewriteVerified, rw.OldStore, rw.NewStore, lists[0], lists[1], lists[2], string(rw.Report), rw.CreatedBy, rw.Reason); err != nil {
 			var pg *pgconn.PgError
 			if errors.As(err, &pg) && pg.ConstraintName == "repo_rewrites_one_waiting" {
 				return store.ErrRewriteWaiting
@@ -60,9 +69,10 @@ func (db *DB) recordRewrite(ctx context.Context, key string, rw store.NewRewrite
 			return fmt.Errorf("reviewdb: record rewrite %s: %w", rw.ID, err)
 		}
 		olds := slices.Sorted(maps.Keys(rw.Commits))
-		if _, err := tx.CopyFrom(ctx, pgx.Identifier{"repo_rewritten_commits"}, []string{"rewrite_id", "old_sha", "new_sha"},
+		if _, err := tx.CopyFrom(ctx, pgx.Identifier{"repo_rewritten_commits"}, []string{"rewrite_id", "old_sha", "new_sha", "new_tree"},
 			pgx.CopyFromSlice(len(olds), func(i int) ([]any, error) {
-				return []any{rw.ID, olds[i], rw.Commits[olds[i]]}, nil
+				to := rw.Commits[olds[i]]
+				return []any{rw.ID, olds[i], to.SHA, to.Tree}, nil
 			})); err != nil {
 			return fmt.Errorf("reviewdb: record the commits of rewrite %s: %w", rw.ID, err)
 		}
@@ -214,6 +224,15 @@ func (c *Conn) RecordRewrite(ctx context.Context, repo store.Repo, rw store.NewR
 		return err
 	}
 	return db.recordRewrite(ctx, key, rw)
+}
+
+// ApplyRewrite implements store.RewriteAdmin.
+func (c *Conn) ApplyRewrite(ctx context.Context, tx refstore.Tx, repo store.Repo, a store.ApplyRewrite) error {
+	key, err := c.keyOf(repo)
+	if err != nil {
+		return err
+	}
+	return applyRewrite(ctx, tx, key, a)
 }
 
 // CancelRewrite implements store.RewriteAdmin.
