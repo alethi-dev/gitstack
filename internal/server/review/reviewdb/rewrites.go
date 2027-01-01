@@ -480,3 +480,20 @@ func (c *Conn) RemovedBlobs(ctx context.Context, repo store.Repo, shas []string)
 	}
 	return db.removedBlobs(ctx, key, shas)
 }
+
+// AllowBlob implements store.RewriteAdmin.
+func (c *Conn) AllowBlob(ctx context.Context, repo store.Repo, sha, by string) (bool, error) {
+	key, db, err := c.keyed(repo)
+	if err != nil {
+		return false, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, db.applyTimeout)
+	defer cancel()
+	tag, err := db.pool.Exec(ctx, `UPDATE repo_removed_blobs b SET allowed_at = now(), allowed_by = $3
+		 FROM repo_rewrites w WHERE w.id = b.rewrite_id AND w.repo_id = $1 AND `+appliedRewrites+` AND b.allowed_at IS NULL AND b.blob_sha = $2`,
+		key, sha, by)
+	if err != nil {
+		return false, transient(fmt.Errorf("reviewdb: allow a removed file: %w", err))
+	}
+	return tag.RowsAffected() > 0, nil
+}

@@ -149,6 +149,21 @@ func TestRemovedHistoryStaysOut(t *testing.T) {
 	if got := h.truth(repo)["refs/heads/again"]; got != tip {
 		t.Errorf("a clean push left again at %q", got)
 	}
+
+	// An owner lets the file back in.
+	srv := local.New(h.volume, local.WithRewriter(noApp{}))
+	var no *gitserver.RewriteRefusal
+	for _, id := range []string{blob[:12], secret} {
+		if err := srv.AllowRemovedFile(ctx, repo, id, pusherULID); !errors.As(err, &no) || no.Code != gitserver.RewriteFileNotRemoved {
+			t.Errorf("allow %s: %v", id, err)
+		}
+	}
+	commitFile(t, fresh, "copy", leaked+"\n")
+	refused("the file, not allowed yet", []string{blob}, fresh, "HEAD:refs/heads/again")
+	if err := srv.AllowRemovedFile(ctx, repo, blob, pusherULID); err != nil {
+		t.Fatal(err)
+	}
+	mustClient(t, fresh, "push", "--quiet", url, "HEAD:refs/heads/again")
 	h.whole(repo)
 }
 

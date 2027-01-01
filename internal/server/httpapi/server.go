@@ -617,6 +617,10 @@ type Server struct {
 	// commitSlots caps the commits the server builds at once (POST
 	// .../commits).
 	commitSlots commitSlotSet
+
+	// rewriteUpload is held while the server checks a history rewrite: it
+	// builds the repo a second time, so it does one at a time.
+	rewriteUpload sync.Mutex
 }
 
 // Bus returns the in-process event bus used by write handlers to publish
@@ -781,12 +785,20 @@ type backstopBody struct {
 func ownBodyLimit(max int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if b, ok := r.Body.(backstopBody); ok {
-				r.Body = b.orig
-			}
-			r.Body = http.MaxBytesReader(w, r.Body, max)
+			setBodyLimit(w, r, max)
 			next.ServeHTTP(w, r)
 		})
+	}
+}
+
+// setBodyLimit is ownBodyLimit for a cap the handler works out. 0 is no
+// cap.
+func setBodyLimit(w http.ResponseWriter, r *http.Request, max int64) {
+	if b, ok := r.Body.(backstopBody); ok {
+		r.Body = b.orig
+	}
+	if max > 0 {
+		r.Body = http.MaxBytesReader(w, r.Body, max)
 	}
 }
 

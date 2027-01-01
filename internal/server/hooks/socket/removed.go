@@ -86,7 +86,7 @@ func pathsOf(ctx context.Context, req Request, env map[string]string, files []st
 	var out []string
 	for _, sha := range files[:min(len(files), most)] {
 		if name := names[sha]; name != "" {
-			out = append(out, fmt.Sprintf("%q (%s)", name, sha[:min(len(sha), 12)]))
+			out = append(out, fmt.Sprintf("%q (%s)", name, sha))
 		} else {
 			out = append(out, sha)
 		}

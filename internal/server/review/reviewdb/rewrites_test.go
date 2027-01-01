@@ -90,6 +90,15 @@ func TestRewriteRecords(t *testing.T) {
 	if err := c.CancelRewrite(ctx, repo, rw.ID); !errors.Is(err, store.ErrNoRewrite) {
 		t.Fatalf("cancel an applied rewrite: %v", err)
 	}
+	if held, err := c.AllowBlob(ctx, other, file, "owner"); err != nil || held {
+		t.Fatalf("another repo's owner allows the file: %v, %v", held, err)
+	}
+	if held, err := c.AllowBlob(ctx, repo, file, "owner"); err != nil || !held {
+		t.Fatalf("allow the file: %v, %v", held, err)
+	}
+	if commits, files := ask(repo); len(commits) != 2 || len(files) != 0 {
+		t.Fatalf("with the file allowed: %v %v", commits, files)
+	}
 
 	all, err := c.Rewrites(ctx, repo)
 	if err != nil || len(all) != 2 || all[0].ID != rw.ID || all[1].State != store.RewriteCancelled {

@@ -33,6 +33,11 @@ type Rewrites interface {
 	// ListRewrites lists the repo's rewrites, newest first.
 	ListRewrites(ctx context.Context, repo RepoID) ([]Rewrite, error)
 
+	// AllowRemovedFile lets a file that a rewrite removed back in: a push
+	// may bring blob, its object id, again. RewriteFileNotRemoved when no
+	// rewrite holds it out.
+	AllowRemovedFile(ctx context.Context, repo RepoID, blob, actorULID string) error
+
 	// GitHubOpen reports whether GitHub still lacks the repo's rewritten
 	// history: nothing is fetched from it, and nothing lands.
 	GitHubOpen(ctx context.Context, repo RepoID) (bool, error)
@@ -164,6 +169,7 @@ const (
 	RewriteBusy            = "rewrite_busy"
 	RewriteFilesGone       = "rewrite_files_gone"
 	RewriteStepRequired    = "rewrite_step_required"
+	RewriteFileNotRemoved  = "file_not_removed"
 
 	// RewriteGitHubOpen is the code of the Refusal of a fetch from GitHub,
 	// and of a land, while a rewrite's GitHub step is open.
@@ -184,7 +190,9 @@ func (r *RewriteRefusal) Error() string {
 	return r.Message + ": " + strings.Join(r.Items, ", ")
 }
 
-// RewriteReport is what the owner reads before confirming.
+// RewriteReport is what the owner reads before confirming. Once the rewrite
+// is applied or cancelled it no longer names the files, since a name can be
+// what was removed: FileCount stays, and Comments keep their ids.
 type RewriteReport struct {
 	Commits        int    `json:"commits"`
 	Rewritten      int    `json:"rewritten"`

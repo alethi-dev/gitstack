@@ -229,7 +229,8 @@ func TestRewrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rw.State != gitserver.RewriteDone || rw.AppliedBy != owner || rw.Reason != "a key leaked" {
+	if rw.State != gitserver.RewriteDone || rw.AppliedBy != owner || rw.Reason != "a key leaked" ||
+		len(rw.Report.Files) != 0 || rw.Report.FileCount != 1 || rw.Report.Comments[0].File != "" || rw.Report.Comments[0].CommentID != comment {
 		t.Errorf("after the switch: %+v", rw)
 	}
 	if u := w.app.updated; len(u) != 1 || len(u[0].Commits) != 3 || !slices.Equal(u[0].Files, []string{"config"}) {

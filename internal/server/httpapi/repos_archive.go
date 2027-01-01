@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"path"
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/log"
@@ -29,6 +30,9 @@ var archivedAllowed = []struct{ method, path string }{
 	{http.MethodPost, "/blocks"},            // blocks
 	{http.MethodDelete, "/blocks/*"},        //
 	{http.MethodDelete, "/mirror/github"},   // remove the GitHub mirror
+	{http.MethodPost, "/rewrites"},          // remove content from its history
+	{http.MethodDelete, "/rewrites/*"},      //
+	{http.MethodPost, "/rewrites/*/retry"},  //
 }
 
 // archivedRefuses reports whether r, a request to the archived repo ns/name
@@ -47,11 +51,7 @@ func archivedRefuses(r *http.Request, ns, name string) bool {
 		if a.method != r.Method {
 			continue
 		}
-		if prefix, wild := strings.CutSuffix(a.path, "/*"); wild {
-			if seg, ok := strings.CutPrefix(rest, prefix+"/"); ok && seg != "" && !strings.Contains(seg, "/") {
-				return false
-			}
-		} else if rest == a.path {
+		if ok, _ := path.Match(a.path, rest); ok && !strings.HasSuffix(rest, "/") {
 			return false
 		}
 	}

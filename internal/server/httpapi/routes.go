@@ -355,6 +355,8 @@ func (s *Server) registerRepoManagementRoutes(r chi.Router) {
 	r.With(s.requirePerm(authz.PermAdmin)).Delete("/mirror/github", s.handleGitHubMirrorRemove)
 	r.With(s.requirePerm(authz.PermAdmin)).Get("/mirror/github/removal", s.handleGitHubMirrorRemoval)
 
+	s.registerRewriteRoutes(r)
+
 	// Repo admins can grant explicit collaborator access. This includes
 	// site admins, the namespace owner, and owner-collaborators.
 	r.With(s.requirePerm(authz.PermAdmin)).Post("/collaborators", s.handleCollabAdd)

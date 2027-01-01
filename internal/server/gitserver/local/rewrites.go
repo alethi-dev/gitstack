@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -413,6 +414,28 @@ func (s *Server) ListRewrites(ctx context.Context, repo gitserver.RepoID) ([]git
 	return out, nil
 }
 
+var fullBlobID = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// AllowRemovedFile implements gitserver.Rewrites.
+func (s *Server) AllowRemovedFile(ctx context.Context, repo gitserver.RepoID, blob, actorULID string) error {
+	ctx, endSpan := tracing.Start(ctx, "gitserver.AllowRemovedFile")
+	defer endSpan()
+	p, admin, _, err := s.rewriteParts(repo)
+	if err != nil {
+		return err
+	}
+	held := false
+	if fullBlobID.MatchString(blob) {
+		if held, err = admin.AllowBlob(ctx, store.Repo{ID: repo.ID, Bare: p}, blob, actorULID); err != nil {
+			return err
+		}
+	}
+	if !held {
+		return refuseRewrite(gitserver.RewriteFileNotRemoved, "no rewrite keeps a file with this id out of the repo")
+	}
+	return nil
+}
+
 // AnyRewritten implements gitserver.Rewrites.
 func (s *Server) AnyRewritten(ctx context.Context) (bool, error) {
 	ctx, endSpan := tracing.Start(ctx, "gitserver.AnyRewritten")
@@ -513,6 +536,12 @@ func toRewrite(rw store.Rewrite) (gitserver.Rewrite, error) {
 		AppliedBy: rw.AppliedBy, UndoneAt: rw.UndoneAt, UndoneBy: rw.UndoneBy, Reason: rw.Reason, DeleteNow: rw.DeleteNow, Steps: map[string]gitserver.RewriteStep{}}
 	if err := json.Unmarshal(rw.Report, &out.Report); err != nil {
 		return out, fmt.Errorf("rewrite %s: its report: %w", rw.ID, err)
+	}
+	if rw.State != store.RewriteVerified {
+		out.Report.Files = nil
+		for i := range out.Report.Comments {
+			out.Report.Comments[i].File = ""
+		}
 	}
 	for name, raw := range rw.Steps {
 		var step gitserver.RewriteStep

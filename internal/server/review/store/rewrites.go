@@ -173,6 +173,9 @@ type RewriteAdmin interface {
 	// RemovedBlobs returns which of shas are files an applied rewrite
 	// removed and nobody let back in.
 	RemovedBlobs(ctx context.Context, repo Repo, shas []string) ([]string, error)
+	// AllowBlob lets a removed file back in for good: RemovedBlobs no
+	// longer returns it. It reports whether the file was held.
+	AllowBlob(ctx context.Context, repo Repo, sha, by string) (bool, error)
 }
 
 // Rewrites returns the installed RewriteAdmin (UseRepoAdmin), nil when the

@@ -127,6 +127,7 @@ var repoProbes = map[string]probe{
 	"/api/v1/repos/{ns}/{name}/reviews/{review_id}/findings/dismissals": {none: "checks' own reports"},
 	"/api/v1/repos/{ns}/{name}/reviews/{review_id}/patch":               {paths: []string{"/api/v1/repos/acme/leak/reviews/R1/patch", "/api/v1/repos/acme/leak/reviews/R2/patch"}, shows: true},
 	"/api/v1/repos/{ns}/{name}/reviews/{review_id}/revert":              {paths: []string{"/api/v1/repos/acme/leak/reviews/R1/revert"}},
+	"/api/v1/repos/{ns}/{name}/rewrites":                                {paths: []string{"/api/v1/repos/acme/leak/rewrites"}},
 	"/api/v1/repos/{ns}/{name}/search":                                  {paths: []string{"/api/v1/repos/acme/leak/search?q=is+the+key&rev={c}"}, shows: true},
 	"/api/v1/repos/{ns}/{name}/symbols":                                 {paths: []string{"/api/v1/repos/acme/leak/symbols?q=zqcan&rev={c}"}, shows: true},
 	"/api/v1/repos/{ns}/{name}/tree/{rev}/*":                            {paths: []string{"/api/v1/repos/acme/leak/tree/{c}/", "/api/v1/repos/acme/leak/tree/{c}/dir-" + marker, "/api/v1/repos/acme/leak/tree/{obj}/"}, shows: true},
