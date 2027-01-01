@@ -48,6 +48,14 @@ type Rewriter interface {
 	// UpdateRewritten carries the app's own tables over, a step after the
 	// move. It may run again after it succeeded.
 	UpdateRewritten(ctx context.Context, rw gitserver.RewrittenRepo) error
+	// MirrorRules returns the name of the GitHub repo that repo pushes to,
+	// "" for none, and what refuses a force push to each of branches there.
+	MirrorRules(ctx context.Context, repo gitserver.RepoID, branches []string) (string, map[string]string, error)
+	// PushMirror makes moves on repo's GitHub mirror through the queue its
+	// other pushes take, and returns once each was tried, with the error of
+	// one that was refused. The queue goes on with those left when ctx ends
+	// first.
+	PushMirror(ctx context.Context, repo gitserver.RepoID, moves []gitserver.MirrorMove) error
 }
 
 // WithRewriter sets the app's part of a rewrite. Without it ApplyRewrite
@@ -153,6 +161,9 @@ func (s *Server) CheckRewrite(ctx context.Context, req gitserver.CheckRewriteReq
 	for _, c := range comments {
 		res.Report.Comments = append(res.Report.Comments, gitserver.RewrittenFileComment(c))
 	}
+	if res.Report.GitHub, err = s.reportGitHub(ctx, req.Repo, v.Dir(), res.Refs, in.Refs, res.NewCommits()); err != nil {
+		return none, err
+	}
 	if len(res.Report.Blocking) > 0 {
 		return gitserver.Rewrite{Report: res.Report}, nil
 	}
@@ -235,7 +246,7 @@ func (s *Server) ApplyRewrite(ctx context.Context, req gitserver.ApplyRewriteReq
 	// The history is replaced: what follows is done again by the job when
 	// it fails here, and is never this call's failure.
 	after := context.WithoutCancel(ctx)
-	if err := s.finishRewrite(after, req.Repo, req.ID); err != nil {
+	if err := s.finishRewrite(after, req.Repo, req.ID, rewritePushInline); err != nil {
 		log.WarnContext(ctx, "rewrite: a step after the switch is left for the job", "repo", req.Repo.String(), "rewrite", req.ID, "err", err)
 	}
 	s.reportSize(after, req.Repo, p)
@@ -356,6 +367,29 @@ func (s *Server) dropStaged(ctx context.Context, sw repolock.Switcher, id string
 	if err := sw.Release(context.WithoutCancel(ctx), id, 0); err != nil {
 		log.WarnContext(ctx, "rewrite: release an unused store; its purge date takes it", "store", id, "err", err)
 	}
+}
+
+// ResumeRewrite implements gitserver.Rewrites.
+func (s *Server) ResumeRewrite(ctx context.Context, repo gitserver.RepoID, id string) (gitserver.Rewrite, error) {
+	ctx, endSpan := tracing.Start(ctx, "gitserver.ResumeRewrite")
+	defer endSpan()
+	p, admin, _, err := s.rewriteParts(repo)
+	if err != nil {
+		return gitserver.Rewrite{}, err
+	}
+	rec := store.Repo{ID: repo.ID, Bare: p}
+	rw, err := s.oneRewrite(ctx, admin, rec, id)
+	if err != nil {
+		return rw, err
+	}
+	if rw.State != gitserver.RewriteSwitched && rw.State != gitserver.RewriteUndoing {
+		return rw, nil
+	}
+	after := context.WithoutCancel(ctx)
+	if err := s.finishRewrite(after, repo, id, rewritePushInline); err != nil {
+		log.WarnContext(ctx, "rewrite: a step is still left", "repo", repo.String(), "rewrite", id, "err", err)
+	}
+	return s.oneRewrite(after, admin, rec, id)
 }
 
 // ListRewrites implements gitserver.Rewrites.

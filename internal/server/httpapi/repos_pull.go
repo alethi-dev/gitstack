@@ -95,6 +95,9 @@ func (s *Server) handleRepoPull(w http.ResponseWriter, r *http.Request) {
 	// a full repoSizeTTL.
 	s.storageCounter().Invalidate(repoRec.Namespace, repoRec.Name)
 	if err != nil {
+		if writeGitHubOpen(w, err) {
+			return
+		}
 		writeInternalErr(r.Context(), w, stepCode(err, "pull"), stepCause(err))
 		return
 	}
@@ -104,6 +107,9 @@ func (s *Server) handleRepoPull(w http.ResponseWriter, r *http.Request) {
 	var tagActions []gitserver.TagAction
 	if req.Tags {
 		if tagActions, err = s.pullTags(r.Context(), repoRec, nil, nil, req.DryRun); err != nil {
+			if writeGitHubOpen(w, err) {
+				return
+			}
 			writeInternalErr(r.Context(), w, stepCode(err, "pull_tags"), stepCause(err))
 			return
 		}
@@ -227,6 +233,10 @@ func (s *Server) pullBranch(ctx context.Context, rec *registry.Repo, branch stri
 	// Fetched objects invalidate the cached repo size; see
 	// handleRepoPull for why this must happen even on error.
 	s.storageCounter().Invalidate(rec.Namespace, rec.Name)
+	if githubOpen(err) != nil {
+		log.InfoContext(ctx, "branch sync (push): skipped until GitHub has the repo's rewritten history", "repo", rec.QualifiedName(), "branch", branch)
+		return nil
+	}
 	if err != nil {
 		return stepCause(err)
 	}
@@ -288,6 +298,10 @@ func (s *Server) pullAllBranchesFromGitHub(ctx context.Context, rec *registry.Re
 	// Fetched objects invalidate the cached repo size; see
 	// handleRepoPull for why this must happen even on error.
 	s.storageCounter().Invalidate(rec.Namespace, rec.Name)
+	if githubOpen(err) != nil {
+		log.InfoContext(ctx, "branch sync (reconcile): skipped until GitHub has the repo's rewritten history", "repo", rec.QualifiedName())
+		return nil, nil
+	}
 	if err != nil {
 		return nil, stepCause(err)
 	}

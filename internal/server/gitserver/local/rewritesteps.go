@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
-	"slices"
 	"time"
 
 	"github.com/alethi-dev/gitstack/internal/log"
@@ -42,7 +40,7 @@ func (s *Server) runRewrites(ctx context.Context) {
 		var err error
 		switch {
 		case rw.State != store.RewriteVerified:
-			err = s.finishRewrite(ctx, repo, rw.ID)
+			err = s.finishRewrite(ctx, repo, rw.ID, rewritePushWait)
 		case rewriteExpired(rw.CreatedAt):
 			err = s.CancelRewrite(ctx, repo, rw.ID)
 		}
@@ -56,7 +54,9 @@ func (s *Server) runRewrites(ctx context.Context) {
 // back. The steps do
 // not wait for each other, but for the last: the old files are let go only
 // once nothing else is left, since every other step's way out needs them.
-func (s *Server) finishRewrite(ctx context.Context, repo gitserver.RepoID, id string) error {
+// pushWait bounds the wait for GitHub; the job, which waits longest, leaves
+// a push that keeps being refused alone for longer each time.
+func (s *Server) finishRewrite(ctx context.Context, repo gitserver.RepoID, id string, pushWait time.Duration) error {
 	p, admin, sw, err := s.rewriteParts(repo)
 	if err != nil {
 		return err
@@ -79,8 +79,13 @@ func (s *Server) finishRewrite(ctx context.Context, repo gitserver.RepoID, id st
 		if name == gitserver.RewriteStepFiles && len(failed) > 0 {
 			break
 		}
-		err := s.rewriteStep(ctx, admin, sw, rec, repo, raw, name)
+		if name == gitserver.RewriteStepGitHub && pushWait == rewritePushWait && !githubStepDue(step, time.Now()) {
+			failed = append(failed, errGitHubLater)
+			continue
+		}
+		err := s.rewriteStep(ctx, admin, sw, rec, repo, raw, name, pushWait)
 		step.Tries++
+		step.TriedAt = time.Now().UTC()
 		step.Error = ""
 		if err != nil {
 			err = fmt.Errorf("step %s: %w", name, err)
@@ -97,10 +102,16 @@ func (s *Server) finishRewrite(ctx context.Context, repo gitserver.RepoID, id st
 			return errors.Join(append(failed, serr)...)
 		}
 	}
+	if len(failed) == 1 && errors.Is(failed[0], errGitHubLater) {
+		return nil
+	}
 	return errors.Join(failed...)
 }
 
-func (s *Server) rewriteStep(ctx context.Context, admin store.RewriteAdmin, sw repolock.Switcher, rec store.Repo, repo gitserver.RepoID, rw store.Rewrite, name string) error {
+// errGitHubLater is a GitHub step the job tries again on a later pass.
+var errGitHubLater = errors.New("GitHub is tried again later")
+
+func (s *Server) rewriteStep(ctx context.Context, admin store.RewriteAdmin, sw repolock.Switcher, rec store.Repo, repo gitserver.RepoID, rw store.Rewrite, name string, pushWait time.Duration) error {
 	undoing := rw.State == store.RewriteUndoing
 	switch name {
 	case gitserver.RewriteStepMarker:
@@ -131,14 +142,12 @@ func (s *Server) rewriteStep(ctx context.Context, admin store.RewriteAdmin, sw r
 			return err
 		}
 		if undoing {
-			back := make(map[string]string, len(to.Commits))
-			for _, old := range slices.Backward(slices.Sorted(maps.Keys(to.Commits))) {
-				back[to.Commits[old]] = old
-			}
 			// What the app forgot of the old files stays forgotten.
-			to.Commits, to.Files = back, []string{}
+			to.Commits, to.Files = undoneCommits(full.Commits), []string{}
 		}
 		return s.opts.rewriter.UpdateRewritten(ctx, to)
+	case gitserver.RewriteStepGitHub:
+		return s.pushRewritten(ctx, admin, rec, repo, rw, pushWait)
 	case gitserver.RewriteStepFiles:
 		if undoing {
 			return sw.Release(ctx, rw.NewStore, 0)

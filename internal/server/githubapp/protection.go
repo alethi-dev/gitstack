@@ -505,6 +505,22 @@ func (b BranchProtection) BlockingReasons() string {
 	return strings.Join(reasons, "; ")
 }
 
+// RefusesRewrite lists, as BlockingReasons does, the rules that will refuse
+// a push that replaces the branch's history; "" when none will.
+func (b BranchProtection) RefusesRewrite() string {
+	var reasons []string
+	for _, r := range b.Rules {
+		switch {
+		case r.Bypassed:
+		case r.Kind == "non_fast_forward":
+			reasons = append(reasons, r.Source+" blocks force pushes")
+		case r.Blocks:
+			reasons = append(reasons, r.Source+" "+r.Summary())
+		}
+	}
+	return strings.Join(reasons, "; ")
+}
+
 // ProtectionFix is how to keep blocking rules and still land: let GitStack
 // past them, and require the same checks in GitStack.
 const ProtectionFix = "Let the GitStack app bypass these rules on GitHub, and require the same status checks with check() in .gitstack/policy.star so GitStack enforces them before it lands."

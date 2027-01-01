@@ -168,6 +168,14 @@ type noAppTables struct{}
 func (noAppTables) CommitRewrite(context.Context, refstore.Tx, gitserver.AppliedRewrite) error {
 	return nil
 }
+func (noAppTables) MirrorRules(context.Context, gitserver.RepoID, []string) (string, map[string]string, error) {
+	return "", nil, nil
+}
+
+func (noAppTables) PushMirror(context.Context, gitserver.RepoID, []gitserver.MirrorMove) error {
+	return nil
+}
+
 func (noAppTables) UpdateRewritten(context.Context, gitserver.RewrittenRepo) error { return nil }
 
 func newLeakSite(t *testing.T) *leakSite {

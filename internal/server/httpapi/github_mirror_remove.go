@@ -25,6 +25,8 @@ import (
 // depend on the link and refuse the removal until they are gone: branches
 // the policy's [mirror] github_managed gives to GitHub, which would freeze,
 // and open reviews made from pull requests, which merge only on GitHub.
+// Neither does while GitHub refuses a rewritten history: that holds every
+// land, the policy change included, and this is the owner's way out.
 // Re-linking later works like linking any repo with none.
 //
 //	GET    /api/v1/repos/{ns}/{name}/mirror/github/removal  what removal meets
@@ -51,6 +53,11 @@ func (s *Server) GitHubMirrorRemoval(ctx context.Context, rec *registry.Repo) (u
 			if r.Review.Origin == "github-pr" {
 				out.PullRequestReviews = append(out.PullRequestReviews, r.Review.ReviewID)
 			}
+		}
+	}
+	if s.rewrites != nil {
+		if out.Rewritten, err = s.rewrites.GitHubOpen(ctx, rec.RepoID()); err != nil {
+			return out, fmt.Errorf("read the repo's history rewrites: %w", err)
 		}
 	}
 	required := f.ScriptChecks(nil)
@@ -141,7 +148,7 @@ func (s *Server) RemoveGitHubMirror(ctx context.Context, actor *users.User, rec 
 	}
 	s.RecordAuditAs(ctx, actorULID, "repo.github_mirror.remove", "repo", rec.QualifiedName(), map[string]any{
 		"owner": old.Owner, "repo": old.Repo, "repo_id": old.RepoID, "installation_id": old.InstallationID,
-		"github_only_checks": m.GitHubOnlyChecks,
+		"github_only_checks": m.GitHubOnlyChecks, "github_managed": m.ManagedBranches, "pull_request_reviews": m.PullRequestReviews,
 	})
 	return m, true, nil
 }
@@ -192,6 +199,7 @@ func removalDetails(m uiserver.GitHubMirrorRemoval) map[string]any {
 		"github_managed":       nonNil(m.ManagedBranches),
 		"pull_request_reviews": nonNil(m.PullRequestReviews),
 		"github_only_checks":   nonNil(m.GitHubOnlyChecks),
+		"history_rewritten":    m.Rewritten,
 	}
 }
 

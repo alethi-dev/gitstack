@@ -230,6 +230,9 @@ func (st *Stacks) Land(ctx context.Context, req gitserver.LandRequest) (out gits
 					map[string]any{"base_branch": baseBranch})
 			}
 		}
+		if serr := st.landHeld(ctx, req); serr != nil {
+			return gitserver.LandResult{}, serr
+		}
 		sctx, end = tracing.Start(ctx, "land.check_mirror")
 		mirror, moved, serr := st.checkMirror(sctx, req, bare, baseBranch, assumeMirror)
 		end()

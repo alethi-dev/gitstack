@@ -31,6 +31,26 @@ func writeRewriteErr(w http.ResponseWriter, r *http.Request, op string, err erro
 	}
 }
 
+// githubOpen is err when it refuses to fetch from GitHub, which does not
+// have the repo's rewritten history yet; nil for any other.
+func githubOpen(err error) *gitserver.Refusal {
+	var refused *gitserver.Refusal
+	if errors.As(err, &refused) && refused.Code == gitserver.RewriteGitHubOpen {
+		return refused
+	}
+	return nil
+}
+
+// writeGitHubOpen answers a githubOpen refusal, and reports whether err was
+// one.
+func writeGitHubOpen(w http.ResponseWriter, err error) bool {
+	refused := githubOpen(err)
+	if refused != nil {
+		writeErr(w, http.StatusConflict, refused.Code, refused.Message)
+	}
+	return refused != nil
+}
+
 // namedRewrites is rws with handles for the accounts.
 func (s *Server) namedRewrites(r *http.Request, rws ...gitserver.Rewrite) []gitserver.Rewrite {
 	handle := s.handleOf(r)

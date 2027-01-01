@@ -155,6 +155,26 @@ func hasCommit(ctx context.Context, bare, sha string) bool {
 	return gitcmd.Command(ctx, gitcmd.Options{GitDir: bare}, "cat-file", "-e", sha+"^{commit}").Run() == nil
 }
 
+// Known returns which of the objects shas bare holds.
+func Known(ctx context.Context, bare string, shas []string) (map[string]bool, error) {
+	out := make(map[string]bool, len(shas))
+	if len(shas) == 0 {
+		return out, nil
+	}
+	cmd := gitcmd.Command(ctx, gitcmd.Options{GitDir: bare}, "cat-file", "--batch-check=%(objectname)")
+	cmd.Stdin = strings.NewReader(strings.Join(shas, "\n") + "\n")
+	list, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("cat-file --batch-check: %w", err)
+	}
+	for line := range strings.Lines(string(list)) {
+		if sha := strings.TrimSpace(line); !strings.HasSuffix(sha, " missing") {
+			out[sha] = true
+		}
+	}
+	return out, nil
+}
+
 // pullNames is the branches a pull reports on, sorted: those on either side
 // that opts asks for and that a pull may touch.
 func pullNames(ctx context.Context, bare string, github, local map[string]string, opts PullOptions) []string {

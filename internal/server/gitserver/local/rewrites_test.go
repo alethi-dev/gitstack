@@ -39,6 +39,13 @@ type fakeRewriter struct {
 	update  error
 	applied []gitserver.AppliedRewrite
 	updated []gitserver.RewrittenRepo
+
+	// The GitHub mirror, for a test that has one.
+	github string
+	rules  map[string]string
+	refuse error
+	push   func(context.Context, gitserver.RepoID, []gitserver.MirrorMove) ([]gitserver.MirrorOutcome, error)
+	pushed []gitserver.MirrorMove
 }
 
 func (f *fakeRewriter) CommitRewrite(_ context.Context, _ refstore.Tx, rw gitserver.AppliedRewrite) error {
@@ -58,7 +65,9 @@ type leakRepo struct {
 	s       *Server
 	app     *fakeRewriter
 	repo    gitserver.RepoID
-	bare    string // the workbench
+	root    string
+	bare    string                     // the workbench
+	edit    func(stream string) string // what the owner's rewrite does
 	commits []string
 }
 
@@ -69,7 +78,7 @@ func newLeakRepo(t *testing.T) *leakRepo {
 	if err := repotest.Create(root, "acme", "leak"); err != nil {
 		t.Fatal(err)
 	}
-	w := &leakRepo{t: t, app: &fakeRewriter{}, repo: repotest.RepoID("acme", "leak"), bare: repotest.Path(root, "acme", "leak")}
+	w := &leakRepo{t: t, root: root, app: &fakeRewriter{}, edit: func(s string) string { return strings.ReplaceAll(s, leaked, blanked) }, repo: repotest.RepoID("acme", "leak"), bare: repotest.Path(root, "acme", "leak")}
 	w.s = New(root, WithRewriter(w.app))
 	const ident = "A <a@example.com>"
 	when := time.Date(2026, 5, 20, 10, 0, 0, 0, time.UTC)
@@ -156,7 +165,7 @@ func (w *leakRepo) upload() (gitserver.CheckRewriteRequest, map[string]string) {
 		}
 	}
 	slices.Sort(names)
-	bundle, commits := rewritetest.Upload(w.t, dir, names, func(s string) string { return strings.ReplaceAll(s, leaked, blanked) })
+	bundle, commits := rewritetest.Upload(w.t, dir, names, w.edit)
 	f, err := os.Open(bundle)
 	if err != nil {
 		w.t.Fatal(err)
@@ -402,4 +411,22 @@ func TestRewriteStepsAreResumed(t *testing.T) {
 	if err != nil || len(all) != 1 || all[0].State != gitserver.RewriteDone || all[0].Steps[gitserver.RewriteStepApp].Tries != 2 {
 		t.Fatalf("after the job: %+v, %v", all, err)
 	}
+}
+
+func (f *fakeRewriter) MirrorRules(_ context.Context, _ gitserver.RepoID, branches []string) (string, map[string]string, error) {
+	return f.github, f.rules, nil
+}
+
+func (f *fakeRewriter) PushMirror(ctx context.Context, repo gitserver.RepoID, moves []gitserver.MirrorMove) error {
+	f.pushed = append(f.pushed, moves...)
+	if f.refuse != nil {
+		return f.refuse
+	}
+	outs, err := f.push(ctx, repo, moves)
+	for _, out := range outs {
+		if !out.OK {
+			return errors.New(out.Error)
+		}
+	}
+	return err
 }

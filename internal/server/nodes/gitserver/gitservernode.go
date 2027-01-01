@@ -100,7 +100,7 @@ func run(ctx context.Context) (Output, error) {
 		local.WithMinFreeBytes(cfg.Config.Limits.MinFreeBytes, cfg.Config.Storage.CoreFolder()),
 		local.WithRenamer(gitcallbacks.New(cfg.Config, gitcallbacks.Deps{Repos: rs.Store})),
 		local.WithArchiver(gitcallbacks.New(cfg.Config, gitcallbacks.Deps{Repos: rs.Store})),
-		local.WithRewriter(gitcallbacks.Rewriter{DB: dbn.DB}),
+		local.WithRewriter(gitcallbacks.Rewriter{DB: dbn.DB, Repos: rs.Store, Provider: ghApp.Provider, Mirror: ghApp.Mirror}),
 		publish)
 	return Output{
 		Reads:        srv,

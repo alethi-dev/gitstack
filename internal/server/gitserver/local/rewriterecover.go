@@ -45,7 +45,7 @@ func (s *Server) UndoRewrite(ctx context.Context, repo gitserver.RepoID, id, act
 		return none, refuseRewrite(gitserver.RewriteNotFound, "this rewrite was never applied")
 	}
 	// The old store's mark must be there to be taken back.
-	if err := s.finishRewrite(ctx, repo, id); err != nil {
+	if err := s.finishRewrite(ctx, repo, id, rewritePushInline); err != nil {
 		log.WarnContext(ctx, "rewrite: a step is unfinished before an undo", "repo", repo.String(), "rewrite", id, "err", err)
 	}
 	if rw, err = findRewrite(ctx, admin, rec, id); err != nil {
@@ -74,7 +74,7 @@ func (s *Server) UndoRewrite(ctx context.Context, repo gitserver.RepoID, id, act
 // fails here the job does again.
 func (s *Server) afterMove(ctx context.Context, admin store.RewriteAdmin, rec store.Repo, repo gitserver.RepoID, id string) (gitserver.Rewrite, error) {
 	after := context.WithoutCancel(ctx)
-	if err := s.finishRewrite(after, repo, id); err != nil {
+	if err := s.finishRewrite(after, repo, id, rewritePushInline); err != nil {
 		log.WarnContext(ctx, "rewrite: a step is left for the job", "repo", repo.String(), "rewrite", id, "err", err)
 	}
 	s.reportSize(after, repo, rec.Bare)

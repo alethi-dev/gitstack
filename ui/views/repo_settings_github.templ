@@ -56,6 +56,9 @@ type RepoSettingsGitHubRemoval struct {
 	PullRequestReviews []RepoSettingsReviewLink
 	// GitHubOnlyChecks are the required checks only GitHub reports.
 	GitHubOnlyChecks []string
+	// Rewritten: GitHub refuses the repo's rewritten history, so nothing
+	// blocks the removal.
+	Rewritten bool
 	// PolicyURL opens .gitstack/policy.toml on the base branch.
 	PolicyURL string
 	// Error is the last attempt's refusal, "" for none.
@@ -70,7 +73,7 @@ type RepoSettingsReviewLink struct {
 
 // Blocked reports whether removal is refused for now.
 func (r *RepoSettingsGitHubRemoval) Blocked() bool {
-	return len(r.ManagedBranches) > 0 || len(r.PullRequestReviews) > 0
+	return !r.Rewritten && (len(r.ManagedBranches) > 0 || len(r.PullRequestReviews) > 0)
 }
 
 // RepoSettingsGitHubMirror is the GitHub section of a repo with no working
@@ -211,7 +214,7 @@ templ repoGitHubRemoval(repo string, m *RepoSettingsGitHubRemoval) {
 			<div class="flex min-w-0 flex-1 flex-col gap-1.5 text-[13px] leading-[1.5]">
 				<span class="text-console-ink-95">Remove the GitHub mirror</span>
 				<span class="text-console-ink-65">GitStack stops pushing to { repo } and stops importing its pull requests and issues. Nothing on GitHub changes, and the repository can mirror again later.</span>
-				if m.Blocked() {
+				if len(m.ManagedBranches) > 0 || len(m.PullRequestReviews) > 0 {
 					<ul class="m-0 flex list-none flex-col gap-1.5 p-0" data-github-removal-blockers>
 						if len(m.ManagedBranches) > 0 {
 							<li class="flex items-start gap-2 text-console-ink-80" data-github-removal-blocker="managed">
@@ -223,7 +226,11 @@ templ repoGitHubRemoval(repo string, m *RepoSettingsGitHubRemoval) {
 									for i, b := range m.ManagedBranches {
 										<span class="font-console-mono text-console-ink-95" data-github-removal-branch>{ b }</span>{ listSep(i, len(m.ManagedBranches)) }
 									}
-									Remove { plural(len(m.ManagedBranches), "it", "them") } from <span class="font-console-mono text-console-ink-95">github_managed</span> in <a href={ templ.URL(m.PolicyURL) } class="font-console-mono text-console-blue no-underline hover:underline">.gitstack/policy.toml</a> first.
+									if m.Rewritten {
+										{ plural(len(m.ManagedBranches), "It stops", "They stop") } following GitHub.
+									} else {
+										Remove { plural(len(m.ManagedBranches), "it", "them") } from <span class="font-console-mono text-console-ink-95">github_managed</span> in <a href={ templ.URL(m.PolicyURL) } class="font-console-mono text-console-blue no-underline hover:underline">.gitstack/policy.toml</a> first.
+									}
 								</span>
 							</li>
 						}
@@ -237,7 +244,11 @@ templ repoGitHubRemoval(repo string, m *RepoSettingsGitHubRemoval) {
 									for i, r := range m.PullRequestReviews {
 										<a href={ templ.URL(r.URL) } class="font-console-mono text-console-blue no-underline hover:underline" data-github-removal-review>{ r.ID }</a>{ listSep(i, len(m.PullRequestReviews)) }
 									}
-									Merge or close each on GitHub, or abandon it, first.
+									if m.Rewritten {
+										{ plural(len(m.PullRequestReviews), "It stops", "They stop") } following GitHub.
+									} else {
+										Merge or close each on GitHub, or abandon it, first.
+									}
 								</span>
 							</li>
 						}

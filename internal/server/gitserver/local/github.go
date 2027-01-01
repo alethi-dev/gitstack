@@ -120,6 +120,9 @@ func (s *Server) Pull(ctx context.Context, req gitserver.PullBranchesRequest) (_
 	if err := landing.ReconcilePending(ctx, h, bare); err != nil {
 		log.WarnContext(ctx, "github pull: pending land not reconciled", "repo", req.Repo.String(), "err", err)
 	}
+	if err := s.refuseGitHub(ctx, req.Repo); err != nil {
+		return nil, err
+	}
 	remote, err := s.remote(ctx, req.Repo)
 	if err != nil {
 		return nil, &gitserver.StepError{Step: "remote_url", Err: err}
@@ -260,6 +263,9 @@ func (s *Server) PullTags(ctx context.Context, req gitserver.PullTagsRequest) (_
 	}
 	defer endWrite(ctx, wl, &err)
 	ctx, bare = wl.Context(ctx), wl.Dir()
+	if err := s.refuseGitHub(ctx, req.Repo); err != nil {
+		return nil, err
+	}
 	remote, err := s.remote(ctx, req.Repo)
 	if err != nil {
 		return nil, &gitserver.StepError{Step: "remote_url", Err: err}
@@ -371,6 +377,9 @@ func (s *Server) PruneMerged(ctx context.Context, req gitserver.PruneRequest) (_
 			}
 		}
 		return false
+	}
+	if err := s.refuseGitHub(ctx, req.Repo); err != nil {
+		return gitserver.PruneResult{}, err
 	}
 	remote, err := s.remote(ctx, req.Repo)
 	if err != nil {
@@ -559,6 +568,11 @@ func (s *Server) forgeCopyBehind(ctx context.Context, req gitserver.FollowBranch
 	before := req.DeletedSHA
 	if gitcmd.Command(ctx, gitcmd.Options{GitDir: bare}, "cat-file", "-e", before+"^{commit}").Run() != nil {
 		if !req.AllowFetch {
+			return gitserver.BranchDeleteKeptUnverified, nil
+		}
+		if step, err := s.heldByGitHub(ctx, req.Repo); err != nil {
+			return "", err
+		} else if step != nil {
 			return gitserver.BranchDeleteKeptUnverified, nil
 		}
 		remote, err := s.remote(ctx, req.Repo)

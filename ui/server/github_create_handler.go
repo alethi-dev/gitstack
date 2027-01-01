@@ -426,9 +426,13 @@ type GitHubMirrorRemoval struct {
 	// GitHubOnlyChecks are the policy's required checks no other CI
 	// integration of the repo reports.
 	GitHubOnlyChecks []string
+	// Rewritten: the repo's history was rewritten and GitHub refuses it so
+	// far, which holds every land. Removing the mirror is the way out, so
+	// nothing blocks it.
+	Rewritten bool
 }
 
 // Blocked reports whether something refuses the removal.
 func (r GitHubMirrorRemoval) Blocked() bool {
-	return len(r.ManagedBranches) > 0 || len(r.PullRequestReviews) > 0
+	return !r.Rewritten && (len(r.ManagedBranches) > 0 || len(r.PullRequestReviews) > 0)
 }

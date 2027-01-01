@@ -37,6 +37,7 @@ func removalView(rec *registry.Repo, m GitHubMirrorRemoval) *views.RepoSettingsG
 		Action:           repoGitHubRemoveAction(rec.Namespace, rec.Name),
 		ManagedBranches:  m.ManagedBranches,
 		GitHubOnlyChecks: m.GitHubOnlyChecks,
+		Rewritten:        m.Rewritten,
 		PolicyURL:        "/" + url.PathEscape(rec.Namespace) + "/" + url.PathEscape(rec.Name) + "/blob/" + url.PathEscape(rec.BaseBranch()) + "/.gitstack/policy.toml",
 	}
 	for _, id := range m.PullRequestReviews {

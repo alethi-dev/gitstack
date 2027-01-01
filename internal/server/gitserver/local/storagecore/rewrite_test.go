@@ -29,6 +29,10 @@ type noApp struct{}
 
 func (noApp) CommitRewrite(context.Context, refstore.Tx, gitserver.AppliedRewrite) error { return nil }
 func (noApp) UpdateRewritten(context.Context, gitserver.RewrittenRepo) error             { return nil }
+func (noApp) MirrorRules(context.Context, gitserver.RepoID, []string) (string, map[string]string, error) {
+	return "", nil, nil
+}
+func (noApp) PushMirror(context.Context, gitserver.RepoID, []gitserver.MirrorMove) error { return nil }
 
 // rewriteLeak replaces the leaked text in every commit of repo, as its
 // owner would.

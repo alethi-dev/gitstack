@@ -139,6 +139,18 @@ func TestPolicyStarLandedChecksSurfaces(t *testing.T) {
 		t.Errorf("mirror removal under a script: %+v %v; want build and e2e (buildkite:ci is Buildkite's)", m, err)
 	}
 
+	// A GitHub that refuses a rewritten history holds every land, so nothing
+	// blocks the removal, and what depends on the link is still named.
+	s.settings = fakeConfig{files: gitserver.ConfigFiles{reviewpolicy.PolicyPath: []byte("[mirror]\ngithub_managed = [\"deploy\"]\n")}}
+	if m, err := s.GitHubMirrorRemoval(ctx, rec); err != nil || !m.Blocked() {
+		t.Errorf("a managed branch: %+v %v; want it blocked", m, err)
+	}
+	s.rewrites = &fakeRewrites{}
+	if m, err := s.GitHubMirrorRemoval(ctx, rec); err != nil || m.Blocked() || !m.Rewritten || !slices.Equal(m.ManagedBranches, []string{"deploy"}) {
+		t.Errorf("with a rewrite GitHub refuses: %+v %v; want it open", m, err)
+	}
+	s.rewrites = nil
+
 	s.settings = fakeConfig{files: toml}
 	if p, err := s.commitChecksPolicy(ctx, rec, "c2"); err != nil || p.Enabled || len(p.Required) != 0 {
 		t.Errorf("commit without a policy.star: %+v %v; want no required checks", p, err)

@@ -34,6 +34,15 @@ func TestRepoGitHubRemoval(t *testing.T) {
 	doc.One(`button[data-github-removal-open][disabled]`)
 	doc.AssertNone(`[data-github-removal-confirm]`)
 
+	// While GitHub refuses a rewritten history they block nothing, and are
+	// still named.
+	doc = render(&RepoSettingsGitHubRemoval{Action: "/x", Rewritten: true, ManagedBranches: []string{"deploy"}, PullRequestReviews: []RepoSettingsReviewLink{{ID: "R4", URL: "/r"}}})
+	if got := doc.One(`[data-github-removal-blockers]`).Text(); strings.Count(got, "It stops following GitHub.") != 2 || strings.Contains(got, "first") {
+		t.Errorf("with a rewrite: %q", got)
+	}
+	doc.AssertNone(`button[data-github-removal-open][disabled]`)
+	doc.One(`[data-github-removal-confirm][hidden]`)
+
 	// Nothing blocks: the confirm names the GitHub-only checks.
 	doc = render(&RepoSettingsGitHubRemoval{Action: "/acme/api/settings/github/remove", GitHubOnlyChecks: []string{"build", "github:lint"}})
 	doc.AssertNone(`[data-github-removal-blockers]`, `button[data-github-removal-open][disabled]`)

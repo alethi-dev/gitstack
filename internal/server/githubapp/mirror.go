@@ -151,6 +151,7 @@ type mirrorQueue struct {
 	// inflight is the ref drain is pushing right now ("" when idle). It has
 	// left pending, so RecordInSync checks it too.
 	inflight string
+	current  *queuedPush // inflight's push, nil when idle
 	// outcomes counts recorded push outcomes per ref, success or failure.
 	// RecordInSync compares it against a mark taken before its caller read
 	// GitHub, so an outcome recorded in between (which may have moved
@@ -294,6 +295,7 @@ type queuedPush struct {
 	update  RefUpdate
 	outcome PushOutcome // written before done is closed
 	done    chan struct{}
+	refused error // why the last attempt failed, while there are more; under the queue's mu
 }
 
 // Depth reports the total number of queued-but-not-yet-pushed mirror updates
@@ -647,6 +649,87 @@ func (m *Mirror) RunResync(ctx context.Context, rec registry.Repo, plan ResyncPl
 	return lastErr
 }
 
+// PushMoves queues moves for rec's GitHub mirror, each on its own lease,
+// and waits for them: how a history rewrite reaches GitHub. Unlike a land's
+// or a push's updates, they include the branches GitHub manages and may move
+// a tag, since the repo's owner asked for every ref to change. A push of the
+// ref that was already queued is waited for instead, and counts when it was
+// of the same commit. The error is what GitHub said to a ref it refused, the
+// last attempt's when ctx ends before the queue is done trying, or ctx's; the
+// queue goes on with what is left.
+func (m *Mirror) PushMoves(ctx context.Context, rec registry.Repo, moves []gitserver.MirrorMove) error {
+	if m == nil || m.Git == nil {
+		return ErrDisabled
+	}
+	q := m.queue(ctx, rec)
+	var tickets []*PushTicket
+	left := ""
+	for _, mv := range moves {
+		u := RefUpdate{Old: mv.Lease, New: mv.New, Ref: "refs/heads/" + mv.Branch, Expect: mv.Lease}
+		if mv.Tag != "" {
+			u.Ref = "refs/tags/" + mv.Tag
+		}
+		if u.Expect == "" || u.New == "" || IsPRRef(u.Ref) {
+			return fmt.Errorf("github mirror: %s: a rewrite only moves a ref from a tip it read", u.Ref)
+		}
+		t, _ := q.addOrJoin(rec, u)
+		tickets = append(tickets, t)
+	}
+	var refused []error
+	refuse := func(ref string, err error) {
+		refused = append(refused, fmt.Errorf("%s: %w", strings.TrimPrefix(strings.TrimPrefix(ref, "refs/heads/"), "refs/"), saidByGitHub(err)))
+	}
+	for i, t := range tickets {
+		out, done := t.Wait(ctx)
+		switch {
+		case !done:
+			q.mu.Lock()
+			why := t.p.refused
+			q.mu.Unlock()
+			if why == nil {
+				return ctx.Err()
+			}
+			refuse(t.Ref, why)
+		case out.Err != nil:
+			refuse(out.Ref, out.Err)
+		case out.SHA != moves[i].New:
+			left = out.Ref
+		}
+	}
+	switch {
+	case len(refused) > 1:
+		return fmt.Errorf("%w (and %d more)", refused[0], len(refused)-1)
+	case len(refused) == 1:
+		return refused[0]
+	case left != "":
+		return fmt.Errorf("%s: another push to it went first", left)
+	}
+	return nil
+}
+
+// saidByGitHub is err with only GitHub's own words in its text, when git's
+// output has any.
+func saidByGitHub(err error) error {
+	var said []string
+	for line := range strings.Lines(err.Error()) {
+		if _, words, ok := strings.Cut(line, "remote: "); ok && strings.TrimSpace(words) != "" {
+			said = append(said, strings.TrimSpace(words))
+		}
+	}
+	if len(said) == 0 {
+		return err
+	}
+	return &githubSaid{words: strings.Join(said, " "), err: err}
+}
+
+type githubSaid struct {
+	words string
+	err   error
+}
+
+func (e *githubSaid) Error() string { return "GitHub says: " + e.words }
+func (e *githubSaid) Unwrap() error { return e.err }
+
 // OutcomeMark is the per-ref push outcome count for rec, to take before
 // reading GitHub for a later RecordInSync: refs with an outcome recorded
 // since are skipped there.
@@ -904,20 +987,29 @@ func (q *mirrorQueue) add(rec registry.Repo, u RefUpdate) *PushTicket {
 // addUnlessPending appends the update only when the ref has no pending queue
 // entry, returning nil otherwise. RetryFailing's coalesce-free variant of add.
 func (q *mirrorQueue) addUnlessPending(rec registry.Repo, u RefUpdate) *PushTicket {
+	if t, added := q.addOrJoin(rec, u); added {
+		return t
+	}
+	return nil
+}
+
+// addOrJoin is addUnlessPending with the ticket of the push that is pending
+// or running for the ref when there is one, which may be of another commit.
+func (q *mirrorQueue) addOrJoin(rec registry.Repo, u RefUpdate) (t *PushTicket, added bool) {
 	st := q.m.pendingStore()
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.inflight == u.Ref {
+	if q.current != nil && q.inflight == u.Ref {
 		// The running push records a fresh outcome for the ref; an update
 		// planned from state it is changing would race it.
-		return nil
+		return &PushTicket{Ref: u.Ref, p: q.current}, false
 	}
 	for _, p := range q.pending {
 		if p.update.Ref == u.Ref {
-			return nil
+			return &PushTicket{Ref: u.Ref, p: p}, false
 		}
 	}
-	return q.appendLocked(st, rec, u)
+	return q.appendLocked(st, rec, u), true
 }
 
 // appendLocked appends a fresh queue entry, marks it pending in st, and
@@ -996,14 +1088,14 @@ func (q *mirrorQueue) drain() {
 		}
 		p := q.pending[0]
 		q.pending = q.pending[1:]
-		q.inflight = p.update.Ref
+		q.inflight, q.current = p.update.Ref, p
 		// Under q.mu, so no coalesce can retarget the marker in between.
 		q.markPushing(st, p.rec, p.update)
 		q.mu.Unlock()
 
 		err := q.m.pushOne(q, p)
 		q.mu.Lock()
-		q.inflight = ""
+		q.inflight, q.current = "", nil
 		q.mu.Unlock()
 		p.outcome = PushOutcome{Ref: p.update.Ref, SHA: p.update.New, Err: err}
 		close(p.done)
@@ -1035,6 +1127,9 @@ func (m *Mirror) pushOne(q *mirrorQueue, p *queuedPush) error {
 		log.InfoContext(context.Background(), "github mirror push retrying",
 			"repo", p.rec.QualifiedName(), "ref", p.update.Ref,
 			"attempt", attempt+1, "err", err)
+		q.mu.Lock()
+		p.refused = err
+		q.mu.Unlock()
 		time.Sleep(delays[attempt])
 	}
 	m.recordOutcome(context.Background(), q, p, err)

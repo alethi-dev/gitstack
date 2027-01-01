@@ -26,9 +26,16 @@ type Rewrites interface {
 	ApplyRewrite(ctx context.Context, req ApplyRewriteRequest) (Rewrite, error)
 	// CancelRewrite drops a rewrite that waits to be applied.
 	CancelRewrite(ctx context.Context, repo RepoID, id string) error
+	// ResumeRewrite tries the steps left of an applied rewrite now, which
+	// the server otherwise does every so often. A step that fails again is
+	// in the result, not an error.
+	ResumeRewrite(ctx context.Context, repo RepoID, id string) (Rewrite, error)
 	// ListRewrites lists the repo's rewrites, newest first.
 	ListRewrites(ctx context.Context, repo RepoID) ([]Rewrite, error)
 
+	// GitHubOpen reports whether GitHub still lacks the repo's rewritten
+	// history: nothing is fetched from it, and nothing lands.
+	GitHubOpen(ctx context.Context, repo RepoID) (bool, error)
 	// AnyRewritten reports whether any repo of the server is on a rewritten
 	// history. A build from before rewrites cannot find those repos.
 	AnyRewritten(ctx context.Context) (bool, error)
@@ -114,15 +121,18 @@ type Rewrite struct {
 const (
 	RewriteStepMarker = "marker" // mark the old store in the bucket
 	RewriteStepApp    = "app"    // the app's own tables
+	RewriteStepGitHub = "github" // give the GitHub mirror the new history
 	RewriteStepFiles  = "files"  // let the old files be deleted
 )
 
 // RewriteStepOrder is every step, in order.
-var RewriteStepOrder = []string{RewriteStepMarker, RewriteStepApp, RewriteStepFiles}
+var RewriteStepOrder = []string{RewriteStepMarker, RewriteStepApp, RewriteStepGitHub, RewriteStepFiles}
 
 // RewriteStepsSkippable are the steps SkipRewriteStep takes. Without the
 // app's step some pages show old ids, which lead on to the new ones.
-var RewriteStepsSkippable = []string{RewriteStepApp}
+// Without GitHub's, the mirror keeps the old history on the branches and
+// tags that were not pushed, and GitStack goes back to following it.
+var RewriteStepsSkippable = []string{RewriteStepApp, RewriteStepGitHub}
 
 // RewriteStep is how one step stands. It is finished once DoneAt is set.
 type RewriteStep struct {
@@ -130,6 +140,7 @@ type RewriteStep struct {
 	SkippedBy string    `json:"skipped_by,omitempty"`
 	Error     string    `json:"error,omitempty"`
 	Tries     int       `json:"tries,omitempty"`
+	TriedAt   time.Time `json:"tried_at,omitzero"`
 }
 
 // Finished reports whether nothing is left of the step.
@@ -153,6 +164,10 @@ const (
 	RewriteBusy            = "rewrite_busy"
 	RewriteFilesGone       = "rewrite_files_gone"
 	RewriteStepRequired    = "rewrite_step_required"
+
+	// RewriteGitHubOpen is the code of the Refusal of a fetch from GitHub,
+	// and of a land, while a rewrite's GitHub step is open.
+	RewriteGitHubOpen = "rewrite_github_open"
 )
 
 // RewriteRefusal is a rewrite the server does not take. Items names what it
@@ -200,6 +215,27 @@ type RewriteReport struct {
 	// as they are; CommentCount counts them all.
 	Comments     []RewrittenFileComment `json:"comments,omitempty"`
 	CommentCount int                    `json:"comment_count"`
+	// GitHub is what happens on the mirror, nil for a repo with none.
+	GitHub *RewriteGitHub `json:"github,omitempty"`
+}
+
+// RewriteGitHub is a rewrite's part on the repo's GitHub mirror.
+type RewriteGitHub struct {
+	Repo string `json:"repo"` // owner/name
+	// Branches and Tags are force-pushed there: GitHub has each at a commit
+	// the rewrite replaces.
+	Branches []string `json:"branches,omitempty"`
+	Tags     []string `json:"tags,omitempty"`
+	// Ahead are the branches with commits GitStack does not have. Nothing
+	// overwrites them, and the step waits until a person settles them.
+	Ahead []string `json:"ahead,omitempty"`
+	// Unknown are other branches and tags at something GitStack does not
+	// have: it cannot tell whether they hold what is being removed.
+	Unknown []string `json:"unknown,omitempty"`
+	// Rules are, by branch, GitHub's rules that refuse the push.
+	Rules map[string]string `json:"rules,omitempty"`
+	// Error says what could not be read there.
+	Error string `json:"error,omitempty"`
 }
 
 // RewrittenFile is one path of a RewriteReport.

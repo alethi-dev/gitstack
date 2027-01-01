@@ -28,6 +28,10 @@ func (f *fakeRewrites) answer(call ...string) (gitserver.Rewrite, error) {
 
 func (f *fakeRewrites) AnyRewritten(context.Context) (bool, error) { return true, f.err }
 
+func (f *fakeRewrites) GitHubOpen(context.Context, gitserver.RepoID) (bool, error) {
+	return true, f.err
+}
+
 func (f *fakeRewrites) ListRewrites(_ context.Context, repo gitserver.RepoID) ([]gitserver.Rewrite, error) {
 	rw, err := f.answer("list", repo.String())
 	return []gitserver.Rewrite{rw}, err

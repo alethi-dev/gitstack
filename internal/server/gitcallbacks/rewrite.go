@@ -9,14 +9,57 @@ import (
 	"time"
 
 	"github.com/alethi-dev/gitstack/internal/server/db"
+	"github.com/alethi-dev/gitstack/internal/server/githubapp"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
+	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
 	"github.com/alethi-dev/gitstack/internal/storage/refstore"
 	"github.com/alethi-dev/gitstack/internal/ulid"
 )
 
 // Rewriter is the app's part of a history rewrite, on the app database,
 // which is the one the storage core keeps refs in (local.Rewriter).
-type Rewriter struct{ DB *sql.DB }
+type Rewriter struct {
+	DB       *sql.DB
+	Repos    registry.Store
+	Provider githubapp.Provider
+	Mirror   *githubapp.Mirror
+}
+
+// MirrorRules implements local.Rewriter. A repo whose mirror is turned off
+// pushes to none.
+func (r Rewriter) MirrorRules(ctx context.Context, repo gitserver.RepoID, branches []string) (string, map[string]string, error) {
+	rec, ok := registry.Resolve(ctx, r.Repos, repo)
+	if !ok || rec == nil {
+		return "", nil, gitserver.ErrRepoNotFound
+	}
+	if !rec.GitHubLink.Configured() || !rec.GitHubLink.MirrorEnabled {
+		return "", nil, nil
+	}
+	name := rec.GitHubLink.Owner + "/" + rec.GitHubLink.Repo
+	if r.Provider == nil {
+		return name, nil, nil
+	}
+	rules := map[string]string{}
+	for _, branch := range branches {
+		p, err := r.Provider.BranchProtection(ctx, rec.GitHubLink, branch)
+		if err != nil {
+			return name, rules, err
+		}
+		if why := p.RefusesRewrite(); why != "" {
+			rules[branch] = why
+		}
+	}
+	return name, rules, nil
+}
+
+// PushMirror implements local.Rewriter.
+func (r Rewriter) PushMirror(ctx context.Context, repo gitserver.RepoID, moves []gitserver.MirrorMove) error {
+	rec, ok := registry.Resolve(ctx, r.Repos, repo)
+	if !ok || rec == nil {
+		return gitserver.ErrRepoNotFound
+	}
+	return r.Mirror.PushMoves(ctx, *rec, moves)
+}
 
 // CommitRewrite implements local.Rewriter: the audit log's record of it.
 func (Rewriter) CommitRewrite(ctx context.Context, tx refstore.Tx, rw gitserver.AppliedRewrite) error {

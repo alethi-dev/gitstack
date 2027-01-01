@@ -227,6 +227,9 @@ func validatePRSHAs(r prRepo, pr gitserver.PullRequestFacts) error {
 // downstream tree(base) error still surfaces — so this never regresses a PR that
 // materialized before.
 func (p *PullRequests) fetchHeadAndBase(ctx context.Context, r prRepo, branch string, pr gitserver.PullRequestFacts) (string, error) {
+	if err := p.srv.refuseGitHub(ctx, r.id); err != nil {
+		return "", fmt.Errorf("materialize: fetch pr head: %w", err)
+	}
 	// Both fetches below write objects into the bare repo just like a push
 	// does, so they must pass the same admission checks (size cap, disk
 	// headroom) as the rest of the inbound fetch paths. Those checks are the
