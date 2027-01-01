@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/lane"
 	"github.com/alethi-dev/gitstack/internal/gs/render"
 	"github.com/alethi-dev/gitstack/internal/gs/repostate"
@@ -563,7 +564,8 @@ func abandonResetLocalBranch(ctx context.Context, wd, branch, oldTip, newTip str
 	if err != nil || len(strings.TrimSpace(string(st))) > 0 {
 		return false
 	}
-	return exec.CommandContext(ctx, "git", "-C", wd, "reset", "--hard", "--end-of-options", newTip).Run() == nil
+	id, err := gitexec.CommitID(ctx, wd, newTip)
+	return err == nil && exec.CommandContext(ctx, "git", "-C", wd, "reset", "--hard", id).Run() == nil
 }
 
 func runRebase(ctx context.Context, c *client, opts Options) error {

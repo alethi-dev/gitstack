@@ -2,9 +2,11 @@ package gitexec
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -64,5 +66,43 @@ func TestRefExists(t *testing.T) {
 	}
 	if RefExists(t.Context(), wd, "refs/heads/nope") {
 		t.Error("refs/heads/nope should not exist")
+	}
+}
+
+func TestCommitID(t *testing.T) {
+	wd := newClone(t)
+	want := gittest.Git(t, wd, "rev-parse", "HEAD")
+	for _, rev := range []string{"HEAD", "main", "refs/heads/main", want} {
+		if got, err := CommitID(t.Context(), wd, rev); err != nil || got != want {
+			t.Errorf("%s = %q, %v; want %s", rev, got, err, want)
+		}
+	}
+	for _, rev := range []string{"none", "--all", ""} {
+		if got, err := CommitID(t.Context(), wd, rev); err == nil {
+			t.Errorf("%q = %q, want an error", rev, got)
+		}
+	}
+}
+
+// Tests run on a git that takes what an older one refuses, so this reads the
+// source instead (CommitID).
+func TestNoEndOfOptionsForResetAndCheckout(t *testing.T) {
+	refused := regexp.MustCompile(`"(reset|checkout|switch)",.*"--end-of-options"`)
+	for _, root := range []string{"..", "../../../cmd/gs"} {
+		if err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			body, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			if line := refused.Find(body); line != nil {
+				t.Errorf("%s: an older git, such as 2.39, refuses %s; pass it a CommitID", path, line)
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

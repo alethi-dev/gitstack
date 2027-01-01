@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/gsstate"
 	"github.com/alethi-dev/gitstack/internal/gs/repostate"
 	"github.com/alethi-dev/gitstack/internal/gs/stackbase"
@@ -168,9 +169,16 @@ func (p *detachedPosition) restore(ctx context.Context, workdir string) string {
 			target = sha
 		}
 	}
-	if out, err := exec.CommandContext(ctx, "git", "-C", workdir, "checkout", "-q", "--detach", "--end-of-options", target).CombinedOutput(); err != nil {
+	id, err := gitexec.CommitID(ctx, workdir, target)
+	why := ""
+	if err != nil {
+		why = err.Error()
+	} else if out, cerr := exec.CommandContext(ctx, "git", "-C", workdir, "checkout", "-q", "--detach", id).CombinedOutput(); cerr != nil {
+		err, why = cerr, strings.TrimSpace(string(out))
+	}
+	if err != nil {
 		_ = manifest.ClearLastBranch(workdir)
-		return fmt.Sprintf("staying on %s; could not return to %s: %s\n", p.branch, p.label(), strings.TrimSpace(string(out)))
+		return fmt.Sprintf("staying on %s; could not return to %s: %s\n", p.branch, p.label(), why)
 	}
 	if target == p.head {
 		return ""

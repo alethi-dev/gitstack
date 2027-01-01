@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/alethi-dev/gitstack/internal/gs/gitexec"
 	"github.com/alethi-dev/gitstack/internal/gs/rangeparse"
 	"github.com/alethi-dev/gitstack/internal/manifest"
 )
@@ -106,7 +107,11 @@ func detachAt(ctx context.Context, workdir, target string) error {
 			return fmt.Errorf("save last-branch: %w", err)
 		}
 	}
-	cmd := exec.CommandContext(ctx, "git", "-C", workdir, "checkout", "--detach", "--end-of-options", target)
+	id, err := gitexec.CommitID(ctx, workdir, target)
+	if err != nil {
+		return fmt.Errorf("checkout %s: %w", target, err)
+	}
+	cmd := exec.CommandContext(ctx, "git", "-C", workdir, "checkout", "--detach", id)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("checkout %s: %w\n%s", target, err, out)
 	}

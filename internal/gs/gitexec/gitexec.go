@@ -53,3 +53,10 @@ func RunNoHooks(ctx context.Context, wd string, args ...string) error {
 func RefExists(ctx context.Context, wd, ref string) bool {
 	return exec.CommandContext(ctx, "git", "-C", wd, "rev-parse", "--verify", "--quiet", ref+"^{commit}").Run() == nil
 }
+
+// CommitID is the full id of the commit rev names. git reset and git
+// checkout take it in place of --end-of-options, which they refuse in an
+// older git, such as Debian 12's 2.39: an id is never read as an option.
+func CommitID(ctx context.Context, wd, rev string) (string, error) {
+	return Output(ctx, wd, "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}")
+}

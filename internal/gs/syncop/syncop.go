@@ -1519,7 +1519,11 @@ func gitFetchRef(ctx context.Context, workdir, ref string) error {
 // resetHard moves the checked-out branch (HEAD + refs/heads/<branch>) and the
 // working tree to the given commit.
 func resetHard(ctx context.Context, workdir, sha string) error {
-	return exec.CommandContext(ctx, "git", "-C", workdir, "reset", "--hard", "--end-of-options", sha).Run()
+	id, err := gitexec.CommitID(ctx, workdir, sha)
+	if err != nil {
+		return err
+	}
+	return exec.CommandContext(ctx, "git", "-C", workdir, "reset", "--hard", id).Run()
 }
 
 // currentBranch is manifest.CurrentBranch with sync's wording for
