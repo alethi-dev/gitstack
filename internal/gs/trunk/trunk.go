@@ -112,20 +112,25 @@ func revChangesLanded(ctx context.Context, wd, branchRef, baseRef string) bool {
 // forkRefs when that is closer (a descendant). forkRefs name the other remote
 // branches a stack may still sit on: a stack retargeted from main to a
 // release branch keeps main's newer commits below its own until it is
-// rebased, and those commits are not the stack's.
+// rebased, and those commits are not the stack's. A history rewritten from
+// its first commit shares none with branch, which then forks from one of
+// forkRefs.
 func ForkPoint(ctx context.Context, wd, branch, baseRef string, forkRefs ...string) (string, error) {
-	fork, err := gitexec.Output(ctx, wd, "merge-base", "--end-of-options", branch, baseRef)
-	if err != nil {
-		return "", fmt.Errorf("merge-base %s %s: %w", branch, baseRef, err)
+	fork, baseErr := gitexec.Output(ctx, wd, "merge-base", "--end-of-options", branch, baseRef)
+	if baseErr != nil {
+		fork = ""
 	}
 	for _, ref := range forkRefs {
 		f, err := gitexec.Output(ctx, wd, "merge-base", "--end-of-options", branch, ref)
 		if err != nil || f == fork {
 			continue
 		}
-		if isAncestor(ctx, wd, fork, f) {
+		if fork == "" || isAncestor(ctx, wd, fork, f) {
 			fork = f
 		}
+	}
+	if fork == "" {
+		return "", fmt.Errorf("merge-base %s %s: %w", branch, baseRef, baseErr)
 	}
 	return fork, nil
 }
@@ -150,7 +155,7 @@ func CommitChangesLanded(ctx context.Context, wd, rev, baseRef string, forkRefs 
 	branchRef := rev
 	mergeBase, err := gitexec.Output(ctx, wd, "merge-base", "--end-of-options", branchRef, baseRef)
 	if err != nil {
-		return revChangesLanded(ctx, wd, branchRef, baseRef)
+		mergeBase = "" // no shared history: only a forkRef can say where the branch starts
 	}
 	fork, err := ForkPoint(ctx, wd, branchRef, baseRef, forkRefs...)
 	if err != nil || fork == mergeBase {

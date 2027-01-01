@@ -106,6 +106,8 @@ func testRewriteHistory(t *testing.T, rewrite func(t *testing.T, dir, word strin
 	mustGS(t, clone, "submit", "R1")
 	landed := strings.Fields(mustGitIn(t, clone, "ls-remote", "origin", "refs/heads/main"))[0]
 	mustGitIn(t, clone, "fetch", "-q", "origin")
+	partial := filepath.Join(t.TempDir(), "partial")
+	mustGS(t, "", "clone", "--partial", repo, partial)
 	mustGitIn(t, clone, "checkout", "-q", "-b", "open", "origin/main")
 	commitNewFile(t, clone, "open.md", "open\n", "open")
 	mustGS(t, clone, "push")
@@ -205,7 +207,39 @@ func testRewriteHistory(t *testing.T, rewrite func(t *testing.T, dir, word strin
 	mustGS(t, fresh, "submit", "R3")
 	mustGitIn(t, clone, "checkout", "-q", "-b", "stale", landed)
 	commitNewFile(t, clone, "stale.md", "stale\n", "stale")
-	if out, err := exec.Command("git", "-C", clone, "push", "origin", "stale").CombinedOutput(); err == nil || !strings.Contains(string(out), "removed") {
+	if out, err := exec.Command("git", "-C", clone, "push", "origin", "stale").CombinedOutput(); err == nil || !strings.Contains(string(out), "gs-history-rewritten") || !strings.Contains(string(out), "next: gs sync") {
 		t.Errorf("a push from the old history: %v\n%s", err, out)
+	}
+
+	// gs sync moves the old clone over, a branch at a time.
+	if out := mustGS(t, clone, "sync"); !strings.Contains(out, "moved stale to the new history") {
+		t.Errorf("sync of a branch:\n%s", out)
+	}
+	if log := mustGitIn(t, clone, "log", "-p", "HEAD"); strings.Contains(log, word) || !strings.Contains(log, "stale.md") {
+		t.Errorf("the branch after the sync:\n%s", log)
+	}
+	mustGS(t, clone, "push")
+	mustGitIn(t, clone, "checkout", "-q", "-B", "main", landed)
+	mustGS(t, clone, "sync")
+	if got, want := revParse(t, clone, "HEAD"), strings.Fields(mustGitIn(t, clone, "ls-remote", "origin", "refs/heads/main"))[0]; got != want {
+		t.Errorf("main after the sync = %s, want %s", got, want)
+	}
+	// So does a clone that has not downloaded every file version, with a
+	// commit of its own.
+	mustGitIn(t, partial, "config", "user.email", "alice@gitstack.test")
+	mustGitIn(t, partial, "config", "user.name", "alice")
+	mustGitIn(t, partial, "checkout", "-q", "-b", "partial")
+	commitNewFile(t, partial, "partial.md", "partial\n", "partial")
+	mustGS(t, partial, "sync")
+	if body, _ := os.ReadFile(filepath.Join(partial, "partners.md")); len(body) == 0 || strings.Contains(string(body), word) {
+		t.Errorf("a partial clone after the sync has %q", body)
+	}
+	mustGS(t, partial, "push")
+	// The branch whose review landed before the rewrite is done with.
+	mustGitIn(t, clone, "checkout", "-q", "feat")
+	mustGS(t, clone, "sync")
+	mustGS(t, clone, "cleanup")
+	if refExists(clone, "refs/heads/feat") {
+		t.Error("cleanup kept the landed branch")
 	}
 }

@@ -449,6 +449,9 @@ func (s *Server) AnyRewritten(ctx context.Context) (bool, error) {
 
 // RewrittenCommits implements gitserver.Rewrites.
 func (s *Server) RewrittenCommits(ctx context.Context, repo gitserver.RepoID, shas []string) (map[string]string, error) {
+	if !repolock.Moved(repolock.Repo{ID: repo.ID}) {
+		return nil, nil
+	}
 	ctx, endSpan := tracing.Start(ctx, "gitserver.RewrittenCommits")
 	defer endSpan()
 	p, err := s.path(repo)

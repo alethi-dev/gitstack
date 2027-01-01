@@ -59,6 +59,9 @@ func (s *Server) handleBranchesManifestGet(w http.ResponseWriter, r *http.Reques
 	// (aggregate/get.go), which is the pattern to copy if this endpoint ever
 	// needs it.
 	wantSignals := r.URL.Query().Get("signals") == "1"
+	if s.refuseOldSync(w, r, repoRec) {
+		return
+	}
 	bm, err := s.reviews.BranchManifest(r.Context(), gitserver.BranchManifestRequest{
 		Repo:          repoID(repoRec),
 		Branch:        branch,

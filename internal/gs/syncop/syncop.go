@@ -102,6 +102,9 @@ type Opts struct {
 	// abandon abandons a review on the server; Run binds it. nil leaves
 	// a dropped carve open and names it instead (see retireDroppedCarves).
 	abandon func(ctx context.Context, reviewID, reason string) error
+	// replaced asks the server which commits a history rewrite replaced;
+	// Run binds it. nil asks nothing.
+	replaced replacedFunc
 }
 
 // Run is the package entrypoint wired up by cmd/gs. It reconciles the local
@@ -130,6 +133,7 @@ func Run(ctx context.Context, cfg *config.Config, repo, workdir string, w io.Wri
 	opts.abandon = func(ctx context.Context, reviewID, reason string) error {
 		return client.Do(ctx, "POST", "/repos/"+repo+"/reviews/"+reviewID+"/abandon", map[string]any{"reason": reason}, nil)
 	}
+	opts.replaced = serverReplaced(client, repo)
 	return runSync(ctx, workdir, w, opts, server, defaultRestackPush)
 }
 
@@ -164,6 +168,9 @@ func runSync(ctx context.Context, workdir string, w io.Writer, opts Opts, server
 func syncBranch(ctx context.Context, workdir string, w io.Writer, opts Opts, server serverFunc, pushFn restackPushFn) error {
 	branch, err := currentBranch(ctx, workdir)
 	if err != nil {
+		return err
+	}
+	if err := moveOver(ctx, workdir, branch, w, opts); err != nil {
 		return err
 	}
 	fetch, reviews := server(branch)
@@ -1520,7 +1527,7 @@ func resetHard(ctx context.Context, workdir, sha string) error {
 func currentBranch(ctx context.Context, workdir string) (string, error) {
 	b, err := manifest.CurrentBranch(ctx, workdir)
 	if errors.Is(err, manifest.ErrNoBranch) {
-		return "", errors.New("not on a branch and no recorded gs checkout")
+		return "", repostate.RecoveryErr("HEAD is on no branch, so there is nothing to sync", "gs switch <branch>, then gs sync")
 	}
 	return b, err
 }

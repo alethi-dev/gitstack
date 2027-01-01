@@ -42,7 +42,7 @@ func (s *server) checkRemoved(ctx context.Context, req Request, env map[string]s
 	if len(removed.Commits) > 0 {
 		return &refusal{code: "history_rewritten", msg: fmt.Sprintf(
 			"remote: gs-history-rewritten: this push contains commits the owner removed\n"+
-				"remote: from %s on %s.\nremote: next: gs sync\n", repo, on)}
+				"remote: from %s on %s.\nremote: next: gs sync   (needs gs 0.25.0 or newer)\n", repo, on)}
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "remote: gs-file-removed: this push contains a file the owner removed\nremote: from %s on %s:\n", repo, on)

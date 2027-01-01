@@ -1,11 +1,18 @@
 package httpapi
 
 import (
+	"fmt"
+	"maps"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 
+	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/protocol"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
+	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
 // Shared request handling for the repo content reads that work without a
@@ -60,6 +67,62 @@ func (s *Server) writeUnknownRev(w http.ResponseWriter, r *http.Request, rev, co
 		}
 	}
 	writeErr(w, http.StatusNotFound, code, msg)
+}
+
+// maxRewrittenAsk caps the ids one rewritten-commits request names.
+const maxRewrittenAsk = 100
+
+// handleRewrittenCommits serves GET .../rewritten-commits?sha=...&sha=...:
+// for each of those full commit ids that a history rewrite replaced, the
+// commit it is now. gs sync asks it where a clone from before a rewrite has
+// its own commits.
+func (s *Server) handleRewrittenCommits(w http.ResponseWriter, r *http.Request) {
+	shas := r.URL.Query()["sha"]
+	if len(shas) == 0 || len(shas) > maxRewrittenAsk || slices.ContainsFunc(shas, func(sha string) bool { return !store.ValidSHA(sha) }) {
+		writeErr(w, http.StatusBadRequest, "bad_request", fmt.Sprintf("name 1 to %d full commit ids, each as sha", maxRewrittenAsk))
+		return
+	}
+	commits := map[string]string{}
+	if s.rewrites != nil {
+		found, err := s.rewrites.RewrittenCommits(r.Context(), ctxRepo(r).RepoID(), shas)
+		if err != nil {
+			writeInternalErr(r.Context(), w, "rewritten_commits", err)
+			return
+		}
+		maps.Copy(commits, found)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"commits": commits})
+}
+
+// rewrittenMinClient is the first gs whose sync moves a clone from before a
+// history rewrite. Delete refuseOldSync when buildinfo.MinClient reaches it.
+const rewrittenMinClient = "0.25.0"
+
+// refuseOldSync answers an older gs with the 426 it prints as "Upgrade gs to
+// continue: gs update", on a repo whose history was rewritten: its sync
+// would change nothing and its push would send the person back to sync. It
+// waits until the release check knows a gs that can.
+func (s *Server) refuseOldSync(w http.ResponseWriter, r *http.Request, rec *registry.Repo) bool {
+	cv, latest := r.Header.Get(protocol.HeaderClient), s.latestRelease()
+	if s.rewrites == nil || cv == "" || protocol.Compare(cv, rewrittenMinClient) >= 0 ||
+		!protocol.Valid(latest) || protocol.Compare(latest, rewrittenMinClient) < 0 {
+		return false
+	}
+	all, err := s.rewrites.ListRewrites(r.Context(), rec.RepoID())
+	if err != nil {
+		log.WarnContext(r.Context(), "manifest: was the repo's history rewritten?", "repo", rec.QualifiedName(), "err", err)
+		return false
+	}
+	if !slices.ContainsFunc(all, func(rw gitserver.Rewrite) bool {
+		return rw.State == gitserver.RewriteSwitched || rw.State == gitserver.RewriteDone
+	}) {
+		return false
+	}
+	w.Header().Set(protocol.HeaderMinClient, rewrittenMinClient)
+	writeErrDetails(w, http.StatusUpgradeRequired, "client_upgrade_required",
+		"an owner removed something from this repo's history; its clones need gs "+rewrittenMinClient+" or newer; upgrade gs",
+		map[string]any{"min": rewrittenMinClient})
+	return true
 }
 
 // cleanReadPath validates a path parameter: a clean path relative to the

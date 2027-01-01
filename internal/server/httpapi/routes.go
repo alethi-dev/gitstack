@@ -453,6 +453,7 @@ func (s *Server) registerBranchDiffRoutes(r chi.Router) {
 	r.With(s.requirePerm(authz.PermRead)).Get("/branches/{branch}/uncovered/diff", s.handleBranchUncoveredDiff)
 	r.With(s.requirePerm(authz.PermRead)).Get("/commit/{sha}/diff", s.handleCommitDiff)
 	r.With(s.requirePerm(authz.PermRead)).Get("/commit/{sha}/review", s.handleCommitReview)
+	r.With(s.requirePerm(authz.PermRead)).Get("/rewritten-commits", s.handleRewrittenCommits)
 	// Collapsed-context expansion for the diff viewer: a line range
 	// from a blob at an immutable commit SHA, highlighted like hunks.
 	r.With(s.requirePerm(authz.PermRead)).Get("/diff-context", s.handleDiffContext)

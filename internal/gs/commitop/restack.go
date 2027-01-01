@@ -87,6 +87,47 @@ func RestackOnto(ctx context.Context, workdir, newBase string, forkRefs ...strin
 	return &Result{BranchTip: newTip, BranchName: branchName, WasAttached: true, Rebased: ids}, nil
 }
 
+// MoveOnto replays the current branch's commits above oldBase, one of its own
+// commits, onto newBase, and moves every review along by its place in the
+// branch, those at or below oldBase included. gs sync uses it when a history
+// rewrite made newBase of oldBase: the commits below keep their number and
+// order, so places still match. Unlike RestackOnto it also moves a branch
+// with no reviews. The outcomes are RestackOnto's.
+func MoveOnto(ctx context.Context, workdir, oldBase, newBase string) (*Result, error) {
+	attached, branchName := headBranch(ctx, workdir)
+	if !attached {
+		return nil, repostate.RecoveryErr("not on a branch; nothing to move", "gs checkout R<n>")
+	}
+	m, err := manifest.LoadForBranch(workdir, branchName)
+	if err != nil && !errors.Is(err, manifest.ErrNotFound) {
+		return nil, err
+	}
+	branchTip, err := gitexec.Output(ctx, workdir, "rev-parse", "refs/heads/"+branchName)
+	if err != nil {
+		return nil, err
+	}
+	commitsAbove, err := CommitsAbove(ctx, workdir, m, branchTip)
+	if err != nil {
+		return nil, err
+	}
+	count, err := commitsBetween(ctx, workdir, oldBase, branchTip)
+	if err != nil {
+		return nil, err
+	}
+	var snapshot []byte
+	if m != nil {
+		snapshot, _ = manifest.MarshalBlob(m)
+	}
+	newTip, err := replayStack(ctx, workdir, m, branchName, branchTip, oldBase, newBase, commitsAbove, count, snapshot, "on the rewritten history")
+	if errors.Is(err, ErrRebaseConflict) {
+		return &Result{BranchName: branchName, WasAttached: true}, err
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &Result{BranchTip: newTip, BranchName: branchName, WasAttached: true}, nil
+}
+
 // RestackUppers finishes a stack the server rebased only part way (a
 // server-side gs review rebase --stack whose lower reviews rebased cleanly
 // and whose review above them conflicted): the manifest's rows 0..k carry
@@ -202,11 +243,13 @@ func replayStack(ctx context.Context, workdir string, m *manifest.Manifest, bran
 		)
 	}
 
-	if err := RemapManifestTips(ctx, workdir, m, newTip, commitsAbove); err != nil {
-		return "", fmt.Errorf("remap tips: %w", err)
-	}
-	if err := manifest.Save(workdir, m); err != nil {
-		return "", err
+	if m != nil {
+		if err := RemapManifestTips(ctx, workdir, m, newTip, commitsAbove); err != nil {
+			return "", fmt.Errorf("remap tips: %w", err)
+		}
+		if err := manifest.Save(workdir, m); err != nil {
+			return "", err
+		}
 	}
 	if err := manifest.AddPendingForce(workdir, branchName); err != nil {
 		return "", err

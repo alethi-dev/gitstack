@@ -115,6 +115,7 @@ var repoProbes = map[string]probe{
 	"/api/v1/repos/{ns}/{name}/issues/{ref}":                     {none: "issues are the app's own text"},
 	"/api/v1/repos/{ns}/{name}/issues/templates":                 {paths: []string{"/api/v1/repos/acme/leak/issues/templates"}},
 	"/api/v1/repos/{ns}/{name}/lanes":                            {paths: []string{"/api/v1/repos/acme/leak/lanes"}},
+	"/api/v1/repos/{ns}/{name}/rewritten-commits":                {paths: []string{"/api/v1/repos/acme/leak/rewritten-commits?sha={full}"}},
 	"/api/v1/repos/{ns}/{name}/log":                              {paths: []string{"/api/v1/repos/acme/leak/log?rev={c}", "/api/v1/repos/acme/leak/log?path=code.go"}, shows: true},
 	"/api/v1/repos/{ns}/{name}/mirror/github/removal":            {none: "the GitHub link"},
 	"/api/v1/repos/{ns}/{name}/mirror/status":                    {none: "the GitHub link"},

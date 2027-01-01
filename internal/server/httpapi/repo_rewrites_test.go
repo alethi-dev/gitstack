@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alethi-dev/gitstack/internal/protocol"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
+	"github.com/alethi-dev/gitstack/internal/server/release"
 )
 
 // ownerRewrites reads an upload as the git side does and keeps it.
@@ -149,5 +151,107 @@ func TestOwnerRewrites(t *testing.T) {
 	defer f.srv.rewriteUpload.Unlock()
 	if status, code := upload(aliceToken, whole...); status != http.StatusServiceUnavailable || code != gitserver.RewriteBusy {
 		t.Errorf("a second upload at once: %d %s", status, code)
+	}
+}
+
+// replacedCommits says one commit was replaced.
+type replacedCommits struct{ fakeRewrites }
+
+func (*replacedCommits) RewrittenCommits(_ context.Context, _ gitserver.RepoID, shas []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, sha := range shas {
+		if strings.HasPrefix(sha, "aa") {
+			out[sha] = strings.Repeat("b", 40)
+		}
+	}
+	return out, nil
+}
+
+// A gs from before rewrites is told to upgrade, only on a rewritten repo and
+// once there is a release to upgrade to.
+func TestOldSyncOnARewrittenRepo(t *testing.T) {
+	t.Parallel()
+	f := newApprovalFixture(t, "")
+	get := func(version string) (int, string) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodGet, f.url+"/api/v1/repos/alice/demo/branches/none/manifest", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+aliceToken)
+		if version != "" {
+			req.Header.Set(protocol.HeaderClient, version)
+		}
+		res, err := f.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		return res.StatusCode, res.Header.Get(protocol.HeaderMinClient)
+	}
+	rewrites := &rewritesIn{}
+	f.srv.WithRewrites(rewrites)
+	for _, tt := range []struct {
+		state, latest, version string
+		refused                bool
+	}{
+		{gitserver.RewriteDone, "0.25.0", "0.24.0", true},
+		{gitserver.RewriteSwitched, "0.26.0", "0.24.0", true},
+		{gitserver.RewriteDone, "0.24.0", "0.24.0", false}, // nothing to upgrade to yet
+		{gitserver.RewriteDone, "0.25.0", "0.25.0", false},
+		{gitserver.RewriteDone, "0.25.0", "dev", false},
+		{gitserver.RewriteDone, "0.25.0", "", false}, // not gs
+		{gitserver.RewriteVerified, "0.25.0", "0.24.0", false},
+		{gitserver.RewriteUndone, "0.25.0", "0.24.0", false},
+	} {
+		rewrites.state = tt.state
+		f.srv.WithRelease(release.NewStatic(tt.latest))
+		status, min := get(tt.version)
+		if refused := status == http.StatusUpgradeRequired; refused != tt.refused || refused && min != rewrittenMinClient {
+			t.Errorf("%+v: %d, min %q", tt, status, min)
+		}
+	}
+}
+
+// rewritesIn is a repo with one rewrite in state.
+type rewritesIn struct {
+	fakeRewrites
+	state string
+}
+
+func (f *rewritesIn) ListRewrites(context.Context, gitserver.RepoID) ([]gitserver.Rewrite, error) {
+	return []gitserver.Rewrite{{ID: "rw1", State: f.state}}, nil
+}
+
+func TestRewrittenCommits(t *testing.T) {
+	t.Parallel()
+	f := newApprovalFixture(t, "")
+	get := func(shas ...string) (int, string) {
+		t.Helper()
+		req, err := http.NewRequest(http.MethodGet, f.url+"/api/v1/repos/alice/demo/rewritten-commits?sha="+strings.Join(shas, "&sha="), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+aliceToken)
+		res, err := f.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		return res.StatusCode, strings.TrimSpace(string(body))
+	}
+	old, other := strings.Repeat("a", 40), strings.Repeat("c", 40)
+	if status, body := get(old); status != http.StatusOK || body != `{"commits":{}}` {
+		t.Errorf("a server with no rewrites: %d %s", status, body)
+	}
+	f.srv.WithRewrites(&replacedCommits{})
+	if status, body := get(old, other); status != http.StatusOK || body != `{"commits":{"`+old+`":"`+strings.Repeat("b", 40)+`"}}` {
+		t.Errorf("= %d %s", status, body)
+	}
+	for _, bad := range [][]string{{""}, {"main"}, {old[:10]}, make([]string, 101)} {
+		if status, _ := get(bad...); status != http.StatusBadRequest {
+			t.Errorf("%.40q = %d, want 400", bad, status)
+		}
 	}
 }
