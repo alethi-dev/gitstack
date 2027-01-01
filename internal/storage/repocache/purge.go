@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"time"
@@ -137,6 +138,23 @@ func (m *Manager) Purge(ctx context.Context, repoID string, opts PurgeOptions) (
 // holds a file newer than its delete (refstore.AnomalyUsedAfterDelete).
 var ErrUsedAfterDelete = errors.New("repocache: the repo was used after the delete this database remembers")
 
+// ErrServed is a purge refused because a rewrite moved a repo to the store
+// and the database has no record of it: it was restored to before the
+// rewrite, and the store holds the repo's only current history.
+var ErrServed = errors.New("repocache: a repo is on this store, and the database does not know of it")
+
+// inUse reports whether a store's markers, by kind and rewrite, say that a
+// repo is on it: a rewrite moved one there, or an undo moved it back, and
+// nothing moved it on since.
+func inUse(marks map[string]map[string]bool) bool {
+	for id := range marks[replacedMarker] {
+		if !marks[restoredMarker][id] {
+			return false
+		}
+	}
+	return len(marks[restoredMarker]) > 0 || len(marks[servedMarker]) > len(marks[leftMarker])
+}
+
 // defaultUsedSlack is PurgeOptions.usedSlack's default: room for the
 // bucket's clock and Postgres's to differ.
 const defaultUsedSlack = 10 * time.Minute
@@ -174,14 +192,35 @@ func (m *Manager) usedAfterDelete(ctx context.Context, repoID string, opts Purge
 		slack = defaultUsedSlack
 	}
 	var newest objstore.Object
+	marks := map[string]map[string]bool{}
 	if err := m.opts.Objects.List(ctx, "repos/"+repoID+"/", func(o objstore.Object) error {
 		// A marker is written after the store was marked deleted.
-		if !isMarker(o.Key) && o.Modified.After(newest.Modified) {
+		_, kind, id, marker := parseMarker(o.Key)
+		switch {
+		case marker && marks[kind] == nil:
+			marks[kind] = map[string]bool{id: true}
+		case marker:
+			marks[kind][id] = true
+		case o.Modified.After(newest.Modified):
 			newest = o
 		}
 		return nil
 	}); err != nil {
 		return fmt.Errorf("repocache: purge %s: %w", repoID, err)
+	}
+	if inUse(marks) {
+		moved, err := m.opts.Refs.MovedStores(ctx)
+		if err != nil {
+			return err
+		}
+		// The database knows of it when it has the repo here: pointed at
+		// it, or never moved off its own id.
+		_, elsewhere := moved[repoID]
+		known := slices.Contains(slices.Collect(maps.Values(moved)), repoID) || len(marks[servedMarker]) == 0 && !elsewhere
+		if !known {
+			m.opts.Logger.Error("repocache: purge refused: a repo is on this store, and the database does not know of it (gsadmin storage doctor)", "store", repoID)
+			return fmt.Errorf("%w: store %s", ErrServed, repoID)
+		}
 	}
 	if newest.Key == "" || !newest.Modified.After(row.DeletedAt.Add(slack)) {
 		return nil

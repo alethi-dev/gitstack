@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -56,6 +57,10 @@ type AuditReport struct {
 	// Purging counts the files of purged repos whose purge has not
 	// finished; the next purge pass deletes them.
 	Purging int
+	// Replaced names the rewrite whose mark stands on a store (marker.go),
+	// by store. One that a repo is on is offline: the database was restored
+	// to before the rewrite.
+	Replaced map[string]string
 	// Leftovers counts the known leftovers under LeftoverPrefix.
 	Leftovers int
 }
@@ -69,7 +74,8 @@ type AuditReport struct {
 // the file first, then the row), is told apart by a second listing of the
 // suspects' prefixes after the rows.
 func Audit(ctx context.Context, refs *refstore.Store, objs objstore.Store) (AuditReport, error) {
-	rep := AuditReport{ByRepo: map[string][]objstore.Object{}, Rowless: map[string]int{}}
+	rep := AuditReport{ByRepo: map[string][]objstore.Object{}, Rowless: map[string]int{}, Replaced: map[string]string{}}
+	restored := map[string]bool{}
 	var all []objstore.Object
 	if err := objs.List(ctx, "", func(o objstore.Object) error {
 		all = append(all, o)
@@ -89,7 +95,14 @@ func Audit(ctx context.Context, refs *refstore.Store, objs objstore.Store) (Audi
 			rep.ByRepo[id] = append(rep.ByRepo[id], o)
 		}
 		switch {
-		case o.Key == BindingKey, isMarker(o.Key):
+		case o.Key == BindingKey:
+		case isMarker(o.Key):
+			switch store, kind, id, _ := parseMarker(o.Key); kind {
+			case replacedMarker:
+				rep.Replaced[store] = id
+			case restoredMarker:
+				restored[id] = true
+			}
 		case strings.HasPrefix(o.Key, LeftoverPrefix):
 			rep.Leftovers++
 		case isPack && accounts[repo][file] != "":
@@ -97,6 +110,7 @@ func Audit(ctx context.Context, refs *refstore.Store, objs objstore.Store) (Audi
 			suspects = append(suspects, o)
 		}
 	}
+	maps.DeleteFunc(rep.Replaced, func(_, id string) bool { return restored[id] })
 	if len(suspects) == 0 {
 		return rep, nil
 	}

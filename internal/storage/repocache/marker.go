@@ -21,13 +21,23 @@ import (
 // a restore does not reach. A cache is never filled from a marked store,
 // and the purge leaves the marker in place.
 //
+// The same database takes the store with the new history for one nobody
+// uses, and would purge it on its date. So that store has a file too, and
+// the purge keeps a store that served a repo the database knows nothing of.
+//
 // A bucket file is written once, so each rewrite has marker files of its
-// own: replaced-<id>.json, and restored-<id>.json once it is undone.
+// own: replaced-<id>.json on the store it left and served-<id>.json on the
+// one it moved to, and once it is undone restored-<id>.json on the first
+// and left-<id>.json on the second.
 
 const (
 	replacedMarker = "replaced-"
 	restoredMarker = "restored-"
+	servedMarker   = "served-"
+	leftMarker     = "left-"
 )
+
+var markerKinds = []string{replacedMarker, restoredMarker, servedMarker, leftMarker}
 
 // ErrReplaced refuses to serve a store that a rewrite replaced, though the
 // database says it is live: the database was restored to before the
@@ -59,7 +69,7 @@ func parseMarker(key string) (store, kind, id string, ok bool) {
 	if !inRepo || !isJSON {
 		return "", "", "", false
 	}
-	for _, kind := range []string{replacedMarker, restoredMarker} {
+	for _, kind := range markerKinds {
 		if id, ok := strings.CutPrefix(name, kind); ok && repoIDRe.MatchString(id) {
 			return store, kind, id, true
 		}
@@ -97,6 +107,12 @@ func replacedBy(ctx context.Context, objs objstore.Store, store string) (string,
 		}
 	}
 	return "", nil
+}
+
+// ReplacedBy is the rewrite whose mark stands on a store, "" when there is
+// none.
+func ReplacedBy(ctx context.Context, objs objstore.Store, store string) (string, error) {
+	return replacedBy(ctx, objs, store)
 }
 
 // notReplaced refuses a store with a marker (ErrReplaced).
@@ -140,6 +156,12 @@ func (m *Manager) putMarker(ctx context.Context, key string, body any) error {
 
 // Moved implements repolock.Switcher.
 func (l *Locker) Moved(repo repolock.Repo) bool { return l.m.StoreOf(repo.ID) != repo.ID }
+
+// AnyMoved implements repolock.Switcher.
+func (l *Locker) AnyMoved(ctx context.Context) (bool, error) {
+	moved, err := l.m.opts.Refs.MovedStores(ctx)
+	return len(moved) > 0, err
+}
 
 // Store implements repolock.Switcher.
 func (l *Locker) Store(ctx context.Context, repo repolock.Repo) (string, error) {
@@ -185,8 +207,57 @@ func (l *Locker) Release(ctx context.Context, store string, keep time.Duration) 
 }
 
 // MarkRestored implements repolock.Switcher.
-func (l *Locker) MarkRestored(ctx context.Context, store, id string) error {
-	return l.m.putMarker(ctx, markerKey(store, restoredMarker, id), struct{ ID string }{id})
+func (l *Locker) MarkRestored(ctx context.Context, store, left, id string) error {
+	body := struct{ ID string }{id}
+	if err := l.m.putMarker(ctx, markerKey(store, restoredMarker, id), body); err != nil {
+		return err
+	}
+	return l.m.putMarker(ctx, markerKey(left, leftMarker, id), body)
+}
+
+// ReplacedBy implements repolock.Switcher.
+func (l *Locker) ReplacedBy(ctx context.Context, store string) (string, []byte, error) {
+	id, err := replacedBy(ctx, l.m.opts.Objects, store)
+	if err != nil || id == "" {
+		return "", nil, err
+	}
+	mk, err := ReadMarker(ctx, l.m.opts.Objects, store, id)
+	return id, mk.Rewrite, err
+}
+
+// Recover implements repolock.Switcher.
+func (l *Locker) Recover(ctx context.Context, repo repolock.Repo, id string, keep time.Duration, during func(ctx context.Context, tx refstore.Tx, refs map[string]string) error) error {
+	refs := l.m.opts.Refs
+	from, err := refs.StoreOf(ctx, repo.ID)
+	if err != nil {
+		return err
+	}
+	mk, err := ReadMarker(ctx, l.m.opts.Objects, from, id)
+	if err != nil {
+		return err
+	}
+	if mk.Repo != repo.ID || mk.From != from || mk.ID != id {
+		return fmt.Errorf("repocache: recover %s: the marker on %s is of repo %s", repo.ID, from, mk.Repo)
+	}
+	if err := refs.RestoreStore(ctx, mk.To, mk.DefaultBranch, mk.Version, mk.Refs, mk.Packs, keep); err != nil {
+		return err
+	}
+	// No cache can be filled from a marked store, so there is no write to
+	// take. The lease alone keeps two recoveries apart.
+	lease, st, err := refs.AcquireLeaseState(ctx, from, l.m.opts.Holder, l.m.opts.LeaseTTL)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = refs.ReleaseLease(context.WithoutCancel(ctx), lease) }()
+	if err := refs.ForgetPushes(ctx, lease); err != nil {
+		return err
+	}
+	if err := refs.SwitchStore(ctx, refstore.Switch{RepoID: repo.ID, Lease: lease, Version: st.Version, To: mk.To},
+		func(ctx context.Context, tx refstore.Tx) error { return during(ctx, tx, mk.Refs) }); err != nil {
+		return err
+	}
+	l.m.moveTo(repo.ID, mk.To)
+	return nil
 }
 
 // MarkReplaced implements repolock.Switcher.
@@ -218,6 +289,9 @@ func (l *Locker) MarkReplaced(ctx context.Context, repo repolock.Repo, from, id 
 	}
 	for _, p := range packs {
 		mk.Packs = append(mk.Packs, refstore.Pack{File: p.File, Bytes: p.Bytes, Objects: p.Objects})
+	}
+	if err := l.m.putMarker(ctx, markerKey(to, servedMarker, id), struct{ ID, Repo, From string }{id, repo.ID, from}); err != nil {
+		return err
 	}
 	return l.m.putMarker(ctx, markerKey(from, replacedMarker, id), mk)
 }

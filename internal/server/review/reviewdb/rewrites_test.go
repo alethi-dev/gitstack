@@ -295,3 +295,31 @@ func TestApplyRewrite(t *testing.T) {
 		t.Errorf("apply twice: %v", err)
 	}
 }
+
+// The rows a repair drops are kept with the last rewrite in force, and a
+// repo that was never rewritten keeps none.
+func TestSaveDropped(t *testing.T) {
+	ctx := context.Background()
+	db := testDB(t)
+	c := Ready(db)
+	repo, other := newAdminRepo(), newAdminRepo()
+	rw, waits := newRewrite(nil), newRewrite(nil)
+	if err := c.RecordRewrite(ctx, repo, rw); err != nil {
+		t.Fatal(err)
+	}
+	markApplied(t, db, rw.ID)
+	if err := c.RecordRewrite(ctx, repo, waits); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []store.Repo{repo, repo, other} {
+		if err := c.SaveDropped(ctx, r, json.RawMessage(`[{"review_id":"R1"}]`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, want := range map[string]int{rw.ID: 2, waits.ID: 0} {
+		var n int
+		if err := db.pool.QueryRow(ctx, `SELECT jsonb_array_length(dropped) FROM repo_rewrites WHERE id = $1`, id).Scan(&n); err != nil || n != want {
+			t.Errorf("%s keeps %d rows, want %d (%v)", id, n, want, err)
+		}
+	}
+}

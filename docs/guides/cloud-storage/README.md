@@ -1284,6 +1284,17 @@ the lease, or fails each time. **Run.** `gsadmin storage explain <repo>`
 lists the pushes and their refs; `grep "replay a pending push"` in the
 server log says why each replay failed. **Read.** [A push](#5a-a-push).
 
+### The database forgot a history rewrite
+
+The database was restored to a moment before an owner rewrote a repo's
+history. Its rows name the old store, which has a `replaced-<id>.json`
+marker in the bucket, so no server fills a cache from it: the repo is
+offline rather than wrong. The marker holds the new store's refs and
+packs and the rewrite's commit map. `gsadmin rewrite recover <ns/name>`
+reads it, moves the repo to the new store again and updates the review
+data in the same transaction. Until then the purge refuses the new store
+(`a repo is on this store, and the database does not know of it`).
+
 ### The app and the truth disagree on a repo
 
 **Symptom.** `mismatched: the app lists this repo but the truth has no row

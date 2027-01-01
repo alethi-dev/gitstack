@@ -29,13 +29,13 @@ func TestCommitRewrite(t *testing.T) {
 	exec(`INSERT INTO repos (namespace, name, id, created_at) VALUES ('acme', 'web', 'repo1', '2026-01-01T00:00:00Z')`)
 	exec(`INSERT INTO land_reds (namespace, name, top_sha, state, created_at, updated_at) VALUES ('acme', 'web', 'aa', 'reverting', '', '')`)
 
-	apply := func(commit bool) error {
+	apply := func(commit, recovered bool) error {
 		tx, err := conn.Begin(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = tx.Rollback(ctx) }()
-		if err := db.CommitRewrite(ctx, tx, "repo1", db.InsertAdminAuditParams{ID: "a1", Action: "repo.rewrite_history", TargetID: "repo1"}); err != nil {
+		if err := db.CommitRewrite(ctx, tx, "repo1", db.InsertAdminAuditParams{ID: "a1", Action: "repo.rewrite_history", TargetID: "repo1"}, recovered); err != nil {
 			return err
 		}
 		if commit {
@@ -49,14 +49,17 @@ func TestCommitRewrite(t *testing.T) {
 		}
 		return n
 	}
-	if err := apply(true); !errors.Is(err, db.ErrRevertUnfinished) {
+	if err := apply(true, false); !errors.Is(err, db.ErrRevertUnfinished) {
 		t.Fatalf("with a revert under way: %v", err)
 	}
+	if err := apply(false, true); err != nil {
+		t.Fatalf("a recovery with a revert under way: %v", err)
+	}
 	exec(`UPDATE land_reds SET state = 'reverted'`)
-	if err := apply(false); err != nil || rows() != 0 {
+	if err := apply(false, false); err != nil || rows() != 0 {
 		t.Fatalf("rolled back: %v, %d rows", err, rows())
 	}
-	if err := apply(true); err != nil || rows() != 1 {
+	if err := apply(true, false); err != nil || rows() != 1 {
 		t.Fatalf("committed: %v, %d rows", err, rows())
 	}
 }

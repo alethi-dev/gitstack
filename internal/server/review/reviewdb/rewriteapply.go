@@ -2,6 +2,7 @@ package reviewdb
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -113,15 +114,8 @@ func applyRewrite(ctx context.Context, tx pgx.Tx, key string, a store.ApplyRewri
 	if err != nil {
 		return fail("read it", err)
 	}
-	var landing bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM land_journals WHERE repo_id = $1)`, key).Scan(&landing); err != nil {
-		return fail("read the land journals", err)
-	}
-	if landing {
-		return store.ErrLandUnfinished
-	}
-	if _, err := tx.Exec(ctx, `UPDATE review_repos SET records_version = records_version + 1 WHERE repo_id = $1`, key); err != nil {
-		return fail("bump the records version", err)
+	if err := beginMove(ctx, tx, key, a.Recovered); err != nil {
+		return err
 	}
 	for _, step := range []struct{ what, sql string }{
 		{"save the values it replaces", rewriteUndo},
@@ -142,11 +136,46 @@ func applyRewrite(ctx context.Context, tx pgx.Tx, key string, a store.ApplyRewri
 	if patchsets+reviews+comments > 0 {
 		return fail("check for old commits", fmt.Errorf("%d patchsets, %d reviews and %d comments still name one", patchsets, reviews, comments))
 	}
-	// The records and the new store were computed apart. They must agree.
-	names := slices.Collect(maps.Keys(a.Refs))
+	if err := pinsAgree(ctx, tx, key, a.Refs); err != nil {
+		return fail("check the patchsets", err)
+	}
+	refs, err := json.Marshal(a.Refs)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE repo_rewrites SET state = $3, applied_at = clock_timestamp(), applied_by = $4,
+		        reason = CASE WHEN $5 = '' THEN reason ELSE $5 END, delete_now = $6,
+		        undo = undo || jsonb_build_object('refs', $7::text::jsonb)
+		 WHERE repo_id = $1 AND id = $2`, key, a.ID, store.RewriteSwitched, a.By, a.Reason, a.DeleteNow, string(refs)); err != nil {
+		return fail("mark it switched", err)
+	}
+	return nil
+}
+
+// beginMove starts a change of every commit id in key's records.
+func beginMove(ctx context.Context, tx pgx.Tx, key string, landing bool) error {
+	if !landing {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM land_journals WHERE repo_id = $1)`, key).Scan(&landing); err != nil {
+			return fmt.Errorf("reviewdb: read the land journals: %w", err)
+		}
+		if landing {
+			return store.ErrLandUnfinished
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE review_repos SET records_version = records_version + 1 WHERE repo_id = $1`, key); err != nil {
+		return fmt.Errorf("reviewdb: bump the records version: %w", err)
+	}
+	return nil
+}
+
+// pinsAgree holds the records against the refs of the store the repo moves
+// to. The two were computed apart.
+func pinsAgree(ctx context.Context, tx pgx.Tx, key string, refs map[string]string) error {
+	names := slices.Collect(maps.Keys(refs))
 	targets := make([]string, len(names))
 	for i, name := range names {
-		targets[i] = a.Refs[name]
+		targets[i] = refs[name]
 	}
 	var astray int
 	if err := tx.QueryRow(ctx,
@@ -154,16 +183,82 @@ func applyRewrite(ctx context.Context, tx pgx.Tx, key string, a store.ApplyRewri
 			ON r.name = 'refs/gitstack/reviews/R' || p.num || '/patchsets/' || p.patchset
 		 WHERE p.repo_id = $1 AND r.target <> p.tip_sha`,
 		key, names, targets).Scan(&astray); err != nil {
-		return fail("check the patchsets", err)
+		return err
 	}
 	if astray > 0 {
-		return fail("check the patchsets", fmt.Errorf("%d are not where the new history has them", astray))
+		return fmt.Errorf("%d are not where the history has them", astray)
 	}
-	if _, err := tx.Exec(ctx,
-		`UPDATE repo_rewrites SET state = $3, applied_at = clock_timestamp(), applied_by = $4,
-		        reason = CASE WHEN $5 = '' THEN reason ELSE $5 END, delete_now = $6
-		 WHERE repo_id = $1 AND id = $2`, key, a.ID, store.RewriteSwitched, a.By, a.Reason, a.DeleteNow); err != nil {
-		return fail("mark it switched", err)
+	return nil
+}
+
+// The rows of an undo, by what rewriteUndo saved. $1 is the repo and $2 the
+// rewrite.
+var undoSteps = []struct{ what, sql string }{
+	{"reviews", `UPDATE reviews r SET landed_commit_sha = u.landed_commit_sha, tip_sha = u.tip_sha,
+		record = r.record || ` + oldField("landed_base_sha") + ` || ` + oldField("rebase_onto_sha") + `
+		FROM jsonb_to_recordset(` + savedRows("reviews") + `) AS u(num integer, landed_commit_sha text, tip_sha text, landed_base_sha text, rebase_onto_sha text)
+		WHERE r.repo_id = $1 AND r.num = u.num`},
+	{"patchsets", `UPDATE review_patchsets p SET tip_sha = u.tip_sha, tip_tree_sha = u.tip_tree_sha, base_sha = u.base_sha,
+		base_tree_sha = u.base_tree_sha, commit_shas = u.commit_shas, old_tip_sha = u.old_tip_sha, rewrite_id = u.rewrite_id
+		FROM jsonb_to_recordset(` + savedRows("patchsets") + `) AS u(num integer, patchset integer, tip_sha text, tip_tree_sha text, base_sha text,
+			base_tree_sha text, commit_shas text[], old_tip_sha text, rewrite_id text)
+		WHERE p.repo_id = $1 AND p.num = u.num AND p.patchset = u.patchset`},
+	{"the reviews' versions", `UPDATE reviews r SET version = (SELECT records_version FROM review_repos WHERE repo_id = $1)
+		WHERE r.repo_id = $1 AND r.num IN (SELECT (u->>'num')::integer FROM jsonb_array_elements(` + savedRows("reviews") + ` || ` + savedRows("patchsets") + `) u)`},
+	{"comments", `UPDATE review_ops o SET body = jsonb_set(o.body, '{anchor,commit_sha}', to_jsonb(u.commit_sha))
+		FROM jsonb_to_recordset(` + savedRows("ops") + `) AS u(num integer, seq bigint, commit_sha text)
+		WHERE o.repo_id = $1 AND o.num = u.num AND o.seq = u.seq`},
+	// A comment made since is on a commit only the new history has.
+	{"comments made since", `UPDATE review_ops o SET body = jsonb_set(o.body, '{anchor,commit_sha}', to_jsonb(m.old_sha))
+		FROM (SELECT new_sha, min(old_sha) AS old_sha FROM repo_rewritten_commits WHERE rewrite_id = $2 AND new_sha NOT IN
+			(SELECT old_sha FROM repo_rewritten_commits WHERE rewrite_id = $2) GROUP BY new_sha) m
+		WHERE o.repo_id = $1 AND o.body#>>'{anchor,commit_sha}' = m.new_sha`},
+	{"finished stacks", `UPDATE review_branches b SET recorded_manifest = u.recorded_manifest, recorded_body = u.recorded_body
+		FROM jsonb_to_recordset(` + savedRows("branches") + `) AS u(branch text, recorded_manifest text, recorded_body jsonb)
+		WHERE b.repo_id = $1 AND b.branch = u.branch AND b.recorded_manifest IS NULL`},
+}
+
+func savedRows(kind string) string {
+	return `(SELECT w.undo->'` + kind + `' FROM repo_rewrites w WHERE w.id = $2)`
+}
+
+// oldField is the record field name as it was saved; a record without it
+// stays without it.
+func oldField(name string) string {
+	return `CASE WHEN r.record ? '` + name + `' AND u.` + name + ` IS NOT NULL THEN jsonb_build_object('` + name + `', u.` + name + `) ELSE '{}' END`
+}
+
+// undoRewrite is store.RewriteAdmin's UndoRewrite for the rows of key.
+func undoRewrite(ctx context.Context, tx pgx.Tx, key string, u store.UndoRewrite) error {
+	if err := lockRepo(ctx, tx, key); err != nil {
+		return err
+	}
+	fail := func(what string, err error) error {
+		return fmt.Errorf("reviewdb: undo rewrite %s: %s: %w", u.ID, what, err)
+	}
+	var last string
+	err := tx.QueryRow(ctx, `SELECT w.id FROM repo_rewrites w WHERE w.repo_id = $1 AND `+appliedRewrites+
+		` ORDER BY w.applied_at DESC LIMIT 1 FOR UPDATE`, key).Scan(&last)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && last != u.ID) {
+		return fmt.Errorf("%w: %s", store.ErrNoRewrite, u.ID)
+	}
+	if err != nil {
+		return fail("read it", err)
+	}
+	if err := beginMove(ctx, tx, key, false); err != nil {
+		return err
+	}
+	for _, step := range undoSteps {
+		if _, err := tx.Exec(ctx, step.sql, key, u.ID); err != nil {
+			return fail(step.what, err)
+		}
+	}
+	if err := pinsAgree(ctx, tx, key, u.Refs); err != nil {
+		return fail("check the patchsets", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE repo_rewrites SET state = $3, undone_at = clock_timestamp(), undone_by = $4, steps = '{}'
+		 WHERE repo_id = $1 AND id = $2`, key, u.ID, store.RewriteUndoing, u.By); err != nil {
+		return fail("mark it undone", err)
 	}
 	return nil
 }

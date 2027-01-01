@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -244,6 +246,76 @@ func (s *Store) SwitchStore(ctx context.Context, sw Switch, during func(ctx cont
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fail(err)
+	}
+	return nil
+}
+
+// RestoreStore writes the rows of a store again from a record of them, for
+// a database restored to before a rewrite moved a repo there. The store is
+// set aside for SwitchStore, as StageStore leaves it. Rows it has already
+// are replaced. ErrNotStaged when it is live.
+func (s *Store) RestoreStore(ctx context.Context, storeID, defaultBranch string, version int64, refs map[string]string, packs []Pack, keep time.Duration) error {
+	if err := validBranch(defaultBranch); err != nil {
+		return err
+	}
+	fail := func(err error) error { return fmt.Errorf("refstore: restore store %s: %w", storeID, err) }
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return fail(err)
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx))
+	var purged bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM repo_purged WHERE repo_id = $1)`, storeID).Scan(&purged); err != nil {
+		return fail(err)
+	}
+	if purged {
+		return fmt.Errorf("%w: %s", ErrRepoPurged, storeID)
+	}
+	tag, err := tx.Exec(ctx,
+		`INSERT INTO repo_state (repo_id, version, default_branch, tombstone_horizon, lease_epoch, deleted_at, purge_after)
+		 VALUES ($1, $2, $3, $2, 0, now(), now() + make_interval(secs => $4))
+		 ON CONFLICT (repo_id) DO UPDATE SET version = greatest(repo_state.version, excluded.version), default_branch = excluded.default_branch,
+		        tombstone_horizon = greatest(repo_state.version, excluded.version), purge_after = excluded.purge_after
+		 WHERE repo_state.deleted_at IS NOT NULL`, storeID, version, defaultBranch, keep.Seconds())
+	if err != nil {
+		return fail(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fail(ErrNotStaged)
+	}
+	for _, t := range []string{"repo_refs", "repo_packs"} {
+		if _, err := tx.Exec(ctx, `DELETE FROM `+t+` WHERE repo_id = $1`, storeID); err != nil {
+			return fail(err)
+		}
+	}
+	names := slices.Sorted(maps.Keys(refs))
+	if _, err := tx.CopyFrom(ctx, pgx.Identifier{"repo_refs"}, []string{"repo_id", "name", "target", "version"},
+		pgx.CopyFromSlice(len(names), func(i int) ([]any, error) {
+			return []any{storeID, names[i], refs[names[i]], version}, nil
+		})); err != nil {
+		return fail(err)
+	}
+	if _, err := tx.CopyFrom(ctx, pgx.Identifier{"repo_packs"}, []string{"repo_id", "file", "seq", "bytes", "objects"},
+		pgx.CopyFromSlice(len(packs), func(i int) ([]any, error) {
+			return []any{storeID, packs[i].File, version, packs[i].Bytes, packs[i].Objects}, nil
+		})); err != nil {
+		return fail(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fail(err)
+	}
+	return nil
+}
+
+// ForgetPushes drops the unfinished pushes of a store under l: those of a
+// store that a restored database believes to be live, whose history was
+// replaced after them, so nothing can finish them.
+func (s *Store) ForgetPushes(ctx context.Context, l Lease) error {
+	if _, err := s.pool.Exec(ctx,
+		`DELETE FROM repo_push_pending p USING repo_state r WHERE p.repo_id = $1 AND r.repo_id = $1
+		   AND r.lease_holder = $2 AND r.lease_epoch = $3 AND r.lease_expires > clock_timestamp()`,
+		l.RepoID, l.Holder, l.Epoch); err != nil {
+		return fmt.Errorf("refstore: forget the unfinished pushes of %s: %w", l.RepoID, err)
 	}
 	return nil
 }

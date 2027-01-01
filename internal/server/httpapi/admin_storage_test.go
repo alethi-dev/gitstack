@@ -217,6 +217,10 @@ func TestAdminStorageRefusesNonAdmins(t *testing.T) {
 		{"GET", "/api/v1/admin/storage/explain?repo=acme/api"},
 		{"GET", "/api/v1/admin/storage/doctor"},
 		{"GET", "/api/v1/admin/storage/history?repo=acme/api"},
+		{"GET", "/api/v1/admin/rewrites?repo=acme/api"},
+		{"POST", "/api/v1/admin/rewrites/undo"},
+		{"POST", "/api/v1/admin/rewrites/skip"},
+		{"POST", "/api/v1/admin/rewrites/recover"},
 	} {
 		res := doAuthReq(t, ts, rt.method, rt.path, `{"repo":"acme/api"}`, bobToken)
 		res.Body.Close()

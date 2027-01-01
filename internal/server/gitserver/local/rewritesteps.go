@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/alethi-dev/gitstack/internal/log"
@@ -39,7 +41,7 @@ func (s *Server) runRewrites(ctx context.Context) {
 		repo := gitserver.RepoID{ID: rw.RepoID}
 		var err error
 		switch {
-		case rw.State == store.RewriteSwitched:
+		case rw.State != store.RewriteVerified:
 			err = s.finishRewrite(ctx, repo, rw.ID)
 		case rewriteExpired(rw.CreatedAt):
 			err = s.CancelRewrite(ctx, repo, rw.ID)
@@ -50,7 +52,8 @@ func (s *Server) runRewrites(ctx context.Context) {
 	}
 }
 
-// finishRewrite runs every step left of a switched rewrite. The steps do
+// finishRewrite runs every step left of a rewrite that was applied or taken
+// back. The steps do
 // not wait for each other, but for the last: the old files are let go only
 // once nothing else is left, since every other step's way out needs them.
 func (s *Server) finishRewrite(ctx context.Context, repo gitserver.RepoID, id string) error {
@@ -60,7 +63,7 @@ func (s *Server) finishRewrite(ctx context.Context, repo gitserver.RepoID, id st
 	}
 	rec := store.Repo{ID: repo.ID, Bare: p}
 	rw, err := s.oneRewrite(ctx, admin, rec, id)
-	if err != nil || rw.State != gitserver.RewriteSwitched {
+	if err != nil || (rw.State != gitserver.RewriteSwitched && rw.State != gitserver.RewriteUndoing) {
 		return err
 	}
 	raw, err := findRewrite(ctx, admin, rec, id)
@@ -98,8 +101,12 @@ func (s *Server) finishRewrite(ctx context.Context, repo gitserver.RepoID, id st
 }
 
 func (s *Server) rewriteStep(ctx context.Context, admin store.RewriteAdmin, sw repolock.Switcher, rec store.Repo, repo gitserver.RepoID, rw store.Rewrite, name string) error {
+	undoing := rw.State == store.RewriteUndoing
 	switch name {
 	case gitserver.RewriteStepMarker:
+		if undoing {
+			return sw.MarkRestored(ctx, rw.OldStore, rw.NewStore, rw.ID)
+		}
 		full, err := admin.LoadRewrite(ctx, rec, rw.ID)
 		if err != nil {
 			return err
@@ -123,8 +130,19 @@ func (s *Server) rewriteStep(ctx context.Context, admin store.RewriteAdmin, sw r
 		if err != nil {
 			return err
 		}
+		if undoing {
+			back := make(map[string]string, len(to.Commits))
+			for _, old := range slices.Backward(slices.Sorted(maps.Keys(to.Commits))) {
+				back[to.Commits[old]] = old
+			}
+			// What the app forgot of the old files stays forgotten.
+			to.Commits, to.Files = back, []string{}
+		}
 		return s.opts.rewriter.UpdateRewritten(ctx, to)
 	case gitserver.RewriteStepFiles:
+		if undoing {
+			return sw.Release(ctx, rw.NewStore, 0)
+		}
 		keep := max(0, gitserver.RewriteWait-time.Since(rw.AppliedAt))
 		if rw.DeleteNow {
 			keep = 0

@@ -438,6 +438,8 @@ type Switcher interface {
 	// with, from what this server knows, without asking the database. The
 	// answer is sure under repo's write or read.
 	Moved(repo Repo) bool
+	// AnyMoved reports whether any repo is off the store it was made with.
+	AnyMoved(ctx context.Context) (bool, error)
 	// Store is the id of the store repo is on.
 	Store(ctx context.Context, repo Repo) (string, error)
 	// Switch moves repo to a store kept aside, under w, repo's write, and
@@ -455,8 +457,16 @@ type Switcher interface {
 	// Marking again is a no-op.
 	MarkReplaced(ctx context.Context, repo Repo, from, id string, rewrite []byte) error
 	// MarkRestored takes the mark of rewrite id back: a repo is on store
-	// again.
-	MarkRestored(ctx context.Context, store, id string) error
+	// again, and no longer on left.
+	MarkRestored(ctx context.Context, store, left, id string) error
+	// ReplacedBy is the rewrite whose mark stands on store, and what
+	// MarkReplaced was given of it; "" when there is none.
+	ReplacedBy(ctx context.Context, store string) (id string, rewrite []byte, err error)
+	// Recover is Switch for a repo whose own store carries the mark of
+	// rewrite id: the database was restored to before the rewrite. The
+	// store it moves to is made again from the mark. Pushes the old store
+	// has unfinished are forgotten.
+	Recover(ctx context.Context, repo Repo, id string, keep time.Duration, during func(ctx context.Context, tx refstore.Tx, refs map[string]string) error) error
 }
 
 // Switchers returns the backend in use as a Switcher. A backend that is

@@ -255,12 +255,17 @@ read past and refilled. Before serving the restored database:
    delete age old, so for a younger restore point the minutes in between
    are safe.
 4. Run `gsadmin storage check --full` and resolve every failure.
-5. Read the list `resume-deletes` prints. A file the restored database
+5. Run `gsadmin storage doctor`. A repo whose history was rewritten after
+   the restore point is offline, so that the restore does not bring back
+   what its owner removed. The doctor names each one with the
+   `gsadmin rewrite recover` command that applies the rewrite again from
+   the copy kept in the bucket.
+6. Read the list `resume-deletes` prints. A file the restored database
    would delete that a repo still needs is the danger: an upload that
    committed after the restore point reads as an orphan, and a repo
    restored after the restore point reads as due for purge. When in doubt,
    keep the pause and ask.
-6. Resume.
+7. Resume.
 
 The delete age means nothing the restored rows got wrong comes due soon
 after the restore point, and the bucket's 30-day soft delete keeps

@@ -27,6 +27,9 @@ const recordRewriteTimeout = 2 * time.Minute
 // appliedRewrites is the condition on a rewrite w whose lists count.
 const appliedRewrites = `w.state IN ('` + store.RewriteSwitched + `', '` + store.RewriteDone + `')`
 
+// forgotten is repo $1's rewrite $2, when it was cancelled or undone.
+const forgotten = `SELECT id FROM repo_rewrites WHERE repo_id = $1 AND id = $2 AND state IN ('` + store.RewriteCancelled + `', '` + store.RewriteUndone + `')`
+
 // lockRepo takes key's review_repos row, creating it if need be, before a
 // transaction writes any other row of the repo (the lock order in the
 // package comment).
@@ -57,6 +60,16 @@ func (db *DB) recordRewrite(ctx context.Context, key string, rw store.NewRewrite
 	err := pgx.BeginFunc(ctx, db.pool, func(tx pgx.Tx) error {
 		if err := lockRepo(ctx, tx, key); err != nil {
 			return err
+		}
+		// A recovery records one again that is not in force under its id.
+		for _, q := range []string{
+			`DELETE FROM repo_rewritten_commits WHERE rewrite_id IN (` + forgotten + `)`,
+			`DELETE FROM repo_removed_blobs WHERE rewrite_id IN (` + forgotten + `)`,
+			`DELETE FROM repo_rewrites WHERE id IN (` + forgotten + `)`,
+		} {
+			if _, err := tx.Exec(ctx, q, key, rw.ID); err != nil {
+				return fmt.Errorf("reviewdb: record rewrite %s: %w", rw.ID, err)
+			}
 		}
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO repo_rewrites (id, repo_id, state, old_store, new_store, refs, patchsets, stacks, report, created_at, created_by, reason)
@@ -113,18 +126,21 @@ func (db *DB) cancelRewrite(ctx context.Context, key, id string) error {
 }
 
 const rewriteColumns = `id, state, old_store, new_store, refs, report, steps, delete_now, created_at, created_by,
-	applied_at, coalesce(applied_by, ''), reason`
+	applied_at, coalesce(applied_by, ''), reason, coalesce(undo->'refs', '{}'), undone_at, coalesce(undone_by, '')`
 
 // scanRewrite reads rewriteColumns, and then into more.
 func scanRewrite(row pgx.Row, more ...any) (store.Rewrite, error) {
 	var (
-		rw      store.Rewrite
-		applied *time.Time
+		rw              store.Rewrite
+		applied, undone *time.Time
 	)
 	err := row.Scan(append([]any{&rw.ID, &rw.State, &rw.OldStore, &rw.NewStore, &rw.Refs, &rw.Report, &rw.Steps, &rw.DeleteNow,
-		&rw.CreatedAt, &rw.CreatedBy, &applied, &rw.AppliedBy, &rw.Reason}, more...)...)
+		&rw.CreatedAt, &rw.CreatedBy, &applied, &rw.AppliedBy, &rw.Reason, &rw.NewRefs, &undone, &rw.UndoneBy}, more...)...)
 	if applied != nil {
 		rw.AppliedAt = *applied
+	}
+	if undone != nil {
+		rw.UndoneAt = *undone
 	}
 	return rw, err
 }
@@ -181,7 +197,7 @@ func (c *Conn) OpenRewrites(ctx context.Context) ([]store.OpenRewrite, error) {
 	ctx, cancel := context.WithTimeout(ctx, db.queryTimeout)
 	defer cancel()
 	rows, err := db.pool.Query(ctx,
-		`SELECT repo_id, id, state, created_at FROM repo_rewrites WHERE state IN ('verified', 'switched') ORDER BY created_at, id`)
+		`SELECT repo_id, id, state, created_at FROM repo_rewrites WHERE state IN ('verified', 'switched', 'undoing') ORDER BY created_at, id`)
 	if err != nil {
 		return nil, transient(fmt.Errorf("reviewdb: open rewrites: %w", err))
 	}
@@ -196,9 +212,10 @@ func (db *DB) setRewriteStep(ctx context.Context, key, id, name string, step jso
 	ctx, cancel := context.WithTimeout(ctx, db.queryTimeout)
 	defer cancel()
 	tag, err := db.pool.Exec(ctx,
-		`UPDATE repo_rewrites SET steps = steps || jsonb_build_object($3::text, $4::text::jsonb),
-		        state = CASE WHEN $5 THEN 'done' ELSE state END
-		 WHERE repo_id = $1 AND id = $2 AND state = 'switched'`, key, id, name, string(step), last)
+		`UPDATE repo_rewrites SET
+		        steps = CASE WHEN steps#>ARRAY[$3::text, 'done_at'] IS NULL THEN steps || jsonb_build_object($3::text, $4::text::jsonb) ELSE steps END,
+		        state = CASE WHEN NOT $5 THEN state WHEN state = 'undoing' THEN 'undone' ELSE 'done' END
+		 WHERE repo_id = $1 AND id = $2 AND state IN ('switched', 'undoing')`, key, id, name, string(step), last)
 	if err != nil {
 		return transient(fmt.Errorf("reviewdb: step %s of rewrite %s: %w", name, id, err))
 	}
@@ -365,6 +382,31 @@ func (c *Conn) ApplyRewrite(ctx context.Context, tx refstore.Tx, repo store.Repo
 		return err
 	}
 	return applyRewrite(ctx, tx, key, a)
+}
+
+// UndoRewrite implements store.RewriteAdmin.
+func (c *Conn) UndoRewrite(ctx context.Context, tx refstore.Tx, repo store.Repo, u store.UndoRewrite) error {
+	key, err := c.keyOf(repo)
+	if err != nil {
+		return err
+	}
+	return undoRewrite(ctx, tx, key, u)
+}
+
+// SaveDropped implements store.RewriteAdmin.
+func (c *Conn) SaveDropped(ctx context.Context, repo store.Repo, rows json.RawMessage) error {
+	key, db, err := c.keyed(repo)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, db.applyTimeout)
+	defer cancel()
+	if _, err := db.pool.Exec(ctx, `UPDATE repo_rewrites SET dropped = dropped || $2::text::jsonb
+		 WHERE id = (SELECT w.id FROM repo_rewrites w WHERE w.repo_id = $1 AND `+appliedRewrites+` ORDER BY w.applied_at DESC LIMIT 1)`,
+		key, string(rows)); err != nil {
+		return transient(fmt.Errorf("reviewdb: keep the rows a repair deletes: %w", err))
+	}
+	return nil
 }
 
 // CancelRewrite implements store.RewriteAdmin.

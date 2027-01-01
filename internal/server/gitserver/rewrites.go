@@ -28,6 +28,25 @@ type Rewrites interface {
 	CancelRewrite(ctx context.Context, repo RepoID, id string) error
 	// ListRewrites lists the repo's rewrites, newest first.
 	ListRewrites(ctx context.Context, repo RepoID) ([]Rewrite, error)
+
+	// AnyRewritten reports whether any repo of the server is on a rewritten
+	// history. A build from before rewrites cannot find those repos.
+	AnyRewritten(ctx context.Context) (bool, error)
+
+	// The ways out, for an operator.
+
+	// UndoRewrite moves the repo back to the history it had before its last
+	// rewrite. It is refused once any ref changed after the rewrite
+	// (RewriteRefsMoved), since that work would be lost, and once the old
+	// files are deleted (RewriteFilesGone).
+	UndoRewrite(ctx context.Context, repo RepoID, id, actorULID string) (Rewrite, error)
+	// SkipRewriteStep gives up a step that keeps failing, so the ones after
+	// it go on. RewriteStepsSkippable are the ones it takes.
+	SkipRewriteStep(ctx context.Context, repo RepoID, id, step, actorULID string) (Rewrite, error)
+	// RecoverRewrite applies a rewrite again that the database has
+	// forgotten, because it was restored to before it. The repo is offline
+	// until then. RewriteNotFound when there is nothing to recover.
+	RecoverRewrite(ctx context.Context, repo RepoID, actorULID string) (Rewrite, error)
 	// RewrittenCommits returns the current id of each of shas that an
 	// applied rewrite replaced; the others are left out.
 	RewrittenCommits(ctx context.Context, repo RepoID, shas []string) (map[string]string, error)
@@ -69,22 +88,26 @@ const (
 	RewriteSwitched  = "switched"  // applied, with steps left
 	RewriteDone      = "done"      // applied
 	RewriteCancelled = "cancelled" // dropped, or left past RewriteWait
+	RewriteUndoing   = "undoing"   // taken back, with steps left
 	RewriteUndone    = "undone"    // applied, then taken back
 )
 
 // Rewrite is one history rewrite of a repo.
 type Rewrite struct {
-	ID        string
-	State     string
-	Report    RewriteReport
-	CreatedAt time.Time
-	CreatedBy string
-	AppliedAt time.Time
-	AppliedBy string
-	Reason    string
-	DeleteNow bool
-	// Steps are the steps after the switch, by name (RewriteStep*).
-	Steps map[string]RewriteStep
+	ID        string        `json:"id"`
+	State     string        `json:"state"`
+	Report    RewriteReport `json:"report"`
+	CreatedAt time.Time     `json:"created_at"`
+	CreatedBy string        `json:"created_by"`
+	AppliedAt time.Time     `json:"applied_at,omitzero"`
+	AppliedBy string        `json:"applied_by,omitempty"`
+	Reason    string        `json:"reason,omitempty"`
+	DeleteNow bool          `json:"delete_now,omitempty"`
+	UndoneAt  time.Time     `json:"undone_at,omitzero"`
+	UndoneBy  string        `json:"undone_by,omitempty"`
+	// Steps are the steps after the switch, or after the undo, by name
+	// (RewriteStep*).
+	Steps map[string]RewriteStep `json:"steps,omitempty"`
 }
 
 // The steps after the switch, in the order they run.
@@ -96,6 +119,10 @@ const (
 
 // RewriteStepOrder is every step, in order.
 var RewriteStepOrder = []string{RewriteStepMarker, RewriteStepApp, RewriteStepFiles}
+
+// RewriteStepsSkippable are the steps SkipRewriteStep takes. Without the
+// app's step some pages show old ids, which lead on to the new ones.
+var RewriteStepsSkippable = []string{RewriteStepApp}
 
 // RewriteStep is how one step stands. It is finished once DoneAt is set.
 type RewriteStep struct {
@@ -124,6 +151,8 @@ const (
 	RewriteNotFound        = "rewrite_not_found"
 	RewriteExpired         = "rewrite_expired"
 	RewriteBusy            = "rewrite_busy"
+	RewriteFilesGone       = "rewrite_files_gone"
+	RewriteStepRequired    = "rewrite_step_required"
 )
 
 // RewriteRefusal is a rewrite the server does not take. Items names what it
@@ -220,4 +249,7 @@ type AppliedRewrite struct {
 	Reason         string
 	OldTip, NewTip string // the default branch's
 	Rewritten      int    // commits
+	// Undone is set for one taken back, whose NewTip is the old history's,
+	// and Recovered for one applied again to a restored database.
+	Undone, Recovered bool
 }

@@ -23,6 +23,9 @@ const (
 	RewriteDone = "done"
 	// RewriteCancelled: dropped before it was applied.
 	RewriteCancelled = "cancelled"
+	// RewriteUndoing: taken back, so the repo serves its old history
+	// again; steps are left.
+	RewriteUndoing = "undoing"
 	// RewriteUndone: applied, then taken back.
 	RewriteUndone = "undone"
 )
@@ -59,6 +62,12 @@ type Rewrite struct {
 	Reason string
 	// DeleteNow gives up the time the old store is kept for an undo.
 	DeleteNow bool
+	// NewRefs are the refs the repo had right after the switch. It can be
+	// undone only while they still hold.
+	NewRefs map[string]string
+	// UndoneAt is zero, and UndoneBy "", until it is undone.
+	UndoneAt time.Time
+	UndoneBy string
 	// Steps are the steps after the switch, by name, each as the git side
 	// keeps it.
 	Steps map[string]json.RawMessage
@@ -104,6 +113,16 @@ type ApplyRewrite struct {
 	// Refs are the new store's. A patchset whose pin is among them must
 	// name the commit the pin does.
 	Refs map[string]string
+	// Recovered applies it again to a database restored to before it. A
+	// land of the old history left unfinished there does not stop it.
+	Recovered bool
+}
+
+// UndoRewrite is a rewrite being taken back.
+type UndoRewrite struct {
+	ID, By string
+	// Refs are the old store's, as ApplyRewrite.Refs.
+	Refs map[string]string
 }
 
 // RewriteAdmin is the review database's half of history rewrites. Every
@@ -121,6 +140,14 @@ type RewriteAdmin interface {
 	// replaces, for an undo. ErrLandUnfinished, and ErrNoRewrite when the
 	// rewrite is not waiting.
 	ApplyRewrite(ctx context.Context, tx refstore.Tx, repo Repo, a ApplyRewrite) error
+	// UndoRewrite puts back every value ApplyRewrite replaced, on tx, and
+	// marks the rewrite undoing. What was written since about a new commit
+	// names the old one after it. ErrNoRewrite unless the rewrite is the
+	// last one applied; ErrLandUnfinished.
+	UndoRewrite(ctx context.Context, tx refstore.Tx, repo Repo, u UndoRewrite) error
+	// SaveDropped keeps rows a repair deletes from a rewritten repo, with
+	// its newest applied rewrite, for an operator.
+	SaveDropped(ctx context.Context, repo Repo, rows json.RawMessage) error
 	// Rewrites lists the repo's rewrites, newest first.
 	Rewrites(ctx context.Context, repo Repo) ([]Rewrite, error)
 	// LoadRewrite reads one rewrite with its commit map and removed files.
@@ -128,8 +155,9 @@ type RewriteAdmin interface {
 	LoadRewrite(ctx context.Context, repo Repo, id string) (NewRewrite, error)
 	// OpenRewrites lists every repo's open rewrites, oldest first.
 	OpenRewrites(ctx context.Context) ([]OpenRewrite, error)
-	// SetRewriteStep records how a step of a switched rewrite stands, and
-	// with last set marks the rewrite done.
+	// SetRewriteStep records how a step of a rewrite with steps left
+	// stands, and with last set marks the rewrite done, or undone. A step
+	// that is done already stays as it was.
 	SetRewriteStep(ctx context.Context, repo Repo, id, name string, step json.RawMessage, last bool) error
 	// CommentsOn returns the comments anchored to any of files that are
 	// not deleted, at most limit of them, and how many there are.

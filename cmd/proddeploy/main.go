@@ -109,6 +109,20 @@ func run(args []string, getenv func(string) string, stdout io.Writer) int {
 	if !d.Deploy {
 		return fail("refusing to deploy: %s", d.Reason)
 	}
+	// A build from before history rewrites cannot find a repo that had one.
+	// It would answer "not found" for each, so production says first
+	// whether it has any. A site that is down cannot say, which is often
+	// why someone rolls back: that only warns.
+	if !KnowsRewrites(ctx, repo, f.Target) {
+		switch any, err := rewrittenRepos(ctx, *siteURL); {
+		case err != nil:
+			logf("::warning::%s is from before history rewrites, and production could not say whether a repo had one (%v); each that did will be not found until a newer build is deployed", short(f.Target), err)
+		case any && !*skipCheck:
+			return fail("refusing to deploy: %s is from before history rewrites, and repos on production had their history rewritten (gsadmin storage doctor lists them). They would be not found until a newer build is deployed; nothing would be lost. Pick a newer commit, or run again with skip_config_check to deploy anyway", short(f.Target))
+		case any:
+			logf("::warning::%s is from before history rewrites; the repos that had one are not found until a newer build is deployed", short(f.Target))
+		}
+	}
 	// Production's own word on the proxy settings, asked through the site
 	// (Cloudflare): a server that does not trust its proxy sees every
 	// visitor at the proxy's address. The settings are production's, not

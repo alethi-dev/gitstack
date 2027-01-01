@@ -53,6 +53,15 @@ func (vw *View) explain(ctx context.Context, repo gitserver.RepoID, req gitserve
 	if err := vw.explainInto(ctx, &e, repo, rec, nil, req, true); err != nil {
 		return e, err
 	}
+	if e.Stored && e.Status.State != gitserver.StorageDeleted {
+		id, err := repocache.ReplacedBy(ctx, vw.objs, storeOf(e.Status))
+		if err != nil {
+			return e, err
+		}
+		if id != "" {
+			e.Problems = append(e.Problems, replacedProblem(repo, id, vw.hints()))
+		}
+	}
 	if p := pauseProblem(e.Pause, now, vw.hints()); p != nil {
 		e.Problems = append(e.Problems, *p)
 	}
@@ -433,8 +442,12 @@ func (vw *View) doctor(ctx context.Context, repos []gitserver.RepoID) (gitserver
 		}
 	}
 	states := map[gitserver.StorageState]int{}
-	missing := 0
-	for _, e := range explains {
+	missing, forgotten := 0, 0
+	for i, e := range explains {
+		if id := audit.Replaced[storeOf(e.Status)]; id != "" && e.Stored && e.Status.State != gitserver.StorageDeleted {
+			forgotten++
+			add(replacedProblem(all[i], id, h))
+		}
 		states[e.Status.State]++
 		if !e.Stored && e.Status.State != gitserver.StorageDeleted {
 			missing++
@@ -444,6 +457,7 @@ func (vw *View) doctor(ctx context.Context, repos []gitserver.RepoID) (gitserver
 	check("every repo matches", states[gitserver.StorageBehind]+states[gitserver.StorageMismatched] == 0,
 		"%d matching, %d behind, %d mismatched, %d deleted", states[gitserver.StorageMatching], states[gitserver.StorageBehind],
 		states[gitserver.StorageMismatched], states[gitserver.StorageDeleted])
+	check("every history rewrite is known", forgotten == 0, "%d repos offline: the database was restored to before a rewrite", forgotten)
 	check("every repo has rows", missing == 0, "%d of %d without rows", missing, len(all))
 	if err := vw.coreDoctor(ctx, check); err != nil {
 		return d, err

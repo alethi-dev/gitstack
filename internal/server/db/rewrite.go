@@ -20,15 +20,17 @@ import (
 var ErrRevertUnfinished = errors.New("db: an automatic revert has not finished")
 
 // CommitRewrite refuses the rewrite of a repo with an automatic revert
-// under way, and writes audit on tx, so the record cannot be lost.
-func CommitRewrite(ctx context.Context, tx pgx.Tx, repoID string, audit InsertAdminAuditParams) error {
+// under way, and writes audit on tx, so the record cannot be lost. With
+// recovered the revert does not stop it: the repo is offline until the
+// rewrite is applied again, so the revert could never finish.
+func CommitRewrite(ctx context.Context, tx pgx.Tx, repoID string, audit InsertAdminAuditParams, recovered bool) error {
 	var open int
 	if err := tx.QueryRow(ctx,
 		`SELECT count(*) FROM land_reds l JOIN repos r ON r.namespace = l.namespace AND r.name = l.name
 		 WHERE r.id = $1 AND l.state IN ('retrying', 'searching', 'reverting')`, repoID).Scan(&open); err != nil {
 		return fmt.Errorf("db: rewrite: read the open reverts: %w", err)
 	}
-	if open > 0 {
+	if open > 0 && !recovered {
 		return ErrRevertUnfinished
 	}
 	if _, err := tx.Exec(ctx,

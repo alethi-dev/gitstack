@@ -343,6 +343,10 @@ To get someone back into an account, use
 | `gsadmin storage status [<ns>/<name>]` | Each repo's storage state, with the reason for any problem and its last check. |
 | `gsadmin storage check [<ns>/<name>]` | Check a repo, or every repo, now. `--full` runs a full `git fsck` (the daily check) in place of the connectivity check the server runs every 15 minutes. |
 | `gsadmin storage doctor` | Check every storage invariant across all repos and print each problem with its fix. Exits non-zero unless all is healthy, and changes nothing. |
+| `gsadmin rewrite list <ns>/<name>` | A repo's history rewrites, newest first, with how each step after the switch stands. |
+| `gsadmin rewrite undo <ns>/<name> <id>` | Put a repo back on the history it had before its last rewrite. Refused once anything was pushed or landed after the rewrite, or once the old files are deleted. |
+| `gsadmin rewrite skip <ns>/<name> <id> <step>` | Give up a step that keeps failing, so the ones after it go on. |
+| `gsadmin rewrite recover <ns>/<name>` | Apply a rewrite again after the database was restored to before it. The repo is offline until then. |
 | `gsadmin storage explain <ns>/<name>` | One repo's storage in plain language, with what to do about each problem. `-v` also lists every ref, pack and object store file behind it. |
 | `gsadmin storage history <ns>/<name>` | A timeline of which refs in the repo moved, from what to what, when and by which git process. `--since` takes a duration back from now (`24h`) or an RFC 3339 time; `--ref main` limits it to one ref. |
 | `gsadmin storage maintain` | Run the storage maintenance jobs once: compaction, the orphan sweep, the tombstone cleanup and the purge. |

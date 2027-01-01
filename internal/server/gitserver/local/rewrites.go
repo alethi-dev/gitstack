@@ -250,7 +250,7 @@ func earlierFinished(ctx context.Context, admin store.RewriteAdmin, rec store.Re
 		return err
 	}
 	for _, rw := range all {
-		if rw.ID == id || rw.State != store.RewriteSwitched {
+		if rw.ID == id || rw.State != store.RewriteSwitched && rw.State != store.RewriteUndoing {
 			continue
 		}
 		earlier, err := toRewrite(rw)
@@ -332,6 +332,13 @@ func (s *Server) CancelRewrite(ctx context.Context, repo gitserver.RepoID, id st
 }
 
 func (s *Server) cancelRewrite(ctx context.Context, admin store.RewriteAdmin, sw repolock.Switcher, rec store.Repo, rw store.Rewrite) error {
+	// A database restored to before it was applied has it waiting still.
+	// Its store then holds the repo's only current history.
+	if by, _, err := sw.ReplacedBy(ctx, rw.OldStore); err != nil {
+		return err
+	} else if by == rw.ID {
+		return refuseRewrite(gitserver.RewriteBusy, "this rewrite was applied, and the database was restored to before it; recover it instead")
+	}
 	err := admin.CancelRewrite(ctx, rec, rw.ID)
 	if errors.Is(err, store.ErrNoRewrite) {
 		return refuseRewrite(gitserver.RewriteNotFound, "no rewrite waits by that id")
@@ -370,6 +377,17 @@ func (s *Server) ListRewrites(ctx context.Context, repo gitserver.RepoID) ([]git
 		}
 	}
 	return out, nil
+}
+
+// AnyRewritten implements gitserver.Rewrites.
+func (s *Server) AnyRewritten(ctx context.Context) (bool, error) {
+	ctx, endSpan := tracing.Start(ctx, "gitserver.AnyRewritten")
+	defer endSpan()
+	sw, err := repolock.Switchers()
+	if err != nil {
+		return false, err
+	}
+	return sw.AnyMoved(ctx)
 }
 
 // RewrittenCommits implements gitserver.Rewrites.
@@ -458,7 +476,7 @@ func (s *Server) oneRewrite(ctx context.Context, admin store.RewriteAdmin, rec s
 
 func toRewrite(rw store.Rewrite) (gitserver.Rewrite, error) {
 	out := gitserver.Rewrite{ID: rw.ID, State: rw.State, CreatedAt: rw.CreatedAt, CreatedBy: rw.CreatedBy, AppliedAt: rw.AppliedAt,
-		AppliedBy: rw.AppliedBy, Reason: rw.Reason, DeleteNow: rw.DeleteNow, Steps: map[string]gitserver.RewriteStep{}}
+		AppliedBy: rw.AppliedBy, UndoneAt: rw.UndoneAt, UndoneBy: rw.UndoneBy, Reason: rw.Reason, DeleteNow: rw.DeleteNow, Steps: map[string]gitserver.RewriteStep{}}
 	if err := json.Unmarshal(rw.Report, &out.Report); err != nil {
 		return out, fmt.Errorf("rewrite %s: its report: %w", rw.ID, err)
 	}

@@ -221,3 +221,45 @@ func TestRetireStaged(t *testing.T) {
 		t.Errorf("the dead builder's store is not due: %v", err)
 	}
 }
+
+// A store that the database lost is made again from a record of it, and a
+// live one is never touched.
+func TestRestoreStore(t *testing.T) {
+	t.Parallel()
+	s := store(t)
+	ctx := context.Background()
+	id, main := ulid.Make().String(), oid()
+	pack := Pack{File: oid() + "-" + ulid.Make().String(), Bytes: 10, Objects: 3}
+	restore := func(id string) error {
+		return s.RestoreStore(ctx, id, "trunk", 7, map[string]string{"refs/heads/trunk": main}, []Pack{pack}, time.Hour)
+	}
+	for range 2 {
+		if err := restore(id); err != nil {
+			t.Fatal(err)
+		}
+		if !isDeleted(t, s, id) || versionOf(t, s, id) != 7 {
+			t.Fatalf("restored live, or at version %d", versionOf(t, s, id))
+		}
+	}
+	repo := newRepo(t, s)
+	l := lease(t, s, repo)
+	if err := s.SwitchStore(ctx, Switch{RepoID: repo, Lease: l, Version: versionOf(t, s, repo), To: id}, nil); err != nil {
+		t.Fatal(err)
+	}
+	sn, err := s.Snapshot(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs, err := sn.LiveRefs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	packs, err := sn.LivePacks(ctx)
+	sn.Close(ctx)
+	if err != nil || len(refs) != 1 || refs[0].Target != main || len(packs) != 1 || packs[0].File != pack.File || sn.State.DefaultBranch != "trunk" {
+		t.Errorf("after the switch: refs %+v, packs %+v, %+v, %v", refs, packs, sn.State, err)
+	}
+	if err := restore(id); !errors.Is(err, ErrNotStaged) {
+		t.Errorf("restored over a live store: %v", err)
+	}
+}

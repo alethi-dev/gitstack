@@ -37,7 +37,7 @@ type ReconcileReport struct {
 
 // Empty reports that the pass found nothing to repair.
 func (r *ReconcileReport) Empty() bool {
-	return r == nil || (len(r.Repaired.Refs) == 0 && len(r.Repaired.Rows) == 0)
+	return r == nil || (len(r.Repaired.Refs)+len(r.Repaired.Rows)+len(r.Repaired.Followed) == 0)
 }
 
 // ReconcileRepoPushState repairs dangling patchsets on every review in
@@ -172,5 +172,5 @@ func logRepaired(ctx context.Context, bare, branch string, rep *ReconcileReport)
 	log.WarnContext(ctx, "repaired push state left by a push that never landed",
 		"repo", bare, "branch", branch,
 		"reviews", rep.Repaired.ReviewIDs(),
-		"pins_deleted", len(rep.Repaired.Refs), "rows_dropped", len(rep.Repaired.Rows))
+		"pins_deleted", len(rep.Repaired.Refs), "rows_dropped", len(rep.Repaired.Rows), "followed_a_rewrite", len(rep.Repaired.Followed))
 }

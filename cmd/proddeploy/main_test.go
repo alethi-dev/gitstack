@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -56,6 +57,15 @@ func runWith(t *testing.T, env map[string]string, args ...string) runResult {
 	oldProxy, oldRecheck := checkProxy, proxyRecheck
 	proxyRecheck.gap = time.Millisecond
 	proxyCalls := 0
+	rewrittenRepos = func(context.Context, string) (bool, error) {
+		switch env["TEST_REWRITTEN"] {
+		case "yes":
+			return true, nil
+		case "down":
+			return false, errors.New("no answer")
+		}
+		return false, nil
+	}
 	checkProxy = func(_ context.Context, site, want string) (ProxyVerdict, string) {
 		if site != "https://gitstack.sh" {
 			t.Errorf("proxy check at %q; want the production site", site)
@@ -388,6 +398,33 @@ func TestRun(t *testing.T) {
 		r = runWith(t, env, "-rollback", "-skip-config-check", "-sha="+h.c2, dir)
 		if r.code != 0 || !strings.Contains(r.out, "::warning::the config check was skipped") || deployedBefore() != n+1 || len(check.checkedTargets()) != checked {
 			t.Fatalf("skipped: got %+v, deployed %v", r, fake.deployed)
+		}
+	})
+
+	t.Run("a rollback to a build that cannot find rewritten repos", func(t *testing.T) {
+		for _, tt := range []struct {
+			name, says string
+			args       []string
+			code       int
+			out        string
+		}{
+			{"refused", "yes", nil, 1, "::error::refusing to deploy: " + h.c2[:7]},
+			{"skipped", "yes", []string{"-skip-config-check"}, 0, "are not found until a newer build is deployed"},
+			{"production is down", "down", nil, 0, "production could not say whether a repo had one (no answer)"},
+			{"nothing rewritten", "", nil, 0, ""},
+		} {
+			fake.prod = h.c3
+			n := deployedBefore()
+			fake.statuses[fmt.Sprintf("dep-%d", n+1)] = []string{"SUCCESS"}
+			e := maps.Clone(env)
+			e["TEST_REWRITTEN"] = tt.says
+			r := runWith(t, e, append(tt.args, "-rollback", "-sha="+h.c2, dir)...)
+			if r.code != tt.code || !strings.Contains(r.out, tt.out) || deployedBefore() != n+1-tt.code {
+				t.Errorf("%s: got %+v", tt.name, r)
+			}
+			if tt.out == "" && strings.Contains(r.out, "history rewrites") {
+				t.Errorf("%s: says %s", tt.name, r.out)
+			}
 		}
 	})
 

@@ -24,6 +24,13 @@ func (Rewriter) CommitRewrite(ctx context.Context, tx refstore.Tx, rw gitserver.
 	if err != nil {
 		return fmt.Errorf("gitcallbacks: rewrite: mint an audit id: %w", err)
 	}
+	action := "repo.rewrite_history"
+	switch {
+	case rw.Undone:
+		action = "repo.undo_rewrite_history"
+	case rw.Recovered:
+		action = "repo.recover_rewrite_history"
+	}
 	args, err := json.Marshal(map[string]any{
 		"rewrite": rw.ID, "reason": rw.Reason, "old_tip": rw.OldTip, "new_tip": rw.NewTip, "commits": rw.Rewritten,
 	})
@@ -31,9 +38,9 @@ func (Rewriter) CommitRewrite(ctx context.Context, tx refstore.Tx, rw gitserver.
 		return err
 	}
 	err = db.CommitRewrite(ctx, tx, rw.Repo.ID, db.InsertAdminAuditParams{
-		ID: id, ActorUlid: rw.ActorULID, Action: "repo.rewrite_history", TargetType: "repo", TargetID: rw.Repo.ID,
+		ID: id, ActorUlid: rw.ActorULID, Action: action, TargetType: "repo", TargetID: rw.Repo.ID,
 		Args: string(args), CreatedAt: time.Now().UTC().Format(time.RFC3339),
-	})
+	}, rw.Recovered)
 	if errors.Is(err, db.ErrRevertUnfinished) {
 		return &gitserver.RewriteRefusal{Code: gitserver.RewriteBusy,
 			Message: "the server is reverting a land that broke the base branch; try again once that is done"}

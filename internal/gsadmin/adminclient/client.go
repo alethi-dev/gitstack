@@ -935,6 +935,25 @@ func (c *Client) StoragePendingDeletes(ctx context.Context) (*gitserver.StorageP
 	return &out, nil
 }
 
+// Rewrites lists repo's ("ns/name") history rewrites, newest first.
+func (c *Client) Rewrites(ctx context.Context, repo string) ([]gitserver.Rewrite, error) {
+	var out struct {
+		Rewrites []gitserver.Rewrite `json:"rewrites"`
+	}
+	err := c.get(ctx, "/admin/rewrites?"+url.Values{"repo": {repo}}.Encode(), &out)
+	return out.Rewrites, err
+}
+
+// RewriteAction takes a way out of a rewrite of repo: undo, skip (with the
+// step) or recover (with no id).
+func (c *Client) RewriteAction(ctx context.Context, action, repo, id, step string) (*gitserver.Rewrite, error) {
+	var out gitserver.Rewrite
+	if err := c.do(ctx, http.MethodPost, "/admin/rewrites/"+action, map[string]any{"repo": repo, "id": id, "step": step}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // StorageExplain explains repo ("ns/name"): its state and why, its
 // copies, checks, lease, packs and hook log, and every problem with its
 // fix. verbose adds the rows, files and log lines behind it (lines caps

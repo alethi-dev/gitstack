@@ -32,6 +32,7 @@ const (
 	pbBinding      = "#the-bucket-binding-does-not-match"
 	pbNotLinked    = "#the-bucket-is-not-linked"
 	pbReplay       = "#a-push-waits-for-its-replay"
+	pbForgotten    = "#the-database-forgot-a-history-rewrite"
 	pbTruthApp     = "#the-app-and-the-truth-disagree-on-a-repo"
 )
 
@@ -78,6 +79,19 @@ func (h hints) gsadmin(args ...string) string {
 		return "gsadmin --env " + h.Env + " storage " + strings.Join(args, " ")
 	}
 	return "gsadmin storage " + strings.Join(args, " ")
+}
+
+// rewrite is a gsadmin rewrite command.
+func (h hints) rewrite(args ...string) string {
+	return strings.Replace(h.gsadmin(args...), " storage ", " rewrite ", 1)
+}
+
+// replacedProblem is a repo on a store that rewrite id replaced: the
+// database was restored to before the rewrite.
+func replacedProblem(repo gitserver.RepoID, id string, h hints) gitserver.StorageProblem {
+	return problem(gitserver.ProblemFail, "rewrite_forgotten", repo,
+		fmt.Sprintf("%s is offline: rewrite %s of its history is not in the database, which was restored to before it. Serving the repo as the database has it would bring back what the rewrite removed.", repoArg(repo), id),
+		h.rewrite("recover", repoArg(repo)), pbForgotten)
 }
 
 // mage is a read-only mage storage shortcut: mage storage <sub> [--env prod] <args>.

@@ -105,6 +105,15 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 			out["db"] = "ok"
 		}
 	}
+	// What a build must know of to serve every repo here. The deploy tooling
+	// refuses a rollback to one from before history rewrites when it is true.
+	if s.rewrites != nil && !gateClosed {
+		if any, err := s.rewrites.AnyRewritten(r.Context()); err != nil {
+			log.WarnContext(r.Context(), "health: ask whether a repo was rewritten", "err", err)
+		} else {
+			out["rewritten_repos"] = any
+		}
+	}
 	if s.cfg != nil && s.cfg.RepoRoot != "" {
 		if fi, err := os.Stat(s.cfg.RepoRoot); err != nil || !fi.IsDir() {
 			if err == nil {

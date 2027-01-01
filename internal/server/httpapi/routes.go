@@ -267,6 +267,8 @@ func (s *Server) registerAdminRoutes(r chi.Router) {
 	r.With(s.requireAdmin).Post("/admin/repos/{ns}/{name}/skip-push", s.handleAdminSkipPush)
 	r.With(s.requireAdmin).Post("/admin/repos/{ns}/{name}/remeasure", s.handleAdminRepoRemeasure)
 	// The storage core (admin_storage.go).
+	r.With(s.requireAdmin).Get("/admin/rewrites", s.handleAdminRewrites)
+	r.With(s.requireAdmin).Post("/admin/rewrites/{action}", s.handleAdminRewriteAction)
 	r.With(s.requireAdmin).Get("/admin/storage", s.handleAdminStorageStatus)
 	r.With(s.requireAdmin).Post("/admin/storage/check", s.handleAdminStorageCheck)
 	r.With(s.requireAdmin).Post("/admin/storage/maintain", s.handleAdminStorageMaintain)

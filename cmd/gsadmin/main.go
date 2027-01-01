@@ -65,6 +65,7 @@ func newCommand() *cli.Command {
 			demoCommand(),
 			activityCommand(),
 			storageCommand(),
+			rewriteCommand(),
 			reviewsCommand(),
 			oidcCommand(),
 		},

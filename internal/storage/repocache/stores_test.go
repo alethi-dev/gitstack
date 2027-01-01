@@ -359,11 +359,53 @@ func TestMarker(t *testing.T) {
 	if _, err := fresh.OpenRead(ctx, repo); !errors.Is(err, ErrReplaced) {
 		t.Fatalf("a server filled a cache from a replaced store: %v", err)
 	}
-	if err := l.MarkRestored(ctx, wr.repo, id); err != nil {
+	// To this database nobody is on the new store, and its date has passed.
+	if err := l.Release(ctx, store, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wr.s.m.Purge(ctx, store, PurgeOptions{}); !errors.Is(err, ErrServed) {
+		t.Fatalf("a purge of the store with the repo's current history: %v", err)
+	}
+	if rep, err := Audit(ctx, e.refs, e.objs); err != nil || rep.Replaced[wr.repo] != id {
+		t.Errorf("the audit: replaced %v, %v", rep.Replaced, err)
+	}
+	if by, body, err := fresh.ReplacedBy(ctx, wr.repo); err != nil || by != id || string(body) != `{"a":1}` {
+		t.Fatalf("replaced by %s with %s, %v", by, body, err)
+	}
+	if err := fresh.Recover(ctx, repo, id, time.Hour, func(_ context.Context, _ refstore.Tx, refs map[string]string) error {
+		if refs["refs/heads/main"] != main {
+			t.Errorf("the recovery showed main at %s, want %s", refs["refs/heads/main"], main)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := mainAt(t, fresh, wr.repo); got != main {
+		t.Fatalf("after a recovery main is %s, want %s", got, main)
+	}
+	// Back to the restored database, and this time a real undo.
+	w, err = fresh.Acquire(ctx, repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fresh.Switch(ctx, repo, w, wr.repo, func(context.Context, refstore.Tx, map[string]string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	_ = w.End(ctx)
+	if err := l.MarkRestored(ctx, wr.repo, store, id); err != nil {
 		t.Fatal(err)
 	}
 	if got := mainAt(t, fresh, wr.repo); got != old {
 		t.Fatalf("after an undo main is %s, want %s", got, old)
+	}
+	if rep, err := Audit(ctx, e.refs, e.objs); err != nil || len(rep.Replaced) != 0 {
+		t.Errorf("the audit after an undo: replaced %v, %v", rep.Replaced, err)
+	}
+	if err := l.Release(ctx, store, 0); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := wr.s.m.Purge(ctx, store, PurgeOptions{}); err != nil || len(res.Files) == 0 {
+		t.Errorf("the purge of a store an undo left: %+v, %v", res, err)
 	}
 }
 
