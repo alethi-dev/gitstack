@@ -21,6 +21,7 @@ CREATE TABLE repo_rewrites (
     refs       jsonb NOT NULL,                       -- each ref's value when it was made: the lease
     report     jsonb NOT NULL,                       -- what the owner is shown before confirming
     steps      jsonb NOT NULL DEFAULT '{}',          -- the steps after the switch, by name
+    delete_now boolean NOT NULL DEFAULT false,       -- the old files go as soon as the other steps are done
     patchsets  jsonb NOT NULL DEFAULT '[]',          -- the patchsets whose own diff changes: [[num, patchset], ...]
     stacks     jsonb NOT NULL DEFAULT '[]',          -- the finished stacks whose manifests are left behind, by stack key
     undo       jsonb,                                -- the values the switch replaced in the review data
@@ -31,6 +32,7 @@ CREATE TABLE repo_rewrites (
     reason     text NOT NULL DEFAULT ''
 );
 CREATE INDEX repo_rewrites_by_repo ON repo_rewrites (repo_id, created_at);
+CREATE INDEX repo_rewrites_open ON repo_rewrites (state) WHERE state IN ('verified', 'switched');
 CREATE UNIQUE INDEX repo_rewrites_one_waiting ON repo_rewrites (repo_id) WHERE state = 'verified';
 
 CREATE TABLE repo_rewritten_commits (

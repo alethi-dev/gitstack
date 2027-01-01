@@ -19,40 +19,15 @@ import (
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
+	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
 
-// The codes of a Refusal.
-const (
-	CodeRefsMoved       = "refs_moved"
-	CodeMapInvalid      = "commit_map_invalid"
-	CodeCommitUnmapped  = "commit_unmapped"
-	CodeCommitDropped   = "commit_dropped"
-	CodeCommitMissing   = "commit_missing"
-	CodeHistoryChanged  = "history_changed"
-	CodeTagInvalid      = "tag_invalid"
-	CodeBundleInvalid   = "bundle_invalid"
-	CodeNothingToChange = "nothing_changed"
-)
-
-// Refusal is an upload the server does not take. Items names what it is
-// about (refs or commits), at most maxItems of them.
-type Refusal struct {
-	Code, Message string
-	Items         []string
-}
-
+// maxItems bounds a refusal's Items.
 const maxItems = 20
 
-func (r *Refusal) Error() string {
-	if len(r.Items) == 0 {
-		return r.Message
-	}
-	return r.Message + ": " + strings.Join(r.Items, ", ")
-}
-
 func refuse(code, message string, items ...string) error {
-	return &Refusal{Code: code, Message: message, Items: items[:min(len(items), maxItems)]}
+	return &gitserver.RewriteRefusal{Code: code, Message: message, Items: items[:min(len(items), maxItems)]}
 }
 
 // ParseCommitMap reads the commit-map file git filter-repo writes: an old
@@ -67,15 +42,15 @@ func ParseCommitMap(r io.Reader) (map[string]string, error) {
 			continue
 		}
 		if len(f) != 2 || !store.ValidSHA(f[0]) || !store.ValidSHA(f[1]) {
-			return nil, refuse(CodeMapInvalid, fmt.Sprintf("line %d of the commit map is not an old and a new commit id", n))
+			return nil, refuse(gitserver.RewriteMapInvalid, fmt.Sprintf("line %d of the commit map is not an old and a new commit id", n))
 		}
 		if to, ok := out[f[0]]; ok && to != f[1] {
-			return nil, refuse(CodeMapInvalid, "the commit map gives one commit two new ids", f[0])
+			return nil, refuse(gitserver.RewriteMapInvalid, "the commit map gives one commit two new ids", f[0])
 		}
 		out[f[0]] = f[1]
 	}
 	if err := sc.Err(); err != nil {
-		return nil, refuse(CodeMapInvalid, "the commit map cannot be read: "+err.Error())
+		return nil, refuse(gitserver.RewriteMapInvalid, "the commit map cannot be read: "+err.Error())
 	}
 	return out, nil
 }
@@ -110,49 +85,12 @@ type Result struct {
 	// empty file is not one: it says nothing, and most repos add one again.
 	Removed      map[string]bool
 	RemovedBlobs []string
-	Report       Report
+	Report       gitserver.RewriteReport
+	// Files are every path of Report.Files, however many.
+	Files []string
 
-	in Input
-}
-
-// Report is what the owner reads before confirming.
-type Report struct {
-	Commits        int    `json:"commits"`
-	Rewritten      int    `json:"rewritten"`
-	FirstRewritten string `json:"first_rewritten"`
-	// Files are the paths whose content changed in some commit, most
-	// commits first; FileCount counts them all.
-	Files     []ChangedFile `json:"files"`
-	FileCount int           `json:"file_count"`
-	// Refs are the branches and tags that move.
-	Refs []MovedRef `json:"refs"`
-	// Authors, Dates and Messages count the commits whose author or
-	// committer, dates or message differ; Unsigned those that lost a
-	// signature.
-	Authors  int `json:"authors"`
-	Dates    int `json:"dates"`
-	Messages int `json:"messages"`
-	Unsigned int `json:"unsigned"`
-	// Blocking are the open stacks built on commits that change.
-	Blocking []string `json:"blocking,omitempty"`
-	// LeftBehind are refs GitStack does not know, which the new repo will
-	// not have.
-	LeftBehind []string `json:"left_behind,omitempty"`
-}
-
-// ChangedFile is one path of a Report.
-type ChangedFile struct {
-	Path    string `json:"path"`
-	Commits int    `json:"commits"`
-}
-
-// MovedRef is one branch or tag of a Report. SameFiles is set when the new
-// commit has the same files as the old one.
-type MovedRef struct {
-	Name      string `json:"name"`
-	Old       string `json:"old"`
-	New       string `json:"new"`
-	SameFiles bool   `json:"same_files"`
+	in       Input
+	old, new map[string]commit
 }
 
 // maxReportFiles bounds Report.Files.
@@ -229,11 +167,11 @@ func Moved(refs, lease map[string]string) []string {
 	return out
 }
 
-// Verify checks one upload. A Refusal says what the owner has to change;
+// Verify checks one upload. A *gitserver.RewriteRefusal says what the owner has to change;
 // any other error is the server's.
 func Verify(ctx context.Context, in Input) (*Result, error) {
 	if moved := Moved(in.Refs, in.Lease); len(moved) > 0 {
-		return nil, refuse(CodeRefsMoved, "the repo changed after the rewrite was prepared", moved...)
+		return nil, refuse(gitserver.RewriteRefsMoved, "the repo changed after the rewrite was prepared", moved...)
 	}
 	bundled, err := unbundle(ctx, in)
 	if err != nil {
@@ -245,7 +183,23 @@ func Verify(ctx context.Context, in Input) (*Result, error) {
 			return nil, err
 		}
 	}
+	v.res.old, v.res.new = v.old, v.new
 	return v.res, nil
+}
+
+// Known reports whether the old history has commit sha.
+func (r *Result) Known(sha string) bool {
+	_, ok := r.old[sha]
+	return ok
+}
+
+// NewCommits is Commits, with each new commit's tree.
+func (r *Result) NewCommits() map[string]store.NewCommit {
+	out := make(map[string]store.NewCommit, len(r.Commits))
+	for old, sha := range r.Commits {
+		out[old] = store.NewCommit{SHA: sha, Tree: r.new[sha].tree}
+	}
+	return out
 }
 
 type verifier struct {
@@ -280,7 +234,7 @@ func unbundle(ctx context.Context, in Input) (map[string]string, error) {
 		if ctx.Err() != nil {
 			return nil, err
 		}
-		return nil, refuse(CodeBundleInvalid, "git cannot unpack the bundle, or it is not complete on its own")
+		return nil, refuse(gitserver.RewriteBundleInvalid, "git cannot unpack the bundle, or it is not complete on its own")
 	}
 	refs := map[string]string{}
 	for line := range strings.Lines(string(out)) {
@@ -310,7 +264,7 @@ func (v *verifier) readOld(ctx context.Context) error {
 	for i, name := range names {
 		oid, kind, _ := strings.Cut(lines[i], " ")
 		if kind != "commit" {
-			return refuse(CodeTagInvalid, "only refs that name commits can be rewritten; delete these first", name)
+			return refuse(gitserver.RewriteTagInvalid, "only refs that name commits can be rewritten; delete these first", name)
 		}
 		v.peeled[name] = oid
 	}
@@ -334,11 +288,11 @@ func (v *verifier) checkMap(context.Context) error {
 	}
 	switch {
 	case len(dropped) > 0:
-		return refuse(CodeCommitDropped, "the rewrite drops commits; run git filter-repo with --prune-empty never", dropped...)
+		return refuse(gitserver.RewriteCommitDropped, "the rewrite drops commits; run git filter-repo with --prune-empty never", dropped...)
 	case len(unmapped) > 0:
-		return refuse(CodeCommitUnmapped, "the commit map leaves out commits of the repo", unmapped...)
+		return refuse(gitserver.RewriteCommitUnmapped, "the commit map leaves out commits of the repo", unmapped...)
 	case len(v.res.Commits) == 0:
-		return refuse(CodeNothingToChange, "the rewrite changes no commit")
+		return refuse(gitserver.RewriteNothingToChange, "the rewrite changes no commit")
 	}
 	return nil
 }
@@ -367,7 +321,7 @@ func (v *verifier) checkNew(ctx context.Context) error {
 		}
 	}
 	if len(missing) > 0 {
-		return refuse(CodeCommitMissing, "the bundle does not have commits the map names", missing...)
+		return refuse(gitserver.RewriteCommitMissing, "the bundle does not have commits the map names", missing...)
 	}
 	var tips []string
 	for _, sha := range v.peeled {
@@ -377,7 +331,7 @@ func (v *verifier) checkNew(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return err
 		}
-		return refuse(CodeBundleInvalid, "the bundle leaves out part of the history")
+		return refuse(gitserver.RewriteBundleInvalid, "the bundle leaves out part of the history")
 	}
 	var changed []string
 	for _, sha := range v.order {
@@ -390,7 +344,7 @@ func (v *verifier) checkNew(ctx context.Context) error {
 		}
 	}
 	if len(changed) > 0 {
-		return refuse(CodeHistoryChanged, "a rewrite may change content and messages, but not reorder, drop, join or add commits", changed...)
+		return refuse(gitserver.RewriteHistoryChanged, "a rewrite may change content and messages, but not reorder, drop, join or add commits", changed...)
 	}
 	return nil
 }
@@ -407,14 +361,14 @@ func (v *verifier) mapRefs(ctx context.Context) error {
 		}
 		tag, ok := v.bundled[name]
 		if !ok {
-			return refuse(CodeTagInvalid, "the bundle leaves out a tag", name)
+			return refuse(gitserver.RewriteTagInvalid, "the bundle leaves out a tag", name)
 		}
 		out, err := git(ctx, v.in.Scratch, strings.NewReader(tag+"\n"+tag+"^{commit}\n"), "cat-file", "--batch-check=%(objecttype) %(objectname)")
 		if err != nil {
 			return err
 		}
 		if got := strings.Fields(string(out)); len(got) != 4 || got[0] != "tag" || got[3] != to {
-			return refuse(CodeTagInvalid, "a tag does not name the new id of its commit", name)
+			return refuse(gitserver.RewriteTagInvalid, "a tag does not name the new id of its commit", name)
 		}
 		v.res.Refs[name] = tag
 	}
@@ -468,7 +422,7 @@ func (v *verifier) fsck(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return err
 		}
-		return refuse(CodeBundleInvalid, "the bundle does not pass git's object checks: "+firstLine(err.Error()))
+		return refuse(gitserver.RewriteBundleInvalid, "the bundle does not pass git's object checks: "+firstLine(err.Error()))
 	}
 	return nil
 }
@@ -536,22 +490,23 @@ func (v *verifier) report(ctx context.Context) error {
 		return err
 	}
 	for path, n := range files {
-		r.Files = append(r.Files, ChangedFile{Path: path, Commits: n})
+		r.Files = append(r.Files, gitserver.RewrittenFile{Path: path, Commits: n})
 	}
-	slices.SortFunc(r.Files, func(a, b ChangedFile) int {
+	slices.SortFunc(r.Files, func(a, b gitserver.RewrittenFile) int {
 		if a.Commits != b.Commits {
 			return b.Commits - a.Commits
 		}
 		return strings.Compare(a.Path, b.Path)
 	})
 	r.FileCount = len(r.Files)
+	v.res.Files = slices.Sorted(maps.Keys(files))
 	r.Files = r.Files[:min(len(r.Files), maxReportFiles)]
 	for _, name := range slices.Sorted(maps.Keys(v.peeled)) {
 		if strings.HasPrefix(name, "refs/gitstack/") || v.res.Refs[name] == v.in.Refs[name] {
 			continue
 		}
 		sha := v.peeled[name]
-		r.Refs = append(r.Refs, MovedRef{Name: name, Old: v.in.Refs[name], New: v.res.Refs[name],
+		r.Refs = append(r.Refs, gitserver.RewrittenRef{Name: name, Old: v.in.Refs[name], New: v.res.Refs[name],
 			SameFiles: v.old[sha].tree == v.new[v.in.Commits[sha]].tree})
 	}
 	return nil

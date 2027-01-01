@@ -21,6 +21,7 @@ type options struct {
 	publisher   Publisher
 	renamer     gitserver.RenameCallbacks
 	archiver    gitserver.ArchiveCallbacks
+	rewriter    Rewriter
 }
 
 // WithArchiver sets the app's part of an archive (ArchiveRepo). Without it

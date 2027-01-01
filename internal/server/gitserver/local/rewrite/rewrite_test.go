@@ -13,6 +13,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/alethi-dev/gitstack/internal/server/gitserver"
+	"github.com/alethi-dev/gitstack/internal/server/gitserver/local/rewrite/rewritetest"
 )
 
 // The removed text and what replaces it have one length, so the tests can
@@ -111,41 +114,16 @@ func (w *world) refs() map[string]string {
 func (w *world) upload(edit func(stream string) string) Input {
 	t := w.t
 	t.Helper()
-	dir := t.TempDir()
-	marks := func(file string) map[string]string {
-		body, err := os.ReadFile(filepath.Join(dir, file))
-		if err != nil {
-			t.Fatal(err)
-		}
-		out := map[string]string{}
-		for line := range strings.Lines(string(body)) {
-			mark, oid, _ := strings.Cut(strings.TrimSpace(line), " ")
-			out[mark] = oid
-		}
-		return out
-	}
-	args := []string{"fast-export", "--signed-tags=strip", "--export-marks=" + filepath.Join(dir, "old.marks")}
 	refs := w.refs()
+	var names []string
 	for _, name := range slices.Sorted(maps.Keys(refs)) {
 		if ruleOf(name) == mapped {
-			args = append(args, name)
+			names = append(names, name)
 		}
 	}
-	stream := run(t, w.repo, "", args...) + "\n"
-	made := filepath.Join(dir, "new.git")
-	run(t, "", "", "init", "--quiet", "--bare", made)
-	run(t, made, edit(stream), "fast-import", "--quiet", "--export-marks="+filepath.Join(dir, "new.marks"))
-	bundle := filepath.Join(dir, "new.bundle")
-	run(t, made, "", "bundle", "create", "--quiet", bundle, "--all")
-	in := Input{Repo: w.repo, Refs: refs, Head: "main", Scratch: filepath.Join(dir, "scratch.git"), Bundle: bundle,
-		Commits: map[string]string{}, Lease: Leased(refs), OpenStacks: []string{earlyStack}}
-	now := marks("new.marks")
-	for mark, oid := range marks("old.marks") {
-		if run(t, w.repo, "", "cat-file", "-t", oid) == "commit" {
-			in.Commits[oid] = now[mark]
-		}
-	}
-	return in
+	bundle, commits := rewritetest.Upload(t, w.repo, names, edit)
+	return Input{Repo: w.repo, Refs: refs, Head: "main", Scratch: filepath.Join(t.TempDir(), "scratch.git"), Bundle: bundle,
+		Commits: commits, Lease: Leased(refs), OpenStacks: []string{earlyStack}}
 }
 
 func clean(stream string) string { return strings.ReplaceAll(stream, secret, cleaned) }
@@ -153,7 +131,7 @@ func clean(stream string) string { return strings.ReplaceAll(stream, secret, cle
 func wantRefusal(t *testing.T, in Input, code string) {
 	t.Helper()
 	_, err := Verify(context.Background(), in)
-	var r *Refusal
+	var r *gitserver.RewriteRefusal
 	if !errors.As(err, &r) || r.Code != code {
 		t.Fatalf("got %v, want a %s refusal", err, code)
 	}
@@ -172,7 +150,7 @@ func TestVerify(t *testing.T) {
 	if r.Commits != 7 || r.Rewritten != 4 || r.FirstRewritten != w.commits[2] || r.Messages != 1 || r.Authors != 0 || r.Dates != 0 {
 		t.Errorf("the report's counts: %+v", r)
 	}
-	if !slices.Equal(r.Files, []ChangedFile{{"doc", 3}}) || r.FileCount != 1 {
+	if !slices.Equal(r.Files, []gitserver.RewrittenFile{{Path: "doc", Commits: 3}}) || r.FileCount != 1 {
 		t.Errorf("the report's files: %+v", r.Files)
 	}
 	if len(r.Blocking) != 0 || !slices.Equal(r.LeftBehind, []string{"refs/notes/x"}) {
@@ -245,28 +223,28 @@ func TestVerifyRefuses(t *testing.T) {
 		name, code string
 		change     func(in *Input)
 	}{
-		{"a ref moved", CodeRefsMoved, func(in *Input) { in.Refs["refs/heads/main"] = w.commits[0] }},
-		{"a branch is new", CodeRefsMoved, func(in *Input) { in.Refs["refs/heads/new"] = w.commits[0] }},
-		{"a branch is gone", CodeRefsMoved, func(in *Input) { delete(in.Refs, "refs/heads/early") }},
-		{"a commit was dropped", CodeCommitDropped, func(in *Input) { in.Commits[w.commits[4]] = strings.Repeat("0", 40) }},
-		{"a commit is not in the map", CodeCommitUnmapped, func(in *Input) { delete(in.Commits, w.commits[0]) }},
-		{"a new commit is not in the bundle", CodeCommitMissing, func(in *Input) { in.Commits[w.commits[4]] = w.commits[4] }},
-		{"two commits changed places", CodeHistoryChanged, func(in *Input) {
+		{"a ref moved", gitserver.RewriteRefsMoved, func(in *Input) { in.Refs["refs/heads/main"] = w.commits[0] }},
+		{"a branch is new", gitserver.RewriteRefsMoved, func(in *Input) { in.Refs["refs/heads/new"] = w.commits[0] }},
+		{"a branch is gone", gitserver.RewriteRefsMoved, func(in *Input) { delete(in.Refs, "refs/heads/early") }},
+		{"a commit was dropped", gitserver.RewriteCommitDropped, func(in *Input) { in.Commits[w.commits[4]] = strings.Repeat("0", 40) }},
+		{"a commit is not in the map", gitserver.RewriteCommitUnmapped, func(in *Input) { delete(in.Commits, w.commits[0]) }},
+		{"a new commit is not in the bundle", gitserver.RewriteCommitMissing, func(in *Input) { in.Commits[w.commits[4]] = w.commits[4] }},
+		{"two commits changed places", gitserver.RewriteHistoryChanged, func(in *Input) {
 			in.Commits[w.commits[2]], in.Commits[w.commits[3]] = in.Commits[w.commits[3]], in.Commits[w.commits[2]]
 		}},
-		{"a commit was joined to its parent", CodeHistoryChanged, func(in *Input) { in.Commits[w.commits[3]] = in.Commits[w.commits[2]] }},
-		{"not a bundle", CodeBundleInvalid, func(in *Input) { in.Bundle = garbage }},
+		{"a commit was joined to its parent", gitserver.RewriteHistoryChanged, func(in *Input) { in.Commits[w.commits[3]] = in.Commits[w.commits[2]] }},
+		{"not a bundle", gitserver.RewriteBundleInvalid, func(in *Input) { in.Bundle = garbage }},
 	} {
 		t.Run(c.name, func(t *testing.T) { wantRefusal(t, with(t, c.change), c.code) })
 	}
 	t.Run("nothing changed", func(t *testing.T) {
-		wantRefusal(t, w.upload(func(s string) string { return s }), CodeNothingToChange)
+		wantRefusal(t, w.upload(func(s string) string { return s }), gitserver.RewriteNothingToChange)
 	})
 	t.Run("a bundle that needs other commits", func(t *testing.T) {
 		in := with(t, func(*Input) {})
 		in.Bundle = filepath.Join(t.TempDir(), "thin.bundle")
 		run(t, w.repo, "", "bundle", "create", "--quiet", in.Bundle, "main", "^"+w.commits[1])
-		wantRefusal(t, in, CodeBundleInvalid)
+		wantRefusal(t, in, gitserver.RewriteBundleInvalid)
 	})
 	t.Run("an object git's checks refuse", func(t *testing.T) {
 		// A submodule URL that git would read as an option.
@@ -275,7 +253,7 @@ func TestVerifyRefuses(t *testing.T) {
 			doc := secret + "\n1\n2\n3\n4\n5\n6\n7\n8\n"
 			s = strings.ReplaceAll(s, fmt.Sprintf("data %d\n%s", len(doc), doc), fmt.Sprintf("data %d\n%s", len(module), module))
 			return strings.ReplaceAll(clean(s), " doc\n", " .gitmodules\n")
-		}), CodeBundleInvalid)
+		}), gitserver.RewriteBundleInvalid)
 	})
 }
 
@@ -302,8 +280,8 @@ func TestParseCommitMap(t *testing.T) {
 		t.Fatalf("got %v, %v", got, err)
 	}
 	for _, bad := range []string{a + "\n", a + " --exec=x\n", a + " " + b + "\n" + a + " " + a + "\n"} {
-		var r *Refusal
-		if _, err := ParseCommitMap(strings.NewReader(bad)); !errors.As(err, &r) || r.Code != CodeMapInvalid {
+		var r *gitserver.RewriteRefusal
+		if _, err := ParseCommitMap(strings.NewReader(bad)); !errors.As(err, &r) || r.Code != gitserver.RewriteMapInvalid {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
@@ -345,7 +323,7 @@ func TestVerifyFilterRepo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Report.Rewritten != 4 || !slices.Equal(res.Report.Files, []ChangedFile{{"doc", 3}}) {
+	if res.Report.Rewritten != 4 || !slices.Equal(res.Report.Files, []gitserver.RewrittenFile{{Path: "doc", Commits: 3}}) {
 		t.Fatalf("report %+v", res.Report)
 	}
 }

@@ -112,30 +112,141 @@ func (db *DB) cancelRewrite(ctx context.Context, key, id string) error {
 	return transient(err)
 }
 
+const rewriteColumns = `id, state, old_store, new_store, refs, report, steps, delete_now, created_at, created_by,
+	applied_at, coalesce(applied_by, ''), reason`
+
+// scanRewrite reads rewriteColumns, and then into more.
+func scanRewrite(row pgx.Row, more ...any) (store.Rewrite, error) {
+	var (
+		rw      store.Rewrite
+		applied *time.Time
+	)
+	err := row.Scan(append([]any{&rw.ID, &rw.State, &rw.OldStore, &rw.NewStore, &rw.Refs, &rw.Report, &rw.Steps, &rw.DeleteNow,
+		&rw.CreatedAt, &rw.CreatedBy, &applied, &rw.AppliedBy, &rw.Reason}, more...)...)
+	if applied != nil {
+		rw.AppliedAt = *applied
+	}
+	return rw, err
+}
+
+func (db *DB) loadRewrite(ctx context.Context, key, id string) (store.NewRewrite, error) {
+	ctx, cancel := context.WithTimeout(ctx, db.queryTimeout)
+	defer cancel()
+	var (
+		out   store.NewRewrite
+		pairs [][2]int
+	)
+	fail := func(err error) (store.NewRewrite, error) {
+		return store.NewRewrite{}, transient(fmt.Errorf("reviewdb: load rewrite %s: %w", id, err))
+	}
+	rw, err := scanRewrite(db.pool.QueryRow(ctx,
+		`SELECT `+rewriteColumns+`, patchsets, stacks FROM repo_rewrites WHERE repo_id = $1 AND id = $2`, key, id), &pairs, &out.Stacks)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return out, fmt.Errorf("%w: %s", store.ErrNoRewrite, id)
+	}
+	if err != nil {
+		return fail(err)
+	}
+	out.Rewrite, out.Commits = rw, map[string]store.NewCommit{}
+	for _, p := range pairs {
+		out.Patchsets = append(out.Patchsets, store.PatchsetKey{Review: p[0], Patchset: p[1]})
+	}
+	rows, err := db.pool.Query(ctx, `SELECT old_sha, new_sha, new_tree FROM repo_rewritten_commits WHERE rewrite_id = $1`, id)
+	if err != nil {
+		return fail(err)
+	}
+	var old string
+	var to store.NewCommit
+	if _, err := pgx.ForEachRow(rows, []any{&old, &to.SHA, &to.Tree}, func() error {
+		out.Commits[old] = to
+		return nil
+	}); err != nil {
+		return fail(err)
+	}
+	if rows, err = db.pool.Query(ctx, `SELECT blob_sha FROM repo_removed_blobs WHERE rewrite_id = $1 ORDER BY 1`, id); err != nil {
+		return fail(err)
+	}
+	if out.RemovedBlobs, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+		return fail(err)
+	}
+	return out, nil
+}
+
+// OpenRewrites implements store.RewriteAdmin.
+func (c *Conn) OpenRewrites(ctx context.Context) ([]store.OpenRewrite, error) {
+	db, err := c.DB()
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, db.queryTimeout)
+	defer cancel()
+	rows, err := db.pool.Query(ctx,
+		`SELECT repo_id, id, state, created_at FROM repo_rewrites WHERE state IN ('verified', 'switched') ORDER BY created_at, id`)
+	if err != nil {
+		return nil, transient(fmt.Errorf("reviewdb: open rewrites: %w", err))
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[store.OpenRewrite])
+	if err != nil {
+		return nil, transient(fmt.Errorf("reviewdb: open rewrites: %w", err))
+	}
+	return out, nil
+}
+
+func (db *DB) setRewriteStep(ctx context.Context, key, id, name string, step json.RawMessage, last bool) error {
+	ctx, cancel := context.WithTimeout(ctx, db.queryTimeout)
+	defer cancel()
+	tag, err := db.pool.Exec(ctx,
+		`UPDATE repo_rewrites SET steps = steps || jsonb_build_object($3::text, $4::text::jsonb),
+		        state = CASE WHEN $5 THEN 'done' ELSE state END
+		 WHERE repo_id = $1 AND id = $2 AND state = 'switched'`, key, id, name, string(step), last)
+	if err != nil {
+		return transient(fmt.Errorf("reviewdb: step %s of rewrite %s: %w", name, id, err))
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("%w: %s", store.ErrNoRewrite, id)
+	}
+	return nil
+}
+
+func (db *DB) commentsOn(ctx context.Context, key string, files []string, limit int) ([]store.FileComment, int, error) {
+	if len(files) == 0 {
+		return nil, 0, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, db.queryTimeout)
+	defer cancel()
+	rows, err := db.pool.Query(ctx,
+		`SELECT 'R' || o.num, o.body->>'comment_id', o.body#>>'{anchor,file}', count(*) OVER ()
+		 FROM review_ops o
+		 WHERE o.repo_id = $1 AND o.kind = 'comment_created' AND o.body#>>'{anchor,file}' = ANY($2)
+		   AND NOT EXISTS (SELECT 1 FROM review_ops d WHERE d.repo_id = $1 AND d.num = o.num AND d.kind = 'comment_deleted'
+		                   AND d.author_ulid = o.author_ulid AND d.body->>'comment_id' = o.body->>'comment_id')
+		 ORDER BY o.num, o.seq LIMIT $3`, key, files, limit)
+	if err != nil {
+		return nil, 0, transient(fmt.Errorf("reviewdb: comments on files: %w", err))
+	}
+	var (
+		out   []store.FileComment
+		c     store.FileComment
+		total int
+	)
+	if _, err := pgx.ForEachRow(rows, []any{&c.ReviewID, &c.CommentID, &c.File, &total}, func() error {
+		out = append(out, c)
+		return nil
+	}); err != nil {
+		return nil, 0, transient(fmt.Errorf("reviewdb: comments on files: %w", err))
+	}
+	return out, total, nil
+}
+
 func (db *DB) rewrites(ctx context.Context, key string) ([]store.Rewrite, error) {
 	ctx, cancel := context.WithTimeout(ctx, db.queryTimeout)
 	defer cancel()
 	rows, err := db.pool.Query(ctx,
-		`SELECT id, state, old_store, new_store, refs, report, created_at, created_by, applied_at, coalesce(applied_by, ''), reason
-		 FROM repo_rewrites WHERE repo_id = $1 ORDER BY created_at DESC, id DESC`, key)
+		`SELECT `+rewriteColumns+` FROM repo_rewrites WHERE repo_id = $1 ORDER BY created_at DESC, id DESC`, key)
 	if err != nil {
 		return nil, transient(fmt.Errorf("reviewdb: rewrites: %w", err))
 	}
-	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (store.Rewrite, error) {
-		var (
-			rw      store.Rewrite
-			refs    []byte
-			applied *time.Time
-		)
-		if err := row.Scan(&rw.ID, &rw.State, &rw.OldStore, &rw.NewStore, &refs, &rw.Report, &rw.CreatedAt, &rw.CreatedBy,
-			&applied, &rw.AppliedBy, &rw.Reason); err != nil {
-			return rw, err
-		}
-		if applied != nil {
-			rw.AppliedAt = *applied
-		}
-		return rw, json.Unmarshal(refs, &rw.Refs)
-	})
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (store.Rewrite, error) { return scanRewrite(row) })
 	if err != nil {
 		return nil, transient(fmt.Errorf("reviewdb: rewrites: %w", err))
 	}
@@ -251,6 +362,33 @@ func (c *Conn) Rewrites(ctx context.Context, repo store.Repo) ([]store.Rewrite, 
 		return nil, err
 	}
 	return db.rewrites(ctx, key)
+}
+
+// LoadRewrite implements store.RewriteAdmin.
+func (c *Conn) LoadRewrite(ctx context.Context, repo store.Repo, id string) (store.NewRewrite, error) {
+	key, db, err := c.keyed(repo)
+	if err != nil {
+		return store.NewRewrite{}, err
+	}
+	return db.loadRewrite(ctx, key, id)
+}
+
+// SetRewriteStep implements store.RewriteAdmin.
+func (c *Conn) SetRewriteStep(ctx context.Context, repo store.Repo, id, name string, step json.RawMessage, last bool) error {
+	key, db, err := c.keyed(repo)
+	if err != nil {
+		return err
+	}
+	return db.setRewriteStep(ctx, key, id, name, step, last)
+}
+
+// CommentsOn implements store.RewriteAdmin.
+func (c *Conn) CommentsOn(ctx context.Context, repo store.Repo, files []string, limit int) ([]store.FileComment, int, error) {
+	key, db, err := c.keyed(repo)
+	if err != nil {
+		return nil, 0, err
+	}
+	return db.commentsOn(ctx, key, files, limit)
 }
 
 // RewrittenCommits implements store.RewriteAdmin.

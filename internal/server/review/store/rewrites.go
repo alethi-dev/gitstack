@@ -57,7 +57,22 @@ type Rewrite struct {
 	AppliedBy string
 	// Reason is why, when the person applying it gave one.
 	Reason string
+	// DeleteNow gives up the time the old store is kept for an undo.
+	DeleteNow bool
+	// Steps are the steps after the switch, by name, each as the git side
+	// keeps it.
+	Steps map[string]json.RawMessage
 }
+
+// OpenRewrite is a rewrite with something left to do: one that waits, or
+// one with steps left.
+type OpenRewrite struct {
+	RepoID, ID, State string
+	CreatedAt         time.Time
+}
+
+// FileComment is a comment anchored to a file.
+type FileComment struct{ ReviewID, CommentID, File string }
 
 // NewRewrite is a verified rewrite to record.
 type NewRewrite struct {
@@ -85,6 +100,10 @@ type ApplyRewrite struct {
 	ID string
 	// By is the user who confirmed it, and Reason why, if they said.
 	By, Reason string
+	DeleteNow  bool
+	// Refs are the new store's. A patchset whose pin is among them must
+	// name the commit the pin does.
+	Refs map[string]string
 }
 
 // RewriteAdmin is the review database's half of history rewrites. Every
@@ -104,6 +123,17 @@ type RewriteAdmin interface {
 	ApplyRewrite(ctx context.Context, tx refstore.Tx, repo Repo, a ApplyRewrite) error
 	// Rewrites lists the repo's rewrites, newest first.
 	Rewrites(ctx context.Context, repo Repo) ([]Rewrite, error)
+	// LoadRewrite reads one rewrite with its commit map and removed files.
+	// ErrNoRewrite when the repo has none by that id.
+	LoadRewrite(ctx context.Context, repo Repo, id string) (NewRewrite, error)
+	// OpenRewrites lists every repo's open rewrites, oldest first.
+	OpenRewrites(ctx context.Context) ([]OpenRewrite, error)
+	// SetRewriteStep records how a step of a switched rewrite stands, and
+	// with last set marks the rewrite done.
+	SetRewriteStep(ctx context.Context, repo Repo, id, name string, step json.RawMessage, last bool) error
+	// CommentsOn returns the comments anchored to any of files that are
+	// not deleted, at most limit of them, and how many there are.
+	CommentsOn(ctx context.Context, repo Repo, files []string, limit int) ([]FileComment, int, error)
 	// RewrittenCommits returns the commit each of shas is now, for those
 	// an applied rewrite replaced. It follows every rewrite since, in
 	// order, so an id from before two rewrites gives the newest one.

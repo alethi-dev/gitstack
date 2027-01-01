@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -140,10 +142,27 @@ func applyRewrite(ctx context.Context, tx pgx.Tx, key string, a store.ApplyRewri
 	if patchsets+reviews+comments > 0 {
 		return fail("check for old commits", fmt.Errorf("%d patchsets, %d reviews and %d comments still name one", patchsets, reviews, comments))
 	}
+	// The records and the new store were computed apart. They must agree.
+	names := slices.Collect(maps.Keys(a.Refs))
+	targets := make([]string, len(names))
+	for i, name := range names {
+		targets[i] = a.Refs[name]
+	}
+	var astray int
+	if err := tx.QueryRow(ctx,
+		`SELECT count(*) FROM review_patchsets p JOIN unnest($2::text[], $3::text[]) AS r(name, target)
+			ON r.name = 'refs/gitstack/reviews/R' || p.num || '/patchsets/' || p.patchset
+		 WHERE p.repo_id = $1 AND r.target <> p.tip_sha`,
+		key, names, targets).Scan(&astray); err != nil {
+		return fail("check the patchsets", err)
+	}
+	if astray > 0 {
+		return fail("check the patchsets", fmt.Errorf("%d are not where the new history has them", astray))
+	}
 	if _, err := tx.Exec(ctx,
 		`UPDATE repo_rewrites SET state = $3, applied_at = clock_timestamp(), applied_by = $4,
-		        reason = CASE WHEN $5 = '' THEN reason ELSE $5 END
-		 WHERE repo_id = $1 AND id = $2`, key, a.ID, store.RewriteSwitched, a.By, a.Reason); err != nil {
+		        reason = CASE WHEN $5 = '' THEN reason ELSE $5 END, delete_now = $6
+		 WHERE repo_id = $1 AND id = $2`, key, a.ID, store.RewriteSwitched, a.By, a.Reason, a.DeleteNow); err != nil {
 		return fail("mark it switched", err)
 	}
 	return nil

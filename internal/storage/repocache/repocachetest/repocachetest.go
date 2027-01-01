@@ -242,6 +242,17 @@ func (c *Core) Store(t testing.TB, repoID, bare string) {
 	}
 }
 
+// store is the store repoID is on: its own id unless a history rewrite
+// moved it.
+func (c *Core) store(t testing.TB, repoID string) string {
+	t.Helper()
+	id, err := c.Refs.StoreOf(context.Background(), repoID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 // Dir syncs repoID's cache to the truth, as a read does, and returns its
 // folder: where a test reads what the server's operations wrote. The
 // cache stays current while only this core writes the repo, so a test may
@@ -249,7 +260,7 @@ func (c *Core) Store(t testing.TB, repoID, bare string) {
 // there itself: Git and Pull write through the commit step.
 func (c *Core) Dir(t testing.TB, repoID string) string {
 	t.Helper()
-	h, err := c.Manager.Open(context.Background(), repoID)
+	h, err := c.Manager.Open(context.Background(), c.store(t, repoID))
 	if err != nil {
 		t.Fatalf("repocachetest: sync %s for a read: %v", repoID, err)
 	}
@@ -271,7 +282,7 @@ func (c *Core) Git(t testing.TB, repoID string, env []string, args ...string) st
 func (c *Core) GitIn(t testing.TB, repoID string, env []string, stdin string, args ...string) string {
 	t.Helper()
 	ctx := context.Background()
-	w, err := c.Manager.BeginWrite(ctx, repoID, repocache.WriteOptions{})
+	w, err := c.Manager.BeginWrite(ctx, c.store(t, repoID), repocache.WriteOptions{})
 	if err != nil {
 		t.Fatalf("repocachetest: write %s: %v", repoID, err)
 	}
@@ -303,7 +314,7 @@ func (c *Core) Pull(t testing.TB, repoID, bare string, refspecs ...string) {
 func (c *Core) Truth(t testing.TB, repoID string) map[string]string {
 	t.Helper()
 	ctx := context.Background()
-	rows, _, err := c.Refs.LiveRefs(ctx, repoID)
+	rows, _, err := c.Refs.LiveRefs(ctx, c.store(t, repoID))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +330,7 @@ func (c *Core) Truth(t testing.TB, repoID string) map[string]string {
 // everything it reaches.
 func (c *Core) Whole(t testing.TB, repoID string) {
 	t.Helper()
-	if _, err := repocache.CheckIntegrity(context.Background(), c.Refs, c.Objects, repoID, t.TempDir()); err != nil {
+	if _, err := repocache.CheckIntegrity(context.Background(), c.Refs, c.Objects, c.store(t, repoID), t.TempDir()); err != nil {
 		t.Fatalf("repocachetest: the truth of %s is not whole: %v", repoID, err)
 	}
 }
