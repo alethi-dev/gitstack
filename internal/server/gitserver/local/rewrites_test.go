@@ -38,7 +38,7 @@ type fakeRewriter struct {
 	commit  error
 	update  error
 	applied []AppliedRewrite
-	updated int
+	updated []RewrittenRepo
 }
 
 func (f *fakeRewriter) CommitRewrite(_ context.Context, _ refstore.Tx, rw AppliedRewrite) error {
@@ -46,8 +46,8 @@ func (f *fakeRewriter) CommitRewrite(_ context.Context, _ refstore.Tx, rw Applie
 	return f.commit
 }
 
-func (f *fakeRewriter) UpdateRewritten(context.Context, gitserver.RepoID, string) error {
-	f.updated++
+func (f *fakeRewriter) UpdateRewritten(_ context.Context, rw RewrittenRepo) error {
+	f.updated = append(f.updated, rw)
 	return f.update
 }
 
@@ -214,8 +214,11 @@ func TestRewrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rw.State != gitserver.RewriteDone || rw.AppliedBy != owner || rw.Reason != "a key leaked" || w.app.updated != 1 {
-		t.Errorf("after the switch: %+v, %d updates", rw, w.app.updated)
+	if rw.State != gitserver.RewriteDone || rw.AppliedBy != owner || rw.Reason != "a key leaked" {
+		t.Errorf("after the switch: %+v", rw)
+	}
+	if u := w.app.updated; len(u) != 1 || len(u[0].Commits) != 3 || !slices.Equal(u[0].Files, []string{"config"}) {
+		t.Errorf("the app was told %+v", u)
 	}
 	if a := w.app.applied; len(a) != 1 || a[0].OldTip != old[4] || a[0].NewTip != commits[old[4]] || a[0].Rewritten != 3 {
 		t.Errorf("the audit got %+v", a)

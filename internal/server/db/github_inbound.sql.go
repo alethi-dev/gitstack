@@ -1269,9 +1269,9 @@ func (q *Queries) UpsertGitHubPRReview(ctx context.Context, arg UpsertGitHubPRRe
 const upsertGitHubPRReviewComment = `-- name: UpsertGitHubPRReviewComment :exec
 INSERT INTO gh_pr_review_comments (
     namespace, name, github_id, pr_number, review_github_id, in_reply_to_id, body,
-    author_login, author_avatar_url, path, line, side, commit_sha, diff_hunk, html_url,
+    author_login, author_avatar_url, path, line, side, commit_sha, html_url,
     origin, author_ulid, created_at, updated_at, deleted
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
 ON CONFLICT (namespace, name, github_id) DO UPDATE SET
     pr_number = excluded.pr_number,
     review_github_id = excluded.review_github_id,
@@ -1283,7 +1283,7 @@ ON CONFLICT (namespace, name, github_id) DO UPDATE SET
     line = excluded.line,
     side = excluded.side,
     commit_sha = excluded.commit_sha,
-    diff_hunk = excluded.diff_hunk,
+    diff_hunk = '',
     html_url = excluded.html_url,
     origin = CASE WHEN gh_pr_review_comments.origin = 'gitstack' THEN 'gitstack' ELSE excluded.origin END,
     author_ulid = CASE WHEN gh_pr_review_comments.author_ulid != '' THEN gh_pr_review_comments.author_ulid ELSE excluded.author_ulid END,
@@ -1307,7 +1307,6 @@ type UpsertGitHubPRReviewCommentParams struct {
 	Line            int64
 	Side            string
 	CommitSHA       string
-	DiffHunk        string
 	HTMLURL         string
 	Origin          string
 	AuthorULID      string
@@ -1331,7 +1330,6 @@ func (q *Queries) UpsertGitHubPRReviewComment(ctx context.Context, arg UpsertGit
 		arg.Line,
 		arg.Side,
 		arg.CommitSHA,
-		arg.DiffHunk,
 		arg.HTMLURL,
 		arg.Origin,
 		arg.AuthorULID,

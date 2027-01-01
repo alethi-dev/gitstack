@@ -556,6 +556,7 @@ func run(ctx context.Context) (Output, error) {
 	// a new server's repo caches, so the ready check waits for it.
 	local.StartReviewCatchUp(ctx, jb.Runner, cfg.Config.RepoRoot, registeredRepos(ctx, reg.Store), stacksCB,
 		rg.Gate.WarmUp("repo caches"))
+	jb.Runner.Start(ctx, gs.RewriteJob)
 	srv.StartSizeBackfill(ctx)
 	srv.StartReviewSummaryCheck(ctx)
 	srv.StartCommitIndex(ctx)

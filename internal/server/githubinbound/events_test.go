@@ -186,7 +186,7 @@ func TestParsePullRequestReviewCommentEvent(t *testing.T) {
 	if c.GitHubID != 8001 || c.PRNumber != 12 || c.Path != "main.go" || c.Line != 42 {
 		t.Fatalf("c=%+v", c)
 	}
-	if c.DiffHunk != "@@ -1 +1 @@" || c.Side != "RIGHT" || c.CommitSHA != "abc123" {
+	if c.Side != "RIGHT" || c.CommitSHA != "abc123" {
 		t.Fatalf("c=%+v", c)
 	}
 	if c.ReviewGitHubID != 7001 || c.Body != "nit" || c.Origin != "github" {

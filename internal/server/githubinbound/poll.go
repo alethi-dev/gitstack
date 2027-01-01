@@ -368,7 +368,7 @@ func (p *Poller) syncPullRequests(ctx context.Context, rec registry.Repo, since 
 				Namespace: rec.Namespace, Name: rec.Name, GitHubID: gc.ID, PRNumber: gc.PRNumber,
 				ReviewGitHubID: gc.ReviewID, InReplyToID: gc.InReplyToID, Body: gc.Body,
 				AuthorLogin: gc.AuthorLogin, AuthorAvatarURL: gc.AuthorAvatarURL, Path: gc.Path,
-				Line: gc.Line, Side: gc.Side, CommitSHA: gc.CommitSHA, DiffHunk: gc.DiffHunk,
+				Line: gc.Line, Side: gc.Side, CommitSHA: gc.CommitSHA,
 				HTMLURL: gc.HTMLURL, Origin: "github", CreatedAt: gc.CreatedAt, UpdatedAt: gc.UpdatedAt,
 			}); err != nil {
 				return changed, err

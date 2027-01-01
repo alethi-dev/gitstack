@@ -230,7 +230,7 @@ func (w *WriteBack) upsertReviewComment(ctx context.Context, rec registry.Repo, 
 		Namespace: rec.Namespace, Name: rec.Name, GitHubID: created.ID, PRNumber: prNumber,
 		ReviewGitHubID: created.ReviewID, InReplyToID: created.InReplyToID, Body: created.Body,
 		AuthorLogin: created.AuthorLogin, AuthorAvatarURL: created.AuthorAvatarURL, Path: created.Path,
-		Line: created.Line, Side: created.Side, CommitSHA: created.CommitSHA, DiffHunk: created.DiffHunk,
+		Line: created.Line, Side: created.Side, CommitSHA: created.CommitSHA,
 		HTMLURL: created.HTMLURL, Origin: "gitstack", AuthorULID: actor.ULID,
 		CreatedAt: orElse(created.CreatedAt, when), UpdatedAt: orElse(created.UpdatedAt, when),
 	})

@@ -292,7 +292,6 @@ type GitHubPRReviewComment struct {
 	Line            int
 	Side            string
 	CommitSHA       string
-	DiffHunk        string
 	HTMLURL         string
 	CreatedAt       string
 	UpdatedAt       string
@@ -2428,7 +2427,6 @@ func (p *gitHubProvider) ListPRReviewComments(ctx context.Context, link registry
 			OriginalLine int    `json:"original_line"`
 			Side         string `json:"side"`
 			CommitID     string `json:"commit_id"`
-			DiffHunk     string `json:"diff_hunk"`
 			HTMLURL      string `json:"html_url"`
 			CreatedAt    string `json:"created_at"`
 			UpdatedAt    string `json:"updated_at"`
@@ -2444,7 +2442,7 @@ func (p *gitHubProvider) ListPRReviewComments(ctx context.Context, link registry
 			out = append(out, GitHubPRReviewComment{
 				ID: r.ID, PRNumber: prNumber, ReviewID: r.PullRequestReviewID, InReplyToID: r.InReplyToID,
 				Body: r.Body, AuthorLogin: r.User.Login, AuthorAvatarURL: r.User.AvatarURL,
-				Path: r.Path, Line: line, Side: r.Side, CommitSHA: r.CommitID, DiffHunk: r.DiffHunk,
+				Path: r.Path, Line: line, Side: r.Side, CommitSHA: r.CommitID,
 				HTMLURL: r.HTMLURL, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 			})
 		}
@@ -2532,7 +2530,6 @@ func decodePRReviewComment(respBody []byte, prNumber int) (GitHubPRReviewComment
 		OriginalLine int    `json:"original_line"`
 		Side         string `json:"side"`
 		CommitID     string `json:"commit_id"`
-		DiffHunk     string `json:"diff_hunk"`
 		HTMLURL      string `json:"html_url"`
 		CreatedAt    string `json:"created_at"`
 		UpdatedAt    string `json:"updated_at"`
@@ -2549,7 +2546,7 @@ func decodePRReviewComment(respBody []byte, prNumber int) (GitHubPRReviewComment
 	return GitHubPRReviewComment{
 		ID: r.ID, PRNumber: prNumber, ReviewID: r.PullRequestReviewID, InReplyToID: r.InReplyToID,
 		Body: r.Body, AuthorLogin: r.User.Login, AuthorAvatarURL: r.User.AvatarURL, Path: r.Path,
-		Line: line, Side: r.Side, CommitSHA: r.CommitID, DiffHunk: r.DiffHunk, HTMLURL: r.HTMLURL,
+		Line: line, Side: r.Side, CommitSHA: r.CommitID, HTMLURL: r.HTMLURL,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}, nil
 }

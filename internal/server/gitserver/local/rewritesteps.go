@@ -115,7 +115,15 @@ func (s *Server) rewriteStep(ctx context.Context, admin store.RewriteAdmin, sw r
 		if s.opts.rewriter == nil {
 			return errNoRewriter
 		}
-		return s.opts.rewriter.UpdateRewritten(ctx, repo, rw.ID)
+		full, err := admin.LoadRewrite(ctx, rec, rw.ID)
+		if err != nil {
+			return err
+		}
+		to, err := rewrittenRepo(repo, full)
+		if err != nil {
+			return err
+		}
+		return s.opts.rewriter.UpdateRewritten(ctx, to)
 	case gitserver.RewriteStepFiles:
 		keep := max(0, gitserver.RewriteWait-time.Since(rw.AppliedAt))
 		if rw.DeleteNow {
@@ -124,4 +132,22 @@ func (s *Server) rewriteStep(ctx context.Context, admin store.RewriteAdmin, sw r
 		return sw.Release(ctx, rw.OldStore, keep)
 	}
 	return fmt.Errorf("no step %q", name)
+}
+
+func rewrittenRepo(repo gitserver.RepoID, rw store.NewRewrite) (RewrittenRepo, error) {
+	out := RewrittenRepo{Repo: repo, Commits: make(map[string]string, len(rw.Commits))}
+	for old, now := range rw.Commits {
+		out.Commits[old] = now.SHA
+	}
+	var report gitserver.RewriteReport
+	if err := json.Unmarshal(rw.Report, &report); err != nil {
+		return out, fmt.Errorf("its report: %w", err)
+	}
+	if report.FileCount == len(report.Files) {
+		out.Files = make([]string, len(report.Files))
+		for i, f := range report.Files {
+			out.Files[i] = f.Path
+		}
+	}
+	return out, nil
 }

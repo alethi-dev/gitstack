@@ -45,9 +45,19 @@ type Rewriter interface {
 	// CommitRewrite writes the audit record on tx, the transaction that
 	// moves the repo. Its error stops the move and is returned as it is.
 	CommitRewrite(ctx context.Context, tx refstore.Tx, rw AppliedRewrite) error
-	// UpdateRewritten replaces old commit ids in the app's own tables, a
-	// step after the move. It may run again after it succeeded.
-	UpdateRewritten(ctx context.Context, repo gitserver.RepoID, id string) error
+	// UpdateRewritten carries the app's own tables over, a step after the
+	// move. It may run again after it succeeded.
+	UpdateRewritten(ctx context.Context, rw RewrittenRepo) error
+}
+
+// RewrittenRepo is what changed in a repo's history.
+type RewrittenRepo struct {
+	Repo gitserver.RepoID
+	// Commits maps each removed commit to its replacement.
+	Commits map[string]string
+	// Files are the paths whose content changed; nil when there were too
+	// many to list.
+	Files []string
 }
 
 // AppliedRewrite is what the audit log says of a rewrite. It names no file:

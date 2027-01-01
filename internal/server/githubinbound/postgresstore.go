@@ -503,7 +503,7 @@ func (s *PostgresStore) UpsertPRReviewComment(ctx context.Context, in PRReviewCo
 		Namespace: in.Namespace, Name: in.Name, GitHubID: in.GitHubID, PRNumber: int64(in.PRNumber),
 		ReviewGitHubID: in.ReviewGitHubID, InReplyToID: in.InReplyToID, Body: in.Body,
 		AuthorLogin: in.AuthorLogin, AuthorAvatarURL: in.AuthorAvatarURL, Path: in.Path,
-		Line: int64(in.Line), Side: in.Side, CommitSHA: in.CommitSHA, DiffHunk: in.DiffHunk,
+		Line: int64(in.Line), Side: in.Side, CommitSHA: in.CommitSHA,
 		HTMLURL: in.HTMLURL, Origin: origin, AuthorULID: in.AuthorULID,
 		CreatedAt: in.CreatedAt, UpdatedAt: in.UpdatedAt, Deleted: boolToInt(in.Deleted),
 	})
@@ -514,7 +514,7 @@ func prReviewCommentFromRow(r db.GhPrReviewComment) PRReviewComment {
 		Namespace: r.Namespace, Name: r.Name, GitHubID: r.GitHubID, PRNumber: int(r.PRNumber),
 		ReviewGitHubID: r.ReviewGitHubID, InReplyToID: r.InReplyToID, Body: r.Body,
 		AuthorLogin: r.AuthorLogin, AuthorAvatarURL: r.AuthorAvatarURL, Path: r.Path,
-		Line: int(r.Line), Side: r.Side, CommitSHA: r.CommitSHA, DiffHunk: r.DiffHunk,
+		Line: int(r.Line), Side: r.Side, CommitSHA: r.CommitSHA,
 		HTMLURL: r.HTMLURL, Origin: r.Origin, AuthorULID: r.AuthorULID,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Deleted: r.Deleted != 0,
 	}

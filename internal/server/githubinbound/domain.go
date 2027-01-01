@@ -219,7 +219,6 @@ type PRReviewComment struct {
 	Line            int
 	Side            string
 	CommitSHA       string
-	DiffHunk        string
 	HTMLURL         string
 	Origin          string // "github" | "gitstack"
 	AuthorULID      string

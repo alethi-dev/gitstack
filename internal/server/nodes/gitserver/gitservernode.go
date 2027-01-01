@@ -13,7 +13,9 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/gitcallbacks"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver/local"
+	"github.com/alethi-dev/gitstack/internal/server/jobs"
 	serverconfig "github.com/alethi-dev/gitstack/internal/server/nodes/config"
+	dbnode "github.com/alethi-dev/gitstack/internal/server/nodes/db"
 	githubappnode "github.com/alethi-dev/gitstack/internal/server/nodes/githubapp"
 	registrystore "github.com/alethi-dev/gitstack/internal/server/nodes/registrystore"
 	reposizesnode "github.com/alethi-dev/gitstack/internal/server/nodes/reposizes"
@@ -40,6 +42,9 @@ type Output struct {
 	GitHub    gitserver.GitHub
 	Lifecycle gitserver.Lifecycle
 	Settings  gitserver.Settings
+	// Rewrites is the history rewrites; RewriteJob finishes their steps.
+	Rewrites   gitserver.Rewrites
+	RewriteJob jobs.Job
 	// CatchUps is the same git side, told by the HTTP node where the events
 	// of what its operations' catch-ups record go: its own publisher takes
 	// only repo sizes.
@@ -55,7 +60,7 @@ func init() {
 		// storage core as repolock's backend
 		// before any git-side operation can run, so none writes the
 		// volume.
-		DependsOn: []graft.ID{serverconfig.ID, registrystore.ID, githubappnode.ID, reposizesnode.ID, reviewdatanode.ID, storagenode.ID},
+		DependsOn: []graft.ID{serverconfig.ID, dbnode.ID, registrystore.ID, githubappnode.ID, reposizesnode.ID, reviewdatanode.ID, storagenode.ID},
 		Run:       run,
 	})
 }
@@ -77,6 +82,10 @@ func run(ctx context.Context) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
+	dbn, err := graft.Dep[dbnode.Output](ctx)
+	if err != nil {
+		return Output{}, err
+	}
 	if _, err := graft.Dep[reviewdatanode.Output](ctx); err != nil {
 		return Output{}, err
 	}
@@ -91,6 +100,7 @@ func run(ctx context.Context) (Output, error) {
 		local.WithMinFreeBytes(cfg.Config.Limits.MinFreeBytes, cfg.Config.Storage.CoreFolder()),
 		local.WithRenamer(gitcallbacks.New(cfg.Config, gitcallbacks.Deps{Repos: rs.Store})),
 		local.WithArchiver(gitcallbacks.New(cfg.Config, gitcallbacks.Deps{Repos: rs.Store})),
+		local.WithRewriter(gitcallbacks.Rewriter{DB: dbn.DB}),
 		publish)
 	return Output{
 		Reads:        srv,
@@ -103,6 +113,8 @@ func run(ctx context.Context) (Output, error) {
 		GitHub:       srv,
 		Lifecycle:    srv,
 		Settings:     srv,
+		Rewrites:     srv,
+		RewriteJob:   srv.RewriteJob(),
 		CatchUps:     srv,
 	}, nil
 }

@@ -447,7 +447,6 @@ func parsePullRequestReviewCommentEvent(body []byte) (int64, PRReviewComment, er
 			Line      int    `json:"line"`
 			Side      string `json:"side"`
 			CommitID  string `json:"commit_id"`
-			DiffHunk  string `json:"diff_hunk"`
 			HTMLURL   string `json:"html_url"`
 			CreatedAt string `json:"created_at"`
 			UpdatedAt string `json:"updated_at"`
@@ -465,7 +464,7 @@ func parsePullRequestReviewCommentEvent(body []byte) (int64, PRReviewComment, er
 		ReviewGitHubID: p.Comment.ReviewID, InReplyToID: p.Comment.InReplyTo,
 		Body: p.Comment.Body, AuthorLogin: p.Comment.User.Login, AuthorAvatarURL: p.Comment.User.AvatarURL,
 		Path: p.Comment.Path, Line: p.Comment.Line, Side: p.Comment.Side,
-		CommitSHA: p.Comment.CommitID, DiffHunk: p.Comment.DiffHunk, HTMLURL: p.Comment.HTMLURL,
+		CommitSHA: p.Comment.CommitID, HTMLURL: p.Comment.HTMLURL,
 		Origin: "github", CreatedAt: p.Comment.CreatedAt, UpdatedAt: p.Comment.UpdatedAt,
 		Deleted: p.Action == "deleted",
 	}
