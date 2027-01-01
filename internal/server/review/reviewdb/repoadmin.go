@@ -44,7 +44,13 @@ func (db *DB) deleteRepo(ctx context.Context, key string) error {
 			`SELECT 1 FROM review_repos WHERE repo_id = $1 FOR UPDATE`, key); err != nil {
 			return fmt.Errorf("reviewdb: lock repo: %w", err)
 		}
-		for _, t := range []string{"review_ops", "review_summaries", "review_lgtms",
+		for _, t := range []string{"repo_rewritten_commits", "repo_removed_blobs"} {
+			if _, err := tx.Exec(ctx,
+				`DELETE FROM `+t+` WHERE rewrite_id IN (SELECT id FROM repo_rewrites WHERE repo_id = $1)`, key); err != nil {
+				return fmt.Errorf("reviewdb: delete the repo's %s: %w", t, err)
+			}
+		}
+		for _, t := range []string{"repo_rewrites", "review_ops", "review_summaries", "review_lgtms",
 			"reviews", "review_patchsets", "review_reviewers", "stack_descriptions", "stack_ready_lines", "stack_reviewers", "land_journals",
 			"review_pushes", "review_branches", "review_repos"} {
 			if _, err := tx.Exec(ctx, `DELETE FROM `+t+` WHERE repo_id = $1`, key); err != nil {

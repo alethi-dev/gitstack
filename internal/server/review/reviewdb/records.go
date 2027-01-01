@@ -29,7 +29,8 @@ const recordSelect = recordColumns + `,
 		'base_sha', p.base_sha, 'base_tree_sha', p.base_tree_sha, 'commit_shas', p.commit_shas,
 		'old_tip_sha', p.old_tip_sha, 'predecessor', p.predecessor, 'branch_push_id', p.branch_push_id,
 		'created_at', p.created, 'pushed_by_ulid', p.pushed_by_ulid,
-		'pushed_by_github_id', p.pushed_by_github_id, 'pushed_by_agent', p.pushed_by_agent) ORDER BY p.patchset)
+		'pushed_by_github_id', p.pushed_by_github_id, 'pushed_by_agent', p.pushed_by_agent,
+		'rewrite_id', p.rewrite_id) ORDER BY p.patchset)
 	 FROM review_patchsets p WHERE p.repo_id = r.repo_id AND p.num = r.num)`
 
 // recordColumns is recordSelect without the patchsets.

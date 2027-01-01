@@ -150,6 +150,10 @@ type Patchset struct {
 	// PushedByAgent is set when PushedByULID pushed the patchset with an
 	// agent's token (gs login --agent).
 	PushedByAgent bool `json:"pushed_by_agent,omitempty"`
+	// RewriteID is the history rewrite that changed this patchset's own
+	// diff (Rewrite.ID): what it shows now is not what was reviewed. ""
+	// for every other patchset. Only a rewrite sets it; a save ignores it.
+	RewriteID string `json:"rewrite_id,omitempty"`
 }
 
 // ErrNotFound is returned by LoadReview when the meta ref is absent or the
