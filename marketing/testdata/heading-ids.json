@@ -288,9 +288,10 @@
   ],
   "marketing/content/docs/16-removing-content-from-history.md": [
     "before-you-start",
-    "make-the-new-history",
+    "remove-it",
     "read-the-report-and-confirm",
     "after-the-switch",
+    "if-something-goes-wrong",
     "what-a-rewrite-cannot-reach"
   ],
   "marketing/content/docs/17-configuration-and-files.md": [

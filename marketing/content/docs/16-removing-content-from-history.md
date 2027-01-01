@@ -21,50 +21,58 @@ new commits, and stops serving the old ones everywhere at once.
 **Revoke the key first.** A rewrite cannot reach the clones, caches and
 screenshots that already exist. Treat anything that leaked as known.
 
-You need to own the repository, and to have
-[git filter-repo](https://github.com/newren/git-filter-repo) installed. Any
-other tool works too, if it keeps every commit and can write a file with the
-old and new id of each.
+You need to own the repository. Nothing has to be installed besides `gs`.
 
 Land or abandon open stacks that are built on the commits you are about to
-change. The report names them, so you can also run the steps once to find out.
+change. The command names them if there are any, and you can run it again.
 
-## Make the new history
+## Remove it
 
-```bash
-gs repo rewrite-history prepare acme/payments
-cd payments-rewrite.git
-```
-
-That folder is a clone made for this one job. It holds every branch, tag and
-patchset, and `before-rewrite.bundle`, a copy of the history as it is now.
-
-To replace text, put each text on a line of its own in a file outside the
-clone. To remove a whole file, name its path.
+To remove text, put each text on a line of its own in a file outside the
+repository. To remove a whole file or folder, name its path. One command takes
+both, in an ordinary folder:
 
 ```bash
-git filter-repo --prune-empty never --replace-text ../removed.txt
-git filter-repo --prune-empty never --invert-paths --path docs/partners.md
+gs repo rewrite-history remove acme/payments --text-file removed.txt --path docs/partners.md
 ```
 
-`--replace-text` changes files only. If the text is in commit messages too, add
-`--replace-message ../removed.txt`.
+It copies the repository's history into a new folder, `payments-rewrite.git`,
+and changes that copy:
 
-Then check that it is gone. The search covers every version of every file, file
-names and commit messages, and runs on your machine only:
+- Each text becomes `***REMOVED***` in every version of every file, in commit
+  and tag messages, and in author names. Write `old text==>new text` to put
+  something else there, or start a line with `regex:` for a pattern.
+- Each path is gone from every commit, the latest included.
+- Commits from before the content first appeared stay as they are, with their
+  ids and signatures. Later ones get a new id and lose their signature.
 
-```bash
-gs repo rewrite-history check --text-file ../removed.txt
+Your list of texts never leaves your machine. The command calls a text by its
+line, and shows where it was:
+
+```text
+line 1: in 38 commits, the first is 4c1d09a
+  files    config/dev.env, docs/setup.md
+  reviews  R31, R57, R58
+docs/partners.md: in 12 commits, the first is 77de0c4
 ```
+
+Add `--dry-run` to see that much and stop there.
+
+It stops, with nothing changed anywhere, when:
+
+- **A text or path is nowhere in the history.** An older version may be worded
+  differently. Fix the line, or pass `--allow-missing`.
+- **A text is inside a file that is not text, or in a file's name.** It says
+  which file, so you can remove the whole file with `--path`. That includes
+  UTF-16 files, which some Windows programs write. It does not look inside
+  archives and other compressed files.
+- **Anything else in the copy changed.** It compares every changed folder with
+  the original before it uploads.
 
 ## Read the report and confirm
 
-```bash
-gs repo rewrite-history submit
-```
-
-This uploads the new history. The server checks that it is the old one with
-some content changed and nothing added, dropped or moved, and prints what
+The command then uploads the copy. The server checks that it is the old history
+with some content changed and nothing added, dropped or moved, and prints what
 applying it would do: the files that change, the branches and tags that move,
 the reviews whose diff will read differently, the comments on those files, and
 what happens on GitHub. Nothing has changed yet.
@@ -93,17 +101,35 @@ the page or with `gs repo rewrite-history retry`.
 
 GitStack refuses pushes that contain a commit or a file the rewrite removed. In
 a clone from before it, run [`gs sync`](/docs/commits-and-syncing#gs-sync) on
-each branch: it moves your own commits onto the new history. The clone still
-has the old commits on disk. Clone again if it must not keep them.
+each branch: it moves your own commits onto the new history and names the
+branches still to do. If your commits change the same lines, resolve the
+conflict without putting back what was removed. An older `gs` is told to update
+first. The clone still has the old commits on disk. Clone again if it must not
+keep them.
+
+The folder the command made has `before-rewrite.bundle`, the history as it was.
+Keep it until you are sure nothing is missing, then delete the folder and your
+list of texts, since both still have the content.
 
 If a file was removed by mistake and belongs in the repository, an owner can
 allow it again from **History rewrites** in the repository's settings.
 
+## If something goes wrong
+
+| What happened | What to do |
+| --- | --- |
+| The command failed or you stopped it | Run it again. It removed its folder, and nothing changed on the server. If you stopped it during the upload, it keeps the folder and says how to see whether the server got it all. |
+| You uploaded the wrong thing | Choose **Discard** on the page, or run `gs repo rewrite-history cancel`. An upload nobody confirms expires after 7 days. |
+| Someone pushed before you confirmed | The page refuses, so that work is not lost. Discard the upload and run the command again. |
+| The rewrite was wrong, and nobody has pushed or landed since | The server's operator can [undo it](/docs/self-host-commands) while the old files are kept. |
+| The rewrite was wrong, and work has landed since | Put a file back with a normal review, from `before-rewrite.bundle`. An owner allows the file first. |
+| GitHub refuses the new history | Landing waits. Change the rule it names and retry, or remove the GitHub mirror. |
+
 ## What a rewrite cannot reach
 
 - Clones, forks and builder caches that already exist.
-- On GitHub: pull requests, forks, and pages opened by an old commit's id.
-  GitHub's
+- On GitHub: pull requests, forks, and pages opened by an old commit's id. The
+  report lists the pull requests that keep the old commits. GitHub's
   [guide to removing sensitive data](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository)
   says what its support team can do. They ask for the first changed commit,
   which the report shows.

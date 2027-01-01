@@ -11,9 +11,10 @@ a file someone had no right to publish. A normal review removes it from the
 current files, but every older commit still holds it, and GitStack serves
 every older commit to anyone who can read the repo.
 
-This document designs `gs repo rewrite-history`: a repo owner rewrites the
-history in a local clone with `git filter-repo`, sends the result to the
-server, reads a report of what would change, and confirms. The repo keeps
+This document designs `gs repo rewrite-history`: a repo owner names the texts
+and files to remove, `gs` rewrites the history in a local clone and sends the
+result to the server, and the owner reads a report of what would change and
+confirms. The repo keeps
 its name, reviews, comments, approvals, grants and GitHub link.
 
 The design rests on three ideas:
@@ -96,12 +97,11 @@ These shaped the design. Each would quietly defeat a simpler version.
 ## What the owner does
 
 ```
-$ gs repo rewrite-history prepare acme/web
-$ cd web-rewrite.git
-$ git filter-repo --prune-empty never --replace-text ../removed.txt
-$ gs repo rewrite-history check --text-file ../removed.txt
+$ gs repo rewrite-history remove acme/web --text-file removed.txt
+line 1: in 38 commits, the first is 4c1d09a
+  files    docs/partners.md
+  reviews  R31, R57, R58
 
-$ gs repo rewrite-history submit
   commits rewritten    340 of 1204, the first is 4c1d09a
   files that change    docs/partners.md (in 38 commits)
   branches and tags    main  9f2ab10 to 77de0c4
@@ -109,12 +109,13 @@ $ gs repo rewrite-history submit
   comments             9 on files that change; they stay as they are, so read them first
   GitHub               acme/web: 4 branches and 0 tags will be force-pushed
     refuses main       <the rule on GitHub that blocks it>
+    pull requests      #12, #40 keep the old commits
 ```
 
 An open stack on a changed commit is refused by name, and nothing is kept:
-land or abandon it, then prepare again.
+land or abandon it, then run the command again.
 
-When nothing is in the way, `submit` ends with a link. The page shows the
+When nothing is in the way, the command ends with a link. The page shows the
 same report, asks for the repo's name, and has the
 one button that applies it.
 
@@ -123,8 +124,36 @@ one button that applies it.
 that has not been applied. Once a rewrite is applied, its report no longer
 names files, since a name can be what was removed.
 
+### How `remove` rewrites
+
+`remove` is `prepare`, a rewrite, `check` and `submit` in one command. `gs`
+makes the rewrite itself, on git's own objects, rather than ask the owner to
+install `git filter-repo` and know its flags.
+
+- **A commit with nothing to remove, in itself or before it, keeps its id.**
+  filter-repo passes every commit through an export that drops signatures, so
+  in a repo with signed commits all of them change, from the first signed one
+  on. Here only the first commit with the content and the ones built on it do.
+- **Texts are found before any is replaced.** Where two overlap, the whole
+  stretch goes. A short text that is part of a longer one cannot leave the rest
+  of it behind.
+- **Files, messages, author names and tags are covered.** A text inside a file
+  that is not text, or in a file's name, stops the command and names the file.
+- **An item found nowhere stops it.** A leaked key with a typo would otherwise
+  look removed.
+- **git checks the result.** `git diff-tree` compares each changed folder with
+  the old one. A difference that is not a named path gone, or the same file
+  without the texts, stops the command before a ref moves. Then the new history
+  is searched for the texts from the start. The server's checks come after, and
+  trust none of this.
+- **It leaves nothing half done.** All of it happens in a folder the command
+  made. A refusal, an error or an interrupt removes the folder. It stays only
+  once the server has the upload, or may have it, as after an interrupt during
+  the upload: the folder has the backup.
+
 ### Input: a bundle and a commit map
 
+The steps are commands of their own too, for a rewrite `remove` cannot make.
 `prepare` makes a bare clone of the branches, tags, lanes and pins, and
 records the value of every ref the server lists. `submit` sends three
 things:
@@ -169,7 +198,9 @@ All of this runs in a scratch folder with no lock held.
    To do that on purpose, an owner allows the files first.
 
 Then it computes the **removed set**: every object the old refs reach, less
-every object the new refs reach. The report also lists differences in
+every object the new refs reach. The files in it are refused in later pushes,
+except the empty file: removing a folder with the repo's only empty file must
+not keep out every `__init__.py` that comes after. The report also lists differences in
 author, date and message, and signed commits and tags, because filter-repo
 drops signatures.
 
@@ -550,6 +581,9 @@ of it, and nothing is deleted while a step is unfinished.**
 
 ### Guardrails before the switch
 
+- `remove` works in a folder of its own and leaves the server's repo and the
+  owner's clones alone. Each way it can stop has a next step that is not
+  "undo something first" ([how it rewrites](#how-remove-rewrites)).
 - The server checks the finished result, not only the input. Inside the
   switch's transaction, every patchset the review data now names must match
   its pin in the new store. One that does not rolls the whole switch back.
@@ -706,6 +740,7 @@ can be used**, so that no running server is too old to follow the pointer.
 | 13 | gs: `repo rewrite-history` prepare, check, submit, status, retry, cancel | 6 subcommands |
 | 14 | gs: `sync` moves an old clone over | `syncop`, `trunk`, `restack` |
 | 15 | docs: guide, error codes, skill, and the default-branch exception in `pull-github --force` help | 4 files |
+| 16 | gs: `remove`, with its own rewrite, and the report's GitHub pull requests | 1 subcommand, 2 files in `rewritehistory`, 1 remote read |
 
 Reviews 1 to 11 can land and deploy in parts, since nothing calls the switch
 until review 12.
@@ -734,8 +769,8 @@ refusal can say "clone again". Then replace the page and commands in 12 and
 - **Owner undo.**
 - **Redact text from a form.** The owner pastes the exact text, and the
   server runs the rewrite itself, then the same checks, report and switch.
-  Nobody has to install `git filter-repo`. The cost is that the text is
-  sent to the server, which must neither store nor log it.
+  It would need no terminal. The cost is that the text is sent to the server,
+  which must neither store nor log it.
 
 ## Prior art
 
