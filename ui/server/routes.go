@@ -226,6 +226,9 @@ func RegisterRoutes(r chi.Router, opts Options) error {
 		r.Post("/{ns}/{name}/settings/github/mirror", s.handleRepoGitHubMirror)
 		r.Post("/{ns}/{name}/settings/github/remove", s.handleRepoGitHubRemove)
 		r.Get("/{ns}/{name}/settings/rewrites/{id}", s.page(s.handleRepoRewrite))
+		r.Get("/{ns}/{name}/settings/rewrites/{id}/status", s.page(s.handleRepoRewriteStatus))
+		r.Get("/{ns}/{name}/settings/rewrites/{id}/commits", s.page(s.handleRepoRewriteCommits))
+		r.Get("/{ns}/{name}/settings/rewrites/{id}/diff", s.handleRepoRewriteDiff)
 		r.Post("/{ns}/{name}/settings/rewrites/{id}/apply", s.handleRepoRewriteApply)
 		r.Post("/{ns}/{name}/settings/rewrites/{id}/cancel", s.handleRepoRewriteCancel)
 		r.Post("/{ns}/{name}/settings/rewrites/{id}/retry", s.handleRepoRewriteRetry)
@@ -314,7 +317,7 @@ func RegisterRoutes(r chi.Router, opts Options) error {
 		"server-error.js", "vendor/htmx.min.js", "theme.js", "site.js",
 		"changelog.js", "home.js", "home-factory.js", "site.css", "site-docs.js",
 		"dashboard-cards.js", "dashboard-fit.js", "dashboard-live.js",
-		"import-github.js", "pinned.js", "login.js", "subscribe.js", "passkeys.js", "login-link.js",
+		"import-github.js", "rewrite.js", "pinned.js", "login.js", "subscribe.js", "passkeys.js", "login-link.js",
 		"recovery-codes.js", "issues.js", "review-reviewers.js",
 	} {
 		r.Get("/static/"+name, s.staticAsset(name))

@@ -2,7 +2,9 @@ package server_test
 
 import (
 	"context"
+	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -19,6 +21,8 @@ import (
 type fakeRewrites struct {
 	gitserver.Rewrites
 	rw      gitserver.Rewrite
+	commits []gitserver.RewrittenBranch
+	asked   []gitserver.RewriteCommitsRequest
 	applied []gitserver.ApplyRewriteRequest
 	allowed []string
 	calls   []string
@@ -27,6 +31,22 @@ type fakeRewrites struct {
 
 func (f *fakeRewrites) ListRewrites(context.Context, gitserver.RepoID) ([]gitserver.Rewrite, error) {
 	return []gitserver.Rewrite{f.rw}, nil
+}
+
+func (f *fakeRewrites) GetRewrite(_ context.Context, _ gitserver.RepoID, id string) (gitserver.Rewrite, error) {
+	if id != f.rw.ID {
+		return gitserver.Rewrite{}, &gitserver.RewriteRefusal{Code: gitserver.RewriteNotFound}
+	}
+	return f.rw, nil
+}
+
+func (f *fakeRewrites) RewriteCommits(_ context.Context, req gitserver.RewriteCommitsRequest) ([]gitserver.RewrittenBranch, error) {
+	f.asked = append(f.asked, req)
+	return f.commits, nil
+}
+
+func (f *fakeRewrites) RewriteFiles(context.Context, gitserver.RepoID, string, int) ([]gitserver.RewrittenFileChange, error) {
+	return []gitserver.RewrittenFileChange{{FileChange: gitserver.FileChange{Path: "docs/partners.md", Status: "M", Added: 1, Removed: 1}, Old: oldSHA, New: newSHA}}, nil
 }
 
 func (f *fakeRewrites) GitHubOpen(context.Context, gitserver.RepoID) (bool, error) { return false, nil }
@@ -53,19 +73,55 @@ func (f *fakeRewrites) AllowRemovedFile(_ context.Context, _ gitserver.RepoID, b
 
 const rewritePath = "/rowan/widgets/settings/rewrites/rw1"
 
+var oldSHA, newSHA = strings.Repeat("a1", 20), strings.Repeat("b2", 20)
+
+// fakeRewriteDiffs knows one change, and only inside rewrite rw1.
+type fakeRewriteDiffs struct{ gitserver.Diffs }
+
+func (fakeRewriteDiffs) FileList(_ context.Context, _ gitserver.RepoID, rng gitserver.DiffRange) (gitserver.FileList, error) {
+	if rng.Rewrite != "rw1" {
+		return gitserver.FileList{}, errors.New("read outside the rewrite")
+	}
+	if rng.Base != oldSHA {
+		return gitserver.FileList{}, nil
+	}
+	return gitserver.FileList{Files: []gitserver.FileChange{{Path: "docs/partners.md", Status: "M", Added: 1, Removed: 1}}}, nil
+}
+
+func (fakeRewriteDiffs) FileDiff(_ context.Context, req gitserver.FileDiffRequest, w io.Writer) (gitserver.FileDiffInfo, error) {
+	if req.Range.Rewrite != "rw1" || req.Range.Base != oldSHA || req.Range.Tip != newSHA {
+		return gitserver.FileDiffInfo{}, gitserver.ErrPathNotFound
+	}
+	_, err := io.WriteString(w, "diff --git a/docs/partners.md b/docs/partners.md\n--- a/docs/partners.md\n+++ b/docs/partners.md\n@@ -1 +1 @@\n-the key\n+removed\n")
+	return gitserver.FileDiffInfo{Base: oldSHA, Change: gitserver.FileChange{Path: "docs/partners.md", Status: "M", Added: 1, Removed: 1}}, err
+}
+
+func (fakeRewriteDiffs) DiffBlob(_ context.Context, req gitserver.BlobRequest) (gitserver.BlobInfo, io.ReadCloser, error) {
+	if req.Rewrite != "rw1" {
+		return gitserver.BlobInfo{}, nil, errors.New("read outside the rewrite")
+	}
+	return gitserver.BlobInfo{}, io.NopCloser(strings.NewReader("removed\n")), nil
+}
+
 func rewriteFixture(t *testing.T, deletes bool) (*repoSettingsFixture, *fakeRewrites) {
 	t.Helper()
 	fake := &fakeRewrites{}
-	f := newRepoSettingsFixtureWithOptions(t, func(o *uiserver.Options) { o.Rewrites, o.StorageDeletes = fake, deletes })
+	f := newRepoSettingsFixtureWithOptions(t, func(o *uiserver.Options) {
+		o.Rewrites, o.StorageDeletes, o.Diffs = fake, deletes, fakeRewriteDiffs{o.Diffs}
+	})
 	fake.rw = gitserver.Rewrite{ID: "rw1", State: gitserver.RewriteVerified, CreatedAt: time.Now(), CreatedBy: f.uids["casey"],
 		Report: gitserver.RewriteReport{Commits: 1204, Rewritten: 340, FirstRewritten: "4c1d09a11111", FileCount: 1,
 			Files:    []gitserver.RewrittenFile{{Path: "docs/partners.md", Commits: 38}},
-			Refs:     []gitserver.RewrittenRef{{Name: "refs/heads/main", Old: "9f2ab1022222", New: "77de0c433333", SameFiles: true}, {Name: "refs/tags/v1", Old: "a", New: "b"}},
+			Refs:     []gitserver.RewrittenRef{{Name: "refs/heads/main", Old: "9f2ab1022222", New: "77de0c433333", SameFiles: false}, {Name: "refs/tags/v1", Old: "a", New: "b"}},
 			Diffs:    []gitserver.RewrittenPatchset{{ReviewID: "R4", Patchset: 2}},
 			Lost:     []gitserver.RewrittenPatchset{{ReviewID: "R5", Patchset: 1}},
 			Comments: []gitserver.RewrittenFileComment{{ReviewID: "R4", CommentID: "c1", File: "docs/partners.md"}}, CommentCount: 1,
-			GitHub: &gitserver.RewriteGitHub{Repo: "acme/site", Branches: []string{"main"}, Ahead: []string{"hotfix"}, Rules: map[string]string{"main": "a ruleset blocks it"},
+			GitHub: &gitserver.RewriteGitHub{Repo: "acme/site", Branches: []string{"main"}, Ahead: []string{"hotfix"}, Unknown: []string{"refs/heads/wip"}, Rules: map[string]string{"main": `ruleset "protect-main" blocks force pushes`},
 				Pulls: []int{7, 12}, PullsUnknown: 1}}}
+	fake.commits = []gitserver.RewrittenBranch{
+		{Ref: "refs/heads/main", Total: 60, Commits: []gitserver.RewrittenCommit{{Old: oldSHA, New: newSHA, Title: "add <partners>", ReviewID: "R4"}}},
+		{Ref: "refs/heads/a", Total: 1}, {Ref: "refs/tags/v1", Total: 1}, {Ref: gitserver.RewrittenInReviews, Total: 2},
+	}
 	for _, handle := range []string{"rowan", "root", "remy"} {
 		f.signIn(handle, time.Now())
 	}
@@ -95,45 +151,121 @@ func (f *repoSettingsFixture) send(t *testing.T, handle, path string, form url.V
 	return resp.StatusCode, resp.Header.Get("HX-Redirect"), string(b)
 }
 
-func TestRepoRewriteReport(t *testing.T) {
+func TestRepoRewriteWaiting(t *testing.T) {
 	t.Parallel()
-	f, _ := rewriteFixture(t, true)
+	f, fake := rewriteFixture(t, true)
+	fake.rw.Report.Unsigned = 1204
 	doc := htmltest.Parse(t, f.page(t, "rowan", rewritePath))
-	if got := doc.One(`[data-rewrite-report]`).Text(); !strings.Contains(got, "340 of 1204 rewritten") || !strings.Contains(got, "4c1d09a11") ||
-		!strings.Contains(got, "same files at the tip") || !strings.Contains(got, "tag v1") || !strings.Contains(got, "deleted 7 days later") {
-		t.Errorf("report = %q", got)
+	if got := doc.One(`#rewrite-heading`).Text(); !strings.Contains(got, "Remove content from 1 file") || !strings.Contains(got, "Nothing has changed yet") {
+		t.Errorf("heading = %q", got)
 	}
-	if got := doc.One(`[data-rewrite-file]`).Text(); !strings.Contains(got, "docs/partners.md") || !strings.Contains(got, "in 38 commits") {
-		t.Errorf("file = %q", got)
+	for step, want := range map[string]string{"confirm": "Waiting for you", "gitstack": "Automatic", "github": "Automatic"} {
+		if got := doc.One(`[data-rewrite-step="` + step + `"]`).Text(); !strings.Contains(got, want) {
+			t.Errorf("step %s = %q, want %q", step, got, want)
+		}
 	}
-	if got := doc.One(`[data-rewrite-github-pulls]`).Text(); !strings.Contains(got, "Pull requests that keep the old commits") || !strings.Contains(got, "#7, #12") {
-		t.Errorf("pull requests = %q", got)
+	if got := doc.One(`[data-rewrite-notice="rules"]`).Text(); !strings.Contains(got, `Ruleset "protect-main" blocks force pushes.`) {
+		t.Errorf("rules = %q", got)
 	}
-	doc.One(`[data-rewrite-github-pulls] a[href="https://github.com/acme/site/pull/12"]`)
-	if got := doc.One(`[data-rewrite-github-pulls-unknown]`).Text(); !strings.HasPrefix(got, "1 pull request is at commits") {
-		t.Errorf("unknown pull requests = %q", got)
-	}
-	doc.One(`[data-rewrite-diffs] a[href="/rowan/widgets/reviews/R4/2"]`)
-	doc.One(`[data-rewrite-lost] a[href="/rowan/widgets/reviews/R5/1"]`)
-	doc.One(`[data-rewrite-comments] a[href="/rowan/widgets/reviews/R4#comment-c1"]`)
-	if got := doc.One(`[data-rewrite-github-rule]`).Text(); !strings.Contains(got, "a ruleset blocks it") {
-		t.Errorf("rule = %q", got)
-	}
-	if got := doc.One(`[data-rewrite-github-ahead]`).Text(); !strings.Contains(got, "hotfix") {
+	doc.One(`[data-rewrite-notice="rules"] a[href="https://github.com/acme/site/settings/rules"]`)
+	if got := doc.One(`[data-rewrite-notice="ahead"]`).Text(); !strings.Contains(got, "A branch on GitHub has newer commits.") || !strings.Contains(got, "hotfix") {
 		t.Errorf("ahead = %q", got)
 	}
-	doc.One(`form[data-rewrite-confirm] [data-rewrite-delete-now]`)
-	doc.AssertNone(`[data-rewrite-steps]`, `input[name="reason"][required]`)
+	if got := doc.One(`[data-rewrite-files]`).Text(); !strings.Contains(got, "Changes the current files on main too") {
+		t.Errorf("files = %q", got)
+	}
+	doc.One(`[data-rewrite-files] [data-widget="diff-viewer"]`)
+	doc.AssertNone(`#rewrite-progress[hx-get]`, `[data-rewrite-todos]`)
+
+	got := doc.One(`[data-rewrite-commits]`).Text()
+	for _, want := range []string{"340 of 1,204", "1 old patch loses its diff", "add <partners>", "Show 50 more", "Show 1 more branch", "Only in reviews"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("commits lack %q: %q", want, got)
+		}
+	}
+	// Until it starts the old commit is the one to open.
+	doc.One(`[data-rewrite-branch="refs/heads/main"] a[href="/rowan/widgets/commit/` + oldSHA + `"]`)
+	doc.One(`[data-rewrite-branch="refs/heads/main"] details[hx-trigger="toggle once"]`)
+	doc.One(`[data-rewrite-branch="refs/tags/v1"] a[href="/rowan/widgets/tree/v1/"]`)
+	if fake.asked[0].Limit == 0 || fake.asked[0].Ref != "" {
+		t.Errorf("asked for %+v", fake.asked[0])
+	}
+
+	if got := doc.One(`#rewrite-dialog`).Text(); !strings.Contains(got, "1,204 commits lose their signature.") || strings.Contains(got, "author") {
+		t.Errorf("dialog = %q", got)
+	}
+	doc.One(`#rewrite-dialog form[data-rewrite-confirm="rowan/widgets"] button[type="submit"][disabled]`)
+	doc.One(`[data-rewrite-delete-now]`)
+	doc.AssertNone(`input[name="reason"]`)
 	// A site admin who does not own the repo has to say why.
 	htmltest.Parse(t, f.page(t, "root", rewritePath)).One(`input[name="reason"][required]`)
 
-	// A server that deletes nothing says so, and offers no sooner delete.
-	off, _ := rewriteFixture(t, false)
-	doc = htmltest.Parse(t, off.page(t, "rowan", rewritePath))
-	if got := doc.One(`[data-rewrite-old-files]`).Text(); !strings.Contains(got, "stay in its storage") {
-		t.Errorf("old files = %q", got)
+	// One that can no longer be applied has nothing to confirm.
+	for want, moved := range map[string][]string{
+		"side and 1 more changed after this was prepared": {"refs/gitstack/branches/side/manifest", "refs/gitstack/reviews/R7/patchsets/1", "refs/heads/main", "refs/heads/side"},
+		"The repo changed after this was prepared":        {"refs/gitstack/reviews/R7/patchsets/1"},
+	} {
+		fake.rw.Moved = moved
+		doc = htmltest.Parse(t, f.page(t, "rowan", rewritePath))
+		if got := doc.One(`[data-rewrite-state="warn"]`).Text(); !strings.Contains(got, want) {
+			t.Errorf("state = %q, want %q", got, want)
+		}
 	}
-	doc.AssertNone(`[data-rewrite-delete-now]`)
+	doc.One(`[data-rewrite-notice="moved"] button[hx-post="` + rewritePath + `/cancel"]`)
+	doc.One(`[data-rewrite-command] [data-copy-text="gs repo rewrite-history remove"]`)
+	doc.AssertNone(`#rewrite-dialog`, `[data-rewrite-ask]`, `[data-rewrite-notice="rules"]`)
+
+	off, _ := rewriteFixture(t, false)
+	htmltest.Parse(t, off.page(t, "rowan", rewritePath)).AssertNone(`[data-rewrite-delete-now]`)
+}
+
+// What a waiting rewrite removes takes a recent sign-in to read, by any of
+// its addresses.
+func TestRepoRewriteContent(t *testing.T) {
+	t.Parallel()
+	f, fake := rewriteFixture(t, true)
+	pair := "old=" + oldSHA + "&new=" + newSHA
+	content := []string{rewritePath, rewritePath + "/commits?ref=refs/heads/main&skip=1", rewritePath + "/commits?" + pair, rewritePath + "/diff?file=docs/partners.md"}
+	f.signIn("rowan", time.Now().Add(-sessions.RecentAuth-time.Minute))
+	for _, path := range content {
+		resp := f.get(t, "rowan", path)
+		resp.Body.Close()
+		if got := resp.Header.Get("Location"); got != "/login/reauth?next="+url.QueryEscape(rewritePath) {
+			t.Errorf("%s with a stale sign-in goes to %q", path, got)
+		}
+	}
+	for _, path := range append(content, rewritePath+"/status") {
+		resp := f.get(t, "remy", path)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("a reader gets %s: %d", path, resp.StatusCode)
+		}
+	}
+	f.signIn("rowan", time.Now())
+
+	fake.commits = fake.commits[:1]
+	rows := f.page(t, "rowan", content[1])
+	if req := fake.asked[len(fake.asked)-1]; req.Ref != "refs/heads/main" || req.Skip != 1 || !strings.Contains(rows, "Show 50 more") || !strings.Contains(rows, "skip=2") {
+		t.Errorf("the next commits: %+v %s", req, rows)
+	}
+	if got := f.page(t, "rowan", content[2]); !strings.Contains(got, `data-widget="diff-viewer"`) || !strings.Contains(got, "docs/partners.md") {
+		t.Errorf("an opened commit = %s", got)
+	}
+	if got := f.page(t, "rowan", rewritePath+"/commits?old="+newSHA+"&new="+oldSHA); !strings.Contains(got, "Same files") {
+		t.Errorf("a commit with the same files = %s", got)
+	}
+	for _, path := range []string{content[3], content[3] + "&" + pair} {
+		if got := f.page(t, "rowan", path); !strings.Contains(got, "the key") || strings.Contains(got, "new_blob_lines") || !strings.Contains(got, `"tip_sha":""`) {
+			t.Errorf("%s = %s", path, got)
+		}
+	}
+	for path, want := range map[string]int{"/diff?file=other.md": 404, "/commits?old=main&new=HEAD": 400, "/commits?ref=refs/heads/main": 400} {
+		resp := f.get(t, "rowan", rewritePath+path)
+		resp.Body.Close()
+		if resp.StatusCode != want {
+			t.Errorf("%s: %d, want %d", path, resp.StatusCode, want)
+		}
+	}
 }
 
 // Applying a rewrite takes a repo owner, a recent sign-in, and the repo's
@@ -177,7 +309,7 @@ func TestRepoRewriteApply(t *testing.T) {
 	if _, to, _ := f.send(t, "rowan", rewritePath+"/apply", good); to != rewritePath {
 		t.Errorf("applied, then to %q", to)
 	}
-	if req := fake.applied[len(fake.applied)-1]; req.ID != "rw1" || req.ActorULID != f.uids["rowan"] || req.Reason != "a key leaked" || !req.DeleteNow || req.Repo.String() != "rowan/widgets" {
+	if req := fake.applied[len(fake.applied)-1]; req.ID != "rw1" || req.ActorULID != f.uids["rowan"] || req.Reason != "a key leaked" || !req.DeleteNow || !req.Background || req.Repo.String() != "rowan/widgets" {
 		t.Errorf("applied %+v", req)
 	}
 	if _, to, _ := f.send(t, "rowan", rewritePath+"/cancel", nil); to != rewritePath || fake.calls[0] != "cancel rw1" {
@@ -185,60 +317,154 @@ func TestRepoRewriteApply(t *testing.T) {
 	}
 }
 
-func TestRepoRewriteRecord(t *testing.T) {
-	t.Parallel()
+// rewriteSwitched is the fixture once the repo moved.
+func rewriteSwitched(t *testing.T) (*repoSettingsFixture, *fakeRewrites) {
+	t.Helper()
 	f, fake := rewriteFixture(t, true)
-	fake.rw.State, fake.rw.AppliedAt, fake.rw.AppliedBy, fake.rw.Reason = gitserver.RewriteSwitched, time.Now(), f.uids["rowan"], "a key leaked"
+	fake.rw.State, fake.rw.AppliedAt, fake.rw.AppliedBy = gitserver.RewriteSwitched, time.Now(), f.uids["rowan"]
 	fake.rw.Report.Files = nil
-	fake.rw.Steps = map[string]gitserver.RewriteStep{
-		gitserver.RewriteStepMarker: {DoneAt: time.Now()}, gitserver.RewriteStepApp: {DoneAt: time.Now(), SkippedBy: "x"},
-		gitserver.RewriteStepGitHub: {Error: "GitHub said no", Tries: 2},
+	// Nothing it removed shows any more, so an older sign-in will do.
+	f.signIn("rowan", time.Now().Add(-sessions.RecentAuth-time.Minute))
+	return f, fake
+}
+
+func TestRepoRewriteProgress(t *testing.T) {
+	t.Parallel()
+	f, fake := rewriteSwitched(t)
+	over := gitserver.RewriteStep{DoneAt: time.Now()}
+	gitstack := map[string]gitserver.RewriteStep{gitserver.RewriteStepMarker: over, gitserver.RewriteStepApp: over}
+	with := func(name string, st gitserver.RewriteStep) map[string]gitserver.RewriteStep {
+		out := maps.Clone(gitstack)
+		out[name] = st
+		return out
 	}
-	doc := htmltest.Parse(t, f.page(t, "rowan", rewritePath))
-	doc.AssertNone(`form[data-rewrite-confirm]`)
-	for step, want := range map[string]string{"marker": "done", "app": "skipped", "github": "GitHub said no", "files": "waiting"} {
-		if got := doc.One(`[data-rewrite-step="` + step + `"]`).Text(); !strings.Contains(got, want) {
-			t.Errorf("step %s = %q, want %q", step, got, want)
+	all := with(gitserver.RewriteStepGitHub, over)
+	all[gitserver.RewriteStepFiles] = over
+	skipped := maps.Clone(all)
+	skipped[gitserver.RewriteStepGitHub] = gitserver.RewriteStep{DoneAt: time.Now(), SkippedBy: "x"}
+	const refused = "remote: error: GH013: Repository rule violations found for refs/heads/main."
+
+	for name, tc := range map[string]struct {
+		state       string
+		steps       map[string]gitserver.RewriteStep
+		mark, line  string
+		app, github string
+		notice      string
+		say         []string
+	}{
+		"just switched":   {state: gitserver.RewriteSwitched, mark: "run", line: "Updating GitStack", app: "Running", github: "Automatic"},
+		"a step failed":   {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepApp, gitserver.RewriteStep{Error: "step app: no database"}), mark: "bad", line: "Updating GitStack failed", app: "Failed", github: "Automatic", notice: "failed", say: []string{"no database", "Try again"}},
+		"pushing":         {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepGitHub, gitserver.RewriteStep{Code: gitserver.RewriteGitHubPushing, Error: "step github: the pushes go on"}), mark: "run", line: "Pushing to GitHub", app: "Done", github: "Running"},
+		"refused":         {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepGitHub, gitserver.RewriteStep{Error: refused}), mark: "bad", line: "Still on GitHub. The push was refused.", app: "Done", github: "Failed", notice: "blocked", say: []string{`Ruleset "protect-main" blocks force pushes.`, "Landing is paused.", "Try again", "Open GitHub rules"}},
+		"push failed":     {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepGitHub, gitserver.RewriteStep{Error: "step github: connection reset"}), mark: "bad", line: "Still on GitHub. The push failed.", app: "Done", github: "Failed", notice: "push", say: []string{"connection reset", "Landing is paused."}},
+		"ahead":           {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepGitHub, gitserver.RewriteStep{Code: gitserver.RewriteGitHubAhead, Branches: []string{"main"}}), mark: "bad", line: "Still on GitHub. It has newer commits.", app: "Done", github: "Failed", notice: "ahead", say: []string{"Try again", "See the commits"}},
+		"releasing files": {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepGitHub, over), mark: "run", line: "Updating GitStack", app: "Running", github: "Done"},
+		"done":            {state: gitserver.RewriteDone, steps: all, mark: "done", line: "GitStack and GitHub have the new history", app: "Done", github: "Done"},
+		"GitHub skipped":  {state: gitserver.RewriteDone, steps: skipped, mark: "warn", line: "GitHub was skipped.", app: "Done", github: "Skipped"},
+		"being undone":    {state: gitserver.RewriteUndoing, steps: with(gitserver.RewriteStepGitHub, gitserver.RewriteStep{Error: refused}), mark: "bad", line: "GitHub does not have the old history yet.", app: "Done", github: "Failed", notice: "blocked"},
+	} {
+		fake.rw.State, fake.rw.Steps = tc.state, tc.steps
+		doc := htmltest.Parse(t, f.page(t, "rowan", rewritePath))
+		if got := doc.One(`[data-rewrite-state="` + tc.mark + `"]`).Text(); !strings.Contains(got, tc.line) {
+			t.Errorf("%s: %q, want %q", name, got, tc.line)
+		}
+		for step, want := range map[string]string{"gitstack": tc.app, "github": tc.github} {
+			if got := doc.One(`[data-rewrite-step="` + step + `"]`).Text(); !strings.Contains(got, want) {
+				t.Errorf("%s: step %s = %q, want %q", name, step, got, want)
+			}
+		}
+		if tc.notice != "" {
+			got := doc.One(`[data-rewrite-notice="` + tc.notice + `"]`).Text()
+			for _, want := range tc.say {
+				if !strings.Contains(got, want) {
+					t.Errorf("%s: %q lacks %q", name, got, want)
+				}
+			}
+		} else {
+			doc.AssertNone(`[data-rewrite-notice]`)
+		}
+		doc.AssertNone(`[data-rewrite-files]`, `#rewrite-dialog`, `[data-rewrite-ask]`, `[data-rewrite-commits] details[hx-get]`)
+		if tc.state == gitserver.RewriteDone {
+			doc.AssertNone(`#rewrite-progress[hx-get]`)
+			continue
+		}
+		// The region asks for itself, and hears nothing until something changes.
+		poll := doc.One(`#rewrite-progress`).Attr("hx-get")
+		resp := f.get(t, "rowan", poll)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNoContent {
+			t.Errorf("%s: an unchanged region answers %d", name, resp.StatusCode)
+		}
+		fake.rw.State, fake.rw.Steps = gitserver.RewriteDone, all
+		if got := f.page(t, "rowan", poll); !strings.Contains(got, "GitStack and GitHub have the new history") || strings.Count(got, `hx-swap-oob="true"`) != 2 {
+			t.Errorf("%s: once done the region answers %s", name, got)
 		}
 	}
-	doc.One(`[data-rewrite-github-open] a[href="/rowan/widgets/settings#github"]`)
-	doc.One(`form[hx-post="` + rewritePath + `/retry"]`)
+
+	fake.rw.State, fake.rw.Steps = gitserver.RewriteSwitched, with(gitserver.RewriteStepGitHub, gitserver.RewriteStep{Code: gitserver.RewriteGitHubAhead, Branches: []string{"main"}})
+	doc := htmltest.Parse(t, f.page(t, "rowan", rewritePath))
+	doc.One(`[data-copy-text="gs repo resync-github --force main rowan/widgets"]`)
+	doc.One(`[data-rewrite-notice="ahead"] a[href="https://github.com/acme/site/commits/main"]`)
+	// Now the new commit is the one to open.
+	doc.One(`[data-rewrite-commits] a[href="/rowan/widgets/commit/` + newSHA + `"][title="` + newSHA + `"]`)
 	if _, to, _ := f.send(t, "rowan", rewritePath+"/retry", nil); to != rewritePath || len(fake.calls) != 1 || fake.calls[0] != "retry rw1" {
 		t.Errorf("retry: %q %v", to, fake.calls)
 	}
 
+	// With no mirror there is no GitHub to speak of.
+	fake.rw.Report.GitHub, fake.rw.Steps = nil, nil
+	htmltest.Parse(t, f.page(t, "rowan", rewritePath)).AssertNone(`[data-rewrite-step="github"]`)
+}
+
+func TestRepoRewriteOver(t *testing.T) {
+	t.Parallel()
+	f, fake := rewriteSwitched(t)
 	settings := htmltest.Parse(t, f.page(t, "rowan", "/rowan/widgets/settings"))
 	if got := settings.One(`a[data-rewrites-row][href="` + rewritePath + `"]`).Text(); !strings.Contains(got, "340 commits") || !strings.Contains(got, "finishing") {
 		t.Errorf("settings row = %q", got)
 	}
 	settings.One(`a[data-rewrites-allow][href="/rowan/widgets/settings/removed-file"]`)
 
-	// Once every step is over, only one that was given up is worth a line.
 	fake.rw.State = gitserver.RewriteDone
+	doc := htmltest.Parse(t, f.page(t, "rowan", rewritePath))
+	if got := doc.One(`h1`).Text(); got != "Removed content from 1 file" {
+		t.Errorf("title = %q", got)
+	}
+	doc.One(`[data-rewrite-todo="clones"] [data-copy-text="gs clone rowan/widgets"]`)
+	doc.One(`[data-rewrite-todo="github"] a[href^="https://docs.github.com/"]`)
+	doc.One(`[data-rewrite-todo="branches"] a[href="https://github.com/acme/site/branches"]`)
+	doc.One(`[data-rewrite-todo="comments"] a[href="/rowan/widgets/reviews/R4#comment-c1"]`)
+	fake.rw.Report.GitHub, fake.rw.Report.Comments, fake.rw.DeleteNow = nil, nil, true
 	doc = htmltest.Parse(t, f.page(t, "rowan", rewritePath))
-	doc.One(`[data-rewrite-step="app"]`)
-	doc.AssertNone(`[data-rewrite-step="marker"]`, `[data-rewrite-step="github"]`)
-	fake.rw.State, fake.rw.Report.GitHub, fake.rw.Steps = gitserver.RewriteSwitched, nil, nil
-	doc = htmltest.Parse(t, f.page(t, "rowan", rewritePath))
-	doc.One(`[data-rewrite-step="app"]`)
-	doc.AssertNone(`[data-rewrite-step="github"]`)
+	if got := doc.One(`[data-rewrite-state]`).Text(); got != "GitStack has the new history" {
+		t.Errorf("state = %q", got)
+	}
+	doc.One(`[data-rewrite-todo="clones"]`)
+	doc.AssertNone(`[data-rewrite-todo="github"]`, `[data-rewrite-todo="branches"]`, `[data-rewrite-todo="comments"]`, `[data-rewrite-todo="storage"]`)
 
 	fake.rw.State, fake.rw.UndoneAt, fake.rw.UndoneBy = gitserver.RewriteUndone, time.Now(), f.uids["root"]
 	doc = htmltest.Parse(t, f.page(t, "rowan", rewritePath))
-	if got := doc.One(`[data-rewrite-state]`).Text(); got != "undone" {
+	if got := doc.One(`[data-rewrite-state]`).Text(); !strings.HasPrefix(got, "Undone ") || !strings.HasSuffix(got, " by root. The old content is back.") {
 		t.Errorf("state = %q", got)
 	}
-	doc.AssertNone(`[data-rewrite-steps]`, `[data-rewrite-remains]`)
+	doc.AssertNone(`[data-rewrite-step]`, `[data-rewrite-todos]`, `[data-rewrite-commits]`)
 	settings = htmltest.Parse(t, f.page(t, "rowan", "/rowan/widgets/settings"))
 	settings.One(`a[data-rewrites-row]`)
 	settings.AssertNone(`a[data-rewrites-allow]`)
 
 	// A discarded one, or one left too long, is not a record worth a line.
-	fake.rw.State = gitserver.RewriteCancelled
-	htmltest.Parse(t, f.page(t, "rowan", "/rowan/widgets/settings")).AssertNone(`#history-rewrites`)
-	fake.rw.State, fake.rw.CreatedAt = gitserver.RewriteVerified, time.Now().Add(-gitserver.RewriteWait-time.Hour)
-	htmltest.Parse(t, f.page(t, "rowan", "/rowan/widgets/settings")).AssertNone(`#history-rewrites`)
-	htmltest.Parse(t, f.page(t, "rowan", rewritePath)).AssertNone(`form[data-rewrite-confirm]`)
+	for line, rw := range map[string]gitserver.Rewrite{
+		"Discarded. Nothing changed.": {ID: "rw1", State: gitserver.RewriteCancelled},
+		"Expired. Nothing changed.":   {ID: "rw1", State: gitserver.RewriteVerified, CreatedAt: time.Now().Add(-gitserver.RewriteWait - time.Hour)},
+	} {
+		fake.rw = rw
+		htmltest.Parse(t, f.page(t, "rowan", "/rowan/widgets/settings")).AssertNone(`#history-rewrites`)
+		doc = htmltest.Parse(t, f.page(t, "rowan", rewritePath))
+		if got := doc.One(`[data-rewrite-state]`).Text(); got != line {
+			t.Errorf("state = %q, want %q", got, line)
+		}
+		doc.AssertNone(`#rewrite-dialog`, `[data-rewrite-commits]`, `[data-rewrite-files]`, `[data-rewrite-step]`)
+	}
 }
 
 func TestRepoRemovedFileAllow(t *testing.T) {

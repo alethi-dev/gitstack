@@ -94,7 +94,10 @@ var repoProbes = map[string]probe{
 	"/{ns}/{name}/reviews/merged":                     {paths: []string{"/acme/leak/reviews/merged"}},
 	"/{ns}/{name}/settings":                           {paths: []string{"/acme/leak/settings"}},
 	"/{ns}/{name}/settings/removed-file":              {none: "a form"},
-	"/{ns}/{name}/settings/rewrites/{id}":             {none: "asked once there is a rewrite, below"},
+	"/{ns}/{name}/settings/rewrites/{id}":             {none: "asked once there is a rewrite (rewritePages)"},
+	"/{ns}/{name}/settings/rewrites/{id}/commits":     {none: "as above"},
+	"/{ns}/{name}/settings/rewrites/{id}/diff":        {none: "as above"},
+	"/{ns}/{name}/settings/rewrites/{id}/status":      {none: "as above"},
 	"/{ns}/{name}/stacks":                             {paths: []string{"/acme/leak/stacks"}},
 
 	"/api/v1/repos/{ns}/{name}/":                                 {paths: []string{"/api/v1/repos/acme/leak/"}},
@@ -400,14 +403,30 @@ func (s *leakSite) rewrite() map[string]string {
 		s.t.Fatalf("the rewrite cannot be applied: %+v", rw.Report)
 	}
 	s.applied = rw.ID
-	page := "/acme/leak/settings/rewrites/" + rw.ID
-	if w, shown := s.leaks(page, ""); !shown {
-		s.t.Errorf("the report does not name the file it is about: %d", w.Code)
+	for path, shows := range s.rewritePages(commits) {
+		if w, shown := s.leaks(path, ""); shown != shows || w.Code != http.StatusOK {
+			s.t.Errorf("GET %s of a waiting rewrite = %d, has the marker: %v, want %v", path, w.Code, shown, shows)
+		}
 	}
 	if _, err := s.git.ApplyRewrite(ctx, gitserver.ApplyRewriteRequest{Repo: s.repo, ID: rw.ID, ActorULID: s.owner, Reason: "a key leaked"}); err != nil {
 		s.t.Fatal(err)
 	}
 	return commits
+}
+
+// rewritePages are the addresses of the rewrite, and whether each shows what
+// it removes while it waits.
+func (s *leakSite) rewritePages(commits map[string]string) map[string]bool {
+	page := "/acme/leak/settings/rewrites/" + s.applied
+	pair := "old=" + s.old[0] + "&new=" + commits[s.old[0]]
+	return map[string]bool{
+		page:                                true,
+		page + "/status":                    false,
+		page + "/commits?" + pair:           true,
+		page + "/diff?file=code.go":         true,
+		page + "/diff?file=code.go&" + pair: true,
+		page + "/commits?ref=refs/heads/main&skip=0": false, // the titles are the new ones
+	}
 }
 
 // TestRemovedContentIsGone is the proof of a history rewrite: once it is
@@ -452,9 +471,14 @@ func TestRemovedContentIsGone(t *testing.T) {
 				}
 			}
 			// Its own record says what it did, and no longer names files.
-			for path, want := range map[string]string{"/acme/leak/settings/rewrites/" + s.applied: "a key leaked", "/api/v1/repos/acme/leak/rewrites": s.applied} {
+			for path, want := range map[string]string{"/acme/leak/settings/rewrites/" + s.applied: "Removed content from", "/api/v1/repos/acme/leak/rewrites": s.applied} {
 				if w, leaked := s.leaks(path, ""); w.Code != http.StatusOK || leaked || !strings.Contains(w.Body.String(), want) {
 					t.Errorf("GET %s = %d, has the marker: %v", path, w.Code, leaked)
+				}
+			}
+			for path := range s.rewritePages(commits) {
+				if w, leaked := s.leaks(path, ""); leaked {
+					t.Errorf("GET %s = %d after the rewrite, and still has the marker", path, w.Code)
 				}
 			}
 			s.oldIDsLeadOn(commits)

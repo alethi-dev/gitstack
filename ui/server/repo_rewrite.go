@@ -56,91 +56,8 @@ func ownsRepo(viewer *users.User, rec *registry.Repo) bool {
 	return authz.CanAdmin(&plain, rec)
 }
 
-// repoRewrite is the request's rewrite, nil after it answered.
-func (s *Server) repoRewrite(w http.ResponseWriter, r *http.Request, rec *registry.Repo) *gitserver.Rewrite {
-	all, err := s.opts.Rewrites.ListRewrites(r.Context(), rec.RepoID())
-	if err != nil {
-		s.serverError(w, r, "read the repo's history rewrites", err)
-		return nil
-	}
-	for i := range all {
-		if all[i].ID == chi.URLParam(r, "id") {
-			return &all[i]
-		}
-	}
-	s.renderNotFound(w, r)
-	return nil
-}
-
 func rewritePage(r *http.Request) func(*registry.Repo) string {
 	return func(rec *registry.Repo) string { return repoRewritePath(rec, chi.URLParam(r, "id")) }
-}
-
-// handleRepoRewrite serves GET /{ns}/{name}/settings/rewrites/{id}.
-func (s *Server) handleRepoRewrite(w http.ResponseWriter, r *http.Request) {
-	rec, viewer, csrf, ok := s.rewriteOwner(w, r, rewritePage(r))
-	if !ok {
-		return
-	}
-	rw := s.repoRewrite(w, r, rec)
-	if rw == nil {
-		return
-	}
-	d := s.repoRewriteData(r.Context(), rec, *rw, time.Now())
-	d.CSRF, d.NeedReason = csrf, !ownsRepo(viewer, rec)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = views.RepoRewritePage(d).Render(r.Context(), w)
-}
-
-func (s *Server) repoRewriteData(ctx context.Context, rec *registry.Repo, rw gitserver.Rewrite, now time.Time) views.RepoRewriteData {
-	by := func(ulid string, at time.Time) *views.RepoRewriteBy {
-		if at.IsZero() {
-			return nil
-		}
-		return &views.RepoRewriteBy{Handle: s.handleFor(ctx, ulid), At: settingsDate(at, now)}
-	}
-	d := views.RepoRewriteData{
-		Namespace: rec.Namespace, Name: rec.Name, Base: repoRewritePath(rec, rw.ID), Report: rw.Report, Reason: rw.Reason,
-		State: rewriteState(rw, now), Made: *by(rw.CreatedBy, rw.CreatedAt), Done: by(rw.AppliedBy, rw.AppliedAt), Undone: by(rw.UndoneBy, rw.UndoneAt),
-		Waiting: rw.State == gitserver.RewriteVerified && !rewriteExpired(rw, now),
-		Applied: rw.State == gitserver.RewriteSwitched || rw.State == gitserver.RewriteDone,
-		Deletes: s.opts.StorageDeletes,
-	}
-	open := rw.State == gitserver.RewriteSwitched || rw.State == gitserver.RewriteUndoing
-	if open || rw.State == gitserver.RewriteDone {
-		for _, name := range gitserver.RewriteStepOrder {
-			st, ran := rw.Steps[name]
-			switch {
-			case open && name == gitserver.RewriteStepGitHub && rw.Report.GitHub == nil && st.Error == "":
-				continue // no mirror, so nothing to do there
-			case !open && (!ran || st.SkippedBy == ""):
-				continue // done, but one an operator gave up stays on record
-			}
-			d.Steps = append(d.Steps, rewriteStepView(name, st))
-			d.CanRetry = d.CanRetry || open && !st.Finished()
-			d.GitHubOpen = d.GitHubOpen || open && name == gitserver.RewriteStepGitHub && !st.Finished()
-		}
-	}
-	d.OldFiles = oldFiles(rw, d, now)
-	return d
-}
-
-// oldFiles says what becomes of the files the rewrite replaced.
-func oldFiles(rw gitserver.Rewrite, d views.RepoRewriteData, now time.Time) string {
-	switch {
-	case d.Undone != nil:
-		return "In use again."
-	case !d.Waiting && !d.Applied:
-		return "Never replaced."
-	case !d.Deletes:
-		return "No longer served. This server does not delete old files, so they stay in its storage."
-	case d.Waiting:
-		return "No longer served once you confirm, and deleted 7 days later."
-	case rw.DeleteNow:
-		return "No longer served. Deleted once every step is done."
-	default:
-		return "No longer served. Deleted after " + settingsDate(rw.AppliedAt.Add(gitserver.RewriteWait), now).Text + "."
-	}
 }
 
 func rewriteExpired(rw gitserver.Rewrite, now time.Time) bool {
@@ -163,26 +80,6 @@ func rewriteState(rw gitserver.Rewrite, now time.Time) views.RepoRewriteState {
 	default:
 		return views.RepoRewriteState{Label: "discarded", Tone: views.ToneGray}
 	}
-}
-
-var rewriteStepLabels = map[string]string{
-	gitserver.RewriteStepMarker: "Old history closed off in storage",
-	gitserver.RewriteStepApp:    "Pages and checks updated",
-	gitserver.RewriteStepGitHub: "GitHub updated",
-	gitserver.RewriteStepFiles:  "Old files released",
-}
-
-func rewriteStepView(name string, st gitserver.RewriteStep) views.RepoRewriteStep {
-	v := views.RepoRewriteStep{Key: name, Label: rewriteStepLabels[name], State: views.RepoRewriteState{Label: "waiting", Tone: views.ToneGray}}
-	switch {
-	case st.SkippedBy != "":
-		v.State.Label = "skipped"
-	case st.Finished():
-		v.State = views.RepoRewriteState{Label: "done", Tone: views.ToneGreen}
-	case st.Error != "":
-		v.State, v.Error = views.RepoRewriteState{Label: "retrying", Tone: views.ToneAmber}, st.Error
-	}
-	return v
 }
 
 // rewriteRefused answers a confirm form with why it was refused.
@@ -235,7 +132,7 @@ func (s *Server) handleRepoRewriteApply(w http.ResponseWriter, r *http.Request) 
 	id := chi.URLParam(r, "id")
 	// A browser that goes away does not stop it halfway.
 	_, err := s.opts.Rewrites.ApplyRewrite(context.WithoutCancel(r.Context()), gitserver.ApplyRewriteRequest{
-		Repo: rec.RepoID(), ID: id, ActorULID: viewer.ULID, Reason: reason, DeleteNow: r.FormValue("delete_now") != "" && s.opts.StorageDeletes,
+		Repo: rec.RepoID(), ID: id, ActorULID: viewer.ULID, Reason: reason, DeleteNow: r.FormValue("delete_now") != "" && s.opts.StorageDeletes, Background: true,
 	})
 	if err != nil {
 		s.rewriteFailed(w, r, rec, "apply", err)
