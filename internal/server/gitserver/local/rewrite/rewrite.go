@@ -466,8 +466,8 @@ func (v *verifier) findRemoved(ctx context.Context) error {
 func (v *verifier) report(ctx context.Context) error {
 	r := &v.res.Report
 	r.Commits, r.Rewritten = len(v.order), len(v.res.Commits)
-	pairs := map[[2]string]int{}
-	for _, sha := range v.order {
+	pairs := map[[2]string]changes{}
+	for i, sha := range v.order {
 		to, ok := v.res.Commits[sha]
 		if !ok {
 			continue
@@ -477,7 +477,8 @@ func (v *verifier) report(ctx context.Context) error {
 		}
 		o, n := v.old[sha], v.new[to]
 		if o.tree != n.tree {
-			pairs[[2]string{o.tree, n.tree}]++
+			pair := [2]string{o.tree, n.tree}
+			pairs[pair] = changes{commits: pairs[pair].commits + 1, at: i, newest: sha}
 		}
 		if o.author != n.author || o.committer != n.committer {
 			r.Authors++
@@ -496,8 +497,8 @@ func (v *verifier) report(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for path, n := range files {
-		r.Files = append(r.Files, gitserver.RewrittenFile{Path: path, Commits: n})
+	for path, c := range files {
+		r.Files = append(r.Files, gitserver.RewrittenFile{Path: path, Commits: c.commits, Old: c.newest, New: v.res.Commits[c.newest]})
 	}
 	slices.SortFunc(r.Files, func(a, b gitserver.RewrittenFile) int {
 		if a.Commits != b.Commits {

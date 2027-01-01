@@ -150,7 +150,8 @@ func TestVerify(t *testing.T) {
 	if r.Commits != 7 || r.Rewritten != 4 || r.FirstRewritten != w.commits[2] || r.Messages != 1 || r.Authors != 0 || r.Dates != 0 {
 		t.Errorf("the report's counts: %+v", r)
 	}
-	if !slices.Equal(r.Files, []gitserver.RewrittenFile{{Path: "doc", Commits: 3}}) || r.FileCount != 1 {
+	late := in.Refs["refs/heads/late"] // the newest commit with it
+	if !slices.Equal(r.Files, []gitserver.RewrittenFile{{Path: "doc", Commits: 3, Old: late, New: res.Commits[late]}}) || r.FileCount != 1 {
 		t.Errorf("the report's files: %+v", r.Files)
 	}
 	if len(r.Blocking) != 0 || !slices.Equal(r.LeftBehind, []string{"refs/notes/x"}) {
@@ -323,7 +324,8 @@ func TestVerifyFilterRepo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Report.Rewritten != 4 || !slices.Equal(res.Report.Files, []gitserver.RewrittenFile{{Path: "doc", Commits: 3}}) {
+	late := refs["refs/heads/late"]
+	if res.Report.Rewritten != 4 || !slices.Equal(res.Report.Files, []gitserver.RewrittenFile{{Path: "doc", Commits: 3, Old: late, New: res.Commits[late]}}) {
 		t.Fatalf("report %+v", res.Report)
 	}
 }

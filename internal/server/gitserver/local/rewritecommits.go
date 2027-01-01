@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -63,6 +65,67 @@ func (s *Server) viewNewHistory(ctx context.Context, sw repolock.Switcher, repo 
 		return s.viewRepo(ctx, repo)
 	}
 	return nil, nil
+}
+
+// viewRewrite opens the repo joined with the history that a waiting rewrite
+// would give it: a bare repo with no refs, which borrows the objects of both.
+// That is what it takes to diff a commit with the one that replaces it.
+func (s *Server) viewRewrite(ctx context.Context, repo gitserver.RepoID, id string) (repolock.View, error) {
+	p, admin, sw, err := s.rewriteParts(repo)
+	if err != nil {
+		return nil, err
+	}
+	rw, err := findRewrite(ctx, admin, store.Repo{ID: repo.ID, Bare: p}, id)
+	if err != nil {
+		return nil, err
+	}
+	if !rewriteWaits(rw) {
+		return nil, refuseRewrite(gitserver.RewriteNotFound, "no rewrite waits by that id")
+	}
+	v := &joinedView{}
+	if v.now, err = s.viewRepo(ctx, repo); err != nil {
+		return nil, err
+	}
+	if v.next, err = sw.OpenStaged(ctx, rw.NewStore); err != nil {
+		v.Close()
+		return nil, readErr(err)
+	}
+	if err := v.join(ctx); err != nil {
+		v.Close()
+		return nil, err
+	}
+	return v, nil
+}
+
+type joinedView struct {
+	now, next repolock.View
+	dir       string
+}
+
+func (v *joinedView) join(ctx context.Context) error {
+	var err error
+	if v.dir, err = repolock.WorkDir("compare"); err != nil {
+		return err
+	}
+	if _, err := gitBytes(ctx, v.dir, "init", "--quiet", "--bare"); err != nil {
+		return err
+	}
+	both := filepath.Join(v.now.Dir(), "objects") + "\n" + filepath.Join(v.next.Dir(), "objects") + "\n"
+	return os.WriteFile(filepath.Join(v.dir, "objects", "info", "alternates"), []byte(both), 0o600)
+}
+
+func (v *joinedView) Dir() string { return v.dir }
+
+func (v *joinedView) Recover(ctx context.Context, err error) bool { return v.now.Recover(ctx, err) }
+
+func (v *joinedView) Close() {
+	if v.dir != "" {
+		os.RemoveAll(v.dir)
+	}
+	if v.next != nil {
+		v.next.Close()
+	}
+	v.now.Close()
 }
 
 // RewriteCommits implements gitserver.Rewrites.

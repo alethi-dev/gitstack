@@ -215,7 +215,7 @@ func TestRewrite(t *testing.T) {
 	}
 	r := rw.Report
 	if rw.State != gitserver.RewriteVerified || r.Rewritten != 3 || len(r.Blocking) != 0 || len(r.Lost) != 0 ||
-		!slices.Equal(r.Files, []gitserver.RewrittenFile{{Path: "config", Commits: 1}}) ||
+		!slices.Equal(r.Files, []gitserver.RewrittenFile{{Path: "config", Commits: 1, Old: w.commits[2], New: commits[w.commits[2]]}}) ||
 		!slices.Equal(r.Diffs, []gitserver.RewrittenPatchset{{ReviewID: "R2", Patchset: 1}, {ReviewID: "R3", Patchset: 1}}) ||
 		!slices.Equal(r.Comments, []gitserver.RewrittenFileComment{{ReviewID: "R2", CommentID: comment, File: "config"}}) || r.CommentCount != 1 {
 		t.Fatalf("the report: %+v", rw)

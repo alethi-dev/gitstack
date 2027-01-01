@@ -293,10 +293,14 @@ type RewriteGitHub struct {
 	Error string `json:"error,omitempty"`
 }
 
-// RewrittenFile is one path of a RewriteReport.
+// RewrittenFile is one path of a RewriteReport. Old is the newest commit
+// whose copy of it changes, and New what that commit becomes; both are empty
+// in a report from before they were kept.
 type RewrittenFile struct {
 	Path    string `json:"path"`
 	Commits int    `json:"commits"`
+	Old     string `json:"old,omitempty"`
+	New     string `json:"new,omitempty"`
 }
 
 // RewrittenRef is one branch or tag of a RewriteReport. SameFiles is set

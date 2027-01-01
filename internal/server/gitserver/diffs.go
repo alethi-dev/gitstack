@@ -92,6 +92,10 @@ type DiffRange struct {
 	Base       string
 	Tip        string
 	BaseBranch string
+	// Rewrite is the id of a history rewrite that waits to be confirmed:
+	// Base and Tip may then be commits of the repo or of the history it
+	// would get. RewriteNotFound once it no longer waits.
+	Rewrite string
 }
 
 // FileList is a diff's files and the base it was computed from (Base

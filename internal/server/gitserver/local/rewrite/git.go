@@ -158,10 +158,17 @@ func both(in Input) []string {
 	return []string{gitcmd.AlternatesEnv(filepath.Join(in.Repo, "objects"))}
 }
 
-// changedFiles counts, for each path that differs in some pair of old and
+// changes is how many commits something differs in, and the newest of them
+// with its place in their order.
+type changes struct {
+	commits, at int
+	newest      string
+}
+
+// changedFiles finds, for each path that differs in some pair of old and
 // new trees, the commits it differs in. pairs has each pair's commits.
-func changedFiles(ctx context.Context, in Input, pairs map[[2]string]int) (map[string]int, error) {
-	out := map[string]int{}
+func changedFiles(ctx context.Context, in Input, pairs map[[2]string]changes) (map[string]changes, error) {
+	out := map[string]changes{}
 	if len(pairs) == 0 {
 		return out, nil
 	}
@@ -173,7 +180,7 @@ func changedFiles(ctx context.Context, in Input, pairs map[[2]string]int) (map[s
 	// is ":<modes, ids, status>" NUL "<path>" NUL, so the first byte tells
 	// a file from the next pair whatever the path holds.
 	err := stream(ctx, in.Scratch, both(in), strings.NewReader(ask.String()), func(r *bufio.Reader) error {
-		commits := 0
+		var c changes
 		for {
 			b, err := r.Peek(1)
 			if errors.Is(err, io.EOF) {
@@ -192,7 +199,7 @@ func changedFiles(ctx context.Context, in Input, pairs map[[2]string]int) (map[s
 				if !ok {
 					return fmt.Errorf("git diff-tree answered %q", strings.TrimSpace(line))
 				}
-				commits = n
+				c = n
 				continue
 			}
 			if _, err := r.ReadString(0); err != nil {
@@ -202,7 +209,13 @@ func changedFiles(ctx context.Context, in Input, pairs map[[2]string]int) (map[s
 			if err != nil {
 				return err
 			}
-			out[strings.TrimSuffix(path, "\x00")] += commits
+			path = strings.TrimSuffix(path, "\x00")
+			had := out[path]
+			if had.commits == 0 || c.at > had.at {
+				had.at, had.newest = c.at, c.newest
+			}
+			had.commits += c.commits
+			out[path] = had
 		}
 	}, "diff-tree", "--stdin", "-r", "-z", "--raw", "--no-renames")
 	return out, err

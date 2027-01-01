@@ -14,6 +14,7 @@ import (
 
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
+	"github.com/alethi-dev/gitstack/internal/server/repos/repolock"
 	"github.com/alethi-dev/gitstack/internal/server/tracing"
 )
 
@@ -62,7 +63,7 @@ func mergeBase(ctx context.Context, bare, a, b string) (string, error) {
 func (s *Server) FileList(ctx context.Context, repo gitserver.RepoID, rng gitserver.DiffRange) (gitserver.FileList, error) {
 	ctx, endSpan := tracing.Start(ctx, "gitserver.FileList", attribute.String("repo", repo.String()))
 	defer endSpan()
-	return readBare(ctx, s, repo, func(bare string) (gitserver.FileList, error) {
+	list := func(bare string) (gitserver.FileList, error) {
 		base, err := resolveBase(ctx, bare, rng.Base, rng.Tip, rng.BaseBranch)
 		if err != nil {
 			return gitserver.FileList{}, err
@@ -72,7 +73,16 @@ func (s *Server) FileList(ctx context.Context, repo gitserver.RepoID, rng gitser
 			return gitserver.FileList{}, err
 		}
 		return gitserver.FileList{Base: base, Files: files}, nil
-	})
+	}
+	if rng.Rewrite != "" {
+		v, err := s.viewRewrite(ctx, repo, rng.Rewrite)
+		if err != nil {
+			return gitserver.FileList{}, err
+		}
+		defer v.Close()
+		return list(v.Dir())
+	}
+	return readBare(ctx, s, repo, list)
 }
 
 // cachedFileList is base..tip's file list through fileListCache. Both git
@@ -162,6 +172,14 @@ func parseNameStatus(out []byte) (map[string]nameStatus, error) {
 func (s *Server) FileDiff(ctx context.Context, req gitserver.FileDiffRequest, w io.Writer) (gitserver.FileDiffInfo, error) {
 	ctx, endSpan := tracing.Start(ctx, "gitserver.FileDiff")
 	defer endSpan()
+	if req.Range.Rewrite != "" {
+		v, err := s.viewRewrite(ctx, req.Repo, req.Range.Rewrite)
+		if err != nil {
+			return gitserver.FileDiffInfo{}, err
+		}
+		defer v.Close()
+		return fileDiff(ctx, v.Dir(), req, w)
+	}
 	var info gitserver.FileDiffInfo
 	err := s.readStreaming(ctx, req.Repo, w, func(bare string, w io.Writer) error {
 		var err error
@@ -247,7 +265,13 @@ func streamLimited(cmd *exec.Cmd, limit int64, w io.Writer) (truncated bool, err
 func (s *Server) DiffBlob(ctx context.Context, req gitserver.BlobRequest) (gitserver.BlobInfo, io.ReadCloser, error) {
 	ctx, endSpan := tracing.Start(ctx, "gitserver.DiffBlob")
 	defer endSpan()
-	v, err := s.viewRepo(ctx, req.Repo)
+	view := s.viewRepo
+	if req.Rewrite != "" {
+		view = func(ctx context.Context, repo gitserver.RepoID) (repolock.View, error) {
+			return s.viewRewrite(ctx, repo, req.Rewrite)
+		}
+	}
+	v, err := view(ctx, req.Repo)
 	if err != nil {
 		return gitserver.BlobInfo{}, nil, err
 	}

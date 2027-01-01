@@ -124,6 +124,8 @@ type BlobRequest struct {
 	Path   string
 	// MaxBytes caps OpenBlob; 0 means no cap.
 	MaxBytes int64
+	// Rewrite is DiffRange.Rewrite, for DiffBlob alone.
+	Rewrite string
 }
 
 // BlobInfo describes a file without its bytes.

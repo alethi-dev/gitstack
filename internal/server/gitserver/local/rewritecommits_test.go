@@ -2,6 +2,7 @@ package local
 
 import (
 	"context"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -93,5 +94,45 @@ func TestGetRewriteMoved(t *testing.T) {
 		t.Errorf("moved %v, %v", got.Moved, err)
 	}
 	_, err = w.s.GetRewrite(ctx, w.repo, "none")
+	wantRewriteRefusal(t, err, gitserver.RewriteNotFound)
+}
+
+// A waiting rewrite's commits diff against the ones that replace them, and
+// nothing but that reads the history it holds.
+func TestRewriteDiffs(t *testing.T) {
+	ctx := context.Background()
+	w := newLeakRepo(t)
+	rw, to := w.check()
+	old := w.commits[2]
+	rng := gitserver.DiffRange{Base: old, Tip: to[old], Rewrite: rw.ID}
+
+	list, err := w.s.FileList(ctx, w.repo, rng)
+	if err != nil || !slices.Equal(list.Files, []gitserver.FileChange{{Path: "config", Status: "M", Added: 1, Removed: 1}}) {
+		t.Errorf("the files: %+v, %v", list, err)
+	}
+	var diff strings.Builder
+	req := gitserver.FileDiffRequest{Repo: w.repo, Range: rng, Path: "config", MaxBytes: 1 << 20}
+	if _, err := w.s.FileDiff(ctx, req, &diff); err != nil || !strings.Contains(diff.String(), "-"+leaked+"\n+"+blanked+"\n") {
+		t.Errorf("the diff: %s, %v", diff.String(), err)
+	}
+	for sha, want := range map[string]string{old: leaked, to[old]: blanked} {
+		_, rd, err := w.s.DiffBlob(ctx, gitserver.BlobRequest{Repo: w.repo, Commit: sha, Path: "config", Rewrite: rw.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(rd)
+		rd.Close()
+		if err != nil || string(body) != want+"\n" {
+			t.Errorf("config in %s: %q, %v", sha, body, err)
+		}
+	}
+	if _, err := w.s.FileList(ctx, w.repo, gitserver.DiffRange{Base: old, Tip: to[old]}); err == nil {
+		t.Error("the repo itself has the new commit already")
+	}
+
+	if _, err := w.apply(rw.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, err = w.s.FileList(ctx, w.repo, rng)
 	wantRewriteRefusal(t, err, gitserver.RewriteNotFound)
 }
