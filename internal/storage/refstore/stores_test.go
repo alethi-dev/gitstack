@@ -3,8 +3,11 @@ package refstore
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/oklog/ulid/v2"
 )
 
 // staged is a store set aside for a switch, holding main at a commit of
@@ -185,5 +188,36 @@ func TestReplacedStoreWaitsForItsRelease(t *testing.T) {
 	}
 	if err := s.ReleaseStore(ctx, to, 0); !errors.Is(err, ErrNotStaged) {
 		t.Fatalf("release of a live store: %v, want ErrNotStaged", err)
+	}
+}
+
+// A store whose builder died is live until its date, then marked deleted
+// for the purge; one set aside, and a plain repo, are left as they are.
+func TestRetireStaged(t *testing.T) {
+	s := store(t)
+	ctx := context.Background()
+	died, building, repo := ulid.Make().String(), ulid.Make().String(), ulid.Make().String()
+	if err := s.CreateStaged(ctx, died, "main", -time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateStaged(ctx, building, "main", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateRepo(ctx, repo, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := s.State(ctx, died); err != nil || st.Deleted {
+		t.Fatalf("a store being built: %+v, %v; want live", st, err)
+	}
+	if _, err := s.RetireStaged(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]bool{died: true, building: false, repo: false} {
+		if st, err := s.State(ctx, id); err != nil || st.Deleted != want {
+			t.Errorf("%s: deleted %v, %v; want %v", id, st.Deleted, err, want)
+		}
+	}
+	if due, err := s.PurgeDue(ctx, time.Hour); err != nil || !slices.Contains(due, died) {
+		t.Errorf("the dead builder's store is not due: %v", err)
 	}
 }

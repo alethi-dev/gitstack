@@ -319,6 +319,10 @@ func (vw *View) repoStatus(ctx context.Context, repo gitserver.RepoID, rec refst
 		}
 		out.Reason = "marked deleted in the truth; the purge removes it after " + out.PurgeAt.Format(time.RFC3339)
 		return out
+	case !listed && !rec.PurgeAfter.IsZero():
+		out.State, out.Problem, out.PurgeAt = gitserver.StorageDeleted, gitserver.StoragePurgeWaiting, rec.PurgeAfter.UTC()
+		out.Reason = "being built for a history rewrite; the purge removes it after " + out.PurgeAt.Format(time.RFC3339) + " if it is not used"
+		return out
 	case !listed:
 		out.State, out.Problem, out.Reason = gitserver.StorageMismatched, gitserver.StorageNotListed, truthOnlyReason+"; nothing serves it"
 		return out

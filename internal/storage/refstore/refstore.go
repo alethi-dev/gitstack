@@ -185,6 +185,12 @@ type State struct {
 // a purge of the same id waits for the purge to commit, then succeeds on
 // the freed key, and only a read after it sees the purge's record.
 func (s *Store) CreateRepo(ctx context.Context, repoID, defaultBranch string) error {
+	return s.createRepo(ctx, repoID, defaultBranch, nil)
+}
+
+// createRepo is CreateRepo, with the row's purge_after set keep from now
+// when keep is given (CreateStaged).
+func (s *Store) createRepo(ctx context.Context, repoID, defaultBranch string, keep *float64) error {
 	if err := validBranch(defaultBranch); err != nil {
 		return err
 	}
@@ -194,8 +200,8 @@ func (s *Store) CreateRepo(ctx context.Context, repoID, defaultBranch string) er
 	}
 	defer tx.Rollback(context.WithoutCancel(ctx))
 	_, err = tx.Exec(ctx,
-		`INSERT INTO repo_state (repo_id, version, default_branch, tombstone_horizon, lease_epoch)
-		 VALUES ($1, 0, $2, 0, 0)`, repoID, defaultBranch)
+		`INSERT INTO repo_state (repo_id, version, default_branch, tombstone_horizon, lease_epoch, purge_after)
+		 VALUES ($1, 0, $2, 0, 0, now() + make_interval(secs => $3))`, repoID, defaultBranch, keep)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		return fmt.Errorf("%w: %s", ErrRepoExists, repoID)

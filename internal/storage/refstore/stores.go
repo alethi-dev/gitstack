@@ -67,6 +67,32 @@ func (s *Store) MovedStores(ctx context.Context) (map[string]string, error) {
 	return out, nil
 }
 
+// CreateStaged is CreateRepo for a store being built for a rewrite. The
+// store takes writes until StageStore sets it aside, and has a purge date
+// from its first moment, keep from now: RetireStaged marks one deleted
+// whose builder died before StageStore, so none is ever left live with no
+// repo to belong to.
+func (s *Store) CreateStaged(ctx context.Context, storeID, defaultBranch string, keep time.Duration) error {
+	secs := keep.Seconds()
+	return s.createRepo(ctx, storeID, defaultBranch, &secs)
+}
+
+// RetireStaged marks deleted every store still being built past its purge
+// date (CreateStaged), and returns their ids. The purge takes them from
+// there.
+func (s *Store) RetireStaged(ctx context.Context) ([]string, error) {
+	rows, err := s.pool.Query(ctx,
+		`UPDATE repo_state SET deleted_at = now() WHERE deleted_at IS NULL AND purge_after < now() RETURNING repo_id`)
+	if err != nil {
+		return nil, fmt.Errorf("refstore: retire staged stores: %w", err)
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("refstore: retire staged stores: %w", err)
+	}
+	return out, nil
+}
+
 // StageStore sets a store aside, unserved, until SwitchStore makes it a
 // repo's: it is marked deleted, and purged once keep has passed.
 func (s *Store) StageStore(ctx context.Context, storeID string, keep time.Duration) error {

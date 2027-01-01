@@ -3,6 +3,7 @@ package repocache
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alethi-dev/gitstack/internal/server/repos/repolock"
+	"github.com/alethi-dev/gitstack/internal/storage/objstore"
 	"github.com/alethi-dev/gitstack/internal/storage/refstore"
 )
 
@@ -215,4 +217,90 @@ func TestDropRetired(t *testing.T) {
 	if _, err := os.Stat(dirOf(other, kept.repo)); err != nil {
 		t.Fatalf("a live repo's cache went: %v", err)
 	}
+}
+
+// A staged store holds a folder's refs, serves nobody until a switch, and
+// then serves them.
+func TestStage(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := context.Background()
+	wr := e.writer(t)
+	wr.set("refs/heads/main")
+	from := e.writer(t)
+	main := from.set("refs/heads/main")["refs/heads/main"]
+	l := NewLocker(wr.s.m)
+
+	store, err := l.Stage(ctx, dirOf(from.s, from.repo), "main", map[string]bool{strings.Repeat("0", 40): true}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Exists(ctx, repolock.Repo{ID: store}); !errors.Is(err, repolock.ErrRepoGone) {
+		t.Fatalf("a staged store answers %v, want gone", err)
+	}
+	w := wr.s.begin(t, wr.repo)
+	e.switchTo(t, w, wr.repo, store)
+	end(t, w)
+	if got := mainAt(t, l, wr.repo); got != main {
+		t.Fatalf("main is %s after the switch, want %s", got, main)
+	}
+}
+
+// A store that has a removed object, or that could not be stored whole, is
+// never handed out, and is due for the purge at once.
+func TestStageRefuses(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		breakIt func(e *env)
+		removes bool
+		want    error
+	}{
+		"a removed object": {breakIt: func(*env) {}, removes: true, want: ErrHoldsRemoved},
+		"a failed upload":  {breakIt: func(e *env) { e.objs.FailPuts(100) }, want: objstore.ErrInjected},
+		"a damaged pack":   {breakIt: func(e *env) { e.objs.CorruptGets(100) }, want: ErrDamagedPack},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			from := e.writer(t)
+			main := from.set("refs/heads/main")["refs/heads/main"]
+			before := storesUnder(t, e)
+			c.breakIt(e)
+			removed := map[string]bool{}
+			if c.removes {
+				removed[main] = true
+			}
+			store, err := NewLocker(from.s.m).Stage(ctx, dirOf(from.s, from.repo), "main", removed, time.Hour)
+			if !errors.Is(err, c.want) || store != "" {
+				t.Fatalf("Stage = %q, %v; want %v", store, err, c.want)
+			}
+			e.objs.FailPuts(0)
+			failed := storesUnder(t, e)
+			maps.DeleteFunc(failed, func(id string, _ bool) bool { return before[id] })
+			if name != "a failed upload" && len(failed) != 1 {
+				t.Fatalf("stores with files after the failure: %v, want the failed one", failed)
+			}
+			for id := range failed {
+				due, err := e.refs.PurgeDue(ctx, MinDeleteAge)
+				if err != nil || !slices.Contains(due, id) {
+					t.Errorf("the failed store %s is not due for the purge (%v)", id, err)
+				}
+			}
+		})
+	}
+}
+
+// storesUnder is every store with a file in the test's bucket.
+func storesUnder(t *testing.T, e *env) map[string]bool {
+	t.Helper()
+	out := map[string]bool{}
+	if err := e.objs.List(context.Background(), "repos/", func(o objstore.Object) error {
+		id, _, _ := strings.Cut(strings.TrimPrefix(o.Key, "repos/"), "/")
+		out[id] = true
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

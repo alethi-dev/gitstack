@@ -233,6 +233,13 @@ func (m *Manager) maintenancePasses(opts MaintenanceOptions) []maintenancePass {
 			})},
 		{name: "storage-purge", every: PurgeEvery, schedule: refstore.SchedulePurge,
 			run: func(ctx context.Context) error {
+				left, err := m.opts.Refs.RetireStaged(ctx)
+				if err != nil {
+					return err
+				}
+				if len(left) > 0 {
+					log.Info("repocache: retired stores left half built", "stores", left)
+				}
 				purge := func(ctx context.Context, repo string) error {
 					res, err := m.Purge(ctx, repo, opts.Purge)
 					switch {

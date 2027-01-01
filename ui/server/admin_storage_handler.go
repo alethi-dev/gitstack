@@ -391,7 +391,9 @@ func storageStateRows(st gitserver.StorageRepo, now time.Time) []views.AdminStor
 	}
 	switch st.Problem {
 	case gitserver.StoragePurgeWaiting:
-		when("deleted", "Deleted", st.DeletedAt)
+		if !st.DeletedAt.IsZero() {
+			when("deleted", "Deleted", st.DeletedAt)
+		}
 		if st.PurgeAt.IsZero() {
 			text("purge", "Purge", st.Reason)
 			break
