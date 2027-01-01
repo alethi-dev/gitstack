@@ -100,27 +100,29 @@ func TestCheck(t *testing.T) {
 	t.Parallel()
 	dir, _ := prepared(t)
 	for text, want := range map[string]string{
-		"secret.word==>gone": "file a.txt 1", "none\nliteral:secret.word": "file a.txt 2", "regex:^sec.et": "file a.txt 1",
-		"secretXword": "", "first": "commit  1", "a.txt": "folder  1",
+		"secret.word==>gone": "file a.txt 2", "none\nliteral:secret.word": "file a.txt 3", "regex:^sec.et": "file a.txt 2",
+		"secretXword": "", "first": "commit  2", "a.txt": "folder  2", "a@example.com": "commit  2",
+		// Not what a person wrote: ids, dates and the words git puts there.
+		"regex:[0-9]{5}": "", "tree": "", "100644": "", "committer": "",
 	} {
-		patterns, err := ReadPatterns(strings.NewReader("\n" + text + "\n"))
+		texts, err := ReadTexts(strings.NewReader("\n" + text + "\n"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		hits, read, err := Check(context.Background(), dir, patterns)
+		hits, read, err := Check(context.Background(), dir, texts)
 		if err != nil || read != 3 {
 			t.Fatalf("%q: read %d, %v", text, read, err)
 		}
 		got := ""
 		for _, h := range hits {
-			got += h.Kind + " " + h.Path + " " + string(rune('0'+h.Pattern))
+			got += h.Kind + " " + h.Path + " " + string(rune('0'+h.Line))
 		}
 		if got != want {
 			t.Errorf("%q found %q, want %q", text, got, want)
 		}
 	}
-	for _, bad := range []string{"", "glob:*x", "regex:(topsecret"} {
-		if _, err := ReadPatterns(strings.NewReader(bad)); err == nil || strings.Contains(err.Error(), "topsecret") {
+	for _, bad := range []string{"", "glob:*x", "regex:(topsecret", "regex:x*", "==>y"} {
+		if _, err := ReadTexts(strings.NewReader(bad)); err == nil || strings.Contains(err.Error(), "topsecret") {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}

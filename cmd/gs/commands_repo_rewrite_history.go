@@ -118,11 +118,11 @@ func rewriteCheckAction(ctx context.Context, c *cli.Command) error {
 		return err
 	}
 	defer f.Close()
-	patterns, err := rewritehistory.ReadPatterns(f)
+	texts, err := rewritehistory.ReadTexts(f)
 	if err != nil {
 		return fmt.Errorf("%s: %w", c.String("text-file"), err)
 	}
-	hits, read, err := rewritehistory.Check(ctx, ".", patterns)
+	hits, read, err := rewritehistory.Check(ctx, ".", texts)
 	if err != nil {
 		return err
 	}
@@ -131,7 +131,7 @@ func rewriteCheckAction(ctx context.Context, c *cli.Command) error {
 		return nil
 	}
 	for _, h := range hits {
-		fmt.Printf("%-7s %s  %s (text %d)\n", h.Kind, shortSHA(h.ID), render.SafeLine(h.Path), h.Pattern)
+		fmt.Printf("%-7s %s  %s (line %d)\n", h.Kind, shortSHA(h.ID), render.SafeLine(h.Path), h.Line)
 	}
 	return &clierr.Error{Code: "text_found", Msg: fmt.Sprintf("the text is still in %s", countOf(len(hits), "place", "places")),
 		Hint: "run git filter-repo again for what is left, then check again"}
