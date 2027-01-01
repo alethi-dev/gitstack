@@ -864,7 +864,12 @@ export function FileDiffBody(props: {
       (isImagePath(props.diff.path) || isImagePath(props.diff.old_path ?? props.diff.path)),
     );
   const markdownSwitch = () =>
-    Boolean(props.loadPreview && !props.diff.binary && isMarkdownPath(previewSource().path));
+    Boolean(
+      props.loadPreview &&
+      !props.diff.binary &&
+      previewSource().sha &&
+      isMarkdownPath(previewSource().path),
+    );
   // An SVG is text, so it has both a rendered image and a markup diff: the
   // switch shows one or the other. Without a caller holding the switch's
   // state, it shows both.

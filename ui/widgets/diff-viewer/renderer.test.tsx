@@ -1052,6 +1052,10 @@ describe("FileDiffBody markdown preview", () => {
     const c = render(() => <FileDiffBody diff={md()} view="unified" loadPreview={load} />);
     expect(c.getByTestId("diff-md-preview-tab")).toBeTruthy();
     expect(c.getByTestId("diff-md-diff-tab").getAttribute("aria-pressed")).toBe("true");
+    const d = render(() => (
+      <FileDiffBody diff={md({ tip_sha: "" })} view="unified" loadPreview={load} />
+    ));
+    expect(d.queryByTestId("diff-md-preview-tab")).toBeNull();
   });
 
   it("swaps the diff for the rendered new version, and back", async () => {
