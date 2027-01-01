@@ -21,15 +21,16 @@ type Rewrites interface {
 	CheckRewrite(ctx context.Context, req CheckRewriteRequest) (Rewrite, error)
 	// ApplyRewrite moves the repo to a checked rewrite: from its return on,
 	// no read gives the removed content, on any server. The steps left are
-	// done in the background (Rewrite.Steps). Applying one that was applied
-	// already returns it as it is.
+	// tried before it returns, or after with req.Background, and again every
+	// so often (Rewrite.Steps). Applying one that was applied already returns
+	// it as it is.
 	ApplyRewrite(ctx context.Context, req ApplyRewriteRequest) (Rewrite, error)
 	// CancelRewrite drops a rewrite that waits to be applied.
 	CancelRewrite(ctx context.Context, repo RepoID, id string) error
 	// ResumeRewrite tries the steps left of an applied rewrite now, which
 	// the server otherwise does every so often. A step that fails again is
 	// in the result, not an error.
-	ResumeRewrite(ctx context.Context, repo RepoID, id string) (Rewrite, error)
+	ResumeRewrite(ctx context.Context, req ResumeRewriteRequest) (Rewrite, error)
 	// ListRewrites lists the repo's rewrites, newest first.
 	ListRewrites(ctx context.Context, repo RepoID) ([]Rewrite, error)
 	// GetRewrite is one of them. For one that waits it also says which refs
@@ -101,6 +102,18 @@ type ApplyRewriteRequest struct {
 	ActorULID string
 	Reason    string
 	DeleteNow bool
+	// Background returns once the repo has moved, with the steps after that
+	// still running.
+	Background bool
+}
+
+// ResumeRewriteRequest names a rewrite with steps left. With Background
+// they run after the return, and the steps that failed read as not tried
+// until they have an answer.
+type ResumeRewriteRequest struct {
+	Repo       RepoID
+	ID         string
+	Background bool
 }
 
 // The states of a Rewrite.
@@ -188,7 +201,22 @@ type RewriteStep struct {
 	Error     string    `json:"error,omitempty"`
 	Tries     int       `json:"tries,omitempty"`
 	TriedAt   time.Time `json:"tried_at,omitzero"`
+	// Code says which of the cases below the GitHub step is in, "" for any
+	// other. Branches are the ones it is about.
+	Code     string   `json:"code,omitempty"`
+	Branches []string `json:"branches,omitempty"`
 }
+
+// The RewriteStep.Codes.
+const (
+	// RewriteGitHubPushing: nothing failed, and the pushes go on.
+	RewriteGitHubPushing = "pushing"
+	// RewriteGitHubAhead: Branches have commits there that GitStack lacks,
+	// and wait for a person.
+	RewriteGitHubAhead = "ahead"
+	// RewriteGitHubNone: finished with no mirror to push to.
+	RewriteGitHubNone = "no_mirror"
+)
 
 // Finished reports whether nothing is left of the step.
 func (s RewriteStep) Finished() bool { return !s.DoneAt.IsZero() }

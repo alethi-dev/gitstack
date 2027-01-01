@@ -186,8 +186,11 @@ func (s *Server) pushRewritten(ctx context.Context, admin store.RewriteAdmin, re
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	name, _, err := s.opts.rewriter.MirrorRules(ctx, repo, nil)
-	if err != nil || name == "" {
-		return err // not mirrored, or no longer
+	if err != nil {
+		return err
+	}
+	if name == "" {
+		return &stepEnd{code: gitserver.RewriteGitHubNone, done: true}
 	}
 	github, err := s.githubRefs(ctx, repo)
 	if err != nil {
@@ -223,18 +226,29 @@ func (s *Server) pushRewritten(ctx context.Context, admin store.RewriteAdmin, re
 	if len(plan.moves) > 0 {
 		log.InfoContext(ctx, "rewrite: pushing the new history to GitHub", "repo", repo.String(), "rewrite", rw.ID, "refs", len(plan.moves))
 		if err := s.opts.rewriter.PushMirror(ctx, repo, plan.moves); errors.Is(err, context.DeadlineExceeded) {
-			return errors.New("GitHub does not have every branch and tag yet; the pushes go on")
+			return &stepEnd{code: gitserver.RewriteGitHubPushing, msg: "GitHub does not have every branch and tag yet; the pushes go on"}
 		} else if err != nil {
 			return err
 		}
 	}
 	if len(plan.ahead) > 0 {
 		b := plan.ahead[0]
-		return fmt.Errorf("GitHub has commits that GitStack does not on %s. Bring over what you need from them, then put GitStack's version there: gs repo resync-github --force %s",
-			strings.Join(plan.ahead, ", "), b)
+		return &stepEnd{code: gitserver.RewriteGitHubAhead, branches: plan.ahead, msg: fmt.Sprintf(
+			"GitHub has commits that GitStack does not on %s. Bring over what you need from them, then put GitStack's version there: gs repo resync-github --force %s",
+			strings.Join(plan.ahead, ", "), b)}
 	}
 	return nil
 }
+
+// stepEnd is an end of a step that has a RewriteStep.Code: an error, or
+// done.
+type stepEnd struct {
+	code, msg string
+	branches  []string
+	done      bool
+}
+
+func (e *stepEnd) Error() string { return e.msg }
 
 // undoneCommits maps each new commit of a rewrite back to the old one.
 func undoneCommits(commits map[string]store.NewCommit) map[string]string {

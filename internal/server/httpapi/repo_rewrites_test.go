@@ -43,8 +43,8 @@ func (f *ownerRewrites) CancelRewrite(_ context.Context, repo gitserver.RepoID, 
 	return err
 }
 
-func (f *ownerRewrites) ResumeRewrite(_ context.Context, repo gitserver.RepoID, id string) (gitserver.Rewrite, error) {
-	return f.answer("retry", repo.String(), id)
+func (f *ownerRewrites) ResumeRewrite(_ context.Context, req gitserver.ResumeRewriteRequest) (gitserver.Rewrite, error) {
+	return f.answer("retry", req.Repo.String(), req.ID)
 }
 
 func TestOwnerRewrites(t *testing.T) {

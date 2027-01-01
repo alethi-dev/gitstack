@@ -268,5 +268,6 @@ func settleSizes() {
 		st.stopTimer()
 		st.mu.Unlock()
 	}
+	rewriteWork.waitIdle()
 	sizeWork.waitIdle()
 }

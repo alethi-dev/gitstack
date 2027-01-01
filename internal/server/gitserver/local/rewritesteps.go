@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"time"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/server/errcount"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/jobs"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repolock"
@@ -86,7 +88,13 @@ func (s *Server) finishRewrite(ctx context.Context, repo gitserver.RepoID, id st
 		err := s.rewriteStep(ctx, admin, sw, rec, repo, raw, name, pushWait)
 		step.Tries++
 		step.TriedAt = time.Now().UTC()
-		step.Error = ""
+		step.Error, step.Code, step.Branches = "", "", nil
+		if end := (*stepEnd)(nil); errors.As(err, &end) {
+			step.Code, step.Branches = end.code, end.branches
+			if end.done {
+				err = nil
+			}
+		}
 		if err != nil {
 			err = fmt.Errorf("step %s: %w", name, err)
 			step.Error = err.Error()
@@ -106,6 +114,53 @@ func (s *Server) finishRewrite(ctx context.Context, repo gitserver.RepoID, id st
 		return nil
 	}
 	return errors.Join(failed...)
+}
+
+// rewriteWork counts the rewrites whose steps run in the background. A test
+// waits them out before it swaps the backend they use.
+var rewriteWork = newBackgroundWork()
+
+// finishAfter is finishRewrite and then, after a person's request, run once
+// that request is answered. What fails or is cut short is the job's.
+func (s *Server) finishAfter(ctx context.Context, repo gitserver.RepoID, id string, then func(ctx context.Context)) {
+	ctx = context.WithoutCancel(ctx)
+	rewriteWork.add()
+	go func() {
+		defer rewriteWork.done()
+		defer func() {
+			if p := recover(); p != nil {
+				errcount.Add(errcount.Panic)
+				log.ErrorContext(ctx, "rewrite: a step after the switch panicked", "repo", repo.String(), "rewrite", id,
+					"panic", fmt.Sprint(p), "stack", string(debug.Stack()))
+			}
+		}()
+		s.finishNow(ctx, repo, id, then)
+	}()
+}
+
+func (s *Server) finishNow(ctx context.Context, repo gitserver.RepoID, id string, then func(ctx context.Context)) {
+	if err := s.finishRewrite(ctx, repo, id, rewritePushInline); err != nil {
+		log.WarnContext(ctx, "rewrite: a step is left for the job", "repo", repo.String(), "rewrite", id, "err", err)
+	}
+	then(ctx)
+}
+
+// clearFailures makes the steps of rw that failed read as not tried.
+func clearFailures(ctx context.Context, admin store.RewriteAdmin, rec store.Repo, rw gitserver.Rewrite) error {
+	for name, step := range rw.Steps {
+		if step.Finished() || step.Error == "" {
+			continue
+		}
+		step.Error, step.Code, step.Branches = "", "", nil
+		body, err := json.Marshal(step)
+		if err != nil {
+			return err
+		}
+		if err := admin.SetRewriteStep(ctx, rec, rw.ID, name, body, false); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // errGitHubLater is a GitHub step the job tries again on a later pass.

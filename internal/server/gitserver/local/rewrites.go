@@ -247,10 +247,12 @@ func (s *Server) ApplyRewrite(ctx context.Context, req gitserver.ApplyRewriteReq
 	// The history is replaced: what follows is done again by the job when
 	// it fails here, and is never this call's failure.
 	after := context.WithoutCancel(ctx)
-	if err := s.finishRewrite(after, req.Repo, req.ID, rewritePushInline); err != nil {
-		log.WarnContext(ctx, "rewrite: a step after the switch is left for the job", "repo", req.Repo.String(), "rewrite", req.ID, "err", err)
+	size := func(ctx context.Context) { s.reportSize(ctx, req.Repo, p) }
+	if req.Background {
+		s.finishAfter(after, req.Repo, req.ID, size)
+	} else {
+		s.finishNow(after, req.Repo, req.ID, size)
 	}
-	s.reportSize(after, req.Repo, p)
 	return s.oneRewrite(after, admin, rec, req.ID)
 }
 
@@ -371,7 +373,8 @@ func (s *Server) dropStaged(ctx context.Context, sw repolock.Switcher, id string
 }
 
 // ResumeRewrite implements gitserver.Rewrites.
-func (s *Server) ResumeRewrite(ctx context.Context, repo gitserver.RepoID, id string) (gitserver.Rewrite, error) {
+func (s *Server) ResumeRewrite(ctx context.Context, req gitserver.ResumeRewriteRequest) (gitserver.Rewrite, error) {
+	repo, id := req.Repo, req.ID
 	ctx, endSpan := tracing.Start(ctx, "gitserver.ResumeRewrite")
 	defer endSpan()
 	p, admin, _, err := s.rewriteParts(repo)
@@ -387,8 +390,14 @@ func (s *Server) ResumeRewrite(ctx context.Context, repo gitserver.RepoID, id st
 		return rw, nil
 	}
 	after := context.WithoutCancel(ctx)
-	if err := s.finishRewrite(after, repo, id, rewritePushInline); err != nil {
-		log.WarnContext(ctx, "rewrite: a step is still left", "repo", repo.String(), "rewrite", id, "err", err)
+	nothing := func(context.Context) {}
+	if req.Background {
+		if err := clearFailures(after, admin, rec, rw); err != nil {
+			return gitserver.Rewrite{}, err
+		}
+		s.finishAfter(after, repo, id, nothing)
+	} else {
+		s.finishNow(after, repo, id, nothing)
 	}
 	return s.oneRewrite(after, admin, rec, id)
 }

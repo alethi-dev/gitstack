@@ -41,8 +41,8 @@ func (f *fakeRewrites) CancelRewrite(_ context.Context, _ gitserver.RepoID, id s
 	return f.err
 }
 
-func (f *fakeRewrites) ResumeRewrite(_ context.Context, _ gitserver.RepoID, id string) (gitserver.Rewrite, error) {
-	f.calls = append(f.calls, "retry "+id)
+func (f *fakeRewrites) ResumeRewrite(_ context.Context, req gitserver.ResumeRewriteRequest) (gitserver.Rewrite, error) {
+	f.calls = append(f.calls, "retry "+req.ID)
 	return f.rw, f.err
 }
 

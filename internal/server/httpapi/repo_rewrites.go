@@ -228,7 +228,7 @@ func (s *Server) handleRewriteRetry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec := ctxRepo(r)
-	rw, err := s.rewrites.ResumeRewrite(r.Context(), rec.RepoID(), chi.URLParam(r, "id"))
+	rw, err := s.rewrites.ResumeRewrite(r.Context(), gitserver.ResumeRewriteRequest{Repo: rec.RepoID(), ID: chi.URLParam(r, "id")})
 	if err != nil {
 		writeRewriteErr(w, r, "rewrite_retry", err)
 		return

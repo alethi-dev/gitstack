@@ -138,8 +138,11 @@ func TestRewriteWaitsForGitHub(t *testing.T) {
 				t.Error("the job asked GitHub again at once")
 			}
 			out(w)
-			if rw, err = w.s.ResumeRewrite(ctx, w.repo, rw.ID); err != nil || rw.State != gitserver.RewriteDone {
+			if rw, err = w.s.ResumeRewrite(ctx, gitserver.ResumeRewriteRequest{Repo: w.repo, ID: rw.ID}); err != nil || rw.State != gitserver.RewriteDone {
 				t.Fatalf("resumed: %+v, %v", rw, err)
+			}
+			if none := rw.Steps[gitserver.RewriteStepGitHub].Code == gitserver.RewriteGitHubNone; none != (w.app.github == "") {
+				t.Errorf("the step's end: %+v", rw.Steps[gitserver.RewriteStepGitHub])
 			}
 			if open, err := w.s.GitHubOpen(ctx, w.repo); open || err != nil {
 				t.Errorf("still open: %v", err)
@@ -166,7 +169,8 @@ func TestRewriteKeepsWorkOnGitHub(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if step := rw.Steps[gitserver.RewriteStepGitHub]; step.Finished() || !strings.Contains(step.Error, "resync-github --force main") || strings.Contains(step.Error, "theirs") {
+	if step := rw.Steps[gitserver.RewriteStepGitHub]; step.Finished() || !strings.Contains(step.Error, "resync-github --force main") || strings.Contains(step.Error, "theirs") ||
+		step.Code != gitserver.RewriteGitHubAhead || !slices.Equal(step.Branches, []string{"main"}) {
 		t.Fatalf("the step: %+v", step)
 	}
 	got := onGitHub(t, gh)
@@ -177,8 +181,51 @@ func TestRewriteKeepsWorkOnGitHub(t *testing.T) {
 	if outs, err := w.s.MirrorPush(context.Background(), w.repo, []gitserver.MirrorMove{{Branch: "main", New: commits[w.commits[4]], Lease: made}}); err != nil || !outs[0].OK {
 		t.Fatalf("%+v, %v", outs, err)
 	}
-	if rw, err = w.s.ResumeRewrite(context.Background(), w.repo, rw.ID); err != nil || rw.State != gitserver.RewriteDone {
+	if rw, err = w.s.ResumeRewrite(context.Background(), gitserver.ResumeRewriteRequest{Repo: w.repo, ID: rw.ID}); err != nil || rw.State != gitserver.RewriteDone {
 		t.Fatalf("resumed: %+v, %v", rw, err)
+	}
+}
+
+// In the background the repo has moved by the return, a step that failed
+// reads as not tried while it runs again, and the push is waited for.
+func TestRewriteInTheBackground(t *testing.T) {
+	ctx := context.Background()
+	w, _ := newMirroredLeak(t)
+	rw, _ := w.check()
+	push, answer := w.app.push, make(chan error)
+	w.app.push = func(ctx context.Context, repo gitserver.RepoID, moves []gitserver.MirrorMove) ([]gitserver.MirrorOutcome, error) {
+		if err := <-answer; err != nil {
+			return nil, err
+		}
+		return push(ctx, repo, moves)
+	}
+	rw, err := w.s.ApplyRewrite(ctx, gitserver.ApplyRewriteRequest{Repo: w.repo, ID: rw.ID, ActorULID: owner, Background: true})
+	if err != nil || rw.State != gitserver.RewriteSwitched || rw.Steps[gitserver.RewriteStepGitHub].Tries != 0 {
+		t.Fatalf("on the return: %+v, %v", rw, err)
+	}
+	github := func() gitserver.RewriteStep {
+		t.Helper()
+		now, err := w.s.GetRewrite(ctx, w.repo, rw.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return now.Steps[gitserver.RewriteStepGitHub]
+	}
+	answer <- context.DeadlineExceeded
+	rewriteWork.waitIdle()
+	if step := github(); step.Code != gitserver.RewriteGitHubPushing || step.Finished() {
+		t.Errorf("still pushing: %+v", step)
+	}
+	if rw, err = w.s.ResumeRewrite(ctx, gitserver.ResumeRewriteRequest{Repo: w.repo, ID: rw.ID, Background: true}); err != nil {
+		t.Fatal(err)
+	}
+	if step := github(); step.Error != "" || step.Code != "" || step.Tries != 1 {
+		t.Errorf("while it runs again: %+v", step)
+	}
+	answer <- nil
+	rewriteWork.waitIdle()
+	if step := github(); !step.Finished() {
+		t.Errorf("after the push: %+v", step)
 	}
 }
 
@@ -199,7 +246,7 @@ func TestSecondRewriteTakesOverThePush(t *testing.T) {
 	}
 	w.app.refuse = nil
 	for _, id := range []string{first.ID, second.ID} {
-		if rw, err := w.s.ResumeRewrite(ctx, w.repo, id); err != nil || rw.State != gitserver.RewriteDone {
+		if rw, err := w.s.ResumeRewrite(ctx, gitserver.ResumeRewriteRequest{Repo: w.repo, ID: id}); err != nil || rw.State != gitserver.RewriteDone {
 			t.Fatalf("%+v, %v", rw, err)
 		}
 	}

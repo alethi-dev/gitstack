@@ -273,7 +273,7 @@ func (s *Server) handleRepoRewriteRetry(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	id := chi.URLParam(r, "id")
-	if _, err := s.opts.Rewrites.ResumeRewrite(r.Context(), rec.RepoID(), id); err != nil {
+	if _, err := s.opts.Rewrites.ResumeRewrite(r.Context(), gitserver.ResumeRewriteRequest{Repo: rec.RepoID(), ID: id, Background: true}); err != nil {
 		s.serverError(w, r, "retry the history rewrite", err)
 		return
 	}
