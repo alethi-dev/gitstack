@@ -417,3 +417,16 @@ func TestReviewReviewersPicker(t *testing.T) {
 	rv.Assert(`button[data-rv-reviewers-toggle]`)
 	rv.AssertNone(`.rv-rp-sec`)
 }
+
+// A patchset whose diff a history rewrite changed says so: the approvals on
+// the page were given to another diff.
+func TestReviewRewrittenNotice(t *testing.T) {
+	t.Parallel()
+	data := views.ReviewPageData{Repo: "acme/web", ReviewID: "R1", PatchsetNum: 1, LatestPatchsetNum: 1}
+	renderReviewPage(t, data).AssertNone(`[data-testid="review-rewritten-notice"]`)
+	data.Rewritten = &views.ReviewRewritten{By: "casey", When: "Dec 29 11:56", At: "2026-12-29T11:56:00Z"}
+	got := renderReviewPage(t, data).One(`[data-testid="review-notices"] [data-testid="review-rewritten-notice"]`).Text()
+	if !strings.Contains(got, "This is not the diff that was reviewed") || !strings.Contains(got, "casey") || !strings.Contains(got, "Dec 29 11:56") {
+		t.Errorf("notice = %q", got)
+	}
+}

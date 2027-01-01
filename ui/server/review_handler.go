@@ -419,6 +419,7 @@ func (s *Server) renderReviewView(w http.ResponseWriter, r *http.Request, pinned
 		data.ReviewSignalsSrc, data.LivePatchsetsSrc, data.ReviewLayoutSrc)
 	s.fillReviewCommentRail(r.Context(), ns, name, agg, stackRows, &data)
 	data.Abandoned = reviewAbandoned(agg)
+	data.Rewritten = s.reviewRewritten(r.Context(), ns, name, ps.RewriteID)
 	data.Chip = reviewChipStateFor(agg, data.Landed != nil && data.Landed.Reverted != nil)
 	data.ChipWord = reviewChipWord(agg, data.Chip)
 	data.Blocked = agg.Capabilities.Blocked

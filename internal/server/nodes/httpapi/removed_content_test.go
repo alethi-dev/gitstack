@@ -93,6 +93,8 @@ var repoProbes = map[string]probe{
 	"/{ns}/{name}/reviews/from-branches/preview":      {paths: []string{"/acme/leak/reviews/from-branches/preview?branch=side&base=main"}},
 	"/{ns}/{name}/reviews/merged":                     {paths: []string{"/acme/leak/reviews/merged"}},
 	"/{ns}/{name}/settings":                           {paths: []string{"/acme/leak/settings"}},
+	"/{ns}/{name}/settings/removed-file":              {none: "a form"},
+	"/{ns}/{name}/settings/rewrites/{id}":             {none: "asked once there is a rewrite, below"},
 	"/{ns}/{name}/stacks":                             {paths: []string{"/acme/leak/stacks"}},
 
 	"/api/v1/repos/{ns}/{name}/":                                 {paths: []string{"/api/v1/repos/acme/leak/"}},
@@ -158,6 +160,7 @@ type leakSite struct {
 	git     *local.Server
 	repo    gitserver.RepoID
 	owner   string
+	applied string // the rewrite's id
 	bare    string
 	// old are the commits that have the marker, oldest first.
 	old     []string
@@ -240,7 +243,7 @@ func newLeakSite(t *testing.T) *leakSite {
 	if err := repos.Create(ctx, registry.Repo{ID: s.repo.ID, Namespace: "acme", Name: "leak", OwnerULID: owner, CreatedAt: "2026-05-20T10:00:00Z", Visibility: registry.VisibilityPrivate}); err != nil {
 		t.Fatal(err)
 	}
-	sess.Put(ctx, "owner", sessions.Session{UserULID: owner, CSRFToken: "csrf", ExpiresAt: time.Now().Add(time.Hour)})
+	sess.Put(ctx, "owner", sessions.Session{UserULID: owner, CSRFToken: "csrf", ExpiresAt: time.Now().Add(time.Hour), AuthedAt: time.Now()})
 	s.git = local.New(root, local.WithRewriter(noAppTables{}))
 	bus := events.New()
 	srv, err := httpapi.New(&config.Config{Listen: "127.0.0.1:0", RepoRoot: root, Hosted: true}, "", us, repos, sess, devs, bus)
@@ -395,6 +398,11 @@ func (s *leakSite) rewrite() map[string]string {
 	if rw.ID == "" {
 		s.t.Fatalf("the rewrite cannot be applied: %+v", rw.Report)
 	}
+	s.applied = rw.ID
+	page := "/acme/leak/settings/rewrites/" + rw.ID
+	if w, shown := s.leaks(page, ""); !shown {
+		s.t.Errorf("the report does not name the file it is about: %d", w.Code)
+	}
 	if _, err := s.git.ApplyRewrite(ctx, gitserver.ApplyRewriteRequest{Repo: s.repo, ID: rw.ID, ActorULID: s.owner, Reason: "a key leaked"}); err != nil {
 		s.t.Fatal(err)
 	}
@@ -440,6 +448,12 @@ func TestRemovedContentIsGone(t *testing.T) {
 					if a.leaked && w.Code == http.StatusNotModified {
 						t.Errorf("GET %s tells a browser to keep its copy with the marker", a.path)
 					}
+				}
+			}
+			// Its own record says what it did, and no longer names files.
+			for path, want := range map[string]string{"/acme/leak/settings/rewrites/" + s.applied: "a key leaked", "/api/v1/repos/acme/leak/rewrites": s.applied} {
+				if w, leaked := s.leaks(path, ""); w.Code != http.StatusOK || leaked || !strings.Contains(w.Body.String(), want) {
+					t.Errorf("GET %s = %d, has the marker: %v", path, w.Code, leaked)
 				}
 			}
 			s.oldIDsLeadOn(commits)

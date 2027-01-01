@@ -237,6 +237,9 @@ func (s *Server) repoSettingsData(ctx context.Context, effective *registry.Repo,
 			data.Rail = append(data.Rail, issuesRailItem(data.Issues))
 		}
 	}
+	if data.Rewrites = s.repoSettingsRewrites(ctx, effective, q); data.Rewrites != nil {
+		data.Rail = append(data.Rail, rewritesRailItem(data.Rewrites))
+	}
 	if perms.Delete {
 		data.TakeOver = s.repoSettingsTakeOver(ctx, effective, viewer)
 		data.Rail = append(data.Rail, dangerRailItem(data.Archived))

@@ -25,6 +25,10 @@ var archivedPageWrites = []string{
 	"/settings/blocks",
 	"/settings/blocks/*/unblock",
 	"/settings/github/remove",
+	"/settings/rewrites/*/apply",
+	"/settings/rewrites/*/cancel",
+	"/settings/rewrites/*/retry",
+	"/settings/removed-file",
 }
 
 // archivedPages refuses every write to an archived repo's pages but its

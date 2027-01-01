@@ -247,6 +247,9 @@ type Patchset struct {
 	// PushedByAgent is set when the patchset was pushed with an agent's
 	// token (gs login --agent).
 	PushedByAgent bool `json:"pushed_by_agent,omitempty"`
+	// RewriteID is the history rewrite that changed this patchset's own
+	// diff: what it shows is not what was reviewed.
+	RewriteID string `json:"rewrite_id,omitempty"`
 }
 
 // Predecessor is the resolved {review_id, patchset_num} pair (the on-disk

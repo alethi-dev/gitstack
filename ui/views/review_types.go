@@ -177,6 +177,9 @@ type ReviewPageData struct {
 	// Landed is the strip under a landed review's title: when, by whom, as
 	// which commit, and with which other reviews. nil for any other review.
 	Landed *ReviewLanded
+	// Rewritten is the notice that a history rewrite changed this
+	// patchset's own diff; nil for any other.
+	Rewritten *ReviewRewritten
 	// Abandoned is the notice of an abandoned review: when, and why; nil
 	// for any other review.
 	Abandoned *ReviewAbandoned
@@ -915,4 +918,10 @@ func reviewOpenThreadsLabel(n int) string {
 		return "1 open thread"
 	}
 	return fmt.Sprintf("%d open threads", n)
+}
+
+// ReviewRewritten is who rewrote the repo's history, and when.
+type ReviewRewritten struct {
+	By                  string
+	When, WhenTitle, At string
 }

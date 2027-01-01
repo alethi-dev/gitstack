@@ -249,7 +249,7 @@ type ReviewAbandoned struct {
 func reviewHasNotices(data ReviewPageData) bool {
 	return (data.CLA != nil && (data.CLA.CanAgree || !data.CLA.Agreed)) || data.Blocked ||
 		data.Vouch != nil || data.VouchSelf != nil || data.Landed != nil ||
-		data.Abandoned != nil || reviewBehindLatest(data) || data.IsPRSynced
+		data.Abandoned != nil || data.Rewritten != nil || reviewBehindLatest(data) || data.IsPRSynced
 }
 
 // reviewAgeWords is a push age split for a notice: the part set in bold

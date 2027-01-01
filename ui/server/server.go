@@ -90,9 +90,12 @@ type Options struct {
 	History gitserver.History
 	Diffs   gitserver.Diffs
 	Search  gitserver.Search
-	// Rewrites follows commit ids from before a history rewrite. Nil finds
-	// none.
+	// Rewrites is the git side's history rewrites: the owner's pages, and
+	// following commit ids from before one. Nil has neither.
 	Rewrites gitserver.Rewrites
+	// StorageDeletes is whether this server deletes files its storage no
+	// longer needs (GITSTACK_STORAGE_DELETES).
+	StorageDeletes bool
 
 	// Reviews is the git side's review reads: review pages, the dashboard
 	// and queue, search, history and stack views read review state through

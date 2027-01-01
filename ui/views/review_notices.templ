@@ -38,6 +38,9 @@ templ reviewNotices(data ReviewPageData) {
 			if data.Abandoned != nil {
 				@reviewAbandonedNotice(*data.Abandoned)
 			}
+			if data.Rewritten != nil {
+				@reviewRewrittenNotice(*data.Rewritten)
+			}
 			if reviewBehindLatest(data) {
 				<div class="c__rv-notice" data-tone="blue" data-testid="review-newer-notice">
 					<span class="ico">
@@ -56,7 +59,7 @@ templ reviewNotices(data ReviewPageData) {
 				@reviewPRNotice(data)
 			}
 		</div>
-		if data.Landed != nil || data.Abandoned != nil {
+		if data.Landed != nil || data.Abandoned != nil || data.Rewritten != nil {
 			// Localizes the rows' times (data-history-stamp).
 			<script src={ ui.AssetURL("history.js") } defer></script>
 		}
@@ -229,6 +232,23 @@ templ reviewAbandonedNotice(a ReviewAbandoned) {
 			}
 			if a.Reason != "" {
 				<span class="dim" data-testid="review-abandoned-reason">· “{ a.Reason }”</span>
+			}
+		</span>
+	</div>
+}
+
+// reviewRewrittenNotice is a patchset whose own diff a history rewrite
+// changed: the approvals beside it were given to another diff.
+templ reviewRewrittenNotice(r ReviewRewritten) {
+	<div class="c__rv-notice" data-tone="amber" data-testid="review-rewritten-notice">
+		<span class="ico">
+			@icoPencil("")
+		</span>
+		<span class="txt">
+			This is not the diff that was reviewed
+			<span class="dim">· <b>{ r.By }</b> rewrote the repository's history</span>
+			if r.At != "" {
+				<time class="em" datetime={ r.At } title={ r.WhenTitle } data-history-stamp>{ r.When }</time>
 			}
 		</span>
 	</div>

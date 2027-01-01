@@ -83,6 +83,9 @@ type RepoSettingsData struct {
 	// Issues is the Issues section, for a viewer who manages access on a
 	// server that keeps issues; nil otherwise.
 	Issues *RepoSettingsIssues
+	// Rewrites is the History rewrites section, for a viewer who manages
+	// access to a repo with any; nil otherwise.
+	Rewrites *RepoSettingsRewrites
 	// Tokens is the Tokens section, for a viewer who manages access on a
 	// server with scoped tokens; nil otherwise.
 	Tokens *RepoSettingsTokens
@@ -166,6 +169,9 @@ templ RepoSettings(d RepoSettingsData, csrf string) {
 			}
 			if d.Issues != nil {
 				@repoIssuesSection(d.Issues)
+			}
+			if d.Rewrites != nil {
+				@repoRewritesSection(d.Rewrites)
 			}
 			if d.CanDelete {
 				@repoDangerSection(d)

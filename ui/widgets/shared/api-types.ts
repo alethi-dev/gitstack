@@ -32,6 +32,7 @@ export interface Patchset {
   created_at: string;
   pushed_by: Identity;
   pushed_by_agent?: boolean;
+  rewrite_id?: string;
 }
 
 export type AnchorKind = "review" | "change" | "file" | "line" | "range";

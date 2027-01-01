@@ -672,6 +672,7 @@ func toAPIPatchsets(ctx context.Context, deps Deps, rows []store.Patchset) []Pat
 			CreatedAt:     p.CreatedAt,
 			PushedBy:      resolveIdentity(ctx, deps, p.PushedByULID),
 			PushedByAgent: p.PushedByAgent,
+			RewriteID:     p.RewriteID,
 		}
 	}
 	return out

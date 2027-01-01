@@ -677,6 +677,7 @@ func run(ctx context.Context) (Output, error) {
 		Git:                gs.Reads,
 		History:            gs.History,
 		Rewrites:           gs.Rewrites,
+		StorageDeletes:     cfg.Config.Storage.Deletes,
 		Diffs:              gs.Diffs,
 		Search:             gs.Search,
 		Reviews:            gs.Reviews,
