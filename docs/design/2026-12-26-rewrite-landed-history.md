@@ -115,14 +115,32 @@ line 1: in 38 commits, the first is 4c1d09a
 An open stack on a changed commit is refused by name, and nothing is kept:
 land or abandon it, then run the command again.
 
-When nothing is in the way, the command ends with a link. The page shows the
-same report, asks for the repo's name, and has the
-one button that applies it.
+When nothing is in the way, the command ends with a link to the page that
+applies it ([The page](#the-page)).
 
 `gs repo rewrite-history status` reports the steps that follow the switch,
 `retry` runs the ones that are left now, and `cancel` discards a rewrite
 that has not been applied. Once a rewrite is applied, its report no longer
 names files, since a name can be what was removed.
+
+### The page
+
+One page follows a rewrite from the upload to the end. A line under the title
+says where it stands, and a list beside it has the steps: confirm, update
+GitStack, push to GitHub.
+
+- **While it waits**, the page shows what changes: each file at its newest
+  changed commit, before and after, and the commits of each branch with their
+  old and new ids. A commit opens to its diff. The new history is not
+  in the repo yet, so these diffs read the uploaded store beside the current
+  one. Only people who can apply the rewrite can open them.
+- **Confirming** asks for the repo's name. The request returns once the repo
+  serves its new history, and the steps after it run in the background while the
+  page updates itself.
+- **When GitHub is in the way**, the page says what GitHub said, with a link to
+  its rules or to the commits only GitHub has, and a button to try again.
+- **Afterwards** it lists what is left for people to do. The diffs are gone,
+  and so are the file names.
 
 ### How `remove` rewrites
 
@@ -512,7 +530,7 @@ verification excludes it, since a rewrite must keep every commit.
 
 ### What GitStack cannot remove
 
-The confirm page and `status` say this in full:
+The guide says this in full, and the page lists what can be done about it:
 
 - **On GitHub:** `refs/pull/*`, pages for old commits by id, and forks.
   [GitHub's guide](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository)
@@ -556,7 +574,7 @@ has no old commits to return to.
 In the first version undo is an operator command. The strict map and the
 report catch most mistakes before the switch, and a button that brings a
 secret back deserves its own design. An owner can choose "delete now" on
-the confirm page, which gives up undo and sets the purge date to the
+the page when confirming, which gives up undo and sets the purge date to the
 moment GitHub's step finishes.
 
 ### Restoring the database

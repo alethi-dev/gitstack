@@ -80,15 +80,19 @@ what happens on GitHub. Nothing has changed yet.
 Comments stay as they are. If one quotes what you are removing, edit or delete
 it.
 
-Open the link at the end, read the same report there, type the repository's
-name and confirm. The page asks you to sign in again if you last did so more
-than 10 minutes ago. The switch happens in one step: a clone, a page or an API
-call gets either the old history or the new one.
+Open the link at the end. The page shows each file before and after, and the
+commits that change on every branch. Click a commit to see what changes in it.
+
+Choose **Rewrite history**, type the repository's name and confirm. The page
+asks you to sign in again if you last did so more than 10 minutes ago. The
+switch happens in one step: a clone, a page or an API call gets either the old
+history or the new one. The page then follows the rest and says when it is
+done.
 
 ## After the switch
 
 The old files are no longer served, and are deleted 7 days later. To have them
-deleted as soon as the remaining steps are done, choose that on the page. After
+deleted as soon as the remaining steps are done, choose that when you confirm. After
 the files are deleted, nobody can undo the rewrite. A self-hosted server deletes
 them only with
 [`GITSTACK_STORAGE_DELETES=on`](/docs/self-host-configuration).
@@ -97,7 +101,9 @@ On a mirrored repository, GitStack then force-pushes the new history to GitHub.
 Until GitHub has it, nothing lands and nothing is fetched from GitHub, so that
 the old commits cannot come back. If a rule on GitHub refuses the push, the
 rewrite's page says which. Allow the GitStack app to bypass it, then retry on
-the page or with `gs repo rewrite-history retry`.
+the page or with `gs repo rewrite-history retry`. If a branch on GitHub has
+commits that GitStack does not, the page links to them and has the command that
+overwrites them. Copy over what you need first.
 
 GitStack refuses pushes that contain a commit or a file the rewrite removed. In
 a clone from before it, run [`gs sync`](/docs/commits-and-syncing#gs-sync) on
