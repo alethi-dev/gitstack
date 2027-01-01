@@ -240,9 +240,13 @@ func gitOut(ctx context.Context, bare string, args ...string) (string, error) {
 func gitNetOut(ctx context.Context, bare string, args ...string) (string, error) {
 	out, err := netCommand(ctx, bare, args...).CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("git %s: %w: %s", redact.URLCreds(strings.Join(args, " ")), err, redact.URLCreds(strings.TrimSpace(string(out))))
+		return "", netError(args, err, out)
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+func netError(args []string, err error, out []byte) error {
+	return fmt.Errorf("git %s: %w: %s", redact.URLCreds(strings.Join(args, " ")), err, redact.URLCreds(strings.TrimSpace(string(out))))
 }
 
 // netCommand builds a network git command, sending the credentials of the

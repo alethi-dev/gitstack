@@ -188,6 +188,23 @@ func BulkDelete(ctx context.Context) bool {
 	return b
 }
 
+// movedRepoKey carries WithMovedRepo's id.
+type movedRepoKey struct{}
+
+// WithMovedRepo returns ctx naming the repo whose write it carries, one a
+// history rewrite moved to another store. The backend puts it on a write's
+// context.
+func WithMovedRepo(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, movedRepoKey{}, id)
+}
+
+// MovedRepo is the id WithMovedRepo put on ctx, "" when ctx carries no
+// write or one of a repo whose history was never rewritten.
+func MovedRepo(ctx context.Context) string {
+	id, _ := ctx.Value(movedRepoKey{}).(string)
+	return id
+}
+
 // Keeper is a backend that answers what it knows of the repos it keeps
 // from its truth alone, with no cache (the lease-backed one: Postgres).
 type Keeper interface {

@@ -2,6 +2,7 @@ package storagecore_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,9 +12,11 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver/local"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver/local/rewrite/rewritetest"
+	"github.com/alethi-dev/gitstack/internal/server/repos/mirrorgit"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repolock"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 	"github.com/alethi-dev/gitstack/internal/server/review/reviewdb/reviewdbtest"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/internal/storage/refstore"
 )
 
@@ -141,6 +144,76 @@ func TestRemovedHistoryStaysOut(t *testing.T) {
 	mustClient(t, fresh, "push", "--quiet", url, "HEAD:refs/heads/again")
 	if got := h.truth(repo)["refs/heads/again"]; got != tip {
 		t.Errorf("a clean push left again at %q", got)
+	}
+	h.whole(repo)
+}
+
+// GitHub keeps what a rewrite removed until it is pushed there. No fetch
+// brings it into the repo, whichever way it asks, and other work on GitHub
+// still comes in.
+func TestFetchesFromGitHubLeaveRemovedHistoryOut(t *testing.T) {
+	reviewdbtest.KeyByID(t)
+	h := newHarness(t)
+	ctx := context.Background()
+	repo := newRepo("mirrored")
+	h.create(repo)
+	url := h.serve(repo)
+	work := newClient(t)
+	first := mustClient(t, work, "rev-parse", "HEAD")
+	secret := commitFile(t, work, "config", leaked+"\n")
+	mustClient(t, work, "push", "--quiet", url, "main")
+	github := filepath.Join(t.TempDir(), "github.git")
+	mustClient(t, work, "clone", "--quiet", "--bare", work, github)
+	mustClient(t, work, "tag", "old", secret)
+	mustClient(t, work, "checkout", "--quiet", "-b", "feature", first)
+	feature := commitFile(t, work, "feature", "feature\n")
+	mustClient(t, work, "push", "--quiet", github, "old", "feature", "feature:refs/pull/7/head", "main:refs/pull/8/head")
+	h.rewriteLeak(repo)
+
+	w, err := repolock.Acquire(ctx, repolock.Repo{ID: repo.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wctx, dir := w.Context(ctx), w.Dir()
+	has := func(sha string) bool {
+		return gitcmd.Command(ctx, gitcmd.Options{GitDir: dir}, "cat-file", "-e", sha).Run() == nil
+	}
+	refused := func(what string, err error) {
+		t.Helper()
+		var removed *store.RemovedError
+		if !errors.As(err, &removed) || len(removed.Commits) != 1 || removed.Commits[0] != secret {
+			t.Errorf("%s: %v, want the removed commit refused", what, err)
+		}
+		if has(secret) {
+			t.Fatalf("%s: the removed commit is in the repo", what)
+		}
+	}
+	_, err = mirrorgit.PullFromGitHub(wctx, dir, github, mirrorgit.PullOptions{})
+	refused("a pull of every branch", err)
+	_, err = mirrorgit.PullFromGitHub(wctx, dir, github, mirrorgit.PullOptions{Branches: []string{"main"}})
+	refused("a pull of main", err)
+	_, err = mirrorgit.PullTags(wctx, dir, github, mirrorgit.TagPullOptions{})
+	refused("a pull of the tags", err)
+	refused("a fetch by id", mirrorgit.FetchCommit(wctx, dir, github, secret))
+	_, err = mirrorgit.FetchBranch(wctx, dir, github, "main")
+	refused("a land's fetch", err)
+	refused("a pull request's fetch", mirrorgit.Fetch(wctx, dir, github, "+refs/pull/8/head:refs/heads/gitstack/pr/8"))
+
+	if got, err := mirrorgit.FetchBranch(wctx, dir, github, "feature"); err != nil || got != feature || !has(feature) {
+		t.Errorf("a branch without the secret: %q, %v", got, err)
+	}
+	rep, err := mirrorgit.PullFromGitHub(wctx, dir, github, mirrorgit.PullOptions{Branches: []string{"feature"}})
+	if err != nil || len(rep.Actions) != 1 || rep.Actions[0].Action != mirrorgit.PullCreated {
+		t.Errorf("a pull of that branch: %+v, %v", rep, err)
+	}
+	if err := mirrorgit.Fetch(wctx, dir, github, "+refs/pull/7/head:refs/heads/pr7"); err != nil {
+		t.Errorf("a pull request without it: %v", err)
+	}
+	if err := w.End(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if now := h.truth(repo); now["refs/heads/feature"] != feature || now["refs/heads/pr7"] != feature {
+		t.Errorf("the refs: %v", now)
 	}
 	h.whole(repo)
 }

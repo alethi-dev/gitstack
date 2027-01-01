@@ -16,6 +16,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/redact"
 	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/hooks/socket"
+	"github.com/alethi-dev/gitstack/internal/server/repos/mirrorgit"
 	"github.com/alethi-dev/gitstack/internal/server/review/ops"
 	"github.com/alethi-dev/gitstack/internal/server/review/refs"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
@@ -57,20 +58,17 @@ func (p *PullRequests) SetRunGit(fn func(ctx context.Context, bare string, args 
 }
 
 func defaultPRRunGit(ctx context.Context, bare string, args ...string) ([]byte, error) {
-	opts := gitcmd.Options{GitDir: bare}
 	// The only network verb materialize issues is fetch. Validate its remote
-	// (args[1]) and apply the transport protocol allowlist. Injected test
-	// runners bypass this default and target a throwaway local bare, so no
-	// network policy is imposed on them.
-	if len(args) > 0 && args[0] == "fetch" {
-		if len(args) > 1 {
-			if err := gitcmd.ValidateRemote(args[1]); err != nil {
-				return nil, err
-			}
+	// (args[1]); mirrorgit.Fetch applies the transport protocol allowlist.
+	// Injected test runners bypass this default and target a throwaway local
+	// bare, so no network policy is imposed on them.
+	if len(args) > 1 && args[0] == "fetch" {
+		if err := gitcmd.ValidateRemote(args[1]); err != nil {
+			return nil, err
 		}
-		opts.Network = true
+		return nil, mirrorgit.Fetch(ctx, bare, args[1:]...)
 	}
-	cmd := gitcmd.Command(ctx, opts, args...)
+	cmd := gitcmd.Command(ctx, gitcmd.Options{GitDir: bare}, args...)
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errb

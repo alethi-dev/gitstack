@@ -208,12 +208,12 @@ func landedViaPullRequests(ctx context.Context, bare, remote, defaultTip string,
 	}
 	clearPruneFetch(ctx, bare)
 	defer clearPruneFetch(ctx, bare)
-	args := []string{"fetch", "--no-tags", "--no-write-fetch-head", remote}
+	args := []string{"--no-tags", "--no-write-fetch-head", remote}
 	for _, n := range nums {
 		args = append(args, fmt.Sprintf("+refs/pull/%d/head:%s%d", n, pruneFetchPrefix, n))
 	}
 	// PruneMerged validated remote.
-	if _, err := gitNetOut(ctx, bare, args...); err != nil {
+	if err := Fetch(ctx, bare, args...); err != nil {
 		return nil, err
 	}
 	heads, err := refMap(ctx, bare, pruneFetchPrefix)

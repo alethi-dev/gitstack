@@ -73,7 +73,7 @@ func PullTags(ctx context.Context, bare, remote string, opts TagPullOptions) ([]
 	}
 	// --no-tags: only the refspecs below are fetched, never the tags git
 	// would follow on its own. A named tag GitHub lacks fails the fetch.
-	args := []string{"fetch", "--no-tags", "--no-write-fetch-head", remote}
+	args := []string{"--no-tags", "--no-write-fetch-head", remote}
 	if len(opts.Tags) == 0 {
 		args = append(args, "+refs/tags/*:"+incomingTagPrefix+"*")
 	}
@@ -81,7 +81,7 @@ func PullTags(ctx context.Context, bare, remote string, opts TagPullOptions) ([]
 		args = append(args, "+refs/tags/"+name+":"+incomingTagPrefix+name)
 	}
 	defer cleanupIncomingTags(ctx, bare)
-	if _, err := gitNetOut(ctx, bare, args...); err != nil {
+	if err := Fetch(ctx, bare, args...); err != nil {
 		return nil, err
 	}
 	github, err := refMap(ctx, bare, incomingTagPrefix)

@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/alethi-dev/gitstack/internal/gitcmd"
+	"github.com/alethi-dev/gitstack/internal/server/repos/repolock"
 	"github.com/alethi-dev/gitstack/internal/server/tracing"
 	"github.com/alethi-dev/gitstack/internal/storage/refstore"
 )
@@ -188,7 +189,12 @@ func (w *Write) Dir() string { return w.c.dir }
 // Context returns ctx carrying the operation's lease, so every git
 // command gitcmd starts under it runs the server's hooks and hands the
 // token to the commit step.
-func (w *Write) Context(ctx context.Context) context.Context { return gitcmd.WithLease(ctx, w) }
+func (w *Write) Context(ctx context.Context) context.Context {
+	if w.opts.RepoID != "" {
+		ctx = repolock.WithMovedRepo(ctx, w.opts.RepoID)
+	}
+	return gitcmd.WithLease(ctx, w)
+}
 
 // Resync brings the cache back to the truth under the operation's own
 // lease. Call it only between the operation's git commands: a sync moves

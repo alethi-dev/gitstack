@@ -74,14 +74,14 @@ func PullFromGitHub(ctx context.Context, bare, remote string, opts PullOptions) 
 	// fetched commits, dry run or not, and with no say in a conflict. Tags
 	// come in through PullTags only.
 	if len(opts.Branches) > 0 {
-		args := []string{"fetch", "--no-tags", remote}
+		args := []string{"--no-tags", remote}
 		for _, b := range opts.Branches {
 			args = append(args, "+refs/heads/"+b+":"+incomingRefPrefix+b)
 		}
-		if _, err := gitNetOut(ctx, bare, args...); err != nil {
+		if err := Fetch(ctx, bare, args...); err != nil {
 			return PullReport{}, err
 		}
-	} else if _, err := gitNetOut(ctx, bare, "fetch", "--no-tags", remote, "+refs/heads/*:"+incomingRefPrefix+"*"); err != nil {
+	} else if err := Fetch(ctx, bare, "--no-tags", remote, "+refs/heads/*:"+incomingRefPrefix+"*"); err != nil {
 		return PullReport{}, err
 	}
 	defer cleanupIncoming(ctx, bare)
@@ -286,8 +286,7 @@ func FetchCommit(ctx context.Context, bare, remote, sha string) error {
 	if err := gitcmd.ValidateRemote(remote); err != nil {
 		return err
 	}
-	_, err := gitNetOut(ctx, bare, "fetch", "--no-tags", "--no-write-fetch-head", remote, sha)
-	return err
+	return Fetch(ctx, bare, "--no-tags", "--no-write-fetch-head", remote, sha)
 }
 
 // FetchBranch fetches branch from remote and returns GitHub's tip of it.
@@ -303,7 +302,7 @@ func FetchBranch(ctx context.Context, bare, remote, branch string) (string, erro
 		return "", fmt.Errorf("branch %q: names that start with @ are reserved for lanes", branch)
 	}
 	ref := incomingRefPrefix + branch
-	if _, err := gitNetOut(ctx, bare, "fetch", "--no-tags", "--no-write-fetch-head", remote, "+refs/heads/"+branch+":"+ref); err != nil {
+	if err := Fetch(ctx, bare, "--no-tags", "--no-write-fetch-head", remote, "+refs/heads/"+branch+":"+ref); err != nil {
 		return "", err
 	}
 	defer func() { _, _ = gitOut(ctx, bare, "update-ref", "-d", ref) }()
