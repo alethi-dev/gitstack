@@ -49,6 +49,24 @@ func (l *Locker) OpenRead(ctx context.Context, repo repolock.Repo) (repolock.Vie
 	return &readView{m: l.m, h: h}, nil
 }
 
+// OpenStaged implements repolock.Switcher.
+func (l *Locker) OpenStaged(ctx context.Context, store string) (repolock.View, error) {
+	h, err := l.m.OpenStaged(ctx, store)
+	if storeGone(err) {
+		return nil, fmt.Errorf("%w: %w", repolock.ErrRepoGone, err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return stagedView{h}, nil
+}
+
+// stagedView is a read of a store set aside. Nothing writes one, so there
+// is nothing to recover from.
+type stagedView struct{ *Handle }
+
+func (stagedView) Recover(context.Context, error) bool { return false }
+
 // refLockedPause is how long a read waits before it syncs again after
 // its sync found a ref locked.
 const refLockedPause = 200 * time.Millisecond

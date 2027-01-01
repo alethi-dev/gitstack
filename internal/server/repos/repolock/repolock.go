@@ -434,6 +434,9 @@ type Switcher interface {
 	// object of removed, and sets it aside for Switch. The backend removes
 	// it once keep has passed, unless a repo was moved to it.
 	Stage(ctx context.Context, dir, defaultBranch string, removed map[string]bool, keep time.Duration) (store string, err error)
+	// OpenStaged opens such a store for a read, which every other read
+	// refuses.
+	OpenStaged(ctx context.Context, store string) (View, error)
 	// Moved reports whether a rewrite moved repo off the store it was made
 	// with, from what this server knows, without asking the database. The
 	// answer is sure under repo's write or read.

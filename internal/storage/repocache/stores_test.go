@@ -240,6 +240,21 @@ func TestStage(t *testing.T) {
 	if err := l.Exists(ctx, repolock.Repo{ID: store}); !errors.Is(err, repolock.ErrRepoGone) {
 		t.Fatalf("a staged store answers %v, want gone", err)
 	}
+	// It is read only as what it is, and its cache then outlives a pass.
+	v, err := l.OpenStaged(ctx, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cacheRefsOf(t, v.Dir())["refs/heads/main"]; got != main {
+		t.Errorf("the staged main is %s, want %s", got, main)
+	}
+	v.Close()
+	if got, err := wr.s.m.DropRetired(ctx); err != nil || len(got) != 0 {
+		t.Errorf("dropped %v, %v", got, err)
+	}
+	if _, err := l.OpenRead(ctx, repolock.Repo{ID: store}); !errors.Is(err, repolock.ErrRepoGone) {
+		t.Errorf("a plain read of it: %v, want gone", err)
+	}
 	w := wr.s.begin(t, wr.repo)
 	e.switchTo(t, w, wr.repo, store)
 	end(t, w)

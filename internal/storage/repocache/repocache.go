@@ -316,6 +316,8 @@ type cache struct {
 	// (Locker.Exists), for the next read's sync to take in place of its
 	// own read (syncRead).
 	admitted *stateRead
+	// stagedRead is the last read of it as a store set aside (OpenStaged).
+	stagedRead time.Time
 }
 
 // stateRead is one read of a repo's state, with when the read began.
@@ -448,6 +450,72 @@ func (m *Manager) Open(ctx context.Context, repoID string) (*Handle, error) {
 	}
 	return &Handle{c: c}, nil
 }
+
+// OpenStaged is Open for a store set aside for a repo to move to, which
+// Open refuses. Nothing writes such a store, so a cache of it is whole once
+// filled. It is kept between reads (DropRetired).
+func (m *Manager) OpenStaged(ctx context.Context, store string) (*Handle, error) {
+	c, err := m.cacheFor(store)
+	if err != nil {
+		return nil, err
+	}
+	c.mu.Lock()
+	c.stagedRead = time.Now()
+	c.mu.Unlock()
+	if err := m.syncStaged(ctx, c); err != nil {
+		c.release()
+		return nil, err
+	}
+	return &Handle{c: c}, nil
+}
+
+func (m *Manager) syncStaged(ctx context.Context, c *cache) error {
+	c.syncMu.Lock()
+	defer c.syncMu.Unlock()
+	sn, err := m.opts.Refs.StagedSnapshot(ctx, c.repoID)
+	if err != nil {
+		return err
+	}
+	defer sn.Close(ctx)
+	local, err := c.readState()
+	if err != nil {
+		return err
+	}
+	if local != nil && !local.Dirty && local.Version == sn.State.Version && !c.isDirty() && len(c.lostPacks(local.Packs)) == 0 {
+		return nil
+	}
+	created, err := c.ensureRepo(ctx)
+	if err != nil {
+		return err
+	}
+	if created {
+		m.cacheRepos.Add(1)
+	}
+	if _, err := m.syncFrom(ctx, c, local, true, sn); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	c.stale = false
+	c.mu.Unlock()
+	return nil
+}
+
+// stagedInUse reports whether a store set aside was read a short while ago.
+func (m *Manager) stagedInUse(store string) bool {
+	m.mu.Lock()
+	c := m.caches[store]
+	m.mu.Unlock()
+	if c == nil {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return time.Since(c.stagedRead) < stagedIdle
+}
+
+// stagedIdle is how long a cache of a store set aside outlives its last
+// read: a person going through its page reads it again and again.
+const stagedIdle = 15 * time.Minute
 
 // dropIfGone deletes the cache of a repo the truth has no row for (a
 // purged repo), or marks deleted, once nothing uses it: neither serves

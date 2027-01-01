@@ -39,12 +39,22 @@ type Snapshot struct {
 // Snapshot opens a snapshot of repo. It fails with ErrRepoNotFound or
 // ErrRepoDeleted.
 func (s *Store) Snapshot(ctx context.Context, repoID string) (*Snapshot, error) {
+	return s.snapshot(ctx, repoID, false)
+}
+
+// StagedSnapshot is Snapshot of a store that may be set aside
+// (StageStore), which Snapshot refuses.
+func (s *Store) StagedSnapshot(ctx context.Context, storeID string) (*Snapshot, error) {
+	return s.snapshot(ctx, storeID, true)
+}
+
+func (s *Store) snapshot(ctx context.Context, repoID string, aside bool) (*Snapshot, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return nil, fmt.Errorf("refstore: snapshot %s: %w", repoID, err)
 	}
 	st, err := readState(ctx, tx, repoID)
-	if err == nil && st.Deleted {
+	if err == nil && st.Deleted && !aside {
 		err = fmt.Errorf("%w: %s", ErrRepoDeleted, repoID)
 	}
 	if err != nil {

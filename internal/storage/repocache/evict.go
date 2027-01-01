@@ -97,6 +97,7 @@ func (m *Manager) EvictJob() jobs.Job {
 // its store gone drops that cache itself (dropIfGone); this is for the
 // ones nothing asks for again, such as the store a repo had before its
 // history was rewritten, whose content must not stay on a server's disk.
+// One read as a store set aside a short while ago stays (OpenStaged).
 func (m *Manager) DropRetired(ctx context.Context) ([]string, error) {
 	entries, err := os.ReadDir(m.opts.Root)
 	if err != nil {
@@ -114,7 +115,7 @@ func (m *Manager) DropRetired(ctx context.Context) ([]string, error) {
 	}
 	var dropped []string
 	for _, id := range ids {
-		if st, ok := states[id]; ok && !st.Deleted && !m.isTainted(id) {
+		if st, ok := states[id]; ok && (!st.Deleted || m.stagedInUse(id)) && !m.isTainted(id) {
 			continue
 		}
 		if m.Drop(id) {
