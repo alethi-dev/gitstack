@@ -156,10 +156,10 @@ func TestRepoRewriteWaiting(t *testing.T) {
 	f, fake := rewriteFixture(t, true)
 	fake.rw.Report.Unsigned = 1204
 	doc := htmltest.Parse(t, f.page(t, "rowan", rewritePath))
-	if got := doc.One(`#rewrite-heading`).Text(); !strings.Contains(got, "Remove content from 1 file") || !strings.Contains(got, "Nothing has changed yet") {
+	if got := doc.One(`#rewrite-heading`).Text(); !strings.Contains(got, "Remove content from 1 file") || !strings.Contains(got, "Not started") {
 		t.Errorf("heading = %q", got)
 	}
-	for step, want := range map[string]string{"confirm": "Waiting for you", "gitstack": "Automatic", "github": "Automatic"} {
+	for step, want := range map[string]string{"confirm": "Not started", "gitstack": "Not started", "github": "Not started"} {
 		if got := doc.One(`[data-rewrite-step="` + step + `"]`).Text(); !strings.Contains(got, want) {
 			t.Errorf("step %s = %q, want %q", step, got, want)
 		}
@@ -208,8 +208,11 @@ func TestRepoRewriteWaiting(t *testing.T) {
 	} {
 		fake.rw.Moved = moved
 		doc = htmltest.Parse(t, f.page(t, "rowan", rewritePath))
-		if got := doc.One(`[data-rewrite-state="warn"]`).Text(); !strings.Contains(got, want) {
-			t.Errorf("state = %q, want %q", got, want)
+		if got := doc.One(`[data-rewrite-state="warn"]`).Text(); got != "Out of date" {
+			t.Errorf("state = %q", got)
+		}
+		if got := doc.One(`[data-rewrite-notice="moved"]`).Text(); !strings.Contains(got, want) {
+			t.Errorf("notice = %q, want %q", got, want)
 		}
 	}
 	doc.One(`[data-rewrite-notice="moved"] button[hx-post="` + rewritePath + `/cancel"]`)
@@ -353,20 +356,21 @@ func TestRepoRewriteProgress(t *testing.T) {
 		notice      string
 		say         []string
 	}{
-		"just switched":   {state: gitserver.RewriteSwitched, mark: "run", line: "Updating GitStack", app: "Running", github: "Automatic"},
-		"a step failed":   {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepApp, gitserver.RewriteStep{Error: "step app: no database"}), mark: "bad", line: "Updating GitStack failed", app: "Failed", github: "Automatic", notice: "failed", say: []string{"no database", "Try again"}},
-		"pushing":         {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepGitHub, gitserver.RewriteStep{Code: gitserver.RewriteGitHubPushing, Error: "step github: the pushes go on"}), mark: "run", line: "Pushing to GitHub", app: "Done", github: "Running"},
-		"refused":         {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepGitHub, gitserver.RewriteStep{Error: refused}), mark: "bad", line: "Still on GitHub. The push was refused.", app: "Done", github: "Failed", notice: "blocked", say: []string{`Ruleset "protect-main" blocks force pushes.`, "Landing is paused.", "Try again", "Open GitHub rules"}},
-		"push failed":     {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepGitHub, gitserver.RewriteStep{Error: "step github: connection reset"}), mark: "bad", line: "Still on GitHub. The push failed.", app: "Done", github: "Failed", notice: "push", say: []string{"connection reset", "Landing is paused."}},
-		"ahead":           {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepGitHub, gitserver.RewriteStep{Code: gitserver.RewriteGitHubAhead, Branches: []string{"main"}}), mark: "bad", line: "Still on GitHub. It has newer commits.", app: "Done", github: "Failed", notice: "ahead", say: []string{"Try again", "See the commits"}},
-		"releasing files": {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepGitHub, over), mark: "run", line: "Updating GitStack", app: "Running", github: "Done"},
-		"done":            {state: gitserver.RewriteDone, steps: all, mark: "done", line: "GitStack and GitHub have the new history", app: "Done", github: "Done"},
-		"GitHub skipped":  {state: gitserver.RewriteDone, steps: skipped, mark: "warn", line: "GitHub was skipped.", app: "Done", github: "Skipped"},
-		"being undone":    {state: gitserver.RewriteUndoing, steps: with(gitserver.RewriteStepGitHub, gitserver.RewriteStep{Error: refused}), mark: "bad", line: "GitHub does not have the old history yet.", app: "Done", github: "Failed", notice: "blocked"},
+		"just switched":   {state: gitserver.RewriteSwitched, mark: "run", line: "In progress", app: "In progress", github: "Not started"},
+		"a step failed":   {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepApp, gitserver.RewriteStep{Error: "step app: no database"}), mark: "bad", line: "Failed", app: "Failed", github: "Not started", notice: "failed", say: []string{"Updating GitStack failed.", "no database", "Try again"}},
+		"pushing":         {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepGitHub, gitserver.RewriteStep{Code: gitserver.RewriteGitHubPushing, Error: "step github: the pushes go on"}), mark: "run", line: "In progress", app: "Complete", github: "In progress"},
+		"refused":         {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepGitHub, gitserver.RewriteStep{Error: refused}), mark: "bad", line: "Failed", app: "Complete", github: "Failed", notice: "blocked", say: []string{`Ruleset "protect-main" blocks force pushes.`, "Landing is paused.", "Try again", "Open GitHub rules"}},
+		"push failed":     {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepGitHub, gitserver.RewriteStep{Error: "step github: connection reset"}), mark: "bad", line: "Failed", app: "Complete", github: "Failed", notice: "push", say: []string{"The push to GitHub failed.", "connection reset", "Try again"}},
+		"ahead":           {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepGitHub, gitserver.RewriteStep{Code: gitserver.RewriteGitHubAhead, Branches: []string{"main"}}), mark: "bad", line: "Failed", app: "Complete", github: "Failed", notice: "ahead", say: []string{"GitHub has newer commits.", "Try again", "See the commits"}},
+		"releasing files": {state: gitserver.RewriteSwitched, steps: with(gitserver.RewriteStepGitHub, over), mark: "run", line: "In progress", app: "In progress", github: "Complete"},
+		"done":            {state: gitserver.RewriteDone, steps: all, mark: "done", line: "Complete", app: "Complete", github: "Complete"},
+		"GitHub skipped":  {state: gitserver.RewriteDone, steps: skipped, mark: "warn", line: "Complete, GitHub skipped", app: "Complete", github: "Skipped"},
+		"being undone":    {state: gitserver.RewriteUndoing, steps: with(gitserver.RewriteStepGitHub, gitserver.RewriteStep{Error: refused}), mark: "bad", line: "Failed", app: "Complete", github: "Failed", notice: "blocked"},
+		"undoing":         {state: gitserver.RewriteUndoing, mark: "run", line: "Undoing", app: "In progress", github: "Not started"},
 	} {
 		fake.rw.State, fake.rw.Steps = tc.state, tc.steps
 		doc := htmltest.Parse(t, f.page(t, "rowan", rewritePath))
-		if got := doc.One(`[data-rewrite-state="` + tc.mark + `"]`).Text(); !strings.Contains(got, tc.line) {
+		if got := doc.One(`[data-rewrite-state="` + tc.mark + `"]`).Text(); got != tc.line {
 			t.Errorf("%s: %q, want %q", name, got, tc.line)
 		}
 		for step, want := range map[string]string{"gitstack": tc.app, "github": tc.github} {
@@ -397,7 +401,7 @@ func TestRepoRewriteProgress(t *testing.T) {
 			t.Errorf("%s: an unchanged region answers %d", name, resp.StatusCode)
 		}
 		fake.rw.State, fake.rw.Steps = gitserver.RewriteDone, all
-		if got := f.page(t, "rowan", poll); !strings.Contains(got, "GitStack and GitHub have the new history") || strings.Count(got, `hx-swap-oob="true"`) != 2 {
+		if got := f.page(t, "rowan", poll); !strings.Contains(got, `data-rewrite-state="done"`) || strings.Count(got, `hx-swap-oob="true"`) != 2 {
 			t.Errorf("%s: once done the region answers %s", name, got)
 		}
 	}
@@ -437,7 +441,7 @@ func TestRepoRewriteOver(t *testing.T) {
 	doc.One(`[data-rewrite-todo="comments"] a[href="/rowan/widgets/reviews/R4#comment-c1"]`)
 	fake.rw.Report.GitHub, fake.rw.Report.Comments, fake.rw.DeleteNow = nil, nil, true
 	doc = htmltest.Parse(t, f.page(t, "rowan", rewritePath))
-	if got := doc.One(`[data-rewrite-state]`).Text(); got != "GitStack has the new history" {
+	if got := doc.One(`[data-rewrite-state]`).Text(); got != "Complete" {
 		t.Errorf("state = %q", got)
 	}
 	doc.One(`[data-rewrite-todo="clones"]`)
@@ -445,7 +449,7 @@ func TestRepoRewriteOver(t *testing.T) {
 
 	fake.rw.State, fake.rw.UndoneAt, fake.rw.UndoneBy = gitserver.RewriteUndone, time.Now(), f.uids["root"]
 	doc = htmltest.Parse(t, f.page(t, "rowan", rewritePath))
-	if got := doc.One(`[data-rewrite-state]`).Text(); !strings.HasPrefix(got, "Undone ") || !strings.HasSuffix(got, " by root. The old content is back.") {
+	if got := doc.One(`[data-rewrite-state]`).Text(); !strings.HasPrefix(got, "Undone ") || strings.Contains(got, "root") {
 		t.Errorf("state = %q", got)
 	}
 	doc.AssertNone(`[data-rewrite-step]`, `[data-rewrite-todos]`, `[data-rewrite-commits]`)
@@ -455,8 +459,8 @@ func TestRepoRewriteOver(t *testing.T) {
 
 	// A discarded one, or one left too long, is not a record worth a line.
 	for line, rw := range map[string]gitserver.Rewrite{
-		"Discarded. Nothing changed.": {ID: "rw1", State: gitserver.RewriteCancelled},
-		"Expired. Nothing changed.":   {ID: "rw1", State: gitserver.RewriteVerified, CreatedAt: time.Now().Add(-gitserver.RewriteWait - time.Hour)},
+		"Discarded": {ID: "rw1", State: gitserver.RewriteCancelled},
+		"Expired":   {ID: "rw1", State: gitserver.RewriteVerified, CreatedAt: time.Now().Add(-gitserver.RewriteWait - time.Hour)},
 	} {
 		fake.rw = rw
 		htmltest.Parse(t, f.page(t, "rowan", "/rowan/widgets/settings")).AssertNone(`#history-rewrites`)

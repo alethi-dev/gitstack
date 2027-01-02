@@ -32,7 +32,8 @@ type RepoRewriteData struct {
 type RepoRewriteProgress struct {
 	Title string
 	Mark  RepoRewriteMark
-	Line  string
+	// Line is the state in a word or two; a notice has the rest.
+	Line string
 	// LineTitle is the full time of a date in Line.
 	LineTitle string
 	// Steps is empty once the rewrite is over without having happened.
@@ -62,10 +63,24 @@ const (
 
 // RepoRewriteStep is one line of the step list.
 type RepoRewriteStep struct {
-	Key    string
-	Label  string
-	Status string
-	Mark   RepoRewriteMark
+	Key   string
+	Label string
+	Mark  RepoRewriteMark
+}
+
+func (s RepoRewriteStep) status() string {
+	switch s.Mark {
+	case RewriteMarkRun:
+		return "In progress"
+	case RewriteMarkDone:
+		return "Complete"
+	case RewriteMarkBad:
+		return "Failed"
+	case RewriteMarkClose:
+		return "Skipped"
+	default:
+		return "Not started"
+	}
 }
 
 func (s RepoRewriteStep) current() bool {
@@ -264,7 +279,7 @@ templ repoRewriteStateIcon(m RepoRewriteMark) {
 		case RewriteMarkClose:
 			@icoCircleMinus("size-4 flex-none text-console-ink-50")
 		default:
-			@icoClock("size-4 flex-none text-console-blue")
+			@icoCircleDashed("size-4 flex-none text-console-ink-50")
 	}
 }
 
@@ -281,33 +296,23 @@ templ repoRewriteRail(steps []RepoRewriteStep, oob bool) {
 			<div
 				class={ repoRewriteStepClass(st.current()) }
 				data-rewrite-step={ st.Key }
+				title={ st.status() }
 				if st.current() {
 					aria-current="step"
 				}
 			>
-				<span class="flex h-5 w-3.5 flex-none items-center justify-center">
-					switch st.Mark {
-						case RewriteMarkDone:
-							@icoCheck("size-3.5 text-console-add")
-						case RewriteMarkBad:
-							@icoX("size-3.5 text-console-del")
-						case RewriteMarkYou, RewriteMarkRun:
-							@settingsDot(ToneBlue, "")
-						default:
-							@settingsDot(ToneGray, "")
-					}
+				<span class="flex w-4 flex-none justify-center">
+					@repoRewriteStateIcon(st.Mark)
 				</span>
-				<span class="flex min-w-0 flex-col gap-0.5">
-					<span class="font-medium">{ st.Label }</span>
-					<span class="font-console-mono text-[11px] text-console-ink-50">{ st.Status }</span>
-				</span>
+				<span class="min-w-0 font-medium">{ st.Label }</span>
+				<span class="sr-only">{ st.status() }</span>
 			</div>
 		}
 	</nav>
 }
 
 func repoRewriteStepClass(current bool) string {
-	base := "flex gap-2.5 rounded border px-2.5 py-[9px] text-[13px] "
+	base := "flex items-center gap-2.5 rounded border px-2.5 py-2 text-[13px] leading-5 "
 	if current {
 		return base + "border-console-line-strong bg-console-bg-1 text-console-ink-95"
 	}

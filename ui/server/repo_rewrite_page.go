@@ -413,31 +413,33 @@ func groupedCount(n int) string {
 	return s
 }
 
-// rewriteProgress is how far rw got, in the words of its page.
+// rewriteProgress is how far rw got: a word or two for the state, and a
+// notice for what is in the way.
 func (s *Server) rewriteProgress(ctx context.Context, rec *registry.Repo, rw *gitserver.Rewrite, now time.Time) views.RepoRewriteProgress {
 	p := views.RepoRewriteProgress{Title: rewriteTitle(rw)}
 	base := repoRewritePath(rec, rw.ID)
 	switch {
 	case rewriteWaits(rw, now):
-		p.Mark, p.Line = views.RewriteMarkYou, "Nothing has changed yet"
-		you, next := views.RepoRewriteStep{Mark: views.RewriteMarkYou, Status: "Waiting for you"}, views.RepoRewriteStep{Mark: views.RewriteMarkAuto, Status: "Automatic"}
+		p.Mark, p.Line = views.RewriteMarkYou, "Not started"
 		if len(rw.Moved) > 0 {
-			p.Mark, p.Line = views.RewriteMarkWarn, rewriteMoved(ctx, rw.Moved)
-			you = views.RepoRewriteStep{Mark: views.RewriteMarkAuto, Status: "Not started"}
-			next = you
-			p.Notices = []views.RepoRewriteNotice{{Key: "moved", Tone: views.ToneAmber, Text: "Discard this, then prepare it again.",
+			p.Mark, p.Line = views.RewriteMarkWarn, "Out of date"
+			p.Notices = []views.RepoRewriteNotice{{Key: "moved", Tone: views.ToneAmber, Text: rewriteMoved(ctx, rw.Moved) + " changed after this was prepared. Discard it, then prepare it again.",
 				Actions: []views.RepoRewriteAction{{Label: "Discard", Href: base + "/cancel", Post: true}}, Commands: []string{"gs repo rewrite-history remove"}}}
 		} else {
 			p.Notices = rewriteWarnings(rw.Report)
 		}
-		p.Steps = rewriteSteps(you, next, next, rw.Report.GitHub != nil)
+		confirm := views.RewriteMarkYou
+		if len(rw.Moved) > 0 {
+			confirm = views.RewriteMarkAuto
+		}
+		p.Steps = rewriteSteps(confirm, views.RewriteMarkAuto, views.RewriteMarkAuto, rw.Report.GitHub != nil)
 	case rw.State == gitserver.RewriteUndone:
 		at := settingsDate(rw.UndoneAt, now)
-		p.Mark, p.Line, p.LineTitle = views.RewriteMarkUndo, "Undone "+at.Text+rewriteByline(s.handleFor(ctx, rw.UndoneBy))+". The old content is back.", at.Title
+		p.Mark, p.Line, p.LineTitle = views.RewriteMarkUndo, "Undone "+at.Text, at.Title
 	case rw.State == gitserver.RewriteVerified:
-		p.Mark, p.Line = views.RewriteMarkClose, "Expired. Nothing changed."
+		p.Mark, p.Line = views.RewriteMarkClose, "Expired"
 	case rw.State == gitserver.RewriteCancelled:
-		p.Mark, p.Line = views.RewriteMarkClose, "Discarded. Nothing changed."
+		p.Mark, p.Line = views.RewriteMarkClose, "Discarded"
 	default:
 		rewriteRunning(&p, rec, rw, base)
 	}
@@ -451,13 +453,6 @@ func (s *Server) rewriteProgress(ctx context.Context, rec *registry.Repo, rw *gi
 		p.URL += "?v=" + hex.EncodeToString(sum[:8])
 	}
 	return p
-}
-
-func rewriteByline(handle string) string {
-	if handle == "" {
-		return ""
-	}
-	return " by " + handle
 }
 
 func rewriteTitle(rw *gitserver.Rewrite) string {
@@ -474,14 +469,12 @@ func rewriteTitle(rw *gitserver.Rewrite) string {
 	}
 }
 
-func rewriteSteps(confirm, app, github views.RepoRewriteStep, mirrored bool) []views.RepoRewriteStep {
-	confirm.Key, confirm.Label = "confirm", "Confirm"
-	app.Key, app.Label = "gitstack", "Update GitStack"
-	github.Key, github.Label = "github", "Push to GitHub"
-	if !mirrored {
-		return []views.RepoRewriteStep{confirm, app}
+func rewriteSteps(confirm, app, github views.RepoRewriteMark, mirrored bool) []views.RepoRewriteStep {
+	out := []views.RepoRewriteStep{{Key: "confirm", Label: "Confirm", Mark: confirm}, {Key: "gitstack", Label: "Update GitStack", Mark: app}}
+	if mirrored {
+		out = append(out, views.RepoRewriteStep{Key: "github", Label: "Push to GitHub", Mark: github})
 	}
-	return []views.RepoRewriteStep{confirm, app, github}
+	return out
 }
 
 // rewriteMoved names the branches and tags that changed since the rewrite
@@ -504,7 +497,7 @@ func rewriteMoved(ctx context.Context, refs []string) string {
 	if n := len(names) - 1; n > 0 {
 		what += " and " + strconv.Itoa(n) + " more"
 	}
-	return what + " changed after this was prepared"
+	return what
 }
 
 // rewriteWarnings is what will get in the way on GitHub, and what is lost.
@@ -576,38 +569,34 @@ func rewriteRunning(p *views.RepoRewriteProgress, rec *registry.Repo, rw *gitser
 		}
 	}
 	retry := views.RepoRewriteAction{Label: "Try again", Href: base + "/retry", Post: true}
-	status := func(m views.RepoRewriteMark, text string) views.RepoRewriteStep {
-		return views.RepoRewriteStep{Mark: m, Status: text}
-	}
-	finished := status(views.RewriteMarkDone, "Done")
-	app, github := finished, finished
-	still, updating := "Still on GitHub.", "Updating GitStack"
+	app, github := views.RewriteMarkDone, views.RewriteMarkDone
+	working, updating := "In progress", "Updating GitStack"
 	if undoing {
-		still, updating = "GitHub does not have the old history yet.", "Bringing the old history back"
+		working, updating = "Undoing", "Bringing the old history back"
 	}
 	if !done {
 		p.URL, p.Poll = base+"/status", rewritePollFast
 	}
 	if gh.SkippedBy != "" {
-		github = status(views.RewriteMarkAuto, "Skipped")
+		github = views.RewriteMarkClose
 	}
 	switch {
 	case failed != "":
-		app = status(views.RewriteMarkBad, "Failed")
+		app = views.RewriteMarkBad
 	case running:
-		app = status(views.RewriteMarkRun, "Running")
+		app = views.RewriteMarkRun
 	}
 	if !done && !gh.Finished() {
 		switch {
 		case refusal != "" || gh.Code == gitserver.RewriteGitHubAhead:
-			github = status(views.RewriteMarkBad, "Failed")
+			github = views.RewriteMarkBad
 		case failed != "" || running:
-			github = status(views.RewriteMarkAuto, "Automatic")
+			github = views.RewriteMarkAuto
 		default:
-			github = status(views.RewriteMarkRun, "Running")
+			github = views.RewriteMarkRun
 		}
 	}
-	p.Steps = rewriteSteps(finished, app, github, mirrored)
+	p.Steps = rewriteSteps(views.RewriteMarkDone, app, github, mirrored)
 	if undoing {
 		p.Steps = p.Steps[1:]
 	}
@@ -615,44 +604,42 @@ func rewriteRunning(p *views.RepoRewriteProgress, rec *registry.Repo, rw *gitser
 	if rw.Report.GitHub != nil {
 		repo = rw.Report.GitHub.Repo
 	}
+	fail := func(n views.RepoRewriteNotice) {
+		p.Mark, p.Line, p.Poll = views.RewriteMarkBad, "Failed", rewritePollSlow
+		n.Tone, n.Actions = views.ToneRed, append([]views.RepoRewriteAction{retry}, n.Actions...)
+		p.Notices = []views.RepoRewriteNotice{n}
+	}
 	switch {
-	case failed != "":
-		p.Mark, p.Line, p.Poll = views.RewriteMarkBad, updating+" failed", rewritePollSlow
-		p.Notices = []views.RepoRewriteNotice{{Key: "failed", Tone: views.ToneRed, Text: "Trying again on its own.", Items: []string{failed}, Actions: []views.RepoRewriteAction{retry}}}
-	case running:
-		p.Mark, p.Line = views.RewriteMarkRun, updating
-	case done && mirrored && gh.SkippedBy == "":
-		p.Mark, p.Line = views.RewriteMarkDone, "GitStack and GitHub have the new history"
-	case done && mirrored:
-		p.Mark, p.Line = views.RewriteMarkWarn, "GitStack has the new history. GitHub was skipped."
+	case done && mirrored && gh.SkippedBy != "":
+		p.Mark, p.Line = views.RewriteMarkWarn, "Complete, GitHub skipped"
 	case done:
-		p.Mark, p.Line = views.RewriteMarkDone, "GitStack has the new history"
+		p.Mark, p.Line = views.RewriteMarkDone, "Complete"
+	case failed != "":
+		fail(views.RepoRewriteNotice{Key: "failed", Text: updating + " failed. Retrying on its own.", Items: []string{failed}})
+	case running:
+		p.Mark, p.Line = views.RewriteMarkRun, working
 	case gh.Code == gitserver.RewriteGitHubAhead:
-		p.Mark, p.Line, p.Poll = views.RewriteMarkBad, still+" It has newer commits.", rewritePollSlow
-		n := views.RepoRewriteNotice{Key: "ahead", Tone: views.ToneRed, Text: "Copy what you need, then overwrite them. Landing is paused.", Actions: []views.RepoRewriteAction{retry}}
+		n := views.RepoRewriteNotice{Key: "ahead", Text: "GitHub has newer commits. Copy what you need, then overwrite them.", More: max(0, len(gh.Branches)-rewriteNamesShown)}
 		if repo != "" {
-			n.Actions = append(n.Actions, rewriteAheadLink(repo, gh.Branches, "primary"))
+			n.Actions = []views.RepoRewriteAction{rewriteAheadLink(repo, gh.Branches, "primary")}
 		}
 		for _, b := range gh.Branches[:min(len(gh.Branches), rewriteNamesShown)] {
 			n.Commands = append(n.Commands, fmt.Sprintf("gs repo resync-github --force %s %s", b, rec.QualifiedName()))
 		}
-		n.More = max(0, len(gh.Branches)-rewriteNamesShown)
-		p.Notices = []views.RepoRewriteNotice{n}
+		fail(n)
 	case githubapp.IsProtectedBranchRejection(refusal):
-		p.Mark, p.Line, p.Poll = views.RewriteMarkBad, still+" The push was refused.", rewritePollSlow
-		n := views.RepoRewriteNotice{Key: "blocked", Tone: views.ToneRed, Text: "A GitHub rule blocks it. Landing is paused.", Actions: []views.RepoRewriteAction{retry}}
+		n := views.RepoRewriteNotice{Key: "blocked", Text: "A GitHub rule blocks the push. Landing is paused."}
 		if repo != "" {
-			n.Items, n.Actions = rewriteRules(rw.Report.GitHub), append(n.Actions, rewriteRulesLink(repo, "primary"))
+			n.Items, n.Actions = rewriteRules(rw.Report.GitHub), []views.RepoRewriteAction{rewriteRulesLink(repo, "primary")}
 		}
 		if len(n.Items) == 0 {
 			n.Items = []string{refusal}
 		}
-		p.Notices = []views.RepoRewriteNotice{n}
+		fail(n)
 	case refusal != "":
-		p.Mark, p.Line, p.Poll = views.RewriteMarkBad, still+" The push failed.", rewritePollSlow
-		p.Notices = []views.RepoRewriteNotice{{Key: "push", Tone: views.ToneRed, Text: "Trying again on its own. Landing is paused.", Items: []string{refusal}, Actions: []views.RepoRewriteAction{retry}}}
+		fail(views.RepoRewriteNotice{Key: "push", Text: "The push to GitHub failed. Retrying on its own.", Items: []string{refusal}})
 	default:
-		p.Mark, p.Line = views.RewriteMarkRun, "Pushing to GitHub"
+		p.Mark, p.Line = views.RewriteMarkRun, working
 	}
 }
 

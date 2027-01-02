@@ -125,9 +125,10 @@ names files, since a name can be what was removed.
 
 ### The page
 
-One page follows a rewrite from the upload to the end. A line under the title
-says where it stands, and a list beside it has the steps: confirm, update
-GitStack, push to GitHub.
+One page follows a rewrite from the upload to the end. Under the title is its
+state: not started, in progress, complete or failed. A list beside it marks the
+same states on the steps: confirm, update GitStack, push to GitHub. A notice
+appears only when something is in the way, and says what to do.
 
 - **While it waits**, the page shows what changes: each file at its newest
   changed commit, before and after, and the commits of each branch with their
