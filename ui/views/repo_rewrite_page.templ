@@ -128,16 +128,13 @@ type RepoRewriteFiles struct {
 	Count int
 	// Listed are in the viewer; the rest are counted.
 	Listed int
-	// Current are the branches whose files change now, not only in the past.
-	Current string
-	Viewer  DiffViewerProps
+	Viewer DiffViewerProps
 }
 
 // RepoRewriteCommits is the changed commits, by branch.
 type RepoRewriteCommits struct {
 	Base  string
 	Count string
-	Lost  string
 	// Open lets a row open to its diff: the rewrite still waits.
 	Open    bool
 	Shown   []RepoRewriteBranch
@@ -148,9 +145,11 @@ type RepoRewriteCommits struct {
 type RepoRewriteBranch struct {
 	Ref   string
 	Label string
-	URL   string
+	Count string
 	Tag   bool
-	Rows  []RepoRewriteCommit
+	// Open shows its commits from the start.
+	Open bool
+	Rows []RepoRewriteCommit
 	More  RepoRewriteMore
 }
 
@@ -175,7 +174,7 @@ type RepoRewriteCommit struct {
 // RepoRewriteConfirm is the dialog that starts a rewrite.
 type RepoRewriteConfirm struct {
 	Expires TimeLabel
-	// Loses is what the commits lose besides the content, "" for nothing.
+	// Loses is what is lost besides the content, "" for nothing.
 	Loses string
 	// NeedReason asks a site admin who does not own the repo for one.
 	NeedReason bool
@@ -395,7 +394,6 @@ templ repoRewriteSectionHead(title, count string) {
 		if count != "" {
 			<span class="rounded-[3px] bg-console-bg-2 px-1.5 font-console-mono text-[10.5px] leading-[17px] text-console-ink-65">{ count }</span>
 		}
-		{ children... }
 	</h2>
 }
 
@@ -433,11 +431,7 @@ const repoRewritePillClass = "justify-self-start px-1.5 py-px rounded-[5px] bg-c
 
 templ repoRewriteFiles(f RepoRewriteFiles, src string) {
 	<section class="flex flex-col gap-3" data-rewrite-files>
-		@repoRewriteSectionHead("Files", itoa(f.Count)) {
-			if f.Current != "" {
-				<span class="ml-auto text-[12px] text-console-amber">{ f.Current }</span>
-			}
-		}
+		@repoRewriteSectionHead("Files", itoa(f.Count))
 		if f.Listed > 0 {
 			<div class="diff-viewer-slot" data-review-css-gate>
 				@components.WidgetMount("diff-viewer", "rewrite-files", src, f.Viewer)
@@ -456,12 +450,8 @@ templ repoRewriteFiles(f RepoRewriteFiles, src string) {
 }
 
 templ repoRewriteCommits(c RepoRewriteCommits) {
-	<section class="flex flex-col gap-1" data-rewrite-commits>
-		@repoRewriteSectionHead("Commits", c.Count) {
-			if c.Lost != "" {
-				<span class="ml-auto text-[12px] text-console-amber">{ c.Lost }</span>
-			}
-		}
+	<section class="flex flex-col" data-rewrite-commits>
+		@repoRewriteSectionHead("Commits", c.Count)
 		for _, b := range c.Shown {
 			@repoRewriteBranch(b, c.Open)
 		}
@@ -476,9 +466,11 @@ templ repoRewriteCommits(c RepoRewriteCommits) {
 	</section>
 }
 
+// repoRewriteBranch is one branch, which opens to its commits. One with no
+// commits yet asks for them when it is opened.
 templ repoRewriteBranch(b RepoRewriteBranch, open bool) {
-	<div class="pb-2" data-rewrite-branch={ b.Ref }>
-		<h3 class="m-0 grid h-8 grid-cols-[20px_minmax(0,1fr)] items-center gap-x-3 text-[12px] font-normal text-console-ink-50">
+	<details class="group/branch" data-rewrite-branch={ b.Ref } open?={ b.Open }>
+		<summary class="grid h-10 cursor-pointer list-none grid-cols-[20px_minmax(0,1fr)] items-center gap-x-3 select-none hover:bg-console-bg-1 [&::-webkit-details-marker]:hidden">
 			<span class="c__hx-rl self-stretch" aria-hidden="true">
 				<span class="c__hx-rl-mark">
 					if b.Tag {
@@ -488,20 +480,23 @@ templ repoRewriteBranch(b RepoRewriteBranch, open bool) {
 					}
 				</span>
 			</span>
-			<span class="flex min-w-0 items-center">
-				if b.URL != "" {
-					<a href={ templ.URL(b.URL) } class="inline-flex h-5 min-w-0 items-center rounded-[5px] border border-console-line-strong bg-console-bg-1 px-1.5 font-console-mono text-[11.5px] text-console-ink-80 no-underline hover:border-console-blue/45 hover:text-console-blue">
-						<span class="truncate">{ b.Label }</span>
-					</a>
-				} else {
-					<span class="truncate">{ b.Label }</span>
-				}
+			<span class="flex min-w-0 items-center gap-2">
+				<span class="truncate font-console-mono text-[12.5px] text-console-ink-95 group-hover/branch:text-console-blue">{ b.Label }</span>
+				<span class="flex-none text-[12px] text-console-ink-50">{ b.Count }</span>
+				@icoChevronRight("size-3 flex-none text-console-ink-50 group-open/branch:rotate-90")
 			</span>
-		</h3>
-		<ul class="m-0 list-none p-0">
-			@RepoRewriteCommitRows(b.Rows, b.More, open)
+		</summary>
+		<ul class="m-0 list-none p-0 pb-2">
+			if len(b.Rows) == 0 && b.More.URL != "" {
+				<li class="grid h-10 grid-cols-[20px_minmax(0,1fr)] items-center gap-x-3" hx-get={ b.More.URL } hx-trigger="toggle from:closest details once" hx-swap="outerHTML" data-rewrite-more>
+					<span class="c__hx-rl self-stretch" aria-hidden="true"></span>
+					@importSpinner()
+				</li>
+			} else {
+				@RepoRewriteCommitRows(b.Rows, b.More, open)
+			}
 		</ul>
-	</div>
+	</details>
 }
 
 // RepoRewriteCommitRows is some commits of one branch and the button for

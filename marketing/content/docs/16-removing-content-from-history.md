@@ -81,7 +81,9 @@ Comments stay as they are. If one quotes what you are removing, edit or delete
 it.
 
 Open the link at the end. The page shows each file before and after, and the
-commits that change on every branch. Click a commit to see what changes in it.
+commits that change. Click a branch to see its commits, and a commit to see
+what changes in it. A review that landed as a squash has a new commit on `main`.
+If its branch still exists, the original commits are listed there too.
 
 Choose **Rewrite history**, type the repository's name and confirm. The page
 asks you to sign in again if you last did so more than 10 minutes ago. The

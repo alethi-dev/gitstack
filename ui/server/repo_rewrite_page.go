@@ -29,7 +29,7 @@ import (
 const (
 	rewriteFilesShown    = 50 // files in the viewer
 	rewriteCommitsShown  = 8  // commits listed at first, over all branches
-	rewriteBranchesShown = 3  // branches listed at first
+	rewriteBranchesShown = 10 // branches listed at first
 	rewriteCommitsMore   = 50 // commits a "Show more" adds
 	rewriteNamesShown    = 5  // names in a notice
 
@@ -299,19 +299,6 @@ func (s *Server) rewriteFiles(ctx context.Context, rec *registry.Repo, rw *gitse
 		changes[i] = f.FileChange
 	}
 	out := &views.RepoRewriteFiles{Count: rw.Report.FileCount, Listed: len(list), Viewer: rewriteViewer(rec, diffViewerFiles(fileListRows(changes)), rw.ID, nil)}
-	var now []string
-	for _, ref := range rw.Report.Refs {
-		if name, ok := strings.CutPrefix(ref.Name, "refs/heads/"); ok && !ref.SameFiles {
-			now = append(now, name)
-		}
-	}
-	switch len(now) {
-	case 0:
-	case 1:
-		out.Current = "Changes the current files on " + now[0] + " too"
-	default:
-		out.Current = "Changes the current files on " + strconv.Itoa(len(now)) + " branches too"
-	}
 	return out, nil
 }
 
@@ -326,11 +313,9 @@ func (s *Server) rewriteCommits(ctx context.Context, rec *registry.Repo, rw *git
 		return nil, err
 	}
 	out := &views.RepoRewriteCommits{Base: repoRewritePath(rec, rw.ID), Count: groupedCount(rw.Report.Rewritten) + " of " + groupedCount(rw.Report.Commits), Open: waiting}
-	if n := len(rw.Report.Lost); n > 0 {
-		out.Lost = strconv.Itoa(n) + " old " + pluralWord(n, "patch loses its diff", "patches lose their diff")
-	}
 	for i, b := range list {
 		v := rewriteBranch(ctx, rec, rw, b, 0, waiting)
+		v.Open = i == 0
 		if i < rewriteBranchesShown {
 			out.Shown = append(out.Shown, v)
 		} else {
@@ -344,12 +329,7 @@ func (s *Server) rewriteCommits(ctx context.Context, rec *registry.Repo, rw *git
 func rewriteBranch(ctx context.Context, rec *registry.Repo, rw *gitserver.Rewrite, b gitserver.RewrittenBranch, skip int, waiting bool) views.RepoRewriteBranch {
 	home := "/" + rec.Namespace + "/" + rec.Name
 	page := repoRewritePath(rec, rw.ID) + "/commits?"
-	v := views.RepoRewriteBranch{Ref: b.Ref, Label: rewriteRefLabel(ctx, b.Ref)}
-	for _, prefix := range []string{"refs/heads/", "refs/tags/"} {
-		if name, ok := strings.CutPrefix(b.Ref, prefix); ok {
-			v.URL, v.Tag = home+"/tree/"+url.PathEscape(name)+"/", prefix == "refs/tags/"
-		}
-	}
+	v := views.RepoRewriteBranch{Ref: b.Ref, Label: rewriteRefLabel(ctx, b.Ref), Count: groupedCount(b.Total), Tag: strings.HasPrefix(b.Ref, "refs/tags/")}
 	for _, c := range b.Commits {
 		row := views.RepoRewriteCommit{Old: c.Old, New: c.New, URL: home + "/commit/" + c.New, Title: c.Title, ReviewID: c.ReviewID, ReviewURL: home + "/reviews/" + c.ReviewID}
 		if waiting {
@@ -359,16 +339,9 @@ func rewriteBranch(ctx context.Context, rec *registry.Repo, rw *gitserver.Rewrit
 	}
 	next := skip + len(b.Commits)
 	if left := b.Total - next; left > 0 {
-		v.More = views.RepoRewriteMore{Label: rewriteMoreLabel(min(left, rewriteCommitsMore), next == 0), URL: page + url.Values{"ref": {b.Ref}, "skip": {strconv.Itoa(next)}}.Encode()}
+		v.More = views.RepoRewriteMore{Label: "Show " + strconv.Itoa(min(left, rewriteCommitsMore)) + " more", URL: page + url.Values{"ref": {b.Ref}, "skip": {strconv.Itoa(next)}}.Encode()}
 	}
 	return v
-}
-
-func rewriteMoreLabel(n int, first bool) string {
-	if first {
-		return "Show " + countLabel(n, "commit")
-	}
-	return "Show " + strconv.Itoa(n) + " more"
 }
 
 func rewriteRefLabel(ctx context.Context, ref string) string {
@@ -386,7 +359,7 @@ func rewriteRefLabel(ctx context.Context, ref string) string {
 	return ref
 }
 
-// rewriteLoses is what the commits lose besides the content.
+// rewriteLoses is what is lost besides the content.
 func rewriteLoses(r gitserver.RewriteReport) string {
 	var out []string
 	for _, l := range []struct {
@@ -396,6 +369,7 @@ func rewriteLoses(r gitserver.RewriteReport) string {
 		{r.Unsigned, "commit loses its signature.", "commits lose their signature."},
 		{r.Authors, "commit gets another author or committer.", "commits get another author or committer."},
 		{r.Dates, "commit gets another date.", "commits get another date."},
+		{len(r.Lost), "older version of a review loses its diff.", "older versions of reviews lose their diff."},
 	} {
 		if l.n > 0 {
 			out = append(out, groupedCount(l.n)+" "+pluralWord(l.n, l.one, l.many))

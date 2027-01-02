@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -155,6 +156,9 @@ func TestRepoRewriteWaiting(t *testing.T) {
 	t.Parallel()
 	f, fake := rewriteFixture(t, true)
 	fake.rw.Report.Unsigned = 1204
+	for i := range 7 {
+		fake.commits = append(fake.commits, gitserver.RewrittenBranch{Ref: "refs/tags/old-" + strconv.Itoa(i), Total: 1})
+	}
 	doc := htmltest.Parse(t, f.page(t, "rowan", rewritePath))
 	if got := doc.One(`#rewrite-heading`).Text(); !strings.Contains(got, "Remove content from 1 file") || !strings.Contains(got, "Not started") {
 		t.Errorf("heading = %q", got)
@@ -171,14 +175,11 @@ func TestRepoRewriteWaiting(t *testing.T) {
 	if got := doc.One(`[data-rewrite-notice="ahead"]`).Text(); !strings.Contains(got, "A branch on GitHub has newer commits.") || !strings.Contains(got, "hotfix") {
 		t.Errorf("ahead = %q", got)
 	}
-	if got := doc.One(`[data-rewrite-files]`).Text(); !strings.Contains(got, "Changes the current files on main too") {
-		t.Errorf("files = %q", got)
-	}
 	doc.One(`[data-rewrite-files] [data-widget="diff-viewer"]`)
 	doc.AssertNone(`#rewrite-progress[hx-get]`, `[data-rewrite-todos]`)
 
 	got := doc.One(`[data-rewrite-commits]`).Text()
-	for _, want := range []string{"340 of 1,204", "1 old patch loses its diff", "add <partners>", "Show 50 more", "Show 1 more branch", "Only in reviews"} {
+	for _, want := range []string{"340 of 1,204", "add <partners>", "Show 50 more", "Show 1 more branch", "Only in reviews"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("commits lack %q: %q", want, got)
 		}
@@ -187,12 +188,15 @@ func TestRepoRewriteWaiting(t *testing.T) {
 	doc.One(`[data-rewrite-branch="refs/heads/main"] a[href="/rowan/widgets/commit/` + oldSHA + `"]`)
 	// A row's own target must not reach its links, which are boosted.
 	doc.One(`[data-rewrite-branch="refs/heads/main"] details[hx-trigger="toggle once"][hx-disinherit="*"] a[href="/rowan/widgets/reviews/R4"]`)
-	doc.One(`[data-rewrite-branch="refs/tags/v1"] a[href="/rowan/widgets/tree/v1/"]`)
+	// The first branch is open. The others ask for their commits once opened.
+	doc.One(`details[open][data-rewrite-branch]`)
+	doc.One(`details[open][data-rewrite-branch="refs/heads/main"] [data-rewrite-commit]`)
+	doc.One(`[data-rewrite-branch="refs/tags/v1"] [data-rewrite-more][hx-trigger="toggle from:closest details once"][hx-get*="skip=0"]`)
 	if fake.asked[0].Limit == 0 || fake.asked[0].Ref != "" {
 		t.Errorf("asked for %+v", fake.asked[0])
 	}
 
-	if got := doc.One(`#rewrite-dialog`).Text(); !strings.Contains(got, "1,204 commits lose their signature.") || strings.Contains(got, "author") {
+	if got := doc.One(`#rewrite-dialog`).Text(); !strings.Contains(got, "1,204 commits lose their signature. 1 older version of a review loses its diff.") || strings.Contains(got, "author") {
 		t.Errorf("dialog = %q", got)
 	}
 	doc.One(`#rewrite-dialog form[data-rewrite-confirm="rowan/widgets"] button[type="submit"][disabled]`)

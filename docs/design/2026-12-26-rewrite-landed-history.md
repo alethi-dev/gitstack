@@ -131,10 +131,10 @@ same states on the steps: confirm, update GitStack, push to GitHub. A notice
 appears only when something is in the way, and says what to do.
 
 - **While it waits**, the page shows what changes: each file at its newest
-  changed commit, before and after, and the commits of each branch with their
-  old and new ids. A commit opens to its diff. The new history is not
-  in the repo yet, so these diffs read the uploaded store beside the current
-  one. Only people who can apply the rewrite can open them.
+  changed commit, before and after, and the commits with their old and new
+  ids. Each branch opens to its commits, and a commit to its diff. The new
+  history is not in the repo yet, so these diffs read the uploaded store beside
+  the current one. Only people who can apply the rewrite can open them.
 - **Confirming** asks for the repo's name. The request returns once the repo
   serves its new history, and the steps after it run in the background while the
   page updates itself.
