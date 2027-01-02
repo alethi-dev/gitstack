@@ -185,7 +185,8 @@ func TestRepoRewriteWaiting(t *testing.T) {
 	}
 	// Until it starts the old commit is the one to open.
 	doc.One(`[data-rewrite-branch="refs/heads/main"] a[href="/rowan/widgets/commit/` + oldSHA + `"]`)
-	doc.One(`[data-rewrite-branch="refs/heads/main"] details[hx-trigger="toggle once"]`)
+	// A row's own target must not reach its links, which are boosted.
+	doc.One(`[data-rewrite-branch="refs/heads/main"] details[hx-trigger="toggle once"][hx-disinherit="*"] a[href="/rowan/widgets/reviews/R4"]`)
 	doc.One(`[data-rewrite-branch="refs/tags/v1"] a[href="/rowan/widgets/tree/v1/"]`)
 	if fake.asked[0].Limit == 0 || fake.asked[0].Ref != "" {
 		t.Errorf("asked for %+v", fake.asked[0])

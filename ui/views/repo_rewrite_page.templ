@@ -505,7 +505,8 @@ templ RepoRewriteCommitRows(rows []RepoRewriteCommit, more RepoRewriteMore, open
 	for _, r := range rows {
 		<li data-rewrite-commit={ r.Old }>
 			if open {
-				<details class="group/commit" hx-get={ r.DiffURL } hx-trigger="toggle once" hx-target="find [data-rewrite-diff]" hx-swap="innerHTML">
+				// hx-disinherit keeps the target off the links inside.
+				<details class="group/commit" hx-get={ r.DiffURL } hx-trigger="toggle once" hx-target="find [data-rewrite-diff]" hx-swap="innerHTML" hx-disinherit="*">
 					<summary class="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
 						@repoRewriteCommitRow(r, true)
 					</summary>
