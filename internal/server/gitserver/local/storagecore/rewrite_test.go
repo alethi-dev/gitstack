@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -154,14 +155,20 @@ func TestRemovedHistoryStaysOut(t *testing.T) {
 	srv := local.New(h.volume, local.WithRewriter(noApp{}))
 	var no *gitserver.RewriteRefusal
 	for _, id := range []string{blob[:12], secret} {
-		if err := srv.AllowRemovedFile(ctx, repo, id, pusherULID); !errors.As(err, &no) || no.Code != gitserver.RewriteFileNotRemoved {
+		if err := srv.AllowRemovedFiles(ctx, repo, []string{id}, pusherULID); !errors.As(err, &no) || no.Code != gitserver.RewriteFileNotRemoved {
 			t.Errorf("allow %s: %v", id, err)
 		}
 	}
 	commitFile(t, fresh, "copy", leaked+"\n")
-	refused("the file, not allowed yet", []string{blob}, fresh, "HEAD:refs/heads/again")
-	if err := srv.AllowRemovedFile(ctx, repo, blob, pusherULID); err != nil {
+	refused("the file, not allowed yet", []string{"/acme/leaky/settings/removed-file?file=" + blob}, fresh, "HEAD:refs/heads/again")
+	if err := srv.AllowRemovedFiles(ctx, repo, []string{blob}, pusherULID); err != nil {
 		t.Fatal(err)
+	}
+	files, err := srv.RemovedFiles(ctx, repo, []string{blob, secret})
+	if err != nil || len(files) != 1 || files[0].Path != "config" || files[0].AllowedBy != pusherULID {
+		t.Errorf("the file once allowed: %+v, %v", files, err)
+	} else if rw, err := srv.GetRewrite(ctx, repo, files[0].RewriteID); err != nil || !slices.Equal(rw.Allowed, files) {
+		t.Errorf("its rewrite lists %+v, %v", rw.Allowed, err)
 	}
 	mustClient(t, fresh, "push", "--quiet", url, "HEAD:refs/heads/again")
 	h.whole(repo)

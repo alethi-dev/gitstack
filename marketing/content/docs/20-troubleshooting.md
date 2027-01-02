@@ -86,7 +86,7 @@ gs write verb refuses with the paused command's `next:` line.
 | `release is managed on GitHub (.gitstack/policy.toml [mirror] github_managed); push it there` (`github_managed`) | The repo's policy says GitHub owns that branch, and GitStack only follows it. | Push that branch to GitHub. |
 | `push rejected: the trial of private repos for this namespace ended, so this repo is read-only` (`trial_ended`), or `push rejected: this namespace is over its plan limits and is read-only` (`plan_read_only`) | The namespace's plan no longer covers the repo. | See [Billing and plans](/docs/billing-and-plans#when-a-plan-lapses-or-you-downgrade). |
 | `gs-history-rewritten: this push contains commits the owner removed` (`history_rewritten`) | An owner [rewrote the repo's history](/docs/removing-content-from-history) after you cloned it, and your branch is on the old commits. | `gs sync`, then push again. It needs gs 0.25.0 or newer; with an older one, `gs update` first. |
-| `gs-file-removed: this push contains a file the owner removed` (`file_removed`) | Your commits hold a file a rewrite took out of the repo. | Take the file out of your commits and push again. If it belongs in the repo, an owner can allow it under **History rewrites** in the repo's settings. |
+| `gs-file-removed: this push contains a file the owner removed` (`file_removed`) | Your commits hold a file a rewrite took out of the repo. | Take the file out of your commits and push again. If it belongs in the repo, an owner can allow it at the link the message prints. |
 | `tag_unlanded`, `tag_exists` | A tag must name a landed commit, and tags never move. | See [gs tag](/docs/landing-and-cleanup#gs-tag). |
 
 ### The stack changed somewhere else

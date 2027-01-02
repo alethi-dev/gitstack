@@ -6,6 +6,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -165,6 +166,31 @@ func (*replacedCommits) RewrittenCommits(_ context.Context, _ gitserver.RepoID, 
 		}
 	}
 	return out, nil
+}
+
+// An upload that brings back only files says where an owner allows them.
+func TestRewriteThatBringsBackFilesSaysWhereToAllowThem(t *testing.T) {
+	t.Parallel()
+	f := newApprovalFixture(t, "")
+	rec, ok := f.srv.repos.Get(t.Context(), "alice", "demo")
+	if !ok {
+		t.Fatal("no repo")
+	}
+	file := strings.Repeat("ab", 20)
+	for _, tt := range []struct {
+		allow []string
+		want  string
+	}{
+		{[]string{file}, "/alice/demo/settings/removed-file?file=" + file + `"`},
+		{nil, "it has " + file[:12] + ": " + file + `"`},
+	} {
+		w := httptest.NewRecorder()
+		f.srv.writeRewriteUploadErr(w, httptest.NewRequest(http.MethodPost, "/", nil), rec, &gitserver.RewriteRefusal{
+			Code: gitserver.RewriteBringsBack, Message: "it has " + file[:12], Items: []string{file}, Allow: tt.allow})
+		if got := w.Body.String(); w.Code != http.StatusConflict || !strings.Contains(got, tt.want) {
+			t.Errorf("allow %v: %d %s, want %s", tt.allow, w.Code, got, tt.want)
+		}
+	}
 }
 
 // A gs from before rewrites is told to upgrade, only on a rewritten repo and

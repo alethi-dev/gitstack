@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/alethi-dev/gitstack/internal/log"
+	"github.com/alethi-dev/gitstack/internal/server/gitserver"
 	"github.com/alethi-dev/gitstack/internal/server/repos/repolock"
 	"github.com/alethi-dev/gitstack/internal/server/review/store"
 )
@@ -50,7 +51,8 @@ func (s *server) checkRemoved(ctx context.Context, req Request, env map[string]s
 		fmt.Fprintf(&b, "remote:   %s\n", name)
 	}
 	b.WriteString("remote: next: take it out of your commits, then push again. If it belongs in\n" +
-		"remote: the repo, an owner can allow it in the repo's settings.\n")
+		"remote: the repo, an owner can allow it:\n")
+	fmt.Fprintf(&b, "remote:   %s%s\n", strings.TrimRight(s.cfg.PublicURL, "/"), gitserver.AllowFilesPath(repo, removed.Files))
 	return &refusal{code: "file_removed", msg: b.String()}
 }
 
@@ -68,7 +70,7 @@ func quarantined(ctx context.Context, bare string, env map[string]string) ([]str
 // pathsOf names files, blob ids the push sends, by a path each has in the
 // pushed commits, and by its id where there is none to find. At most five.
 func pathsOf(ctx context.Context, req Request, env map[string]string, files []string) []string {
-	const most = 5
+	const most = gitserver.AllowFilesMax
 	args := []string{"rev-list", "--objects"}
 	for _, u := range req.Updates {
 		if u.New != zeroSHA {

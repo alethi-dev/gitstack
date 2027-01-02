@@ -125,7 +125,7 @@ func (s *Server) handleRewriteUpload(w http.ResponseWriter, r *http.Request) {
 	req := gitserver.CheckRewriteRequest{Repo: rec.RepoID(), CommitMap: up.part("commit_map", maxRewriteMapBytes), Bundle: up.part("bundle", limit)}
 	req.ActorULID, _ = AuthorULID(r.Context())
 	if err := json.NewDecoder(up.part("refs", maxRewriteLeaseBytes)).Decode(&req.Lease); err != nil {
-		writeRewriteUploadErr(w, r, err)
+		s.writeRewriteUploadErr(w, r, rec, err)
 		return
 	}
 	// A check can outlast what a proxy waits for an answer. It goes on, and
@@ -134,7 +134,7 @@ func (s *Server) handleRewriteUpload(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	rw, err := s.rewrites.CheckRewrite(ctx, req)
 	if err != nil {
-		writeRewriteUploadErr(w, r, err)
+		s.writeRewriteUploadErr(w, r, rec, err)
 		return
 	}
 	// A contributor's stack goes by their handle, not their id.
@@ -146,12 +146,16 @@ func (s *Server) handleRewriteUpload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.repoRewrites(r, rec, rw)[0])
 }
 
-func writeRewriteUploadErr(w http.ResponseWriter, r *http.Request, err error) {
+func (s *Server) writeRewriteUploadErr(w http.ResponseWriter, r *http.Request, rec *registry.Repo, err error) {
 	var big *http.MaxBytesError
 	var bad *uploadError
 	var refused *gitserver.RewriteRefusal
 	switch {
 	case errors.As(err, &refused):
+		if len(refused.Allow) > 0 {
+			refused.Items = nil // the address has them
+			refused.Message += ". If it belongs in the repo, an owner can allow it: " + strings.TrimRight(s.cfg.PublicURL, "/") + gitserver.AllowFilesPath(rec.RepoID(), refused.Allow)
+		}
 		writeRewriteErr(w, r, "rewrite_check", err)
 	case errors.As(err, &big):
 		writeErr(w, http.StatusRequestEntityTooLarge, "rewrite_too_large", "the upload is over this server's size limit")

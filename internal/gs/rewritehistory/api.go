@@ -240,7 +240,7 @@ var hints = map[string]string{
 	"refs_moved":      "gs repo rewrite-history prepare <repo> <new folder>, and rewrite that clone; gs repo archive <repo> first keeps it still",
 	"commit_dropped":  "prepare a new clone, and run git filter-repo there with --prune-empty never",
 	"rewrite_waiting": "gs repo rewrite-history status <repo> has its link; to drop it: gs repo rewrite-history cancel <repo>",
-	"removed_content": "an owner can allow a removed file again in the repo's settings, under History rewrites",
+	"removed_content": "prepare a new clone from the repo as it is now, and rewrite that one",
 	"not_found":       "check the repo's name; only its owners can rewrite its history",
 }
 
