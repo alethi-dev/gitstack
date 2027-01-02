@@ -76,6 +76,11 @@ func rewriteWaits(rw *gitserver.Rewrite, now time.Time) bool {
 // the rewrite waits the page shows what it removes, so it takes a recent
 // sign-in, as starting it does.
 func (s *Server) handleRepoRewrite(w http.ResponseWriter, r *http.Request) {
+	if _, _, authed := s.currentUser(r); !authed {
+		// gs prints this link, so signing in comes back to it.
+		redirectTo(w, r, "/login?next="+url.QueryEscape(r.URL.EscapedPath()))
+		return
+	}
 	rec, ok := s.rewriteAdmin(w, r)
 	if !ok {
 		return

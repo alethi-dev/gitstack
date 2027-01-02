@@ -234,6 +234,11 @@ func TestRepoRewriteContent(t *testing.T) {
 	f, fake := rewriteFixture(t, true)
 	pair := "old=" + oldSHA + "&new=" + newSHA
 	content := []string{rewritePath, rewritePath + "/commits?ref=refs/heads/main&skip=1", rewritePath + "/commits?" + pair, rewritePath + "/diff?file=docs/partners.md"}
+	resp := f.get(t, "", rewritePath)
+	resp.Body.Close()
+	if got := resp.Header.Get("Location"); got != "/login?next="+url.QueryEscape(rewritePath) {
+		t.Errorf("signed out, the page goes to %q", got)
+	}
 	f.signIn("rowan", time.Now().Add(-sessions.RecentAuth-time.Minute))
 	for _, path := range content {
 		resp := f.get(t, "rowan", path)
