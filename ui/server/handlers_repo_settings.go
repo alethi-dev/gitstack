@@ -237,7 +237,7 @@ func (s *Server) repoSettingsData(ctx context.Context, effective *registry.Repo,
 			data.Rail = append(data.Rail, issuesRailItem(data.Issues))
 		}
 	}
-	if data.Rewrites = s.repoSettingsRewrites(ctx, effective, q); data.Rewrites != nil {
+	if data.Rewrites = s.repoSettingsRewrites(ctx, effective); data.Rewrites != nil {
 		data.Rail = append(data.Rail, rewritesRailItem(data.Rewrites))
 	}
 	if perms.Delete {

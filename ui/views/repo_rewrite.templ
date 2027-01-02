@@ -1,7 +1,7 @@
 package views
 
 // The pages of a history rewrite (docs/design/2026-12-26-rewrite-landed-history.md):
-// the form that lets a removed file back in, and the repo settings' list of
+// the form that lets removed files back in, and the repo settings' list of
 // rewrites. One rewrite's own page is in repo_rewrite_page.templ.
 
 // RepoRewriteState is where a rewrite stands, for a tag.
@@ -55,21 +55,37 @@ templ RepoRewriteError(msg string, items []string) {
 	</div>
 }
 
-// RepoRemovedFileData is /{ns}/{name}/settings/removed-file.
-type RepoRemovedFileData struct {
+// RepoRemovedFilesData is /{ns}/{name}/settings/removed-file.
+type RepoRemovedFilesData struct {
 	Namespace string
 	Name      string
 	CSRF      string
 	Action    string
+	Files     []RepoRemovedFile
 }
 
-// RepoRemovedFilePage lets one removed file back in.
-templ RepoRemovedFilePage(d RepoRemovedFileData) {
-	@repoRewriteShell(d.Namespace, d.Name, d.CSRF, "Allow a removed file") {
+// RepoRemovedFile is a file a rewrite removed. Path is "" when it is not on
+// record, and By empty until an owner let the file back in.
+type RepoRemovedFile struct {
+	ID   string
+	Path string
+	By   RepoRewriteBy
+}
+
+// RepoRemovedFilesPage lets removed files back in.
+templ RepoRemovedFilesPage(d RepoRemovedFilesData) {
+	@repoRewriteShell(d.Namespace, d.Name, d.CSRF, "Allow removed files") {
 		<header class="flex flex-col gap-2">
-			<h1 class="m-0 text-[24px] font-medium leading-tight text-console-ink-95">Allow a removed file</h1>
-			<p class="m-0 text-[13.5px] leading-[1.55] text-console-ink-65">Anyone who can push may add this file to { d.Namespace }/{ d.Name } again.</p>
+			<h1 class="m-0 text-[22px] font-semibold leading-tight tracking-[-0.01em] text-console-ink-95">Allow { plural(len(d.Files), "this file", "these files") } again?</h1>
+			<p class="m-0 text-[13.5px] leading-[1.55] text-console-ink-65">Anyone who can push can add { plural(len(d.Files), "it", "them") } back.</p>
 		</header>
+		<ul class="m-0 -my-3 list-none divide-y divide-console-line border-y border-console-line p-0">
+			for _, f := range d.Files {
+				<li class="py-2.5">
+					@repoRemovedFileName(f)
+				</li>
+			}
+		</ul>
 		<form
 			class="m-0 flex flex-col gap-4"
 			hx-post={ d.Action }
@@ -78,27 +94,33 @@ templ RepoRemovedFilePage(d RepoRemovedFileData) {
 			hx-disabled-elt="find button[type=submit]"
 			data-removed-file-form
 		>
-			<div class="flex flex-col gap-1.5">
-				<label for="removed-file-id" class="text-[13px] text-console-ink-80">File id, from the refused push</label>
-				<input id="removed-file-id" name="file" type="text" required maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" class={ setInputClass() }/>
-			</div>
+			for _, f := range d.Files {
+				<input type="hidden" name="file" value={ f.ID }/>
+			}
 			@repoRewriteNameField(d.Namespace + "/" + d.Name)
-			<div id="rewrite-error" aria-live="polite"></div>
+			<div id="rewrite-error" aria-live="polite" class="empty:hidden"></div>
 			<div>
-				<button type="submit" class={ setBtnClass("danger-solid", false) } data-removed-file-allow>Allow file</button>
+				<button type="submit" class={ setBtnClass("danger-solid", false) } data-removed-file-allow>{ plural(len(d.Files), "Allow file", "Allow files") }</button>
 			</div>
 		</form>
 	}
 }
 
+// repoRemovedFileName is the file's path, or its id when that is all there is.
+templ repoRemovedFileName(f RepoRemovedFile) {
+	<span class="flex min-w-0 items-baseline gap-2.5 font-console-mono text-[12.5px]" title={ f.ID }>
+		if f.Path != "" {
+			<span class="min-w-0 break-all text-console-ink-95">{ f.Path }</span>
+			<span class="flex-none text-[12px] text-console-ink-50">{ rewriteShortID(f.ID) }</span>
+		} else {
+			<span class="min-w-0 break-all text-console-ink-95">{ f.ID }</span>
+		}
+	</span>
+}
+
 // RepoSettingsRewrites is the settings page's list of history rewrites.
 type RepoSettingsRewrites struct {
 	Rows []RepoSettingsRewrite
-	// AllowURL opens the form that lets a removed file back in, "" while
-	// no rewrite is applied.
-	AllowURL string
-	// Notice confirms what was just done.
-	Notice string
 }
 
 // RepoSettingsRewrite is one rewrite of the list.
@@ -114,12 +136,6 @@ templ repoRewritesSection(d *RepoSettingsRewrites) {
 		@settingsSectionHead("history-rewrites", "History rewrites") {
 			Content removed from this repository's history.
 		}
-		if d.Notice != "" {
-			<div class={ setCalloutClass(ToneBlue) + " items-center" } role="status" data-rewrites-notice>
-				@icoCheck("size-3.5 flex-none text-console-blue")
-				<span class="min-w-0 flex-1">{ d.Notice }</span>
-			</div>
-		}
 		@settingsCard() {
 			for i, rw := range d.Rows {
 				<a href={ templ.URL(rw.URL) } class={ "flex items-center gap-3 px-4 py-3 text-[13px] text-console-ink-80 no-underline hover:bg-console-bg-2", templ.KV("border-t border-console-line", i > 0) } data-rewrites-row>
@@ -127,9 +143,6 @@ templ repoRewritesSection(d *RepoSettingsRewrites) {
 					<span class={ setTagClass(rw.State.Tone) }>{ rw.State.Label }</span>
 				</a>
 			}
-		}
-		if d.AllowURL != "" {
-			<a href={ templ.URL(d.AllowURL) } class="self-start text-[13px] text-console-blue no-underline hover:underline" data-rewrites-allow>Allow a removed file</a>
 		}
 	}
 }

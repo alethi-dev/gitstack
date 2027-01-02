@@ -120,7 +120,8 @@ Keep it until you are sure nothing is missing, then delete the folder and your
 list of texts, since both still have the content.
 
 If a file was removed by mistake and belongs in the repository, an owner can
-allow it again from **History rewrites** in the repository's settings.
+allow it again: the refused push prints a link for that. The rewrite's page
+lists the files that were allowed, when, and by whom.
 
 ## If something goes wrong
 
@@ -130,7 +131,7 @@ allow it again from **History rewrites** in the repository's settings.
 | You uploaded the wrong thing | Choose **Discard** on the page, or run `gs repo rewrite-history cancel`. An upload nobody confirms expires after 7 days. |
 | Someone pushed before you confirmed | The page refuses, so that work is not lost. Discard the upload and run the command again. |
 | The rewrite was wrong, and nobody has pushed or landed since | The server's operator can [undo it](/docs/self-host-commands) while the old files are kept. |
-| The rewrite was wrong, and work has landed since | Put a file back with a normal review, from `before-rewrite.bundle`. An owner allows the file first. |
+| The rewrite was wrong, and work has landed since | Put a file back with a normal review, from `before-rewrite.bundle`. An owner allows the file first, at the link the refused push prints. |
 | GitHub refuses the new history | Landing waits. Change the rule it names and retry, or remove the GitHub mirror. |
 
 ## What a rewrite cannot reach

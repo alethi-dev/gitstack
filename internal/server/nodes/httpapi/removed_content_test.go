@@ -93,7 +93,7 @@ var repoProbes = map[string]probe{
 	"/{ns}/{name}/reviews/from-branches/preview":      {paths: []string{"/acme/leak/reviews/from-branches/preview?branch=side&base=main"}},
 	"/{ns}/{name}/reviews/merged":                     {paths: []string{"/acme/leak/reviews/merged"}},
 	"/{ns}/{name}/settings":                           {paths: []string{"/acme/leak/settings"}},
-	"/{ns}/{name}/settings/removed-file":              {none: "a form"},
+	"/{ns}/{name}/settings/removed-file":              {none: "a form that names a file to an owner who has its id"},
 	"/{ns}/{name}/settings/rewrites/{id}":             {none: "asked once there is a rewrite (rewritePages)"},
 	"/{ns}/{name}/settings/rewrites/{id}/commits":     {none: "as above"},
 	"/{ns}/{name}/settings/rewrites/{id}/diff":        {none: "as above"},

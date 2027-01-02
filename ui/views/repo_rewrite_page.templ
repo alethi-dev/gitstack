@@ -21,6 +21,8 @@ type RepoRewriteData struct {
 	// Files and Commits are nil where there is nothing to list.
 	Files   *RepoRewriteFiles
 	Commits *RepoRewriteCommits
+	// Allowed are the files it removed that an owner let back in.
+	Allowed []RepoRemovedFile
 	// Confirm is nil unless the rewrite can be started.
 	Confirm        *RepoRewriteConfirm
 	DiffViewerSrc  string
@@ -210,6 +212,9 @@ templ RepoRewritePage(d RepoRewriteData) {
 					}
 					<section class="flex min-w-0 flex-[999_1_560px] flex-col gap-6">
 						@repoRewriteProgress(d.Progress)
+						if len(d.Allowed) > 0 {
+							@repoRewriteAllowed(d.Allowed)
+						}
 						if d.Files != nil {
 							@repoRewriteFiles(*d.Files, d.DiffViewerSrc)
 						}
@@ -421,6 +426,21 @@ templ repoRewriteTodos(list []RepoRewriteTodo) {
 							}
 						</span>
 					}
+				</li>
+			}
+		</ul>
+	</section>
+}
+
+// repoRewriteAllowed is the record of the files let back in since.
+templ repoRewriteAllowed(files []RepoRemovedFile) {
+	<section data-rewrite-allowed>
+		@repoRewriteSectionHead("Allowed again", itoa(len(files)))
+		<ul class="m-0 list-none divide-y divide-console-line p-0">
+			for _, f := range files {
+				<li class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5" data-rewrite-allowed-file={ f.ID }>
+					@repoRemovedFileName(f)
+					<span class="flex-none text-[12.5px] text-console-ink-50" title={ f.By.At.Title }>{ f.By.At.Text } by { f.By.Handle }</span>
 				</li>
 			}
 		</ul>

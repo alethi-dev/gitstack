@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/alethi-dev/gitstack/internal/server/identity/sessions"
 	"github.com/alethi-dev/gitstack/internal/server/identity/users"
 	"github.com/alethi-dev/gitstack/internal/server/repos/registry"
+	"github.com/alethi-dev/gitstack/internal/server/review/store"
 	"github.com/alethi-dev/gitstack/ui/views"
 )
 
@@ -177,42 +179,84 @@ func (s *Server) handleRepoRewriteRetry(w http.ResponseWriter, r *http.Request) 
 	redirectTo(w, r, repoRewritePath(rec, id))
 }
 
-func removedFilePath(rec *registry.Repo) string {
-	return repoSettingsPath(rec.Namespace, rec.Name) + "/removed-file"
+// removedFiles are the ids of the files the request asks to let back in, at
+// most gitserver.AllowFilesMax of them.
+func removedFiles(r *http.Request) []string {
+	_ = r.ParseForm()
+	var out []string
+	for _, id := range r.Form["file"] {
+		id = strings.ToLower(strings.TrimSpace(id))
+		if store.ValidSHA(id) && !slices.Contains(out, id) && len(out) < gitserver.AllowFilesMax {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
-// handleRepoRemovedFile serves GET /{ns}/{name}/settings/removed-file, the
-// form that lets a file a rewrite removed back in.
-func (s *Server) handleRepoRemovedFile(w http.ResponseWriter, r *http.Request) {
-	rec, _, csrf, ok := s.rewriteOwner(w, r, removedFilePath)
+// handleRepoRemovedFiles serves GET /{ns}/{name}/settings/removed-file?file=,
+// the form that lets files a rewrite removed back in. A refused push prints
+// its address. Files that are back in already lead to their rewrite's page,
+// which lists them.
+func (s *Server) handleRepoRemovedFiles(w http.ResponseWriter, r *http.Request) {
+	ids := removedFiles(r)
+	if _, _, authed := s.currentUser(r); !authed {
+		redirectTo(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()))
+		return
+	}
+	rec, _, csrf, ok := s.rewriteOwner(w, r, allowFilesPage(ids))
 	if !ok {
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_ = views.RepoRemovedFilePage(views.RepoRemovedFileData{Namespace: rec.Namespace, Name: rec.Name, CSRF: csrf,
-		Action: removedFilePath(rec)}).Render(r.Context(), w)
+	files, err := s.opts.Rewrites.RemovedFiles(r.Context(), rec.RepoID(), ids)
+	if err != nil {
+		s.serverError(w, r, "read the files a history rewrite removed", err)
+		return
+	}
+	d := views.RepoRemovedFilesData{Namespace: rec.Namespace, Name: rec.Name, CSRF: csrf, Action: repoSettingsPath(rec.Namespace, rec.Name) + "/removed-file"}
+	for _, f := range files {
+		if f.AllowedAt.IsZero() {
+			d.Files = append(d.Files, views.RepoRemovedFile{ID: f.ID, Path: f.Path})
+		}
+	}
+	switch {
+	case len(files) == 0:
+		s.renderNotFound(w, r)
+	case len(d.Files) == 0:
+		redirectTo(w, r, repoRewritePath(rec, files[0].RewriteID))
+	default:
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_ = views.RepoRemovedFilesPage(d).Render(r.Context(), w)
+	}
 }
 
-// handleRepoRemovedFileAllow serves the form's POST.
-func (s *Server) handleRepoRemovedFileAllow(w http.ResponseWriter, r *http.Request) {
-	rec, viewer, _, ok := s.rewriteOwner(w, r, removedFilePath)
+func allowFilesPage(ids []string) func(*registry.Repo) string {
+	return func(rec *registry.Repo) string { return gitserver.AllowFilesPath(rec.RepoID(), ids) }
+}
+
+// handleRepoRemovedFilesAllow serves the form's POST.
+func (s *Server) handleRepoRemovedFilesAllow(w http.ResponseWriter, r *http.Request) {
+	ids := removedFiles(r)
+	rec, viewer, _, ok := s.rewriteOwner(w, r, allowFilesPage(ids))
 	if !ok || !s.rewriteConfirmed(w, r, rec) {
 		return
 	}
-	file := strings.ToLower(strings.TrimSpace(r.FormValue("file")))
-	if err := s.opts.Rewrites.AllowRemovedFile(r.Context(), rec.RepoID(), file, viewer.ULID); err != nil {
-		s.rewriteFailed(w, r, rec, "allow a file", err)
+	if err := s.opts.Rewrites.AllowRemovedFiles(r.Context(), rec.RepoID(), ids, viewer.ULID); err != nil {
+		s.rewriteFailed(w, r, rec, "allow files", err)
 		return
 	}
 	if s.opts.Audit != nil {
-		s.opts.Audit(r.Context(), viewer.ULID, "repo.allow_removed_file", "repo", rec.ID, map[string]any{"file": file})
+		s.opts.Audit(r.Context(), viewer.ULID, "repo.allow_removed_file", "repo", rec.ID, map[string]any{"files": ids})
 	}
-	redirectTo(w, r, repoSettingsPath(rec.Namespace, rec.Name)+"?file_allowed=1#"+rewritesSection)
+	to := repoSettingsPath(rec.Namespace, rec.Name) + "#" + rewritesSection
+	if files, err := s.opts.Rewrites.RemovedFiles(r.Context(), rec.RepoID(), ids); err == nil && len(files) > 0 {
+		to = repoRewritePath(rec, files[0].RewriteID)
+	}
+	redirectTo(w, r, to)
 }
 
 // repoSettingsRewrites is the settings page's list, nil for a repo with no
 // rewrite worth a line: discarded ones are not.
-func (s *Server) repoSettingsRewrites(ctx context.Context, rec *registry.Repo, q url.Values) *views.RepoSettingsRewrites {
+func (s *Server) repoSettingsRewrites(ctx context.Context, rec *registry.Repo) *views.RepoSettingsRewrites {
 	if s.opts.Rewrites == nil {
 		return nil
 	}
@@ -233,15 +277,9 @@ func (s *Server) repoSettingsRewrites(ctx context.Context, rec *registry.Repo, q
 		}
 		out.Rows = append(out.Rows, views.RepoSettingsRewrite{URL: repoRewritePath(rec, rw.ID), State: rewriteState(rw, now),
 			Commits: rw.Report.Rewritten, By: views.RepoRewriteBy{Handle: s.handleFor(ctx, by), At: settingsDate(at, now)}})
-		if rw.State == gitserver.RewriteSwitched || rw.State == gitserver.RewriteDone {
-			out.AllowURL = removedFilePath(rec)
-		}
 	}
 	if len(out.Rows) == 0 {
 		return nil
-	}
-	if q.Get("file_allowed") != "" {
-		out.Notice = "The file can be pushed again."
 	}
 	return out
 }

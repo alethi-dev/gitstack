@@ -118,6 +118,9 @@ func (s *Server) handleRepoRewrite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.Commits = commits
+	for _, f := range rw.Allowed {
+		d.Allowed = append(d.Allowed, views.RepoRemovedFile{ID: f.ID, Path: f.Path, By: views.RepoRewriteBy{Handle: s.handleFor(r.Context(), f.AllowedBy), At: settingsDate(f.AllowedAt, now)}})
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = views.RepoRewritePage(d).Render(r.Context(), w)
 }

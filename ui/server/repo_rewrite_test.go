@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -25,7 +26,7 @@ type fakeRewrites struct {
 	commits []gitserver.RewrittenBranch
 	asked   []gitserver.RewriteCommitsRequest
 	applied []gitserver.ApplyRewriteRequest
-	allowed []string
+	removed []gitserver.RemovedFile
 	calls   []string
 	err     error
 }
@@ -67,8 +68,23 @@ func (f *fakeRewrites) ResumeRewrite(_ context.Context, req gitserver.ResumeRewr
 	return f.rw, f.err
 }
 
-func (f *fakeRewrites) AllowRemovedFile(_ context.Context, _ gitserver.RepoID, blob, _ string) error {
-	f.allowed = append(f.allowed, blob)
+func (f *fakeRewrites) RemovedFiles(_ context.Context, _ gitserver.RepoID, blobs []string) ([]gitserver.RemovedFile, error) {
+	var out []gitserver.RemovedFile
+	for _, file := range f.removed {
+		if slices.Contains(blobs, file.ID) {
+			out = append(out, file)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeRewrites) AllowRemovedFiles(_ context.Context, _ gitserver.RepoID, blobs []string, by string) error {
+	for i := range f.removed {
+		if slices.Contains(blobs, f.removed[i].ID) {
+			f.removed[i].AllowedAt, f.removed[i].AllowedBy = time.Now(), by
+			f.rw.Allowed = append(f.rw.Allowed, f.removed[i])
+		}
+	}
 	return f.err
 }
 
@@ -437,7 +453,6 @@ func TestRepoRewriteOver(t *testing.T) {
 	if got := settings.One(`a[data-rewrites-row][href="` + rewritePath + `"]`).Text(); !strings.Contains(got, "340 commits") || !strings.Contains(got, "finishing") {
 		t.Errorf("settings row = %q", got)
 	}
-	settings.One(`a[data-rewrites-allow][href="/rowan/widgets/settings/removed-file"]`)
 
 	fake.rw.State = gitserver.RewriteDone
 	doc := htmltest.Parse(t, f.page(t, "rowan", rewritePath))
@@ -464,7 +479,6 @@ func TestRepoRewriteOver(t *testing.T) {
 	doc.AssertNone(`[data-rewrite-step]`, `[data-rewrite-todos]`, `[data-rewrite-commits]`)
 	settings = htmltest.Parse(t, f.page(t, "rowan", "/rowan/widgets/settings"))
 	settings.One(`a[data-rewrites-row]`)
-	settings.AssertNone(`a[data-rewrites-allow]`)
 
 	// A discarded one, or one left too long, is not a record worth a line.
 	for line, rw := range map[string]gitserver.Rewrite{
@@ -481,27 +495,62 @@ func TestRepoRewriteOver(t *testing.T) {
 	}
 }
 
-func TestRepoRemovedFileAllow(t *testing.T) {
+// The address a refused push prints opens a form with its files filled in.
+// Once they are back in, the rewrite's page lists them.
+func TestRepoRemovedFilesAllow(t *testing.T) {
 	t.Parallel()
 	f, fake := rewriteFixture(t, true)
 	fake.rw.State, fake.rw.AppliedAt = gitserver.RewriteDone, time.Now()
+	a, b := strings.Repeat("ab", 20), strings.Repeat("cd", 20)
+	fake.removed = []gitserver.RemovedFile{{ID: a, Path: "docs/<partners>.md", RewriteID: "rw1"}, {ID: b, RewriteID: "rw1"}}
 	const path = "/rowan/widgets/settings/removed-file"
-	id := strings.Repeat("ab", 20)
-	htmltest.Parse(t, f.page(t, "rowan", path)).One(`form[data-removed-file-form] input[name="file"]`)
+	htmltest.Parse(t, f.page(t, "rowan", rewritePath)).AssertNone(`[data-rewrite-allowed]`)
+	status := func(handle, path string) (int, string) {
+		t.Helper()
+		resp := f.get(t, handle, path)
+		resp.Body.Close()
+		return resp.StatusCode, resp.Header.Get("Location")
+	}
 
-	if _, to, body := f.send(t, "rowan", path, url.Values{"file": {id}}); to != "" || !strings.Contains(body, "to confirm") || len(fake.allowed) != 0 {
-		t.Errorf("with no name typed: %q %v", to, fake.allowed)
+	link := path + "?file=" + strings.ToUpper(a) + "&file=" + b + "&file=" + a
+	doc := htmltest.Parse(t, f.page(t, "rowan", link))
+	doc.One(`form[data-removed-file-form] input[type="hidden"][name="file"][value="` + a + `"]`)
+	doc.One(`form[data-removed-file-form] input[type="hidden"][name="file"][value="` + b + `"]`)
+	if got := doc.One(`main ul`).Text(); !strings.Contains(got, "docs/<partners>.md") || !strings.Contains(got, b) {
+		t.Errorf("the form names %q", got)
 	}
-	if status, _, _ := f.send(t, "remy", path, url.Values{"file": {id}, "confirm": {"rowan/widgets"}}); status != http.StatusNotFound {
-		t.Errorf("a reader: %d", status)
+	for _, none := range []string{path, path + "?file=" + a[:12], path + "?file=" + strings.Repeat("ef", 20)} {
+		if code, _ := status("rowan", none); code != http.StatusNotFound {
+			t.Errorf("GET %s = %d", none, code)
+		}
 	}
-	_, to, _ := f.send(t, "rowan", path, url.Values{"file": {" " + strings.ToUpper(id)}, "confirm": {"rowan/widgets"}})
-	if len(fake.allowed) != 1 || fake.allowed[0] != id {
-		t.Fatalf("allowed %v", fake.allowed)
+	if code, _ := status("remy", link); code != http.StatusNotFound {
+		t.Errorf("a reader sees the form: %d", code)
 	}
-	htmltest.Parse(t, f.page(t, "rowan", to)).One(`[data-rewrites-notice]`)
+
+	files := url.Values{"file": {a, b}}
+	if _, to, body := f.send(t, "rowan", path, files); to != "" || !strings.Contains(body, "to confirm") || len(fake.rw.Allowed) != 0 {
+		t.Errorf("with no name typed: %q %v", to, fake.rw.Allowed)
+	}
+	files.Set("confirm", "rowan/widgets")
+	if code, _, _ := f.send(t, "remy", path, files); code != http.StatusNotFound || len(fake.rw.Allowed) != 0 {
+		t.Errorf("a reader: %d %v", code, fake.rw.Allowed)
+	}
 	f.signIn("rowan", time.Now().Add(-time.Hour))
-	if _, to, _ := f.send(t, "rowan", path, url.Values{"file": {id}, "confirm": {"rowan/widgets"}}); !strings.HasPrefix(to, "/login/reauth") || len(fake.allowed) != 1 {
-		t.Errorf("a stale sign-in: %q %v", to, fake.allowed)
+	back := url.QueryEscape(path + "?file=" + a + "&file=" + b)
+	if _, to, _ := f.send(t, "rowan", path, files); to != "/login/reauth?next="+back || len(fake.rw.Allowed) != 0 {
+		t.Errorf("a stale sign-in: %q %v", to, fake.rw.Allowed)
+	}
+	f.signIn("rowan", time.Now())
+	if _, to, _ := f.send(t, "rowan", path, files); to != rewritePath || len(fake.rw.Allowed) != 2 {
+		t.Fatalf("allow: %q %v", to, fake.rw.Allowed)
+	}
+	doc = htmltest.Parse(t, f.page(t, "rowan", rewritePath))
+	if got := doc.One(`[data-rewrite-allowed-file="` + a + `"]`).Text(); !strings.Contains(got, "docs/<partners>.md") || !strings.Contains(got, "by rowan") {
+		t.Errorf("the record = %q", got)
+	}
+	doc.One(`[data-rewrite-allowed-file="` + b + `"]`)
+	if code, to := status("rowan", link); code != http.StatusSeeOther || to != rewritePath {
+		t.Errorf("the address again: %d %q", code, to)
 	}
 }
