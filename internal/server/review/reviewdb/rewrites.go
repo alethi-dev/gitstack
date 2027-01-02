@@ -89,9 +89,14 @@ func (db *DB) recordRewrite(ctx context.Context, key string, rw store.NewRewrite
 			})); err != nil {
 			return fmt.Errorf("reviewdb: record the commits of rewrite %s: %w", rw.ID, err)
 		}
-		if _, err := tx.CopyFrom(ctx, pgx.Identifier{"repo_removed_blobs"}, []string{"rewrite_id", "blob_sha"},
+		if _, err := tx.CopyFrom(ctx, pgx.Identifier{"repo_removed_blobs"}, []string{"rewrite_id", "blob_sha", "path"},
 			pgx.CopyFromSlice(len(rw.RemovedBlobs), func(i int) ([]any, error) {
-				return []any{rw.ID, rw.RemovedBlobs[i]}, nil
+				sha := rw.RemovedBlobs[i]
+				var path any // null when it is not known
+				if p := rw.RemovedPaths[sha]; p != "" {
+					path = p
+				}
+				return []any{rw.ID, sha, path}, nil
 			})); err != nil {
 			return fmt.Errorf("reviewdb: record the files rewrite %s removes: %w", rw.ID, err)
 		}
@@ -179,10 +184,20 @@ func (db *DB) loadRewrite(ctx context.Context, key, id string) (store.NewRewrite
 	}); err != nil {
 		return fail(err)
 	}
-	if rows, err = db.pool.Query(ctx, `SELECT blob_sha FROM repo_removed_blobs WHERE rewrite_id = $1 ORDER BY 1`, id); err != nil {
+	if rows, err = db.pool.Query(ctx, `SELECT blob_sha, COALESCE(path, '') FROM repo_removed_blobs WHERE rewrite_id = $1 ORDER BY 1`, id); err != nil {
 		return fail(err)
 	}
-	if out.RemovedBlobs, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+	var sha, path string
+	if _, err := pgx.ForEachRow(rows, []any{&sha, &path}, func() error {
+		out.RemovedBlobs = append(out.RemovedBlobs, sha)
+		if path != "" {
+			if out.RemovedPaths == nil {
+				out.RemovedPaths = map[string]string{}
+			}
+			out.RemovedPaths[sha] = path
+		}
+		return nil
+	}); err != nil {
 		return fail(err)
 	}
 	return out, nil
@@ -481,8 +496,55 @@ func (c *Conn) RemovedBlobs(ctx context.Context, repo store.Repo, shas []string)
 	return db.removedBlobs(ctx, key, shas)
 }
 
-// AllowBlob implements store.RewriteAdmin.
-func (c *Conn) AllowBlob(ctx context.Context, repo store.Repo, sha, by string) (bool, error) {
+// RemovedFiles implements store.RewriteAdmin.
+func (c *Conn) RemovedFiles(ctx context.Context, repo store.Repo, shas []string) ([]store.RemovedFile, error) {
+	key, db, err := c.keyed(repo)
+	if err != nil || len(shas) == 0 {
+		return nil, err
+	}
+	return db.removedFiles(ctx, `SELECT DISTINCT ON (b.blob_sha) `+removedFileColumns+`
+		 WHERE w.repo_id = $1 AND `+appliedRewrites+` AND b.blob_sha = ANY($2)
+		 ORDER BY b.blob_sha, w.applied_at DESC, w.id DESC`, key, shas)
+}
+
+// AllowedFiles implements store.RewriteAdmin.
+func (c *Conn) AllowedFiles(ctx context.Context, repo store.Repo, id string) ([]store.RemovedFile, error) {
+	key, db, err := c.keyed(repo)
+	if err != nil {
+		return nil, err
+	}
+	return db.removedFiles(ctx, `SELECT `+removedFileColumns+`
+		 WHERE w.repo_id = $1 AND `+appliedRewrites+` AND w.id = $2 AND b.allowed_at IS NOT NULL
+		 ORDER BY b.allowed_at DESC, b.path, b.blob_sha`, key, id)
+}
+
+const removedFileColumns = `b.blob_sha, COALESCE(b.path, ''), w.id, b.allowed_at, COALESCE(b.allowed_by, '')
+		 FROM repo_rewrites w JOIN repo_removed_blobs b ON b.rewrite_id = w.id`
+
+func (db *DB) removedFiles(ctx context.Context, query string, args ...any) ([]store.RemovedFile, error) {
+	ctx, cancel := context.WithTimeout(ctx, db.queryTimeout)
+	defer cancel()
+	rows, err := db.pool.Query(ctx, query, args...)
+	if err != nil {
+		return nil, transient(fmt.Errorf("reviewdb: removed files: %w", err))
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (store.RemovedFile, error) {
+		var f store.RemovedFile
+		var at *time.Time
+		err := row.Scan(&f.SHA, &f.Path, &f.RewriteID, &at, &f.AllowedBy)
+		if at != nil {
+			f.AllowedAt = *at
+		}
+		return f, err
+	})
+	if err != nil {
+		return nil, transient(fmt.Errorf("reviewdb: removed files: %w", err))
+	}
+	return out, nil
+}
+
+// AllowBlobs implements store.RewriteAdmin.
+func (c *Conn) AllowBlobs(ctx context.Context, repo store.Repo, shas []string, by string) (bool, error) {
 	key, db, err := c.keyed(repo)
 	if err != nil {
 		return false, err
@@ -490,10 +552,10 @@ func (c *Conn) AllowBlob(ctx context.Context, repo store.Repo, sha, by string) (
 	ctx, cancel := context.WithTimeout(ctx, db.applyTimeout)
 	defer cancel()
 	tag, err := db.pool.Exec(ctx, `UPDATE repo_removed_blobs b SET allowed_at = now(), allowed_by = $3
-		 FROM repo_rewrites w WHERE w.id = b.rewrite_id AND w.repo_id = $1 AND `+appliedRewrites+` AND b.allowed_at IS NULL AND b.blob_sha = $2`,
-		key, sha, by)
+		 FROM repo_rewrites w WHERE w.id = b.rewrite_id AND w.repo_id = $1 AND `+appliedRewrites+` AND b.allowed_at IS NULL AND b.blob_sha = ANY($2)`,
+		key, shas, by)
 	if err != nil {
-		return false, transient(fmt.Errorf("reviewdb: allow a removed file: %w", err))
+		return false, transient(fmt.Errorf("reviewdb: allow removed files: %w", err))
 	}
 	return tag.RowsAffected() > 0, nil
 }

@@ -77,6 +77,7 @@ func TestRewriteRecords(t *testing.T) {
 	}
 
 	rw := newRewrite(map[string]string{a: b, x: y}, file)
+	rw.RemovedPaths = map[string]string{file: "config/key"}
 	if err := c.RecordRewrite(ctx, repo, rw); err != nil {
 		t.Fatal(err)
 	}
@@ -90,11 +91,32 @@ func TestRewriteRecords(t *testing.T) {
 	if err := c.CancelRewrite(ctx, repo, rw.ID); !errors.Is(err, store.ErrNoRewrite) {
 		t.Fatalf("cancel an applied rewrite: %v", err)
 	}
-	if held, err := c.AllowBlob(ctx, other, file, "owner"); err != nil || held {
+	if got, err := c.RemovedFiles(ctx, other, []string{file}); err != nil || len(got) != 0 {
+		t.Fatalf("another repo's owner sees the file: %+v, %v", got, err)
+	}
+	want := store.RemovedFile{SHA: file, Path: "config/key", RewriteID: rw.ID}
+	if got, err := c.RemovedFiles(ctx, repo, []string{file, kept}); err != nil || len(got) != 1 || got[0] != want {
+		t.Fatalf("the removed file: %+v, %v", got, err)
+	}
+	if got, err := c.AllowedFiles(ctx, repo, rw.ID); err != nil || len(got) != 0 {
+		t.Fatalf("allowed before anyone did: %+v, %v", got, err)
+	}
+	if held, err := c.AllowBlobs(ctx, other, []string{file}, "owner"); err != nil || held {
 		t.Fatalf("another repo's owner allows the file: %v, %v", held, err)
 	}
-	if held, err := c.AllowBlob(ctx, repo, file, "owner"); err != nil || !held {
+	if held, err := c.AllowBlobs(ctx, repo, []string{kept, file}, "owner"); err != nil || !held {
 		t.Fatalf("allow the file: %v, %v", held, err)
+	}
+	if held, err := c.AllowBlobs(ctx, repo, []string{file}, "another"); err != nil || held {
+		t.Fatalf("allow the file twice: %v, %v", held, err)
+	}
+	for name, ask := range map[string]func() ([]store.RemovedFile, error){
+		"removed": func() ([]store.RemovedFile, error) { return c.RemovedFiles(ctx, repo, []string{file}) },
+		"allowed": func() ([]store.RemovedFile, error) { return c.AllowedFiles(ctx, repo, rw.ID) },
+	} {
+		if got, err := ask(); err != nil || len(got) != 1 || got[0].Path != want.Path || got[0].AllowedBy != "owner" || got[0].AllowedAt.IsZero() {
+			t.Fatalf("%s files once it is allowed: %+v, %v", name, got, err)
+		}
 	}
 	if commits, files := ask(repo); len(commits) != 2 || len(files) != 0 {
 		t.Fatalf("with the file allowed: %v %v", commits, files)

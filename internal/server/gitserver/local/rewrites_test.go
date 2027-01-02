@@ -310,7 +310,7 @@ func TestRewrite(t *testing.T) {
 	// The replaced store is marked, and due for the purge in a week.
 	mk, err := repocache.ReadMarker(ctx, testCore.Objects, w.repo.ID, rw.ID)
 	var kept store.NewRewrite
-	if err != nil || json.Unmarshal(mk.Rewrite, &kept) != nil || len(kept.Commits) != 3 || len(kept.RemovedBlobs) != 1 {
+	if err != nil || json.Unmarshal(mk.Rewrite, &kept) != nil || len(kept.Commits) != 3 || len(kept.RemovedBlobs) != 1 || len(kept.RemovedPaths) != 1 {
 		t.Errorf("the marker: %+v, %v", mk, err)
 	}
 	// Applying it again is no work and no error.

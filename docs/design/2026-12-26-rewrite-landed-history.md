@@ -461,6 +461,13 @@ The check has to run while objects are still in quarantine:
 A repo that was never rewritten skips all three without a query, since the
 server already knows whether it left its first store.
 
+A removed file that belongs in the repo has a way back. The refused push
+prints a link to a page where an owner confirms it, and the rewrite's page
+then lists the file, who allowed it and when. `repo_removed_blobs` keeps a
+path for each file so both can name it. A path can be what was removed, so
+it is shown only to an owner who opens that link, and for files already
+allowed. An allowed file stays allowed.
+
 This stops exact copies. A file with the removed text and one other byte
 changed has a new id and gets through. A scanner for patterns is a
 different feature.
@@ -630,7 +637,7 @@ of it, and nothing is deleted while a step is unfinished.**
 |---|---|
 | The rewrite was wrong, and nothing has landed or been pushed since | An operator undoes it, while the old files are kept. |
 | The rewrite was wrong, and work has landed since | Undo is no longer possible without losing that work. Restore a file with a normal review, or fix the history with a second rewrite. |
-| The file to restore is on the removed list, so its push is refused | An owner allows that file again, on the same kind of confirm page. A second rewrite that brings removed files back is refused until they are allowed the same way. |
+| The file to restore is on the removed list, so its push is refused | The refusal prints a link. There an owner allows that file again, on the same kind of confirm page, and the rewrite's page lists it from then on. A second rewrite that brings removed files back is refused until they are allowed the same way. |
 | GitHub keeps refusing the force push, so landing is paused | Fix the rule and retry, or stop mirroring to GitHub. An operator can also skip the step. Landing resumes each way. |
 | Stopping the mirror is itself refused | Today open reviews made from pull requests, and branches the policy gives to GitHub, block it. The second needs a land to change, and landing is paused. So while this step is open, neither blocks it. The page lists what will stop following GitHub. |
 | A second rewrite is needed while GitHub's step is open | Allowed. It takes over the pending force push. |

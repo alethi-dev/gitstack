@@ -188,8 +188,8 @@ func TestVerify(t *testing.T) {
 		}
 	}
 	blob := run(t, w.repo, "", "rev-parse", w.commits[2]+":doc")
-	if !slices.Equal(res.RemovedBlobs, []string{blob}) || !res.Removed[w.commits[2]] || !res.Removed[in.Refs["refs/tags/v1"]] || res.Removed[w.commits[1]] {
-		t.Errorf("removed files %v (want %s), objects %v", res.RemovedBlobs, blob, res.Removed)
+	if !slices.Equal(res.RemovedBlobs, []string{blob}) || res.RemovedPaths[blob] != "doc" || !res.Removed[w.commits[2]] || !res.Removed[in.Refs["refs/tags/v1"]] || res.Removed[w.commits[1]] {
+		t.Errorf("removed files %v at %v (want %s at doc), objects %v", res.RemovedBlobs, res.RemovedPaths, blob, res.Removed)
 	}
 
 	// Only a diff that shows the removed text reads differently: the one

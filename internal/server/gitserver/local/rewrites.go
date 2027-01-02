@@ -65,8 +65,11 @@ func WithRewriter(r Rewriter) Option {
 	return func(o *options) { o.rewriter = r }
 }
 
+// maxRefusalItems bounds a refusal's Items.
+const maxRefusalItems = 20
+
 func refuseRewrite(code, message string, items ...string) error {
-	return &gitserver.RewriteRefusal{Code: code, Message: message, Items: items[:min(len(items), 20)]}
+	return &gitserver.RewriteRefusal{Code: code, Message: message, Items: items[:min(len(items), maxRefusalItems)]}
 }
 
 // CheckRewrite implements gitserver.Rewrites.
@@ -140,7 +143,12 @@ func (s *Server) CheckRewrite(ctx context.Context, req gitserver.CheckRewriteReq
 	// A second rewrite made from an old clone must not undo the first.
 	var again *store.RemovedError
 	if err := store.CheckRemoved(ctx, rec, res.Added); errors.As(err, &again) {
-		return none, refuseRewrite(gitserver.RewriteBringsBack, "the new history contains "+again.Error(), append(again.Commits, again.Files...)...)
+		refused := &gitserver.RewriteRefusal{Code: gitserver.RewriteBringsBack, Message: "the new history contains " + again.Error(), Items: append(again.Commits, again.Files...)}
+		refused.Items = refused.Items[:min(len(refused.Items), maxRefusalItems)]
+		if len(again.Commits) == 0 {
+			refused.Allow = again.Files
+		}
+		return none, refused
 	} else if err != nil {
 		return none, err
 	}
@@ -178,7 +186,7 @@ func (s *Server) CheckRewrite(ctx context.Context, req gitserver.CheckRewriteReq
 			s.dropStaged(ctx, sw, to)
 		}
 	}()
-	rw := store.NewRewrite{Commits: res.NewCommits(), RemovedBlobs: res.RemovedBlobs, Patchsets: changed, Stacks: leftStacks(in.Refs, res.Refs)}
+	rw := store.NewRewrite{Commits: res.NewCommits(), RemovedBlobs: res.RemovedBlobs, RemovedPaths: res.RemovedPaths, Patchsets: changed, Stacks: leftStacks(in.Refs, res.Refs)}
 	if rw.ID, err = ulid.New(); err != nil {
 		return none, err
 	}
@@ -425,17 +433,29 @@ func (s *Server) ListRewrites(ctx context.Context, repo gitserver.RepoID) ([]git
 
 var fullBlobID = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-// AllowRemovedFile implements gitserver.Rewrites.
-func (s *Server) AllowRemovedFile(ctx context.Context, repo gitserver.RepoID, blob, actorULID string) error {
-	ctx, endSpan := tracing.Start(ctx, "gitserver.AllowRemovedFile")
+// RemovedFiles implements gitserver.Rewrites.
+func (s *Server) RemovedFiles(ctx context.Context, repo gitserver.RepoID, blobs []string) ([]gitserver.RemovedFile, error) {
+	ctx, endSpan := tracing.Start(ctx, "gitserver.RemovedFiles")
+	defer endSpan()
+	p, admin, _, err := s.rewriteParts(repo)
+	if err != nil {
+		return nil, err
+	}
+	files, err := admin.RemovedFiles(ctx, store.Repo{ID: repo.ID, Bare: p}, fullBlobIDs(blobs))
+	return toRemovedFiles(files), err
+}
+
+// AllowRemovedFiles implements gitserver.Rewrites.
+func (s *Server) AllowRemovedFiles(ctx context.Context, repo gitserver.RepoID, blobs []string, actorULID string) error {
+	ctx, endSpan := tracing.Start(ctx, "gitserver.AllowRemovedFiles")
 	defer endSpan()
 	p, admin, _, err := s.rewriteParts(repo)
 	if err != nil {
 		return err
 	}
 	held := false
-	if fullBlobID.MatchString(blob) {
-		if held, err = admin.AllowBlob(ctx, store.Repo{ID: repo.ID, Bare: p}, blob, actorULID); err != nil {
+	if ids := fullBlobIDs(blobs); len(ids) > 0 {
+		if held, err = admin.AllowBlobs(ctx, store.Repo{ID: repo.ID, Bare: p}, ids, actorULID); err != nil {
 			return err
 		}
 	}
@@ -443,6 +463,24 @@ func (s *Server) AllowRemovedFile(ctx context.Context, repo gitserver.RepoID, bl
 		return refuseRewrite(gitserver.RewriteFileNotRemoved, "no rewrite keeps a file with this id out of the repo")
 	}
 	return nil
+}
+
+func fullBlobIDs(blobs []string) []string {
+	var out []string
+	for _, id := range blobs {
+		if fullBlobID.MatchString(id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func toRemovedFiles(files []store.RemovedFile) []gitserver.RemovedFile {
+	out := make([]gitserver.RemovedFile, len(files))
+	for i, f := range files {
+		out[i] = gitserver.RemovedFile{ID: f.SHA, Path: f.Path, RewriteID: f.RewriteID, AllowedAt: f.AllowedAt, AllowedBy: f.AllowedBy}
+	}
+	return out
 }
 
 // AnyRewritten implements gitserver.Rewrites.

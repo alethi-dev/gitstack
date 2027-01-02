@@ -85,6 +85,8 @@ type Result struct {
 	// empty file is not one: it says nothing, and most repos add one again.
 	Removed      map[string]bool
 	RemovedBlobs []string
+	// RemovedPaths is a path each of RemovedBlobs had, by id.
+	RemovedPaths map[string]string
 	// Added is every object the new refs reach and the old ones do not.
 	Added  []string
 	Report gitserver.RewriteReport
@@ -435,22 +437,28 @@ func (v *verifier) findRemoved(ctx context.Context) error {
 		before = append(before, v.in.Refs[name])
 		after = append(after, v.res.Refs[name])
 	}
-	old, err := objects(ctx, v.in.Repo, before)
-	if err != nil {
+	kept := map[string]bool{} // and whether only the new history has it
+	if err := objects(ctx, v.in.Scratch, after, func(oid, _ string) { kept[strings.Clone(oid)] = true }); err != nil {
 		return err
 	}
-	kept, err := objects(ctx, v.in.Scratch, after)
-	if err != nil {
+	v.res.Removed, v.res.RemovedPaths = map[string]bool{}, map[string]string{}
+	paths := map[string]string{}
+	if err := objects(ctx, v.in.Repo, before, func(oid, path string) {
+		if _, ok := kept[oid]; ok {
+			kept[oid] = false
+			return
+		}
+		oid = strings.Clone(oid)
+		v.res.Removed[oid], paths[oid] = true, strings.ToValidUTF8(path, "\uFFFD")
+	}); err != nil {
 		return err
 	}
-	for oid := range kept {
-		if !old[oid] {
+	for oid, added := range kept {
+		if added {
 			v.res.Added = append(v.res.Added, oid)
 		}
 	}
-	maps.DeleteFunc(old, func(oid string, _ bool) bool { return kept[oid] })
-	v.res.Removed = old
-	ids := slices.Sorted(maps.Keys(old))
+	ids := slices.Sorted(maps.Keys(v.res.Removed))
 	out, err := git(ctx, v.in.Repo, strings.NewReader(strings.Join(ids, "\n")+"\n"), "cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)")
 	if err != nil {
 		return err
@@ -458,6 +466,7 @@ func (v *verifier) findRemoved(ctx context.Context) error {
 	for line := range strings.Lines(string(out)) {
 		if f := strings.Fields(line); len(f) == 3 && f[1] == "blob" && f[2] != "0" {
 			v.res.RemovedBlobs = append(v.res.RemovedBlobs, f[0])
+			v.res.RemovedPaths[f[0]] = paths[f[0]]
 		}
 	}
 	return nil

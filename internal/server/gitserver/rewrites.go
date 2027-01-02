@@ -3,6 +3,7 @@ package gitserver
 import (
 	"context"
 	"io"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -49,10 +50,14 @@ type Rewrites interface {
 	// rewrite no longer waits.
 	RewriteFiles(ctx context.Context, repo RepoID, id string, limit int) ([]RewrittenFileChange, error)
 
-	// AllowRemovedFile lets a file that a rewrite removed back in: a push
-	// may bring blob, its object id, again. RewriteFileNotRemoved when no
-	// rewrite holds it out.
-	AllowRemovedFile(ctx context.Context, repo RepoID, blob, actorULID string) error
+	// RemovedFiles returns those of blobs, object ids, that a rewrite
+	// removed, whether an owner let them back in or not. A path can be what
+	// was removed, so only an owner may see it.
+	RemovedFiles(ctx context.Context, repo RepoID, blobs []string) ([]RemovedFile, error)
+	// AllowRemovedFiles lets files that a rewrite removed back in: a push
+	// may bring blobs, their object ids, again. RewriteFileNotRemoved when
+	// no rewrite holds any of them out.
+	AllowRemovedFiles(ctx context.Context, repo RepoID, blobs []string, actorULID string) error
 
 	// GitHubOpen reports whether GitHub still lacks the repo's rewritten
 	// history: nothing is fetched from it, and nothing lands.
@@ -151,6 +156,31 @@ type Rewrite struct {
 	// Moved are the refs that changed since a waiting rewrite was made, so
 	// it can no longer be applied. Only GetRewrite fills it in.
 	Moved []string `json:"moved,omitempty"`
+	// Allowed are the files it removed that an owner let back in, newest
+	// first. Only GetRewrite fills it in.
+	Allowed []RemovedFile `json:"allowed,omitempty"`
+}
+
+// RemovedFile is a file a rewrite removed: its object id, and a path it had,
+// "" when there is none on record.
+type RemovedFile struct {
+	ID        string `json:"id"`
+	Path      string `json:"path,omitempty"`
+	RewriteID string `json:"rewrite_id"`
+	// AllowedAt is zero, and AllowedBy "", until an owner lets it back in.
+	AllowedAt time.Time `json:"allowed_at,omitzero"`
+	AllowedBy string    `json:"allowed_by,omitempty"`
+}
+
+// AllowFilesMax is how many files one visit of the page that lets removed
+// files back in takes.
+const AllowFilesMax = 5
+
+// AllowFilesPath is the address of the page where an owner of repo lets blobs
+// back in: the first AllowFilesMax of them.
+func AllowFilesPath(repo RepoID, blobs []string) string {
+	q := url.Values{"file": blobs[:min(len(blobs), AllowFilesMax)]}
+	return "/" + repo.String() + "/settings/removed-file?" + q.Encode()
 }
 
 // RewriteCommitsRequest asks for a rewrite's commits: Limit of them in all,
@@ -257,6 +287,9 @@ const (
 type RewriteRefusal struct {
 	Code, Message string
 	Items         []string
+	// Allow are the removed files an owner would have to let back in for a
+	// RewriteBringsBack to pass, nil when that would not do.
+	Allow []string
 }
 
 func (r *RewriteRefusal) Error() string {

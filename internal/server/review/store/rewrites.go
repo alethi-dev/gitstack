@@ -91,11 +91,24 @@ type NewRewrite struct {
 	// RemovedBlobs are the files the old history has and the new one does
 	// not.
 	RemovedBlobs []string
+	// RemovedPaths is a path each of them had, by id. Files of a rewrite
+	// from before paths were kept have none.
+	RemovedPaths map[string]string `json:",omitempty"`
 	// Patchsets are the patchsets whose own diff reads differently.
 	Patchsets []PatchsetKey
 	// Stacks are the finished stacks whose manifests the new store does
 	// not have, by stack key.
 	Stacks []string
+}
+
+// RemovedFile is a file an applied rewrite removed: its id, and a path it
+// had, "" when there is none on record.
+type RemovedFile struct {
+	SHA, Path string
+	RewriteID string
+	// AllowedAt is zero, and AllowedBy "", until an owner lets it back in.
+	AllowedAt time.Time
+	AllowedBy string
 }
 
 // NewCommit is the commit an old one became, and its tree.
@@ -173,9 +186,15 @@ type RewriteAdmin interface {
 	// RemovedBlobs returns which of shas are files an applied rewrite
 	// removed and nobody let back in.
 	RemovedBlobs(ctx context.Context, repo Repo, shas []string) ([]string, error)
-	// AllowBlob lets a removed file back in for good: RemovedBlobs no
-	// longer returns it. It reports whether the file was held.
-	AllowBlob(ctx context.Context, repo Repo, sha, by string) (bool, error)
+	// RemovedFiles returns those of shas that an applied rewrite removed,
+	// let back in or not, each once, with the newest rewrite that did.
+	RemovedFiles(ctx context.Context, repo Repo, shas []string) ([]RemovedFile, error)
+	// AllowedFiles returns the files of rewrite id that an owner let back
+	// in, newest first.
+	AllowedFiles(ctx context.Context, repo Repo, id string) ([]RemovedFile, error)
+	// AllowBlobs lets removed files back in for good: RemovedBlobs no
+	// longer returns them. It reports whether any was held.
+	AllowBlobs(ctx context.Context, repo Repo, shas []string, by string) (bool, error)
 }
 
 // Rewrites returns the installed RewriteAdmin (UseRepoAdmin), nil when the

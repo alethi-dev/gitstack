@@ -36,7 +36,12 @@ func (s *Server) GetRewrite(ctx context.Context, repo gitserver.RepoID, id strin
 		return none, err
 	}
 	rw, err := toRewrite(raw)
-	if err != nil || !rewriteWaits(raw) {
+	if err != nil {
+		return rw, err
+	}
+	if !rewriteWaits(raw) {
+		allowed, err := admin.AllowedFiles(ctx, store.Repo{ID: repo.ID, Bare: p}, id)
+		rw.Allowed = toRemovedFiles(allowed)
 		return rw, err
 	}
 	rw.Moved, err = readBare(ctx, s, repo, func(dir string) ([]string, error) {

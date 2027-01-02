@@ -138,18 +138,18 @@ func parseCommit(body []byte) commit {
 	return c
 }
 
-// objects is every object roots reach, themselves included.
-func objects(ctx context.Context, dir string, roots []string) (map[string]bool, error) {
-	out := map[string]bool{}
-	err := stream(ctx, dir, nil, strings.NewReader(strings.Join(roots, "\n")+"\n"), func(r *bufio.Reader) error {
+// objects gives each every object roots reach, themselves included, with a
+// path it has there, "" for a commit. The strings hold only during the call.
+func objects(ctx context.Context, dir string, roots []string, each func(oid, path string)) error {
+	return stream(ctx, dir, nil, strings.NewReader(strings.Join(roots, "\n")+"\n"), func(r *bufio.Reader) error {
 		sc := bufio.NewScanner(r)
 		sc.Buffer(nil, 1<<20)
 		for sc.Scan() {
-			out[strings.Clone(sc.Text())] = true
+			oid, path, _ := strings.Cut(sc.Text(), " ")
+			each(oid, path)
 		}
 		return sc.Err()
-	}, "rev-list", "--objects", "--no-object-names", "--stdin")
-	return out, err
+	}, "rev-list", "--objects", "--stdin")
 }
 
 // both is the environment in which the scratch repo's git also sees the
