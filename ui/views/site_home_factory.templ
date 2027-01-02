@@ -756,9 +756,11 @@ templ hfQuestion(q string, open bool) {
 			<span>{ q }</span>
 			<svg class="hf-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>
 		</summary>
-		<p>
-			{ children... }
-		</p>
+		<div class="hf-answer">
+			<p>
+				{ children... }
+			</p>
+		</div>
 	</details>
 }
 

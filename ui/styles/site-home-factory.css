@@ -76,7 +76,6 @@
       400 18px/1.55 "IBM Plex Sans",
       system-ui,
       sans-serif;
-    interpolate-size: allow-keywords;
   }
   .hf-body > * {
     --hf-side: 3.334cqw;
@@ -1091,15 +1090,37 @@
     line-height: 1.6;
     text-wrap: pretty;
   }
+  /* An answer opens by its grid row, 0fr to 1fr, because Safari can't ease a
+     height to auto. */
   .hf-qs details::details-content {
-    height: 0;
-    overflow: clip;
+    display: grid;
+    grid-template-rows: 0fr;
     transition:
-      height 0.4s var(--hf-ease),
+      grid-template-rows 0.4s var(--hf-ease),
       content-visibility 0.4s allow-discrete;
   }
   .hf-qs [open]::details-content {
-    height: auto;
+    grid-template-rows: 1fr;
+  }
+  /* Safari also drops a closing answer's content at once, whatever its
+     content-visibility transition says, so the line jumped up before the next
+     answer opened. There the content stays and visibility hides it. Chrome
+     keeps content-visibility, which lets find in page open an answer. */
+  @supports not (interpolate-size: allow-keywords) {
+    .hf-qs details::details-content {
+      visibility: hidden;
+      content-visibility: visible;
+      transition:
+        grid-template-rows 0.4s var(--hf-ease),
+        visibility 0.4s;
+    }
+    .hf-qs [open]::details-content {
+      visibility: visible;
+    }
+  }
+  .hf-answer {
+    min-height: 0;
+    overflow: clip;
   }
 
   /* ---------- end ---------- */
